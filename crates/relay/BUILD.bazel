@@ -10,7 +10,6 @@ RELAY_DEPS = all_crate_deps(normal = True) + ["//crates/e2e:alondra_e2e"]
 root_library(
     name = "alondra_relay_lib",
     srcs = production_sources(exclude = ["src/main.rs"]),
-    compile_data = glob(["migrations/*.sql"]),
     crate_name = "alondra_relay",
     crate_root = "src/lib.rs",
     version = "0.1.0",
@@ -29,9 +28,8 @@ root_binary(
 low_opt_rust_test(
     name = "alondra_relay_test",
     size = "small",
-    visibility = ["//apple/Data/Feed:__pkg__"],
     srcs = glob(["src/**/*.rs"], exclude = ["src/main.rs"]) + ["//crates:test_support.rs"],
-    compile_data = glob(["migrations/*.sql", "tests/fixtures/**"]) + ["//fixtures/push", "//:docs/architecture/push-fields.md"],
+    compile_data = glob(["tests/fixtures/**"]) + ["//fixtures/push", "//:docs/architecture/push-fields.md"],
     crate_name = "alondra_relay",
     crate_root = "src/lib.rs",
     edition = "2024",
