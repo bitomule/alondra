@@ -441,6 +441,37 @@ mod tests {
     }
 
     #[test]
+    fn spanish_status_json_localizes_the_visible_model_reason_and_preserves_authored_reasons() {
+        use alondra_core::model_selection::{ModelProfile, TaskSelection};
+        use alondra_views::{Client, Lang, LiveSnapshot, RenderContext, Transport};
+        let diagnostic = "Codex cannot serve this Sonnet-level task: No enabled compatible account is signed in with available quota; open Accounts to connect or refresh it.";
+        let complete = format!("{diagnostic} Requested model on the first compatible account");
+        let authored = format!("My reason: {complete}");
+        for reason in [diagnostic, complete.as_str(), authored.as_str()] {
+            let mut state = world();
+            let mut selection = TaskSelection::automatic(ModelProfile::Implementation);
+            selection.reason = Some(reason.into());
+            state.tasks.get_mut(&TaskId::from("t")).unwrap().selection = Some(selection);
+            let index = ReadIndex::build(&state);
+            let live = LiveSnapshot::default();
+            for lang in [Lang::En, Lang::Es] {
+                let view = |key| alondra_views::build(key, RenderContext { domain: &state, index: &index,
+                    live: &live, client: Client::Tui, lang, transport: Transport::Loopback, cursor: "c", rendered_at: "" }).unwrap();
+                let output = status_json(&view("home"), &view("tasks"));
+                let shown = output["task_blocks"].as_array().unwrap().iter().flat_map(|block| block["tasks"].as_array().unwrap())
+                    .find(|task| task["task_id"] == "t").unwrap()["model"]["reason"].as_str().unwrap();
+                if reason == authored {
+                    assert!(shown.starts_with(reason), "{shown}");
+                } else {
+                    assert!(shown.starts_with(if lang == Lang::Es { "Codex sin cuota o sin sesión" } else { "Codex has no quota or session" }), "{shown}");
+                    assert!(!shown.contains("Codex cannot serve"), "{shown}");
+                    assert!(!shown.contains("first compatible") && !shown.contains("primera cuenta"), "{shown}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn send_reaches_a_task_or_the_orchestrator_and_never_looks_up_a_node_by_name() {
         assert_eq!(send_view_key("orchestrator"), "orchestrator");
         assert_eq!(send_view_key("t-login-fix"), "task:t-login-fix");

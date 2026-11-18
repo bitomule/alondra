@@ -9624,12 +9624,14 @@ fn task_detail_says_one_short_sentence_only_when_the_task_runs_on_something_othe
             assert!(reason.contains(if lang == Lang::Es { "no está disponible" } else { "unavailable" }), "{reason}");
             assert!(task_reading(&view, if lang == Lang::Es { "Modelo solicitado" } else { "Requested model" }).is_some_and(|value| value.contains("asked-model")));
 
-            state.tasks.get_mut(&id).unwrap().selection = Some(selection_with(None, full_diagnostic));
-            let (reason, _) = reasons(&state, client, lang);
-            let reason = reason.expect("an unavailable provider is explained");
-            assert!(reason.contains(if lang == Lang::Es { "Codex sin cuota o sin sesión" } else { "Codex has no quota or session" }), "{reason}");
-            for noise in ["%", "Quota", "Cuota", "Accounts", "Cuentas", "first compatible", "primera cuenta"] {
-                assert!(!reason.contains(noise), "{reason}");
+            for diagnostic in [full_diagnostic, full_diagnostic.strip_suffix(" Requested model on the first compatible account").unwrap()] {
+                state.tasks.get_mut(&id).unwrap().selection = Some(selection_with(None, diagnostic));
+                let (reason, _) = reasons(&state, client, lang);
+                let reason = reason.expect("an unavailable provider is explained");
+                assert!(reason.contains(if lang == Lang::Es { "Codex sin cuota o sin sesión" } else { "Codex has no quota or session" }), "{reason}");
+                for noise in ["%", "Quota", "Cuota", "Accounts", "Cuentas", "first compatible", "primera cuenta"] {
+                    assert!(!reason.contains(noise), "{reason}");
+                }
             }
         }
     }
