@@ -82,11 +82,11 @@ pub use alondra_engine_mcp::{mcp_probe, mcp_remove, mcp_waits};
 #[cfg(test)]
 pub use alondra_engine_worktrees::{home_renames, task_worktrees};
 #[cfg(test)]
-pub use alondra_engine_admission::{admission, machine_watch, pauses};
+pub use alondra_engine_admission::{admission, machine_state, machine_watch, pauses};
 #[cfg(test)]
 pub use alondra_engine_orchestrator::domain_orchestrator;
 #[cfg(test)]
-pub use alondra_daemon_engine::{domain_agent_lifecycle, machine_state};
+pub use alondra_daemon_engine::domain_agent_lifecycle;
 
 pub mod operation_journal;
 pub mod direct;
