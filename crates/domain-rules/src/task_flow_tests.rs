@@ -1137,31 +1137,35 @@ fn the_validator_the_disk_paused_resumes_once_there_is_room() {
 // spec: task-flow.continuation/pr-registered-after-continuation-moves-on-cancel
 #[test]
 fn a_pull_request_the_original_registered_after_it_was_continued_moves_on_cancel() {
-    let mut s = continued();
-    const LATE: &str = "github.com/example/repo#9";
-    must(&mut s, node("a"), Command::RegisterPr {
-        task_id: "t".into(), pr_id: LATE.into(), host: "github.com".into(), repository: "example/repo".into(), number: 9,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
-    });
-    assert_eq!(s.pull_requests[&PrId::from(LATE)].task_id, TaskId::from("t"));
-    let cards = user_cards(&s);
-    cancel(&mut s, orchestrator());
-    assert!(the(&s, "t").cancelled());
-    assert_eq!(user_cards(&s), cards, "no card is raised for it");
-    let late = &s.pull_requests[&PrId::from(LATE)];
-    assert_eq!((late.task_id.clone(), late.state), (TaskId::from("t2"), PrState::Open));
-    assert_eq!(the(&s, "t").open_pr, None, "nothing closes it on GitHub");
-    must(&mut s, Actor::System, Command::RegisterAgent { agent_id: "d".into(), name: "d".into(), at: 0 });
-    must(&mut s, Actor::System, Command::AdmitExecution { provider: alondra_core::accounts::Provider::Claude,
-        task_id: "t2".into(), agent_id: "d".into(), conversation: "conversation-t2".into(), instance: "instance-t2".into(), host: "sdk-host".into(), model: None,
-        account: None, leaves_limit: None,
-    });
-    let registered = exec(&mut s, node("d"), Command::RegisterPr {
-        task_id: "t2".into(), pr_id: LATE.into(), host: "github.com".into(), repository: "example/repo".into(), number: 9,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
-    });
-    assert!(registered.as_ref().is_ok_and(|_| true) || registered.as_ref().is_err_and(|error| error.code == "no_effect"),
-        "the agent of t2 registering it is accepted: it is already t2's: {registered:?}");
+    for canceller in [orchestrator(), user()] {
+        let mut s = continued();
+        const LATE: &str = "github.com/example/repo#9";
+        must(&mut s, node("a"), Command::RegisterPr {
+            task_id: "t".into(), pr_id: LATE.into(), host: "github.com".into(), repository: "example/repo".into(), number: 9,
+            head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        });
+        assert_eq!(s.pull_requests[&PrId::from(LATE)].task_id, TaskId::from("t"));
+        let cards = user_cards(&s);
+        cancel(&mut s, canceller.clone());
+        assert!(the(&s, "t").cancelled(), "{canceller:?}");
+        assert_eq!(user_cards(&s), cards, "{canceller:?}: no card is raised for it");
+        for pr in [PR, LATE] {
+            let held = &s.pull_requests[&PrId::from(pr)];
+            assert_eq!((held.task_id.clone(), held.state), (TaskId::from("t2"), PrState::Open), "{canceller:?}: {pr} goes to the continuation, open");
+        }
+        assert_eq!(the(&s, "t").open_pr, None, "{canceller:?}: nothing closes them on GitHub");
+        must(&mut s, Actor::System, Command::RegisterAgent { agent_id: "d".into(), name: "d".into(), at: 0 });
+        must(&mut s, Actor::System, Command::AdmitExecution { provider: alondra_core::accounts::Provider::Claude,
+            task_id: "t2".into(), agent_id: "d".into(), conversation: "conversation-t2".into(), instance: "instance-t2".into(), host: "sdk-host".into(), model: None,
+            account: None, leaves_limit: None,
+        });
+        let registered = exec(&mut s, node("d"), Command::RegisterPr {
+            task_id: "t2".into(), pr_id: LATE.into(), host: "github.com".into(), repository: "example/repo".into(), number: 9,
+            head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        });
+        assert!(registered.as_ref().is_ok() || registered.as_ref().is_err_and(|error| error.code == "no_effect"),
+            "{canceller:?}: the agent of t2 registering it is accepted: it is already t2's: {registered:?}");
+    }
 }
 
 // spec: task-flow.continuation/no-change-of-role-while-continued
