@@ -118,12 +118,13 @@ impl DomainState {
 
 
     /// Alondra's delivery of the open `pr` of `task` to the user, as `status` reports it, once the
-    /// guard of its validation admits it.
-    pub fn deliver_open_pr(&mut self, task: &TaskId, pr: &PullRequest, status: &OpenPrStatus, result: Option<String>,
+    /// guard of its validation admits it, or at once when the user chose to review it `unvalidated`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn deliver_open_pr(&mut self, task: &TaskId, pr: &PullRequest, status: &OpenPrStatus, result: Option<String>, unvalidated: bool,
         created: &mut Vec<String>, lifecycles: &mut Lifecycles) -> Result<()> {
         let targets = self.with_open_prs(task, &[DeliveryTarget::PullRequest { pr_id: pr.id.clone(), head: status.head.clone() }]);
         let check = self.delivery_check(task, &targets);
-        if !check.admits() {
+        if !unvalidated && !check.admits() {
             return self.hold_unvalidated_delivery(task, check, result, lifecycles);
         }
         let t = &self.tasks[task];
@@ -138,6 +139,9 @@ impl DomainState {
         self.insert_interaction(&Actor::System, &id, &Scope::Task { task_id: task.clone() }, &Recipient::User, &card.to_body(), false, &[],
             InteractionPayload::Delivery { targets, is_final: true, acceptance: None, feedback: vec![] }, &spec, Source::Delivery)?;
         self.invalidate(task);
+        if unvalidated {
+            self.tasks.get_mut(task).expect("the delivering task exists").validation.waived.push(id.clone());
+        }
         let standing = self.lifecycle(lifecycles, task)?.delivery().cloned();
         let mut replacement_notice = None;
         if let Some(previous) = standing {

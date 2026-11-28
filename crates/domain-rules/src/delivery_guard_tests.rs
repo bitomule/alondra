@@ -262,7 +262,7 @@ proptest! {
 
 /// Alondra delivers the open pull request for the node, as a close an older version recorded asks.
 fn deliver_for_the_node(s: &mut DomainState) {
-    s.tasks.get_mut(&TaskId::from("t")).unwrap().open_pr = Some(OpenPrPending::Deliver { result: None });
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().open_pr = Some(OpenPrPending::Deliver { result: None, unvalidated: false });
     let status = OpenPrStatus { state: PrState::Open, head: HEADS[0].into(), base: "main".into(), mergeable: PrMergeable::Computing, checks: PrChecks::None };
     must(s, Actor::System, Command::SettleOpenPr { task_id: "t".into(), status });
 }

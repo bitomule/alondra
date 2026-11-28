@@ -304,6 +304,9 @@ pub enum OpenPrPending {
     Deliver {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         result: Option<String>,
+        /// The user chose to review it as it is: it reaches them without the guard of its validation.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        unvalidated: bool,
     },
     /// The task was cancelled before it delivered the PR: Alondra closes it on GitHub with this
     /// comment.
@@ -1622,6 +1625,10 @@ pub struct DomainState {
     /// How nodes bring their PR's base into their branch, as the user set it in Settings.
     #[serde(default, skip_serializing_if = "BranchUpdate::is_default")]
     pub branch_update: BranchUpdate,
+    /// Whether the Mac's disk has less room than one more build needs, as the daemon last measured
+    /// it: a turn that ends empty then pauses its node until there is room.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub disk_short: bool,
 }
 impl DomainState {
     pub fn new(epoch: impl Into<DataEpoch>) -> Self {
@@ -1666,6 +1673,7 @@ impl DomainState {
             account_usage: Vec::new(),
             merge_method: MergeMethod::default(),
             branch_update: BranchUpdate::default(),
+            disk_short: false,
         }
     }
     /// The orchestrator has neither defined it into Tasks nor closed it.

@@ -47,7 +47,7 @@ fn settle_pr(s: &mut DomainState, status: OpenPrStatus) -> Result<CommandOutcome
 }
 /// The close an older build stored to deliver the PR once GitHub reported it.
 fn held(s: &mut DomainState, result: &str) {
-    s.tasks.get_mut(&TaskId::from("t")).unwrap().open_pr = Some(OpenPrPending::Deliver { result: Some(result.into()) });
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().open_pr = Some(OpenPrPending::Deliver { result: Some(result.into()), unvalidated: false });
 }
 fn alondras_delivery(s: &DomainState) -> &Interaction {
     let id = task(s).final_presentation.as_ref().expect("a delivery");
@@ -200,22 +200,19 @@ fn closed_by_cancel(s: &DomainState) {
 }
 
 /// The sequence the command audit recorded for musts #113 and #114 (revisions 196057 and
-/// 196122): record_turn_boundary, bind_orchestrator_session, settle_stall with close. It used to
-/// end in closing and then cancelled, with the PR left open on GitHub.
+/// 196122): record_turn_boundary, bind_orchestrator_session, settle_stall with close. A stop is
+/// never closed: the close is refused, and the task, its PR and the case stay as they were.
 #[test]
-fn the_recorded_settle_stall_of_a_task_with_its_pr_open_cancels_it_and_closes_the_pr() {
+fn the_recorded_settle_stall_close_of_a_task_with_its_pr_open_is_refused_and_changes_nothing() {
     let mut s = stalled_with_open_pr();
     must(&mut s, Actor::System, Command::BindOrchestratorSession { session_id: "orchestrator-session".into() });
-    let result = "The fix and its test are in PR #113, green.";
     let case = open_case(&s);
-    settle_case(&mut s, orchestrator(), StallOutcome::Close { result: result.into() });
-    assert!(!s.open(&s.interactions[&case]), "the close settles the case");
-    assert!(exec(&mut s, orchestrator(), Command::SettleStall { case_id: case.clone(), task_id: "t".into(),
-        outcome: StallOutcome::Close { result: result.into() } }).is_err(), "nobody settles the case again");
-    closed_by_cancel(&s);
-    assert_eq!(task(&s).stall_closing, Some(StallClosing::Settled { result: result.into() }));
-    must(&mut s, Actor::System, Command::ObservePrState { pr_id: PR.into(), head: HEAD.into(), base: "main".into(), state: PrState::Closed, merged_head: None });
-    assert_eq!(task(&s).open_pr, None, "GitHub reporting it closed ends the close");
+    let before = s.clone();
+    let refused = exec(&mut s, orchestrator(), Command::SettleStall { case_id: case.clone(), task_id: "t".into(),
+        outcome: StallOutcome::Close { result: "The fix and its test are in PR #113, green.".into() } }).unwrap_err();
+    assert_eq!(refused.code, "stall_never_closes");
+    assert_eq!(s, before);
+    assert!(s.open(&s.interactions[&case]), "the case still waits for an instruction");
     assert_aggregate_rules(&s);
 }
 
@@ -302,11 +299,20 @@ fn a_pr_merged_on_github_finishes_the_task_instead_of_cancelling_it() {
     assert!(s.finished(task(&s)) && task(&s).wrap_up.asked_at.is_some(), "the node is asked to clean up and close");
 }
 
+/// A case Alondra leaves unsettled cancels nothing: the node is told to go on, with its PR open
+/// and not delivered.
+fn goes_on_with_its_pr_open(s: &DomainState) {
+    assert_eq!((task(s).ending, task(s).open_pr.clone(), task(s).final_presentation.clone()), (None, None, None));
+    assert!(!task(s).over());
+    assert_eq!(pr(s).state, PrState::Open);
+    assert!(!s.lifecycle_of(&"t".into()).unwrap().pending_inputs().is_empty(), "the node is told to go on");
+}
+
 #[test]
-fn alondra_leaving_the_case_unsettled_also_closes_the_open_pr() {
+fn alondra_leaving_the_case_unsettled_never_closes_the_open_pr() {
     let mut s = stalled_with_open_pr();
     settle_case(&mut s, Actor::System, StallOutcome::Unsettled);
-    closed_by_cancel(&s);
+    goes_on_with_its_pr_open(&s);
 }
 
 #[test]
@@ -401,8 +407,9 @@ enum Closer {
 }
 
 proptest! {
-    /// Whoever closes a task with its PR open, the task is never cancelled with its PR open and
-    /// nothing left to close it: every cancel and close closes the PR on GitHub.
+    /// Whoever settles or cancels a task with its PR open, the task is never cancelled with its PR
+    /// open and nothing left to close it: every cancel closes the PR on GitHub, and a stop never
+    /// cancels it.
     #[test]
     fn no_close_leaves_a_cancelled_task_with_its_pr_open(
         closer in prop_oneof![Just(Closer::SettleClose), Just(Closer::SettleUnsettled), Just(Closer::OrchestratorCancel), Just(Closer::UserCancel)],
@@ -413,12 +420,16 @@ proptest! {
         let mut s = stalled_with_open_pr();
         let case = open_case(&s);
         let settle = |outcome| Command::SettleStall { case_id: case.clone(), task_id: "t".into(), outcome };
-        let _ = match closer {
+        let settled = match closer {
             Closer::SettleClose => exec(&mut s, orchestrator(), settle(StallOutcome::Close { result: "Done".into() })),
             Closer::SettleUnsettled => exec(&mut s, Actor::System, settle(StallOutcome::Unsettled)),
             Closer::OrchestratorCancel => exec(&mut s, orchestrator(), Command::CancelTask { task_id: "t".into(), reason: None }),
             Closer::UserCancel => exec(&mut s, user(), Command::CancelTask { task_id: "t".into(), reason: None }),
-        }.unwrap();
+        };
+        match closer {
+            Closer::SettleClose => prop_assert_eq!(settled.unwrap_err().code, "stall_never_closes"),
+            _ => { settled.unwrap(); }
+        }
         if matches!(task(&s).open_pr, Some(OpenPrPending::Deliver { .. })) {
             settle_pr(&mut s, OpenPrStatus { state, head: PUSHED.into(), base: "main".into(), mergeable, checks }).unwrap();
         }
@@ -426,7 +437,8 @@ proptest! {
         let cancelled = t.cancelled() || t.ending == Some(TaskEnding::Cancelling);
         prop_assert!(!(cancelled && pr(&s).state == PrState::Open && !matches!(t.open_pr, Some(OpenPrPending::Close { .. }))),
             "cancelled with its PR open and nothing to close it: {:?} {:?}", t.state, t.open_pr);
-        prop_assert!(cancelled, "every close cancels the task: {:?} {:?}", t.state, t.open_pr);
+        let cancels = matches!(closer, Closer::OrchestratorCancel | Closer::UserCancel);
+        prop_assert_eq!(cancelled, cancels, "only a cancel cancels the task: {:?} {:?}", t.state, t.open_pr);
         prop_assert!(task(&s).final_presentation.is_none(), "no close delivers the PR");
         assert_aggregate_rules(&s);
     }
@@ -434,9 +446,9 @@ proptest! {
 
 /// Alondra settles a case the orchestrator left unsettled with no words of its own. With the PR
 /// open and a message of the user's unanswered, that close used to be refused for the message, so
-/// the case could never be settled: it now says why in the result and closes the PR like any cancel.
+/// the case could never be settled: it now tells the node to go on, message and all.
 #[test]
-fn alondras_close_of_a_stop_with_a_user_message_unanswered_closes_the_open_pr_with_why() {
+fn alondras_settlement_of_a_stop_with_a_user_message_unanswered_tells_the_node_to_go_on() {
     let mut s = stalled_with_open_pr();
     must(&mut s, Actor::System, Command::TellNode {
         task_id: "t".into(), text: "Prepare an additional report".into(), from_user: true, answers: None,
@@ -448,14 +460,13 @@ fn alondras_close_of_a_stop_with_a_user_message_unanswered_closes_the_open_pr_wi
     }
     assert!(!task(&s).pending_user_inputs.is_empty(), "the user's message is still unanswered");
     settle_case(&mut s, Actor::System, StallOutcome::Unsettled);
-    closed_by_cancel(&s);
-    assert_eq!(task(&s).stall_closing, Some(StallClosing::Settled { result: crate::UNSETTLED_UNANSWERED.into() }));
-    assert!(task(&s).pending_user_inputs.is_empty());
+    goes_on_with_its_pr_open(&s);
+    assert!(!task(&s).pending_user_inputs.is_empty(), "the message is kept for the node");
     assert_aggregate_rules(&s);
 }
 
 #[test]
-fn a_stall_explanation_for_a_user_message_is_the_result_of_the_cancel() {
+fn a_close_of_a_stop_with_a_user_message_unanswered_is_refused() {
     let mut s = stalled_with_open_pr();
     must(&mut s, Actor::System, Command::TellNode {
         task_id: "t".into(), text: "Prepare an additional report".into(), from_user: true, answers: None,
@@ -465,11 +476,12 @@ fn a_stall_explanation_for_a_user_message_is_the_result_of_the_cancel() {
         start(&mut s, &turn);
         end_empty(&mut s, &turn);
     }
-    let explanation = "The node kept stopping and could not prepare the additional report";
-    settle_case(&mut s, orchestrator(), StallOutcome::Close { result: explanation.into() });
-    closed_by_cancel(&s);
-    assert_eq!(task(&s).stall_closing, Some(StallClosing::Settled { result: explanation.into() }));
-    assert!(task(&s).pending_user_inputs.is_empty());
+    let case_id = open_case(&s);
+    let before = s.clone();
+    let refused = exec(&mut s, orchestrator(), Command::SettleStall { case_id, task_id: "t".into(),
+        outcome: StallOutcome::Close { result: "The node kept stopping and could not prepare the additional report".into() } }).unwrap_err();
+    assert_eq!(refused.code, "stall_never_closes");
+    assert_eq!(s, before);
     assert_aggregate_rules(&s);
 }
 

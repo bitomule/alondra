@@ -1,21 +1,18 @@
-//! A node that stops with nothing explaining its next step is Alondra's to fix, never the user's:
+//! A node that stops with nothing explaining its next step is told what it lacks, never closed:
 //! Alondra hands it back its turn up to `EMPTY_TURN_WAKES` times in a row, and the next stop is a
-//! case for the orchestrator, which settles it with one closed outcome. Cases are counted since
-//! the task last moved on; past the limit the only outcome is to close the task with a result.
+//! case for the orchestrator, which settles it with an instruction. Cases are counted since the
+//! task last moved on; past the limit its task waits for the user.
 use super::*;
 
-/// The orchestrator's settlement of a stopped node: the node gets the instruction, or the task
-/// ends with the result as any cancel ends it, closing a PR it has not delivered. A PR it delivered
-/// waits for the user: the case is settled and the task goes on waiting.
+/// A settlement of a stopped node: the node gets the instruction. A case nobody settled in time is
+/// left `Unsettled` by Alondra: a delivery waits for the user as it is, and any other node is told
+/// to go on; its next stop past the limit waits for the user. Nothing is cancelled, closed or
+/// delivered.
 pub(crate) fn settle_stall(domain: &mut DomainState, actor: &Actor, case_id: &InteractionId, task: &TaskId, outcome: &StallOutcome,
-    effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+    _effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
     domain.settle_stall_guard(actor, case_id, task, outcome)?;
-    // Alondra closing a task whose node never answered a message of the user's says so in the
-    // result, as the close no longer waits for that message.
-    let text = match outcome {
-        StallOutcome::Unsettled if !domain.task(task)?.pending_user_inputs.is_empty() && domain.open_pr_of(task).is_some() => Some(UNSETTLED_UNANSWERED.to_owned()),
-        outcome => outcome.written().map(|(_, text)| text.trim().to_owned()),
-    };
+    let delivered = domain.lifecycle(lifecycles, task)?.phase() == alondra_domain::TaskPhase::Delivered;
+    let text = outcome.written().map(|(_, text)| text.trim().to_owned());
     let at = domain.revision + 1;
     let i = domain.interactions.get_mut(case_id).expect("the guard found it");
     if let InteractionPayload::Question { answer, .. } = &mut i.payload {
@@ -23,33 +20,20 @@ pub(crate) fn settle_stall(domain: &mut DomainState, actor: &Actor, case_id: &In
             attachments: vec![],
             option_id: outcome.option_id().into(),
             inputs: text.iter().map(|text| (ANSWER_TEXT.to_owned(), InputValue::Text(text.clone()))).collect(),
-            responder: match actor { Actor::System => "alondra", _ => "alondra-orchestrator" }.into(),
+            responder: match actor { Actor::System => UNSETTLED_RESPONDER, _ => "alondra-orchestrator" }.into(),
             at_revision: at,
             decision: None,
         });
     }
     i.revision = at;
-    match outcome {
-        StallOutcome::Instruct { .. } => {
-            let record = LifecycleRecord::Answered { card: case_id.clone(), input: domain.next_input(task), text };
-            domain.decide(lifecycles, task, record)
-        }
-        StallOutcome::Close { .. } | StallOutcome::Unsettled if domain.lifecycle(lifecycles, task)?.phase() == alondra_domain::TaskPhase::Delivered
-            && (*outcome == StallOutcome::Unsettled || domain.open_pr_of(task).is_some()) => {
-            let text = if domain.work_after_merge(task, domain.lifecycle(lifecycles, task)?).is_some() { UNSETTLED_AFTER_MERGE } else { UNSETTLED_DELIVERY };
-            let record = LifecycleRecord::Answered { card: case_id.clone(), input: domain.next_input(task), text: Some(text.into()) };
-            domain.decide(lifecycles, task, record)
-        }
-        StallOutcome::Close { .. } | StallOutcome::Unsettled => {
-            let t = domain.tasks.get_mut(task).expect("the guard found it");
-            t.stall_closing = Some(match text {
-                Some(result) => StallClosing::Settled { result },
-                None => StallClosing::Unsettled,
-            });
-            t.pending_user_inputs.clear();
-            domain.close_task(actor, task, effects, lifecycles)
-        }
-    }
+    let text = match outcome {
+        StallOutcome::Instruct { .. } => text,
+        _ if !delivered => Some(UNSETTLED_INSTRUCT.into()),
+        _ if domain.work_after_merge(task, domain.lifecycle(lifecycles, task)?).is_some() => Some(UNSETTLED_AFTER_MERGE.into()),
+        _ => Some(UNSETTLED_DELIVERY.into()),
+    };
+    let record = LifecycleRecord::Answered { card: case_id.clone(), input: domain.next_input(task), text };
+    domain.decide(lifecycles, task, record)
 }
 /// A delivery, a card of the node to the user or the user's word on its task means the task
 /// moved on: its count of cases starts again.

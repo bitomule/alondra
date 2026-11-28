@@ -368,10 +368,18 @@ impl DomainState {
         DeliveryCheck::Validated
     }
 
+    /// Whether the user chose to review `delivery` of `task_id` as it is, without its validation.
+    pub fn waived(&self, task_id: &TaskId, delivery: &crate::InteractionId) -> bool {
+        self.tasks.get(task_id).is_some_and(|task| task.validation.waived.contains(delivery))
+    }
+
     /// The guard of the lifecycle's delivery: the delivery `delivery` of `task_id` is recorded
     /// only when its validation admits it.
     pub fn delivery_admitted(&self, task_id: &TaskId, delivery: &crate::InteractionId) -> Result<(), DomainError> {
         let Some(crate::InteractionPayload::Delivery { targets, .. }) = self.interactions.get(delivery).map(|i| &i.payload) else { return Ok(()) };
+        if self.waived(task_id, delivery) {
+            return Ok(());
+        }
         let who = self.tasks.get(task_id).map(Deliverer::of).unwrap_or_default();
         match self.delivery_check(task_id, targets).refusal_to(who) {
             Some(error) => Err(error),
@@ -396,7 +404,7 @@ impl DomainState {
         let next = match &check {
             DeliveryCheck::NotGated | DeliveryCheck::Validated => return Ok(()),
             DeliveryCheck::Unread(_) => {
-                task.open_pr = Some(OpenPrPending::Deliver { result });
+                task.open_pr = Some(OpenPrPending::Deliver { result, unvalidated: false });
                 return Ok(());
             }
             DeliveryCheck::SpecChangeOpen => return Ok(()),

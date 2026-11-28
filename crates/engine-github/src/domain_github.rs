@@ -1113,22 +1113,24 @@ pub mod tests {
         let domain = crate::unwired(&fixture.0).unwrap();
         registered(&domain);
         drop(domain);
-        let held = serde_json::to_string(&OpenPrPending::Deliver { result: None }).unwrap();
+        let held = serde_json::to_string(&OpenPrPending::Deliver { result: None, unvalidated: false }).unwrap();
         rusqlite::Connection::open(crate::domain_store::active_path(&fixture.0)).unwrap()
             .execute("INSERT INTO task_open_prs(task_id,pending) VALUES('t',?1)", [held]).unwrap();
         let domain = crate::unwired(&fixture.0).unwrap();
-        assert_eq!(domain.state().unwrap().tasks[&"t".into()].open_pr, Some(OpenPrPending::Deliver { result: None }));
+        assert_eq!(domain.state().unwrap().tasks[&"t".into()].open_pr, Some(OpenPrPending::Deliver { result: None, unvalidated: false }));
         domain
     }
 
     #[tokio::test]
-    async fn the_orchestrators_close_of_a_task_with_its_pr_open_delivers_it_without_github() {
-        let (_fixture, domain) = open("open-pr-deliver-now");
+    async fn the_orchestrators_cancel_of_a_task_with_its_pr_open_closes_it_without_delivering_it() {
+        let (_fixture, domain) = open("open-pr-cancel-now");
         registered(&domain);
         command(&domain, Actor::Orchestrator { generation: 0 }, "cancel", Command::CancelTask { task_id: "t".into(), reason: None });
         let state = domain.state().unwrap();
         let t = &state.tasks[&"t".into()];
-        assert_eq!((t.state, t.open_pr.clone()), (TaskState::ForYourReview, None), "delivered in the close itself");
+        assert_eq!((t.state, t.open_pr.clone()), (TaskState::Closing, Some(OpenPrPending::Close { comment: "Cancelled in Alondra: Task".into() })),
+            "cancelled in the same command, with its PR to close on GitHub");
+        assert!(t.final_presentation.is_none(), "nothing is delivered");
     }
 
     #[tokio::test]

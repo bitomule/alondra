@@ -707,6 +707,7 @@ pub fn look(domain: &dyn Runtime, machine: Machine) -> Vec<Action> {
         if watch.under_floor() {
             crate::admission::hold_for_disk(domain, now_millis());
         }
+        record_build_room(domain, now_millis());
     }
     let previous = watch.incident();
     let fixed = fixed(domain, previous.as_ref());
@@ -723,6 +724,20 @@ pub fn look(domain: &dyn Runtime, machine: Machine) -> Vec<Action> {
     domain.admission().poke();
     domain.machine_watch().sampled.notify_one();
     actions
+}
+
+/// Tells the domain whether the disk has room for one more build, on top of what the nodes at work
+/// may still take, when that changed or while a node a turn left without room still waits for it.
+pub fn record_build_room(domain: &dyn Runtime, now: Millis) {
+    let state = domain.state();
+    let working = crate::admission::reserving_tasks(&state, crate::admission::working_tasks(domain, &state).iter());
+    let short = domain.machine_watch().disk_room(&working, None, now).is_some();
+    if short == state.disk_short && (short || !state.waits_for_disk()) {
+        return;
+    }
+    if let Err(error) = crate::admission::system_command(domain, alondra_domain_model::Command::RecordDiskRoom { short }) {
+        log!("the room for one more build on the disk was not recorded: {error}");
+    }
 }
 
 /// Whether the sample measured the disk with room, past the line it is low at, and no disk

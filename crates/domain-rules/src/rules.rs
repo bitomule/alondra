@@ -2004,6 +2004,13 @@ pub(crate) fn apply(
             }
             domain.last_words.insert(agent_id.clone(), clip(text.trim(), LAST_WORDS_MAX));
         }
+        Command::RecordDiskRoom { short } => {
+            system(actor)?;
+            domain.disk_short = *short;
+            if !*short {
+                domain.resume_waiting_for_disk(lifecycles)?;
+            }
+        }
         Command::AdvanceOrchestratorGeneration { generation } => {
             system(actor)?;
             if *generation <= domain.orchestrator_generation || *generation > MAX_REVISION {
@@ -3552,6 +3559,7 @@ pub(crate) fn apply(
             };
             domain.stack_ready_for_merge(&a.pr_id)?;
             if let Some(InteractionPayload::Delivery { targets, .. }) = domain.interactions.get(&a.presentation_id).map(|i| &i.payload)
+                && !domain.waived(&a.task_id, &a.presentation_id)
                 && let Some(refusal) = domain.delivery_check(&a.task_id, targets).refusal(None)
             {
                 return Err(refusal);
@@ -3791,7 +3799,7 @@ pub(crate) fn apply(
             t.stall_closing = None;
             t.wrap_up = WrapUp::default();
             t.final_presentation = None;
-            t.open_pr = Some(OpenPrPending::Deliver { result });
+            t.open_pr = Some(OpenPrPending::Deliver { result, unvalidated: false });
             domain.decide(lifecycles, task_id, LifecycleRecord::Reopened { input: domain.next_input(task_id) })?;
             settle_open_pr(domain, actor, task_id, status, Some(pr_id), effects, created, lifecycles)?;
         }

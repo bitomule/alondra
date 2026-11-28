@@ -1,4 +1,4 @@
-name = "a pull request Alondra delivered for a node that kept stopping closes its planned task once merged, when the node's turn after the cleanup request ends at rest, across a restart of the daemon, and the task waiting on it starts"
+name = "a node that kept stopping with its pull request registered and not presented is told so, the orchestrator cannot close it and instructs it instead, and the pull request it then presents closes its planned task once merged, when the node's turn after the cleanup request ends at rest, across a restart of the daemon, and the task waiting on it starts"
 fixes = "#695"
 max_virtual = "2h"
 
@@ -78,7 +78,24 @@ max = "5m"
 [[step]]
 do = "settle_stall"
 task = "t1"
-result = "The GitHub port and its adapter are in pull request #7"
+close = "The GitHub port and its adapter are in pull request #7"
+refused = "stall_never_closes"
+
+[[step]]
+do = "settle_stall"
+task = "t1"
+text = "Present pull request demo/app#7 with present_result"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d1"
+prs = [7]
+body = "The GitHub client is behind a port, with its adapter."
 
 [[step]]
 do = "rest"
@@ -86,12 +103,12 @@ max = "5m"
 
 [[step]]
 do = "checkpoint"
-name = "delivered-for-the-node"
+name = "presented-after-the-instruction"
 screens = ["home", "task:t1"]
 
 [[step]]
 do = "press"
-presentation = "open-pr-t1-33"
+presentation = "d1"
 action = "merge"
 
 [[step]]

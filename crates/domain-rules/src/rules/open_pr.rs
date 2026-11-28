@@ -52,7 +52,7 @@ pub(crate) fn settle_open_pr(domain: &mut DomainState, actor: &Actor, task: &Tas
     system(actor)?;
     head(&status.head)?;
     nonempty(&status.base)?;
-    let Some(OpenPrPending::Deliver { result }) = domain.task(task)?.open_pr.clone() else {
+    let Some(OpenPrPending::Deliver { result, unvalidated }) = domain.task(task)?.open_pr.clone() else {
         return refuse("open_pr_settled", "task_id", &format!("Task {task} has no open pull request left to deliver"));
     };
     let pr = selected.and_then(|id| domain.pull_requests.get(id))
@@ -70,5 +70,5 @@ pub(crate) fn settle_open_pr(domain: &mut DomainState, actor: &Actor, task: &Tas
         }
         return domain.cancel(task, effects, lifecycles);
     }
-    domain.deliver_open_pr(task, &pr, status, result, created, lifecycles)
+    domain.deliver_open_pr(task, &pr, status, result, unvalidated, created, lifecycles)
 }

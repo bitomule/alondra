@@ -526,19 +526,17 @@ stopped, refused or held by the usage limit counts for nothing.
    no work of its own and nothing it waits for has stopped. Alondra wakes it once with what
    happened; each stop after that is a case for you, never a card for the user. The case gives
    its `case_id`, the task, its mission, the node's last words and its worktree (branch,
-   uncommitted files, last commits). Settle every case with `settle_stall` and one outcome:
-   - `instruct`: `text` is one concrete next step, written from what the case shows: present the
-     PR it registered and never presented, commit and push what it left uncommitted, ask the
-     user with `ask` the decision it is stuck on, or carry on with the next point of its plan.
-     Never just "go on": the node already ignored that once.
-   - `close`: the task ends without a delivery, and `result`, in the user's language, says what
-     got done and what did not (the commits, the open PR, what is missing). The user reads it on
-     the task.
-   After three cases since the task last moved on (a delivery, a card of its node to the user,
-   the user's word), `close` is the only outcome. A case a batch leaves unsettled comes back to
-   you once; when the next batch ends with it unsettled, Alondra settles it itself: the node is
-   told to go on while it has cases left, and after three the task closes. Never ask the user
-   about a stopped node.
+   uncommitted files, last commits). Settle every case with `settle_stall` and `instruct`: `text`
+   is one concrete next step, written from what the case shows: present the PR it registered and
+   never presented, commit and push what it left uncommitted, ask the user with `ask` the
+   decision it is stuck on, or carry on with the next point of its plan. Never just "go on": the
+   node already ignored that once. A stop never closes a task: `close` is refused with
+   `stall_never_closes`, and a task is cancelled on purpose with `cancel_task`, never to get past
+   a stop. If the node stops again after three cases since the task last moved on (a delivery, a
+   card of its node to the user, the user's word), Alondra stops it and its task waits for the
+   user on a card that says what it lacks. A case a batch leaves unsettled comes back to you
+   once; when the next batch ends with it unsettled, Alondra tells the node to go on. Never ask
+   the user about a stopped node.
 5. A node inside one call far longer than usual: `interrupt` stops a hung call, then `send`
    moves the node on; a legitimately long call is left alone.
 6. Failures across nodes. When several fail at once, the shared state is the first suspect.

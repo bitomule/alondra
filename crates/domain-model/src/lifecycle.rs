@@ -1660,6 +1660,7 @@ impl DomainState {
         } else {
             self.turn_await(task).filter(|_| unexplained)
         };
+        let awaits = awaits.or_else(|| (unexplained && self.disk_short).then_some(TurnAwait::Machine));
         let empty = unexplained && awaits.is_none();
         let wake = (empty && self.lifecycle(lifecycles, task)?.hands_back_an_empty_turn()).then(|| self.next_input(task));
         if wake.is_none() && awaits.is_none() {
@@ -1667,6 +1668,7 @@ impl DomainState {
         }
         let wakes = self.lifecycle(lifecycles, task)?.empty_turns() + 1;
         let text = wake.as_ref().map(|_| self.empty_turn(task).wake_text_at(wakes));
+        let stalled = stalled && !self.stops_for_the_user(task);
         self.decide(lifecycles, task, LifecycleRecord::TurnEnded { turn: turn.into(), unheard_card: card.clone(), text, wake, awaits, stalled })?;
         if empty && self.idle_after_merge(task, lifecycles)? {
             self.end_post_merge(task, PostMergeEnd::TurnEnded, lifecycles)?;
@@ -1805,7 +1807,8 @@ impl DomainState {
             let wake = if executing { self.wake_for(&task, lifecycles)? } else { None };
             let wakes = self.lifecycle(lifecycles, &task)?.empty_turns() + 1;
             let text = wake.as_ref().map(|_| self.empty_turn(&task).wake_text_at(wakes));
-            self.decide(lifecycles, &task, LifecycleRecord::AwaitEnded { unheard_card: card.clone(), text, wake, stalled: true })?;
+            let stalled = !self.stops_for_the_user(&task);
+            self.decide(lifecycles, &task, LifecycleRecord::AwaitEnded { unheard_card: card.clone(), text, wake, stalled })?;
             if self.lifecycle(lifecycles, &task)?.cards().iter().any(|(required, _)| **required == card) {
                 self.open_stall(&task, card, effects)?;
             }
@@ -1813,10 +1816,40 @@ impl DomainState {
         Ok(())
     }
 
+    /// The nodes whose turn ended empty while the disk had no room for one more build wait for the
+    /// machine: once there is room, the same node is told so and goes on, with no wake counted.
+    pub fn resume_waiting_for_disk(&mut self, lifecycles: &mut Lifecycles) -> Result<()> {
+        for task in self.waiting_for_disk() {
+            let input = self.next_input(&task);
+            self.decide(lifecycles, &task, LifecycleRecord::Told { input, text: Some(DISK_ROOM_AGAIN.into()), answers: None })?;
+        }
+        Ok(())
+    }
+
+    /// The open tasks whose node waits for room on the disk since its turn ended without it.
+    fn waiting_for_disk(&self) -> Vec<TaskId> {
+        self.lifecycle_journal.keys()
+            .filter(|task| self.tasks.get(*task).is_some_and(|t| !t.state.terminal()))
+            .filter(|task| self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.awaits() == Some(&Await::Machine)))
+            .cloned().collect()
+    }
+
+    /// Whether a node waits for room on the disk since its turn ended without it.
+    pub fn waits_for_disk(&self) -> bool {
+        !self.waiting_for_disk().is_empty()
+    }
+
     /// Why a turn of `task` that ended with nothing explaining its next step is empty.
+    /// It is read from the task's state alone, never from what the node wrote: a validator owes
+    /// the results of its round, any other node the pull request it registered and did not present.
     pub fn empty_turn(&self, task: &TaskId) -> EmptyTurn {
         let Some(t) = self.tasks.get(task) else { return EmptyTurn::Unexplained };
-        self.undelivered_pr(t).map_or(EmptyTurn::Unexplained, |pr| EmptyTurn::UnpresentedPr { number: pr.number })
+        if t.stages.role() == Some(ExecutionRole::Validator)
+            && let Some(round) = t.validation.open_round()
+            && round.items.iter().all(|item| item.state == crate::validation::ValidationState::Running) {
+            return EmptyTurn::UnrecordedValidation { task: task.clone(), round: round.number };
+        }
+        self.undelivered_pr(t).map_or(EmptyTurn::Unexplained, |pr| EmptyTurn::UnpresentedPr { pr: format!("{}#{}", pr.repository, pr.number) })
     }
 
     /// The step the node of `task` still owes its delivery while it rests: the answer to its own
@@ -1931,7 +1964,8 @@ impl DomainState {
     /// Whether `card` is a case about a stopped node that Alondra settled itself, for nobody settled it.
     fn left_unsettled(&self, card: &InteractionId) -> bool {
         self.interactions.get(card).is_some_and(|i| is_stall_case(i) && matches!(&i.payload,
-            InteractionPayload::Question { answer: Some(answer), .. } if answer.option_id == STALL_CLOSE))
+            InteractionPayload::Question { answer: Some(answer), .. }
+                if answer.option_id == STALL_CLOSE || (answer.responder == UNSETTLED_RESPONDER && answer.inputs.is_empty())))
     }
 
     /// Whether what a turn ended waiting for ended with nothing told to the node.
@@ -2032,10 +2066,23 @@ impl DomainState {
         if !self.lifecycle_journal.contains_key(&task_id) || !self.lifecycle(lifecycles, &task_id)?.cards().iter().any(|(held, _)| *held == card) {
             return Ok(false);
         }
-        if option == CANCEL_TASK {
+        let stopped = self.interactions.get(card).is_some_and(super::checks::is_stopped_card);
+        if option == CANCEL_TASK || (stopped && option == super::checks::STOPPED_CANCEL) {
             self.close_task(actor, &task_id, effects, lifecycles)?;
             return Ok(true);
         }
+        if stopped && option == super::checks::STOPPED_REVIEW_AS_IS {
+            if self.undelivered_pr(&self.tasks[&task_id]).is_none() {
+                return Err(DomainError::new("invalid_input", "The task has no open pull request left to review: let it go on, or cancel it"));
+            }
+            self.tasks.get_mut(&task_id).expect("found above").open_pr = Some(OpenPrPending::Deliver {
+                result: Some(super::checks::NOT_VALIDATED_RESULT.into()), unvalidated: true });
+            self.invalidate(&task_id);
+            let record = LifecycleRecord::Answered { card: card.clone(), input: self.next_input(&task_id), text: Some(super::checks::REVIEWED_AS_IS.into()) };
+            self.decide(lifecycles, &task_id, record)?;
+            return Ok(true);
+        }
+        let option = if stopped && option == super::checks::STOPPED_GO_ON { CARRY_ON } else { option };
         let after_merge = self.work_after_merge(&task_id, self.lifecycle(lifecycles, &task_id)?);
         if option == CLOSE_TASK && after_merge.is_some() {
             self.require_checklist_proof(&self.tasks[&task_id])?;
@@ -2391,7 +2438,8 @@ impl DomainState {
             return self.decide(lifecycles, task, record);
         }
         let unheard_card = InteractionId(format!("{STALLED_PREFIX}{}", card.0.trim_start_matches(DROPPED_PREFIX)));
-        self.decide(lifecycles, task, LifecycleRecord::DroppedDiscarded { card: card.clone(), unheard_card: unheard_card.clone(), stalled: true })?;
+        let stalled = !self.stops_for_the_user(task);
+        self.decide(lifecycles, task, LifecycleRecord::DroppedDiscarded { card: card.clone(), unheard_card: unheard_card.clone(), stalled })?;
         if self.lifecycle(lifecycles, task)?.cards().iter().any(|(held, _)| **held == unheard_card) {
             self.open_stall(task, unheard_card, effects)?;
         }
@@ -2955,8 +3003,10 @@ pub const TURN_ENDED_TWICE_WHY: &str = "A turn of it ended without a result, a q
 pub enum EmptyTurn {
     /// Nothing explains the task's next step.
     Unexplained,
-    /// The node registered pull request `number`, still open, and never presented it.
-    UnpresentedPr { number: u64 },
+    /// The node registered pull request `pr` (`owner/repo#number`), still open, and never presented it.
+    UnpresentedPr { pr: String },
+    /// The validator of round `round` of `task` recorded no result of it.
+    UnrecordedValidation { task: TaskId, round: u32 },
     /// The node presented its delivery, asked the user on `card` what `need` says, was told the
     /// answer, `said`, and rested on it.
     UnactedAnswer { card: InteractionId, need: String, said: String },
@@ -2968,7 +3018,8 @@ impl EmptyTurn {
     pub fn wake_text(&self) -> String {
         match self {
             Self::Unexplained => WAKE_INSTRUCTION.to_owned(),
-            Self::UnpresentedPr { number } => format!("Your turn ended and you registered pull request #{number} without presenting it: present it with `present_result` (is_final true, the pull request in targets) and end your turn. {WAKE_LIMIT}"),
+            Self::UnpresentedPr { pr } => format!("Your pull request {pr} is open and not presented: present it with present_result, or ask the user with ask. {WAKE_LIMIT}"),
+            Self::UnrecordedValidation { task, round } => format!("You validate round {round} of task {task} and have recorded no result: record each one with record_validation, then deliver or send the work back with end_validation. {WAKE_LIMIT}"),
             Self::UnactedAnswer { card, need, said } => format!("You asked “{need}” (card {card}) and the user answered: “{said}”. That answer is final and already yours: act on it now. If your delivery changes, present it again with `present_result`; if it stands as it is, present it again as it is. {WAKE_LIMIT}"),
             Self::AfterMerge { reason } => format!("{} {WAKE_LIMIT}", post_merge_carry_on_instruction(reason)),
         }
@@ -2984,17 +3035,20 @@ impl EmptyTurn {
     pub fn stall_text(&self) -> String {
         match self {
             Self::Unexplained => "Nothing Alondra knows of explains it.".to_owned(),
-            Self::UnpresentedPr { number } => format!("It registered pull request #{number}, still open, and never presented it."),
+            Self::UnpresentedPr { pr } => format!("It registered pull request {pr}, still open, and never presented it."),
+            Self::UnrecordedValidation { round, .. } => format!("It validates round {round} and has recorded no result of it."),
             Self::UnactedAnswer { card, need, said } => format!("Its delivery waits for the user's review. After presenting it, it asked the user “{need}” (card {card}), the user answered “{said}”. It took that answer and rested without acting on it."),
             Self::AfterMerge { reason } => format!("Its PR is merged and it rests with the work it said runs after the merge (“{reason}”) still owed."),
         }
     }
 }
+/// What a node whose turn ended while the disk had no room for one more build is told once there is room.
+pub const DISK_ROOM_AGAIN: &str = "Your last turn ended while the disk had no room for one more build, so Alondra paused you. There is room again: carry on with your task and run again what was cut.";
 /// What a node is told when its host ended and left it owing what the user sent back.
 pub const STRANDED_INSTRUCTION: &str = "Nothing is running for your task, and the user still waits for what they sent back on your delivery. Check where you were and go on with it, then present your result again. Whatever you ran in the background ended and will not report back: run again what you still need.";
-pub const WAKE_INSTRUCTION: &str = "Your turn ended without a result, a question or work of your own running, and your task is still open. Deliver your result with `present_result`, ask the user with `ask`, or, if you wait for something, wait on it through its Alondra tool (`wait_for_machine`, `wait_for_tasks`, or `post_merge_work` with `waits_for`) and end your turn. If your turns keep ending this way, Alondra reminds you up to 3 times in a row; after that the orchestrator decides how your task goes on, and it may close it.";
+pub const WAKE_INSTRUCTION: &str = "Your turn ended without a result, a question or work of your own running, and your task is still open. Deliver your result with `present_result`, ask the user with `ask`, or, if you wait for something, wait on it through its Alondra tool (`wait_for_machine`, `wait_for_tasks`, or `post_merge_work` with `waits_for`) and end your turn. If your turns keep ending this way, Alondra reminds you up to 3 times in a row; after that the orchestrator tells you how to go on.";
 /// What a wake says follows when the node's turns keep ending empty.
-const WAKE_LIMIT: &str = "If your turns keep ending this way, Alondra reminds you up to 3 times in a row; after that the orchestrator decides how your task goes on, and it may close it.";
+const WAKE_LIMIT: &str = "If your turns keep ending this way, Alondra reminds you up to 3 times in a row; after that the orchestrator tells you how to go on.";
 
 pub const REFUSED_WHY: &str = "Claude Code cannot use the Claude API until this is fixed outside Alondra. Fix it, then tell the task to go on, or cancel it.";
 pub const INTERRUPTED_WHY: &str = "You stopped its turn. Tell it to carry on, write what to do, or cancel the task.";

@@ -3152,49 +3152,46 @@ fn a_response_to_a_request_claude_no_longer_waits_on_is_rejected_and_never_reach
     driver.stop().unwrap();
 }
 
-/// The stopped node's case is the orchestrator's, never a card of the user's: the orchestrator
-/// closes the task from it with its result, which the case keeps.
+/// The stopped node's case is the orchestrator's, never a card of the user's, and a stop is never
+/// closed: the orchestrator's close is refused, and the task and its case stay as they were.
 #[cfg(not(feature = "real-hosts"))]
-fn assert_the_orchestrator_closes_it_from_its_case(slice: &Slice) {
+fn assert_the_orchestrator_cannot_close_it_from_its_case(slice: &Slice) {
     let (case, _) = Slice::read_cards(&*slice.domain).into_iter().find(|(card, settled)| !settled && card.starts_with(STALLED_PREFIX)).expect("an open case");
     let state = slice.domain.state().unwrap();
     let open_for_user = |state: &DomainState| state.interactions.values()
         .filter(|card| card.recipient == alondra_domain_model::Recipient::User && card.scope == alondra_domain_model::Scope::Task { task_id: TASK.into() } && state.open(card))
         .count();
     assert_eq!(open_for_user(&state), 0, "no card asks the user how it goes on");
-    let result = "The release notes were never written.";
-    let close = Command::SettleStall { case_id: case.as_str().into(), task_id: TASK.into(), outcome: StallOutcome::Close { result: result.into() } };
+    let close = Command::SettleStall { case_id: case.as_str().into(), task_id: TASK.into(), outcome: StallOutcome::Close { result: "The release notes were never written.".into() } };
     let orchestrator = Actor::Orchestrator { generation: state.orchestrator_generation };
-    assert!(slice.domain.execute_with(&orchestrator, &envelope(&state, "orchestrator-closes", close), None, None, || Ok(())).unwrap().changed);
-    let state = slice.domain.state().unwrap();
-    let task = &state.tasks[&TaskId::from(TASK)];
-    assert!(task.over(), "the task ends");
-    assert_eq!(task.stall_closing, Some(alondra_domain_model::StallClosing::Settled { result: result.into() }));
-    assert!(matches!(&state.interactions[&case.as_str().into()].payload, InteractionPayload::Question { answer: Some(answer), .. } if answer.option_id == STALL_CLOSE),
-        "the case keeps the orchestrator's outcome");
-    assert_eq!(open_for_user(&state), 0, "nobody asked the user");
+    let refused = slice.domain.execute_with(&orchestrator, &envelope(&state, "orchestrator-closes", close), None, None, || Ok(())).unwrap_err();
+    assert!(matches!(&refused, StoreError::Domain(error) if error.code == "stall_never_closes"), "{refused:?}");
+    let after = slice.domain.state().unwrap();
+    assert!(!after.tasks[&TaskId::from(TASK)].over(), "the task goes on");
+    assert!(after.open(&after.interactions[&case.as_str().into()]), "the case still waits for an instruction");
+    assert_eq!(open_for_user(&after), 0, "nobody asked the user");
 }
 
 #[cfg(not(feature = "real-hosts"))]
 #[test]
-fn the_orchestrator_closes_a_stopped_sdk_task_from_its_case() {
+fn the_orchestrator_cannot_close_a_stopped_sdk_task_from_its_case() {
     let slice = Slice::new();
     let mut driver = slice.launch();
     slice.settle(&mut driver);
-    assert_the_orchestrator_closes_it_from_its_case(&slice);
+    assert_the_orchestrator_cannot_close_it_from_its_case(&slice);
     driver.stop().unwrap();
 }
 
 
 #[cfg(not(feature = "real-hosts"))]
 #[test]
-fn the_orchestrator_closes_a_task_stopped_after_an_approved_plan_from_its_case() {
+fn the_orchestrator_cannot_close_a_task_stopped_after_an_approved_plan_from_its_case() {
     let slice = Slice::new();
     let (mut driver, card) = slice.asked("decide:plan");
     slice.answer(&card, Hold::APPROVE, None).unwrap();
     slice.rest(&mut driver);
     assert_eq!(slice.control_rows()[0].2, "handed");
-    assert_the_orchestrator_closes_it_from_its_case(&slice);
+    assert_the_orchestrator_cannot_close_it_from_its_case(&slice);
     driver.stop().unwrap();
 }
 

@@ -487,7 +487,7 @@ fn a_pr_registered_after_the_delivery_holds_the_task_open_and_tells_the_node() {
     let task = &s.tasks[&TASK.into()];
     assert!(!s.finished(task), "the other PR is still open");
     assert_eq!(s.undelivered_pr(task).map(|pr| pr.number), Some(6));
-    assert_eq!(s.empty_turn(&TASK.into()), EmptyTurn::UnpresentedPr { number: 6 });
+    assert_eq!(s.empty_turn(&TASK.into()), EmptyTurn::UnpresentedPr { pr: "acme/storefront#6".into() });
 }
 
 #[test]

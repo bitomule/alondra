@@ -250,9 +250,10 @@ pub enum Step {
     /// `card` scoped to that task. With `refused`, the daemon must turn it down with that code, and
     /// nothing is shown.
     OrchestratorAction { task: String, card: String, title: String, #[serde(default)] refused: Option<String> },
-    /// The orchestrator closes the case of the stopped node of `task` with `result`, as
-    /// `settle_stall` does with `close`.
-    SettleStall { task: String, result: String },
+    /// The orchestrator settles the case of the stopped node of `task`, as `settle_stall` does:
+    /// with `text`, the instruction the node gets; with `close`, the close an older version
+    /// offered. With `refused`, the daemon must turn it down with that code.
+    SettleStall { task: String, #[serde(default)] text: Option<String>, #[serde(default)] close: Option<String>, #[serde(default)] refused: Option<String> },
     /// The user writes `text` in the reply field of the card `card` of the home, as the app does.
     Reply { card: String, text: String },
     /// Files of the daemon's home are written as another process of the Mac writes them, each

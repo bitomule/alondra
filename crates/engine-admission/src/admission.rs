@@ -1314,7 +1314,7 @@ pub fn release_queued(domain: &dyn Runtime, task: &TaskId) -> Result<(), &'stati
     Ok(())
 }
 
-fn system_command(domain: &dyn Runtime, command: alondra_domain_model::Command) -> Result<(), alondra_domain_model::DomainError> {
+pub(crate) fn system_command(domain: &dyn Runtime, command: alondra_domain_model::Command) -> Result<(), alondra_domain_model::DomainError> {
     let state = domain.state();
     domain.system_command(alondra_domain_model::CommandEnvelope {
         protocol_version: alondra_domain_model::PROTOCOL_VERSION,

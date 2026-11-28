@@ -749,16 +749,19 @@ impl Context<'_> {
                 })?;
                 self.settle().await?;
             }
-            Step::SettleStall { task, result } => {
+            Step::SettleStall { task, text, close, refused } => {
                 let state = self.daemon().domain.state().map_err(|e| Self::failed(index, e))?;
                 let task_id = alondra_domain_model::TaskId::from(task.as_str());
                 let case_id = state.interactions.values()
                     .find(|i| alondra_domain_model::is_stall_case(i) && state.open(i) && i.scope == (Scope::Task { task_id: task_id.clone() }))
                     .map(|i| i.id.clone())
                     .ok_or_else(|| Self::failed(index, format!("no open case about the stopped node of {task}")))?;
-                self.command(index, orchestrator(), Command::SettleStall {
-                    case_id, task_id, outcome: alondra_domain_model::StallOutcome::Close { result: result.clone() },
-                })?;
+                let outcome = match (text, close) {
+                    (Some(text), None) => alondra_domain_model::StallOutcome::Instruct { text: text.clone() },
+                    (None, Some(result)) => alondra_domain_model::StallOutcome::Close { result: result.clone() },
+                    _ => return Err(Self::failed(index, "settle_stall takes either text or close")),
+                };
+                self.refusable(index, orchestrator(), refused.as_deref(), Command::SettleStall { case_id, task_id, outcome })?;
                 self.settle().await?;
             }
             Step::Reply { card, text } => {

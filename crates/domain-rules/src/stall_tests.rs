@@ -1,6 +1,6 @@
-//! A node that stops with nothing explaining its next step is Alondra's to fix, never the user's:
+//! A node that stops with nothing explaining its next step is told what it lacks, never closed:
 //! its first three stops in a row go back to it at once, the next one is a case the orchestrator
-//! settles with a closed outcome, and past the limit the only outcome is a task closed with a result.
+//! settles with an instruction, and past the limit its task waits for the user.
 use super::lifecycle_tests::{assert_aggregate_rules, deliver, exec, last, must, node, sdk_turn, user, world};
 use alondra_domain::EMPTY_TURN_WAKES;
 use super::*;
@@ -115,6 +115,7 @@ fn a_turn_end_is_recorded_once_whatever_the_state() {
     }
 }
 
+// spec: task-flow.stall/orchestrator-instructs
 #[test]
 fn the_instruction_reaches_the_node_and_its_next_stops_go_back_to_it_before_the_next_case() {
     let mut s = first_case();
@@ -135,23 +136,50 @@ fn the_instruction_reaches_the_node_and_its_next_stops_go_back_to_it_before_the_
     assert_aggregate_rules(&s);
 }
 
+fn stopped_card_of(s: &DomainState) -> Option<InteractionId> {
+    s.interactions.values().find(|i| is_stopped_card(i) && s.open(i)).map(|i| i.id.clone())
+}
+
 #[test]
-fn after_three_instructions_the_only_outcome_is_to_close_the_task_with_its_result() {
+fn after_three_instructions_the_next_stop_waits_for_the_user_and_cancels_nothing() {
     let mut s = first_case();
-    for _ in 0..STALL_ATTEMPTS {
+    for n in 0..STALL_ATTEMPTS {
         settle(&mut s, orchestrator(), instruct("Commit and push what is left")).unwrap();
-        stops_until_a_case(&mut s);
+        if n + 1 < STALL_ATTEMPTS {
+            stops_until_a_case(&mut s);
+        }
     }
-    let case = open_case(&s).unwrap();
-    assert!(matches!(&s.interactions[&case].payload, InteractionPayload::Question { options, .. } if options.iter().map(|o| o.id.as_str()).eq([STALL_CLOSE])));
-    let refused = settle(&mut s, orchestrator(), instruct("Try once more")).unwrap_err();
-    assert_eq!(refused.code, "stall_limit");
-    settle(&mut s, orchestrator(), StallOutcome::Close { result: "Half the fix is on branch fix/queue; the tests were never written.".into() }).unwrap();
+    for n in 0..=EMPTY_TURN_WAKES {
+        if stopped_card_of(&s).is_some() {
+            break;
+        }
+        let turn = format!("past-{n}");
+        start(&mut s, &turn);
+        end_empty(&mut s, &turn);
+    }
+    let card = stopped_card_of(&s).expect("past the limit the task waits for the user");
+    assert!(open_case(&s).is_none(), "no case goes to the orchestrator");
+    assert_eq!(lifecycle(&s).card_owner(&card), Some(alondra_domain::Owner::User));
     let t = &s.tasks[&TaskId::from("t")];
-    assert_eq!(t.stall_closing, Some(StallClosing::Settled { result: "Half the fix is on branch fix/queue; the tests were never written.".into() }));
-    assert!(t.over(), "the task ends");
-    assert!(user_cards(&s).is_empty(), "nobody asked the user");
+    assert!(!t.over() && t.ending.is_none(), "nothing is cancelled");
+    assert!(matches!(&s.interactions[&card].payload, InteractionPayload::Question { options, .. }
+        if options.iter().map(|o| o.id.as_str()).eq([STOPPED_GO_ON, STOPPED_CANCEL])), "with no pull request there is nothing to review");
     assert_aggregate_rules(&s);
+}
+
+// spec: task-flow.stall/stored-close-option
+#[test]
+fn a_case_stored_with_the_option_to_close_still_reads_and_closing_it_is_refused() {
+    let mut s = first_case();
+    let case = open_case(&s).unwrap();
+    if let InteractionPayload::Question { options, .. } = &mut s.interactions.get_mut(&case).unwrap().payload {
+        options.push(QuestionOption { id: STALL_CLOSE.into(), label: "Close the task with a result".into(), description: None });
+    }
+    let mut read: DomainState = serde_json::from_str(&serde_json::to_string(&s).unwrap()).expect("the state stored by 0.3.72 still reads");
+    let before = read.clone();
+    assert_eq!(settle(&mut read, orchestrator(), StallOutcome::Close { result: "What got done".into() }).unwrap_err().code, "stall_never_closes");
+    assert!(!read.tasks[&TaskId::from("t")].over(), "the task is not cancelled");
+    assert_eq!(read, before);
 }
 
 #[test]
@@ -178,7 +206,7 @@ fn the_users_word_while_a_case_is_open_withdraws_it() {
     assert_eq!(settle_closed(&mut s, &case).code, "stall_settled");
 }
 fn settle_closed(s: &mut DomainState, case: &InteractionId) -> DomainError {
-    exec(s, orchestrator(), Command::SettleStall { case_id: case.clone(), task_id: "t".into(), outcome: StallOutcome::Close { result: "Done".into() } }).unwrap_err()
+    exec(s, orchestrator(), Command::SettleStall { case_id: case.clone(), task_id: "t".into(), outcome: instruct("Go on") }).unwrap_err()
 }
 
 #[test]
@@ -192,9 +220,10 @@ fn only_the_orchestrator_or_alondra_settles_a_case_and_only_alondra_leaves_one_u
     assert_eq!(exec(&mut s, orchestrator(), Command::AnswerQuestion {
         attachments: vec![], interaction_id: case, option_id: STALL_INSTRUCT.into(), inputs: Default::default(),
     }).unwrap_err().code, "stall_needs_outcome");
+    assert_eq!(settle(&mut s, orchestrator(), StallOutcome::Close { result: "Done".into() }).unwrap_err().code, "stall_never_closes");
     settle(&mut s, Actor::System, StallOutcome::Unsettled).unwrap();
-    assert_eq!(s.tasks[&TaskId::from("t")].stall_closing, Some(StallClosing::Unsettled));
-    assert!(s.tasks[&TaskId::from("t")].over());
+    assert!(!s.tasks[&TaskId::from("t")].over(), "a case left unsettled cancels nothing");
+    assert!(matches!(last(&s, "t"), LifecycleRecord::Answered { text: Some(text), .. } if text == UNSETTLED_INSTRUCT), "the node is told to go on");
 }
 
 #[test]
@@ -324,29 +353,30 @@ proptest! {
         }
     }
 
-    /// No sequence of stops, with or without the orchestrator's instructions, host ends, model
-    /// changes or restarts, puts a card in front of the user that asks how the task goes on. And
-    /// a node that only keeps stopping always ends in a task closed with a result: driven on, it
-    /// closes within four cases, each after at most three wakes.
+    /// No sequence of stops, with or without the orchestrator's instructions, its refused closes,
+    /// host ends, model changes or restarts, cancels the task or delivers for it. And a node that
+    /// only keeps stopping always ends with its task waiting for the user: driven on, within four
+    /// cases, each after at most three wakes.
     #[test]
-    fn stops_never_reach_the_user_and_always_end_in_a_closed_task(steps in prop::collection::vec(step(), 1..60)) {
+    fn stops_never_cancel_the_task_and_always_end_waiting_for_the_user(steps in prop::collection::vec(step(), 1..60)) {
         let mut s = world();
         sdk_turn(&mut s, "t", "a");
         let mut turns = 1;
-        let asked = |s: &DomainState| s.interactions.values()
-            .filter(|i| i.recipient == Recipient::User && matches!(&i.scope, Scope::Task { task_id } if task_id.0 == "t"))
-            .filter(|i| i.id.0.starts_with(TURN_ENDED_PREFIX) || i.id.0.starts_with(STALLED_PREFIX))
-            .map(|i| i.id.clone()).collect::<Vec<_>>();
+        let untouched = |s: &DomainState| {
+            let t = &s.tasks[&TaskId::from("t")];
+            !t.over() && t.ending.is_none() && t.final_presentation.is_none()
+        };
         for step in &steps {
             run(&mut s, step, &mut turns);
-            prop_assert!(asked(&s).is_empty(), "after {:?} a card asks the user how the task goes on: {:?}", step, asked(&s));
+            prop_assert!(untouched(&s), "after {:?} the task was cancelled or delivered: {:?}", step, s.tasks[&TaskId::from("t")]);
         }
         let mut empty = 0;
         for _ in 0..120 {
-            if s.tasks[&TaskId::from("t")].over() || lifecycle(&s).execution().is_none() { break }
+            if lifecycle(&s).execution().is_none() || stopped_card_of(&s).is_some() { break }
             if open_case(&s).is_some() {
-                let outcome = if s.tasks[&TaskId::from("t")].stalls > STALL_ATTEMPTS { StallOutcome::Close { result: "What got done".into() } } else { instruct("Present what you have") };
-                settle(&mut s, orchestrator(), outcome).unwrap();
+                let outcome = if s.tasks[&TaskId::from("t")].stalls > STALL_ATTEMPTS { StallOutcome::Unsettled } else { instruct("Present what you have") };
+                let actor = if outcome == StallOutcome::Unsettled { Actor::System } else { orchestrator() };
+                settle(&mut s, actor, outcome).unwrap();
             } else if lifecycle(&s).turn().is_some() {
                 empty += 1;
                 run(&mut s, &Step::EndEmpty, &mut turns);
@@ -355,13 +385,11 @@ proptest! {
             } else {
                 break;
             }
-            prop_assert!(asked(&s).is_empty(), "driving it on asks the user: {:?}", asked(&s));
+            prop_assert!(untouched(&s), "driving it on cancelled or delivered the task");
         }
         let t = &s.tasks[&TaskId::from("t")];
-        let users_call = matches!(s.live_state(&t.id), Some(alondra_domain::LiveState::WaitingUser(_)));
-        if !users_call && lifecycle(&s).execution().is_some() {
-            prop_assert!(t.over(), "a node that keeps stopping ends its task: {:?}", lifecycle(&s));
-            prop_assert!(t.stall_closing.is_some(), "it closed with a result: {:?}", t);
+        if lifecycle(&s).execution().is_some() {
+            prop_assert!(matches!(s.live_state(&t.id), Some(alondra_domain::LiveState::WaitingUser(_))), "a node that keeps stopping ends waiting for the user: {:?}", lifecycle(&s));
             prop_assert!(empty <= (u32::from(EMPTY_TURN_WAKES) + 1) * (STALL_ATTEMPTS + 1), "{} empty turns while driven on", empty);
         }
     }

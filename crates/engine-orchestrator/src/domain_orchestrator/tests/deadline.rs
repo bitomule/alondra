@@ -5,7 +5,7 @@
 use super::testing::fixture;
 use super::*;
 use alondra_domain_model::{
-    LaunchPlan, LifecycleRecord, Recipient, TaskId, RuntimeObservation, STALL_ATTEMPTS, StallClosing, StallOutcome, UNSETTLED_INSTRUCT, is_stall_case,
+    LaunchPlan, LifecycleRecord, Recipient, TaskId, RuntimeObservation, STALL_ATTEMPTS, StallOutcome, UNSETTLED_INSTRUCT, is_stall_case, is_stopped_card,
 };
 use alondra_domain_model::orchestrator_cards::STALL_NOTICE_PREFIX;
 
@@ -41,9 +41,15 @@ fn open_case(domain: &dyn alondra_engine_ports::Runtime) -> Option<InteractionId
 /// The node of task `t` starts each turn with what it was told last and stops with nothing,
 /// until a case about it is open.
 fn stop_until_a_case(domain: &dyn alondra_engine_ports::Runtime) -> InteractionId {
+    stop_until(domain, open_case)
+}
+
+/// The node of task `t` starts each turn with what it was told last and stops with nothing,
+/// until `found` finds what it looks for.
+fn stop_until(domain: &dyn alondra_engine_ports::Runtime, found: impl Fn(&dyn alondra_engine_ports::Runtime) -> Option<InteractionId>) -> InteractionId {
     for n in 0.. {
-        if let Some(case) = open_case(domain) {
-            return case;
+        if let Some(card) = found(domain) {
+            return card;
         }
         let state = domain.state();
         let turn = format!("turn-{}-{n}", state.revision);
@@ -144,7 +150,7 @@ async fn a_stall_case_waits_through_a_busy_orchestrator_and_is_settled_after_two
 }
 
 #[test]
-fn after_three_cases_the_task_closes_with_its_result() {
+fn after_three_cases_the_task_waits_for_the_user_and_nothing_closes_it() {
     let home = crate::test_support::Directory::new();
     std::fs::create_dir_all(&home).unwrap();
     let domain = crate::wiring::open(&home).unwrap();
@@ -153,17 +159,23 @@ fn after_three_cases_the_task_closes_with_its_result() {
         as_actor(&domain, Actor::Orchestrator { generation: 0 }, Command::SettleStall {
             case_id: case.clone(), task_id: task(), outcome: StallOutcome::Instruct { text: format!("Instruction {n}") },
         });
-        case = stop_until_a_case(&domain);
+        if n < STALL_ATTEMPTS {
+            case = stop_until_a_case(&domain);
+        }
     }
+    let stopped = |domain: &dyn alondra_engine_ports::Runtime| {
+        let state = domain.state();
+        state.interactions.values().find(|i| is_stopped_card(i) && state.open(i)).map(|i| i.id.clone())
+    };
+    let card = stop_until(&domain, stopped);
     assert_eq!(domain.state().unwrap().tasks[&task()].stalls, STALL_ATTEMPTS + 1);
+    assert!(open_case(&domain).is_none(), "past the limit no case goes to the orchestrator");
     for at in [0, 10 * MINUTE, 21 * MINUTE, 24 * HOUR] {
         crate::orchestrator_inbox::settle_overdue(&domain, at);
     }
-    assert!(domain.state().unwrap().tasks[&task()].stall_closing.is_none(), "the clock closes nothing");
     turn_ends(&domain);
     turn_ends(&domain);
     let state = domain.state().unwrap();
-    assert_eq!(state.tasks[&task()].stall_closing, Some(StallClosing::Unsettled), "closed with what it got done");
-    assert!(state.tasks[&task()].cancelled(), "{:?}", state.tasks[&task()].state);
-    assert!(user_cards(&domain).is_empty());
+    assert!(!state.tasks[&task()].over() && state.tasks[&task()].stall_closing.is_none(), "nothing cancels it: {:?}", state.tasks[&task()].state);
+    assert_eq!(user_cards(&domain), [card], "the user decides how it goes on");
 }

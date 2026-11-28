@@ -162,6 +162,10 @@ pub enum Command {
         agent_id: AgentId,
         text: String,
     },
+    /// Whether the Mac's disk has less room than one more build needs, as the daemon measured it.
+    RecordDiskRoom {
+        short: bool,
+    },
     AdvanceOrchestratorGeneration {
         generation: u64,
     },

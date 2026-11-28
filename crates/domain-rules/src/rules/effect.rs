@@ -64,15 +64,6 @@ pub(crate) fn describe_effect(domain: &DomainState, next: &DomainState, touched:
             lines.push(format!("Task {id} is cancelled; Alondra closes its {} on GitHub.", pull_requests(next, after)));
         }
     }
-    for (card, after) in next.interactions.iter().filter(|(_, card)| is_stall_case(card)) {
-        let settled_by_close = matches!(&after.payload, InteractionPayload::Question { answer: Some(answer), .. } if answer.option_id == STALL_CLOSE);
-        let Scope::Task { task_id } = &after.scope else { continue };
-        let Some(task) = next.tasks.get(task_id) else { continue };
-        if settled_by_close && domain.interactions.get(card).is_some_and(|before| domain.open(before))
-            && task.ending.is_none() && !task.state.terminal() && next.open_prs(task).next().is_some() {
-            lines.push(format!("Task {task_id} still waits for the user's review of its {}: it was not closed.", pull_requests(next, task)));
-        }
-    }
     if lines.is_empty() {
         let tasks: Vec<String> = touched.iter().map(|id| id.0.clone()).collect();
         lines.push(if tasks.is_empty() { "The state changed.".to_owned() } else { format!("Task {} updated.", tasks.join(", ")) });

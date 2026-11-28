@@ -364,9 +364,9 @@ fn the_26_october_turn_that_ended_with_its_pr_registered_and_unpresented_wakes_t
     let LifecycleRecord::TurnEnded { wake: Some(_), text: Some(text), .. } = super::lifecycle_tests::last(&s, "t") else {
         panic!("the empty turn wakes the node: {:?}", super::lifecycle_tests::last(&s, "t"));
     };
-    assert_eq!(text, EmptyTurn::UnpresentedPr { number: 1265 }.wake_text());
-    assert!(text.contains("#1265") && text.contains("present_result"), "{text}");
-    assert_eq!(s.empty_turn(&"t".into()), EmptyTurn::UnpresentedPr { number: 1265 });
+    assert_eq!(text, EmptyTurn::UnpresentedPr { pr: "owner/repo#1265".into() }.wake_text());
+    assert!(text.contains("owner/repo#1265") && text.contains("present_result"), "{text}");
+    assert_eq!(s.empty_turn(&"t".into()), EmptyTurn::UnpresentedPr { pr: "owner/repo#1265".into() });
     assert_eq!(lifecycle(&s).activity(), alondra_domain::ActivityView::Starting);
     assert_aggregate_rules(&s);
 }

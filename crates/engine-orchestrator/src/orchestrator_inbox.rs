@@ -431,8 +431,7 @@ fn unsettled(state: &DomainState, suggestion: &Interaction, read: &dyn Fn(&str) 
 pub const UNSETTLED_DISCARD: &str = "The orchestrator did not settle this suggestion after a reminder, so Alondra discarded it. Raise it again if it still matters.";
 
 /// A delivered node's case left unsettled keeps the delivery with the user; any other gets the
-/// node back to work while it has attempts left, or while a message of the user's waits for it,
-/// and closes the task after.
+/// node back to work while it has attempts left, and waits for the user after.
 fn stalled(state: &DomainState, case: &Interaction, task: &Task, read: &dyn Fn(&str) -> bool) -> Step {
     let reminders = reminded(state, STALL_NOTICE_PREFIX, InboxCard::StallNotice, &case.id.0, read);
     if reminders.read > 0 {
@@ -446,7 +445,7 @@ fn stalled(state: &DomainState, case: &Interaction, task: &Task, read: &dyn Fn(&
         id,
         card,
         text: format!(
-            "{}case {} about the stopped node of Task “{}” ({}) is still unsettled. Settle it now with settle_stall: instruct with one concrete next step, or close with the result. If this turn ends with it still unsettled, Alondra settles it itself: the node is told to go on, or, after {STALL_ATTEMPTS} cases, the task closes without a result of yours. Never ask the user about it.\nCase: {}",
+            "{}case {} about the stopped node of Task “{}” ({}) is still unsettled. Settle it now with settle_stall: instruct with one concrete next step. If this turn ends with it still unsettled, Alondra settles it itself: the node is told to go on, or, after {STALL_ATTEMPTS} cases, its task waits for the user. Never ask the user about it.\nCase: {}",
             reminder_of(reminders.next), case.id, task.title, task.id, quoted(case)),
     }
 }

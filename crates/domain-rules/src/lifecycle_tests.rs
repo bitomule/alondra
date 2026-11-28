@@ -597,7 +597,7 @@ fn a_turn_that_ends_with_nothing_to_explain_the_next_step_goes_to_the_orchestrat
     let created = &s.interactions[&InteractionId::from(case.as_str())];
     assert!(is_stall_case(created), "{created:?}");
     assert!(matches!(&created.payload, InteractionPayload::Question { options, answer: None }
-        if options.iter().map(|o| o.id.as_str()).collect::<Vec<_>>() == [STALL_INSTRUCT, STALL_CLOSE]));
+        if options.iter().map(|o| o.id.as_str()).collect::<Vec<_>>() == [STALL_INSTRUCT]));
     assert!(ended.effects.iter().any(|e| matches!(e, DomainEffect::NotifyOrchestrator { interaction_id: Some(id), .. } if id.0 == case)), "the orchestrator hears of it");
     assert!(!ended.effects.iter().any(|e| matches!(e, DomainEffect::NotifyUser { .. })), "the user never does");
     assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::Running, "Alondra is on it, not the user");
@@ -2274,7 +2274,7 @@ fn a_message_claude_never_reads_can_be_let_go_and_the_orchestrator_settles_how_i
     let replayed = replay(&"t".into(), &s.lifecycle_journal[&TaskId::from("t")]).unwrap();
     assert!(replayed.pending_inputs().is_empty());
     let next = s.interactions.values().find(|i| is_stall_case(i) && s.open(i)).expect("the orchestrator settles how it goes on").id.clone();
-    assert_eq!(options(&s, &next), [STALL_INSTRUCT, STALL_CLOSE]);
+    assert_eq!(options(&s, &next), [STALL_INSTRUCT]);
     assert!(!s.interactions.values().any(|i| i.id.0.starts_with(TURN_ENDED_PREFIX) && s.open(i)), "no card asks the user");
     assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::Running);
     assert_aggregate_rules(&s);

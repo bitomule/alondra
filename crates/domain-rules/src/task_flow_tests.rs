@@ -1,7 +1,7 @@
 //! The task flow, the rules suite of the component `task-flow`: a task without stages proposes and
 //! validates its own specs, a task that continues another takes over its work, a cancel or a close
 //! ends a task, and what the component's rules may reach.
-use super::lifecycle_tests::{exec, must, node, sdk_turn, task, user, world};
+use super::lifecycle_tests::{exec, last, must, node, sdk_turn, task, user, world};
 use super::spec_tests::{admit, answer, begin, implementing, told};
 use super::specs_tests::{changes, Mem, REFUNDS, REFUNDS_PATH, SETTINGS};
 use super::*;
@@ -795,6 +795,21 @@ fn validated() -> DomainState {
     }
     s
 }
+/// `in_validation`, whose validator took every input waiting for it: the turn it runs, whose name
+/// it returns, is the last that has something to read.
+fn validator_with_nothing_waiting() -> (DomainState, String) {
+    let mut s = in_validation();
+    let mut turn = "turn-v".to_owned();
+    for n in 0.. {
+        if s.lifecycle_of(&"t".into()).unwrap().pending_inputs().is_empty() {
+            break;
+        }
+        must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 3, turn: turn.clone(), failure: None, failed: None });
+        turn = format!("turn-v-{n}");
+        start_turn(&mut s, 3, &turn);
+    }
+    (s, turn)
+}
 /// `validated`, with the pull request delivered: it waits for the user on its delivery card.
 fn delivered_staged() -> DomainState {
     let mut s = validated();
@@ -913,7 +928,7 @@ fn a_cancel_with_a_message_of_the_user_unanswered_is_refused() {
 #[test]
 fn a_close_an_older_version_left_delivering_is_cancelled() {
     let mut s = in_validation();
-    s.tasks.get_mut(&TaskId::from("t")).unwrap().open_pr = Some(OpenPrPending::Deliver { result: Some("The validator was closed".into()) });
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().open_pr = Some(OpenPrPending::Deliver { result: Some("The validator was closed".into()), unvalidated: false });
     let stored = serde_json::to_value(&s).unwrap();
     let mut read: DomainState = serde_json::from_value(stored).expect("the state stored by 0.3.72 still reads");
     cancel_t(&mut read).unwrap();
@@ -922,46 +937,231 @@ fn a_close_an_older_version_left_delivering_is_cancelled() {
 
 // spec: task-flow.cancel/stall-close-in-validation
 #[test]
-fn closing_the_stall_case_of_a_validator_ends_the_task_and_closes_its_pull_request() {
+fn closing_the_case_of_a_stopped_validator_is_refused_and_changes_nothing() {
     let mut s = in_validation();
     let case = stall(&mut s, 3, "turn-v");
-    let result = "The validator cannot run the suites";
-    let outcome = must(&mut s, orchestrator(), Command::SettleStall { case_id: case.clone(), task_id: "t".into(), outcome: StallOutcome::Close { result: result.into() } });
-    closes_the_pr(&s);
-    assert!(outcome.effect.iter().any(|line| line == CLOSED_LINE), "{:?}", outcome.effect);
-    assert_eq!(the(&s, "t").stall_closing, Some(StallClosing::Settled { result: result.into() }));
-    assert!(matches!(&s.interactions[&case].payload, InteractionPayload::Question { answer: Some(answer), .. } if answer.option_id == STALL_CLOSE));
-    assert_eq!(the(&s, "t").stages.handover, None);
-    assert_eq!(delivery_cards(&s), 0);
+    let before = s.clone();
+    let refused = exec(&mut s, orchestrator(), Command::SettleStall { case_id: case.clone(), task_id: "t".into(),
+        outcome: StallOutcome::Close { result: "The validator cannot run the suites".into() } }).unwrap_err();
+    assert_eq!(refused.code, "stall_never_closes");
+    assert!(refused.message.contains("cancel_task"), "it says a task is cancelled on purpose: {}", refused.message);
+    assert_eq!(s, before, "the task, its pull request and the case are unchanged");
+}
+
+/// The node of execution `generation`, at work on `turn`, stops again and again: Alondra wakes it,
+/// the orchestrator instructs it on each case, until it stops past the limit and the task waits
+/// for the user on the card of a stopped node.
+fn stopped_past_the_limit(s: &mut DomainState, generation: u64, turn: &str) -> InteractionId {
+    let stopped = |s: &DomainState| s.interactions.values().find(|i| is_stopped_card(i) && s.open(i)).map(|i| i.id.clone());
+    let mut turn = turn.to_owned();
+    for n in 0..STALL_ATTEMPTS {
+        let case = stall(s, generation, &turn);
+        must(s, orchestrator(), Command::SettleStall { case_id: case, task_id: "t".into(), outcome: StallOutcome::Instruct { text: "Run the suites".into() } });
+        turn = format!("instructed-{n}");
+        start_turn(s, generation, &turn);
+    }
+    must(s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation, turn: turn.clone(), failure: None, failed: None });
+    for n in 1..=alondra_domain::EMPTY_TURN_WAKES + 1 {
+        if let Some(card) = stopped(s) {
+            return card;
+        }
+        let again = format!("{turn}-again-{n}");
+        start_turn(s, generation, &again);
+        must(s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation, turn: again, failure: None, failed: None });
+    }
+    stopped(s).expect("the card of a node that stopped past the limit")
+}
+fn options(s: &DomainState, card: &InteractionId) -> Vec<String> {
+    let InteractionPayload::Question { options, .. } = &s.interactions[card].payload else { panic!("a question") };
+    options.iter().map(|option| option.id.clone()).collect()
+}
+const LAST_WORDS: &str = "I cannot run the suites: the disk is full";
+/// `in_validation`, whose validator said `LAST_WORDS` and then kept stopping past the limit.
+fn validator_stopped_past_the_limit() -> (DomainState, InteractionId) {
+    let mut s = in_validation();
+    must(&mut s, Actor::System, Command::RecordLastWords { agent_id: "c".into(), text: LAST_WORDS.into() });
+    let card = stopped_past_the_limit(&mut s, 3, "turn-v");
+    (s, card)
 }
 
 // spec: task-flow.cancel/alondra-closes-past-limit
 #[test]
-fn alondra_closing_a_staged_task_past_the_limit_of_stops_ends_it_the_same_way() {
-    let mut s = in_validation();
-    s.tasks.get_mut(&TaskId::from("t")).unwrap().stalls = STALL_ATTEMPTS;
-    let case = stall(&mut s, 3, "turn-v");
-    assert!(matches!(&s.interactions[&case].payload, InteractionPayload::Question { options, .. } if options.len() == 1), "past the limit close is the only outcome");
-    must(&mut s, Actor::System, Command::SettleStall { case_id: case, task_id: "t".into(), outcome: StallOutcome::Unsettled });
-    closes_the_pr(&s);
-    assert_eq!(the(&s, "t").stages.handover, None);
-    assert_eq!(delivery_cards(&s), 0);
+fn past_the_limit_of_stops_alondra_cancels_nothing_and_the_task_waits_for_the_user() {
+    let (s, card) = validator_stopped_past_the_limit();
+    let t = the(&s, "t");
+    assert!(!t.over() && t.ending.is_none(), "the task is not cancelled");
+    assert_eq!((t.open_pr.clone(), t.final_presentation.clone(), delivery_cards(&s)), (None, None, 0), "the pull request is neither closed nor delivered");
+    assert_eq!(s.pull_requests[&PrId::from(PR)].state, PrState::Open);
+    assert!(s.host_releasable(&"t".into()), "the validator rests on the card, so its host ends");
+    assert_eq!((t.stages.handover.clone(), t.pending_selection.clone()), (None, None), "no change of role is owed and no new agent starts");
+    assert_eq!(s.interactions.values().filter(|i| i.recipient == Recipient::User && s.open(i)).map(|i| i.id.clone()).collect::<Vec<_>>(), [card.clone()],
+        "one card for the user");
+    assert_eq!(options(&s, &card), [STOPPED_GO_ON, STOPPED_REVIEW_AS_IS, STOPPED_CANCEL]);
+    let body = &s.interactions[&card].card.content.as_ref().expect("what it lacks").body;
+    assert!(body.contains("has recorded no result") && body.contains(LAST_WORDS), "{body}");
+
+    let mut stored = in_validation();
+    let case = stall(&mut stored, 3, "turn-v");
+    stored.tasks.get_mut(&TaskId::from("t")).unwrap().stalls = STALL_ATTEMPTS + 1;
+    must(&mut stored, Actor::System, Command::SettleStall { case_id: case.clone(), task_id: "t".into(), outcome: StallOutcome::Unsettled });
+    assert!(matches!(last(&stored, "t"), LifecycleRecord::Answered { text: Some(text), .. } if text == UNSETTLED_INSTRUCT),
+        "a case an older version opened past the limit cancels nothing either: the node goes on, and its next stop waits for the user");
+    assert!(!the(&stored, "t").over() && the(&stored, "t").open_pr.is_none());
 }
 
 // spec: task-flow.cancel/stall-close-after-delivery
 #[test]
-fn closing_a_stall_case_while_the_delivery_waits_for_the_user_settles_it_and_says_the_task_still_waits() {
+fn a_node_that_stops_past_the_limit_while_its_delivery_waits_leaves_that_card_alone() {
     let mut s = delivered_staged();
     let delivery = the(&s, "t").final_presentation.clone().expect("the delivery card");
     must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: "Check the base of your pull request".into(), from_user: true, answers: None });
     start_turn(&mut s, 3, "turn-d");
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().stalls = STALL_ATTEMPTS;
+    let cards = user_cards(&s);
     let case = stall(&mut s, 3, "turn-d");
-    let outcome = must(&mut s, orchestrator(), Command::SettleStall { case_id: case.clone(), task_id: "t".into(), outcome: StallOutcome::Close { result: "Nothing left to do".into() } });
-    assert!(!s.open(&s.interactions[&case]), "the case is settled");
-    assert!(outcome.effect.iter().any(|line| line == "Task t still waits for the user's review of its pull request example/repo#7: it was not closed."), "{:?}", outcome.effect);
+    must(&mut s, Actor::System, Command::SettleStall { case_id: case.clone(), task_id: "t".into(), outcome: StallOutcome::Unsettled });
+    assert!(!s.open(&s.interactions[&case]), "Alondra settled its last case");
     let t = the(&s, "t");
-    assert_eq!((t.ending, t.open_pr, t.final_presentation.as_ref()), (None, None, Some(&delivery)));
+    assert_eq!((t.ending, t.open_pr.clone(), t.final_presentation.as_ref()), (None, None, Some(&delivery)));
     assert!(s.open(&s.interactions[&delivery]), "the delivery still waits for the user");
+    assert_eq!(user_cards(&s), cards, "no other card is raised");
+}
+
+fn choose(s: &mut DomainState, card: &InteractionId, option: &str, text: Option<&str>) {
+    let inputs = text.map(|text| BTreeMap::from([(ANSWER_TEXT.to_owned(), InputValue::Text(text.into()))])).unwrap_or_default();
+    must(s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card.clone(), option_id: option.into(), inputs });
+}
+
+// spec: task-flow.stall/user-goes-on
+#[test]
+fn the_user_lets_a_stopped_task_go_on_with_a_note() {
+    let (mut s, card) = validator_stopped_past_the_limit();
+    let before = runs(&s);
+    choose(&mut s, &card, STOPPED_GO_ON, Some("Free space in the build cache first"));
+    assert!(matches!(last(&s, "t"), LifecycleRecord::Answered { text: Some(text), .. } if text.contains("Free space in the build cache first")), "{:?}", last(&s, "t"));
+    assert!(!s.lifecycle_of(&"t".into()).unwrap().pending_inputs().is_empty(), "the validator starts again with the note");
+    assert_eq!((the(&s, "t").stages.role(), runs(&s)), (Some(ExecutionRole::Validator), before), "the stage it was in");
+    assert_eq!(the(&s, "t").stalls, 0, "its count of stops starts again");
+}
+
+// spec: task-flow.stall/user-reviews-as-is
+#[test]
+fn the_user_reviews_the_pull_request_of_a_stopped_task_as_it_is() {
+    let (mut s, card) = validator_stopped_past_the_limit();
+    choose(&mut s, &card, STOPPED_REVIEW_AS_IS, None);
+    assert_eq!(the(&s, "t").open_pr, Some(OpenPrPending::Deliver { result: Some(NOT_VALIDATED_RESULT.into()), unvalidated: true }));
+    must(&mut s, Actor::System, Command::SettleOpenPr { task_id: "t".into(), status: OpenPrStatus {
+        state: PrState::Open, head: PR_HEAD.into(), base: "main".into(), mergeable: PrMergeable::Clean, checks: PrChecks::Passed } });
+    assert_eq!(delivery_cards(&s), 1, "the delivery card reaches the user");
+    let delivery = s.interactions.values().find(|i| i.system_card == Some(SystemCard::OpenPrDelivery)).unwrap();
+    assert!(delivery.card.content.as_ref().is_some_and(|content| content.body.contains("was not validated")), "{:?}", delivery.card.content);
+    assert_eq!(the(&s, "t").stages.handover, None, "no validator starts");
+}
+
+// spec: task-flow.stall/user-cancels
+#[test]
+fn the_user_cancels_a_stopped_task_from_its_card() {
+    let (mut s, card) = validator_stopped_past_the_limit();
+    choose(&mut s, &card, STOPPED_CANCEL, None);
+    closes_the_pr(&s);
+}
+
+// spec: task-flow.stall/wake-names-unpresented-pr
+#[test]
+fn a_node_that_registered_its_pull_request_and_stopped_is_told_to_present_it() {
+    let mut s = with_pr();
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
+    let LifecycleRecord::TurnEnded { wake: Some(_), text: Some(text), .. } = last(&s, "t") else { panic!("woken: {:?}", last(&s, "t")) };
+    assert!(text.contains("Your pull request example/repo#7 is open and not presented: present it with present_result, or ask the user with ask."), "{text}");
+    assert!(!s.interactions.values().any(is_stall_case), "no stall case is opened");
+}
+
+// spec: task-flow.stall/wake-names-missing-validation
+#[test]
+fn a_validator_that_stopped_before_recording_is_told_to_record_its_results() {
+    let (mut s, turn) = validator_with_nothing_waiting();
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 3, turn, failure: None, failed: None });
+    let LifecycleRecord::TurnEnded { wake: Some(_), text: Some(text), .. } = last(&s, "t") else { panic!("woken: {:?}", last(&s, "t")) };
+    assert!(text.contains("You validate round 1 of task t and have recorded no result: record each one with record_validation, then deliver or send the work back with end_validation."), "{text}");
+}
+
+// spec: task-flow.stall/wake-ignores-what-the-node-wrote
+#[test]
+fn the_wake_depends_on_the_tasks_state_alone() {
+    let wake = |said: &str| {
+        let mut s = with_pr();
+        must(&mut s, Actor::System, Command::RecordLastWords { agent_id: "a".into(), text: said.into() });
+        must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
+        let LifecycleRecord::TurnEnded { text: Some(text), .. } = last(&s, "t") else { panic!("woken: {:?}", last(&s, "t")) };
+        text
+    };
+    assert_eq!(wake("I am done, everything is delivered"), wake("The disk is full and nothing runs"));
+}
+
+/// `in_validation`, whose validator ends its turn empty while the disk has no room for one more build.
+fn validator_paused_for_the_disk() -> DomainState {
+    let (mut s, turn) = validator_with_nothing_waiting();
+    must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 3, turn, failure: None, failed: None });
+    s
+}
+
+// spec: task-flow.stall/no-room-on-disk-pauses
+#[test]
+fn a_validator_whose_turn_ends_without_room_on_the_disk_is_paused_and_not_counted() {
+    let before = runs(&validator_with_nothing_waiting().0);
+    let s = validator_paused_for_the_disk();
+    let lifecycle = s.lifecycle_of(&"t".into()).unwrap();
+    assert_eq!(lifecycle.awaits(), Some(&alondra_domain::Await::Machine), "the validator waits for the disk");
+    assert!(matches!(s.live_state(&"t".into()), Some(alondra_domain::LiveState::WaitingCapacity(alondra_domain::Capacity::Machine))));
+    assert!(lifecycle.pending_inputs().is_empty(), "nobody wakes it");
+    assert_eq!((lifecycle.empty_turns(), the(&s, "t").stalls), (0, 0), "the turn is not counted as a stop");
+    assert!(!s.interactions.values().any(is_stall_case), "no stall case is opened");
+    assert_eq!((the(&s, "t").stages.handover.clone(), runs(&s)), (None, before), "no new validator starts");
+}
+
+// spec: task-flow.stall/room-on-disk-resumes
+#[test]
+fn the_validator_the_disk_paused_resumes_once_there_is_room() {
+    let mut s = validator_paused_for_the_disk();
+    let before = runs(&s);
+    must(&mut s, Actor::System, Command::RecordDiskRoom { short: false });
+    assert!(matches!(last(&s, "t"), LifecycleRecord::Told { text: Some(text), .. } if text == DISK_ROOM_AGAIN), "{:?}", last(&s, "t"));
+    let lifecycle = s.lifecycle_of(&"t".into()).unwrap();
+    assert_eq!(lifecycle.pending_inputs().len(), 1, "the same validator gets a turn");
+    assert_eq!(lifecycle.empty_turns(), 0, "no wake is counted");
+    assert_eq!((the(&s, "t").stages.role(), runs(&s)), (Some(ExecutionRole::Validator), before));
+    assert!(DISK_ROOM_AGAIN.contains("no room") && DISK_ROOM_AGAIN.contains("run again what was cut"));
+}
+
+// spec: task-flow.continuation/pr-registered-after-continuation-moves-on-cancel
+#[test]
+fn a_pull_request_the_original_registered_after_it_was_continued_moves_on_cancel() {
+    let mut s = continued();
+    const LATE: &str = "github.com/example/repo#9";
+    must(&mut s, node("a"), Command::RegisterPr {
+        task_id: "t".into(), pr_id: LATE.into(), host: "github.com".into(), repository: "example/repo".into(), number: 9,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+    });
+    assert_eq!(s.pull_requests[&PrId::from(LATE)].task_id, TaskId::from("t"));
+    let cards = user_cards(&s);
+    cancel(&mut s, orchestrator());
+    assert!(the(&s, "t").cancelled());
+    assert_eq!(user_cards(&s), cards, "no card is raised for it");
+    let late = &s.pull_requests[&PrId::from(LATE)];
+    assert_eq!((late.task_id.clone(), late.state), (TaskId::from("t2"), PrState::Open));
+    assert_eq!(the(&s, "t").open_pr, None, "nothing closes it on GitHub");
+    must(&mut s, Actor::System, Command::RegisterAgent { agent_id: "d".into(), name: "d".into(), at: 0 });
+    must(&mut s, Actor::System, Command::AdmitExecution { provider: alondra_core::accounts::Provider::Claude,
+        task_id: "t2".into(), agent_id: "d".into(), conversation: "conversation-t2".into(), instance: "instance-t2".into(), host: "sdk-host".into(), model: None,
+        account: None, leaves_limit: None,
+    });
+    let registered = exec(&mut s, node("d"), Command::RegisterPr {
+        task_id: "t2".into(), pr_id: LATE.into(), host: "github.com".into(), repository: "example/repo".into(), number: 9,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+    });
+    assert!(registered.as_ref().is_ok_and(|_| true) || registered.as_ref().is_err_and(|error| error.code == "no_effect"),
+        "the agent of t2 registering it is accepted: it is already t2's: {registered:?}");
 }
 
 // spec: task-flow.continuation/no-change-of-role-while-continued
