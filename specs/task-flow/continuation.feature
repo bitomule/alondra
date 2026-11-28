@@ -86,6 +86,15 @@ Feature: A task that continues another takes over its work
     Then "example/repo#7" is open and belongs to "t-b"
     And "t-a" is cancelled with no card raised for it
 
+  @id:pr-registered-after-continuation-moves-on-cancel
+  Scenario: A pull request the original registered after it was continued moves on cancel
+    Given task "t-b" continues task "t-a"
+    And "t-a" registered its pull request "example/repo#9" after "t-b" was created
+    When the orchestrator cancels "t-a"
+    Then "t-a" is cancelled with no card raised for it
+    And "example/repo#9" is open and belongs to "t-b"
+    And the agent of "t-b" registering "example/repo#9" is accepted
+
   @id:validated-work-is-delivered
   Scenario: Work the original validated is delivered by the task that continues it
     Given task "t-a" whose validator recorded "billing/unit" (suite) met at fingerprint "sha256:unit"

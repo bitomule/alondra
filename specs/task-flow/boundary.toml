@@ -21,6 +21,12 @@ tests = ["crates/domain-rules/src/task_flow_tests.rs"]
 timeout_minutes = 60
 
 [[suite]]
+id = "stalls"
+run = ["bazelisk", "test", "//crates/domain-rules:domain_rules_test"]
+tests = ["crates/domain-rules/src/stall_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
 id = "views"
 run = ["bazelisk", "test", "//crates/views:views_test"]
 tests = ["crates/views/src/task_flow_tests.rs"]
@@ -36,4 +42,10 @@ timeout_minutes = 90
 id = "orchestrator-tools"
 run = ["bazelisk", "test", "//crates/engine-sdk:engine_sdk_engine_test"]
 tests = ["crates/engine-sdk/src/engine_tests/orchestrator_tools_tests.rs"]
+timeout_minutes = 90
+
+[[suite]]
+id = "disk-pauses"
+run = ["bazelisk", "test", "//crates/engine-sdk:engine_sdk_engine_test"]
+tests = ["crates/engine-sdk/src/sdk_owner/pause_tests.rs"]
 timeout_minutes = 90

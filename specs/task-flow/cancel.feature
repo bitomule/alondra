@@ -1,12 +1,12 @@
 @spec:task-flow.cancel
 @decision:a-cancelled-task-closes-its-open-pull-request
-Feature: Cancelling or closing a task ends it
-  A cancel the orchestrator sends, or a close that settles a stalled node, ends the task
-  whenever it is accepted: the agent working on it stops, a change of role it owes or has
-  started is dropped, and no new agent of any stage takes it afterwards. An open pull
-  request the task has not delivered yet is closed on GitHub, as when the user cancels.
-  A cancel that cannot apply is refused with a code that says why and changes nothing; it
-  is never answered as if it had worked.
+Feature: Cancelling a task ends it
+  A cancel the orchestrator sends ends the task whenever it is accepted: the agent working
+  on it stops, a change of role it owes or has started is dropped, and no new agent of any
+  stage takes it afterwards. An open pull request the task has not delivered yet is closed
+  on GitHub, as when the user cancels. A cancel that cannot apply is refused with a code
+  that says why and changes nothing; it is never answered as if it had worked. A node that
+  stops is never cancelled for it: that is task-flow.stall.
 
   @id:cancel-in-validation
   Scenario: The orchestrator cancels a staged task while its validator works
@@ -96,26 +96,26 @@ Feature: Cancelling or closing a task ends it
     And Alondra closes "example/repo#7" on GitHub
 
   @id:stall-close-in-validation
-  Scenario: Closing a stalled validator ends the task
+  Scenario: Closing the case of a stopped validator never cancels the task
     Given staged task "t-a" with its open pull request "example/repo#7" whose validator stopped, with its stall case "stalled-t-a-1" open
     When the orchestrator settles "stalled-t-a-1" with close and the result "The validator cannot run the suites"
-    Then "t-a" is cancelled with the result "The validator cannot run the suites"
-    And Alondra closes "example/repo#7" on GitHub
-    And "stalled-t-a-1" is answered with "close"
-    And "t-a" owes no change of role
+    Then it is refused with "stall_never_closes"
+    And the refusal says that a task is cancelled on purpose with cancel_task
+    And "t-a", "example/repo#7" and "stalled-t-a-1" are unchanged
 
   @id:alondra-closes-past-limit
-  Scenario: Alondra closing a stalled task past the limit ends it the same way
-    Given staged task "t-a" with its open pull request "example/repo#7" whose node stopped more times than the limit allows
-    When Alondra settles its last stall case by closing the task
-    Then "t-a" is cancelled
-    And Alondra closes "example/repo#7" on GitHub
-    And "t-a" owes no change of role
+  Scenario: Past the limit of stops Alondra does not cancel the task, it waits for the user
+    Given staged task "t-a" titled "Fix refunds" with its open pull request "example/repo#7" whose validator stopped more times than the limit allows
+    When Alondra settles its last stall case
+    Then "t-a" is not cancelled
+    And "example/repo#7" is neither closed nor delivered
+    And the node of the validator is stopped and its host ends
+    And "t-a" owes no change of role and no new agent starts for it
+    And the user gets one card for "t-a" with what it lacks, the last message of its node and the options "go-on", "review-as-is" and "cancel"
 
   @id:stall-close-after-delivery
-  Scenario: Closing a stall case while the delivery waits for the user
-    Given staged task "t-a" whose pull request "example/repo#7" waits for the user on its delivery card, with its stall case "stalled-t-a-2" open
-    When the orchestrator settles "stalled-t-a-2" with close
-    Then "stalled-t-a-2" is settled
-    And the reply holds the line "Task t-a still waits for the user's review of its pull request example/repo#7: it was not closed."
-    And "t-a" still waits for the user on that delivery card
+  Scenario: A node that stops while its delivery waits for the user
+    Given staged task "t-a" whose pull request "example/repo#7" waits for the user on its delivery card, and whose node stopped more times than the limit allows
+    When Alondra settles its last stall case
+    Then "t-a" still waits for the user on that delivery card
+    And no other card is raised for "t-a"

@@ -1,9 +1,9 @@
 # The task flow
 
 How a task in a project with specs gets its specs approved and validated, by one agent or in
-stages, how a task that continues another takes over its work, and how a task ends when it is
-cancelled. The specs under `specs/task-flow/` are the source of truth; where this page disagrees
-with one, the spec wins.
+stages, how a task that continues another takes over its work, how a task ends when it is
+cancelled, and what happens when its node stops. The specs under `specs/task-flow/` are the
+source of truth; where this page disagrees with one, the spec wins.
 
 ## Specs in a task without stages
 <!-- section: task-flow.specs-without-stages-overview explains: task-flow.specs-without-stages, decision:one-agent-may-validate-its-own-specs -->
@@ -67,11 +67,11 @@ unrelated task recorded, is still refused. The check reads the original's record
 delivery is checked and stores nothing new, so a continuation refused before this change delivers
 once Alondra is updated.
 
-## Cancelling or closing a task
+## Cancelling a task
 <!-- section: task-flow.cancel-overview explains: task-flow.cancel, decision:a-cancelled-task-closes-its-open-pull-request -->
 
-A cancel always ends the task, whoever sends it. When the orchestrator cancels a task, or closes
-the case of a node that stopped, the agent working on it is stopped and its host ends. A change of
+A cancel always ends the task, whoever sends it, and it is always on purpose. When the
+orchestrator cancels a task, the agent working on it is stopped and its host ends. A change of
 role the task owed is dropped, and one already under way is aborted before a new agent takes the
 task; if the new agent had already started, it is stopped too. No agent of any stage starts for
 the task afterwards, and a restart of Alondra in the middle keeps it that way.
@@ -79,14 +79,30 @@ the task afterwards, and a restart of Alondra in the middle keeps it that way.
 An open pull request the task had not delivered is closed on GitHub with the comment "Cancelled in
 Alondra" and the task's title, as when the user cancels; its branch stays. It never reaches the
 user as a delivery through a cancel, validated or not. The reply says the task is cancelled and
-names the pull request it closes.
+names the pull request it closes. A pull request the original of a continuation still holds when
+it is cancelled, even one it registered after it was continued, goes to the task that continues it.
 
 A cancel that cannot apply is refused with a code and changes nothing: the task is already ending
 (task_not_active), its pull request waits for the user's review (open_pr_delivered), or a message
-of the user is still unanswered (pending_user_message). Closing the case of a stalled node whose
-pull request already waits for the user settles the case and says the task still waits for that
-review, without closing it. Alondra closing a task past the limit of stopped turns ends it the
-same way as the orchestrator's close.
+of the user is still unanswered (pending_user_message).
+
+## A node that stops
+<!-- section: task-flow.stall-overview explains: task-flow.stall, decision:a-stopped-node-is-never-closed -->
+
+A node stops when its turn ends with no result, no question and nothing it waits on through an
+Alondra tool. Alondra wakes it with what its task lacks, read from the task's state: a pull request
+it registered and did not present, a validation it did not record. Two nodes in the same state get
+the same wake, whatever they wrote.
+
+When the turn ends while the disk has less room than one more build needs, the stop is not counted:
+the node is paused for the disk and the same node resumes, told what happened, once there is room.
+
+The orchestrator answers the case of a stopped node only with an instruction; it cannot close it,
+and a cancel is its own call with cancel_task. Past the limit of stops, Alondra stops the node and
+the task waits for the user on a card with what it lacks and the node's last message. Nothing is
+cancelled, closed or delivered and no validator starts until the user chooses to let it go on, to
+review the pull request as it is (its card says it was not validated) or to cancel. A node that
+stops while its delivery already waits for the user leaves that delivery card as it is.
 
 ## Interrupting the agent of a task
 <!-- section: task-flow.interrupt-overview explains: task-flow.interrupt -->
@@ -105,5 +121,5 @@ The component owns the domain's rules for stages, specs, validation, continuatio
 a task's pull request and the settlement of stalled nodes. They decide on the domain's state alone
 and read a worktree only through the spec engine and the domain's ports, the only component they
 depend on being the spec engine. Their tests are in one file per suite: the rules suite, the views
-suite, the stages suite of the Agent SDK's owner and the orchestrator tools suite of the whole
-engine.
+suite, the stalls suite of the rules, the stages and disk pauses suites of the Agent SDK's owner,
+and the orchestrator tools suite of the whole engine.
