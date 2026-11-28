@@ -149,7 +149,8 @@ fn stopped_card(id: InteractionId, task: &TaskId, title: &str, lacks: &str, said
 
 /// Whether `i` is the card of a task whose node stopped past the limit.
 pub fn is_stopped_card(i: &Interaction) -> bool {
-    i.system_card == Some(SystemCard::TurnEnded) && i.id.0.starts_with(STALLED_PREFIX) && i.recipient == Recipient::User
+    i.system_card == Some(SystemCard::TurnEnded) && i.recipient == Recipient::User
+        && matches!(&i.payload, InteractionPayload::Question { options, .. } if options.iter().any(|option| option.id == STOPPED_GO_ON))
 }
 
 impl DomainState {

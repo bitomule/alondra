@@ -393,8 +393,8 @@ pub enum Expect {
     /// The file `path` of the worktree of `task` holds `text`, or, without `text`, does not exist.
     WorktreeFile { task: String, path: String, #[serde(default)] text: Option<String>, #[serde(default)] png: Option<[u32; 2]> },
     /// How many SDK hosts the daemon started for `task`, how many of them run now, and how many
-    /// Claude sessions they held between them.
-    Hosts { task: String, started: usize, running: usize, sessions: usize },
+    /// Claude sessions they held between them. Without `started`, any number of starts holds.
+    Hosts { task: String, #[serde(default)] started: Option<usize>, running: usize, sessions: usize },
     /// The first request of the last host started for `task` wrote at most `max` tokens to the
     /// prompt cache.
     CacheWritten { task: String, max: u64 },

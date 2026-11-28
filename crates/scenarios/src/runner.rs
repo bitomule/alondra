@@ -1803,7 +1803,8 @@ impl Context<'_> {
                 let hosts = edge.hosts_of(task);
                 let alive = hosts.iter().filter(|host| host.alive()).count();
                 let held: BTreeSet<&str> = hosts.iter().map(|host| host.session.as_str()).collect();
-                if (hosts.len(), alive, held.len()) != (*started, *running, *sessions) {
+                if (started.unwrap_or(hosts.len()), alive, held.len()) != (hosts.len(), *running, *sessions) {
+                    let started = started.map_or_else(|| "any number of".to_owned(), |started| started.to_string());
                     return Err(failed(
                         format!("{started} hosts started for {task}, {running} running, {sessions} sessions"),
                         format!("{} started, {alive} running, {} sessions", hosts.len(), held.len()),

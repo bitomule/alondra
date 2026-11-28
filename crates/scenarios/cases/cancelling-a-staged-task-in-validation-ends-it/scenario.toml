@@ -146,12 +146,12 @@ repository = "demo/app"
 pr = 7
 state = "closed"
 
-# The validator's own host starts once more on its session to be told of the cancel, and ends:
-# no new session means no other validator took the task.
+# The cancel cuts the validator's turn, and whether its host starts once more on the same session
+# before the node closes depends on which comes first: no host runs, and no new session means no
+# other validator took the task.
 [[step.expect]]
 check = "hosts"
 task = "t1"
-started = 4
 running = 0
 sessions = 3
 
