@@ -137,6 +137,9 @@ pub enum HandoverCause {
     ReadyForValidation { round: u32 },
     /// The validator sent the work of this round back with its findings.
     ValidationFailed { round: u32 },
+    /// Every validation of this round is met, and its validator handed the work back because
+    /// something outside the specs keeps it from being delivered.
+    ValidationBlocked { round: u32 },
     /// The validator of this round could not run all of it: a new validator tries once more.
     ValidatorRetry { round: u32 },
     /// The user decided how the task goes on after this round failed the last time allowed.

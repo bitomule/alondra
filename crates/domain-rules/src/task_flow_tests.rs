@@ -2,7 +2,7 @@
 //! validates its own specs, a task that continues another takes over its work, and what the
 //! component's rules may reach.
 use super::lifecycle_tests::{exec, must, node, sdk_turn, task, user, world};
-use super::spec_tests::{admit, answer, told};
+use super::spec_tests::{admit, answer, begin, implementing, told};
 use super::specs_tests::{changes, Mem, REFUNDS, REFUNDS_PATH, SETTINGS};
 use super::*;
 use crate::spec_card::AMENDMENT_PREFIX;
@@ -526,6 +526,211 @@ fn a_continuation_stored_by_version_0_3_72_delivers_what_its_original_validated(
     let mut read: DomainState = serde_json::from_value(stored).expect("the state stored by 0.3.72 still reads");
     must(&mut read, node("a"), present_done("result-1"));
     delivered(&read);
+}
+
+// ---- A validator hands back validated work it cannot deliver ----
+
+const C1: &str = "c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1";
+const C2: &str = "c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2c2";
+const PART: &str = "billing.partial/part";
+const LIB: &str = "crates/billing/src/lib.rs";
+const CONFLICT: &str = "The pull request conflicts with main in crates/billing/src/lib.rs";
+
+fn round_items() -> Vec<ValidationItem> {
+    vec![item(PART, ValidationKind::Adequate), item(UNIT, ValidationKind::Suite)]
+}
+fn judged(subject: &str, kind: ValidationKind, verdict: ValidationVerdict) -> Command {
+    Command::RecordValidation {
+        task_id: "t".into(), subject: subject.into(), check: kind, verdict,
+        reasoning: Some("The test asserts the refunded amount".into()), nearest_wrong: (kind == ValidationKind::Adequate).then(|| "Refunding 10 EUR twice".into()),
+        output: (kind == ValidationKind::Suite).then(|| "test result: ok. 12 passed".into()), evidence: vec![],
+        inputs: format!("sha256:{subject}-{}", kind.as_str()), listed: None,
+    }
+}
+/// The change of role the task owes runs: its execution ends and `agent` takes over.
+fn next_stage(s: &mut DomainState, agent: &str, generation: u64) {
+    begin(s, &format!("stage-{generation}")).unwrap();
+    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: generation - 1, resumes: false, ended_work: vec![], by_alondra: true });
+    admit(s, agent, generation);
+}
+/// A task in stages whose implementer `b` handed over commit `C1` of its pull request, and whose
+/// validator `c` works on round 1.
+fn staged_validating() -> DomainState {
+    let mut s = implementing();
+    must(&mut s, node("b"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
+        number: 1, head: C1.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash] });
+    must(&mut s, node("b"), Command::ReadyForValidation { task_id: "t".into(), head: C1.into(), items: round_items(), scope: vec![] });
+    next_stage(&mut s, "c", 3);
+    s
+}
+fn meet_all(s: &mut DomainState, validator: &str) {
+    must(s, node(validator), judged(PART, ValidationKind::Adequate, ValidationVerdict::Met));
+    must(s, node(validator), judged(UNIT, ValidationKind::Suite, ValidationVerdict::Met));
+}
+/// `validator` records every validation of its round met and ends it with `CONFLICT`.
+fn block(s: &mut DomainState, validator: &str) {
+    meet_all(s, validator);
+    must(s, node(validator), Command::EndValidation { task_id: "t".into(), findings: CONFLICT.into() });
+}
+/// What Alondra read of `commit` of the pull request, whose ledger holds every validation of
+/// round 1 met, with `changed` since `C1`.
+fn pr_reading(commit: &str, owed: Vec<ValidationItem>, changed: Vec<String>) -> Command {
+    let ledger = round_items().into_iter().map(|item| LedgerEntry { subject: item.subject, kind: item.kind, inputs: item.inputs, verdict: ValidationVerdict::Met }).collect();
+    Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
+        commit: commit.into(), worktree: false, specs: true, owed, problems: vec![], ledger, stray: vec![], since: Some(C1.into()), changed,
+        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![],
+    } }
+}
+/// The pull request received `head`.
+fn pushed(s: &mut DomainState, head: &str) {
+    must(s, Actor::System, Command::ObservePrState { pr_id: "pr".into(), head: head.into(), base: "main".into(), state: PrState::Open, merged_head: None });
+}
+fn present_pr(id: &str, head: &str) -> Command {
+    let targets = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: head.into() }];
+    Command::PresentResult {
+        attachments: vec![], task_id: "t".into(), interaction_id: id.into(), body: "Partial refunds work".into(),
+        card: CardSpec::delivery("Review the result", &targets, true), targets, is_final: true, nothing_to_review: false,
+        checklist: vec![ChecklistMark { item: "1".into(), evidence: vec![Evidence { kind: EvidenceKind::Scenario, value: PART.into(), detail: None }] }],
+    }
+}
+
+// spec: task-flow.blocked-delivery/met-round-hands-back
+#[test]
+fn a_validator_whose_round_is_all_met_hands_the_work_back_to_an_implementer() {
+    let mut s = staged_validating();
+    meet_all(&mut s, "c");
+    must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: CONFLICT.into() });
+    let task = the(&s, "t");
+    let round = task.validation.current().unwrap();
+    assert_eq!((round.number, round.state.as_str(), round.findings.as_deref()), (1, "blocked", Some(CONFLICT)));
+    for item in round_items() {
+        assert_eq!(task.validation.record(&item.subject, item.kind, &item.inputs).map(|record| record.verdict), Some(ValidationVerdict::Met), "{} stays met", item.subject);
+    }
+    let handover = task.stages.handover.clone().expect("an implementer takes the work");
+    assert_eq!((handover.to, handover.cause), (ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: 1 }));
+    assert_eq!(task.validation.failed, 0);
+}
+
+// spec: task-flow.blocked-delivery/answer-twice
+#[test]
+fn a_second_end_of_a_blocked_round_is_refused() {
+    let mut s = staged_validating();
+    block(&mut s, "c");
+    let before = the(&s, "t").stages.handover.clone();
+    let told_implementer = |s: &DomainState| told(s).iter().filter(|text| **text == stage_input(ExecutionRole::Implementer)).count();
+    let handed = told_implementer(&s);
+    let again = exec(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: CONFLICT.into() }).unwrap_err();
+    assert_eq!(again.code, "no_validation");
+    assert_eq!(the(&s, "t").stages.handover, before, "the one handover stays as it was");
+    assert_eq!(before.map(|handover| (handover.to, handover.cause)), Some((ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: 1 })));
+    assert_eq!(told_implementer(&s), handed, "the refused end hands nothing over again");
+}
+
+// spec: task-flow.blocked-delivery/delivers-without-new-validator
+#[test]
+fn work_whose_validations_still_hold_after_the_update_is_delivered_by_the_implementer() {
+    let mut s = staged_validating();
+    block(&mut s, "c");
+    next_stage(&mut s, "i", 4);
+    assert_eq!(the(&s, "t").stages.role(), Some(ExecutionRole::Implementer));
+    pushed(&mut s, C2);
+    must(&mut s, Actor::System, pr_reading(C2, vec![], vec![LIB.into()]));
+    must(&mut s, node("i"), present_pr("result-1", C2));
+    assert_eq!(the(&s, "t").final_presentation, Some("result-1".into()), "the delivery is accepted");
+    assert_eq!(the(&s, "t").validation.rounds.len(), 1, "no new round of validation");
+}
+
+// spec: task-flow.blocked-delivery/validates-only-what-changed
+#[test]
+fn after_the_update_only_what_the_spec_engine_lists_is_validated_again() {
+    let mut s = staged_validating();
+    block(&mut s, "c");
+    next_stage(&mut s, "i", 4);
+    let changed = ValidationItem { inputs: "sha256:unit-after-c2".into(), ..item(UNIT, ValidationKind::Suite) };
+    must(&mut s, node("i"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: vec![changed.clone()], scope: vec![] });
+    let task = the(&s, "t");
+    let round = task.validation.current().unwrap();
+    assert_eq!((round.number, round.head.as_str()), (2, C2));
+    assert_eq!(round.items.iter().map(|item| (item.subject.as_str(), item.kind, item.inputs.as_str())).collect::<Vec<_>>(), [(UNIT, ValidationKind::Suite, changed.inputs.as_str())]);
+    let handover = task.stages.handover.expect("a validator takes it");
+    assert_eq!((handover.to, handover.cause), (ExecutionRole::Validator, HandoverCause::ReadyForValidation { round: 2 }));
+}
+
+// spec: task-flow.blocked-delivery/blocked-not-counted
+#[test]
+fn blocked_rounds_do_not_count_toward_the_limit_of_failed_rounds() {
+    let mut s = staged_validating();
+    block(&mut s, "c");
+    let mut generation = 3;
+    for round in 2..=4u32 {
+        generation += 1;
+        next_stage(&mut s, &format!("i{round}"), generation);
+        must(&mut s, node(&format!("i{round}")), Command::ReadyForValidation { task_id: "t".into(), head: C1.into(), items: round_items(), scope: vec![] });
+        generation += 1;
+        next_stage(&mut s, &format!("v{round}"), generation);
+        if round < 4 {
+            block(&mut s, &format!("v{round}"));
+        }
+    }
+    let states: Vec<&str> = the(&s, "t").validation.rounds.iter().map(|round| round.state.as_str()).collect();
+    assert_eq!(states, ["blocked", "blocked", "blocked", "validating"]);
+    must(&mut s, node("v4"), judged(PART, ValidationKind::Adequate, ValidationVerdict::Unmet));
+    must(&mut s, node("v4"), judged(UNIT, ValidationKind::Suite, ValidationVerdict::Met));
+    must(&mut s, node("v4"), Command::EndValidation { task_id: "t".into(), findings: "A refund of zero is accepted".into() });
+    let task = the(&s, "t");
+    assert_eq!(task.validation.current().unwrap().state, RoundState::Failed);
+    assert_eq!(task.validation.failed, 1);
+    assert_eq!(task.validation.exhausted, None, "no card asks the user how the task goes on");
+    let handover = task.stages.handover.expect("an implementer takes the work");
+    assert_eq!((handover.to, handover.cause), (ExecutionRole::Implementer, HandoverCause::ValidationFailed { round: 4 }));
+}
+
+// spec: task-flow.blocked-delivery/without-stages
+#[test]
+fn the_agent_of_a_task_without_stages_fixes_what_blocks_its_own_delivery() {
+    let mut s = approved();
+    must(&mut s, node("a"), ready());
+    must(&mut s, node("a"), record(ValidationVerdict::Met));
+    must(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "The pull request conflicts with main".into() });
+    assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Blocked);
+    let said = told(&s);
+    let last = said.last().expect("the agent is told how to go on");
+    let steps = ["Fix what blocks the delivery", "alondra spec validate", "present_result", "ready_for_validation"];
+    for step in steps {
+        assert!(last.contains(step), "it is told «{step}»: {last}");
+    }
+    assert_eq!((the(&s, "t").stages.handover, runs(&s)), (None, 1), "the task has no handover");
+}
+
+// spec: task-flow.blocked-delivery/conflict-refusal-names-the-exit
+#[test]
+fn the_refusal_of_a_validators_conflicting_pull_request_names_the_exit() {
+    let mut s = staged_validating();
+    meet_all(&mut s, "c");
+    let refused = validator_conflicts_text("https://github.com/owner/repo/pull/1", "main");
+    for wanted in ["conflicts with its base branch main", "End your round with end_validation", "saying in your findings what blocks the delivery",
+        "every validation you recorded stays recorded", "an implementer resolves the conflicts", "never rebases"] {
+        assert!(refused.contains(wanted), "the refusal says «{wanted}»: {refused}");
+    }
+    assert!(!refused.contains("git rebase") && !refused.contains("git merge"), "{refused}");
+    assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Validating, "the refusal leaves the round open for end_validation");
+    must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: CONFLICT.into() });
+    assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Blocked, "the exit it names is accepted");
+}
+
+// spec: task-flow.blocked-delivery/changed-refusal-names-the-exit
+#[test]
+fn the_refusal_of_a_validators_own_changes_names_the_exit() {
+    let mut s = staged_validating();
+    meet_all(&mut s, "c");
+    pushed(&mut s, C2);
+    must(&mut s, Actor::System, pr_reading(C2, vec![], vec![LIB.into()]));
+    let refused = exec(&mut s, node("c"), present_pr("result-1", C2)).unwrap_err();
+    assert_eq!(refused.code, "changed_after_validation");
+    for wanted in [LIB, "take those changes out", &format!("only the ledger differs from {C1}"), "end your round with end_validation", "lies outside your specs"] {
+        assert!(refused.message.contains(wanted), "the refusal says «{wanted}»: {}", refused.message);
+    }
+    assert_eq!(the(&s, "t").final_presentation, None);
 }
 
 // ---- What the rules may reach ----

@@ -327,6 +327,10 @@ pub enum GithubChange {
     RequireReview { number: u64 },
     /// The review arrives: GitHub lets the PR merge.
     ApproveReview { number: u64 },
+    /// The PR conflicts with its base branch.
+    Conflict { number: u64 },
+    /// The PR's conflicts are resolved: nothing the base requires is missing.
+    Resolve { number: u64 },
 }
 
 #[derive(Debug, Deserialize)]

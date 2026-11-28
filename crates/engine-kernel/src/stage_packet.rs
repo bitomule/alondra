@@ -145,7 +145,8 @@ pub fn spec_packet(task: &Task, role: ExecutionRole, folder: &str) -> String {
 }
 
 /// What a new execution of a staged task is told of its validation: the validator, what its round
-/// owes and what an earlier validator recorded; the implementer, why its work came back.
+/// owes and what an earlier validator recorded; the implementer, why its work came back, or what
+/// keeps work its validator validated from being delivered.
 pub fn validation_packet(state: &DomainState, task: &Task, role: ExecutionRole) -> String {
     use alondra_domain_model::{InteractionPayload, RoundState, ValidationState};
     use alondra_core::text::Lang;
@@ -165,6 +166,13 @@ pub fn validation_packet(state: &DomainState, task: &Task, role: ExecutionRole) 
         ExecutionRole::Implementer if round.state == RoundState::Failed => {
             let failing = alondra_domain_model::spec_card::failing(&task.validation, round.number, Lang::En);
             format!("## The validator sent your work back (round {})\n\nFix what it found, commit, and call ready_for_validation again; a new validator checks it. Never change a spec to make a check pass.\n\n{failing}", round.number)
+        }
+        ExecutionRole::Implementer if round.state == RoundState::Blocked => {
+            let findings = round.findings.as_deref().unwrap_or_default();
+            format!("## The validator could not deliver validated work (round {n})\n\n\
+                Every validation of round {n} is met and stays recorded at its fingerprint. Its validator said this keeps the work from being delivered:\n\n{findings}\n\n\
+                Resolve what blocks the delivery, commit and push, then run alondra spec validate. When it lists something, call ready_for_validation: a new validator checks only that. \
+                When it lists nothing, deliver with present_result yourself.", n = round.number)
         }
         ExecutionRole::Implementer => {
             let feedback = task.final_presentation.as_ref().or(state.interactions.values().filter(|i| i.scope == alondra_domain_model::Scope::Task { task_id: task.id.clone() }).filter(|i| matches!(i.payload, InteractionPayload::Delivery { is_final: true, .. })).map(|i| &i.id).last());

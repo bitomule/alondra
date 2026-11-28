@@ -513,8 +513,8 @@ fn node_domain_tools(user: &str) -> Vec<Value> {
         (
             "end_validation",
             "end_validation",
-            "Validator: end your round without delivering, when a check you recorded is unmet (the work goes back to the implementer with your findings; after the third round in a row the user decides), or when what is left could not run (a new validator tries once more). findings says what failed and why, plainly. Never fix the code yourself. End your turn after it.",
-            json!({"task_id":{"type":"string"},"findings":{"type":"string","description":"What failed or could not run, and why, in at most 4000 characters"}}),
+            "Validator: end your round without delivering, when a check you recorded is unmet (the work goes back to the implementer with your findings; after the third round in a row the user decides), or when what is left could not run (a new validator tries once more), or when every check is met but something outside the specs blocks the delivery (the pull request conflicts with its base, the repository's own checks are not clean): the round ends as blocked, not failed, what you recorded stays recorded, and an implementer resolves it. findings says what failed or what blocks the delivery, and why, plainly. Never fix the code yourself and never rebase. End your turn after it.",
+            json!({"task_id":{"type":"string"},"findings":{"type":"string","description":"What failed, could not run or blocks the delivery, and why, in at most 4000 characters"}}),
             vec!["task_id", "findings"],
         ),
     ];

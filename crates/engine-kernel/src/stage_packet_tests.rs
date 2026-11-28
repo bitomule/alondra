@@ -213,6 +213,37 @@ fn every_failed_validation_reaches_the_implementer_whole() {
     }
 }
 
+// spec: stage-handover.packet/blocked-findings-whole
+#[test]
+fn an_implementer_gets_why_a_validator_could_not_deliver_validated_work() {
+    let mut s = authoring("t-refund", "Let customers get part of an order refunded");
+    propose(&mut s, "t-refund", SpecMode::Uncommitted, &[(PARTIAL_PATH, PARTIAL)]);
+    approve(&mut s, "t-refund", PLAN);
+    hand_over(&mut s, "t-refund", "b", 2);
+    let items = |round: u32| vec![ValidationItem { subject: "billing/unit".into(), kind: ValidationKind::Suite, inputs: format!("sha256:unit-{round}") }];
+    let findings = "The pull request conflicts with main in crates/billing/src/lib.rs";
+    let mut generation = 2;
+    for round in 1..=2 {
+        let implementer = assigned(&s, "t-refund");
+        must(&mut s, implementer, Command::ReadyForValidation { task_id: "t-refund".into(), head: HEAD.into(), items: items(round), scope: vec![] });
+        generation += 1;
+        hand_over(&mut s, "t-refund", &format!("v{generation}"), generation);
+        let validator = node(&format!("v{generation}"));
+        must(&mut s, validator.clone(), Command::RecordValidation { task_id: "t-refund".into(), subject: "billing/unit".into(), check: ValidationKind::Suite,
+            verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None, output: Some("12 passed".into()), evidence: vec![], inputs: items(round)[0].inputs.clone(), listed: None });
+        must(&mut s, validator, Command::EndValidation { task_id: "t-refund".into(), findings: (if round == 2 { findings } else { "The ledger of musts is missing" }).into() });
+        generation += 1;
+        hand_over(&mut s, "t-refund", &format!("i{generation}"), generation);
+    }
+    let packet = packet(&s, "t-refund", ExecutionRole::Implementer);
+    assert!(packet.contains(findings), "the findings go whole: {packet}");
+    assert!(packet.contains("Every validation of round 2 is met and stays recorded"), "{packet}");
+    let steps = ["Resolve what blocks the delivery", "commit and push", "alondra spec validate", "When it lists something, call ready_for_validation", "When it lists nothing, deliver with present_result"];
+    let at: Vec<usize> = steps.iter().map(|step| packet.find(step).unwrap_or_else(|| panic!("the packet says «{step}»: {packet}"))).collect();
+    assert!(at.windows(2).all(|pair| pair[0] < pair[1]), "the steps come in order: {packet}");
+    assert!(!packet.contains("sent your work back"), "a blocked round is not a failed one: {packet}");
+}
+
 /// The agent that works on `task` now.
 fn assigned(s: &DomainState, task: &str) -> Actor {
     Actor::Agent { agent_id: s.tasks[&task_id(task)].agent_id.clone().expect("an agent works on the task") }

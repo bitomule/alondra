@@ -144,6 +144,14 @@ pub fn specs_differ_text(unapproved: &[String], other: &[String], staged: bool) 
     format!("Nothing was presented: on the delivered commit {}. {way_out}", parts.join("; "))
 }
 
+/// What the validator of a task in stages is told when the pull request `url` it presents
+/// conflicts with its base branch `base`: it never resolves the conflicts, and ends its round.
+pub fn validator_conflicts_text(url: &str, base: &str) -> String {
+    format!("The pull request {url} conflicts with its base branch {base}, so nothing was presented. A validator never resolves conflicts and never rebases: \
+        every validation you recorded stays recorded at its fingerprint. End your round with end_validation, saying in your findings what blocks the delivery \
+        (the conflict with {base}): an implementer resolves the conflicts, and after that only what alondra spec validate lists again is validated again.")
+}
+
 /// Where a delivery of a task in stages stands against its validation. Only `NotGated` and
 /// `Validated` let the lifecycle record it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -174,8 +182,8 @@ pub enum DeliveryCheck {
     Listed { commit: String, items: Vec<ValidationItem>, problems: Vec<String> },
     /// Ledger entries of a delivered commit no validator recorded with that fingerprint and verdict.
     Unrecorded { commit: String, items: Vec<ValidationItem>, stray: Vec<String> },
-    /// Files other than the ledger changed after the commit the implementer handed over.
-    ChangedAfterValidation(Vec<String>),
+    /// Files other than the ledger changed after `since`, the commit the implementer handed over.
+    ChangedAfterValidation { since: String, paths: Vec<String> },
 }
 
 fn listed<'a>(items: impl IntoIterator<Item = &'a String>) -> String {
@@ -236,8 +244,9 @@ impl DeliveryCheck {
                 listed(named(items).iter().chain(stray)),
                 if validator { "Record each with record_validation, or remove the entry and validate it again." }
                 else { "Only a validator records validations: remove those entries, commit your work and call ready_for_validation." })),
-            Self::ChangedAfterValidation(paths) => ("changed_after_validation", format!(
-                "Nothing was presented: since the commit the implementer handed over, files other than the ledger changed ({}). A validator never delivers code, tests or specs it did not receive: take those changes out, or end the round with end_validation, naming them, so the implementer takes them.",
+            Self::ChangedAfterValidation { since, paths } => ("changed_after_validation", format!(
+                "Nothing was presented: since {since}, the commit the implementer handed over, files other than the ledger changed ({}). A validator never delivers code, tests or specs it did not receive, and never rebases: take those changes out, so that only the ledger differs from {since}, and deliver again. \
+                 When what blocks the delivery lies outside your specs (the pull request conflicts with its base, the repository's own checks are not clean, someone else committed code), end your round with end_validation instead, saying in your findings what blocks it: what you recorded stays recorded, and an implementer resolves it.",
                 listed(paths))),
         };
         let mut error = DomainError::new(code, message);
@@ -333,7 +342,7 @@ impl DomainState {
                     return DeliveryCheck::Unread(vec![reading.commit.clone()]);
                 }
                 if !reading.changed.is_empty() {
-                    return DeliveryCheck::ChangedAfterValidation(reading.changed.clone());
+                    return DeliveryCheck::ChangedAfterValidation { since: round.implemented.clone(), paths: reading.changed.clone() };
                 }
             }
         }
@@ -401,7 +410,7 @@ impl DomainState {
                 let round = task.validation.current().map_or(0, |round| round.number);
                 handover(ExecutionRole::Validator, HandoverCause::ValidatorRetry { round })
             }
-            DeliveryCheck::ChangedAfterValidation(_) | DeliveryCheck::SpecsDiffer { .. } | DeliveryCheck::OnBase(_) | DeliveryCheck::UnexpectedBase { .. } => handover(ExecutionRole::Implementer, HandoverCause::DeliveryReturned),
+            DeliveryCheck::ChangedAfterValidation { .. } | DeliveryCheck::SpecsDiffer { .. } | DeliveryCheck::OnBase(_) | DeliveryCheck::UnexpectedBase { .. } => handover(ExecutionRole::Implementer, HandoverCause::DeliveryReturned),
             DeliveryCheck::Listed { items, .. } if items.is_empty() => handover(ExecutionRole::Implementer, HandoverCause::DeliveryReturned),
             DeliveryCheck::Listed { .. } | DeliveryCheck::Unrecorded { .. } => {
                 let (commit, items) = check.to_validate().expect("listed or unrecorded");
