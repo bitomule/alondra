@@ -738,13 +738,30 @@ variants = ["Running", "InterruptAccepted", "ForceRequested"]
 
 ```toml state-machine
 id = "M-LIFE-4"
-code = ["crates/domain/src/lifecycle.rs::wake_with", "crates/domain/src/lifecycle.rs::rest_wakes"]
-truth = ["derived"]
+code = ["crates/domain/src/lifecycle.rs::wake_with", "crates/domain/src/lifecycle.rs::rest_wakes", "crates/domain-model/src/checks/stall.rs::stops_for_the_user", "crates/domain-model/src/lifecycle.rs::resume_waiting_for_disk"]
+truth = ["derived", "sqlite:task_stalls", "sqlite:disk_room"]
 ```
 
 - **Kind**: implicit. **Defined in**: `empty_turns: u8`, `woken: Option<InputId>` (`lifecycle.rs:1191-1194`); rises in `wake_with`, resets in `rest_wakes` except for the `keeps_wake` events (`lifecycle.rs:1707-1735`). Limit `EMPTY_TURN_WAKES = 3`.
 - Decides whether an empty turn end wakes the node or opens the orchestrator case (`hands_back_an_empty_turn`, `lifecycle.rs:1230-1242`; `domain-model/src/lifecycle.rs:1598-1645`).
 - **Source of truth**: the aggregate alone (rule 4 of the doc holds for the count).
+- **What the wake says** comes from the task's state alone, never from what the node wrote (`EmptyTurn`,
+  `domain-model/src/lifecycle.rs::empty_turn`): a validator with no result of its open round is told to record them
+  (`UnrecordedValidation`), a node with a registered PR it never presented is told to present it (`UnpresentedPr`).
+- **Cases and the limit** (`Task.stalls`, table `task_stalls`): each stop after the wakes opens a case the
+  orchestrator settles only with an instruction; `close` is refused with `stall_never_closes` (decision
+  `a-stopped-node-is-never-closed`) and a case Alondra leaves unsettled tells the node to go on, or leaves a delivery
+  with the user. Once `stalls` reaches `STALL_ATTEMPTS` and no delivery waits (`stops_for_the_user`), the next stop is
+  recorded with its card owned by the user, not the orchestrator, and that card (`SystemCard::TurnEnded`, id
+  `stalled-…`, `is_stopped_card`) offers `go-on`, `review-as-is` (a PR not delivered reaches the user unvalidated,
+  `OpenPrPending::Deliver{unvalidated}` and `TaskValidation.waived`) and `cancel`. The node rests on it, so its host
+  is releasable; nothing is cancelled, closed or delivered until the user answers, and the answer resets `stalls`.
+- **Disk** (`DomainState.disk_short`, table `disk_room`): the machine watch records whether the disk has room for one
+  more build (`RecordDiskRoom`, `engine-admission/src/machine_watch.rs::record_build_room`) when that changes or while
+  a node waits for it. A turn that ends empty while it is short awaits the machine (`TurnAwait::Machine`) instead of
+  waking the node or opening a case, so neither counter moves; `RecordDiskRoom{short: false}` tells each such node
+  `DISK_ROOM_AGAIN` (`resume_waiting_for_disk`) and the same execution goes on. The fact survives a restart, and the
+  watch records it again on its first sample with room while a node waits, so no wait is left with nothing to end it.
 
 ### M-LIFE-5 · Obligation (`obligation()`)
 
@@ -5685,8 +5702,9 @@ truth = ["derived"]
     and in an idle `tick` with nothing pending, no usage pause, an account to select and `last_error` None
     (`:491-497`). Never from a clock: `settle_overdue` now only steps what Alondra owes the nodes (`:428-430`).
   - **Domain side**: `SettleSuggestion` accepts a discard from System (`domain-model/src/rules.rs:897-906`,
-    responder `alondra`); `SettleStall(Unsettled)` of a task with an open PR and an unanswered user message now
-    delivers the PR with `UNSETTLED_UNANSWERED` instead of being refused (`rules/stall.rs:182-187`).
+    responder `alondra`); `SettleStall(Unsettled)` never cancels or delivers: a node not delivered is told
+    `UNSETTLED_INSTRUCT`, a delivery stays with the user (`rules/stall.rs::settle_stall`). Past the limit no case opens:
+    the task waits for the user (M-LIFE-4).
   - **Consequence**: with no handled turn, nothing the orchestrator owes moves (see F-ORCH-3 and F-ORCH-1).
 
 ### M-ORCH-6 · `Answer` deadline (what the orchestrator owes a task) — removed by #516
