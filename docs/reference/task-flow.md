@@ -22,6 +22,28 @@ records each result with record_validation and delivers only when everything is 
 the same gate as a task in stages. What it finds unmet comes back to itself. The delivery card
 says that the agent that did the work validated it; a task in stages says a separate agent did.
 
+## When a validator cannot deliver validated work
+<!-- section: task-flow.blocked-delivery-overview explains: task-flow.blocked-delivery, decision:a-validator-judges-only-the-code-against-its-specs -->
+
+A validator judges the code against its specs and nothing else: not the pull request, not the
+hosting service, not the repository's other checks. Sometimes every validation of its round is
+met and the work still cannot be delivered, because the pull request conflicts with its base or
+the repository's own checks are not clean on the commit it received. The validator never fixes
+that itself and never rebases. It ends the round with end_validation and says in its findings
+what blocks the delivery. The refusals it meets on the way say so: a delivery refused because
+the pull request conflicts, and one refused because the validator changed files other than the
+ledger, both point to end_validation.
+
+Alondra accepts that end because every validation of the round is met; it never reads the
+findings to decide. The round ends as blocked, not failed, and does not count toward the three
+failed rounds after which the user decides. A new implementer takes the work with the findings in
+its packet. Everything the validator recorded keeps counting at the same fingerprints: after the
+implementer resolves what blocked the delivery, it runs alondra spec validate. If it lists
+something, a new validator checks only that; if it lists nothing, the implementer delivers.
+
+In a task without stages the agent that validates is the one that did the work, so it is told
+to fix what blocks the delivery and go on, with no new agent.
+
 ## A task that continues another
 <!-- section: task-flow.continuation-overview explains: task-flow.continuation, decision:a-continuation-owns-the-open-pull-requests, decision:validations-carry-over-to-a-continuation -->
 
