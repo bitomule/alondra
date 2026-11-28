@@ -21,4 +21,4 @@ No validator, delivery or cancel follows from a stop. A node that runs out of di
 
 ## Confirmation
 
-`task-flow.stall`.
+`task-flow.stall` and the stall scenarios of `task-flow.cancel`.
