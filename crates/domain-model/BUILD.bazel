@@ -95,6 +95,7 @@ filegroup(
         "src/checks/plan_review.rs",
         "src/checks/pr_identity.rs",
         "src/checks/spec_rules.rs",
+        "src/checks/stall.rs",
         "src/pr_identity.rs",
         "src/stage_rules.rs",
         "src/stages.rs",
@@ -108,6 +109,7 @@ filegroup(
     srcs = [
         "src/checks/open_pr.rs",
         "src/checks/spec_rules.rs",
+        "src/checks/stall.rs",
         "src/delivery_validation.rs",
         "src/stages.rs",
     ],

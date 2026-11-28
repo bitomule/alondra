@@ -298,13 +298,15 @@ pub enum StallClosing {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum OpenPrPending {
-    /// The orchestrator or Alondra closed the task: Alondra reads the PR on GitHub and delivers it
-    /// to the user, with what the orchestrator wrote of the work, if anything.
+    /// Alondra holds the delivery of the PR until it reads its commit, or reads the PR on GitHub for
+    /// a close an older version recorded or a PR someone reopened, and then delivers it to the
+    /// user, with what the orchestrator wrote of the work, if anything. A cancel replaces it.
     Deliver {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         result: Option<String>,
     },
-    /// The user cancelled the task: Alondra closes the PR on GitHub with this comment.
+    /// The task was cancelled before it delivered the PR: Alondra closes it on GitHub with this
+    /// comment.
     Close { comment: String },
 }
 /// What GitHub reports of a pull request when Alondra decides what to do with it: its JSON

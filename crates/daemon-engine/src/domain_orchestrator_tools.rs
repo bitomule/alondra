@@ -1136,13 +1136,32 @@ pub struct NodeBody {
     node: String,
 }
 
-/// Aborts the turn an Agent's session is running, to stop a call it is stuck in; its mod does it.
+/// Aborts the turn an Agent's session is running, to stop a call it is stuck in: Alondra itself for
+/// a session of the Agent SDK, its mod for a Claude Code session. An agent whose stage of its task
+/// already ended has no turn left: the refusal names the agent the task runs now.
 pub fn interrupt(domain: &dyn Runtime, body: NodeBody) -> Result<Value, DomainError> {
     let current = state(domain)?;
     let agent_id = agent(&current, &body.node)?;
-    domain.live().pushes.interrupt(&agent_id.0)
-        .map_err(|_| DomainError::new("session_unreachable", "the node is not connected to Alondra: its session is stopped or its Claude Code mod is not running. Nothing was sent"))?;
-    Ok(json!({"interrupted": agent_id.0}))
+    if alondra_engine_ports::hosts::runs_through_sdk(&current, &agent_id) {
+        let envelope = alondra_domain_model::CommandEnvelope {
+            protocol_version: alondra_domain_model::PROTOCOL_VERSION,
+            data_epoch: current.data_epoch.clone(),
+            command_id: format!("interrupt-{}-{}", agent_id.0, alondra_foundation::random_hex(8)).into(),
+            expected_revision: current.revision,
+            command: alondra_domain_model::Command::InterruptTurn { agent_id: agent_id.clone() },
+        };
+        domain.system_command(envelope)?;
+        return Ok(json!({"interrupted": agent_id.0}));
+    }
+    if domain.live().pushes.interrupt(&agent_id.0).is_ok() {
+        return Ok(json!({"interrupted": agent_id.0}));
+    }
+    if let Some(task) = current.tasks.values().find(|task| task.agent_id.as_ref() != Some(&agent_id) && task.stages.runs.iter().any(|run| run.agent == agent_id)) {
+        let now = task.agent_id.as_ref().map_or_else(|| "no agent".to_owned(), |now| format!("agent {now}"));
+        return Err(DomainError::new("agent_ended", format!(
+            "{agent_id}'s stage of task {} ended, so it has no turn to interrupt: the task runs {now} now. Nothing was sent", task.id)));
+    }
+    Err(DomainError::new("session_unreachable", "the node is not connected to Alondra: its session is stopped or its Claude Code mod is not running. Nothing was sent"))
 }
 
 #[cfg(test)]

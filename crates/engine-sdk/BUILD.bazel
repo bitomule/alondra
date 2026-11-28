@@ -243,6 +243,17 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
+# The stages and orchestrator tools suites of the component task-flow, for the test that validates
+# the repository's specs.
+filegroup(
+    name = "task_flow_files",
+    srcs = [
+        "src/engine_tests/orchestrator_tools_tests.rs",
+        "src/sdk_owner/stage_tests.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 repo_tree()
 
 # Every edit of the rules recompiles this test crate: incremental, that takes 5-15 s instead of 15-37 s

@@ -1,14 +1,15 @@
-//! A task never ends with its pull request open and nobody to answer for it. When the user cancels
-//! it, Alondra closes the PR on GitHub with the reason. When the orchestrator or Alondra closes it,
-//! the close itself delivers the PR to the user, who merges or closes it: nothing waits for GitHub.
-//! A close an older build left waiting is settled on what GitHub reports: a merged PR finishes the
-//! task, a closed one lets it be cancelled, and an open one reaches the user as a delivery.
+//! A task never ends with its pull request open and nobody to answer for it. Whoever cancels it,
+//! the user, the orchestrator or Alondra closing a stall case, Alondra closes the PR on GitHub with
+//! the reason, unless the task already delivered it: that PR waits for the user, who alone accepts
+//! or cancels it. A close an older build left waiting is settled on what GitHub reports: a merged
+//! PR finishes the task, a closed one lets it be cancelled, and an open one reaches the user as a
+//! delivery; a cancel replaces it with the close of that PR.
 //! A task another task continues hands that task its open PRs, so cancelling it neither delivers
 //! nor closes them, and it never gets a new agent while the task that continues it is not finished.
 use super::*;
 use crate::open_pr_delivery::{OPEN_PR_DELIVERY_PREFIX, OpenPrDelivery, PrReadiness};
 
-/// The comment Alondra closes the PR of a task the user cancelled with.
+/// The comment Alondra closes the PR of a cancelled task with.
 pub fn cancelled_pr_comment(title: &str) -> String {
     format!("Cancelled in Alondra: {title}")
 }
@@ -82,36 +83,27 @@ impl DomainState {
         self.open_prs(self.tasks.get(task)?).next()
     }
 
-    /// Ends `task` for `actor`, who closes it without a delivery. With its PR open, the user's
-    /// cancel also closes the PR on GitHub, and anyone else's delivers the PR to the user in the
-    /// same command: a task with its PR open ends only with the user's merge or close of it.
-    pub fn close_task(&mut self, actor: &Actor, task: &TaskId, result: Option<String>,
-        effects: &mut Vec<DomainEffect>, created: &mut Vec<String>, lifecycles: &mut Lifecycles) -> Result<()> {
-        let explained = result.is_some() && !self.task(task)?.pending_user_inputs.is_empty();
-        if !matches!(actor, Actor::User { .. }) && !self.task(task)?.pending_user_inputs.is_empty() && !explained {
+    /// Ends `task` for `actor`, who closes it without a delivery. Its open PRs the task has not
+    /// delivered are closed on GitHub with the reason; one it delivered waits for the user, so
+    /// only the user's cancel ends it then.
+    pub fn close_task(&mut self, actor: &Actor, task: &TaskId, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+        let by_user = matches!(actor, Actor::User { .. });
+        if !by_user && !self.task(task)?.pending_user_inputs.is_empty() {
             return fail("pending_user_message", "A user message still needs a final delivery before the task can be cancelled");
         }
-        if matches!(actor, Actor::User { .. }) || explained {
+        if by_user {
             self.tasks.get_mut(task).unwrap().pending_user_inputs.clear();
         }
         self.tasks.get_mut(task).unwrap().paused_in_queue = None;
         if let Some(next) = self.live_continuation(task).map(|next| next.id.clone()) {
             self.hand_open_prs(task, &next);
         }
-        let Some(pr) = self.open_pr_of(task).cloned() else {
-            return self.cancel(task, effects, lifecycles);
-        };
-        if matches!(actor, Actor::User { .. }) {
+        if self.open_pr_of(task).is_some() {
+            self.delivered_pr_stays(actor, task, self.lifecycle(lifecycles, task)?.phase())?;
             let t = self.tasks.get_mut(task).expect("the PR's task exists");
             t.open_pr = Some(OpenPrPending::Close { comment: cancelled_pr_comment(&t.title) });
-            return self.cancel(task, effects, lifecycles);
         }
-        if !explained {
-            self.delivered_pr_stays(actor, task, self.lifecycle(lifecycles, task)?.phase())?;
-        }
-        let known = OpenPrStatus { state: pr.state, head: pr.head.clone(), base: pr.base.clone(),
-            mergeable: PrMergeable::Computing, checks: PrChecks::None };
-        self.deliver_open_pr(task, &pr, &known, result, created, lifecycles)
+        self.cancel(task, effects, lifecycles)
     }
 
     /// A PR the task delivered waits for the user's review: only the user accepts or cancels it.

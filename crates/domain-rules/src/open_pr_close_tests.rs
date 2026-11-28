@@ -1,6 +1,6 @@
-//! A task never ends with its pull request open and nobody to answer for it: the user's cancel
-//! closes the PR on GitHub, and anyone else's close hands the PR to the user as a delivery in the
-//! same command.
+//! A task never ends with its pull request open and nobody to answer for it: whoever cancels it,
+//! Alondra closes the PR on GitHub, unless the task already delivered it to the user. A close an
+//! older build left waiting delivers the PR as GitHub reports it.
 use super::lifecycle_tests::{assert_aggregate_rules, exec, must, node, sdk_turn, user, world};
 use super::*;
 use crate::open_pr_delivery::{OpenPrDelivery, PrReadiness};
@@ -193,34 +193,29 @@ fn stalled_with_open_pr() -> DomainState {
     s
 }
 
+fn closed_by_cancel(s: &DomainState) {
+    assert_eq!(task(s).ending, Some(TaskEnding::Cancelling));
+    assert_eq!(task(s).open_pr, Some(OpenPrPending::Close { comment: format!("Cancelled in Alondra: {}", task(s).title) }));
+    assert!(task(s).final_presentation.is_none(), "nothing is delivered");
+}
+
 /// The sequence the command audit recorded for musts #113 and #114 (revisions 196057 and
 /// 196122): record_turn_boundary, bind_orchestrator_session, settle_stall with close. It used to
 /// end in closing and then cancelled, with the PR left open on GitHub.
 #[test]
-fn the_recorded_settle_stall_of_a_task_with_its_pr_open_delivers_the_pr_instead_of_cancelling() {
+fn the_recorded_settle_stall_of_a_task_with_its_pr_open_cancels_it_and_closes_the_pr() {
     let mut s = stalled_with_open_pr();
     must(&mut s, Actor::System, Command::BindOrchestratorSession { session_id: "orchestrator-session".into() });
     let result = "The fix and its test are in PR #113, green.";
     let case = open_case(&s);
     settle_case(&mut s, orchestrator(), StallOutcome::Close { result: result.into() });
-    assert!(!s.open(&s.interactions[&case]), "the delivery ends the case");
+    assert!(!s.open(&s.interactions[&case]), "the close settles the case");
     assert!(exec(&mut s, orchestrator(), Command::SettleStall { case_id: case.clone(), task_id: "t".into(),
         outcome: StallOutcome::Close { result: result.into() } }).is_err(), "nobody settles the case again");
-    let delivery = alondras_delivery(&s);
-    assert_eq!((delivery.author.clone(), delivery.system_card.clone(), delivery.card.kind),
-        (Author::System, Some(SystemCard::OpenPrDelivery), CardKind::Review));
-    assert!(matches!(&delivery.payload, InteractionPayload::Delivery { targets, is_final: true, .. }
-        if *targets == vec![DeliveryTarget::PullRequest { pr_id: PR.into(), head: HEAD.into() }]));
-    let card = OpenPrDelivery::from_body(&delivery.body).expect("the card's body");
-    assert_eq!((card.number, card.readiness, card.result.as_deref()), (113, PrReadiness::Unconfirmed, Some(result)));
-    assert_eq!(task(&s).open_pr, None);
-    assert_eq!(task(&s).state, TaskState::ForYourReview);
-
-    let presentation = task(&s).final_presentation.clone().unwrap();
-    must(&mut s, user(), Command::AcceptDelivery { presentation_id: presentation,
-        targets: vec![DeliveryTarget::PullRequest { pr_id: PR.into(), head: HEAD.into() }] });
-    assert!(s.merge_authorizations.values().any(|a| a.pr_id == PrId::from(PR) && a.head == HEAD && a.valid),
-        "accepting it lets Alondra merge it");
+    closed_by_cancel(&s);
+    assert_eq!(task(&s).stall_closing, Some(StallClosing::Settled { result: result.into() }));
+    must(&mut s, Actor::System, Command::ObservePrState { pr_id: PR.into(), head: HEAD.into(), base: "main".into(), state: PrState::Closed, merged_head: None });
+    assert_eq!(task(&s).open_pr, None, "GitHub reporting it closed ends the close");
     assert_aggregate_rules(&s);
 }
 
@@ -308,40 +303,32 @@ fn a_pr_merged_on_github_finishes_the_task_instead_of_cancelling_it() {
 }
 
 #[test]
-fn alondra_leaving_the_case_unsettled_also_delivers_the_open_pr() {
+fn alondra_leaving_the_case_unsettled_also_closes_the_open_pr() {
     let mut s = stalled_with_open_pr();
     settle_case(&mut s, Actor::System, StallOutcome::Unsettled);
-    assert_eq!((task(&s).state, task(&s).open_pr.clone()), (TaskState::ForYourReview, None));
-    assert_eq!(alondras_delivery(&s).system_card, Some(SystemCard::OpenPrDelivery));
+    closed_by_cancel(&s);
 }
 
 #[test]
-fn the_orchestrators_cancel_of_a_task_with_its_pr_open_delivers_the_pr() {
+fn the_orchestrators_cancel_of_a_task_with_its_pr_open_closes_the_pr() {
     let mut s = registered();
     must(&mut s, orchestrator(), Command::CancelTask { task_id: "t".into(), reason: None });
-    assert_eq!((task(&s).state, task(&s).open_pr.clone()), (TaskState::ForYourReview, None));
-    assert_eq!(OpenPrDelivery::from_body(&alondras_delivery(&s).body).unwrap().readiness, PrReadiness::Unconfirmed);
+    closed_by_cancel(&s);
 }
 
 /// The orchestrator closed a running task three times while its PR was open, and
 /// each close answered Recorded with the task still running: none of them may leave it running.
 #[test]
-fn closing_a_running_task_with_its_pr_open_delivers_the_pr_in_the_same_command_and_refuses_a_repeat() {
+fn closing_a_running_task_with_its_pr_open_cancels_it_in_the_same_command_and_refuses_a_repeat() {
     let mut s = registered();
-    must(&mut s, orchestrator(), Command::CancelTask { task_id: "t".into(), reason: None });
-    assert_eq!((task(&s).state, task(&s).open_pr.clone()), (TaskState::ForYourReview, None));
-    let delivery = alondras_delivery(&s);
-    assert_eq!((delivery.author.clone(), delivery.system_card.clone(), delivery.card.kind),
-        (Author::System, Some(SystemCard::OpenPrDelivery), CardKind::Review));
-    assert!(matches!(&delivery.payload, InteractionPayload::Delivery { targets, is_final: true, .. }
-        if *targets == vec![DeliveryTarget::PullRequest { pr_id: PR.into(), head: HEAD.into() }]));
-    assert_eq!(OpenPrDelivery::from_body(&delivery.body).unwrap().readiness, PrReadiness::Unconfirmed,
-        "nothing waits for GitHub: what keeps it from merging is read when the user merges it");
-    let delivered = s.clone();
+    let outcome = must(&mut s, orchestrator(), Command::CancelTask { task_id: "t".into(), reason: None });
+    closed_by_cancel(&s);
+    assert!(outcome.effect.iter().any(|line| line == "Task t is cancelled; Alondra closes its pull request bitomule/musts#113 on GitHub."), "{:?}", outcome.effect);
+    let cancelled = s.clone();
     for _ in 0..2 {
         let refused = exec(&mut s, orchestrator(), Command::CancelTask { task_id: "t".into(), reason: None }).unwrap_err();
-        assert_eq!(refused.code, "open_pr_delivered", "{}", refused.message);
-        assert_eq!(s, delivered, "a repeated close is refused and changes nothing");
+        assert_eq!(refused.code, "task_not_active", "{}", refused.message);
+        assert_eq!(s, cancelled, "a repeated close is refused and changes nothing");
     }
     assert_aggregate_rules(&s);
 }
@@ -365,21 +352,18 @@ fn with_a_second_pr(s: &mut DomainState) {
 }
 
 #[test]
-fn a_task_closed_with_two_prs_open_delivers_both_and_a_cancel_closes_both() {
-    let mut delivered = registered();
-    with_a_second_pr(&mut delivered);
-    must(&mut delivered, orchestrator(), Command::CancelTask { task_id: "t".into(), reason: None });
-    let InteractionPayload::Delivery { targets, .. } = &alondras_delivery(&delivered).payload else { panic!("a delivery") };
-    assert_eq!(targets.len(), 2, "{targets:?}");
-
-    let mut cancelled = registered();
-    with_a_second_pr(&mut cancelled);
-    must(&mut cancelled, user(), Command::CancelTask { task_id: "t".into(), reason: None });
-    let closed = |pr: &str, head: &str| Command::ObservePrState { pr_id: pr.into(), head: head.into(), base: "main".into(), state: PrState::Closed, merged_head: None };
-    must(&mut cancelled, Actor::System, closed(PR, HEAD));
-    assert!(task(&cancelled).open_pr.is_some(), "the other PR is still to close");
-    must(&mut cancelled, Actor::System, closed("github.com/acme/site#6", HEAD));
-    assert!(task(&cancelled).open_pr.is_none());
+fn a_task_cancelled_with_two_prs_open_closes_both() {
+    for canceller in [orchestrator(), user()] {
+        let mut cancelled = registered();
+        with_a_second_pr(&mut cancelled);
+        let outcome = must(&mut cancelled, canceller, Command::CancelTask { task_id: "t".into(), reason: None });
+        assert!(outcome.effect.iter().any(|line| line == "Task t is cancelled; Alondra closes its pull requests bitomule/musts#113, acme/site#6 on GitHub."), "{:?}", outcome.effect);
+        let closed = |pr: &str, head: &str| Command::ObservePrState { pr_id: pr.into(), head: head.into(), base: "main".into(), state: PrState::Closed, merged_head: None };
+        must(&mut cancelled, Actor::System, closed(PR, HEAD));
+        assert!(task(&cancelled).open_pr.is_some(), "the other PR is still to close");
+        must(&mut cancelled, Actor::System, closed("github.com/acme/site#6", HEAD));
+        assert!(task(&cancelled).open_pr.is_none());
+    }
 }
 
 #[test]
@@ -418,7 +402,7 @@ enum Closer {
 
 proptest! {
     /// Whoever closes a task with its PR open, the task is never cancelled with its PR open and
-    /// nothing left to close it: the user's cancel closes the PR, anyone else's delivers it.
+    /// nothing left to close it: every cancel and close closes the PR on GitHub.
     #[test]
     fn no_close_leaves_a_cancelled_task_with_its_pr_open(
         closer in prop_oneof![Just(Closer::SettleClose), Just(Closer::SettleUnsettled), Just(Closer::OrchestratorCancel), Just(Closer::UserCancel)],
@@ -442,19 +426,17 @@ proptest! {
         let cancelled = t.cancelled() || t.ending == Some(TaskEnding::Cancelling);
         prop_assert!(!(cancelled && pr(&s).state == PrState::Open && !matches!(t.open_pr, Some(OpenPrPending::Close { .. }))),
             "cancelled with its PR open and nothing to close it: {:?} {:?}", t.state, t.open_pr);
-        prop_assert!(matches!(closer, Closer::UserCancel) || !cancelled || pr(&s).state == PrState::Closed,
-            "only the user, or a PR closed on GitHub, cancels it: {:?}", t.state);
-        prop_assert!(matches!(closer, Closer::UserCancel) || t.state == TaskState::ForYourReview,
-            "anyone else's close delivers the PR in the same command: {:?} {:?}", t.state, t.open_pr);
+        prop_assert!(cancelled, "every close cancels the task: {:?} {:?}", t.state, t.open_pr);
+        prop_assert!(task(&s).final_presentation.is_none(), "no close delivers the PR");
         assert_aggregate_rules(&s);
     }
 }
 
 /// Alondra settles a case the orchestrator left unsettled with no words of its own. With the PR
 /// open and a message of the user's unanswered, that close used to be refused for the message, so
-/// the case could never be settled: it now says why and delivers the PR like the orchestrator's.
+/// the case could never be settled: it now says why in the result and closes the PR like any cancel.
 #[test]
-fn alondras_close_of_a_stop_with_a_user_message_unanswered_delivers_the_open_pr_with_why() {
+fn alondras_close_of_a_stop_with_a_user_message_unanswered_closes_the_open_pr_with_why() {
     let mut s = stalled_with_open_pr();
     must(&mut s, Actor::System, Command::TellNode {
         task_id: "t".into(), text: "Prepare an additional report".into(), from_user: true, answers: None,
@@ -466,37 +448,29 @@ fn alondras_close_of_a_stop_with_a_user_message_unanswered_delivers_the_open_pr_
     }
     assert!(!task(&s).pending_user_inputs.is_empty(), "the user's message is still unanswered");
     settle_case(&mut s, Actor::System, StallOutcome::Unsettled);
-    let delivered = OpenPrDelivery::from_body(&alondras_delivery(&s).body).unwrap();
-    assert_eq!(delivered.result.as_deref(), Some(crate::UNSETTLED_UNANSWERED));
+    closed_by_cancel(&s);
+    assert_eq!(task(&s).stall_closing, Some(StallClosing::Settled { result: crate::UNSETTLED_UNANSWERED.into() }));
     assert!(task(&s).pending_user_inputs.is_empty());
-    assert_eq!(task(&s).state, TaskState::ForYourReview, "the user gets the PR, not a task stuck on its case");
     assert_aggregate_rules(&s);
 }
 
 #[test]
-fn a_stall_explanation_for_a_user_message_is_delivered_with_the_open_pr() {
-    for already_delivered in [false, true] {
-        let mut s = stalled_with_open_pr();
-        if already_delivered {
-            settle_case(&mut s, orchestrator(), StallOutcome::Close { result: "The existing work is ready".into() });
-        }
-        must(&mut s, Actor::System, Command::TellNode {
-            task_id: "t".into(), text: "Prepare an additional report".into(), from_user: true, answers: None,
-        });
-        for n in 0..=alondra_domain::EMPTY_TURN_WAKES {
-            let turn = format!("message-turn-{n}");
-            start(&mut s, &turn);
-            end_empty(&mut s, &turn);
-        }
-        let explanation = "The node kept stopping and could not prepare the additional report";
-        settle_case(&mut s, orchestrator(), StallOutcome::Close { result: explanation.into() });
-        let delivered = OpenPrDelivery::from_body(&alondras_delivery(&s).body).unwrap();
-        assert_eq!(delivered.result.as_deref(), Some(explanation));
-        assert!(task(&s).pending_user_inputs.is_empty());
-        assert!(!task(&s).cancelled());
-        assert_eq!(task(&s).state, TaskState::ForYourReview);
-        assert_aggregate_rules(&s);
+fn a_stall_explanation_for_a_user_message_is_the_result_of_the_cancel() {
+    let mut s = stalled_with_open_pr();
+    must(&mut s, Actor::System, Command::TellNode {
+        task_id: "t".into(), text: "Prepare an additional report".into(), from_user: true, answers: None,
+    });
+    for n in 0..=alondra_domain::EMPTY_TURN_WAKES {
+        let turn = format!("message-turn-{n}");
+        start(&mut s, &turn);
+        end_empty(&mut s, &turn);
     }
+    let explanation = "The node kept stopping and could not prepare the additional report";
+    settle_case(&mut s, orchestrator(), StallOutcome::Close { result: explanation.into() });
+    closed_by_cancel(&s);
+    assert_eq!(task(&s).stall_closing, Some(StallClosing::Settled { result: explanation.into() }));
+    assert!(task(&s).pending_user_inputs.is_empty());
+    assert_aggregate_rules(&s);
 }
 
 const PLAN: &str = "- [ ] Move the client behind a port\n- [ ] Test the port\n";
@@ -529,10 +503,12 @@ fn planned_and_stalled(after_merge: Option<&str>) -> DomainState {
     s
 }
 
-/// The orchestrator closes the stop, which delivers the PR for the node; the user merges it and
-/// GitHub reports it merged. What Alondra told the node then is returned.
+/// A close an older build left delivering the PR of the stopped node is delivered as GitHub
+/// reports it; the user merges it and GitHub reports it merged. What Alondra told the node then is
+/// returned.
 fn merged_from_alondras_delivery(s: &mut DomainState) -> Vec<String> {
-    settle_case(s, orchestrator(), StallOutcome::Close { result: "The port is in PR #113".into() });
+    held(s, "The port is in PR #113");
+    settle_pr(s, OpenPrStatus { state: PrState::Open, head: HEAD.into(), base: "main".into(), mergeable: PrMergeable::Clean, checks: PrChecks::Passed }).unwrap();
     let presentation = task(s).final_presentation.clone().unwrap();
     let InteractionPayload::Delivery { targets, .. } = alondras_delivery(s).payload.clone() else { panic!("a delivery") };
     must(s, user(), Command::AcceptDelivery { presentation_id: presentation, targets });

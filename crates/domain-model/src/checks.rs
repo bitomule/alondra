@@ -1415,13 +1415,17 @@ impl DomainState {
     /// waits, blocking or not. A suggestion goes to the orchestrator, not the user: it outlives the
     /// task and holds nothing back. Alondra's own cards (problems, held prompts) are about what Alondra
     /// does with the task, which they would otherwise hold back themselves.
-    /// Ends a task the user, the orchestrator or Alondra stopped: its cards leave in silence and a
-    /// node it had is told to stop and is closed.
+    /// Ends a task the user, the orchestrator or Alondra stopped: its cards leave in silence, a
+    /// change of role it owes or started is dropped, and a node it had is told to stop and is closed.
     pub fn cancel(&mut self, task_id: &TaskId, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
         if !self.task(task_id)?.pending_user_inputs.is_empty() {
             return fail("pending_user_message", "A user message still needs a final delivery before the task can be cancelled");
         }
         self.invalidate(task_id);
+        let t = self.tasks.get_mut(task_id).expect("found above");
+        if t.stages.handover.take().is_some_and(|handover| handover.transition.is_some()) {
+            t.pending_selection = None;
+        }
         let closing_cards: Vec<InteractionId> = self.interactions.values().filter(|i| {
             matches!(i.system_card, Some(SystemCard::CloseProblem | SystemCard::SessionEnded | SystemCard::HostLost { .. } | SystemCard::HandoffDoubt))
                 && i.scope == (Scope::Task { task_id: task_id.clone() })

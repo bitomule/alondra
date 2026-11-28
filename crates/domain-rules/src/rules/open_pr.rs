@@ -1,8 +1,8 @@
-//! A task never ends with its pull request open and nobody to answer for it. When the user cancels
-//! it, Alondra closes the PR on GitHub with the reason. When the orchestrator or Alondra closes it,
-//! the close itself delivers the PR to the user, who merges or closes it: nothing waits for GitHub.
-//! A close an older build left waiting is settled on what GitHub reports: a merged PR finishes the
-//! task, a closed one lets it be cancelled, and an open one reaches the user as a delivery.
+//! A task never ends with its pull request open and nobody to answer for it. Whoever cancels it,
+//! Alondra closes the PR on GitHub with the reason, unless the task already delivered it to the
+//! user. A close an older build left waiting is settled on what GitHub reports: a merged PR
+//! finishes the task, a closed one lets it be cancelled, and an open one reaches the user as a
+//! delivery.
 use super::*;
 
 /// A cancelled task whose PR Alondra still holds open, with no one closing it, ends up as if

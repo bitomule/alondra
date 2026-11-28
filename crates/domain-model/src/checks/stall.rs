@@ -20,7 +20,7 @@ pub const UNSETTLED_AFTER_MERGE: &str = "Nobody settled how your work after the 
 pub const UNSETTLED_INSTRUCT: &str = "Nobody settled why you stopped. Go on with your task; if you cannot, ask the user or deliver what you have.";
 /// What Alondra's close of a task says when its node stopped with a message of the user's still
 /// unanswered.
-pub const UNSETTLED_UNANSWERED: &str = "The node stopped again and nobody settled why, so Alondra closed the task before your last message was answered. Its pull request waits for you to merge or close it; send the message again in a new request if it still matters.";
+pub const UNSETTLED_UNANSWERED: &str = "The node stopped again and nobody settled why, so Alondra closed the task and its pull request before your last message was answered. Its branch stays on GitHub; send the message again in a new request if it still matters.";
 /// The longest instruction or result a settlement carries.
 pub const STALL_TEXT_MAX: usize = 4000;
 
@@ -74,9 +74,9 @@ pub fn stalled_before(lifecycle: &alondra_domain::TaskLifecycle) -> bool {
 }
 
 impl DomainState {
-    /// Whether `i` is a case about a stopped node still waiting for someone to settle it. A case
-    /// closed while the task's PR was open stays open until Alondra delivers the PR, and nobody
-    /// settles it again.
+    /// Whether `i` is a case about a stopped node still waiting for someone to settle it. A case an
+    /// older version closed while the task's PR was open stays open until Alondra delivers the PR,
+    /// and nobody settles it again.
     pub fn unsettled_stall(&self, i: &Interaction) -> bool {
         is_stall_case(i) && self.open(i) && !match &i.scope {
             Scope::Task { task_id } => self.tasks.get(task_id).is_some_and(|t| matches!(t.open_pr, Some(OpenPrPending::Deliver { .. }))),

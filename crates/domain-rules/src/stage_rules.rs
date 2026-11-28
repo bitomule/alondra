@@ -69,6 +69,7 @@ pub(crate) fn hands_over(domain: &DomainState, task_id: &TaskId, card: &Interact
 pub(crate) fn begin_stage_handover(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, expected_selection: &str, transition: &str, pending: &PendingTaskSelection) -> Result<()> {
     system(actor)?;
     domain.not_ending(task_id)?;
+    domain.not_continued(task_id)?;
     nonempty(transition)?;
     nonempty(&pending.reason)?;
     let task = domain.active(task_id)?;

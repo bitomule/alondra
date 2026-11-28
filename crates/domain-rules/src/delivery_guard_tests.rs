@@ -260,6 +260,13 @@ proptest! {
     }
 }
 
+/// Alondra delivers the open pull request for the node, as a close an older version recorded asks.
+fn deliver_for_the_node(s: &mut DomainState) {
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().open_pr = Some(OpenPrPending::Deliver { result: None });
+    let status = OpenPrStatus { state: PrState::Open, head: HEADS[0].into(), base: "main".into(), mergeable: PrMergeable::Computing, checks: PrChecks::None };
+    must(s, Actor::System, Command::SettleOpenPr { task_id: "t".into(), status });
+}
+
 #[test]
 fn a_hand_written_ledger_never_passes_however_the_task_is_delivered() {
     let mut s = with_pr();
@@ -269,7 +276,7 @@ fn a_hand_written_ledger_never_passes_however_the_task_is_delivered() {
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading });
     present(&mut s, "r1", vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: HEADS[0].into() }]);
     assert!(task(&s).final_presentation.is_none(), "the implementer's delivery is refused");
-    must(&mut s, Actor::Orchestrator { generation: 0 }, Command::CancelTask { task_id: "t".into(), reason: None });
+    deliver_for_the_node(&mut s);
     assert!(task(&s).final_presentation.is_none(), "Alondra does not deliver it for the node either");
     let round = task(&s).validation.current().expect("a validator checks what nobody recorded");
     assert_eq!((round.head.as_str(), round.items.len()), (HEADS[0], 1));
@@ -279,7 +286,7 @@ fn a_hand_written_ledger_never_passes_however_the_task_is_delivered() {
 #[test]
 fn an_unread_pull_request_is_held_and_delivered_once_alondra_read_it_covered() {
     let mut s = with_pr();
-    must(&mut s, Actor::Orchestrator { generation: 0 }, Command::CancelTask { task_id: "t".into(), reason: None });
+    deliver_for_the_node(&mut s);
     assert!(matches!(task(&s).open_pr, Some(OpenPrPending::Deliver { .. })), "held until Alondra reads the commit");
     assert!(task(&s).final_presentation.is_none());
     let reading = CommitReading { commit: HEADS[0].into(), worktree: false, specs: true, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![], base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![] };
@@ -314,7 +321,7 @@ fn a_branch_that_turns_specs_off_is_never_delivered_by_the_node_nor_for_it() {
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading });
     present(&mut s, "r1", vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: HEADS[0].into() }]);
     assert!(task(&s).final_presentation.is_none(), "the node's delivery is refused");
-    must(&mut s, Actor::Orchestrator { generation: 0 }, Command::CancelTask { task_id: "t".into(), reason: None });
+    deliver_for_the_node(&mut s);
     assert!(task(&s).final_presentation.is_none(), "Alondra does not deliver it for the node either");
     assert_eq!(task(&s).stages.handover.as_ref().map(|h| h.to), Some(ExecutionRole::Implementer));
 }
@@ -322,7 +329,7 @@ fn a_branch_that_turns_specs_off_is_never_delivered_by_the_node_nor_for_it() {
 #[test]
 fn a_held_commit_alondra_cannot_read_goes_back_to_the_implementer_instead_of_waiting_forever() {
     let mut s = with_pr();
-    must(&mut s, Actor::Orchestrator { generation: 0 }, Command::CancelTask { task_id: "t".into(), reason: None });
+    deliver_for_the_node(&mut s);
     assert!(matches!(task(&s).open_pr, Some(OpenPrPending::Deliver { .. })), "held until Alondra reads the commit");
     let reading = CommitReading { commit: HEADS[0].into(), worktree: false, specs: true, owed: vec![],
         problems: vec![format!("Alondra could not read commit {}: the task has no worktree left to read it in", HEADS[0])],

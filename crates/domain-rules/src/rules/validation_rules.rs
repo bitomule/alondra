@@ -277,7 +277,7 @@ pub(crate) fn return_to_implementer(domain: &mut DomainState, task_id: &TaskId) 
 
 /// The user decided how the task goes on after its validation could not succeed.
 pub(crate) fn settle_validation_card(domain: &mut DomainState, actor: &Actor, card: &InteractionId, option: &str, words: Option<&str>,
-    effects: &mut Vec<DomainEffect>, created: &mut Vec<String>, lifecycles: &mut Lifecycles) -> Result<()> {
+    effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
     let Some(i) = domain.interactions.get(card).filter(|i| i.system_card == Some(SystemCard::SpecChange) && i.author == Author::System) else { return Ok(()) };
     let Scope::Task { task_id } = i.scope.clone() else { return Ok(()) };
     let Some(body @ (SpecCard::ValidationExhausted { .. } | SpecCard::ValidationStuck { .. })) = SpecCard::from_body(&i.body) else { return Ok(()) };
@@ -290,7 +290,7 @@ pub(crate) fn settle_validation_card(domain: &mut DomainState, actor: &Actor, ca
     let said = words.map(str::trim).filter(|words| !words.is_empty()).map(|words| format!(" The user wrote: «{words}»")).unwrap_or_default();
     if option == spec_card::CANCEL {
         domain.tasks.get_mut(&task_id).expect("checked above").validation.exhausted = None;
-        return domain.close_task(actor, &task_id, None, effects, created, lifecycles);
+        return domain.close_task(actor, &task_id, effects, lifecycles);
     }
     let task = domain.tasks.get_mut(&task_id).expect("checked above");
     task.validation.exhausted = None;

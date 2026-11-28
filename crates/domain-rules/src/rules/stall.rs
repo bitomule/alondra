@@ -5,21 +5,17 @@
 use super::*;
 
 /// The orchestrator's settlement of a stopped node: the node gets the instruction, or the task
-/// ends with the result.
+/// ends with the result as any cancel ends it, closing a PR it has not delivered. A PR it delivered
+/// waits for the user: the case is settled and the task goes on waiting.
 pub(crate) fn settle_stall(domain: &mut DomainState, actor: &Actor, case_id: &InteractionId, task: &TaskId, outcome: &StallOutcome,
-    effects: &mut Vec<DomainEffect>, created: &mut Vec<String>, lifecycles: &mut Lifecycles) -> Result<()> {
+    effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
     domain.settle_stall_guard(actor, case_id, task, outcome)?;
-    // Alondra closing a task whose node never answered a message of the user's says so: the
-    // close then delivers its open PR to the user instead of being refused for that message.
+    // Alondra closing a task whose node never answered a message of the user's says so in the
+    // result, as the close no longer waits for that message.
     let text = match outcome {
         StallOutcome::Unsettled if !domain.task(task)?.pending_user_inputs.is_empty() && domain.open_pr_of(task).is_some() => Some(UNSETTLED_UNANSWERED.to_owned()),
         outcome => outcome.written().map(|(_, text)| text.trim().to_owned()),
     };
-    if !matches!(outcome, StallOutcome::Instruct { .. }) && domain.open_pr_of(task).is_some()
-        && (domain.lifecycle(lifecycles, task)?.phase() != alondra_domain::TaskPhase::Delivered
-            || (text.is_some() && !domain.tasks[task].pending_user_inputs.is_empty())) {
-        return domain.close_task(actor, task, text, effects, created, lifecycles);
-    }
     let at = domain.revision + 1;
     let i = domain.interactions.get_mut(case_id).expect("the guard found it");
     if let InteractionPayload::Question { answer, .. } = &mut i.payload {
@@ -45,12 +41,13 @@ pub(crate) fn settle_stall(domain: &mut DomainState, actor: &Actor, case_id: &In
             domain.decide(lifecycles, task, record)
         }
         StallOutcome::Close { .. } | StallOutcome::Unsettled => {
-            domain.tasks.get_mut(task).expect("the guard found it").stall_closing = Some(match text {
+            let t = domain.tasks.get_mut(task).expect("the guard found it");
+            t.stall_closing = Some(match text {
                 Some(result) => StallClosing::Settled { result },
                 None => StallClosing::Unsettled,
             });
-            domain.tasks.get_mut(task).expect("the guard found it").pending_user_inputs.clear();
-            domain.cancel(task, effects, lifecycles)
+            t.pending_user_inputs.clear();
+            domain.close_task(actor, task, effects, lifecycles)
         }
     }
 }

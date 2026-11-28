@@ -53,6 +53,7 @@ filegroup(
         "//crates/domain-rules:task_flow_files",
         "//crates/engine-kernel-api:stage_handover_files",
         "//crates/engine-sdk:stage_handover_files",
+        "//crates/engine-sdk:task_flow_files",
         "//crates/store:stage_handover_files",
         "//crates/views:disk_gate_files",
         "//crates/views:task_flow_files",

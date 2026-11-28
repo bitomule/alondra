@@ -961,7 +961,7 @@ pub(crate) fn settle_post_merge_problem(domain: &mut DomainState, card: &Interac
 }
 /// What the user chose on a start problem card that the domain does itself: cancel the task, or
 /// let it start without the cancelled task it waited for. "Try again" is the daemon's to do.
-pub(crate) fn settle_start_problem(domain: &mut DomainState, actor: &Actor, card: &InteractionId, option: &str, effects: &mut Vec<DomainEffect>, created: &mut Vec<String>, lifecycles: &mut Lifecycles) -> Result<()> {
+pub(crate) fn settle_start_problem(domain: &mut DomainState, actor: &Actor, card: &InteractionId, option: &str, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
     let Some(i) = domain.interactions.get(card).filter(|i| i.system_card == Some(SystemCard::StartProblem) && i.author == Author::System) else { return Ok(()) };
     let Scope::Task { task_id } = i.scope.clone() else { return Ok(()) };
     let Ok(problem) = serde_json::from_str::<StartProblem>(&i.body) else { return Ok(()) };
@@ -969,7 +969,7 @@ pub(crate) fn settle_start_problem(domain: &mut DomainState, actor: &Actor, card
         return Ok(());
     }
     match (option, problem) {
-        (START_CANCEL, _) => domain.close_task(actor, &task_id, None, effects, created, lifecycles)?,
+        (START_CANCEL, _) => domain.close_task(actor, &task_id, effects, lifecycles)?,
         (START_RETRY, StartProblem::StageStartRefused { .. }) => retry_stage_handover(domain, &task_id),
         (START_WITHOUT, StartProblem::DependencyCancelled { dependency }) => {
             domain.invalidate(&task_id);
@@ -2841,11 +2841,11 @@ pub(crate) fn apply(
                 && !decide_sdk_card(domain, interaction_id, lifecycles)?
                 && !domain.settle_host_lost(interaction_id, option_id, written.as_deref(), lifecycles)?
             {
-                domain.answer_lifecycle_card(actor, interaction_id, option_id, written.as_deref(), effects, created, lifecycles)?;
+                domain.answer_lifecycle_card(actor, interaction_id, option_id, written.as_deref(), effects, lifecycles)?;
             }
-            settle_start_problem(domain, actor, interaction_id, option_id, effects, created, lifecycles)?;
+            settle_start_problem(domain, actor, interaction_id, option_id, effects, lifecycles)?;
             settle_spec_card(domain, interaction_id, option_id, written.as_deref(), lifecycles)?;
-            settle_validation_card(domain, actor, interaction_id, option_id, written.as_deref(), effects, created, lifecycles)?;
+            settle_validation_card(domain, actor, interaction_id, option_id, written.as_deref(), effects, lifecycles)?;
             settle_post_merge_problem(domain, interaction_id, option_id, lifecycles)?;
             settle_plan_review_problem(domain, interaction_id, option_id, lifecycles)?;
             if matches!(actor, Actor::User { .. }) {
@@ -2877,7 +2877,7 @@ pub(crate) fn apply(
             settle_plan_review(domain, actor, review_id, task_id, outcome, effects, created, lifecycles)?;
         }
         Command::SettleStall { case_id, task_id, outcome } => {
-            settle_stall(domain, actor, case_id, task_id, outcome, effects, created, lifecycles)?;
+            settle_stall(domain, actor, case_id, task_id, outcome, effects, lifecycles)?;
         }
         Command::CreateDocument {
             task_id,
@@ -3748,7 +3748,7 @@ pub(crate) fn apply(
         }
         Command::CancelTask { task_id, .. } => {
             domain.cancel_guard(actor, task_id)?;
-            domain.close_task(actor, task_id, None, effects, created, lifecycles)?;
+            domain.close_task(actor, task_id, effects, lifecycles)?;
         }
         Command::SettleOpenPr { task_id, status } => {
             settle_open_pr(domain, actor, task_id, status, None, effects, created, lifecycles)?;
