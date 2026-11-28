@@ -22,7 +22,7 @@ task = "t1"
 do = "plan"
 task = "t1"
 request = "plan"
-plan = "# Move the GitHub client behind a port\n\n- [ ] Add the GitHub port\n- [ ] Move the client into its adapter"
+plan = "# Move the GitHub client behind a port\n\n- [ ] Move the GitHub client behind a port, with its adapter"
 
 [[step]]
 do = "rest"
@@ -96,6 +96,11 @@ task = "t1"
 id = "d1"
 prs = [7]
 body = "The GitHub client is behind a port, with its adapter."
+links = ["https://github.com/demo/app/pull/7"]
+
+[[step]]
+do = "turn_end"
+task = "t1"
 
 [[step]]
 do = "rest"

@@ -35,7 +35,7 @@
                 "icon": "document",
                 "kind": "plan",
                 "label": "Plan",
-                "summary": "2 steps"
+                "summary": "1 step"
               },
               "context": [
                 {
@@ -108,7 +108,7 @@
           "items": [
             {
               "commentable": true,
-              "text": "# Move the GitHub client behind a port\n\n- [ ] Add the GitHub port\n- [ ] Move the client into its adapter",
+              "text": "# Move the GitHub client behind a port\n\n- [ ] Move the GitHub client behind a port, with its adapter",
               "truncated": false,
               "type": "markdown"
             }
