@@ -3,10 +3,13 @@ owns = [
   "crates/domain-rules/src/rules/spec_rules.rs",
   "crates/domain-rules/src/rules/validation_rules.rs",
   "crates/domain-rules/src/rules/continuation_rules.rs",
+  "crates/domain-rules/src/rules/stall.rs",
+  "crates/domain-rules/src/rules/open_pr.rs",
   "crates/domain-rules/src/stage_rules.rs",
   "crates/domain-model/src/stages.rs",
   "crates/domain-model/src/delivery_validation.rs",
   "crates/domain-model/src/checks/open_pr.rs",
+  "crates/domain-model/src/checks/stall.rs",
   "crates/domain-model/src/checks/spec_rules.rs",
 ]
 depends_on = ["spec-engine"]
@@ -22,3 +25,15 @@ id = "views"
 run = ["bazelisk", "test", "//crates/views:views_test"]
 tests = ["crates/views/src/task_flow_tests.rs"]
 timeout_minutes = 60
+
+[[suite]]
+id = "stages"
+run = ["bazelisk", "test", "//crates/engine-sdk:engine_sdk_test"]
+tests = ["crates/engine-sdk/src/sdk_owner/stage_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "orchestrator-tools"
+run = ["bazelisk", "test", "//crates/engine-sdk:engine_sdk_engine_test"]
+tests = ["crates/engine-sdk/src/engine_tests/orchestrator_tools_tests.rs"]
+timeout_minutes = 90

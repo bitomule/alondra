@@ -1,8 +1,9 @@
 # The task flow
 
 How a task in a project with specs gets its specs approved and validated, by one agent or in
-stages, and how a task that continues another takes over its work. The specs under
-`specs/task-flow/` are the source of truth; where this page disagrees with one, the spec wins.
+stages, how a task that continues another takes over its work, and how a task ends when it is
+cancelled. The specs under `specs/task-flow/` are the source of truth; where this page disagrees
+with one, the spec wins.
 
 ## Specs in a task without stages
 <!-- section: task-flow.specs-without-stages-overview explains: task-flow.specs-without-stages, decision:one-agent-may-validate-its-own-specs -->
@@ -51,9 +52,10 @@ The orchestrator may create a task that continues another when the first cannot 
 The new task takes the original's open worktrees, its checklist and its open pull requests in the
 same step, so each pull request always has one live owner. From then on cancelling the original
 raises no card and closes nothing on GitHub, the original cannot register the pull request again,
-and it never gets a new agent while the task that continues it is not finished. The sweep that
-looks for pull requests nobody owns counts the continuing task as the owner of the branch it
-inherited. A continuation is refused while the original's delivery waits for the user.
+and it never gets a new agent while the task that continues it is not finished: neither a node the
+orchestrator launches nor the next stage of a task in stages. The sweep that looks for pull
+requests nobody owns counts the continuing task as the owner of the branch it inherited. A
+continuation is refused while the original's delivery waits for the user.
 
 The validations come along too. When the ledger of the continuing task's commit holds an entry
 that a validator of the original recorded, or of any task before it in the chain of
@@ -65,10 +67,43 @@ unrelated task recorded, is still refused. The check reads the original's record
 delivery is checked and stores nothing new, so a continuation refused before this change delivers
 once Alondra is updated.
 
+## Cancelling or closing a task
+<!-- section: task-flow.cancel-overview explains: task-flow.cancel, decision:a-cancelled-task-closes-its-open-pull-request -->
+
+A cancel always ends the task, whoever sends it. When the orchestrator cancels a task, or closes
+the case of a node that stopped, the agent working on it is stopped and its host ends. A change of
+role the task owed is dropped, and one already under way is aborted before a new agent takes the
+task; if the new agent had already started, it is stopped too. No agent of any stage starts for
+the task afterwards, and a restart of Alondra in the middle keeps it that way.
+
+An open pull request the task had not delivered is closed on GitHub with the comment "Cancelled in
+Alondra" and the task's title, as when the user cancels; its branch stays. It never reaches the
+user as a delivery through a cancel, validated or not. The reply says the task is cancelled and
+names the pull request it closes.
+
+A cancel that cannot apply is refused with a code and changes nothing: the task is already ending
+(task_not_active), its pull request waits for the user's review (open_pr_delivered), or a message
+of the user is still unanswered (pending_user_message). Closing the case of a stalled node whose
+pull request already waits for the user settles the case and says the task still waits for that
+review, without closing it. Alondra closing a task past the limit of stopped turns ends it the
+same way as the orchestrator's close.
+
+## Interrupting the agent of a task
+<!-- section: task-flow.interrupt-overview explains: task-flow.interrupt -->
+
+The orchestrator's interrupt stops the turn the agent of a task is running. An agent that runs
+through the Agent SDK, as every stage of a task in stages does, is interrupted through Alondra
+itself; a Claude Code session is interrupted through Alondra's mod, and refused with
+session_unreachable when its mod is not connected. Naming an agent whose stage already ended is
+refused with agent_ended, naming the agent the task runs now; an agent of the Agent SDK with no
+turn running is refused because there is nothing to interrupt.
+
 ## What the rules may reach
 <!-- section: task-flow.boundary-overview explains: task-flow.boundary, boundary:task-flow -->
 
-The component owns the domain's rules for stages, specs, validation and continuations. They decide
-on the domain's state alone and read a worktree only through the spec engine and the domain's
-ports, the only component they depend on being the spec engine. Their tests are in one file per
-suite: the rules suite and the views suite.
+The component owns the domain's rules for stages, specs, validation, continuations, the close of
+a task's pull request and the settlement of stalled nodes. They decide on the domain's state alone
+and read a worktree only through the spec engine and the domain's ports, the only component they
+depend on being the spec engine. Their tests are in one file per suite: the rules suite, the views
+suite, the stages suite of the Agent SDK's owner and the orchestrator tools suite of the whole
+engine.
