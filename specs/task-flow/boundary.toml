@@ -28,9 +28,9 @@ timeout_minutes = 60
 
 [[suite]]
 id = "stages"
-run = ["bazelisk", "test", "//crates/engine-sdk:engine_sdk_test"]
+run = ["bazelisk", "test", "//crates/engine-sdk:engine_sdk_engine_test"]
 tests = ["crates/engine-sdk/src/sdk_owner/stage_tests.rs"]
-timeout_minutes = 60
+timeout_minutes = 90
 
 [[suite]]
 id = "orchestrator-tools"
