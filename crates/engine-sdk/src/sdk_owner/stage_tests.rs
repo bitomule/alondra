@@ -744,6 +744,8 @@ async fn a_cancel_after_the_new_agent_was_admitted_closes_the_new_agent() {
     gate(&slice.domain, 0);
     stopped_at(&slice, &slice.domain, Phase::ContextReady).await;
     gate(&slice.domain, 6);
+    let home = slice.domain.home().to_path_buf();
+    crate::admission::pass(&*slice.domain, &home).await.unwrap();
     assert_eq!(look(&slice.domain).await.unwrap(), Phase::TargetAdmitted);
     let admitted = slice.domain.state().unwrap().tasks[&task].agent_id.clone().expect("the new agent");
     assert_ne!(admitted, author);
