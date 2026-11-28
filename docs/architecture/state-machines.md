@@ -1120,10 +1120,10 @@ id = "M-LIFE-17"
 code = ["crates/domain-model/src/validation.rs::TaskValidation", "crates/domain-rules/src/rules/validation_rules.rs::ready_for_validation", "crates/domain-rules/src/rules/validation_rules.rs::end_validation", "crates/domain-rules/src/rules/validation_rules.rs::settle_validation_card", "crates/domain-model/src/delivery_validation.rs::delivery_check", "crates/domain-model/src/delivery_validation.rs::hold_unvalidated_delivery"]
 truth = ["sqlite:task_validations"]
 states = "crates/domain-model/src/validation.rs::RoundState"
-variants = ["Requested", "Validating", "Interrupted", "Failed", "Delivered"]
-terminals = ["Failed", "Delivered"]
+variants = ["Requested", "Validating", "Interrupted", "Failed", "Delivered", "Blocked"]
+terminals = ["Failed", "Delivered", "Blocked"]
 initial = ["Requested", "Validating"]
-transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrupted -> Validating", "Validating -> Failed", "Validating -> Delivered", "Delivered -> Validating"]
+transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrupted -> Validating", "Validating -> Failed", "Validating -> Delivered", "Delivered -> Validating", "Validating -> Blocked"]
 ```
 
 - **Kind**: explicit, product. In a project with specs, the implementer of a task in stages never
@@ -1149,6 +1149,7 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
 | `Validating` | the validator's host is lost | `Interrupted`; what it owed is `Incomplete`, what it recorded stays; the lost host's own path follows |
 | `Validating` | `EndValidation` [an item `Unmet`] | `Failed`; `failed + 1`; handover to `Implementer` (`ValidationFailed`), or at the third the `system:spec_change` card `ValidationExhausted`; a task without stages tells the same agent what is unmet instead of any handover |
 | `Validating` | `EndValidation` [no item `Unmet`, `head` ≠ `implemented`] | `Failed` without counting; handover to `Implementer` (`ValidationFailed`): the commits the pull request received after the implementer's are the implementer's to take |
+| `Validating` | `EndValidation` [no item `Unmet`, none owed, `head` = `implemented`] | `Blocked` with the findings, without counting: every validation is met and something outside the specs keeps the work from being delivered (the findings say what; Alondra never reads them to decide). Handover to `Implementer` (`ValidationBlocked`); what the validator recorded keeps counting, so the implementer delivers itself when the engine lists nothing after its update. A task without stages tells the same agent to fix it and deliver, or to call `ReadyForValidation` when the engine lists something |
 | `Validating` | `EndValidation` [no item `Unmet`, some owed] | `Interrupted`; handover to a new `Validator` (`ValidatorRetry`, which a validator owes too), or, already retried, the card `ValidationStuck` |
 | `Validating` | `RecordValidation` | `items` become what the engine lists on `head` as Alondra read it, keeping the state of an item at the same fingerprint (`Running` otherwise), then the record applies |
 | `Validating` | `PresentResult` final by the validator [the delivery guard admits it] | `Delivered` |

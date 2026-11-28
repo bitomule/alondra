@@ -152,7 +152,10 @@ pub(crate) fn record_validation(domain: &mut DomainState, actor: &Actor, task_id
 
 /// The validator ends its round without delivering. What failed goes back to the implementer,
 /// up to three rounds in a row, and so do commits the PR received after the implementer handed it
-/// over; what it could not run goes to one new validator, then to the user.
+/// over; what it could not run goes to one new validator, then to the user. A round whose every
+/// validation is met ends as blocked: something outside the specs keeps it from being delivered,
+/// and an implementer resolves it without the round counting as failed. Alondra decides on the
+/// states of the round's validations, never on the findings.
 pub(crate) fn end_validation(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, findings: &str,
     effects: &mut Vec<DomainEffect>, created: &mut Vec<String>, lifecycles: &mut Lifecycles) -> Result<()> {
     role_allows(domain, actor, task_id, RoleTool::EndValidation)?;
@@ -164,15 +167,21 @@ pub(crate) fn end_validation(domain: &mut DomainState, actor: &Actor, task_id: &
     let unmet = round.items.iter().any(|item| item.state == ValidationState::Unmet);
     let owed = round.owed().count() > 0;
     let moved = round.head != round.implemented;
-    if !unmet && !owed && !moved {
-        return refuse("nothing_failed", "task_id",
-            "Every validation of this round is met: commit only the ledger, push, and deliver with present_result");
-    }
     let (number, retried) = (round.number, round.retried);
     let task = domain.tasks.get_mut(task_id).expect("assigned");
     let round = task.validation.current_mut().expect("open above");
     round.findings = Some(findings.clone());
-    if unmet || moved {
+    if !unmet && !owed && !moved {
+        round.state = RoundState::Blocked;
+        if task.validates_itself() {
+            let text = format!(
+                "Your round of validation ended as blocked: every validation of it is met and stays recorded, and you said this keeps the work from being delivered: {findings}. \
+                 Fix what blocks the delivery, commit and push, then run alondra spec validate: when it lists nothing, deliver with present_result; \
+                 when it lists something, call ready_for_validation and validate only that.");
+            return tell(domain, task_id, text, lifecycles);
+        }
+        task.stages.handover = Some(handover(ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: number }));
+    } else if unmet || moved {
         round.state = RoundState::Failed;
         if unmet {
             task.validation.failed = task.validation.failed.saturating_add(1);
