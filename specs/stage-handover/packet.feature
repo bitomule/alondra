@@ -5,7 +5,8 @@ Feature: What a new stage of a task starts from
   and from validator to implementer. The new agent starts from a short packet Alondra writes
   for its role, never from the conversation of the agent before it. The packet holds what the
   role does, the worktree, branch and pull requests, and the validation that concerns the
-  role, with every failed validation whole. Everything else goes by reference, to files the
+  role, with every failed validation whole, and, when a validator could not deliver work it
+  validated, what it said blocks the delivery. Everything else goes by reference, to files the
   agent reads: the approved plan and the task's record (the original request, every message and
   answer of the user, the decisions on its cards and the earlier work it builds on) go to files
   of the task in Alondra's home, and the approved spec files go by their paths in the worktree,
@@ -62,6 +63,15 @@ Feature: What a new stage of a task starts from
     And the validator's findings are "Two tests are skipped"
     When the task hands over to its implementer
     Then the implementer's packet holds "billing.partial/part", "The test refunds 30 EUR, not 10 EUR", "billing/unit", "The suite stopped at its time limit" and "Two tests are skipped"
+
+  @id:blocked-findings-whole
+  Scenario: An implementer gets why a validator could not deliver validated work
+    Given a task in stages whose validator recorded every validation of round 2 as met
+    And ended round 2 with findings "The pull request conflicts with main in crates/billing/src/lib.rs"
+    When the task hands over to its implementer
+    Then the implementer's packet holds "The pull request conflicts with main in crates/billing/src/lib.rs"
+    And it says that every validation of round 2 is met and stays recorded
+    And it tells the implementer to resolve what blocks the delivery, commit and push, run "alondra spec validate", then call "ready_for_validation" when it lists something or deliver with "present_result" when it lists nothing
 
   @id:large-task-hands-over
   Scenario: A task whose plan and specs outgrew the old packet hands over to its implementer
