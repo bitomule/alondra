@@ -232,6 +232,24 @@ fn a_second_daemon_is_refused_before_its_restart_recovery_touches_the_live_daemo
         "the live daemon's delivery is still its own");
 }
 
+/// A scenario's disk step measures the peaks again, and its nodes start right after it. The disk is
+/// read at once, so a node at work before the watch looks at a new sample of the Mac is still
+/// measured from its start: it reserves its project's estimate, not the 1 GB of a start that went
+/// unseen.
+#[test]
+fn a_node_started_right_after_the_peaks_are_measured_again_reserves_its_projects_estimate() {
+    const GB: u64 = 1_000_000_000;
+    let home = crate::test_support::Directory::new();
+    std::fs::create_dir_all(&home).unwrap();
+    let domain = crate::engine::open(&home).unwrap();
+    let watch = domain.machine_watch();
+    watch.ignore_peaks();
+    assemble::measure_disk_peaks(&domain, "app", &[2 * GB, 5 * GB, 5 * GB], 19_500_000_000);
+    let at_work = std::collections::BTreeMap::from([(alondra_domain_model::TaskId::from("t1"), Some("app".to_owned()))]);
+    watch.measure_peaks(19_500_000_000, &at_work, alondra_core::now_millis());
+    assert_eq!(watch.disk_reserved(&at_work), 4 * GB);
+}
+
 /// The seams' GitHub of a test: one that nothing reaches.
 fn offline_github() -> assemble::GithubSeams {
     assemble::GithubSeams::of(Arc::new(alondra_engine_doubles::github::Offline))

@@ -162,12 +162,11 @@ impl Assembled {
         service.register_phone_push(phone, binding).await
     }
 
-    /// The gate reserves the disk for the nodes from now on, and the nodes of `project` took `peaks`
-    /// at their peak: a scenario's daemon reserves nothing until it says so.
-    pub fn measure_disk_peaks(&self, project: &str, peaks: &[u64]) {
-        self.domain.machine_watch().measure_peaks_again();
-        self.domain.machine_watch().seed_peaks(project, peaks);
-        self.domain.admission().poke();
+    /// The gate reserves the disk for the nodes from now on, the nodes of `project` took `peaks`
+    /// at their peak and the disk has `usable` bytes: a scenario's daemon reserves nothing until it
+    /// says so.
+    pub fn measure_disk_peaks(&self, project: &str, peaks: &[u64], usable: u64) {
+        measure_disk_peaks(&*self.domain, project, peaks, usable);
     }
 
     /// The most nodes that work at once, fixed from now on as the user sets it in Settings.
@@ -175,6 +174,18 @@ impl Assembled {
         self.domain.admission().tune(admission::Tuning { spacing: 1_000, limit: Some(admission::Limit::Fixed(count)) });
         self.domain.admission().poke();
     }
+}
+
+/// Measures the peaks again from a reading of the disk taken at once. The watch reads the disk only
+/// from a sample it has not seen, and the sampler and the watch wake at the same instant in either
+/// order: left to them, the first reading could come after a node started, which then counts as
+/// one whose start went unseen and reserves 1 GB instead of its project's estimate.
+pub(crate) fn measure_disk_peaks(domain: &dyn alondra_engine_ports::Runtime, project: &str, peaks: &[u64], usable: u64) {
+    let watch = domain.machine_watch();
+    watch.measure_peaks_again();
+    watch.seed_peaks(project, peaks);
+    watch.measure_peaks(usable, &admission::working_projects(domain, &domain.state()), alondra_core::now_millis());
+    domain.admission().poke();
 }
 
 /// Opens the domain at `config.home` and assembles the daemon over it: what a scenario starts.

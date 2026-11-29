@@ -871,7 +871,7 @@ impl Context<'_> {
             Step::Disk { usable, free, project, peaks } => {
                 let bytes = |gb: f64| (gb * 1e9).round() as u64;
                 self.mac.set_disk(bytes(*usable), bytes(*free));
-                self.daemon().measure_disk_peaks(project, &peaks.iter().map(|peak| bytes(*peak)).collect::<Vec<_>>());
+                self.daemon().measure_disk_peaks(project, &peaks.iter().map(|peak| bytes(*peak)).collect::<Vec<_>>(), bytes(*usable));
                 self.pass(Duration::from_secs(20), index).await?;
             }
             Step::Tell { task, text } => self.tell(index, task, text).await?,
