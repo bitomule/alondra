@@ -1473,7 +1473,7 @@ fn session_ended_text(interaction: &Interaction, domain: &DomainState, lang: Lan
 /// What Alondra's own cards about the pace of the week's usage, about the machine and about a task
 /// that ended with a card unanswered say, in the viewer's language.
 fn pace_text(interaction: &Interaction, domain: &DomainState, lang: Lang) -> Option<(String, String)> {
-    use alondra_core::usage::PaceNumbers;
+    use alondra_core::usage::PaceCard;
     if interaction.author != Author::System {
         return None;
     }
@@ -1537,13 +1537,10 @@ fn pace_text(interaction: &Interaction, domain: &DomainState, lang: Lang) -> Opt
         return Some(card.text(lang));
     }
     if matches!(interaction.system_card, Some(SystemCard::OverPace { .. })) {
-        let numbers = PaceNumbers::from_body(&interaction.body)?;
+        let pace = PaceCard::from_body(&interaction.body)?;
         return Some((
             t!(lang, "Today is over its share of the weekly Claude usage", "Hoy vas por encima de tu parte del uso semanal").into(),
-            tf!(lang,
-                "{spent}% used today against a {share}% share · {week}% of the week used",
-                "{spent}% usado hoy frente a una parte del {share}% · {week}% de la semana usado",
-                spent = numbers.today_spent, share = numbers.today_share, week = numbers.week_percent),
+            pace.why(lang, CardSpec::WHY_MAX),
         ));
     }
     matches!(interaction.system_card, Some(SystemCard::PaceResume { .. })).then(|| (

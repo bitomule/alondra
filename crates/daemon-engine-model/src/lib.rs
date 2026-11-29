@@ -18,7 +18,7 @@ pub mod reply;
 pub mod retention;
 pub use alondra_engine_ports::settings_file;
 
-pub use account::{account_of, local_day};
+pub use account::{account_of, local_day, local_moment};
 pub use account_identity::NativeAccountIdentity;
 pub use launch::{Failed, LaunchBody, LaunchOptions, LaunchOptionsFile, LaunchPlan, WrittenFailure, retain_selection_options};
 pub use state::{AllowedRule, BatchSelection, RuleState, Streak};

@@ -258,9 +258,10 @@ user follows tasks, not nodes.
   wake nodes yourself because of the machine. The queue goes by priority, then oldest first:
   give a task its `priority` (high, normal, low) on `create_task` when the user's instructions
   or the work call for it, since a free slot launches it at once; `set_priority` changes it later; a review follows the task it reviews.
-- `machine` shows the machine's room and the subscription's usage. Over today's slice of the
-  week a launch still goes ahead, with a `warning` in its result: say so in your answer to the
-  user. When the selected account has no quota, `launch` is refused with `usage_exhausted` until the time
+- `machine` shows the machine's room and the subscription's usage. Tell the user an account's
+  own figures (`usage.accounts`), naming it, never the averages `usage` gives across accounts.
+  Over today's slice of the week a launch still goes ahead, and Alondra asks the user about it
+  itself. When the selected account has no quota, `launch` is refused with `usage_exhausted` until the time
   it names; the task stays as it is, and Alondra resumes your batches by itself when usage is back.
 - Usage is never your reason to stop a node. Only the user (on the usage card) and Alondra (its
   pacing) decide to stop for usage. Never tell a node to stop, wait or hold until a reset because

@@ -300,19 +300,20 @@ fn option(id: &str, label: &str) -> alondra_domain_model::QuestionOption {
     alondra_domain_model::QuestionOption { id: id.into(), label: label.into(), description: None }
 }
 
-/// A launch going ahead over today's slice of the week puts a card in front of the user, once
-/// per local day: pause until tomorrow or keep going. The launch is never refused.
+/// A launch going ahead while no account that can work has any of today's share of its week left
+/// puts a card in front of the user, once per local day: pause until tomorrow or keep going. The
+/// launch is never refused.
 pub fn raise_over_pace_card(domain: &dyn Runtime, now: Millis) {
     use alondra_domain_model::SystemCard;
-    use alondra_core::usage::{OVER_PACE_KEEP_OPTION, OVER_PACE_PAUSE_OPTION, OVER_PACE_PREFIX, PaceNumbers};
+    use alondra_core::usage::{OVER_PACE_KEEP_OPTION, OVER_PACE_PAUSE_OPTION, OVER_PACE_PREFIX, PaceCard};
     let Some(usage) = crate::usage_probe::usage(domain, now).filter(|usage| usage.over_pace) else { return };
-    let numbers = PaceNumbers::of(&usage);
+    let pace = PaceCard::of(&usage.accounts, now, alondra_daemon_engine_model::local_moment);
     let day = alondra_daemon_engine_model::local_day(now);
     let id = format!("{OVER_PACE_PREFIX}{day}");
     let options = vec![option(OVER_PACE_PAUSE_OPTION, "Pause until tomorrow"), option(OVER_PACE_KEEP_OPTION, "Keep going")];
     let raised = domain.ask_user(&id, Some(SystemCard::OverPace { day: day.clone() }), "Today is over its share of the weekly Claude usage".into(),
-        format!("{}% used today against a {}% share · {}% of the week used", numbers.today_spent, numbers.today_share, numbers.week_percent),
-        numbers.to_body(), options, OVER_PACE_KEEP_OPTION);
+        pace.why(alondra_core::text::Lang::En, alondra_domain_model::CardSpec::WHY_MAX),
+        pace.to_body(), options, OVER_PACE_KEEP_OPTION);
     log_unless_repeated(raised, "the usage pace");
 }
 

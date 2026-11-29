@@ -1,4 +1,5 @@
 use super::*;
+use crate::text::Lang;
 use proptest::prelude::*;
 
 #[test]
@@ -203,6 +204,96 @@ fn one_account_sums_up_as_the_week_and_today_it_reads() {
     assert_eq!((usage.five_hour_percent, usage.five_hour_resets_at), (Some(6.0), Some(SESSION_RESET)));
     assert_eq!((usage.measured_at, usage.margin), (NOW, Some(0.0)));
     assert!(summary(&accounts, &[], default_reserve(), NOW, TODAY).is_none(), "nothing measured, nothing to sum");
+}
+
+/// The reset of a week with less than a day left, so today's share is whatever the day began with.
+const LAST_DAY_RESET: Millis = NOW + 18_000_000;
+
+/// One account out of its week since the day began, its 5-hour window unused, and another 15% into
+/// a week that started today.
+fn one_out_of_its_week_and_one_over_todays_share() -> ([AccountStatus; 2], [AccountUsage; 2]) {
+    let accounts = [status("default", AccountState::SignedIn, AccountBilling::default()), status("claude-2", AccountState::SignedIn, AccountBilling::default())];
+    let read = |windows| UsageReading { windows, plan: Some("max".into()), complete: true };
+    let idle = WindowReading { kind: WindowKind::Session, used: Share::NONE, resets_at: None, exhausted: false };
+    let out = record(None, Provider::Claude, &id("default"), &read(vec![idle, window(WindowKind::Weekly, 1.0, LAST_DAY_RESET)]), NOW, TODAY);
+    let week = |session, week| read(vec![window(WindowKind::Session, session, SESSION_RESET), window(WindowKind::Weekly, week, NOW + 580_000_000)]);
+    let start = record(None, Provider::Claude, &id("claude-2"), &week(0.0, 0.0), NOW - 3_600_000, TODAY);
+    let spent = record(Some(&start), Provider::Claude, &id("claude-2"), &week(0.69, 0.15), NOW, TODAY);
+    (accounts, [out, spent])
+}
+
+fn on_the_30th_at_one(_: Millis) -> LocalMoment {
+    LocalMoment { month: 11, day: 30, hour: 1, minute: 0 }
+}
+
+#[test]
+fn the_pace_card_quotes_each_account_and_never_an_average_of_them() {
+    let (accounts, usage) = one_out_of_its_week_and_one_over_todays_share();
+    let summed = summary(&accounts, &usage, default_reserve(), NOW, TODAY).unwrap();
+    assert_eq!(summed.week_percent.round(), 57.0, "the average no account has");
+    assert!(summed.over_pace);
+    let card = PaceCard::of(&summed.accounts, NOW, on_the_30th_at_one);
+    assert_eq!(card.why(Lang::En, 240), "claude-2: 15% used today of its 14% share, 85% of the week left · default: at its weekly limit, back Nov 30 at 01:00");
+    assert_eq!(card.why(Lang::Es, 240), "claude-2: hoy 15 % de su parte del 14 %, le queda el 85 % de la semana · default: en su límite semanal, vuelve el 30 nov a las 01:00");
+    assert_eq!(PaceCard::from_body(&card.to_body()), Some(card));
+}
+
+#[test]
+fn the_pace_is_over_only_when_no_account_that_can_work_has_any_of_todays_share_left() {
+    let over = || line(AccountStand::CanWork, Some(30.0), None, Some((16.0, 15.0)));
+    let room = || line(AccountStand::CanWork, Some(30.0), None, Some((2.0, 15.0)));
+    let stopped = || line(AccountStand::AtLimit { until: None }, Some(100.0), None, Some((0.0, 0.1)));
+    assert!(none_has_share_left(&[over()]));
+    assert!(!none_has_share_left(&[room()]));
+    assert!(!none_has_share_left(&[over(), room()]), "the other account has some of today's share left");
+    assert!(none_has_share_left(&[over(), stopped()]), "an account at its limit has no say");
+    assert!(none_has_share_left(&[over(), line(AccountStand::SignedOut, Some(2.0), None, Some((0.0, 15.0)))]));
+    assert!(none_has_share_left(&[over(), line(AccountStand::CanWork, None, None, None)]), "one never measured does not count");
+    assert!(!none_has_share_left(&[over(), line(AccountStand::CanWork, Some(5.0), None, None)]), "today is not known yet");
+    assert!(!none_has_share_left(&[stopped()]), "nothing can work: there is no pace to go over");
+    assert!(!none_has_share_left(&[]));
+}
+
+#[test]
+fn an_account_with_some_of_todays_share_left_keeps_the_pace_from_being_over() {
+    let accounts = [status("default", AccountState::SignedIn, AccountBilling::default()), status("claude-2", AccountState::SignedIn, AccountBilling::default())];
+    let idle = record(None, Provider::Claude, &id("claude-2"), &reading(0.1, 0.12), NOW, TODAY);
+    let summed = summary(&accounts, &[measured("default"), idle], default_reserve(), NOW, TODAY).unwrap();
+    assert!(summed.today_spent >= summed.today_share, "on average today took its share");
+    assert!(!summed.over_pace, "claude-2 has spent nothing today");
+}
+
+#[test]
+fn an_account_is_held_by_the_window_that_comes_back_last() {
+    let held = |session, week| record(None, Provider::Claude, &id("default"), &reading(session, week), NOW, TODAY).holding_limit(NOW);
+    assert_eq!(held(1.0, 0.5), Some(PlanLimit::FiveHour));
+    assert_eq!(held(0.5, 1.0), Some(PlanLimit::Week));
+    assert_eq!(held(1.0, 1.0), Some(PlanLimit::Week));
+    assert_eq!(held(0.5, 0.5), None);
+}
+
+#[test]
+fn the_pace_card_names_a_five_hour_limit_and_a_sign_out_and_invents_no_time() {
+    let mut five = line(AccountStand::AtLimit { until: None }, Some(30.0), Some(100.0), None);
+    five.limit = Some(PlanLimit::FiveHour);
+    let signed_out = line(AccountStand::SignedOut, None, None, None);
+    let silent = [line(AccountStand::Disabled, None, None, None), line(AccountStand::PayPerUse, None, None, None)];
+    let card = PaceCard::of(&[five, signed_out, silent[0].clone(), silent[1].clone()], NOW, on_the_30th_at_one);
+    assert_eq!(card.why(Lang::En, 240), "Principal: at its 5-hour limit · Principal: signed out");
+    assert_eq!(card.why(Lang::Es, 240), "Principal: en su límite de 5 h · Principal: sin sesión");
+}
+
+#[test]
+fn a_pace_card_too_long_for_its_card_counts_the_accounts_it_leaves_out() {
+    let lines = vec![line(AccountStand::CanWork, Some(30.0), None, Some((16.0, 15.0))); 5];
+    let card = PaceCard::of(&lines, NOW, on_the_30th_at_one);
+    for lang in [Lang::En, Lang::Es] {
+        let why = card.why(lang, 240);
+        assert!(why.chars().count() <= 240, "{why}");
+        let named = why.matches("Principal").count();
+        let rest = match lang { Lang::En => format!("and {} more accounts", 5 - named), Lang::Es => format!("y {} cuentas más", 5 - named) };
+        assert!(named >= 2 && why.ends_with(&rest), "{why}");
+    }
 }
 
 #[test]
@@ -487,7 +578,7 @@ fn line(stand: AccountStand, week: Option<f64>, five: Option<f64>, today: Option
     let mut line = AccountLine {
         name: "Principal".into(), stand, margin: None, week_percent: week, five_hour_percent: five,
         today_spent: today.map(|(spent, _)| spent), today_share: today.map(|(_, share)| share),
-        week_resets_at: None, five_hour_resets_at: None, measured_at: None, state: None, sign_in: None,
+        week_resets_at: None, five_hour_resets_at: None, measured_at: None, state: None, limit: None, sign_in: None,
     };
     line.state = usage_state(&line, default_reserve());
     line
