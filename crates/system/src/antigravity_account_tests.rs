@@ -240,6 +240,7 @@ fn the_check_reports_signed_out_too_old_missing_and_another_agent() {
     let old = check(&fake.probe(Access::Google, json!({"version": "1.1.22"}), None, None));
     assert_eq!((old.version, old.check), (Some(Version(1, 1, 22)), Check::Unavailable(Unavailable::TooOld)));
     assert_eq!(check(&fake.probe(Access::Google, json!({"agent": "Other Agent"}), None, None)).check, Check::Unavailable(Unavailable::OtherAgent));
+    assert!(matches!(check(&fake.probe(Access::Google, json!({"agent": "antigravity-acp"}), None, None)).check, Check::SignedIn { .. }), "the check names agy by the host's rule");
     assert_eq!(check(&fake.probe(Access::Google, json!({"protocol": 2}), None, None)).check, Check::Unavailable(Unavailable::OtherAgent));
     let mut missing = fake.probe(Access::Google, json!({}), None, None);
     missing.executable = fake.root.join("not-installed");

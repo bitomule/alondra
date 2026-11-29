@@ -4,7 +4,7 @@ import { closeSync, constants, fstatSync, fsyncSync, lstatSync, mkdirSync, mkdte
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import type { Decision, DecisionKind } from './frame.js';
+import { framingProblem, jsonEvidence, MAX_DECISION_BYTES, type Decision, type DecisionKind } from './frame.js';
 import { InputNotOffered, type DecisionRequest, type HostConfiguration, type HostSession } from './host-session.js';
 
 export const ANTIGRAVITY_VERSION = 'antigravity-acp-1';
@@ -29,8 +29,6 @@ const STOP_ESCALATION_MS = 1000;
 const OUTPUT_EXIT_GRACE_MS = 1000;
 /** JSON-RPC code agy answers a session request with when the account is not signed in. */
 const AUTHENTICATION_REQUIRED = -32000;
-/** JSON-RPC code agy answers `authenticate` with when the key it was given is missing or unusable. */
-const CREDENTIAL_INVALID = -32602;
 /** The access types agy signs in by itself: `authenticate` would open a browser sign-in and wait for it. */
 const AUTHENTICATES_ITSELF: ReadonlySet<Access> = new Set(['google', 'enterprise']);
 const ACCESS_METHODS = { google: 'oauth-personal', enterprise: 'oauth-business', api_key: 'gemini-api-key', cloud_project: 'agent-platform' } as const;
@@ -57,6 +55,8 @@ const isObject = (value: unknown): value is Json => value !== null && typeof val
 const text = (value: unknown): string | undefined => typeof value === 'string' && value.length > 0 ? value : undefined;
 const requestKey = (id: RequestId): string => `${typeof id}:${id}`;
 const settingsOf = (config: HostConfiguration): Json => object(config.worker?.settings.antigravity);
+/** Whether `initialize` names agy: its name holds "antigravity" in any case, the daemon's `names_antigravity`. */
+export const namesAntigravity = (name: unknown): boolean => typeof name === 'string' && name.toLowerCase().includes('antigravity');
 
 /** A refusal before the session opened, with the failure code the provider reports. */
 class OpeningRefused extends Error {
@@ -69,10 +69,13 @@ class RpcRefused extends Error {
   constructor(readonly code: number, readonly data?: Json) { super(`Antigravity RPC ${code}`); }
 }
 
-/** A leading `MAJOR.MINOR.PATCH`, nothing else read from it. */
+/**
+ * A leading `MAJOR.MINOR.PATCH`, with a pre-release or build suffix such as `-beta` read as that
+ * version, as the daemon's `Version::parse` reads it; nothing else read from it.
+ */
 export function parseAgyVersion(value: unknown): { text: string; parts: [number, number, number] } | undefined {
   if (typeof value !== 'string') return undefined;
-  const match = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})(?=$|\s)/.exec(value);
+  const match = /^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})(?=$|\s|[-+][0-9A-Za-z])/.exec(value);
   if (!match) return undefined;
   return { text: `${match[1]}.${match[2]}.${match[3]}`, parts: [Number(match[1]), Number(match[2]), Number(match[3])] };
 }
@@ -206,7 +209,10 @@ function namesAlondra(toolCall: Json): boolean {
 
 export type Launcher = { argvPrefix?: readonly string[] };
 
-/** One `agy acp` process for one node, in the host's own process group. Owns its stdio for its whole lifetime. */
+/**
+ * One `agy acp` process for one node, leading a process group of its own so that a stop reaches
+ * every process it started. Owns its stdio for its whole lifetime.
+ */
 export class AntigravitySession implements HostSession {
   readonly finished: Promise<void>;
   /** Why the native session ended without being asked to. */
@@ -290,7 +296,7 @@ export class AntigravitySession implements HostSession {
   private spawnNative(env: Record<string, string>, args: string[]): void {
     let child: ChildProcessWithoutNullStreams;
     try {
-      child = spawn(this.config.executable, [...this.argvPrefix, ...args], { cwd: this.config.cwd, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+      child = spawn(this.config.executable, [...this.argvPrefix, ...args], { cwd: this.config.cwd, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: true });
     } catch { throw new OpeningRefused('native_spawn_failed'); }
     this.child = child;
     child.stdout.on('data', (bytes: Buffer) => this.consume(bytes));
@@ -301,6 +307,8 @@ export class AntigravitySession implements HostSession {
     const ended = (code: number | null, signal: NodeJS.Signals | null) => {
       if (exiting || this.closed) return;
       exiting = true;
+      // What agy started outlives it in its group; its number is not reused while one of them lives.
+      this.signal('SIGKILL');
       clearTimeout(this.stopDeadline);
       clearTimeout(this.outputDeadline);
       clearTimeout(this.openingDeadline);
@@ -343,8 +351,11 @@ export class AntigravitySession implements HostSession {
     child.stdout.on('error', () => this.fail('native_output_closed'));
     child.stderr.on('error', () => {});
   }
+  /** To agy's whole process group. */
   private signal(name: NodeJS.Signals): void {
-    try { this.child?.kill(name); } catch { /* agy has exited. */ }
+    const pid = this.child?.pid;
+    if (pid === undefined) return;
+    try { process.kill(-pid, name); } catch { /* The group has ended. */ }
   }
   private end(code: number | null, signal: string | null): void {
     if (this.closed) return;
@@ -439,7 +450,7 @@ export class AntigravitySession implements HostSession {
       this.opening = 'authenticate';
       try { await this.rpc('authenticate', { methodId: ACCESS_METHODS[access] }); }
       catch (error) {
-        if (error instanceof RpcRefused && (error.code === AUTHENTICATION_REQUIRED || error.code === CREDENTIAL_INVALID)) throw new AccountRefused('authentication_required');
+        if (error instanceof RpcRefused && error.code === AUTHENTICATION_REQUIRED) throw new AccountRefused('authentication_required');
         throw error;
       }
     }
@@ -507,7 +518,7 @@ export class AntigravitySession implements HostSession {
     const info = object(initialized.agentInfo);
     const capabilities = object(initialized.agentCapabilities);
     const sessions = object(capabilities.sessionCapabilities);
-    if (initialized.protocolVersion !== ACP_PROTOCOL || !text(info.name)?.toLowerCase().includes('antigravity')) throw new OpeningRefused('native_incompatible');
+    if (initialized.protocolVersion !== ACP_PROTOCOL || !namesAntigravity(info.name)) throw new OpeningRefused('native_incompatible');
     const version = parseAgyVersion(info.version);
     if (!version) throw new OpeningRefused('native_version_unreadable');
     if (!agyVersionSupported(version.parts)) throw new OpeningRefused('native_version_unsupported');
@@ -679,7 +690,7 @@ export class AntigravitySession implements HostSession {
     const cancelled = { outcome: { outcome: 'cancelled' } };
     const select = (option: Option | undefined) => option ? { outcome: { outcome: 'selected', optionId: option.optionId } } : cancelled;
     if (!this.turn || this.turn.cancelled || this.closing) { this.reply(id, cancelled); return; }
-    if (namesAlondra(toolCall) && first('allow_once') && (this.mode === 'dontAsk' || (this.mode === 'default' && this.acpMode === 'auto'))) { this.reply(id, select(first('allow_once'))); return; }
+    if (namesAlondra(toolCall) && first('allow_once') && this.mode !== 'plan') { this.reply(id, select(first('allow_once'))); return; }
     if (this.mode === 'dontAsk') { this.reply(id, select(first('reject_once'))); return; }
     const tool = text(toolCall.toolCallId);
     if (!tool || options.length === 0) { this.reply(id, cancelled); return; }
@@ -688,10 +699,17 @@ export class AntigravitySession implements HostSession {
     const title = text(toolCall.title) ?? text(toolCall.kind) ?? 'tool';
     // A question is asked as the cards ask one: its answer is the name of the option it chose.
     const questions = kind === 'question' ? { questions: [{ question: title, options: options.filter((option) => !NEVER_CHOSEN.has(option.kind)).map((option) => ({ label: option.name })) }] } : {};
-    const payload = JSON.parse(JSON.stringify({
-      provider: 'antigravity', method: 'session/request_permission', native: params, tool: title,
-      input: { ...questions, options, toolCall: params.toolCall },
-    })) as Json;
+    const asked = { provider: 'antigravity', method: 'session/request_permission', native: params, tool: title, input: { ...questions, options, toolCall: params.toolCall } };
+    // A card holds the request twice, as asked and as answered: one too large for that is refused here.
+    const { bytes, sha256 } = jsonEvidence(asked);
+    const problem = bytes === null || bytes > MAX_DECISION_BYTES ? 'size' : framingProblem({ body: { action: { decision: { updated_input: asked } } } });
+    if (problem !== undefined) {
+      const details = { request_id: key, kind, bytes, sha256, reason: problem };
+      this.config.observe({ type: 'sdk', kind: 'diagnostic', native: {}, payload: details, failures: [{ surface: 'transport', code: 'decision_too_large', details }] });
+      this.reply(id, select(first('reject_once')));
+      return;
+    }
+    const payload = JSON.parse(JSON.stringify(asked)) as Json;
     const epoch = this.config.observe({ type: 'decision_requested', request_id: key, tool_use_id: tool, kind, payload });
     if (typeof epoch !== 'number') { this.fail('native_decision_not_durable'); return; }
     this.asked.set(key, { id, epoch, kind, payload, tool, options, identity });

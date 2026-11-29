@@ -80,8 +80,8 @@ pub trait StopHandle: Send + Sync {
     fn tree(&self) -> io::Result<Vec<Member>>;
     fn end_tree(&self, tree: &[Member], grace: Duration) -> io::Result<()>;
     fn footprint(&self) -> io::Result<Option<u64>>;
-    /// The native agent the host started: the live member of the host's group whose parent the
-    /// host is.
+    /// The native agent the host started: the live process whose parent the host is, in the host's
+    /// group or leading a group of its own.
     fn native(&self) -> io::Result<Option<Member>>;
     /// Whether `member`, a process of this host, is still the live process it was.
     fn alive(&self, member: &Member) -> io::Result<bool>;

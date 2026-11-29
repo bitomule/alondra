@@ -426,6 +426,20 @@ fn a_host_that_starts_slowly_is_waited_for_until_it_listens() {
     running.host.as_mut().unwrap().wait().unwrap();
 }
 #[test]
+fn the_native_agent_is_the_host_child_in_its_group_or_leading_a_group_of_its_own() {
+    for (command, in_host_group) in [(&b"descendant\n"[..], true), (&b"leading_descendant\n"[..], false)] {
+        let directory = support::directory();
+        let mut running = Running::new(&directory);
+        running.descendant = true;
+        let pid = message(&directory.join("s"), command).unwrap().trim().parse::<i32>().unwrap();
+        let (_, group) = identity(&directory);
+        assert_eq!(alondra_process_group::members(group).unwrap().iter().any(|member| member.pid == pid), in_host_group);
+        let native = running.host.as_ref().unwrap().stopper().native().unwrap();
+        assert_eq!(native.map(|member| member.pid), Some(pid), "the host's child is its native agent");
+        running.stop_descendant().unwrap();
+    }
+}
+#[test]
 fn a_dropped_host_is_reaped_and_its_group_ends_after_sigterm_or_sigkill() {
     for kill in [false, true] {
         let directory = support::directory();

@@ -545,10 +545,20 @@ impl StopHandle for Stopper {
             },
         }
     }
+    /// The host's direct child: in the host's own group, as Claude and Codex run, or leading a group
+    /// of its own, as agy does.
     fn native(&self) -> io::Result<Option<alondra_process_group::Member>> {
         let Some(host) = self.process()? else { return Ok(None) };
+        let child = |member: &alondra_process_group::Member| -> io::Result<bool> {
+            Ok(!member.zombie && alondra_process_group::parent(member.pid)? == Some(host))
+        };
         for member in alondra_process_group::members(host.pid)? {
-            if !member.zombie && alondra_process_group::parent(member.pid)? == Some(host) {
+            if child(&member)? {
+                return Ok(Some(member));
+            }
+        }
+        for member in alondra_process_group::tree(host.pid)? {
+            if child(&member)? {
                 return Ok(Some(member));
             }
         }

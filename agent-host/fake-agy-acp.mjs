@@ -2,6 +2,11 @@
 // stdio and records what it receives under ALONDRA_FAKE_AGY_RECORD. Each prompt follows the
 // steps of ALONDRA_FAKE_AGY_SCRIPT (a JSON array with one array of steps per prompt); every wait
 // is on a message from the host, never on a timer.
+//
+// It does only what a real agy was seen to do. What it does that was never measured on a real agy is
+// an assumption, and each test that relies on one says so with an `// assumption:` comment
+// (docs/reference/antigravity.md).
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, chmodSync, mkdirSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
@@ -91,6 +96,12 @@ async function runPrompt(id) {
       update({ sessionUpdate: 'tool_call_update', toolCallId: call.toolCallId, status: 'in_progress' });
       update({ sessionUpdate: 'tool_call_update', toolCallId: call.toolCallId, status: 'completed', rawOutput: { output: 'Command output:\nhi\n', exit_code: 0 }, content: [{ type: 'content', content: { type: 'text', text: 'Command output:\nhi\n' } }] });
     }
+    // A process of agy's own, as a tool or an MCP server it starts: it ignores SIGTERM, and holds a
+    // connection to the test's socket, where it writes its PID, until it ends.
+    if (step.child) {
+      const holder = "process.on('SIGTERM', () => {}); const socket = require('node:net').connect(process.argv[1], () => socket.write(String(process.pid))); socket.on('error', () => {}); setInterval(() => {}, 1 << 30);";
+      spawn(process.execPath, ['-e', holder, step.child.socket], { stdio: 'ignore' });
+    }
     // Ignoring SIGTERM, the fake stays alive until SIGKILL even once stdin closes.
     if (step.ignoreTerm) { state.ignoringTerm = true; process.on('SIGTERM', () => {}); setInterval(() => {}, 1 << 30); }
     if (step.permission) {
@@ -114,6 +125,8 @@ async function runPrompt(id) {
       await mine.cancel;
       if (step.hold.ignoreCancel) return;
       finish('cancelled');
+      // assumption: agy may still report a tool call of the prompt after answering it cancelled.
+      if (step.hold.lateUpdate) update({ sessionUpdate: 'tool_call_update', toolCallId: `call_${state.tools}`, status: 'failed' });
       return;
     }
     if (step.error) { if (current === mine) current = undefined; refuse(id, step.error.code, step.error.message ?? 'fixture error', step.error.data); return; }
@@ -144,7 +157,7 @@ function request(message) {
     case 'authenticate':
       // agy opens a browser sign-in for the OAuth methods and waits for it: never answered here.
       if (params.methodId === 'oauth-personal' || params.methodId === 'oauth-business') return;
-      if ((params.methodId === 'gemini-api-key' && !env.GEMINI_API_KEY) || env.ALONDRA_FAKE_AGY_AUTH === 'bad_key') { refuse(id, -32602, 'Invalid params'); return; }
+      // agy takes any key here: Google refuses a bad one only once a prompt reaches it.
       reply(id, {});
       return;
     case 'session/new':

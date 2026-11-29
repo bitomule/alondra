@@ -312,3 +312,17 @@ fn the_host_and_the_daemon_share_the_credential_variables_and_the_key_file_rule(
         }
     }
 }
+
+/// The account check and the Antigravity host accept the same agy: `fixtures/antigravity-agents.json`
+/// holds the versions and names, and the host's tests read it too.
+#[test]
+fn the_check_and_the_host_accept_the_same_agy() {
+    let rules: serde_json::Value = serde_json::from_str(include_str!("../fixtures/antigravity-agents.json")).unwrap();
+    for agent in rules["agents"].as_array().unwrap() {
+        let (version, name) = (agent["version"].as_str().unwrap(), agent["name"].as_str().unwrap());
+        let read = Version::parse(version).unwrap_or_else(|| panic!("{version} is read"));
+        assert_eq!(read.to_string(), agent["reads_as"].as_str().unwrap(), "{version}");
+        let result = if !names_antigravity(name) { "other_agent" } else if !read.supported() { "too_old" } else { "accepted" };
+        assert_eq!(result, agent["result"].as_str().unwrap(), "{version} {name}");
+    }
+}

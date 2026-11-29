@@ -61,8 +61,9 @@ fn a_force_stop_ends_the_host_and_agy_with_it() {
     let mut driver = launch(&slice, &default_account());
     slice.until_working(&mut driver);
     let group = driver.worker.host_group().unwrap();
-    let processes = alondra_process_group::members(group).unwrap();
-    assert!(processes.len() >= 2, "the host and its agy run in one group");
+    let under = alondra_process_group::tree(group).unwrap();
+    assert!(!under.is_empty(), "agy runs under the host, in a group of its own");
+    let processes = [alondra_process_group::members(group).unwrap(), under].concat();
     driver.stop().unwrap();
     assert!(processes.iter().all(|process| !alondra_process_group::alive(process).unwrap()), "nothing of the node runs after it stopped");
 }
