@@ -1212,6 +1212,9 @@ generic), so an incremental session redoes almost nothing of it.
   `alondrad_test`, `store_sqlite_test`, `system_test`, `engine_kernel_test`, `engine_orchestrator_test`,
   `machine_model_test` and `engine_github_test`. Every other test crate a rules edit compiles took under
   10 s from scratch (`engine_admission_test` 8 s the longest); `engine_sdk_host_test` is `manual`.
+- **`engine_sdk_codex_test` too.** It landed after the measurement (layer exceptions phase 4, #747):
+  the SDK's sources with the feature `codex` and the whole engine, like `engine_sdk_engine_test`, so it
+  is declared the same way and has its guard; the table below does not include it.
 
 `edit_bench --profile --edit crates/domain-rules/src/rules.rs` on the shared Mac, one run before and,
 after a run that built the new state, one run after, in the same session. Build is the critical path of
