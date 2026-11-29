@@ -4,6 +4,7 @@
 //! Node host with the official SDK, and a fake native Claude that answers each prompt with a
 //! result. Each step waits on the host's next event, never on a clock.
 use alondra_daemon_engine_model::LaunchOptionsFile as _;
+use alondra_provider_claude::capabilities;
 use alondra_daemon_engine::gate::GateOf as _;
 use alondra_engine_sdk::sdk_owner::SdkOwners as _;
 use alondra_daemon_engine::contexts::ContextsOf as _;

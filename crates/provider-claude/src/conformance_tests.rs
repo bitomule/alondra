@@ -22,21 +22,8 @@ impl Native for Suite {
     fn provider(&self) -> Provider {
         Provider::Claude
     }
-    /// As daemon-engine's sdk_owner `capabilities` declares them for a Claude binding.
     fn capabilities(&self) -> BTreeSet<Capability> {
-        BTreeSet::from([
-            Capability::OfferInput,
-            Capability::Interrupt,
-            Capability::SetModel,
-            Capability::SetPermissionMode,
-            Capability::Compact,
-            Capability::McpStatus,
-            Capability::Decisions,
-            Capability::McpReconnect,
-            Capability::McpSignIn,
-            Capability::ForceStop,
-            Capability::McpClearAuth,
-        ])
+        crate::capabilities()
     }
     fn normalizer(&self, owner: &OwnerGrant, host: Host) -> HostNormalizer<crate::Claude> {
         HostNormalizer::new(HostScope {

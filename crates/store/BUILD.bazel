@@ -8,7 +8,7 @@ load("//bazel/rules:rust_sources.bzl", "production_sources")
 port_crate(
     name = "store",
     srcs = glob(["src/**/*.rs"]),
-    compile_data = ["src/controls.sql", "src/controls_before_mcp.sql", "src/controls_before_force_stop.sql", "src/controls_before_clear_auth.sql", "src/observations_before_retention.sql", "src/inputs_and_commands_before_compaction.sql", "src/cards_before_orchestrator.sql", "src/schema.sql"],
+    compile_data = ["src/controls.sql", "src/controls_before_mcp.sql", "src/controls_before_force_stop.sql", "src/controls_before_clear_auth.sql", "src/controls_before_session_capabilities.sql", "src/observations_before_retention.sql", "src/inputs_and_commands_before_compaction.sql", "src/cards_before_orchestrator.sql", "src/schema.sql"],
     crate_name = "alondra_store",
     version = "0.1.0",
     test_visibility = ["//crates/engine-doubles:__pkg__", "//crates/provider-conformance:__pkg__"],
@@ -20,7 +20,7 @@ low_opt_rust_test(
     size = "medium",
     crate_root = "tests/lifecycle.rs",
     srcs = ["tests/lifecycle.rs", "//crates:test_support.rs"],
-    compile_data = ["src/controls.sql", "src/controls_before_mcp.sql", "src/controls_before_force_stop.sql", "src/controls_before_clear_auth.sql", "src/cards_before_orchestrator.sql", "//crates/domain-store-schema:schema.sql", "//crates/domain-store-schema:schedule_launch_transition.sql"],
+    compile_data = ["src/controls.sql", "src/controls_before_mcp.sql", "src/controls_before_force_stop.sql", "src/controls_before_clear_auth.sql", "src/controls_before_session_capabilities.sql", "src/cards_before_orchestrator.sql", "//crates/domain-store-schema:schema.sql", "//crates/domain-store-schema:schedule_launch_transition.sql"],
     edition = "2024",
     env = {"HOME": "."},
     deps = [":store", "//crates/domain:domain", "//crates/foundation:foundation", "//crates/provider-contract:provider_contract"] + all_crate_deps(normal = True, normal_dev = True),

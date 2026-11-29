@@ -8,10 +8,10 @@ const CAPABILITIES: [Capability; 4] = [
     Capability::OfferInput,
     Capability::Interrupt,
     Capability::BackgroundWork,
-    Capability::DurableResume,
+    Capability::ResumeAfterRestart,
 ];
 /// Capabilities the snapshot's own column has no bits for: kept beside it, only when one is held.
-const CONTROLS: [Capability; 9] = [
+const CONTROLS: [Capability; 12] = [
     Capability::SetModel,
     Capability::SetPermissionMode,
     Capability::Compact,
@@ -21,6 +21,9 @@ const CONTROLS: [Capability; 9] = [
     Capability::McpSignIn,
     Capability::ForceStop,
     Capability::McpClearAuth,
+    Capability::ResumeOnOtherAccount,
+    Capability::WakesAfterBackgroundWork,
+    Capability::PlanSupersession,
 ];
 fn mask(binding: &ProviderBinding, capabilities: &[Capability]) -> i64 {
     capabilities

@@ -345,21 +345,16 @@ impl SdkEngine for Engine {
         match provider {
             Provider::Claude => crate::sdk_live::feed(runtime, &runtime.live().mods, agent, &message),
             Provider::Codex => crate::codex_live::feed(runtime, &runtime.live().mods, agent, &message),
-            // engine-sdk reads the Antigravity host's frames and passes agy's messages to `feed_antigravity`.
-            Provider::Antigravity => {}
+            Provider::Antigravity => crate::antigravity_live::feed(&runtime.live().mods, agent, &message),
         }
-    }
-
-    fn feed_antigravity(&self, runtime: &dyn Runtime, agent: &AgentId, message: &serde_json::Value) {
-        crate::antigravity_live::feed(&runtime.live().mods, agent, message);
     }
 
     fn host_ended(&self, runtime: &dyn Runtime, agent: &AgentId) {
         runtime.live().mods.sdk_ended(&agent.0, alondra_core::now_millis());
     }
 
-    fn restore_codex_scope(&self, runtime: &dyn Runtime, task: &TaskId, agent: &AgentId, checkpoint: &[u8]) {
-        let Some(scope) = read(live_scope(runtime.ports(), Provider::Codex, checkpoint)) else { return };
+    fn restore_live_scope(&self, runtime: &dyn Runtime, provider: Provider, task: &TaskId, agent: &AgentId, checkpoint: &[u8]) {
+        let Some(scope) = read(live_scope(runtime.ports(), provider, checkpoint)) else { return };
         runtime.contexts().forget(task);
         runtime.live().mods.restore_codex_scope(&agent.0, scope, alondra_core::now_millis());
     }

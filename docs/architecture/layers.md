@@ -132,9 +132,10 @@ Phase 5f put the providers behind the `AgentProvider` port of `engine-ports`: `e
 registry for the provider a task's binding names and runs its `AgentWorker`, so it depends on none
 of `provider-claude`, `provider-codex` and `provider-antigravity` (three entries gone, the ceiling
 down from 52 to 49). The adapter of the SDK's hosts is `agent-runtime`, behind `AgentHost`: no
-`sdk-host` crate was needed. Nothing else of the engine names the Antigravity crates: `engine-sdk`
-passes agy's messages to the live view through `SdkEngine::feed_antigravity`, so `engine-live` and
-`daemon-engine` read plain JSON.
+`sdk-host` crate was needed. Nothing else of the engine names the Antigravity crates: the live view
+asks the registry's adapter for agy's messages (`AgentProvider::native_message`), so `engine-live` and
+`daemon-engine` read plain JSON. The Claude and Codex providers are still reached directly by
+`daemon-engine`, `engine-live`, `engine-mcp` and `store-sqlite`.
 
 Phase 2 of the plan to empty the list put the data the engine shares with its adapters in the
 `ports` layer, the criterion phase 7e used for `uploads`, `stored_files` and `watcher`:

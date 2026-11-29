@@ -1870,6 +1870,14 @@ truth = ["memory"]
   - `opening_deadline` = `io_timeout_seconds` (120 s by default, `sdk_backend.rs:145`): after that time a host
     that did not open its session is replaced (`:1967-1976`, `:2219`);
   - `RELAUNCH_WAITS` and `SILENT_HOSTS` = 3, which ends in `lost()`.
+- **Replacing ends by facts since phase 3 of the provider adapters work**: `host_to_replace` asks the domain
+  `DomainState::resumes_left`, which counts the `HostEnded` records since the last `TurnEnded`, `HostStopped`,
+  `TakenOver` or `Admitted` in the durable journal (`domain-model/src/lifecycle.rs`, `ends_without_progress`). At
+  `RESUMES_WITHOUT_PROGRESS` = 10 ends no new host is put in place and the owner ends in `lost()`: the task holds on
+  the card that its session could not be resumed. A restart of the daemon counts on from the journal; a takeover the
+  user asks for starts the count again. Which hosts are replaced again is the adapter's declaration, not a provider
+  name: a host whose native runs apart (`AgentWorker::watches_native`) is replaced as often as its native is lost,
+  and `SILENT_HOSTS` applies to a host whose native lives inside it and shows its session (`AgentProvider::native_said`).
 - **Opening deadline since #541** (at `68770a298`): the deadline is `OPENING_TIMEOUT` = 120 s, a constant of its own
   (`sdk_owner.rs:53`; `Driver::new` no longer takes `io_timeout_seconds`, `:1769-1771`). It is armed when an input is
   offered to an unopened session (`:1938`) or on adopting one with a pending input (`:1055`), cleared once the
@@ -2032,7 +2040,8 @@ policy holds the deadlines on what a task owes and lists every timer of this tab
 |---|---|---|
 | `IN_FLIGHT` 3 min | `admission.rs:43` | Reserves the memory of recent admissions; frees the slot of a return, and of a start whose launch is no longer under way (F-ENGINE-1, fixed) |
 | `OPENING_TIMEOUT` 120 s (was `opening_deadline` = `io_timeout_seconds`) | `sdk_owner.rs:52` at `b479c4f7c` | Replaces a host that did not open its session (overlaps the stalled-node recovery work) |
-| `RELAUNCH_WAITS`, `SILENT_HOSTS` | `sdk_owner.rs:56-59` at `b479c4f7c` | Waits before each replacement host; after 3 hosts in a row whose Claude never showed it ran, the task holds on the card that its session could not be resumed |
+| `RELAUNCH_WAITS`, `SILENT_HOSTS` | `sdk_owner.rs:56-59` at `b479c4f7c` | Waits before each replacement host; after 3 hosts in a row whose native session never showed it ran (a host whose native lives inside it), the task holds on the card that its session could not be resumed |
+| `RESUMES_WITHOUT_PROGRESS` = 10 (a count, not a time) | `domain-model/src/lifecycle.rs` | After 10 host ends with no turn finished, counted from the durable journal, no new host resumes the session and the task holds on the same card |
 | `UNOWNED_TAKE_EVERY` 60 s | `sdk_owner.rs:1352` at `b479c4f7c` | Cadence of retaking tasks without an owner |
 | idle_release 2 min | `idle_release.rs` | Closes the host of an idle node (documented in admission.md) |
 | `UNKNOWN_RESET_WAIT_MS` 30 min | `usage_pause.rs:31,485` | An exhausted window with no reset time stops blocking |
@@ -6277,6 +6286,7 @@ truth = ["sqlite:lifecycle_decision_requests", "sqlite:lifecycle_controls", "sql
 - **Terminals**: `uncertain` is terminal in the table.
 - **Double-answer guards**: one row per callback (`control_id` = callback, `controls.rs:449-458`). In the host, `respond` requires the same `request_id`, `epoch`, `kind`, `tool_use_id` and an identical `asked` (`session.ts:174-181`); the second answer finds the entry deleted and gets `rejected stale_request`. Checked: a decision cannot be applied twice.
 - **Persistence and restart**: if the host dies, the domain empties the callbacks when it records `HostEnded`; a resumed Claude does not keep the question (see F-PROV-3 for what remains in the checkpoint). An `uncertain` answer is never reconciled (H-PROV-1).
+- **Response since phase 3 of the provider adapters work**: each request carries the response its adapter declares (`Observation::Asked.response`, `DecisionResponse`: `live | message | not_resumable`; every adapter's `normalizer.rs::decision_response`). Before a relaunch records `HostEnded`, the owner stages `RuntimeObservation::QuestionsOutliveHost` when the adapter answers questions by message (`sdk_owner.rs::take_host_into`): the open single questions are kept (`QuestionKept`, the same record a move uses), the resumed session waits for their answer, which is its next input. Live and not-resumable requests are emptied with the host as before. A turn end whose disposition is `broken` aborts the execution's open decisions (`store-sqlite/src/owner.rs`, `RecordDecisionAborted`).
 
 ### M-PROV-7 · Native session inside the host
 
@@ -6288,7 +6298,7 @@ truth = ["memory", "sqlite:provider_conversation_metadata", "sqlite:provider_con
 
 - **Kind**: explicit in code, in memory.
 - **Claude** (`agent-host/session.ts:189-386`): `turnOpen`, set `inputs` (sends waiting for echo, max 64), `closing`, `seenResult`, `child`/`childEnded`. States: Opening (no `init`), Idle, Turn open (offer or root `assistant`), Idle (root `result`), Closing (`close()`), Finished (`finished` waits for the real exit of the native process, `:362-370`). `forceStop` = `close` + TERM + KILL with 2 s between steps (`:301-309`). Orchestrator: closes input after the first `result` with no pending sends (`:357`).
-- **Codex** (`agent-host/codex-session.ts:66-560`): `opening` (`initialize -> account -> thread_resume | thread_start`), `thread`, `turn`, `queue` (max 64), `starting`, `pumping`, `closed`/`closing`, `asked`/`answered` (plans), child states. Opening deadline is 90 s (`:14`, `:164`). A queued input starts only with no open turn (`pump`, `:424-458`).
+- **Codex** (`agent-host/codex-session.ts:66-560`): `opening` (`initialize -> account -> thread_resume | thread_start`), `thread`, `turn`, `queue` (max 64), `starting`, `pumping`, `closed`/`closing`, `asked`/`answered` (plans), child states. Opening deadline is 90 s (`:14`, `:164`). A queued input starts only with no open turn (`pump`, `:424-458`); one offered while a turn runs or starts is confirmed at once with `alondra/inputQueued` (`offer`). The Antigravity host does the same for an input offered during a prompt.
 - **Source of truth**: the native process; the host only carries a technical mirror.
 - **Persistence and restart**: nothing survives a host restart (the session resumes through `resume`/`thread_resume`).
 
@@ -6311,12 +6321,12 @@ truth = ["derived", "sqlite:lifecycle_inputs", "sqlite:provider_input_metadata"]
 | Offered | receipt `offered`: Claude put it in the SDK `Input` queue; Codex in its `queue` (for a worker with an open thread, **only queued**, `codex-session.ts:416-422`) |
 | Uncertain | `submit` failed after it could have written: `Handoff::Uncertain` (`sdk_owner.rs:1884`; `:1959` at `3fc0370ea`). Since #505 an external stop of the owner no longer produces it: `Owner::end` waits for the handoff's receipt before the host is asked to end (`:2812`, M-ENGINE-5) |
 | Starting (Codex) | event `alondra/inputStarting` (`input_starts`) |
-| Held | `InputHeld` (Codex `inputAccepted`) |
-| Taken | `TurnStarted`/`InputConsumed` |
-| Dropped | `InputDropped` (Codex `inputRefused nativeSubmitted:false`, `inputRejected`, `turn/completed` without the message; Claude `result` that names it without taking it) |
+| Held | `Input { stage: Accepted }`: Claude `command_lifecycle queued`; Codex `inputQueued` for an input offered during a turn, else `inputAccepted`; Antigravity `inputQueued` during a prompt, else `promptSent` |
+| Taken | `TurnStarted`/`Input { stage: Started }` |
+| Dropped | `Input { stage: Discarded }` (Codex `turn/completed` without the message; Claude `result` that names it without taking it) or `Input { stage: Refused }` (Codex `inputRefused nativeSubmitted:false`, `inputRejected`; Antigravity `inputRefused`) |
 
 - **Double delivery**: the Claude host rejects a repeated `input_id` while it is pending (`session.ts:285`); a resend from the domain uses a new `input_id` (`HandoffResent`). Across different hosts (continuation) the pending set starts empty: what prevents double delivery is the domain's decision on a doubtful handoff (card `resend_doubtful`), not the host.
-- **Zero delivery**: "Offered" does not prove the native process received it (in-memory queue of the host). If the host dies first, the ended journal says `Offered` and the domain decides on recording `HostEnded` (`resume`). This gap is exactly point 10 of the provider adapters work (phase 3) (`accepted | started | discarded | refused` confirmed by the provider); it is not repeated as a finding.
+- **Zero delivery**: "Offered" does not prove the native process received it (in-memory queue of the host). If the host dies first, the ended journal says `Offered` and the domain decides on recording `HostEnded` (`resume`). Since phase 3 of the provider adapters work the provider confirms each input's stage (`accepted | started | discarded | refused`), and an input it never accepted never counts as sent; an input a host only queued is accepted, and a host that dies before starting it leaves it to the same `HostEnded` decision.
 
 ### M-PROV-9 · Claude normalizer checkpoint
 
@@ -6343,7 +6353,8 @@ truth = ["sqlite:provider_normalization_checkpoints"]
 ```
 
 - **Kind**: explicit, per run. **Defined in**: `crates/provider-codex/src/normalizer.rs:18-63`, `:120-188`.
-- **State**: `thread`, `process`, `turn`, `idled`, `work`, `asked`, `accepted`, `accepted_plans`, `input_starts`, `continuation(s)`, `child_*`, `model*`, `blocked_policy`.
+- **State**: `thread`, `process`, `turn`, `idled`, `work`, `asked`, `accepted`, `accepted_plans`, `queued`, `input_starts`, `continuation(s)`, `child_*`, `model*`, `blocked_policy`.
+- **Since phase 3 of the provider adapters work**: `queued` holds the inputs the host confirmed queued during a turn (`Input { stage: Accepted }` once); `inputAccepted` of a queued input names nothing again; a thread idle while a turn started for an accepted input is still open, or while an input is queued, is reconciled only after that turn ends (`fold`, `end_turn`). The first cursor of a continued host and a new `processGeneration` clear `queued`.
 - **Special transitions**: first cursor of a continued host clears turn, work, starts and children (`:136`); `alondra/threadReady` with another `processGeneration` also clears `asked`, `accepted` and `accepted_plans` (`:166-170`).
 - **Rejected**: fold errors propagate and the owner discards the observation with a record (`discarded_observations`).
 - **Invariants**: facts from another run are refused as in M-PROV-9; it also ignores events of a thread that is not the root (`fold`, `:192`).

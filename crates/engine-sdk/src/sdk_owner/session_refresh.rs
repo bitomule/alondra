@@ -9,6 +9,7 @@
 //! and one that stayed alive through a pause of hours. Only then is the time since the last request
 //! known. A live host is ended by the refresh, as a move ends it.
 use super::*;
+use alondra_engine_ports::{claude_history, conversation_file};
 use alondra_engine_ports::sdk::LastRequest;
 use alondra_core::Millis;
 
@@ -198,7 +199,7 @@ fn write_conversation(home: &std::path::Path, task: &TaskId, session: &str, tran
         .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "the task's id names no folder"))?;
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&folder)?;
     let jsonl = std::fs::read_to_string(transcript)?;
-    let text = super::conversation_file::condensed(&jsonl, transcript, &claude_history::subagent_transcripts(transcript));
+    let text = conversation_file::condensed(&jsonl, transcript, &claude_history::subagent_transcripts(transcript));
     let file = folder.join(format!("conversation-{session}.md"));
     alondra_foundation::save::atomic(&file, text.as_bytes())?;
     Ok(file)

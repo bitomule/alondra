@@ -3,12 +3,13 @@
 use alondra_agent_application::{Normalization, ObservationMetadata, ObservationNormalizer};
 use alondra_agent_protocol::{Decision as WireDecision, Observation as WireObservation, SdkRelease};
 use alondra_engine_ports::Registry;
-use alondra_engine_ports::agent_workers::{AgentProvider, AgentProviders, AgentWorker, Provider, WorkerConfiguration};
+use alondra_engine_ports::agent_workers::{AgentProvider, AgentProviders, AgentWorker, Provider, RecoveryRequest, WorkerConfiguration};
 use alondra_foundation::CommandId;
-use alondra_provider_contract::{AdapterError, OrderedObservation, ProviderBinding};
+use alondra_provider_contract::{AdapterError, Capability, OrderedObservation, ProviderBinding};
 use alondra_provider_host::{Batches, HostScope, HostSpec, HostWorker, NativeProvider};
 use alondra_store::{Decision, DecisionKind};
 use serde_json::Value;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// Adds Codex to the providers the engine runs agents and orchestrator batches on.
@@ -59,8 +60,33 @@ impl NativeProvider for Codex {
     }
 }
 
+/// What a Codex execution's binding lets the domain ask of it, and what its sessions can do. A
+/// Codex home is also a namespace of native history, which another account does not share, and
+/// Codex opens no turn by itself when its background work ends.
+pub fn capabilities() -> BTreeSet<Capability> {
+    BTreeSet::from([
+        Capability::OfferInput,
+        Capability::Interrupt,
+        Capability::ForceStop,
+        Capability::SetModel,
+        Capability::SetPermissionMode,
+        Capability::McpStatus,
+        Capability::McpSignIn,
+        Capability::Decisions,
+        Capability::BackgroundWork,
+        Capability::ResumeAfterRestart,
+        Capability::PlanSupersession,
+    ])
+}
+
 impl AgentProvider for Codex {
     fn provider(&self) -> Provider { Provider::Codex }
+    fn capabilities(&self) -> BTreeSet<Capability> { capabilities() }
+    fn driver(&self) -> &'static str { "codex-app-server" }
+    fn instance_tag(&self) -> Option<&'static str> { Some("codex") }
+    fn recovery_evidence(&self, request: &RecoveryRequest<'_>) -> Result<(), String> { crate::recovery::recovery_evidence(request) }
+    fn native_said(&self, _: &OrderedObservation, _: &mut Option<String>) -> Option<String> { None }
+    fn decision_response(&self, kind: alondra_provider_contract::DecisionKind) -> alondra_provider_contract::DecisionResponse { crate::normalizer::decision_response(kind) }
     fn configured(&self, binding: ProviderBinding, configuration: WorkerConfiguration) -> Result<Box<dyn AgentWorker>, AdapterError> {
         Ok(Box::new(HostWorker::<Codex>::configured(binding, configuration)?))
     }

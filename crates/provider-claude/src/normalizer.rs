@@ -7,7 +7,7 @@ use alondra_agent_protocol::{
 use alondra_foundation::{ContinuationId, MessageUuid, TurnId, WorkId};
 use alondra_provider_contract::{
     runs_gh_pr_close, reconciled_continuation, ENDED_WITHOUT_RESULT,
-    AdapterError, ApiFailure, McpServerReport, McpSignInReport, Observation, OrderedObservation, TurnOutcome, UsageReport, UsageWindow,
+    AdapterError, ApiFailure, DecisionKind as ContractDecisionKind, DecisionResponse, InputStage, McpServerReport, McpSignInReport, Observation, OrderedObservation, TurnDisposition, TurnOutcome, UsageReport, UsageWindow,
     UsageWindowKind,
 };
 use serde::{Deserialize, Serialize};
@@ -361,15 +361,17 @@ fn fold(
                 return Err(AdapterError::InvalidObservation);
             }
             state.asked.insert(event.cursor, request_id.0.clone());
+            let kind = match kind {
+                DecisionKind::Permission => ContractDecisionKind::Permission,
+                DecisionKind::Question => ContractDecisionKind::Question,
+                DecisionKind::Plan => ContractDecisionKind::Plan,
+                DecisionKind::Elicitation => ContractDecisionKind::Elicitation,
+            };
             return Ok(vec![Observation::Asked {
                 request: request_id.0.clone(),
                 epoch: event.cursor,
-                kind: match kind {
-                    DecisionKind::Permission => alondra_provider_contract::DecisionKind::Permission,
-                    DecisionKind::Question => alondra_provider_contract::DecisionKind::Question,
-                    DecisionKind::Plan => alondra_provider_contract::DecisionKind::Plan,
-                    DecisionKind::Elicitation => alondra_provider_contract::DecisionKind::Elicitation,
-                },
+                kind,
+                response: decision_response(kind),
                 tool_use: tool_use_id.clone(),
                 payload: serde_json::to_vec(payload).map_err(|_| AdapterError::InvalidObservation)?,
             }]);
@@ -487,7 +489,7 @@ fn fold(
                 Err(error) => return Err(error),
             },
             Some("queued") => match lookup(std::slice::from_ref(&command)) {
-                Ok(mut inputs) => facts.push(Observation::InputHeld { input: inputs.remove(0) }),
+                Ok(mut inputs) => facts.push(Observation::Input { input: inputs.remove(0), stage: InputStage::Accepted }),
                 Err(AdapterError::UnknownInput) => {}
                 Err(error) => return Err(error),
             },
@@ -497,7 +499,7 @@ fn fold(
                     remember(&mut state.finished, command);
                 } else if state.initialized {
                     match lookup(std::slice::from_ref(&command)) {
-                        Ok(mut inputs) => facts.push(Observation::InputDropped { input: inputs.remove(0) }),
+                        Ok(mut inputs) => facts.push(Observation::Input { input: inputs.remove(0), stage: InputStage::Discarded }),
                         Err(AdapterError::UnknownInput) => {}
                         Err(error) => return Err(error),
                     }
@@ -521,6 +523,7 @@ fn fold(
                         Some(failure) => TurnOutcome::ApiFailed(failure),
                         None => TurnOutcome::Failed { code: TURN_SUPERSEDED.into() },
                     },
+                    disposition: TurnDisposition::Reusable,
                 });
                 state.limit_resets_at = None;
             }
@@ -566,6 +569,7 @@ fn fold(
                             Some(failure) => TurnOutcome::ApiFailed(failure),
                             None => TurnOutcome::Failed { code: ENDED_WITHOUT_RESULT.into() },
                         },
+                        disposition: TurnDisposition::Reusable,
                     });
                     state.limit_resets_at = None;
                 }
@@ -765,7 +769,7 @@ fn fold(
     if kind == "result" && state.initialized && let Some(input) = undelivered(payload, failures, state) {
         // A failed result that echoes only an input of ours no turn took in: Claude never reads it.
         let input = lookup(std::slice::from_ref(&input))?.remove(0);
-        facts.push(Observation::InputDropped { input });
+        facts.push(Observation::Input { input, stage: InputStage::Discarded });
         return Ok(facts);
     }
     let mut consumed = Vec::new();
@@ -820,7 +824,7 @@ fn fold(
             .ok_or(AdapterError::InvalidObservation)?;
         for (id, input) in consumed.iter().zip(inputs) {
             if turn.consumed.insert(id.clone()) {
-                facts.push(Observation::InputConsumed { input });
+                facts.push(Observation::Input { input, stage: InputStage::Started });
             }
         }
     }
@@ -870,6 +874,8 @@ fn fold(
         let status = payload.get("api_error_status").and_then(Value::as_u64).and_then(|status| u16::try_from(status).ok());
         let outcome = match turn.api_failure(status, turn.resets_at.or(state.limit_resets_at)) {
             Some(failure) => TurnOutcome::ApiFailed(failure),
+            // Claude Code ends the turn it was asked to interrupt by aborting its stream.
+            None if payload.get("terminal_reason").and_then(Value::as_str) == Some("aborted_streaming") => TurnOutcome::Interrupted,
             None => match failures.iter().find(|failure| ends_turn(failure)) {
                 Some(failure) => TurnOutcome::Failed { code: failure.code.clone() },
                 None => TurnOutcome::Completed,
@@ -878,12 +884,25 @@ fn fold(
         facts.push(Observation::TurnEnded {
             turn: TurnId::new(turn.id.clone()).map_err(|_| AdapterError::InvalidObservation)?,
             outcome,
+            disposition: TurnDisposition::Reusable,
         });
         state.turn = None;
         state.limit_resets_at = None;
     }
     Ok(facts)
 }
+/// Whether a decision of `kind` outlives the native process that asked it: a question is answered
+/// as a message the resumed session reads; a permission or a plan belongs to the process that
+/// asked; an MCP server's request for input goes with that server's connection, and a resumed
+/// session does not ask it again.
+pub(crate) fn decision_response(kind: ContractDecisionKind) -> DecisionResponse {
+    match kind {
+        ContractDecisionKind::Question => DecisionResponse::Message,
+        ContractDecisionKind::Permission | ContractDecisionKind::Plan => DecisionResponse::Live,
+        ContractDecisionKind::Elicitation => DecisionResponse::NotResumable,
+    }
+}
+
 impl LogicalTurn {
     /// The API error the turn ended with, when Claude Code reported one it did not go on from.
     fn api_failure(&self, status: Option<u16>, resets_at: Option<u64>) -> Option<ApiFailure> {
@@ -1236,7 +1255,7 @@ mod tests {
     fn the_native_prompt_lifecycle_records_only_what_it_holds_and_an_init_no_prompt_of_ours_started_opens_claudes_own_turn() {
         let mut state = Checkpoint { format: CHECKPOINT_FORMAT, ..Checkpoint::default() };
         let queued = event(json!({"type":"command_lifecycle","command_uuid":FIRST,"state":"queued","uuid":REPLY}));
-        assert_eq!(fold(&queued, &session(), &mut state, input).unwrap(), vec![Observation::InputHeld { input: InputId::new(FIRST).unwrap() }], "queued is Claude holding the input");
+        assert_eq!(fold(&queued, &session(), &mut state, input).unwrap(), vec![Observation::Input { input: InputId::new(FIRST).unwrap(), stage: InputStage::Accepted }], "queued is Claude holding the input");
         let foreign = |_: &[MessageUuid]| -> Result<Vec<InputId>, AdapterError> { panic!("a lifecycle needs no input of ours") };
         let native = event(json!({"type":"command_lifecycle","command_uuid":"cli-own-command","state":"completed","uuid":REPLY}));
         assert_eq!(fold(&native, &session(), &mut state, foreign).unwrap(), vec![], "Claude's own command is evidence");
@@ -1291,9 +1310,9 @@ mod tests {
         let answer = event(json!({"type":"assistant","uuid":SECOND,"parent_tool_use_id":null}));
         assert_eq!(fold(&answer, &session(), &mut state, |_| panic!("no input of ours opened this turn")).unwrap(), vec![Observation::ModelAnswered]);
         let ours = event(json!({"type":"assistant","uuid":THIRD,"parent_tool_use_id":null,"user_message_uuid":FIRST,"user_message_uuids":[FIRST]}));
-        assert_eq!(fold(&ours, &session(), &mut state, input).unwrap(), vec![Observation::InputConsumed { input: InputId::new(FIRST).unwrap() }]);
+        assert_eq!(fold(&ours, &session(), &mut state, input).unwrap(), vec![Observation::Input { input: InputId::new(FIRST).unwrap(), stage: InputStage::Started }]);
         let result = event(json!({"type":"result","subtype":"success","uuid":REPLY,"parent_tool_use_id":null,"user_message_uuid":"10000000-0000-4000-8000-000000000099"}));
-        assert_eq!(fold(&result, &session(), &mut state, input).unwrap(), vec![Observation::TurnEnded { turn: own, outcome: TurnOutcome::Completed }]);
+        assert_eq!(fold(&result, &session(), &mut state, input).unwrap(), vec![Observation::TurnEnded { turn: own, outcome: TurnOutcome::Completed, disposition: TurnDisposition::Reusable }]);
         assert!(state.turn.is_none());
     }
     // An init is the start of a turn: a turn still open when it comes ended without a result to
@@ -1305,7 +1324,7 @@ mod tests {
         fold(&assistant, &session(), &mut state, input).unwrap();
         let init = event(json!({"type":"system","subtype":"init","uuid":SECOND,"mcp_servers":[]}));
         assert_eq!(fold(&init, &session(), &mut state, input).unwrap(), vec![
-            Observation::TurnEnded { turn: TurnId::new(format!("claude-message:{REPLY}")).unwrap(), outcome: TurnOutcome::Failed { code: TURN_SUPERSEDED.into() } },
+            Observation::TurnEnded { turn: TurnId::new(format!("claude-message:{REPLY}")).unwrap(), outcome: TurnOutcome::Failed { code: TURN_SUPERSEDED.into() }, disposition: TurnDisposition::Reusable },
             Observation::McpServers { servers: vec![] },
         ]);
         assert!(state.turn.is_none());
@@ -1318,6 +1337,7 @@ mod tests {
         assert_eq!(fold(&init, &session(), &mut state, input).unwrap()[0], Observation::TurnEnded {
             turn: TurnId::new(format!("claude-message:{REPLY}")).unwrap(),
             outcome: TurnOutcome::ApiFailed(ApiFailure { error: "server_error".into(), status: None, resets_at: None, ..Default::default() }),
+            disposition: TurnDisposition::Reusable,
         });
     }
     // Before init only the consumption of an input of ours proves Claude is up; every other
@@ -1494,12 +1514,11 @@ mod tests {
                     input: InputId::new(FIRST).unwrap(),
                     turn: TurnId::new(format!("claude-message:{REPLY}")).unwrap()
                 },
-                Observation::InputConsumed {
-                    input: InputId::new(SECOND).unwrap()
-                },
+                Observation::Input { input: InputId::new(SECOND).unwrap(), stage: InputStage::Started },
                 Observation::TurnEnded {
                     turn: TurnId::new(format!("claude-message:{REPLY}")).unwrap(),
                     outcome: TurnOutcome::Completed,
+                    disposition: TurnDisposition::Reusable,
                 }
             ]
         );
@@ -1521,7 +1540,7 @@ mod tests {
         let started = event(json!({"type":"command_lifecycle","command_uuid":FIRST,"state":"started","uuid":SECOND}));
         fold(&started, &session(), &mut state, input).unwrap();
         let failed = failing(result(), &[(alondra_agent_protocol::FailureSurface::Result, "error_during_execution")]);
-        assert_eq!(fold(&failed, &session(), &mut state, input).unwrap(), vec![Observation::InputDropped { input: InputId::new(FIRST).unwrap() }],
+        assert_eq!(fold(&failed, &session(), &mut state, input).unwrap(), vec![Observation::Input { input: InputId::new(FIRST).unwrap(), stage: InputStage::Discarded }],
             "a failed result that only echoes an input no turn consumed never delivered it");
         assert!(state.turn.is_none());
         let completed = event(json!({"type":"command_lifecycle","command_uuid":FIRST,"state":"completed","uuid":SECOND}));
@@ -1537,9 +1556,7 @@ mod tests {
             input: InputId::new(FIRST).unwrap(),
             turn: TurnId::new(format!("claude-message:{REPLY}")).unwrap(),
         }));
-        assert!(!facts.contains(&Observation::InputConsumed {
-            input: InputId::new(FIRST).unwrap()
-        }));
+        assert!(!facts.contains(&Observation::Input { input: InputId::new(FIRST).unwrap(), stage: InputStage::Started }));
         assert!(matches!(facts.last(), Some(Observation::TurnEnded { .. })));
     }
     #[test]
@@ -1566,6 +1583,7 @@ mod tests {
             vec![Observation::TurnEnded {
                 turn: TurnId::new(format!("claude-message:{REPLY}")).unwrap(),
                 outcome: TurnOutcome::Completed,
+                disposition: TurnDisposition::Reusable,
             }]
         );
     }
@@ -1637,7 +1655,7 @@ mod tests {
             Observation::ContinuationConsumed { continuation },
         ], "the turn that waited for the command goes on with it");
         let result = event(json!({"type":"result","uuid":SECOND,"user_message_uuid":FIRST}));
-        assert_eq!(fold(&result, &session(), &mut state, input).unwrap(), vec![Observation::TurnEnded { turn, outcome: TurnOutcome::Completed }]);
+        assert_eq!(fold(&result, &session(), &mut state, input).unwrap(), vec![Observation::TurnEnded { turn, outcome: TurnOutcome::Completed, disposition: TurnDisposition::Reusable }]);
     }
     // Work the turn leaves running ends after the turn's result: its continuation stays, to wake
     // the turn that takes it.
@@ -1686,7 +1704,7 @@ mod tests {
         let work = WorkId::new(format!("claude-task:{SECOND}")).unwrap();
         assert_eq!(fold(&started, &session(), &mut state, input).unwrap(), vec![Observation::WorkStarted { turn: turn.clone(), work: work.clone() }]);
         let result = event(json!({"type":"result","uuid":SECOND,"user_message_uuid":FIRST}));
-        assert_eq!(fold(&result, &session(), &mut state, input).unwrap(), vec![Observation::TurnEnded { turn, outcome: TurnOutcome::Completed }]);
+        assert_eq!(fold(&result, &session(), &mut state, input).unwrap(), vec![Observation::TurnEnded { turn, outcome: TurnOutcome::Completed, disposition: TurnDisposition::Reusable }]);
         let ended = event(json!({"type":"system","subtype":"task_notification","uuid":NOTIFIED,"task_id":"monitor-1","tool_use_id":"toolu_monitor","status":"completed"}));
         assert_eq!(fold(&ended, &session(), &mut state, input).unwrap(), vec![Observation::WorkEnded {
             work, continuation: ContinuationId::new(format!("claude-notification:{NOTIFIED}")).unwrap(),
@@ -1757,7 +1775,7 @@ mod tests {
         assert_eq!(at_idle.len(), 2);
         for (facts, run) in at_idle.into_iter().zip(runs) {
             assert_eq!(*facts, vec![
-                Observation::TurnEnded { turn: TurnId::new(format!("claude-run:{run}")).unwrap(), outcome: TurnOutcome::Failed { code: ENDED_WITHOUT_RESULT.into() } },
+                Observation::TurnEnded { turn: TurnId::new(format!("claude-run:{run}")).unwrap(), outcome: TurnOutcome::Failed { code: ENDED_WITHOUT_RESULT.into() }, disposition: TurnDisposition::Reusable },
                 Observation::Reconciled { idle: true, live: BTreeSet::new() },
             ]);
         }
@@ -1859,7 +1877,7 @@ mod tests {
         let unnamed = event(json!({"type":"result","uuid":FOURTH}));
         assert!(matches!(fold(&unnamed, &session(), &mut other, input), Err(AdapterError::Unsupported)), "nor one that names none");
         let result = event(json!({"type":"result","uuid":FOURTH,"subtype":"success","origin":{"kind":"task-notification","producer":"session-task","runId":"run-1"}}));
-        assert_eq!(fold(&result, &session(), &mut state, input).unwrap(), vec![Observation::TurnEnded { turn, outcome: TurnOutcome::Completed }]);
+        assert_eq!(fold(&result, &session(), &mut state, input).unwrap(), vec![Observation::TurnEnded { turn, outcome: TurnOutcome::Completed, disposition: TurnDisposition::Reusable }]);
         assert!(state.turn.is_none() && state.woken.is_empty());
     }
     #[test]
@@ -1950,7 +1968,7 @@ mod tests {
         let turn = TurnId::new(format!("claude-message:{REPLY}")).unwrap();
         assert_eq!(fold(&result, &session(), &mut state, input).unwrap(), vec![
             Observation::TurnStarted { input: InputId::new(FIRST).unwrap(), turn: turn.clone() },
-            Observation::TurnEnded { turn, outcome: TurnOutcome::Completed },
+            Observation::TurnEnded { turn, outcome: TurnOutcome::Completed, disposition: TurnDisposition::Reusable },
         ]);
     }
     fn decision(cursor: u64, observation: WireObservation) -> Event {
@@ -1978,7 +1996,7 @@ mod tests {
         let assistant = event(json!({"type":"assistant","uuid":REPLY,"parent_tool_use_id":null,"user_message_uuid":FIRST,"user_message_uuids":[FIRST]}));
         fold(&assistant, &session(), &mut state, input).unwrap();
         let asked = fold(&requested(7, "decision-1"), &session(), &mut state, input).unwrap();
-        let [Observation::Asked { request, epoch, kind, tool_use, payload }] = asked.as_slice() else { panic!("{asked:?}") };
+        let [Observation::Asked { request, epoch, kind, tool_use, payload, .. }] = asked.as_slice() else { panic!("{asked:?}") };
         assert_eq!((request.as_str(), *epoch, *kind, tool_use.as_deref()), ("decision-1", 7, alondra_provider_contract::DecisionKind::Permission, Some("toolu_1")));
         assert_eq!(serde_json::from_slice::<Value>(payload).unwrap(), json!({"tool": "Bash", "input": {"command": "ls"}, "request": {}}));
         assert_eq!(fold(&settled(8, "decision-1", 7, DecisionOutcome::Answered), &session(), &mut state, input).unwrap(),
@@ -2169,10 +2187,10 @@ mod tests {
         let mut state = state();
         let first = event(json!({"type":"assistant","uuid":REPLY,"parent_tool_use_id":null,"user_message_uuid":ids[0],"user_message_uuids":ids[..70]}));
         let facts = fold(&first, &session(), &mut state, input).unwrap();
-        assert_eq!(facts.iter().filter(|fact| matches!(fact, Observation::InputConsumed { .. })).count(), 69, "the first starts the turn");
+        assert_eq!(facts.iter().filter(|fact| matches!(fact, Observation::Input { stage: InputStage::Started, .. })).count(), 69, "the first starts the turn");
         let rest = event(json!({"type":"assistant","uuid":SECOND,"parent_tool_use_id":null,"user_message_uuid":ids[70],"user_message_uuids":ids[60..]}));
         let facts = fold(&rest, &session(), &mut state, input).unwrap();
-        assert_eq!(facts.iter().filter(|fact| matches!(fact, Observation::InputConsumed { .. })).count(), 10);
+        assert_eq!(facts.iter().filter(|fact| matches!(fact, Observation::Input { stage: InputStage::Started, .. })).count(), 10);
         assert_eq!(state.turn.as_ref().map(|turn| turn.consumed.len()), Some(80));
     }
     // Corruption is still refused: an input of ours the store cannot map back.
@@ -2214,6 +2232,7 @@ mod tests {
         assert_eq!(facts, vec![Observation::TurnEnded {
             turn: TurnId::new(format!("claude-message:{REPLY}")).unwrap(),
             outcome: TurnOutcome::ApiFailed(ApiFailure { error: "billing_error".into(), status: None, resets_at: None, ..Default::default() }),
+            disposition: TurnDisposition::Reusable,
         }], "the API's failure comes first");
     }
     // A prompt Claude completes without starting fails its turn: Claude never reads it, and the
@@ -2221,8 +2240,8 @@ mod tests {
     #[test]
     fn an_input_claude_finishes_or_cancels_without_taking_it_in_is_dropped() {
         let lifecycle = |command: &str, state: &str| event(json!({"type":"command_lifecycle","command_uuid":command,"state":state,"uuid":REPLY}));
-        let dropped = |id: &str| vec![Observation::InputDropped { input: InputId::new(id).unwrap() }];
-        let held = |id: &str| vec![Observation::InputHeld { input: InputId::new(id).unwrap() }];
+        let dropped = |id: &str| vec![Observation::Input { input: InputId::new(id).unwrap(), stage: InputStage::Discarded }];
+        let held = |id: &str| vec![Observation::Input { input: InputId::new(id).unwrap(), stage: InputStage::Accepted }];
         let mut state = state();
         assert_eq!(fold(&lifecycle(FIRST, "queued"), &session(), &mut state, input).unwrap(), held(FIRST));
         assert_eq!(fold(&lifecycle(FIRST, "completed"), &session(), &mut state, input).unwrap(), dropped(FIRST));
@@ -2245,10 +2264,10 @@ mod tests {
     #[test]
     fn an_input_claude_refuses_or_discards_is_dropped() {
         let lifecycle = |command: &str, state: &str| event(json!({"type":"command_lifecycle","command_uuid":command,"state":state,"uuid":REPLY}));
-        let dropped = |id: &str| vec![Observation::InputDropped { input: InputId::new(id).unwrap() }];
+        let dropped = |id: &str| vec![Observation::Input { input: InputId::new(id).unwrap(), stage: InputStage::Discarded }];
         let mut state = state();
         assert_eq!(fold(&lifecycle(FIRST, "refused"), &session(), &mut state, input).unwrap(), dropped(FIRST));
-        assert_eq!(fold(&lifecycle(SECOND, "queued"), &session(), &mut state, input).unwrap(), vec![Observation::InputHeld { input: InputId::new(SECOND).unwrap() }]);
+        assert_eq!(fold(&lifecycle(SECOND, "queued"), &session(), &mut state, input).unwrap(), vec![Observation::Input { input: InputId::new(SECOND).unwrap(), stage: InputStage::Accepted }]);
         assert_eq!(fold(&lifecycle(SECOND, "discarded"), &session(), &mut state, input).unwrap(), dropped(SECOND));
         assert_eq!(fold(&lifecycle(THIRD, "started"), &session(), &mut state, input).unwrap(), vec![]);
         assert_eq!(fold(&lifecycle(THIRD, "discarded"), &session(), &mut state, input).unwrap(), vec![], "what it started is no drop");
@@ -2274,7 +2293,7 @@ mod tests {
         ] {
             facts.extend(fold(&frame, &session(), &mut state, input).unwrap());
         }
-        assert!(!facts.iter().any(|fact| matches!(fact, Observation::InputDropped { .. })), "{facts:?}");
+        assert!(!facts.iter().any(|fact| matches!(fact, Observation::Input { stage: InputStage::Discarded, .. })), "{facts:?}");
         let started: Vec<_> = facts.iter().filter_map(|fact| match fact { Observation::TurnStarted { input, .. } => Some(input.as_str().to_owned()), _ => None }).collect();
         assert_eq!(started, [FIRST, SECOND]);
         assert_eq!(facts.iter().filter(|fact| matches!(fact, Observation::TurnEnded { outcome: TurnOutcome::Completed, .. })).count(), 2);
@@ -2311,6 +2330,7 @@ mod tests {
         assert_eq!(ended, vec![Observation::TurnEnded {
             turn: woken,
             outcome: TurnOutcome::ApiFailed(ApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: Some(1_792_972_800), ..Default::default() }),
+            disposition: TurnDisposition::Reusable,
         }]);
     }
     // 25 Oct, t-alpha-report-1-local, from its host's outbox: a background Bash names no run, nor
@@ -2335,7 +2355,7 @@ mod tests {
         assert_eq!(fold(&event(json!({"type":"system","subtype":"task_started","uuid":"10000000-0000-4000-8000-000000000021","task_id":"b6buw6kkb","task_type":"local_bash","is_backgrounded":true})), &session(), &mut state, input).unwrap(),
             vec![Observation::WorkStarted { turn: turn.clone(), work: WorkId::new("claude-task:10000000-0000-4000-8000-000000000021").unwrap() }], "the woken turn starts work of its own");
         let result = event(json!({"type":"result","uuid":"10000000-0000-4000-8000-000000000022","subtype":"success","terminal_reason":"completed","origin":{"kind":"task-notification","producer":"session-task"}}));
-        assert_eq!(fold(&result, &session(), &mut state, input).unwrap(), vec![Observation::TurnEnded { turn, outcome: TurnOutcome::Completed }]);
+        assert_eq!(fold(&result, &session(), &mut state, input).unwrap(), vec![Observation::TurnEnded { turn, outcome: TurnOutcome::Completed, disposition: TurnDisposition::Reusable }]);
     }
     // Two background commands stopped at once: Claude Code answers both notifications with one
     // turn that has only its result.
@@ -2354,7 +2374,7 @@ mod tests {
         let result = event(json!({"type":"result","uuid":"10000000-0000-4000-8000-000000000032","subtype":"success","is_error":false,"origin":{"kind":"task-notification"}}));
         assert_eq!(fold(&result, &session(), &mut state, input).unwrap(), vec![
             Observation::TurnResumed { continuation: ContinuationId::new(format!("claude-notification:{NOTIFIED}")).unwrap(), turn: turn.clone() },
-            Observation::TurnEnded { turn, outcome: TurnOutcome::Completed },
+            Observation::TurnEnded { turn, outcome: TurnOutcome::Completed, disposition: TurnDisposition::Reusable },
         ]);
         assert!(state.turn.is_none() && state.woken.is_empty(), "nothing is left to wake another turn");
     }

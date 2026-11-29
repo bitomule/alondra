@@ -97,7 +97,7 @@ fn a_reported_wait_without_a_pid_lasts_until_the_turn_ends() {
     assert!(crate::sdk_live::read_wait_file(&path).is_some());
     observe(2, vec![Observation::ModelAnswered]);
     assert!(crate::sdk_live::read_wait_file(&path).is_some(), "another fact does not expire a report without a PID");
-    observe(3, vec![Observation::TurnEnded { turn, outcome: alondra_provider_contract::TurnOutcome::Completed }]);
+    observe(3, vec![Observation::TurnEnded { turn, outcome: alondra_provider_contract::TurnOutcome::Completed, disposition: alondra_provider_contract::TurnDisposition::Reusable }]);
     assert!(!path.exists(), "the committed TurnEnded deletes the report before publishing");
 }
 
@@ -113,6 +113,7 @@ fn a_late_plan_observation_after_approval_commits_without_reopening_the_card() {
     let request = Observation::Asked {
         request: "native-plan".into(), epoch: 1, kind: DecisionKind::Plan, tool_use: Some("plan-item".into()),
         payload: serde_json::to_vec(&serde_json::json!({"tool":"plan","input":{"plan":"- [ ] Implement the change\n- [ ] Verify the change"}})).unwrap(),
+        response: alondra_provider_contract::DecisionResponse::Live,
     };
     let observe = |cursor, facts| {
         let state = runtime.state().unwrap();
@@ -165,6 +166,7 @@ fn a_native_plan_repeated_at_a_new_epoch_reuses_its_exact_approved_decision() {
     let requested = |epoch| Observation::Asked {
         request: "same-native-plan".into(), epoch, kind: DecisionKind::Plan, tool_use: Some("same-native-item".into()),
         payload: serde_json::to_vec(&serde_json::json!({"tool":"plan","input":{"plan":"- [ ] Implement the change\n- [ ] Verify the change"}})).unwrap(),
+        response: alondra_provider_contract::DecisionResponse::Live,
     };
     let observe = |cursor, facts| {
         let state = runtime.state().unwrap();
@@ -988,7 +990,7 @@ fn a_previous_native_credentials_generation_cannot_change_the_new_accounts_auth_
     observe(1,vec![Observation::Available,Observation::TurnStarted{input,turn:turn.clone()}]);
     publish("first@example.test",false,"source-native-logout");publish("replacement@example.test",true,"replacement-native-login");publish("replacement@example.test",false,"replacement-native-logout");
     assert!(crate::accounts::generation_provider(runtime.read().state(),&alondra_core::accounts::AccountKey::new(Provider::Claude,AccountId::default_account()))>native.credential_generation());
-    observe(2,vec![Observation::ModelAnswered,Observation::Usage(UsageReport{windows:vec![UsageWindow{kind:UsageWindowKind::Weekly,used:10_000,resets_at:None,exhausted:true}],plan:None}),Observation::TurnEnded{turn,outcome:TurnOutcome::ApiFailed(ApiFailure {error:"authentication_failed".into(),status:Some(401),resets_at:None, ..Default::default() })}]);
+    observe(2,vec![Observation::ModelAnswered,Observation::Usage(UsageReport{windows:vec![UsageWindow{kind:UsageWindowKind::Weekly,used:10_000,resets_at:None,exhausted:true}],plan:None}),Observation::TurnEnded{turn,outcome:TurnOutcome::ApiFailed(ApiFailure {error:"authentication_failed".into(),status:Some(401),resets_at:None, ..Default::default() }), disposition: alondra_provider_contract::TurnDisposition::Reusable }]);
     let state=runtime.read();assert_eq!(state.state().accounts[0].email.as_deref(),Some("replacement@example.test"));assert_eq!(state.state().accounts[0].state,AccountState::SignedOut);
     assert!(!state.state().account_usage.iter().any(|usage|usage.provider==Provider::Claude && usage.account.is_default() && usage.window(&WindowKind::Weekly).is_some_and(|window|window.reading.exhausted)));
     assert!(state.state().lifecycle_of(&task()).unwrap().turn().is_none(),"the previous task turn still commits");
@@ -1006,7 +1008,7 @@ fn a_codex_turn_the_usage_limit_ended_holds_its_task_even_when_its_account_is_no
     let input=runtime.read().state().lifecycle_of(&task()).unwrap().pending_inputs()[0].clone();let turn=TurnId::new("codex-limit-turn").unwrap();
     let observe=|cursor:u64,facts:Vec<Observation>|{let state=Arc::clone(runtime.read().state());runtime.own(scope_of(&state),|owner|owner.stage_observation(&native,1,&batch(&execution,cursor),&Normalizer::Facts(facts),no_home(),false)).unwrap();};
     observe(1,vec![Observation::Available,Observation::TurnStarted{input,turn:turn.clone()}]);
-    observe(2,vec![Observation::TurnEnded{turn,outcome:TurnOutcome::ApiFailed(ApiFailure {error:"rate_limit".into(),status:Some(429),resets_at:Some(4_102_444_800), ..Default::default() })}]);
+    observe(2,vec![Observation::TurnEnded{turn,outcome:TurnOutcome::ApiFailed(ApiFailure {error:"rate_limit".into(),status:Some(429),resets_at:Some(4_102_444_800), ..Default::default() }), disposition: alondra_provider_contract::TurnDisposition::Reusable }]);
     let state=runtime.read();
     assert!(state.state().claude_held().iter().any(|held|held.task==task() && held.hold==ClaudeHold::Usage),"the limit holds the task until the provider's reset");
 }
@@ -1016,7 +1018,7 @@ fn a_live_native_cell_continuation_is_one_durable_input_without_retiring_own_wor
     let (fixture,mut store,execution)=running();let input=pending_input(&mut store);let runtime=runtime(&fixture,store);let work=WorkId::new("owned-code-cell").unwrap();let turn=TurnId::new("cell-origin").unwrap();
     let observe=|cursor,facts|{let state=runtime.state().unwrap();runtime.own(scope_of(&state),|owner|owner.stage_observation(&binding(),1,&batch(&execution,cursor),&Normalizer::Facts(facts),no_home(),false)).unwrap().0};
     observe(1,vec![Observation::Available,Observation::TurnStarted{input,turn:turn.clone()},Observation::WorkStarted{turn:turn.clone(),work:work.clone()}]);
-    observe(2,vec![Observation::TurnEnded{turn,outcome:alondra_provider_contract::TurnOutcome::Completed}]);
+    observe(2,vec![Observation::TurnEnded{turn,outcome:alondra_provider_contract::TurnOutcome::Completed, disposition: alondra_provider_contract::TurnDisposition::Reusable }]);
     let state=runtime.state().unwrap();runtime.execute_as_system(envelope(&state,"already-queued",Command::TellNode{task_id:task(),text:"Preserve this existing input".into(), from_user: false, answers: None})).unwrap();
     let before=runtime.state().unwrap();let pending=before.lifecycle_of(&task()).unwrap().pending_inputs().iter().map(|input|input.as_str().to_owned()).collect::<Vec<_>>();
     let before_runtime_cursor=before.lifecycle_of(&task()).unwrap().cursor();
@@ -1049,7 +1051,7 @@ fn a_turn_end_that_consumes_a_notification_it_read_commits() {
     let (_fixture, runtime, execution, turn) = resumed_with_a_notification_waiting();
     let before = cursor_of(&runtime);
     let state = Arc::clone(runtime.read().state());
-    let end = Normalizer::Facts(vec![Observation::TurnEnded { turn, outcome: alondra_provider_contract::TurnOutcome::Completed }]);
+    let end = Normalizer::Facts(vec![Observation::TurnEnded { turn, outcome: alondra_provider_contract::TurnOutcome::Completed, disposition: alondra_provider_contract::TurnDisposition::Reusable }]);
     let (acceptance, _) = runtime
         .own(scope_of(&state), |owner| owner.stage_observation(&binding(), 1, &batch(&execution, 5), &end, no_home(), false))
         .expect("the end of the turn commits");
@@ -1108,7 +1110,7 @@ fn an_observation_with_a_fact_the_old_rules_refused_leaves_nothing_unrecorded() 
         }).unwrap()
     };
     observe(1, vec![Observation::Available, Observation::TurnStarted { input: input.clone(), turn: TurnId::new("turn-1").unwrap() }]);
-    observe(2, vec![Observation::InputConsumed { input: input.clone() }]);
+    observe(2, vec![Observation::Input { input: input.clone(), stage: alondra_provider_contract::InputStage::Started }]);
     let state = runtime.state().unwrap();
     assert!(
         matches!(state.lifecycle_journal[&task()].last(), Some(LifecycleRecord::InputConsumed { input: consumed }) if consumed == input.as_str()),
@@ -1157,7 +1159,7 @@ fn work_the_live_list_no_longer_names_stops_counting_as_the_task_s_own() {
     let (kept, lost) = (WorkId::new("claude-task:dev-server").unwrap(), WorkId::new("claude-task:build").unwrap());
     observe_facts(&runtime, &execution, 1, vec![Observation::Available, Observation::TurnStarted { input, turn: turn.clone() },
         Observation::WorkStarted { turn: turn.clone(), work: kept.clone() }, Observation::WorkStarted { turn: turn.clone(), work: lost.clone() },
-        Observation::TurnEnded { turn, outcome: alondra_provider_contract::TurnOutcome::Completed }]);
+        Observation::TurnEnded { turn, outcome: alondra_provider_contract::TurnOutcome::Completed, disposition: alondra_provider_contract::TurnDisposition::Reusable }]);
     assert_eq!(runtime.read().state().lifecycle_of(&task()).unwrap().activity(), alondra_domain::ActivityView::OwnWork);
     observe_facts(&runtime, &execution, 2, vec![Observation::Reconciled { idle: false, live: BTreeSet::from([kept.clone()]) }]);
     let state = runtime.state().unwrap();

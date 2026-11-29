@@ -22,20 +22,8 @@ impl Native for Suite {
     fn provider(&self) -> Provider {
         Provider::Codex
     }
-    /// As daemon-engine's sdk_owner `provider_capabilities` declares them for a Codex binding.
     fn capabilities(&self) -> BTreeSet<Capability> {
-        BTreeSet::from([
-            Capability::OfferInput,
-            Capability::Interrupt,
-            Capability::ForceStop,
-            Capability::SetModel,
-            Capability::SetPermissionMode,
-            Capability::McpStatus,
-            Capability::McpSignIn,
-            Capability::Decisions,
-            Capability::BackgroundWork,
-            Capability::DurableResume,
-        ])
+        crate::capabilities()
     }
     fn normalizer(&self, owner: &OwnerGrant, host: Host) -> HostNormalizer<crate::Codex> {
         HostNormalizer::new(HostScope {

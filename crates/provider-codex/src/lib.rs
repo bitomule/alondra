@@ -4,6 +4,7 @@ mod agent;
 mod context;
 mod decision;
 mod normalizer;
+mod recovery;
 mod session_worktrees;
 
 #[cfg(test)]
@@ -14,7 +15,7 @@ mod conformance_tests;
 #[cfg(all(test, any(feature = "host_fixture", feature = "host_model")))]
 mod host_cases_tests;
 
-pub use agent::{Codex, wire};
+pub use agent::{Codex, capabilities, wire};
 pub use alondra_provider_host::{
     EndedJournal, Execution, Found, HostEvent, HostOwner, McpServer, OrchestratorExecution, OrchestratorLane, OrchestratorProfile, PendingHostEvent,
     Retained, answered_by_event, answered_control, conversation_session,

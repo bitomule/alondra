@@ -26,7 +26,7 @@
 use alondra_domain::{RuntimeFact, Trigger, TurnId};
 use alondra_foundation::{ExecutionStamp, InputId, WorkId};
 use alondra_provider_contract::{
-    Adapter, AdapterError, DecisionKind, Invocation, Observation, Operation, OrderedObservation,
+    Adapter, AdapterError, DecisionKind, InputStage, Invocation, Observation, Operation, OrderedObservation,
 };
 use alondra_store::{
     AdapterInputMetadata, AdapterState, CommandEvidence, DispatchAttempt, DispatchKind,
@@ -277,6 +277,7 @@ pub enum ObservedFact {
     TurnEnded {
         turn: TurnId,
         outcome: alondra_provider_contract::TurnOutcome,
+        disposition: alondra_provider_contract::TurnDisposition,
     },
     /// Claude will never read `input`: the domain takes it out of what the task waits on and asks
     /// the user whether to send it again.
@@ -296,6 +297,7 @@ pub enum ObservedFact {
         request: String,
         epoch: u64,
         kind: DecisionKind,
+        response: alondra_provider_contract::DecisionResponse,
         tool_use: Option<String>,
         payload: Vec<u8>,
     },
@@ -367,10 +369,10 @@ fn domain_fact(fact: &Observation) -> Result<ObservedFact> {
             turn: turn.clone(),
             trigger: Trigger::Unprompted,
         },
-        Observation::InputConsumed { input } => RuntimeFact::InputConsumed {
+        Observation::Input { input, stage: InputStage::Started } => RuntimeFact::InputConsumed {
             input: input.clone(),
         },
-        Observation::InputHeld { input } => RuntimeFact::InputHeld {
+        Observation::Input { input, stage: InputStage::Accepted } => RuntimeFact::InputHeld {
             input: input.clone(),
         },
         Observation::WorkStarted { turn, work } => RuntimeFact::WorkStarted {
@@ -384,21 +386,23 @@ fn domain_fact(fact: &Observation) -> Result<ObservedFact> {
         Observation::ContinuationConsumed { continuation } => RuntimeFact::ContinuationConsumed {
             continuation: continuation.clone(),
         },
-        Observation::InputDropped { input } => return Ok(ObservedFact::InputDropped { input: input.clone() }),
-        Observation::TurnEnded { turn, outcome } => {
+        Observation::Input { input, stage: InputStage::Discarded | InputStage::Refused } => return Ok(ObservedFact::InputDropped { input: input.clone() }),
+        Observation::TurnEnded { turn, outcome, disposition } => {
             return Ok(ObservedFact::TurnEnded {
                 turn: turn.clone(),
                 outcome: outcome.clone(),
+                disposition: *disposition,
             });
         }
         Observation::ContinuationRequested { work, activation, text } => return Ok(ObservedFact::ContinuationRequested { work: work.clone(), activation: activation.clone(), text: text.clone() }),
         Observation::Reconciled { idle, live } => return Ok(ObservedFact::Reconciled { idle: *idle, live: live.clone() }),
         Observation::ModelAnswered => return Ok(ObservedFact::ModelAnswered),
-        Observation::Asked { request, epoch, kind, tool_use, payload } => {
+        Observation::Asked { request, epoch, kind, response, tool_use, payload } => {
             return Ok(ObservedFact::Asked {
                 request: request.clone(),
                 epoch: *epoch,
                 kind: *kind,
+                response: *response,
                 tool_use: tool_use.clone(),
                 payload: payload.clone(),
             });

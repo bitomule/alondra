@@ -118,6 +118,30 @@ fn a_question_open_when_the_task_moves_stays_open_and_its_answer_reaches_the_nex
 }
 
 #[test]
+fn a_question_open_when_its_host_dies_outlives_it_when_the_provider_answers_it_by_message() {
+    let mut s = on_codex();
+    let options = vec![QuestionOption { id: "o0".into(), label: "Keep the parser".into(), description: None }, QuestionOption { id: "o1".into(), label: "Rewrite it".into(), description: None }];
+    must(&mut s, Actor::System, Command::RecordDecisionRequest { task_id: "t".into(), generation: 1, epoch: 1, hold: Hold::Question, tool: Some("AskUserQuestion".into()),
+        input: serde_json::json!({}), mcp_server: None, prompt: DecisionPrompt::Card { body: "Which parser?".into(), options, card: CardSpec::new(CardKind::Decide, "Which parser?") } });
+    let card = decision_card_id(&"t".into(), 1, 1);
+    let mut lost = s.clone();
+    must(&mut lost, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, by_alondra: false, ended_work: vec![] });
+    assert!(!lost.lifecycle_of(&"t".into()).unwrap().cards().iter().any(|(held, _)| **held == card), "a live decision goes with the process that asked it");
+    must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![RuntimeObservation::QuestionsOutliveHost] });
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, by_alondra: false, ended_work: vec![] });
+    assert!(s.open(&s.interactions[&card]), "the question is still the user's to answer");
+    assert!(s.lifecycle_of(&"t".into()).unwrap().cards().iter().any(|(held, _)| **held == card));
+    let lifecycle = s.lifecycle_of(&"t".into()).unwrap();
+    assert!(lifecycle.pending_inputs().is_empty(), "the resumed session waits for the answer: it is never asked again");
+    assert!(!s.interactions.keys().any(|id| id.0.starts_with("session-ended-")), "no card asks how the task goes on");
+    must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card.clone(), option_id: "o1".into(), inputs: BTreeMap::new() });
+    let LifecycleRecord::Answered { card: answered, text: Some(text), .. } = last(&s, "t") else { panic!("the answer is told: {:?}", last(&s, "t")) };
+    assert_eq!(answered, card);
+    assert!(text.contains("«Which parser?»: Rewrite it"), "{text}");
+    assert_eq!(s.lifecycle_of(&"t".into()).unwrap().pending_inputs().len(), 1, "the answer is the resumed session's next input");
+}
+
+#[test]
 fn a_task_that_never_ran_just_starts_on_the_account_it_moved_to() {
     let mut s = on_codex();
     task(&mut s, "queued", None);

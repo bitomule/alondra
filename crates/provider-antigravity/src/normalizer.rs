@@ -6,7 +6,7 @@ use alondra_provider_host::{HostScope, InputRecord};
 use alondra_agent_application::{Normalization, ObservationMetadata, ObservationNormalizer};
 use alondra_agent_protocol::{Body, DecisionKind, DecisionOutcome, FramedReader, Observation as WireObservation};
 use alondra_foundation::{InputId, MessageUuid, TurnId};
-use alondra_provider_contract::{runs_gh_pr_close, AdapterError, ApiFailure, Observation, OrderedObservation, TurnOutcome};
+use alondra_provider_contract::{runs_gh_pr_close, AdapterError, ApiFailure, DecisionKind as ContractDecisionKind, DecisionResponse, InputStage, Observation, OrderedObservation, TurnDisposition, TurnOutcome};
 use alondra_store::{ContextSource, TaskContextItem};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -33,6 +33,9 @@ const SESSION_UPDATES: &[&str] = &["available_commands_update", "config_option_u
 struct Checkpoint {
     cursor: u64,
     initialized: bool,
+    /// Inputs of ours the host queued while a prompt ran: agy holds each from then on.
+    #[serde(default)]
+    queued: std::collections::BTreeSet<String>,
     #[serde(default)]
     process: String,
     /// The ACP session the host runs. A host that could not resume opens another one.
@@ -150,6 +153,7 @@ impl ObservationNormalizer for Normalizer<'_> {
         let mut state = prior_checkpoint(batch, metadata)?;
         if self.first_cursor == Some(batch.cursor) {
             state.forget_turn();
+            state.queued.clear();
         }
         let mut facts = Vec::new();
         let mut context = Vec::new();
@@ -159,15 +163,17 @@ impl ObservationNormalizer for Normalizer<'_> {
                     return invalid();
                 }
                 state.asked.insert(batch.cursor, request_id.0.clone());
+                let kind = match kind {
+                    DecisionKind::Permission => ContractDecisionKind::Permission,
+                    DecisionKind::Question => ContractDecisionKind::Question,
+                    DecisionKind::Plan | DecisionKind::Elicitation => return invalid(),
+                };
                 facts.push(Observation::Asked {
                     request: request_id.0.clone(),
                     epoch: batch.cursor,
                     tool_use: tool_use_id.clone(),
-                    kind: match kind {
-                        DecisionKind::Permission => alondra_provider_contract::DecisionKind::Permission,
-                        DecisionKind::Question => alondra_provider_contract::DecisionKind::Question,
-                        DecisionKind::Plan | DecisionKind::Elicitation => return invalid(),
-                    },
+                    kind,
+                    response: decision_response(kind),
                     payload: serde_json::to_vec(payload).map_err(|_| AdapterError::InvalidObservation)?,
                 });
             }
@@ -202,7 +208,8 @@ impl ObservationNormalizer for Normalizer<'_> {
                     "alondra/transportFailed" if !self.host_ended => facts.push(Observation::TransportLost),
                     "alondra/inputRefused" if params.get("nativeSubmitted").and_then(Value::as_bool) == Some(false) => {
                         let input = string(params, "inputId").ok_or(AdapterError::InvalidObservation)?;
-                        facts.push(Observation::InputDropped { input: lookup(metadata, input)? });
+                        state.queued.remove(input);
+                        facts.push(Observation::Input { input: lookup(metadata, input)?, stage: InputStage::Refused });
                     }
                     _ if of_this_session(&state, params) => {
                         fold(batch, &mut state, method, params, &mut facts, &mut context, |id| lookup(metadata, id))?;
@@ -232,6 +239,19 @@ fn fold(
     lookup: impl Fn(&str) -> Result<InputId, AdapterError>,
 ) -> Result<(), AdapterError> {
     match method {
+        // The host keeps an input sent during a prompt and sends it once agy answers that prompt:
+        // it holds the input from now on.
+        "alondra/inputQueued" => {
+            let input = string(params, "inputId").filter(|id| !id.is_empty() && id.len() <= 256).ok_or(AdapterError::InvalidObservation)?;
+            if state.queued.len() >= 64 || !state.queued.insert(input.into()) {
+                return invalid();
+            }
+            match lookup(input) {
+                Ok(input) => facts.push(Observation::Input { input, stage: InputStage::Accepted }),
+                Err(AdapterError::UnknownInput) => {}
+                Err(error) => return Err(error),
+            }
+        }
         // The host wrote the input's `session/prompt` to agy: agy holds it.
         "alondra/promptSent" => {
             let input = string(params, "inputId").filter(|id| !id.is_empty() && id.len() <= 256).ok_or(AdapterError::InvalidObservation)?;
@@ -241,7 +261,8 @@ fn fold(
             }
             end_unprompted(batch, state, facts, context)?;
             match lookup(input) {
-                Ok(input) => facts.push(Observation::InputHeld { input }),
+                Ok(_) if state.queued.remove(input) => {}
+                Ok(input) => facts.push(Observation::Input { input, stage: InputStage::Accepted }),
                 Err(AdapterError::UnknownInput) => {}
                 Err(error) => return Err(error),
             }
@@ -254,7 +275,7 @@ fn fold(
             start_turn(batch, state, &prompt, facts, &lookup)?;
             let outcome = match string(params, "stopReason") {
                 Some("end_turn") => TurnOutcome::Completed,
-                Some("cancelled") => TurnOutcome::Failed { code: "interrupted".into() },
+                Some("cancelled") => TurnOutcome::Interrupted,
                 Some(reason) if !reason.is_empty() && reason.len() <= 64 => TurnOutcome::Failed { code: reason.into() },
                 _ => return invalid(),
             };
@@ -273,7 +294,7 @@ fn fold(
             } else {
                 state.forget_turn();
                 match lookup(&prompt.input) {
-                    Ok(input) => facts.push(Observation::InputDropped { input }),
+                    Ok(input) => facts.push(Observation::Input { input, stage: InputStage::Discarded }),
                     Err(AdapterError::UnknownInput) => {}
                     Err(error) => return Err(error),
                 }
@@ -402,9 +423,24 @@ fn end_turn(batch: &OrderedObservation, state: &mut Checkpoint, turn: &str, outc
         context.push(TaskContextItem::text(identity, ContextSource::Assistant, answer).map_err(storage)?);
     }
     state.forget_turn();
-    facts.push(Observation::TurnEnded { turn: native_turn(batch, &state.process, turn)?, outcome });
-    facts.push(Observation::Reconciled { idle: true, live: Default::default() });
+    facts.push(Observation::TurnEnded { turn: native_turn(batch, &state.process, turn)?, outcome, disposition: TurnDisposition::Reusable });
+    // An input the host queued during the prompt goes to agy next: agy is not idle.
+    if state.queued.is_empty() {
+        facts.push(Observation::Reconciled { idle: true, live: Default::default() });
+    }
     Ok(())
+}
+
+/// Whether a decision of `kind` outlives the native process that asked it: a question is answered
+/// as a message the resumed session reads; a permission or a plan belongs to the process that
+/// asked; an MCP server's request for input goes with that server's connection, and a resumed
+/// session does not ask it again.
+pub(crate) fn decision_response(kind: ContractDecisionKind) -> DecisionResponse {
+    match kind {
+        ContractDecisionKind::Question => DecisionResponse::Message,
+        ContractDecisionKind::Permission | ContractDecisionKind::Plan => DecisionResponse::Live,
+        ContractDecisionKind::Elicitation => DecisionResponse::NotResumable,
+    }
 }
 
 fn end_unprompted(batch: &OrderedObservation, state: &mut Checkpoint, facts: &mut Vec<Observation>, context: &mut Vec<TaskContextItem>) -> Result<(), AdapterError> {
@@ -460,13 +496,16 @@ mod tests {
         let mut facts = vec![];
         let mut context = vec![];
         fold(&batch(), state, method, &params, &mut facts, &mut context, input).unwrap();
-        facts.iter().map(|fact| format!("{fact:?}")).map(|fact| fact.split([' ', '{', '(']).next().unwrap().to_owned()).collect()
+        facts.iter().map(|fact| match fact {
+            Observation::Input { stage, .. } => format!("Input{stage:?}"),
+            fact => format!("{fact:?}").split([' ', '{', '(']).next().unwrap().to_owned(),
+        }).collect()
     }
     fn update(update: Value) -> Value {
         json!({"sessionId": "session-1", "update": update})
     }
     fn sent(state: &mut Checkpoint) {
-        assert_eq!(step(state, "alondra/promptSent", json!({"sessionId": "session-1", "inputId": INPUT, "turnId": "alondra:7"})), ["InputHeld"]);
+        assert_eq!(step(state, "alondra/promptSent", json!({"sessionId": "session-1", "inputId": INPUT, "turnId": "alondra:7"})), ["InputAccepted"]);
     }
     fn ended(state: &mut Checkpoint, reason: &str) -> Vec<Observation> {
         let mut facts = vec![];
@@ -496,7 +535,7 @@ mod tests {
     fn each_stop_reason_ends_its_turn() {
         for (reason, outcome) in [
             ("end_turn", TurnOutcome::Completed),
-            ("cancelled", TurnOutcome::Failed { code: "interrupted".into() }),
+            ("cancelled", TurnOutcome::Interrupted),
             ("max_tokens", TurnOutcome::Failed { code: "max_tokens".into() }),
             ("max_turn_requests", TurnOutcome::Failed { code: "max_turn_requests".into() }),
             ("refusal", TurnOutcome::Failed { code: "refusal".into() }),
@@ -513,7 +552,7 @@ mod tests {
     fn a_prompt_answered_with_an_error_before_any_update_drops_its_input() {
         let mut state = session();
         sent(&mut state);
-        assert_eq!(step(&mut state, "alondra/promptFailed", json!({"sessionId": "session-1", "inputId": INPUT, "turnId": "alondra:7", "error": {"code": -32603}})), ["InputDropped", "Reconciled"]);
+        assert_eq!(step(&mut state, "alondra/promptFailed", json!({"sessionId": "session-1", "inputId": INPUT, "turnId": "alondra:7", "error": {"code": -32603}})), ["InputDiscarded", "Reconciled"]);
         assert!(state.prompt.is_none());
     }
 
@@ -557,7 +596,7 @@ mod tests {
         // Dropped: answered with an error before any update.
         let mut dropped = session();
         sent(&mut dropped);
-        assert_eq!(step(&mut dropped, "alondra/promptFailed", json!({"sessionId": "session-1", "inputId": INPUT, "turnId": "alondra:7", "error": {"code": -32602}})), ["InputDropped", "Reconciled"]);
+        assert_eq!(step(&mut dropped, "alondra/promptFailed", json!({"sessionId": "session-1", "inputId": INPUT, "turnId": "alondra:7", "error": {"code": -32602}})), ["InputDiscarded", "Reconciled"]);
         // Uncertain: the process died with the prompt held; nothing is decided about the input here,
         // and the next process's session forgets the turn.
         let mut uncertain = session();
@@ -586,7 +625,7 @@ mod tests {
         assert_eq!(step(&mut state, "session/update", update(json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Checked"}}))), ["ModelAnswered"]);
         assert_eq!(step(&mut state, "session/update", update(json!({"sessionUpdate": "usage_update", "used": 900, "size": 1048576}))), ["TurnEnded", "Reconciled"]);
         assert_eq!(step(&mut state, "session/update", update(json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Again"}}))), ["TurnUnprompted", "ModelAnswered"]);
-        assert_eq!(step(&mut state, "alondra/promptSent", json!({"sessionId": "session-1", "inputId": INPUT, "turnId": "alondra:7"})), ["TurnEnded", "Reconciled", "InputHeld"], "a prompt of Alondra's closes it");
+        assert_eq!(step(&mut state, "alondra/promptSent", json!({"sessionId": "session-1", "inputId": INPUT, "turnId": "alondra:7"})), ["TurnEnded", "Reconciled", "InputAccepted"], "a prompt of Alondra's closes it");
     }
 
     /// No pull request is taken from a command's text or output; a closed one only tells the

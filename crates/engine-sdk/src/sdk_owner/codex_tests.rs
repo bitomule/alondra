@@ -78,7 +78,7 @@ fn reopening_codex_with_a_retained_mapping_but_a_missing_rollout_starts_a_clean_
     let mut replacement = start_bound(slice.domain.clone(), &slice.backend, Launch {
         task: TASK.into(), name: "Reopened Codex release notes".into(), directory: slice.worktree.display().to_string(),
         prompt: mission.into(), plugin: slice.plugin.clone(), options, model: None, account: AccountId::default_account(),
-    }, provider_capabilities(Provider::Codex), None, Some(reopening)).unwrap();
+    }, alondra_provider_codex::capabilities(), None, Some(reopening)).unwrap();
     slice.settle(&mut replacement);
     let state = slice.domain.state().unwrap();
     assert_ne!(replacement.agent(), &old_node);
@@ -1224,6 +1224,34 @@ async fn a_codex_session_that_never_starts_is_relaunched_past_the_old_limit_with
     }).await.unwrap();
     assert!(!owner.ended(), "the owner keeps relaunching its host");
     assert_eq!(turns_started(&restarted), 1, "no turn ran after the restart");
+    drop(owner);
+    drop(slice);
+}
+
+// A turn whose hosts keep ending is never resumed in a loop: the domain counts its ends since a
+// turn last finished, durably, and past the limit the owner stops and the task shows the turn as
+// one Alondra could not resume.
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_turn_whose_hosts_keep_ending_stops_on_a_card_once_its_resumes_run_out() {
+    let slice = Slice::new();
+    let trace = configured(&slice, "hold");
+    let mut driver = launch(&slice);
+    while Slice::lifecycle(&*slice.domain).activity() != ActivityView::Working { driver.observe_written().unwrap(); }
+    slice.kill_host_and_daemon(driver);
+    for saved in std::fs::read_dir(slice.backend.state_root.join("native-threads")).unwrap() {
+        std::fs::remove_file(saved.unwrap().path()).unwrap();
+    }
+    let restarted = slice.restart();
+    restarted.enable_sdk(slice.backend.clone());
+    let mut changed = restarted.subscribe();
+    let owner = Owner::spawn(slice.take_over(&restarted));
+    let reader = Arc::clone(&restarted);
+    tokio::time::timeout(std::time::Duration::from_secs(120), changed.wait_for(|_| open_card(&reader, HOST_LOST_PREFIX).is_some())).await
+        .expect("the turn ends on a card once its resumes run out").unwrap();
+    let relaunched = transcript(&trace).into_iter().filter(|message| message["method"] == "initialize").count();
+    assert!(relaunched >= alondra_domain_model::RESUMES_WITHOUT_PROGRESS, "every resume it had was tried: {relaunched}");
+    assert!(!restarted.read().state().resumes_left(&TaskId::from(TASK)));
     drop(owner);
     drop(slice);
 }

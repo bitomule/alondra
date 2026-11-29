@@ -590,6 +590,7 @@ export class AntigravitySession implements HostSession {
     if (this.inputs.has(inputId) || this.queue.length >= MAX_QUEUED) throw new Error('Antigravity input refused');
     if (Buffer.byteLength(prompt) > MAX_PROMPT_BYTES) throw new Error('Antigravity input capacity');
     this.inputs.add(inputId); this.queue.push({ id: inputId, prompt });
+    if (this.turn) this.emit('alondra/inputQueued', { sessionId: this.native, inputId });
     void this.pump();
     if (!this.opened) return this.ready.then(() => undefined, (error: unknown) => {
       throw new InputNotOffered(this.failure ?? (error instanceof InputNotOffered ? error.code : 'native_initialization_failed'));

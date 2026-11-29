@@ -14,6 +14,12 @@ struct Says(Provider);
 
 impl AgentProvider for Says {
     fn provider(&self) -> Provider { self.0 }
+    fn capabilities(&self) -> std::collections::BTreeSet<alondra_provider_contract::Capability> { std::collections::BTreeSet::new() }
+    fn driver(&self) -> &'static str { "says" }
+    fn instance_tag(&self) -> Option<&'static str> { None }
+    fn recovery_evidence(&self, _: &alondra_engine_ports::agent_workers::RecoveryRequest<'_>) -> std::result::Result<(), String> { Ok(()) }
+    fn native_said(&self, _: &OrderedObservation, _: &mut Option<String>) -> Option<String> { None }
+    fn decision_response(&self, _: alondra_provider_contract::DecisionKind) -> alondra_provider_contract::DecisionResponse { alondra_provider_contract::DecisionResponse::Live }
     fn configured(&self, _: ProviderBinding, _: WorkerConfiguration) -> std::result::Result<Box<dyn AgentWorker>, AdapterError> { Err(AdapterError::Unsupported) }
     fn conversation_session(&self, _: &[u8]) -> Option<String> { None }
     fn answered_by_event(&self, _: &[u8]) -> Option<CommandId> { None }
@@ -68,7 +74,7 @@ fn an_adopted_codex_session_follows_the_scope_its_adapter_read_from_the_checkpoi
     let runtime = open(&home).unwrap();
     AgentProviders::add(runtime.ports(), Arc::new(Says(Provider::Codex)));
     let (task, agent): (TaskId, AgentId) = ("task".into(), "agent".into());
-    Engine.restore_codex_scope(&runtime, &task, &agent, b"a checkpoint");
+    Engine.restore_live_scope(&runtime, Provider::Codex, &task, &agent, b"a checkpoint");
     let session = runtime.live().mods.session(&agent.0).expect("the adopted session is followed");
     assert_eq!((session.model.as_deref(), session.cwd.as_deref()), (Some("native-model"), Some("/workspace")));
 }

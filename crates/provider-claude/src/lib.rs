@@ -6,9 +6,10 @@ mod context;
 mod decision;
 mod mcp;
 mod normalizer;
+mod said;
 mod session_worktrees;
 
-pub use agent::{Claude, wire};
+pub use agent::{Claude, capabilities, wire};
 pub use alondra_provider_host::{
     EndedJournal, Execution, Found, HostEvent, HostOwner, McpServer, OrchestratorExecution, OrchestratorLane, OrchestratorProfile, PendingHostEvent,
     Retained, answered_by_event, answered_control, conversation_session,

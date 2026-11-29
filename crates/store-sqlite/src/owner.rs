@@ -298,7 +298,7 @@ impl<'connection> OwnerTransaction<'connection> {
                     }
                 }
                 ObservedFact::ModelAnswered => if account_fresh || same_known_identity{technical.push(RuntimeObservation::ModelAnswered)},
-                ObservedFact::TurnEnded { turn, outcome } => {
+                ObservedFact::TurnEnded { turn, outcome, disposition } => {
                     turn_ended = true;
                     flush(&mut commands, &mut technical);
                     // An Antigravity account read for usage holds until the limit's reset or its next reading; one
@@ -344,8 +344,19 @@ impl<'connection> OwnerTransaction<'connection> {
                             (Some(SdkApiFailure { error: failure.error.clone(), status: failure.status, resets_at: failure.resets_at, detail: failure.detail.clone(), said: failure.said.clone() }), None)
                         }
                         TurnOutcome::Failed { code } => (None, Some(code.clone())),
+                        TurnOutcome::Interrupted => (None, Some(alondra_provider_contract::INTERRUPTED.into())),
                     };
                     commands.push(Command::RecordTurnBoundary { task_id: task_id.clone(), generation, turn: turn.as_str().into(), failure, failed });
+                    // A turn whose session can take no other input leaves no decision open: no
+                    // process will ever answer one.
+                    if *disposition == alondra_provider_contract::TurnDisposition::Broken {
+                        let lifecycle = self.draft.state.lifecycle_of(&task_id)?;
+                        let open: std::collections::BTreeSet<u64> = lifecycle.cards().into_iter()
+                            .filter_map(|(card, _)| lifecycle.card_callback(card))
+                            .filter_map(|callback| alondra_domain::decision_epoch(generation, callback))
+                            .collect();
+                        commands.extend(open.into_iter().map(|epoch| Command::RecordDecisionAborted { task_id: task_id.clone(), generation, epoch }));
+                    }
                 }
                 ObservedFact::InputDropped { input } => {
                     flush(&mut commands, &mut technical);
@@ -358,7 +369,7 @@ impl<'connection> OwnerTransaction<'connection> {
                     let text = text.flatten().ok_or_else(|| ObservationRefusal::Unrecordable(format!("task {task_id} has no text for its dropped input {}", input.as_str())))?;
                     commands.push(Command::RecordDroppedInput { task_id: task_id.clone(), generation, input: input.as_str().into(), text });
                 }
-                ObservedFact::Asked { request, epoch, kind, tool_use, payload } => {
+                ObservedFact::Asked { request, epoch, kind, tool_use, payload, .. } => {
                     flush(&mut commands, &mut technical);
                     let conn = self.conn;
                     let prior = self.journal.inspect(|| {

@@ -1,5 +1,5 @@
 //! Pure selection policy. The daemon must still drain and fence an execution before admission.
-use crate::accounts::{AccountKey, Provider};
+use crate::accounts::AccountKey;
 use crate::model_selection::{ModelKey, ModelSelection};
 use std::collections::BTreeSet;
 
@@ -33,6 +33,9 @@ pub struct TransitionCapabilities {
     pub turn_scoped_model: bool,
     pub turn_scoped_reasoning: bool,
     pub native_resume: bool,
+    /// The provider's sessions go on under another of its accounts: its adapter declares
+    /// `ResumeOnOtherAccount`.
+    pub resume_on_other_account: bool,
     pub context_window: Option<u64>,
     pub observed_context_tokens: Option<u64>,
     pub input_modalities: BTreeSet<String>,
@@ -63,9 +66,7 @@ pub fn classify_transition(current: &ActiveSelection, target: &ActiveSelection, 
     if current.account == target.account && current.configuration == target.configuration
         && current.model.model == target.model.model && current.model.reasoning_effort == target.model.reasoning_effort { return Keep; }
     if current.account.provider != target.account.provider { return CreateWithHandoff; }
-    // A Codex home is also a native history namespace. Distinct accounts do not share it in
-    // this release, even if a future adapter advertises native resume support.
-    if current.account != target.account && target.account.provider == Provider::Codex { return CreateWithHandoff; }
+    if current.account != target.account && !capabilities.resume_on_other_account { return CreateWithHandoff; }
     if capabilities.context_window.zip(capabilities.observed_context_tokens).is_some_and(|(capacity, used)| used >= capacity) { return CreateWithHandoff; }
     let same_execution = current.account == target.account && current.configuration == target.configuration;
     let model_compatible = current.model.model == target.model.model || capabilities.turn_scoped_model;
@@ -78,6 +79,7 @@ pub fn classify_transition(current: &ActiveSelection, target: &ActiveSelection, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::accounts::Provider;
 
     fn selected(provider: Provider, account: &str, model: &str) -> ActiveSelection {
         ActiveSelection { account: AccountKey { provider, account: crate::accounts::AccountId::parse(account).unwrap() },
@@ -102,10 +104,10 @@ mod tests {
     }
 
     #[test]
-    fn restart_requires_proven_continuity_and_never_crosses_codex_homes() {
+    fn restart_requires_proven_continuity_and_crosses_accounts_only_with_the_capability() {
         let current = selected(Provider::Claude, "default", "one-model");
         let target = selected(Provider::Claude, "work", "one-model");
-        let capabilities = TransitionCapabilities { native_resume: true, allow_model_substitution: true, ..Default::default() };
+        let mut capabilities = TransitionCapabilities { native_resume: true, resume_on_other_account: true, allow_model_substitution: true, ..Default::default() };
         let mut identity = ContinuationIdentity { source_driver: "claude".into(), target_driver: "claude".into(), source_history: "same".into(), target_history: "same".into(), native_session: "session".into(), verified: true };
         assert_eq!(classify_transition(&current, &target, &capabilities, Some(&identity)), SelectionTransition::RestartAndResume);
         identity.target_history = "different".into();
@@ -113,6 +115,10 @@ mod tests {
         identity.target_history = identity.source_history.clone();
         identity.verified = false;
         assert_eq!(classify_transition(&current, &target, &capabilities, Some(&identity)), SelectionTransition::CreateWithHandoff);
+        identity.verified = true;
+        capabilities.resume_on_other_account = false;
+        assert_eq!(classify_transition(&current, &target, &capabilities, Some(&identity)), SelectionTransition::CreateWithHandoff,
+            "a provider whose history is kept per account never resumes a session on another one");
     }
 
     #[test]
@@ -139,5 +145,18 @@ mod tests {
         let target = selected(Provider::Codex, "default", "small");
         let capabilities = TransitionCapabilities { turn_scoped_model: true, allow_model_substitution: true, context_window: Some(100), observed_context_tokens: Some(100), ..Default::default() };
         assert_eq!(classify_transition(&current, &target, &capabilities, None), SelectionTransition::CreateWithHandoff);
+    }
+}
+
+#[cfg(test)]
+mod provider_names_tests {
+    /// The selection policy decides by what the providers' adapters declare, never by which
+    /// provider an account belongs to.
+    #[test]
+    fn the_transition_policy_never_decides_by_a_providers_name() {
+        let source = include_str!("selection_transition.rs");
+        let policy = &source[..source.find("#[cfg(test)]").expect("the policy has tests")];
+        let found: Vec<&str> = policy.lines().filter(|line| ["Provider::Claude", "Provider::Codex", "Provider::Antigravity"].iter().any(|name| line.contains(name))).collect();
+        assert!(found.is_empty(), "{found:?}");
     }
 }

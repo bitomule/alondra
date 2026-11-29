@@ -50,6 +50,7 @@ impl<P: NativeProvider> AgentWorker for HostWorker<P> {
     fn continue_session(&mut self, session: &str) -> Result<(), AdapterError> { HostWorker::continue_session(self, session) }
     fn discard_prepared(&mut self) { HostWorker::discard_prepared(self) }
     fn supports_plan_supersession(&self) -> bool { HostWorker::supports_plan_supersession(self) }
+    fn watches_native(&self) -> bool { P::HOST.watches_native_child }
     fn native_liveness(&mut self) -> Result<Option<NativeLiveness>, AdapterError> {
         if !P::HOST.watches_native_child {
             return Ok(None);

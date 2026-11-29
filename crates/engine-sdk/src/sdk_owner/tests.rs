@@ -2,6 +2,7 @@
 //! Node host with the official SDK, and a fake native Claude that answers each prompt with a
 //! result. Each step waits on the host's next event, never on a clock.
 use crate::domain_runtime::DomainRuntime;
+use alondra_provider_claude::capabilities;
 #[cfg(not(feature = "real-hosts"))]
 use alondra_store_sqlite::AsSqlite as _;
 use crate::sdk_owner::SdkOwners as _;
@@ -389,37 +390,6 @@ fn stopping_the_owners_leaves_no_process_of_their_hosts() {
     let left: Vec<String> =
         processes.iter().filter(|process| alondra_process_group::alive(process).unwrap()).map(ToString::to_string).collect();
     assert!(left.is_empty(), "SDK host processes survived the daemon shutdown: {left:?}");
-}
-
-#[cfg(not(feature = "real-hosts"))]
-#[test]
-fn the_log_names_each_claude_session_once_and_every_turn_end() {
-    let init = |session: &str| serde_json::json!({"type": "system", "subtype": "init", "session_id": session, "model": "claude-opus-5-5"});
-    let mut session = None;
-    assert_eq!(claude_said(&init("db594c1c"), &mut session).as_deref(), Some("the SDK host's Claude runs session db594c1c with claude-opus-5-5"));
-    assert_eq!(claude_said(&init("db594c1c"), &mut session), None, "the init of each turn of the same session is not logged again");
-    let ended = serde_json::json!({"type": "result", "subtype": "success", "is_error": false, "terminal_reason": "completed"});
-    assert_eq!(claude_said(&ended, &mut session).as_deref(), Some("a turn of the SDK host's Claude ended (completed)"));
-    let failed = serde_json::json!({"type": "result", "subtype": "success", "is_error": true, "terminal_reason": "api_error"});
-    assert_eq!(claude_said(&failed, &mut session).as_deref(), Some("a turn of the SDK host's Claude failed (success, api_error)"));
-    let limited = serde_json::json!({"type": "result", "subtype": "success", "is_error": true, "terminal_reason": "api_error", "api_error_status": 429,
-        "result": "You've hit your 5-hour limit · resets 3:10pm (Europe/Madrid)"});
-    assert_eq!(claude_said(&limited, &mut session).as_deref(),
-        Some("a turn of the SDK host's Claude failed (success, api_error, HTTP 429): You've hit your 5-hour limit · resets 3:10pm (Europe/Madrid)"));
-    let error = |extra: serde_json::Value| {
-        let mut message = serde_json::json!({"type": "assistant", "message": {"model": "<synthetic>", "content": [{"type": "text", "text": "API Error: Your computer went to sleep\nmid-response."}]}});
-        message.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
-        message
-    };
-    assert_eq!(claude_said(&error(serde_json::json!({"error": "server_error", "api_error": "computer_slept"})), &mut session).as_deref(),
-        Some("the SDK host's Claude got an API error (server_error, computer_slept): API Error: Your computer went to sleep mid-response."),
-        "an API error inside a turn is logged in Claude Code's words, also when the turn goes on");
-    assert_eq!(claude_said(&error(serde_json::json!({"error": "rate_limit", "api_error": "usage_limit_reached", "api_error_status": 429})), &mut session).as_deref(),
-        Some("the SDK host's Claude got an API error (rate_limit, usage_limit_reached, HTTP 429): API Error: Your computer went to sleep mid-response."));
-    let long = serde_json::json!({"type": "result", "is_error": true, "terminal_reason": "api_error", "result": "x".repeat(400)});
-    assert!(claude_said(&long, &mut session).unwrap().ends_with(&format!("{}…", "x".repeat(300))), "a long text is clipped");
-    assert_eq!(claude_said(&serde_json::json!({"type": "assistant"}), &mut session), None, "what Claude says inside a turn is not logged");
-    assert_eq!(claude_said(&init("f4bc77bd"), &mut session).as_deref(), Some("the SDK host's Claude runs session f4bc77bd with claude-opus-5-5"));
 }
 
 #[cfg(not(feature = "real-hosts"))]
@@ -1422,7 +1392,7 @@ fn a_node_may_edit_only_inside_its_own_worktree_without_asking() {
 fn native_recovery_preserves_every_queued_user_input_and_stages_the_whole_new_generation_before_offer() {
     let slice=Slice::new();let mut driver=slice.launch_working();let original_agent=driver.agent().clone();
     let original_account=slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].account_key();
-    let native=native_recovery(&*slice.domain,&slice.backend,&TASK.into(),Provider::Claude,&original_account.account,slice.worktree.to_str().unwrap()).unwrap().unwrap().session;
+    let native=native_recovery(&*slice.domain,&slice.backend,&TASK.into(),Provider::Claude,&original_account.account,slice.worktree.to_str().unwrap()).unwrap().unwrap().session.native().to_owned();
     for (id,text) in [("queued-first","First exact queued instruction"),("queued-second","Second exact queued instruction")]{
         slice.run(&Actor::System,id,Command::TellNode{task_id:TASK.into(),text:text.into(), from_user: false, answers: None});
     }
@@ -1479,7 +1449,7 @@ fn replacing_an_sdk_node_starts_a_new_execution_and_its_old_cards_are_refused() 
     let slice = Slice::new();
     let (driver, card) = slice.asked("decide:bash make test");
     let old = driver.agent().clone();
-    let native=native_recovery(&*slice.domain,&slice.backend,&TASK.into(),Provider::Claude,&AccountId::default_account(),slice.worktree.to_str().unwrap()).unwrap().unwrap().session;
+    let native=native_recovery(&*slice.domain,&slice.backend,&TASK.into(),Provider::Claude,&AccountId::default_account(),slice.worktree.to_str().unwrap()).unwrap().unwrap().session.native().to_owned();
     assert!(require_recoverable_session(&*slice.domain,&slice.backend,&TASK.into(),Provider::Claude,&AccountId::parse("another").unwrap(),slice.worktree.to_str().unwrap()).is_err(), "a different account is refused while the original host and card remain live");
     assert!(open_card(&slice.domain,"decision-").is_some());
     slice.domain.sdk_owners().held.lock().unwrap().push(Owner::spawn(driver));
@@ -1512,7 +1482,7 @@ async fn the_orchestrators_replace_stops_the_sdk_node_and_closes_its_request_bef
     slice.domain.enable_sdk(slice.backend.clone());
     let (driver, card) = slice.asked("decide:bash make test");
     let old = driver.agent().clone();
-    let native=native_recovery(&*slice.domain,&slice.backend,&TASK.into(),Provider::Claude,&AccountId::default_account(),slice.worktree.to_str().unwrap()).unwrap().unwrap().session;
+    let native=native_recovery(&*slice.domain,&slice.backend,&TASK.into(),Provider::Claude,&AccountId::default_account(),slice.worktree.to_str().unwrap()).unwrap().unwrap().session.native().to_owned();
     assert!(require_recoverable_session(&*slice.domain,&slice.backend,&TASK.into(),Provider::Claude,&AccountId::parse("another").unwrap(),slice.worktree.to_str().unwrap()).is_err(), "a different account is refused while the original host and card remain live");
     assert!(open_card(&slice.domain,"decision-").is_some());
     slice.domain.sdk_owners().held.lock().unwrap().push(Owner::spawn(driver));

@@ -189,16 +189,12 @@ impl SdkEngine for Engine {
         self.note("feed");
     }
 
-    fn feed_antigravity(&self, _: &dyn Runtime, _: &AgentId, _: &serde_json::Value) {
-        self.note("feed");
-    }
-
     fn host_ended(&self, _: &dyn Runtime, _: &AgentId) {
         self.note("host_ended");
     }
 
-    fn restore_codex_scope(&self, _: &dyn Runtime, _: &TaskId, _: &AgentId, _: &[u8]) {
-        whole_engine("restore_codex_scope")
+    fn restore_live_scope(&self, _: &dyn Runtime, _: Provider, _: &TaskId, _: &AgentId, _: &[u8]) {
+        self.note("restore_live_scope");
     }
 
     fn note_output(&self, _: &dyn Runtime, _: &TaskId) {

@@ -222,6 +222,10 @@ pub enum RuntimeObservation {
     TakenOver,
     /// The host of the last takeover showed nothing: the next takeover starts a fresh host.
     TakeoverUnanswered,
+    /// The provider answers the questions its session asked as a message to the session resumed
+    /// after the host that is ending: the user can still answer the open ones, whose answer
+    /// reaches that session as its next input.
+    QuestionsOutliveHost,
 }
 
 /// What a turn ended waiting for, as the journal keeps it.
@@ -1205,6 +1209,14 @@ impl Task {
 
 impl DomainState {
     /// The first execution after this reopening has not been admitted yet.
+    /// Whether a host that ended may still be replaced by one that resumes the task's session:
+    /// fewer than `RESUMES_WITHOUT_PROGRESS` of its hosts ended since a turn of it last finished,
+    /// Alondra stopped its host, or a takeover started it again. Read from the journal, so a
+    /// restart of the daemon counts on from where it was.
+    pub fn resumes_left(&self, task: &TaskId) -> bool {
+        self.lifecycle_journal.get(task).is_none_or(|journal| ends_without_progress(journal.iter()) < RESUMES_WITHOUT_PROGRESS)
+    }
+
     pub fn pending_reopening(&self, task: &TaskId) -> Option<&str> {
         let task_state = self.tasks.get(task)?;
         if task_state.started || task_state.agent_id.is_some()
@@ -2487,6 +2499,14 @@ impl DomainState {
                 RuntimeObservation::InputHeld { input } => LifecycleRecord::InputHeld { input },
                 RuntimeObservation::TakenOver => LifecycleRecord::TakenOver,
                 RuntimeObservation::TakeoverUnanswered => LifecycleRecord::TakeoverUnanswered,
+                RuntimeObservation::QuestionsOutliveHost => {
+                    let questions = self.questions_to_keep(self.lifecycle(lifecycles, task)?);
+                    for question in questions {
+                        self.decide(lifecycles, task, LifecycleRecord::QuestionKept { card: question.clone() })?;
+                        self.holds.remove(&question);
+                    }
+                    continue;
+                }
                 RuntimeObservation::WorkStarted { turn, work } => LifecycleRecord::WorkStarted { turn, work },
                 RuntimeObservation::WorkEnded { work, continuation } => LifecycleRecord::WorkEnded { work, continuation },
                 RuntimeObservation::WorkContinued { continuation } => {
@@ -3060,7 +3080,7 @@ impl DomainState {
         let Some(asked) = self.interactions.get(card) else { return String::new() };
         let InteractionPayload::Question { options, .. } = &asked.payload else { return String::new() };
         let chosen = options.iter().find(|choice| choice.id == option).map_or(option, |choice| choice.label.as_str());
-        format!("The user answered the question the previous node of this task asked, «{}»: {chosen}", asked.card.effective_title())
+        format!("The user answered the question asked earlier in this task, before its session ended, «{}»: {chosen}", asked.card.effective_title())
     }
 
     /// The questions the ending execution waits on that the task keeps when it moves: single
@@ -3108,6 +3128,19 @@ fn keeps_closing<'a>(journal: impl DoubleEndedIterator<Item = &'a LifecycleRecor
     let ended = journal.rev().take_while(|record| !matches!(record, LifecycleRecord::TurnEnded { .. } | LifecycleRecord::HostStopped { .. }))
         .filter(|record| matches!(record, LifecycleRecord::HostEnded { .. })).count();
     ended + 1 >= ALONDRA_ENDS_IN_A_ROW
+}
+
+/// How many hosts of a task's execution may end with no turn of it finished in between before no
+/// new host resumes it: the turn then ends on the card that says Alondra could not resume it.
+pub const RESUMES_WITHOUT_PROGRESS: usize = 10;
+
+/// The hosts of the execution that ended since a turn of it last finished, Alondra stopped its host,
+/// a takeover started it again or it was admitted.
+fn ends_without_progress<'a>(journal: impl DoubleEndedIterator<Item = &'a LifecycleRecord>) -> usize {
+    journal.rev()
+        .take_while(|record| !matches!(record, LifecycleRecord::TurnEnded { .. } | LifecycleRecord::HostStopped { .. } | LifecycleRecord::TakenOver | LifecycleRecord::Admitted { .. }))
+        .filter(|record| matches!(record, LifecycleRecord::HostEnded { .. }))
+        .count()
 }
 
 /// Whether Alondra already resumed the task's session by itself after its host ended, and no turn
@@ -3369,4 +3402,34 @@ pub fn asked_changes(state: &DomainState, task: &Task) -> String {
     }
     let asked: Vec<String> = feedback.iter().map(|change| format!("- {}", change.body.trim())).collect();
     format!("## Changes the user asked for on the result you take over\n\n{}", asked.join("\n"))
+}
+
+#[cfg(test)]
+mod resume_count_tests {
+    use super::*;
+
+    fn ended() -> LifecycleRecord {
+        LifecycleRecord::HostEnded { unheard_card: InteractionId("ended".into()), resume: Some("go on".into()), text: None }
+    }
+
+    fn finished() -> LifecycleRecord {
+        LifecycleRecord::TurnEnded { turn: "turn".into(), unheard_card: InteractionId("turn".into()), wake: None, text: None, awaits: None, stalled: false }
+    }
+
+    #[test]
+    fn a_turn_whose_hosts_keep_ending_runs_out_of_resumes_and_progress_gives_them_back() {
+        let mut journal: Vec<LifecycleRecord> = vec![finished()];
+        journal.extend((0..RESUMES_WITHOUT_PROGRESS - 1).map(|_| ended()));
+        assert_eq!(ends_without_progress(journal.iter()), RESUMES_WITHOUT_PROGRESS - 1, "one more host may still resume it");
+        journal.push(ended());
+        assert_eq!(ends_without_progress(journal.iter()), RESUMES_WITHOUT_PROGRESS, "the next end is the turn's last");
+        journal.push(finished());
+        assert_eq!(ends_without_progress(journal.iter()), 0, "a finished turn is progress");
+        journal.extend((0..RESUMES_WITHOUT_PROGRESS).map(|_| ended()));
+        journal.push(LifecycleRecord::TakenOver);
+        assert_eq!(ends_without_progress(journal.iter()), 0, "a takeover the user asked for starts the count again");
+        journal.push(ended());
+        journal.push(LifecycleRecord::HostStopped { unheard_card: InteractionId("stopped".into()) });
+        assert_eq!(ends_without_progress(journal.iter()), 0, "a host Alondra stopped is no end of the session's own");
+    }
 }

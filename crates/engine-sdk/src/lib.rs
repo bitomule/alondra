@@ -56,6 +56,7 @@ pub mod host_folders;
 #[cfg(feature = "whole-engine")]
 mod engine_tests;
 pub mod idle_release;
+pub(crate) mod launch_profile;
 pub mod machine_hooks;
 #[cfg(test)]
 #[cfg(not(feature = "real-hosts"))]

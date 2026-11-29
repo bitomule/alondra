@@ -15,23 +15,24 @@ use alondra_core::clock;
 use alondra_core::clock::Instant;
 use crate::locks::Poisonable as _;
 pub use alondra_engine_kernel::sdk_backend as backend;
-use alondra_engine_ports::{claude_history, conversation_file};
 mod session_refresh;
-mod node_environment;
 pub use alondra_engine_kernel::untaken;
 pub(crate) use alondra_daemon_engine_model::NativeAccountIdentity;
-use alondra_engine_ports::agent_workers::{AgentProvider, AgentWorker, Found, NativeLiveness, Retained, WorkerConfiguration, WorkerProfile};
+use alondra_engine_ports::agent_workers::{AgentProvider, AgentWorker, Found, NativeLiveness, RecoveryRequest, Retained, WorkerConfiguration, WorkerProfile};
 use alondra_core::accounts::{AccountKey, Provider};
 pub use backend::SdkBackend;
+use crate::launch_profile::{configuration, node_environment, worker_profile};
+#[cfg(test)]
+use crate::launch_profile::own_worktree_edits;
 pub(crate) use crate::domain_runtime::seals::{self, Seals};
 
 use crate::domain_store::{Attached, Preparer, StoreError};
 use alondra_agent_application::InputMetadata;
-use alondra_engine_ports::agent_host::{EndedHost, HostStop, VerifiedArtifact};
+use alondra_engine_ports::agent_host::{EndedHost, HostStop};
 use alondra_domain_model::*;
 use alondra_domain::ActivityView;
 use alondra_foundation::InputId;
-use alondra_provider_contract::{AdapterError, Capability, Handoff, OrderedObservation, PreparedCommand, ProviderBinding};
+use alondra_provider_contract::{AdapterError, Capability, DecisionResponse, Handoff, OrderedObservation, PreparedCommand, ProviderBinding, SessionRef};
 use alondra_store::{AuthorityScope, Committed, ControlPermit, DispatchAttempt, DispatchPermit, DispatchReceipt};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::PathBuf;
@@ -40,7 +41,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 pub use alondra_engine_ports::hosts::{HOST, runs_through_sdk};
-const DRIVER: &str = "claude-agent-sdk";
 /// How long the owner waits for the host before it looks again on its own: what the store issues
 /// for its execution, an input or a control, rings its bell and ends the wait at once.
 const WAKE: Duration = Duration::from_millis(250);
@@ -67,23 +67,6 @@ fn relaunch_wait(earlier: usize) -> Duration {
 /// Tests relaunch at once: what they check is that a relaunch happens, never how long it waits.
 fn pause_before_relaunch(earlier: usize) -> Duration {
     if alondra_foundation::under_test() { Duration::ZERO } else { relaunch_wait(earlier) }
-}
-
-/// What an SDK execution's binding lets the domain ask of it.
-pub fn capabilities() -> BTreeSet<Capability> {
-    BTreeSet::from([
-        Capability::OfferInput,
-        Capability::Interrupt,
-        Capability::SetModel,
-        Capability::SetPermissionMode,
-        Capability::Compact,
-        Capability::McpStatus,
-        Capability::Decisions,
-        Capability::McpReconnect,
-        Capability::McpSignIn,
-        Capability::ForceStop,
-        Capability::McpClearAuth,
-    ])
 }
 
 fn receipt(handoff: Handoff) -> DispatchReceipt {
@@ -287,7 +270,7 @@ pub struct Driver {
     /// The proof of the native account the host recorded is kept apart from its folder.
     identity_kept: bool,
     /// The Claude session the host last said it runs, so the log names each one once.
-    claude_session: Option<String>,
+    native_session: Option<String>,
     /// The node rests on a host a daemon of another release launched: a host of this release that
     /// resumes the same session takes its place.
     moves_to_this_release: bool,
@@ -408,13 +391,13 @@ impl Handoffs {
 /// Admits the execution, starts its host and hands it the launch: once this returns, the task
 /// runs through the SDK, and any failure before it is the launch's own, never a `claude --bg`.
 pub fn start(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launch) -> Result<Driver, Failed> {
-    let offered = provider_capabilities(launch.options.provider);
+    let offered = provider_capabilities(&*domain, launch.options.provider)?;
     start_bound(domain, backend, launch, offered, None, None)
 }
 
 struct NativeRecovery {
     admission: ExecutionIdentity,
-    session: String,
+    session: SessionRef,
     identity: Option<NativeAccountIdentity>,
 }
 
@@ -511,7 +494,8 @@ fn native_recovery_status(domain: &dyn Runtime, backend: &SdkBackend, task: &Tas
         return unavailable("Native session recovery must use the original task worktree".into());
     }
     let rules = alondra_engine_ports::agent_workers::of(domain.ports(), provider).map_err(|error| Failed::new(format!("Reading the original native session: {error}")))?;
-    let Some(session) = metadata.as_deref().and_then(|metadata| rules.conversation_session(metadata)) else { return unavailable(unproven.into()); };
+    let Some(session) = metadata.as_deref().and_then(|metadata| rules.conversation_session(metadata))
+        .and_then(|native| SessionRef::new(admission.conversation.clone(), native).ok()) else { return unavailable(unproven.into()); };
     let selected = backend.for_provider(provider, domain.home()).map_err(|error| Failed::new(format!("Locating the original native account: {error:#}")))?;
     let selected = on_account_provider(domain, &selected, provider, account)?;
     let identity = match NativeAccountIdentity::recover(&selected.state_root.join(&admission.instance), provider) {
@@ -521,42 +505,24 @@ fn native_recovery_status(domain: &dyn Runtime, backend: &SdkBackend, task: &Tas
     if let Some(change) = identity.as_ref().and_then(|identity| state.accounts.iter().find(|actual| actual.provider == provider && actual.id == *account).and_then(|actual| identity.change(actual))) {
         return unavailable(format!("The original native account {change} changed. Restore it before recovering this session"));
     }
-    if provider == Provider::Codex {
-        if !identity.as_ref().is_some_and(NativeAccountIdentity::can_resume_managed) {
-            return unavailable("This Codex session has no retained managed-account proof. A fresh native process cannot resume an unverified or API-key identity".into());
-        }
-        let thread = match require_native_thread_mapping(&selected, &session, account) {
-            Ok(thread) => thread,
-            Err(why) => return Ok(NativeRecoveryStatus::Unavailable(why)),
-        };
-        if require_history {
-            let selected = alondra_engine_ports::agent_host::of(domain.ports()).map_err(anyhow::Error::from).and_then(|hosts| selected.for_start(&*hosts)).map_err(|error| Failed::new(format!("Locating the original Codex executable: {error:#}")))?;
-            let retained = crate::blocking_work::blocking(|| domain.ports().accounts().retained_codex_thread(
-                &selected.native, &selected.native_environment, &thread, std::path::Path::new(directory)));
-            if !retained.unwrap_or(false) {
-                return unavailable("The original Codex thread is unavailable in its native profile".into());
-            }
-        }
-    }
-    if require_history && provider == Provider::Claude
-        && !claude_history::available(&selected.native_environment, &session, std::path::Path::new(directory)) {
-        return unavailable("The original Claude session history is unavailable in its native profile".into());
+    let native_executable = || alondra_engine_ports::agent_host::of(domain.ports()).map_err(anyhow::Error::from)
+        .and_then(|hosts| selected.for_start(&*hosts)).map(|started| started.native).map_err(|error| format!("{error:#}"));
+    let accounts = domain.ports().accounts();
+    let request = RecoveryRequest {
+        session: &session,
+        account: account.as_str(),
+        directory: std::path::Path::new(directory),
+        state_root: &selected.state_root,
+        native_environment: &selected.native_environment,
+        managed_identity: identity.as_ref().is_some_and(NativeAccountIdentity::can_resume_managed),
+        require_history,
+        native_executable: &native_executable,
+        accounts: &*accounts,
+    };
+    if let Err(why) = crate::blocking_work::blocking(|| rules.recovery_evidence(&request)) {
+        return unavailable(why);
     }
     Ok(NativeRecoveryStatus::Recoverable(NativeRecovery { admission, session, identity }))
-}
-
-fn require_native_thread_mapping(backend:&SdkBackend,session:&str,account:&alondra_core::accounts::AccountId)->Result<String,Failed>{
-    use std::os::unix::fs::{MetadataExt,OpenOptionsExt};use std::io::Read;use sha2::Digest;
-    let directory=backend.state_root.join("native-threads");let path=directory.join(session);
-    let fail=||Failed::new("The original private Codex thread mapping is unavailable. Restore the retained session instead of starting another thread".into());
-    let parent=std::fs::symlink_metadata(&directory).map_err(|_|fail())?;let before=std::fs::symlink_metadata(&path).map_err(|_|fail())?;
-    if !parent.is_dir() || parent.file_type().is_symlink() || parent.mode()&0o777!=0o700 || !before.is_file() || before.file_type().is_symlink() || before.mode()&0o777!=0o600 || before.uid()!=parent.uid() || before.nlink()!=1 || before.len()>1024{return Err(fail())}
-    let mut file=std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW|libc::O_NONBLOCK|libc::O_CLOEXEC).open(path).map_err(|_|fail())?;
-    let actual=file.metadata().map_err(|_|fail())?;if before.dev()!=actual.dev() || before.ino()!=actual.ino(){return Err(fail())}
-    let mut bytes=Vec::new();file.by_ref().take(1025).read_to_end(&mut bytes).map_err(|_|fail())?;if bytes.len()>1024{return Err(fail())}
-    let value:serde_json::Value=serde_json::from_slice(&bytes).map_err(|_|fail())?;
-    let home=sha2::Sha256::digest(backend.native_environment.get("CODEX_HOME").map(String::as_str).unwrap_or("native_default").as_bytes()).iter().map(|byte|format!("{byte:02x}")).collect::<String>();
-    if value["accountId"].as_str()!=Some(account.as_str()) || value["homeDigest"].as_str()!=Some(home.as_str()) || !value["threadId"].as_str().is_some_and(|id|!id.is_empty() && id.len()<=256){return Err(fail())}Ok(value["threadId"].as_str().expect("validated above").to_owned())
 }
 
 /// The existing Claude session an SDK execution continues instead of starting one.
@@ -586,7 +552,7 @@ impl Continuation {
 /// of the move it is part of. The launch's prompt is the first input: it opens that session with
 /// `resume`.
 pub(crate) fn continue_session(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launch, continuation: Continuation) -> Result<Driver, Failed> {
-    let offered = provider_capabilities(launch.options.provider);
+    let offered = provider_capabilities(&*domain, launch.options.provider)?;
     start_bound(domain, backend, launch, offered, Some(continuation), None)
 }
 
@@ -614,7 +580,7 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
     } else if continuation.is_none() {
         native_recovery(&*domain, backend, &launch.task, provider, &launch.account, &launch.directory)?
     } else { None };
-    let continuation=continuation.or_else(||recovery.as_ref().map(|recovery|Continuation::Native{session:recovery.session.clone()}));
+    let continuation=continuation.or_else(||recovery.as_ref().map(|recovery|Continuation::Native{session:recovery.session.native().to_owned()}));
     let envelope = |name: &str, command: Command| CommandEnvelope {
         protocol_version: PROTOCOL_VERSION,
         data_epoch: state.data_epoch.clone(),
@@ -622,7 +588,7 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
         expected_revision: 0,
         command,
     };
-    let binding = binding_for(provider, backend, capabilities, &launch.account, crate::domain_store::generation_provider(&state, &AccountKey { provider, account: launch.account.clone() }))?;
+    let binding = binding_for(&*rules_of(&*domain, provider)?, backend, capabilities, &launch.account, crate::domain_store::generation_provider(&state, &AccountKey { provider, account: launch.account.clone() }))?;
     let mut configuration = configuration(&*domain, backend, &binding, &launch.directory, &agent.0, true, Some(worker_profile(&launch.plugin, &launch.options, &launch.directory)?))?;
     if let Some(Continuation::Transition { id }) = &continuation {
         let (prepared, conversation) = crate::provider_transition::retained_handoff(&*domain, &launch.task, id).map_err(|error|Failed::new(error.message))?;
@@ -792,15 +758,15 @@ impl Drop for Unadmitted {
 /// the store keeps one active binding per provider instance, so a binding of each launch would
 /// revoke every task after the first, and a configuration that changes (a new release's host, the
 /// account's folder) or an account signed in again binds the next executions while the earlier
-/// ones keep the binding they were admitted under. Its credential is the account.
-fn binding(backend: &SdkBackend, capabilities: BTreeSet<Capability>, account: &alondra_core::accounts::AccountId, generation: u64) -> Result<ProviderBinding, Failed> {
-    binding_for(Provider::Claude, backend, capabilities, account, generation)
-}
-fn binding_for(provider: Provider, backend: &SdkBackend, capabilities: BTreeSet<Capability>, account: &alondra_core::accounts::AccountId, generation: u64) -> Result<ProviderBinding, Failed> {
+/// ones keep the binding they were admitted under. Its credential is the account; its driver and
+/// the word its instance carries are the provider's.
+fn binding_for(rules: &dyn AgentProvider, backend: &SdkBackend, capabilities: BTreeSet<Capability>, account: &alondra_core::accounts::AccountId, generation: u64) -> Result<ProviderBinding, Failed> {
     let configuration = backend.configuration_digest();
-    let instance = if provider == Provider::Claude { format!("{HOST}-{}-{account}-{generation}", &configuration[..16]) }
-        else { format!("{HOST}-{}-{}-{account}-{generation}", provider.as_str(), &configuration[..16]) };
-    let driver = match provider { Provider::Claude => DRIVER, Provider::Codex => "codex-app-server", Provider::Antigravity => "antigravity-acp" };
+    let instance = match rules.instance_tag() {
+        None => format!("{HOST}-{}-{account}-{generation}", &configuration[..16]),
+        Some(tag) => format!("{HOST}-{tag}-{}-{account}-{generation}", &configuration[..16]),
+    };
+    let driver = rules.driver();
     ProviderBinding::new(
         format!("{driver}-{instance}"),
         driver.into(),
@@ -815,25 +781,27 @@ fn binding_for(provider: Provider, backend: &SdkBackend, capabilities: BTreeSet<
     .map_err(|error| Failed::new(format!("the provider binding: {error:?}")))
 }
 
-/// The started backend one host of an execution on `account` runs with.
-fn on_account(domain: &dyn Runtime, started: &SdkBackend, account: &alondra_core::accounts::AccountId) -> Result<SdkBackend, Failed> {
-    started.for_account(domain.home(), account, &alondra_engine_kernel::accounts_file::registered(domain.home())).map_err(|error| Failed::new(format!("{error:#}")))
-}
 fn on_account_provider(domain: &dyn Runtime, started: &SdkBackend, provider: Provider, account: &alondra_core::accounts::AccountId) -> Result<SdkBackend, Failed> {
     started.for_account_provider(domain.home(), provider, account, &alondra_engine_kernel::accounts_file::registered_provider(domain.home(), provider)).map_err(|error| Failed::new(format!("{error:#}")))
 }
-fn provider_capabilities(provider: Provider) -> BTreeSet<Capability> {
-    match provider {
-        Provider::Claude => capabilities(),
-        Provider::Codex => BTreeSet::from([Capability::OfferInput, Capability::Interrupt, Capability::ForceStop, Capability::SetModel, Capability::SetPermissionMode, Capability::McpStatus, Capability::McpSignIn, Capability::Decisions, Capability::BackgroundWork, Capability::DurableResume]),
-        // ACP names no background work, MCP state or compaction.
-        Provider::Antigravity => BTreeSet::from([Capability::OfferInput, Capability::Interrupt, Capability::ForceStop, Capability::SetModel, Capability::SetPermissionMode, Capability::Decisions, Capability::DurableResume]),
-    }
+
+/// The adapter the root wired for `provider`.
+fn rules_of(domain: &dyn Runtime, provider: Provider) -> Result<Arc<dyn AgentProvider>, Failed> {
+    alondra_engine_ports::agent_workers::of(domain.ports(), provider).map_err(|error| Failed::new(format!("{error}")))
 }
 
+/// The provider whose adapter drives `binding`.
+fn provider_of(domain: &dyn Runtime, binding: &ProviderBinding) -> Result<Provider, Failed> {
+    alondra_engine_ports::agent_workers::of_binding(domain.ports(), binding).map(|rules| rules.provider()).map_err(|error| Failed::new(format!("{error}")))
+}
+
+/// What the provider's adapter declares its executions offer.
+fn provider_capabilities(domain: &dyn Runtime, provider: Provider) -> Result<BTreeSet<Capability>, Failed> {
+    Ok(rules_of(domain, provider)?.capabilities())
+}
 
 /// The account an execution's binding runs it on.
-fn account_of(binding: &ProviderBinding) -> alondra_core::accounts::AccountId {
+pub(crate) fn account_of(binding: &ProviderBinding) -> alondra_core::accounts::AccountId {
     alondra_daemon_engine_model::account_of(binding.credential())
 }
 
@@ -851,7 +819,7 @@ pub(crate) async fn launch_prepared(domain: &dyn Runtime, launch: Launch, reopen
     let task = launch.task.clone();
     let driver = alondra_core::clock::spawn_blocking(move || {
         if let Some(reopening) = reopening {
-            let offered = provider_capabilities(launch.options.provider);
+            let offered = provider_capabilities(&*runtime, launch.options.provider)?;
             start_bound(runtime, &backend, launch, offered, None, Some(reopening))
         } else {
             start(runtime, &backend, launch)
@@ -924,7 +892,7 @@ pub(crate) fn launch_admitted(domain: Arc<dyn Runtime>, backend: &SdkBackend, ta
     let instance = adoption.stamp.instance().as_str().to_owned();
     let mut options = LaunchOptions::load(&backend.state_root.join(&instance))?;
     options.provider = provider;
-    let backend = &on_account_provider(&*domain, backend, Provider::from_driver(grant.binding().driver()).ok_or_else(|| Failed::new("unknown execution provider".into()))?, &account_of(grant.binding()))?;
+    let backend = &on_account_provider(&*domain, backend, provider_of(&*domain, grant.binding())?, &account_of(grant.binding()))?;
     let mut configuration = configuration(&*domain, backend, grant.binding(), &adoption.directory, &instance, false, Some(worker_profile(plugin, &options, &adoption.directory)?))?;
     let capability = domain.bind_agent(&agent.0).map_err(failed("issuing the node's capability"))?;
     let unadmitted = Unadmitted { domain: Some(Arc::clone(&domain)), agent: agent.clone() };
@@ -1031,7 +999,7 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
         options.model = Some(model);
     }
     let profile = plugin.map(|plugin| worker_profile(plugin, &options, &adoption.directory)).transpose()?;
-    let on_account = &on_account_provider(&*domain, backend, Provider::from_driver(grant.binding().driver()).ok_or_else(|| Failed::new("unknown execution provider".into()))?, &account_of(grant.binding()))?;
+    let on_account = &on_account_provider(&*domain, backend, provider_of(&*domain, grant.binding())?, &account_of(grant.binding()))?;
     let mut worker = Worker::configured(&*domain, grant.binding().clone(), configuration(&*domain, on_account, grant.binding(), &adoption.directory, stamp.instance().as_str(), false, profile)?)?;
     let (adapter_state, _) = domain.own(scope.clone(), |owner| owner.adapter_state(&grant)).map_err(failed("reading the provider state"))?;
     domain.take_seals(&task, &agent);
@@ -1065,19 +1033,19 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
             if !end_refused {
                 return Err(Failed::new("the host still runs".into()));
             }
-            log!("the SDK host of {task} still runs with no owner: it is stopped without resuming its Claude session");
+            log!("the SDK host of {task} still runs with no owner: it is stopped without resuming its native session");
             drop(worker);
             mark_stopped_by_alondra(&backend.state_root.join(stamp.instance().as_str()));
             alondra_engine_ports::agent_host::of(domain.ports()).and_then(|hosts| hosts.end_holders(&backend.state_root.join(stamp.instance().as_str())))
                 .map_err(|error| Failed::new(format!("its host did not stop: {error}")))?;
             return take_host_into(domain, base_backend, task, plugin, relaunch, false,explicit_account_retry, claimed, of);
         }
-        let codex_checkpoint=if worker.provider()==Provider::Codex{adapter_state.checkpoint().map(|checkpoint|checkpoint.bytes().to_vec())}else{None};
+        let checkpoint=adapter_state.checkpoint().map(|checkpoint|checkpoint.bytes().to_vec());
         if let Err(error) = worker.adopt_owner(grant, adapter_state) {
             if !end_refused {
                 return Err(adapter("adopting the SDK host")(error));
             }
-            log!("the live SDK host of {task} refused its adoption ({error:?}): it is stopped and a host that resumes the same Claude session takes its place");
+            log!("the live SDK host of {task} refused its adoption ({error:?}): it is stopped and a host that resumes the same native session takes its place");
             drop(worker);
             mark_stopped_by_alondra(&backend.state_root.join(stamp.instance().as_str()));
             alondra_engine_ports::agent_host::of(domain.ports()).and_then(|hosts| hosts.end_holders(&backend.state_root.join(stamp.instance().as_str())))
@@ -1102,7 +1070,7 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
         }
         let mut driver = Driver::new(domain, worker, scope, task.clone(), agent);
         driver.conversation = Some(session_refresh::Conversation { native_environment: on_account.native_environment.clone(), directory: adoption.directory.clone() });
-        if let Some(checkpoint)=codex_checkpoint{driver.domain.engine().restore_codex_scope(&driver.task,&driver.agent,&checkpoint);}
+        if let Some(checkpoint)=checkpoint{driver.domain.engine().restore_live_scope(driver.worker.provider(),&driver.task,&driver.agent,&checkpoint);}
         driver.log_host("was adopted");
         driver.receive_permits(reserved.permits);
         driver.controls.extend(reserved.control_permits);
@@ -1142,7 +1110,7 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
         commit_observation(&*domain, &scope, &binding, owner_generation, &batch, normalizer, home,identity.as_ref())
             .map_err(failed(&format!("committing what the ended host observed at cursor {}", batch.cursor)))?;
         domain.forget_sealed_observations(&task);
-        feed(worker.rules(), &*domain, &agent, &batch);
+        domain.engine().feed(worker.provider(), &agent, &batch);
     }
     let retained = |command: &[u8]| -> Result<DispatchReceipt, Failed> {
         Ok(match journal.retained(command).map_err(adapter("reading the ended host's receipt"))? {
@@ -1164,6 +1132,8 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
         let read = domain.read();
         relaunch && read.state().moving_to(&task).is_none() && read.state().lifecycle_of(&task).is_ok_and(|lifecycle| lifecycle.host_released())
     };
+    let questions_outlive = relaunch && !retaken && domain.read().state().moving_to(&task).is_none()
+        && worker.rules().decision_response(alondra_provider_contract::DecisionKind::Question) == DecisionResponse::Message;
     let ended_work = domain.own(scope.clone(), |owner| owner.adapter_state(&grant)).map_err(failed("reading the provider state"))?.0
         .checkpoint().map(|checkpoint| worker.background_left(checkpoint.bytes())).unwrap_or_default();
     domain.own(scope.clone(), |owner| {
@@ -1182,6 +1152,10 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
             expected_revision: 0,
             command,
         };
+        if questions_outlive {
+            let facts = vec![RuntimeObservation::QuestionsOutliveHost];
+            owner.stage_command(&Actor::System, &envelope("questions".into(), Command::RecordRuntimeFacts { task_id: task.clone(), generation, facts }), Attached::None)?;
+        }
         let ended = if retaken {
             Command::RecordHostRetaken { task_id: task.clone(), generation }
         } else {
@@ -1232,7 +1206,7 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
     driver.replacement = true;
     driver.resuming_since = retaken.then_some(taken_at);
     driver.resumes_released = retaken;
-    driver.log_host(if resume { "started anew; its Claude resumes the same session on its next input" } else { "started anew; its Claude starts the session on its next input" });
+    driver.log_host(if resume { "started anew; its agent resumes the same session on its next input" } else { "started anew; its agent starts the session on its next input" });
     driver.sealed();
     Ok(Some(driver))
 }
@@ -1248,7 +1222,7 @@ pub fn adopt_all(domain: &Arc<dyn Runtime>, backend: &SdkBackend) {
                 domain.add_sdk_owner(Owner::spawn(driver));
                 domain.sdk_owners().host_losses_told.lock_or_recover("the tasks told of a lost host").remove(&task);
                 close_host_lost_card(&**domain, &task);
-                log!("the SDK execution of {task} was taken over: the same Claude session goes on");
+                log!("the SDK execution of {task} was taken over: the same native session goes on");
             }
             Err(failed) => not_taken(&**domain, &task, failed),
         }
@@ -1650,7 +1624,7 @@ fn take_again(runtime: &Arc<dyn Runtime>, backend: &SdkBackend, task: &TaskId, r
             runtime.add_sdk_owner(Owner::spawn(driver));
             runtime.sdk_owners().host_losses_told.lock_or_recover("the tasks told of a lost host").remove(task);
             close_host_lost_card(&**runtime, task);
-            log!("the SDK execution of {task} was taken over again: the same Claude session goes on");
+            log!("the SDK execution of {task} was taken over again: the same native session goes on");
         }
         Err(failed) => not_taken(&**runtime, task, failed),
     }
@@ -1780,172 +1754,6 @@ pub fn take_all(domain: &Arc<dyn Runtime>, backend: &SdkBackend) -> Vec<(TaskId,
     })
 }
 
-/// The host's folder is `state_root/<instance>`, so the execution's own identity names it and a
-/// daemon that comes back finds it without searching. A launch creates it; an adoption reuses it.
-fn configuration(domain: &dyn Runtime, backend: &SdkBackend, binding: &ProviderBinding, directory: &str, instance: &str, create: bool, worker: Option<WorkerProfile>) -> Result<WorkerConfiguration, Failed> {
-    let state_directory = backend.state_root.join(instance);
-    if create {
-        std::fs::create_dir_all(&backend.state_root).map_err(|error| Failed::written(format!("creating the SDK state root: {error}"), &error))?;
-        use std::os::unix::fs::DirBuilderExt;
-        std::fs::DirBuilder::new()
-            .mode(0o700)
-            .create(&state_directory)
-            .map_err(|error| Failed::written(format!("creating the host's folder: {error}"), &error))?;
-    }
-    let mut native_environment = backend.native_environment.clone();
-    if let Some(provider) = Provider::from_driver(binding.driver()) {
-        native_environment.insert("ALONDRA_PROVIDER".into(), provider.as_str().into());
-        if backend.installed_native && let (Some(alondra_home), Some(user_home)) = (backend.state_root.parent(), backend.native_environment.get("HOME")) {
-            let daemon = |name: &str| std::env::var(name).ok();
-            native_environment.extend(node_environment::granted(alondra_home, std::path::Path::new(user_home), std::path::Path::new(directory), provider, &daemon));
-        }
-    }
-    if binding.driver() == "codex-app-server" {
-        if let Some(plugin) = worker.as_ref().and_then(|profile| profile.plugins.first()) {
-            native_environment.insert("ALONDRA_NODE_PLUGIN".into(), plugin.display().to_string());
-        }
-    }
-    let mut worker = worker;
-    if Provider::from_driver(binding.driver()) == Some(Provider::Antigravity) && let Some(profile) = worker.as_mut() {
-        antigravity_account(domain.home(), &account_of(binding), profile)?;
-    }
-    Ok(WorkerConfiguration {
-        artifact: VerifiedArtifact::verify(&backend.node, &backend.host, &backend.node_sha256, &backend.host_sha256)
-            .map_err(|error| Failed::new(format!("verifying the SDK host: {error}")))?,
-        state_directory,
-        host_environment: backend.host_environment.clone(),
-        native_executable: backend.native.clone(),
-        native_directory: directory.into(),
-        native_environment,
-        profile_id: "alondra".into(),
-        account_id: binding.credential().into(),
-        host_release: backend.release.clone(),
-        io_timeout: Duration::from_secs(backend.io_timeout_seconds),
-        confinement: backend.confinement.clone(),
-        hosts: alondra_engine_ports::agent_host::of(domain.ports()).map_err(|error| Failed::new(format!("starting the SDK host: {error}")))?,
-        worker,
-    })
-}
-
-/// Alondra's node plugin and launch settings, which a task's Claude loads on top of the user's own.
-/// Its Claude runs in the default permission mode, so the settings allow editing inside the node's
-/// own worktree: an edit there never puts a permission card to the user.
-fn worker_profile(plugin: &std::path::Path, options: &LaunchOptions, worktree: &str) -> Result<WorkerProfile, Failed> {
-    let initial_mode = if options.selection.as_ref().is_some_and(|selection| selection.profile == alondra_core::model_selection::ModelProfile::Design) { "plan" } else { "default" };
-    if options.provider == Provider::Antigravity {
-        if !options.disallowed_tools.is_empty() { return Err(Failed::new("Antigravity cannot enforce this task's per-tool deny list; choose a supported task tool policy before launching".into())); }
-        let instructions = node_instructions(plugin, "Antigravity")?;
-        let antigravity = serde_json::json!({
-            "instructions": instructions,
-            "mcp_servers": {"alondra": {"command": plugin.join("bin/alondra"), "args": ["mcp-node"]}},
-            "initial_mode": initial_mode,
-        });
-        return Ok(WorkerProfile { plugins: vec![plugin.to_path_buf()], settings: serde_json::Map::from_iter([("antigravity".into(), antigravity)]), model: options.model.clone(), effort: options.effort.clone(), disallowed_tools: Vec::new(), handoff_context: None });
-    }
-    if options.provider == Provider::Codex {
-        if !options.disallowed_tools.is_empty() { return Err(Failed::new("The selected Codex runtime cannot enforce this task's per-tool deny list; choose a supported task tool policy before launching".into())); }
-        let instructions = node_instructions(plugin, "Codex")?;
-        let codex = serde_json::json!({
-            "developerInstructions": instructions,
-            "mcp_servers": {"alondra": {"command": plugin.join("bin/alondra"), "args": ["mcp-node"], "tool_timeout_sec": 3900}},
-            "nativeAccountPolicy": {"paidAccountId": options.selection.as_ref().and_then(|selection|selection.paid_account_grant.as_ref().filter(|grant|grant.provider==Provider::Codex && selection.account.as_ref()==Some(*grant))).map(|grant|grant.account.as_str())},
-            "reasoning_effort": options.effort,
-            "initial_mode": initial_mode,
-        });
-        return Ok(WorkerProfile { plugins: vec![plugin.to_path_buf()], settings: serde_json::Map::from_iter([("codex".into(), codex)]), model: options.model.clone(), effort: None, disallowed_tools: Vec::new(), handoff_context: None });
-    }
-    let permissions = serde_json::json!({"allow": own_worktree_edits(std::path::Path::new(worktree))});
-    Ok(WorkerProfile {
-        plugins: vec![plugin.to_path_buf()],
-        settings: crate::plugins::launch_settings_with(Some(permissions)).as_object().cloned().unwrap_or_default(),
-        model: options.model.clone(),
-        effort: options.effort(),
-        disallowed_tools: options.disallowed_tools.clone(),
-        handoff_context: None,
-    })
-}
-
-/// The node's instructions, which Codex and Antigravity take as text: Claude loads them as a skill of the plugin.
-fn node_instructions(plugin: &std::path::Path, provider: &str) -> Result<String, Failed> {
-    let instructions = std::fs::read_to_string(plugin.join("skills/alondra/SKILL.md")).map_err(|_| Failed::new(format!("Alondra's {provider} node mission is missing; run alondra doctor --fix before starting this task")))?;
-    if instructions.trim().is_empty() || instructions.len() > 128 * 1024 { return Err(Failed::new(format!("Alondra's {provider} node mission is empty or too large; run alondra doctor --fix"))); }
-    Ok(instructions)
-}
-
-/// What the host of a node on an Antigravity account needs of the account to start its `agy`: its
-/// access, the folder of a named account and, for a key, the path of the file that keeps it, which
-/// only the host reads. The key itself never passes through the daemon.
-fn antigravity_account(home: &std::path::Path, account: &alondra_core::accounts::AccountId, profile: &mut WorkerProfile) -> Result<(), Failed> {
-    let config = alondra_engine_kernel::accounts_file::config(home).map_err(Failed::new)?;
-    let settings = config.antigravity_settings(account);
-    let registered = alondra_engine_kernel::accounts_file::registered_provider(home, Provider::Antigravity);
-    let folder = alondra_engine_kernel::sdk_backend::managed_account_folder(home, Provider::Antigravity, account, &registered).map_err(|error| Failed::new(format!("{error:#}")))?;
-    use alondra_core::antigravity_account::Access;
-    // An API key account cannot run without its key, which the host says before agy starts; a Cloud
-    // project uses a key only when one is set, else Google's application default credentials.
-    let key_file = folder.as_ref().map(|folder| folder.join(alondra_core::antigravity_account::KEY_FILE)).filter(|file| match settings.access {
-        Access::ApiKey => true,
-        Access::CloudProject => std::fs::symlink_metadata(file).is_ok_and(|meta| meta.is_file()),
-        Access::Google | Access::Enterprise => false,
-    });
-    let entry = profile.settings.entry("antigravity").or_insert_with(|| serde_json::json!({}));
-    let fields = entry.as_object_mut().ok_or_else(|| Failed::new("the node's Antigravity settings are not an object".into()))?;
-    fields.insert("access".into(), settings.access.as_str().into());
-    for (name, value) in [("account_folder", folder), ("key_file", key_file), ("credentials_file", settings.credentials_file)] {
-        if let Some(path) = value { fields.insert(name.into(), path.display().to_string().into()); }
-    }
-    for (name, value) in [("project", settings.project), ("location", settings.location)] {
-        if let Some(value) = value { fields.insert(name.into(), value.into()); }
-    }
-    Ok(())
-}
-
-/// Claude Code's `Edit` rules cover Edit, Write and NotebookEdit; `//` anchors a rule at the root
-/// of the disk. The worktree is named as given and as its real path, when they differ. A path a
-/// rule cannot spell literally gets no rule, and edits there ask as before.
-pub(crate) fn own_worktree_edits(worktree: &std::path::Path) -> Vec<String> {
-    let mut paths = vec![worktree.to_path_buf()];
-    if let Ok(real) = worktree.canonicalize() {
-        if real != worktree {
-            paths.push(real);
-        }
-    }
-    paths
-        .iter()
-        .filter_map(|path| path.to_str())
-        .filter(|path| path.starts_with('/') && !path.contains(['*', '?', '[', ']', '{', '}', '(', ')', '!', '\\']))
-        .map(|path| format!("Edit(/{}/**)", path.trim_end_matches('/')))
-        .collect()
-}
-
-/// How the task's Claude reaches Alondra through the node plugin's MCP server: as its node, with
-/// the capability issued to it, by the daemon's own address. The plugin's hooks stay inert: the
-/// host reports what Claude does. Outside a terminal Claude Code offers no task list unless
-/// `CLAUDE_CODE_ENABLE_TODO_TOOLS` asks for it; with it the node plans in steps, as it did as a
-/// `claude --bg` session, and the task's detail shows them.
-///
-/// The conversation's prompt cache lasts an hour, also once an account pays for usage beyond its
-/// plan, where Claude Code would drop it to five minutes: a node often waits minutes between
-/// requests. A subagent's lasts five minutes, which costs 1.25 times the input to write against
-/// twice for an hour, and a subagent seldom waits (code.claude.com/docs/en/prompt-caching).
-fn node_environment(home: &std::path::Path, agent: &AgentId, capability: &str) -> BTreeMap<String, String> {
-    let mut environment = BTreeMap::from([
-        ("ALONDRA_HOME".to_owned(), home.display().to_string()),
-        ("ALONDRA_SESSION_ID".to_owned(), agent.0.clone()),
-        ("ALONDRA_DOMAIN_CAPABILITY".to_owned(), capability.to_owned()),
-        ("ALONDRA_DOMAIN_PROTOCOL".to_owned(), "2".to_owned()),
-        ("ALONDRA_SDK_HOST".to_owned(), "1".to_owned()),
-        ("CLAUDE_CODE_ENABLE_TODO_TOOLS".to_owned(), "1".to_owned()),
-        ("CLAUDE_CODE_PROMPT_CACHE_TTL".to_owned(), "1h".to_owned()),
-        ("CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL".to_owned(), "5m".to_owned()),
-    ]);
-    for name in ["ALONDRA_PORT", "ALONDRA_SANDBOX"] {
-        if let Ok(value) = std::env::var(name) {
-            environment.insert(name.to_owned(), value);
-        }
-    }
-    environment
-}
 
 impl Driver {
     /// Keeps what starting this host wrote to the prompt cache, by the task it works for.
@@ -1975,7 +1783,7 @@ impl Driver {
                 None
             }
         };
-        Self { bell, host_wait: WAKE, interrupt_grace: INTERRUPT_GRACE, pause, in_hand: Some(InHand::new(&domain, &task)), capability: domain.agent_capability(&agent.0), domain, worker, scope, task, agent, permits: VecDeque::new(), controls: VecDeque::new(), awaiting: None, replacement: false, results: vec![], host_closed: false, owner_failed: false, native_account_refusal:None, native_signed_out: false, native_failure: None, identity_kept: false, claude_session: None, moves_to_this_release: false, releases: false, resuming_since: None, resumes_released: false, conversation: None, new_session: false, untaken: false, requeued: false, relaunches: 0, silent_hosts: 0, plugin: None, opening_timeout: OPENING_TIMEOUT, opening_deadline: None, refused: BTreeSet::new(), refuse_offers: 0, fail_next_step: false, declines_next_release: false, panic_next_step: false, handoffs: Arc::default(), before_host_wait: None, before_handoff: None, before_release_ends: None }
+        Self { bell, host_wait: WAKE, interrupt_grace: INTERRUPT_GRACE, pause, in_hand: Some(InHand::new(&domain, &task)), capability: domain.agent_capability(&agent.0), domain, worker, scope, task, agent, permits: VecDeque::new(), controls: VecDeque::new(), awaiting: None, replacement: false, results: vec![], host_closed: false, owner_failed: false, native_account_refusal:None, native_signed_out: false, native_failure: None, identity_kept: false, native_session: None, moves_to_this_release: false, releases: false, resuming_since: None, resumes_released: false, conversation: None, new_session: false, untaken: false, requeued: false, relaunches: 0, silent_hosts: 0, plugin: None, opening_timeout: OPENING_TIMEOUT, opening_deadline: None, refused: BTreeSet::new(), refuse_offers: 0, fail_next_step: false, declines_next_release: false, panic_next_step: false, handoffs: Arc::default(), before_host_wait: None, before_handoff: None, before_release_ends: None }
     }
 
     /// The runtime of the daemon that owns this host.
@@ -2073,7 +1881,7 @@ impl Driver {
                     command: Command::RecordInterruptAccepted { task_id: stamp.task().clone(), generation: stamp.generation(), turn: turn.as_str().into() },
                 };
                 if let Some(refusal) = owner.refusal(&envelope) {
-                    log!("the interrupt Claude accepted on {} is left out: {}", stamp.task(), refusal.message);
+                    log!("the interrupt the agent accepted on {} is left out: {}", stamp.task(), refusal.message);
                     return Ok(());
                 }
                 owner.stage_command(&Actor::System, &envelope, Attached::None).map(drop)
@@ -2314,8 +2122,8 @@ impl Driver {
         if let Some(start) = self.domain.engine().context_observed(&self.task, self.worker.provider(), &batch, alondra_core::now_millis()) {
             self.record_start(&start);
         }
-        feed(self.worker.rules(), &*self.domain, &self.agent, &batch);
-        if let Some(line) = self.worker.rules().sdk_message(&batch).and_then(|message| claude_said(&message, &mut self.claude_session)) {
+        self.domain.engine().feed(self.worker.provider(), &self.agent, &batch);
+        if let Some(line) = self.worker.rules().native_said(&batch, &mut self.native_session) {
             log!("{line} ({}, task {})", self.agent, self.task);
         }
         for observation in self.sealed().observations {
@@ -2338,10 +2146,11 @@ impl Driver {
         Ok(acceptance)
     }
 
-    /// Codex opens no turn for its own work that ended: the node is told at once. Claude opens one
-    /// by itself, and the one clock tells the node only when it did not (`obligation_watch`).
-    fn wake_completed_codex_work(&mut self) -> Result<(), Failed> {
-        if self.worker.provider() != Provider::Codex || self.paused() {
+    /// A provider that opens no turn for its own work that ended has the node told at once. One
+    /// that opens one by itself is told only when it did not, by the one clock (`obligation_watch`).
+    fn wake_completed_background_work(&mut self) -> Result<(), Failed> {
+        let capabilities = self.worker.rules().capabilities();
+        if !capabilities.contains(&Capability::BackgroundWork) || capabilities.contains(&Capability::WakesAfterBackgroundWork) || self.paused() {
             return Ok(());
         }
         let (task, agent) = (self.task.clone(), self.agent.clone());
@@ -2393,7 +2202,7 @@ impl Driver {
     }
 
     fn legacy_plan_supersessions(&self) -> Result<BTreeSet<alondra_foundation::CallbackId>, Failed> {
-        if self.worker.provider() != Provider::Codex || self.worker.supports_plan_supersession() {
+        if !self.worker.rules().capabilities().contains(&Capability::PlanSupersession) || self.worker.supports_plan_supersession() {
             return Ok(BTreeSet::new());
         }
         let read = self.domain.read();
@@ -2535,8 +2344,8 @@ impl Driver {
             if self.worker.readable(Duration::ZERO).unwrap_or(false) {
                 return self.observe().map(drop);
             }
-            log!("the SDK host of {} did not open its Claude session within {} s of its input: another host takes its place", self.task, self.opening_timeout.as_secs());
-            return Err(Failed::new("the host did not open its Claude session in time".into()));
+            log!("the SDK host of {} did not open its native session within {} s of its input: another host takes its place", self.task, self.opening_timeout.as_secs());
+            return Err(Failed::new("the host did not open its native session in time".into()));
         }
         if self.domain.sdk_owners().requeues.lock_or_recover("the requeued tasks").remove(&self.task) {
             self.requeued = true;
@@ -2553,7 +2362,7 @@ impl Driver {
             let permit = self.controls.remove(index).expect("the control was just found");
             return self.control(permit);
         }
-        self.wake_completed_codex_work()?;
+        self.wake_completed_background_work()?;
         self.sealed();
         let paused = self.paused() || crate::provider_transition::holds_source_inputs(&*self.domain,&self.task,&self.agent.0);
         if !paused && !self.permits.is_empty() && self.may_start_turn() && let Some(permit) = self.permits.pop_front() {
@@ -2726,11 +2535,11 @@ impl Driver {
         Ok(next)
     }
 
-    /// Whether `SILENT_HOSTS` hosts in a row ended without their Claude showing it ran, in a
-    /// session that had opened before: another one would end the same way. A Codex host is bounded
-    /// by its own relaunches.
+    /// Whether `SILENT_HOSTS` hosts in a row ended without their native session showing it ran, in
+    /// a session that had opened before: another one would end the same way. A host whose native
+    /// runs apart is replaced as often as its native is lost, within the turn's resumes.
     fn gave_up_starting(&self) -> bool {
-        self.worker.provider() == Provider::Claude && self.claude_session.is_none() && self.silent_hosts >= SILENT_HOSTS && !self.unopened().unwrap_or(false)
+        !self.worker.watches_native() && self.native_session.is_none() && self.silent_hosts >= SILENT_HOSTS && !self.unopened().unwrap_or(false)
     }
 
     /// Whether the task runs on another node by now, or on none: this owner's host belongs to an
@@ -2747,7 +2556,7 @@ impl Driver {
     /// replacement stops what is left of the host and waits for its exit before it reads the host's
     /// lock, so whether the host ended is a fact, never a guess.
     pub fn host_to_replace(&self) -> bool {
-        (self.host_closed || self.owner_failed || self.moves_to_this_release) && self.native_account_refusal.is_none() && (!self.replacement || self.untaken || self.requeued || self.host_closed && self.worker.provider() != alondra_core::accounts::Provider::Claude) && !self.gave_up_starting() && !crate::provider_transition::holds_execution(&*self.domain,&self.task)
+        (self.host_closed || self.owner_failed || self.moves_to_this_release) && self.native_account_refusal.is_none() && (!self.replacement || self.untaken || self.requeued || self.host_closed && self.worker.watches_native()) && !self.gave_up_starting() && self.domain.state().resumes_left(&self.task) && !crate::provider_transition::holds_execution(&*self.domain,&self.task)
     }
 }
 
@@ -2759,16 +2568,6 @@ impl Drop for Driver {
         }
         self.domain.engine().host_ended(&self.agent);
         crate::host_folders::host_ended(&*self.domain, self.worker.state_directory(), &|agent| self.domain.owns_sdk_host(agent));
-    }
-}
-
-fn feed(rules: &dyn AgentProvider, domain: &dyn Runtime, agent: &AgentId, batch: &OrderedObservation) {
-    match rules.provider() {
-        // The live view reads agy's own messages; only this crate reads the host's frames.
-        Provider::Antigravity => if let Some(message) = rules.native_message(batch) {
-            domain.engine().feed_antigravity(agent, &message);
-        },
-        provider @ (Provider::Claude | Provider::Codex) => domain.engine().feed(provider, agent, batch),
     }
 }
 
@@ -2831,48 +2630,6 @@ pub(crate) fn commit_observation(domain: &dyn Runtime, scope: &AuthorityScope, b
     domain
         .own(scope.clone(), |owner| Ok((owner.discard_observation(binding, generation, batch, normalizer, reason)?, Vec::new())))
         .map(|(staged, _)| staged)
-}
-
-/// The log line of what the host's Claude did, for the steps of its life: the session it runs,
-/// once per session, every API error it reports, with its own words, and the end of each of its
-/// turns. Everything else it says is not logged.
-fn claude_said(message: &serde_json::Value, session: &mut Option<String>) -> Option<String> {
-    match (message["type"].as_str(), message["subtype"].as_str()) {
-        (Some("system"), Some("init")) => {
-            let id = message["session_id"].as_str()?;
-            if session.as_deref() == Some(id) {
-                return None;
-            }
-            *session = Some(id.to_owned());
-            Some(format!("the SDK host's Claude runs session {id} with {}", message["model"].as_str().unwrap_or("its default model")))
-        }
-        (Some("result"), subtype) => Some(match message["is_error"].as_bool() {
-            Some(true) => format!("a turn of the SDK host's Claude failed ({}, {}{}){}", subtype.unwrap_or("no subtype"), message["terminal_reason"].as_str().unwrap_or("no reason given"),
-                status_of(message), said_text(message["result"].as_str())),
-            _ => format!("a turn of the SDK host's Claude ended ({})", message["terminal_reason"].as_str().or(subtype).unwrap_or("completed")),
-        }),
-        (Some("assistant"), _) => {
-            let error = message["error"].as_str()?;
-            let detail = message["api_error"].as_str().map_or_else(String::new, |detail| format!(", {detail}"));
-            let text = message.pointer("/message/content").and_then(serde_json::Value::as_array)
-                .and_then(|blocks| blocks.iter().find_map(|block| block["text"].as_str()));
-            Some(format!("the SDK host's Claude got an API error ({error}{detail}{}){}", status_of(message), said_text(text)))
-        }
-        _ => None,
-    }
-}
-
-/// The HTTP status of an API error Claude reported, when it gave one.
-fn status_of(message: &serde_json::Value) -> String {
-    message["api_error_status"].as_u64().map_or_else(String::new, |status| format!(", HTTP {status}"))
-}
-
-/// What Claude Code wrote of an error, on one line and at most 300 characters.
-fn said_text(text: Option<&str>) -> String {
-    let Some(text) = text.map(str::trim).filter(|text| !text.is_empty()) else { return String::new() };
-    let line: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    let clipped: String = line.chars().take(300).collect();
-    format!(": {clipped}{}", if clipped.len() < line.len() { "…" } else { "" })
 }
 
 /// Another input goes to the host first: the store issues this one's permit again once it may.
@@ -2994,15 +2751,17 @@ impl Owner {
                 }
                 let backend = driver.domain.sdk().map(|(backend, _)| backend.clone());
                 let Some(backend) = backend.filter(|_| driver.host_to_replace()) else {
-                    lost_because = driver.native_account_refusal.clone().or_else(|| Some(if driver.gave_up_starting() {
-                        format!("Claude did not start in its session in {} new hosts in a row", driver.silent_hosts + 1)
+                    lost_because = driver.native_account_refusal.clone().or_else(|| Some(if !driver.domain.state().resumes_left(&driver.task) {
+                        format!("its session ended {} times in a row before a turn of it could finish", alondra_domain_model::RESUMES_WITHOUT_PROGRESS)
+                    } else if driver.gave_up_starting() {
+                        format!("{} did not start in its session in {} new hosts in a row", driver.worker.provider().display_name(), driver.silent_hosts + 1)
                     } else {
                         "its new host stopped before it could take the task's next message".to_owned()
                     }));
                     break;
                 };
                 let relaunches = if driver.replacement { driver.relaunches + 1 } else { 0 };
-                let silent_hosts = if driver.claude_session.is_some() { 0 } else { driver.silent_hosts + 1 };
+                let silent_hosts = if driver.native_session.is_some() { 0 } else { driver.silent_hosts + 1 };
                 if driver.replacement {
                     driver.domain.pause_for_seals(pause_before_relaunch(driver.relaunches), &told);
                     if told() {
@@ -3032,9 +2791,9 @@ impl Owner {
                             log!("the new SDK host of {task} ended {why}: after {}s a new host that resumes the same session took its place (relaunch {relaunches})", waited.as_secs());
                         } else if moved {
                             next.controls.extend(controls);
-                            log!("{task} rested on the SDK host of the release before: a host of this release that resumes the same Claude session took its place");
+                            log!("{task} rested on the SDK host of the release before: a host of this release that resumes the same session took its place");
                         } else {
-                            log!("the SDK host of {task} ended under this daemon: a host that resumes the same Claude session took its place");
+                            log!("the SDK host of {task} ended under this daemon: a host that resumes the same session took its place");
                         }
                         driver = next;
                     }
@@ -3180,6 +2939,10 @@ mod tests;
 #[cfg(any(feature = "codex", feature = "real-hosts"))]
 #[path = "sdk_owner/codex_tests.rs"]
 mod codex_tests;
+#[cfg(test)]
+#[cfg(not(feature = "whole-engine"))]
+#[path = "sdk_owner/provider_names_tests.rs"]
+mod provider_names_tests;
 
 /// A door the retake threads of a test wait at after waking the domain's waiters, closed only
 /// while the test holds it.
