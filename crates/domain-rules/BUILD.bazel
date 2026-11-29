@@ -1,9 +1,10 @@
 load("//tools/layers:crates.bzl", "rules_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@crates//:defs.bzl", "all_crate_deps")
-load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
+load("//bazel/rules:rust_test.bzl", "incremental_rust_test")
 load("//bazel/rules:rust_sources.bzl", "production_sources")
 load("//bazel/rules:rust_inputs_test.bzl", "rust_inputs_test")
+load("//bazel/incremental/tests:rust_incremental_test.bzl", "compiles_incrementally_test")
 
 DOMAIN_RULES_DEPS = all_crate_deps(normal = True) + [
     "//crates/core:alondra_core",
@@ -54,7 +55,7 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
-low_opt_rust_test(
+incremental_rust_test(
     name = "domain_rules_test",
     timeout = "moderate",
     srcs = glob(["src/**/*.rs"]),
@@ -97,3 +98,11 @@ filegroup(
 )
 
 repo_tree()
+
+# Every edit of the rules recompiles this test crate: incremental, that takes 5-15 s instead of 15-37 s
+# (docs/architecture/build-graph.md).
+compiles_incrementally_test(
+    name = "domain_rules_test_compiles_incrementally_test",
+    size = "small",
+    target_under_test = ":domain_rules_test",
+)

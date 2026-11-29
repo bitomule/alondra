@@ -1,10 +1,11 @@
 load("//tools/layers:crates.bzl", "application_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
-load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
+load("//bazel/rules:rust_test.bzl", "incremental_rust_test")
 load("@crates//:defs.bzl", "all_crate_deps")
 load("//bazel/rules:rust_inputs_test.bzl", "rust_inputs_test")
 load("//:version.bzl", "VERSION")
 load("//bazel/rules:rust_sources.bzl", "production_sources")
+load("//bazel/incremental/tests:rust_incremental_test.bzl", "compiles_incrementally_test")
 
 # The orchestrator knows the engine only through the ports of engine-ports: it depends on no engine
 # subsystem, no subsystem depends on it, and only alondrad, which puts the daemon together, sees it.
@@ -49,7 +50,7 @@ TEST_DEPS = [
 # The orchestrator's own tests on the doubled hosts of engine-doubles, which the orchestrator model
 # of the Claude host model and the Codex host model play: they run no program, and no host or fake
 # is an input.
-low_opt_rust_test(
+incremental_rust_test(
     name = "engine_orchestrator_test",
     size = "medium",
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
@@ -82,3 +83,11 @@ filegroup(
 )
 
 repo_tree()
+
+# Every edit of the rules recompiles this test crate: incremental, that takes 5-15 s instead of 15-37 s
+# (docs/architecture/build-graph.md).
+compiles_incrementally_test(
+    name = "engine_orchestrator_test_compiles_incrementally_test",
+    size = "small",
+    target_under_test = ":engine_orchestrator_test",
+)

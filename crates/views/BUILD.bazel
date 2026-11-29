@@ -1,11 +1,12 @@
 load("//tools/layers:crates.bzl", "application_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@crates//:defs.bzl", "all_crate_deps")
-load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
+load("//bazel/rules:rust_test.bzl", "incremental_rust_test", "low_opt_rust_test")
 load("@rules_rust//rust:defs.bzl", "rust_test")
 load("//bazel/rules:rust_sources.bzl", "production_sources")
 load("//bazel/rules:rust.bzl", "rust_library")
 load("//bazel/rules:rust_inputs_test.bzl", "rust_inputs_test")
+load("//bazel/incremental/tests:rust_incremental_test.bzl", "compiles_incrementally_test")
 
 VIEWS_TEST_ONLY = ["src/domain_fixtures.rs"]
 
@@ -28,7 +29,7 @@ application_crate(
     deps = VIEWS_DEPS,
 )
 
-low_opt_rust_test(
+incremental_rust_test(
     name = "views_test",
     timeout = "moderate",
     compile_data = ["//crates/view-model:report_sources", "//fixtures/views:all", "//fixtures/views:cards", "//fixtures/views:metrics", "//fixtures/accounts:recorded-rows.json"],
@@ -69,7 +70,7 @@ low_opt_rust_test(
 )
 
 # What the screens show after the domain runs its commands, for every client.
-low_opt_rust_test(
+incremental_rust_test(
     name = "domain_screens_test",
     size = "small",
     crate_root = "tests/domain_screens/main.rs",
@@ -176,3 +177,14 @@ filegroup(
 )
 
 repo_tree()
+
+# Every edit of the rules recompiles this test crate: incremental, that takes 5-15 s instead of 15-37 s
+# (docs/architecture/build-graph.md).
+[
+    compiles_incrementally_test(
+        name = target + "_compiles_incrementally_test",
+        size = "small",
+        target_under_test = ":" + target,
+    )
+    for target in ["views_test", "domain_screens_test"]
+]

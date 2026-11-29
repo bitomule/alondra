@@ -1,10 +1,11 @@
 load("//tools/layers:crates.bzl", "application_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
-load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
+load("//bazel/rules:rust_test.bzl", "incremental_rust_test", "low_opt_rust_test")
 load("@crates//:defs.bzl", "all_crate_deps")
 load("//bazel/rules:rust_inputs_test.bzl", "rust_inputs_test")
 load("//:version.bzl", "VERSION")
 load("//bazel/rules:rust_sources.bzl", "production_sources")
+load("//bazel/incremental/tests:rust_incremental_test.bzl", "compiles_incrementally_test")
 
 # The SDK's crate asks the rest of the engine only through the port SdkEngine, and the rest of the
 # engine asks it only through SdkHosts; alondrad puts them together.
@@ -128,7 +129,7 @@ SDK_TEST_COMPILE_DATA = [
 # engine-doubles, with the doubled hosts the Claude host model plays; they run no program. It links
 # neither daemon-engine, engine-admission nor Codex (tools/layers/crate_layers_test.py), so an edit
 # of those does not rerun it.
-low_opt_rust_test(
+incremental_rust_test(
     name = "engine_sdk_test",
     size = "medium",
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
@@ -147,7 +148,7 @@ low_opt_rust_test(
 # always» asks which repository keeps a node's rules, which the engine runs itself rather than
 # through the port Worktrees. It links no Codex crate, and never carries a binary of the root: they
 # link every other crate, so an edit anywhere would rerun these tests.
-low_opt_rust_test(
+incremental_rust_test(
     name = "engine_sdk_engine_test",
     size = "large",
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs", "//crates/daemon-engine:src/wiring/owner_fixtures.rs"],
@@ -164,7 +165,7 @@ low_opt_rust_test(
 # The Codex cases: the same sources with the feature codex, which compiles only them, on the doubled
 # hosts the Claude and Codex host models play, with the whole engine and Codex's provider. They are
 # apart so an edit of provider-codex reruns only them.
-low_opt_rust_test(
+incremental_rust_test(
     name = "engine_sdk_codex_test",
     size = "medium",
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
@@ -243,3 +244,14 @@ filegroup(
 )
 
 repo_tree()
+
+# Every edit of the rules recompiles this test crate: incremental, that takes 5-15 s instead of 15-37 s
+# (docs/architecture/build-graph.md).
+[
+    compiles_incrementally_test(
+        name = target + "_compiles_incrementally_test",
+        size = "small",
+        target_under_test = ":" + target,
+    )
+    for target in ["engine_sdk_engine_test", "engine_sdk_test", "engine_sdk_codex_test"]
+]

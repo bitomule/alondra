@@ -1,12 +1,13 @@
 load("//bazel/rules:tree.bzl", "repo_tree")
-load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
+load("//bazel/rules:rust_test.bzl", "incremental_rust_test")
 load("//:version.bzl", "VERSION")
+load("//bazel/incremental/tests:rust_incremental_test.bzl", "compiles_incrementally_test")
 
 # The model of the whole machine: generated histories through the real domain and the decisions of
 # the daemon's loops, reached through the engine's `machine_hooks` modules. The checks
 # share one run per history across their properties; on a busy machine they alone take minutes, so
 # they keep their own crate and time limit instead of the engine's unit target.
-low_opt_rust_test(
+incremental_rust_test(
     name = "machine_model_test",
     size = "medium",
     srcs = glob(["src/**/*.rs"]),
@@ -31,3 +32,11 @@ low_opt_rust_test(
 )
 
 repo_tree()
+
+# Every edit of the rules recompiles this test crate: incremental, that takes 5-15 s instead of 15-37 s
+# (docs/architecture/build-graph.md).
+compiles_incrementally_test(
+    name = "machine_model_test_compiles_incrementally_test",
+    size = "small",
+    target_under_test = ":machine_model_test",
+)
