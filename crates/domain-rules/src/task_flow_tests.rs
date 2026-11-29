@@ -466,7 +466,11 @@ fn work_the_original_validated_is_delivered_by_the_task_that_continues_it() {
     let mut s = approved();
     validated_task(&mut s, "t-a", None);
     continuing(&mut s, Some("t-a"), ValidationVerdict::Met, "sha256:unit");
-    let ready = Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![], scope: vec![] };
+    let ledger = the(&s, "t").validation.readings.last().unwrap().ledger.clone();
+    assert_eq!(ledger.len(), 1, "the commit's ledger holds the entry the original recorded");
+    let items = s.to_validate(&"t".into(), vec![], &ledger);
+    assert!(items.is_empty(), "the entry the original recorded counts for the task that continues it: {items:?}");
+    let ready = Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items, scope: vec![] };
     assert_eq!(exec(&mut s, node("a"), ready).unwrap_err().code, "nothing_to_validate");
     must(&mut s, node("a"), present_done("result-1"));
     delivered(&s);
@@ -647,7 +651,11 @@ fn after_the_update_only_what_the_spec_engine_lists_is_validated_again() {
     block(&mut s, "c");
     next_stage(&mut s, "i", 4);
     let changed = ValidationItem { inputs: "sha256:unit-after-c2".into(), ..item(UNIT, ValidationKind::Suite) };
-    must(&mut s, node("i"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: vec![changed.clone()], scope: vec![] });
+    let entry = |listed: ValidationItem| LedgerEntry { subject: listed.subject, kind: listed.kind, inputs: listed.inputs, verdict: ValidationVerdict::Met };
+    let ledger: Vec<LedgerEntry> = round_items().into_iter().map(entry).collect();
+    let items = s.to_validate(&"t".into(), vec![changed.clone()], &ledger);
+    assert_eq!(items, [changed.clone()], "round 1's records keep billing.partial/part out, and billing/unit is listed at its new fingerprint only");
+    must(&mut s, node("i"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items, scope: vec![] });
     let task = the(&s, "t");
     let round = task.validation.current().unwrap();
     assert_eq!((round.number, round.head.as_str()), (2, C2));
@@ -726,14 +734,20 @@ fn the_agent_of_a_task_without_stages_that_changed_its_work_during_its_round_is_
 fn asking_for_validation_lists_the_ledger_entries_no_validator_recorded_as_the_delivery_refuses_them() {
     let mut s = approved();
     let full = item(FULL, ValidationKind::Adequate);
-    must(&mut s, node("a"), ready());
+    let unit_c1 = ValidationItem { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c1".into() };
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![full.clone(), unit_c1.clone()], scope: vec![] });
     must(&mut s, node("a"), record(ValidationVerdict::Met));
+    must(&mut s, node("a"), Command::RecordValidation {
+        task_id: "t".into(), subject: UNIT.into(), check: ValidationKind::Suite, verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None,
+        output: Some("test result: ok".into()), evidence: vec![], inputs: unit_c1.inputs.clone(), listed: None,
+    });
     must(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "The build is broken on this commit".into() });
+    assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Blocked);
     let entry = |subject: &str, kind, inputs: &str| LedgerEntry { subject: subject.into(), kind, inputs: inputs.into(), verdict: ValidationVerdict::Met };
     let ledger = vec![entry(FULL, ValidationKind::Adequate, &full.inputs), entry(UNIT, ValidationKind::Suite, "sha256:unit-c2")];
     let unit = ValidationItem { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c2".into() };
     let listed = s.to_validate(&"t".into(), vec![], &ledger);
-    assert_eq!(listed, [unit.clone()], "with nothing the engine lists, only the entry no validator recorded is listed");
+    assert_eq!(listed, [unit.clone()], "with nothing the engine lists, only the entry no validator recorded at its fingerprint is listed: the record at c1 does not count");
     let changed = ValidationItem { inputs: "sha256:unit-c3".into(), ..unit.clone() };
     assert_eq!(s.to_validate(&"t".into(), vec![changed.clone()], &ledger), [changed], "what the engine lists keeps its current fingerprint, without the stale entry");
     let Command::RecordCommitReading { reading: mut read, .. } = reading(vec![]) else { unreachable!() };
