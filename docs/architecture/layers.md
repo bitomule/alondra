@@ -16,7 +16,7 @@ recompiles that crate, its test and the link of the root, not half the repositor
 | `application` | foundation, domain, ports | roots |
 | `adapter-in` | foundation, domain, ports | roots |
 | `adapter-out` | foundation, domain, ports | roots |
-| `adapter-private` | foundation, domain, ports | only the adapter that owns it |
+| `adapter-private` | foundation, domain, ports | only the adapters that own it |
 | `root` | foundation, domain, domain-rules, ports, application, adapters | nobody |
 
 Pieces of the application never depend on each other, and adapters never depend on each other or on
@@ -35,7 +35,7 @@ the application: they talk through ports, and the roots wire them together.
 | application | `engine-kernel`, `daemon-engine`, `daemon-engine-machine`, `engine-admission`, `engine-orchestrator`, `engine-sdk`, `engine-github`, `engine-live`, `engine-mcp`, `engine-worktrees`, `views` |
 | adapter-in | `daemon-server` (the daemon's routes, transports, pushes and screens' cache), `cli`, `cli-tui`, `cli-mcp`, `cli-report`, `client-transport` |
 | adapter-out | `github-gh`, `provider-antigravity`, `provider-claude`, `provider-codex`, `store-sqlite`, `agent-runtime`, `system` (git, the task worktrees, the disks, the provider accounts, the processes, Alondra's plugins, the MCP sign-in listeners and the wall clock, behind the `Worktrees`, `Disk`, `Accounts`, `Processes`, `Plugins`, `SignInReturns` and `ScheduleClock` ports) |
-| adapter-private | `agent-protocol` (of `provider-claude`), `antigravity-protocol` (of `provider-antigravity`), `codex-protocol` (of `provider-codex`) |
+| adapter-private | `agent-protocol` (the wire contract with a provider's host) and `provider-host` (the durable transport to that host), both shared by `provider-antigravity`, `provider-claude` and `provider-codex` |
 | root | `alondrad`, `alondra`, `relay`, `scenarios`, `tools/sandbox` |
 
 `machine-model`, `provider-conformance`, `engine-doubles` and other `testonly` targets are tests:
@@ -148,6 +148,15 @@ its copy; the wall-clock timers of the schedule runner are the `system` adapter'
 (its response and the status of each domain refusal) is `daemon-server`'s, and the model keeps only
 the `Reply` value; and the model takes `locks` and `save` from `foundation`. They are not part of
 `engine-ports` because an edit there reopens far more of the build than an edit of either of them.
+
+The three providers share one transport to their hosts, `provider-host`: launch, adoption, ownership,
+commands, receipts, the host's journal and the orchestrator's batches. Each provider declares what
+its host is and can do (`HostSpec`: its SDK release, the capabilities it must announce, whether it
+watches a native child, runs an orchestrator, continues a CLI session or reads MCP servers) and
+translates its native session (`NativeProvider`: its normalizer and its answers to decisions). The
+per-provider copies of the protocol (`codex-protocol`, `antigravity-protocol`) went with it: each
+provider's SDK release is a value of `agent-protocol`. `PRIVATE_TO` names the adapters an
+`adapter-private` crate belongs to, so one crate can be private to several.
 
 Phase 5 put the orchestrator's batches behind the `BatchProvider` port of `engine-ports`
 (`batch_hosts.rs`), with neutral types for the profile, the MCP server and what the host saw, and

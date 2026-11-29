@@ -749,10 +749,10 @@ candidates=[{model="fixture-model",reasoning_effort="high"}]
                 assert_eq!(report["input_consumed"],false);assert_eq!(report["turn_completed"],false);
             } else {
             let directory=directory.expect("a batch that could not record what it observed keeps its folder");
-            let mut reader=alondra_codex_protocol::FramedReader::new(std::fs::File::open(directory.join("outbox")).unwrap());let mut acknowledged=0;let mut refusal=None;
+            let mut reader=alondra_agent_protocol::FramedReader::new(std::fs::File::open(directory.join("outbox")).unwrap());let mut acknowledged=0;let mut refusal=None;
             while let Some(frame)=reader.read_received().unwrap(){match &frame.frame().body{
-                alondra_codex_protocol::Body::Acknowledge(ack)=>acknowledged=acknowledged.max(ack.cursor),
-                alondra_codex_protocol::Body::Event(event)=>if let alondra_codex_protocol::Observation::Sdk{payload,..}=&event.observation && payload["method"]=="alondra/inputRefused"{assert_eq!(payload["params"]["nativeSubmitted"],false);assert_eq!(payload["params"]["code"],"paid_authorization_required");use sha2::Digest;refusal=Some((event.cursor,sha2::Sha256::digest(frame.payload()).to_vec()));},
+                alondra_agent_protocol::Body::Acknowledge(ack)=>acknowledged=acknowledged.max(ack.cursor),
+                alondra_agent_protocol::Body::Event(event)=>if let alondra_agent_protocol::Observation::Sdk{payload,..}=&event.observation && payload["method"]=="alondra/inputRefused"{assert_eq!(payload["params"]["nativeSubmitted"],false);assert_eq!(payload["params"]["code"],"paid_authorization_required");use sha2::Digest;refusal=Some((event.cursor,sha2::Sha256::digest(frame.payload()).to_vec()));},
                 _=>{}
             }}
             let (cursor,_digest)=refusal.expect("the exact positive no-submission native frame remains inspectable");

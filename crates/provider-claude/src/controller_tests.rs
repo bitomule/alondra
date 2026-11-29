@@ -2,12 +2,10 @@
 #[path = "../../agent-application/tests/support/controller.rs"]
 mod fixture_controller;
 use fixture_controller::WorkerController;
-use super::normalizer::Normalizer;
-use super::records::{InputRecord, SessionRecord};
-use super::wire::{ControlIdentity, execution, fence};
+use alondra_provider_host::{HostNormalizer, HostOwner, HostScope, InputRecord, SessionRecord};
 use alondra_agent_application::{DurableAdapter, InputMetadata};
 use alondra_agent_protocol::{
-    Body, Event as WireEvent, Frame, NativeCorrelation, Observation as WireObservation,
+    Fence, Body, Event as WireEvent, Frame, NativeCorrelation, Observation as WireObservation,
     SdkEventKind,
 };
 use alondra_domain::{ActivityView, Event};
@@ -37,7 +35,7 @@ struct RawFixture {
 struct FixtureAdapter {
     binding: ProviderBinding,
     owner: Option<OwnerGrant>,
-    normalizer: Normalizer,
+    normalizer: HostNormalizer<crate::Claude>,
     fixture: Arc<Mutex<RawFixture>>,
 }
 impl FixtureAdapter {
@@ -56,12 +54,7 @@ impl FixtureAdapter {
             )
             .unwrap(),
             owner: None,
-            normalizer: Normalizer {
-                session: None,
-                fence: None,
-                first_cursor: None,
-                host_ended: false,
-            },
+            normalizer: HostNormalizer::new(HostScope::default()),
             fixture,
         }
     }
@@ -76,8 +69,8 @@ fn input_record(value: &str) -> Vec<u8> {
     .unwrap()
 }
 impl DurableAdapter for FixtureAdapter {
-    type Normalizer = Normalizer;
-    fn normalizer(&self) -> &Normalizer {
+    type Normalizer = HostNormalizer<crate::Claude>;
+    fn normalizer(&self) -> &HostNormalizer<crate::Claude> {
         &self.normalizer
     }
     fn owner_generation(&self) -> Result<u64, AdapterError> {
@@ -106,17 +99,8 @@ impl DurableAdapter for FixtureAdapter {
         owner: OwnerGrant,
         state: AdapterState,
     ) -> Result<(), AdapterError> {
-        self.normalizer.session = Some(serde_json::from_slice(state.conversation()).unwrap());
-        self.normalizer.fence = Some(fence(
-            &owner,
-            &ControlIdentity {
-                profile_id: "fixture".into(),
-                account_id: "fixture".into(),
-                host_instance_id: "fixture".into(),
-                secret: [0; 32],
-                host_release: "fixture".into(),
-            },
-        ));
+        self.normalizer.scope.session = Some(serde_json::from_slice(state.conversation()).unwrap());
+        self.normalizer.scope.fence = Some(Fence { profile_id: "fixture".into(), account_id: "fixture".into(), data_epoch: owner.epoch().clone(), host_id: HostOwner::host(&owner).into() });
         self.owner = Some(owner);
         Ok(())
     }
@@ -154,8 +138,8 @@ impl Adapter for FixtureAdapter {
         payload["session_id"] = json!(SESSION);
         fixture.next += 1;
         let frame = Frame::new(Body::Event(WireEvent {
-            fence: self.normalizer.fence.clone().unwrap(),
-            execution: execution(owner),
+            fence: self.normalizer.scope.fence.clone().unwrap(),
+            execution: owner.wire_execution(),
             cursor: fixture.next,
             observation: WireObservation::Sdk {
                 kind: SdkEventKind::Message,

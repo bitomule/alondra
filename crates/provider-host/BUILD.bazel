@@ -1,0 +1,48 @@
+load("//tools/layers:crates.bzl", "adapter_private_crate")
+load("//bazel/rules:tree.bzl", "repo_tree")
+load("@crates//:defs.bzl", "all_crate_deps")
+load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
+load("//bazel/rules:rust_sources.bzl", "production_sources")
+
+_DEPS = [
+    "//crates/agent-protocol:agent_protocol",
+    "//crates/engine-ports:engine_ports",
+    "//crates/agent-application:agent_application",
+    "//crates/provider-contract:provider_contract",
+    "//crates/foundation:foundation",
+    "//crates/store:store",
+    "//crates/process-group:process_group",
+] + all_crate_deps(normal = True)
+
+adapter_private_crate(
+    name = "provider_host",
+    srcs = glob(["src/*.rs"], exclude = ["src/*_tests.rs"]),
+    crate_name = "alondra_provider_host",
+    version = "0.1.0",
+    deps = _DEPS,
+)
+
+low_opt_rust_test(
+    name = "provider_host_test",
+    size = "small",
+    crate_root = "src/lib.rs",
+    srcs = glob(["src/*.rs"]) + ["//crates:test_support.rs"],
+    crate_name = "alondra_provider_host",
+    edition = "2024",
+    version = "0.1.0",
+    deps = _DEPS + ["//crates/domain:domain"] + all_crate_deps(normal_dev = True),
+    compile_data = ["//crates/agent-protocol:fixtures/hello.json", "//crates/domain-store-schema:schema.sql"],
+    env = {"HOME": "."},
+)
+
+exports_files(["BUILD.bazel", "Cargo.toml", "model/host_transport.rs"], visibility = ["//crates:__subpackages__"])
+
+# The crate's production sources: the crash report's log catalog reads them, and fails on a test
+# file among them.
+filegroup(
+    name = "report_sources",
+    srcs = production_sources(),
+    visibility = ["//crates/alondra:__pkg__", "//crates/cli-report:__pkg__"],
+)
+
+repo_tree()

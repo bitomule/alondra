@@ -321,6 +321,7 @@ pub const VOCABULARY_SOURCES: &[&str] = &[
     "crates/agent-protocol/src",
     "crates/agent-runtime/src",
     "crates/provider-claude/src",
+    "crates/provider-host/src",
     "crates/provider-contract/src",
     "crates/process-group/src",
 ];

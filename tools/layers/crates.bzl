@@ -111,7 +111,7 @@ layer_table = rule(
 def _visibility(package, test_visibility):
     layer = CRATE_LAYERS[package]
     if layer == ADAPTER_PRIVATE:
-        users = [PRIVATE_TO[package]]
+        users = list(PRIVATE_TO[package])
         groups = []
     else:
         users = []
@@ -208,7 +208,7 @@ def adapter_out_crate(name, srcs, deps = [], crate_name = None, crate_root = Non
     _library(ADAPTER_OUT, name, srcs, deps, crate_name, crate_root, compile_data, version, test_visibility)
 
 def adapter_private_crate(name, srcs, deps = [], crate_name = None, crate_root = None, compile_data = [], version = None, test_visibility = []):
-    """A part of one adapter, seen only by it (`PRIVATE_TO`) and its tests. Arguments as `foundation_crate`."""
+    """A part of the adapters that own it, seen only by them (`PRIVATE_TO`) and their tests. Arguments as `foundation_crate`."""
     _library(ADAPTER_PRIVATE, name, srcs, deps, crate_name, crate_root, compile_data, version, test_visibility)
 
 def root_library(name, srcs, deps = [], crate_name = None, crate_root = None, compile_data = [], version = None, test_visibility = []):

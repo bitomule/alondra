@@ -1,6 +1,7 @@
-use alondra_antigravity_protocol::{
-    Attach, Body, Command, CommandRegistry, CommandStatus, Execution, Fence, Frame, FramedReader,
-    HostExpectation, ReceiptOutcome, ReceiptPhase, ReceivedFrame, SDK_VERSION,
+use crate::provider::HostSpec;
+use alondra_agent_protocol::{
+    SdkRelease, Attach, Body, Command, CommandRegistry, CommandStatus, Execution, Fence, Frame, FramedReader,
+    HostExpectation, ReceiptOutcome, ReceiptPhase, ReceivedFrame,
     encode, owner_proof, verify_host_proof,
 };
 use alondra_engine_ports::agent_host::VerifiedArtifact;
@@ -59,7 +60,7 @@ impl HostOwner for OwnerGrant {
     }
     fn wire_execution(&self) -> Execution {
         let stamp = self.execution();
-        Execution::Task(alondra_antigravity_protocol::TaskExecution {
+        Execution::Task(alondra_agent_protocol::TaskExecution {
             task_id: stamp.task().clone(),
             agent_id: stamp.node().clone(),
             conversation_id: stamp.conversation().as_str().into(),
@@ -69,13 +70,12 @@ impl HostOwner for OwnerGrant {
     }
 }
 
-/// What a host must declare before an owner attaches: a task's Antigravity asks for decisions
-/// that only a host which can carry them may hold. Antigravity runs no orchestrator, so a host of
-/// an orchestrator execution is refused whatever it declares.
-fn required_capabilities(execution: &Execution) -> Option<&'static [&'static str]> {
+/// What a host must declare before an owner attaches: a task's native session asks for decisions
+/// that only a host which can carry them may hold; an orchestrator batch asks for none.
+fn required_capabilities(spec: &HostSpec, execution: &Execution) -> Option<&'static [&'static str]> {
     match execution {
-        Execution::Task(_) => Some(&["streaming_input", "owner_attach", "commit_ack", "exact_decisions"]),
-        Execution::Orchestrator(_) => None,
+        Execution::Task(_) => Some(spec.task_capabilities),
+        Execution::Orchestrator(_) => spec.orchestrator_capabilities,
     }
 }
 
@@ -89,8 +89,8 @@ pub(super) struct LaunchedAs {
     pub sdk_version: String,
 }
 impl LaunchedAs {
-    pub fn this_release(artifact: &VerifiedArtifact) -> Self {
-        Self { host_sha256: artifact.artifact_sha256().into(), executable_sha256: artifact.executable_sha256().into(), sdk_version: SDK_VERSION.into() }
+    pub fn this_release(artifact: &VerifiedArtifact, sdk: &SdkRelease) -> Self {
+        Self { host_sha256: artifact.artifact_sha256().into(), executable_sha256: artifact.executable_sha256().into(), sdk_version: sdk.version.into() }
     }
 }
 
@@ -102,7 +102,7 @@ pub(super) struct ControlIdentity {
     pub host_release: String,
 }
 
-/// Owned by the private Antigravity adapter, never returned by the public controller.
+/// Owned by the host adapter, never returned by the public controller.
 pub(super) struct Connection {
     reader: FramedReader<DeadlineReader>,
     read_deadline: Arc<Mutex<Instant>>,
@@ -110,6 +110,8 @@ pub(super) struct Connection {
     probe: UnixStream,
     pending_attach: Attach,
     capabilities: Vec<String>,
+    /// The host whose handled frames the virtual clock waits for, when it reports them.
+    frames_host: Option<String>,
     commands: CommandRegistry,
     queued: VecDeque<ReceivedFrame>,
     queued_bytes: usize,
@@ -120,17 +122,18 @@ impl Connection {
     pub fn attach(
         stream: UnixStream,
         owner: &impl HostOwner,
+        spec: &HostSpec,
         launched: &LaunchedAs,
         control: &ControlIdentity,
         committed_cursor: u64,
         deadline: Instant,
     ) -> Result<Self, AdapterError> {
-        if committed_cursor > alondra_antigravity_protocol::MAX_SAFE_INTEGER {
+        if committed_cursor > alondra_agent_protocol::MAX_SAFE_INTEGER {
             return Err(invalid("persisted host cursor bound"));
         }
         let fence = fence(owner, control);
         let execution = execution(owner);
-        let required = required_capabilities(&execution).ok_or_else(|| invalid("Antigravity runs no orchestrator"))?;
+        let required = required_capabilities(spec, &execution).ok_or_else(|| invalid("this provider runs no orchestrator"))?;
         fence.validate().map_err(protocol)?;
         execution.validate().map_err(protocol)?;
         let mut writer = stream.try_clone().map_err(disconnected)?;
@@ -150,6 +153,7 @@ impl Connection {
                 host_release: &control.host_release,
                 host_sha256: &launched.host_sha256,
                 sdk_version: &launched.sdk_version,
+                adoptable_sdk_versions: spec.sdk.adoptable,
                 required_capabilities: required,
             })
             .map_err(protocol)?;
@@ -177,7 +181,9 @@ impl Connection {
             proof: String::new(),
         };
         pending_attach.proof = owner_proof(&control.secret, &pending_attach).map_err(protocol)?;
+        let frames_host = spec.reports_handled_frames.then(|| control.host_instance_id.clone());
         write(
+            frames_host.as_deref(),
             &mut writer,
             &encode(&Frame::new(Body::Attach(pending_attach.clone()))).map_err(protocol)?,
             deadline,
@@ -194,6 +200,7 @@ impl Connection {
             probe,
             pending_attach,
             capabilities: hello.capabilities,
+            frames_host,
             commands: CommandRegistry::new(fence, execution).map_err(protocol)?,
             queued: VecDeque::new(),
             queued_bytes: 0,
@@ -249,7 +256,7 @@ impl Connection {
             ReceiptWait::Within(deadline) => deadline,
             ReceiptWait::WhileTheHostLives(io) => alondra_foundation::clock::instant().into_std().checked_add(io).ok_or(AdapterError::Disconnected)?,
         };
-        write(&mut self.writer, prepared.bytes(), written)?;
+        write(self.frames_host.as_deref(), &mut self.writer, prepared.bytes(), written)?;
         let expected_command = command.command_id.clone();
         loop {
             let deadline = wait.next_frame(&self.probe)?;
@@ -257,7 +264,7 @@ impl Connection {
             match &received.frame().body {
                 Body::Receipt(receipt) => {
                     match self.commands.receipt(receipt) {
-                        Ok(_) | Err(alondra_antigravity_protocol::Error::UnknownCommand) => {}
+                        Ok(_) | Err(alondra_agent_protocol::Error::UnknownCommand) => {}
                         Err(error) => return Err(protocol(error)),
                     }
                     if receipt.command_id == expected_command {
@@ -319,7 +326,7 @@ impl Connection {
         }
         // A re-send is a deliberate replay, so a duplicate is expected, not a conflict.
         self.commands.record(command).map_err(protocol)?;
-        write(&mut self.writer, prepared.bytes(), deadline)?;
+        write(self.frames_host.as_deref(), &mut self.writer, prepared.bytes(), deadline)?;
         let expected_command = command.command_id.clone();
         loop {
             let received = receive(&mut self.reader, &self.read_deadline, deadline)?;
@@ -338,9 +345,12 @@ impl Connection {
             }
         }
     }
+    pub(super) fn supports_plan_supersession(&self) -> bool {
+        self.capabilities.iter().any(|capability| capability == "plan_supersession")
+    }
     /// Whether the host announced the capability that carries `action`. One that did not is never
     /// sent it, as its release may not even read it: the action is refused before any offer.
-    fn carries(&self, action: &alondra_antigravity_protocol::Action) -> bool {
+    fn carries(&self, action: &alondra_agent_protocol::Action) -> bool {
         action.capability().is_none_or(|capability| self.capabilities.iter().any(|announced| announced == capability))
     }
     pub fn prepare(
@@ -381,7 +391,7 @@ impl Connection {
                     // After adoption the host re-sends receipts for commands this fresh registry
                     // never issued; those are reconciled separately, so an unknown one is ignored.
                     match self.commands.receipt(receipt) {
-                        Ok(_) | Err(alondra_antigravity_protocol::Error::UnknownCommand) => {}
+                        Ok(_) | Err(alondra_agent_protocol::Error::UnknownCommand) => {}
                         Err(error) => return Err(protocol(error)),
                     }
                 }
@@ -422,7 +432,7 @@ impl Connection {
         if self.cursor.delivered != Some(cursor) {
             return Err(invalid("ACK exceeds delivered evidence"));
         }
-        let frame = Frame::new(Body::Acknowledge(alondra_antigravity_protocol::Acknowledge {
+        let frame = Frame::new(Body::Acknowledge(alondra_agent_protocol::Acknowledge {
             fence: self.pending_attach.fence.clone(),
             execution: self.pending_attach.execution.clone(),
             host_instance_id: self.pending_attach.host_instance_id.clone(),
@@ -430,6 +440,7 @@ impl Connection {
             cursor,
         }));
         let result = write(
+            self.frames_host.as_deref(),
             &mut self.writer,
             &encode(&frame).map_err(protocol)?,
             deadline,
@@ -530,8 +541,15 @@ fn receive(
         .map_err(protocol)?
         .ok_or(AdapterError::Disconnected)
 }
-fn write(writer: &mut UnixStream, bytes: &[u8], deadline: Instant) -> Result<(), AdapterError> {
-    write_bounded(writer, bytes, deadline, || alondra_foundation::clock::instant().into_std()).map_err(disconnected)
+fn write(host: Option<&str>, writer: &mut UnixStream, bytes: &[u8], deadline: Instant) -> Result<(), AdapterError> {
+    if let Some(host) = host {
+        alondra_foundation::clock::frame_sent(host);
+    }
+    let written = write_bounded(writer, bytes, deadline, || alondra_foundation::clock::instant().into_std()).map_err(disconnected);
+    if let (Some(host), Err(_)) = (host, &written) {
+        alondra_foundation::clock::frame_handled(host);
+    }
+    written
 }
 fn write_bounded<W: Write + TimeoutWriter>(
     writer: &mut W,
@@ -576,7 +594,7 @@ fn disconnected(error: std::io::Error) -> AdapterError {
 fn invalid(message: &str) -> AdapterError {
     AdapterError::Protocol(message.into())
 }
-fn protocol(error: alondra_antigravity_protocol::Error) -> AdapterError {
+fn protocol(error: alondra_agent_protocol::Error) -> AdapterError {
     AdapterError::Protocol(error.to_string())
 }
 pub(super) fn fence(owner: &impl HostOwner, control: &ControlIdentity) -> Fence {
@@ -688,7 +706,7 @@ mod tests {
             "host-test"
         }
         fn wire_execution(&self) -> Execution {
-            Execution::Task(alondra_antigravity_protocol::TaskExecution {
+            Execution::Task(alondra_agent_protocol::TaskExecution {
                 task_id: "task-test".into(),
                 agent_id: "agent-test".into(),
                 conversation_id: "conversation-test".into(),
@@ -701,21 +719,21 @@ mod tests {
     /// its reader and writer to `then` and returns what that returns.
     fn attached_host<T: Send + 'static>(
         owner: &FixtureOwner,
-        then: impl FnOnce(FramedReader<UnixStream>, alondra_antigravity_protocol::FramedWriter<UnixStream>) -> T + Send + 'static,
+        then: impl FnOnce(FramedReader<UnixStream>, alondra_agent_protocol::FramedWriter<UnixStream>) -> T + Send + 'static,
     ) -> (Connection, std::thread::JoinHandle<T>) {
         let control = ControlIdentity { profile_id: "default".into(), account_id: "account-test".into(), host_instance_id: "instance-test".into(), secret: [7; 32], host_release: "0.3.5".into() };
-        let launched = LaunchedAs { host_sha256: "b".repeat(64), executable_sha256: "c".repeat(64), sdk_version: SDK_VERSION.into() };
+        let launched = LaunchedAs { host_sha256: "b".repeat(64), executable_sha256: "c".repeat(64), sdk_version: crate::provider::TEST_HOST.sdk.version.into() };
         let (daemon, host) = UnixStream::pair().unwrap();
         let (fence, execution) = (fence(owner, &control), execution(owner));
-        let hello = Frame::new(Body::Hello(alondra_antigravity_protocol::Hello {
-            protocol_versions: vec![alondra_antigravity_protocol::PROTOCOL_VERSION],
-            capabilities: ["streaming_input", "owner_attach", "commit_ack", "exact_decisions"].map(String::from).to_vec(),
+        let hello = Frame::new(Body::Hello(alondra_agent_protocol::Hello {
+            protocol_versions: vec![alondra_agent_protocol::PROTOCOL_VERSION],
+            capabilities: ["streaming_input", "owner_attach", "commit_ack", "exact_decisions", "native_account_policy", "causal_child_continuations"].map(String::from).to_vec(),
             fence: fence.clone(),
             host_release: control.host_release.clone(),
             host_sha256: launched.host_sha256.clone(),
             sdk_version: launched.sdk_version.clone(),
         }));
-        let challenge = Frame::new(Body::Challenge(alondra_antigravity_protocol::Challenge {
+        let challenge = Frame::new(Body::Challenge(alondra_agent_protocol::Challenge {
             fence,
             execution,
             host_instance_id: control.host_instance_id.clone(),
@@ -724,13 +742,13 @@ mod tests {
         }));
         let secret = control.secret;
         let host = std::thread::spawn(move || {
-            let mut writer = alondra_antigravity_protocol::FramedWriter::new(host.try_clone().unwrap());
+            let mut writer = alondra_agent_protocol::FramedWriter::new(host.try_clone().unwrap());
             let mut reader = FramedReader::new(host);
             writer.write(&hello).unwrap();
             writer.write(&challenge).unwrap();
             let Some(Frame { body: Body::Attach(attach), .. }) = reader.read().unwrap() else { panic!("the owner attaches") };
-            let proof = alondra_antigravity_protocol::host_proof(&secret, &attach).unwrap();
-            writer.write(&Frame::new(Body::Attached(alondra_antigravity_protocol::Attached {
+            let proof = alondra_agent_protocol::host_proof(&secret, &attach).unwrap();
+            writer.write(&Frame::new(Body::Attached(alondra_agent_protocol::Attached {
                 fence: attach.fence.clone(),
                 execution: attach.execution.clone(),
                 host_instance_id: attach.host_instance_id.clone(),
@@ -739,10 +757,10 @@ mod tests {
             }))).unwrap();
             then(reader, writer)
         });
-        let connection = Connection::attach(daemon, owner, &launched, &control, 0, Instant::now() + Duration::from_secs(30)).unwrap();
+        let connection = Connection::attach(daemon, owner, &crate::provider::TEST_HOST, &launched, &control, 0, Instant::now() + Duration::from_secs(30)).unwrap();
         (connection, host)
     }
-    fn command(connection: &Connection, owner: &FixtureOwner, action: alondra_antigravity_protocol::Action) -> PreparedCommand {
+    fn command(connection: &Connection, owner: &FixtureOwner, action: alondra_agent_protocol::Action) -> PreparedCommand {
         connection.prepare(owner, Command {
             fence: connection.pending_attach.fence.clone(),
             execution: connection.pending_attach.execution.clone(),
@@ -752,7 +770,7 @@ mod tests {
         }).unwrap()
     }
     fn first_input(connection: &Connection, owner: &FixtureOwner) -> PreparedCommand {
-        command(connection, owner, alondra_antigravity_protocol::Action::Start {
+        command(connection, owner, alondra_agent_protocol::Action::Start {
             cwd: "/Users/ana/work".into(),
             input_id: alondra_foundation::MessageUuid::new("00000000-0000-4000-8000-000000000001").unwrap(),
             prompt: "Write the release notes".into(),
@@ -765,7 +783,7 @@ mod tests {
     fn an_action_the_host_did_not_announce_is_refused_without_reaching_it() {
         let owner = FixtureOwner("epoch-test".into());
         let (mut connection, host) = attached_host(&owner, |mut reader, _| std::iter::from_fn(|| reader.read().ok().flatten()).count());
-        let clear = command(&connection, &owner, alondra_antigravity_protocol::Action::McpClearAuth { server: "linear".into() });
+        let clear = command(&connection, &owner, alondra_agent_protocol::Action::McpClearAuth { server: "linear".into() });
         assert_eq!(connection.submit(&owner, &clear, ReceiptWait::Within(Instant::now() + Duration::from_secs(30))).unwrap(), Handoff::RefusedBeforeOffer);
         drop(connection);
         assert_eq!(host.join().unwrap(), 0, "the host got nothing after the attach");
@@ -785,34 +803,47 @@ mod tests {
         host.join().unwrap();
     }
     #[test]
-    fn a_task_host_that_cannot_carry_decisions_is_refused_and_no_orchestrator_host_is_attached() {
+    fn a_provider_that_runs_no_orchestrator_refuses_its_hosts_whatever_they_declare() {
+        let orchestrator = Execution::Orchestrator(alondra_agent_protocol::OrchestratorExecution {
+            lane: alondra_agent_protocol::OrchestratorLane::Orchestrator,
+            run_id: "run".into(),
+            conversation_id: "conversation".into(),
+            generation: 1,
+        });
+        let without = HostSpec { orchestrator_capabilities: None, ..crate::provider::TEST_HOST };
+        assert_eq!(required_capabilities(&without, &orchestrator), None);
+        assert!(required_capabilities(&crate::provider::TEST_HOST, &orchestrator).is_some());
+    }
+    #[test]
+    fn a_task_host_that_cannot_carry_decisions_is_refused_and_an_orchestrator_host_needs_none() {
         let Body::Hello(mut hello) = serde_json::from_slice::<Frame>(include_bytes!("../../agent-protocol/fixtures/hello.json")).unwrap().body else { unreachable!() };
-        hello.sdk_version = SDK_VERSION.into();
-        hello.capabilities = ["streaming_input", "owner_attach", "commit_ack"].map(String::from).to_vec();
-        let task = Execution::Task(alondra_antigravity_protocol::TaskExecution {
+        hello.sdk_version = crate::provider::TEST_HOST.sdk.version.into();
+        hello.capabilities = ["streaming_input", "owner_attach", "commit_ack", "native_account_policy", "causal_child_continuations"].map(String::from).to_vec();
+        let task = Execution::Task(alondra_agent_protocol::TaskExecution {
             task_id: "task".into(),
             agent_id: "node".into(),
             conversation_id: "conversation".into(),
             process_instance_id: "process".into(),
             generation: 1,
         });
-        let orchestrator = Execution::Orchestrator(alondra_antigravity_protocol::OrchestratorExecution {
-            lane: alondra_antigravity_protocol::OrchestratorLane::Orchestrator,
+        let orchestrator = Execution::Orchestrator(alondra_agent_protocol::OrchestratorExecution {
+            lane: alondra_agent_protocol::OrchestratorLane::Orchestrator,
             run_id: "run".into(),
             conversation_id: "conversation".into(),
             generation: 1,
         });
-        let expect = |hello: &alondra_antigravity_protocol::Hello| hello.negotiate(&HostExpectation {
+        let expect = |hello: &alondra_agent_protocol::Hello, execution: &Execution| hello.negotiate(&HostExpectation {
             fence: &hello.fence,
             host_release: &hello.host_release,
             host_sha256: &hello.host_sha256,
             sdk_version: &hello.sdk_version,
-            required_capabilities: required_capabilities(&task).unwrap(),
+            adoptable_sdk_versions: crate::provider::TEST_HOST.sdk.adoptable,
+            required_capabilities: required_capabilities(&crate::provider::TEST_HOST, execution).unwrap(),
         });
-        assert!(matches!(expect(&hello), Err(alondra_antigravity_protocol::Error::MissingCapability)));
+        assert!(matches!(expect(&hello, &task), Err(alondra_agent_protocol::Error::MissingCapability)));
+        assert!(expect(&hello, &orchestrator).is_ok());
         hello.capabilities.push("exact_decisions".into());
-        assert!(expect(&hello).is_ok());
-        assert_eq!(required_capabilities(&orchestrator), None);
+        assert!(expect(&hello, &task).is_ok());
     }
     // A host that ends right after its last frames, such as the interrupted result of a close, leaves
     // them in the socket for a daemon that reads them later.
@@ -844,12 +875,27 @@ mod tests {
             .err()
             .expect("fragmented frame must time out");
         assert!(
-            matches!(error, alondra_antigravity_protocol::Error::Io(ref error) if error.kind() == std::io::ErrorKind::TimedOut)
+            matches!(error, alondra_agent_protocol::Error::Io(ref error) if error.kind() == std::io::ErrorKind::TimedOut)
         );
         assert!(matches!(
             reader.read_received(),
-            Err(alondra_antigravity_protocol::Error::Poisoned)
+            Err(alondra_agent_protocol::Error::Poisoned)
         ));
+    }
+    struct PartialWriter(Vec<u8>);
+    impl TimeoutWriter for PartialWriter {
+        fn timeout(&self, _: Duration) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    impl Write for PartialWriter {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.push(bytes[0]);
+            Ok(1)
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
     }
     struct LateSocket {
         timeouts_left: usize,
@@ -911,21 +957,6 @@ mod tests {
         let mut writer = TimedOutWriter { timeouts_left: 2, written: Vec::new() };
         write_bounded(&mut writer, b"command", deadline, || now).unwrap();
         assert_eq!(writer.written, b"command");
-    }
-    struct PartialWriter(Vec<u8>);
-    impl TimeoutWriter for PartialWriter {
-        fn timeout(&self, _: Duration) -> std::io::Result<()> {
-            Ok(())
-        }
-    }
-    impl Write for PartialWriter {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0.push(bytes[0]);
-            Ok(1)
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
-        }
     }
     #[test]
     fn fragmented_command_write_cannot_reset_absolute_deadline() {

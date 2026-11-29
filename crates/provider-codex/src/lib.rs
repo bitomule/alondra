@@ -1,13 +1,10 @@
-//! Durable Codex execution through the application-owned transaction and retained host.
-mod adapter;
+//! Codex through the shared host transport: what its host is, and the translation of its native
+//! app-server session.
 mod agent;
-mod batch;
 mod context;
-mod ended;
+mod decision;
 mod normalizer;
-mod records;
 mod session_worktrees;
-mod wire;
 
 #[cfg(test)]
 #[path = "../../test_support.rs"]
@@ -17,18 +14,21 @@ mod conformance_tests;
 #[cfg(all(test, any(feature = "host_fixture", feature = "host_model")))]
 mod host_cases_tests;
 
-pub use adapter::{CodexWorker, Found, answered_by_event, answered_control, native_exited};
-pub use batch::{BatchHost, Batches, HostEvent, McpServer, OrchestratorProfile, PendingHostEvent};
+pub use agent::{Codex, wire};
+pub use alondra_provider_host::{
+    EndedJournal, Execution, Found, HostEvent, HostOwner, McpServer, OrchestratorExecution, OrchestratorLane, OrchestratorProfile, PendingHostEvent,
+    Retained, answered_by_event, answered_control, conversation_session,
+};
 pub use context::{ContextEvent, SessionFailure, context_event, native_message, account_refusal, session_failure};
-pub use ended::{EndedJournal, Retained};
-pub use agent::{wire, Codex};
 pub use normalizer::{background_left,live_scope,blocked_policy,LiveScope};
-pub use records::conversation_session;
 pub use session_worktrees::NoSessionWorktrees;
-pub use wire::HostOwner;
-pub use alondra_codex_protocol::{Execution, OrchestratorExecution, OrchestratorLane};
-#[cfg(test)]
-use alondra_codex_protocol as archive_protocol;
-#[cfg(test)]
-#[path = "../../provider-claude/src/archive_tests.rs"]
-mod archive_tests;
+
+pub type CodexWorker = alondra_provider_host::HostWorker<Codex>;
+pub type BatchHost<O> = alondra_provider_host::BatchHost<Codex, O>;
+pub type Batches = alondra_provider_host::Batches<Codex>;
+
+/// Whether the host observed the end of its Codex: its exit, or the transport failure after which
+/// the host ends it.
+pub fn native_exited(observation: &alondra_provider_contract::OrderedObservation) -> bool {
+    alondra_provider_host::native_exited::<Codex>(observation)
+}

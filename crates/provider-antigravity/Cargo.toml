@@ -6,8 +6,9 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-alondra-antigravity-protocol.workspace = true
+alondra-agent-protocol.workspace = true
 alondra-engine-ports.workspace = true
+alondra-provider-host.workspace = true
 alondra-agent-application.workspace = true
 alondra-provider-contract.workspace = true
 alondra-foundation.workspace = true

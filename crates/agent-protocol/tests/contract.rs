@@ -6,6 +6,9 @@ use std::io::{self, Cursor, Read, Write};
 const START: &[u8] = include_bytes!("../fixtures/start.json");
 const DECISION: &[u8] = include_bytes!("../fixtures/decision.json");
 const CATALOG: &str = include_str!("../fixtures/sdk-errors.json");
+const SDK: SdkRelease = SdkRelease { name: "Agent SDK", version: "0.3.300", adoptable: &["0.3.300"], oldest_host_release: "0.3.5" };
+const SDK_VERSION: &str = SDK.version;
+const OLDEST_ADOPTABLE_HOST_RELEASE: &str = SDK.oldest_host_release;
 const HELLO: &[u8] = include_bytes!("../fixtures/hello.json");
 const RECEIPT: &[u8] = include_bytes!("../fixtures/receipt.json");
 const EVENT: &[u8] = include_bytes!("../fixtures/event.json");
@@ -290,6 +293,7 @@ fn handshake_requires_owned_host_sdk_version_and_every_capability() {
         host_release: "fixture-release",
         host_sha256: &"a".repeat(64),
         sdk_version: SDK_VERSION,
+        adoptable_sdk_versions: SDK.adoptable,
         required_capabilities: &required,
     };
     assert_eq!(hello.negotiate(&expected).unwrap(), PROTOCOL_VERSION);
@@ -1740,7 +1744,7 @@ fn a_host_of_another_release_is_expected_as_it_was_launched_and_only_with_an_sdk
     hello.host_sha256 = "c".repeat(64);
     let fence = hello.fence.clone();
     let required = ["streaming_input", "exact_decisions"];
-    let launched_as = HostExpectation { fence: &fence, host_release: "0.3.4", host_sha256: &"c".repeat(64), sdk_version: SDK_VERSION, required_capabilities: &required };
+    let launched_as = HostExpectation { fence: &fence, host_release: "0.3.4", host_sha256: &"c".repeat(64), sdk_version: SDK_VERSION, adoptable_sdk_versions: SDK.adoptable, required_capabilities: &required };
     assert_eq!(hello.negotiate(&launched_as).unwrap(), PROTOCOL_VERSION);
     hello.sdk_version = "0.2.999".into();
     let unknown_sdk = HostExpectation { sdk_version: "0.2.999", ..launched_as };
@@ -1749,14 +1753,14 @@ fn a_host_of_another_release_is_expected_as_it_was_launched_and_only_with_an_sdk
 
 #[test]
 fn a_live_host_is_adopted_from_the_oldest_adoptable_release_on_and_only_with_an_sdk_this_daemon_reads() {
-    assert_eq!(refuses_adoption(OLDEST_ADOPTABLE_HOST_RELEASE, SDK_VERSION), None);
-    assert_eq!(refuses_adoption("0.3.10", SDK_VERSION), None, "releases compare by number, not as text");
-    assert_eq!(refuses_adoption("1.0.0", SDK_VERSION), None);
+    assert_eq!(SDK.refuses_adoption(OLDEST_ADOPTABLE_HOST_RELEASE, SDK_VERSION), None);
+    assert_eq!(SDK.refuses_adoption("0.3.10", SDK_VERSION), None, "releases compare by number, not as text");
+    assert_eq!(SDK.refuses_adoption("1.0.0", SDK_VERSION), None);
     for older in ["0.3.4", "0.2.99"] {
-        assert!(refuses_adoption(older, SDK_VERSION).is_some_and(|why| why.contains(older)), "{older}");
+        assert!(SDK.refuses_adoption(older, SDK_VERSION).is_some_and(|why| why.contains(older)), "{older}");
     }
     for unreadable in ["", "0.3", "0.3.5.1", "0.3.x", "0.3.5-beta"] {
-        assert!(refuses_adoption(unreadable, SDK_VERSION).is_some(), "{unreadable:?}");
+        assert!(SDK.refuses_adoption(unreadable, SDK_VERSION).is_some(), "{unreadable:?}");
     }
-    assert!(refuses_adoption("0.3.9", "0.2.999").is_some_and(|why| why.contains("0.2.999")));
+    assert!(SDK.refuses_adoption("0.3.9", "0.2.999").is_some_and(|why| why.contains("0.2.999")));
 }

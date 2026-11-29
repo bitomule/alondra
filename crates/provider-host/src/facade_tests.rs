@@ -46,7 +46,7 @@ impl Fixture {
             LifecycleTransaction::attach(raw, AuthorityScope::new(epoch.into()).unwrap()).unwrap();
         let binding = ProviderBinding::new(
             "binding".into(),
-            "claude-agent-sdk".into(),
+            "host-fixture".into(),
             "instance".into(),
             "configuration".into(),
             1,

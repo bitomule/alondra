@@ -12,7 +12,7 @@ fn runtime(domain: &Arc<DomainRuntime>) -> Arc<dyn alondra_engine_ports::Runtime
 /// What the host wrote once the disk filled (27 November): an event whose write landed but failed,
 /// so the host never counted it, and its exit under the same cursor.
 fn repeat_a_cursor(folder: &Path, session: &str) {
-    use alondra_codex_protocol::{Body, Event, Frame, FramedReader, NativeCorrelation, Observation, SdkEventKind, encode};
+    use alondra_agent_protocol::{Body, Event, Frame, FramedReader, NativeCorrelation, Observation, SdkEventKind, encode};
     let outbox = folder.join("outbox");
     let mut reader = FramedReader::new(std::fs::File::open(&outbox).unwrap());
     let mut last = None;

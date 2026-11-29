@@ -2,9 +2,9 @@
 //! `session/update` as it came and marks the life of each `session/prompt` itself
 //! (`alondra/promptSent`, `alondra/promptEnded`, `alondra/promptFailed`), since ACP names no turn:
 //! a prompt is a turn, open from its request to its answer.
-use crate::records::{InputRecord, SessionRecord};
+use alondra_provider_host::{HostScope, InputRecord};
 use alondra_agent_application::{Normalization, ObservationMetadata, ObservationNormalizer};
-use alondra_antigravity_protocol::{Body, DecisionKind, DecisionOutcome, Fence, FramedReader, Observation as WireObservation};
+use alondra_agent_protocol::{Body, DecisionKind, DecisionOutcome, FramedReader, Observation as WireObservation};
 use alondra_foundation::{InputId, MessageUuid, TurnId};
 use alondra_provider_contract::{runs_gh_pr_close, AdapterError, ApiFailure, Observation, OrderedObservation, TurnOutcome};
 use alondra_store::{ContextSource, TaskContextItem};
@@ -13,11 +13,13 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Cursor;
 
-pub(super) struct Normalizer {
-    pub session: Option<SessionRecord>,
-    pub fence: Option<Fence>,
-    pub first_cursor: Option<u64>,
-    pub host_ended: bool,
+/// Antigravity's translation, read under what the transport knows of the host.
+pub(super) struct Normalizer<'a>(pub &'a HostScope);
+impl std::ops::Deref for Normalizer<'_> {
+    type Target = HostScope;
+    fn deref(&self) -> &HostScope {
+        self.0
+    }
 }
 
 /// The most of a turn's answer kept for the task's context.
@@ -118,7 +120,7 @@ impl Checkpoint {
     }
 }
 
-impl ObservationNormalizer for Normalizer {
+impl ObservationNormalizer for Normalizer<'_> {
     fn skip(&self, batch: &OrderedObservation, metadata: &ObservationMetadata<'_, '_>) -> Result<Normalization, AdapterError> {
         if &batch.execution != metadata.execution() || batch.cursor != metadata.cursor() {
             return invalid();
@@ -128,14 +130,14 @@ impl ObservationNormalizer for Normalizer {
         Normalization::new(Vec::new(), serde_json::to_vec(&state).map_err(|_| AdapterError::InvalidObservation)?)
     }
     fn normalize(&self, batch: &OrderedObservation, metadata: &ObservationMetadata<'_, '_>) -> Result<Normalization, AdapterError> {
-        if &batch.execution != metadata.execution() || batch.cursor != metadata.cursor() || self.session.is_none() || batch.evidence.is_empty() || batch.evidence.len() > alondra_antigravity_protocol::MAX_FRAME_BYTES {
+        if &batch.execution != metadata.execution() || batch.cursor != metadata.cursor() || self.session.is_none() || batch.evidence.is_empty() || batch.evidence.len() > alondra_agent_protocol::MAX_FRAME_BYTES {
             return invalid();
         }
         let mut framed = (batch.evidence.len() as u32).to_be_bytes().to_vec();
         framed.extend_from_slice(&batch.evidence);
         let received = FramedReader::new(Cursor::new(framed)).read_received().map_err(|_| AdapterError::InvalidObservation)?.ok_or(AdapterError::InvalidObservation)?;
         let Body::Event(event) = &received.frame().body else { return invalid() };
-        let alondra_antigravity_protocol::Execution::Task(execution) = &event.execution else { return invalid() };
+        let alondra_agent_protocol::Execution::Task(execution) = &event.execution else { return invalid() };
         if event.cursor != batch.cursor || self.fence.as_ref() != Some(&event.fence)
             || execution.task_id != *batch.execution.task() || execution.agent_id != *batch.execution.node()
             || execution.conversation_id != batch.execution.conversation().as_str()

@@ -2,10 +2,9 @@
 //! request names its own options; Alondra answers with one of them, chosen here from the request
 //! as the domain kept it, and never with an `allow_always` or `reject_always` option, which would
 //! write permission rules into the user's `agy` settings.
-use alondra_antigravity_protocol::{Action, Decision as WireDecision, DecisionKind as WireKind};
-use alondra_foundation::RequestId;
+use alondra_agent_protocol::Decision as WireDecision;
 use alondra_provider_contract::AdapterError;
-use alondra_store::{Decision, DecisionKind, DecisionRequest};
+use alondra_store::{Decision, DecisionKind};
 use serde_json::{Map, Value};
 
 /// The option `decision` selects among `options`, the request's own: the first `allow_once` for
@@ -30,39 +29,30 @@ pub fn is_question(options: &[Value]) -> bool {
     !options.iter().any(|option| matches!(option.get("kind").and_then(Value::as_str), Some("allow_once" | "reject_once")))
 }
 
-/// The host action that answers the request persisted at `epoch` with `decision`. An allow or an
-/// answer carries the option chosen here; a deny is answered by the host with the request's first
-/// `reject_once` option, or cancelled when it has none. The domain supersedes only plans, which
-/// Antigravity never asks for.
-pub(super) fn respond_action(epoch: u64, request: &DecisionRequest, decision: &Decision) -> Result<Action, AdapterError> {
-    let payload: Value = serde_json::from_slice(request.payload()).map_err(|_| AdapterError::InvalidObservation)?;
+/// What answers the request with `decision`. An allow or an answer carries the option chosen here;
+/// a deny is answered by the host with the request's first `reject_once` option, or cancelled when
+/// it has none. The domain supersedes only plans, which Antigravity never asks for.
+pub(super) fn answer(kind: DecisionKind, payload: &Value, decision: &Decision) -> Result<WireDecision, AdapterError> {
     let options = payload.pointer("/native/options").and_then(Value::as_array).ok_or(AdapterError::InvalidObservation)?;
-    let kind = request.kind();
-    let decision = match (decision, kind) {
+    Ok(match (decision, kind) {
         (Decision::Allow, DecisionKind::Permission) | (Decision::Answers { .. }, DecisionKind::Question) => {
             let option = chosen_option(options, decision).ok_or(AdapterError::InvalidObservation)?;
             WireDecision::Allow { updated_input: Map::from_iter([("optionId".to_owned(), Value::String(option.to_owned()))]) }
         }
         (Decision::Deny { message }, DecisionKind::Permission | DecisionKind::Question) => WireDecision::Deny { message: message.clone() },
         _ => return Err(AdapterError::InvalidObservation),
-    };
-    Ok(Action::Respond {
-        request_id: RequestId(request.request_id().to_owned()),
-        epoch,
-        kind: match kind {
-            DecisionKind::Permission => WireKind::Permission,
-            DecisionKind::Question => WireKind::Question,
-            DecisionKind::Plan | DecisionKind::Elicitation => return Err(AdapterError::InvalidObservation),
-        },
-        tool_use_id: request.tool_use_id().map(str::to_owned),
-        decision,
-        asked: payload.as_object().cloned().ok_or(AdapterError::InvalidObservation)?,
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alondra_agent_protocol::{Action, DecisionKind as WireKind};
+    use alondra_store::DecisionRequest;
+
+    fn respond_action(epoch: u64, request: &DecisionRequest, decision: &Decision) -> Result<Action, AdapterError> {
+        alondra_provider_host::respond_action::<crate::Antigravity>(epoch, request, decision)
+    }
     use serde_json::json;
 
     fn asked(kind: DecisionKind, options: Value) -> DecisionRequest {

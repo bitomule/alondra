@@ -1,4 +1,4 @@
-use crate::{ADOPTABLE_SDK_VERSIONS, Error, MAX_FRAME_BYTES, MAX_SAFE_INTEGER, PROTOCOL_VERSION};
+use crate::{Error, MAX_FRAME_BYTES, MAX_SAFE_INTEGER, PROTOCOL_VERSION};
 use alondra_foundation::{AgentId, CommandId, DataEpoch, MessageUuid, RequestId, TaskId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -133,6 +133,8 @@ pub struct HostExpectation<'a> {
     pub host_release: &'a str,
     pub host_sha256: &'a str,
     pub sdk_version: &'a str,
+    /// The SDK releases this daemon reads, of the provider the host runs.
+    pub adoptable_sdk_versions: &'a [&'a str],
     pub required_capabilities: &'a [&'a str],
 }
 
@@ -145,7 +147,7 @@ impl Hello {
         if self.host_release != expected.host_release
             || self.host_sha256 != expected.host_sha256
             || self.sdk_version != expected.sdk_version
-            || !ADOPTABLE_SDK_VERSIONS.contains(&self.sdk_version.as_str())
+            || !expected.adoptable_sdk_versions.contains(&self.sdk_version.as_str())
         {
             return Err(Error::HostMismatch);
         }

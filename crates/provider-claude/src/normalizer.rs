@@ -1,7 +1,7 @@
-use crate::records::{InputRecord, SessionRecord};
+use alondra_provider_host::{HostScope, InputRecord, SessionRecord};
 use alondra_agent_application::{Normalization, ObservationMetadata, ObservationNormalizer};
 use alondra_agent_protocol::{
-    Body, ControlResult, DecisionKind, DecisionOutcome, Event, Fence, FramedReader, McpServer, NativeCorrelation,
+    Body, ControlResult, DecisionKind, DecisionOutcome, Event, FramedReader, McpServer, NativeCorrelation,
     Observation as WireObservation, SdkEventKind, SignIn,
 };
 use alondra_foundation::{ContinuationId, MessageUuid, TurnId, WorkId};
@@ -29,15 +29,13 @@ const ACCOUNT_REPORT: &str = "account";
 const MAX_PLAN_BYTES: usize = 64;
 const MAX_WINDOW_NAME_BYTES: usize = 64;
 
-pub(super) struct Normalizer {
-    pub session: Option<SessionRecord>,
-    pub fence: Option<Fence>,
-    /// The first cursor of a host launched after its execution's previous host ended: the turn and
-    /// work that host's Claude had open ended with it.
-    pub first_cursor: Option<u64>,
-    /// The events being committed are the last of a host that ended: the exit of its Claude and the
-    /// end of its SDK iterator are evidence, not facts.
-    pub host_ended: bool,
+/// The translation of one host event, under what the transport knows of its host.
+pub(super) struct Normalizer<'a>(pub &'a HostScope);
+impl std::ops::Deref for Normalizer<'_> {
+    type Target = HostScope;
+    fn deref(&self) -> &HostScope {
+        self.0
+    }
 }
 #[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -197,7 +195,7 @@ fn prior_checkpoint(batch: &OrderedObservation, metadata: &ObservationMetadata<'
     Ok(decoded)
 }
 
-impl ObservationNormalizer for Normalizer {
+impl ObservationNormalizer for Normalizer<'_> {
     fn skip(&self, batch: &OrderedObservation, metadata: &ObservationMetadata<'_, '_>) -> Result<Normalization, AdapterError> {
         if &batch.execution != metadata.execution() || batch.cursor != metadata.cursor() {
             return Err(AdapterError::InvalidObservation);
@@ -1160,7 +1158,7 @@ mod tests {
     fn event(mut payload: Value) -> Event {
         payload["session_id"] = json!(SESSION);
         Event {
-            fence: Fence {
+            fence: alondra_agent_protocol::Fence {
                 profile_id: "fixture".into(),
                 account_id: "fixture".into(),
                 data_epoch: DataEpoch::from("epoch"),
@@ -2571,7 +2569,7 @@ mod diagnostic_tests {
     const INPUT: &str = "30000000-0000-4000-8000-000000000002";
     fn event(kind: SdkEventKind, payload: Value) -> Event {
         Event {
-            fence: Fence {
+            fence: alondra_agent_protocol::Fence {
                 profile_id: "fixture".into(),
                 account_id: "fixture".into(),
                 data_epoch: DataEpoch::from("epoch"),
