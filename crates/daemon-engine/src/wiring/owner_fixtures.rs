@@ -126,6 +126,8 @@ pub enum Normalizer {
     Facts(Vec<Observation>),
     /// Refuses every observation, as the Claude adapter refused a command it found no input for.
     Refuses,
+    /// Says the resource is up, and reads the Codex app-server message `0` from the observation.
+    Codex(serde_json::Value),
 }
 impl ObservationNormalizer for Normalizer {
     fn skip(&self, _: &OrderedObservation, _: &ObservationMetadata<'_, '_>) -> std::result::Result<Normalization, AdapterError> {
@@ -157,6 +159,9 @@ impl ObservationNormalizer for Normalizer {
             _ => vec![Observation::Available],
         };
         Normalization::new(facts, b"normalized".to_vec())
+    }
+    fn codex_message(&self, _: &OrderedObservation) -> Option<serde_json::Value> {
+        match self { Self::Codex(message) => Some(message.clone()), _ => None }
     }
 }
 

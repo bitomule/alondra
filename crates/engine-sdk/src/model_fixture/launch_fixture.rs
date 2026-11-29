@@ -1,8 +1,9 @@
-//! Launches through the SDK on doubled hosts the Claude and Codex host models play, and the backend
-//! whose files no process runs. This crate's tests compile it within `model_fixture`, and
+//! Launches through the SDK on doubled hosts the Claude host model plays, and with the feature codex
+//! the Codex host model too, and the backend whose files no process runs. This crate's tests compile it within `model_fixture`, and
 //! `daemon-server`'s, which open the whole daemon, as a module of their own: it names this crate's
 //! items by the crate's name and the test crate's own only through `crate::test_support`.
 use alondra_claude_host_model::{ClaudeModel, NativeStart, Turns};
+#[cfg(feature = "codex")]
 use alondra_codex_host_model::CodexModel;
 use alondra_daemon_engine_model::{LaunchOptions, LaunchOptionsFile as _};
 use alondra_domain_model::InteractionId;
@@ -24,6 +25,7 @@ const TURNS_DEADLINE: std::time::Duration = std::time::Duration::from_secs(60);
 pub struct SdkLaunches {
     domain: Arc<DomainRuntime>,
     pub model: ClaudeModel,
+    #[cfg(feature = "codex")]
     codex: CodexModel,
     pub hosts: Arc<InProcessHosts>,
     state_root: PathBuf,
@@ -46,15 +48,16 @@ impl SdkLaunches {
         let hosts = alondra_engine_doubles::agent_host::wire(domain.ports());
         let model = ClaudeModel::new(home, Arc::default());
         model.set_turns(turns);
+        #[cfg(feature = "codex")]
         let codex = CodexModel::default();
-        hosts.set_serve(Models { claude: model.clone(), codex: codex.clone() });
+        hosts.set_serve(Models { claude: model.clone(), #[cfg(feature = "codex")] codex: codex.clone() });
         let probe = model.clone();
         hosts.set_probe(move |run| probe.probe(run));
         let state = crate::test_support::Directory::for_unix_socket();
         let backend = model_backend(home, &state);
         let state_root = backend.state_root.clone();
         domain.enable_sdk(backend);
-        Self { domain: Arc::clone(domain), model, codex, hosts, state_root, _state: state }
+        Self { domain: Arc::clone(domain), model, #[cfg(feature = "codex")] codex, hosts, state_root, _state: state }
     }
 
     fn last(&self) -> NativeStart {
@@ -140,25 +143,37 @@ impl Drop for SdkLaunches {
     fn drop(&mut self) {
         self.domain.stop_sdk_owners();
         self.model.close();
-        self.codex.close();
-        untroubled(&self.codex);
+        #[cfg(feature = "codex")]
+        {
+            self.codex.close();
+            untroubled(&self.codex);
+        }
     }
 }
 
-/// The models that play the doubled hosts: each host goes to the Claude or the Codex model, by
-/// the SDK its bootstrap says it runs.
+/// The models that play the doubled hosts: each host goes to the Claude or, with the feature codex,
+/// the Codex model, by the SDK its bootstrap says it runs.
 pub struct Models {
     pub claude: ClaudeModel,
+    #[cfg(feature = "codex")]
     pub codex: CodexModel,
 }
 
 impl Serve for Models {
     fn connect(&self, served: &Served, stream: std::os::unix::net::UnixStream) {
-        if alondra_codex_host_model::plays(served.bootstrap()) { self.codex.connect(served, stream) } else { self.claude.connect(served, stream) }
+        #[cfg(feature = "codex")]
+        if alondra_codex_host_model::plays(served.bootstrap()) {
+            return self.codex.connect(served, stream);
+        }
+        self.claude.connect(served, stream)
     }
 
     fn stop(&self, served: &Served, stop: Stop) {
-        if alondra_codex_host_model::plays(served.bootstrap()) { self.codex.stop(served, stop) } else { self.claude.stop(served, stop) }
+        #[cfg(feature = "codex")]
+        if alondra_codex_host_model::plays(served.bootstrap()) {
+            return self.codex.stop(served, stop);
+        }
+        self.claude.stop(served, stop)
     }
 }
 
@@ -214,6 +229,7 @@ pub fn model_file(folder: &Path, name: &str) -> PathBuf {
 
 /// A test whose Codex host was asked something the model does not play fails, unless it fails
 /// already.
+#[cfg(feature = "codex")]
 pub fn untroubled(codex: &CodexModel) {
     if let Some(trouble) = codex.trouble().filter(|_| !std::thread::panicking()) {
         panic!("the Codex host model: {trouble}");

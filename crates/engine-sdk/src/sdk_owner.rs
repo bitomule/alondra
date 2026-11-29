@@ -3169,8 +3169,17 @@ impl Drop for Owner {
 pub use crate::engine_fixtures::owner as fixtures;
 #[cfg(test)]
 #[cfg(feature = "whole-engine")]
+#[path = "sdk_owner/step_fixtures.rs"]
+mod step_fixtures;
+#[cfg(test)]
+#[cfg(feature = "whole-engine")]
+#[cfg(not(feature = "codex"))]
 #[path = "sdk_owner/tests.rs"]
 mod tests;
+#[cfg(test)]
+#[cfg(any(feature = "codex", feature = "real-hosts"))]
+#[path = "sdk_owner/codex_tests.rs"]
+mod codex_tests;
 
 /// A door the retake threads of a test wait at after waking the domain's waiters, closed only
 /// while the test holds it.
@@ -3600,4 +3609,5 @@ impl alondra_engine_ports::hosts::SdkHosts for Hosts {
 #[cfg(test)]
 #[cfg(feature = "whole-engine")]
 #[cfg(not(feature = "real-hosts"))]
+#[cfg(not(feature = "codex"))]
 mod pause_tests;

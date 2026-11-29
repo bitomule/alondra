@@ -14,8 +14,6 @@ WORKSPACE_DEPS = [
     "//crates/foundation:foundation",
     "//crates/host:host",
     "//crates/process-group:process_group",
-    "//crates/provider-claude:provider_claude",
-    "//crates/provider-codex:provider_codex",
     "//crates/provider-contract:provider_contract",
     "//crates/store:store",
 ]
@@ -45,6 +43,8 @@ ENGINE_TEST_COMPILE_DATA = [
 
 ENGINE_TEST_DEPS = all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_DEPS + ["//crates/agent-runtime:agent_runtime"] + [
     "//crates/agent-protocol:agent_protocol",
+    "//crates/provider-claude:provider_claude",
+    "//crates/provider-codex:provider_codex",
     "//crates/daemon-engine-model:daemon_engine_model",
     "//crates/store-sqlite:store_sqlite",
     "//crates/daemon-engine-machine:daemon_engine_machine",

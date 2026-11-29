@@ -410,13 +410,12 @@ fn progress(name: &str, input: &Value, result: &Value) -> Option<Report> {
     }
 }
 
-/// What one observation of a node's host says, kept with what its node mod would have reported.
-pub fn feed(domain: &dyn alondra_engine_ports::Runtime, reports: &crate::node_reports::Reports, agent: &alondra_domain_model::AgentId, observation: &alondra_provider_contract::OrderedObservation) {
-    if let Some(message) = alondra_provider_claude::sdk_message(observation) {
-        let now = alondra_core::now_millis();
-        if let Some(steps) = reports.apply_sdk(&agent.0, &message, now) {
-            crate::metrics_capture::node_turn(domain, agent, &message, steps, now);
-        }
+/// What one Agent SDK message of a node's host says, kept with what its node mod would have
+/// reported.
+pub fn feed(domain: &dyn alondra_engine_ports::Runtime, reports: &crate::node_reports::Reports, agent: &alondra_domain_model::AgentId, message: &Value) {
+    let now = alondra_core::now_millis();
+    if let Some(steps) = reports.apply_sdk(&agent.0, message, now) {
+        crate::metrics_capture::node_turn(domain, agent, message, steps, now);
     }
 }
 

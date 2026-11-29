@@ -104,11 +104,6 @@ LAYER_EXCEPTIONS = {
         "crates/daemon-engine-machine",
         "crates/engine-kernel",
         "crates/engine-live",
-        "crates/provider-claude",
-        "crates/provider-codex",
-    ],
-    "crates/store-sqlite": [
-        "crates/provider-codex",
     ],
     "crates/engine-admission": [
         "crates/daemon-engine-machine",
@@ -121,8 +116,6 @@ LAYER_EXCEPTIONS = {
     ],
     "crates/engine-live": [
         "crates/engine-kernel",
-        "crates/provider-claude",
-        "crates/provider-codex",
     ],
     "crates/engine-mcp": [
         "crates/engine-kernel",

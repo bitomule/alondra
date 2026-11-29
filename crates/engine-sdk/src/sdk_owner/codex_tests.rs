@@ -1,11 +1,35 @@
+//! The owner's tests with Codex nodes, on the Codex host model or, with the feature real-hosts, the
+//! real Codex host and a fake native Codex.
 use crate::domain_runtime::DomainRuntime;
 #[cfg(not(feature = "real-hosts"))]
 use crate::live::LiveOf as _;
 #[cfg(not(feature = "real-hosts"))]
 use crate::provider_transition::TransitionsOf as _;
+#[cfg(not(feature = "real-hosts"))]
+use alondra_store_sqlite::AsSqlite as _;
+use crate::sdk_owner::SdkOwners as _;
 use super::*;
+#[cfg(not(feature = "real-hosts"))]
+use alondra_engine_admission::AdmissionOf as _;
+use alondra_core::accounts::Provider;
+#[cfg(not(feature = "real-hosts"))]
+use alondra_core::accounts::AccountId;
+#[cfg(feature = "real-hosts")]
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::{Path, PathBuf};
+#[cfg(feature = "real-hosts")]
+use alondra_daemon_engine::host_fixtures::runfile;
+use super::fixtures::*;
+#[cfg(not(feature = "real-hosts"))]
+use super::step_fixtures::{instruct, tell};
+#[cfg(feature = "real-hosts")]
+use super::step_fixtures::{archived_receipt_after_an_empty_successor, host_announcement, survivors, test_process_holding};
 use crate::sdk_owner::fixtures::codex::*;
 use crate::sdk_owner::fixtures::codex::launch;
+
+#[cfg(not(feature = "real-hosts"))]
+#[path = "codex_release_tests.rs"]
+mod release;
 
 #[test]
 fn a_transcript_line_still_being_written_is_read_once_its_newline_lands() {
@@ -1724,9 +1748,9 @@ fn a_test_process_holding_a_codex_host() {
 #[test]
 fn a_test_process_killed_mid_test_leaves_no_codex_host_and_no_folder() {
     use std::io::Read;
-    let mut owner = super::test_process_holding("sdk_owner::tests::codex_tests::a_test_process_holding_a_codex_host");
+    let mut owner = test_process_holding("sdk_owner::codex_tests::a_test_process_holding_a_codex_host");
     let mut errors = owner.stderr.take().unwrap();
-    let holding = super::host_announcement(&mut owner);
+    let holding = host_announcement(&mut owner);
     let (group, root) = holding.split_once(' ').unwrap();
     let processes = alondra_process_group::members(group.parse().unwrap()).unwrap();
     assert!(!processes.is_empty(), "the Codex host runs");

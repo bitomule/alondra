@@ -1,63 +1,11 @@
 //! A node that rests holds no process, its session goes on when its task has something to do, and a
 //! node with anything of the task in its host keeps it.
 use crate::domain_runtime::DomainRuntime;
-use crate::gate::GateOf as _;
-use crate::sdk_owner::SdkOwners as _;
-use crate::live::LiveOf as _;
-use crate::contexts::ContextsOf as _;
-use alondra_engine_admission::AdmissionOf as _;
-use super::codex_tests::{on_branch, request_move, resumed_threads, until_moved};
-use crate::sdk_owner::fixtures::codex::{configured, launch, transcript};
 use super::*;
-use crate::idle_release::{Rests, Timing, pass};
-
-const WAIT: Timing = Timing { wait: 1_000 };
-
-fn enable(slice: &Slice) {
-    slice.domain.enable_sdk(slice.backend.clone());
-    slice.domain.admission().ignore_mac();
-    slice.domain.admission().tune(crate::admission::Tuning { spacing: 0, limit: Some(crate::admission::Limit::Fixed(6)) });
-}
-
-/// Two looks a wait apart: the second finds every resting host due.
-fn look_after_the_wait(domain: &DomainRuntime) {
-    let mut rests = Rests::default();
-    let now = alondra_core::now_millis();
-    pass(domain, &mut rests, now, now, &WAIT);
-    pass(domain, &mut rests, now + WAIT.wait, now + WAIT.wait, &WAIT);
-}
-
-/// The daemon's looks until every task's host closed. An owner that finds its node still settling
-/// when it is asked refuses and forgets the request, so a look that asked once is not enough: the
-/// daemon asks again at its next look, and so does this.
-async fn close_resting_hosts(domain: &DomainRuntime, tasks: &[&str]) {
-    let released = || tasks.iter().all(|task| domain.read().state().lifecycle_of(&TaskId::from(*task)).is_ok_and(|lifecycle| lifecycle.host_released()));
-    while !released() {
-        look_after_the_wait(domain);
-        tokio::task::yield_now().await;
-    }
-    until_released(domain, tasks).await;
-}
-
-async fn until_released(domain: &DomainRuntime, tasks: &[&str]) {
-    let mut changed = domain.subscribe();
-    let released = |domain: &DomainRuntime| {
-        let read = domain.read();
-        tasks.iter().all(|task| read.state().lifecycle_of(&TaskId::from(*task)).is_ok_and(|lifecycle| lifecycle.host_released()))
-    };
-    let arrived = changed.wait_for(|_| released(domain));
-    arrived.await.unwrap();
-    let ended = async { while !domain.node_groups().is_empty() { tokio::task::yield_now().await } };
-    ended.await;
-    // An owner reads as ended, and lets go of its task's execution, before its thread drops its
-    // driver. That drop withdraws the slot the gate gave the task (`owner_ended`): a look of the
-    // gate that came before it has its slot withdrawn, and nothing looks again to give it back. So
-    // the wait is for the thread to finish, which is after the drop.
-    let settling = || domain.sdk_owners().held.lock_or_recover("the SDK owners").iter()
-        .any(|owner| owner.ended.load(std::sync::atomic::Ordering::SeqCst) && owner.thread.as_ref().is_some_and(|thread| !thread.is_finished()));
-    let finished = async { while settling() { tokio::task::yield_now().await } };
-    finished.await;
-}
+use crate::idle_release::{Rests, pass};
+use crate::sdk_owner::step_fixtures::release::{WAIT, close_resting_hosts, enable, tell, until_released};
+#[cfg(not(feature = "real-hosts"))]
+use crate::sdk_owner::step_fixtures::release::{gate_look, look_after_the_wait};
 
 /// The daemon's own looks, one a wait after the other, from the takeover of a closed node until its
 /// host closes again. An owner asked while it still settles what took its node over (a control it
@@ -86,18 +34,6 @@ async fn until_working(slice: &Slice, count: usize) {
     let mut changed = slice.domain.subscribe();
     let reached = changed.wait_for(|_| crate::admission::working_tasks(&*slice.domain, &slice.domain.read().state()).len() == count);
     reached.await.unwrap();
-}
-
-/// The gate's look, which gives the turns that wait a slot and takes over the tasks with no host.
-async fn gate_look(slice: &Slice) {
-    crate::admission::pass_at(&*slice.domain, &slice._home, alondra_core::now_millis()).await.unwrap();
-    slice.domain.join_retakes();
-}
-
-/// Tells `task` something, and takes the gate's look that lets its turn go on.
-async fn tell(slice: &Slice, task: &str, text: &str) {
-    crate::domain_messages::tell_sdk_node(&*slice.domain, &task.into(), crate::node_push::ALONDRA, text, &format!("tell-{task}-{text}"), false).unwrap();
-    gate_look(slice).await;
 }
 
 #[cfg(not(feature = "real-hosts"))]
@@ -276,32 +212,6 @@ async fn cancelling_a_closed_node_ends_the_task_without_starting_anything() {
     assert_eq!(slice.starts().len(), 1, "no Claude starts for a task that ends");
     assert!(open_card(&slice.domain, SESSION_ENDED_PREFIX).is_none(), "no card asks the user");
     assert_eq!(slice.domain.node_groups(), Vec::<i32>::new());
-}
-
-#[cfg(not(feature = "real-hosts"))]
-#[tokio::test]
-async fn a_closed_node_moves_to_another_provider_like_a_resting_one() {
-    use crate::domain_store::provider_transition::Phase;
-    let slice = Slice::new();
-    let task: TaskId = TASK.into();
-    configured(&slice, "complete");
-    claude_ready(&slice);
-    on_branch(&slice.worktree, "release-notes");
-    enable(&slice);
-    let mut driver = launch(&slice);
-    slice.settle(&mut driver);
-    slice.domain.add_sdk_owner(Owner::spawn(driver));
-    close_resting_hosts(&slice.domain, &[TASK]).await;
-    request_move(&slice);
-    let (pulse, mut changed) = tokio::sync::watch::channel(0_u64);
-    slice.domain.before_owner_publish(move || pulse.send_modify(|count| *count += 1));
-    let phase = crate::provider_transition::advance(&(slice.domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &task).await.unwrap();
-    assert!(matches!(phase, Phase::TargetAdmitted | Phase::Done), "{phase:?}");
-    until_moved(&slice, &mut changed).await;
-    let state = slice.domain.state().unwrap();
-    assert!(state.tasks[&task].pending_selection.is_none(), "it moved at once, as a resting node does");
-    assert_eq!(state.lifecycle_journal[&task].iter().filter(|record| matches!(record, LifecycleRecord::Admitted { .. })).count(), 1, "no node starts until something resumes it");
-    slice.domain.stop_sdk_owners();
 }
 
 #[cfg(not(feature = "real-hosts"))]
@@ -562,81 +472,6 @@ async fn a_paused_node_adopted_on_a_host_of_the_release_before_gives_up_that_hos
     restarted.stop_sdk_owners();
 }
 
-#[cfg(not(feature = "real-hosts"))]
-// Codex: its thread resumes through `thread/resume`, as Claude's session through `--resume`.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_closed_codex_node_resumes_the_same_thread() {
-    let slice = Slice::new();
-    let trace = configured(&slice, "complete");
-    enable(&slice);
-    let mut driver = launch(&slice);
-    slice.settle(&mut driver);
-    let host = slice.hosts.watch(driver.worker.host_group().unwrap());
-    assert!(transcript(&trace).iter().any(|message| message["method"] == "thread/start"), "the node opened its thread");
-    slice.domain.add_sdk_owner(Owner::spawn(driver));
-    close_resting_hosts(&slice.domain, &[TASK]).await;
-    assert!(!host.runs(), "neither its host nor its app-server is left");
-
-    tell(&slice, TASK, "Now the changelog.").await;
-    let mut changed = slice.domain.subscribe();
-    let resumed = changed.wait_for(|_| !resumed_threads(&trace).is_empty() && lifecycle(&*slice.domain).pending_inputs().is_empty());
-    resumed.await.unwrap();
-    slice.domain.stop_sdk_owners();
-    assert_eq!(resumed_threads(&trace).len(), 1);
-    assert!(open_card(&slice.domain, SESSION_ENDED_PREFIX).is_none(), "no card asks the user");
-}
-
-#[cfg(not(feature = "real-hosts"))]
-// Codex reports its own work as a child agent or as a command with a process: neither closes.
-#[test]
-fn a_codex_node_with_a_child_agent_keeps_its_host() {
-    let slice = Slice::new();
-    configured(&slice, "child");
-    let mut driver = launch(&slice);
-    while lifecycle(&*slice.domain).activity() != ActivityView::OwnWork {
-        advance(&mut driver);
-    }
-    assert!(!slice.domain.read().state().host_releasable(&TASK.into()));
-    while !driver.settle_release().unwrap() {}
-    assert!(!driver.releases);
-    driver.stop().unwrap();
-}
-
-#[cfg(not(feature = "real-hosts"))]
-#[test]
-fn a_codex_node_with_a_command_running_after_its_turn_keeps_its_host() {
-    keeps_its_host_while_its_command_runs("blocked_command");
-}
-
-#[cfg(not(feature = "real-hosts"))]
-// A native exec_command returned a session id and the turn ended while the process lived, as
-// write_stdin confirmed: that session is the node's own work, so its host stays.
-#[test]
-fn a_codex_node_whose_exec_session_runs_on_after_its_turn_keeps_its_host() {
-    keeps_its_host_while_its_command_runs("session_command");
-}
-
-#[cfg(not(feature = "real-hosts"))]
-fn keeps_its_host_while_its_command_runs(mode: &str) {
-    let slice = Slice::new();
-    configured(&slice, "complete");
-    let release = slice._home.join("command-release");
-    let path = std::ffi::CString::new(release.as_os_str().as_encoded_bytes()).unwrap();
-    // SAFETY: the path is a new name inside the test's own folder.
-    assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
-    let fixture = serde_json::json!({"turnMode": mode, "ownedCommand": {"release": release, "pidFile": slice._home.join("command-pid.json")}});
-    std::fs::write(slice._home.join("codex-native.account.json"), serde_json::to_vec(&fixture).unwrap()).unwrap();
-    let mut driver = launch(&slice);
-    while lifecycle(&*slice.domain).activity() != ActivityView::OwnWork {
-        advance(&mut driver);
-    }
-    assert!(!slice.domain.read().state().host_releasable(&TASK.into()));
-    while !driver.settle_release().unwrap() {}
-    assert!(!driver.releases);
-    slice.hosts.release_codex_commands(&release);
-    driver.stop().unwrap();
-}
-
 
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
@@ -801,13 +636,13 @@ async fn measured_went_on_after(slice: &mut Slice, tokens: u64, ago: alondra_cor
     match measured {
         Measured::Stored | Measured::StoredThenLimited => {
             slice.domain.contexts().handed(&task, requested_at);
-            slice.domain.contexts().observed(&task, alondra_provider_claude::ContextEvent::Answered {
+            slice.domain.contexts().observed(&task, alondra_provider_contract::ContextEvent::Answered {
                 tokens, cache: Some(std::time::Duration::from_secs(3600)), model: None, cached: Default::default(),
             }, requested_at);
             if measured == Measured::StoredThenLimited {
                 let limited_at = requested_at + ago / 2;
                 slice.domain.contexts().handed(&task, limited_at);
-                slice.domain.contexts().observed(&task, alondra_provider_claude::ContextEvent::Answered {
+                slice.domain.contexts().observed(&task, alondra_provider_contract::ContextEvent::Answered {
                     tokens: 0, cache: None, model: Some("<synthetic>".into()), cached: Default::default(),
                 }, limited_at);
             }

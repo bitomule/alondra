@@ -447,7 +447,7 @@ impl Reports {
         self.changed.publish();
     }
 
-    pub fn restore_codex_scope(&self,session_id:&str,scope:alondra_provider_codex::LiveScope,now:Millis){
+    pub fn restore_codex_scope(&self,session_id:&str,scope:alondra_provider_contract::LiveScope,now:Millis){
         let mut sessions=self.sessions.lock_or_exit("the node reports");
         crate::codex_live::restore_scope(sessions.entry(session_id.to_owned()).or_default(),scope,now);
         self.changes.record(session_id.to_owned());
@@ -638,7 +638,7 @@ mod tests {
         cursor = changed(&reports, &cursor, &["sdk"]);
         reports.apply_codex("codex", &json!({"method": "alondra/threadReady", "params": {"threadId": "thread", "model": "model"}}), 3);
         cursor = changed(&reports, &cursor, &["codex"]);
-        reports.restore_codex_scope("restored", alondra_provider_codex::LiveScope {
+        reports.restore_codex_scope("restored", alondra_provider_contract::LiveScope {
             thread: "thread".into(), turn: Some("turn".into()), model: Some("model".into()),
             model_turn: None, rerouted_turn: None, cwd: None,
         }, 4);

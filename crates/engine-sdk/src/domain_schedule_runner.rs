@@ -1698,5 +1698,6 @@ mod tests {
 
 #[cfg(test)]
 #[cfg(feature = "whole-engine")]
+#[cfg(not(feature = "codex"))]
 #[cfg(not(feature = "real-hosts"))]
 mod engine_tests;

@@ -756,6 +756,7 @@ fn raise_card(domain: &dyn Runtime, task: &Task, stop: CloseStop, detail: &str, 
 
 #[cfg(test)]
 #[cfg(feature = "whole-engine")]
+#[cfg(not(feature = "codex"))]
 #[cfg(not(feature = "real-hosts"))]
 mod tests;
 

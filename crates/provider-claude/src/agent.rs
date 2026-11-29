@@ -17,6 +17,7 @@ pub fn wire(registry: &Registry) {
     AgentProviders::add(registry, Arc::new(Claude));
     alondra_engine_ports::batch_hosts::BatchProviders::add(registry, Arc::new(Batches::<Claude>::default()));
     registry.provide::<dyn alondra_engine_ports::mcp::McpServers>(Arc::new(crate::mcp::ClaudeMcpServers));
+    alondra_engine_ports::worktrees::EveryProvider::add(registry, Provider::Claude, Arc::new(crate::SubagentNotes { claude_home: alondra_engine_ports::watcher::claude_home }));
 }
 
 pub struct Claude;
@@ -57,6 +58,8 @@ impl AgentProvider for Claude {
     fn background_left(&self, checkpoint: &[u8]) -> Vec<String> { crate::normalizer::background_left(checkpoint) }
     fn sdk_message(&self, observation: &OrderedObservation) -> Option<serde_json::Value> { crate::context::sdk_message(observation) }
     fn native_message(&self, _: &OrderedObservation) -> Option<serde_json::Value> { None }
+    fn context_event(&self, observation: &OrderedObservation) -> Option<alondra_provider_contract::ContextEvent> { crate::context::context_event(observation) }
+    fn live_scope(&self, _: &[u8]) -> Option<alondra_provider_contract::LiveScope> { None }
     fn signed_out(&self, _: &OrderedObservation) -> bool { false }
     fn session_failure(&self, _: &OrderedObservation) -> Option<String> { None }
     fn account_refusal(&self, _: &OrderedObservation) -> Option<&'static str> { None }

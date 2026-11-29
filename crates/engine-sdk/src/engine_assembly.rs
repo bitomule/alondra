@@ -1,6 +1,8 @@
 //! The engine as `alondrad` puts it together, for the tests of the crates below the root, which
 //! cannot see it: the same decisions of held cards, observers and ports. Each test crate that opens
-//! the whole engine compiles this file; a test of `alondrad` fails when its observers differ.
+//! the whole engine compiles this file; a test of `alondrad` fails when its observers differ. The
+//! Antigravity and Codex providers are left to the tests that run their nodes, so the others need not
+//! link them.
 use alondra_engine_sdk::domain_runtime::{CommitObserver, DomainRuntime};
 use std::path::Path;
 
@@ -13,7 +15,6 @@ pub fn open_engine_at(home: &Path, database: &Path, files: &dyn alondra_engine_p
     alondra_engine_mcp::wire(runtime.ports());
     alondra_engine_worktrees::wire(runtime.ports());
     alondra_provider_claude::wire(runtime.ports());
-    alondra_provider_codex::wire(runtime.ports());
     Ok(runtime)
 }
 

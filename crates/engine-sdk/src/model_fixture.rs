@@ -1,9 +1,9 @@
 //! Launches through the SDK with no process behind them: the domain's hosts are the doubles of
 //! `engine-doubles`; the Claude host model of `provider-claude` plays each Claude host and every
-//! probe, and the Codex host model of `provider-codex` each Codex host. It reads what each native
-//! Claude was started with and the prompts it took as the fake native Claude records them, and the
-//! Codex model writes the native requests where the fake native Codex writes them, so a test reads
-//! the same thing whichever hosts it runs on. The launches (`launch_fixture`) are shared with the tests
+//! probe, and with the feature codex the Codex host model of `provider-codex` each Codex host. It
+//! reads what each native Claude was started with and the prompts it took as the fake native Claude
+//! records them, and the Codex model writes the native requests where the fake native Codex writes
+//! them, so a test reads the same thing whichever hosts it runs on. The launches (`launch_fixture`) are shared with the tests
 //! of `daemon-server`; the hosts of `engine_fixtures::owner::Slice` they play are
 //! `engine_fixtures::model_hosts`.
 mod launch_fixture;
@@ -27,7 +27,6 @@ pub fn open(home: &std::path::Path) -> anyhow::Result<crate::domain_runtime::Dom
     alondra_engine_doubles::machine::wire(ports, alondra_daemon_support::watcher::claude_home);
     alondra_engine_doubles::agent_host::wire(ports);
     alondra_provider_claude::wire(ports);
-    alondra_provider_codex::wire(ports);
     ports.provide::<dyn AdmissionGate>(Arc::new(alondra_engine_doubles::gate::OpenGate::default()));
     alondra_engine_doubles::admission::Engine::wire(ports);
     ports.provide::<dyn OrchestratorEngine>(Arc::new(alondra_engine_doubles::orchestrator::Engine));

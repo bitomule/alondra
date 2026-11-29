@@ -51,6 +51,25 @@ fn launch(journal: &mut LifecycleTransaction<'_>) -> alondra_store::Result<Execu
 }
 
 #[test]
+fn the_token_counters_a_normalizer_reads_from_codex_are_measured_whatever_drives_the_binding() {
+    let (fixture, store, execution) = running();
+    let runtime = runtime(&fixture, store);
+    let observe = |cursor, message: Value| {
+        let state = runtime.state().unwrap();
+        runtime.own(scope_of(&state), |owner| owner.stage_observation(&binding(), 1, &batch(&execution, cursor), &Normalizer::Codex(message), no_home(), false)).unwrap();
+    };
+    let totals = |input: u64, output: u64| json!({"method": "thread/tokenUsage/updated", "params": {"threadId": "thread", "turnId": "turn",
+        "tokenUsage": {"total": {"inputTokens": input, "outputTokens": output, "cachedInputTokens": 0, "cacheWriteInputTokens": 0}}}});
+    observe(1, json!({"method": "alondra/inputAccepted", "params": {"threadId": "thread", "turnId": "turn", "model": "gpt-fixture"}}));
+    observe(2, totals(100, 10));
+    observe(3, totals(160, 25));
+    let measured: Vec<(String, i64, i64)> = Connection::open(fixture.path()).unwrap()
+        .prepare("SELECT model,input,output FROM usage_sessions WHERE task_id=?1 AND provider='codex'").unwrap()
+        .query_map([TASK], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?))).unwrap().map(Result::unwrap).collect();
+    assert_eq!(measured, [("codex/gpt-fixture".to_owned(), 60, 15)], "the first totals are the baseline, the next their increment");
+}
+
+#[test]
 fn a_reported_wait_without_a_pid_lasts_until_the_turn_ends() {
     use std::sync::Arc;
     use crate::sdk_backend::SdkBackend;

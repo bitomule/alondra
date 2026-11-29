@@ -1,8 +1,12 @@
-//! The hosts of `owner::Slice` played by the Claude and Codex host models, which every test crate
-//! that compiles these fixtures without the feature real-hosts names in
-//! `crate::engine_tests::SliceHosts`. It builds on the launches of `crate::model_fixture`.
-use crate::model_fixture::{Models, capture_of, model_backend, model_file, untroubled};
+//! The hosts of `owner::Slice` played by the Claude host model, and with the feature codex by the
+//! Codex host model too, which every test crate that compiles these fixtures without the feature
+//! real-hosts names in `crate::engine_tests::SliceHosts`. It builds on the launches of
+//! `crate::model_fixture`.
+use crate::model_fixture::{Models, capture_of, model_backend};
+#[cfg(feature = "codex")]
+use crate::model_fixture::{model_file, untroubled};
 use alondra_claude_host_model::{ClaudeModel, NativeStart, Turns};
+#[cfg(feature = "codex")]
 use alondra_codex_host_model::CodexModel;
 use alondra_engine_doubles::agent_host::{InProcessHosts, Stop};
 use alondra_engine_sdk::domain_runtime::DomainRuntime;
@@ -16,6 +20,7 @@ use std::sync::Arc;
 pub struct ModelHosts {
     pub hosts: Arc<InProcessHosts>,
     model: std::sync::OnceLock<ClaudeModel>,
+    #[cfg(feature = "codex")]
     pub codex: CodexModel,
     state: crate::test_support::Directory,
     /// Beside this path Claude writes the plans it asks about, as the fake native Claude does
@@ -27,7 +32,7 @@ impl Default for ModelHosts {
     fn default() -> Self {
         let state = crate::test_support::Directory::for_unix_socket();
         let capture = state.join("capture");
-        Self { hosts: Arc::default(), model: std::sync::OnceLock::new(), codex: CodexModel::default(), state, capture }
+        Self { hosts: Arc::default(), model: std::sync::OnceLock::new(), #[cfg(feature = "codex")] codex: CodexModel::default(), state, capture }
     }
 }
 
@@ -42,7 +47,7 @@ impl super::owner::Hosts for ModelHosts {
         let model = ClaudeModel::new(home, Arc::default());
         model.set_turns(Turns::Answered);
         model.set_capture(&self.capture);
-        self.hosts.set_serve(Models { claude: model.clone(), codex: self.codex.clone() });
+        self.hosts.set_serve(Models { claude: model.clone(), #[cfg(feature = "codex")] codex: self.codex.clone() });
         let probe = model.clone();
         self.hosts.set_probe(move |run| probe.probe(run));
         assert!(self.model.set(model).is_ok(), "one backend per slice");
@@ -76,12 +81,21 @@ impl super::owner::Hosts for ModelHosts {
     fn kill(&self, group: i32) {
         let host = u32::try_from(group).expect("a host's number is positive");
         self.model().kill_process(host);
+        #[cfg(feature = "codex")]
         self.codex.kill_process(host);
     }
 
     fn watch(&self, group: i32) -> super::owner::HostWatch {
-        let (model, codex, host) = (self.model().clone(), self.codex.clone(), u32::try_from(group).expect("a host's number is positive"));
-        super::owner::HostWatch::new(move || model.runs(host) || codex.runs(host))
+        let (model, host) = (self.model().clone(), u32::try_from(group).expect("a host's number is positive"));
+        #[cfg(feature = "codex")]
+        let codex = self.codex.clone();
+        super::owner::HostWatch::new(move || {
+            #[cfg(feature = "codex")]
+            if codex.runs(host) {
+                return true;
+            }
+            model.runs(host)
+        })
     }
 
     fn forget(&self, session: &str) {
@@ -141,6 +155,13 @@ impl super::owner::Hosts for ModelHosts {
         }
     }
 
+    fn runs_in(&self, folder: &Path) -> bool {
+        self.hosts.live().iter().any(|live| live == folder)
+    }
+}
+
+#[cfg(feature = "codex")]
+impl super::owner::CodexHosts for ModelHosts {
     fn codex_executables(&self, home: &Path) -> (PathBuf, PathBuf) {
         (model_file(&home.join("model-host"), "codex-host.cjs"), model_file(home, "codex-native"))
     }
@@ -160,10 +181,6 @@ impl super::owner::Hosts for ModelHosts {
         served.expect("a doubled host runs under that number").freeze();
     }
 
-    fn runs_in(&self, folder: &Path) -> bool {
-        self.hosts.live().iter().any(|live| live == folder)
-    }
-
     fn release_codex_commands(&self, _: &Path) {
         use std::os::unix::process::ExitStatusExt as _;
         for command in self.codex.commands() {
@@ -177,7 +194,10 @@ impl Drop for ModelHosts {
         if let Some(model) = self.model.get() {
             model.close();
         }
-        self.codex.close();
-        untroubled(&self.codex);
+        #[cfg(feature = "codex")]
+        {
+            self.codex.close();
+            untroubled(&self.codex);
+        }
     }
 }

@@ -13,6 +13,8 @@ impl AgentProvider for Named {
     fn background_left(&self, _: &[u8]) -> Vec<String> { Vec::new() }
     fn sdk_message(&self, _: &OrderedObservation) -> Option<serde_json::Value> { None }
     fn native_message(&self, _: &OrderedObservation) -> Option<serde_json::Value> { None }
+    fn context_event(&self, _: &OrderedObservation) -> Option<alondra_provider_contract::ContextEvent> { None }
+    fn live_scope(&self, _: &[u8]) -> Option<alondra_provider_contract::LiveScope> { None }
     fn signed_out(&self, _: &OrderedObservation) -> bool { false }
     fn session_failure(&self, _: &OrderedObservation) -> Option<String> { None }
     fn account_refusal(&self, _: &OrderedObservation) -> Option<&'static str> { None }

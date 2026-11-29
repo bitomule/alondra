@@ -197,6 +197,11 @@ pub trait ObservationNormalizer {
         batch: &OrderedObservation,
         metadata: &ObservationMetadata<'_, '_>,
     ) -> std::result::Result<Normalization, AdapterError>;
+    /// The Codex app-server message `batch` carries, whose token counters the store measures:
+    /// only Codex's normalizer reads one.
+    fn codex_message(&self, _batch: &OrderedObservation) -> Option<serde_json::Value> {
+        None
+    }
 }
 
 /// Normalizes every observation by skipping it: what a discarded observation is staged with.
@@ -206,6 +211,9 @@ impl<N: ObservationNormalizer + ?Sized> ObservationNormalizer for &N {
     }
     fn skip(&self, batch: &OrderedObservation, metadata: &ObservationMetadata<'_, '_>) -> std::result::Result<Normalization, AdapterError> {
         (**self).skip(batch, metadata)
+    }
+    fn codex_message(&self, batch: &OrderedObservation) -> Option<serde_json::Value> {
+        (**self).codex_message(batch)
     }
 }
 

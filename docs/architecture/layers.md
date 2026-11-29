@@ -134,8 +134,7 @@ of `provider-claude`, `provider-codex` and `provider-antigravity` (three entries
 down from 52 to 49). The adapter of the SDK's hosts is `agent-runtime`, behind `AgentHost`: no
 `sdk-host` crate was needed. Nothing else of the engine names the Antigravity crates: `engine-sdk`
 passes agy's messages to the live view through `SdkEngine::feed_antigravity`, so `engine-live` and
-`daemon-engine` read plain JSON. The Claude and Codex providers are still reached directly by
-`daemon-engine`, `engine-live` and `store-sqlite`.
+`daemon-engine` read plain JSON.
 
 Phase 2 of the plan to empty the list put the data the engine shares with its adapters in the
 `ports` layer, the criterion phase 7e used for `uploads`, `stored_files` and `watcher`:
@@ -175,3 +174,11 @@ longer re-exports those three crates; the root and the tests name them. What a p
 configures of its MCP servers (whose each one is, how it is deleted and whether its settings still
 hold it) is the port `McpServers`, which `provider-claude` gives the registry, so `engine-mcp` no
 longer depends on Claude.
+
+Phase 4 of the plan took five more away (the ceiling down from 17 to 12): `daemon-engine` reads what
+a Claude or Codex host said through `AgentProvider` (`sdk_message`, `native_message`,
+`context_event`, `live_scope`) and hands `engine-live` the message itself, the values they carry
+(`ContextEvent`, `Cached`, `LiveScope`) are in `provider-contract`, each provider adds its
+`SessionWorktrees` to `worktrees::EveryProvider` in its `wire`, and `store-sqlite` takes the Codex
+message whose token counters it measures from the observation's `ObservationNormalizer`
+(`codex_message`). No crate but the roots and the tests reaches the Claude or Codex provider directly any longer.

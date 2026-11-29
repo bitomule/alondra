@@ -74,11 +74,9 @@ struct PlanAcceptance { epoch: u64, request: String, client: String }
 #[serde(deny_unknown_fields)]
 struct Work { id: String, turn: String, #[serde(default, skip_serializing_if = "std::ops::Not::not")] background: bool }
 
-#[derive(Clone,Debug,PartialEq,Eq)]
-pub struct LiveScope{pub thread:String,pub turn:Option<String>,pub model:Option<String>,pub model_turn:Option<String>,pub rerouted_turn:Option<String>,pub cwd:Option<String>}
-pub fn live_scope(bytes:&[u8])->Option<LiveScope>{
+pub fn live_scope(bytes:&[u8])->Option<alondra_provider_contract::LiveScope>{
     let state:Checkpoint=serde_json::from_slice(bytes).ok()?;
-    Some(LiveScope{thread:state.thread.filter(|thread|!thread.is_empty())?,turn:state.turn,model:state.model,model_turn:state.model_turn,rerouted_turn:state.rerouted_turn,cwd:state.cwd})
+    Some(alondra_provider_contract::LiveScope{thread:state.thread.filter(|thread|!thread.is_empty())?,turn:state.turn,model:state.model,model_turn:state.model_turn,rerouted_turn:state.rerouted_turn,cwd:state.cwd})
 }
 
 pub fn blocked_policy(bytes:&[u8])->Option<String>{serde_json::from_slice::<Checkpoint>(bytes).ok()?.blocked_policy.filter(|reason|!reason.is_empty() && reason.len()<=1024)}

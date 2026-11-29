@@ -193,24 +193,8 @@ pub trait Hosts: Default {
     fn recover(&self);
     /// Claude opens a turn of its own where the last turn was scripted with `own-turn-later`.
     fn own_turn(&self);
-    /// The Codex host and the native Codex app-server a Codex backend under `home` launches. The
-    /// native writes every request it gets to the transcript its environment names, and reads its
-    /// account answers from the sidecar beside it, as the repository's fake native Codex does.
-    fn codex_executables(&self, home: &Path) -> (PathBuf, PathBuf);
-    /// The Codex host of the release before (`agent-host/codex-legacy-fixture.ts`), which lives on
-    /// after its app-server exited and keeps taking owners.
-    fn codex_legacy_host(&self, home: &Path) -> PathBuf;
-    /// The native Codex app-server `native` is killed, as SIGKILL kills it, and is gone once this
-    /// returns; its host goes on.
-    fn kill_native(&self, native: &alondra_process_group::Member);
-    /// The host of `group` stops where it is, as SIGSTOP stops it: it reads, answers and says
-    /// nothing more, and only a kill ends it.
-    fn freeze(&self, group: i32);
     /// Whether a host runs in `folder` and holds it.
     fn runs_in(&self, folder: &Path) -> bool;
-    /// The commands a native Codex left running after its turn (`ownedCommand`, whose `release` is
-    /// a FIFO) end by themselves.
-    fn release_codex_commands(&self, release: &Path);
     /// The socket of the host in `folder` goes: the host lives on, holds its lock, and no owner can
     /// reach it again.
     fn strand(&self, folder: &Path);
@@ -226,6 +210,27 @@ pub trait Hosts: Default {
     fn release_background_command(&self);
     /// Ends `processes`, of `background`, and whatever they started.
     fn end_background(&self, processes: &[alondra_process_group::Member]);
+}
+
+/// What the Codex cases (`codex`) ask of the hosts besides `Hosts`.
+#[cfg(any(feature = "codex", feature = "real-hosts"))]
+pub trait CodexHosts: Hosts {
+    /// The Codex host and the native Codex app-server a Codex backend under `home` launches. The
+    /// native writes every request it gets to the transcript its environment names, and reads its
+    /// account answers from the sidecar beside it, as the repository's fake native Codex does.
+    fn codex_executables(&self, home: &Path) -> (PathBuf, PathBuf);
+    /// The Codex host of the release before (`agent-host/codex-legacy-fixture.ts`), which lives on
+    /// after its app-server exited and keeps taking owners.
+    fn codex_legacy_host(&self, home: &Path) -> PathBuf;
+    /// The native Codex app-server `native` is killed, as SIGKILL kills it, and is gone once this
+    /// returns; its host goes on.
+    fn kill_native(&self, native: &alondra_process_group::Member);
+    /// The host of `group` stops where it is, as SIGSTOP stops it: it reads, answers and says
+    /// nothing more, and only a kill ends it.
+    fn freeze(&self, group: i32);
+    /// The commands a native Codex left running after its turn (`ownedCommand`, whose `release` is
+    /// a FIFO) end by themselves.
+    fn release_codex_commands(&self, release: &Path);
 }
 
 /// A host a test watches: whether anything of it still runs, and a wait until nothing does.
@@ -340,6 +345,42 @@ impl Hosts for ProcessHosts {
         std::fs::write(format!("{}.own-turn", self.capture.display()), "").unwrap();
     }
 
+    fn runs_in(&self, folder: &Path) -> bool {
+        match std::fs::File::open(folder.join("host.lock")) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+            Err(error) => panic!("the host lock in {}: {error}", folder.display()),
+            Ok(lock) => matches!(lock.try_lock(), Err(std::fs::TryLockError::WouldBlock)),
+        }
+    }
+
+    fn strand(&self, folder: &Path) {
+        std::fs::remove_file(folder.join("s")).unwrap();
+    }
+
+    fn native_runs(&self, pid: i32) -> bool {
+        running(pid)
+    }
+
+    fn background(&self) -> Vec<alondra_process_group::Member> {
+        std::fs::read_to_string(format!("{}.background", self.capture.display())).unwrap_or_default().lines()
+            .filter_map(|line| alondra_process_group::process(line.parse().unwrap()).unwrap()).collect()
+    }
+
+    fn background_runs(&self, process: &alondra_process_group::Member) -> bool {
+        alondra_process_group::alive(process).unwrap()
+    }
+
+    fn release_background_command(&self) {
+        std::fs::write(format!("{}.release", self.capture.display()), "done\n").unwrap();
+    }
+
+    fn end_background(&self, processes: &[alondra_process_group::Member]) {
+        alondra_process_group::end_tree(processes, std::time::Duration::from_secs(5)).unwrap();
+    }
+}
+
+#[cfg(any(feature = "codex", feature = "real-hosts"))]
+impl CodexHosts for ProcessHosts {
     fn codex_executables(&self, home: &Path) -> (PathBuf, PathBuf) {
         let native = home.join("codex-native");
         std::fs::copy(runfile("FIXTURE_CODEX_NATIVE"), &native).unwrap();
@@ -368,41 +409,8 @@ impl Hosts for ProcessHosts {
         assert!(libc::WIFSTOPPED(status));
     }
 
-    fn runs_in(&self, folder: &Path) -> bool {
-        match std::fs::File::open(folder.join("host.lock")) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
-            Err(error) => panic!("the host lock in {}: {error}", folder.display()),
-            Ok(lock) => matches!(lock.try_lock(), Err(std::fs::TryLockError::WouldBlock)),
-        }
-    }
-
     fn release_codex_commands(&self, release: &Path) {
         std::fs::write(release, "").unwrap();
-    }
-
-    fn strand(&self, folder: &Path) {
-        std::fs::remove_file(folder.join("s")).unwrap();
-    }
-
-    fn native_runs(&self, pid: i32) -> bool {
-        running(pid)
-    }
-
-    fn background(&self) -> Vec<alondra_process_group::Member> {
-        std::fs::read_to_string(format!("{}.background", self.capture.display())).unwrap_or_default().lines()
-            .filter_map(|line| alondra_process_group::process(line.parse().unwrap()).unwrap()).collect()
-    }
-
-    fn background_runs(&self, process: &alondra_process_group::Member) -> bool {
-        alondra_process_group::alive(process).unwrap()
-    }
-
-    fn release_background_command(&self) {
-        std::fs::write(format!("{}.release", self.capture.display()), "done\n").unwrap();
-    }
-
-    fn end_background(&self, processes: &[alondra_process_group::Member]) {
-        alondra_process_group::end_tree(processes, std::time::Duration::from_secs(5)).unwrap();
     }
 }
 
@@ -1063,6 +1071,7 @@ impl Slice<ProcessHosts> {
 
 }
 
+#[cfg(any(feature = "codex", feature = "real-hosts"))]
 #[path = "codex_fixtures.rs"]
 pub mod codex;
 #[cfg(feature = "real-hosts")]

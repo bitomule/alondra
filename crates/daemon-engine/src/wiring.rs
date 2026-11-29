@@ -94,8 +94,7 @@ pub fn held_cards() -> Arc<crate::domain_holds::HeldCards> {
     Arc::new(crate::domain_holds::HeldCards)
 }
 
-/// Gives the registry what the orchestrator asks of the engine, and the worktrees each provider
-/// noted a task's sessions made.
+/// Gives the registry what the orchestrator, the gate and the SDK ask of the engine.
 pub fn wire(registry: &Registry) {
     registry.provide::<dyn OrchestratorEngine>(Arc::new(Engine));
     registry.provide::<dyn AdmissionEngine>(Arc::new(Engine));
@@ -105,10 +104,31 @@ pub fn wire(registry: &Registry) {
     registry.provide::<dyn alondra_engine_ports::domain_api::AccountsApi>(Arc::new(crate::server_api::Api));
     registry.provide::<dyn alondra_engine_ports::domain_api::MessagesApi>(Arc::new(crate::server_api::Api));
     registry.provide::<dyn alondra_engine_ports::domain_api::ToolsApi>(Arc::new(crate::server_api::Api));
-    registry.provide::<dyn alondra_provider_contract::SessionWorktrees>(Arc::new(alondra_provider_contract::EveryProvider(vec![
-        Arc::new(alondra_provider_claude::SubagentNotes { claude_home: crate::watcher::claude_home }),
-        Arc::new(alondra_provider_codex::NoSessionWorktrees),
-    ])));
+}
+
+/// The message of a host event the live view of `provider` reads: the Agent SDK's for a provider
+/// whose host runs it, the native's for one whose frames only its adapter reads.
+fn live_message(registry: &Registry, provider: Provider, observation: &alondra_provider_contract::OrderedObservation) -> std::io::Result<Option<serde_json::Value>> {
+    let adapter = alondra_engine_ports::agent_workers::of(registry, provider)?;
+    Ok(adapter.sdk_message(observation).or_else(|| adapter.native_message(observation)))
+}
+
+/// What a host event of `provider` says about the size of its root conversation.
+fn context_event(registry: &Registry, provider: Provider, observation: &alondra_provider_contract::OrderedObservation) -> std::io::Result<Option<alondra_provider_contract::ContextEvent>> {
+    Ok(alondra_engine_ports::agent_workers::of(registry, provider)?.context_event(observation))
+}
+
+/// What the live view of a session of `provider` adopted from `checkpoint` follows.
+fn live_scope(registry: &Registry, provider: Provider, checkpoint: &[u8]) -> std::io::Result<Option<alondra_provider_contract::LiveScope>> {
+    Ok(alondra_engine_ports::agent_workers::of(registry, provider)?.live_scope(checkpoint))
+}
+
+/// What a provider's adapter read, or nothing when no adapter of it was wired, which is logged.
+fn read<T>(reading: std::io::Result<Option<T>>) -> Option<T> {
+    reading.unwrap_or_else(|error| {
+        log!("a host event went unread: {error}");
+        None
+    })
 }
 
 /// What the orchestrator asks of the engine.
@@ -321,9 +341,10 @@ impl SdkEngine for Engine {
     }
 
     fn feed(&self, runtime: &dyn Runtime, provider: Provider, agent: &AgentId, observation: &alondra_provider_contract::OrderedObservation) {
+        let Some(message) = read(live_message(runtime.ports(), provider, observation)) else { return };
         match provider {
-            Provider::Claude => crate::sdk_live::feed(runtime, &runtime.live().mods, agent, observation),
-            Provider::Codex => crate::codex_live::feed(runtime, &runtime.live().mods, agent, observation),
+            Provider::Claude => crate::sdk_live::feed(runtime, &runtime.live().mods, agent, &message),
+            Provider::Codex => crate::codex_live::feed(runtime, &runtime.live().mods, agent, &message),
             // engine-sdk reads the Antigravity host's frames and passes agy's messages to `feed_antigravity`.
             Provider::Antigravity => {}
         }
@@ -338,7 +359,7 @@ impl SdkEngine for Engine {
     }
 
     fn restore_codex_scope(&self, runtime: &dyn Runtime, task: &TaskId, agent: &AgentId, checkpoint: &[u8]) {
-        let Some(scope) = alondra_provider_codex::live_scope(checkpoint) else { return };
+        let Some(scope) = read(live_scope(runtime.ports(), Provider::Codex, checkpoint)) else { return };
         runtime.contexts().forget(task);
         runtime.live().mods.restore_codex_scope(&agent.0, scope, alondra_core::now_millis());
     }
@@ -356,11 +377,7 @@ impl SdkEngine for Engine {
     }
 
     fn context_observed(&self, runtime: &dyn Runtime, task: &TaskId, provider: Provider, observation: &alondra_provider_contract::OrderedObservation, at: Millis) -> Option<SessionStart> {
-        let event = match provider {
-            Provider::Claude => alondra_provider_claude::context_event(observation)?,
-            // Codex live scope binds current root thread, turn and native model before telemetry.
-            Provider::Codex | Provider::Antigravity => return None,
-        };
+        let event = read(context_event(runtime.ports(), provider, observation))?;
         let start = runtime.contexts().observed(task, event, at)?;
         Some(SessionStart { kind: start.kind, requested_at: start.requested_at, since_previous: start.since_previous, tokens: start.tokens,
             written_1h: start.cached.written_1h, written_5m: start.cached.written_5m, read: start.cached.read })
@@ -390,3 +407,6 @@ mod metrics_tests;
 #[cfg(test)]
 #[path = "wiring/opening_tests.rs"]
 mod opening_tests;
+#[cfg(test)]
+#[path = "wiring/provider_reads_tests.rs"]
+mod provider_reads_tests;
