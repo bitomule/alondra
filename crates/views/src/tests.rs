@@ -10999,7 +10999,7 @@ fn antigravity_accounts_show_their_access_key_and_sign_in_and_never_the_key() {
         provider: Provider::Antigravity, id: AccountId::parse(id).unwrap(), name: name.into(), state, native_identity: None, email: None, plan: None,
         billing: alondra_core::antigravity_account::Access::default_billing(access), sign_ins: 0,
         profile: (id != "default").then(|| format!("~/.alondra/provider-accounts/antigravity/{id}")),
-        antigravity: Some(AntigravityStatus { access, project: (access == Access::CloudProject).then(|| "demo-project".into()), location: None, key_set, unavailable }),
+        antigravity: Some(AntigravityStatus { access, project: (access == Access::CloudProject).then(|| "demo-project".into()), location: None, key_set, unavailable, key_refused: false }),
     };
     state.accounts.extend([
         account("default", "Default", Access::Google, AccountState::SignedIn, false, None),
@@ -11053,6 +11053,57 @@ fn antigravity_accounts_show_their_access_key_and_sign_in_and_never_the_key() {
     }
 }
 
+// spec: antigravity.apps/remove-confirmation-says-running-nodes-stop
+/// Removing a key stops at once the nodes that run on the account, so the confirmation says so
+/// before the user removes it.
+#[test]
+fn the_confirmation_to_remove_a_key_says_the_accounts_running_nodes_stop() {
+    use alondra_core::accounts::{AccountId, AccountState, AccountStatus, AntigravityStatus, Provider};
+    use alondra_core::antigravity_account::{Access, Settings};
+    let (mut state, live) = accounts_fixture();
+    state.accounts.push(AccountStatus { provider: Provider::Antigravity, id: AccountId::parse("studio").unwrap(), name: "Studio".into(),
+        state: AccountState::SignedIn, native_identity: None, email: None, plan: None, billing: Access::default_billing(Access::ApiKey), sign_ins: 1,
+        profile: Some("~/.alondra/provider-accounts/antigravity/studio".into()), antigravity: Some(AntigravityStatus::of(&Settings::of(Access::ApiKey), true)) });
+    for lang in [Lang::En, Lang::Es] {
+        let es = lang == Lang::Es;
+        let view = render(&state, &live, Client::Tui, lang, "accounts", "");
+        let clear = view.sections.iter().flat_map(|section| &section.items).find_map(|item| match item {
+            Item::Row(row) if row.id == "antigravity-studio" => row.actions.iter().find(|action| action.option_id.as_deref() == Some("clear")).cloned(),
+            _ => None,
+        }).expect("a key that is set can be removed");
+        let confirm = clear.confirm.expect("removing a key asks first");
+        assert_eq!(confirm.title, if es { "¿Quitar la clave de Studio?" } else { "Remove the key of Studio?" });
+        assert!(confirm.message.contains(if es { "para enseguida los nodos que trabajan en esta cuenta" } else { "stops the nodes running on this account right away" }), "{}", confirm.message);
+    }
+}
+
+/// An API key account whose key Google's public Gemini API refused reads signed out, says its key was
+/// refused and how to set another.
+#[test]
+fn an_antigravity_account_whose_key_google_refused_says_so() {
+    use alondra_core::accounts::{AccountId, AccountState, AccountStatus, AntigravityStatus, Provider};
+    use alondra_core::antigravity_account::{Access, Settings};
+    let (mut state, live) = accounts_fixture();
+    let mut refused = AntigravityStatus::of(&Settings::of(Access::ApiKey), true);
+    refused.key_refused = true;
+    state.accounts.push(AccountStatus { provider: Provider::Antigravity, id: AccountId::parse("studio").unwrap(), name: "Studio".into(),
+        state: AccountState::SignedOut, native_identity: None, email: None, plan: None, billing: Access::default_billing(Access::ApiKey), sign_ins: 1,
+        profile: Some("~/.alondra/provider-accounts/antigravity/studio".into()), antigravity: Some(refused) });
+    for lang in [Lang::En, Lang::Es] {
+        let es = lang == Lang::Es;
+        let view = render(&state, &live, Client::Tui, lang, "accounts", "");
+        let row = view.sections.iter().flat_map(|section| &section.items).find_map(|item| match item {
+            Item::Row(row) if row.id == "antigravity-studio" => Some(row.clone()),
+            _ => None,
+        }).unwrap();
+        let subtitle = row.subtitle.clone().unwrap_or_default();
+        assert!(subtitle.contains(if es { "Clave rechazada" } else { "Key refused" }), "{subtitle}");
+        let reason = row.account.as_ref().and_then(|account| account.reason.clone()).unwrap_or_default();
+        assert!(reason.starts_with(if es { "Google ha rechazado su clave" } else { "Google refused its key" }), "{reason}");
+        assert!(reason.contains("alondra accounts set-key antigravity/studio"), "{reason}");
+    }
+}
+
 /// The key field of the account settings in the apps: an API key account with a key and one without, and a
 /// Cloud project account without one.
 // spec: antigravity.apps/key-views-match-goldens
@@ -11064,7 +11115,7 @@ fn antigravity_key_views_match_goldens() {
     let account = |id: &str, name: &str, access, state, key_set| AccountStatus {
         provider: Provider::Antigravity, id: AccountId::parse(id).unwrap(), name: name.into(), state, native_identity: None, email: None, plan: None,
         billing: Access::default_billing(access), sign_ins: 0, profile: Some(format!("~/.alondra/provider-accounts/antigravity/{id}")),
-        antigravity: Some(AntigravityStatus { access, project: (access == Access::CloudProject).then(|| "demo-project".into()), location: None, key_set, unavailable: None }),
+        antigravity: Some(AntigravityStatus { access, project: (access == Access::CloudProject).then(|| "demo-project".into()), location: None, key_set, unavailable: None, key_refused: false }),
     };
     state.accounts = vec![
         account("studio", "Studio", Access::ApiKey, AccountState::SignedIn, true),

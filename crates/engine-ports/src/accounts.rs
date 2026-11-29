@@ -4,7 +4,7 @@
 //! decides of them (which account a node runs on, what the user sees) stays in the engine.
 use alondra_core::accounts::{AccountId, AccountKey};
 use alondra_core::codex_account::ProbeReport;
-use alondra_core::antigravity_account::{CheckReport, Probe as AntigravityProbe, Secret, UsageOutcome};
+use alondra_core::antigravity_account::{CheckReport, KeyVerdict, Probe as AntigravityProbe, Secret, UsageOutcome};
 use alondra_foundation::Millis;
 use std::collections::BTreeMap;
 use std::io;
@@ -46,6 +46,9 @@ pub trait Accounts: Send + Sync {
     fn check_antigravity(&self, probe: &AntigravityProbe) -> CheckReport;
     /// Reads the account's quota with `agy -p /usage`, which starts no turn.
     fn antigravity_usage(&self, probe: &AntigravityProbe) -> Result<UsageOutcome, String>;
+    /// Asks Google's public Gemini API whether it takes `secret`, a Gemini API key, by listing its
+    /// models: the only call to Google that is not `agy`'s.
+    fn check_gemini_key(&self, secret: &Secret) -> KeyVerdict;
     /// Whether a session one Claude account started resumes with the other: both keep their
     /// conversations in the same `projects/` folder.
     fn shares_sessions(&self, home: &Path, user_home: &Path, default_profile: Option<&Path>, one: &AccountId, other: &AccountId) -> bool;

@@ -755,8 +755,9 @@ impl Context<'_> {
                     ready: true,
                 }).await?;
             }
-            Step::CodexNode { task, .. } => self.start_native_node(index, task, alondra_core::accounts::Provider::Codex).await?,
-            Step::AntigravityNode { task, .. } => self.start_native_node(index, task, alondra_core::accounts::Provider::Antigravity).await?,
+            Step::CodexNode { task, .. } => self.start_native_node(index, task, alondra_core::accounts::Provider::Codex, None).await?,
+            Step::AntigravityNode { task, account, .. } => self.start_native_node(index, task, alondra_core::accounts::Provider::Antigravity, account.as_deref()).await?,
+            Step::AntigravityKey { account, key } => self.antigravity_key(index, account, key.as_deref()).await?,
             Step::Github(change) => match change {
                 GithubChange::OpenPr { number, head, base, draft } => {
                     let commit = self.github.open_pr(*number, head, base);
@@ -1089,9 +1090,11 @@ impl Context<'_> {
     }
 
     /// The task's node starts on Codex or Antigravity as a launch in production starts it: the daemon
-    /// picks the account and model, writes the mission and starts the host it supervises.
-    async fn start_native_node(&mut self, index: usize, task: &str, provider: alondra_core::accounts::Provider) -> Result<(), ScenarioError> {
-        use alondra_core::accounts::{AccountId, AccountKey, AccountState, AccountStatus, Provider};
+    /// picks the account and model, writes the mission and starts the host it supervises. A `named`
+    /// Antigravity account reaches Google with a Gemini API key, already in its file.
+    async fn start_native_node(&mut self, index: usize, task: &str, provider: alondra_core::accounts::Provider, named: Option<&str>) -> Result<(), ScenarioError> {
+        use alondra_core::accounts::{AccountChange, AccountId, AccountKey, AccountState, AccountStatus, Provider};
+        use alondra_core::antigravity_account::{Access, Secret, Settings};
         use alondra_core::model_selection::{AccountModelCatalog, CatalogModel, ModelKey, ModelProfile, ModelSelection, TaskSelection};
         // The daemon's first look at its accounts finishes before the scenario says which exist.
         for _ in 0..5 {
@@ -1099,17 +1102,32 @@ impl Context<'_> {
         }
         let mut settings = alondra_core::accounts::AccountsConfig::fresh();
         settings.connect(provider);
+        let account = match named {
+            Some(name) => {
+                settings = settings.changed(provider, &AccountChange::Add { name: name.into(), antigravity: Some(Settings::of(Access::ApiKey)) }).map_err(|e| Self::failed(index, e))?;
+                AccountId::parse(name).map_err(|e| Self::failed(index, format!("{e:?}")))?
+            }
+            None => AccountId::default_account(),
+        };
         std::fs::write(alondra_core::options::path_in(&self.config.home), settings.to_toml()).map_err(|e| Self::failed(index, e))?;
+        let key = AccountKey { provider, account: account.clone() };
+        if named.is_some() {
+            let home = &self.config.home;
+            let accounts = self.daemon().domain.ports().accounts();
+            accounts.prepare_antigravity(home, &key, &home.join("gemini")).map_err(|e| Self::failed(index, e))?;
+            accounts.set_antigravity_key(home, &key, Some(&Secret::new("AIza-scenario-key".into()))).map_err(|e| Self::failed(index, e))?;
+        }
         let state = self.daemon().domain.state().map_err(|e| Self::failed(index, e))?;
         let mut accounts = state.accounts.clone();
-        let antigravity = (provider == Provider::Antigravity).then(|| alondra_core::accounts::AntigravityStatus::of(&Default::default(), false));
+        let access = if named.is_some() { Settings::of(Access::ApiKey) } else { Settings::default() };
+        let antigravity = (provider == Provider::Antigravity).then(|| alondra_core::accounts::AntigravityStatus::of(&access, named.is_some()));
         accounts.push(AccountStatus { antigravity,
-            provider, id: AccountId::default_account(), name: provider.display_name().into(), state: AccountState::SignedIn,
-            native_identity: Some("demo-workspace".into()), email: Some("ana@example.com".into()), plan: None, billing: Default::default(),
+            provider, id: account.clone(), name: named.map_or_else(|| provider.display_name().into(), str::to_owned), state: AccountState::SignedIn,
+            native_identity: Some("demo-workspace".into()), email: Some("ana@example.com".into()), plan: None,
+            billing: if named.is_some() { access.access.default_billing() } else { Default::default() },
             sign_ins: 0, profile: None,
         });
         self.command(index, Actor::System, Command::RecordAccounts { accounts, reserve: state.account_reserve })?;
-        let key = AccountKey { provider, account: AccountId::default_account() };
         self.command(index, Actor::System, Command::RecordModelCatalog { catalog: AccountModelCatalog {
             account: key.clone(), revision: "demo-catalog".into(), measured_at: 1, native_default: Some("demo-model".into()),
             models: vec![CatalogModel {
@@ -1123,6 +1141,8 @@ impl Context<'_> {
         let mut selection = TaskSelection::automatic(ModelProfile::General);
         selection.request_model(Some(model.clone()));
         selection.effective = Some(ModelSelection { model, reasoning_effort: Some("high".into()), catalog_revision: "demo-catalog".into() });
+        // A named account takes a key, paid per use: only the user's choice runs work on it.
+        selection.paid_account_grant = named.is_some().then(|| key.clone());
         selection.account = Some(key);
         selection.native_tool_denials = Some(Vec::new());
         let home = &self.config.home;
@@ -1137,11 +1157,27 @@ impl Context<'_> {
         };
         alondra_engine_sdk::sdk_owner::launch(&*self.daemon().domain, alondra_engine_sdk::sdk_owner::Launch {
             task: task.to_owned().into(), name: task.to_owned(), directory: directory.display().to_string(), prompt: title, plugin, options,
-            model: None, account: AccountId::default_account(),
+            model: None, account,
         })
         .await
         .map_err(|error| Self::failed(index, format!("the node did not start: {}", error.message)))?;
         Ok(())
+    }
+
+    /// The user sets the key of the named Antigravity account `account` from the accounts screen, or
+    /// removes it without `key`, and the daemon checks the accounts as it does after either.
+    async fn antigravity_key(&mut self, index: usize, account: &str, key: Option<&str>) -> Result<(), ScenarioError> {
+        let (client, lang) = ("ios", "en");
+        let view = self.view("accounts", client, lang).await?;
+        let found = match key {
+            Some(_) => find_action(&view, account, "account_credential"),
+            None => find_option(&view, account, "clear"),
+        };
+        let Some(action) = found else {
+            return Err(ScenarioError::ActionMissing { presentation: account.to_owned(), action: "account_credential".into(), view: checkpoint::render(&view) });
+        };
+        self.send_action(index, &view, &action, "account_credential", typed_input(key), client, lang).await?;
+        self.settle().await
     }
 
     fn create_task(&mut self, index: usize, task: &str, title: &str, stack: Option<StackDependency>, after: &[String], continues: Option<&str>) -> Result<(), ScenarioError> {

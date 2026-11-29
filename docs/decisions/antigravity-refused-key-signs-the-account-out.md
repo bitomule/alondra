@@ -30,6 +30,5 @@ does.
 
 ## Confirmation
 
-Not built yet. The change that builds it adds its scenarios to `antigravity.account-check` (a key
-Google refuses signs the account out) and `antigravity.signed-out` (a key refused during a turn
-holds the task).
+`antigravity.account-check/a-refused-key-signs-the-account-out`. A key refused during a turn is
+not built yet: the change that builds it adds its scenario to `antigravity.signed-out`.

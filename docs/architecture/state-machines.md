@@ -1985,6 +1985,28 @@ truth = ["memory", "sqlite:provider_execution_owners"]
   it, and words the host-lost card as a sign-in problem (`SystemCard::HostLost { signed_out: true }`); its way out
   is the same retake. A stored command or card without the field reads `false`.
 
+- **Lost because the user removed the account's key** (Antigravity): `accounts::set_credential_authorized` deletes
+  the key file, commits `RecordAccountCredential { set: false }`, and only then `stop_nodes_of` asks
+  `SdkHosts::stop_signed_out` for each unfinished task of the account. `sdk_owner::Hosts::stop_signed_out` holds the
+  task in hand, stops the owner's host and its whole group (`stop_sdk_host`), and records
+  `lost_on(…, signed_out: true)` before letting go, so no takeover starts a host in between; the task then waits on
+  the same sign-in card, whose way out is the retake once the account has a key. A host this daemon does not own is
+  left alone (`false`). A daemon that dies between the commit and the stop adopts that host on its next start: its
+  `agy` keeps the removed key in memory until the host ends, though no later `agy` can read it. Test:
+  `sdk_owner::tests::antigravity_tests::removing_a_key_stops_the_accounts_running_node_and_its_task_waits_for_a_sign_in`;
+  scenario `antigravity-key-removed-holds-its-task`.
+
+- **Renewed for a replaced key** (Antigravity, memory only): `Driver::new` reads the generation of the account's
+  credential (`AccountStatus::sign_ins`, which `RecordAccountCredential`, a new identity or a sign-in after a sign-out
+  move on) when the account keeps a key. While it differs from the current one (`key_replaced`), the driver hands
+  the host no new input; once the turn under way ended and the host has nothing unread, `renew_for_a_new_key` sets
+  `releases` when the node may rest, or `renews_key`, which `host_to_replace` takes as a host to replace:
+  `replace_ended_host` starts a host whose `agy` reads the new key and resumes the same session. The generation is
+  not persisted: a daemon that restarts between the replacement and the turn's end reads the new generation as the
+  one its adopted host started with, so that host keeps the old key until it ends (the node rests, or its `agy`
+  ends). Before this change a replaced key reached no running node at all. Test:
+  `sdk_owner::tests::antigravity_tests::a_replaced_key_reaches_the_next_turn_and_leaves_the_running_one_to_its_end`.
+
 - **Paths that create or adopt a host**:
   - `start_bound` / `launch_prepared` (`:481`, `:730`);
   - `launch_admitted` (`:774`);
@@ -2358,6 +2380,10 @@ decides = "pace"
 [[timer]]
 name = "HOUR"
 where = "crates/daemon-engine/src/antigravity_accounts.rs"
+decides = "pace"
+[[timer]]
+name = "GEMINI_TIMEOUT"
+where = "crates/system/src/antigravity_account.rs"
 decides = "pace"
 [[timer]]
 name = "STOPPED_FOR_MS"
@@ -6746,6 +6772,7 @@ variants = ["Unchecked", "SignedIn", "SignedOut", "Unavailable", "Disabled", "Po
 - **Source of truth**: `options.toml` (`enabled`, order, policy) plus the native probe. The domain stores the snapshot (`RecordAccounts`) and each probe replaces it whole.
 - **Transitions**: `PolicyRefused` is entered only by `RecordAccountPolicyRefused` (a provider refusing the account's native policy before any work) from `SignedIn`/`Unchecked`; `record_accounts` (`claude_access.rs`) keeps it while a probe reports `SignedIn`/`Unchecked` with the same identity and billing, and any other fact (another identity or billing, signed out, unavailable, turned off then on again) closes it; no timer does. Otherwise any state to any other on each probe; `Disabled` if `enabled=false`; `Unavailable` if the probe fails (`:166`, `:559`); `Unchecked` at startup or on re-enable (`:895-897`).
 - **Concurrency (fence)**: the probe commit compares `accounts`, configuration versions and `options.toml` with the snapshot taken before (`commit_probe`, `:333-345`); if they changed, `stale_probe` and it is repeated. It does not include usage (`account_usage`), on purpose: readings are ordered by measurement time in `record` (F-PROV-1, fixed).
+- **Antigravity**: produced by `antigravity_accounts::observe`. An `api_key` account whose key Google's public Gemini API refuses (HTTP 400, 401 or 403, `KeyVerdict::of_status`; any other answer, or none, leaves the check to `agy`) reads `SignedOut` with `AntigravityStatus::key_refused`, without starting `agy`. Google is asked on a first check (after a start, a saved key, which `set_credential_authorized` makes by calling `forget`, a check the user asked for, or the account turned back on: a disabled account's round calls `forget`) and then once a day (`asks_google` in `observe`). What a check was made with (`fingerprint`) holds the settings, a digest of the saved key (`key_digest`, in memory only) and the installed `agy`, so another key or another `agy` is a first check even when a round that checked the old key was remembered after the new one was saved; an hourly retry of an account that could not be checked keeps the last answer. A refused key's check stands a day (`DAY`), like a signed-in account's, while other signed-out or unavailable checks stand an hour (`HOUR`); the cache of checks (`CHECKED`) is memory, so the first probing round after a start checks every account again. The flag is carried over while the check stands and the account still keeps a key (`observe`), and is stored with the snapshot (`serde` default `false`). Its ways out: another key saved, the next daily check, a check the user asks for, or the account turned off and on again, each of which asks Google again. Test: `accounts::tests::a_gemini_key_google_refuses_signs_its_account_out_when_saved_and_at_its_daily_check`.
 - **Missing**: no native error of a node (401, "login expired") changes the state; that is the scope of the expired provider login work.
 
 ### M-PROV-13 · Usage and limit of each account

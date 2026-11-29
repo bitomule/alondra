@@ -143,9 +143,18 @@ See [the process table and its signals](../crates/system/src/lib.rs),
   changed, and clients see "Key set" or "No key". While it handles the action the daemon keeps,
   to answer a repeat of it, only a digest of the request, never the request. When the domain does
   not record the change, the folder gets back the key it had. `--clear` (or Remove key) deletes the
-  file; changing the account's access deletes it too (a Gemini API key and an Agent Platform key
-  are different keys), and removing the account deletes its folder and the key with it. The
-  default account takes no key.
+  file and stops at once the `agy` of every node running on the account, whose tasks wait for it
+  to be signed in again; a replaced key reaches each node when its turn ends, in a new `agy` that
+  resumes the same session. Changing the account's access deletes the file too (a Gemini API key
+  and an Agent Platform key are different keys), and removing the account deletes its folder and
+  the key with it. The default account takes no key.
+  A Gemini API key is checked against Google's public Gemini API when it is saved, when you ask
+  for a check, at the first check after the daemon starts, when the account is turned back on or
+  `agy` is installed or updated, and otherwise at most once a day, by asking
+  for one model with the key in a request header. A key Google refuses (HTTP 400, 401 or 403) signs
+  the account out, which then says its key was refused and takes no node until a key Google accepts
+  is saved. Any other answer, or none, leaves the check to `agy`. The hourly retry of an account
+  that could not be checked keeps Google's last answer.
   A node on the account gets only the file's path in its settings: its Antigravity host reads the
   file when it starts that node's `agy`, so the key is never in the host's `host.lock`, journal or
   observations, nor in any other node's environment.
@@ -262,7 +271,7 @@ See [the process table and its signals](../crates/system/src/lib.rs),
 | Alondra Cloud (optional enrollment) | HTTPS `https://api.getalondra.com` by default, configured in `service.toml`. Registration, device routing, heartbeat, push delivery and relay discovery. Device content is sealed; the control plane receives routing/public identity/push metadata. | [Service config](../crates/core/src/service_config.rs), [relay](../crates/daemon-server/src/service/relay.rs), [enrollment](../crates/cli/src/service_setup.rs) |
 | Account sign-in | Browser and HTTPS OIDC at `https://auth.getalondra.com/realms/alondra`, using discovered authorization/token/userinfo/revocation endpoints. A temporary loopback callback receives the CLI browser sign-in. | [CLI login](../crates/cli/src/account.rs), [app OIDC](../apple/Data/Account/Sources/Auth/OIDCConfiguration.swift) |
 | Providers and MCP | Claude Code/Codex contact their provider using the selected login and endpoint settings; MCP tools contact their configured services. Prompts, code and tool results can leave the Mac through these tools. | [Claude host](../agent-host/session.ts), [Codex host](../agent-host/codex-session.ts) |
-| Antigravity | `agy` contacts Google with the account's sign-in, key or project when Alondra checks the account, reads its models and reads its usage, and when a node runs on the account: then prompts, code and tool results leave the Mac through `agy`, as they do with Claude Code and Codex. Alondra itself opens no connection to Google. | [account checks](../crates/system/src/antigravity_account.rs) |
+| Antigravity | `agy` contacts Google with the account's sign-in, key or project when Alondra checks the account, reads its models and reads its usage, and when a node runs on the account: then prompts, code and tool results leave the Mac through `agy`, as they do with Claude Code and Codex. Alondra itself opens one connection to Google: it asks Google's public Gemini API (`generativelanguage.googleapis.com`) for one model with an account's Gemini API key, when the key is saved, when you ask for a check, at the first check after the daemon starts, when the account is turned back on or `agy` is installed or updated, and otherwise at most once a day, to learn whether Google takes it. | [account checks](../crates/system/src/antigravity_account.rs) |
 | GitHub, Git remotes and PR images | `gh`/Git contact the configured host/remotes. Final deliveries reread their task's unmerged PRs before admission, including closed PRs that may have reopened; a successful node `gh pr close` schedules a fresh read too. The open-PR sweep schedules closure of registered PRs whose tasks are cancelled, once: a PR Alondra closed that someone reopens on GitHub is handed to the user as an open PR and never closed again; the cancellation comment sent to GitHub contains the task title. PR preview fetching can download GitHub image attachments, including signed `private-user-images.githubusercontent.com` and recognized `raw.githubusercontent.com` image URLs. | [GitHub](../crates/github-gh/src/cli.rs), [open-PR sweep](../crates/engine-github/src/open_pr_sweep.rs), [images](../crates/engine-ports/src/pr_images.rs), [image downloads](../crates/github-gh/src/images.rs) |
 | Release checks and updates | HTTPS GitHub API `api.github.com/repos/bitomule/homebrew-tap/releases?per_page=100`; override `ALONDRA_UPDATE_URL`. Homebrew downloads packages when an update is requested or automatic updates are enabled. | [Release URL](../crates/core/src/update.rs), [updater](../crates/daemon-server/src/updates.rs), [formula](../deploy/brew/alondra.rb.in) |
 | Diagnostic reports (when sent) | Uses `gh api` to upload the previewed, sanitized bundle to a secret gist and create an issue linking it. Anyone with the issue's gist URL can read it. Report retrieval downloads from `gist.githubusercontent.com`. Destination comes from relay bootstrap or `report.repo`. | [Report preparation](../crates/cli-report/src/report/mod.rs), [sending](../crates/cli-report/src/report/send.rs), [GitHub transport](../crates/cli-report/src/report/github.rs) |

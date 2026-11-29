@@ -25,5 +25,5 @@ The confirmation of «Remove key» says that running nodes on the account stop.
 
 ## Confirmation
 
-Not built yet. The change that builds it adds its scenarios to `antigravity.key`: removing a key
-stops the running nodes, and replacing it applies at the next turn.
+`antigravity.key/removing-a-key-stops-running-nodes` and
+`antigravity.key/replacing-a-key-applies-at-the-next-turn`.

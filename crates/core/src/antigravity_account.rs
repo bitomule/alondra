@@ -446,6 +446,27 @@ pub struct CheckReport {
     pub check: Check,
 }
 
+/// What Google's public Gemini API made of a Gemini API key, by the HTTP status of a request that
+/// lists its models: never by the text of its answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyVerdict {
+    Accepted,
+    /// A wrong, revoked or blocked key: the account is signed out until another key is saved.
+    Refused,
+    /// No answer, or one that says nothing of the key (a limit, an outage): the check goes on.
+    Unknown,
+}
+
+impl KeyVerdict {
+    pub fn of_status(status: u16) -> Self {
+        match status {
+            200..=299 => KeyVerdict::Accepted,
+            400 | 401 | 403 => KeyVerdict::Refused,
+            _ => KeyVerdict::Unknown,
+        }
+    }
+}
+
 /// What a usage reading found: the account's windows, or `agy` refusing it (status `ERROR`), which
 /// only an account check can tell apart from a sign-in gone.
 #[derive(Clone, Debug, PartialEq, Eq)]

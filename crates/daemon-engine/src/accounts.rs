@@ -710,7 +710,10 @@ pub(crate) fn migrate_legacy_settings(domain: &dyn Runtime, home: &Path) -> Resu
 /// the domain does not commit it, the folder gets back the key it had, so no key is used that the
 /// domain never recorded. The next check sees the account with it. The key is in no error, log line
 /// or reply. A key is cleared whatever the account's access, so one an account kept before its
-/// access changed can still go. Callers hold the account settings, as every change to them does.
+/// access changed can still go. A removed key also stops every node this daemon runs on the account,
+/// and their tasks wait for it to be signed in again: no `agy` goes on with a key the user took
+/// back. A replaced key reaches each node when its turn ends (`sdk_owner`). Callers hold the account
+/// settings, as every change to them does.
 pub fn set_credential_authorized(domain: &dyn Runtime, home: &Path, actor: &Actor, key: &AccountKey, secret: Option<alondra_core::antigravity_account::Secret>,
     authorize: impl Fn() -> anyhow::Result<()>) -> Result<(), ChangeRefused>
 {
@@ -736,6 +739,7 @@ pub fn set_credential_authorized(domain: &dyn Runtime, home: &Path, actor: &Acto
     accounts.prepare_antigravity(home, key, &crate::antigravity_accounts::Antigravity::shared(&user_home)).map_err(|why| ChangeRefused::Store(Refused::Folder(why)))?;
     let previous = accounts.antigravity_key(home, key);
     accounts.set_antigravity_key(home, key, secret.as_ref()).map_err(|why| ChangeRefused::Store(Refused::Folder(why)))?;
+    let removed = secret.is_none();
     drop(secret);
     crate::antigravity_accounts::forget(home, key);
     let committed = domain.execute(actor, &envelope, None, || Ok(())).map_err(|why| match why {
@@ -750,7 +754,27 @@ pub fn set_credential_authorized(domain: &dyn Runtime, home: &Path, actor: &Acto
         if let Err(why) = restored { log!("Account {} kept a key its change did not record, and putting the old one back failed: {why}", key.wire_id()); }
         crate::antigravity_accounts::forget(home, key);
     }
-    committed.map(|_| ())
+    committed?;
+    if removed { stop_nodes_of(domain, key); }
+    Ok(())
+}
+
+/// Stops the host of every node this daemon runs on `key`, whose key was removed, and leaves each
+/// task waiting for the account to be signed in again.
+fn stop_nodes_of(domain: &dyn Runtime, key: &AccountKey) {
+    use crate::hosts::HostsOf as _;
+    let running: Vec<_> = {
+        let read = domain.read();
+        read.state().tasks.values().filter(|task| !task.over() && task.account_key() == *key)
+            .filter_map(|task| Some((task.id.clone(), task.agent_id.clone()?))).collect()
+    };
+    for (task, agent) in running {
+        match crate::blocking_work::blocking(|| domain.hosts().stop_signed_out(&task, &agent, "the key of its account was removed")) {
+            Ok(true) => log!("{task} stopped on {}: its key was removed, and it waits for the account to be signed in again", key.wire_id()),
+            Ok(false) => {}
+            Err(failed) => log!("the node of {task} did not stop when the key of {} was removed: {}", key.wire_id(), failed.why),
+        }
+    }
 }
 
 /// Why a change from Settings was not made.
