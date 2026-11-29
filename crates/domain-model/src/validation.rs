@@ -186,6 +186,9 @@ pub enum RoundState {
     Failed,
     /// The validator delivered it.
     Delivered,
+    /// Every validation of it is met, and its validator handed the work back because something
+    /// outside the specs keeps it from being delivered, said in its findings.
+    Blocked,
 }
 
 impl RoundState {
@@ -196,6 +199,7 @@ impl RoundState {
             Self::Interrupted => "interrupted",
             Self::Failed => "failed",
             Self::Delivered => "delivered",
+            Self::Blocked => "blocked",
         }
     }
 

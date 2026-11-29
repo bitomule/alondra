@@ -94,9 +94,16 @@ mark and weighs your verdicts by it.
   `end_validation` with `findings` (what failed, why, and where), and end your turn. The work goes back to the implementer; after the third round in a row the user decides.
 - **Something could not run**: `end_validation` with why; a new validator tries once more, then the
   user decides.
+- **Everything met, but something outside the specs blocks the delivery**: the pull request
+  conflicts with its base, or the repository's own checks are not clean on the commit you received.
+  You judge the code against its specs and nothing else: never rebase, resolve conflicts or commit
+  anything but the ledger to get past it. `end_validation` with `findings` saying what blocks the
+  delivery, and end your turn. The round ends as blocked, not failed, and does not count toward the
+  three rounds; what you recorded stays recorded, and an implementer resolves it. A delivery
+  refused with `pr_conflicts`, or with `changed_after_validation` for changes you cannot take out,
+  is this case.
 
-If the user answers your delivery with changes, or the pull request has conflicts, end your turn:
-an implementer does that work. If the pull request receives a commit after your delivery, Alondra
+If the user answers your delivery with changes, end your turn: an implementer does that work. If the pull request receives a commit after your delivery, Alondra
 tells you: bring it into your worktree and validate again only what `alondra spec validate` lists.
 If that commit changed anything but the ledger, do not deliver it: `end_validation` naming those
 files, and the implementer takes them. Never commit code, tests or specs yourself, before or after

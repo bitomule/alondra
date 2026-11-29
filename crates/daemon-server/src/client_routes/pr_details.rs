@@ -442,7 +442,7 @@ impl super::Client {
                 continue;
             }
             if self.merge_state(pr, head, PRESENT_ATTEMPTS, PRESENT_PAUSE).await == Merge::Conflicts {
-                return Err(DomainError::new("pr_conflicts", presentation_conflicts_text(pr, state.branch_update)));
+                return Err(conflicts_refusal(&state, task_id, pr));
             }
             let missing = self.missing_images(pr).await;
             if !missing.is_empty() {
@@ -527,6 +527,18 @@ const PRESENT_ATTEMPTS: usize = 3;
 const PRESENT_PAUSE: Duration = Duration::from_secs(2);
 const HEAD_ATTEMPTS: usize = 3;
 const HEAD_PAUSE: Duration = if cfg!(test) { Duration::ZERO } else { Duration::from_secs(2) };
+
+/// Why the presentation of `task_id` is refused when its PR `pr` conflicts: the validator of a task
+/// in stages ends its round so an implementer resolves the conflicts; anyone else updates its branch.
+fn conflicts_refusal(state: &alondra_domain_model::DomainState, task_id: &alondra_domain_model::TaskId, pr: &PullRequest) -> DomainError {
+    let validator = state.tasks.get(task_id).is_some_and(|task| task.stages.role() == Some(alondra_domain_model::ExecutionRole::Validator));
+    let text = if validator {
+        alondra_domain_model::validator_conflicts_text(&alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number), &pr.base)
+    } else {
+        presentation_conflicts_text(pr, state.branch_update)
+    };
+    DomainError::new("pr_conflicts", text)
+}
 
 fn presentation_conflicts_text(pr: &PullRequest, update: alondra_domain_model::BranchUpdate) -> String {
     let url = alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number);
@@ -984,6 +996,29 @@ mod tests {
         assert_eq!(foreground.await.unwrap_err().code, "pr_conflicts", "newer accepted conflicts cannot become Unknown");
         assert_eq!(client.details.get(&pr.id.0).unwrap(), newest);
         assert_eq!(client.domain.state(), state);
+    }
+
+    #[tokio::test]
+    async fn a_conflicting_pr_presented_by_a_validator_tells_it_to_end_its_round_and_anyone_else_to_update_the_branch() {
+        let (_home, client, pr) = foreground_fixture();
+        client.use_pr_view(std::sync::Arc::new(CacheView::new(Some("CONFLICTING"))));
+        let refused = client.verify_presentation(&foreground_presentation(&pr)).await.unwrap_err();
+        assert_eq!(refused.code, "pr_conflicts");
+        assert!(refused.message.contains("rebase") && !refused.message.contains("end_validation"), "a task without stages updates its branch: {}", refused.message);
+        let mut state = (*client.domain.state()).clone();
+        let task = state.tasks.get_mut(&pr.task_id).unwrap();
+        task.stages.staged = true;
+        for role in [alondra_domain_model::ExecutionRole::Implementer, alondra_domain_model::ExecutionRole::Validator] {
+            task.stages.runs.push(alondra_domain_model::TaskRun { generation: 3, agent: "agent".into(), role: Some(role), provider: Default::default(), account: None, model: None });
+        }
+        let implementer = { let mut state = state.clone(); state.tasks.get_mut(&pr.task_id).unwrap().stages.runs.pop(); state };
+        assert!(super::conflicts_refusal(&implementer, &pr.task_id, &pr).message.contains("rebase"), "an implementer resolves the conflicts itself");
+        let validator = super::conflicts_refusal(&state, &pr.task_id, &pr);
+        assert_eq!(validator.code, "pr_conflicts");
+        for wanted in ["end_validation", "stays recorded", "an implementer resolves the conflicts", "never rebases"] {
+            assert!(validator.message.contains(wanted), "the validator is told «{wanted}»: {}", validator.message);
+        }
+        assert!(!validator.message.contains("git rebase"), "{}", validator.message);
     }
 
     struct CacheView {

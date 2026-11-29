@@ -588,7 +588,7 @@ mod tests {
         let head = implemented(&repo);
         let state = validated(&repo, &head, true);
         repo.commit('2', ledger_for(&repo, &head).with("README.md", "Refunds\n"));
-        assert_eq!(check(&repo, state), Ok(DeliveryCheck::ChangedAfterValidation(vec!["README.md".into()])));
+        assert_eq!(check(&repo, state), Ok(DeliveryCheck::ChangedAfterValidation { since: head.clone(), paths: vec!["README.md".into()] }));
     }
 
     #[test]
@@ -693,9 +693,9 @@ mod tests {
         let handed_over = implemented(&repo);
         let own_code = repo.commit('3', repo.tree(&handed_over).with("crates/billing/src/lib.rs", "pub fn refund(paid: u32, _: u32) -> u32 { paid }\n"));
         let mut state = validated(&repo, &own_code, true);
-        state.tasks.get_mut(&TaskId::from("t")).unwrap().validation.rounds[0].implemented = handed_over;
+        state.tasks.get_mut(&TaskId::from("t")).unwrap().validation.rounds[0].implemented = handed_over.clone();
         repo.commit('4', ledger_for(&repo, &own_code));
-        assert_eq!(check(&repo, state), Ok(DeliveryCheck::ChangedAfterValidation(vec!["crates/billing/src/lib.rs".into()])));
+        assert_eq!(check(&repo, state), Ok(DeliveryCheck::ChangedAfterValidation { since: handed_over, paths: vec!["crates/billing/src/lib.rs".into()] }));
     }
 
     #[test]

@@ -109,7 +109,7 @@ pub const INTERNAL_CODES: &[&str] = &[
     "specs_disabled", "spec_settings_unreadable", "specs_unreadable", "specs_need_stages", "specs_approved", "plan_open", "no_specs",
     "plan_not_open", "stale_specs", "no_approved_specs", "spec_change_pending", "no_spec_change", "decisions_disabled", "decision_pending",
     "specs_unwritten", "evidence_unknown_scenario", "validation_needs_stages", "handover_pending", "validation_exhausted", "worktree_unreadable",
-    "nothing_to_validate", "no_validation", "unknown_subject", "nothing_failed", "validation_stuck", "validation_open", "validation_unmet",
+    "nothing_to_validate", "no_validation", "unknown_subject", "validation_stuck", "validation_open", "validation_unmet",
     "validation_pending", "delivery_open", "task_continued", "open_pr_delivered",
 ];
 

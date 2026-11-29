@@ -119,7 +119,6 @@ fn the_validator_delivers_only_once_every_validation_of_its_round_is_met() {
     must(&mut s, node("c"), record("billing.partial/part", ValidationKind::Adequate, ValidationVerdict::Unmet));
     assert_eq!(present(&mut s, "c", "r1").unwrap_err().code, "validation_unmet");
     must(&mut s, node("c"), record("billing.partial/part", ValidationKind::Adequate, ValidationVerdict::Met));
-    assert_eq!(exec(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: "All good".into() }).unwrap_err().code, "nothing_failed");
     present(&mut s, "c", "r1").unwrap();
     assert_eq!(validation(&s).current().unwrap().state, RoundState::Delivered);
     assert_aggregate_rules(&s);
