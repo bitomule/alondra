@@ -31,9 +31,15 @@ tasks = ["t1"]
 do = "turn_end"
 task = "t1"
 
+# The resting host closes 3 s after the limit stopped it, long before the limit renews: one jump
+# over both would wake the two at the same instant, in either order.
 [[step]]
 do = "advance"
-by = "2h"
+by = "10s"
+
+[[step]]
+do = "advance"
+by = "7190s"
 
 [[step]]
 do = "rest"
