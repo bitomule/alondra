@@ -135,7 +135,7 @@ down from 52 to 49). The adapter of the SDK's hosts is `agent-runtime`, behind `
 `sdk-host` crate was needed. Nothing else of the engine names the Antigravity crates: `engine-sdk`
 passes agy's messages to the live view through `SdkEngine::feed_antigravity`, so `engine-live` and
 `daemon-engine` read plain JSON. The Claude and Codex providers are still reached directly by
-`daemon-engine`, `engine-live`, `engine-mcp` and `store-sqlite`.
+`daemon-engine`, `engine-live` and `store-sqlite`.
 
 Phase 2 of the plan to empty the list put the data the engine shares with its adapters in the
 `ports` layer, the criterion phase 7e used for `uploads`, `stored_files` and `watcher`:
@@ -163,3 +163,15 @@ Phase 5 put the orchestrator's batches behind the `BatchProvider` port of `engin
 the batch's claim (`BatchOwner`) as the host's owner: Claude and Codex each add theirs in their
 `wire`, and `engine-orchestrator` depends on neither (two entries gone, the ceiling down from 24 to
 22). Its two drivers stay apart.
+
+Phase 6 took `daemon-engine` and `engine-sdk` off GitHub, the worktrees and the MCP servers (five
+entries, the ceiling down from 22 to 17). `engine-github`, `engine-worktrees` and `engine-mcp` each
+give the registry their own port in their `wire`, which `alondrad` calls: the pull requests and the
+MCP servers are the parts `PullRequestsApi` and `McpApi` of `DomainApi`, which `daemon-engine` gave
+until then, and the worktrees each task's nodes work in are the port `TaskWorktrees`, which
+`SdkEngine` forwarded until then. A system command is the kernel's
+`RuntimeRecords::execute_system_command`, not a wrapper of `engine-github`. `daemon-engine` no
+longer re-exports those three crates; the root and the tests name them. What a provider's agent
+configures of its MCP servers (whose each one is, how it is deleted and whether its settings still
+hold it) is the port `McpServers`, which `provider-claude` gives the registry, so `engine-mcp` no
+longer depends on Claude.

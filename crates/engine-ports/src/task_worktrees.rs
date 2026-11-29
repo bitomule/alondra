@@ -1,0 +1,32 @@
+//! What the engine asks of the worktrees each task's nodes work in, which `engine-worktrees`
+//! provides: whether one is ready for a node, the ones a node's tools made, who inherits one, and
+//! their release once the task ends or is cancelled.
+use crate::Runtime;
+use crate::sdk::Work;
+use alondra_domain_model::{AgentId, Task, TaskId};
+use std::sync::Arc;
+
+pub trait TaskWorktrees: Send + Sync {
+    /// Makes sure the worktree at `path` is ready for a node.
+    fn ready<'a>(&'a self, runtime: &'a dyn Runtime, path: &'a str) -> Work<'a, anyhow::Result<()>>;
+    /// Records as its task's the worktree a tool of `agent` made, as its hook `payload` reports it.
+    fn record_from_hook(&self, runtime: &dyn Runtime, agent: &AgentId, payload: &serde_json::Value) -> anyhow::Result<()>;
+    /// The open task that inherits the worktree at `path` from `task`, recorded as its own.
+    fn heir(&self, runtime: &dyn Runtime, task: &Task, path: &str) -> anyhow::Result<Option<TaskId>>;
+    /// Whether Alondra may handle the worktree at `path`; why not otherwise.
+    fn may_handle(&self, runtime: &dyn Runtime, path: &str) -> Result<(), String>;
+    /// What each worktree of `task` still holds that no remote has, by path.
+    fn leftovers<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a Task) -> Work<'a, Vec<(String, String)>>;
+    /// Releases every worktree of `task`; what is left, by path.
+    fn release_all<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a Task) -> Work<'a, anyhow::Result<Vec<(String, String)>>>;
+    fn sweep_cancelled<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>>;
+    /// Deletes what ended tasks left of their worktrees once git removed the contents; how many went.
+    fn sweep_shells<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<usize>>;
+    fn release_cancelled<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a Task) -> Work<'a, anyhow::Result<()>>;
+    fn apply_cancelled_answers<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>>;
+}
+
+/// The registry's task worktrees.
+pub fn of(registry: &crate::Registry) -> Arc<dyn TaskWorktrees> {
+    registry.port::<dyn TaskWorktrees>().expect("engine-worktrees gives the registry the task worktrees")
+}

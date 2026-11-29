@@ -1,6 +1,7 @@
 //! What the owners of the SDK hosts and the launching of tasks ask of the rest of the engine,
 //! through the ports the daemon wires, each bound to the runtime they run in: `SdkEngine`, and what
-//! they share with the gate (`AdmissionEngine`) and the orchestrator (`OrchestratorEngine`).
+//! they share with the gate (`AdmissionEngine`), the orchestrator (`OrchestratorEngine`) and the task
+//! worktrees (`TaskWorktrees`).
 use alondra_core::accounts::{AccountId, AccountKey, Provider};
 use alondra_core::model_selection::{SelectionDecision, TaskSelection};
 use alondra_core::{Millis, Node};
@@ -10,6 +11,7 @@ use alondra_engine_ports::admission::AdmissionEngine;
 use alondra_engine_ports::node_close::{CloseOutcome, Sessions};
 use alondra_engine_ports::orchestrator::{Exhausted, OrchestratorEngine};
 use alondra_engine_ports::sdk::{LastRequest, SdkEngine, SessionStart, StartKind};
+use alondra_engine_ports::task_worktrees::TaskWorktrees;
 use alondra_provider_contract::OrderedObservation;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -47,6 +49,10 @@ impl Drop for Launching<'_> {
 impl<'a> Engine<'a> {
     fn admission(&self) -> Arc<dyn AdmissionEngine> {
         self.runtime.ports().port::<dyn AdmissionEngine>().expect("the daemon gives the runtime what the admission gate asks of the engine")
+    }
+
+    fn worktrees(&self) -> Arc<dyn TaskWorktrees> {
+        alondra_engine_ports::task_worktrees::of(self.runtime.ports())
     }
 
     fn orchestrator(&self) -> Arc<dyn OrchestratorEngine> {
@@ -207,38 +213,38 @@ impl<'a> Engine<'a> {
     }
 
     pub async fn worktree_ready(&self, path: &str) -> anyhow::Result<()> {
-        self.port.worktree_ready(self.runtime, path).await
+        self.worktrees().ready(self.runtime, path).await
     }
 
     pub fn worktree_heir(&self, task: &Task, path: &str) -> anyhow::Result<Option<TaskId>> {
-        self.port.worktree_heir(self.runtime, task, path)
+        self.worktrees().heir(self.runtime, task, path)
     }
 
     pub fn may_handle_worktree(&self, path: &str) -> Result<(), String> {
-        self.port.may_handle_worktree(self.runtime, path)
+        self.worktrees().may_handle(self.runtime, path)
     }
 
     pub async fn worktree_leftovers(&self, task: &Task) -> Vec<(String, String)> {
-        self.port.worktree_leftovers(self.runtime, task).await
+        self.worktrees().leftovers(self.runtime, task).await
     }
 
     pub async fn release_worktrees(&self, task: &Task) -> anyhow::Result<Vec<(String, String)>> {
-        self.port.release_worktrees(self.runtime, task).await
+        self.worktrees().release_all(self.runtime, task).await
     }
 
     pub async fn sweep_cancelled_worktrees(&self) -> anyhow::Result<()> {
-        self.port.sweep_cancelled_worktrees(self.runtime).await
+        self.worktrees().sweep_cancelled(self.runtime).await
     }
 
     pub async fn sweep_worktree_shells(&self) -> anyhow::Result<usize> {
-        self.port.sweep_worktree_shells(self.runtime).await
+        self.worktrees().sweep_shells(self.runtime).await
     }
 
     pub async fn release_cancelled_worktrees(&self, task: &Task) -> anyhow::Result<()> {
-        self.port.release_cancelled_worktrees(self.runtime, task).await
+        self.worktrees().release_cancelled(self.runtime, task).await
     }
 
     pub async fn apply_cancelled_worktree_answers(&self) -> anyhow::Result<()> {
-        self.port.apply_cancelled_worktree_answers(self.runtime).await
+        self.worktrees().apply_cancelled_answers(self.runtime).await
     }
 }

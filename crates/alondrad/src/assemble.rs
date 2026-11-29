@@ -5,10 +5,10 @@
 //! the same daemon with edges it controls.
 use super::*;
 use alondra_agent_runtime::owned_host::Launcher;
-use alondra_daemon_engine::domain_github::PrObserver;
-use alondra_daemon_engine::domain_merges::PrMerger;
+use alondra_engine_github::domain_github::PrObserver;
+use alondra_engine_github::domain_merges::PrMerger;
 use alondra_engine_ports::machine::MachineProbe;
-use alondra_daemon_engine::pr_images::GitHubImages;
+use alondra_engine_github::pr_images::GitHubImages;
 use alondra_engine_ports::github::GitHub;
 pub use crate::client_routes::PrView;
 pub use crate::push_transport::{DevicePush, PushTransport, Pushes};
@@ -375,9 +375,9 @@ pub(crate) async fn assemble_with(
     } else {
         (domain_merges::Merger::default(), std::time::Duration::from_secs(60))
     };
-    tasks.spawn(alondra_daemon_engine::domain_verdicts::run(merges_domain.clone(), Arc::new(seams.github.merger.clone()), pr_poll));
+    tasks.spawn(alondra_engine_github::domain_verdicts::run(merges_domain.clone(), Arc::new(seams.github.merger.clone()), pr_poll));
     tasks.spawn(domain_merges::run(merges_domain, Arc::new(seams.github.merger.clone()), merger));
-    tasks.spawn(alondra_daemon_engine::open_pr_sweep::run(domain.clone(), config.home.clone(), seams.user_home.clone()));
+    tasks.spawn(alondra_engine_github::open_pr_sweep::run(domain.clone(), config.home.clone(), seams.user_home.clone()));
     let github = tasks.spawn(domain_github::run(
         domain,
         Arc::new(seams.github.observer.clone()),

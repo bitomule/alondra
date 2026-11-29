@@ -10,6 +10,7 @@ use alondra_domain_model::{AgentId, DomainError, DomainState, StartFacts, Task, 
 use alondra_engine_ports::hosts::Launched;
 use alondra_engine_ports::node_close::{Answer, CloseOutcome, Sessions};
 use alondra_engine_ports::sdk::{LastRequest, SdkEngine, SessionStart, StartKind, Work};
+use alondra_engine_ports::task_worktrees::TaskWorktrees;
 use alondra_engine_ports::{Registry, Runtime};
 use alondra_provider_contract::OrderedObservation;
 use std::collections::BTreeMap;
@@ -56,10 +57,12 @@ pub struct Engine {
 }
 
 impl Engine {
-    /// Gives `registry` this double as the engine the SDK hosts ask, and keeps it there for the test.
+    /// Gives `registry` this double as the engine the SDK hosts ask and their task worktrees, and keeps
+    /// it there for the test.
     pub fn wire(registry: &Registry) -> Arc<Engine> {
         let engine = Arc::new(Engine::default());
         registry.provide::<dyn SdkEngine>(engine.clone());
+        registry.provide::<dyn TaskWorktrees>(engine.clone());
         registry.provide::<Engine>(engine.clone());
         engine
     }
@@ -222,41 +225,47 @@ impl SdkEngine for Engine {
     fn last_request(&self, _: &dyn Runtime, task: &TaskId) -> Option<LastRequest> {
         self.asked("last_request").last_requests.get(task).copied()
     }
+}
 
-    fn worktree_ready<'a>(&'a self, _: &'a dyn Runtime, path: &'a str) -> Work<'a, anyhow::Result<()>> {
-        let unready = self.asked("worktree_ready").unready.get(path).cloned();
+impl TaskWorktrees for Engine {
+    fn ready<'a>(&'a self, _: &'a dyn Runtime, path: &'a str) -> Work<'a, anyhow::Result<()>> {
+        let unready = self.asked("ready").unready.get(path).cloned();
         Box::pin(async move { unready.map_or(Ok(()), |why| Err(anyhow::anyhow!(why))) })
     }
 
-    fn worktree_heir(&self, _: &dyn Runtime, _: &Task, _: &str) -> anyhow::Result<Option<TaskId>> {
-        whole_engine("worktree_heir")
+    fn record_from_hook(&self, _: &dyn Runtime, _: &AgentId, _: &serde_json::Value) -> anyhow::Result<()> {
+        whole_engine("record_from_hook")
     }
 
-    fn may_handle_worktree(&self, _: &dyn Runtime, _: &str) -> Result<(), String> {
-        whole_engine("may_handle_worktree")
+    fn heir(&self, _: &dyn Runtime, _: &Task, _: &str) -> anyhow::Result<Option<TaskId>> {
+        whole_engine("heir")
     }
 
-    fn worktree_leftovers<'a>(&'a self, _: &'a dyn Runtime, _: &'a Task) -> Work<'a, Vec<(String, String)>> {
-        whole_engine("worktree_leftovers")
+    fn may_handle(&self, _: &dyn Runtime, _: &str) -> Result<(), String> {
+        whole_engine("may_handle")
     }
 
-    fn release_worktrees<'a>(&'a self, _: &'a dyn Runtime, _: &'a Task) -> Work<'a, anyhow::Result<Vec<(String, String)>>> {
-        whole_engine("release_worktrees")
+    fn leftovers<'a>(&'a self, _: &'a dyn Runtime, _: &'a Task) -> Work<'a, Vec<(String, String)>> {
+        whole_engine("leftovers")
     }
 
-    fn sweep_cancelled_worktrees<'a>(&'a self, _: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
-        whole_engine("sweep_cancelled_worktrees")
+    fn release_all<'a>(&'a self, _: &'a dyn Runtime, _: &'a Task) -> Work<'a, anyhow::Result<Vec<(String, String)>>> {
+        whole_engine("release_all")
     }
 
-    fn sweep_worktree_shells<'a>(&'a self, _: &'a dyn Runtime) -> Work<'a, anyhow::Result<usize>> {
-        whole_engine("sweep_worktree_shells")
+    fn sweep_cancelled<'a>(&'a self, _: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
+        whole_engine("sweep_cancelled")
     }
 
-    fn release_cancelled_worktrees<'a>(&'a self, _: &'a dyn Runtime, _: &'a Task) -> Work<'a, anyhow::Result<()>> {
-        whole_engine("release_cancelled_worktrees")
+    fn sweep_shells<'a>(&'a self, _: &'a dyn Runtime) -> Work<'a, anyhow::Result<usize>> {
+        whole_engine("sweep_shells")
     }
 
-    fn apply_cancelled_worktree_answers<'a>(&'a self, _: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
-        whole_engine("apply_cancelled_worktree_answers")
+    fn release_cancelled<'a>(&'a self, _: &'a dyn Runtime, _: &'a Task) -> Work<'a, anyhow::Result<()>> {
+        whole_engine("release_cancelled")
+    }
+
+    fn apply_cancelled_answers<'a>(&'a self, _: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
+        whole_engine("apply_cancelled_answers")
     }
 }

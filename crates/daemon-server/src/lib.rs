@@ -48,42 +48,39 @@ pub use alondra_daemon_engine::{
     allow_always,
     claude_access,
     cleanup,
-    domain_github,
     domain_holds,
-    domain_merges,
     domain_messages,
     domain_orchestrator_reads,
     domain_orchestrator_tools,
     domain_runtime,
     domain_store,
     domain_transport,
-    home_renames,
     issues,
     launch_plans,
     local_network_card,
     machine,
-    mcp_probe,
-    mcp_remove,
-    mcp_waits,
     node_close,
     node_push,
     node_reports,
     node_work,
     obligation_watch,
     options,
-    pr_identity,
-    pr_images,
     retention,
     runtime_api,
     sdk_handover,
     sdk_live,
     task_context,
-    task_worktrees,
     usage_pause,
     usage_probe,
 };
 #[cfg(test)]
 pub use alondra_engine_sdk::{account_move, auto_launch, bg_handover, domain_schedule_api, domain_schedule_runner, idle_release, provider_transition, sdk_owner, task_closer};
+#[cfg(test)]
+pub use alondra_engine_github::{domain_github, domain_merges, pr_identity, pr_images};
+#[cfg(test)]
+pub use alondra_engine_mcp::{mcp_probe, mcp_remove, mcp_waits};
+#[cfg(test)]
+pub use alondra_engine_worktrees::{home_renames, task_worktrees};
 #[cfg(test)]
 pub use alondra_engine_admission::{admission, machine_watch, pauses};
 #[cfg(test)]

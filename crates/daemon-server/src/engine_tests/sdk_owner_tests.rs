@@ -598,7 +598,7 @@ fn a_refused_interrupted_turn_end_keeps_the_host_without_waking_another_turn() {
 #[cfg(not(feature = "real-hosts"))]
 async fn accepted_then_conflicting(slice: &Slice, driver: &mut Driver) {
     use alondra_engine_admission::admission::{Limit, Tuning};
-    use alondra_daemon_engine::domain_merges::{Checks, FakeGithub, MergeState, Merger};
+    use alondra_engine_github::domain_merges::{Checks, FakeGithub, MergeState, Merger};
     let node = Actor::Agent { agent_id: driver.agent().clone() };
     slice.run(&node, "register", Command::RegisterPr {
         task_id: TASK.into(), pr_id: "pr-notes".into(), host: "github.example.invalid".into(), repository: "synthetic/notes".into(),

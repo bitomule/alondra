@@ -43,11 +43,11 @@ pub use alondra_engine_kernel::{
     settings_projection,
 };
 
-pub use alondra_engine_github::{domain_github, domain_merges, domain_verdicts, open_pr_sweep, pr_identity, pr_images};
 pub use alondra_engine_live::{antigravity_live, codex_live, contexts, node_reports, node_work, sdk_live};
-pub use alondra_engine_mcp::{mcp_probe, mcp_remove, mcp_sign_in, mcp_waits};
-pub use alondra_engine_worktrees::{cancelled_worktrees, home_renames, task_worktrees};
-pub use alondra_engine_github::github_world;
+#[cfg(test)]
+use alondra_engine_github::domain_merges;
+#[cfg(test)]
+use alondra_engine_mcp::{mcp_sign_in, mcp_waits};
 
 pub mod accounts;
 pub mod antigravity_accounts;

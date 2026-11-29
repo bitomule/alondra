@@ -122,3 +122,22 @@ impl Refused {
     }
 }
 
+/// The MCP servers as the agent the nodes run configures them, which its provider gives the
+/// registry: what each server it lists is, and how one in the user's own settings is deleted.
+pub trait McpServers: Send + Sync {
+    /// The traits of a server the agent lists with `source`, its transport and `status`.
+    fn traits(&self, source: Option<&str>, transport: Option<&str>, status: &str) -> alondra_foundation::McpTraits;
+    /// The agent's arguments that delete the server `name`; `None` for a server Alondra does not
+    /// delete.
+    fn remove_arguments(&self, name: &str, traits: alondra_foundation::McpTraits) -> Option<Vec<String>>;
+    /// Whether the agent's settings, under its profile or `home`, still have the server `name`
+    /// where `traits` say it was for `project`. `None` when they cannot be read or Alondra does not
+    /// delete it.
+    fn still_configured(&self, profile: Option<&std::path::Path>, home: &std::path::Path, name: &str, traits: alondra_foundation::McpTraits, project: &std::path::Path)
+        -> Option<bool>;
+}
+
+/// The registry's MCP servers, which the provider of the agent the nodes run gives; `None` without one.
+pub fn servers_of(registry: &crate::Registry) -> Option<std::sync::Arc<dyn McpServers>> {
+    registry.port::<dyn McpServers>()
+}

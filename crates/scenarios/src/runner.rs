@@ -15,7 +15,7 @@ use alondra_domain_model::{
     StackDependency, StageChoice,
 };
 use alondra_views::action_id::ActionId;
-use alondra_daemon_engine::github_world::GithubWorld;
+use alondra_engine_github::github_world::GithubWorld;
 use alondra_daemon_engine::machine::MachineProbe;
 use alondrad::assemble::{self, Assembled, Backend, GithubSeams, Pushes, Seams};
 use alondrad::push_transport::{RecordedPushes, SentPush};

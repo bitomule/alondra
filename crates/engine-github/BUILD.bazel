@@ -20,6 +20,7 @@ application_crate(
     name = "engine_github",
     srcs = production_sources(),
     crate_name = "alondra_engine_github",
+    test_visibility = ["//crates/daemon-engine:__pkg__", "//crates/daemon-server:__pkg__", "//crates/engine-sdk:__pkg__"],
     version = VERSION,
     deps = all_crate_deps(normal = True) + WORKSPACE_DEPS + [
         "//crates/daemon-engine-model:daemon_engine_model",

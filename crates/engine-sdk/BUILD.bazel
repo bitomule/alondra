@@ -58,7 +58,6 @@ application_crate(
         "//crates/daemon-engine-machine:daemon_engine_machine",
         "//crates/daemon-engine-model:daemon_engine_model",
         "//crates/daemon-support:daemon_support",
-        "//crates/engine-github:engine_github",
         "//crates/engine-kernel:engine_kernel",
     ],
 )
@@ -75,7 +74,6 @@ TEST_HOOKS_DEPS = [
     "//crates/store-sqlite:store_sqlite",
     "//crates/daemon-support:daemon_support",
     "//crates/engine-doubles:engine_doubles",
-    "//crates/engine-github:engine_github",
     "//crates/engine-kernel:engine_kernel",
 ]
 
@@ -83,6 +81,9 @@ TEST_HOOKS_DEPS = [
 WHOLE_ENGINE_DEPS = [
     "//crates/daemon-engine:daemon_engine",
     "//crates/engine-admission:engine_admission",
+    "//crates/engine-github:engine_github",
+    "//crates/engine-mcp:engine_mcp",
+    "//crates/engine-worktrees:engine_worktrees",
 ]
 
 SDK_TEST_DATA = [

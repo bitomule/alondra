@@ -1,6 +1,7 @@
 //! The engine's GitHub: reading pull requests with `gh`, merging them, the images and viewed
 //! files of their descriptions, and the sweep that adopts open PRs left without a live owner. It
-//! sits on `engine-kernel` and names no other engine subsystem.
+//! sits on `engine-kernel` and names no other engine subsystem; the server asks for it through the
+//! part `PullRequestsApi` of `DomainApi`, which `wire` gives the registry.
 #[cfg(test)]
 #[path = "../../test_support.rs"]
 mod test_support;
@@ -25,6 +26,7 @@ fn unwired(home: &std::path::Path) -> anyhow::Result<domain_runtime::DomainRunti
     Ok(runtime)
 }
 
+pub mod api;
 pub mod domain_github;
 pub mod domain_merges;
 pub mod domain_verdicts;
@@ -36,3 +38,8 @@ pub use alondra_engine_ports::pr_images;
 mod pr_images_tests;
 #[cfg(test)]
 mod pr_identity_review_tests;
+
+/// Gives the registry the pull requests the server asks for.
+pub fn wire(registry: &alondra_engine_ports::Registry) {
+    registry.provide::<dyn alondra_engine_ports::domain_api::PullRequestsApi>(std::sync::Arc::new(api::Api));
+}

@@ -102,11 +102,8 @@ PRIVATE_TO = {
 LAYER_EXCEPTIONS = {
     "crates/daemon-engine": [
         "crates/daemon-engine-machine",
-        "crates/engine-github",
         "crates/engine-kernel",
         "crates/engine-live",
-        "crates/engine-mcp",
-        "crates/engine-worktrees",
         "crates/provider-claude",
         "crates/provider-codex",
     ],
@@ -129,14 +126,12 @@ LAYER_EXCEPTIONS = {
     ],
     "crates/engine-mcp": [
         "crates/engine-kernel",
-        "crates/provider-claude",
     ],
     "crates/engine-orchestrator": [
         "crates/engine-kernel",
     ],
     "crates/engine-sdk": [
         "crates/daemon-engine-machine",
-        "crates/engine-github",
         "crates/engine-kernel",
     ],
     "crates/engine-worktrees": [
