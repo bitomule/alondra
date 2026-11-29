@@ -2144,3 +2144,40 @@ same target, 80 in another target or module under the same name, 4 new, none los
   when `store-sqlite` does not take the normalizer's message (`left: []`).
 - `engine_sdk_codex_test`: `codex_native_token_samples_reach_usage_only_through_the_owner_transaction`
   fails when a borrowed normalizer does not pass `codex_message` on (`left: []`).
+
+## Final measurement of the hexagonal build plan (2026-11-27, main at 30bf7797a)
+
+`edit_bench --tracked --profile` on the shared Mac, one run of each edit, with phases 5f and 7a to 7e
+merged. "Before" is the final measurement of the test-time split above (main at 49ac12970). The
+goal is unchanged: in adapters, the engine and the root, 30 s from compiling to the last test; in
+the domain, compiling ≤ 60 s and in all ≤ 120 s. Changes merged into main after 30bf7797a are not
+in these numbers.
+
+| Edit | Layer | Crates / test targets reopened, before → after | Build: critical path, before → after | Longest test target | Edit + test, before → after |
+|---|---|---:|---:|---|---:|
+| `views/src/task_state.rs` | adapter | 10 / 52 → 11 / 57 | 57 → 26 s | `daemon_server_test` 24 s | 115 → 101 s |
+| `github-gh/src/cli.rs` | adapter | 6 / 36 → 6 / 36 | 6 → 5 s | `relaunch_test` 15 s | 26 → 35 s |
+| `engine-admission/src/admission.rs` | engine | 11 / 53 → 10 / 55 | 52 → 23 s | `engine_sdk_engine_test` 28 s | 133 → 101 s |
+| `engine-orchestrator/src/domain_orchestrator.rs` | engine | 11 / 53 → 10 / 54 | 44 → 17 s | `daemon_server_test` 28 s | 91 → 71 s |
+| `engine-live/src/node_reports.rs` | engine | 12 / 56 → 11 / 58 | 54 → 26 s | `engine_sdk_engine_test` 31 s | 110 → 99 s |
+| `engine-sdk/src/sdk_owner.rs` | engine | 11 / 53 → 10 / 55 | 54 → 23 s | `engine_sdk_engine_test` 30 s | 137 → 105 s |
+| `alondrad/src/assemble.rs` | root | 9 / 40 → 9 / 42 | 15 → 10 s | `relaunch_test` 21 s | 53 → 69 s |
+| `domain-rules/src/rules.rs` | domain | 44 / 143 → 12 / 69 | 70 → 47 s | `engine_sdk_engine_test` 49 s | 220 → 165 s |
+
+- **Compiling.** Every edit compiles in under 30 s of critical path except the rules, which take
+  47 s and meet the domain's 60 s. On the rules, 35 s of it is `engine_sdk_engine_test` after
+  `domain_rules` (4.5 s); on `sdk_owner.rs` the same test crate (23 s) is the whole path. The whole
+  `bazel build` (`edit_bench`'s "Edit + build") takes 12 to 35 s, and 76 s on the rules.
+- **Edit + test.** No edit meets its goal: the adapters, the engine and the root take 35 to 105 s of
+  30, and the rules 165 s of 120. Compared with before, six edits are faster; `github-gh` and
+  `assemble.rs` are slower with the same or almost the same targets reopened and a shorter build.
+- **What is left.** The longest test is `engine_sdk_engine_test` on four edits (28 to 49 s),
+  `daemon_server_test` on two (`views` and the orchestrator) and `relaunch_test` on `github-gh` and
+  `assemble.rs`. `engine_sdk_engine_test` is also the largest compile on the critical path of
+  `sdk_owner.rs` and the rules.
+- **The rules.** The edit reopens 12 crates instead of 44, and 69 test targets instead of 143.
+- **Load.** One run each, in two passes: the first was cut by a two-hour limit after the first four
+  rows of `--tracked` order (`views`, `admission`, `domain_orchestrator`, `node_reports`), and the
+  other four ran with `--edit`. The load average was 9 to 18 when the first pass started and about
+  44 during the second, with another `edit_bench` on the Mac. Differences of a few seconds say
+  nothing. No test failed in the rows above.
