@@ -338,11 +338,6 @@ pub fn effort_of(level: &str) -> String {
     }
 }
 
-/// The thinking level of `offered` that runs `effort`: its own id, or `extra` for `xhigh`.
-pub fn level_for<'a>(effort: &str, offered: &'a [String]) -> Option<&'a str> {
-    offered.iter().map(String::as_str).find(|level| *level == effort || effort_of(level) == effort)
-}
-
 /// One `select` option of an ACP session (`configOptions`): its current value and the values it
 /// offers with their names.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]

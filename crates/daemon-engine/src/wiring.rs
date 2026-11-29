@@ -331,6 +331,12 @@ impl SdkEngine for Engine {
     fn feed(&self, runtime: &dyn Runtime, provider: Provider, agent: &AgentId, observation: &alondra_provider_contract::OrderedObservation) {
         let Some(message) = read(live_message(runtime.ports(), provider, observation)) else { return };
         crate::reports(runtime).host_said(runtime, provider, agent, &message);
+        if provider == Provider::Antigravity && matches!(message.get("method").and_then(serde_json::Value::as_str), Some("alondra/promptEnded" | "alondra/promptFailed")) {
+            let account = runtime.read().state().tasks.values().find(|task| task.agent_id.as_ref() == Some(agent)).map(Task::account_key);
+            if let Some(account) = account.filter(|account| account.provider == Provider::Antigravity) {
+                crate::antigravity_accounts::turn_ended(runtime.home(), &account, alondra_core::now_millis());
+            }
+        }
     }
 
     fn host_ended(&self, runtime: &dyn Runtime, agent: &AgentId) {

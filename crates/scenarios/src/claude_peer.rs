@@ -43,6 +43,16 @@ struct Bootstrap {
     /// Where the events of a host that replaces another continue: after the last the daemon kept.
     #[serde(default)]
     journal_base: u64,
+    #[serde(default)]
+    worker: Option<Worker>,
+}
+
+/// The part of a task host's profile a case checks.
+#[derive(Deserialize)]
+struct Worker {
+    /// The task's context the daemon handed the host, which it opens a new session with.
+    #[serde(default)]
+    handoff_context: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -91,6 +101,8 @@ pub struct Seen {
     pub remaining: Vec<usize>,
     /// The events each host sent that the daemon has not acknowledged yet.
     pub unacknowledged: Vec<u64>,
+    /// The task's context the daemon handed each host in its bootstrap, by the order it started in.
+    pub handoffs: Vec<Option<String>>,
 }
 
 impl Seen {
@@ -442,6 +454,7 @@ impl HostLauncher for PeerLauncher {
             let mut seen = seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             seen.remaining.push(queue.len());
             seen.unacknowledged.push(0);
+            seen.handoffs.push(bootstrap.worker.as_ref().and_then(|worker| worker.handoff_context.clone()));
             seen.remaining.len() - 1
         };
         let mut session = Session { acknowledged: bootstrap.journal_base, ends_after: None, app_server: self.app_server, capabilities: self.capabilities, host, activity: self.activity.clone(), group: child.id() as i32, cursor: bootstrap.journal_base, bootstrap, secret, last: None, ids: self.ids.clone() };

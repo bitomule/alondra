@@ -172,10 +172,6 @@ fn thinking_levels_map_to_efforts_and_back() {
     assert_eq!(effort_of("xhigh"), "xhigh");
     assert_eq!(effort_of("minimal"), "minimal");
     assert_eq!(effort_of("ultra-deep"), "ultra-deep", "an unknown level keeps its own id");
-    let offered = vec!["low".to_owned(), "medium".into(), "extra".into()];
-    assert_eq!(level_for("xhigh", &offered), Some("extra"));
-    assert_eq!(level_for("medium", &offered), Some("medium"));
-    assert_eq!(level_for("max", &offered), None);
 }
 
 // spec: antigravity.models/catalog-from-select-options

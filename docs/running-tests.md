@@ -417,6 +417,8 @@ a Mac. The world decides what the provider answers:
   release this one does not adopt is ended and replaced by one that resumes its session.
 - `check = "hosts"` counts the hosts started for a task, those running, and the Claude sessions
   they held.
+- `check = "handed_off"` reads the bootstrap of the `host`-th host a Codex or Antigravity case
+  started (from 1): the daemon handed it the task's context, holding `holds`.
 - `write_home` writes files of the daemon's home (`[[step.file]]`, a path inside it and its text),
   each whole at once, as another process of the Mac does, such as a crash report's
   `sending.json`. The daemon runs its own CLI (`alondra report send` and `report keep`) through
