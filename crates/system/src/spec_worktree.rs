@@ -6,9 +6,10 @@ use alondra_engine_ports::spec_worktrees::{SpecSource, SpecWorktrees};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use alondra_engine_ports::worktrees::CHECK_LIMIT;
-use std::io::Read;
-use std::process::{Command, Stdio};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::Mutex;
+use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
 pub struct GitSpecWorktrees;
@@ -28,11 +29,23 @@ fn git(dir: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     git_within(dir, args, CHECK_LIMIT)
 }
 
-fn git_within(dir: &Path, args: &[&str], limit: Duration) -> Result<Vec<u8>, String> {
-    let mut child = Command::new("git").arg("-C").arg(dir).args(["-c", "core.commitGraph=false"]).args(args)
+#[cfg(test)]
+thread_local! {
+    static STARTED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Starts git at `dir` with what is read coming from git's objects alone.
+fn start_git(dir: &Path, args: &[&str], stdin: Stdio) -> Result<Child, String> {
+    #[cfg(test)]
+    STARTED.with(|started| started.set(started.get() + 1));
+    Command::new("git").arg("-C").arg(dir).args(["-c", "core.commitGraph=false"]).args(args)
         .env("GIT_NO_REPLACE_OBJECTS", "1").env("GIT_GRAFT_FILE", "/dev/null")
-        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
-        .map_err(|error| format!("git could not run: {error}"))?;
+        .stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
+        .map_err(|error| format!("git could not run: {error}"))
+}
+
+fn git_within(dir: &Path, args: &[&str], limit: Duration) -> Result<Vec<u8>, String> {
+    let mut child = start_git(dir, args, Stdio::null())?;
     let drain = |pipe: Option<Box<dyn Read + Send>>| std::thread::spawn(move || {
         let mut bytes = vec![];
         if let Some(mut pipe) = pipe {
@@ -100,17 +113,37 @@ impl Files for Checkout {
 /// The files of one commit, read from git's objects.
 pub struct Commit {
     root: PathBuf,
-    commit: String,
     paths: Vec<String>,
-    read: Mutex<BTreeMap<String, Option<Vec<u8>>>>,
+    blobs: BTreeMap<String, String>,
+    read: Mutex<Reads>,
+}
+
+/// What a commit has read so far, and the one git that reads its files.
+#[derive(Default)]
+struct Reads {
+    files: BTreeMap<String, Option<Vec<u8>>>,
+    batch: Option<Batch>,
+    stopped: bool,
 }
 
 impl Commit {
     pub fn of(root: &Path, revision: &str) -> Result<Self, String> {
         let resolved = git(root, &["rev-parse", "--verify", "--quiet", &format!("{revision}^{{commit}}")])?;
         let commit = String::from_utf8_lossy(&resolved).trim().to_owned();
-        let paths = names(git(root, &["ls-tree", "-r", "-z", "--name-only", &commit])?);
-        Ok(Self { root: root.to_path_buf(), commit, paths, read: Mutex::new(BTreeMap::new()) })
+        let listed = git(root, &["ls-tree", "-r", "-z", "--full-tree", &commit])?;
+        let mut paths = vec![];
+        let mut blobs = BTreeMap::new();
+        for entry in listed.split(|byte| *byte == 0).filter(|entry| !entry.is_empty()) {
+            let entry = String::from_utf8_lossy(entry);
+            let Some((meta, path)) = entry.split_once('\t') else { continue };
+            if let [_, "blob", object] = meta.split(' ').collect::<Vec<_>>()[..] {
+                blobs.insert(path.to_owned(), object.to_owned());
+            }
+            paths.push(path.to_owned());
+        }
+        paths.sort();
+        paths.dedup();
+        Ok(Self { root: root.to_path_buf(), paths, blobs, read: Mutex::new(Reads::default()) })
     }
 }
 
@@ -120,11 +153,103 @@ impl Files for Commit {
     }
 
     fn read(&self, path: &str) -> Option<Vec<u8>> {
-        if !self.paths.iter().any(|known| known == path) {
+        let object = self.blobs.get(path)?;
+        let mut reads = self.read.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(read) = reads.files.get(path) {
+            return read.clone();
+        }
+        if reads.stopped {
             return None;
         }
-        let mut read = self.read.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        read.entry(path.to_owned()).or_insert_with(|| git(&self.root, &["cat-file", "blob", &format!("{}:{path}", self.commit)]).ok()).clone()
+        if reads.batch.is_none() {
+            match Batch::start(&self.root) {
+                Ok(batch) => reads.batch = Some(batch),
+                Err(_) => {
+                    reads.stopped = true;
+                    return None;
+                }
+            }
+        }
+        let read = reads.batch.as_mut().and_then(|batch| batch.object(object, CHECK_LIMIT));
+        match read {
+            Some(bytes) => {
+                reads.files.insert(path.to_owned(), bytes.clone());
+                bytes
+            }
+            None => {
+                reads.batch = None;
+                reads.stopped = true;
+                None
+            }
+        }
+    }
+}
+
+/// One `git cat-file --batch` that hands the objects of a repository one by one, so reading a
+/// commit's files starts git once, not once per file.
+struct Batch {
+    child: Child,
+    input: ChildStdin,
+    answers: Receiver<Option<Vec<u8>>>,
+}
+
+impl Batch {
+    fn start(root: &Path) -> Result<Self, String> {
+        let mut child = start_git(root, &["cat-file", "--batch"], Stdio::piped())?;
+        let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("git cat-file could not be read".into());
+        };
+        if let Some(mut errors) = child.stderr.take() {
+            std::thread::spawn(move || std::io::copy(&mut errors, &mut std::io::sink()));
+        }
+        let (send, answers) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut output = BufReader::new(output);
+            while let Some(answer) = Self::answer(&mut output) {
+                if send.send(answer).is_err() {
+                    return;
+                }
+            }
+        });
+        Ok(Self { child, input, answers })
+    }
+
+    /// The next answer git writes: the object's bytes, `None` when git does not have it, and no
+    /// answer at all once git stops or writes what this does not understand.
+    fn answer(output: &mut impl BufRead) -> Option<Option<Vec<u8>>> {
+        let mut header = vec![];
+        if output.read_until(b'\n', &mut header).ok()? == 0 {
+            return None;
+        }
+        let header = String::from_utf8(header).ok()?;
+        let fields: Vec<&str> = header.trim_end().split(' ').collect();
+        match fields[..] {
+            [_, "missing"] => Some(None),
+            [_, _, size] => {
+                let size: usize = size.parse().ok()?;
+                let mut bytes = vec![0; size + 1];
+                output.read_exact(&mut bytes).ok()?;
+                (bytes.pop() == Some(b'\n')).then_some(Some(bytes))
+            }
+            _ => None,
+        }
+    }
+
+    /// The bytes of `object`, `Some(None)` when git does not have it, and `None` when git did not
+    /// answer within `limit`.
+    fn object(&mut self, object: &str, limit: Duration) -> Option<Option<Vec<u8>>> {
+        self.input.write_all(format!("{object}\n").as_bytes()).ok()?;
+        self.input.flush().ok()?;
+        self.answers.recv_timeout(limit).ok()
+    }
+}
+
+impl Drop for Batch {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 }
 
@@ -410,6 +535,91 @@ mod tests {
         run(&["replace", &off, &on]);
         assert_eq!(GitSpecWorktrees.commit(&root, &off).unwrap().read("alondra.toml").unwrap(), b"enabled = false\n");
         assert_eq!(GitSpecWorktrees.merge_base(&root, &off, &on).unwrap(), on);
+    }
+
+    const FEATURE: &str = "@spec:billing.partial\nFeature: Partial refunds\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n\n  @id:alone @boundary:dependencies\n  Scenario: Billing uses no other component\n    Given the billing crate\n    When its dependencies are listed\n    Then none is another component\n";
+    const TESTS: &str = "// spec: billing.partial/part\n#[test]\nfn part() {}\n\n// spec: billing.partial/alone\n#[test]\nfn alone() {}\n";
+
+    fn started() -> usize {
+        STARTED.with(std::cell::Cell::get)
+    }
+
+    #[test]
+    fn a_delivered_merge_of_many_files_is_read_with_a_handful_of_gits_and_each_file_as_the_commit_holds_it() {
+        let dir = Directory::new();
+        std::fs::create_dir_all(&*dir).unwrap();
+        let root = dir.canonicalize().unwrap();
+        let boundary = "id = \"billing\"\nowns = [\"crates/billing/**\"]\n\n[[suite]]\nid = \"unit\"\nrun = [\"true\"]\ntests = [\"crates/billing/tests/*.rs\"]\n";
+        let write = |path: &str, bytes: &[u8]| {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, bytes).unwrap();
+        };
+        run(&root, &["init", "-q", "-b", "main"]);
+        write("alondra.toml", SETTINGS.as_bytes());
+        write("specs/billing/boundary.toml", boundary.as_bytes());
+        write("specs/billing/partial.feature", FEATURE.as_bytes());
+        write("crates/billing/tests/refunds.rs", TESTS.as_bytes());
+        for n in 0..300 {
+            write(&format!("crates/billing/src/part_{n}.rs"), format!("pub fn part_{n}() {{}}\n").as_bytes());
+        }
+        run(&root, &["add", "-A"]);
+        run(&root, &["commit", "-q", "-m", "Start"]);
+        run(&root, &["checkout", "-q", "-b", "work"]);
+        for n in 0..150 {
+            write(&format!("crates/billing/src/part_{n}.rs"), format!("pub fn part_{n}(paid: u32) -> u32 {{ paid }}\n").as_bytes());
+        }
+        write("crates/billing/src/binary.bin", &[0, 159, 146, 150, b'\n', 0, b'\n']);
+        write("crates/billing/src/empty.rs", b"");
+        write("crates/billing/src/with space.rs", b"// a name with a space\n");
+        write("crates/billing/src/line\nbreak.rs", b"// a name with a line break\n");
+        run(&root, &["add", "-A"]);
+        run(&root, &["commit", "-q", "-m", "Work"]);
+        run(&root, &["checkout", "-q", "main"]);
+        for n in 150..300 {
+            write(&format!("crates/billing/src/part_{n}.rs"), format!("pub fn part_{n}(part: u32) -> u32 {{ part }}\n").as_bytes());
+        }
+        run(&root, &["commit", "-q", "-a", "-m", "Main moves on"]);
+        run(&root, &["checkout", "-q", "work"]);
+        run(&root, &["merge", "-q", "--no-edit", "main"]);
+        let port = GitSpecWorktrees;
+        let head = port.head_commit(&root).unwrap();
+        let tip = String::from_utf8(git(&root, &["rev-parse", "main"]).unwrap()).unwrap().trim().to_owned();
+
+        let before = started();
+        let files = port.commit(&root, &head).unwrap();
+        port.commit(&root, &tip).unwrap();
+        let base_commit = port.merge_base(&root, &head, &tip).unwrap();
+        let base = port.commit(&root, &base_commit).unwrap();
+        specs::drift(&*files, &*base, &SpecFiles::new()).unwrap();
+        let project = alondra_engine_ports::spec_reading::load(&*files).unwrap().expect("the project uses specs");
+        alondra_engine_ports::spec_reading::load(&*base).unwrap().expect("its base uses specs too");
+        assert!(project.components().iter().any(|component| component.id == "billing"));
+        assert_eq!(base_commit, tip, "a branch that merged its base leaves it at its tip");
+        assert_eq!(port.changed(&root, &base_commit, &head).unwrap().len(), 154, "what the branch changed and its base did not");
+        let gits = started() - before;
+        assert!(gits <= 24, "reading a delivered commit and its base started git {gits} times, once per file it read");
+
+        let checkout = Checkout::of(&root).unwrap();
+        let head = Commit::of(&root, &head).unwrap();
+        assert_eq!(head.paths(), checkout.paths());
+        assert!(head.paths().len() > 300);
+        let before = started();
+        for path in checkout.paths() {
+            assert_eq!(head.read(&path), checkout.read(&path), "{path:?} is read as the commit holds it");
+        }
+        assert_eq!(started() - before, 1, "one git hands every file of the commit");
+        assert_eq!(head.read("crates/billing/src/missing.rs"), None, "a path the commit does not hold");
+    }
+
+    #[test]
+    fn an_answer_of_git_cat_file_is_its_bytes_and_anything_else_is_no_answer() {
+        let mut output = std::io::Cursor::new(b"0123 blob 3\nab\n\n4567 missing\n89ab blob 5\nab".to_vec());
+        assert_eq!(Batch::answer(&mut output), Some(Some(b"ab\n".to_vec())));
+        assert_eq!(Batch::answer(&mut output), Some(None), "git does not have the object");
+        assert_eq!(Batch::answer(&mut output), None, "git stopped halfway through the object");
+        assert_eq!(Batch::answer(&mut std::io::Cursor::new(b"0123 blob nine\nab\n".to_vec())), None);
+        assert_eq!(Batch::answer(&mut std::io::Cursor::new(vec![])), None);
     }
 
     #[test]
