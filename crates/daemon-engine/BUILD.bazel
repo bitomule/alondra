@@ -1,10 +1,11 @@
 load("//tools/layers:crates.bzl", "application_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("//bazel/rules:rust_inputs_test.bzl", "rust_inputs_test")
-load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
+load("//bazel/rules:rust_test.bzl", "incremental_rust_test")
 load("@crates//:defs.bzl", "all_crate_deps")
 load("//:version.bzl", "VERSION")
 load("//bazel/rules:rust_sources.bzl", "production_sources")
+load("//bazel/incremental/tests:rust_incremental_test.bzl", "compiles_incrementally_test")
 
 WORKSPACE_DEPS = [
     "//crates/engine-ports:engine_ports",
@@ -60,7 +61,7 @@ ENGINE_TEST_DEPS = all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_
 # The engine's one test target. A few of its tests start the pinned Agent SDK host with a fake
 # native Claude, whose paths they read from FIXTURE_* variables; the ones that need the SDK's
 # owners, alondra or alondrad run with the crates above it.
-low_opt_rust_test(
+incremental_rust_test(
     name = "daemon_engine_test",
     size = "medium",
     srcs = ENGINE_TEST_SRCS,
@@ -109,3 +110,11 @@ filegroup(
 )
 
 repo_tree()
+
+# Every edit of the rules recompiles this test crate: incremental, that takes 5-15 s instead of 15-37 s
+# (docs/architecture/build-graph.md).
+compiles_incrementally_test(
+    name = "daemon_engine_test_compiles_incrementally_test",
+    size = "small",
+    target_under_test = ":daemon_engine_test",
+)

@@ -57,9 +57,11 @@ or in the private repository that keeps it, never here.
   recompiles only what it changed in each crate it reaches. Declare them with that file's
   `rust_library` and `rust_binary` (or a layer macro), never rules_rust's: their compiles carry
   `no-cache`, so an incremental rlib never reaches the disk or remote cache
-  (`//tools/layers:crate_layers_test` fails on one declared otherwise). Test crates and third-party
-  crates compile from scratch and stay cached. The state lives in the output base, about 7 GB per
-  checkout, and goes with it. If rustc fails with an internal
+  (`//tools/layers:crate_layers_test` fails on one declared otherwise). The test crates that recompile
+  a large library on every domain edit are declared with `incremental_rust_test`
+  (`bazel/rules/rust_test.bzl`), each with a `compiles_incrementally_test`; other test crates and
+  third-party crates compile from scratch and stay cached. The state lives in the output base, about
+  11 GB per checkout, and goes with it. If rustc fails with an internal
   compiler error that names its incremental state, or a crate's own rlib fails to link with
   `Undefined symbols ... .llvm.<hash>`, run `make clean-incremental`. A release (`--config=release`)
   and CI compile from scratch.

@@ -1,10 +1,11 @@
 load("//tools/layers:crates.bzl", "adapter_in_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@crates//:defs.bzl", "all_crate_deps")
-load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
+load("//bazel/rules:rust_test.bzl", "incremental_rust_test")
 load("//bazel/rules:rust_sources.bzl", "production_sources")
 load("//bazel/rules:rust_inputs_test.bzl", "rust_inputs_test")
 load("//:version.bzl", "VERSION")
+load("//bazel/incremental/tests:rust_incremental_test.bzl", "compiles_incrementally_test")
 
 WORKSPACE_DEPS = [
     "//crates/client-port:client_port",
@@ -30,7 +31,7 @@ adapter_in_crate(
 )
 
 # The one-shot commands are checked against the views the daemon's renderer builds.
-low_opt_rust_test(
+incremental_rust_test(
     name = "cli_test",
     env = {"TEST_EXECS": "/bin/cat /bin/sh /usr/bin/defaults /usr/bin/git /usr/bin/plutil tmpdir"},
     size = "small",
@@ -70,3 +71,11 @@ filegroup(
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
 
 repo_tree()
+
+# Every edit of the rules recompiles this test crate: incremental, that takes 5-15 s instead of 15-37 s
+# (docs/architecture/build-graph.md).
+compiles_incrementally_test(
+    name = "cli_test_compiles_incrementally_test",
+    size = "small",
+    target_under_test = ":cli_test",
+)

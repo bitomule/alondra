@@ -1,10 +1,11 @@
 load("//tools/layers:crates.bzl", "application_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
-load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
+load("//bazel/rules:rust_test.bzl", "incremental_rust_test")
 load("@crates//:defs.bzl", "all_crate_deps")
 load("//bazel/rules:rust_inputs_test.bzl", "rust_inputs_test")
 load("//:version.bzl", "VERSION")
 load("//bazel/rules:rust_sources.bzl", "production_sources")
+load("//bazel/incremental/tests:rust_incremental_test.bzl", "compiles_incrementally_test")
 
 # GitHub sits on the kernel beside the other subsystems: it depends on none of them, and only the
 # engine that wires them sees it.
@@ -29,7 +30,7 @@ application_crate(
     ],
 )
 
-low_opt_rust_test(
+incremental_rust_test(
     name = "engine_github_test",
     size = "medium",
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
@@ -70,3 +71,11 @@ filegroup(
 )
 
 repo_tree()
+
+# Every edit of the rules recompiles this test crate: incremental, that takes 5-15 s instead of 15-37 s
+# (docs/architecture/build-graph.md).
+compiles_incrementally_test(
+    name = "engine_github_test_compiles_incrementally_test",
+    size = "small",
+    target_under_test = ":engine_github_test",
+)

@@ -1193,6 +1193,59 @@ query cache (230 MB) of `daemon_server_test` are written twice, and no stable fl
 - `//tools/layers:crate_layers_test` fails when a test with `-Cincremental` lacks `no-cache`, naming
   the fixture and both server test crates.
 
+## The test crates that link the rules incremental (2026-11-29, main at bf811840c)
+
+After `domain-rules` left `domain-model` (#697), an edit of `domain-rules/src/rules.rs` still spent most
+of its build compiling the test crates that apply commands from scratch: each recompiled its whole
+crate for a change that reaches it only through `Rules` and the trait `Apply` (about 410 uses, none
+generic), so an incremental session redoes almost nothing of it.
+
+- **Splitting `store_sqlite_test` or `domain_rules_test` would not pay.** Their tests live inside the
+  crate, so every part of a split would recompile the library from scratch; incremental, each takes
+  5-6 s.
+- **Five crates are not enough.** With only the five slowest incremental, `daemon_server_test`, already
+  incremental, still took 37 s: it competed for the cores with the ten crates still compiling from
+  scratch.
+- **Adopted: the 15 test crates that link the rules and took more than a few seconds** are declared with
+  `incremental_rust_test`: `engine_sdk_engine_test`, `engine_sdk_test`, `views_test`,
+  `domain_screens_test`, `cli_tui_test`, `domain_rules_test`, `cli_test`, `daemon_engine_test`,
+  `alondrad_test`, `store_sqlite_test`, `system_test`, `engine_kernel_test`, `engine_orchestrator_test`,
+  `machine_model_test` and `engine_github_test`. Every other test crate a rules edit compiles took under
+  10 s from scratch (`engine_admission_test` 8 s the longest); `engine_sdk_host_test` is `manual`.
+
+`edit_bench --profile --edit crates/domain-rules/src/rules.rs` on the shared Mac, one run before and,
+after a run that built the new state, one run after, in the same session. Build is the critical path of
+`bazel build`; edit + test is the whole `bazel test`. A rules edit now reopens 84 test targets instead
+of 69: the 15 more are the guards below.
+
+| | Before | After |
+|---|---:|---:|
+| Build: critical path | 55 s (`domain_rules` 6 s → `engine_sdk_engine_test` 48 s) | 23 s (`domain_rules` 7 s → `daemon_server_test` 16 s) |
+| Edit + build | 78 s | 37 s |
+| Edit + test: critical path | 121 s | 88 s |
+| Edit + test: whole | 214 s | 140 s |
+
+Each test crate's compile: `engine_sdk_engine_test` 48 → 10 s, `daemon_engine_test` 41 → 8 s,
+`views_test` 40 → 5 s, `store_sqlite_test` 40 → 6 s, `cli_tui_test` 38 → 6 s, `domain_rules_test`
+32 → 5 s, `cli_test` 31 → 5 s, `alondrad_test` 18 → 6 s, `daemon_server_test` 28 → 16 s.
+
+Testing is now most of the edit: with 11 cores the whole is bounded by the seconds of all tests together,
+not by the critical path (`system_test` 46-65 s the longest; `scenarios_test` the largest sum). In the
+run after, one scenario (`new-session-that-hit-the-limit-goes-on-itself`) failed once on the loaded Mac
+and passed in the run before it on the same tree.
+
+**The disk.** This checkout's incremental state went from 5.7 GB to 9.7 GB (+4.0 GB); Clippy's stayed at
+1.5 GB, as it was already incremental for test crates. A checkout that builds a domain edit holds about
+11 GB.
+
+**Guards**, one broken by hand and put back:
+
+- `//crates/<crate>:<test>_compiles_incrementally_test`, one per crate. Declared back with
+  `low_opt_rust_test`, `store_sqlite_test`'s fails (`Expected "["-Cincremental=../../rustc-incremental"]",
+  but got "[]"`) and passes once restored.
+- `//bazel/incremental/tests:test_compiles_from_scratch_test` keeps release and CI compiling test crates
+  from scratch; `//tools/layers:crate_layers_test` requires `no-cache` of every incremental test.
+
 ## Final measurement of the test-time split (phase 4, 2026-11-25, main at 49ac12970)
 
 `edit_bench --tracked --profile` on the shared Mac, one run of each edit, with the read index checked

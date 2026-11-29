@@ -1,10 +1,11 @@
 load("//tools/layers:crates.bzl", "adapter_out_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("//bazel/rules:rust_inputs_test.bzl", "rust_inputs_test")
-load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
+load("//bazel/rules:rust_test.bzl", "incremental_rust_test")
 load("@crates//:defs.bzl", "all_crate_deps")
 load("//:version.bzl", "VERSION")
 load("//bazel/rules:rust_sources.bzl", "production_sources")
+load("//bazel/incremental/tests:rust_incremental_test.bzl", "compiles_incrementally_test")
 
 # The Mac as the engine reaches it through the `Worktrees`, `Disk` and `MachineProbe` ports: git,
 # the task worktrees, the disks and the memory and load gauges. Only the roots link it, so editing it rebuilds this crate and their link.
@@ -24,7 +25,7 @@ adapter_out_crate(
     deps = all_crate_deps(normal = True) + WORKSPACE_DEPS,
 )
 
-low_opt_rust_test(
+incremental_rust_test(
     name = "system_test",
     timeout = "moderate",
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
@@ -59,3 +60,11 @@ filegroup(
 )
 
 repo_tree()
+
+# Every edit of the rules recompiles this test crate: incremental, that takes 5-15 s instead of 15-37 s
+# (docs/architecture/build-graph.md).
+compiles_incrementally_test(
+    name = "system_test_compiles_incrementally_test",
+    size = "small",
+    target_under_test = ":system_test",
+)
