@@ -542,6 +542,25 @@ mod tests {
     }
 
     #[test]
+    fn a_validators_delivery_may_also_carry_the_ledger_the_done_check_records_but_nothing_else() {
+        let repo = Repo::new(base());
+        let head = implemented(&repo);
+        let state = validated(&repo, &head, true);
+        repo.commit('2', ledger_for(&repo, &head));
+        let done_check = ledger_for(&repo, &head).with(".musts/ledger/root%2Fbazel-test-root", "inputs = \"sha256:11\"\n");
+        repo.commit('3', done_check.clone());
+        assert_eq!(check(&repo, state.clone()), Ok(DeliveryCheck::Validated), "the check's own record, committed after the spec ledger, is not a change of the work");
+        repo.commit('4', done_check.with("README.md", "Refunds\n"));
+        assert_eq!(check(&repo, state), Ok(DeliveryCheck::ChangedAfterValidation { since: head, paths: vec!["README.md".into()] }), "any other file still refuses it");
+    }
+
+    #[test]
+    fn only_the_ledger_of_the_specs_and_the_one_of_the_done_check_are_left_out_of_what_a_validator_changed() {
+        let paths = ["crates/billing/src/lib.rs", "specs/ledger/billing/suites/unit.toml", ".musts/ledger/root%2Fbazel-test-root", ".musts/state.sqlite", "specs/ledger-notes.md"].map(String::from).to_vec();
+        assert_eq!(spec_reading::outside_ledgers(paths, &["specs/ledger/".to_owned(), spec_reading::DONE_CHECK_LEDGER.to_owned()]), ["crates/billing/src/lib.rs", ".musts/state.sqlite", "specs/ledger-notes.md"]);
+    }
+
+    #[test]
     fn the_card_of_a_continuations_delivery_shows_what_the_validator_of_its_original_recorded() {
         let repo = Repo::new(base());
         let head = implemented(&repo);

@@ -1132,7 +1132,7 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   task"). A round is one such check of one commit.
 - **Components**: `number` × `head` (the commit it validates: the implementer's, or one its pull
   request received after the delivery) × `implemented` (the commit the implementer handed over;
-  only the ledger may change between it and a validator's delivered commit) × `items` (each
+  only the specs' ledger and the done-check's `.musts/ledger/` may change between it and a validator's delivered commit) × `items` (each
   validation the engine lists on `head`, M-LIFE-18) × `scope` (files the branch changed outside the
   task's components) × `state` × `generation` (its validator's execution) × `findings` × `retried`.
   The task keeps `records` (what validators recorded, by subject, kind and fingerprint), `failed`
@@ -1161,7 +1161,7 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
 - **Readings**: what Alondra read of one commit of the task with git and the spec engine
   (`CommitReading`): whether the project uses specs there, what the engine lists as not validated
   (each at its fingerprint), its problems, the ledger entries the branch changed (subject, kind,
-  fingerprint, verdict), ledger files no entry explains, the files other than the ledger changed
+  fingerprint, verdict), ledger files no entry explains, the files other than the two ledgers (the specs' and `.musts/ledger/`) changed
   since the round's `implemented`, and the spec files (specs, boundaries, decisions, `alondra.toml`)
   it holds otherwise than its base or the user approved them, read on that commit whatever it says
   of specs, so a branch that turns specs off reads as such. Every reading names the base it was

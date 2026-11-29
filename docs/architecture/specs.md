@@ -503,7 +503,10 @@ judgment (`alondra spec record`) and records each result with `record_validation
 run's output, a judgment's reasoning and, for `adequate`, the nearest wrong behaviour the tests
 would still accept. Only the validator records; Alondra fills the fingerprint itself.
 
-It then delivers with only the ledger committed, or ends the round with `end_validation`:
+It then delivers with only the ledgers committed, or ends the round with `end_validation`. The
+ledgers are the specs' (`<specs dir>/ledger/`) and the repository's done-check's (`.musts/ledger/`):
+committing the first changes the inputs of a check that reads it, so the validator runs that check
+again and commits its record before it delivers, or CI would find it pending:
 
 | The round holds | What follows |
 |---|---|
@@ -530,7 +533,7 @@ when its branch changes a spec, boundary or decision. In a task without stages,
 | `validation_pending` | `alondra spec validate` is not clean on the delivered commit |
 | `spec_change_open` | a change of the specs waits for its author or the user |
 | `ledger_unrecorded` | a ledger entry the branch changed has no record of the validator with its fingerprint and verdict |
-| `changed_after_validation` | anything but the ledger changed after the round's commit |
+| `changed_after_validation` | anything but the specs' ledger and the done-check's ledger (`.musts/ledger/`) changed after the round's commit |
 | `worktree_unreadable` | git cannot read the worktree, or not in time |
 
 So the three ways to cheat are caught: a spec changed without approval (`specs_differ`), a ledger
