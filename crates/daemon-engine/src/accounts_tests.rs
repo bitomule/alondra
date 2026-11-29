@@ -737,7 +737,7 @@ fn a_key_change_the_domain_refuses_leaves_the_folder_as_it_was() {
     let studio = AccountKey::new(Provider::Antigravity, AccountId::parse("studio").unwrap());
     doubles.prepare_antigravity(&f.home, &studio, &f.user_home.join(".gemini")).unwrap();
     begin_initial_check(&*domain);
-    assert_eq!(check_current(&*domain, &f.home), crate::native_probe::Outcome::Finished);
+    assert_eq!(check_current(&*domain, &f.home), alondra_engine_ports::native_probe::Outcome::Finished);
     let user = Actor::User { user_id: "device:test".into() };
     let key = || doubles.antigravity_key(&f.home, &studio).unwrap().map(|key| key.expose().to_owned());
     // Only the user changes an account's settings: the domain refuses the same change from the system.
