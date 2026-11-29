@@ -114,8 +114,8 @@ def violation(table, package, dependency):
     layer = table["crate_layers"][package]
     dependency_layer = table["crate_layers"][dependency]
     if dependency_layer == "adapter-private":
-        owner = table["private_to"][dependency]
-        return None if owner == package else f"{dependency} is private to the adapter {owner}"
+        owners = table["private_to"][dependency]
+        return None if package in owners else f"{dependency} is private to the adapters {', '.join(owners)}"
     if dependency_layer in table["allowed_dependencies"][layer]:
         return None
     return f"a crate of layer {layer} may depend only on layers {', '.join(table['allowed_dependencies'][layer])}"

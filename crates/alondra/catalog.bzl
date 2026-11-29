@@ -34,6 +34,7 @@ CATALOG_FRAGMENTS = [
     ("view_model", "//crates/view-model:report_sources", "--log --words"),
     ("views", "//crates/views:report_sources", "--log --words"),
     ("provider_claude", "//crates/provider-claude:report_sources", "--log --words"),
+    ("provider_host", "//crates/provider-host:report_sources", "--words"),
     ("domain", "//crates/domain:report_sources", "--words"),
     ("foundation", "//crates/foundation:report_sources", "--log --words"),
     ("store", "//crates/store:report_sources", "--words"),

@@ -1,38 +1,56 @@
 #![forbid(unsafe_code)]
-//! Private Claude worker transport behind committed application dispatch authority.
-//!
-//! Terminal observations still require the real Task/card application transaction;
-//! the controller deliberately leaves those observations unacknowledged.
-mod adapter;
+//! Claude through the shared host transport: what its Agent SDK host runs and declares, and the
+//! translation of Claude's messages and decisions.
 mod agent;
-mod batch;
 mod context;
+mod decision;
 mod mcp;
-mod ended;
 mod normalizer;
-mod records;
 mod session_worktrees;
-mod wire;
 
-pub use adapter::{
-    ClaudeWorker, Found, answered_by_event, answered_control, native_exited,
+pub use agent::{Claude, wire};
+pub use alondra_provider_host::{
+    EndedJournal, Execution, Found, HostEvent, HostOwner, McpServer, OrchestratorExecution, OrchestratorLane, OrchestratorProfile, PendingHostEvent,
+    Retained, answered_by_event, answered_control, conversation_session,
 };
 pub use context::{Cached, ContextEvent, context_event, sdk_message};
 pub use mcp::{mcp_traits, remove_arguments, settings_file, still_configured};
-pub use ended::{EndedJournal, Retained};
-pub use agent::{wire, Claude};
-pub use batch::{BatchHost, Batches, HostEvent, McpServer, OrchestratorProfile, PendingHostEvent};
-pub use alondra_agent_protocol::{Execution, OrchestratorExecution, OrchestratorLane};
-pub use wire::HostOwner;
-pub use records::conversation_session;
-pub use session_worktrees::SubagentNotes;
 pub use normalizer::background_left;
+pub use session_worktrees::SubagentNotes;
+
+/// Opaque technical worker. The application owns SQL, policy and publication.
+/// Configuration alone creates no host, SDK query or native process.
+/// ```
+/// use alondra_provider_claude::ClaudeWorker;
+/// let _ = ClaudeWorker::configured;
+/// ```
+/// The technical facade has no connection-owning constructor:
+/// ```compile_fail,E0599
+/// use alondra_provider_claude::ClaudeWorker;
+/// let _ = ClaudeWorker::open;
+/// ```
+/// Submission requires actual SQL commit evidence:
+/// ```
+/// use alondra_provider_claude::ClaudeWorker;
+/// use alondra_store::{CommittedCommand, CommittedControl};
+/// fn submit(worker: &mut ClaudeWorker, value: &CommittedCommand) { let _ = worker.submit(value); }
+/// fn control(worker: &mut ClaudeWorker, value: &CommittedControl) { let _ = worker.submit_control(value); }
+/// ```
+pub type ClaudeWorker = alondra_provider_host::HostWorker<Claude>;
+pub type BatchHost<O> = alondra_provider_host::BatchHost<Claude, O>;
+pub type Batches = alondra_provider_host::Batches<Claude>;
+
+/// Whether the host observed the exit of its Claude. The host outlives it with no session left to
+/// run, so its owner ends the host as one that ended with its Claude.
+pub fn native_exited(observation: &alondra_provider_contract::OrderedObservation) -> bool {
+    alondra_provider_host::native_exited::<Claude>(observation)
+}
 
 #[cfg(test)]
 mod controller_tests;
 #[cfg(test)]
 mod conformance_tests;
-#[cfg(test)]
-use alondra_agent_protocol as archive_protocol;
-#[cfg(test)]
-mod archive_tests;
+#[cfg(all(test, feature = "sdk_fixture"))]
+mod sdk_tests;
+#[cfg(all(test, any(feature = "sdk_fixture", feature = "host_model")))]
+mod host_cases_tests;

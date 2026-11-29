@@ -314,6 +314,7 @@ checks:
       - "bazel/rules/rust_sources.bzl"
       - "bazel/incremental/BUILD.bazel"
       - "bazel/rules/rust.bzl"
+      - "crates/provider-host/**"
     with:
       targets:
         - //crates/alondra/...
@@ -356,7 +357,6 @@ checks:
       - "crates/alondrad/**"
       - "crates/daemon-server/**"
       - "crates/BUILD.bazel"
-      - "crates/codex-protocol/**"
       - "crates/core/**"
       - "crates/daemon-engine-machine/**"
       - "crates/daemon-engine-model/**"
@@ -402,6 +402,7 @@ checks:
       - "bazel/rules/rust_sources.bzl"
       - "bazel/incremental/BUILD.bazel"
       - "bazel/rules/rust.bzl"
+      - "crates/provider-host/**"
     with:
       targets:
         - //crates/alondrad/...
@@ -432,7 +433,6 @@ checks:
       - "crates/alondrad/**"
       - "crates/daemon-server/**"
       - "crates/BUILD.bazel"
-      - "crates/codex-protocol/**"
       - "crates/core/**"
       - "crates/daemon-engine-machine/**"
       - "crates/daemon-engine-model/**"
@@ -484,6 +484,7 @@ checks:
       - "bazel/incremental/BUILD.bazel"
       - "bazel/incremental/tests/rust_incremental_test.bzl"
       - "bazel/rules/rust.bzl"
+      - "crates/provider-host/**"
     with:
       targets:
         - //crates/daemon-server:daemon_server_test
@@ -492,51 +493,6 @@ checks:
         - //crates/daemon-server:production_inputs_test
         - //crates/daemon-server:daemon_server_test_compiles_incrementally_test
         - //crates/daemon-server:daemon_server_host_test_compiles_incrementally_test
-
-  crate-antigravity-protocol:
-    uses: bazel/test
-    paths:
-      - ".bazelrc"
-      - ".bazelversion"
-      - "Cargo.lock"
-      - "Cargo.toml"
-      - "MODULE.bazel"
-      - "clippy.toml"
-      - "crates/agent-protocol/**"
-      - "crates/antigravity-protocol/**"
-      - "crates/foundation/**"
-      - "bazel/rules/BUILD.bazel"
-      - "tools/layers/*.bzl"
-      - "tools/layers/BUILD.bazel"
-      - "bazel/rules/rust_sources.bzl"
-      - "bazel/rules/rust_test.bzl"
-      - "bazel/rules/tree.bzl"
-      - "bazel/incremental/BUILD.bazel"
-      - "bazel/rules/rust.bzl"
-    with:
-      targets:
-        - //crates/antigravity-protocol/...
-
-  crate-codex-protocol:
-    uses: bazel/test
-    paths:
-      - ".bazelrc"
-      - ".bazelversion"
-      - "Cargo.toml"
-      - "MODULE.bazel"
-      - "clippy.toml"
-      - "crates/agent-protocol/**"
-      - "crates/codex-protocol/**"
-      - "crates/foundation/**"
-      - "bazel/rules/BUILD.bazel"
-      - "bazel/rules/rust_test.bzl"
-      - "bazel/rules/tree.bzl"
-      - "bazel/rules/rust_sources.bzl"
-      - "bazel/incremental/BUILD.bazel"
-      - "bazel/rules/rust.bzl"
-    with:
-      targets:
-        - //crates/codex-protocol/...
 
   crate-core:
     uses: bazel/test
@@ -696,7 +652,6 @@ checks:
       - "crates/agent-protocol/**"
       - "crates/agent-runtime/**"
       - "crates/BUILD.bazel"
-      - "crates/codex-protocol/**"
       - "crates/core/**"
       - "crates/daemon-engine-machine/**"
       - "crates/daemon-engine-model/**"
@@ -737,6 +692,7 @@ checks:
       - "bazel/rules/tree.bzl"
       - "bazel/incremental/BUILD.bazel"
       - "bazel/rules/rust.bzl"
+      - "crates/provider-host/**"
     with:
       targets:
         - //crates/daemon-engine/...
@@ -754,7 +710,6 @@ checks:
       - "crates/agent-protocol/**"
       - "crates/agent-runtime/**"
       - "crates/BUILD.bazel"
-      - "crates/codex-protocol/**"
       - "crates/core/**"
       - "crates/daemon-engine-machine/**"
       - "crates/daemon-engine-model/**"
@@ -794,6 +749,7 @@ checks:
       - "bazel/rules/tree.bzl"
       - "bazel/incremental/BUILD.bazel"
       - "bazel/rules/rust.bzl"
+      - "crates/provider-host/**"
     with:
       targets:
         - //crates/machine-model:machine_model_test
@@ -812,7 +768,6 @@ checks:
       - "crates/agent-runtime/**"
       - "crates/alondrad/**"
       - "crates/daemon-server/**"
-      - "crates/codex-protocol/**"
       - "crates/core/**"
       - "crates/domain-model/**"
       - "crates/engine-ports/**"
@@ -838,6 +793,7 @@ checks:
       - "bazel/rules/rust_sources.bzl"
       - "bazel/incremental/BUILD.bazel"
       - "bazel/rules/rust.bzl"
+      - "crates/provider-host/**"
     with:
       targets:
         - //crates/daemon-engine-machine/...
@@ -856,7 +812,6 @@ checks:
       - "crates/agent-runtime/**"
       - "crates/alondrad/**"
       - "crates/daemon-server/**"
-      - "crates/codex-protocol/**"
       - "crates/core/**"
       - "crates/domain-model/**"
       - "crates/domain-rules/**"
@@ -886,6 +841,7 @@ checks:
       - "bazel/rules/rust_sources.bzl"
       - "bazel/incremental/BUILD.bazel"
       - "bazel/rules/rust.bzl"
+      - "crates/provider-host/**"
     with:
       targets:
         - //crates/engine-github/...
@@ -904,7 +860,6 @@ checks:
       - "crates/agent-runtime/**"
       - "crates/alondrad/**"
       - "crates/daemon-server/**"
-      - "crates/codex-protocol/**"
       - "crates/core/**"
       - "crates/domain-model/**"
       - "crates/engine-ports/**"
@@ -932,6 +887,7 @@ checks:
       - "bazel/rules/rust_sources.bzl"
       - "bazel/incremental/BUILD.bazel"
       - "bazel/rules/rust.bzl"
+      - "crates/provider-host/**"
     with:
       targets:
         - //crates/engine-live/...
@@ -950,7 +906,6 @@ checks:
       - "crates/agent-runtime/**"
       - "crates/alondrad/**"
       - "crates/daemon-server/**"
-      - "crates/codex-protocol/**"
       - "crates/core/**"
       - "crates/domain-model/**"
       - "crates/engine-ports/**"
@@ -978,6 +933,7 @@ checks:
       - "bazel/rules/rust_sources.bzl"
       - "bazel/incremental/BUILD.bazel"
       - "bazel/rules/rust.bzl"
+      - "crates/provider-host/**"
     with:
       targets:
         - //crates/engine-mcp/...
@@ -996,7 +952,6 @@ checks:
       - "crates/agent-runtime/**"
       - "crates/alondrad/**"
       - "crates/daemon-server/**"
-      - "crates/codex-protocol/**"
       - "crates/core/**"
       - "crates/domain-model/**"
       - "crates/engine-ports/**"
@@ -1194,7 +1149,6 @@ checks:
       - "crates/agent-runtime/**"
       - "crates/alondrad/**"
       - "crates/daemon-server/**"
-      - "crates/codex-protocol/**"
       - "crates/core/**"
       - "crates/domain-model/**"
       - "crates/domain-rules/**"
@@ -1223,6 +1177,7 @@ checks:
       - "bazel/rules/rust_sources.bzl"
       - "bazel/incremental/BUILD.bazel"
       - "bazel/rules/rust.bzl"
+      - "crates/provider-host/**"
     with:
       targets:
         - //crates/engine-kernel/...
@@ -1237,7 +1192,6 @@ checks:
       - "crates/agent-application/**"
       - "crates/agent-protocol/**"
       - "crates/BUILD.bazel"
-      - "crates/codex-protocol/**"
       - "crates/core/**"
       - "crates/daemon-engine-machine/**"
       - "crates/daemon-engine-model/**"
@@ -1270,6 +1224,7 @@ checks:
       - "bazel/rules/tree.bzl"
       - "bazel/incremental/BUILD.bazel"
       - "bazel/rules/rust.bzl"
+      - "crates/provider-host/**"
     with:
       targets:
         - //crates/engine-admission/...
@@ -1283,7 +1238,6 @@ checks:
       - "MODULE.bazel"
       - "crates/agent-application/**"
       - "crates/agent-protocol/**"
-      - "crates/codex-protocol/**"
       - "crates/core/**"
       - "crates/daemon-engine-machine/**"
       - "crates/daemon-engine-model/**"
@@ -1323,6 +1277,7 @@ checks:
       - "bazel/rules/tree.bzl"
       - "bazel/incremental/BUILD.bazel"
       - "bazel/rules/rust.bzl"
+      - "crates/provider-host/**"
     with:
       targets:
         - //crates/engine-sdk:engine_sdk_test
@@ -1337,7 +1292,6 @@ checks:
       - "MODULE.bazel"
       - "crates/agent-application/**"
       - "crates/agent-protocol/**"
-      - "crates/codex-protocol/**"
       - "crates/core/**"
       - "crates/daemon-engine-machine/**"
       - "crates/daemon-engine-model/**"
@@ -1382,6 +1336,7 @@ checks:
       - "bazel/rules/tree.bzl"
       - "bazel/incremental/BUILD.bazel"
       - "bazel/rules/rust.bzl"
+      - "crates/provider-host/**"
     with:
       targets:
         - //crates/engine-sdk:engine_sdk_engine_test
@@ -1397,7 +1352,6 @@ checks:
       - "crates/agent-application/**"
       - "crates/agent-protocol/**"
       - "crates/BUILD.bazel"
-      - "crates/codex-protocol/**"
       - "crates/core/**"
       - "crates/daemon-engine-machine/**"
       - "crates/daemon-engine-model/**"
@@ -1430,6 +1384,7 @@ checks:
       - "version.bzl"
       - "bazel/incremental/BUILD.bazel"
       - "bazel/rules/rust.bzl"
+      - "crates/provider-host/**"
     with:
       targets:
         - //crates/engine-orchestrator:engine_orchestrator_test
@@ -1448,7 +1403,6 @@ checks:
       - "crates/agent-runtime/**"
       - "crates/alondrad/**"
       - "crates/daemon-server/**"
-      - "crates/codex-protocol/**"
       - "crates/core/**"
       - "crates/domain-model/**"
       - "crates/domain-rules/**"
@@ -1478,6 +1432,7 @@ checks:
       - "bazel/rules/rust_sources.bzl"
       - "bazel/incremental/BUILD.bazel"
       - "bazel/rules/rust.bzl"
+      - "crates/provider-host/**"
     with:
       targets:
         - //crates/store-sqlite/...
@@ -1738,6 +1693,7 @@ checks:
       - "bazel/rules/rust_sources.bzl"
       - "bazel/incremental/BUILD.bazel"
       - "bazel/rules/rust.bzl"
+      - "crates/provider-host/**"
     with:
       targets:
         - //crates/provider-claude/...
@@ -1755,7 +1711,6 @@ checks:
       - "crates/BUILD.bazel"
       - "crates/agent-application/**"
       - "crates/agent-protocol/**"
-      - "crates/antigravity-protocol/**"
       - "crates/core/**"
       - "crates/domain-model/**"
       - "crates/domain-store-schema/**"
@@ -1781,6 +1736,7 @@ checks:
       - "version.bzl"
       - "bazel/incremental/BUILD.bazel"
       - "bazel/rules/rust.bzl"
+      - "crates/provider-host/**"
     with:
       targets:
         - //crates/provider-antigravity/...
@@ -1797,7 +1753,6 @@ checks:
       - "crates/agent-application/**"
       - "crates/agent-protocol/**"
       - "crates/agent-runtime/**"
-      - "crates/codex-protocol/**"
       - "crates/core/**"
       - "crates/domain-model/**"
       - "crates/domain-store-schema/**"
@@ -1827,6 +1782,7 @@ checks:
       - "crates/test_support.rs"
       - "tools/layers/*.bzl"
       - "tools/layers/BUILD.bazel"
+      - "crates/provider-host/**"
     with:
       targets:
         - //crates/provider-codex/...
@@ -1856,6 +1812,45 @@ checks:
     with:
       targets:
         - //crates/provider-conformance/...
+
+  crate-provider-host:
+    uses: bazel/test
+    paths:
+      - ".bazelrc"
+      - ".bazelversion"
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - "MODULE.bazel"
+      - "clippy.toml"
+      - "crates/agent-application/**"
+      - "crates/agent-protocol/**"
+      - "crates/core/**"
+      - "crates/domain-model/**"
+      - "crates/domain-store-schema/**"
+      - "crates/domain/**"
+      - "crates/engine-ports/**"
+      - "crates/foundation/**"
+      - "crates/process-group/**"
+      - "crates/provider-contract/**"
+      - "crates/provider-host/**"
+      - "crates/spec-engine/**"
+      - "crates/store/**"
+      - "crates/view-model/**"
+      - "BUILD.bazel"
+      - "bazel/incremental/BUILD.bazel"
+      - "bazel/rules/BUILD.bazel"
+      - "bazel/rules/rust.bzl"
+      - "bazel/rules/rust_inputs_test.bzl"
+      - "bazel/rules/rust_sources.bzl"
+      - "bazel/rules/rust_test.bzl"
+      - "bazel/rules/tree.bzl"
+      - "crates/BUILD.bazel"
+      - "crates/test_support.rs"
+      - "tools/layers/*.bzl"
+      - "tools/layers/BUILD.bazel"
+    with:
+      targets:
+        - //crates/provider-host/...
 
   crate-provider-contract:
     uses: bazel/test
@@ -2078,6 +2073,7 @@ checks:
       - "bazel/rules/rust_sources.bzl"
       - "bazel/rules/rust_test.bzl"
       - "bazel/rules/tree.bzl"
+      - "crates/provider-host/**"
     with:
       targets:
         - //tools:test_scratch_guard_test
@@ -2096,6 +2092,7 @@ checks:
       - "bazel/rules/rust_sources.bzl"
       - "bazel/rules/rust_test.bzl"
       - "bazel/rules/tree.bzl"
+      - "crates/provider-host/**"
     with:
       targets:
         - //tools:output_base_guard_test
@@ -2146,6 +2143,7 @@ checks:
       - "bazel/rules/rust_test.bzl"
       - "bazel/incremental/**"
       - "bazel/rules/rust.bzl"
+      - "crates/provider-host/**"
     with:
       targets:
         - //tools/layers:crate_layers_test
@@ -2304,7 +2302,6 @@ checks:
       - "crates/alondrad/**"
       - "crates/daemon-server/**"
       - "crates/BUILD.bazel"
-      - "crates/codex-protocol/**"
       - "crates/core/**"
       - "crates/daemon-engine-machine/**"
       - "crates/daemon-engine-model/**"
@@ -2347,6 +2344,7 @@ checks:
       - "bazel/rules/rust_sources.bzl"
       - "bazel/incremental/BUILD.bazel"
       - "bazel/rules/rust.bzl"
+      - "crates/provider-host/**"
     with:
       targets:
         - //tests/system/macos:local_daemon_test
@@ -2607,7 +2605,6 @@ checks:
       - "crates/alondrad/**"
       - "crates/daemon-server/**"
       - "crates/BUILD.bazel"
-      - "crates/codex-protocol/**"
       - "crates/core/**"
       - "crates/daemon-engine-machine/**"
       - "crates/daemon-engine-model/**"
@@ -2654,6 +2651,7 @@ checks:
       - "bazel/rules/rust_sources.bzl"
       - "bazel/incremental/BUILD.bazel"
       - "bazel/rules/rust.bzl"
+      - "crates/provider-host/**"
     with:
       targets:
         - //apple/Data/Feed:ActionJournalProcessTests
@@ -3232,7 +3230,6 @@ checks:
       - "crates/agent-*/src/**"
       - "crates/provider-claude/src/**"
       - "crates/provider-codex/src/**"
-      - "crates/codex-protocol/src/**"
       - "crates/host/src/**"
       - "crates/relay/src/**"
       - "crates/relay/migrations/**"
@@ -3256,7 +3253,6 @@ checks:
       - "crates/alondrad/**"
       - "crates/daemon-server/**"
       - "crates/BUILD.bazel"
-      - "crates/codex-protocol/**"
       - "crates/core/**"
       - "crates/daemon-engine*/**"
       - "crates/daemon-support/**"

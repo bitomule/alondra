@@ -24,7 +24,7 @@
 //! exited ends only once the daemon read it, never on the deadline the real host keeps when its
 //! owner does not read.
 
-use alondra_codex_protocol as protocol;
+use alondra_agent_protocol as protocol;
 use alondra_engine_doubles::agent_host::{Serve, Served, Stop};
 use alondra_process_group::Member;
 use fake_codex_native::{Native, Printed};
@@ -42,7 +42,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 mod fake_codex_native;
-#[path = "../../provider-claude/model/host_transport.rs"]
+#[path = "../../provider-host/model/host_transport.rs"]
 mod host_transport;
 
 /// What the Codex host announces in its hello.
@@ -108,7 +108,7 @@ impl Default for CodexModel {
 
 /// Whether a host launched with `bootstrap` is a Codex host.
 pub fn plays(bootstrap: &[u8]) -> bool {
-    serde_json::from_slice::<Value>(bootstrap).is_ok_and(|bootstrap| bootstrap["manifest"]["sdk_version"] == protocol::SDK_VERSION)
+    serde_json::from_slice::<Value>(bootstrap).is_ok_and(|bootstrap| bootstrap["manifest"]["sdk_version"].as_str().is_some_and(|sdk| sdk.starts_with("codex-app-server-")))
 }
 
 impl CodexModel {

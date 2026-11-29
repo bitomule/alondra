@@ -21,7 +21,7 @@ LAYERS = [FOUNDATION, DOMAIN, RULES, PORTS, APPLICATION, ADAPTER_IN, ADAPTER_OUT
 _CORE = [FOUNDATION, DOMAIN, PORTS]
 
 # The layers a crate of each layer may depend on. A crate always uses its own package. An
-# `adapter-private` crate is used only by the adapter that owns it (`PRIVATE_TO`).
+# `adapter-private` crate is used only by the adapters that own it (`PRIVATE_TO`).
 ALLOWED_DEPENDENCIES = {
     FOUNDATION: [FOUNDATION],
     DOMAIN: [FOUNDATION, DOMAIN],
@@ -81,8 +81,7 @@ CRATE_LAYERS = {
     "crates/system": ADAPTER_OUT,
     "crates/agent-runtime": ADAPTER_OUT,
     "crates/agent-protocol": ADAPTER_PRIVATE,
-    "crates/antigravity-protocol": ADAPTER_PRIVATE,
-    "crates/codex-protocol": ADAPTER_PRIVATE,
+    "crates/provider-host": ADAPTER_PRIVATE,
     "crates/daemon-server": ADAPTER_IN,
     "crates/alondrad": ROOT,
     "crates/alondra": ROOT,
@@ -91,10 +90,10 @@ CRATE_LAYERS = {
     "tools/sandbox": ROOT,
 }
 
+# The adapters each `adapter-private` crate belongs to: they share it, and nothing else sees it.
 PRIVATE_TO = {
-    "crates/agent-protocol": "crates/provider-claude",
-    "crates/antigravity-protocol": "crates/provider-antigravity",
-    "crates/codex-protocol": "crates/provider-codex",
+    "crates/agent-protocol": ["crates/provider-antigravity", "crates/provider-claude", "crates/provider-codex", "crates/provider-host"],
+    "crates/provider-host": ["crates/provider-antigravity", "crates/provider-claude", "crates/provider-codex"],
 }
 
 # The dependencies that break the rule today, by dependent package. This list only shrinks: a
@@ -162,9 +161,9 @@ def layer_violation(package, dependency):
     layer = CRATE_LAYERS[package]
     dependency_layer = CRATE_LAYERS[dependency]
     if dependency_layer == ADAPTER_PRIVATE:
-        if PRIVATE_TO[dependency] == package:
+        if package in PRIVATE_TO[dependency]:
             return None
-        return "{} is private to the adapter {}, and only it may depend on it.".format(dependency, PRIVATE_TO[dependency])
+        return "{} is private to the adapters {}, and only they may depend on it.".format(dependency, ", ".join(PRIVATE_TO[dependency]))
     if dependency_layer in ALLOWED_DEPENDENCIES[layer]:
         return None
     return "A crate of layer {} may depend only on layers {}.".format(layer, ", ".join(ALLOWED_DEPENDENCIES[layer]))

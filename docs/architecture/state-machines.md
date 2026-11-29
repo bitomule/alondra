@@ -6201,7 +6201,7 @@ truth = ["memory"]
 
 ```toml state-machine
 id = "M-PROV-3"
-code = ["agent-host/persistent-core.ts", "crates/provider-claude/src/wire.rs::check_owner"]
+code = ["agent-host/persistent-core.ts", "crates/provider-host/src/wire.rs::check_owner"]
 truth = ["memory", "sqlite:provider_active_bindings", "sqlite:provider_binding_controls", "sqlite:provider_bindings"]
 ```
 
@@ -6244,7 +6244,7 @@ truth = ["memory", "sqlite:provider_commands", "sqlite:provider_control_commands
 
 ```toml state-machine
 id = "M-PROV-5"
-code = ["agent-host/journal.ts", "crates/provider-claude/src/wire.rs::LaneCursor", "crates/store/src/lib.rs::accept_observation"]
+code = ["agent-host/journal.ts", "crates/provider-host/src/wire.rs::LaneCursor", "crates/store/src/lib.rs::accept_observation"]
 truth = ["memory"]
 ```
 
@@ -6295,7 +6295,7 @@ truth = ["memory", "sqlite:provider_conversation_metadata", "sqlite:provider_con
 
 ```toml state-machine
 id = "M-PROV-8"
-code = ["agent-host/persistent-core.ts", "crates/provider-claude/src/wire.rs::submit_inner", "crates/provider-contract/src/lib.rs::Handoff"]
+code = ["agent-host/persistent-core.ts", "crates/provider-host/src/wire.rs::submit_inner", "crates/provider-contract/src/lib.rs::Handoff"]
 truth = ["derived", "sqlite:lifecycle_inputs", "sqlite:provider_input_metadata"]
 ```
 

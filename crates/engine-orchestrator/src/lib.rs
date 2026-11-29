@@ -49,8 +49,8 @@ mod wiring {
         alondra_engine_doubles::machine::wire(domain.ports(), alondra_daemon_support::watcher::claude_home);
         domain.ports().provide::<dyn OrchestratorEngine>(Arc::new(alondra_engine_doubles::orchestrator::Engine));
         domain.ports().provide::<dyn SdkHosts>(Arc::new(alondra_engine_doubles::hosts::NoHosts));
-        BatchProviders::add(domain.ports(), Arc::new(alondra_provider_claude::Batches));
-        BatchProviders::add(domain.ports(), Arc::new(alondra_provider_codex::Batches));
+        BatchProviders::add(domain.ports(), Arc::new(alondra_provider_claude::Batches::default()));
+        BatchProviders::add(domain.ports(), Arc::new(alondra_provider_codex::Batches::default()));
         provide_hosts(&domain, home);
         let injected = &domain.orchestrator().injected;
         let at = home.to_owned();

@@ -3,10 +3,10 @@
 //! host's own evidence; a frame cut short at its end is a write that never completed. A cursor
 //! written twice or skipped is a write that failed after its bytes landed (a full disk): the host
 //! never counted it, so nothing from there on is evidence, and what the host did after is uncertain.
-use alondra_agent_protocol::{Body, Execution, Fence, FramedReader, ReceiptOutcome, ReceiptPhase};
+use alondra_agent_protocol::{Action, Body, Execution, Fence, FramedReader, ReceiptOutcome, ReceiptPhase};
 use alondra_provider_contract::AdapterError;
 pub use alondra_engine_ports::agent_workers::{Retained, RetainedEvent};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 #[derive(Debug, Default)]
@@ -15,6 +15,7 @@ pub struct EndedJournal {
     events: Vec<RetainedEvent>,
     last_cursor: u64,
     uncertain: bool,
+    native_input_admitted: bool,
 }
 
 impl EndedJournal {
@@ -28,6 +29,7 @@ impl EndedJournal {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(journal),
             Err(_) => return Err(AdapterError::Disconnected),
         };
+        let mut native_inputs = BTreeSet::new();
         let mut reader = FramedReader::new(std::io::BufReader::new(file));
         let mut read_cursor = None;
         loop {
@@ -54,6 +56,7 @@ impl EndedJournal {
             match &received.frame().body {
                 Body::Command(command) => {
                     let id = command.command_id.0.as_str().to_owned();
+                    if matches!(&command.action, Action::Start { .. } | Action::Offer { .. }) { native_inputs.insert(id.clone()); }
                     match journal.commands.get(&id) {
                         Some((digest, _)) if digest != received.digest() => return Err(AdapterError::InvalidObservation),
                         Some(_) => {}
@@ -68,6 +71,9 @@ impl EndedJournal {
                         return Err(AdapterError::InvalidObservation);
                     }
                     entry.1 = Some(receipt.outcome.clone());
+                    if native_inputs.contains(receipt.command_id.0.as_str())
+                        && matches!(&receipt.outcome, ReceiptOutcome::Accepted { phase: ReceiptPhase::Admitted | ReceiptPhase::Offered })
+                    { journal.native_input_admitted = true; }
                 }
                 Body::Event(event) => {
                     let broken = read_cursor.is_some_and(|read| event.cursor != read + 1)
@@ -114,6 +120,9 @@ impl EndedJournal {
             Some((_, _)) => Retained::AdmittedOnly,
         })
     }
+
+    /// Whether a retained admission may have opened the native session, before SQL observed it.
+    pub fn admitted_native_input(&self) -> bool { self.native_input_admitted }
 
     pub fn events(&self) -> &[RetainedEvent] {
         &self.events

@@ -91,6 +91,7 @@ fn attach(started: &Started) -> (FramedReader<UnixStream>, FramedWriter<UnixStre
             host_release: "0.3.45",
             host_sha256: &"a".repeat(64),
             sdk_version: "0.3.300",
+            adoptable_sdk_versions: &["0.3.300"],
             required_capabilities: &["streaming_input"],
         })
         .unwrap();

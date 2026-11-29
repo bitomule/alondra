@@ -17,6 +17,15 @@ mod orchestrator;
 
 use fixture_controller::WorkerController;
 use super::*;
+use alondra_agent_application::{DurableAdapter, InputMetadata};
+use alondra_engine_ports::agent_workers::WorkerConfiguration;
+use std::collections::BTreeMap;
+use alondra_provider_contract::*;
+use alondra_agent_protocol::Body;
+use alondra_foundation::ExecutionStamp;
+use alondra_provider_host::{HostAdapter, HostNormalizer, InputRecord};
+use alondra_store::{AdapterState, OwnerGrant};
+use std::time::Duration;
 use alondra_agent_application::Error as ControllerError;
 use alondra_agent_protocol::{FramedReader, Observation};
 use alondra_engine_ports::agent_host::{AgentHost, VerifiedArtifact};
@@ -182,7 +191,7 @@ fn launch(prompt: &str, worker: Option<WorkerProfile>) -> Launched {
         BTreeSet::from([alondra_provider_contract::Capability::OfferInput]), "fixture-no-login".into(), 1,
     ).unwrap();
     let received = Arc::new(Mutex::new(Vec::new()));
-    let adapter = Recording { inner: ClaudeAdapter::new(binding, configuration).unwrap(), received: received.clone() };
+    let adapter = Recording { inner: HostAdapter::new(binding, configuration).unwrap(), received: received.clone() };
     let mut controller = WorkerController::open(connection, AuthorityScope::new("case-epoch".into()).unwrap(), adapter).unwrap();
     controller.launch(
         &"case-task".into(),
@@ -232,20 +241,19 @@ fn launch(prompt: &str, worker: Option<WorkerProfile>) -> Launched {
 /// The real adapter, recording each batch it hands the controller and stopping its host when the
 /// controller lets it go.
 struct Recording {
-    inner: ClaudeAdapter,
+    inner: HostAdapter<Claude>,
     received: Arc<Mutex<Vec<OrderedObservation>>>,
 }
 impl Drop for Recording {
     fn drop(&mut self) {
-        if let Some(host) = self.inner.host.as_mut() {
-            let _ = host.request_stop();
-            let _ = host.wait();
+        if self.inner.request_host_stop().is_some() {
+            let _ = self.inner.wait_host();
         }
     }
 }
 impl DurableAdapter for Recording {
-    type Normalizer = Normalizer;
-    fn normalizer(&self) -> &Normalizer {
+    type Normalizer = HostNormalizer<Claude>;
+    fn normalizer(&self) -> &HostNormalizer<Claude> {
         self.inner.normalizer()
     }
     fn owner_generation(&self) -> Result<u64, AdapterError> {

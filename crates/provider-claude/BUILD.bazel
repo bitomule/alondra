@@ -10,9 +10,6 @@ load("//bazel/rules:rust_sources.bzl", "production_sources")
 _PROVIDER_SOURCES = glob(["src/*.rs"], exclude = ["src/*_tests.rs"])
 _PROVIDER_TEST_SOURCES = _PROVIDER_SOURCES + [
     "src/controller_tests.rs",
-    "src/facade_tests.rs",
-    "src/ended_tests.rs",
-    "src/archive_tests.rs",
     "src/ported_transcript_tests.rs",
     "src/conformance_tests.rs",
     "//crates:test_support.rs",
@@ -23,6 +20,7 @@ _PROVIDER_DEPS = [
     "//crates/agent-protocol:agent_protocol",
     "//crates/core:alondra_core",
     "//crates/engine-ports:engine_ports",
+    "//crates/provider-host:provider_host",
     "//crates/agent-application:agent_application",
     "//crates/provider-contract:provider_contract",
     "//crates/foundation:foundation",
@@ -45,7 +43,7 @@ low_opt_rust_test(
     srcs = _PROVIDER_TEST_SOURCES,
     crate_name = "alondra_provider_claude",
     version = "0.1.0",
-    compile_data = ["//crates/agent-protocol:fixtures/hello.json", "//crates/domain-store-schema:schema.sql", "//fixtures/transcripts"] + glob(["fixtures/native/*.jsonl"]),
+    compile_data = ["//crates/domain-store-schema:schema.sql", "//fixtures/transcripts"] + glob(["fixtures/native/*.jsonl"]),
     deps = _PROVIDER_DEPS + ["//crates/domain:domain", "//crates/scenarios-transcript:scenarios_transcript", "//crates/provider-conformance:provider_conformance"] + all_crate_deps(normal_dev = True),
     edition = "2024",
     env = {"HOME": "."},
@@ -67,7 +65,6 @@ low_opt_rust_test(
     deps = _PROVIDER_DEPS + ["//crates/agent-runtime:agent_runtime", "//crates/domain:domain", "//crates/scenarios-transcript:scenarios_transcript", "//crates/provider-conformance:provider_conformance"] + all_crate_deps(normal_dev = True),
     compile_data = [
         "//crates/domain-store-schema:schema.sql",
-        "//crates/agent-protocol:fixtures/hello.json",
         "//fixtures/transcripts",
     ],
     data = [
@@ -91,7 +88,7 @@ low_opt_rust_test(
 rust_library(
     name = "claude_host_model",
     testonly = True,
-    srcs = glob(["model/**/*.rs"]),
+    srcs = glob(["model/**/*.rs"]) + ["//crates/provider-host:model/host_transport.rs"],
     compile_data = ["//crates/agent-protocol:fixtures/sdk-errors.json"],
     crate_name = "alondra_claude_host_model",
     crate_root = "model/fake_claude_host.rs",
@@ -128,7 +125,6 @@ low_opt_rust_test(
     ] + all_crate_deps(normal_dev = True),
     compile_data = [
         "//crates/domain-store-schema:schema.sql",
-        "//crates/agent-protocol:fixtures/hello.json",
         "//fixtures/transcripts",
     ],
     env = {"HOME": "."},
@@ -162,8 +158,6 @@ rust_inputs_test(
 )
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
-exports_files(["model/host_transport.rs"], visibility = ["//crates/provider-codex:__pkg__"])
-exports_files(["src/archive_tests.rs"], visibility = ["//crates/provider-antigravity:__pkg__", "//crates/provider-codex:__pkg__"])
 
 # The crate's production sources: the crash report's log catalog reads them, and fails on a test
 # file among them.

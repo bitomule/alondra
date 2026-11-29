@@ -1,8 +1,8 @@
 //! Why an Antigravity session ended or refused an input, as its host reports it: a failure code
 //! and, when `agy acp` never opened the session, the step it did not answer. Each code has the
 //! message the node's result shows.
-use crate::adapter::host_event;
-use alondra_antigravity_protocol::Observation;
+use alondra_provider_host::host_event;
+use alondra_agent_protocol::Observation;
 use alondra_provider_contract::OrderedObservation;
 use serde_json::Value;
 

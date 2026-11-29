@@ -8,19 +8,16 @@ def _rust_inputs_test_impl(ctx):
     asserts.true(env, len(actions) > 0, "The target must register an actual Rust compile action")
     required = [
         "crates/provider-claude/src/lib.rs",
-        "crates/provider-claude/src/adapter.rs",
+        "crates/provider-claude/src/agent.rs",
+        "crates/provider-claude/src/decision.rs",
         "crates/provider-claude/src/normalizer.rs",
-        "crates/provider-claude/src/records.rs",
-        "crates/provider-claude/src/wire.rs",
     ]
     component = [
         "crates/provider-claude/src/controller_tests.rs",
-        "crates/provider-claude/src/facade_tests.rs",
         "crates/provider-claude/src/conformance_tests.rs",
         "crates/test_support.rs",
         "crates/agent-application/tests/support/controller.rs",
         "crates/domain-store-schema/schema.sql",
-        "crates/agent-protocol/fixtures/hello.json",
     ]
     for action in actions:
         inputs = {source.short_path: True for source in action.inputs.to_list()}

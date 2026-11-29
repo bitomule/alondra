@@ -17,8 +17,6 @@ low_opt_rust_test(
 WORKSPACE_MEMBERS = [
     "agent-application",
     "agent-protocol",
-    "antigravity-protocol",
-    "codex-protocol",
     "agent-runtime",
     "alondra",
     "alondrad",
@@ -56,6 +54,7 @@ WORKSPACE_MEMBERS = [
     "provider-antigravity",
     "provider-claude",
     "provider-codex",
+    "provider-host",
     "provider-conformance",
     "provider-contract",
     "relay",

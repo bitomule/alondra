@@ -27,6 +27,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+#[path = "../../provider-host/model/host_transport.rs"]
 mod host_transport;
 mod fake_orchestrator;
 pub use fake_orchestrator::OrchestratorModel;

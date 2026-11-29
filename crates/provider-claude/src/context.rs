@@ -2,7 +2,7 @@
 //! request wrote. The Messages API reports both in each answer's `usage`: the context is
 //! everything the request sent plus what it answered, and `cache_creation` splits the tokens it
 //! cached by how long they last (platform.claude.com/docs/en/build-with-claude/prompt-caching).
-use crate::adapter::host_event;
+use alondra_provider_host::host_event;
 use alondra_agent_protocol::Observation as WireObservation;
 use alondra_provider_contract::OrderedObservation;
 use serde_json::Value;

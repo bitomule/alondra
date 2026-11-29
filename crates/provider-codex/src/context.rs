@@ -1,5 +1,5 @@
-use crate::adapter::host_event;
-use alondra_codex_protocol::Observation;
+use alondra_provider_host::host_event;
+use alondra_agent_protocol::Observation;
 use alondra_provider_contract::OrderedObservation;
 use serde_json::Value;
 use std::time::Duration;

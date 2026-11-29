@@ -35,7 +35,7 @@ application_crate(
 # What every test target links besides the crate's own dependencies: the doubles of the engine's
 # other pieces, the store they open, and the providers whose batches the tests run.
 TEST_DEPS = [
-    "//crates/codex-protocol:codex_protocol",
+    "//crates/agent-protocol:agent_protocol",
     "//crates/daemon-engine-model:daemon_engine_model",
     "//crates/daemon-support:daemon_support",
     "//crates/engine-doubles:engine_doubles",

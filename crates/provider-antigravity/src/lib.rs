@@ -1,32 +1,27 @@
-//! Durable Antigravity execution through the application-owned transaction and retained host:
-//! the daemon side of `alondra-antigravity-host`, which drives `agy acp`.
-mod adapter;
+//! Antigravity through the shared host transport: the daemon side of `alondra-antigravity-host`,
+//! which drives `agy acp`, and the translation of its ACP session.
 mod agent;
 mod context;
 mod decisions;
 mod effort;
-mod ended;
 mod normalizer;
-mod records;
 mod session_worktrees;
-mod wire;
 
 #[cfg(test)]
 mod conformance_tests;
 
-pub use adapter::{AntigravityWorker, Found, native_exited};
+pub use agent::{Antigravity, wire};
+pub use alondra_provider_host::{EndedJournal, Execution, Found, HostOwner, Retained, conversation_session};
 pub use context::{SessionFailure, account_refusal, failure_message, native_message, session_failure, signed_out};
 pub use decisions::{chosen_option, is_question};
 pub use effort::{LevelRefused, effort_of, level_for};
-pub use ended::{EndedJournal, Retained};
-pub use agent::{wire, Antigravity};
 pub use normalizer::blocked_policy;
-pub use records::conversation_session;
 pub use session_worktrees::NoSessionWorktrees;
-pub use wire::HostOwner;
-pub use alondra_antigravity_protocol::Execution;
-#[cfg(test)]
-use alondra_antigravity_protocol as archive_protocol;
-#[cfg(test)]
-#[path = "../../provider-claude/src/archive_tests.rs"]
-mod archive_tests;
+
+pub type AntigravityWorker = alondra_provider_host::HostWorker<Antigravity>;
+
+/// Whether the host observed the end of its `agy acp`: its exit, or the transport failure after
+/// which the host ends it.
+pub fn native_exited(observation: &alondra_provider_contract::OrderedObservation) -> bool {
+    alondra_provider_host::native_exited::<Antigravity>(observation)
+}

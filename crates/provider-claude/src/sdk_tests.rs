@@ -3,6 +3,14 @@
 mod fixture_controller;
 use fixture_controller::WorkerController;
 use super::*;
+use alondra_agent_application::{DurableAdapter, InputMetadata};
+use alondra_engine_ports::agent_workers::WorkerConfiguration;
+use alondra_provider_contract::*;
+use alondra_agent_protocol::{Action, Body};
+use alondra_foundation::ExecutionStamp;
+use alondra_provider_host::{HostAdapter, HostNormalizer, InputRecord, SessionRecord};
+use alondra_store::{AdapterState, OwnerGrant};
+use std::time::Duration;
 use alondra_agent_application::Error as ControllerError;
 use alondra_engine_ports::agent_host::VerifiedArtifact;
 use alondra_store::{AuthorityScope, InputPayload};
@@ -33,20 +41,15 @@ struct Cleanup {
     exit: Result<ExitStatus, String>,
 }
 struct OwnedSdkFixture {
-    inner: ClaudeAdapter,
+    inner: HostAdapter<Claude>,
     database: PathBuf,
     probe: Arc<Mutex<Probe>>,
 }
 impl Drop for OwnedSdkFixture {
     fn drop(&mut self) {
         let cleanup = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let host = self
-                .inner
-                .host
-                .as_mut()
-                .ok_or_else(|| "owned host was not installed".to_owned())?;
-            let stop = host.request_stop().map_err(|error| error.to_string());
-            let exit = host.wait().map_err(|error| error.to_string());
+            let stop = self.inner.request_host_stop().ok_or_else(|| "owned host was not installed".to_owned())?.map_err(|error| error.to_string());
+            let exit = self.inner.wait_host().ok_or_else(|| "owned host was not installed".to_owned())?.map_err(|error| error.to_string());
             Ok(Cleanup { stop, exit })
         }))
         .unwrap_or_else(|_| Err("owned fixture cleanup panicked".into()));
@@ -57,8 +60,8 @@ impl Drop for OwnedSdkFixture {
     }
 }
 impl DurableAdapter for OwnedSdkFixture {
-    type Normalizer = Normalizer;
-    fn normalizer(&self) -> &Normalizer {
+    type Normalizer = HostNormalizer<Claude>;
+    fn normalizer(&self) -> &HostNormalizer<Claude> {
         self.inner.normalizer()
     }
     fn owner_generation(&self) -> Result<u64, AdapterError> {
@@ -217,7 +220,7 @@ fn scenario(prompt: &str, terminal_gap: bool) {
     };
     let probe = Arc::new(Mutex::new(Probe::default()));
     let adapter = OwnedSdkFixture {
-        inner: ClaudeAdapter::new(binding(), configuration).unwrap(),
+        inner: HostAdapter::new(binding(), configuration).unwrap(),
         database: database_path.clone(),
         probe: probe.clone(),
     };
@@ -692,9 +695,9 @@ impl FacadeFixture {
         tx.commit().unwrap().commands.pop().unwrap()
     }
     fn assert_no_host_effects(&self) {
-        assert!(self.worker.adapter.host.is_none(), "rejected provenance must not install a host");
+        assert!(!self.worker.adapter().has_host(), "rejected provenance must not install a host");
         assert_eq!(
-            fs::read_dir(&self.worker.adapter.configuration.state_directory).unwrap().count(),
+            fs::read_dir(&self.worker.adapter().configuration().state_directory).unwrap().count(),
             0,
             "rejected provenance must not create any host lock, socket or journal"
         );
@@ -705,10 +708,11 @@ impl FacadeFixture {
     }
     fn finish_cleanup(&mut self, report_stop_error: bool) -> Result<(), String> {
         if self.cleanup.is_none() {
-            let Some(host) = self.worker.adapter.host.as_mut() else {
+            let adapter = self.worker.adapter_mut();
+            let Some(stop) = adapter.request_host_stop() else {
                 return Ok(());
             };
-            let stop = host.request_stop().map_err(|error| error.to_string());
+            let stop = stop.map_err(|error| error.to_string());
             let stop = if report_stop_error {
                 stop.and_then(|()| {
                     Err("fixture-reported error after actual stop request".to_owned())
@@ -717,7 +721,7 @@ impl FacadeFixture {
                 stop
             };
             // Actual exit is attempted independently, even when requesting stop reports an error.
-            let exit = host.wait().map_err(|error| error.to_string());
+            let exit = adapter.wait_host().expect("the host was installed").map_err(|error| error.to_string());
             self.cleanup = Some(Cleanup { stop, exit });
         }
         let cleanup = self.cleanup.as_ref().expect("cleanup result was retained");
@@ -851,13 +855,13 @@ fn facade_ack_scenario(substitute_raw: bool) {
             "SQL evidence for different bytes cannot ACK this received cursor"
         );
         assert!(
-            fixture.worker.pending.is_some(),
+            fixture.worker.holds_observation(),
             "rejected ACK retains the exact received evidence"
         );
     } else {
         fixture.worker.acknowledge(&committed).unwrap();
         assert!(
-            fixture.worker.pending.is_none(),
+            !fixture.worker.holds_observation(),
             "only successful exact ACK clears the retained receipt"
         );
     }
@@ -895,12 +899,12 @@ fn actual_facade_rejects_adapter_state_from_another_execution() {
         matches!(result, Err(AdapterError::InvalidObservation)),
         "owner installation must reject genuine AdapterState from another execution before launching a host"
     );
-    assert!(first.worker.adapter.host.is_none());
+    assert!(!first.worker.adapter().has_host());
     assert!(
         !first
             .worker
-            .adapter
-            .configuration
+            .adapter()
+            .configuration()
             .state_directory
             .join("host.lock")
             .exists()
@@ -941,7 +945,7 @@ fn actual_facade_rejects_foreign_epoch_input_metadata_with_equal_execution_and_i
         matches!(result, Err(alondra_agent_application::Error::Adapter(AdapterError::InvalidObservation))),
         "preparation must reject same-stamp metadata loaded from another genuine data epoch"
     );
-    assert!(first.worker.prepared.is_none());
+    assert!(!first.worker.holds_preparation());
     assert!(
         !first
             .capture
@@ -1109,7 +1113,7 @@ fn actual_facade_rejects_foreign_metadata_binding_with_equal_epoch_execution_and
         matches!(result, Err(alondra_agent_application::Error::Adapter(AdapterError::InvalidObservation))),
         "same epoch and input identifiers cannot prepare native metadata from another binding revision"
     );
-    assert!(first.worker.prepared.is_none());
+    assert!(!first.worker.holds_preparation());
     assert!(!first.capture.with_file_name("native-capture.json.starts").exists());
     first.stop().unwrap();
     second.stop().unwrap();
@@ -1123,9 +1127,9 @@ fn actual_facade_refuses_configured_workspace_different_from_the_claimed_owned_d
         binding(),
         "another-workspace",
     );
-    let configured = fixture.worker.adapter.configuration.native_directory.clone();
+    let configured = fixture.worker.adapter().configuration().native_directory.clone();
     fixture.worker.install_owner(owner, state).unwrap();
-    assert!(fixture.worker.adapter.host.is_some(), "a valid control owner may launch an inert host");
+    assert!(fixture.worker.adapter().has_host(), "a valid control owner may launch an inert host");
     let raw = rusqlite::Transaction::new_unchecked(
         &fixture.connection,
         rusqlite::TransactionBehavior::Immediate,
@@ -1156,7 +1160,7 @@ fn actual_facade_refuses_configured_workspace_different_from_the_claimed_owned_d
         matches!(result, Err(alondra_agent_application::Error::Adapter(AdapterError::Unsupported))),
         "the native query must not use a configured directory different from its genuine claimed workspace"
     );
-    assert!(fixture.worker.prepared.is_none());
+    assert!(!fixture.worker.holds_preparation());
     assert!(!fixture.capture.with_file_name("native-capture.json.starts").exists());
     fixture.stop().unwrap();
 }

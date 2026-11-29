@@ -1,10 +1,10 @@
-use crate::normalizer::Normalizer;
+use crate::provider::{HostNormalizer, HostScope, NativeProvider};
 use crate::records::{InputRecord, SessionRecord};
 use crate::wire::{Connection, ControlIdentity, LaunchedAs, ReceiptWait, execution, fence};
-use alondra_agent_application::{DurableAdapter, InputMetadata, ObservationNormalizer, invocation};
-use alondra_codex_protocol::{
-    Action, Body, Command, ControlResult, Decision as WireDecision, DecisionKind as WireKind, FramedReader,
-    Observation as WireObservation, PermissionMode as WireMode, SDK_VERSION, SdkEventKind,
+use alondra_agent_application::{DurableAdapter, InputMetadata, invocation};
+use alondra_agent_protocol::{
+    Action, Body, Command, ControlResult, DecisionKind as WireKind, FramedReader,
+    Observation as WireObservation, PermissionMode as WireMode, SdkEventKind,
 };
 use alondra_engine_ports::agent_host::{AdoptedHost, EndedHost, HostLaunch, HostStop, LaunchIdentity, OwnedHost, Retained as RetainedHost};
 use crate::ended::EndedJournal;
@@ -23,24 +23,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Opaque technical worker. The application owns SQL, policy and publication.
 /// Configuration alone creates no host, SDK query or native process.
-/// ```
-/// use alondra_provider_codex::CodexWorker;
-/// let _ = CodexWorker::configured;
-/// ```
-/// The technical facade has no connection-owning constructor:
-/// ```compile_fail,E0599
-/// use alondra_provider_codex::CodexWorker;
-/// let _ = CodexWorker::open;
-/// ```
-/// Submission requires actual SQL commit evidence:
-/// ```
-/// use alondra_provider_codex::CodexWorker;
-/// use alondra_store::{CommittedCommand, CommittedControl};
-/// fn submit(worker: &mut CodexWorker, value: &CommittedCommand) { let _ = worker.submit(value); }
-/// fn control(worker: &mut CodexWorker, value: &CommittedControl) { let _ = worker.submit_control(value); }
-/// ```
-pub struct CodexWorker {
-    adapter: CodexAdapter,
+pub struct HostWorker<P: NativeProvider> {
+    adapter: HostAdapter<P>,
     prepared: Option<PreparedDispatch>,
     prepared_control: Option<PreparedControl>,
     pending: Option<OrderedObservation>,
@@ -73,10 +57,10 @@ impl PreparedControl {
     }
 }
 /// What the host is told to do for a control of the domain.
-fn control_action(operation: &ControlOperation) -> Result<Action, AdapterError> {
+fn control_action<P: NativeProvider>(operation: &ControlOperation) -> Result<Action, AdapterError> {
     let kind = match operation {
         ControlOperation::Control(kind) => kind,
-        ControlOperation::Respond(response) => return respond_action(response.epoch(), response.request(), response.decision()),
+        ControlOperation::Respond(response) => return respond_action::<P>(response.epoch(), response.request(), response.decision()),
     };
     Ok(match kind {
         Control::Interrupt { .. } => Action::Interrupt,
@@ -89,38 +73,21 @@ fn control_action(operation: &ControlOperation) -> Result<Action, AdapterError> 
                 PermissionMode::DontAsk => WireMode::DontAsk,
             },
         },
+        Control::ReadMcpStatus | Control::ReconnectMcp { .. } | Control::StartMcpSignIn { .. } | Control::ClearMcpSignIn { .. } if !P::HOST.mcp_controls => {
+            return Err(AdapterError::Unsupported);
+        }
         Control::ReadMcpStatus => Action::McpStatus,
         Control::ReconnectMcp { server } => Action::McpReconnect { server: server.clone() },
         Control::StartMcpSignIn { server } => Action::McpAuthenticate { server: server.clone() },
         Control::ClearMcpSignIn { server } => Action::McpClearAuth { server: server.clone() },
     })
 }
-/// The answer Codex gets for the request the host persisted at the response's epoch, built from
-/// that request as it was asked: the tool runs with the input Codex gave it, Codex's questions
-/// get their answers by question text, a form its values. Nothing else widens what Codex may do.
-fn respond_action(epoch: u64, request: &DecisionRequest, decision: &Decision) -> Result<Action, AdapterError> {
+/// The answer the native session gets for the request the host persisted at the response's epoch,
+/// as its provider builds it from that request.
+pub fn respond_action<P: NativeProvider>(epoch: u64, request: &DecisionRequest, decision: &Decision) -> Result<Action, AdapterError> {
     let payload: serde_json::Value = serde_json::from_slice(request.payload()).map_err(|_| AdapterError::InvalidObservation)?;
     let kind = request.kind();
-    let decision = match (decision, kind) {
-        (Decision::Allow, DecisionKind::Permission | DecisionKind::Plan) => WireDecision::Allow { updated_input: serde_json::Map::new() },
-        (Decision::Answers { answers }, DecisionKind::Question) => {
-            let questions = payload.pointer("/native/questions").and_then(serde_json::Value::as_array).ok_or(AdapterError::InvalidObservation)?;
-            if questions.len() != answers.len() { return Err(AdapterError::InvalidObservation); }
-            let answered = questions.iter().zip(answers).map(|(question, answer)| {
-                let id = question.get("id").and_then(serde_json::Value::as_str).ok_or(AdapterError::InvalidObservation)?;
-                Ok((id.to_owned(), serde_json::json!({"answers": [answer]})))
-            }).collect::<Result<serde_json::Map<_, _>, AdapterError>>()?;
-            let updated_input = serde_json::Map::from_iter([("answers".into(), serde_json::Value::Object(answered))]);
-            WireDecision::Allow { updated_input }
-        }
-        (Decision::Deny { message }, DecisionKind::Permission | DecisionKind::Question | DecisionKind::Plan) => WireDecision::Deny { message: message.clone() },
-        (Decision::Accept { text, content }, DecisionKind::Elicitation) => WireDecision::Accept {
-            content: Some(alondra_core::model::elicitation::elicitation_content(payload.pointer("/native/requestedSchema").unwrap_or(&serde_json::Value::Null), text, content.as_ref())),
-        },
-        (Decision::Decline, DecisionKind::Elicitation) => WireDecision::Decline {},
-        (Decision::Superseded | Decision::HandedOver, DecisionKind::Plan) => WireDecision::Superseded {},
-        _ => return Err(AdapterError::InvalidObservation),
-    };
+    let decision = P::answer(kind, &payload, decision)?;
     Ok(Action::Respond {
         request_id: RequestId(request.request_id().to_owned()),
         epoch,
@@ -135,7 +102,7 @@ fn respond_action(epoch: u64, request: &DecisionRequest, decision: &Decision) ->
         asked: payload.as_object().cloned().ok_or(AdapterError::InvalidObservation)?,
     })
 }
-fn decoded(bytes: &[u8]) -> Option<alondra_codex_protocol::Frame> {
+fn decoded(bytes: &[u8]) -> Option<alondra_agent_protocol::Frame> {
     let mut reader = FramedReader::new(std::io::Cursor::new(bytes));
     let frame = reader.read().ok()??;
     reader.read().ok()?.is_none().then_some(frame)
@@ -150,7 +117,7 @@ pub fn answered_by_event(command: &[u8]) -> Option<CommandId> {
     }
 }
 /// The host event an observation's evidence holds.
-pub(crate) fn host_event(observation: &OrderedObservation) -> Option<alondra_codex_protocol::Event> {
+pub fn host_event(observation: &OrderedObservation) -> Option<alondra_agent_protocol::Event> {
     let mut framed = u32::try_from(observation.evidence.len()).ok()?.to_be_bytes().to_vec();
     framed.extend_from_slice(&observation.evidence);
     match decoded(&framed)?.body {
@@ -168,15 +135,10 @@ pub fn answered_control(observation: &OrderedObservation) -> Option<CommandId> {
         _ => None,
     }
 }
-/// Whether the host observed the end of its Codex: its exit, or the transport failure after which
-/// the host ends it. The host has no session left to run, so its owner ends the host as one that
-/// ended with its Codex.
-pub fn native_exited(observation: &OrderedObservation) -> bool {
-    match host_event(observation).map(|event| event.observation) {
-        Some(WireObservation::ProcessExited { .. }) => true,
-        Some(WireObservation::Sdk { payload, .. }) => payload.get("method").and_then(serde_json::Value::as_str) == Some("alondra/transportFailed"),
-        _ => false,
-    }
+/// Whether the host observed the end of its native session, as its provider tells it. The host
+/// outlives it with no session left to run, so its owner ends the host as one that ended with it.
+pub fn native_exited<P: NativeProvider>(observation: &OrderedObservation) -> bool {
+    host_event(observation).is_some_and(|event| P::ends_native(&event.observation))
 }
 
 struct PreparedDispatch {
@@ -224,13 +186,13 @@ impl PreparedDispatch {
         Ok(())
     }
 }
-impl CodexWorker {
+impl<P: NativeProvider> HostWorker<P> {
     pub fn configured(
         binding: ProviderBinding,
         configuration: WorkerConfiguration,
     ) -> Result<Self, AdapterError> {
         Ok(Self {
-            adapter: CodexAdapter::new(binding, configuration)?,
+            adapter: HostAdapter::new(binding, configuration)?,
             prepared: None,
             prepared_control: None,
             pending: None,
@@ -238,6 +200,25 @@ impl CodexWorker {
     }
     pub fn binding(&self) -> &ProviderBinding {
         self.adapter.binding()
+    }
+    /// The durable adapter this worker drives, for tests that look at its host.
+    #[doc(hidden)]
+    pub fn adapter(&self) -> &HostAdapter<P> {
+        &self.adapter
+    }
+    #[doc(hidden)]
+    pub fn adapter_mut(&mut self) -> &mut HostAdapter<P> {
+        &mut self.adapter
+    }
+    /// Whether an observation was read and waits for its committed acknowledgement.
+    #[doc(hidden)]
+    pub fn holds_observation(&self) -> bool {
+        self.pending.is_some()
+    }
+    /// Whether a dispatch was prepared and waits for its committed evidence.
+    #[doc(hidden)]
+    pub fn holds_preparation(&self) -> bool {
+        self.prepared.is_some()
     }
     pub fn owner_generation(&self) -> Result<u64, AdapterError> {
         self.adapter.owner_generation()
@@ -250,14 +231,16 @@ impl CodexWorker {
         self.adapter.install_owner(grant, state)
     }
     /// Adopts the host a previous daemon left running, with this new owner generation, rather than
-    /// launching a fresh one: the same Codex keeps its session.
+    /// launching a fresh one: the same native session goes on.
     pub fn adopt_owner(
         &mut self,
         grant: OwnerGrant,
         state: AdapterState,
     ) -> Result<(), AdapterError> {
         self.adapter.adopt_owner(grant, state)?;
-        self.native_liveness()?;
+        if P::HOST.watches_native_child {
+            self.native_liveness()?;
+        }
         Ok(())
     }
     /// Whether a host of this execution still runs (adopt it) or ended (what its journal proves).
@@ -280,15 +263,15 @@ impl CodexWorker {
         if commands.is_empty() { return Ok(Vec::new()); }
         let stored: SessionRecord = serde_json::from_slice(state.conversation()).map_err(|_| AdapterError::InvalidObservation)?;
         let validate = |bytes: &[u8]| self.adapter.retained(grant, bytes, &stored).map(|retained| retained.control.host_instance_id)
-            .map_err(|_| alondra_codex_protocol::Error::Invalid("archive bootstrap scope"));
+            .map_err(|_| alondra_agent_protocol::Error::Invalid("archive bootstrap scope"));
         let (directory, fence, execution) = (&self.adapter.configuration.state_directory, fence(grant, &self.adapter.control), execution(grant));
-        let proofs = if ended { alondra_codex_protocol::ended_receipts(directory, &fence, &execution, commands, validate) }
-            else { alondra_codex_protocol::archived_receipts(directory, &fence, &execution, commands, validate) }
+        let proofs = if ended { alondra_agent_protocol::ended_receipts(directory, &fence, &execution, commands, validate) }
+            else { alondra_agent_protocol::archived_receipts(directory, &fence, &execution, commands, validate) }
             .map_err(|_| AdapterError::InvalidObservation)?;
         proofs.into_iter().map(|proof| {
             let handoff = match proof.outcome {
-                alondra_codex_protocol::ReceiptOutcome::Accepted { .. } => Handoff::Offered,
-                alondra_codex_protocol::ReceiptOutcome::Rejected { .. } => Handoff::RefusedBeforeOffer,
+                alondra_agent_protocol::ReceiptOutcome::Accepted { .. } => Handoff::Offered,
+                alondra_agent_protocol::ReceiptOutcome::Rejected { .. } => Handoff::RefusedBeforeOffer,
             };
             alondra_provider_contract::HandoffProof::new(proof.command, handoff, proof.receipt)
         }).collect()
@@ -314,8 +297,11 @@ impl CodexWorker {
         self.adapter.reconcile(command)
     }
     /// The conversation this worker stages next continues the existing native session `session`
-    /// (a `codex --bg` node's): its first host resumes it, in the same working directory.
+    /// (a CLI node's): its first host resumes it, in the same working directory.
     pub fn continue_session(&mut self, session: &str) -> Result<(), AdapterError> {
+        if !P::HOST.continues_native_sessions {
+            return Err(AdapterError::Unsupported);
+        }
         self.adapter.continuing = Some(MessageUuid::new(session).map_err(|_| AdapterError::InvalidObservation)?);
         Ok(())
     }
@@ -352,6 +338,12 @@ impl CodexWorker {
         self.prepared = Some(PreparedDispatch::new(attempt, owner_generation, command));
         Ok(output)
     }
+    /// Drops the preparation without sending it, as a host that refuses the command before
+    /// offering it leaves nothing pending.
+    pub fn discard_prepared(&mut self) {
+        self.prepared = None;
+    }
+
     /// Requires the exact preparation persisted under this sealed attempt and owner.
     /// The application must recheck its current SQL fence before calling; this is not a lease.
     pub fn submit(&mut self, committed: &CommittedCommand) -> Result<Handoff, AdapterError> {
@@ -391,14 +383,14 @@ impl CodexWorker {
             Host::Adopted(host, _) => host.stopper().process_group(),
         }
     }
-    /// A live host can cancel an obsolete local plan without starting another native turn.
-    pub fn supports_plan_supersession(&self) -> bool {
-        self.adapter.connection.as_ref().is_some_and(Connection::supports_plan_supersession)
-    }
     /// Whether this worker's host was launched by a daemon of another release, which left it
     /// running when it upgraded: it is put in place with one of this release once its node rests.
     pub fn runs_another_release(&self) -> bool {
-        matches!(&self.adapter.host, Some(Host::Adopted(_, launched)) if *launched != LaunchedAs::this_release(&self.adapter.configuration.artifact))
+        matches!(&self.adapter.host, Some(Host::Adopted(_, launched)) if *launched != LaunchedAs::this_release(&self.adapter.configuration.artifact, &P::HOST.sdk))
+    }
+    /// A live host can cancel an obsolete local plan without starting another native turn.
+    pub fn supports_plan_supersession(&self) -> bool {
+        !P::HOST.plan_supersession_announced || self.adapter.connection.as_ref().is_some_and(Connection::supports_plan_supersession)
     }
     /// Whether the host this worker launched has exited; an adopted host is not this daemon's child.
     pub fn host_exited(&mut self) -> bool {
@@ -407,9 +399,9 @@ impl CodexWorker {
             _ => false,
         }
     }
-    /// CodexSession owns exactly one direct child, its stdio app-server. Other native work is
-    /// descended from that process. Keep its birth identity so another child cannot replace it
-    /// as evidence of life after it exits; adopted hosts use their authenticated endpoint identity.
+    /// The host owns exactly one direct child, its native process. Other native work is descended
+    /// from that process. Keep its birth identity so another child cannot replace it as evidence of
+    /// life after it exits; adopted hosts use their authenticated endpoint identity.
     pub fn native_liveness(&mut self) -> Result<NativeLiveness, AdapterError> {
         if self.adapter.native_lost { return Ok(NativeLiveness::Lost); }
         let stopper = self.adapter.host()?.stopper();
@@ -441,7 +433,7 @@ impl CodexWorker {
             return Err(AdapterError::InvalidObservation);
         }
         let owner_generation = owner.generation();
-        let command = self.adapter.command(attempt.command_id(), control_action(attempt.operation())?)?;
+        let command = self.adapter.command(attempt.command_id(), control_action::<P>(attempt.operation())?)?;
         let output = PreparedCommand::new(command.bytes().to_vec())?;
         self.prepared_control = Some(PreparedControl {
             command,
@@ -474,11 +466,13 @@ impl CodexWorker {
             .ok_or(AdapterError::InvalidObservation)?;
         self.adapter.send(committed.attempt().execution(), &prepared.command)
     }
-    /// Stops the old writer and its group before another host may resume the session.
+    /// Asks the host to stop and waits until it has exited: a launched host with its whole group,
+    /// an adopted one by its own exit. A worker without a host has none. A host whose watched
+    /// native child is lost is stopped before another host may resume the session.
     pub fn stop(&mut self) -> Result<(), AdapterError> {
         self.adapter.connection = None;
         if self.adapter.host.is_none() { return Ok(()); }
-        let lost = self.native_liveness()? == NativeLiveness::Lost;
+        let lost = P::HOST.watches_native_child && self.native_liveness()? == NativeLiveness::Lost;
         let native = self.adapter.native_process;
         let Some(host) = self.adapter.host.as_mut() else {
             return Ok(());
@@ -490,7 +484,7 @@ impl CodexWorker {
             return Ok(Some(pending.clone()));
         }
         let received = self.adapter.next()?;
-        if received.as_ref().is_some_and(native_exited) { self.adapter.native_lost = true; }
+        if received.as_ref().is_some_and(native_exited::<P>) { self.adapter.native_lost = true; }
         self.pending = received.clone();
         Ok(received)
     }
@@ -508,7 +502,7 @@ impl CodexWorker {
         }
         self.adapter.connection.as_ref().ok_or(AdapterError::Disconnected)?.readable_unless_rung(timeout, bell)
     }
-    pub fn normalizer(&self) -> &impl ObservationNormalizer {
+    pub fn normalizer(&self) -> &HostNormalizer<P> {
         self.adapter.normalizer()
     }
     /// SQL evidence only; only the owning daemon decides when its real operation is published.
@@ -556,9 +550,9 @@ impl Host {
             Host::Adopted(host, _) => host.owner(),
         }
     }
-    fn launched_as(&self) -> LaunchedAs {
+    fn launched_as(&self, sdk: &alondra_agent_protocol::SdkRelease) -> LaunchedAs {
         match self {
-            Host::Launched(host) => LaunchedAs::this_release(host.identity().artifact()),
+            Host::Launched(host) => LaunchedAs::this_release(host.identity().artifact(), sdk),
             Host::Adopted(_, launched) => launched.clone(),
         }
     }
@@ -598,13 +592,14 @@ impl Host {
     }
 }
 
-struct CodexAdapter {
+/// The durable adapter of one provider's host, the application's port to it.
+pub struct HostAdapter<P: NativeProvider> {
     binding: ProviderBinding,
     configuration: WorkerConfiguration,
     control: ControlIdentity,
     host: Option<Host>,
     connection: Option<Connection>,
-    normalizer: Normalizer,
+    normalizer: HostNormalizer<P>,
     ended: Option<(EndedHost, String)>,
     /// Where the folder of the host the last relaunch replaced was kept.
     retired: Option<std::path::PathBuf>,
@@ -637,8 +632,8 @@ pub(super) fn control_of(configuration: &WorkerConfiguration) -> Result<ControlI
     })
 }
 
-impl CodexAdapter {
-    fn new(
+impl<P: NativeProvider> HostAdapter<P> {
+    pub fn new(
         binding: ProviderBinding,
         configuration: WorkerConfiguration,
     ) -> Result<Self, AdapterError> {
@@ -649,12 +644,7 @@ impl CodexAdapter {
             control,
             host: None,
             connection: None,
-            normalizer: Normalizer {
-                session: None,
-                fence: None,
-                first_cursor: None,
-                host_ended: false,
-            },
+            normalizer: HostNormalizer::new(HostScope::default()),
             ended: None,
             retired: None,
             continuing: None,
@@ -662,6 +652,23 @@ impl CodexAdapter {
             native_process: None,
             native_lost: false,
         })
+    }
+    pub fn configuration(&self) -> &WorkerConfiguration {
+        &self.configuration
+    }
+    /// Whether this adapter holds a host, launched or adopted.
+    pub fn has_host(&self) -> bool {
+        self.host.is_some()
+    }
+    /// Asks the host this adapter launched to stop; `None` without a launched host.
+    #[doc(hidden)]
+    pub fn request_host_stop(&mut self) -> Option<std::io::Result<()>> {
+        self.host.as_mut().map(Host::request_stop)
+    }
+    /// Waits for the host this adapter launched to exit; `None` without a host.
+    #[doc(hidden)]
+    pub fn wait_host(&mut self) -> Option<std::io::Result<std::process::ExitStatus>> {
+        self.host.as_mut().map(Host::wait)
     }
     fn deadline(&self) -> Result<Instant, AdapterError> {
         alondra_foundation::clock::instant().into_std()
@@ -721,7 +728,7 @@ impl CodexAdapter {
         let deadline = self.deadline()?;
         let host = self.host.as_mut().ok_or(AdapterError::Disconnected)?;
         let stream = host.connect(deadline).map_err(|error| AdapterError::Unreachable(format!("connecting to the host: {error}")))?;
-        self.connection = Some(Connection::attach(stream, host.owner(), &host.launched_as(), &self.control, committed_cursor, deadline)?);
+        self.connection = Some(Connection::attach(stream, host.owner(), &P::HOST, &host.launched_as(&P::HOST.sdk), &self.control, committed_cursor, deadline)?);
         Ok(())
     }
     /// The retained bootstrap of a host of this execution, checked against this grant and
@@ -754,7 +761,7 @@ impl CodexAdapter {
     /// Adopts the host a previous daemon left running: it reads the retained bootstrap, verifies it
     /// against this grant and configuration, rebuilds the control identity and session from it, and
     /// attaches with the new owner generation from the committed checkpoint. It launches nothing
-    /// and spawns no Codex; a missing or changed endpoint is a dead host (`Disconnected`). A host of
+    /// and spawns no native process; a missing or changed endpoint is a dead host (`Disconnected`). A host of
     /// another release is adopted as it was launched, while it is one this release can carry on
     /// with; one it cannot is refused with why (`Protocol`).
     fn adopt_owner(&mut self, owner: OwnerGrant, state: AdapterState) -> Result<(), AdapterError> {
@@ -765,7 +772,7 @@ impl CodexAdapter {
         let expected = fence(&owner, &self.control);
         let (host, retained) = AdoptedHost::adopt(&*self.configuration.hosts, owner, &self.configuration.state_directory, |grant, _, bytes| self.retained(grant, bytes, &stored))
             .map_err(|_| AdapterError::Disconnected)?;
-        if let Some(why) = alondra_codex_protocol::refuses_adoption(&retained.control.host_release, &retained.launched.sdk_version) {
+        if let Some(why) = P::HOST.sdk.refuses_adoption(&retained.control.host_release, &retained.launched.sdk_version) {
             return Err(AdapterError::Protocol(why));
         }
         let committed = state.checkpoint().map(|checkpoint| checkpoint.cursor()).unwrap_or(0);
@@ -773,11 +780,11 @@ impl CodexAdapter {
         self.control = retained.control;
         self.native_expected = committed > base;
         self.host = Some(Host::Adopted(host, retained.launched));
-        self.normalizer.session = Some(retained.session);
-        self.normalizer.fence = Some(expected.clone());
-        self.normalizer.first_cursor = retained.journal_base.map(|base| base + 1);
+        self.normalizer.scope.session = Some(retained.session);
+        self.normalizer.scope.fence = Some(expected.clone());
+        self.normalizer.scope.first_cursor = retained.journal_base.map(|base| base + 1);
         self.connect(committed)?;
-        if !self.native_expected {
+        if P::HOST.watches_native_child && !self.native_expected {
             self.native_expected = EndedJournal::read(
                 &self.configuration.state_directory, &expected, &execution(self.host()?.owner()),
                 &self.control.host_instance_id, committed,
@@ -804,16 +811,16 @@ impl CodexAdapter {
                 journal
             }
         };
-        self.normalizer.session = Some(stored);
-        self.normalizer.fence = Some(wire_fence);
-        self.normalizer.host_ended = true;
+        self.normalizer.scope.session = Some(stored);
+        self.normalizer.scope.fence = Some(wire_fence);
+        self.normalizer.scope.host_ended = true;
         Ok(Found::Ended(journal))
     }
     /// Launches a fresh host for the same execution after its host ended: the ended host's folder
     /// is kept as evidence, the new host's journal continues from `base`, and its first input
     /// resumes the stored native session when `resume`, or starts it with the same id.
     fn relaunch(&mut self, owner: OwnerGrant, state: AdapterState, base: u64, resume: bool, opens_on_control: bool) -> Result<(), AdapterError> {
-        if owner.binding() != &self.binding || state.validate_owner(&owner).is_err() || self.host.is_some() || !self.normalizer.host_ended {
+        if owner.binding() != &self.binding || state.validate_owner(&owner).is_err() || self.host.is_some() || !self.normalizer.scope.host_ended {
             return Err(AdapterError::InvalidObservation);
         }
         if state.checkpoint().map(|checkpoint| checkpoint.cursor()).unwrap_or(0) != base {
@@ -838,14 +845,14 @@ impl CodexAdapter {
             &*self.configuration.hosts,
             owner,
             HostLaunch { artifact: self.configuration.artifact.clone(), state_dir: &directory, environment: &self.configuration.host_environment, confinement: self.configuration.confinement.as_deref() },
-            |grant, identity| bootstrap(grant, identity, &self.control, &self.configuration, &session, None, Some(continued)),
+            |grant, identity| bootstrap(grant, identity, &self.control, &self.configuration, &P::HOST.sdk, &session, None, Some(continued)),
         )
         .map_err(|error| AdapterError::Unreachable(format!("launching the host: {error}")))?;
         self.host = Some(Host::Launched(host));
-        self.normalizer.session = Some(session);
-        self.normalizer.fence = Some(expected);
-        self.normalizer.first_cursor = Some(base + 1);
-        self.normalizer.host_ended = false;
+        self.normalizer.scope.session = Some(session);
+        self.normalizer.scope.fence = Some(expected);
+        self.normalizer.scope.first_cursor = Some(base + 1);
+        self.normalizer.scope.host_ended = false;
         self.connect(base)
     }
 }
@@ -876,8 +883,8 @@ pub(super) struct Continued {
 struct RetainedBootstrap {
     host_instance_id: String,
     control_secret: String,
-    fence: alondra_codex_protocol::Fence,
-    execution: alondra_codex_protocol::Execution,
+    fence: alondra_agent_protocol::Fence,
+    execution: alondra_agent_protocol::Execution,
     manifest: RetainedManifest,
     native: RetainedNative,
     #[serde(default)]
@@ -906,7 +913,7 @@ fn decode_secret(hex: &str) -> Option<[u8; 32]> {
     }
     Some(secret)
 }
-impl Adapter for CodexAdapter {
+impl<P: NativeProvider> Adapter for HostAdapter<P> {
     type NativeInput = InputRecord;
     fn binding(&self) -> &ProviderBinding {
         &self.binding
@@ -949,9 +956,11 @@ impl Adapter for CodexAdapter {
         if invocation.binding != &self.binding {
             return Err(AdapterError::InvalidObservation);
         }
-        // The host answers an input once Codex has the thread it goes to, which a new host opens
-        // first: what that takes is Codex's, as is the time a turn takes, and the host says how
-        // it went, or ends.
+        if !P::HOST.receipt_after_native_opens {
+            return self.send(invocation.execution, command);
+        }
+        // What opening the native thread takes is the provider's, as is the time a turn takes, and
+        // the host says how it went, or ends.
         self.send_waiting(invocation.execution, command, ReceiptWait::WhileTheHostLives(self.configuration.io_timeout))
     }
     fn next(&mut self) -> Result<Option<OrderedObservation>, AdapterError> {
@@ -984,9 +993,9 @@ impl Adapter for CodexAdapter {
             .acknowledge(host.owner(), cursor, deadline)
     }
 }
-impl DurableAdapter for CodexAdapter {
-    type Normalizer = Normalizer;
-    fn normalizer(&self) -> &Normalizer {
+impl<P: NativeProvider> DurableAdapter for HostAdapter<P> {
+    type Normalizer = HostNormalizer<P>;
+    fn normalizer(&self) -> &HostNormalizer<P> {
         &self.normalizer
     }
     fn owner_generation(&self) -> Result<u64, AdapterError> {
@@ -1064,6 +1073,7 @@ impl DurableAdapter for CodexAdapter {
                     identity,
                     &self.control,
                     &self.configuration,
+                    &P::HOST.sdk,
                     &session,
                     None,
                     None,
@@ -1072,8 +1082,8 @@ impl DurableAdapter for CodexAdapter {
         )
         .map_err(|error| AdapterError::Unreachable(format!("launching the host: {error}")))?;
         self.host = Some(Host::Launched(host));
-        self.normalizer.session = Some(session);
-        self.normalizer.fence = Some(expected);
+        self.normalizer.scope.session = Some(session);
+        self.normalizer.scope.fence = Some(expected);
         self.connect(0)
     }
 }
@@ -1082,6 +1092,7 @@ pub(super) fn bootstrap(
     identity: &LaunchIdentity,
     control: &ControlIdentity,
     configuration: &WorkerConfiguration,
+    sdk: &alondra_agent_protocol::SdkRelease,
     session: &SessionRecord,
     orchestrator: Option<&crate::batch::OrchestratorProfile>,
     continued: Option<Continued>,
@@ -1101,18 +1112,18 @@ pub(super) fn bootstrap(
         ));
     }
     let frame =
-        alondra_codex_protocol::Frame::new(Body::Challenge(alondra_codex_protocol::Challenge {
+        alondra_agent_protocol::Frame::new(Body::Challenge(alondra_agent_protocol::Challenge {
             fence: fence(owner, control),
             execution: execution(owner),
             host_instance_id: control.host_instance_id.clone(),
             nonce: "0".repeat(64),
             executable_sha256: identity.artifact().executable_sha256().into(),
         }));
-    alondra_codex_protocol::encode(&frame).map_err(std::io::Error::other)?;
+    alondra_agent_protocol::encode(&frame).map_err(std::io::Error::other)?;
     let mut bootstrap = serde_json::json!({
         "state_dir": identity.state_dir(), "ownership_path": identity.ownership_path(), "socket_path": identity.socket_path(), "host_instance_id": control.host_instance_id, "control_secret": secret,
         "fence": fence(owner, control), "execution": execution(owner),
-        "manifest": { "mode": "node_bundle", "artifact_path": identity.artifact().artifact(), "host_release": control.host_release, "host_sha256": identity.artifact().artifact_sha256(), "executable_sha256": identity.artifact().executable_sha256(), "sdk_version": SDK_VERSION },
+        "manifest": { "mode": "node_bundle", "artifact_path": identity.artifact().artifact(), "host_release": control.host_release, "host_sha256": identity.artifact().artifact_sha256(), "executable_sha256": identity.artifact().executable_sha256(), "sdk_version": sdk.version },
         "native": { "session_id": session.session_id, "executable": configuration.native_executable, "cwd": configuration.native_directory, "env": configuration.native_environment }
     });
     if let Some(continued) = continued {
@@ -1157,40 +1168,46 @@ fn storage(error: alondra_store::Error) -> AdapterError {
 }
 
 #[cfg(test)]
-mod respond_tests {
+#[path = "facade_tests.rs"]
+mod facade_tests;
+
+#[cfg(test)]
+mod spec_tests {
     use super::*;
-    use serde_json::json;
-    fn asked(kind: DecisionKind, payload: serde_json::Value) -> DecisionRequest {
-        DecisionRequest::new("number:77".into(), Some("item".into()), kind, serde_json::to_vec(&payload).unwrap()).unwrap()
+    use crate::provider::{HostSpec, TEST_HOST, TestProvider};
+    use alondra_agent_application::{Normalization, ObservationMetadata};
+    use alondra_provider_contract::OrderedObservation;
+
+    /// A provider whose host reads no MCP server, as an ACP host.
+    struct WithoutMcp;
+    impl NativeProvider for WithoutMcp {
+        const PROVIDER: alondra_engine_ports::agent_workers::Provider = alondra_engine_ports::agent_workers::Provider::Antigravity;
+        const HOST: HostSpec = HostSpec { mcp_controls: false, ..TEST_HOST };
+        fn normalize(_: &HostScope, _: &OrderedObservation, _: &ObservationMetadata<'_, '_>) -> Result<Normalization, AdapterError> {
+            Err(AdapterError::Unsupported)
+        }
+        fn skip(_: &HostScope, _: &OrderedObservation, _: &ObservationMetadata<'_, '_>) -> Result<Normalization, AdapterError> {
+            Err(AdapterError::Unsupported)
+        }
+        fn answer(_: DecisionKind, _: &serde_json::Value, _: &Decision) -> Result<alondra_agent_protocol::Decision, AdapterError> {
+            Err(AdapterError::Unsupported)
+        }
     }
+
     #[test]
-    fn question_answers_use_native_question_ids_and_preserve_exact_callback_identity() {
-        let request = asked(DecisionKind::Question, json!({"provider":"codex","method":"item/tool/requestUserInput","native":{"questions":[{"id":"language","question":"Language?"},{"id":"size","question":"Size?"}]}}));
-        let action = respond_action(9, &request, &Decision::Answers { answers: vec!["English".into(), "Large".into()] }).unwrap();
-        let Action::Respond { request_id, epoch, tool_use_id, decision, asked, .. } = action else { panic!("expected response") };
-        assert_eq!(request_id.0, "number:77"); assert_eq!(epoch, 9); assert_eq!(tool_use_id.as_deref(), Some("item"));
-        assert_eq!(decision, WireDecision::Allow { updated_input: json!({"answers":{"language":{"answers":["English"]},"size":{"answers":["Large"]}}}).as_object().unwrap().clone() });
-        assert_eq!(asked["native"]["questions"][0]["id"], "language");
-        assert!(respond_action(9, &request, &Decision::Answers { answers: vec!["English".into()] }).is_err());
-    }
-    #[test]
-    fn a_permission_answer_never_rewrites_the_native_command_or_widens_it() {
-        let request = asked(DecisionKind::Permission, json!({"provider":"codex","method":"item/commandExecution/requestApproval","native":{"command":"make test","approvalId":"approval-2"}}));
-        let Action::Respond { decision, asked, .. } = respond_action(7, &request, &Decision::Allow).unwrap() else { panic!("expected response") };
-        assert_eq!(decision, WireDecision::Allow { updated_input: serde_json::Map::new() });
-        assert_eq!(asked["native"]["approvalId"], "approval-2");
-        assert!(respond_action(7, &request, &Decision::Decline).is_err());
-    }
-    #[test]
-    fn an_accepted_form_answers_with_the_values_the_user_filled_never_their_words() {
-        let request = DecisionRequest::new("number:78".into(), None, DecisionKind::Elicitation, serde_json::to_vec(&json!({"provider":"codex",
-            "method":"mcpServer/elicitation/request","native":{"requestedSchema":{"type":"object","properties":{"remember":{"type":"boolean"}}}}})).unwrap()).unwrap();
-        let answered = |decision: Decision| match respond_action(3, &request, &decision).unwrap() {
-            Action::Respond { decision, .. } => decision,
-            other => panic!("{other:?}"),
-        };
-        assert_eq!(answered(Decision::Accept { text: "vale".into(), content: None }), WireDecision::Accept { content: Some(serde_json::Map::new()) });
-        let filled = json!({"remember": true}).as_object().cloned();
-        assert_eq!(answered(Decision::Accept { text: String::new(), content: filled.clone() }), WireDecision::Accept { content: filled });
+    fn an_mcp_control_reaches_only_a_host_that_reads_mcp_servers() {
+        let controls = [
+            Control::ReadMcpStatus,
+            Control::ReconnectMcp { server: "linear".into() },
+            Control::StartMcpSignIn { server: "linear".into() },
+            Control::ClearMcpSignIn { server: "linear".into() },
+        ];
+        for control in controls {
+            let operation = ControlOperation::Control(control);
+            assert!(control_action::<TestProvider>(&operation).is_ok(), "{operation:?}");
+            assert!(matches!(control_action::<WithoutMcp>(&operation), Err(AdapterError::Unsupported)), "{operation:?}");
+        }
+        let interrupt = ControlOperation::Control(Control::Interrupt { turn: None });
+        assert!(matches!(control_action::<WithoutMcp>(&interrupt), Ok(Action::Interrupt)));
     }
 }

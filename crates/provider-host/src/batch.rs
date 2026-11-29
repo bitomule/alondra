@@ -1,18 +1,19 @@
-//! One orchestrator batch through the Agent SDK host: one prompt, one turn, and every SDK message
+//! One orchestrator batch through a provider's host: one prompt, one turn, and every SDK message
 //! the turn produced, in order, until its native process exits. The batch's own claim owns the
 //! host. What the batch achieved is decided by the caller from these messages, never here.
 use crate::adapter::{bootstrap, random_uuid};
 use alondra_engine_ports::agent_workers::WorkerConfiguration;
 use crate::records::SessionRecord;
 use crate::wire::{Connection, ControlIdentity, HostOwner, ReceiptWait, execution, fence};
-use alondra_codex_protocol::{Action, Body, Command, FailureSurface, Observation, SdkEventKind, SdkFailure};
+use alondra_agent_protocol::{Action, Body, Command, FailureSurface, Observation, SdkEventKind, SdkFailure};
 use alondra_engine_ports::agent_host::{HostLaunch, HostStop, OwnedHost};
-use alondra_engine_ports::agent_workers::Provider;
 use alondra_engine_ports::batch_hosts::{self as port, BatchProvider};
 use alondra_engine_ports::journal::BatchOwner;
 use alondra_foundation::{CommandId, MessageUuid};
 use alondra_provider_contract::{AdapterError, Handoff};
 use serde_json::Value;
+use crate::provider::NativeProvider;
+use std::marker::PhantomData;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub use alondra_engine_ports::batch_hosts::{DiagnosticSource, HostEvent, McpServer, OrchestratorProfile, PendingHostEvent};
@@ -35,9 +36,9 @@ fn surface_name(surface: FailureSurface) -> String {
     serde_json::to_value(surface).ok().and_then(|name| name.as_str().map(str::to_owned)).unwrap_or_default()
 }
 
-fn host_event(observation: &Observation) -> HostEvent {
+fn host_event<P: NativeProvider>(observation: &Observation) -> HostEvent {
     match observation {
-        Observation::Sdk { kind: SdkEventKind::Diagnostic, payload, .. } if matches!(payload["method"].as_str(), Some("alondra/accountBlocked" | "alondra/inputRefused")) => HostEvent::Sdk(payload.clone()),
+        Observation::Sdk { kind: SdkEventKind::Diagnostic, payload, .. } if P::batch_message(payload) => HostEvent::Sdk(payload.clone()),
         Observation::Sdk { kind: SdkEventKind::Diagnostic, payload, failures, .. } => diagnostic(payload, failures),
         Observation::Sdk { payload, .. } => HostEvent::Sdk(payload.clone()),
         Observation::DecisionRequested { .. } | Observation::DecisionSettled { .. } => HostEvent::UnexpectedDecision,
@@ -47,7 +48,8 @@ fn host_event(observation: &Observation) -> HostEvent {
 
 /// The host of one batch. Its input takes one prompt: the host refuses any later one, so a
 /// message that arrives during the turn waits for the next batch and its own host.
-pub struct BatchHost<O: HostOwner> {
+pub struct BatchHost<P: NativeProvider, O: HostOwner> {
+    provider: PhantomData<fn() -> P>,
     host: OwnedHost<O>,
     connection: Connection,
     control: ControlIdentity,
@@ -58,9 +60,11 @@ pub struct BatchHost<O: HostOwner> {
     pending: Option<u64>,
 }
 
-impl<O: HostOwner> BatchHost<O> {
-    /// Starts the host under `owner` and hands it the batch's one prompt. Once this returns the
-    /// prompt was offered to the SDK; any failure before it means Codex never saw it.
+impl<P: NativeProvider, O: HostOwner> BatchHost<P, O> {
+    /// Starts the host under `owner` and hands it the batch's one prompt, as a new turn of
+    /// `session` when `resume`, or as the first turn of a new conversation with that id. Once this
+    /// returns the prompt was offered to the SDK; any failure before it means the native session
+    /// never saw it.
     pub fn start(
         owner: O,
         configuration: &WorkerConfiguration,
@@ -78,13 +82,14 @@ impl<O: HostOwner> BatchHost<O> {
             &*configuration.hosts,
             owner,
             HostLaunch { artifact: configuration.artifact.clone(), state_dir: &configuration.state_directory, environment: &configuration.host_environment, confinement: configuration.confinement.as_deref() },
-            |owner, identity| bootstrap(owner, identity, &control, configuration, &session, Some(profile), None),
+            |owner, identity| bootstrap(owner, identity, &control, configuration, &P::HOST.sdk, &session, Some(profile), None),
         )
         .map_err(|error| AdapterError::Unreachable(format!("launching the host: {error}")))?;
         let deadline = deadline(configuration.io_timeout)?;
         let stream = host.wait_for_socket(deadline).map_err(|error| AdapterError::Unreachable(format!("connecting to the host: {error}")))?;
-        let connection = Connection::attach(stream, host.owner(), &crate::wire::LaunchedAs::this_release(host.identity().artifact()), &control, 0, deadline)?;
+        let connection = Connection::attach(stream, host.owner(), &P::HOST, &crate::wire::LaunchedAs::this_release(host.identity().artifact(), &P::HOST.sdk), &control, 0, deadline)?;
         let mut batch = Self {
+            provider: PhantomData,
             host,
             connection,
             control,
@@ -113,7 +118,8 @@ impl<O: HostOwner> BatchHost<O> {
         self.send(Action::Offer { input_id: random_uuid()?, prompt: prompt.into() })
     }
 
-    /// The host's process id: it leads the process group Codex and its MCP server run in.
+    /// The host's process id: it leads the process group the native session and its MCP server
+    /// run in.
     pub fn process_id(&self) -> u32 {
         self.host.process_id()
     }
@@ -129,8 +135,14 @@ impl<O: HostOwner> BatchHost<O> {
         self.connection.readable(timeout)
     }
 
-    /// The next thing the host saw, acknowledged once read: the batch keeps no host evidence of
-    /// its own, its claim is the record.
+    /// The next thing the host saw, acknowledged at once, for callers that keep no batch report.
+    pub fn next(&mut self) -> Result<HostEvent, AdapterError> {
+        let pending = self.next_pending()?;
+        self.acknowledge(pending.cursor)?;
+        Ok(pending.event)
+    }
+
+    /// The next thing the host saw, left unacknowledged until the caller commits its report.
     pub fn next_pending(&mut self) -> Result<PendingHostEvent, AdapterError> {
         if self.pending.is_some() { return Err(AdapterError::InvalidObservation); }
         let deadline = deadline(self.io_timeout)?;
@@ -138,7 +150,7 @@ impl<O: HostOwner> BatchHost<O> {
         let Body::Event(event) = &received.frame().body else {
             return Err(AdapterError::InvalidObservation);
         };
-        let seen = host_event(&event.observation);
+        let seen = host_event::<P>(&event.observation);
         let cursor = event.cursor;
         self.pending = Some(cursor);
         Ok(PendingHostEvent { cursor, event: seen, evidence: received.payload().to_vec() })
@@ -187,18 +199,24 @@ fn deadline(timeout: Duration) -> Result<Instant, AdapterError> {
     alondra_foundation::clock::instant().into_std().checked_add(timeout).ok_or(AdapterError::Disconnected)
 }
 
-/// The orchestrator's batches on Codex, which `wire` adds to the registry.
-pub struct Batches;
+/// The orchestrator's batches on a provider, which its `wire` adds to the registry.
+pub struct Batches<P>(PhantomData<fn() -> P>);
 
-impl BatchProvider for Batches {
-    fn provider(&self) -> Provider { Provider::Codex }
-    fn start(&self, owner: BatchOwner, configuration: &WorkerConfiguration, session: &str, resume: bool,
-        profile: &OrchestratorProfile, prompt: &str) -> Result<Box<dyn port::BatchHost>, AdapterError> {
-        Ok(Box::new(BatchHost::start(owner, configuration, session, resume, profile, prompt)?))
+impl<P> Default for Batches<P> {
+    fn default() -> Self {
+        Self(PhantomData)
     }
 }
 
-impl port::BatchHost for BatchHost<BatchOwner> {
+impl<P: NativeProvider> BatchProvider for Batches<P> {
+    fn provider(&self) -> alondra_engine_ports::agent_workers::Provider { P::PROVIDER }
+    fn start(&self, owner: BatchOwner, configuration: &WorkerConfiguration, session: &str, resume: bool,
+        profile: &OrchestratorProfile, prompt: &str) -> Result<Box<dyn port::BatchHost>, AdapterError> {
+        Ok(Box::new(BatchHost::<P, _>::start(owner, configuration, session, resume, profile, prompt)?))
+    }
+}
+
+impl<P: NativeProvider> port::BatchHost for BatchHost<P, BatchOwner> {
     fn input(&self) -> &str { BatchHost::input(self) }
     fn process_id(&self) -> u32 { BatchHost::process_id(self) }
     fn readable(&self, timeout: Duration) -> Result<bool, AdapterError> { BatchHost::readable(self, timeout) }
@@ -214,9 +232,9 @@ impl HostOwner for BatchOwner {
     fn owner_generation(&self) -> u64 { 1 }
     fn epoch(&self) -> &alondra_foundation::DataEpoch { BatchOwner::epoch(self) }
     fn host(&self) -> &str { self.host_name() }
-    fn wire_execution(&self) -> alondra_codex_protocol::Execution {
-        alondra_codex_protocol::Execution::Orchestrator(alondra_codex_protocol::OrchestratorExecution {
-            lane: alondra_codex_protocol::OrchestratorLane::Orchestrator,
+    fn wire_execution(&self) -> alondra_agent_protocol::Execution {
+        alondra_agent_protocol::Execution::Orchestrator(alondra_agent_protocol::OrchestratorExecution {
+            lane: alondra_agent_protocol::OrchestratorLane::Orchestrator,
             run_id: self.run().to_owned(), conversation_id: self.session().to_owned(), generation: 1,
         })
     }
@@ -228,7 +246,7 @@ mod tests {
     use serde_json::json;
 
     fn observed(observation: Value) -> HostEvent {
-        host_event(&serde_json::from_value(observation).unwrap())
+        host_event::<crate::provider::TestProvider>(&serde_json::from_value(observation).unwrap())
     }
 
     #[test]

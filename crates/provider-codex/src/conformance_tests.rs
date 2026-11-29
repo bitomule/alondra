@@ -1,8 +1,6 @@
 //! The provider conformance suite, run through Codex's real normalizer.
-use super::normalizer::Normalizer;
-use super::records::{InputRecord, SessionRecord};
-use super::wire::HostOwner;
-use alondra_codex_protocol::{Body, Event, Fence, Frame, Observation, encode};
+use alondra_provider_host::{HostNormalizer, HostOwner, HostScope, InputRecord, SessionRecord};
+use alondra_agent_protocol::{Body, Event, Fence, Frame, Observation, encode};
 use alondra_foundation::MessageUuid;
 use alondra_provider_conformance::{Host, Native, Provider};
 use alondra_provider_contract::{Capability, OrderedObservation};
@@ -13,14 +11,14 @@ use std::collections::BTreeSet;
 /// The native session every Codex transcript of the suite runs in.
 const SESSION: &str = "30000000-0000-4000-8000-000000000001";
 
-struct Codex;
+struct Suite;
 
 fn fence(owner: &OwnerGrant) -> Fence {
     Fence { profile_id: "conformance".into(), account_id: "conformance".into(), data_epoch: owner.epoch().clone(), host_id: owner.host().into() }
 }
 
-impl Native for Codex {
-    type Normalizer = Normalizer;
+impl Native for Suite {
+    type Normalizer = HostNormalizer<crate::Codex>;
     fn provider(&self) -> Provider {
         Provider::Codex
     }
@@ -39,13 +37,13 @@ impl Native for Codex {
             Capability::DurableResume,
         ])
     }
-    fn normalizer(&self, owner: &OwnerGrant, host: Host) -> Normalizer {
-        Normalizer {
+    fn normalizer(&self, owner: &OwnerGrant, host: Host) -> HostNormalizer<crate::Codex> {
+        HostNormalizer::new(HostScope {
             session: Some(SessionRecord { session_id: MessageUuid::new(SESSION).expect("a session id"), continued: false }),
             fence: Some(fence(owner)),
             first_cursor: host.first_cursor,
             host_ended: host.ended,
-        }
+        })
     }
     fn evidence(&self, owner: &OwnerGrant, cursor: u64, observation: &Value) -> Result<Vec<u8>, String> {
         let observation: Observation = serde_json::from_value(observation.clone()).map_err(|error| format!("observation {cursor}: {error}"))?;
@@ -64,5 +62,5 @@ impl Native for Codex {
 
 #[test]
 fn every_scenario_of_the_suite_holds_for_codex() {
-    alondra_provider_conformance::run(&Codex).assert_conforms();
+    alondra_provider_conformance::run(&Suite).assert_conforms();
 }

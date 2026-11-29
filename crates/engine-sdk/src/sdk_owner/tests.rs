@@ -1183,12 +1183,12 @@ fn archived_receipt_after_an_empty_successor(slice: &Slice, mut driver: Driver) 
     let restarted = slice.restart();
     let mut successor = slice.take_over(&restarted);
     assert_eq!(slice.observer().query_row("SELECT status FROM lifecycle_dispatches WHERE id=?1", [intent], |row| row.get::<_, String>(0)).unwrap(), "uncertain");
-    let mut journal = alondra_codex_protocol::FramedReader::new(std::fs::File::open(successor.worker.state_directory().join("outbox")).unwrap());
+    let mut journal = alondra_agent_protocol::FramedReader::new(std::fs::File::open(successor.worker.state_directory().join("outbox")).unwrap());
     let mut attached = 0;
     while let Some(frame) = journal.read().unwrap() {
         match frame.body {
-            alondra_codex_protocol::Body::Attached(_) => attached += 1,
-            alondra_codex_protocol::Body::Command(_) => panic!("the successor has not received a command"),
+            alondra_agent_protocol::Body::Attached(_) => attached += 1,
+            alondra_agent_protocol::Body::Command(_) => panic!("the successor has not received a command"),
             _ => {}
         }
     }
