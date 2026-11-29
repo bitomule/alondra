@@ -731,6 +731,7 @@ fn the_refusal_of_a_validators_own_changes_names_the_exit() {
         assert!(refused.message.contains(wanted), "the refusal says «{wanted}»: {}", refused.message);
     }
     assert_eq!(the(&s, "t").final_presentation, None);
+}
 
 // ---- Cancelling or closing a task ends it ----
 
