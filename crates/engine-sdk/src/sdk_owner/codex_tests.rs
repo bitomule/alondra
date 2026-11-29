@@ -18,7 +18,7 @@ use alondra_core::accounts::AccountId;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 #[cfg(feature = "real-hosts")]
-use alondra_daemon_engine::host_fixtures::runfile;
+use crate::host_fixtures::runfile;
 use super::fixtures::*;
 #[cfg(not(feature = "real-hosts"))]
 use super::step_fixtures::{instruct, tell};

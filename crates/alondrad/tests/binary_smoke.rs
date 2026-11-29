@@ -6,20 +6,22 @@ use alondra_store_sqlite::DomainStore;
 use alondra_store_sqlite::testing::*;
 use std::fs;
 
+#[path = "../../test_support.rs"]
+mod test_support;
 #[path = "binary_smoke/cli_journeys.rs"]
 mod cli_journeys;
 
 /// The engine as the root opens it, with the doubles of the Mac, the real launcher of agent hosts,
 /// the screens and the gate of a test.
 mod engine {
-    use alondra_engine_sdk::domain_runtime::DomainRuntime;
+    use alondra_engine_kernel::domain_runtime::DomainRuntime;
     use std::path::Path;
 
     /// Opens every runtime the server opens on this thread as `open_at` does.
     pub fn wired() {
         alondra_foundation::durability::relax();
-        alondra_daemon_engine::TEST_JOURNAL.get_or_init(|| &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules));
-        alondra_daemon_engine::wiring::open_with(open_at);
+        alondra_engine_kernel::TEST_JOURNAL.get_or_init(|| &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules));
+        alondrad::engine_opening::open_with(open_at);
     }
 
     /// The runtime as the daemon opens it, with the doubles of the Mac and of GitHub, the screens the root
@@ -59,7 +61,7 @@ fn preflight_reports_a_rejected_journal_event_without_changing_the_home() {
     let diagnostic = format!("{:#}", alondrad::preflight::run(&config, &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules), alondrad::wiring::open, alondrad::wire_machine).unwrap_err());
     let output = std::process::Command::new(std::env::var("FIXTURE_DAEMON").unwrap())
         .arg("--preflight").env_clear().env("HOME", &*fixture.0).env("ALONDRA_HOME", &*fixture.0)
-        .env("TMPDIR", &*fixture.0).envs(alondra_daemon_engine::test_support::xcrun_cache()).output().unwrap();
+        .env("TMPDIR", &*fixture.0).envs(crate::test_support::xcrun_cache()).output().unwrap();
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8(output.stderr).unwrap();
     assert!(stderr.starts_with("preflight failed: "), "{stderr}");

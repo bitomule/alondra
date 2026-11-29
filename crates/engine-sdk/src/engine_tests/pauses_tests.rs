@@ -1,5 +1,5 @@
 //! The pauses' tests (`engine-admission`'s `pauses`) that run nodes through the SDK.
-use alondra_engine_kernel::sdk_backend::SdkOf as _;
+use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use crate::domain_runtime::DomainRuntime;
 use alondra_domain_model::{DomainState, TaskState};
 use alondra_core::Millis;

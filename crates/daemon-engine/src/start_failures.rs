@@ -1,5 +1,5 @@
 //! What keeps every open task in someone's hands once its start goes wrong: the failures are
-//! recorded in the kernel (`alondra_engine_kernel::start_failures`); the engine adds what it knows
+//! recorded in the kernel (`alondra_engine_kernel_api::start_failures`); the engine adds what it knows
 //! of how each open task gets going.
 use crate::gate::GateOf as _;
 use crate::live::LiveOf as _;
@@ -10,7 +10,7 @@ use crate::domain_store::{AutoLaunchReason, AutoLaunchState};
 use alondra_domain_model::{DomainState, NodeFact, Start, StartFacts, TaskId};
 use anyhow::Result;
 use std::collections::BTreeMap;
-pub use alondra_engine_kernel::start_failures::{ended, failed, plan_changed, problem_of, raise};
+pub use alondra_engine_kernel_api::start_failures::{ended, failed, plan_changed, problem_of, raise};
 
 /// What the daemon knows of how every open task gets going.
 pub fn facts(domain: &dyn Runtime, state: &DomainState) -> Result<BTreeMap<TaskId, StartFacts>> {

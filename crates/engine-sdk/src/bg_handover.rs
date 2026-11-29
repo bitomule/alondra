@@ -6,11 +6,11 @@
 //! and its exit seen by the process's identity, the SDK execution admitted in the transaction
 //! that records it, then the old node closed. A daemon that comes back goes on from the last step
 //! recorded, so no step's effect happens twice, and the task never has two live owners.
-use alondra_engine_kernel::domain_runtime::RuntimeRecords as _;
-use alondra_engine_kernel::sdk_backend::SdkOf as _;
+use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
+use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use crate::sdk_owner::SdkOwners as _;
 use crate::engine::EngineOf as _;
-use alondra_engine_kernel::bg_sessions::{EVERY, HandoversOf as _, handover_of};
+use alondra_engine_kernel_api::bg_sessions::{EVERY, HandoversOf as _, handover_of};
 use alondra_core::clock;
 use crate::locks::Poisonable as _;
 use alondra_engine_ports::Runtime;

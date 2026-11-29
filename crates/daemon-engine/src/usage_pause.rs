@@ -488,52 +488,9 @@ fn legacy_account_retry_ready(usage: &alondra_core::usage::AccountUsage, now: Mi
     })
 }
 
-/// What the tests here and the server's tests of the over-pace card's notifications start from.
-pub mod fixtures {
-    use super::*;
-    use alondra_core::usage::{Share, UsageReading, WindowKind, WindowReading};
-    use std::sync::Arc;
-
-    pub fn domain() -> (Arc<dyn Runtime>, crate::test_support::Directory) {
-        let home = crate::test_support::Directory::new();
-        std::fs::create_dir_all(&home).unwrap();
-        let domain = Arc::new(crate::wiring::open(&home).unwrap());
-        let state = domain.state().unwrap();
-        domain.execute_as_system(alondra_domain_model::CommandEnvelope {
-            protocol_version: alondra_domain_model::PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: "fixture-claude-account".into(),
-            expected_revision: state.revision, command: alondra_domain_model::Command::RecordAccounts {
-                accounts: vec![alondra_core::accounts::AccountStatus { antigravity: None, provider: alondra_core::accounts::Provider::Claude,
-                    id: alondra_core::accounts::AccountId::default_account(), name: "Personal".into(), state: alondra_core::accounts::AccountState::SignedIn,
-                    native_identity: None, email: None, plan: None, billing: Default::default(), sign_ins: 0, profile: None }], reserve: alondra_core::usage::default_reserve(),
-            },
-        }).unwrap();
-        (domain, home)
-    }
-
-    /// The default account's windows as a node's events report them: `(kind, share used, reset)`.
-    pub fn measure(domain: &dyn Runtime, windows: &[(WindowKind, f64, Millis)]) {
-        let reading = UsageReading {
-            windows: windows.iter().map(|(kind, used, resets_at)| WindowReading { kind: kind.clone(), used: Share::of(*used), resets_at: Some(*resets_at), exhausted: false }).collect(),
-            plan: None, complete: false,
-        };
-        crate::usage_probe::record(domain, &alondra_core::accounts::AccountId::default_account(), reading, now_millis());
-        crate::usage_probe::follow(domain, now_millis());
-    }
-
-    pub fn over_pace_domain() -> (Arc<dyn Runtime>, crate::test_support::Directory) {
-        let (domain, home) = domain();
-        let reset = now_millis() + 5 * 86_400_000;
-        for used in [0.12, 0.53] {
-            measure(&*domain, &[(WindowKind::Weekly, used, reset)]);
-        }
-        assert!(crate::usage_probe::usage(&*domain, now_millis()).unwrap().over_pace);
-        (domain, home)
-    }
-
-    pub fn the_card(domain: &dyn Runtime, prefix: &str) -> Option<alondra_domain_model::Interaction> {
-        domain.state().interactions.values().find(|card| card.id.0.starts_with(prefix) && !card.withdrawn).cloned()
-    }
-}
+#[cfg(test)]
+#[path = "usage_pause/fixtures.rs"]
+pub mod fixtures;
 
 #[cfg(test)]
 mod tests {

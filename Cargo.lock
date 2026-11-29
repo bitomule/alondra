@@ -299,6 +299,7 @@ dependencies = [
  "alondra-engine-doubles",
  "alondra-engine-github",
  "alondra-engine-kernel",
+ "alondra-engine-kernel-api",
  "alondra-engine-live",
  "alondra-engine-mcp",
  "alondra-engine-ports",
@@ -366,6 +367,7 @@ dependencies = [
  "alondra-engine-doubles",
  "alondra-engine-github",
  "alondra-engine-kernel",
+ "alondra-engine-kernel-api",
  "alondra-engine-mcp",
  "alondra-engine-orchestrator",
  "alondra-engine-ports",
@@ -538,6 +540,7 @@ dependencies = [
  "alondra-domain-rules",
  "alondra-engine-doubles",
  "alondra-engine-kernel",
+ "alondra-engine-kernel-api",
  "alondra-engine-ports",
  "alondra-foundation",
  "alondra-github-gh",
@@ -564,6 +567,7 @@ dependencies = [
  "alondra-domain-model",
  "alondra-domain-rules",
  "alondra-engine-doubles",
+ "alondra-engine-kernel-api",
  "alondra-engine-ports",
  "alondra-foundation",
  "alondra-host",
@@ -585,6 +589,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "alondra-engine-kernel-api"
+version = "0.3.73"
+dependencies = [
+ "alondra-core",
+ "alondra-daemon-engine-model",
+ "alondra-daemon-support",
+ "alondra-domain",
+ "alondra-domain-model",
+ "alondra-domain-rules",
+ "alondra-engine-doubles",
+ "alondra-engine-ports",
+ "alondra-foundation",
+ "alondra-host",
+ "alondra-process-group",
+ "alondra-store",
+ "anyhow",
+ "serde",
+ "serde_json",
+ "sha2 0.11.0",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "alondra-engine-live"
 version = "0.3.73"
 dependencies = [
@@ -592,6 +620,7 @@ dependencies = [
  "alondra-daemon-support",
  "alondra-domain-model",
  "alondra-engine-kernel",
+ "alondra-engine-kernel-api",
  "alondra-engine-ports",
  "alondra-foundation",
  "alondra-provider-contract",
@@ -612,6 +641,7 @@ dependencies = [
  "alondra-domain-model",
  "alondra-engine-doubles",
  "alondra-engine-kernel",
+ "alondra-engine-kernel-api",
  "alondra-engine-ports",
  "alondra-foundation",
  "alondra-provider-claude",
@@ -639,6 +669,7 @@ dependencies = [
  "alondra-domain-rules",
  "alondra-engine-doubles",
  "alondra-engine-kernel",
+ "alondra-engine-kernel-api",
  "alondra-engine-ports",
  "alondra-foundation",
  "alondra-process-group",
@@ -700,6 +731,7 @@ dependencies = [
  "alondra-engine-doubles",
  "alondra-engine-github",
  "alondra-engine-kernel",
+ "alondra-engine-kernel-api",
  "alondra-engine-mcp",
  "alondra-engine-ports",
  "alondra-engine-worktrees",
@@ -738,6 +770,7 @@ dependencies = [
  "alondra-daemon-support",
  "alondra-domain-model",
  "alondra-engine-kernel",
+ "alondra-engine-kernel-api",
  "alondra-engine-ports",
  "alondra-foundation",
  "alondra-view-model",
@@ -1102,6 +1135,7 @@ dependencies = [
  "alondra-engine-doubles",
  "alondra-engine-github",
  "alondra-engine-kernel",
+ "alondra-engine-kernel-api",
  "alondra-engine-mcp",
  "alondra-engine-orchestrator",
  "alondra-engine-ports",

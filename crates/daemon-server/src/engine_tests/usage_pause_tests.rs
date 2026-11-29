@@ -1,6 +1,6 @@
 //! The notification of the engine's over-pace card (`daemon-engine`'s `usage_pause`), as `views`
 //! words it for each device's language.
-use crate::usage_pause::fixtures::*;
+use crate::usage_pause_fixtures::*;
 use crate::usage_pause::raise_over_pace_card;
 use alondra_core::now_millis;
 

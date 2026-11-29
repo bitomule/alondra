@@ -9,7 +9,7 @@ use axum::http::StatusCode;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 pub use alondra_engine_ports::node_close::{Answer, CloseOutcome, Ran, Reason, Sessions, agents_args, listing};
-pub use alondra_engine_kernel::bg_sessions::{agents, claude};
+pub use alondra_engine_kernel_api::bg_sessions::{agents, claude};
 
 /// Claude Code and git on this Mac.
 pub struct Machine(pub std::sync::Arc<dyn alondra_engine_ports::worktrees::Worktrees>);

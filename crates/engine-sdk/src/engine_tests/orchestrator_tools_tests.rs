@@ -1,5 +1,5 @@
 //! The launch tools' tests (`domain_orchestrator_tools`), which start nodes through the SDK.
-use alondra_engine_kernel::sdk_backend::SdkOf as _;
+use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use alondra_store_sqlite::AsSqlite as _;
 use alondra_core::clock;
 use crate::domain_runtime::DomainRuntime;

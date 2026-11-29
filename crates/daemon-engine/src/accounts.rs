@@ -4,7 +4,7 @@
 //! it. An added account gets its folder, linked to the user's `~/.claude`; a removed one is signed
 //! out and its folder deleted. `~/.claude` itself is never changed. Each launch starts on the
 //! account the user's distribution picks (`choose_for_launch`).
-use alondra_engine_kernel::sdk_backend::SdkOf as _;
+use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use crate::gate::GateOf as _;
 use crate::live::LiveOf as _;
 use alondra_core::clock;
@@ -28,7 +28,7 @@ use serde_json::json;
 use crate::reply::Reply;
 use alondra_engine_ports::Runtime;
 
-pub use alondra_engine_kernel::accounts_file::{config, profiles, registered, registered_provider, share_sessions};
+pub use alondra_engine_kernel_api::accounts_file::{config, profiles, registered, registered_provider, share_sessions};
 
 pub use alondra_engine_ports::accounts::{CHECK, PATH};
 const CHECK_EVERY: Duration = Duration::from_secs(10 * 60);
@@ -36,7 +36,7 @@ const CHECK_EVERY: Duration = Duration::from_secs(10 * 60);
 /// How Claude Code runs to read or end an account's sign-in: the executable and environment the
 /// daemon's nodes get.
 #[derive(Clone)]
-pub(crate) struct Claude {
+pub struct Claude {
     pub executable: PathBuf,
     pub environment: BTreeMap<String, String>,
     pub user_home: PathBuf,
@@ -64,7 +64,7 @@ impl Claude {
 
     /// The HOME the nodes' Claude runs in, whose `~/.claude` the default account is.
     pub(crate) fn user_home(domain: &dyn Runtime) -> PathBuf {
-        alondra_engine_kernel::accounts_file::claude_user_home(domain)
+        alondra_engine_kernel_api::accounts_file::claude_user_home(domain)
     }
 
     fn status(&self, folder: Option<&Path>) -> Result<claude_account::AuthStatus, String> {
@@ -1071,7 +1071,7 @@ impl Refused {
 /// Writes `next` over the section `seen` names: prepares the folder of each account it adds,
 /// signs out each one it takes away and deletes its folder once the file no longer names it. An
 /// account open tasks still run on (`working`) is not taken away.
-pub(crate) fn store(accounts: &dyn Accounts, home: &Path, user_home: &Path, claude: Option<&Claude>, seen: &str, next: &AccountsConfig, working: &[AccountId]) -> Result<(), Refused> {
+pub fn store(accounts: &dyn Accounts, home: &Path, user_home: &Path, claude: Option<&Claude>, seen: &str, next: &AccountsConfig, working: &[AccountId]) -> Result<(), Refused> {
     let working: Vec<_> = working.iter().cloned().map(|account| AccountKey::new(Provider::Claude, account)).collect();
     store_provider(accounts, home, user_home, claude, None, seen, next, &working)
 }
@@ -1175,6 +1175,7 @@ fn sign_out(home: &Path, claude: Option<&Claude>, id: &AccountId) -> Result<(), 
     Ok(())
 }
 
+#[cfg(test)]
 #[path = "accounts_fixtures.rs"]
 pub mod fixtures;
 #[cfg(test)]

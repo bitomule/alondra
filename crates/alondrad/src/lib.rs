@@ -6,14 +6,21 @@ use alondra_engine_admission::AdmissionOf as _;
 use alondra_engine_sdk::sdk_owner::SdkOwners as _;
 use alondra_daemon_engine::live::LiveOf as _;
 use alondra_daemon_engine::{
-    accounts, claude_access, domain_runtime, domain_store, domain_transport, local_network_card, machine, obligation_watch, options, retention,
+    accounts, claude_access, domain_store, domain_transport, local_network_card, machine, obligation_watch, options,
     usage_pause, usage_probe,
 };
 use alondra_engine_github::{domain_github, domain_merges};
+use alondra_engine_kernel::{domain_runtime, retention};
 use alondra_engine_mcp::mcp_waits;
 use alondra_engine_worktrees::home_renames;
 #[cfg(test)]
-use alondra_daemon_engine::test_support;
+#[path = "../../test_support.rs"]
+pub mod test_support;
+#[path = "../../daemon-engine/src/opening.rs"]
+pub mod engine_opening;
+#[cfg(test)]
+#[path = "../../daemon-engine/src/host_fixtures.rs"]
+pub mod host_fixtures;
 
 pub mod assemble;
 pub mod preflight;
@@ -35,10 +42,10 @@ use std::sync::Arc;
 use alondra_core::config::Config;
 use anyhow::{Context, Result, anyhow};
 
-/// The daemon over the engine a test opens on its thread (`wiring::open_with`), on `files`.
+/// The daemon over the engine a test opens on its thread (`engine_opening::open_with`), on `files`.
 pub fn open_daemon(home: &Path, files: &dyn alondra_engine_ports::journal::JournalFiles) -> Result<Arc<domain_bootstrap::DomainDaemon>> {
     domain_bootstrap::require_database(home)?;
-    domain_bootstrap::DomainDaemon::over(home, alondra_daemon_engine::wiring::open_on(home, &alondra_daemon_engine::domain_store::active_path(home), files)?)
+    domain_bootstrap::DomainDaemon::over(home, engine_opening::open_on(home, &alondra_engine_ports::journal::active_path(home), files)?)
 }
 
 /// Registers what the root alone sees: the hosts of agents, through the real launcher unless the
@@ -379,16 +386,16 @@ async fn supervise(assembled: assemble::Assembled, upgrades: Option<relaunch::Wa
             }
         }, outbox, scheduler, transport, github, orchestrator, connector, gates(machine_watch, gate)) => stopped,
         () = replaced(upgrades) => {
-            domain_orchestrator::note_shutdown(&owners, owners.home());
+            domain_orchestrator::note_shutdown(&*owners, owners.home());
             relaunch_now()
         },
         () = handed_over(handover) => {
-            domain_orchestrator::note_shutdown(&owners, owners.home());
+            domain_orchestrator::note_shutdown(&*owners, owners.home());
             exit::now(relaunch::RELAUNCH, || log!("leaving the SDK hosts to the daemon launchd started"))
         },
         signal = terminated(terminate, interrupt) => {
             log!("{signal} received: stopping the SDK hosts, then exiting");
-            domain_orchestrator::note_shutdown(&owners, owners.home());
+            domain_orchestrator::note_shutdown(&*owners, owners.home());
             stop_sdk_owners(owners).await;
             exit::now(0, || ())
         }
@@ -712,13 +719,13 @@ mod engine {
     /// of a test.
     pub fn wired() {
         alondra_foundation::durability::relax();
-        alondra_daemon_engine::TEST_JOURNAL.get_or_init(|| &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules));
-        alondra_daemon_engine::wiring::open_with(open_at);
+        alondra_engine_kernel::TEST_JOURNAL.get_or_init(|| &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules));
+        crate::engine_opening::open_with(open_at);
     }
 
     /// The runtime as the daemon opens it, with the doubles of the Mac and of GitHub and a gate that is unpaced and
     /// launches on the disk the machine watch measured.
-    pub fn open_at(home: &std::path::Path, database: &std::path::Path, files: &dyn alondra_engine_ports::journal::JournalFiles) -> anyhow::Result<alondra_engine_sdk::domain_runtime::DomainRuntime> {
+    pub fn open_at(home: &std::path::Path, database: &std::path::Path, files: &dyn alondra_engine_ports::journal::JournalFiles) -> anyhow::Result<alondra_engine_kernel::domain_runtime::DomainRuntime> {
         let runtime = crate::wiring::open_at(home, database, files)?;
         alondra_engine_doubles::machine::wire(runtime.ports(), alondra_engine_ports::watcher::claude_home);
         alondra_engine_doubles::github::wire(runtime.ports());
@@ -728,12 +735,12 @@ mod engine {
     }
 
     /// `open_at` at the home's active database; the engine's fixtures this thread opens open the same.
-    pub fn open(home: &std::path::Path) -> anyhow::Result<alondra_engine_sdk::domain_runtime::DomainRuntime> {
+    pub fn open(home: &std::path::Path) -> anyhow::Result<alondra_engine_kernel::domain_runtime::DomainRuntime> {
         open_on(home, &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules))
     }
 
     /// `open`, on `files`.
-    pub fn open_on(home: &std::path::Path, files: &dyn alondra_engine_ports::journal::JournalFiles) -> anyhow::Result<alondra_engine_sdk::domain_runtime::DomainRuntime> {
+    pub fn open_on(home: &std::path::Path, files: &dyn alondra_engine_ports::journal::JournalFiles) -> anyhow::Result<alondra_engine_kernel::domain_runtime::DomainRuntime> {
         wired();
         open_at(home, &alondra_engine_ports::journal::active_path(home), files)
     }

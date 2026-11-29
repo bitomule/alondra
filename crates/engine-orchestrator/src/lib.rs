@@ -12,7 +12,11 @@ extern crate alondra_foundation;
 use alondra_daemon_support::{locks, watcher};
 use alondra_engine_ports::plugins;
 
-pub use alondra_engine_kernel::{domain_runtime, domain_store, metrics_capture, options, sdk_backend};
+pub use alondra_engine_kernel_api::{metrics_capture, options, sdk_backend};
+#[cfg(not(test))]
+pub use alondra_engine_kernel_api::{domain_runtime, domain_store};
+#[cfg(test)]
+pub use alondra_engine_kernel::{domain_runtime, domain_store};
 
 pub mod domain_orchestrator;
 pub mod engine;
@@ -24,6 +28,7 @@ pub mod orchestrator_provider;
 pub mod orchestrator_sdk;
 pub mod stall_context;
 
+#[cfg(test)]
 use alondra_engine_kernel::domain_runtime::DomainRuntime;
 
 /// Gives the registry the orchestrator as the server shows and steers it.

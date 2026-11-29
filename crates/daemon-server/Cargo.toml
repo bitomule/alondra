@@ -57,5 +57,6 @@ alondra-store.workspace = true
 alondra-views.workspace = true
 alondra-daemon-engine-model.workspace = true
 alondra-engine-kernel.workspace = true
+alondra-engine-kernel-api.workspace = true
 h2 = "0.4.19"
 tempfile.workspace = true

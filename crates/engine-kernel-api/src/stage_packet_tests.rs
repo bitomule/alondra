@@ -254,7 +254,7 @@ fn assigned(s: &DomainState, task: &str) -> Actor {
 const BOUNDARY: &str = include_str!("../../../specs/stage-handover/boundary.toml");
 /// Each file the component owns, by its path in the repository.
 const OWNED: [(&str, &str); 2] = [
-    ("crates/engine-kernel/src/stage_packet.rs", include_str!("stage_packet.rs")),
+    ("crates/engine-kernel-api/src/stage_packet.rs", include_str!("stage_packet.rs")),
     ("crates/store/src/context_handoff.rs", include_str!("../../store/src/context_handoff.rs")),
 ];
 

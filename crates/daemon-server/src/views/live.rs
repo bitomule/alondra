@@ -2029,7 +2029,7 @@ mod cache_tests {
                 dependencies: Default::default(), stack: None, launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")),
             });
             execute(&*domain, Actor::System, &format!("register-{id}"), Command::RegisterAgent { agent_id: agent.as_str().into(), name: agent.clone(), at: 0 });
-            alondra_daemon_engine::domain_store::admit_through_sdk(&domain, &id.into(), &agent);
+            alondra_engine_kernel::domain_store::admit_through_sdk(&domain, &id.into(), &agent);
             let input = domain.state().unwrap().lifecycle_of(&id.into()).unwrap().pending_inputs()[0].as_str().to_owned();
             execute(&*domain, Actor::System, &format!("turn-{id}"), Command::RecordRuntimeFacts { task_id: id.into(), generation: 1, facts: vec![
                 alondra_domain_model::RuntimeObservation::ResourceAvailable,
@@ -2573,7 +2573,7 @@ mod tests {
 
     /// The tasks one live gather looks at in a domain of `nodes` nodes of the Agent SDK, one task each.
     fn tasks_read_by_a_gather(nodes: usize) -> u64 {
-        let fixture = alondra_daemon_engine::domain_transport::fixtures::Fixture::new();
+        let fixture = crate::transport_fixtures::Fixture::new();
         let domain = fixture.open_domain();
         for n in 0..nodes {
             let (agent, request, task) = (format!("sdk-{n}"), format!("request-{n}"), format!("task-{n}"));
@@ -2585,7 +2585,7 @@ mod tests {
                 task_id: task.as_str().into(), request_id: request.as_str().into(), title: "Task".into(), agent_id: None, review_prs: false,
                 dependencies: Default::default(), stack: None, launch: Some(LaunchPlan::new("node", "/tmp")),
             });
-            alondra_daemon_engine::domain_transport::fixtures::admitted_sdk_execution(&(domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &task, &agent, n);
+            crate::transport_fixtures::admitted_sdk_execution(&(domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &task, &agent, n);
         }
         let client = crate::client_routes::Client::open(domain.clone(), &fixture.0, Default::default());
         let read = domain.read();

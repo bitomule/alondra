@@ -12,7 +12,7 @@ use alondra_domain_model::{
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use alondra_engine_sdk::domain_runtime::DomainRuntime;
+use alondra_engine_kernel::domain_runtime::DomainRuntime;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 

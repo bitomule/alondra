@@ -2274,3 +2274,26 @@ ceiling of `LAYER_EXCEPTIONS` from 12 to 8, [layers.md](layers.md)):
   on every edit.
 - **The sampler** costs what any edit of `engine-ports` costs, more than before. It is a loop of a
   few lines next to the port it feeds; its readings change with the port, not on their own.
+
+## The kernel behind its port (phase 7 of emptying the exceptions, 2026-11-30, main at b6741b9)
+
+What the engine's pieces used of `engine-kernel` moved to `engine-kernel-api`, a crate of the
+`ports` layer written on `dyn Runtime`; the kernel keeps the `Runtime` itself, which only the roots
+and the tests open. `daemon-engine`, `engine-github`, `engine-live`, `engine-mcp`,
+`engine-orchestrator`, `engine-sdk` and `engine-worktrees` depend on the port, not the kernel: seven
+entries gone, the ceiling down from 8 to 1. The one left is `daemon-engine` → `engine-live`
+(phase 8).
+
+`edit_bench --query-only`. Before the split the kernel and its port were one crate, so any edit of
+it reopened what an edit of the port reopens now:
+
+| Edit | Before: crates / test targets reopened | After |
+|---|---:|---:|
+| `engine-kernel/src/domain_runtime.rs` (the `Runtime`) | 18 / 88 | 10 / 71 |
+| `engine-kernel-api/src/domain_runtime.rs` (what the pieces call) | 18 / 88 | 18 / 88 |
+| `engine-kernel-api/src/sdk_backend.rs` | 18 / 88 | 18 / 88 |
+
+- **The `Runtime`'s own code** (how it commits, publishes and stores) reopens only the roots and the
+  tests that open a runtime: eight crates fewer.
+- **The port** costs what the kernel cost before. It holds what the pieces call, which changes less
+  often than the implementation behind it.

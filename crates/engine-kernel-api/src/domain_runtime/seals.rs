@@ -17,7 +17,6 @@ pub struct Seals {
     queued: clock::Monitor<Vec<Committed>>,
     /// The bell of each owner, by the execution it owns, rung when something of it arrives.
     bells: std::sync::Mutex<Vec<(TaskId, AgentId, std::sync::Weak<clock::Bell>)>>,
-    #[cfg(test)]
     before_wake: std::sync::Mutex<Option<Box<dyn FnMut() + Send>>>,
 }
 
@@ -99,8 +98,7 @@ impl Seals {
     /// slot sees it.
     pub fn wake(&self) {
         let queued = self.queued.lock_or_exit("the SDK seals");
-        #[cfg(test)]
-        if let Some(observe) = self.before_wake.lock().unwrap().as_mut() {
+        if let Some(observe) = self.before_wake.lock().unwrap_or_else(std::sync::PoisonError::into_inner).as_mut() {
             observe();
         }
         self.queued.notify_all();
@@ -112,9 +110,11 @@ impl Seals {
         }
     }
 
-    #[cfg(test)]
-    pub(super) fn on_wake(&self, observe: impl FnMut() + Send + 'static) {
-        *self.before_wake.lock().unwrap() = Some(Box::new(observe));
+    /// Runs `observe` before each wake, under the seals' monitor: what the kernel's tests watch the
+    /// wakes with. Production never sets it.
+    #[doc(hidden)]
+    pub fn on_wake(&self, observe: impl FnMut() + Send + 'static) {
+        *self.before_wake.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Box::new(observe));
     }
 
     pub fn take_all(&self) -> Vec<Committed> {

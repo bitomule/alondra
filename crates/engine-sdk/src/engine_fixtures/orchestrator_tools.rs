@@ -1,8 +1,8 @@
 //! The orchestrator's tools as the tests here and in the crates above call them.
 //! The launch tools' tests (`domain_orchestrator_tools`), which start nodes through the SDK.
 use alondra_core::clock;
-use alondra_engine_sdk::domain_runtime::DomainRuntime;
-use alondra_engine_sdk::domain_store::model_metrics::{Decision, DecisionKind};
+use alondra_engine_kernel::domain_runtime::DomainRuntime;
+use alondra_engine_kernel::domain_store::model_metrics::{Decision, DecisionKind};
 use alondra_engine_ports::worktrees::Workplace;
 use alondra_domain_model::{Actor, AgentId, DomainError, DomainState, RequestId, TaskId};
 use serde::{Deserialize, Serialize};
@@ -15,7 +15,7 @@ use alondra_daemon_engine::sdk_handover::HandoversOf as _;
 use alondra_daemon_engine::domain_orchestrator_tools::*;
 use alondra_engine_admission::AdmissionOf as _;
 
-use alondra_engine_sdk::domain_store::HandoverProcess;
+use alondra_engine_kernel::domain_store::HandoverProcess;
 use alondra_daemon_engine::node_close::Answer;
 use alondra_daemon_engine::node_push::testing::Node;
 use alondra_daemon_engine::sdk_handover::BgSessions;

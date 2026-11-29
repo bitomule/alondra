@@ -8,7 +8,7 @@ use alondra_codex_host_model::CodexModel;
 use alondra_daemon_engine_model::{LaunchOptions, LaunchOptionsFile as _};
 use alondra_domain_model::InteractionId;
 use alondra_engine_doubles::agent_host::{InProcessHosts, Serve, Served, Stop};
-use alondra_engine_sdk::domain_runtime::DomainRuntime;
+use alondra_engine_kernel::domain_runtime::DomainRuntime;
 use alondra_engine_sdk::sdk_backend::SdkBackend;
 use alondra_engine_sdk::sdk_owner::SdkOwners as _;
 use serde_json::Value;

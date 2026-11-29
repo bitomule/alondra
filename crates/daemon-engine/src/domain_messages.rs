@@ -1,6 +1,6 @@
 //! User messages reach a node through its task lifecycle, or through its mod for legacy nodes.
 //! A task with no node keeps its inputs until its first execution starts.
-use alondra_engine_kernel::domain_runtime::RuntimeRecords as _;
+use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
 use crate::domain_store::IntoDomainError as _;
 use crate::gate::GateOf as _;
 use crate::live::LiveOf as _;

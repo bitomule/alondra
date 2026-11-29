@@ -6,7 +6,7 @@ use alondra_core::clock;
 use crate::domain_github::execute_system;
 use crate::pr_identity::{identify, read_start};
 use alondra_engine_ports::github::{AuthoredPr, GitHub};
-use crate::domain_runtime::DomainRuntime;
+use alondra_engine_ports::Runtime;
 use alondra_domain_model::{Command, DomainState, OpenPrPending, OpenedPr, PrState, PullRequest, TaskState};
 use alondra_core::options::OptionsFile;
 use anyhow::{Context, Result};
@@ -69,17 +69,17 @@ fn origin_repository(checkout: &Path) -> Option<String> {
     None
 }
 
-pub async fn sweep(domain: &DomainRuntime, github: &GitHub, options: &OptionsFile, user_home: &Path) -> Result<()> {
+pub async fn sweep(domain: &dyn Runtime, github: &GitHub, options: &OptionsFile, user_home: &Path) -> Result<()> {
     let repositories = checkout_repositories(&options.projects_root(user_home));
     let prs = github.reads.authored_open_prs().await.map_err(|e| anyhow::anyhow!(e.to_string())).context("searching the open PRs")?;
     for found in prs {
         let Some(pr) = identity(&found) else { continue };
-        if !repositories.contains(&pr.repository) || ownerless(&*domain.state()?, &pr).is_none() { continue; }
+        if !repositories.contains(&pr.repository) || ownerless(&*domain.state(), &pr).is_none() { continue; }
         let branch = match github.reads.head_ref(&found.url).await {
             Ok(branch) => branch,
             Err(error) => { log!("open PR sweep could not read the branch of {}: {error}", found.url); continue; }
         };
-        let state = domain.state()?;
+        let state = domain.state();
         let Some(known) = ownerless(&state, &pr).cloned() else { continue };
         if branch_excluded(&state, &branch, &options.pr_sweep_ignore_branch_prefixes) { continue; }
         let started = read_start();
@@ -91,7 +91,7 @@ pub async fn sweep(domain: &DomainRuntime, github: &GitHub, options: &OptionsFil
             log!("open PR sweep leaves {}: it is not the pull request Alondra has by that name", found.url);
             continue;
         };
-        let state = domain.state()?;
+        let state = domain.state();
         let (task_id, pr_id) = (known.task_id.clone(), known.id.clone());
         let reopened = state.pull_requests.get(&pr_id).is_none_or(|pr| pr.state != PrState::Open);
         let command = if !reopened && state.tasks.get(&task_id).is_some_and(|task| task.state == TaskState::Cancelled) {
@@ -106,7 +106,7 @@ pub async fn sweep(domain: &DomainRuntime, github: &GitHub, options: &OptionsFil
     Ok(())
 }
 
-pub async fn run(domain: Arc<DomainRuntime>, home: std::path::PathBuf, user_home: std::path::PathBuf) {
+pub async fn run(domain: Arc<dyn Runtime>, home: std::path::PathBuf, user_home: std::path::PathBuf) {
     let mut interval = clock::interval_at(clock::instant() + FIRST_SWEEP, SWEEP_INTERVAL);
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
@@ -118,7 +118,7 @@ pub async fn run(domain: Arc<DomainRuntime>, home: std::path::PathBuf, user_home
                     log!("open PR sweep has no GitHub to read");
                     continue;
                 };
-                if let Err(error) = sweep(&domain, &github, &options, &user_home).await {
+                if let Err(error) = sweep(&*domain, &github, &options, &user_home).await {
                     log!("open PR sweep failed: {error}");
                 }
             }

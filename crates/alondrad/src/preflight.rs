@@ -29,7 +29,7 @@ const STATE_FILES: [&str; 6] = [
 ];
 
 /// How the root opens the engine at a home, on the journal it is kept in.
-pub type Opener = fn(&Path, &dyn JournalFiles) -> Result<alondra_engine_sdk::domain_runtime::DomainRuntime>;
+pub type Opener = fn(&Path, &dyn JournalFiles) -> Result<alondra_engine_kernel::domain_runtime::DomainRuntime>;
 
 /// `open` opens the engine as the root does, and `wire` gives the domain the root's output
 /// adapters.

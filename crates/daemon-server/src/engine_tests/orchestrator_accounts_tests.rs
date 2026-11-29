@@ -6,7 +6,6 @@ use alondra_domain_model::orchestrator_batch::BATCH_PROBLEM_PREFIX;
 use alondra_domain_model::*;
 use alondra_engine_orchestrator::domain_orchestrator::{self, testing::Fixture};
 use alondra_engine_orchestrator::engine::OrchestratorOf as _;
-use crate::domain_runtime::DomainRuntime;
 use std::os::unix::fs::DirBuilderExt;
 use std::sync::Arc;
 
@@ -18,16 +17,16 @@ fn fixture() -> super::PlayedOrchestrator {
     std::fs::DirBuilder::new().mode(0o700).create(&root).unwrap();
     let home = root.join("home");
     std::fs::create_dir_all(&home).unwrap();
-    let domain = Arc::new(alondra_daemon_engine::wiring::open(&home).unwrap());
+    let domain = Arc::new(crate::engine_opening::open(&home).unwrap());
     super::PlayedOrchestrator::over(root, domain, home)
 }
 
-fn command(domain: &DomainRuntime, actor: Actor, id: &str, command: Command) {
-    let state = domain.state().unwrap();
-    domain.execute(&actor, &CommandEnvelope {
+fn command(domain: &dyn alondra_engine_ports::Runtime, id: &str, command: Command) {
+    let state = domain.state();
+    domain.execute_as_system(CommandEnvelope {
         protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(),
         command_id: id.into(), expected_revision: state.revision, command,
-    }, None, || Ok(())).unwrap();
+    }).unwrap();
 }
 
 /// A question from an Agent to the orchestrator: one orchestrator inbox message.
@@ -35,22 +34,22 @@ fn ask_orchestrator(f: &Fixture, n: u32) {
     f.ask(n, &format!("Where do I put change {n}?"));
 }
 
-fn outbox(domain: &DomainRuntime) -> Vec<(i64, String)> {
-    domain.store.lock().unwrap().pending_messages().unwrap().into_iter()
+fn outbox(domain: &dyn alondra_engine_ports::Runtime) -> Vec<(i64, String)> {
+    domain.store().lock().unwrap().pending_messages().unwrap().into_iter()
         .filter(|m| m.recipient_kind == "orchestrator").map(|m| (m.id, m.state)).collect()
 }
 
 /// The orchestrator's inbox without the reminders `settle` sent back to it.
-fn unhandled(domain: &DomainRuntime) -> Vec<(i64, String)> {
+fn unhandled(domain: &dyn alondra_engine_ports::Runtime) -> Vec<(i64, String)> {
     use alondra_domain_model::orchestrator_cards::{UNANSWERED_NOTICE_PREFIX, UNSETTLED_NOTICE_PREFIX, UNSPLIT_NOTICE_PREFIX};
-    domain.store.lock().unwrap().pending_messages().unwrap().into_iter()
+    domain.store().lock().unwrap().pending_messages().unwrap().into_iter()
         .filter(|m| m.recipient_kind == "orchestrator" && m.interaction_id.as_ref()
             .is_none_or(|id| ![UNANSWERED_NOTICE_PREFIX, UNSETTLED_NOTICE_PREFIX, UNSPLIT_NOTICE_PREFIX].iter().any(|prefix| id.starts_with(prefix))))
         .map(|m| (m.id, m.state)).collect()
 }
 
-fn attempts(domain: &DomainRuntime) -> Vec<(i64, String, Option<String>)> {
-    domain.store.lock().unwrap().delivery_evidence_page(0).unwrap().into_iter()
+fn attempts(domain: &dyn alondra_engine_ports::Runtime) -> Vec<(i64, String, Option<String>)> {
+    domain.store().lock().unwrap().delivery_evidence_page(0).unwrap().into_iter()
         .filter(|i| i.recipient_kind == "orchestrator").map(|i| (i.message_id, i.state, i.reason)).collect()
 }
 
@@ -60,11 +59,11 @@ fn accounts_seen(f: &Fixture, id: &str, state: alondra_core::accounts::AccountSt
         provider: Provider::Claude, id: AccountId::default_account(), name: "default".into(), state,
         native_identity: None, email: None, plan: None, billing: AccountBilling::default(), sign_ins: 0, profile: None,
     }];
-    command(&f.executor.domain, Actor::System, id, Command::RecordAccounts { accounts, reserve: alondra_core::usage::default_reserve() });
+    command(&*f.executor.domain, id, Command::RecordAccounts { accounts, reserve: alondra_core::usage::default_reserve() });
     if state == alondra_core::accounts::AccountState::SignedIn {
         let catalog = alondra_core::model_selection::AccountModelCatalog { account: alondra_core::accounts::AccountKey::native(Provider::Claude), revision: "fixture-models".into(), native_default: None, measured_at: alondra_core::now_millis(),
             models: vec![alondra_core::model_selection::CatalogModel { model: "opus".into(), display_name: "Native fixture model".into(), reasoning_efforts: vec![], default_reasoning_effort: None, context_window: Some(200000), input_modalities: vec!["text".into()], is_default: false, hidden: false }] };
-        command(&f.executor.domain, Actor::System, &format!("{id}-models"), Command::RecordModelCatalog { catalog });
+        command(&*f.executor.domain, &format!("{id}-models"), Command::RecordModelCatalog { catalog });
     }
 }
 
@@ -113,9 +112,9 @@ async fn a_request_on_a_fresh_install_says_each_reason_it_waits_and_runs_once_cl
     std::fs::write(&options, connected).unwrap();
     let profiles = alondra_core::options::OptionsFile::parse(&std::fs::read_to_string(&options).unwrap()).unwrap().model_profiles;
     let version = alondra_core::model_selection::profiles_version(&profiles);
-    command(domain, Actor::System, "connected-profiles", Command::RecordModelProfiles { profiles, version });
+    command(&**domain, "connected-profiles", Command::RecordModelProfiles { profiles, version });
     accounts_seen(&f, "connected", alondra_core::accounts::AccountState::SignedIn);
-    command(domain, Actor::System, "connected-order", Command::RecordAccountConfiguration { order: vec![AccountKey::native(Provider::Claude)], version: "connected".into() });
+    command(&**domain, "connected-order", Command::RecordAccountConfiguration { order: vec![AccountKey::native(Provider::Claude)], version: "connected".into() });
     f.tick().await;
     assert_eq!(f.starts().len(), 1, "connecting Claude runs the request that waited");
     assert_eq!(domain.engine().account_wait().reason(), None);
@@ -151,8 +150,8 @@ async fn a_run_that_hits_the_limit_before_working_pauses_everything_and_is_retri
         "until is the reset Claude reported, an hour after the run: {until}");
     let runtime = domain_orchestrator::load(&f.executor.home).unwrap();
     assert!(runtime.active_run.is_none() && runtime.last_error.is_none() && runtime.failure.is_none() && runtime.consecutive_failures == 0 && runtime.retry_at.is_none(), "{runtime:?}");
-    assert_eq!(outbox(domain).iter().map(|(_, state)| state.as_str()).collect::<Vec<_>>(), ["retryable"]);
-    assert!(!domain.state().unwrap().interactions.keys().any(|id| id.0.starts_with(BATCH_PROBLEM_PREFIX)), "a limit is not a Problem for the user to decide");
+    assert_eq!(outbox(&**domain).iter().map(|(_, state)| state.as_str()).collect::<Vec<_>>(), ["retryable"]);
+    assert!(!domain.state().interactions.keys().any(|id| id.0.starts_with(BATCH_PROBLEM_PREFIX)), "a limit is not a Problem for the user to decide");
 
     f.tick().await;
     assert_eq!(f.starts().len(), 1, "nothing runs until the reset");
@@ -167,6 +166,6 @@ async fn a_run_that_hits_the_limit_before_working_pauses_everything_and_is_retri
     domain.live().usage_pause.resume(alondra_core::now_millis());
     f.tick().await;
     assert_eq!(f.starts().len(), 2, "after the reset the probe finds room: the same batch is retried");
-    assert!(unhandled(domain).is_empty());
-    assert!(attempts(domain).iter().any(|(_, state, _)| state == "handed"));
+    assert!(unhandled(&**domain).is_empty());
+    assert!(attempts(&**domain).iter().any(|(_, state, _)| state == "handed"));
 }

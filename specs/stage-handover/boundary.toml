@@ -1,13 +1,13 @@
 id = "stage-handover"
 owns = [
-  "crates/engine-kernel/src/stage_packet.rs",
+  "crates/engine-kernel-api/src/stage_packet.rs",
   "crates/store/src/context_handoff.rs",
 ]
 
 [[suite]]
 id = "kernel"
-run = ["bazelisk", "test", "//crates/engine-kernel:engine_kernel_test"]
-tests = ["crates/engine-kernel/src/stage_packet_tests.rs"]
+run = ["bazelisk", "test", "//crates/engine-kernel-api:engine_kernel_api_test"]
+tests = ["crates/engine-kernel-api/src/stage_packet_tests.rs"]
 timeout_minutes = 60
 
 [[suite]]

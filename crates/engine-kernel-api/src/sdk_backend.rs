@@ -5,7 +5,6 @@
 //! HOME and with the Claude profile the daemon was set up with (`claude_account::configured_profile`),
 //! so it signs in as the user does and as setup and doctor check; Seatbelt confinement stays
 //! optional.
-use crate::domain_runtime::DomainRuntime;
 use crate::locks::Poisonable as _;
 use alondra_core::accounts::AccountId;
 use alondra_engine_ports::agent_host::{AgentHost, ProbeRun};
@@ -54,13 +53,9 @@ struct Enabled(std::sync::OnceLock<(SdkBackend, std::sync::Weak<dyn alondra_engi
 
 crate::extension!(Enabled);
 
-impl DomainRuntime {
-    /// Only a daemon whose configuration names an SDK backend calls this, once.
-    pub fn enable_sdk(self: &std::sync::Arc<Self>, backend: SdkBackend) {
-        let shared: std::sync::Arc<dyn alondra_engine_ports::Runtime> = self.clone();
-        let runtime = std::sync::Arc::downgrade(&shared);
-        let _ = self.extension::<Enabled>().0.set((backend, runtime));
-    }
+/// Only a daemon whose configuration names an SDK backend calls this, once.
+pub fn enable(runtime: &std::sync::Arc<dyn alondra_engine_ports::Runtime>, backend: SdkBackend) {
+    let _ = alondra_engine_ports::extension::<Enabled>(&**runtime).0.set((backend, std::sync::Arc::downgrade(runtime)));
 }
 
 /// The SDK backend of a runtime and the runtime its owners run on, when the daemon has one.
@@ -432,12 +427,14 @@ mod tests {
         (keg.join("bin/alondrad"), tools)
     }
 
-    /// Hosts whose command lines run for real, as the release's do.
+    /// Hosts that answer `--version` with what the Claude Code the command names would print, read
+    /// from the program `claude_code` wrote, so the test starts no process.
     fn running() -> std::sync::Arc<alondra_engine_doubles::agent_host::InProcessHosts> {
         let hosts = std::sync::Arc::new(alondra_engine_doubles::agent_host::InProcessHosts::default());
         hosts.set_probe(|run| {
-            let output = std::process::Command::new(run.command.get_program()).args(run.command.get_args()).output()?;
-            Ok(alondra_engine_ports::agent_host::ProbeOutput { success: output.status.success(), stdout: output.stdout, stderr: output.stderr })
+            let script = std::fs::read_to_string(run.command.get_program())?;
+            let printed = script.lines().find_map(|line| line.strip_prefix("echo '")?.strip_suffix('\'')).unwrap_or_default();
+            Ok(alondra_engine_ports::agent_host::ProbeOutput { success: true, stdout: format!("{printed}\n").into_bytes(), stderr: Vec::new() })
         });
         hosts
     }

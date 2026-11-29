@@ -1,5 +1,5 @@
 //! The accounts' tests (`accounts`) that start nodes through the SDK.
-use alondra_engine_kernel::sdk_backend::SdkOf as _;
+use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -9,7 +9,7 @@ use alondra_domain_model::Actor;
 use serde_json::json;
 use crate::domain_runtime::DomainRuntime;
 use alondra_daemon_engine::accounts::*;
-use alondra_daemon_engine::accounts::fixtures::*;
+use crate::accounts_fixtures::*;
 use std::os::unix::fs::PermissionsExt as _;
 
 fn fixture() -> Fixture {

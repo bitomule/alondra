@@ -57,7 +57,7 @@ fn task_then_on_next_spawn(f: &Fixture, requests: &[&str], after: impl FnOnce() 
                 },
             };
             drop(state);
-            domain.execute_bearer(bearer, &envelope).unwrap();
+            crate::domain_runtime::DomainRuntime::of(&*domain).execute_bearer(bearer, &envelope).unwrap();
         }
         after();
         done.store(true, Ordering::SeqCst);
@@ -188,7 +188,7 @@ async fn non_actionable_confirmed_batch_interruption_continues_without_repeating
     assert!(runtime.active_run.is_none());
     assert_eq!(runtime.batch_handoffs.len(), 1);
     let run = &runtime.batch_handoffs[0].run_id;
-    assert_eq!(f.domain().store.lock().unwrap().batch_effects(run).unwrap().len(), 1);
+    assert_eq!(f.domain().store().lock().unwrap().batch_effects(run).unwrap().len(), 1);
     assert!(f.cards(PROBLEM_PREFIX).is_empty());
     assert_eq!(f.domain().read().state().tasks.len(), 1);
     let (_hold, stop) = tokio::sync::watch::channel(false);
@@ -198,7 +198,7 @@ async fn non_actionable_confirmed_batch_interruption_continues_without_repeating
     assert_eq!(f.starts().len(), 2);
     assert!(f.prompts().last().unwrap().contains("CONFIRMED BATCH HANDOFF"));
     assert_eq!(f.domain().read().state().tasks.len(), 1, "the committed task is not created twice");
-    assert_eq!(f.domain().store.lock().unwrap().batch_effects(run).unwrap().len(), 1);
+    assert_eq!(f.domain().store().lock().unwrap().batch_effects(run).unwrap().len(), 1);
     assert!(load(&f.executor.home).unwrap().batch_handoffs.is_empty());
     assert!(f.cards(PROBLEM_PREFIX).is_empty());
 }
@@ -329,7 +329,7 @@ async fn an_already_uncertain_claim_can_be_acknowledged_without_resurrecting_its
         .collect();
     let (claims, owner) = f
         .domain()
-        .store
+        .store()
         .lock()
         .unwrap()
         .claim_selected_orchestrator_batch(
@@ -342,7 +342,7 @@ async fn an_already_uncertain_claim_can_be_acknowledged_without_resurrecting_its
         .unwrap();
     drop(owner);
     {
-        let mut store = f.domain().store.lock().unwrap();
+        let mut store = f.domain().store().lock().unwrap();
         store
             .begin_tool_operation(
                 "uncertain",

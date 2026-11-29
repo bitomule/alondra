@@ -82,27 +82,6 @@ impl DomainRuntime {
             if changed.changed().await.is_err() { return Err(StoreError::Storage(anyhow::anyhow!("The operation drain stopped before its writers finished"))); }
         }
     }
-
-    /// The operations of a run whose result nobody knows, as `kind:state(code)`, for the log.
-    pub fn unconfirmed_operations(&self, run: &str) -> Vec<String> {
-        let operations = self.store.lock_or_exit("the domain store").tool_operations(run).unwrap_or_default();
-        operations.iter().filter(|row| crate::domain_store::batch_effects::is_unconfirmed(row)).map(|row| {
-            let code = row.4.as_deref().and_then(|error| serde_json::from_str::<DomainError>(error).ok()).map_or(String::new(), |error| format!("({})", error.code));
-            format!("{}:{}{code}",row.1,row.2)
-        }).collect()
-    }
-
-    pub fn confirmed_batch_effects(&self, run: &str, admitted: &[String]) -> std::result::Result<bool,StoreError> {
-        let store = self.store.lock_or_exit("the domain store");
-        let operations = store.tool_operations(run)?;
-        if operations.iter().any(crate::domain_store::batch_effects::is_unconfirmed) { return Ok(false); }
-        let mut confirmed = std::collections::BTreeMap::<String,usize>::new();
-        for effect in store.batch_effects(run)? { if effect.changed { *confirmed.entry(effect.kind).or_default() += 1; } }
-        for (_,kind,_,_,_) in operations { *confirmed.entry(kind).or_default() += 1; }
-        let mut required = std::collections::BTreeMap::<&str,usize>::new();
-        for kind in admitted { *required.entry(kind.as_str()).or_default() += 1; }
-        Ok(required.into_iter().all(|(kind,count)| confirmed.get(kind).copied().unwrap_or(0) >= count))
-    }
 }
 
 /// Dropping the HTTP consumer does not cancel an admitted physical operation. Its executor

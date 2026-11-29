@@ -1,3 +1,4 @@
+use crate::domain_runtime::DomainRuntime;
 use super::*;
 use crate::domain_github::tests::{Fixture, open};
 use crate::domain_github::{ObservationFailures, reconcile};

@@ -5,7 +5,7 @@ use crate::engine::EngineOf as _;
 use crate::locks::Poisonable as _;
 use alondra_engine_ports::Runtime;
 use alondra_domain_model::{DomainState, InteractionPayload, NodePhase, Reaction, START_RETRY, Start, StartProblem, TaskId};
-use alondra_engine_kernel::start_failures::{failed, problem_of, raise};
+use alondra_engine_kernel_api::start_failures::{failed, problem_of, raise};
 use anyhow::Result;
 use std::path::Path;
 
@@ -85,7 +85,7 @@ fn record_plan_cancels(domain: &dyn Runtime, state: &DomainState) -> Result<()> 
 async fn retry(domain: &dyn Runtime, home: &Path, task: &TaskId, closed: bool) -> Result<()> {
     let untrusted = domain.state().last_start_problem(task).and_then(|problem| serde_json::from_str::<StartProblem>(&problem.body).ok());
     if let Some(StartProblem::Untrusted { folder, .. }) = untrusted
-        && let Err(error) = domain.ports().accounts().grant_trust(Path::new(&folder), &alondra_engine_kernel::accounts_file::profiles(home))
+        && let Err(error) = domain.ports().accounts().grant_trust(Path::new(&folder), &alondra_engine_kernel_api::accounts_file::profiles(home))
     {
         log!("could not trust {folder} in Claude Code for {task}: {error}");
         return failed(domain, task, StartProblem::Untrusted { folder, error: Some(error) }, alondra_core::now_millis());

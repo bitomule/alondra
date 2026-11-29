@@ -1,6 +1,6 @@
 //! How Alondra starts a task by itself: the launch plan every task is created with,
 //! stored beside it, and the checks it must pass when it is given.
-use alondra_engine_kernel::domain_runtime::RuntimeRecords as _;
+use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
 use alondra_engine_ports::Runtime;
 use alondra_domain_model::{Command, DomainError, RequestId, SuggestionDecision};
 use std::path::Path;

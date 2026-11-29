@@ -2,8 +2,8 @@
 //! Agent for a Task, type a message into an Agent's session, press Esc in it and read the
 //! machine. Each call carries the orchestrator execution's bearer; the domain changes a call
 //! implies (the new Agent, an assignment, a reopened Task) are that orchestrator's commands.
-use alondra_engine_kernel::sdk_backend::SdkOf as _;
-use alondra_engine_kernel::domain_runtime::RuntimeRecords as _;
+use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
+use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
 use crate::gate::GateOf as _;
 use crate::hosts::HostsOf as _;
 use crate::live::LiveOf as _;
@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-pub use alondra_engine_kernel::launches::{
+pub use alondra_engine_kernel_api::launches::{
     CanonicalTaskContext, MissionAuthor, approved_plan, canonical_task_context, own_worktree, producer_prompt,
     validate_native_requirements, validate_request_selection,
 };
@@ -676,7 +676,7 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
     let first_run = !prior_native && reopening.is_none() && task.stages.runs.is_empty();
     let staged = body.stages.as_ref().is_some_and(|choice| choice.staged) && first_run;
     let mission = if staged {
-        format!("{mission}\n\n{}", alondra_engine_kernel::launches::AUTHOR_MISSION)
+        format!("{mission}\n\n{}", alondra_engine_kernel_api::launches::AUTHOR_MISSION)
     } else {
         let settings = std::fs::read(Path::new(&cwd).join(alondra_domain_model::specs::SETTINGS_PATH)).ok();
         let chose_stages = body.stages.as_ref().is_some_and(|choice| choice.staged) || task.stages.staged;

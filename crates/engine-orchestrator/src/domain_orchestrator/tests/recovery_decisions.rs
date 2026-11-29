@@ -23,7 +23,7 @@ fn batch_with_confirmed_effect(f: &Fixture, selected: bool) -> Run {
     });
     let (claims, owner) = if let Some(selection) = &selection {
         f.domain()
-            .store
+            .store()
             .lock()
             .unwrap()
             .claim_selected_orchestrator_batch(
@@ -36,7 +36,7 @@ fn batch_with_confirmed_effect(f: &Fixture, selected: bool) -> Run {
             .unwrap()
     } else {
         f.domain()
-            .store
+            .store()
             .lock()
             .unwrap()
             .claim_orchestrator_batch(
@@ -49,7 +49,7 @@ fn batch_with_confirmed_effect(f: &Fixture, selected: bool) -> Run {
     };
     drop(owner);
     let bearer = f.domain().bind_orchestrator("legacy-confirmed").unwrap();
-    f.domain()
+    crate::domain_runtime::DomainRuntime::of(f.domain())
         .execute_bearer(
             bearer.expose_for_child_environment(),
             &CommandEnvelope {
@@ -85,7 +85,7 @@ fn batch_with_confirmed_effect(f: &Fixture, selected: bool) -> Run {
     .unwrap();
     assert_eq!(
         f.domain()
-            .store
+            .store()
             .lock()
             .unwrap()
             .batch_selection(&run.id)
@@ -105,7 +105,7 @@ fn batch_with_confirmed_effect(f: &Fixture, selected: bool) -> Run {
 }
 
 fn assert_legacy_claims_discarded(executor: &Executor, run: &Run) {
-    let store = executor.domain.store.lock().unwrap();
+    let store = executor.domain.store().lock().unwrap();
     let attempts = store.delivery_evidence_page(0).unwrap();
     assert!(
         attempts
@@ -159,10 +159,9 @@ async fn legacy_confirmed_batch_without_selection_resolves_on_startup_and_new_re
     );
     assert!(f.starts().is_empty());
     let (backend, _) = f.domain().sdk().unwrap();
-    restarted.domain.enable_sdk(backend.clone());
+    crate::sdk_backend::enable(&restarted.domain, backend.clone());
     let epoch = restarted.domain.read().state().data_epoch.clone();
-    restarted
-        .domain
+    crate::domain_runtime::DomainRuntime::of(&*restarted.domain)
         .execute_fixture(
             &Actor::User {
                 user_id: "u".into(),
@@ -235,7 +234,7 @@ async fn legacy_resolution_save_failure_keeps_claims_and_preserves_an_unrelated_
         assert_eq!(load(&f.executor.home).unwrap(), before);
         let attempts = f
             .domain()
-            .store
+            .store()
             .lock()
             .unwrap()
             .delivery_evidence_page(0)
@@ -330,7 +329,7 @@ async fn selected_continuation_metadata_save_failure_keeps_old_claims_recoverabl
         assert_eq!(load(&f.executor.home).unwrap(), before);
         let attempts = f
             .domain()
-            .store
+            .store()
             .lock()
             .unwrap()
             .delivery_evidence_page(0)
@@ -437,7 +436,7 @@ async fn persisted_handoff_survives_reconcile_failure_and_restart_without_a_cold
         );
         let attempts = restarted
             .domain
-            .store
+            .store()
             .lock()
             .unwrap()
             .delivery_evidence_page(0)
@@ -487,7 +486,7 @@ async fn startup_preserves_a_current_cancelled_batch_without_legacy_recovery() {
     assert!(restarted.pending().unwrap().is_empty());
     let attempts = restarted
         .domain
-        .store
+        .store()
         .lock()
         .unwrap()
         .delivery_evidence_page(0)
@@ -510,7 +509,7 @@ async fn startup_still_resolves_a_legacy_sessionless_batch() {
     let message = f.executor.pending().unwrap()[0].id;
     let epoch = f.domain().read().state().data_epoch.clone();
     let claim = {
-        let mut store = f.domain().store.lock().unwrap();
+        let mut store = f.domain().store().lock().unwrap();
         let claim = store.claim_message(message).unwrap().unwrap();
         store
             .bind_batch_effects("legacy-sessionless", &epoch)
@@ -549,7 +548,7 @@ async fn startup_still_resolves_a_legacy_sessionless_batch() {
     assert!(restarted.pending().unwrap().is_empty());
     let attempts = restarted
         .domain
-        .store
+        .store()
         .lock()
         .unwrap()
         .delivery_evidence_page(0)
@@ -576,7 +575,7 @@ fn ambiguous_batch(f: &Fixture, messages: bool) -> Run {
         .iter()
         .map(|message| message.id)
         .collect();
-    let mut store = f.domain().store.lock().unwrap();
+    let mut store = f.domain().store().lock().unwrap();
     let (claims, owner) = store
         .claim_selected_orchestrator_batch(
             &ids,
@@ -651,7 +650,7 @@ async fn completed_batch_claims_are_handed_after_restart_before_delivery_commit(
     let domain = Arc::new(crate::wiring::open(&f.executor.home).unwrap());
     assert!(
         domain
-            .store
+            .store()
             .lock()
             .unwrap()
             .delivery_evidence_page(0)
@@ -668,7 +667,7 @@ async fn completed_batch_claims_are_handed_after_restart_before_delivery_commit(
     restarted.repair_incomplete().await.unwrap();
     let attempts = restarted
         .domain
-        .store
+        .store()
         .lock()
         .unwrap()
         .delivery_evidence_page(0)
@@ -730,7 +729,7 @@ async fn explicit_decisions_finish_after_runtime_save_failure_without_a_second_u
             let target = if retry { "retryable" } else { "discarded" };
             let attempts = restarted
                 .domain
-                .store
+                .store()
                 .lock()
                 .unwrap()
                 .delivery_evidence_page(0)
@@ -769,7 +768,7 @@ async fn failed_explicit_decision_commit_leaves_every_claim_uncertain() {
     assert!(f.domain().orchestrator().stop.lock().unwrap().is_some());
     let attempts = f
         .domain()
-        .store
+        .store()
         .lock()
         .unwrap()
         .delivery_evidence_page(0)
@@ -783,7 +782,7 @@ async fn failed_explicit_decision_commit_leaves_every_claim_uncertain() {
     let epoch = f.domain().read().state().data_epoch.clone();
     let batches = f
         .domain()
-        .store
+        .store()
         .lock()
         .unwrap()
         .unfinished_orchestrator_batches(&epoch, Some(&run.id), None)
@@ -939,11 +938,11 @@ fn batch_cut_while_working(f: &Fixture, unconfirmed: bool) -> Run {
     let epoch = f.domain().read().state().data_epoch.clone();
     let ids: Vec<_> = f.executor.pending().unwrap().iter().map(|message| message.id).collect();
     let selection = crate::orchestrator_provider::selection(f.domain(), &f.executor.home, now_millis()).unwrap();
-    let (claims, owner) = f.domain().store.lock().unwrap()
+    let (claims, owner) = f.domain().store().lock().unwrap()
         .claim_selected_orchestrator_batch(&ids, "cut", "cut-session", epoch, Some(&selection)).unwrap();
     drop(owner);
     if unconfirmed {
-        f.domain().store.lock().unwrap().begin_tool_operation("cut", "call", "launch", &serde_json::json!({"task":"unknown"})).unwrap();
+        f.domain().store().lock().unwrap().begin_tool_operation("cut", "call", "launch", &serde_json::json!({"task":"unknown"})).unwrap();
     }
     let run = Run {
         id: "cut".into(),

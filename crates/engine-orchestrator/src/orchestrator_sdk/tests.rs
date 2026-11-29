@@ -1,7 +1,7 @@
 //! Orchestrator batches through the real SDK host: the pinned Node host with the official SDK and
 //! a fake native Claude that answers each prompt as its marker says. A held turn waits on a FIFO
 //! the test writes, never on a clock.
-use alondra_engine_kernel::sdk_backend::SdkOf as _;
+use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use super::*;
 use crate::domain_orchestrator::testing::{Fixture, fixture};
 use crate::domain_orchestrator::{Failure, Run, Runtime, load, save};
@@ -28,7 +28,7 @@ async fn a_batch_through_the_sdk_is_one_turn_and_is_handed_once() {
     assert!(f.arguments().contains(&format!("--session-id={conversation}")), "Claude starts the conversation: {:?}", f.arguments());
     assert!(f.arguments().contains(&"--permission-mode=auto".to_owned()), "{:?}", f.arguments());
     {
-        let store = f.domain().store.lock().unwrap();
+        let store = f.domain().store().lock().unwrap();
         for item in store.delivery_evidence_page(0).unwrap().into_iter().filter(|i| i.recipient_kind == "orchestrator") {
             assert_eq!(store.orchestrator_delivery(item.attempt_id).unwrap().as_deref(), Some(session.as_str()), "each message records the batch's own session it was handed to");
         }
@@ -64,7 +64,7 @@ async fn every_batch_resumes_the_one_conversation_and_reads_only_what_changed() 
         let runtime = load(&f.executor.home).unwrap();
         let session = runtime.conversation.as_ref().unwrap().id.clone();
         books.push(runtime.session_id.unwrap());
-        bases.push(f.domain().state().unwrap().orchestrator_batch_base);
+        bases.push(f.domain().state().orchestrator_batch_base);
         if n == 1 {
             assert!(arguments.contains(&format!("--session-id={session}")) && resumed(&arguments).is_none(), "the first batch starts it: {arguments:?}");
             f.run(Actor::Orchestrator { generation: 0 }, "question", Command::AskQuestion {
@@ -168,8 +168,8 @@ async fn the_conversation_starts_anew_at_its_size_limit_after_its_cache_expired_
 async fn after_the_update_a_claude_p_batch_left_running_is_not_repeated_and_the_next_runs_through_the_sdk() {
     let f = fixture();
     f.tell("m-1", "Where do I put change 1?");
-    let pending = f.domain().store.lock().unwrap().pending_messages().unwrap().into_iter().find(|message| message.recipient_kind == "orchestrator").unwrap().id;
-    let claim = f.domain().store.lock().unwrap().claim_message(pending).unwrap().unwrap();
+    let pending = f.domain().store().lock().unwrap().pending_messages().unwrap().into_iter().find(|message| message.recipient_kind == "orchestrator").unwrap().id;
+    let claim = f.domain().store().lock().unwrap().claim_message(pending).unwrap().unwrap();
     save(&f.executor.home, &Runtime {
         session_id: Some("0f0f0f0f-0000-4000-8000-000000000001".into()),
         active_run: Some(Run { id: "claude-p-run".into(), message_ids: vec![claim.message.id], attempts: vec![(claim.attempt_id, claim.version)], started_at: 1, spawned: true, replans_only: false }),
@@ -202,7 +202,7 @@ async fn a_message_that_arrives_during_a_turn_waits_for_the_next_batch() {
     assert!(prompts[0].contains("change 1") && !prompts[0].contains("change 2"), "the message that came during the turn is not in it: {}", prompts[0]);
     assert_eq!(f.attempts(), ["handed"]);
     assert_eq!(f.pending(), 1, "it waits for the next batch");
-    assert!(!f.domain().state().unwrap().requests[&"m-2".into()].closed, "nothing settles a message the orchestrator has not seen");
+    assert!(!f.domain().state().requests[&"m-2".into()].closed, "nothing settles a message the orchestrator has not seen");
     f.tick().await;
     let prompts = f.prompts();
     assert_eq!(prompts.len(), 2, "{prompts:?}");
@@ -214,8 +214,8 @@ async fn a_message_that_arrives_during_a_turn_waits_for_the_next_batch() {
 fn the_host_of_a_batch_takes_one_prompt_and_refuses_another() {
     let f = fixture();
     let session = "00000000-0000-4000-8000-00000000c0de";
-    let epoch = f.domain().state().unwrap().data_epoch.clone();
-    let (claims, owner) = f.domain().store.lock().unwrap().claim_orchestrator_batch(&[], "run-refuses", session, epoch).unwrap();
+    let epoch = f.domain().state().data_epoch.clone();
+    let (claims, owner) = f.domain().store().lock().unwrap().claim_orchestrator_batch(&[], "run-refuses", session, epoch).unwrap();
     assert!(claims.is_empty());
     let (backend, _) = f.domain().sdk().unwrap();
     let directory = f.executor.home.join("runtime/orchestrator");
@@ -251,9 +251,9 @@ fn the_host_of_a_batch_takes_one_prompt_and_refuses_another() {
 #[test]
 fn the_projects_root_is_readable_and_never_writable() {
     let f = fixture();
-    let epoch = f.domain().state().unwrap().data_epoch.clone();
+    let epoch = f.domain().state().data_epoch.clone();
     let batch = |root: Option<&Path>| {
-        let (_, owner) = f.domain().store.lock().unwrap().claim_orchestrator_batch(&[], &alondra_foundation::random_hex(8), "00000000-0000-4000-8000-00000000c0de", epoch.clone()).unwrap();
+        let (_, owner) = f.domain().store().lock().unwrap().claim_orchestrator_batch(&[], &alondra_foundation::random_hex(8), "00000000-0000-4000-8000-00000000c0de", epoch.clone()).unwrap();
         let plugin = |name| f.domain().ports().plugins().registered(&f.claude_home, name).unwrap();
         Batch {
             owner, backend: f.domain().sdk().unwrap().0.clone(), home: f.executor.home.clone(), directory: f.executor.home.join("runtime/orchestrator"),
@@ -440,8 +440,8 @@ async fn a_no_effect_cancellation_retires_its_remembered_logical_stop() {
 #[tokio::test]
 async fn a_turn_cancelled_after_a_change_the_run_never_read_is_the_users_call() {
     let f = cancelled_while_held("fixture:quiet-hold", |f, capability| {
-        let state = f.domain().state().unwrap();
-        f.domain().execute_bearer(capability, &CommandEnvelope {
+        let state = f.domain().state();
+        crate::domain_runtime::DomainRuntime::of(f.domain()).execute_bearer(capability, &CommandEnvelope {
             protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(),
             command_id: "tool-call".into(), expected_revision: state.revision,
             command: Command::CreateRequest { request_id: "r-2".into(), body: "Change 2".into(), auto_merge: false, maintenance: false, message: false },
@@ -453,7 +453,7 @@ async fn a_turn_cancelled_after_a_change_the_run_never_read_is_the_users_call() 
     assert_eq!(f.attempts(), ["uncertain"]);
     let cards = f.cards("problem-orchestrator-");
     assert_eq!(cards.len(), 1);
-    let body = &f.domain().state().unwrap().interactions[&cards[0].clone().into()].body;
+    let body = &f.domain().state().interactions[&cards[0].clone().into()].body;
     assert_eq!(alondra_domain_model::orchestrator_batch::BatchProblem::from_body(body).unwrap().calls, ["create_request"]);
 }
 

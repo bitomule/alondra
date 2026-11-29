@@ -61,13 +61,13 @@ pub(crate) use engine_fixtures::owner::SdkLaunches;
 pub(crate) fn wired() {
     alondra_foundation::durability::relax();
     alondra_engine_kernel::TEST_JOURNAL.get_or_init(|| &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules));
-    alondra_daemon_engine::wiring::open_with(open_at);
+    crate::engine_opening::open_with(open_at);
 }
 
 /// The runtime as the daemon opens it, with the doubles of the Mac and of GitHub, the agent hosts of this target
 /// and a gate that is unpaced and launches on the disk the machine watch measured; every command it
 /// accepts keeps the domain's invariants or fails the test.
-pub(crate) fn open_at(home: &std::path::Path, database: &std::path::Path, files: &dyn alondra_engine_ports::journal::JournalFiles) -> anyhow::Result<alondra_engine_sdk::domain_runtime::DomainRuntime> {
+pub(crate) fn open_at(home: &std::path::Path, database: &std::path::Path, files: &dyn alondra_engine_ports::journal::JournalFiles) -> anyhow::Result<alondra_engine_kernel::domain_runtime::DomainRuntime> {
     alondra_domain_model::invariants::check_after_every_command();
     let runtime = engine_assembly::open_engine_at(home, database, files)?;
     alondra_provider_codex::wire(runtime.ports());
@@ -99,17 +99,17 @@ impl crate::domain_bootstrap::DomainDaemon {
     pub(crate) fn open(home: &std::path::Path, files: &dyn alondra_engine_ports::journal::JournalFiles) -> anyhow::Result<std::sync::Arc<Self>> {
         crate::domain_bootstrap::require_database(home)?;
         wired();
-        Self::over(home, alondra_daemon_engine::wiring::open_on(home, &alondra_engine_ports::journal::active_path(home), files)?)
+        Self::over(home, crate::engine_opening::open_on(home, &alondra_engine_ports::journal::active_path(home), files)?)
     }
 }
 
 /// `open_at` at the home's active database; the engine's fixtures this thread opens open the same.
-pub(crate) fn open(home: &std::path::Path) -> anyhow::Result<alondra_engine_sdk::domain_runtime::DomainRuntime> {
+pub(crate) fn open(home: &std::path::Path) -> anyhow::Result<alondra_engine_kernel::domain_runtime::DomainRuntime> {
     open_on(home, &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules))
 }
 
 /// `open_at` at the home's active database, on `files`, as the root opens the engine.
-pub(crate) fn open_on(home: &std::path::Path, files: &dyn alondra_engine_ports::journal::JournalFiles) -> anyhow::Result<alondra_engine_sdk::domain_runtime::DomainRuntime> {
+pub(crate) fn open_on(home: &std::path::Path, files: &dyn alondra_engine_ports::journal::JournalFiles) -> anyhow::Result<alondra_engine_kernel::domain_runtime::DomainRuntime> {
     wired();
     open_at(home, &alondra_engine_ports::journal::active_path(home), files)
 }
@@ -128,7 +128,7 @@ impl PlayedOrchestrator {
     /// The orchestrator of `domain`, opened by this crate's `open_at` at the daemon home `home`;
     /// its backend and plugins live in `root`, which it keeps until it is dropped. No doubled host
     /// is a process of the kernel: each is born at the same moment for the batch that records it.
-    pub(crate) fn over(root: crate::test_support::Directory, domain: std::sync::Arc<alondra_engine_sdk::domain_runtime::DomainRuntime>, home: std::path::PathBuf) -> Self {
+    pub(crate) fn over(root: crate::test_support::Directory, domain: std::sync::Arc<alondra_engine_kernel::domain_runtime::DomainRuntime>, home: std::path::PathBuf) -> Self {
         use alondra_engine_orchestrator::engine::OrchestratorOf as _;
         let model = alondra_claude_host_model::OrchestratorModel::default();
         alondra_engine_doubles::agent_host::of(domain.ports()).set_serve(model.clone());

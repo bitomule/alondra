@@ -7,10 +7,11 @@ load("//:version.bzl", "VERSION")
 load("//bazel/rules:rust_sources.bzl", "production_sources")
 load("//bazel/incremental/tests:rust_incremental_test.bzl", "compiles_incrementally_test")
 
-# The kernel sits below every engine subsystem: it depends on none of them, and only the crates of
-# the engine see it.
+# The kernel implements the `Runtime` the engine's pieces are written on (`engine-kernel-api`): it
+# depends on none of them, and only the roots, which open it, and the tests see it.
 WORKSPACE_DEPS = [
     "//crates/engine-ports:engine_ports",
+    "//crates/engine-kernel-api:engine_kernel_api",
     "//crates/agent-application:agent_application",
     "//crates/core:alondra_core",
     "//crates/host:host",
@@ -38,7 +39,17 @@ application_crate(
         "//crates/daemon-engine-model:daemon_engine_model",
         "//crates/daemon-support:daemon_support",
     ],
-    test_visibility = ["//crates/daemon-server:__pkg__", "//crates/engine-admission:__pkg__"],
+    test_visibility = [
+        "//crates/daemon-engine:__pkg__",
+        "//crates/daemon-server:__pkg__",
+        "//crates/engine-admission:__pkg__",
+        "//crates/engine-github:__pkg__",
+        "//crates/engine-live:__pkg__",
+        "//crates/engine-mcp:__pkg__",
+        "//crates/engine-orchestrator:__pkg__",
+        "//crates/engine-sdk:__pkg__",
+        "//crates/engine-worktrees:__pkg__",
+    ],
 )
 
 incremental_rust_test(
@@ -47,14 +58,9 @@ incremental_rust_test(
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
     crate_name = "alondra_engine_kernel",
     crate_root = "src/lib.rs",
-    # The boundary test of stage-handover reads the component's boundary and every file it owns.
-    compile_data = [
-        "//:specs/stage-handover/boundary.toml",
-        "//crates/store:stage_handover_files",
-    ],
     edition = "2024",
     # Bazel test-setup resolves a relative HOME to this test's TEST_TMPDIR.
-    env = {"HOME": ".", "TEST_EXECS": "/usr/bin/git tmpdir"},
+    env = {"HOME": ".", "TEST_EXECS": "/usr/bin/git"},
     version = VERSION,
     deps = ["//crates/domain-rules:domain_rules"] + all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_DEPS + [
         "//crates/daemon-engine-model:daemon_engine_model",
@@ -81,17 +87,6 @@ filegroup(
     name = "report_sources",
     srcs = production_sources(test_only = TEST_ONLY),
     visibility = ["//crates/alondra:__pkg__", "//crates/cli-report:__pkg__", "//crates/alondrad:__pkg__", "//crates/daemon-server:__pkg__"],
-)
-
-# What the component stage-handover owns here and its kernel suite, for the test that validates
-# the repository's specs.
-filegroup(
-    name = "stage_handover_files",
-    srcs = [
-        "src/stage_packet.rs",
-        "src/stage_packet_tests.rs",
-    ],
-    visibility = ["//:__pkg__"],
 )
 
 repo_tree()

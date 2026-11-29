@@ -31,8 +31,8 @@ the application: they talk through ports, and the roots wire them together.
 | foundation | `foundation` (with the clock, the daemon's log, its locks and atomic saves), `process-group`, `host` (Bonjour, the Claude Code install and its updater, the record of failed starts, the Homebrew install and the user the process runs as: what the CLI, the server and the clients reach by themselves), `e2e`, `scenarios-transcript`, `spec-engine` (specs, boundaries, decisions and what is validated, read from the files its caller hands it) |
 | domain | `domain`, `domain-model` (the domain's state, its reads and the guards the screens share), `core` (mixed: its config, options and home lock still read and write Alondra's home) |
 | domain-rules | `domain-rules` (what each command changes, behind the model's `DomainRules` port: the root hands it to the store when it opens it) |
-| ports | `engine-ports`, `provider-contract`, `view-model`, `client-port`, `store`, `agent-application`, `daemon-engine-model` (the launch data, options and replies the engine and its adapters share), `daemon-support` (the domain's authority, its content files, the hook texts and the schedules the engine and its adapters share) |
-| application | `engine-kernel`, `daemon-engine`, `engine-admission`, `engine-orchestrator`, `engine-sdk`, `engine-github`, `engine-live`, `engine-mcp`, `engine-worktrees`, `views` |
+| ports | `engine-ports`, `provider-contract`, `view-model`, `client-port`, `store`, `agent-application`, `daemon-engine-model` (the launch data, options and replies the engine and its adapters share), `daemon-support` (the domain's authority, its content files, the hook texts and the schedules the engine and its adapters share), `engine-kernel-api` (what the engine's pieces use of the kernel, written on `dyn Runtime`: the journal's records, the SDK backend, handovers, launches, accounts, start failures, the capture of metrics, sessions, the settings projection, the observers of commits and their seals) |
+| application | `engine-kernel` (the `Runtime` itself: only the roots open it, and only they and the tests depend on it), `daemon-engine`, `engine-admission`, `engine-orchestrator`, `engine-sdk`, `engine-github`, `engine-live`, `engine-mcp`, `engine-worktrees`, `views` |
 | adapter-in | `daemon-server` (the daemon's routes, transports, pushes and screens' cache), `cli`, `cli-tui`, `cli-mcp`, `cli-report`, `client-transport` |
 | adapter-out | `github-gh`, `provider-antigravity`, `provider-claude`, `provider-codex`, `store-sqlite`, `agent-runtime`, `system` (git, the task worktrees, the disks, the provider accounts, the processes, Alondra's plugins, the MCP sign-in listeners and the wall clock, behind the `Worktrees`, `Disk`, `Accounts`, `Processes`, `Plugins`, `SignInReturns` and `ScheduleClock` ports) |
 | adapter-private | `agent-protocol` (the wire contract with a provider's host) and `provider-host` (the durable transport to that host), both shared by `provider-antigravity`, `provider-claude` and `provider-codex` |
@@ -183,3 +183,21 @@ a Claude or Codex host said through `AgentProvider` (`sdk_message`, `native_mess
 `SessionWorktrees` to `worktrees::EveryProvider` in its `wire`, and `store-sqlite` takes the Codex
 message whose token counters it measures from the observation's `ObservationNormalizer`
 (`codex_message`). No crate but the roots and the tests reaches the Claude or Codex provider directly any longer.
+
+Phase 7 split the kernel into its port and its implementation. What the engine's pieces used of
+`engine-kernel` and is written on `dyn Runtime` (`RuntimeRecords`, the SDK backend and `SdkOf`,
+the handovers of `claude --bg` sessions, launches, the accounts file, start failures, untaken work,
+the capture of metrics, `CommitObserver`, sessions, the settings projection, the seals, the
+journal's names and the packet a new stage starts from) moved to `engine-kernel-api`, a crate of the `ports` layer; the kernel re-exports
+it and keeps a thin `enable_sdk`. What `engine-github`, `engine-mcp` and `engine-orchestrator` still
+asked of the kernel's own type is on `Runtime` now (`publish_batch_report`, the orchestrator's
+capabilities and counters, plan mode, the batches' outcomes, the metrics' inputs, the bearer's
+commit with a check, the lanes of blocking work and the stored reads), and the double `Forwarded`
+hands them on. `daemon-engine` no longer opens a runtime in production: how its tests and the
+crates above open one is `src/opening.rs`, and the transport's fixtures are
+`src/domain_transport/fixtures.rs`, files each test crate compiles as modules of its own, and
+`alondrad` compiles the first one too. The seven entries on `engine-kernel` went with it (the
+ceiling down from 8 to 1): only the roots and the tests see the kernel.
+Measured with `edit_bench --query-only` (crates / test targets reopened) on main at b6741b9: an edit of
+`domain_runtime.rs` in the kernel went from 18 / 88 to 10 / 71. An edit of the port (its `domain_runtime.rs`
+or `sdk_backend.rs`) still reopens 18 / 88, what any edit of the kernel reopened before the split.

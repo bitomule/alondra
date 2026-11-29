@@ -219,7 +219,7 @@ pub fn installed() -> (Fixture, DomainStore) {
 }
 pub fn runtime(fixture: &Fixture, store: DomainStore) -> DomainRuntime {
     drop(store);
-    alondra_daemon_engine::wiring::open_at(&fixture.0, &fixture.path()).unwrap()
+    crate::engine_opening::open_at(&fixture.0, &fixture.path()).unwrap()
 }
 
 pub const TABLES: [&str; 8] = [
@@ -238,7 +238,7 @@ pub fn counts(conn: &Connection) -> [i64; 8] {
 /// The daemon restarts: the runtime closes and opens again on the same database.
 pub fn runtime_reopened(fixture: &Fixture, runtime: DomainRuntime) -> DomainRuntime {
     drop(runtime);
-    alondra_daemon_engine::wiring::open_at(&fixture.0, &fixture.path()).unwrap()
+    crate::engine_opening::open_at(&fixture.0, &fixture.path()).unwrap()
 }
 
 pub fn observer(fixture: &Fixture) -> Connection {

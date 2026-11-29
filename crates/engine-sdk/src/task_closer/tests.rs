@@ -1728,7 +1728,7 @@ async fn a_task_keeps_the_branch_of_the_worktree_it_owns() {
     let root = crate::test_support::Directory::new();
     let dir = alondra_engine_doubles::worktrees::testing::task_worktree(&root, "t-s");
     let made = alondra_engine_ports::worktrees::Workplace::Made(dir.clone());
-    alondra_engine_kernel::launches::own_worktree(&*rig.domain, &"t-s".into(), &made).await.unwrap();
+    alondra_engine_kernel_api::launches::own_worktree(&*rig.domain, &"t-s".into(), &made).await.unwrap();
     let state = rig.domain.state().unwrap();
     let worktree = &state.tasks[&TaskId::from("t-s")].worktrees[dir.to_str().unwrap()];
     assert_eq!(worktree.branch.as_deref(), Some("worktree-t-s"), "the branch its pull requests come from is known before any push");
@@ -1750,7 +1750,7 @@ async fn a_worktree_made_for_a_task_cancelled_while_it_started_goes_at_once() {
     assert_eq!(rig.domain.state().unwrap().tasks[&TaskId::from("t-s")].state, TaskState::Cancelled);
 
     let made = alondra_engine_ports::worktrees::Workplace::Made(dir.clone());
-    let error = alondra_engine_kernel::launches::own_worktree(&*rig.domain, &"t-s".into(), &made).await.unwrap_err();
+    let error = alondra_engine_kernel_api::launches::own_worktree(&*rig.domain, &"t-s".into(), &made).await.unwrap_err();
     assert_eq!(error.code, "task_not_active", "{}", error.message);
     assert!(!dir.exists(), "a task that ended while its worktree was made already had its close");
 }

@@ -9,7 +9,7 @@ use alondra_claude_host_model::{ClaudeModel, NativeStart, Turns};
 #[cfg(feature = "codex")]
 use alondra_codex_host_model::CodexModel;
 use alondra_engine_doubles::agent_host::{InProcessHosts, Stop};
-use alondra_engine_sdk::domain_runtime::DomainRuntime;
+use alondra_engine_kernel::domain_runtime::DomainRuntime;
 use alondra_engine_sdk::sdk_backend::SdkBackend;
 use serde_json::Value;
 use std::path::{Path, PathBuf};

@@ -3,7 +3,7 @@
 //! background, its subagents, workflows and task list. The SDK's messages say all of it (the
 //! `SDKMessage` types of `@anthropic-ai/claude-agent-sdk`); nothing here makes a node connected,
 //! starts its turn or moves its state, which the domain alone decides for a node of the SDK.
-use alondra_engine_kernel::sdk_backend::SdkOf as _;
+use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use crate::node_reports::{Report, Reported, short_label};
 use crate::node_work::StepIn;
 use alondra_core::activity::Activity;

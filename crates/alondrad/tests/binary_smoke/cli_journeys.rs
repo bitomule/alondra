@@ -4,7 +4,7 @@
 use alondra_daemon_engine::live::LiveOf as _;
 use alondra_daemon_server::auth;
 use alondra_daemon_server::domain_bootstrap::{DomainDaemon, router};
-use alondra_daemon_engine::domain_runtime::DomainRuntime;
+use alondra_engine_kernel::domain_runtime::DomainRuntime;
 use alondra_domain_model::*;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -215,7 +215,7 @@ async fn eventually(what: &str, condition: impl Fn() -> bool) {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_node_mod_reports_through_the_cli_and_its_open_connection_is_its_liveness() {
-    let scratch_directory = alondra_daemon_engine::test_support::Directory::new();
+    let scratch_directory = crate::test_support::Directory::new();
     let root = scratch_directory.parent().unwrap().join(format!("alondra-mods-{}", alondra_foundation::random_hex(8)));
     let home = root.join("home");
     std::fs::create_dir_all(&home).unwrap();
@@ -285,7 +285,7 @@ async fn a_node_mod_reports_through_the_cli_and_its_open_connection_is_its_liven
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_message_after_a_daemon_restart_reaches_the_reconnected_node_under_an_id_the_mod_has_not_seen() {
-    let scratch_directory = alondra_daemon_engine::test_support::Directory::new();
+    let scratch_directory = crate::test_support::Directory::new();
     let root = scratch_directory.parent().unwrap().join(format!("alondra-restart-{}", alondra_foundation::random_hex(8)));
     let home = root.join("home");
     std::fs::create_dir_all(&home).unwrap();
@@ -333,7 +333,7 @@ fn alondra_as_claude(home: &Path, port: u16, lang: &str, args: &[&str]) -> std::
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn what_claude_sends_the_orchestrator_is_maintenance_and_its_answer_is_no_card() {
-    let scratch_directory = alondra_daemon_engine::test_support::Directory::new();
+    let scratch_directory = crate::test_support::Directory::new();
     let root = scratch_directory.parent().unwrap().join(format!("alondra-claude-send-{}", alondra_foundation::random_hex(8)));
     let home = root.join("home");
     std::fs::create_dir_all(&home).unwrap();
@@ -485,7 +485,7 @@ const COMMENTS: &str = r#"[
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn comments_sent_on_a_document_review_reach_the_node_even_when_it_moves_on_to_a_newer_revision() {
-    let scratch_directory = alondra_daemon_engine::test_support::Directory::new();
+    let scratch_directory = crate::test_support::Directory::new();
     let root = scratch_directory.parent().unwrap().join(format!("alondra-review-{}", alondra_foundation::random_hex(8)));
     let home = root.join("home");
     std::fs::create_dir_all(root.join("projects")).unwrap();
@@ -640,7 +640,7 @@ impl App {
 /// delivery. Each card of a group opens on its own screen.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn every_card_kind_leaves_the_queue_when_its_action_says_so_and_never_returns() {
-    let scratch_directory = alondra_daemon_engine::test_support::Directory::new();
+    let scratch_directory = crate::test_support::Directory::new();
     let root = scratch_directory.parent().unwrap().join(format!("alondra-cards-{}", alondra_foundation::random_hex(8)));
     let home = root.join("home");
     std::fs::create_dir_all(root.join("projects")).unwrap();
