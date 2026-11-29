@@ -1,6 +1,6 @@
 ---
 name: spec-validation
-description: How the validator of a task in stages, or the agent of a task without stages, checks the work against its specs — run every suite the spec engine lists, judge whether each test really checks its scenario and each judgment scenario holds, record every result in Alondra with record_validation, then deliver with only the ledger committed or send the work back with end_validation. Use it when Alondra starts you as the validator of a task, or before delivering a task without stages whose specs the user approved.
+description: How the validator of a task in stages, or the agent of a task without stages, checks the work against its specs — run every suite the spec engine lists, judge whether each test really checks its scenario and each judgment scenario holds, record every result in Alondra with record_validation, then deliver with only the ledgers committed (the specs', and the repository's done-check) or send the work back with end_validation. Use it when Alondra starts you as the validator of a task, or before delivering a task without stages whose specs the user approved.
 ---
 
 # Validating a task against its specs
@@ -17,8 +17,9 @@ formats.
 ## What you never do
 
 - Change code, tests, specs, boundaries, decisions or reference prose. Between the commit you
-  validate and the commit you deliver only the ledger (`<specs dir>/ledger/`) may change: the
-  delivery is refused otherwise (`changed_after_validation`).
+  validate and the commit you deliver only the ledgers may change: the specs' ledger
+  (`<specs dir>/ledger/`) and the done-check's (`.musts/ledger/`, step 4). The delivery is refused
+  otherwise (`changed_after_validation`).
 - Write a ledger file by hand. Only `alondra spec run` and `alondra spec record` write it, and each
   entry must match one you recorded in Alondra (`ledger_unrecorded`).
 - Fix what you find. When something fails, the implementer fixes it.
@@ -84,12 +85,13 @@ mark and weighs your verdicts by it.
 
 ## 4. Deliver, or send it back
 
-- **Everything met** and `alondra spec validate` is clean: commit only the ledger, push, and
-  deliver with `present_result` (`is_final` true, the PR in `targets`). Mark every point of the
+- **Everything met** and `alondra spec validate` is clean: commit the specs' ledger, then close
+  the repository's done-check (below), push, and deliver with `present_result` (`is_final` true,
+  the PR in `targets`). Mark every point of the
   approved plan with its evidence, citing the scenarios it makes true as `scenario` evidence
   (`billing.partial/part`). Alondra checks the delivered commit before the user sees it: the
   engine reads it clean, the specs are the approved ones, every ledger entry the branch changed is
-  one you recorded, and only the ledger changed since the commit you validated.
+  one you recorded, and only the ledgers changed since the commit you validated.
 - **Something unmet**: record it first, as `unmet` with your reasoning, like every other check; then
   `end_validation` with `findings` (what failed, why, and where), and end your turn. The work goes back to the implementer; after the third round in a row the user decides.
 - **Something could not run**: `end_validation` with why; a new validator tries once more, then the
@@ -102,6 +104,31 @@ mark and weighs your verdicts by it.
   three rounds; what you recorded stays recorded, and an implementer resolves it. A delivery
   refused with `pr_conflicts`, or with `changed_after_validation` for changes you cannot take out,
   is this case.
+
+### Close the repository's done-check after committing the ledger
+
+Committing the specs' ledger changes the inputs of any check of the repository's done-check that
+reads it (a test that loads the specs and their ledger is one), so the check the implementer left
+green is pending again on your commit, and the repository's CI stays red. The implementer cannot
+close it earlier: it fails until your judgments are recorded. So, in a repository that keeps a
+done-check, you finish it:
+
+1. Find it in the repository's own instructions (`AGENTS.md`, `docs/`): the command that must be
+   empty or green before a commit is pushed. In a repository with `MUSTS.yml` it is
+   `musts validate`, and the check to run is the one it lists as pending (`musts run <check>`, for
+   example `musts run bazel-test-root`). Follow the repository's rules for running it (background,
+   one pass at a time, never a filtered run, environment it names for private values: where the
+   repository says a Mac without its private list sets `ALONDRA_PRIVATE_LITERALS=none`, set it).
+2. Run it on the commit that holds the specs' ledger. A check that fails is a finding, not
+   something you fix: `end_validation` with its output.
+3. Commit what it wrote, and only that: the repository's check ledger (`.musts/ledger/`, plus a
+   lock file only if the repository's instructions say it belongs with it). Do not commit anything
+   else it produced.
+4. Run the done-check's validate command again on the commit you will push; it must be empty. Then
+   push and deliver. The delivery gate allows exactly the two ledgers; any other file is refused
+   with `changed_after_validation`.
+
+A repository with no done-check has nothing to close: commit the specs' ledger and deliver.
 
 If the user answers your delivery with changes, end your turn: an implementer does that work. If the pull request receives a commit after your delivery, Alondra
 tells you: bring it into your worktree and validate again only what `alondra spec validate` lists.

@@ -32,6 +32,17 @@ pub fn owed_items(project: &engine::Project, report: &engine::Report) -> Vec<Val
         .collect()
 }
 
+/// Where `musts` records the checks of the repository's done-check. A validator commits it after
+/// the spec ledger: the ledger changes the inputs of a check that reads it, so the check stays
+/// pending until its own record is committed too.
+pub const DONE_CHECK_LEDGER: &str = ".musts/ledger/";
+
+/// The paths a validator may not change after the commit it received: anything outside the
+/// ledger directories given (the specs' ledger and the done-check's).
+pub fn outside_ledgers(paths: Vec<String>, ledgers: &[String]) -> Vec<String> {
+    paths.into_iter().filter(|path| !ledgers.iter().any(|dir| path.starts_with(dir.as_str()))).collect()
+}
+
 pub fn ledger_dir(project: &engine::Project) -> String {
     format!("{}/ledger/", project.settings().specs.dir.trim_end_matches('/'))
 }
@@ -107,7 +118,7 @@ pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &
     reading.stray = report.leftover.iter().filter(|path| path.starts_with(&ledger) && branch.contains(path)).take(MAX_SCOPE_FILES).cloned().collect();
     if let Some(round) = task.validation.current() {
         reading.since = Some(round.implemented.clone());
-        reading.changed = port.changed(root, &round.implemented, commit)?.into_iter().filter(|path| !path.starts_with(&ledger)).take(MAX_SCOPE_FILES).collect();
+        reading.changed = outside_ledgers(port.changed(root, &round.implemented, commit)?, &[ledger.clone(), DONE_CHECK_LEDGER.to_owned()]).into_iter().take(MAX_SCOPE_FILES).collect();
     }
     Ok(reading)
 }
