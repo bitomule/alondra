@@ -721,6 +721,31 @@ fn the_agent_of_a_task_without_stages_that_changed_its_work_during_its_round_is_
     assert_eq!((round.number, round.head.as_str(), round.state), (2, C2, RoundState::Validating), "the way out it names is accepted");
 }
 
+// spec: task-flow.blocked-delivery/lists-unrecorded-ledger-entries
+#[test]
+fn asking_for_validation_lists_the_ledger_entries_no_validator_recorded_as_the_delivery_refuses_them() {
+    let mut s = approved();
+    let full = item(FULL, ValidationKind::Adequate);
+    must(&mut s, node("a"), ready());
+    must(&mut s, node("a"), record(ValidationVerdict::Met));
+    must(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "The build is broken on this commit".into() });
+    let entry = |subject: &str, kind, inputs: &str| LedgerEntry { subject: subject.into(), kind, inputs: inputs.into(), verdict: ValidationVerdict::Met };
+    let ledger = vec![entry(FULL, ValidationKind::Adequate, &full.inputs), entry(UNIT, ValidationKind::Suite, "sha256:unit-c2")];
+    let unit = ValidationItem { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c2".into() };
+    assert_eq!(s.unrecorded(&"t".into(), &ledger), [unit.clone()], "only the entry no validator recorded is listed");
+    let Command::RecordCommitReading { reading: mut read, .. } = reading(vec![]) else { unreachable!() };
+    read.ledger = ledger;
+    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: read });
+    let Err(refused) = exec(&mut s, node("a"), present("result-1")) else { panic!("the delivery refuses the unrecorded entry") };
+    assert_eq!(refused.code, "ledger_unrecorded");
+    assert_eq!(s.delivery_check(&"t".into(), &[DeliveryTarget::Text { text: "Done".into() }]).to_validate(), Some((HEAD.to_owned(), vec![unit.clone()])),
+        "the delivery needs exactly what asking for validation lists");
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: vec![unit.clone()], scope: vec![] });
+    let round = the(&s, "t").validation.current().cloned().unwrap();
+    assert_eq!((round.number, round.head.as_str()), (2, C2));
+    assert_eq!(round.items.iter().map(|item| (item.subject.as_str(), item.kind, item.inputs.as_str())).collect::<Vec<_>>(), [(UNIT, ValidationKind::Suite, "sha256:unit-c2")]);
+}
+
 // spec: task-flow.blocked-delivery/round-and-delivery-agree
 #[test]
 fn recording_the_unrecorded_entry_a_round_lists_lets_its_delivery_through() {
