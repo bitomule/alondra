@@ -102,6 +102,34 @@ pub struct Repository {
 
 pub use alondra_provider_contract::{Conversations, SessionWorktree, SessionWorktrees, subagent_id};
 
+/// The worktrees every wired provider noted, each asked in turn: the registry's `SessionWorktrees`,
+/// to which each provider's `wire` adds its own.
+#[derive(Default)]
+pub struct EveryProvider(std::sync::RwLock<std::collections::BTreeMap<alondra_core::accounts::Provider, Arc<dyn SessionWorktrees>>>);
+
+impl EveryProvider {
+    /// Adds what `provider` notes to the registry's, in place of any earlier of the same provider.
+    pub fn add(registry: &Registry, provider: alondra_core::accounts::Provider, worktrees: Arc<dyn SessionWorktrees>) {
+        let every = registry.port::<EveryProvider>().unwrap_or_else(|| {
+            let every = Arc::new(EveryProvider::default());
+            registry.provide::<EveryProvider>(every.clone());
+            registry.provide::<dyn SessionWorktrees>(every.clone());
+            every
+        });
+        every.0.write().unwrap_or_else(std::sync::PoisonError::into_inner).insert(provider, worktrees);
+    }
+}
+
+impl SessionWorktrees for EveryProvider {
+    fn made_by(&self, conversations: &Conversations<'_>) -> Vec<SessionWorktree> {
+        let providers = self.0.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut made: Vec<_> = providers.values().flat_map(|provider| provider.made_by(conversations)).collect();
+        made.sort();
+        made.dedup();
+        made
+    }
+}
+
 /// The folder name of a task's worktree, from its id or title.
 pub fn slug(name: &str) -> String {
     let slug: String = name.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).collect();

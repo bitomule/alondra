@@ -62,6 +62,11 @@ pub trait NativeProvider: Sized + 'static {
     fn batch_message(_payload: &Value) -> bool {
         false
     }
+
+    /// The Codex message whose token counters the store measures, when this host event holds one.
+    fn codex_message(_batch: &OrderedObservation) -> Option<Value> {
+        None
+    }
 }
 
 /// What the normalizer knows of the host whose events it reads.
@@ -96,6 +101,9 @@ impl<P: NativeProvider> ObservationNormalizer for HostNormalizer<P> {
     }
     fn skip(&self, batch: &OrderedObservation, metadata: &ObservationMetadata<'_, '_>) -> Result<Normalization, AdapterError> {
         P::skip(&self.scope, batch, metadata)
+    }
+    fn codex_message(&self, batch: &OrderedObservation) -> Option<Value> {
+        P::codex_message(batch)
     }
 }
 

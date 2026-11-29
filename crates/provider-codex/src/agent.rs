@@ -15,6 +15,7 @@ use std::sync::Arc;
 pub fn wire(registry: &Registry) {
     AgentProviders::add(registry, Arc::new(Codex));
     alondra_engine_ports::batch_hosts::BatchProviders::add(registry, Arc::new(Batches::<Codex>::default()));
+    alondra_engine_ports::worktrees::EveryProvider::add(registry, Provider::Codex, Arc::new(crate::NoSessionWorktrees));
 }
 
 pub struct Codex;
@@ -53,6 +54,9 @@ impl NativeProvider for Codex {
     fn batch_message(payload: &Value) -> bool {
         matches!(payload["method"].as_str(), Some("alondra/accountBlocked" | "alondra/inputRefused"))
     }
+    fn codex_message(batch: &OrderedObservation) -> Option<Value> {
+        crate::context::native_message(batch)
+    }
 }
 
 impl AgentProvider for Codex {
@@ -66,7 +70,9 @@ impl AgentProvider for Codex {
     fn native_exited(&self, observation: &OrderedObservation) -> bool { crate::native_exited(observation) }
     fn background_left(&self, checkpoint: &[u8]) -> Vec<String> { crate::normalizer::background_left(checkpoint) }
     fn sdk_message(&self, _: &OrderedObservation) -> Option<serde_json::Value> { None }
-    fn native_message(&self, _: &OrderedObservation) -> Option<serde_json::Value> { None }
+    fn native_message(&self, observation: &OrderedObservation) -> Option<serde_json::Value> { crate::context::native_message(observation) }
+    fn context_event(&self, _: &OrderedObservation) -> Option<alondra_provider_contract::ContextEvent> { None }
+    fn live_scope(&self, checkpoint: &[u8]) -> Option<alondra_provider_contract::LiveScope> { crate::normalizer::live_scope(checkpoint) }
     fn signed_out(&self, _: &OrderedObservation) -> bool { false }
     fn session_failure(&self, observation: &OrderedObservation) -> Option<String> { crate::context::session_failure(observation).map(|failure| failure.to_string()) }
     fn account_refusal(&self, observation: &OrderedObservation) -> Option<&'static str> { crate::context::account_refusal(observation) }

@@ -21,7 +21,7 @@ pub struct Readings {
 fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> { value.get(key).and_then(Value::as_str) }
 fn clipped(text: &str) -> String { text.chars().take(8_000).collect() }
 
-pub fn restore_scope(session:&mut Reported,scope:alondra_provider_codex::LiveScope,now:Millis){
+pub fn restore_scope(session:&mut Reported,scope:alondra_provider_contract::LiveScope,now:Millis){
     let mut readings=session.codex.take().filter(|readings|readings.thread.as_deref()==Some(&scope.thread)).unwrap_or_default();
     readings.thread=Some(scope.thread);readings.turn=scope.turn;readings.model=scope.model;readings.model_turn=scope.model_turn;readings.rerouted_turn=scope.rerouted_turn;readings.since=now;
     session.cwd=scope.cwd;session.model=readings.model.clone();session.working_since=readings.turn.as_ref().map(|_|now);session.codex=Some(readings);
@@ -140,7 +140,7 @@ pub fn ended(session: &mut Reported, now: Millis) {
     if let Some(readings) = session.codex.as_mut() { readings.calls.clear(); readings.turn = None; readings.deltas.clear(); }
 }
 fn update_context(contexts:&crate::contexts::Contexts,task:&alondra_domain_model::TaskId,before:Option<&Readings>,session:&Reported,message:&Value,now:Millis){
-    use alondra_provider_claude::ContextEvent;
+    use alondra_provider_contract::ContextEvent;
     let Some(current)=session.codex.as_ref() else{return};
     if before.is_some_and(|prior|prior.thread!=current.thread || prior.model!=current.model || (prior.turn!=current.turn && current.turn.is_some() && current.model_turn.is_none())){contexts.forget(task);}
     let params=message.get("params").unwrap_or(&Value::Null);
@@ -159,13 +159,12 @@ fn update_context(contexts:&crate::contexts::Contexts,task:&alondra_domain_model
         _=>{}
     }
 }
-pub fn feed(domain: &dyn alondra_engine_ports::Runtime, reports: &crate::node_reports::Reports, agent: &alondra_domain_model::AgentId, observation: &alondra_provider_contract::OrderedObservation) {
-    if let Some(message) = alondra_provider_codex::native_message(observation) {
-        let before=reports.session(&agent.0).and_then(|session|session.codex);
-        let now=alondra_core::now_millis();reports.apply_codex(&agent.0,&message,now);
-        let task=domain.read().state().tasks.values().find(|task|task.agent_id.as_ref()==Some(agent)).map(|task|task.id.clone());
-        if let (Some(task),Some(session))=(task,reports.session(&agent.0)){update_context(domain.contexts(),&task,before.as_ref(),&session,&message,now);}
-    }
+/// What one native message of a node's Codex says, kept with what its live view reports.
+pub fn feed(domain: &dyn alondra_engine_ports::Runtime, reports: &crate::node_reports::Reports, agent: &alondra_domain_model::AgentId, message: &Value) {
+    let before=reports.session(&agent.0).and_then(|session|session.codex);
+    let now=alondra_core::now_millis();reports.apply_codex(&agent.0,message,now);
+    let task=domain.read().state().tasks.values().find(|task|task.agent_id.as_ref()==Some(agent)).map(|task|task.id.clone());
+    if let (Some(task),Some(session))=(task,reports.session(&agent.0)){update_context(domain.contexts(),&task,before.as_ref(),&session,message,now);}
 }
 
 #[cfg(test)]
@@ -217,7 +216,7 @@ mod tests {
 
     #[test]
     fn adoption_restores_compacted_root_scope_before_next_native_frame_without_waiting_for_new_input(){
-        let mut session=Reported::default();restore_scope(&mut session,alondra_provider_codex::LiveScope{thread:"root".into(),turn:Some("active".into()),model:Some("actual".into()),model_turn:Some("active".into()),rerouted_turn:Some("active".into()),cwd:Some("/workspace".into())},1);
+        let mut session=Reported::default();restore_scope(&mut session,alondra_provider_contract::LiveScope{thread:"root".into(),turn:Some("active".into()),model:Some("actual".into()),model_turn:Some("active".into()),rerouted_turn:Some("active".into()),cwd:Some("/workspace".into())},1);
         send(&mut session,"item/agentMessage/delta",json!({"threadId":"child","turnId":"active","itemId":"private-child","delta":"must not enter parent"}),2);assert!(session.answer.is_none());
         send(&mut session,"item/agentMessage/delta",json!({"threadId":"root","turnId":"active","itemId":"public","delta":"Continued public answer"}),3);assert_eq!(session.answer.as_ref().unwrap().text,"Continued public answer");assert_eq!(session.model.as_deref(),Some("actual"));assert_eq!(session.cwd.as_deref(),Some("/workspace"));
         let contexts=crate::contexts::Contexts::default();let task="adopted".into();let message=json!({"method":"thread/tokenUsage/updated","params":{"threadId":"root","turnId":"active","tokenUsage":{"last":{"totalTokens":31},"modelContextWindow":32768}}});update_context(&contexts,&task,None,&session,&message,4);

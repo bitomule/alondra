@@ -14,6 +14,7 @@ use std::sync::Arc;
 /// Adds Antigravity to the providers the engine runs agents on.
 pub fn wire(registry: &Registry) {
     AgentProviders::add(registry, Arc::new(Antigravity));
+    alondra_engine_ports::worktrees::EveryProvider::add(registry, Provider::Antigravity, Arc::new(crate::NoSessionWorktrees));
 }
 
 pub struct Antigravity;
@@ -64,6 +65,8 @@ impl AgentProvider for Antigravity {
     fn background_left(&self, _: &[u8]) -> Vec<String> { Vec::new() }
     fn sdk_message(&self, _: &OrderedObservation) -> Option<serde_json::Value> { None }
     fn native_message(&self, observation: &OrderedObservation) -> Option<serde_json::Value> { crate::context::native_message(observation) }
+    fn context_event(&self, _: &OrderedObservation) -> Option<alondra_provider_contract::ContextEvent> { None }
+    fn live_scope(&self, _: &[u8]) -> Option<alondra_provider_contract::LiveScope> { None }
     fn signed_out(&self, observation: &OrderedObservation) -> bool { crate::context::signed_out(observation) }
     fn session_failure(&self, observation: &OrderedObservation) -> Option<String> { crate::context::session_failure(observation).map(|failure| failure.to_string()) }
     fn account_refusal(&self, observation: &OrderedObservation) -> Option<&'static str> { crate::context::account_refusal(observation) }

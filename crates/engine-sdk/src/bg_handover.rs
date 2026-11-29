@@ -245,5 +245,6 @@ async fn tick(domain: &Arc<dyn Runtime>) {
 
 #[cfg(test)]
 #[cfg(feature = "whole-engine")]
+#[cfg(not(feature = "codex"))]
 #[path = "bg_handover/tests.rs"]
 mod tests;

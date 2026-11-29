@@ -2,32 +2,10 @@ use alondra_provider_host::host_event;
 use alondra_agent_protocol::Observation;
 use alondra_provider_contract::OrderedObservation;
 use serde_json::Value;
-use std::time::Duration;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ContextEvent {
-    Requested,
-    Answered { tokens: u64, cache: Option<Duration>, model: Option<String> },
-    Windows(Vec<(String, u64)>),
-    Compacted,
-}
 pub fn native_message(observation: &OrderedObservation) -> Option<Value> {
     match host_event(observation)?.observation { Observation::Sdk { payload, .. } => Some(payload), _ => None }
 }
-pub fn context_event(observation: &OrderedObservation) -> Option<ContextEvent> {
-    let message = native_message(observation)?;
-    match message.get("method")?.as_str()? {
-        "alondra/inputAccepted" => Some(ContextEvent::Requested),
-        "thread/tokenUsage/updated" => {
-            let usage = message.pointer("/params/tokenUsage/last")?;
-            Some(ContextEvent::Answered { tokens: usage.get("totalTokens")?.as_u64()?, cache: None, model: None })
-        }
-        "thread/compacted" => Some(ContextEvent::Compacted),
-        "item/completed" if message.pointer("/params/item/type").and_then(Value::as_str) == Some("contextCompaction") => Some(ContextEvent::Compacted),
-        _ => None,
-    }
-}
-
 /// Why a Codex session ended without being asked to, as its host reports it in
 /// `alondra/transportFailed`: the failure code and, when Codex never opened the session, the step
 /// it did not answer.

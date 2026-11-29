@@ -613,8 +613,8 @@ impl<'connection> OwnerTransaction<'connection> {
                 self.unrecorded.push(what);
             }
         }
-        if account_fresh && binding.driver() == "codex-app-server" {
-            if let Some(message) = alondra_provider_codex::native_message(batch) {
+        if account_fresh {
+            if let Some(message) = normalizer.codex_message(batch) {
                 let account = alondra_core::accounts::AccountKey::new(alondra_core::accounts::Provider::Codex, alondra_daemon_engine_model::account_of(binding.credential())).wire_id();
                 self.journal.inspect(|| super::codex_metrics::stage(self.conn, &account, &task_id.0, &message, alondra_core::now_millis()).map_err(|error| StoreError::Storage(error.into())))?;
             }

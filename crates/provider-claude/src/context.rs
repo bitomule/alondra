@@ -4,35 +4,12 @@
 //! cached by how long they last (platform.claude.com/docs/en/build-with-claude/prompt-caching).
 use alondra_provider_host::host_event;
 use alondra_agent_protocol::Observation as WireObservation;
-use alondra_provider_contract::OrderedObservation;
+use alondra_provider_contract::{Cached, ContextEvent, OrderedObservation};
 use serde_json::Value;
 use std::time::Duration;
 
 const HOUR: Duration = Duration::from_secs(60 * 60);
 const FIVE_MINUTES: Duration = Duration::from_secs(5 * 60);
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ContextEvent {
-    /// Claude sends the model the next request of the root conversation: a tool's result goes
-    /// back to it.
-    Requested,
-    /// `model` answered a request of the root conversation `tokens` long; `cache` is how long
-    /// the prompt cache that request wrote lasts, unknown when it wrote none, and `cached` what it
-    /// wrote to and read from that cache.
-    Answered { tokens: u64, cache: Option<Duration>, model: Option<String>, cached: Cached },
-    /// A turn ended, and Claude said the context window of each model it used in it.
-    Windows(Vec<(String, u64)>),
-    /// Claude compacted the conversation: what was measured before no longer holds.
-    Compacted,
-}
-
-/// The tokens a request wrote to the prompt cache, by how long they last, and read from it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Cached {
-    pub written_1h: u64,
-    pub written_5m: u64,
-    pub read: u64,
-}
 
 pub fn context_event(observation: &OrderedObservation) -> Option<ContextEvent> {
     of(&sdk_message(observation)?)

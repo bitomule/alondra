@@ -13,8 +13,6 @@ WORKSPACE_DEPS = [
     "//crates/foundation:foundation",
     "//crates/core:alondra_core",
     "//crates/domain-model:domain_model",
-    "//crates/provider-claude:provider_claude",
-    "//crates/provider-codex:provider_codex",
     "//crates/provider-contract:provider_contract",
     "//crates/view-model:view_model",
 ]

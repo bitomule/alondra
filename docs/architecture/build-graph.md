@@ -160,8 +160,9 @@ none on the piece that implements a port it uses.
   (`SdkBackend::for_start`), so the kernel starts no process of its own.
 - `AgentProvider` and `AgentWorker` (`agent_workers.rs`) are how the engine runs a task's agent on
   its provider: `AgentProvider::configured` gives the worker of one execution, and the provider reads
-  its host's frames and records (`conversation_session`, `native_exited`, `account_refusal`…). Each
-  provider crate adds itself with its `wire(&Registry)` to `AgentProviders`, which the root
+  its host's frames and records (`conversation_session`, `native_exited`, `account_refusal`, the
+  messages and context sizes the live view reads…). Each provider crate adds itself with its
+  `wire(&Registry)` to `AgentProviders`, and its `SessionWorktrees` to `worktrees::EveryProvider`, which the root
   (`alondrad::wire_providers`) and the engine's test assembly fill; `Registry::missing` names the
   port and each provider left unwired. The values they carry are the providers' common ones
   (`WorkerConfiguration`, `WorkerProfile`, `Retained`, `NativeLiveness`, `Found`).
@@ -259,14 +260,16 @@ only through the port `SdkEngine` (see "`engine-sdk` asks the engine through `Sd
   node whose input was not taken (`untaken`) and the record of a failed start (`start_failures`).
 - `sdk_handover` keeps in the engine what reaches a `claude --bg` node that is moving and how Alondra
   stops one; the moves themselves are `bg_handover`.
-- The SDK's tests run in three targets of the same sources, split by the features `whole-engine`
-  and `real-hosts` (see "`engine-sdk`'s tests without the engine"):
+- The SDK's tests run in four targets of the same sources, split by the features `whole-engine`,
+  `codex` and `real-hosts` (see "`engine-sdk`'s tests without the engine"):
   `//crates/engine-sdk:engine_sdk_test` runs the crate's own pieces on the doubles of the rest of
-  the engine and links neither `daemon-engine` nor `engine-admission`;
+  the engine and links neither `daemon-engine`, `engine-admission` nor a Codex crate;
   `//crates/engine-sdk:engine_sdk_engine_test` opens the whole engine on the doubled hosts with the
-  Claude host model and carries no host executable; `//crates/engine-sdk:engine_sdk_host_test`
-  compiles only the tests that need the real Node or Codex host or a fake native Claude or Codex,
-  and is end to end: only the release runs it (see "The SDK's tests on the double", "The owner's
+  Claude host model, links no Codex crate and carries no host executable;
+  `//crates/engine-sdk:engine_sdk_codex_test` compiles only the Codex cases, on the Claude and Codex
+  host models with Codex's provider, so an edit of `provider-codex` reruns only them;
+  `//crates/engine-sdk:engine_sdk_host_test` compiles only the tests that need the real Node or
+  Codex host or a fake native Claude or Codex, and is end to end: only the release runs it (see "The SDK's tests on the double", "The owner's
   tests on the model" and "The last real-host tests of the SDK"). None carries a binary of the root (see "Tests leave the
   root"), and no test runs on a name filter. Only `engine_sdk_host_test` links the real Antigravity
   provider, for its real-host cases (see "Antigravity out of the engine's per-edit tests").
@@ -1905,8 +1908,9 @@ three packages finds the same 1,740 tests in the same targets.
 - **Load:** the before row is a quiet queue. On 2b43794b2, under memory pressure, the same edit
   measured 43 s and 99 s.
 - **Codex:** its cases share the model hosts' fixtures with the rest of the engine's tests
-  (`model_fixture/launch_fixture.rs`, `engine_fixtures/model_hosts.rs`). They get a target of their
-  own in phase 4 of the plan that empties `LAYER_EXCEPTIONS`, when `daemon-engine` stops linking Codex.
+  (`model_fixture/launch_fixture.rs`, `engine_fixtures/model_hosts.rs`). They got a target of their
+  own in phase 4 of the plan that empties `LAYER_EXCEPTIONS` (see "What the engine reads of the
+  providers, through their port").
 
 ## The engine's shared data in the ports layer (phase 2 of emptying the exceptions, 2026-11-26)
 
@@ -2081,3 +2085,62 @@ crates/provider-claude/src/adapter.rs`, one run of each before (main at b673368f
   `a_server_is_deleted_with_the_arguments_its_provider_gives` fail when the engine keeps Claude's
   rules instead of the port (`left: ["mcp", "remove", "--scope", "user", "--", "linear"]`,
   `right: ["forget", "linear"]`).
+
+## What the engine reads of the providers, through their port (phase 4 of emptying the exceptions, 2026-11-27)
+
+`daemon-engine`, `engine-live` and `store-sqlite` named the Claude and Codex providers to read what
+a host said: the message the live view shows, the size of the root conversation, the scope of an
+adopted Codex session, the worktrees a session's subagents opened and the token counters of a Codex
+turn. An edit of `provider-codex` recompiled the three and everything after them.
+
+What changed:
+
+- `AgentProvider` (`engine-ports/src/agent_workers.rs`) gains `context_event` and `live_scope`, and
+  Codex implements `native_message`; the values they carry (`ContextEvent`, `Cached`, `LiveScope`)
+  are in `provider-contract`. `daemon-engine` asks the registry for the provider of the event and
+  hands `engine-live` the message itself; an event of a provider nothing wired is logged by name.
+- Each provider adds its `SessionWorktrees` to `worktrees::EveryProvider` in its `wire`.
+- `store-sqlite` takes the Codex message whose token counters it measures from the observation's
+  `ObservationNormalizer` (`codex_message`, `None` by default), without looking at the driver.
+- `LAYER_EXCEPTIONS` loses its five provider entries (`EXCEPTION_CEILING` 17 → 12).
+- `engine-sdk`'s Codex cases run in a target of their own, `engine_sdk_codex_test` (the feature
+  `codex`), as the Antigravity cases did in "Antigravity out of the engine's per-edit tests":
+  `engine_sdk_test` and `engine_sdk_engine_test` link no Codex crate, and `TESTS_KEPT_APART` keeps
+  them so. The new target runs no program but its own.
+
+`edit_bench --profile` on the shared Mac (load average 13 to 27), before on main at b673368fc and
+after on this change over the same main:
+
+| Edit | Crates reopened | Test targets reopened | Actions run (rustc / clippy / tests) | Build: critical path | Edit + build | Longest test target | Critical path | Edit + build or test |
+|---|---:|---:|---|---:|---:|---|---:|---:|
+| `provider-claude/src/adapter.rs`, before | 15 | 72 | 183 (28 / 16 / 136) | 35 s | 47 s | `daemon_server_test` 29 s | 71 s | 106 s |
+| `provider-claude/src/adapter.rs`, after | 14 | 70 | 182 (27 / 16 / 136) | 37 s | 55 s | `daemon_server_test` 27 s | 67 s | 109 s |
+| `provider-codex/src/adapter.rs`, before | 13 | 60 | 184 (31 / 19 / 133) | 33 s | 49 s | `engine_sdk_engine_test` 30 s | 81 s | 118 s |
+| `provider-codex/src/adapter.rs`, after | 9 | 45 | 165 (20 / 12 / 132) | 21 s | 32 s | `daemon_server_host_test` 25 s | 46 s | 91 s |
+
+- **Codex:** four crates and fifteen test targets fewer. Of the libraries only
+  `engine-orchestrator` and the roots still depend on `provider-codex`; before, `engine-live`,
+  `daemon-engine` and `store-sqlite` did too, and `daemon-server` through `daemon-engine`. The build's critical path was `provider_codex` →
+  `engine_live` → `daemon_engine` → `daemon_server` → `alondrad_test` (33 s); it is
+  `provider_codex` → `daemon_engine_test` (21 s). Against the 30 s / 90 s target the Antigravity
+  edit met, it lands at 32 s and 91 s under this load.
+- **Claude:** one crate (`engine-live`) and two test targets fewer; the seconds stay within the
+  shared queue's noise, since its critical path still runs through `daemon_engine` to
+  `engine_sdk_engine_test`, which links Claude's provider by design.
+
+`test_catalog compare` over the providers, the engine, the store and the server: 2514 tests in the
+same target, 80 in another target or module under the same name, 4 new, none lost.
+
+**Guards**, each broken by hand and put back:
+
+- `//tools/layers:crate_layers_test` fails naming all five dependencies when they come back.
+- With Codex added again to `engine_sdk_test`, `crate_layers_test` fails: `//crates/engine-sdk:engine_sdk_test
+  depends on //crates/provider-codex:provider_codex again`.
+- `daemon_engine_test`: `what_a_claude_host_said_is_read_through_the_adapter_its_root_wired` fails
+  when the context size is not read from the adapter (`left: None, right: Some(42000)`);
+  `an_adopted_codex_session_follows_the_scope_its_adapter_read_from_the_checkpoint` when the scope
+  is not; `a_provider_no_adapter_was_wired_for_is_named_instead_of_read_as_silence` when an unwired
+  provider reads as nothing; `the_token_counters_a_normalizer_reads_from_codex_are_measured_whatever_drives_the_binding`
+  when `store-sqlite` does not take the normalizer's message (`left: []`).
+- `engine_sdk_codex_test`: `codex_native_token_samples_reach_usage_only_through_the_owner_transaction`
+  fails when a borrowed normalizer does not pass `codex_message` on (`left: []`).

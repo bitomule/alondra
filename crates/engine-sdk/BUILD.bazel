@@ -39,6 +39,7 @@ FIXTURES = [
 TEST_ONLY = FIXTURES + [
     "src/domain_schedule_runner/fixture.rs",
     "src/model_fixture.rs",
+    "src/sdk_owner/step_fixtures.rs",
 ]
 
 filegroup(
@@ -64,11 +65,11 @@ application_crate(
 
 # What every test target links: the doubles of the engine's other pieces and the store they open.
 # Antigravity is not among them: only its real-host cases (sdk_owner/antigravity_tests.rs) run its
-# provider, so an edit of it does not rebuild the engine's per-edit tests.
+# provider, so an edit of it does not rebuild the engine's per-edit tests. Neither is Codex: only the
+# Codex cases run its provider, so an edit of it reruns only them.
 TEST_HOOKS_DEPS = [
     "//crates/agent-protocol:agent_protocol",
     "//crates/provider-claude:provider_claude",
-    "//crates/provider-codex:provider_codex",
     "//crates/daemon-engine-machine:daemon_engine_machine",
     "//crates/daemon-engine-model:daemon_engine_model",
     "//crates/store-sqlite:store_sqlite",
@@ -125,8 +126,8 @@ SDK_TEST_COMPILE_DATA = [
 
 # The SDK's own tests: its pieces on a runtime whose other pieces are the doubles of
 # engine-doubles, with the doubled hosts the Claude host model plays; they run no program. It links
-# neither daemon-engine nor engine-admission (tools/layers/crate_layers_test.py), so an edit of those
-# does not rerun it.
+# neither daemon-engine, engine-admission nor Codex (tools/layers/crate_layers_test.py), so an edit
+# of those does not rerun it.
 low_opt_rust_test(
     name = "engine_sdk_test",
     size = "medium",
@@ -137,14 +138,15 @@ low_opt_rust_test(
     edition = "2024",
     env = {"HOME": "."},
     version = VERSION,
-    deps = ["//crates/domain-rules:domain_rules"] + all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_DEPS + ["//crates/provider-claude:claude_host_model", "//crates/provider-codex:codex_host_model"] + TEST_HOOKS_DEPS,
+    deps = ["//crates/domain-rules:domain_rules"] + all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_DEPS + ["//crates/provider-claude:claude_host_model"] + TEST_HOOKS_DEPS,
 )
 
-# The tests that open the whole engine on the doubled hosts: the engine's own tests that live here,
-# the automatic launches and the close of tasks end to end. No host starts and no host executable is
-# an input; the only program they run is the git «allow always» asks which repository keeps a
-# node's rules, which the engine runs itself rather than through the port Worktrees. It never
-# carries a binary of the root: they link every crate, so an edit anywhere would rerun these tests.
+# The tests that open the whole engine on the doubled hosts the Claude host model plays: the
+# engine's own tests that live here, the automatic launches and the close of tasks end to end. No
+# host starts and no host executable is an input; the only program they run is the git «allow
+# always» asks which repository keeps a node's rules, which the engine runs itself rather than
+# through the port Worktrees. It links no Codex crate, and never carries a binary of the root: they
+# link every other crate, so an edit anywhere would rerun these tests.
 low_opt_rust_test(
     name = "engine_sdk_engine_test",
     size = "large",
@@ -156,7 +158,31 @@ low_opt_rust_test(
     edition = "2024",
     env = {"HOME": ".", "TEST_EXECS": "/usr/bin/git"},
     version = VERSION,
-    deps = ["//crates/domain-rules:domain_rules"] + all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_DEPS + ["//crates/provider-claude:claude_host_model", "//crates/provider-codex:codex_host_model"] + TEST_HOOKS_DEPS + WHOLE_ENGINE_DEPS,
+    deps = ["//crates/domain-rules:domain_rules"] + all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_DEPS + ["//crates/provider-claude:claude_host_model"] + TEST_HOOKS_DEPS + WHOLE_ENGINE_DEPS,
+)
+
+# The Codex cases: the same sources with the feature codex, which compiles only them, on the doubled
+# hosts the Claude and Codex host models play, with the whole engine and Codex's provider. They are
+# apart so an edit of provider-codex reruns only them.
+low_opt_rust_test(
+    name = "engine_sdk_codex_test",
+    size = "medium",
+    srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
+    compile_data = SDK_TEST_COMPILE_DATA,
+    crate_features = [
+        "codex",
+        "whole-engine",
+    ],
+    crate_name = "alondra_engine_sdk",
+    crate_root = "src/lib.rs",
+    edition = "2024",
+    env = {"HOME": "."},
+    version = VERSION,
+    deps = ["//crates/domain-rules:domain_rules"] + all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_DEPS + [
+        "//crates/provider-claude:claude_host_model",
+        "//crates/provider-codex:codex_host_model",
+        "//crates/provider-codex:provider_codex",
+    ] + TEST_HOOKS_DEPS + WHOLE_ENGINE_DEPS,
 )
 
 # The tests that still need a real Agent SDK or Codex host, or a fake native Claude or Codex: the
@@ -184,6 +210,7 @@ low_opt_rust_test(
     deps = ["//crates/domain-rules:domain_rules"] + all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_DEPS + [
         "//crates/agent-runtime:agent_runtime",
         "//crates/provider-antigravity:provider_antigravity",
+        "//crates/provider-codex:provider_codex",
     ] + TEST_HOOKS_DEPS + WHOLE_ENGINE_DEPS,
 )
 

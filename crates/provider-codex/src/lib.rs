@@ -19,8 +19,8 @@ pub use alondra_provider_host::{
     EndedJournal, Execution, Found, HostEvent, HostOwner, McpServer, OrchestratorExecution, OrchestratorLane, OrchestratorProfile, PendingHostEvent,
     Retained, answered_by_event, answered_control, conversation_session,
 };
-pub use context::{ContextEvent, SessionFailure, context_event, native_message, account_refusal, session_failure};
-pub use normalizer::{background_left,live_scope,blocked_policy,LiveScope};
+pub use context::{SessionFailure, native_message, account_refusal, session_failure};
+pub use normalizer::{background_left,live_scope,blocked_policy};
 pub use session_worktrees::NoSessionWorktrees;
 
 pub type CodexWorker = alondra_provider_host::HostWorker<Codex>;

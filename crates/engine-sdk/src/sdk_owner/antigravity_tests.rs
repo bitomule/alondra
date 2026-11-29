@@ -94,7 +94,7 @@ fn a_turn_whose_agy_died_resumes_the_same_session_in_a_new_host() {
     };
     assert!(driver.host_to_replace(), "the host that lost its agy is replaced: {error}");
     let mut resumed = driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap();
-    drive_until(&slice, &mut resumed, &record, |slice, _| super::codex_tests::turns_started(&slice.domain) >= 2);
+    drive_until(&slice, &mut resumed, &record, |slice, _| crate::sdk_owner::codex_tests::turns_started(&slice.domain) >= 2);
     assert_eq!(received(&record, "session/resume")[0]["params"]["sessionId"], "fixture-acp-session-1", "the new host resumes the session the first one opened");
     assert_eq!(received(&record, "session/new").len(), 1, "no second session opens");
     resumed.stop().unwrap();

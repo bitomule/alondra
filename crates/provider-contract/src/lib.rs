@@ -436,22 +436,47 @@ pub struct Conversations<'a> {
     pub records: &'a [Vec<u8>],
 }
 
+/// What a host event says about the size of the root conversation and the prompt cache its last
+/// request wrote, as the live view measures it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ContextEvent {
+    /// The native sends the model the next request of the root conversation: a tool's result goes
+    /// back to it.
+    Requested,
+    /// `model` answered a request of the root conversation `tokens` long; `cache` is how long
+    /// the prompt cache that request wrote lasts, unknown when it wrote none, and `cached` what it
+    /// wrote to and read from that cache.
+    Answered { tokens: u64, cache: Option<std::time::Duration>, model: Option<String>, cached: Cached },
+    /// A turn ended, and the native said the context window of each model it used in it.
+    Windows(Vec<(String, u64)>),
+    /// The native compacted the conversation: what was measured before no longer holds.
+    Compacted,
+}
+
+/// The tokens a request wrote to the prompt cache, by how long they last, and read from it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Cached {
+    pub written_1h: u64,
+    pub written_5m: u64,
+    pub read: u64,
+}
+
+/// What a provider's checkpoint says the live view of an adopted session follows: its root thread,
+/// the turn it is on, the model that answers it and the folder it works in.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LiveScope {
+    pub thread: String,
+    pub turn: Option<String>,
+    pub model: Option<String>,
+    pub model_turn: Option<String>,
+    pub rerouted_turn: Option<String>,
+    pub cwd: Option<String>,
+}
+
 /// The worktrees a provider noted the sessions of a task's conversations made. Each provider reads
 /// only what it keeps: a record another provider wrote names nothing to it.
 pub trait SessionWorktrees: Send + Sync {
     fn made_by(&self, conversations: &Conversations<'_>) -> Vec<SessionWorktree>;
-}
-
-/// Every provider's, each asked in turn.
-pub struct EveryProvider(pub Vec<std::sync::Arc<dyn SessionWorktrees>>);
-
-impl SessionWorktrees for EveryProvider {
-    fn made_by(&self, conversations: &Conversations<'_>) -> Vec<SessionWorktree> {
-        let mut made: Vec<_> = self.0.iter().flat_map(|provider| provider.made_by(conversations)).collect();
-        made.sort();
-        made.dedup();
-        made
-    }
 }
 
 /// Whether a shell command line runs `gh pr close`, also inside `sh -c '...'`. It only says that

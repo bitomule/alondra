@@ -317,6 +317,7 @@ pub async fn run(domain: Arc<dyn Runtime>) {
 
 #[cfg(test)]
 #[cfg(feature = "whole-engine")]
+#[cfg(not(feature = "codex"))]
 #[path = "account_move/tests.rs"]
 mod tests;
 

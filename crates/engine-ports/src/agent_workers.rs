@@ -154,6 +154,12 @@ pub trait AgentProvider: Send + Sync {
     /// The native message the live view reads in place of the host's frame, for a provider whose
     /// frames only its adapter reads.
     fn native_message(&self, observation: &OrderedObservation) -> Option<serde_json::Value>;
+    /// What a host event says about the size of the root conversation, for a provider whose
+    /// events say it on their own; one whose size its live view reads in order says none.
+    fn context_event(&self, observation: &OrderedObservation) -> Option<alondra_provider_contract::ContextEvent>;
+    /// What the live view of a session adopted from `checkpoint` follows, for a provider whose
+    /// checkpoint keeps it.
+    fn live_scope(&self, checkpoint: &[u8]) -> Option<alondra_provider_contract::LiveScope>;
     /// Whether the native refused its input because it is signed out.
     fn signed_out(&self, observation: &OrderedObservation) -> bool;
     /// Why the native session ended without being asked to, as its host said it.

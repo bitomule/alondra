@@ -2,24 +2,35 @@
 //! Node host with the official SDK, and a fake native Claude that answers each prompt with a
 //! result. Each step waits on the host's next event, never on a clock.
 use crate::domain_runtime::DomainRuntime;
+#[cfg(not(feature = "real-hosts"))]
 use alondra_store_sqlite::AsSqlite as _;
-use alondra_daemon_engine_model::LaunchOptionsFile as _;
-use crate::gate::GateOf as _;
 use crate::sdk_owner::SdkOwners as _;
 use crate::contexts::ContextsOf as _;
 use super::*;
 use alondra_engine_admission::AdmissionOf as _;
+#[cfg(not(feature = "real-hosts"))]
 use crate::test_support::Directory;
-use alondra_core::accounts::{AccountId, AccountState, AccountStatus, Provider};
+use alondra_core::accounts::{AccountId, Provider};
+#[cfg(not(feature = "real-hosts"))]
+use alondra_core::accounts::{AccountState, AccountStatus};
+#[cfg(not(feature = "real-hosts"))]
 use rusqlite::Connection;
 use std::collections::BTreeMap;
+#[cfg(not(feature = "real-hosts"))]
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(feature = "real-hosts")]
+use std::path::PathBuf;
+#[cfg(not(feature = "real-hosts"))]
 use std::sync::Mutex;
 
-pub use alondra_daemon_engine::host_fixtures::{HostRoot, fixture_backend, runfile};
 use super::fixtures::*;
+use super::step_fixtures::instruct;
+#[cfg(not(feature = "real-hosts"))]
+use super::step_fixtures::tell;
+#[cfg(feature = "real-hosts")]
+use super::step_fixtures::{archived_receipt_after_an_empty_successor, host_announcement, survivors, test_process_holding};
 
 #[cfg(not(feature = "real-hosts"))]
 #[test]
@@ -77,11 +88,6 @@ fn host_left_running(slice: &Slice) -> Vec<alondra_process_group::Member> {
 }
 
 #[cfg(feature = "real-hosts")]
-pub fn survivors(processes: &[alondra_process_group::Member]) -> Vec<String> {
-    processes.iter().filter(|process| alondra_process_group::alive(process).unwrap()).map(ToString::to_string).collect()
-}
-
-#[cfg(feature = "real-hosts")]
 #[test]
 fn a_test_that_leaves_a_host_running_fails_and_the_host_ends_with_it() {
     let slice = Slice::new();
@@ -103,30 +109,6 @@ fn a_reaper_whose_pipe_closes_while_its_parent_still_lives_ends_the_hosts_and_th
     slice.hosts.root.close_reaper_pipe();
     assert_eq!(survivors(&processes), Vec::<String>::new(), "the reaper killed the host's group");
     assert!(!root.parent().unwrap().exists(), "the reaper removed the hosts' folder");
-}
-
-#[cfg(feature = "real-hosts")]
-/// Starts the ignored test `name` in a process of its own, with one test thread: the runner then
-/// writes `test <name> ... ` before the test runs, on the line the test prints to next.
-pub(super) fn test_process_holding(name: &str) -> std::process::Child {
-    std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--ignored", "--exact", "--nocapture", name])
-        .env("RUST_TEST_THREADS", "1")
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .unwrap()
-}
-
-#[cfg(feature = "real-hosts")]
-/// The `<group> <folder>` a test process announces on a line of its own once it holds its host.
-/// Its output ending first fails the test with how the process ended.
-pub(super) fn host_announcement(owner: &mut std::process::Child) -> String {
-    use std::io::BufRead;
-    let announced = std::io::BufReader::new(owner.stdout.take().unwrap()).lines().map_while(Result::ok)
-        .find_map(|line| line.strip_prefix("holding ").map(str::to_owned));
-    announced.unwrap_or_else(|| panic!("the test process ended without announcing its host: {:?}", owner.wait()))
 }
 
 #[cfg(feature = "real-hosts")]
@@ -878,15 +860,6 @@ async fn cancelling_an_sdk_task_that_waits_on_its_card_stops_its_host_and_ends_t
     assert!(!processes.runs(), "SDK host processes survived the cancellation");
 }
 
-/// The orchestrator settles the case the task rests on: its node gets `instruction`.
-fn instruct(domain: &dyn alondra_engine_ports::Runtime, instruction: &str) {
-    let (case, _) = Slice::read_cards(domain).into_iter().find(|(card, settled)| !settled && card.starts_with(STALLED_PREFIX)).expect("an open case");
-    let state = domain.state();
-    let settle = Command::SettleStall { case_id: case.as_str().into(), task_id: TASK.into(), outcome: StallOutcome::Instruct { text: instruction.into() } };
-    let orchestrator = Actor::Orchestrator { generation: state.orchestrator_generation };
-    assert!(domain.execute_with(&orchestrator, &envelope(&state, &format!("settle-{case}"), settle), None, None, || Ok(())).unwrap().changed);
-}
-
 // B1: the daemon crashes with the host still running. A fresh daemon on the same database adopts
 // that live host with the next owner generation, and the orchestrator's instruction reaches the same
 // native Claude, which starts only once; its next turn ends with a card of its own.
@@ -1158,56 +1131,6 @@ fn a_send_the_host_offered_is_not_offered_again_when_its_receipt_was_lost() {
     assert!(prompts[1].ends_with("Add the tests first"), "{}", prompts[1]);
     assert_eq!(Slice::read_cards(&*restarted).len(), 2, "the reconciled turn ended with its own card");
     adopted.stop().unwrap();
-}
-
-#[cfg(feature = "real-hosts")]
-fn archived_receipt_after_an_empty_successor(slice: &Slice, mut driver: Driver) -> Driver {
-    slice.settle(&mut driver);
-    instruct(&*driver.domain, "Keep the archived receipt");
-    assert!(driver.claim_record_and_offer_without_receipt());
-    let (intent, input): (i64, String) = slice.observer().query_row(
-        "SELECT id,input_id FROM lifecycle_dispatches WHERE task_id=?1 AND status='claimed' ORDER BY id DESC LIMIT 1",
-        [TASK], |row| Ok((row.get(0)?, row.get(1)?)),
-    ).unwrap();
-    let stamp = lifecycle(&*driver.domain).execution().unwrap().clone();
-    let generation = driver.worker.owner_generation().unwrap();
-    driver.domain.own(driver.scope.clone(), |owner| owner.resolve(&stamp, intent, generation, DispatchReceipt::Uncertain)).unwrap();
-    while lifecycle(&*driver.domain).pending_inputs().iter().any(|pending| pending.as_str() == input) {
-        driver.observe_written().unwrap();
-    }
-    slice.settle(&mut driver);
-    assert!(Slice::read_cards(&*driver.domain).iter().any(|(card, settled)| !settled && card.starts_with(STALLED_PREFIX)),
-        "the original turn reached its case before its host is stopped");
-    driver.stop().unwrap();
-    drop(driver);
-    let restarted = slice.restart();
-    let mut successor = slice.take_over(&restarted);
-    assert_eq!(slice.observer().query_row("SELECT status FROM lifecycle_dispatches WHERE id=?1", [intent], |row| row.get::<_, String>(0)).unwrap(), "uncertain");
-    let mut journal = alondra_agent_protocol::FramedReader::new(std::fs::File::open(successor.worker.state_directory().join("outbox")).unwrap());
-    let mut attached = 0;
-    while let Some(frame) = journal.read().unwrap() {
-        match frame.body {
-            alondra_agent_protocol::Body::Attached(_) => attached += 1,
-            alondra_agent_protocol::Body::Command(_) => panic!("the successor has not received a command"),
-            _ => {}
-        }
-    }
-    assert_eq!(attached, 1);
-    successor.stop().unwrap();
-    drop(successor);
-    let restarted = slice.restart();
-    let mut resumed = slice.take_over(&restarted);
-    let observer = slice.observer();
-    assert_eq!(observer.query_row("SELECT count(*) FROM provider_receipt_proofs WHERE intent_id=?1 AND outcome='handed'", [intent], |row| row.get::<_, i64>(0)).unwrap(), 1,
-        "the current host cannot answer for the original, but its complete archive can");
-    assert_eq!(observer.query_row("SELECT status FROM lifecycle_dispatches WHERE id=?1", [intent], |row| row.get::<_, String>(0)).unwrap(), "uncertain");
-    assert_eq!(observer.query_row("SELECT status FROM lifecycle_dispatch_certainty WHERE id=?1", [intent], |row| row.get::<_, String>(0)).unwrap(), "handed");
-    instruct(&*restarted, "Continue after the archived receipt");
-    assert!(lifecycle(&*restarted).pending_inputs().iter().any(|input|
-        observer.query_row("SELECT body FROM lifecycle_inputs WHERE task_id=?1 AND input_id=?2", rusqlite::params![TASK, input.as_str()], |row| row.get::<_, String>(0)).unwrap() == "Continue after the archived receipt"),
-        "the later message waits for actual provider consumption");
-    resumed.step(&|| false).unwrap();
-    resumed
 }
 
 #[cfg(feature = "real-hosts")]
@@ -3047,14 +2970,6 @@ fn a_plan_claude_never_wrote_sends_it_back_to_write_one_without_a_card() {
     driver.stop().unwrap();
 }
 
-/// Tells the node `text` as the user does from a client.
-fn tell(slice: &Slice, driver: &Driver, text: &str) {
-    let message: crate::domain_messages::MessageBody = serde_json::from_value(serde_json::json!({"text": text})).unwrap();
-    tokio::runtime::Runtime::new().unwrap()
-        .block_on(crate::domain_messages::deliver(&*slice.domain, &slice._home, &user(), "Alice", driver.agent(), message, true))
-        .unwrap();
-}
-
 #[cfg(not(feature = "real-hosts"))]
 // The node of 2026-10-21: its turn ended, a subagent's report started a turn of Claude's own, and
 // while what the user told it waited behind that turn Claude asked to leave plan mode with 41
@@ -3612,8 +3527,6 @@ fn a_live_host_of_a_release_older_than_the_oldest_adoptable_is_replaced_as_befor
     assert_replaced(&slice, &restarted, replaced, &session, &processes);
 }
 
-#[path = "codex_tests.rs"]
-mod codex_tests;
 #[cfg(not(feature = "real-hosts"))]
 #[path = "stage_tests.rs"]
 mod stage_tests;
@@ -4606,7 +4519,6 @@ fn a_task_whose_provider_nothing_wired_does_not_start_and_names_the_provider() {
     let slice = Slice::new();
     let ports = slice.domain.ports();
     ports.provide(Arc::new(alondra_engine_ports::agent_workers::AgentProviders::default()));
-    alondra_provider_codex::wire(ports);
     let refused = start_bound(slice.domain.clone(), &slice.backend, Launch {
         task: TASK.into(),
         name: "Release notes".into(),

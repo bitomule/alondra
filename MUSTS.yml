@@ -1256,7 +1256,6 @@ checks:
       - "crates/host/**"
       - "crates/process-group/**"
       - "crates/provider-claude/**"
-      - "crates/provider-codex/**"
       - "crates/provider-contract/**"
       - "crates/store-sqlite/**"
       - "crates/store/**"
@@ -1315,6 +1314,62 @@ checks:
       - "crates/host/**"
       - "crates/process-group/**"
       - "crates/provider-claude/**"
+      - "crates/provider-contract/**"
+      - "crates/store-sqlite/**"
+      - "crates/store/**"
+      - "crates/view-model/**"
+      - "fixtures/accounts/**"
+      - "fixtures/client-v2/**"
+      - "BUILD.bazel"
+      - "crates/BUILD.bazel"
+      - "crates/test_support.rs"
+      - "fixtures/domain-v2/BUILD.bazel"
+      - "fixtures/domain-v2/acceptance.json"
+      - "tools/layers/*.bzl"
+      - "tools/layers/BUILD.bazel"
+      - "bazel/rules/BUILD.bazel"
+      - "bazel/rules/rust_inputs_test.bzl"
+      - "bazel/rules/rust_sources.bzl"
+      - "bazel/rules/rust_test.bzl"
+      - "bazel/rules/tree.bzl"
+      - "bazel/incremental/BUILD.bazel"
+      - "bazel/rules/rust.bzl"
+    with:
+      targets:
+        - //crates/engine-sdk:engine_sdk_engine_test
+
+  crate-engine-sdk-codex:
+    uses: bazel/test
+    paths:
+      - ".bazelrc"
+      - ".bazelversion"
+      - "Cargo.toml"
+      - "MODULE.bazel"
+      - "crates/agent-application/**"
+      - "crates/agent-protocol/**"
+      - "crates/core/**"
+      - "crates/daemon-engine-machine/**"
+      - "crates/daemon-engine-model/**"
+      - "crates/daemon-engine/**"
+      - "crates/daemon-support/**"
+      - "crates/domain-model/**"
+      - "crates/domain-rules/**"
+      - "crates/domain-store-schema/**"
+      - "crates/domain/**"
+      - "crates/e2e/**"
+      - "crates/engine-admission/**"
+      - "crates/engine-doubles/**"
+      - "crates/engine-github/**"
+      - "crates/engine-kernel/**"
+      - "crates/engine-live/**"
+      - "crates/engine-mcp/**"
+      - "crates/engine-ports/**"
+      - "crates/engine-sdk/**"
+      - "crates/engine-worktrees/**"
+      - "crates/foundation/**"
+      - "crates/host/**"
+      - "crates/process-group/**"
+      - "crates/provider-claude/**"
       - "crates/provider-codex/**"
       - "crates/provider-contract/**"
       - "crates/store-sqlite/**"
@@ -1339,7 +1394,7 @@ checks:
       - "crates/provider-host/**"
     with:
       targets:
-        - //crates/engine-sdk:engine_sdk_engine_test
+        - //crates/engine-sdk:engine_sdk_codex_test
 
   crate-engine-orchestrator:
     uses: bazel/test
