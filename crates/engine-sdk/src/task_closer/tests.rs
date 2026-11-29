@@ -1833,7 +1833,7 @@ impl UsersFolders {
 }
 
 fn record_worktree(domain: &DomainRuntime, task: &str, path: &std::path::Path) -> Result<(), crate::domain_store::StoreError> {
-    crate::domain_github::execute_system(domain, Command::RecordTaskWorktree {
+    alondra_engine_kernel::domain_runtime::RuntimeRecords::execute_system_command(domain, Command::RecordTaskWorktree {
         task_id: task.into(), path: path.to_str().unwrap().into(), origin: alondra_domain_model::WorktreeOrigin::Entered, branch: None,
     })
 }

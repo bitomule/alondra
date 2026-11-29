@@ -12,7 +12,6 @@ alondra-domain-model.workspace = true
 alondra-engine-ports.workspace = true
 alondra-engine-kernel.workspace = true
 alondra-foundation.workspace = true
-alondra-provider-claude.workspace = true
 alondra-store.workspace = true
 alondra-view-model.workspace = true
 anyhow.workspace = true
@@ -22,5 +21,6 @@ tokio.workspace = true
 url = "2.5"
 
 [dev-dependencies]
+alondra-provider-claude.workspace = true
 alondra-engine-doubles.workspace = true
 tempfile.workspace = true

@@ -85,7 +85,7 @@ fn cancel_planless(domain: &dyn Runtime, state: &DomainState) -> Result<()> {
         .filter(|task| !planned.contains_key(&task.id) && !state.schedule.runs.values().any(|run| run.task_id.as_ref() == Some(&task.id)))
         .collect();
     for task in planless {
-        let cancelled = alondra_engine_github::domain_github::execute_system(domain, alondra_domain_model::Command::CancelTask { task_id: task.id.clone(), reason: None });
+        let cancelled = alondra_engine_kernel::domain_runtime::RuntimeRecords::execute_system_command(domain, alondra_domain_model::Command::CancelTask { task_id: task.id.clone(), reason: None });
         if let Err(error) = cancelled {
             log!("could not cancel {}, which has no launch plan: {error:?}", task.id);
             continue;

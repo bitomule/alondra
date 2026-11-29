@@ -1,26 +1,20 @@
 //! What the server asks of the engine beyond the runtime's own operations, each part through its
-//! port of `DomainApi`: the live view, the accounts, the messages to nodes, the orchestrator's
-//! tools, the pull requests and the MCP servers. Each answer is the engine's own function.
+//! port of `DomainApi`: the live view, the accounts, the messages to nodes and the orchestrator's
+//! tools. Each answer is the engine's own function.
 use crate::contexts::ContextsOf as _;
 use crate::live::{LiveChangeKey, LiveOf as _};
 use alondra_core::accounts::{AccountChange, AccountKey, Provider};
 use alondra_core::activity::Activity;
 use alondra_core::model_selection::{ModelProfile, RoleModelPolicy, SelectionDecision, TaskSelection};
-use alondra_core::options::{ProjectEntry, Resolved};
+use alondra_core::options::Resolved;
 use alondra_core::{Event, Millis, Node};
-use alondra_domain_model::{
-    Actor, AgentId, Command, DeliveryTarget, DomainError, DomainState, InteractionId, LaunchPlan, McpNodeReading, MergeVerdict, PrId, PullRequest,
-    RequestId, Task, TaskId,
-};
-use alondra_engine_kernel::sdk_backend::SdkOf as _;
+use alondra_domain_model::{Actor, AgentId, Command, DomainError, DomainState, InteractionId, LaunchPlan, PrId, RequestId, TaskId};
 use alondra_engine_ports::Runtime;
 use alondra_engine_ports::domain_api::{
-    AccountRefusal, AccountsApi, Authorize, LiveApi, McpApi, MessagesApi, Pending, PullRequestsApi, TaskContextQuery, ToolWork, ToolsApi,
+    AccountRefusal, AccountsApi, Authorize, LiveApi, MessagesApi, Pending, TaskContextQuery, ToolWork, ToolsApi,
 };
-use alondra_engine_ports::github::{GitHub, PrFacts, PrMerger, PrObserver};
 use alondra_engine_ports::journal::OutboxMessage;
 use alondra_engine_ports::live_view::{SessionReading, Used};
-use alondra_engine_ports::mcp::{McpProbes, Opened, Refused as McpRefused, Target as McpTarget};
 use alondra_engine_ports::orchestrator::Exhausted;
 use alondra_foundation::changes::{Changed, Cursor, Delta};
 use alondra_view_model::Lang;
@@ -305,59 +299,5 @@ impl ToolsApi for Api {
 
     fn stamp_project(&self, runtime: &dyn Runtime, home: &Path, command: &mut Command) {
         crate::launch_plans::stamp_project(runtime, home, command);
-    }
-}
-
-impl PullRequestsApi for Api {
-    fn catch_up_task<'a>(&'a self, runtime: &'a dyn Runtime, github: &'a GitHub, source: &'a dyn PrObserver, task: &'a TaskId, is_final: bool)
-        -> Pending<'a, anyhow::Result<()>> {
-        Box::pin(crate::domain_github::catch_up_task_using(runtime, github, source, task, is_final))
-    }
-
-    fn observe(&self, runtime: &dyn Runtime, pr: &PrId, facts: &PrFacts) -> anyhow::Result<()> {
-        crate::domain_github::observe(runtime, pr, facts)
-    }
-
-    fn record_verdict(&self, runtime: &dyn Runtime, pr: &PullRequest, verdict: MergeVerdict) -> anyhow::Result<()> {
-        crate::domain_verdicts::record(runtime, pr, verdict)
-    }
-
-    fn draft_refusal<'a>(&'a self, state: &'a DomainState, targets: &'a [DeliveryTarget], merger: &'a dyn PrMerger) -> Pending<'a, Option<DomainError>> {
-        Box::pin(crate::domain_merges::draft_refusal(state, targets, merger))
-    }
-
-    fn leftovers<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a Task) -> Pending<'a, Vec<(String, String)>> {
-        Box::pin(crate::task_worktrees::leftovers(runtime, task))
-    }
-}
-
-impl McpApi for Api {
-    fn connect<'a>(&'a self, runtime: &'a dyn Runtime, target: &'a McpTarget) -> Pending<'a, Result<Opened, DomainError>> {
-        Box::pin(crate::mcp_waits::connect(runtime, target))
-    }
-
-    fn give_back<'a>(&'a self, runtime: Arc<dyn Runtime>, target: &'a McpTarget, address: String) -> Pending<'a, Result<(), DomainError>> {
-        Box::pin(crate::mcp_waits::give_back(runtime, target, address))
-    }
-
-    fn reconnect(&self, runtime: &dyn Runtime, target: &McpTarget) -> Result<usize, DomainError> {
-        crate::mcp_waits::reconnect(runtime, target)
-    }
-
-    fn sign_out(&self, runtime: &dyn Runtime, target: &McpTarget) -> Result<String, DomainError> {
-        crate::mcp_waits::sign_out(runtime, target)
-    }
-
-    fn check(&self, runtime: &dyn Runtime, probes: Arc<McpProbes>, project: String, directory: PathBuf, done: Box<dyn FnOnce() + Send>) -> bool {
-        let (Some((backend, _)), Ok(hosts)) = (runtime.sdk(), alondra_engine_ports::agent_host::of(runtime.ports())) else { return false };
-        crate::mcp_probe::check(probes, hosts, backend.clone(), project, directory, done)
-    }
-
-    fn remove(&self, runtime: &dyn Runtime, nodes: &[McpNodeReading], probes: &McpProbes, projects: &[ProjectEntry], subject: &str)
-        -> Result<String, (Option<String>, McpRefused)> {
-        let (Some((backend, _)), Ok(hosts)) = (runtime.sdk(), alondra_engine_ports::agent_host::of(runtime.ports())) else {
-            return Err((None, McpRefused::Gone));
-        };
-        crate::mcp_remove::remove(nodes, probes, projects, &*hosts, backend, subject)
     }
 }

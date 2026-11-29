@@ -502,7 +502,7 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
         && (original.account != selected.account || original.requested != selected.requested || original.allow_model_substitution != selected.allow_model_substitution)
     {
         let expected_selection = current.task_selection_stamp(&task.id).ok_or_else(|| conflict("The task's selection is unavailable".into()))?;
-        crate::domain_github::execute_system(domain, alondra_domain_model::Command::MoveTask {
+        domain.execute_system_command(alondra_domain_model::Command::MoveTask {
             task_id: task.id.clone(), expected_selection, account: account.clone(),
         }).map_err(|error| match error {
             crate::domain_store::StoreError::Domain(error) => error,
@@ -545,7 +545,7 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
     let slug = alondra_engine_ports::worktrees::slug(&task.id.0);
     let pr_head = current.pull_requests.values().filter(|pr| pr.task_id == task.id).map(|pr| pr.head.as_str()).last();
     let retained = match &known {
-        Some(known) => crate::task_worktrees::ready(domain, &known.to_string_lossy()).await.map_err(|why| alondra_engine_ports::worktrees::LaunchError::Storage(why.to_string())),
+        Some(known) => alondra_engine_ports::task_worktrees::of(domain.ports()).ready(domain, &known.to_string_lossy()).await.map_err(|why| alondra_engine_ports::worktrees::LaunchError::Storage(why.to_string())),
         None => Ok(()),
     };
     let storage = match retained { Ok(()) if worktrees_root.is_none() => Ok(PathBuf::from(&cwd)), Ok(()) => domain.ports().worktrees().storage_for(Path::new(&cwd), &slug, known.as_deref(), pr_head, worktrees_root.as_ref()).await, Err(why) => Err(why) };
@@ -603,7 +603,7 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
         }
         Err(why) => {
             if let Some(known) = &known
-                && let Err(unavailable) = crate::task_worktrees::ready(domain, &known.to_string_lossy()).await {
+                && let Err(unavailable) = alondra_engine_ports::task_worktrees::of(domain.ports()).ready(domain, &known.to_string_lossy()).await {
                 domain.gate().not_started(&alondra_engine_ports::admission::Key::Task(task.id.clone()));
                 remember_refusal(domain, &task.id, Some(("worktrees_unavailable", None)));
                 return Err(DomainError::new("worktrees_unavailable", unavailable.to_string()));
@@ -754,7 +754,7 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
 /// staged task starts from what the user chose for it, `chosen`, with the profile of its role.
 pub fn record_stages(domain: &dyn Runtime, task: &TaskId, choice: &alondra_domain_model::StageChoice, chosen: &alondra_core::model_selection::TaskSelection) -> Result<(), DomainError> {
     let selections = if choice.staged { alondra_domain_model::TaskStages::role_selections(chosen) } else { Default::default() };
-    crate::domain_github::execute_system(domain, alondra_domain_model::Command::RecordTaskStages {
+    domain.execute_system_command(alondra_domain_model::Command::RecordTaskStages {
         task_id: task.clone(), staged: choice.staged, reason: choice.reason.clone(), selections,
     }).map_err(|error| match error {
         crate::domain_store::StoreError::Domain(error) => error,

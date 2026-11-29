@@ -13,7 +13,6 @@ WORKSPACE_DEPS = [
     "//crates/domain-model:domain_model",
     "//crates/engine-ports:engine_ports",
     "//crates/foundation:foundation",
-    "//crates/provider-claude:provider_claude",
     "//crates/store:store",
     "//crates/view-model:view_model",
 ]
@@ -22,6 +21,7 @@ application_crate(
     name = "engine_mcp",
     srcs = production_sources(),
     crate_name = "alondra_engine_mcp",
+    test_visibility = ["//crates/daemon-engine:__pkg__", "//crates/daemon-server:__pkg__", "//crates/engine-sdk:__pkg__"],
     version = VERSION,
     deps = all_crate_deps(normal = True) + WORKSPACE_DEPS + [
         "//crates/daemon-support:daemon_support",
@@ -43,6 +43,7 @@ low_opt_rust_test(
         "//crates/daemon-support:daemon_support",
         "//crates/engine-doubles:engine_doubles",
         "//crates/engine-kernel:engine_kernel",
+        "//crates/provider-claude:provider_claude",
     ],
 )
 

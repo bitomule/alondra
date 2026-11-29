@@ -522,7 +522,7 @@ fn respond(domain: &dyn Runtime, payload: &Value) -> Result<Reply> {
         start_assigned(domain, &agent_id)?;
     }
     if event == "PostToolUse"
-        && let Err(error) = crate::task_worktrees::record_from_hook(domain, &agent_id, payload)
+        && let Err(error) = alondra_engine_ports::task_worktrees::of(domain.ports()).record_from_hook(domain, &agent_id, payload)
     {
         log!("could not record the worktree {session_id}'s tool made: {error:#}");
     }

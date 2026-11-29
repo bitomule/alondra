@@ -4908,7 +4908,7 @@ terminals = ["Merged"]
 - **Persistence and restart**: everything lives in SQLite through domain commands. Re-applying an identical observation is
   a no-op (`apply` compares before writing, `domain_github.rs:315-318`).
 - **Concurrency**: commands are serialized in the domain with `expected_revision` read just before
-  (`execute_system`, `domain_github.rs:19-28`). A revision conflict is logged and retried on the next round. Decisions
+  (`RuntimeRecords::execute_system_command`, `engine-kernel/src/domain_runtime.rs:1649-1659`). A revision conflict is logged and retried on the next round. Decisions
   are taken on snapshots that can be seconds old (see F-GH-1).
 
 ### M-GH-2 · Merge attempt (`MergeAuthorization`)

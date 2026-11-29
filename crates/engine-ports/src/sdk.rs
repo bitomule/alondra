@@ -1,13 +1,13 @@
 //! What the owners of the SDK hosts and the launching of tasks (`engine-sdk`) ask of the rest of the
 //! engine, which `daemon-engine` provides, and the values both speak in: the live state of nodes,
-//! accounts, launches, what the hosts report and the task worktrees.
+//! accounts, launches and what the hosts report.
 use crate::Runtime;
 use crate::hosts::Launched;
 use crate::node_close::{Answer, CloseOutcome, Sessions};
 use alondra_core::accounts::{AccountId, Provider};
 use alondra_core::model_selection::{SelectionDecision, TaskSelection};
 use alondra_core::{Millis, Node};
-use alondra_domain_model::{AgentId, DomainError, DomainState, StartFacts, Task, TaskId};
+use alondra_domain_model::{AgentId, DomainError, DomainState, StartFacts, TaskId};
 use alondra_provider_contract::OrderedObservation;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -140,19 +140,4 @@ pub trait SdkEngine: Send + Sync {
     fn forget_context(&self, runtime: &dyn Runtime, task: &TaskId);
     fn last_request(&self, runtime: &dyn Runtime, task: &TaskId) -> Option<LastRequest>;
 
-    /// Makes sure the worktree at `path` is ready for a node.
-    fn worktree_ready<'a>(&'a self, runtime: &'a dyn Runtime, path: &'a str) -> Work<'a, anyhow::Result<()>>;
-    /// The open task that inherits the worktree at `path` from `task`, recorded as its own.
-    fn worktree_heir(&self, runtime: &dyn Runtime, task: &Task, path: &str) -> anyhow::Result<Option<TaskId>>;
-    /// Whether Alondra may handle the worktree at `path`; why not otherwise.
-    fn may_handle_worktree(&self, runtime: &dyn Runtime, path: &str) -> Result<(), String>;
-    /// What each worktree of `task` still holds that no remote has, by path.
-    fn worktree_leftovers<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a Task) -> Work<'a, Vec<(String, String)>>;
-    /// Releases every worktree of `task`; what is left, by path.
-    fn release_worktrees<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a Task) -> Work<'a, anyhow::Result<Vec<(String, String)>>>;
-    fn sweep_cancelled_worktrees<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>>;
-    /// Deletes what ended tasks left of their worktrees once git removed the contents; how many went.
-    fn sweep_worktree_shells<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<usize>>;
-    fn release_cancelled_worktrees<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a Task) -> Work<'a, anyhow::Result<()>>;
-    fn apply_cancelled_worktree_answers<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>>;
 }

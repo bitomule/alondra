@@ -6,14 +6,13 @@
 //! a fact ends it, never a clock. A close that keeps failing ends in a card the user answers.
 //! Nothing is closed while the node waits for the user.
 use alondra_engine_kernel::sdk_backend::SdkOf as _;
-use alondra_engine_kernel::domain_runtime::RuntimeRecords as _;
 use crate::blocking_work::blocking;
 use crate::sdk_owner::SdkOwners as _;
 use crate::engine::EngineOf as _;
 use alondra_core::clock;
 use alondra_domain_model::SystemCard;
 use crate::locks::Poisonable as _;
-use alondra_engine_github::domain_github::execute_system;
+use alondra_engine_kernel::domain_runtime::RuntimeRecords as _;
 use alondra_engine_ports::Runtime;
 use crate::domain_store::TaskClosing;
 use alondra_engine_ports::node_close::{CloseOutcome, Sessions};
@@ -152,7 +151,7 @@ pub(crate) fn settle_unattended(domain: &dyn Runtime, state: &DomainState) {
             log!("could not take {} out of the launch queue: {error:#}", task.id);
             continue;
         }
-        if let Err(error) = execute_system(domain, Command::RecordTaskCleanup { task_id: task.id.clone() }) {
+        if let Err(error) = domain.execute_system_command(Command::RecordTaskCleanup { task_id: task.id.clone() }) {
             log!("could not record the cleanup of {}: {error:?}", task.id);
         }
     }
@@ -196,7 +195,7 @@ fn record_unattended(domain: &dyn Runtime, task: &Task) -> Result<()> {
         store.dequeue_launch(&task.id)?;
         store.forget_auto_launch(&task.id)?;
     }
-    execute_system(domain, Command::RecordTaskCleanup { task_id: task.id.clone() }).map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    domain.execute_system_command(Command::RecordTaskCleanup { task_id: task.id.clone() }).map_err(|error| anyhow::anyhow!("{error:?}"))?;
     Ok(())
 }
 
@@ -263,7 +262,7 @@ fn card(state: &DomainState, id: &str) -> Card {
 /// domain keeps what a relaunch needs with the release, and the changes asked for reach the node
 /// that replaces it.
 fn record_end(domain: &dyn Runtime, task_id: &TaskId, end: NodeEnd, agent: Option<&AgentId>) -> Result<()> {
-    if let Err(error) = execute_system(domain, Command::RecordNodeEnd { task_id: task_id.clone(), end, agent_id: agent.cloned() }) {
+    if let Err(error) = domain.execute_system_command(Command::RecordNodeEnd { task_id: task_id.clone(), end, agent_id: agent.cloned() }) {
         if let Some(agent) = agent {
             let current = domain.state();
             // The old node's receipt no longer belongs to a task another node took over.
@@ -301,7 +300,7 @@ fn finish(domain: &dyn Runtime, row: &TaskClosing, agent: Option<&AgentId>, end:
 async fn close_one(domain: &dyn Runtime, sessions: &dyn Sessions, timing: &Timing, now: i64, task_id: &TaskId, kind: Due) -> Result<()> {
     let state = domain.state();
     if state.tasks.get(task_id).is_some_and(|task| !state.closing_recovery_cards(task).is_empty()) {
-        execute_system(domain, Command::ReconcileRecoveryCards { task_id: task_id.clone() })?;
+        domain.execute_system_command(Command::ReconcileRecoveryCards { task_id: task_id.clone() })?;
     }
     let state = domain.state();
     let Some(task) = state.tasks.get(task_id) else { return Ok(()) };

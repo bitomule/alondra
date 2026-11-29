@@ -10,7 +10,7 @@ use crate::live::LiveOf as _;
 use alondra_core::clock;
 use crate::locks::Poisonable as _;
 use alondra_engine_ports::Runtime;
-use crate::domain_github::execute_system;
+use alondra_engine_kernel::domain_runtime::RuntimeRecords as _;
 use crate::node_close::{CloseOutcome, Sessions, close_node, listed};
 use alondra_engine_ports::worktrees::TaskWorktree;
 use alondra_domain_model::{AgentId, Command, DomainState, NodeEnd, Task, TaskState};
@@ -189,7 +189,7 @@ pub async fn run(
         match outcome {
             Ok(CloseOutcome::Closed { .. }) => {
                 for task in state.tasks.values().filter(|task| task.agent_id.as_ref() == Some(&candidate.agent) && task.over() && task.wrap_up.node.is_none()) {
-                    if let Err(error) = execute_system(domain, Command::RecordNodeEnd { task_id: task.id.clone(), end: NodeEnd::Closed, agent_id: Some(candidate.agent.clone()) }) {
+                    if let Err(error) = domain.execute_system_command(Command::RecordNodeEnd { task_id: task.id.clone(), end: NodeEnd::Closed, agent_id: Some(candidate.agent.clone()) }) {
                         log!("could not record that the node of {} was closed: {error:?}", task.id);
                     }
                 }
@@ -239,7 +239,7 @@ async fn closed_task_worktrees(
             continue;
         }
         let row = json!({"task_id": task_id.0, "task": task.title, "dir": dir});
-        if let Err(why) = crate::task_worktrees::ready(domain, &dir).await {
+        if let Err(why) = alondra_engine_ports::task_worktrees::of(domain.ports()).ready(domain, &dir).await {
             kept.push(json!({"task_id": task_id.0, "task": task.title, "dir": dir, "detail": why.to_string()}));
             continue;
         }

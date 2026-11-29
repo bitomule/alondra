@@ -10,12 +10,12 @@ use alondra_engine_ports::admission::{AdmissionEngine, NodeReport};
 use alondra_engine_ports::api::ApiWatch;
 use alondra_engine_ports::hosts::Launched;
 use alondra_engine_ports::orchestrator::{AccountWait, Exhausted, OrchestratorEngine};
-use alondra_engine_ports::sdk::{LastRequest, SdkEngine, SessionStart, StartKind, Work};
+use alondra_engine_ports::sdk::{LastRequest, SdkEngine, SessionStart, StartKind};
 use alondra_engine_ports::node_close::{Answer, CloseOutcome, Sessions};
 use alondra_engine_ports::{Registry, Runtime};
 use alondra_core::Millis;
 use alondra_core::accounts::{AccountId, AccountKey, Provider};
-use alondra_domain_model::{AgentId, DomainError, DomainState, NodeEvent, StartFacts, Task, TaskId};
+use alondra_domain_model::{AgentId, DomainError, DomainState, NodeEvent, StartFacts, TaskId};
 use crate::contexts::ContextsOf as _;
 use std::collections::BTreeMap;
 use alondra_core::model_selection::{SelectionDecision, TaskSelection};
@@ -83,6 +83,9 @@ fn engine_alone(home: &Path, database: &Path, files: &dyn JournalFiles) -> Resul
     alondra_agent_runtime::wire(runtime.ports(), Default::default());
     alondra_provider_claude::wire(runtime.ports());
     alondra_provider_codex::wire(runtime.ports());
+    alondra_engine_github::wire(runtime.ports());
+    alondra_engine_mcp::wire(runtime.ports());
+    alondra_engine_worktrees::wire(runtime.ports());
     Ok(runtime)
 }
 
@@ -102,8 +105,6 @@ pub fn wire(registry: &Registry) {
     registry.provide::<dyn alondra_engine_ports::domain_api::AccountsApi>(Arc::new(crate::server_api::Api));
     registry.provide::<dyn alondra_engine_ports::domain_api::MessagesApi>(Arc::new(crate::server_api::Api));
     registry.provide::<dyn alondra_engine_ports::domain_api::ToolsApi>(Arc::new(crate::server_api::Api));
-    registry.provide::<dyn alondra_engine_ports::domain_api::PullRequestsApi>(Arc::new(crate::server_api::Api));
-    registry.provide::<dyn alondra_engine_ports::domain_api::McpApi>(Arc::new(crate::server_api::Api));
     registry.provide::<dyn alondra_provider_contract::SessionWorktrees>(Arc::new(alondra_provider_contract::EveryProvider(vec![
         Arc::new(alondra_provider_claude::SubagentNotes { claude_home: crate::watcher::claude_home }),
         Arc::new(alondra_provider_codex::NoSessionWorktrees),
@@ -371,42 +372,6 @@ impl SdkEngine for Engine {
 
     fn last_request(&self, runtime: &dyn Runtime, task: &TaskId) -> Option<LastRequest> {
         runtime.contexts().last_request(task)
-    }
-
-    fn worktree_ready<'a>(&'a self, runtime: &'a dyn Runtime, path: &'a str) -> Work<'a, Result<()>> {
-        Box::pin(crate::task_worktrees::ready(runtime, path))
-    }
-
-    fn worktree_heir(&self, runtime: &dyn Runtime, task: &Task, path: &str) -> Result<Option<TaskId>> {
-        crate::task_worktrees::heir(runtime, task, path)
-    }
-
-    fn may_handle_worktree(&self, runtime: &dyn Runtime, path: &str) -> std::result::Result<(), String> {
-        crate::task_worktrees::may_handle(runtime, path)
-    }
-
-    fn worktree_leftovers<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a Task) -> Work<'a, Vec<(String, String)>> {
-        Box::pin(crate::task_worktrees::leftovers(runtime, task))
-    }
-
-    fn release_worktrees<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a Task) -> Work<'a, Result<Vec<(String, String)>>> {
-        Box::pin(crate::task_worktrees::release_all(runtime, task))
-    }
-
-    fn sweep_cancelled_worktrees<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, Result<()>> {
-        Box::pin(crate::cancelled_worktrees::sweep(runtime))
-    }
-
-    fn sweep_worktree_shells<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, Result<usize>> {
-        Box::pin(crate::task_worktrees::sweep_shells(runtime))
-    }
-
-    fn release_cancelled_worktrees<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a Task) -> Work<'a, Result<()>> {
-        Box::pin(crate::cancelled_worktrees::release_cancelled(runtime, task))
-    }
-
-    fn apply_cancelled_worktree_answers<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, Result<()>> {
-        Box::pin(crate::cancelled_worktrees::apply_answers(runtime))
     }
 }
 

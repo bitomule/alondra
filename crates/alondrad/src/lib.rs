@@ -6,9 +6,12 @@ use alondra_engine_admission::AdmissionOf as _;
 use alondra_engine_sdk::sdk_owner::SdkOwners as _;
 use alondra_daemon_engine::live::LiveOf as _;
 use alondra_daemon_engine::{
-    accounts, claude_access, domain_github, domain_merges, domain_runtime, domain_store, domain_transport, home_renames, local_network_card, machine,
-    mcp_waits, obligation_watch, options, retention, usage_pause, usage_probe,
+    accounts, claude_access, domain_runtime, domain_store, domain_transport, local_network_card, machine, obligation_watch, options, retention,
+    usage_pause, usage_probe,
 };
+use alondra_engine_github::{domain_github, domain_merges};
+use alondra_engine_mcp::mcp_waits;
+use alondra_engine_worktrees::home_renames;
 #[cfg(test)]
 use alondra_daemon_engine::test_support;
 

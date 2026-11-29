@@ -26,6 +26,9 @@ pub fn wire_engine(registry: &alondra_engine_ports::Registry) {
     alondra_engine_sdk::wiring::wire(registry);
     alondra_engine_admission::wire(registry);
     alondra_engine_orchestrator::wire(registry);
+    alondra_engine_github::wire(registry);
+    alondra_engine_mcp::wire(registry);
+    alondra_engine_worktrees::wire(registry);
 }
 
 /// Every subsystem that hears of the runtime's commits, in the order they hear of each one. The

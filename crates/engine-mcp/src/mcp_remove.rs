@@ -8,6 +8,7 @@ use alondra_core::clock;
 use crate::mcp_probe::McpProbes;
 use crate::sdk_backend::SdkBackend;
 use alondra_engine_ports::agent_host::AgentHost;
+use alondra_engine_ports::mcp::McpServers;
 use alondra_domain_model::{McpNodeReading, McpServerKey, McpServerState};
 use alondra_core::options::ProjectEntry;
 use alondra_view_model::mcp::project_target;
@@ -42,6 +43,7 @@ pub use alondra_engine_ports::mcp::Refused;
 /// `nodes` and the checks report it, and what deleting it takes. `Err` carries the server's name
 /// when it is known.
 pub fn resolve(
+    servers: &dyn McpServers,
     nodes: &[McpNodeReading],
     probes: &BTreeMap<String, LiveMcpProbe>,
     projects: &[ProjectEntry],
@@ -70,7 +72,7 @@ pub fn resolve(
         },
         _ => return Err((Some(name), Refused::Gone)),
     };
-    let Some(arguments) = alondra_provider_claude::remove_arguments(&server.name, server.traits) else {
+    let Some(arguments) = servers.remove_arguments(&server.name, server.traits) else {
         return Err((Some(name), Refused::Kept(server.traits.origin)));
     };
     let key = McpServerKey::of(server);
@@ -84,7 +86,7 @@ pub fn resolve(
 /// Runs the provider's deletion in `directory` with the native agent the nodes run, within
 /// `DEADLINE`. When Claude fails, the server counts as deleted only if its settings, read again,
 /// no longer have it.
-pub fn run(hosts: &dyn AgentHost, backend: &SdkBackend, removal: &Removal, directory: &Path) -> Result<(), String> {
+pub fn run(hosts: &dyn AgentHost, servers: &dyn McpServers, backend: &SdkBackend, removal: &Removal, directory: &Path) -> Result<(), String> {
     let backend = backend.for_start(hosts).map_err(|error| error.to_string())?;
     let mut command = match &backend.confinement {
         Some(profile) => {
@@ -120,7 +122,7 @@ pub fn run(hosts: &dyn AgentHost, backend: &SdkBackend, removal: &Removal, direc
         return Err(format!("it did not answer within {} s", DEADLINE.as_secs()));
     };
     let status = child.wait().map_err(|error| error.to_string())?;
-    if status.success() || still_configured(&backend.native_environment, &removal.key.name, removal.traits, directory) == Some(false) {
+    if status.success() || still_configured(servers, &backend.native_environment, &removal.key.name, removal.traits, directory) == Some(false) {
         return Ok(());
     }
     let why = output.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or("it gave no reason");
@@ -129,15 +131,15 @@ pub fn run(hosts: &dyn AgentHost, backend: &SdkBackend, removal: &Removal, direc
 
 /// Whether Claude's settings, read with the environment it runs in, still have the server. `None`
 /// when they cannot be read.
-fn still_configured(environment: &BTreeMap<String, String>, name: &str, traits: McpTraits, directory: &Path) -> Option<bool> {
+fn still_configured(servers: &dyn McpServers, environment: &BTreeMap<String, String>, name: &str, traits: McpTraits, directory: &Path) -> Option<bool> {
     let profile = alondra_core::claude_account::configured_profile(&|key: &str| environment.get(key).cloned());
     let home = PathBuf::from(environment.get("HOME")?);
-    let settings = std::fs::read(alondra_provider_claude::settings_file(profile.as_deref(), &home)).ok()?;
-    alondra_provider_claude::still_configured(&serde_json::from_slice(&settings).ok()?, name, traits, directory)
+    servers.still_configured(profile.as_deref(), &home, name, traits, directory)
 }
 
 /// Deletes the server `subject` names and has the screen stop listing it. `Ok` is its name.
 pub fn remove(
+    servers: &dyn McpServers,
     nodes: &[McpNodeReading],
     probes: &McpProbes,
     projects: &[ProjectEntry],
@@ -145,12 +147,12 @@ pub fn remove(
     backend: &SdkBackend,
     subject: &str,
 ) -> Result<String, (Option<String>, Refused)> {
-    let (name, removal) = resolve(nodes, &probes.snapshot(), projects, subject)?;
+    let (name, removal) = resolve(servers, nodes, &probes.snapshot(), projects, subject)?;
     let directory = match &removal.project {
         Some(project) => project.path.clone(),
         None => backend.native_environment.get("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/")),
     };
-    run(hosts, backend, &removal, &directory).map_err(|why| (Some(name.clone()), Refused::Failed(why)))?;
+    run(hosts, servers, backend, &removal, &directory).map_err(|why| (Some(name.clone()), Refused::Failed(why)))?;
     log!("deleted the MCP server {name} from the agent's settings");
     probes.removed(LiveMcpRemoval { key: removal.key, loaded: removal.loaded }, removal.project.as_ref().map(|project| project.name.as_str()));
     Ok(name)

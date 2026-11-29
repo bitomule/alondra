@@ -1,5 +1,5 @@
-//! Claude Code, through the Agent SDK host. The engine reaches this provider only through the port `AgentProvider`, which
-//! `wire` adds to the registry.
+//! Claude Code, through the Agent SDK host. `wire` adds its ports `AgentProvider` and `McpServers` to the registry;
+//! `engine-mcp` reaches it only through `McpServers`.
 use alondra_agent_application::{Normalization, ObservationMetadata, ObservationNormalizer};
 use alondra_agent_protocol::{Decision as WireDecision, SdkRelease};
 use alondra_engine_ports::Registry;
@@ -11,10 +11,12 @@ use alondra_store::{Decision, DecisionKind};
 use serde_json::Value;
 use std::sync::Arc;
 
-/// Adds Claude to the providers the engine runs agents and orchestrator batches on.
+/// Adds Claude to the providers the engine runs agents and orchestrator batches on, with the MCP
+/// servers it configures.
 pub fn wire(registry: &Registry) {
     AgentProviders::add(registry, Arc::new(Claude));
     alondra_engine_ports::batch_hosts::BatchProviders::add(registry, Arc::new(Batches::<Claude>::default()));
+    registry.provide::<dyn alondra_engine_ports::mcp::McpServers>(Arc::new(crate::mcp::ClaudeMcpServers));
 }
 
 pub struct Claude;

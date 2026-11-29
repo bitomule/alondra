@@ -2040,3 +2040,44 @@ crates/provider-claude/src/adapter.rs`, one run of each before (main at b673368f
 - `a_batch_on_a_provider_nobody_wired_starts_nothing_and_names_it` (Claude) and
   `a_batch_on_codex_nobody_wired_starts_nothing_and_names_it` fail when the drivers give a generic
   error instead of naming the provider.
+
+## GitHub, the worktrees and MCP behind their ports (phase 6 of emptying the exceptions, 2026-11-29)
+
+`daemon-engine` depended on `engine-github`, `engine-worktrees` and `engine-mcp`, `engine-sdk` on
+`engine-github`, and `engine-mcp` on `provider-claude`: five exceptions (the ceiling of
+`LAYER_EXCEPTIONS` from 22 to 17, [layers.md](layers.md)). What changed:
+
+- A system command is the kernel's `RuntimeRecords::execute_system_command`; `daemon-engine` and
+  `engine-sdk` no longer call `engine-github`'s wrapper.
+- `PullRequestsApi` and `McpApi` of `DomainApi` are given by `engine-github` and `engine-mcp` in
+  their own `wire`, not by `daemon-engine`.
+- The worktrees of each task's nodes are the port `TaskWorktrees` of `engine-ports`
+  (`task_worktrees.rs`), given by `engine-worktrees`; `SdkEngine` no longer forwards them.
+- What a provider's agent configures of its MCP servers (whose each one is, how it is deleted,
+  whether its settings still hold it) is the port `McpServers`, given by `provider-claude`;
+  `mcp_probe` and `mcp_remove` ask the registry for it.
+- `daemon-engine` no longer re-exports the three crates; `alondrad` and the tests name them.
+
+`edit_bench --profile` on the shared Mac, before on main at 30bf7797a and after on this change:
+
+| Edit | Crates / test targets reopened, before → after | Edit + build | Edit + build or test |
+|---|---:|---:|---:|
+| `engine-github/src/domain_github.rs` | 12 / 61 → 10 / 55 | 38 s → 39 s | 113 s → 106 s |
+| `engine-worktrees/src/task_worktrees.rs` | 11 / 58 → 10 / 55 | 37 s → 33 s | 113 s → 100 s |
+| `engine-mcp/src/mcp_remove.rs` | 11 / 58 → 10 / 55 | 36 s → 48 s | 98 s → 94 s |
+
+- The three edits no longer recompile `daemon-engine` (and `domain_github.rs` no longer recompiles
+  `engine-sdk`'s library either). The critical path is still a test crate compiled from scratch,
+  `engine_sdk_engine_test` (20 to 25 s), so the seconds move within the shared queue's noise.
+
+**Guards**, each broken by hand and put back:
+
+- `//tools/layers:crate_layers_test` fails when `daemon-engine` depends on `engine-github` again
+  (`//crates/daemon-engine:daemon_engine depends on //crates/engine-github:engine_github: a crate
+  of layer application may depend only on layers foundation, domain, ports`).
+- `alondrad`'s `the_daemons_wiring_alone_implements_every_port` and `the_daemon_implements_every_port`
+  fail when the wiring leaves the new ports out (`left: ["McpServers", "TaskWorktrees"]`).
+- `engine-mcp`'s `a_listed_server_reads_as_its_provider_says` and
+  `a_server_is_deleted_with_the_arguments_its_provider_gives` fail when the engine keeps Claude's
+  rules instead of the port (`left: ["mcp", "remove", "--scope", "user", "--", "linear"]`,
+  `right: ["forget", "linear"]`).

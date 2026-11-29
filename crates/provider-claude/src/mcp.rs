@@ -31,7 +31,7 @@ pub fn mcp_traits(source: Option<&str>, transport: Option<&str>, status: &str) -
 
 /// What deletes the server `name` Claude lists with `traits` from the settings it is in: the
 /// arguments of `claude`, run in the project's folder. `None` for one the user deletes elsewhere.
-pub fn remove_arguments(name: &str, traits: McpTraits) -> Option<Vec<String>> {
+fn remove_arguments(name: &str, traits: McpTraits) -> Option<Vec<String>> {
     let scope = match traits.origin {
         McpOrigin::UserSettings if traits.remove => "user",
         McpOrigin::LocalSettings if traits.remove => "local",
@@ -42,14 +42,14 @@ pub fn remove_arguments(name: &str, traits: McpTraits) -> Option<Vec<String>> {
 
 /// The file Claude Code keeps the user's own MCP servers in, and each project's private ones:
 /// `.claude.json` in its configuration folder (`CLAUDE_CONFIG_DIR`), or else in HOME.
-pub fn settings_file(profile: Option<&Path>, home: &Path) -> PathBuf {
+fn settings_file(profile: Option<&Path>, home: &Path) -> PathBuf {
     profile.unwrap_or(home).join(".claude.json")
 }
 
 /// Whether `settings`, that file read as JSON, still has the server `name` where `traits` say it
 /// was: the top-level `mcpServers` for the user's settings, those of `project`'s entry for its
 /// private ones. `None` for a server Alondra does not delete.
-pub fn still_configured(settings: &serde_json::Value, name: &str, traits: McpTraits, project: &Path) -> Option<bool> {
+fn still_configured(settings: &serde_json::Value, name: &str, traits: McpTraits, project: &Path) -> Option<bool> {
     let holds = |entry: &serde_json::Value| entry.get("mcpServers").and_then(|servers| servers.get(name)).is_some();
     match traits.origin {
         McpOrigin::UserSettings if traits.remove => Some(holds(settings)),
@@ -61,6 +61,24 @@ pub fn still_configured(settings: &serde_json::Value, name: &str, traits: McpTra
                 .any(|(_, entry)| holds(entry)))
         }
         _ => None,
+    }
+}
+
+/// Claude Code's MCP servers, as the engine asks for them through `McpServers`.
+pub struct ClaudeMcpServers;
+
+impl alondra_engine_ports::mcp::McpServers for ClaudeMcpServers {
+    fn traits(&self, source: Option<&str>, transport: Option<&str>, status: &str) -> McpTraits {
+        mcp_traits(source, transport, status)
+    }
+
+    fn remove_arguments(&self, name: &str, traits: McpTraits) -> Option<Vec<String>> {
+        remove_arguments(name, traits)
+    }
+
+    fn still_configured(&self, profile: Option<&Path>, home: &Path, name: &str, traits: McpTraits, project: &Path) -> Option<bool> {
+        let settings = std::fs::read(settings_file(profile, home)).ok()?;
+        still_configured(&serde_json::from_slice(&settings).ok()?, name, traits, project)
     }
 }
 
