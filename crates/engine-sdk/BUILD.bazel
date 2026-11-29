@@ -243,12 +243,13 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
-# The stages and orchestrator tools suites of the component task-flow, for the test that validates
+# The stages, orchestrator tools and disk pauses suites of the component task-flow, for the test that validates
 # the repository's specs.
 filegroup(
     name = "task_flow_files",
     srcs = [
         "src/engine_tests/orchestrator_tools_tests.rs",
+        "src/sdk_owner/pause_tests.rs",
         "src/sdk_owner/stage_tests.rs",
     ],
     visibility = ["//:__pkg__"],

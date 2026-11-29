@@ -53,6 +53,7 @@ filegroup(
         "src/rules/stall.rs",
         "src/rules/validation_rules.rs",
         "src/stage_rules.rs",
+        "src/stall_tests.rs",
         "src/task_flow_tests.rs",
     ],
     visibility = ["//:__pkg__"],
