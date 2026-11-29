@@ -24,13 +24,53 @@ fn the_over_pace_card_has_the_numbers_and_two_options_and_reads_in_each_devices_
     let spanish = push_content(&read, &card.id.0, Lang::Es).unwrap();
     assert_eq!(english.interruption_level, "passive");
     assert_eq!(english.alert.as_ref().unwrap().title, "Today is over its share of the weekly Claude usage");
-    assert_eq!(english.alert.unwrap().body.as_deref(), Some("41% used today against a 18% share · 53% of the week used"));
+    assert_eq!(english.alert.unwrap().body.as_deref(), Some("Personal: 41% used today of its 18% share, 47% of the week left"));
     assert_eq!(spanish.alert.as_ref().unwrap().title, "Hoy vas por encima de tu parte del uso semanal");
-    assert_eq!(spanish.alert.unwrap().body.as_deref(), Some("41% usado hoy frente a una parte del 18% · 53% de la semana usado"));
+    assert_eq!(spanish.alert.unwrap().body.as_deref(), Some("Personal: hoy 41 % de su parte del 18 %, le queda el 47 % de la semana"));
     let labels = |lang| push_content(&read, &card.id.0, lang).unwrap().actions.into_iter().map(|action| action.label).collect::<Vec<_>>();
     let english_labels = labels(Lang::En);
     let spanish_labels = labels(Lang::Es);
     assert!(english_labels.iter().any(|label| label == "Pause until tomorrow") && english_labels.iter().any(|label| label.ends_with("Keep going")), "{english_labels:?}");
     assert!(spanish_labels.iter().any(|label| label == "Pausar hasta mañana") && spanish_labels.iter().any(|label| label.ends_with("Seguir")), "{spanish_labels:?}");
+    std::fs::remove_dir_all(home).unwrap();
+}
+
+/// The usage a card once averaged into «8% used today against a 7% share · 57% of the week used»:
+/// one account out of its week since the day began, the other 15% into a week that just started.
+#[test]
+fn the_over_pace_card_quotes_each_account_and_names_the_limit_that_holds_one() {
+    super::wired();
+    use alondra_core::accounts::{AccountId, AccountState, AccountStatus, Provider};
+    use alondra_core::usage::{Share, UsageReading, WindowKind, WindowReading};
+    use alondra_views::{Lang, push_content};
+    let (domain, home) = domain();
+    let account = |id: AccountId, name: &str| AccountStatus { antigravity: None, provider: Provider::Claude, id, name: name.into(),
+        state: AccountState::SignedIn, native_identity: None, email: None, plan: None, billing: Default::default(), sign_ins: 0, profile: None };
+    let second = AccountId::parse("claude-2").unwrap();
+    let state = domain.state();
+    domain.execute_as_system(alondra_domain_model::CommandEnvelope {
+        protocol_version: alondra_domain_model::PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: "two-claude-accounts".into(),
+        expected_revision: state.revision, command: alondra_domain_model::Command::RecordAccounts {
+            accounts: vec![account(AccountId::default_account(), "Default"), account(second.clone(), "Claude 2")],
+            reserve: alondra_core::usage::default_reserve(),
+        },
+    }).unwrap();
+    let now = now_millis();
+    let window = |kind, used, resets_at| WindowReading { kind, used: Share::of(used), resets_at, exhausted: false };
+    let read = |id: &AccountId, session: WindowReading, week: WindowReading| {
+        crate::usage_probe::record(&*domain, id, UsageReading { windows: vec![session, week], plan: Some("max".into()), complete: true }, now_millis());
+    };
+    read(&AccountId::default_account(), window(WindowKind::Session, 0.0, None), window(WindowKind::Weekly, 1.0, Some(now + 5 * 3_600_000)));
+    for (session, week) in [(0.0, 0.0), (0.69, 0.15)] {
+        read(&second, window(WindowKind::Session, session, Some(now + 3_600_000)), window(WindowKind::Weekly, week, Some(now + 6 * 86_400_000 + 17 * 3_600_000)));
+    }
+    raise_over_pace_card(&*domain, now_millis());
+    let card = the_card(&*domain, "over-pace-").expect("no account that can work has any of today's share left");
+    let read = domain.read();
+    let body = |lang| push_content(&read, &card.id.0, lang).unwrap().alert.unwrap().body.unwrap();
+    let english = body(Lang::En);
+    assert!(english.starts_with("Claude 2: 15% used today of its 14% share, 85% of the week left · Default: at its weekly limit, back "), "{english}");
+    let spanish = body(Lang::Es);
+    assert!(spanish.starts_with("Claude 2: hoy 15 % de su parte del 14 %, le queda el 85 % de la semana · Default: en su límite semanal, vuelve el "), "{spanish}");
     std::fs::remove_dir_all(home).unwrap();
 }

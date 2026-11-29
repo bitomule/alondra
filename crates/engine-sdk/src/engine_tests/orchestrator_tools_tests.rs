@@ -587,7 +587,9 @@ async fn going_over_todays_slice_launches_without_a_warning_and_asks_the_user_on
     assert_eq!(card.card.kind, alondra_domain_model::CardKind::Decide);
     assert_eq!(card.author, alondra_domain_model::Author::System);
     assert!(!card.blocking);
-    assert_eq!(card.body, "41/18/53");
+    let quoted = alondra_core::usage::PaceCard::from_body(&card.body).expect("each account's figures").accounts;
+    let spent = alondra_core::usage::PaceStand::SpentShare { today_spent: 41, today_share: 18, week_left: 47 };
+    assert_eq!(quoted.into_iter().map(|account| account.stand).collect::<Vec<_>>(), [spent]);
     crate::usage_pause::raise_over_pace_card(&*f.domain, alondra_core::now_millis());
     assert_eq!(cards().len(), 1, "one card per local day");
 

@@ -303,6 +303,14 @@ impl AccountUsage {
         spent.then(|| pools.iter().map(|reading| reading.resets_at).collect::<Option<Vec<_>>>().and_then(|resets| resets.into_iter().min()))
     }
 
+    /// Which of the windows it ran out of holds it back: the one that comes back last.
+    pub fn holding_limit(&self, now: Millis) -> Option<PlanLimit> {
+        let back = |reading: &&WindowReading| reading.resets_at.unwrap_or(Millis::MAX);
+        let held = self.plan_ran_out(now).max_by_key(back)?;
+        let week = held.kind == WindowKind::Weekly || held.kind.duration_minutes().is_some_and(|minutes| minutes >= DAY_MINUTES);
+        Some(if week { PlanLimit::Week } else { PlanLimit::FiveHour })
+    }
+
     fn plan_ran_out(&self, now: Millis) -> impl Iterator<Item = &WindowReading> {
         self.windows.iter().map(|window| &window.reading).filter(move |reading| {
             reading.kind.account_wide(self.provider)
@@ -497,6 +505,14 @@ pub fn launch_margin(usage: Option<&AccountUsage>, now: Millis) -> Option<Share>
         .map(|reading| if reading.exhausted { Share::NONE } else { Share::of(1.0 - reading.used.fraction()) }).min()
 }
 
+/// One of the two windows that hold back every model of an account.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum PlanLimit {
+    Week,
+    FiveHour,
+}
+
 /// One account's part in the combined margin.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AccountMargin {
@@ -680,8 +696,9 @@ pub fn margin_returns_at(provider: Provider, accounts: &[AccountStatus], usage: 
     soonest
 }
 
-/// The accounts' usage together, weighted by plan, as the usage gauges and the pace card read it:
-/// the week, today's slice and the session window, in percent.
+/// The accounts' usage: the week, today's slice and the session window in percent, averaged by
+/// plan weight, so no account need have those figures, and each account's own in `accounts`.
+/// `over_pace` and the pace card read only the latter.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 pub struct Usage {
     pub week_percent: f64,
@@ -752,7 +769,7 @@ pub fn usage_state(line: &AccountLine, reserve: Share) -> Option<UsageState> {
                 || line.five_hour_percent.is_some_and(|five| five > 100.0 * reserve.fraction())
             {
                 UsageState::Low
-            } else if line.today_spent.zip(line.today_share).is_some_and(|(spent, share)| spent >= share) {
+            } else if line.spent_todays_share().is_some() {
                 UsageState::OverPace
             } else {
                 UsageState::WithRoom
@@ -818,9 +835,25 @@ pub struct AccountLine {
     pub measured_at: Option<Millis>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub state: Option<UsageState>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<PlanLimit>,
     /// What the user runs in Terminal on the Mac to sign the account in, when its profile is known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sign_in: Option<String>,
+}
+
+impl AccountLine {
+    /// What today took and its share, both in percent, once it took all of it.
+    pub fn spent_todays_share(&self) -> Option<(f64, f64)> {
+        self.today_spent.zip(self.today_share).filter(|(spent, share)| spent >= share)
+    }
+}
+
+/// Whether no account that can work has any of today's share left: each one with a measured week
+/// spent it. One whose day is not known yet may still have some.
+pub fn none_has_share_left(accounts: &[AccountLine]) -> bool {
+    let mut working = accounts.iter().filter(|line| line.stand == AccountStand::CanWork && line.week_percent.is_some()).peekable();
+    working.peek().is_some() && working.all(|line| line.spent_todays_share().is_some())
 }
 
 /// Every account of `provider`, in the user's order, with where it stands and its own margin.
@@ -857,6 +890,7 @@ pub fn account_lines(provider: Provider, accounts: &[AccountStatus], usage: &[Ac
                 measured_at: measured.and_then(AccountUsage::measured_at),
                 stand,
                 state: None,
+                limit: measured.and_then(|measured| measured.holding_limit(now)),
                 sign_in: (account.id.is_default() || account.profile.is_some()).then(|| crate::accounts::sign_in_command(account.provider, account.profile.as_deref())),
             };
             line.state = if account.state == AccountState::Unchecked { None } else { usage_state(&line, reserve) };
@@ -885,6 +919,7 @@ pub fn summary(accounts: &[AccountStatus], usage: &[AccountUsage], reserve: Shar
         })
         .collect();
     let session_weights: f64 = sessions.iter().map(|(weight, _)| weight).sum();
+    let lines = account_lines(Provider::Claude, accounts, usage, reserve, now, today);
     Some(Usage {
         week_percent: 100.0 * weighted(&|pace| pace.week_used),
         week_resets_at: paced.iter().map(|(_, pace)| pace.week_resets_at).min().unwrap_or_default(),
@@ -895,9 +930,9 @@ pub fn summary(accounts: &[AccountStatus], usage: &[AccountUsage], reserve: Shar
             .then(|| 100.0 * sessions.iter().map(|(weight, session)| weight * session.used.fraction()).sum::<f64>() / session_weights),
         five_hour_resets_at: sessions.iter().filter_map(|(_, session)| session.resets_at).min(),
         measured_at: margins.accounts.iter().filter_map(|m| m.measured_at).max().unwrap_or_default(),
-        over_pace: today_spent.zip(today_share).is_some_and(|(spent, share)| spent >= share),
+        over_pace: none_has_share_left(&lines),
         margin: margins.combined,
-        accounts: account_lines(Provider::Claude, accounts, usage, reserve, now, today),
+        accounts: lines,
     })
 }
 
@@ -911,34 +946,9 @@ pub const PACE_RESUME_PREFIX: &str = "pace-resume-";
 pub const PACE_RESUME_OPTION: &str = "resume_now";
 pub const PACE_STAY_OPTION: &str = "stay_paused";
 
-/// The whole percentages an over-pace card quotes, kept in the card's body.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PaceNumbers {
-    pub today_spent: u32,
-    pub today_share: u32,
-    pub week_percent: u32,
-}
-
-impl PaceNumbers {
-    pub fn of(usage: &Usage) -> Self {
-        let whole = |percent: f64| percent.round().max(0.0) as u32;
-        Self {
-            today_spent: whole(usage.today_spent.unwrap_or(0.0)),
-            today_share: whole(usage.today_share.unwrap_or(0.0)),
-            week_percent: whole(usage.week_percent),
-        }
-    }
-
-    pub fn to_body(self) -> String {
-        format!("{}/{}/{}", self.today_spent, self.today_share, self.week_percent)
-    }
-
-    pub fn from_body(body: &str) -> Option<Self> {
-        let mut parts = body.split('/').map(|part| part.parse::<u32>().ok());
-        let numbers = Self { today_spent: parts.next()??, today_share: parts.next()??, week_percent: parts.next()?? };
-        parts.next().is_none().then_some(numbers)
-    }
-}
+#[path = "usage_pace_card.rs"]
+mod pace_card;
+pub use pace_card::{LocalMoment, PaceAccount, PaceCard, PaceStand};
 
 #[cfg(test)]
 #[path = "usage_tests.rs"]

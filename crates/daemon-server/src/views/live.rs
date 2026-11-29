@@ -2425,7 +2425,7 @@ fn account_part(provider: Provider, line: &AccountLine, lang: Lang, now: Millis)
                     (None, Lang::Es) => format!("Le queda el {left} % de la semana"),
                 });
             }
-            if let Some((spent, share)) = line.today_spent.zip(line.today_share).filter(|(spent, share)| spent >= share) {
+            if let Some((spent, share)) = line.spent_todays_share() {
                 lines.push(match lang {
                     Lang::En => format!("Today's share is spent ({}% of {}%)", whole(spent), whole(share)),
                     Lang::Es => format!("Hoy ya ha gastado su parte ({} % de {} %)", whole(spent), whole(share)),
@@ -2757,7 +2757,7 @@ mod tests {
     fn line(name: &str, stand: AccountStand, week: Option<f64>, five: Option<f64>, today: Option<(f64, f64)>) -> AccountLine {
         let mut line = AccountLine { name: name.into(), stand, margin: week.map(|week| 1.0 - week / 100.0), week_percent: week,
             five_hour_percent: five, today_spent: today.map(|(spent, _)| spent), today_share: today.map(|(_, share)| share),
-            week_resets_at: Some(NOW + 4 * 24 * HOUR), five_hour_resets_at: Some(NOW + 2 * HOUR), measured_at: Some(NOW), state: None, sign_in: None };
+            week_resets_at: Some(NOW + 4 * 24 * HOUR), five_hour_resets_at: Some(NOW + 2 * HOUR), measured_at: Some(NOW), state: None, limit: None, sign_in: None };
         line.state = usage::usage_state(&line, usage::default_reserve());
         line
     }

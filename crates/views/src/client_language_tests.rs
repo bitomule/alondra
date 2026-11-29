@@ -10,7 +10,8 @@ fn system_fixture(kind: SystemCardKind) -> DomainState {
     state.interactions.clear();
     let (system, body) = match kind {
         K::NodePause => (SystemCard::NodePause { pause: NodePauseKind::User, since: 0 }, String::new()),
-        K::OverPace => (SystemCard::OverPace { day: "2026-11-07".into() }, alondra_core::usage::PaceNumbers { today_spent: 20, today_share: 10, week_percent: 50 }.to_body()),
+        K::OverPace => (SystemCard::OverPace { day: "2026-11-07".into() }, alondra_core::usage::PaceCard { accounts: vec![alondra_core::usage::PaceAccount { name: "Claude".into(),
+            stand: alondra_core::usage::PaceStand::SpentShare { today_spent: 20, today_share: 10, week_left: 50 } }] }.to_body()),
         K::PaceResume => (SystemCard::PaceResume { day: "2026-11-07".into() }, String::new()),
         K::Machine => (SystemCard::Machine, alondra_core::machine_incident::MachineCard {
             cause: alondra_core::machine_incident::MachineCause::Disk, disk_free: 1_000_000_000, nodes: vec![], reason: None,
