@@ -100,7 +100,7 @@ pub(crate) fn stamp_with(port: &dyn SpecWorktrees, state: &DomainState, command:
                     "No test declares these scenarios, and they are not judgments: {}. Mark the test that checks each with a `spec: <spec>/<scenario>` comment above it before asking for validation.",
                     uncovered.join(", "))));
             }
-            let base = port.base_commit(&root, &commit).ok();
+            let base = ledger_base(port, &root, state, task, &commit);
             let changed = base.as_ref().and_then(|base| port.changed(&root, base, &commit).ok());
             let stray = changed.as_deref().map(|changed| spec_reading::stray_ledger(&project, &report, changed)).unwrap_or_default();
             if !stray.is_empty() {
@@ -122,7 +122,8 @@ pub(crate) fn stamp_with(port: &dyn SpecWorktrees, state: &DomainState, command:
             let files = port.commit(&root, &round.head).map_err(unreadable)?;
             if let Ok(Some(project)) = load(&*files) {
                 *inputs = project.fingerprint(subject.trim(), kind.engine()).unwrap_or_default();
-                let before = port.base_commit(&root, &round.head).ok().and_then(|base| port.commit(&root, &base).ok()).and_then(|files| load(&*files).ok().flatten());
+                let task = state.tasks.get(task_id).expect("its round was read above");
+                let before = ledger_base(port, &root, state, task, &round.head).and_then(|base| port.commit(&root, &base).ok()).and_then(|files| load(&*files).ok().flatten());
                 let report = project.report(None);
                 *listed = Some(state.to_validate(task_id, owed_items(&project, &report), &spec_reading::branch_ledger(&project, &report, before.as_ref())));
             }
@@ -130,6 +131,17 @@ pub(crate) fn stamp_with(port: &dyn SpecWorktrees, state: &DomainState, command:
         _ => {}
     }
     Ok(())
+}
+
+/// The commit the branch's ledger is compared with, as the delivery of `commit` compares it: for a
+/// task stacked on another's open pull request, where `commit` leaves that pull request's head;
+/// otherwise where it leaves the repository's default branch.
+fn ledger_base(port: &dyn SpecWorktrees, root: &std::path::Path, state: &DomainState, task: &Task, commit: &str) -> Option<String> {
+    let upstream = task.stack.as_ref().and_then(|stack| state.pull_requests.get(&stack.pr_id)).filter(|pr| pr.state == alondra_domain_model::PrState::Open);
+    match upstream {
+        Some(pr) => port.merge_base(root, commit, &pr.head).ok(),
+        None => port.base_commit(root, commit).ok(),
+    }
 }
 
 /// What Alondra reads before a final delivery of `task_id`: the commits it carries, for the
@@ -373,7 +385,9 @@ mod tests {
             Ok(if *self.own_base.lock().unwrap() { commit.to_owned() } else { sha('0') })
         }
         fn merge_base(&self, _: &Path, _: &str, tip: &str) -> Result<String, String> {
-            if tip == sha('0') { Ok(sha('0')) } else { Err(format!("no common history with {tip}")) }
+            if tip == sha('0') { Ok(sha('0')) }
+            else if self.commits.lock().unwrap().contains_key(tip) { Ok(tip.to_owned()) }
+            else { Err(format!("no common history with {tip}")) }
         }
         fn changed(&self, _: &Path, from: &str, to: &str) -> Result<Vec<String>, String> {
             let (from, to) = (self.tree(from).0, self.tree(to).0);
@@ -559,6 +573,33 @@ mod tests {
         let refused = stamp_with(&repo, &state, &mut command).unwrap_err();
         assert_eq!(refused.code, "ledger_stray");
         assert!(refused.message.contains("specs/ledger/billing/suites/gone.toml") && refused.message.contains("Remove them"), "{}", refused.message);
+    }
+
+    #[test]
+    fn a_task_stacked_on_another_pull_request_lists_only_the_ledger_its_own_commits_changed() {
+        let repo = Repo::new(base());
+        let head = implemented(&repo);
+        let upstream = repo.commit('2', ledger_for(&repo, &head));
+        let own = repo.commit('3', repo.tree(&upstream).with("README.md", "Refunds\n"));
+        let mut state = state_with(task(ExecutionRole::Implementer));
+        let ready = || Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
+        let mut unstacked = ready();
+        stamp_with(&repo, &state, &mut unstacked).unwrap();
+        let Command::ReadyForValidation { items, .. } = &unstacked else { unreachable!() };
+        assert_eq!(named(items), ["billing.partial/alone adequate", "billing.partial/part adequate", "billing/unit suite"], "against the default branch the upstream's entries are the branch's");
+        let pr_id = alondra_domain_model::PrId("github.com/owner/repo#1".into());
+        state.pull_requests.insert(pr_id.clone(), PullRequest {
+            id: pr_id.clone(), task_id: "up".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1, head: upstream.clone(), base: "main".into(),
+            state: alondra_domain_model::PrState::Open, merged_head: None, allowed_methods: vec![], review: None, aliases: Default::default(), address_read_at: 0,
+            identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None,
+        });
+        state.tasks.get_mut(&TaskId::from("t")).unwrap().stack = Some(alondra_domain_model::StackDependency {
+            upstream_task: "up".into(), presentation_id: InteractionId("up-result".into()), pr_id, head: upstream.clone() });
+        let mut stacked = ready();
+        stamp_with(&repo, &state, &mut stacked).unwrap();
+        let Command::ReadyForValidation { head: stamped, items, .. } = &stacked else { unreachable!() };
+        assert_eq!(*stamped, own);
+        assert!(items.is_empty(), "stacked on the upstream's pull request, its ledger is the upstream's, as the delivery reads it: {items:?}");
     }
 
     // spec: task-flow.blocked-delivery/round-and-delivery-agree
