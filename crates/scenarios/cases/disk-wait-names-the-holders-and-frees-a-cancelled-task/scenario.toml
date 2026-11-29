@@ -57,6 +57,13 @@ do = "press_task"
 task = "t4"
 action = "pause"
 
+# A node seen at work since the disk was last read keeps its reservation until the next reading,
+# 10 s later: t3 comes back once a reading has seen t4 paused, whichever of the sampler and the
+# watch woke first at the instant of the pause.
+[[step]]
+do = "rest"
+max = "5m"
+
 # The node of t3 comes back through the gate twice, as a task that keeps handing over does.
 [[step]]
 do = "press_task"
