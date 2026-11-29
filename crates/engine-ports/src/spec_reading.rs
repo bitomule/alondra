@@ -56,15 +56,15 @@ pub fn branch_ledger(project: &engine::Project, report: &engine::Report, before:
 }
 
 /// What asking for validation lists on a commit: what the spec engine finds not valid there, then
-/// every entry of the branch's ledger no validator recorded for `task_id` (records of round `from`
-/// on aside), which its delivery would refuse. An entry of something the engine lists is left to
-/// that item, whose fingerprint is the current one.
-pub fn to_validate(state: &DomainState, task_id: &TaskId, project: &engine::Project, report: &engine::Report, before: Option<&engine::Project>, from: Option<u32>) -> Vec<ValidationItem> {
+/// every entry of the branch's ledger no validator recorded for `task_id`, which its delivery
+/// would refuse. An entry of something the engine lists is left to that item, whose fingerprint is
+/// the current one.
+pub fn to_validate(state: &DomainState, task_id: &TaskId, project: &engine::Project, report: &engine::Report, before: Option<&engine::Project>) -> Vec<ValidationItem> {
     let mut items = owed_items(project, report);
     let ledger: Vec<LedgerEntry> = branch_ledger(project, report, before).into_iter()
         .filter(|entry| !items.iter().any(|item| item.subject == entry.subject && item.kind == entry.kind))
         .collect();
-    items.extend(state.unrecorded(task_id, &ledger, from));
+    items.extend(state.unrecorded(task_id, &ledger));
     items
 }
 

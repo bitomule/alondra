@@ -103,7 +103,7 @@ pub(crate) fn stamp_with(port: &dyn SpecWorktrees, state: &DomainState, command:
             *head = commit.clone();
             let base = port.base_commit(&root, &commit).ok();
             let before = base.as_ref().and_then(|base| port.commit(&root, base).ok()).and_then(|files| load(&*files).ok().flatten());
-            *items = spec_reading::to_validate(state, task_id, &project, &report, before.as_ref(), None);
+            *items = spec_reading::to_validate(state, task_id, &project, &report, before.as_ref());
             if let Some(base) = base
                 && let Ok(changed) = port.changed(&root, &base, &commit)
             {
@@ -119,7 +119,7 @@ pub(crate) fn stamp_with(port: &dyn SpecWorktrees, state: &DomainState, command:
             if let Ok(Some(project)) = load(&*files) {
                 *inputs = project.fingerprint(subject.trim(), kind.engine()).unwrap_or_default();
                 let before = port.base_commit(&root, &round.head).ok().and_then(|base| port.commit(&root, &base).ok()).and_then(|files| load(&*files).ok().flatten());
-                *listed = Some(spec_reading::to_validate(state, task_id, &project, &project.report(None), before.as_ref(), Some(round.number)));
+                *listed = Some(spec_reading::to_validate(state, task_id, &project, &project.report(None), before.as_ref()));
             }
         }
         _ => {}
@@ -544,7 +544,7 @@ mod tests {
 
     // spec: task-flow.blocked-delivery/round-and-delivery-agree
     #[test]
-    fn recording_what_the_round_lists_lets_its_delivery_through_and_the_round_keeps_it() {
+    fn recording_what_the_round_lists_lets_its_delivery_through() {
         let repo = Repo::new(base());
         let (mut state, written) = suite_written_outside_a_round(&repo);
         let mut ready = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
@@ -561,10 +561,6 @@ mod tests {
         assert_eq!(listed.as_deref(), Some(items.as_slice()));
         state.tasks.get_mut(&TaskId::from("t")).unwrap().validation.push_record(ValidationRecord { subject: "billing/unit".into(), kind: ValidationKind::Suite, inputs: inputs.clone(),
             verdict: ValidationVerdict::Met, round: 2, generation: 3, reasoning: None, nearest_wrong: None, output: None, evidence: vec![], revision: 2 });
-        let mut again = record_suite("");
-        stamp_with(&repo, &state, &mut again).unwrap();
-        let Command::RecordValidation { listed, .. } = &again else { unreachable!() };
-        assert_eq!(named(listed.as_deref().unwrap()), ["billing/unit suite"], "what the round recorded itself stays in it");
         let mut after = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
         stamp_with(&repo, &state, &mut after).unwrap();
         let Command::ReadyForValidation { items: left, .. } = &after else { unreachable!() };

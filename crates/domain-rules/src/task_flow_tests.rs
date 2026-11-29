@@ -721,6 +721,36 @@ fn the_agent_of_a_task_without_stages_that_changed_its_work_during_its_round_is_
     assert_eq!((round.number, round.head.as_str(), round.state), (2, C2, RoundState::Validating), "the way out it names is accepted");
 }
 
+// spec: task-flow.blocked-delivery/round-and-delivery-agree
+#[test]
+fn recording_the_unrecorded_entry_a_round_lists_lets_its_delivery_through() {
+    let mut s = approved();
+    let unit = ValidationItem { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c2".into() };
+    let full = item(FULL, ValidationKind::Adequate);
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![full.clone(), unit.clone()], scope: vec![] });
+    must(&mut s, node("a"), Command::RecordValidation {
+        task_id: "t".into(), subject: UNIT.into(), check: ValidationKind::Suite, verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None,
+        output: None, evidence: vec![], inputs: unit.inputs.clone(), listed: Some(vec![full.clone(), unit.clone()]),
+    });
+    let mut judged = record(ValidationVerdict::Met);
+    if let Command::RecordValidation { listed, .. } = &mut judged {
+        *listed = Some(vec![full.clone()]);
+    }
+    must(&mut s, node("a"), judged);
+    let items: Vec<(String, ValidationState)> = the(&s, "t").validation.current().unwrap().items.iter().map(|item| (item.subject.clone(), item.state)).collect();
+    assert_eq!(items, [(FULL.to_owned(), ValidationState::Met)], "the entry a record now backs leaves what the round lists");
+    let Command::RecordCommitReading { reading: mut read, .. } = reading(vec![]) else { unreachable!() };
+    read.ledger = vec![LedgerEntry { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: unit.inputs.clone(), verdict: ValidationVerdict::Met }];
+    read.since = Some(HEAD.into());
+    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: read });
+    let mut delivery = present("result-1");
+    if let Command::PresentResult { checklist, .. } = &mut delivery {
+        *checklist = vec![ChecklistMark { item: "1".into(), evidence: vec![Evidence { kind: EvidenceKind::Scenario, value: FULL.into(), detail: None }] }];
+    }
+    must(&mut s, node("a"), delivery);
+    assert_eq!(the(&s, "t").final_presentation, Some("result-1".into()), "the delivery is accepted with the ledger as it was");
+}
+
 // spec: task-flow.blocked-delivery/unrecorded-refusal-names-the-exit
 #[test]
 fn the_refusal_of_an_unrecorded_ledger_entry_without_an_open_round_names_ready_for_validation() {

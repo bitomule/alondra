@@ -331,7 +331,7 @@ impl DomainState {
             if spec_change_open {
                 return DeliveryCheck::SpecChangeOpen;
             }
-            let items = self.unrecorded(task_id, &reading.ledger, None);
+            let items = self.unrecorded(task_id, &reading.ledger);
             if !items.is_empty() || !reading.stray.is_empty() {
                 return DeliveryCheck::Unrecorded { commit: reading.commit.clone(), items, stray: reading.stray.clone() };
             }
@@ -434,19 +434,10 @@ impl DomainState {
 impl DomainState {
     /// The entries of `ledger` no validator recorded in Alondra with that fingerprint and verdict,
     /// for `task_id` or a task it continues, as validations to check. A delivery is refused while
-    /// one is left, and asking for validation lists them, so both name the same entries. Records
-    /// `task_id` made in round `from` or later do not count, so a round keeps listing what it
-    /// recorded itself.
-    pub fn unrecorded(&self, task_id: &TaskId, ledger: &[LedgerEntry], from: Option<u32>) -> Vec<ValidationItem> {
-        let task = self.tasks.get(task_id);
+    /// one is left, and asking for validation lists them, so both name the same entries.
+    pub fn unrecorded(&self, task_id: &TaskId, ledger: &[LedgerEntry]) -> Vec<ValidationItem> {
         ledger.iter()
-            .filter(|entry| {
-                let own = task.and_then(|task| task.validation.record(&entry.subject, entry.kind, &entry.inputs))
-                    .filter(|record| from.is_none_or(|round| record.round < round));
-                let record = own.or_else(|| task.and_then(|task| task.continues.as_ref())
-                    .and_then(|original| self.validation_record(original, &entry.subject, entry.kind, &entry.inputs)));
-                record.is_none_or(|record| record.verdict != entry.verdict)
-            })
+            .filter(|entry| self.validation_record(task_id, &entry.subject, entry.kind, &entry.inputs).is_none_or(|record| record.verdict != entry.verdict))
             .map(|entry| ValidationItem { subject: entry.subject.clone(), kind: entry.kind, inputs: entry.inputs.clone() })
             .collect()
     }
