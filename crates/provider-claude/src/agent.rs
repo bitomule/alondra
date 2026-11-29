@@ -3,12 +3,13 @@
 use alondra_agent_application::{Normalization, ObservationMetadata, ObservationNormalizer};
 use alondra_agent_protocol::{Decision as WireDecision, SdkRelease};
 use alondra_engine_ports::Registry;
-use alondra_engine_ports::agent_workers::{AgentProvider, AgentProviders, AgentWorker, Provider, WorkerConfiguration};
+use alondra_engine_ports::agent_workers::{AgentProvider, AgentProviders, AgentWorker, Provider, RecoveryRequest, WorkerConfiguration};
 use alondra_foundation::CommandId;
-use alondra_provider_contract::{AdapterError, OrderedObservation, ProviderBinding};
+use alondra_provider_contract::{AdapterError, Capability, OrderedObservation, ProviderBinding};
 use alondra_provider_host::{Batches, HostScope, HostSpec, HostWorker, NativeProvider};
 use alondra_store::{Decision, DecisionKind};
 use serde_json::Value;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// Adds Claude to the providers the engine runs agents and orchestrator batches on, with the MCP
@@ -46,8 +47,44 @@ impl NativeProvider for Claude {
     }
 }
 
+/// What a Claude execution's binding lets the domain ask of it, and what its sessions can do: one
+/// history per session that any account resumes, and a turn Claude opens by itself when its
+/// background work ends.
+pub fn capabilities() -> BTreeSet<Capability> {
+    BTreeSet::from([
+        Capability::OfferInput,
+        Capability::Interrupt,
+        Capability::SetModel,
+        Capability::SetPermissionMode,
+        Capability::Compact,
+        Capability::McpStatus,
+        Capability::Decisions,
+        Capability::McpReconnect,
+        Capability::McpSignIn,
+        Capability::ForceStop,
+        Capability::McpClearAuth,
+        Capability::ResumeAfterRestart,
+        Capability::ResumeOnOtherAccount,
+        Capability::WakesAfterBackgroundWork,
+        Capability::PlanSupersession,
+    ])
+}
+
 impl AgentProvider for Claude {
     fn provider(&self) -> Provider { Provider::Claude }
+    fn capabilities(&self) -> BTreeSet<Capability> { capabilities() }
+    fn driver(&self) -> &'static str { "claude-agent-sdk" }
+    fn instance_tag(&self) -> Option<&'static str> { None }
+    fn recovery_evidence(&self, request: &RecoveryRequest<'_>) -> Result<(), String> {
+        if request.require_history && !alondra_engine_ports::claude_history::available(request.native_environment, request.session.native(), request.directory) {
+            return Err("The original Claude session history is unavailable in its native profile".into());
+        }
+        Ok(())
+    }
+    fn native_said(&self, observation: &OrderedObservation, session: &mut Option<String>) -> Option<String> {
+        crate::context::sdk_message(observation).and_then(|message| crate::said::said(&message, session))
+    }
+    fn decision_response(&self, kind: alondra_provider_contract::DecisionKind) -> alondra_provider_contract::DecisionResponse { crate::normalizer::decision_response(kind) }
     fn configured(&self, binding: ProviderBinding, configuration: WorkerConfiguration) -> Result<Box<dyn AgentWorker>, AdapterError> {
         Ok(Box::new(HostWorker::<Claude>::configured(binding, configuration)?))
     }

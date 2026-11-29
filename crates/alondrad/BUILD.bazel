@@ -271,6 +271,7 @@ low_opt_rust_test(
         "//crates/engine-doubles:engine_doubles",
         "//crates/engine-sdk:engine_sdk",
         "//crates/process-group:process_group",
+        "//crates/provider-claude:provider_claude",
         "//crates/provider-contract:provider_contract",
         "//crates/store-sqlite:store_sqlite",
     ],

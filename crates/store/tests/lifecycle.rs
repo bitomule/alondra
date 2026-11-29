@@ -4254,6 +4254,30 @@ fn a_journal_from_before_clearing_mcp_sign_ins_keeps_every_control_and_takes_the
 }
 
 #[test]
+fn a_journal_from_before_session_capabilities_keeps_its_bindings_and_takes_ones_that_declare_them() {
+    let mut fixture = Fixture::new();
+    running_sdk(&mut fixture, &control_binding(every_control()));
+    let previous = include_str!("../src/controls_before_session_capabilities.sql");
+    let tx = fixture.connection.transaction().unwrap();
+    tx.execute_batch(&format!(
+        "PRAGMA defer_foreign_keys=ON; CREATE TEMP TABLE kept AS SELECT * FROM main.provider_binding_controls; DROP TABLE main.provider_binding_controls; {previous} INSERT INTO main.provider_binding_controls SELECT * FROM temp.kept; DROP TABLE temp.kept;"
+    )).unwrap();
+    tx.execute_batch(include_str!("../src/controls.sql")).unwrap();
+    tx.commit().unwrap();
+    let before = controls_rows(&fixture);
+    let mut tx = fixture.connection.transaction().unwrap();
+    LifecycleTransaction::upgrade(&mut tx).unwrap();
+    tx.commit().unwrap();
+    assert_eq!(controls_rows(&fixture), before, "every row is kept");
+    let held: String = fixture.connection.query_row("SELECT sql FROM sqlite_master WHERE type='table' AND name='provider_binding_controls'", [], |row| row.get(0)).unwrap();
+    assert!(held.contains("BETWEEN 1 AND 4095"), "{held}");
+    let mut declaring = Fixture::new();
+    running_sdk(&mut declaring, &control_binding([Capability::ResumeOnOtherAccount, Capability::WakesAfterBackgroundWork, Capability::PlanSupersession]));
+    let stored: i64 = declaring.connection.query_row("SELECT capabilities FROM provider_binding_controls WHERE binding_id='control-binding'", [], |row| row.get(0)).unwrap();
+    assert_eq!(stored, 0b1110_0000_0000, "the three session capabilities take the bits after the controls");
+}
+
+#[test]
 fn a_binding_with_every_control_signs_in_and_reconnects_its_mcp_servers() {
     for (name, kind) in [("reconnect", Control::ReconnectMcp { server: "linear".into() }), ("sign-in", Control::StartMcpSignIn { server: "linear".into() }),
         ("sign-out", Control::ClearMcpSignIn { server: "linear".into() })] {

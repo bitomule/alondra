@@ -418,6 +418,7 @@ export class CodexSession implements HostSession {
     if (this.inputs.has(inputId) || this.queue.length >= 64) throw new Error('Codex input refused');
     if (Buffer.byteLength(prompt) > 900_000) throw new Error('Codex input capacity');
     this.inputs.add(inputId); this.queue.push({ id: inputId, prompt });
+    if (this.turn || this.starting) this.emit('alondra/inputQueued', { threadId: this.thread, inputId });
     void this.pump();
     if(this.config.worker && !this.thread)return this.ready.catch((error: unknown) => { throw error instanceof InputNotOffered ? error : new InputNotOffered(this.failure === 'native_initialization_timeout' ? this.failure : 'native_initialization_failed'); });
   }

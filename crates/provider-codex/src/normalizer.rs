@@ -2,7 +2,7 @@ use alondra_provider_host::{HostScope, InputRecord};
 use alondra_agent_application::{Normalization, ObservationMetadata, ObservationNormalizer};
 use alondra_agent_protocol::{Body, ControlResult, DecisionKind, DecisionOutcome, FramedReader, Observation as WireObservation, SdkEventKind, SignIn};
 use alondra_foundation::{ContinuationId, InputId, MessageUuid, TurnId, WorkId};
-use alondra_provider_contract::{runs_gh_pr_close, ENDED_WITHOUT_RESULT, AdapterError, ApiFailure, McpServerReport, McpSignInReport, Observation, OrderedObservation, TurnOutcome};
+use alondra_provider_contract::{runs_gh_pr_close, ENDED_WITHOUT_RESULT, AdapterError, ApiFailure, DecisionKind as ContractDecisionKind, DecisionResponse, InputStage, McpServerReport, McpSignInReport, Observation, OrderedObservation, TurnDisposition, TurnOutcome};
 use alondra_store::{ContextSource, TaskContextItem};
 use serde::{de::IgnoredAny, Deserialize, Serialize};
 use serde_json::Value;
@@ -22,6 +22,9 @@ impl std::ops::Deref for Normalizer<'_> {
 struct Checkpoint {
     cursor: u64,
     initialized: bool,
+    /// Inputs of ours the host queued while a turn ran: Codex holds each from then on.
+    #[serde(default)]
+    queued: BTreeSet<String>,
     #[serde(default)]
     blocked_policy:Option<String>,
     #[serde(default)]
@@ -133,16 +136,17 @@ impl ObservationNormalizer for Normalizer<'_> {
             || execution.generation != batch.execution.generation() || event.fence.host_id != batch.execution.host().as_str() { return invalid(); }
         event.validate().map_err(|_| AdapterError::InvalidObservation)?;
         let mut state = prior_checkpoint(batch, metadata)?;
-        if self.first_cursor == Some(batch.cursor) { state.turn = None; state.idled = false; state.model_turn=None;state.rerouted_turn=None;state.work.clear(); state.continuation = None; state.continuations.clear(); state.child_continuations.clear();state.input_starts.clear();state.child_groups.clear();state.child_activations.clear(); }
+        if self.first_cursor == Some(batch.cursor) { state.queued.clear(); state.turn = None; state.idled = false; state.model_turn=None;state.rerouted_turn=None;state.work.clear(); state.continuation = None; state.continuations.clear(); state.child_continuations.clear();state.input_starts.clear();state.child_groups.clear();state.child_activations.clear(); }
         let mut facts = Vec::new();
         end_legacy_cells(batch, &mut state, &mut facts)?;
         match &event.observation {
             WireObservation::DecisionRequested { request_id, tool_use_id, kind, payload } => {
                 if state.asked.len() >= 64 || state.asked.values().any(|id| id == &request_id.0) { return invalid(); }
                 state.asked.insert(batch.cursor, request_id.0.clone());
+                let kind = match kind { DecisionKind::Permission => ContractDecisionKind::Permission, DecisionKind::Question => ContractDecisionKind::Question, DecisionKind::Plan => ContractDecisionKind::Plan, DecisionKind::Elicitation => ContractDecisionKind::Elicitation };
                 facts.push(Observation::Asked {
                     request: request_id.0.clone(), epoch: batch.cursor, tool_use: tool_use_id.clone(),
-                    kind: match kind { DecisionKind::Permission => alondra_provider_contract::DecisionKind::Permission, DecisionKind::Question => alondra_provider_contract::DecisionKind::Question, DecisionKind::Plan => alondra_provider_contract::DecisionKind::Plan, DecisionKind::Elicitation => alondra_provider_contract::DecisionKind::Elicitation },
+                    kind, response: decision_response(kind),
                     payload: serde_json::to_vec(payload).map_err(|_| AdapterError::InvalidObservation)?,
                 });
             }
@@ -170,7 +174,7 @@ impl ObservationNormalizer for Normalizer<'_> {
                     state.thread = Some(thread.to_owned());state.blocked_policy=None;
                     let process = string(params, "processGeneration").ok_or(AdapterError::InvalidObservation)?;
                     if state.initialized && state.process != process {
-                        state.turn = None; state.idled = false; state.model_turn=None;state.rerouted_turn=None;state.work.clear(); state.asked.clear(); state.accepted.clear(); state.accepted_plans.clear(); state.continuation = None; state.continuations.clear(); state.child_continuations.clear();state.input_starts.clear();state.child_groups.clear();state.child_activations.clear();
+                        state.turn = None; state.idled = false; state.model_turn=None;state.rerouted_turn=None;state.work.clear(); state.asked.clear(); state.accepted.clear(); state.queued.clear(); state.accepted_plans.clear(); state.continuation = None; state.continuations.clear(); state.child_continuations.clear();state.input_starts.clear();state.child_groups.clear();state.child_activations.clear();
                     }
                     state.model=string(params,"model").filter(|model|!model.is_empty()).map(str::to_owned);state.cwd=string(params,"cwd").map(str::to_owned);
                     state.process = process.to_owned();
@@ -198,17 +202,35 @@ fn fold(batch: &OrderedObservation, state: &mut Checkpoint, method: &str, params
     if state.thread.as_deref().is_some_and(|root|string(params,"threadId").is_some_and(|thread|thread!=root)){return Ok(())}
     let status = (method == "thread/status/changed").then(|| params.pointer("/status/type").and_then(Value::as_str)).flatten();
     if state.idled && method != "turn/completed" && status != Some("idle") {
-        end_turn(batch, state, TurnOutcome::Failed { code: ENDED_WITHOUT_RESULT.into() }, facts)?;
+        if state.turn.is_some() {
+            end_turn(batch, state, TurnOutcome::Failed { code: ENDED_WITHOUT_RESULT.into() }, facts, TurnDisposition::Reusable)?;
+        } else {
+            state.idled = false;
+            reconcile(state, facts)?;
+        }
     }
     match method {
         // Codex's own word on the thread: idle as the turn is over, just before its
         // turn/completed. An input of ours is taken only when Codex records it as the turn's user
         // message, which names it.
+        // A turn Codex started for an input of ours that it has not recorded yet is still open: the
+        // thread is reconciled only once that turn says what became of the input.
         "thread/status/changed" => match status {
-            Some("idle") if state.turn.is_some() => state.idled = true,
+            Some("idle") if state.turn.is_some() || !state.accepted.is_empty() => state.idled = true,
             Some("idle") => reconcile(state, facts)?,
             _ => {}
         },
+        // The host keeps an input sent during a turn and starts it once that turn is over: it holds
+        // the input from now on.
+        "alondra/inputQueued" => {
+            let client = string(params, "inputId").filter(|id| !id.is_empty() && id.len() <= 256).ok_or(AdapterError::InvalidObservation)?;
+            if state.queued.len() >= 64 || !state.queued.insert(client.into()) { return invalid(); }
+            match lookup(client) {
+                Ok(input) => facts.push(Observation::Input { input, stage: InputStage::Accepted }),
+                Err(AdapterError::UnknownInput) => {},
+                Err(error) => return Err(error),
+            }
+        }
         "alondra/inputStarting"=>{
             let input=string(params,"inputId").filter(|id|!id.is_empty() && id.len()<=256).ok_or(AdapterError::InvalidObservation)?;
             if state.input_starts.len()>=64 || state.input_starts.contains_key(input){return invalid()}
@@ -217,13 +239,13 @@ fn fold(batch: &OrderedObservation, state: &mut Checkpoint, method: &str, params
         "alondra/inputRefused" => {
             if params.get("nativeSubmitted").and_then(Value::as_bool)!=Some(false){return invalid()}
             let client=string(params,"inputId").ok_or(AdapterError::InvalidObservation)?;
-            state.input_starts.remove(client);facts.push(Observation::InputDropped{input:lookup(client)?});
+            state.queued.remove(client);state.input_starts.remove(client);facts.push(Observation::Input { input:lookup(client)?, stage: InputStage::Refused });
         }
         // Codex answered the turn/start of an input of ours with an error: it refused it.
         "alondra/inputRejected" => {
             let client=string(params,"inputId").ok_or(AdapterError::InvalidObservation)?;
             if state.accepted.values().any(|accepted|accepted==client){return invalid()}
-            state.input_starts.remove(client);facts.push(Observation::InputDropped{input:lookup(client)?});
+            state.input_starts.remove(client);facts.push(Observation::Input { input:lookup(client)?, stage: InputStage::Refused });
         }
         "alondra/planContinuationAccepted" => {
             let epoch = params.get("epoch").and_then(Value::as_u64).ok_or(AdapterError::InvalidObservation)?;
@@ -240,7 +262,8 @@ fn fold(batch: &OrderedObservation, state: &mut Checkpoint, method: &str, params
             if state.accepted.get(turn).is_some_and(|previous| previous != client) { return invalid(); }
             state.accepted.insert(turn.into(), client.into());
             match lookup(client) {
-                Ok(input) => facts.push(Observation::InputHeld { input }),
+                Ok(_) if state.queued.remove(client) => {},
+                Ok(input) => facts.push(Observation::Input { input, stage: InputStage::Accepted }),
                 Err(AdapterError::UnknownInput) => {},
                 Err(error) => return Err(error),
             }
@@ -281,17 +304,19 @@ fn fold(batch: &OrderedObservation, state: &mut Checkpoint, method: &str, params
             if let Some(turn) = id && state.turn.as_deref() != Some(turn) && let Some(client) = state.accepted.remove(turn) {
                 // The turn Codex started for an input of ours ended without recording it.
                 state.input_starts.remove(&client);
-                facts.push(Observation::InputDropped { input: lookup(&client)? });
+                facts.push(Observation::Input { input: lookup(&client)?, stage: InputStage::Discarded });
+                if state.turn.is_none() && state.accepted.is_empty() && std::mem::take(&mut state.idled) { reconcile(state, facts)?; }
             } else if id.is_some() && id == state.turn.as_deref() {
                 let status = params.pointer("/turn/status").and_then(Value::as_str).unwrap_or("");
                 let outcome = match status {
                     "completed" => Some(TurnOutcome::Completed),
-                    "interrupted" => Some(TurnOutcome::Failed { code: "interrupted".into() }),
+                    "interrupted" => Some(TurnOutcome::Interrupted),
                     "failed" => Some(failed_outcome(params.get("turn").unwrap_or(&Value::Null), state.thread.as_deref().is_some_and(|thread| string(params, "threadId") == Some(thread)))),
                     _ => None,
                 };
                 if let Some(outcome) = outcome {
-                    end_turn(batch, state, outcome, facts)?;
+                    let disposition = turn_disposition(&outcome);
+                    end_turn(batch, state, outcome, facts, disposition)?;
                 }
             }
         }
@@ -318,7 +343,7 @@ fn fold(batch: &OrderedObservation, state: &mut Checkpoint, method: &str, params
                     if state.accepted.get(turn).map(String::as_str) == Some(client) {
                         let input = lookup(client)?;
                         match state.turn.as_deref() {
-                            Some(previous) if previous == turn => facts.push(Observation::InputConsumed { input }),
+                            Some(previous) if previous == turn => facts.push(Observation::Input { input, stage: InputStage::Started }),
                             Some(_) => return invalid(),
                             None => { state.turn = Some(turn.into()); facts.push(Observation::TurnStarted { input, turn: native_turn(batch, &state.process, turn)? }); }
                         }
@@ -380,12 +405,13 @@ fn fold(batch: &OrderedObservation, state: &mut Checkpoint, method: &str, params
 }
 /// Ends the open turn with `outcome`, and with it the foreground work it ran; after an idle thread,
 /// what still runs is reconciled with the task's record.
-fn end_turn(batch: &OrderedObservation, state: &mut Checkpoint, outcome: TurnOutcome, facts: &mut Vec<Observation>) -> Result<(), AdapterError> {
+fn end_turn(batch: &OrderedObservation, state: &mut Checkpoint, outcome: TurnOutcome, facts: &mut Vec<Observation>, disposition: TurnDisposition) -> Result<(), AdapterError> {
     let Some(turn) = state.turn.take() else { return Ok(()) };
     let left: Vec<String> = state.work.iter().filter(|(key, work)| work.turn == turn && !work.background && !key.starts_with("collab:")).map(|(key, _)| key.clone()).collect();
     for key in left { cancel_work(batch, state, &key, facts)?; }
-    facts.push(Observation::TurnEnded { turn: native_turn(batch, &state.process, &turn)?, outcome });
-    if std::mem::take(&mut state.idled) { reconcile(state, facts)?; }
+    facts.push(Observation::TurnEnded { turn: native_turn(batch, &state.process, &turn)?, outcome, disposition });
+    // An input the host queued during the turn starts next: the thread is not idle.
+    if std::mem::take(&mut state.idled) && state.queued.is_empty() { reconcile(state, facts)?; }
     Ok(())
 }
 /// The thread is idle: of its work only what a command left in the background and the subagents
@@ -464,11 +490,34 @@ fn public_context(batch: &OrderedObservation, observation: &WireObservation, thr
     Ok(item.into_iter().collect())
 }
 
+/// Whether a decision of `kind` outlives the native process that asked it: a question is answered
+/// as a message the resumed session reads; a permission or a plan belongs to the process that
+/// asked; an MCP server's request for input goes with that server's connection, and a resumed
+/// session does not ask it again.
+pub(crate) fn decision_response(kind: ContractDecisionKind) -> DecisionResponse {
+    match kind {
+        ContractDecisionKind::Question => DecisionResponse::Message,
+        ContractDecisionKind::Permission | ContractDecisionKind::Plan => DecisionResponse::Live,
+        ContractDecisionKind::Elicitation => DecisionResponse::NotResumable,
+    }
+}
+
+/// A thread whose context window is full takes no other input until it is compacted: the turn
+/// leaves it broken. Every other end leaves the thread as it was.
+fn turn_disposition(outcome: &TurnOutcome) -> TurnDisposition {
+    match outcome {
+        TurnOutcome::Failed { code } if code == CONTEXT_EXCEEDED => TurnDisposition::Broken,
+        _ => TurnDisposition::Reusable,
+    }
+}
+
+const CONTEXT_EXCEEDED: &str = "codex_context_exceeded";
+
 fn failed_outcome(turn: &Value, scoped: bool) -> TurnOutcome {
     let error = turn.get("error").unwrap_or(&Value::Null);
     match error.get("codexErrorInfo").and_then(Value::as_str) {
         Some("badRequest") if scoped => TurnOutcome::Failed { code: "codex_request_rejected".into() },
-        Some("contextWindowExceeded") if scoped => TurnOutcome::Failed { code: "codex_context_exceeded".into() },
+        Some("contextWindowExceeded") if scoped => TurnOutcome::Failed { code: CONTEXT_EXCEEDED.into() },
         Some("usageLimitExceeded") => TurnOutcome::ApiFailed(ApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: None, ..Default::default() }),
         Some("unauthorized") => TurnOutcome::ApiFailed(ApiFailure { error: "authentication_failed".into(), status: Some(401), resets_at: None, ..Default::default() }),
         _ => TurnOutcome::Failed { code: "codex_turn_failed".into() },
@@ -619,7 +668,7 @@ mod tests {
         let live=BTreeSet::from([WorkId::new("codex:1:process:work:server").unwrap(),WorkId::new("codex:1:process:work:collab:spawn").unwrap()]);
         assert_eq!(facts.len(),4,"{facts:?}");
         assert!(matches!(&facts[0],Observation::WorkEnded{work,..} if work.as_str()=="codex:1:process:work:exec-paused"));
-        assert_eq!(facts[2],Observation::TurnEnded{turn:TurnId::new("codex:1:process:turn:origin").unwrap(),outcome:TurnOutcome::Failed{code:ENDED_WITHOUT_RESULT.into()}});
+        assert_eq!(facts[2],Observation::TurnEnded{turn:TurnId::new("codex:1:process:turn:origin").unwrap(),outcome:TurnOutcome::Failed{code:ENDED_WITHOUT_RESULT.into()}, disposition: TurnDisposition::Reusable });
         assert_eq!(facts[3],Observation::Reconciled{idle:true,live});
         assert!(state.turn.is_none());
         assert_eq!(state.work.keys().map(String::as_str).collect::<Vec<_>>(),["collab:spawn","server"]);
@@ -673,7 +722,7 @@ mod tests {
     #[test]
     fn an_input_codex_refuses_or_never_records_is_dropped() {
         let batch=batch();let input=|id:&str|{assert_eq!(id,"client");Ok(InputId::new("registered").unwrap())};
-        let dropped=|facts:&[Observation]|matches!(facts,[Observation::InputDropped{input}] if input.as_str()=="registered");
+        let dropped=|facts:&[Observation]|matches!(facts,[Observation::Input { input, stage: InputStage::Discarded | InputStage::Refused }] if input.as_str()=="registered");
         let mut state=Checkpoint{thread:Some("root".into()),process:"process".into(),initialized:true,..Checkpoint::default()};let mut facts=vec![];
         fold(&batch,&mut state,"alondra/inputStarting",&json!({"threadId":"root","inputId":"client"}),&mut facts,|_|invalid()).unwrap();
         fold(&batch,&mut state,"alondra/inputRejected",&json!({"threadId":"root","inputId":"client","code":"-32600"}),&mut facts,input).unwrap();
@@ -687,7 +736,8 @@ mod tests {
         fold(&batch,&mut state,"thread/status/changed",&json!({"threadId":"root","status":{"type":"idle"}}),&mut facts,|_|invalid()).unwrap();
         facts.clear();
         fold(&batch,&mut state,"turn/completed",&json!({"threadId":"root","turn":{"id":"turn","status":"failed"}}),&mut facts,input).unwrap();
-        assert!(dropped(&facts),"{facts:?}");assert!(state.accepted.is_empty() && state.turn.is_none());
+        assert!(dropped(&facts[..1]),"{facts:?}");assert!(state.accepted.is_empty() && state.turn.is_none());
+        assert!(matches!(&facts[1..],[Observation::Reconciled{idle:true,..}]),"the thread is reconciled only after the drop: {facts:?}");
     }
     // 7 Nov, t-model-spread-by-margin: a long check started with no process named, its call returned
     // a session that kept running, and the turn ended. The command was taken for a tool its turn
@@ -799,7 +849,7 @@ mod tests {
     fn native_acceptance_without_correlated_user_item_cannot_consume_input() {
         let batch = batch(); let mut state = Checkpoint::default(); let mut facts = Vec::new();
         fold(&batch, &mut state, "alondra/inputAccepted", &json!({"turnId":"turn","inputId":"client-message"}), &mut facts, |_| Ok(InputId::new("input").unwrap())).unwrap();
-        assert_eq!(facts, vec![Observation::InputHeld { input: InputId::new("input").unwrap() }], "turn/start response proves the provider holds the input, not that it read it");
+        assert_eq!(facts, vec![Observation::Input { input: InputId::new("input").unwrap(), stage: InputStage::Accepted }], "turn/start response proves the provider holds the input, not that it read it");
         facts.clear();
         fold(&batch, &mut state, "turn/started", &json!({"turn":{"id":"turn"}}), &mut facts, |_| invalid()).unwrap();
         assert!(facts.is_empty(), "a native turn without its identified user item cannot consume this input");
@@ -875,7 +925,7 @@ mod tests {
     fn native_auth_refusal_is_positive_no_submission_not_input_consumption(){
         let batch=batch();let mut state=Checkpoint::default();let mut facts=vec![];
         fold(&batch,&mut state,"alondra/inputRefused",&json!({"inputId":"client","nativeSubmitted":false,"code":"paid_authorization_required"}),&mut facts,|id|{assert_eq!(id,"client");Ok(InputId::new("registered").unwrap())}).unwrap();
-        assert!(matches!(facts.as_slice(),[Observation::InputDropped{input}] if input.as_str()=="registered"));assert!(state.turn.is_none());assert!(state.accepted.is_empty());
+        assert!(matches!(facts.as_slice(),[Observation::Input { input, stage: InputStage::Refused }] if input.as_str()=="registered"));assert!(state.turn.is_none());assert!(state.accepted.is_empty());
         assert!(fold(&batch,&mut state,"alondra/inputRefused",&json!({"inputId":"client","nativeSubmitted":true}),&mut facts,|_|panic!("uncertain submission cannot be reported as a refusal")).is_err());
     }
 

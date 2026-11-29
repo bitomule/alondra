@@ -24,7 +24,9 @@ pub enum Capability {
     OfferInput,
     Interrupt,
     BackgroundWork,
-    DurableResume,
+    /// A new native process resumes the session a host that ended left, from what the provider
+    /// itself kept of it.
+    ResumeAfterRestart,
     SetModel,
     SetPermissionMode,
     Compact,
@@ -36,6 +38,14 @@ pub enum Capability {
     ForceStop,
     /// Has Claude forget, and revoke, its stored sign-in to an MCP server.
     McpClearAuth,
+    /// A session goes on under another account of the same provider: the provider keeps no history
+    /// per account that the other account would miss.
+    ResumeOnOtherAccount,
+    /// The provider opens a turn by itself when work it left running in the background ends;
+    /// without it, Alondra wakes the node with that work's end.
+    WakesAfterBackgroundWork,
+    /// The provider's host cancels an obsolete plan without starting another native turn.
+    PlanSupersession,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProviderBinding {
@@ -115,6 +125,27 @@ impl ProviderBinding {
         self.capabilities.contains(&capability)
     }
 }
+/// A conversation's native session: Alondra's id of the conversation and the provider's own
+/// reference to the session, which only the provider's adapter reads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SessionRef {
+    conversation: String,
+    native: String,
+}
+impl SessionRef {
+    pub fn new(conversation: impl Into<String>, native: impl Into<String>) -> Result<Self, InvalidBinding> {
+        let (conversation, native) = (conversation.into(), native.into());
+        text(&conversation)?;
+        text(&native)?;
+        Ok(Self { conversation, native })
+    }
+    pub fn conversation(&self) -> &str {
+        &self.conversation
+    }
+    pub fn native(&self) -> &str {
+        &self.native
+    }
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Placement {
     LocalDirectory(String),
@@ -181,17 +212,12 @@ pub enum Observation {
     TurnUnprompted {
         turn: TurnId,
     },
-    InputConsumed {
+    /// Where an input of Alondra's is, as the provider itself confirmed it: the normalizer names
+    /// the input from the provider's own evidence and never infers it. An input the provider did
+    /// not accept never counts as sent.
+    Input {
         input: InputId,
-    },
-    /// The provider named `input` as held: its own evidence says it has it and will read it.
-    InputHeld {
-        input: InputId,
-    },
-    /// Claude finished or cancelled an input of Alondra's without taking it in, or answered it
-    /// with a result that never delivered it: it will not read it.
-    InputDropped {
-        input: InputId,
+        stage: InputStage,
     },
     WorkStarted {
         turn: TurnId,
@@ -208,10 +234,12 @@ pub enum Observation {
     },
     /// Live native work needs a model follow-up through the domain's durable input queue.
     ContinuationRequested { work: WorkId, activation: String, text: String },
-    /// The root turn ended, and how.
+    /// The root turn ended, and how: the one end of every turn, completed, failed or stopped,
+    /// which says whether the native session takes another input.
     TurnEnded {
         turn: TurnId,
         outcome: TurnOutcome,
+        disposition: TurnDisposition,
     },
     /// The provider said, as a whole, what runs now: no root turn when `idle`, and of its work
     /// only `live`. Whatever the task's record holds beyond that ended, though the facts that
@@ -231,6 +259,7 @@ pub enum Observation {
         request: String,
         epoch: u64,
         kind: DecisionKind,
+        response: DecisionResponse,
         tool_use: Option<String>,
         payload: Vec<u8>,
     },
@@ -332,10 +361,46 @@ pub enum DecisionKind {
     Plan,
     Elicitation,
 }
+/// How an input of Alondra's goes, as its provider confirms it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum InputStage {
+    /// The provider has it and will read it.
+    Accepted,
+    /// The provider took it into a turn.
+    Started,
+    /// The provider had it and finished or cancelled it without reading it, or answered it with
+    /// a result that never delivered it.
+    Discarded,
+    /// The provider refused it before it ever had it.
+    Refused,
+}
+/// Whether an open decision outlives the native process that asked it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum DecisionResponse {
+    /// Answered to the process that asked, while it lives; a session resumed after it asks again
+    /// if it still needs to.
+    #[default]
+    Live,
+    /// Its answer reaches a resumed session as a message: the decision survives its process.
+    Message,
+    /// Gone with the process that asked, and a resumed session does not ask it again.
+    NotResumable,
+}
+/// Whether the native session takes another input after its turn ended.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TurnDisposition {
+    #[default]
+    Reusable,
+    /// The session the turn ran in can take no other input: its process or the session itself
+    /// ended with the turn. Nothing of the turn stays open.
+    Broken,
+}
 /// How a root turn ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TurnOutcome {
     Completed,
+    /// Stopped because Alondra asked the provider to interrupt it.
+    Interrupted,
     /// A Claude API error ended it, past Claude Code's own retries.
     ApiFailed(ApiFailure),
     /// Claude Code ended it as failed with `code`, such as `error_max_turns`, known or not.
@@ -507,6 +572,9 @@ mod pull_request_tests {
 
 /// How a turn ends when its provider went idle and no result of it ever came.
 pub const ENDED_WITHOUT_RESULT: &str = "ended_without_result";
+
+/// The code a turn interrupted at Alondra's request ends with, for the domain.
+pub const INTERRUPTED: &str = "interrupted";
 
 /// The notification of `work`, which ended with no word of its own: the provider's whole list of
 /// what runs no longer named it.

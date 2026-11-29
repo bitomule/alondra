@@ -5,6 +5,12 @@ struct Named(Provider);
 
 impl AgentProvider for Named {
     fn provider(&self) -> Provider { self.0 }
+    fn capabilities(&self) -> BTreeSet<Capability> { BTreeSet::new() }
+    fn driver(&self) -> &'static str { "named" }
+    fn instance_tag(&self) -> Option<&'static str> { None }
+    fn recovery_evidence(&self, _: &RecoveryRequest<'_>) -> Result<(), String> { Ok(()) }
+    fn native_said(&self, _: &OrderedObservation, _: &mut Option<String>) -> Option<String> { None }
+    fn decision_response(&self, _: DecisionKind) -> DecisionResponse { DecisionResponse::Live }
     fn configured(&self, _: ProviderBinding, _: WorkerConfiguration) -> Result<Box<dyn AgentWorker>, AdapterError> { Err(AdapterError::Unsupported) }
     fn conversation_session(&self, _: &[u8]) -> Option<String> { None }
     fn answered_by_event(&self, _: &[u8]) -> Option<CommandId> { None }

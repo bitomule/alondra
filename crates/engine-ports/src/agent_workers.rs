@@ -6,9 +6,9 @@ use alondra_agent_application::{InputMetadata, ObservationNormalizer};
 pub use alondra_core::accounts::Provider;
 use alondra_foundation::CommandId;
 use alondra_foundation::clock::Bell;
-use alondra_provider_contract::{AdapterError, Handoff, HandoffProof, OrderedObservation, PreparedCommand, ProviderBinding};
+use alondra_provider_contract::{AdapterError, Capability, DecisionKind, DecisionResponse, Handoff, HandoffProof, OrderedObservation, PreparedCommand, ProviderBinding, SessionRef};
 use alondra_store::{AdapterState, CommittedCommand, CommittedControl, CommittedObservation, ControlAttempt, DispatchAttempt, OwnerGrant};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock};
 use std::time::Duration;
@@ -125,6 +125,9 @@ pub trait AgentWorker: Send {
     /// Whether the native process runs, for a provider whose native runs as a process of its own;
     /// `None` for one whose native lives inside its host.
     fn native_liveness(&mut self) -> Result<Option<NativeLiveness>, AdapterError>;
+    /// Whether the provider's native runs as a process of its own that the host watches, which the
+    /// host outlives, rather than inside the host.
+    fn watches_native(&self) -> bool;
     fn prepare_control(&mut self, attempt: &ControlAttempt) -> Result<PreparedCommand, AdapterError>;
     fn submit_control(&mut self, command: &CommittedControl) -> Result<Handoff, AdapterError>;
     fn stop(&mut self) -> Result<(), AdapterError>;
@@ -135,9 +138,47 @@ pub trait AgentWorker: Send {
     fn acknowledge(&mut self, observation: &CommittedObservation) -> Result<(), AdapterError>;
 }
 
+/// What a provider is asked to prove before a new native process resumes `session`, which a host
+/// that ended left on `account`, in `directory`.
+pub struct RecoveryRequest<'a> {
+    pub session: &'a SessionRef,
+    pub account: &'a str,
+    pub directory: &'a Path,
+    /// The folder of Alondra's hosts on that account.
+    pub state_root: &'a Path,
+    pub native_environment: &'a BTreeMap<String, String>,
+    /// The native account the session ran on kept a proof that it was an account the provider
+    /// manages, not a key.
+    pub managed_identity: bool,
+    /// The provider's own history of the session must still be there.
+    pub require_history: bool,
+    /// The native executable a new process would run, located only when the proof needs it.
+    pub native_executable: &'a dyn Fn() -> Result<PathBuf, String>,
+    pub accounts: &'a dyn crate::accounts::Accounts,
+}
+
 /// One provider: how its workers are configured and how its host's frames and records read.
 pub trait AgentProvider: Send + Sync {
     fn provider(&self) -> Provider;
+    /// What the provider's sessions can do and the domain may ask of them: the same for every
+    /// execution of the provider, also one an earlier release admitted.
+    fn capabilities(&self) -> BTreeSet<Capability>;
+    /// The driver its bindings name.
+    fn driver(&self) -> &'static str;
+    /// The word its hosts' instances carry after the host's name; `None` for the instances hosts
+    /// were named before a second provider existed, which a running host is still found by.
+    fn instance_tag(&self) -> Option<&'static str>;
+    /// Why a new native process cannot resume the session `request` names, or nothing when the
+    /// provider holds what it needs to.
+    fn recovery_evidence(&self, request: &RecoveryRequest<'_>) -> Result<(), String>;
+    /// The log line of a step in the life of the native session that a host event shows: the
+    /// session it runs, once per session, which it notes in `session`, an API error with the
+    /// provider's own words, or the end of a turn. A provider whose events never show its session
+    /// leaves `session` empty.
+    fn native_said(&self, observation: &OrderedObservation, session: &mut Option<String>) -> Option<String>;
+    /// Whether a decision of `kind` the provider asks outlives the native process that asked it,
+    /// as its normalizer declares it on each request.
+    fn decision_response(&self, kind: DecisionKind) -> DecisionResponse;
     fn configured(&self, binding: ProviderBinding, configuration: WorkerConfiguration) -> Result<Box<dyn AgentWorker>, AdapterError>;
     /// The native session a conversation's metadata records.
     fn conversation_session(&self, metadata: &[u8]) -> Option<String>;

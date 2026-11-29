@@ -23,17 +23,8 @@ impl Native for Suite {
         Provider::Antigravity
     }
     /// The set the `antigravity-acp` binding declares: no background work, compaction or MCP
-    /// controls, which ACP does not offer.
     fn capabilities(&self) -> BTreeSet<Capability> {
-        BTreeSet::from([
-            Capability::OfferInput,
-            Capability::Interrupt,
-            Capability::ForceStop,
-            Capability::DurableResume,
-            Capability::SetModel,
-            Capability::SetPermissionMode,
-            Capability::Decisions,
-        ])
+        crate::capabilities()
     }
     fn normalizer(&self, owner: &OwnerGrant, host: Host) -> HostNormalizer<crate::Antigravity> {
         HostNormalizer::new(HostScope {

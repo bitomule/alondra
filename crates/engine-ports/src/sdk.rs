@@ -124,12 +124,11 @@ pub trait SdkEngine: Send + Sync {
 
     /// What a host of `provider` observed, for the live view and the node's metrics.
     fn feed(&self, runtime: &dyn Runtime, provider: Provider, agent: &AgentId, observation: &OrderedObservation);
-    /// A message an Antigravity host passed on from its `agy acp`, for the live view.
-    fn feed_antigravity(&self, runtime: &dyn Runtime, agent: &AgentId, message: &serde_json::Value);
     /// The host of `agent` ended.
     fn host_ended(&self, runtime: &dyn Runtime, agent: &AgentId);
-    /// An adopted Codex host goes on with the live scope its `checkpoint` holds, if it holds one.
-    fn restore_codex_scope(&self, runtime: &dyn Runtime, task: &TaskId, agent: &AgentId, checkpoint: &[u8]);
+    /// An adopted host of `provider` goes on with the live scope its adapter's `checkpoint` holds,
+    /// if it holds one.
+    fn restore_live_scope(&self, runtime: &dyn Runtime, provider: Provider, task: &TaskId, agent: &AgentId, checkpoint: &[u8]);
     /// The node of `task` gave an output now.
     fn note_output(&self, runtime: &dyn Runtime, task: &TaskId);
     fn context_launched(&self, runtime: &dyn Runtime, task: &TaskId, kind: StartKind);

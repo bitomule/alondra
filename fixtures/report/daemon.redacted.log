@@ -9,7 +9,7 @@
 2026-10-24T02:39:23.860Z iroh endpoint value-10 on value-11
 2026-10-24T03:04:27.100Z service push for value-12 failed: value-13
 2026-10-24T03:10:11.637Z pausing node-1 (task-2) for value-14
-2026-10-24T03:12:00.000Z the live SDK host of task-2 refused its adoption (value-15): it is stopped and a host that resumes the same Claude session takes its place
+2026-10-24T03:12:00.000Z the live SDK host of task-2 refused its adoption (value-15): it is stopped and a host that resumes the same native session takes its place
 ~2026-10-24T03:12:00.000Z Error: value-16
 ~2026-10-24T03:12:00.000Z Alondra omitted an action with an invalid identifier (value-17)
 2026-10-24T03:21:30.200Z the admission gate holds 11 waiting (next task-1, High): value-18

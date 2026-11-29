@@ -10,7 +10,7 @@ mod session_worktrees;
 #[cfg(test)]
 mod conformance_tests;
 
-pub use agent::{Antigravity, wire};
+pub use agent::{Antigravity, capabilities, wire};
 pub use alondra_provider_host::{EndedJournal, Execution, Found, HostOwner, Retained, conversation_session};
 pub use context::{SessionFailure, account_refusal, failure_message, native_message, session_failure, signed_out};
 pub use decisions::{chosen_option, is_question};

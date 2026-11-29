@@ -4,7 +4,7 @@
 //! them.
 use alondra_agent_application::ObservedFact;
 use alondra_domain::{RuntimeFact, Trigger};
-use alondra_provider_contract::{TurnOutcome, UsageReport, UsageWindowKind};
+use alondra_provider_contract::{DecisionResponse, TurnDisposition, TurnOutcome, UsageReport, UsageWindowKind};
 use std::collections::BTreeMap;
 
 /// What the harness itself says between the adapter's facts.
@@ -34,15 +34,28 @@ impl Canon {
         match fact {
             ObservedFact::Runtime(fact) => self.runtime(fact),
             ObservedFact::ContinuationRequested { work, .. } => format!("ContinuationRequested({})", self.name('W', work.as_str())),
-            ObservedFact::TurnEnded { turn, outcome } => format!("TurnEnded({}, {})", self.name('T', turn.as_str()), outcome_text(outcome)),
+            ObservedFact::TurnEnded { turn, outcome, disposition } => format!(
+                "TurnEnded({}, {}, {})",
+                self.name('T', turn.as_str()),
+                outcome_text(outcome),
+                match disposition {
+                    TurnDisposition::Reusable => "reusable",
+                    TurnDisposition::Broken => "broken",
+                }
+            ),
             ObservedFact::InputDropped { input } => format!("InputDropped({})", input.as_str()),
             ObservedFact::Reconciled { idle, live } => {
                 let live: Vec<String> = live.iter().map(|work| self.name('W', work.as_str())).collect();
                 format!("Reconciled({}, live=[{}])", if *idle { "idle" } else { "busy" }, live.join(", "))
             }
             ObservedFact::ModelAnswered => "ModelAnswered".into(),
-            ObservedFact::Asked { request, epoch, kind, .. } => {
-                format!("Asked({}, {}, {kind:?})", self.name('D', request), self.name('E', &epoch.to_string()))
+            ObservedFact::Asked { request, epoch, kind, response, .. } => {
+                let response = match response {
+                    DecisionResponse::Live => "live",
+                    DecisionResponse::Message => "message",
+                    DecisionResponse::NotResumable => "not_resumable",
+                };
+                format!("Asked({}, {}, {kind:?}, {response})", self.name('D', request), self.name('E', &epoch.to_string()))
             }
             ObservedFact::Settled { epoch, answered, continued } => format!(
                 "Settled({}, {}, {})",
@@ -84,6 +97,7 @@ impl Canon {
 fn outcome_text(outcome: &TurnOutcome) -> String {
     match outcome {
         TurnOutcome::Completed => "Completed".into(),
+        TurnOutcome::Interrupted => "Interrupted".into(),
         TurnOutcome::Failed { code } => format!("Failed({code})"),
         TurnOutcome::ApiFailed(failure) => format!(
             "ApiFailed({}, status={}, resets={})",

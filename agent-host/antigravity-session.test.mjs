@@ -733,3 +733,13 @@ test('a stored session file with the wrong mode is refused, never resumed or rep
   assert.equal(statSync(mapping).mode & 0o777, 0o644, 'a mapping with the wrong mode is refused, never rewritten');
   assert.equal(f.messages().filter((message) => message.method === 'session/new').length, 1);
 });
+
+test('an input offered while agy answers a prompt is confirmed as queued', async (t) => {
+  const f = fixture(t, { script: [[{ message: 'Working' }, { hold: {} }]] });
+  await f.session.offer(input(3), 'Hold this prompt open');
+  await f.next(method('alondra/promptSent'));
+  assert(!f.events.some(method('alondra/inputQueued')), 'an input sent at once is not queued');
+  f.session.offer(input(4), 'Arrives during the prompt');
+  const queued = await f.next(method('alondra/inputQueued'));
+  assert.equal(queued.payload.params.inputId, input(4));
+});

@@ -176,16 +176,12 @@ impl<'a> Engine<'a> {
         self.port.feed(self.runtime, provider, agent, observation);
     }
 
-    pub fn feed_antigravity(&self, agent: &AgentId, message: &serde_json::Value) {
-        self.port.feed_antigravity(self.runtime, agent, message);
-    }
-
     pub fn host_ended(&self, agent: &AgentId) {
         self.port.host_ended(self.runtime, agent);
     }
 
-    pub fn restore_codex_scope(&self, task: &TaskId, agent: &AgentId, checkpoint: &[u8]) {
-        self.port.restore_codex_scope(self.runtime, task, agent, checkpoint);
+    pub fn restore_live_scope(&self, provider: Provider, task: &TaskId, agent: &AgentId, checkpoint: &[u8]) {
+        self.port.restore_live_scope(self.runtime, provider, task, agent, checkpoint);
     }
 
     pub fn note_output(&self, task: &TaskId) {

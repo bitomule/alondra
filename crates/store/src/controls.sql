@@ -1,6 +1,6 @@
 CREATE TABLE IF NOT EXISTS provider_binding_controls(
  binding_id TEXT PRIMARY KEY REFERENCES provider_bindings(id),
- capabilities INTEGER NOT NULL CHECK(capabilities BETWEEN 1 AND 511)
+ capabilities INTEGER NOT NULL CHECK(capabilities BETWEEN 1 AND 4095)
 );
 CREATE TRIGGER IF NOT EXISTS provider_binding_controls_immutable BEFORE UPDATE ON provider_binding_controls
  BEGIN SELECT RAISE(ABORT,'provider binding snapshot is immutable'); END;

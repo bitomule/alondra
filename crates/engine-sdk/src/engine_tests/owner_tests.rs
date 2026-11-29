@@ -241,7 +241,7 @@ fn settling_the_case_of_a_stopped_node_tells_the_task_how_to_go_on_in_one_commit
 fn a_repeated_turn_end_commits_with_nothing_recorded() {
     super::wired();
     let (fixture, runtime, execution, turn) = resumed_with_a_notification_waiting();
-    let end = Normalizer::Facts(vec![Observation::TurnEnded { turn, outcome: alondra_provider_contract::TurnOutcome::Completed }]);
+    let end = Normalizer::Facts(vec![Observation::TurnEnded { turn, outcome: alondra_provider_contract::TurnOutcome::Completed, disposition: alondra_provider_contract::TurnDisposition::Reusable }]);
     commit(&runtime, &batch(&execution, 5), &end).unwrap();
     let before = cursor_of(&runtime);
     assert_eq!(commit(&runtime, &batch(&execution, 6), &end).expect("the repeated end commits"), ObservationAcceptance::Accepted);

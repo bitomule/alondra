@@ -559,3 +559,14 @@ for (const mode of ['complete', 'child']) {
     } finally { later.close(); await later.finished; }
   });
 }
+
+test('an input offered during a turn is confirmed as queued, and the one offered at rest is not', async (t) => {
+  const f = fixture(t, { env: { ALONDRA_FAKE_MODE: 'hold' } });
+  f.session.offer('00000000-0000-4000-8000-000000000003', 'Hold this turn open');
+  await f.next(method('alondra/inputAccepted'));
+  assert(!f.events.some(method('alondra/inputQueued')), 'an input that starts a turn at once is not queued');
+  f.session.offer('00000000-0000-4000-8000-000000000004', 'Arrives while the turn runs');
+  const queued = await f.next(method('alondra/inputQueued'));
+  assert.equal(queued.payload.params.inputId, '00000000-0000-4000-8000-000000000004');
+  assert.equal(queued.payload.params.threadId, f.session.thread);
+});

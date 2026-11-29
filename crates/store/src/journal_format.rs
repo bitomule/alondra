@@ -8,12 +8,13 @@ const SCHEMA: &str = include_str!("schema.sql");
 /// them gets them all, and one that has only some is refused like any other changed schema.
 const ADDITIONS: &str = include_str!("controls.sql");
 /// The definitions of the addition tables whose checks later controls widened, as journals
-/// installed before each of them still hold them: before the MCP controls, before force stop, and
-/// before clearing an MCP sign-in.
-const EARLIER: [&str; 3] = [
+/// installed before each of them still hold them: before the MCP controls, before force stop,
+/// before clearing an MCP sign-in, and before bindings declared what their sessions can do.
+const EARLIER: [&str; 4] = [
     include_str!("controls_before_mcp.sql"),
     include_str!("controls_before_force_stop.sql"),
     include_str!("controls_before_clear_auth.sql"),
+    include_str!("controls_before_session_capabilities.sql"),
 ];
 /// Earlier guards kept all observation and input bytes, and allowed only the user's required
 /// cards to change. Only these exact definitions may be replaced on an existing journal.

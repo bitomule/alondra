@@ -152,7 +152,7 @@ impl ObservationNormalizer for Normalizer {
                 if *work {
                     facts.push(Observation::WorkStarted { turn: turn.clone(), work: WorkId::new("subagent").unwrap() });
                 }
-                facts.push(Observation::TurnEnded { turn, outcome: alondra_provider_contract::TurnOutcome::Completed });
+                facts.push(Observation::TurnEnded { turn, outcome: alondra_provider_contract::TurnOutcome::Completed, disposition: alondra_provider_contract::TurnDisposition::Reusable });
                 facts
             }
             Self::Facts(facts) => facts.clone(),
@@ -288,7 +288,7 @@ pub fn woken(store: &mut DomainStore, execution: &ExecutionStamp) -> Normalizer 
         let turn = TurnId::new(turn).unwrap();
         Normalizer::Facts(vec![
             Observation::TurnStarted { input: pending_input(store), turn: turn.clone() },
-            Observation::TurnEnded { turn, outcome: alondra_provider_contract::TurnOutcome::Completed },
+            Observation::TurnEnded { turn, outcome: alondra_provider_contract::TurnOutcome::Completed, disposition: alondra_provider_contract::TurnDisposition::Reusable },
         ])
     };
     for cursor in 2..WOKEN_CURSOR {
@@ -321,7 +321,7 @@ pub fn resumed_with_a_notification_waiting() -> (Fixture, DomainRuntime, Executi
             Observation::TurnStarted { input, turn: first.clone() },
             Observation::WorkStarted { turn: first.clone(), work: work("work-a") },
             Observation::WorkStarted { turn: first.clone(), work: work("work-b") },
-            Observation::TurnEnded { turn: first, outcome: alondra_provider_contract::TurnOutcome::Completed },
+            Observation::TurnEnded { turn: first, outcome: alondra_provider_contract::TurnOutcome::Completed, disposition: alondra_provider_contract::TurnDisposition::Reusable },
         ],
         vec![Observation::WorkEnded { work: work("work-a"), continuation: notified("a") }],
         vec![Observation::WorkEnded { work: work("work-b"), continuation: notified("b") }],

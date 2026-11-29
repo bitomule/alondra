@@ -1,6 +1,7 @@
 //! A node that rests holds no process, its session goes on when its task has something to do, and a
 //! node with anything of the task in its host keeps it.
 use crate::domain_runtime::DomainRuntime;
+use alondra_provider_claude::capabilities;
 use super::*;
 use crate::idle_release::{Rests, pass};
 use crate::sdk_owner::step_fixtures::release::{WAIT, close_resting_hosts, enable, tell, until_released};
@@ -649,7 +650,7 @@ async fn measured_went_on_after(slice: &mut Slice, tokens: u64, ago: alondra_cor
         }
         Measured::InTranscript | Measured::InTranscriptOverEmpty => {
             assert_eq!(slice.domain.contexts().last_request(&task), None, "the daemon holds no reading of the conversation");
-            let transcript = claude_history::transcript(&slice.backend.native_environment, &session, &slice.worktree).expect("the session's transcript");
+            let transcript = alondra_engine_ports::claude_history::transcript(&slice.backend.native_environment, &session, &slice.worktree).expect("the session's transcript");
             let answer = serde_json::json!({"type": "assistant", "sessionId": session, "isSidechain": false, "timestamp": rfc3339(requested_at),
                 "message": {"role": "assistant", "content": [], "usage": {"input_tokens": 3, "cache_read_input_tokens": tokens - 2_003, "cache_creation_input_tokens": 2_000,
                     "output_tokens": 400, "cache_creation": {"ephemeral_1h_input_tokens": 2_000, "ephemeral_5m_input_tokens": 0}}}});
