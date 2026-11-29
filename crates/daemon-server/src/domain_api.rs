@@ -1046,7 +1046,7 @@ async fn checked_producer_command<H: DomainHost>(
             }
             Ok(Ok(Err(why))) => return Err(crate::validation_checks::delivery_unreadable(&why)),
             Ok(Err(_)) => return Err(crate::validation_checks::delivery_unreadable("the check stopped before it finished")),
-            Err(_) => return Err(crate::validation_checks::delivery_unreadable(&format!("git did not answer within {} seconds", git_within.as_secs()))),
+            Err(_) => return Err(crate::validation_checks::delivery_unreadable(&format!("reading the delivered commits with git did not finish within {} seconds", git_within.as_secs()))),
         };
         for reading in readings {
             crate::validation_checks::record_reading(host.domain(), task_id, reading)?;
