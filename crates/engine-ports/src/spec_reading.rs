@@ -32,6 +32,42 @@ pub fn owed_items(project: &engine::Project, report: &engine::Report) -> Vec<Val
         .collect()
 }
 
+/// The ledger entries of `project` that differ from those of `before`, its base: what the branch
+/// recorded, which a delivery needs a validator to have recorded in Alondra.
+pub fn branch_ledger(project: &engine::Project, report: &engine::Report, before: Option<&engine::Project>) -> Vec<LedgerEntry> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut ledger = vec![];
+    for item in &report.items {
+        let Some(kind) = ValidationKind::of_engine(item.kind) else { continue };
+        if !seen.insert((item.subject.clone(), kind)) {
+            continue;
+        }
+        let Some(now) = project.recorded(&item.subject, item.kind) else { continue };
+        if before.and_then(|before| before.recorded(&item.subject, item.kind)).as_ref() == Some(&now) {
+            continue;
+        }
+        let verdict = match now.verdict {
+            None | Some(engine::Verdict::Met) => ValidationVerdict::Met,
+            Some(engine::Verdict::Unmet) => ValidationVerdict::Unmet,
+        };
+        ledger.push(LedgerEntry { subject: item.subject.clone(), kind, inputs: now.inputs, verdict });
+    }
+    ledger
+}
+
+/// What asking for validation lists on a commit: what the spec engine finds not valid there, then
+/// every entry of the branch's ledger no validator recorded for `task_id` (records of round `from`
+/// on aside), which its delivery would refuse. An entry of something the engine lists is left to
+/// that item, whose fingerprint is the current one.
+pub fn to_validate(state: &DomainState, task_id: &TaskId, project: &engine::Project, report: &engine::Report, before: Option<&engine::Project>, from: Option<u32>) -> Vec<ValidationItem> {
+    let mut items = owed_items(project, report);
+    let ledger: Vec<LedgerEntry> = branch_ledger(project, report, before).into_iter()
+        .filter(|entry| !items.iter().any(|item| item.subject == entry.subject && item.kind == entry.kind))
+        .collect();
+    items.extend(state.unrecorded(task_id, &ledger, from));
+    items
+}
+
 /// Where `musts` records the checks of the repository's done-check. A validator commits it after
 /// the spec ledger: the ledger changes the inputs of a check that reads it, so the check stays
 /// pending until its own record is committed too.
@@ -96,22 +132,7 @@ pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &
     reading.problems.extend(report.problems.iter().map(|p| format!("{}:{}: {}", p.path, p.line, p.message)));
     reading.problems.truncate(MAX_READING_PROBLEMS);
     let before = load(&*base).ok().flatten();
-    let mut seen = std::collections::BTreeSet::new();
-    for item in &report.items {
-        let Some(kind) = ValidationKind::of_engine(item.kind) else { continue };
-        if !seen.insert((item.subject.clone(), kind)) {
-            continue;
-        }
-        let Some(now) = project.recorded(&item.subject, item.kind) else { continue };
-        if before.as_ref().and_then(|before| before.recorded(&item.subject, item.kind)).as_ref() == Some(&now) {
-            continue;
-        }
-        let verdict = match now.verdict {
-            None | Some(engine::Verdict::Met) => ValidationVerdict::Met,
-            Some(engine::Verdict::Unmet) => ValidationVerdict::Unmet,
-        };
-        reading.ledger.push(LedgerEntry { subject: item.subject.clone(), kind, inputs: now.inputs, verdict });
-    }
+    reading.ledger = branch_ledger(&project, &report, before.as_ref());
     reading.ledger.truncate(MAX_ROUND_ITEMS);
     let ledger = ledger_dir(&project);
     let branch = port.changed(root, &base_commit, commit)?;

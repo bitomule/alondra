@@ -242,8 +242,9 @@ impl DeliveryCheck {
             Self::Unrecorded { items, stray, .. } => ("ledger_unrecorded", format!(
                 "Nothing was presented: the ledger holds entries no validator recorded in Alondra ({}). {}",
                 listed(named(items).iter().chain(stray)),
-                if validator { "Record each with record_validation, or remove the entry and validate it again." }
-                else { "Only a validator records validations: remove those entries, commit your work and call ready_for_validation." })),
+                if validator { "Validate each and record it with record_validation, then deliver again. When the delivered commit changed more than the ledger since the commit your round validates, end the round with end_validation instead, saying what changed and why." }
+                else if who.itself { "Call ready_for_validation: it lists these entries in a new round of your own, where you validate each and record it with record_validation, without removing it from the ledger. Then deliver again." }
+                else { "Only a validator records validations: commit your work and call ready_for_validation, which lists these entries for a validator to validate and record, without removing them from the ledger." })),
             Self::ChangedAfterValidation { since, paths } => ("changed_after_validation", format!(
                 "Nothing was presented: since {since}, the commit the implementer handed over, files other than the ledger changed ({}). A validator never delivers code, tests or specs it did not receive, and never rebases: take those changes out, so that only the ledger differs from {since}, and deliver again. \
                  When what blocks the delivery lies outside your specs (the pull request conflicts with its base, the repository's own checks are not clean, someone else committed code), end your round with end_validation instead, saying in your findings what blocks it: what you recorded stays recorded, and an implementer resolves it.",
@@ -330,10 +331,7 @@ impl DomainState {
             if spec_change_open {
                 return DeliveryCheck::SpecChangeOpen;
             }
-            let items: Vec<ValidationItem> = reading.ledger.iter()
-                .filter(|entry| self.validation_record(task_id, &entry.subject, entry.kind, &entry.inputs).is_none_or(|record| record.verdict != entry.verdict))
-                .map(|entry| ValidationItem { subject: entry.subject.clone(), kind: entry.kind, inputs: entry.inputs.clone() })
-                .collect();
+            let items = self.unrecorded(task_id, &reading.ledger, None);
             if !items.is_empty() || !reading.stray.is_empty() {
                 return DeliveryCheck::Unrecorded { commit: reading.commit.clone(), items, stray: reading.stray.clone() };
             }
@@ -434,6 +432,25 @@ impl DomainState {
 }
 
 impl DomainState {
+    /// The entries of `ledger` no validator recorded in Alondra with that fingerprint and verdict,
+    /// for `task_id` or a task it continues, as validations to check. A delivery is refused while
+    /// one is left, and asking for validation lists them, so both name the same entries. Records
+    /// `task_id` made in round `from` or later do not count, so a round keeps listing what it
+    /// recorded itself.
+    pub fn unrecorded(&self, task_id: &TaskId, ledger: &[LedgerEntry], from: Option<u32>) -> Vec<ValidationItem> {
+        let task = self.tasks.get(task_id);
+        ledger.iter()
+            .filter(|entry| {
+                let own = task.and_then(|task| task.validation.record(&entry.subject, entry.kind, &entry.inputs))
+                    .filter(|record| from.is_none_or(|round| record.round < round));
+                let record = own.or_else(|| task.and_then(|task| task.continues.as_ref())
+                    .and_then(|original| self.validation_record(original, &entry.subject, entry.kind, &entry.inputs)));
+                record.is_none_or(|record| record.verdict != entry.verdict)
+            })
+            .map(|entry| ValidationItem { subject: entry.subject.clone(), kind: entry.kind, inputs: entry.inputs.clone() })
+            .collect()
+    }
+
     /// The latest record a validator made of `subject`, `kind` and `inputs` for `task_id`, or for
     /// the first task along its chain of continuations that has one. The walk stops at a task that
     /// is missing or already seen, so a cycle in the stored data ends it.

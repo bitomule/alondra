@@ -4,7 +4,7 @@
 //! shows of its specs. Everything is read from git's objects of a commit, never from what an agent
 //! says; the decisions are the domain's (`alondra_domain_model::delivery_validation`).
 use alondra_engine_ports::Runtime;
-use alondra_engine_ports::spec_reading::{self, load, owed_items, problems_text};
+use alondra_engine_ports::spec_reading::{self, load, problems_text};
 use alondra_domain_model::specs::{self, engine, Files, KeptImages};
 use alondra_domain_model::DeliveredCapture;
 use alondra_engine_ports::kept_images::HomeImages;
@@ -101,8 +101,10 @@ pub(crate) fn stamp_with(port: &dyn SpecWorktrees, state: &DomainState, command:
                     uncovered.join(", "))));
             }
             *head = commit.clone();
-            *items = owed_items(&project, &report);
-            if let Ok(base) = port.base_commit(&root, &commit)
+            let base = port.base_commit(&root, &commit).ok();
+            let before = base.as_ref().and_then(|base| port.commit(&root, base).ok()).and_then(|files| load(&*files).ok().flatten());
+            *items = spec_reading::to_validate(state, task_id, &project, &report, before.as_ref(), None);
+            if let Some(base) = base
                 && let Ok(changed) = port.changed(&root, &base, &commit)
             {
                 *scope = outside(&project, task, &changed);
@@ -116,7 +118,8 @@ pub(crate) fn stamp_with(port: &dyn SpecWorktrees, state: &DomainState, command:
             let files = port.commit(&root, &round.head).map_err(unreadable)?;
             if let Ok(Some(project)) = load(&*files) {
                 *inputs = project.fingerprint(subject.trim(), kind.engine()).unwrap_or_default();
-                *listed = Some(owed_items(&project, &project.report(None)));
+                let before = port.base_commit(&root, &round.head).ok().and_then(|base| port.commit(&root, &base).ok()).and_then(|files| load(&*files).ok().flatten());
+                *listed = Some(spec_reading::to_validate(state, task_id, &project, &project.report(None), before.as_ref(), Some(round.number)));
             }
         }
         _ => {}
@@ -504,6 +507,70 @@ mod tests {
         let listed: Vec<(&str, ValidationKind)> = items.iter().map(|item| (item.subject.as_str(), item.kind)).collect();
         assert_eq!(listed, [("billing.partial/alone", ValidationKind::Adequate), ("billing.partial/part", ValidationKind::Adequate), ("billing/unit", ValidationKind::Suite)]);
         assert!(items.iter().all(|item| Some(item.inputs.clone()) == project.fingerprint(&item.subject, item.kind.engine())));
+    }
+
+    /// A round 1 on the implemented commit that ended blocked with its judgments recorded but not
+    /// its suite, and a commit whose ledger holds the suite's entry no validator recorded.
+    fn suite_written_outside_a_round(repo: &Repo) -> (DomainState, String) {
+        let head = implemented(repo);
+        let mut state = validated(repo, &head, true);
+        let task = state.tasks.get_mut(&TaskId::from("t")).unwrap();
+        task.validation.records.retain(|record| record.subject != "billing/unit");
+        task.validation.rounds[0].state = RoundState::Blocked;
+        let written = repo.commit('2', ledger_for(repo, &head));
+        (state, written)
+    }
+
+    fn record_suite(command_inputs: &str) -> Command {
+        Command::RecordValidation { task_id: "t".into(), subject: "billing/unit".into(), check: ValidationKind::Suite, verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None,
+            output: None, evidence: vec![], inputs: command_inputs.into(), listed: None }
+    }
+
+    // spec: task-flow.blocked-delivery/lists-unrecorded-ledger-entries
+    #[test]
+    fn ready_for_validation_lists_the_ledger_entries_no_validator_recorded_as_the_delivery_refuses_them() {
+        let repo = Repo::new(base());
+        let (state, written) = suite_written_outside_a_round(&repo);
+        assert!(engine::load(&repo.tree(&written)).unwrap().report(None).items.iter().all(|item| item.state == engine::State::Valid), "the spec engine lists nothing on it");
+        let Ok(DeliveryCheck::Unrecorded { items: refused, .. }) = check(&repo, state.clone()) else { panic!("the delivery refuses the suite no validator recorded") };
+        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
+        stamp_with(&repo, &state, &mut command).unwrap();
+        let Command::ReadyForValidation { head, items, .. } = &command else { unreachable!() };
+        assert_eq!(*head, written);
+        assert_eq!(named(items), ["billing/unit suite"]);
+        assert_eq!(Some(items[0].inputs.clone()), engine::load(&repo.tree(&written)).unwrap().fingerprint("billing/unit", ValidationKind::Suite.engine()));
+        assert_eq!(*items, refused, "asking for validation lists exactly what the delivery refuses");
+    }
+
+    // spec: task-flow.blocked-delivery/round-and-delivery-agree
+    #[test]
+    fn recording_what_the_round_lists_lets_its_delivery_through_and_the_round_keeps_it() {
+        let repo = Repo::new(base());
+        let (mut state, written) = suite_written_outside_a_round(&repo);
+        let mut ready = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
+        stamp_with(&repo, &state, &mut ready).unwrap();
+        let Command::ReadyForValidation { items, .. } = ready else { unreachable!() };
+        let task = state.tasks.get_mut(&TaskId::from("t")).unwrap();
+        task.validation.rounds.push(ValidationRound { number: 2, head: written.clone(), implemented: written.clone(),
+            items: items.iter().map(|item| RoundItem { subject: item.subject.clone(), kind: item.kind, inputs: item.inputs.clone(), state: ValidationState::Running, reason: None }).collect(),
+            scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false });
+        let mut record = record_suite("an agent's guess");
+        stamp_with(&repo, &state, &mut record).unwrap();
+        let Command::RecordValidation { inputs, listed, .. } = &record else { unreachable!() };
+        assert_eq!(*inputs, items[0].inputs, "recorded at the round's commit");
+        assert_eq!(listed.as_deref(), Some(items.as_slice()));
+        state.tasks.get_mut(&TaskId::from("t")).unwrap().validation.push_record(ValidationRecord { subject: "billing/unit".into(), kind: ValidationKind::Suite, inputs: inputs.clone(),
+            verdict: ValidationVerdict::Met, round: 2, generation: 3, reasoning: None, nearest_wrong: None, output: None, evidence: vec![], revision: 2 });
+        let mut again = record_suite("");
+        stamp_with(&repo, &state, &mut again).unwrap();
+        let Command::RecordValidation { listed, .. } = &again else { unreachable!() };
+        assert_eq!(named(listed.as_deref().unwrap()), ["billing/unit suite"], "what the round recorded itself stays in it");
+        let mut after = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
+        stamp_with(&repo, &state, &mut after).unwrap();
+        let Command::ReadyForValidation { items: left, .. } = &after else { unreachable!() };
+        assert!(left.is_empty(), "nothing is left to validate on that commit: {left:?}");
+        state.tasks.get_mut(&TaskId::from("t")).unwrap().validation.current_mut().unwrap().items[0].state = ValidationState::Met;
+        assert_eq!(check(&repo, state), Ok(DeliveryCheck::Validated), "the commit is delivered with its ledger as it was");
     }
 
     /// What the domain's guard says of a final delivery of the task after Alondra read it as the

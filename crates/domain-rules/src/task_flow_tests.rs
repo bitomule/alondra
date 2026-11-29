@@ -695,11 +695,49 @@ fn the_agent_of_a_task_without_stages_fixes_what_blocks_its_own_delivery() {
     assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Blocked);
     let said = told(&s);
     let last = said.last().expect("the agent is told how to go on");
-    let steps = ["Fix what blocks the delivery", "alondra spec validate", "present_result", "ready_for_validation"];
+    let steps = ["Fix what blocks the delivery", "commit and push", "then call ready_for_validation", "When it answers nothing_to_validate, deliver with present_result"];
     for step in steps {
         assert!(last.contains(step), "it is told «{step}»: {last}");
     }
     assert_eq!((the(&s, "t").stages.handover, runs(&s)), (None, 1), "the task has no handover");
+}
+
+// spec: task-flow.blocked-delivery/open-round-refusal-names-the-exit
+#[test]
+fn the_agent_of_a_task_without_stages_that_changed_its_work_during_its_round_is_told_the_way_out() {
+    let mut s = approved();
+    must(&mut s, node("a"), ready());
+    must(&mut s, node("a"), record(ValidationVerdict::Met));
+    let fixed = Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: vec![item(FULL, ValidationKind::Adequate)], scope: vec![] };
+    let refused = exec(&mut s, node("a"), fixed.clone()).unwrap_err();
+    assert_eq!(refused.code, "validation_open");
+    for wanted in ["If you changed your work after the commit this round validates, for a reason outside your specs",
+        "end the round with end_validation saying what changed and why", "then call ready_for_validation on your new commit"] {
+        assert!(refused.message.contains(wanted), "the refusal says «{wanted}»: {}", refused.message);
+    }
+    must(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "The base branch removed a crate the build named; fixed in c2".into() });
+    must(&mut s, node("a"), fixed);
+    let round = the(&s, "t").validation.current().cloned().unwrap();
+    assert_eq!((round.number, round.head.as_str(), round.state), (2, C2, RoundState::Validating), "the way out it names is accepted");
+}
+
+// spec: task-flow.blocked-delivery/unrecorded-refusal-names-the-exit
+#[test]
+fn the_refusal_of_an_unrecorded_ledger_entry_without_an_open_round_names_ready_for_validation() {
+    let mut s = approved();
+    must(&mut s, node("a"), ready());
+    must(&mut s, node("a"), record(ValidationVerdict::Met));
+    must(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "The build is broken on this commit".into() });
+    let unit = LedgerEntry { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c2".into(), verdict: ValidationVerdict::Met };
+    let Command::RecordCommitReading { reading: mut read, .. } = reading(vec![]) else { unreachable!() };
+    read.ledger = vec![unit];
+    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: read });
+    let refused = exec(&mut s, node("a"), present("result-1")).unwrap_err();
+    assert_eq!(refused.code, "ledger_unrecorded");
+    for wanted in ["billing/unit (suite)", "Call ready_for_validation: it lists these entries", "without removing it from the ledger"] {
+        assert!(refused.message.contains(wanted), "the refusal says «{wanted}»: {}", refused.message);
+    }
+    assert!(!refused.message.contains("remove those entries"), "{}", refused.message);
 }
 
 // spec: task-flow.blocked-delivery/conflict-refusal-names-the-exit
