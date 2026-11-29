@@ -732,7 +732,10 @@ fn asking_for_validation_lists_the_ledger_entries_no_validator_recorded_as_the_d
     let entry = |subject: &str, kind, inputs: &str| LedgerEntry { subject: subject.into(), kind, inputs: inputs.into(), verdict: ValidationVerdict::Met };
     let ledger = vec![entry(FULL, ValidationKind::Adequate, &full.inputs), entry(UNIT, ValidationKind::Suite, "sha256:unit-c2")];
     let unit = ValidationItem { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c2".into() };
-    assert_eq!(s.unrecorded(&"t".into(), &ledger), [unit.clone()], "only the entry no validator recorded is listed");
+    let listed = s.to_validate(&"t".into(), vec![], &ledger);
+    assert_eq!(listed, [unit.clone()], "with nothing the engine lists, only the entry no validator recorded is listed");
+    let changed = ValidationItem { inputs: "sha256:unit-c3".into(), ..unit.clone() };
+    assert_eq!(s.to_validate(&"t".into(), vec![changed.clone()], &ledger), [changed], "what the engine lists keeps its current fingerprint, without the stale entry");
     let Command::RecordCommitReading { reading: mut read, .. } = reading(vec![]) else { unreachable!() };
     read.ledger = ledger;
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: read });
@@ -740,7 +743,7 @@ fn asking_for_validation_lists_the_ledger_entries_no_validator_recorded_as_the_d
     assert_eq!(refused.code, "ledger_unrecorded");
     assert_eq!(s.delivery_check(&"t".into(), &[DeliveryTarget::Text { text: "Done".into() }]).to_validate(), Some((HEAD.to_owned(), vec![unit.clone()])),
         "the delivery needs exactly what asking for validation lists");
-    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: vec![unit.clone()], scope: vec![] });
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: listed, scope: vec![] });
     let round = the(&s, "t").validation.current().cloned().unwrap();
     assert_eq!((round.number, round.head.as_str()), (2, C2));
     assert_eq!(round.items.iter().map(|item| (item.subject.as_str(), item.kind, item.inputs.as_str())).collect::<Vec<_>>(), [(UNIT, ValidationKind::Suite, "sha256:unit-c2")]);
@@ -800,7 +803,9 @@ fn the_refusal_of_an_unrecorded_ledger_entry_without_an_open_round_names_ready_f
 fn the_refusal_of_a_validators_conflicting_pull_request_names_the_exit() {
     let mut s = staged_validating();
     meet_all(&mut s, "c");
-    let refused = validator_conflicts_text("https://github.com/owner/repo/pull/1", "main");
+    let refusal = validator_conflicts("https://github.com/owner/repo/pull/1", "main");
+    assert_eq!(refusal.code, "pr_conflicts", "the result is refused with pr_conflicts");
+    let refused = refusal.message;
     for wanted in ["conflicts with its base branch main", "End your round with end_validation", "saying in your findings what blocks the delivery",
         "every validation you recorded stays recorded", "an implementer resolves the conflicts", "never rebases"] {
         assert!(refused.contains(wanted), "the refusal says «{wanted}»: {refused}");

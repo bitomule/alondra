@@ -55,17 +55,11 @@ pub fn branch_ledger(project: &engine::Project, report: &engine::Report, before:
     ledger
 }
 
-/// What asking for validation lists on a commit: what the spec engine finds not valid there, then
-/// every entry of the branch's ledger no validator recorded for `task_id`, which its delivery
-/// would refuse. An entry of something the engine lists is left to that item, whose fingerprint is
-/// the current one.
-pub fn to_validate(state: &DomainState, task_id: &TaskId, project: &engine::Project, report: &engine::Report, before: Option<&engine::Project>) -> Vec<ValidationItem> {
-    let mut items = owed_items(project, report);
-    let ledger: Vec<LedgerEntry> = branch_ledger(project, report, before).into_iter()
-        .filter(|entry| !items.iter().any(|item| item.subject == entry.subject && item.kind == entry.kind))
-        .collect();
-    items.extend(state.unrecorded(task_id, &ledger));
-    items
+/// The files of the ledger the branch changed (`branch`) that match nothing the specs hold: a
+/// delivery refuses them, and nobody can validate them.
+pub fn stray_ledger(project: &engine::Project, report: &engine::Report, branch: &[String]) -> Vec<String> {
+    let ledger = ledger_dir(project);
+    report.leftover.iter().filter(|path| path.starts_with(&ledger) && branch.contains(path)).take(MAX_SCOPE_FILES).cloned().collect()
 }
 
 /// Where `musts` records the checks of the repository's done-check. A validator commits it after
@@ -136,7 +130,7 @@ pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &
     reading.ledger.truncate(MAX_ROUND_ITEMS);
     let ledger = ledger_dir(&project);
     let branch = port.changed(root, &base_commit, commit)?;
-    reading.stray = report.leftover.iter().filter(|path| path.starts_with(&ledger) && branch.contains(path)).take(MAX_SCOPE_FILES).cloned().collect();
+    reading.stray = stray_ledger(&project, &report, &branch);
     if let Some(round) = task.validation.current() {
         reading.since = Some(round.implemented.clone());
         reading.changed = outside_ledgers(port.changed(root, &round.implemented, commit)?, &[ledger.clone(), DONE_CHECK_LEDGER.to_owned()]).into_iter().take(MAX_SCOPE_FILES).collect();

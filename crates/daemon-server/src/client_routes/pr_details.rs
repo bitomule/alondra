@@ -532,12 +532,10 @@ const HEAD_PAUSE: Duration = if cfg!(test) { Duration::ZERO } else { Duration::f
 /// in stages ends its round so an implementer resolves the conflicts; anyone else updates its branch.
 fn conflicts_refusal(state: &alondra_domain_model::DomainState, task_id: &alondra_domain_model::TaskId, pr: &PullRequest) -> DomainError {
     let validator = state.tasks.get(task_id).is_some_and(|task| task.stages.role() == Some(alondra_domain_model::ExecutionRole::Validator));
-    let text = if validator {
-        alondra_domain_model::validator_conflicts_text(&alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number), &pr.base)
-    } else {
-        presentation_conflicts_text(pr, state.branch_update)
-    };
-    DomainError::new("pr_conflicts", text)
+    if validator {
+        return alondra_domain_model::validator_conflicts(&alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number), &pr.base);
+    }
+    DomainError::new("pr_conflicts", presentation_conflicts_text(pr, state.branch_update))
 }
 
 fn presentation_conflicts_text(pr: &PullRequest, update: alondra_domain_model::BranchUpdate) -> String {

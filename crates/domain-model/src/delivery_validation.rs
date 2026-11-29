@@ -144,9 +144,13 @@ pub fn specs_differ_text(unapproved: &[String], other: &[String], staged: bool) 
     format!("Nothing was presented: on the delivered commit {}. {way_out}", parts.join("; "))
 }
 
-/// What the validator of a task in stages is told when the pull request `url` it presents
-/// conflicts with its base branch `base`: it never resolves the conflicts, and ends its round.
-pub fn validator_conflicts_text(url: &str, base: &str) -> String {
+/// The refusal of the validator of a task in stages whose pull request `url` conflicts with its
+/// base branch `base`: it never resolves the conflicts, and ends its round.
+pub fn validator_conflicts(url: &str, base: &str) -> DomainError {
+    DomainError::new("pr_conflicts", validator_conflicts_text(url, base))
+}
+
+fn validator_conflicts_text(url: &str, base: &str) -> String {
     format!("The pull request {url} conflicts with its base branch {base}, so nothing was presented. A validator never resolves conflicts and never rebases: \
         every validation you recorded stays recorded at its fingerprint. End your round with end_validation, saying in your findings what blocks the delivery \
         (the conflict with {base}): an implementer resolves the conflicts, and after that only what alondra spec validate lists again is validated again.")
@@ -239,12 +243,19 @@ impl DeliveryCheck {
             Self::Listed { items, problems, .. } => ("validation_pending", format!(
                 "Nothing was presented: alondra spec validate is not clean on the delivered commit ({}). Validate each, record it with record_validation, commit only the ledger and deliver again.",
                 listed(named(items).iter().chain(problems)))),
-            Self::Unrecorded { items, stray, .. } => ("ledger_unrecorded", format!(
-                "Nothing was presented: the ledger holds entries no validator recorded in Alondra ({}). {}",
-                listed(named(items).iter().chain(stray)),
-                if validator { "Validate each and record it with record_validation, then deliver again. When the delivered commit changed more than the ledger since the commit your round validates, end the round with end_validation instead, saying what changed and why." }
-                else if who.itself { "Call ready_for_validation: it lists these entries in a new round of your own, where you validate each and record it with record_validation, without removing it from the ledger. Then deliver again." }
-                else { "Only a validator records validations: commit your work and call ready_for_validation, which lists these entries for a validator to validate and record, without removing them from the ledger." })),
+            Self::Unrecorded { items, stray, .. } => ("ledger_unrecorded", {
+                let mut parts = vec!["Nothing was presented.".to_owned()];
+                if !stray.is_empty() {
+                    parts.push(format!("These files of the ledger match nothing the specs hold: {}. Remove them and commit.", listed(stray)));
+                }
+                if !items.is_empty() {
+                    parts.push(format!("The ledger holds entries no validator recorded in Alondra ({}). {}", listed(&named(items)),
+                        if validator { "Validate each and record it with record_validation, then deliver again. When the delivered commit changed more than the ledger since the commit your round validates, end the round with end_validation instead, saying what changed and why." }
+                        else if who.itself { "Call ready_for_validation: it lists these entries in a new round of your own, where you validate each and record it with record_validation, without removing it from the ledger. Then deliver again." }
+                        else { "Only a validator records validations: commit your work and call ready_for_validation, which lists these entries for a validator to validate and record, without removing them from the ledger." }));
+                }
+                parts.join(" ")
+            }),
             Self::ChangedAfterValidation { since, paths } => ("changed_after_validation", format!(
                 "Nothing was presented: since {since}, the commit the implementer handed over, files other than the ledger changed ({}). A validator never delivers code, tests or specs it did not receive, and never rebases: take those changes out, so that only the ledger differs from {since}, and deliver again. \
                  When what blocks the delivery lies outside your specs (the pull request conflicts with its base, the repository's own checks are not clean, someone else committed code), end your round with end_validation instead, saying in your findings what blocks it: what you recorded stays recorded, and an implementer resolves it.",
@@ -432,6 +443,16 @@ impl DomainState {
 }
 
 impl DomainState {
+    /// What asking for validation lists on a commit of `task_id`: `owed`, what the spec engine finds
+    /// not valid there, then each entry of `ledger`, the branch's, that no validator recorded and
+    /// that its delivery would refuse. An entry of something `owed` names is left to that item,
+    /// whose fingerprint is the current one.
+    pub fn to_validate(&self, task_id: &TaskId, mut owed: Vec<ValidationItem>, ledger: &[LedgerEntry]) -> Vec<ValidationItem> {
+        let ledger: Vec<LedgerEntry> = ledger.iter().filter(|entry| !owed.iter().any(|item| item.subject == entry.subject && item.kind == entry.kind)).cloned().collect();
+        owed.extend(self.unrecorded(task_id, &ledger));
+        owed
+    }
+
     /// The entries of `ledger` no validator recorded in Alondra with that fingerprint and verdict,
     /// for `task_id` or a task it continues, as validations to check. A delivery is refused while
     /// one is left, and asking for validation lists them, so both name the same entries.

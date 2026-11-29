@@ -4,7 +4,7 @@
 //! shows of its specs. Everything is read from git's objects of a commit, never from what an agent
 //! says; the decisions are the domain's (`alondra_domain_model::delivery_validation`).
 use alondra_engine_ports::Runtime;
-use alondra_engine_ports::spec_reading::{self, load, problems_text};
+use alondra_engine_ports::spec_reading::{self, load, owed_items, problems_text};
 use alondra_domain_model::specs::{self, engine, Files, KeptImages};
 use alondra_domain_model::DeliveredCapture;
 use alondra_engine_ports::kept_images::HomeImages;
@@ -100,13 +100,17 @@ pub(crate) fn stamp_with(port: &dyn SpecWorktrees, state: &DomainState, command:
                     "No test declares these scenarios, and they are not judgments: {}. Mark the test that checks each with a `spec: <spec>/<scenario>` comment above it before asking for validation.",
                     uncovered.join(", "))));
             }
-            *head = commit.clone();
             let base = port.base_commit(&root, &commit).ok();
+            let changed = base.as_ref().and_then(|base| port.changed(&root, base, &commit).ok());
+            let stray = changed.as_deref().map(|changed| spec_reading::stray_ledger(&project, &report, changed)).unwrap_or_default();
+            if !stray.is_empty() {
+                return Err(DomainError::new("ledger_stray", format!(
+                    "These files of the ledger match nothing the specs hold, and a delivery refuses them: {}. Remove them, commit, and call ready_for_validation again.", stray.join(", "))));
+            }
+            *head = commit.clone();
             let before = base.as_ref().and_then(|base| port.commit(&root, base).ok()).and_then(|files| load(&*files).ok().flatten());
-            *items = spec_reading::to_validate(state, task_id, &project, &report, before.as_ref());
-            if let Some(base) = base
-                && let Ok(changed) = port.changed(&root, &base, &commit)
-            {
+            *items = state.to_validate(task_id, owed_items(&project, &report), &spec_reading::branch_ledger(&project, &report, before.as_ref()));
+            if let Some(changed) = changed {
                 *scope = outside(&project, task, &changed);
             }
         }
@@ -119,7 +123,8 @@ pub(crate) fn stamp_with(port: &dyn SpecWorktrees, state: &DomainState, command:
             if let Ok(Some(project)) = load(&*files) {
                 *inputs = project.fingerprint(subject.trim(), kind.engine()).unwrap_or_default();
                 let before = port.base_commit(&root, &round.head).ok().and_then(|base| port.commit(&root, &base).ok()).and_then(|files| load(&*files).ok().flatten());
-                *listed = Some(spec_reading::to_validate(state, task_id, &project, &project.report(None), before.as_ref()));
+                let report = project.report(None);
+                *listed = Some(state.to_validate(task_id, owed_items(&project, &report), &spec_reading::branch_ledger(&project, &report, before.as_ref())));
             }
         }
         _ => {}
@@ -540,6 +545,20 @@ mod tests {
         assert_eq!(named(items), ["billing/unit suite"]);
         assert_eq!(Some(items[0].inputs.clone()), engine::load(&repo.tree(&written)).unwrap().fingerprint("billing/unit", ValidationKind::Suite.engine()));
         assert_eq!(*items, refused, "asking for validation lists exactly what the delivery refuses");
+    }
+
+    #[test]
+    fn a_ledger_file_that_matches_nothing_refuses_asking_for_validation_as_it_refuses_the_delivery() {
+        let repo = Repo::new(base());
+        let (state, written) = suite_written_outside_a_round(&repo);
+        repo.commit('3', repo.tree(&written).with("specs/ledger/billing/suites/gone.toml", "inputs = \"sha256:e809ffef434a53f15e55052aa8357c84a409d716298abc5e68fa535ccf04bec3\"\n"));
+        let checked = check(&repo, state.clone());
+        let Ok(DeliveryCheck::Unrecorded { stray, .. }) = checked else { panic!("the delivery refuses the stray file: {checked:?}") };
+        assert_eq!(stray, ["specs/ledger/billing/suites/gone.toml"]);
+        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
+        let refused = stamp_with(&repo, &state, &mut command).unwrap_err();
+        assert_eq!(refused.code, "ledger_stray");
+        assert!(refused.message.contains("specs/ledger/billing/suites/gone.toml") && refused.message.contains("Remove them"), "{}", refused.message);
     }
 
     // spec: task-flow.blocked-delivery/round-and-delivery-agree
