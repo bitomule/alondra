@@ -4,7 +4,7 @@
   "view": "accounts",
   "key": "accounts",
   "client": "ios",
-  "version": "vb8ad2e38c2af2cfb",
+  "version": "v6a2ff40583a28fee",
   "cursor": "cursor-1",
   "title": "Cuentas",
   "status": {
@@ -92,6 +92,7 @@
         {
           "type": "row",
           "account": {
+            "usage_summary": "Cuota desconocida",
             "key": {
               "provider": "antigravity",
               "account": "studio"
@@ -248,6 +249,7 @@
         {
           "type": "row",
           "account": {
+            "usage_summary": "Cuota desconocida",
             "key": {
               "provider": "antigravity",
               "account": "fresh"
@@ -398,6 +400,7 @@
         {
           "type": "row",
           "account": {
+            "usage_summary": "Cuota desconocida",
             "key": {
               "provider": "antigravity",
               "account": "lab"

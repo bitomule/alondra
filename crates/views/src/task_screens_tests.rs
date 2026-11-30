@@ -583,3 +583,43 @@ fn the_task_screens_depend_on_no_other_component() {
     let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
     assert_eq!(listed, ["[]"]);
 }
+
+/// The first task, in stages, whose only execution ran on `provider` with `account` if given.
+fn one_run(provider: Provider, account: Option<&str>) -> DomainState {
+    use alondra_domain_model::{ExecutionRole, ModelChooser, TaskModel, TaskRun, TaskStages};
+    let mut state = quiet();
+    state.tasks.get_mut(&"t-1".into()).unwrap().stages = TaskStages {
+        staged: true,
+        runs: vec![TaskRun { generation: 1, agent: "author-agent".into(), role: Some(ExecutionRole::Author), provider,
+            account: account.map(|name| AccountId::parse(name).unwrap()),
+            model: Some(TaskModel { model: "sonnet".into(), chosen_by: ModelChooser::Orchestrator }) }],
+        ..TaskStages::default()
+    };
+    state
+}
+
+fn first_run(state: &DomainState) -> String {
+    let view = render(state, &LiveSnapshot::default(), Client::Tui, Lang::En, "task:t-1", "");
+    view.sections.iter().flat_map(|section| &section.items).find_map(|item| match item {
+        Item::Facts(facts) => facts.items.iter().find(|fact| fact.label.starts_with("1. ")).map(|fact| fact.value.clone()),
+        _ => None,
+    }).expect("the first execution is listed")
+}
+
+// spec: task-screens.run-list/names-the-provider
+#[test]
+fn an_execution_with_no_recorded_account_still_names_its_provider() {
+    for provider in Provider::ALL {
+        let line = first_run(&one_run(provider, None));
+        assert!(line.ends_with(&format!(" · {}", crate::accounts::provider_name(provider))), "{line}");
+    }
+}
+
+// spec: task-screens.run-list/names-the-account
+#[test]
+fn an_execution_on_a_named_account_says_which() {
+    for provider in Provider::ALL {
+        let line = first_run(&one_run(provider, Some("work")));
+        assert!(line.ends_with(&format!(" · {} · work", crate::accounts::provider_name(provider))), "{line}");
+    }
+}

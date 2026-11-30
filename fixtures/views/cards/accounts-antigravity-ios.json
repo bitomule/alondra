@@ -4,7 +4,7 @@
   "view": "accounts",
   "key": "accounts",
   "client": "ios",
-  "version": "v563ad1fab96ec600",
+  "version": "v0d0bf54b880fcec7",
   "cursor": "cursor-1",
   "title": "Accounts",
   "status": {
@@ -92,6 +92,7 @@
         {
           "type": "row",
           "account": {
+            "usage_summary": "Quota unknown",
             "key": {
               "provider": "antigravity",
               "account": "studio"
@@ -248,6 +249,7 @@
         {
           "type": "row",
           "account": {
+            "usage_summary": "Quota unknown",
             "key": {
               "provider": "antigravity",
               "account": "fresh"
@@ -398,6 +400,7 @@
         {
           "type": "row",
           "account": {
+            "usage_summary": "Quota unknown",
             "key": {
               "provider": "antigravity",
               "account": "lab"

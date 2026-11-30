@@ -42,7 +42,7 @@ fn states(state: &DomainState, now_before_reset: bool) -> [String; 2] {
 
 fn explanations(state: &DomainState) -> [String; 2] {
     let card = state.claude_held()[0].card.clone();
-    [Lang::Es, Lang::En].map(|lang| crate::card::claude_hold_text(&state.interactions[&card], state, lang).expect("a hold's card").1)
+    [Lang::Es, Lang::En].map(|lang| crate::card::provider_hold_text(&state.interactions[&card], state, lang).expect("a hold's card").1)
 }
 
 // spec: usage-hold.held-state/state-without-reset
@@ -121,4 +121,97 @@ fn with_signed_in_accounts_out_of_usage_the_header_and_the_queue_say_what_lets_w
 fn with_no_signed_in_account_the_header_says_to_check_accounts() {
     assert_eq!(waiting(false, false, Lang::Es).0, "No hay ninguna cuenta de proveedor disponible · revisa Cuentas");
     assert_eq!(waiting(false, false, Lang::En).0, "No provider account is available · check Accounts");
+}
+
+/// The card of the hold `hold` puts on t-1 of `provider`'s account `on`, copied until `tasks` cards wait on the same hold.
+fn hold_card(provider: Provider, accounts: Vec<AccountStatus>, on: &str, hold: ProviderHold, failure: SdkApiFailure, tasks: usize, lang: Lang) -> (String, String) {
+    let mut state = sdk_task();
+    let task = state.tasks.get_mut(&"t-1".into()).unwrap();
+    task.provider = provider;
+    task.account = Some(AccountId::parse(on).unwrap());
+    state.accounts = accounts;
+    state.hold_on_claude(&"t-1".into(), hold, &failure, &mut vec![], &mut alondra_domain_model::Lifecycles::new()).unwrap();
+    let id = state.claude_held()[0].card.clone();
+    let card = state.interactions[&id].clone();
+    for extra in 1..tasks {
+        state.interactions.insert(format!("{}-copy-{extra}", id.0).into(), card.clone());
+    }
+    crate::card::provider_hold_text(&card, &state, lang).expect("a hold's card")
+}
+
+fn failing(detail: Option<&str>, said: Option<&str>) -> SdkApiFailure {
+    SdkApiFailure { error: "server_error".into(), status: Some(529), detail: detail.map(Into::into), said: said.map(Into::into), ..Default::default() }
+}
+
+fn alone(provider: Provider) -> Vec<AccountStatus> {
+    vec![account(provider, "default", "Personal")]
+}
+
+// spec: usage-hold.hold-card/sign-in-card
+#[test]
+fn a_card_for_a_signed_out_provider_names_the_provider() {
+    for provider in Provider::ALL {
+        let name = crate::accounts::provider_name(provider);
+        let card = |lang| hold_card(provider, alone(provider), "default", ProviderHold::SignedOut, failing(None, None), 1, lang).0;
+        assert_eq!(card(Lang::Es), format!("Inicia sesión en {name} fuera de Alondra"));
+        assert_eq!(card(Lang::En), format!("Sign in to {name} outside Alondra"));
+    }
+}
+
+// spec: usage-hold.hold-card/sign-in-card-of-an-account
+#[test]
+fn with_several_accounts_the_sign_in_card_names_the_one_signed_out() {
+    for provider in [Provider::Claude, Provider::Codex] {
+        let name = crate::accounts::provider_name(provider);
+        let accounts = vec![account(provider, "default", "Personal"), account(provider, "work", "Trabajo")];
+        let card = |lang| hold_card(provider, accounts.clone(), "work", ProviderHold::SignedOut, failing(None, None), 1, lang).0;
+        assert_eq!(card(Lang::Es), format!("Inicia sesión en la cuenta de {name} Trabajo en el Mac"));
+        assert_eq!(card(Lang::En), format!("Sign in to the {name} account Trabajo on the Mac"));
+    }
+}
+
+// spec: usage-hold.hold-card/outage-card
+#[test]
+fn a_card_for_a_failing_service_counts_the_tasks_that_wait() {
+    for (provider, name) in [(Provider::Claude, "Claude"), (Provider::Codex, "Codex")] {
+        let card = |tasks, lang| hold_card(provider, alone(provider), "default", ProviderHold::Outage, failing(None, None), tasks, lang).0;
+        assert_eq!(card(1, Lang::Es), format!("La API de {name} falla: una tarea espera"));
+        assert_eq!(card(3, Lang::Es), format!("La API de {name} falla: esperan 3 tareas"));
+        assert_eq!(card(1, Lang::En), format!("{name}'s API is failing: a task waits"));
+        assert_eq!(card(3, Lang::En), format!("{name}'s API is failing: 3 tasks wait"));
+    }
+}
+
+// spec: usage-hold.hold-card/outage-cannot-reach
+#[test]
+fn a_card_for_a_provider_this_mac_cannot_reach_says_so() {
+    for (provider, name) in [(Provider::Claude, "Claude"), (Provider::Codex, "Codex")] {
+        let card = |lang| hold_card(provider, alone(provider), "default", ProviderHold::Outage, failing(Some("connection_failed"), None), 1, lang);
+        assert_eq!(card(Lang::Es).0, format!("Este Mac no llega a la API de {name}: una tarea espera"));
+        assert_eq!(card(Lang::En).0, format!("This Mac cannot reach {name}'s API: a task waits"));
+        assert!(card(Lang::En).1.contains("Check this Mac's internet connection and DNS."), "{}", card(Lang::En).1);
+    }
+}
+
+// spec: usage-hold.hold-card/outage-quotes-the-provider
+#[test]
+fn a_failing_services_card_quotes_what_the_provider_said() {
+    for (provider, name) in [(Provider::Claude, "Claude"), (Provider::Codex, "Codex")] {
+        let why = hold_card(provider, alone(provider), "default", ProviderHold::Outage, failing(None, Some("overloaded")), 1, Lang::En).1;
+        assert!(why.starts_with(&format!("{name} says: “overloaded”.")), "{why}");
+    }
+}
+
+// spec: usage-hold.hold-card/usage-card
+#[test]
+fn a_card_for_a_usage_limit_names_the_provider_and_with_several_accounts_the_account() {
+    let limit = || failing(None, None);
+    let need = |provider, accounts, on, tasks, lang| hold_card(provider, accounts, on, ProviderHold::Usage, limit(), tasks, lang).0;
+    assert_eq!(need(Provider::Claude, alone(Provider::Claude), "default", 1, Lang::Es), "Se agotó el límite de uso de Claude: una tarea espera");
+    assert_eq!(need(Provider::Claude, alone(Provider::Claude), "default", 1, Lang::En), "Claude's usage limit is reached: a task waits");
+    assert_eq!(need(Provider::Codex, alone(Provider::Codex), "default", 2, Lang::Es), "Se agotó el límite de uso de Codex: esperan 2 tareas");
+    assert_eq!(need(Provider::Codex, alone(Provider::Codex), "default", 2, Lang::En), "Codex's usage limit is reached: 2 tasks wait");
+    let two = vec![account(Provider::Codex, "default", "Personal"), account(Provider::Codex, "work", "Trabajo")];
+    assert_eq!(need(Provider::Codex, two.clone(), "work", 1, Lang::Es), "La cuenta de Codex Trabajo agotó su límite: una tarea espera");
+    assert_eq!(need(Provider::Codex, two, "work", 1, Lang::En), "The Codex account Trabajo reached its limit: a task waits");
 }
