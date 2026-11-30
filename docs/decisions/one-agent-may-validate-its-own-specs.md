@@ -1,10 +1,10 @@
 +++
 id = "one-agent-may-validate-its-own-specs"
 title = "A task without stages proposes and validates its own specs"
-status = "accepted"
+status = "superseded"
 date = "2026-11-27"
 supersedes = []
-superseded_by = ""
+superseded_by = "a-full-level-task-is-validated-by-another-agent"
 +++
 
 ## Context

@@ -1,11 +1,12 @@
 @spec:task-flow.specs-without-stages
-@decision:one-agent-may-validate-its-own-specs
+@decision:a-full-level-task-is-validated-by-another-agent
 Feature: A task without stages proposes and validates its own specs
   In a project whose alondra.toml turns specs on, a task without stages may change specs.
   Its own agent proposes them, the user approves them on the card of that agent's plan, and
-  the same agent validates its work against them before it delivers. It is the cheaper way
-  for simpler work: the user's approval is what gives specs their weight, so they always
-  reach the user before the work is delivered.
+  at level light the same agent validates its work against them before it delivers. It is
+  the cheaper way for simpler work: the user's approval is what gives specs their weight, so
+  they always reach the user before the work is delivered. At level full another agent
+  validates it, as "task-flow.full-level-validator" says.
 
   @id:told-at-start
   Scenario: The agent is told the rule when it starts
@@ -54,14 +55,14 @@ Feature: A task without stages proposes and validates its own specs
 
   @id:validates-itself
   Scenario: The same agent validates its own work
-    Given a task without stages with approved specs whose commit the engine lists as not validated
+    Given a task without stages with approved specs of level "light" whose commit the engine lists as not validated
     When its agent calls "ready_for_validation"
     Then a validation round opens on that commit with that agent as its validator
     And "record_validation" from that agent is recorded in the round
 
   @id:unmet-comes-back-to-itself
   Scenario: Work it finds unmet comes back to the same agent
-    Given a task without stages whose agent validates its own round
+    Given a task without stages of level "light" whose agent validates its own round
     When it records "billing.refunds/full" as "unmet" and calls "end_validation"
     Then the round ends unmet
     And the same agent is told to fix "billing.refunds/full" and call "ready_for_validation" again
@@ -69,7 +70,7 @@ Feature: A task without stages proposes and validates its own specs
 
   @id:delivery-waits-for-validation
   Scenario: Delivery waits for the validation
-    Given a task without stages with approved specs
+    Given a task without stages with approved specs of level "light"
     And the engine lists "billing.refunds/full" as not validated on the delivered commit
     When its agent presents its final result
     Then the result is refused with "validation_required"
@@ -77,7 +78,7 @@ Feature: A task without stages proposes and validates its own specs
 
   @id:delivery-says-same-agent
   Scenario: The delivery of a task without stages says who validated it
-    Given a task without stages whose final delivery passed its validation
+    Given a task without stages of level "light" whose final delivery passed its validation
     When its delivery card is shown in English and in Spanish
     Then its section "Specs" says "Validated by the same agent that did the work"
     And in Spanish it says "Validado por el mismo agente que hizo el trabajo"

@@ -5,7 +5,7 @@ stages, and how a task that continues another takes over its work. The specs und
 `specs/task-flow/` are the source of truth; where this page disagrees with one, the spec wins.
 
 ## Specs in a task without stages
-<!-- section: task-flow.specs-without-stages-overview explains: task-flow.specs-without-stages, decision:one-agent-may-validate-its-own-specs -->
+<!-- section: task-flow.specs-without-stages-overview explains: task-flow.specs-without-stages, task-flow.full-level-validator, decision:a-full-level-task-is-validated-by-another-agent -->
 
 A task without stages is the cheaper way to work: one agent plans, builds and checks it. In a
 project with specs that agent may change specs too. It is told so when it starts: a spec, a
@@ -17,10 +17,15 @@ If the agent wrote specs before proposing them, its delivery is refused with spe
 refusal says how to go on: propose the files as they are and present a plan. It all happens in
 the same task and with the same agent; no new task is needed.
 
-Once the specs are approved, the same agent validates its work: it calls ready_for_validation,
-records each result with record_validation and delivers only when everything is validated, through
-the same gate as a task in stages. What it finds unmet comes back to itself. The delivery card
-says that the agent that did the work validated it; a task in stages says a separate agent did.
+Who validates the work depends on the level of the approved specs. At level light the same agent
+validates it: it calls ready_for_validation, records each result with record_validation and
+delivers only when everything is validated, through the same gate as a task in stages, and what
+it finds unmet comes back to itself. At level full, the level for work with a new boundary or a
+risk of concurrency, security or stored data, an agent never validates its own work: when it says
+the work is ready, Alondra starts a new agent in the same worktree as the round's validator and
+the first one ends its turn. What that validator finds unmet goes to a new agent that fixes it,
+and the next round goes to a validator again. The delivery card says which happened: «Validated
+by the same agent that did the work», or «Validated by a separate agent», as in a task in stages.
 
 ## When a validator cannot deliver validated work
 <!-- section: task-flow.blocked-delivery-overview explains: task-flow.blocked-delivery, decision:a-validator-judges-only-the-code-against-its-specs -->
@@ -41,7 +46,7 @@ its packet. Everything the validator recorded keeps counting at the same fingerp
 implementer resolves what blocked the delivery, it runs alondra spec validate. If it lists
 something, a new validator checks only that; if it lists nothing, the implementer delivers.
 
-In a task without stages the agent that validates is the one that did the work, so it is told
+In a task without stages of level light the agent that validates is the one that did the work, so it is told
 to fix what blocks the delivery and go on, with no new agent.
 
 ## A task that continues another
