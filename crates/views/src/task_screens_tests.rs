@@ -650,3 +650,14 @@ fn a_task_that_has_ended_lists_no_worktree() {
         assert!(!json.contains("/w/left") && !json.contains("worktrees"), "{ended:?}: {json}");
     }
 }
+
+// spec: task-screens.task-worktrees/status-json-carries-them
+#[test]
+fn the_row_a_status_json_task_entry_is_made_of_carries_the_worktrees() {
+    use alondra_domain_model::WorktreeOrigin::Task;
+    let mut state = quiet();
+    open_worktree(&mut state, "t-1", "/w/task", Task);
+    let blocks = active_blocks(&state, &LiveSnapshot::default(), Client::Tui, Lang::En);
+    let row = blocks.iter().flat_map(|block| &block.children).chain(&blocks).find(|row| row.id == "t-1").expect("t-1 row");
+    assert_eq!(serde_json::to_value(row).unwrap()["worktrees"], serde_json::json!(["/w/task"]));
+}
