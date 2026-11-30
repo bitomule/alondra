@@ -15,7 +15,7 @@
               "kind": "state",
               "label": "Estado",
               "tone": "neutral",
-              "value": "En espera · Límite de Claude hasta las 10:00"
+              "value": "En espera · Límite de Claude · sigue cuando la cuenta tenga margen"
             },
             {
               "kind": "request",
@@ -328,6 +328,10 @@
       "text": "inactivo",
       "tone": "neutral"
     },
+    "session_wait": {
+      "text": "Sin margen de uso · sigue cuando una cuenta tenga margen",
+      "tone": "warning"
+    },
     "summary": "0 tareas trabajando",
     "summary_parts": [
       {
@@ -337,13 +341,6 @@
         "other": "{count} tareas trabajando"
       }
     ],
-    "usage_exhausted": {
-      "macs_exhausted": 1,
-      "macs_total": 1,
-      "paused_by_user": false,
-      "scope": "this_mac",
-      "until": "2026-11-15T10:00:10.000+00:00"
-    },
     "version": "<version>"
   },
   "title": "Write the release notes",

@@ -502,9 +502,9 @@ async fn gather_inner(
 ) -> Snapshot {
     let state = snapshot.state();
     client.view_observation.add(if clock_only { Metric::GatherSampler } else { Metric::GatherShared }, 1);
-    let (exhausted, waits_for_session) = match client.api.live.usage(&*client.domain) {
-        Some(standing) if standing.no_session => (None, true),
-        standing => (standing, false),
+    let (exhausted, waits_for_session, waits_for_room) = match client.api.live.usage(&*client.domain) {
+        Some(standing) if standing.no_session => (None, true, standing.no_usage),
+        standing => (standing, false, false),
     };
     let waiting = waiting_to_start(client, state);
     let read = Stored::read(client, state, &waiting, keys, clock_only);
@@ -687,6 +687,7 @@ async fn gather_inner(
             paused_by_user: exhausted.by_user,
         }),
         waits_for_session,
+        waits_for_room,
         launch_refusals,
         start_waits,
         pacing: client.api.admission.pacing(&*client.domain, now),
@@ -1371,13 +1372,13 @@ mod cache_tests {
             assert_eq!(one.join().unwrap(), two.join().unwrap());
         });
         let cold = observation.totals();
-        assert_eq!(cold.metrics[Metric::DigestSerializations as usize], 30, "the empty node tree needs no JSON serialization");
-        assert_eq!(cold.metrics[Metric::HashOperations as usize], 31);
+        assert_eq!(cold.metrics[Metric::DigestSerializations as usize], 31, "the empty node tree needs no JSON serialization");
+        assert_eq!(cold.metrics[Metric::HashOperations as usize], 32);
         let changed = first.clone().with_clock(Some(60_000));
         changed.digest();
         first.digest();
-        assert_eq!(observation.totals().metrics[Metric::DigestSerializations as usize], 31);
-        assert_eq!(observation.totals().metrics[Metric::HashOperations as usize], 33);
+        assert_eq!(observation.totals().metrics[Metric::DigestSerializations as usize], 32);
+        assert_eq!(observation.totals().metrics[Metric::HashOperations as usize], 34);
         assert_eq!(observation.totals().metrics[Metric::Materializations as usize], 0);
     }
 

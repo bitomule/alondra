@@ -37,12 +37,12 @@ pub fn usage(runtime: &dyn Runtime) -> &Usage {
 impl Usage {
     /// No new work starts until `until`.
     pub fn exhaust(&self, until: Millis, since: Millis) {
-        self.pause.send_replace(Some(Exhausted { until, since, by_user: false, no_session: false }));
+        self.pause.send_replace(Some(Exhausted { until, since, by_user: false, no_session: false, no_usage: false }));
     }
 
     /// The user paused new work until `until`.
     pub fn pause_by_user(&self, until: Millis, since: Millis) {
-        self.pause.send_replace(Some(Exhausted { until, since, by_user: true, no_session: false }));
+        self.pause.send_replace(Some(Exhausted { until, since, by_user: true, no_session: false, no_usage: false }));
     }
 
     pub fn resume(&self) {

@@ -73,6 +73,11 @@ filegroup(
         "//crates/engine-sdk:stage_handover_files",
         "//crates/store:stage_handover_files",
         "//crates/views:account_usage_files",
+        "//crates/daemon-engine:usage_hold_files",
+        "//crates/domain-model:usage_hold_files",
+        "//crates/domain-rules:usage_hold_files",
+        "//crates/scenarios:usage_hold_files",
+        "//crates/views:usage_hold_files",
         "//crates/views:delivery_card_files",
         "//crates/cli-tui:settings_screen_files",
         "//crates/cli-tui:tui_help_gauges_files",
@@ -126,6 +131,11 @@ exports_files(
 exports_files(
     ["specs/task-specs-screen/boundary.toml"],
     visibility = ["//crates/views:__pkg__"],
+)
+
+exports_files(
+    ["specs/usage-hold/boundary.toml"],
+    visibility = ["//crates/daemon-engine:__pkg__"],
 )
 
 exports_files(

@@ -124,7 +124,7 @@ crates/cli-tui/src/tui.rs	if let Some(view) = self.card_view.clone().filter(|vie
 crates/cli-tui/src/tui/bindings.rs	_ => match hint.to_ascii_lowercase().as_str() {	own-grammar	key hint grammar
 crates/cli-tui/src/tui/inbox.rs	match hint.to_ascii_lowercase().as_str() {	own-grammar	key hint grammar
 crates/cli-tui/src/tui/view_render.rs	key.strip_prefix(SECTION_HEADER)	own-grammar	view key grammar
-crates/daemon-engine/src/claude_access.rs	command_id: format!("probe-{provider:?}-{hold:?}{named}-{}", state.state().revision).to_lowercase().as_str().into(),	own-grammar	id built by Alondra
+crates/daemon-engine/src/provider_access.rs	command_id: format!("probe-{provider:?}-{hold:?}{named}-{}", state.state().revision).to_lowercase().as_str().into(),	own-grammar	id built by Alondra
 crates/spec-engine/src/part.rs	let size = if bytes.starts_with(PNG_SIGNATURE) {	format	the first bytes of an image say its format, as docs/architecture/specs.md defines for a mockup
 crates/spec-engine/src/part.rs	} else if bytes.starts_with(JPEG_SIGNATURE) {	format	the first bytes of an image say its format, as docs/architecture/specs.md defines for a mockup
 crates/spec-engine/src/reference.rs	if !line.trim_start().starts_with(COMMENT_OPENER) {	format	section comment of a reference document, a format docs/architecture/specs.md defines
