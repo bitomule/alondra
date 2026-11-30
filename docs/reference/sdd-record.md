@@ -7,8 +7,8 @@ disagrees with one, the spec wins.
 ## What the record may reach
 <!-- section: sdd-record.boundary-overview explains: sdd-record.boundary -->
 
-The record only keeps and compares what Alondra already stored about tasks. The one place it acts
-is the trial that picks the implementer's model for the tasks in it.
+The record only keeps and compares what Alondra already stored about tasks. It takes no part in
+running a task.
 
 ## One record per ended task
 <!-- section: sdd-record.task-record-overview explains: sdd-record.task-record, decision:sdd-records-are-kept-forever -->
@@ -40,18 +40,3 @@ to delivery, the average validation rounds, unmet validations caught, spec chang
 deliveries, the share of tasks with rework (reopened or fixed later) and the share that were clean
 (none of that and never sent back). A task with unknown cost stays out of the cost figures only. A
 group with fewer than 20 tasks says it is not enough to compare.
-
-## A task that fixes another
-<!-- section: sdd-record.rework-link-overview explains: sdd-record.rework-link -->
-
-The orchestrator names the earlier task when it creates a task to fix what that one delivered.
-The earlier task's record counts each fix and its cost. A fix of a task that does not exist or has
-delivered nothing is refused.
-
-## The Sonnet and Opus trial
-<!-- section: sdd-record.implementer-trial-overview explains: sdd-record.implementer-trial, decision:implementer-trial-alternates-sonnet-and-opus -->
-
-The next 40 tasks approved with specs at level light or full alternate their implementer between
-Sonnet and Opus at the same effort, Sonnet first. The count survives restarts and a task keeps its
-arm across relaunches. Tasks whose model the user chose, whose specs are at level none or whose
-account lacks the arm's model stay out and take no place. After 40 the trial ends by itself.

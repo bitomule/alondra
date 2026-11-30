@@ -3,7 +3,6 @@ owns = [
   "crates/store-sqlite/src/sdd_record.rs",
   "crates/core/src/metrics/sdd.rs",
   "crates/cli/src/metrics_specs.rs",
-  "crates/domain-rules/src/implementer_trial.rs",
 ]
 inputs = [
   "crates/domain-model/src/specs.rs",
@@ -29,10 +28,4 @@ timeout_minutes = 60
 id = "cli"
 run = ["bazelisk", "test", "//crates/cli:cli_test"]
 tests = ["crates/cli/src/metrics_specs_tests.rs"]
-timeout_minutes = 60
-
-[[suite]]
-id = "rules"
-run = ["bazelisk", "test", "//crates/domain-rules:domain_rules_test"]
-tests = ["crates/domain-rules/src/implementer_trial_tests.rs", "crates/domain-rules/src/fix_link_tests.rs"]
 timeout_minutes = 60
