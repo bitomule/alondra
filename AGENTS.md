@@ -22,7 +22,7 @@ Use synthetic values: `ana@example.com`, `/Users/ana`, `203.0.113.7`, `2001:db8:
 `00000000-0000-0000-0000-000000000001`. Private context goes on the cards Alondra sends to the user
 or in the private repository that keeps it, never here.
 
-- Commit with the GitHub `noreply` email. A captured screen shows only the invented demo world.
+- A captured screen shows only the invented demo world.
 - Pull request titles and branch names say what changes, with no tracker ids, task ids or people:
   `Reselect disabled providers before first launch`, `fix-reselect-providers`. Link issues as `#N`.
 - **Plans and internal reports go to Alondra's own files, not to the repository.** A plan, a
