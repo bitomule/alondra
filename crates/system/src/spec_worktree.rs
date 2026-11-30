@@ -22,6 +22,15 @@ fn worktrees(state: &DomainState, task: &TaskId) -> Vec<PathBuf> {
     open.into_iter().filter_map(|(path, _)| PathBuf::from(path).canonicalize().ok()).collect()
 }
 
+/// The nearest folder still on disk above a worktree the task had, when it is in a repository.
+fn repository_of_removed(state: &DomainState, task: &TaskId) -> Option<PathBuf> {
+    let mut held: Vec<_> = state.tasks.get(task)?.worktrees.iter().collect();
+    held.sort_by_key(|(_, worktree)| worktree.origin != WorktreeOrigin::Task);
+    held.into_iter()
+        .filter_map(|(path, _)| Path::new(path).ancestors().skip(1).find_map(|folder| folder.canonicalize().ok()))
+        .find(|folder| git(folder, &["rev-parse", "--git-dir"]).is_ok())
+}
+
 /// Runs git at `dir`, killed when it has not finished within the check's time limit, with the
 /// repository's replacement objects, grafts and cached commit graph ignored: what is read comes
 /// from git's objects, never from something the agent can write beside them.
@@ -381,6 +390,10 @@ impl SpecWorktrees for GitSpecWorktrees {
         worktrees(state, task).into_iter().next()
     }
 
+    fn repository(&self, state: &DomainState, task: &TaskId) -> Option<PathBuf> {
+        self.own(state, task).or_else(|| repository_of_removed(state, task))
+    }
+
     fn all(&self, state: &DomainState, task: &TaskId) -> Vec<PathBuf> {
         worktrees(state, task)
     }
@@ -537,6 +550,41 @@ mod tests {
         assert_eq!(port.changed(&root, &first, &second).unwrap(), ["specs/ledger/unit.toml"]);
         assert_eq!(port.commit(&root, &first).unwrap().read("specs/ledger/unit.toml"), None, "the first commit has no ledger");
         assert!(port.changed(&root, &first, "not-a-commit").is_err());
+    }
+
+    // spec: task-flow.delivery-evidence/recovered-from-saved-validations
+    #[test]
+    fn the_repository_of_a_removed_worktree_still_reads_the_commit_it_delivered() {
+        let dir = Directory::new();
+        std::fs::create_dir_all(&*dir).unwrap();
+        let root = dir.canonicalize().unwrap();
+        run(&root, &["init", "-q", "-b", "main"]);
+        std::fs::write(root.join(".gitignore"), "worktrees/\n").unwrap();
+        run(&root, &["add", "-A"]);
+        run(&root, &["commit", "-q", "-m", "Start"]);
+        let removed = root.join("worktrees/refunds");
+        run(&root, &["worktree", "add", "-q", "-b", "refunds", removed.to_str().unwrap()]);
+        std::fs::write(removed.join("delivered.txt"), "refunds").unwrap();
+        run(&removed, &["add", "-A"]);
+        run(&removed, &["commit", "-q", "-m", "Refunds"]);
+        let port = GitSpecWorktrees;
+        let delivered = port.head_commit(&removed).unwrap();
+        let mut task: alondra_domain_model::Task = serde_json::from_value(serde_json::json!({
+            "id": "t", "request_id": "r", "agent_id": "c", "title": "Refunds", "state": "done", "revision": 1,
+            "started": true, "review_prs": false, "created_revision": 0, "pending_user_inputs": [], "final_presentation": null, "pr_id": null,
+            "dependencies": [], "stack": null, "documents": {}, "archived": false, "model": null,
+        })).unwrap();
+        task.worktrees.insert(removed.to_str().unwrap().into(), alondra_domain_model::TaskWorktree {
+            origin: WorktreeOrigin::Task, branch: Some("refunds".into()), discard: false, end: Some(alondra_domain_model::WorktreeEnd::Removed),
+        });
+        let mut state = DomainState::new("epoch");
+        state.tasks.insert("t".into(), task);
+        run(&root, &["worktree", "remove", removed.to_str().unwrap()]);
+
+        let repository = port.repository(&state, &"t".into()).expect("the repository outlives the worktree");
+
+        assert_eq!(port.own(&state, &"t".into()), None);
+        assert_eq!(port.commit(&repository, &delivered).unwrap().read("delivered.txt").as_deref(), Some(&b"refunds"[..]));
     }
 
     #[test]
