@@ -64,6 +64,10 @@ filegroup(
         "//apple/Testing/MacSnapshots:delivery_card_files",
         "//apple/Testing/Snapshots:delivery_card_files",
         "//crates/cli-tui:delivery_card_files",
+        "//crates/cli:sdd_record_files",
+        "//crates/core:sdd_record_files",
+        "//crates/domain-model:sdd_record_files",
+        "//crates/store-sqlite:sdd_record_files",
         "//crates/daemon-server:task_flow_files",
         "//crates/domain-model:task_flow_files",
         "//crates/engine-ports:task_flow_files",
@@ -139,6 +143,11 @@ exports_files(
 exports_files(
     ["specs/usage-hold/boundary.toml"],
     visibility = ["//crates/daemon-engine:__pkg__"],
+)
+
+exports_files(
+    ["specs/sdd-record/boundary.toml"],
+    visibility = ["//crates/store-sqlite:__pkg__"],
 )
 
 exports_files(

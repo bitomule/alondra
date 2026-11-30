@@ -33,6 +33,7 @@ fn inputs() -> MetricsInputs {
         days: vec![DayRow { day: NOW - DAY_MS, model: "opus".into(), cost_micros: 800_000, costed: 4, sessions: 4,
             tokens: Tokens { input: 2_000, output: 30_000, cache_read: 9_000_000, cache_write: 200_000 } }],
         releases: vec![Release { version: "0.3.4".into(), first_seen_at: NOW - 12 * DAY_MS }, Release { version: "0.3.5".into(), first_seen_at: NOW - 4 * DAY_MS }],
+        sdd_records: vec![],
     }
 }
 

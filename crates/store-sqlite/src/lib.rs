@@ -26,6 +26,7 @@ pub use owner::{Refuse, carried_refusal, refuse_next};
 pub mod model_metrics;
 mod codex_metrics;
 pub mod metrics_fold;
+mod sdd_record;
 mod metrics;
 mod lifecycle_migration;
 mod account_move;
@@ -701,6 +702,7 @@ impl DomainStore {
         tx.execute_batch(NODE_LAST_WORDS)?;
         tx.execute_batch(STOPPED_NODES)?;
         tx.execute_batch(MODEL_METRICS)?;
+        tx.execute_batch(sdd_record::SCHEMA)?;
         model_metrics::add_routing_columns(&tx)?;
         repository::add_snooze_columns(&tx)?;
         repository::add_merge_override_column(&tx)?;

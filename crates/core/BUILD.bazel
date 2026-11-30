@@ -61,4 +61,14 @@ filegroup(
     visibility = ["//crates/alondra:__pkg__", "//crates/cli-report:__pkg__", "//crates/cli-report:__pkg__"],
 )
 
+# What the component sdd-record owns, reads and tests here, for the test that validates the repository's specs.
+filegroup(
+    name = "sdd_record_files",
+    srcs = [
+        "src/metrics/sdd.rs",
+        "src/metrics/sdd_tests.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 repo_tree()
