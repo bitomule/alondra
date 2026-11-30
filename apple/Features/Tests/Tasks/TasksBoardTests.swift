@@ -62,8 +62,17 @@ final class TasksBoardTests: XCTestCase {
         XCTAssertEqual(board.finished.requests.map(\.id), ["r-3", "r-4"])
         XCTAssertEqual(board.finished.more?.key, "tasks?section=finished&after=20")
         XCTAssertEqual(board.finished.more?.remaining, 7)
-        XCTAssertEqual(board.finished.title, "Completed")
+        XCTAssertEqual(board.finished.title, "Delivered")
         XCTAssertTrue(try XCTUnwrap(board.finished.requests.last).tasks.isEmpty, "a withdrawn request has no tasks")
+    }
+
+    func testCancelledWorkIsAFoldOfItsOwnWithItsPages() throws {
+        let board = TasksBoard(document: try Samples.document("tasks-populated"))
+
+        XCTAssertEqual(board.cancelled.title, "Cancelled")
+        XCTAssertEqual(board.cancelled.count, 3)
+        XCTAssertEqual(board.cancelled.more?.key, "tasks?section=cancelled&after=0")
+        XCTAssertEqual(board.folds.map(\.id), ["active", "finished", "cancelled"])
     }
 
     func testTheEntryToScheduledTasksAndClearCompletedComeFromTheirSections() throws {
@@ -86,7 +95,7 @@ final class TasksBoardTests: XCTestCase {
 
         let daemons = TasksBoard(document: try Fixtures.document("tasks-ios"))
         XCTAssertEqual(daemons.clearCompleted?.command, "clear_completed", "the daemon offers it in the Completed header")
-        XCTAssertEqual(daemons.finished.title, "Completed")
+        XCTAssertEqual(daemons.finished.title, "Delivered")
         XCTAssertEqual(daemons.schedules?.count, 0, "the daemon sends no count when nothing is scheduled")
         XCTAssertEqual(daemons.active.requests.count, 10)
         XCTAssertEqual(daemons.active.count, 9, "the active work is counted in tasks, not the request still being split")

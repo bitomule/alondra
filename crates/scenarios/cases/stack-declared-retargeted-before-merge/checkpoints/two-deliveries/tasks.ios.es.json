@@ -126,7 +126,14 @@
       "count": 0,
       "id": "finished",
       "items": [],
-      "title": "Completadas"
+      "title": "Entregadas"
+    },
+    {
+      "collapsed": true,
+      "count": 0,
+      "id": "cancelled",
+      "items": [],
+      "title": "Canceladas"
     }
   ],
   "service": {

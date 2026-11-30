@@ -52,8 +52,14 @@ impl App {
         if self.sel.as_ref() != Some(&keys[idx]) {
             self.detail_scroll = 0;
         }
+        self.sel = Some(keys[idx].clone());
+        if let Some(view) = self.selected_view_key() {
+            self.refused.ask_again(&view);
+        }
         self.sel_idx = idx;
         self.card_menu = None;
+        self.kept_detail = None;
+        self.leave_pages_loading();
         self.sel = Some(keys[idx].clone());
         self.settle_until = 0;
     }
@@ -69,10 +75,8 @@ impl App {
             return false;
         };
         if !self.open_sections.remove(&id) {
-            if !self.section_pages.contains_key(&id) {
-                self.load_section(&id);
-            }
-            self.open_sections.insert(id);
+            self.open_sections.insert(id.clone());
+            self.group_opened(&id);
         }
         true
     }
@@ -103,6 +107,8 @@ impl App {
                     self.detail_view.total,
                 )
             }
+            Cmd::Move(Motion::Down) if self.down_into_next_page() => {}
+            Cmd::Move(Motion::Bottom) if self.bottom_after_pages() => {}
             Cmd::Move(Motion::Down) => self.move_inbox(i + 1),
             Cmd::Move(Motion::Up) => self.move_inbox(i - 1),
             Cmd::Move(Motion::Top) => self.move_inbox(0),

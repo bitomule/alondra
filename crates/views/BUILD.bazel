@@ -169,6 +169,18 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
+# The component task-lists, its views and budget suites, for the test that validates the repository's specs.
+filegroup(
+    name = "task_lists_files",
+    srcs = [
+        "src/search.rs",
+        "src/task_lists.rs",
+        "src/task_lists_tests.rs",
+        "tests/views_budget.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 # The views suite of the component disk-gate, for the test that validates the repository's specs.
 filegroup(
     name = "disk_gate_files",

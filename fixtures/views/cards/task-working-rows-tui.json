@@ -4,7 +4,7 @@
   "view": "tasks",
   "key": "tasks",
   "client": "tui",
-  "version": "v092740b8a151d044",
+  "version": "v69640b231d2f4a9c",
   "cursor": "cursor-1",
   "title": "Tasks",
   "status": {
@@ -289,7 +289,14 @@
     },
     {
       "id": "finished",
-      "title": "Completed",
+      "title": "Delivered",
+      "count": 0,
+      "collapsed": true,
+      "items": []
+    },
+    {
+      "id": "cancelled",
+      "title": "Cancelled",
       "count": 0,
       "collapsed": true,
       "items": []

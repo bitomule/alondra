@@ -1471,16 +1471,21 @@ truth = ["sqlite:stack_readiness", "sqlite:task_stacks"]
 
 ```toml state-machine
 id = "M-CARDS-13"
-code = ["crates/views/src/tasks.rs::Bucket"]
+code = ["crates/views/src/task_lists.rs::Bucket", "crates/views/src/task_lists.rs::Ended"]
 truth = ["derived"]
-states = "crates/views/src/tasks.rs::Bucket"
+states = "crates/views/src/task_lists.rs::Bucket"
 variants = ["Active", "Finished", "Cleared"]
 ```
 
-- **Kind**: derived, recomputed on every render; nothing stored. **Defined in** (at `3fc0370ea`): `enum Bucket { Active,
-  Finished, Cleared }` (`views/src/tasks.rs:115-119`), `bucket` (`:121-131`), `task_bucket` (`:136-144`),
-  `bucket_of` (`:146-148`), `request_buckets` (`:150-171`), `Forest::new` (`:204-212`), `listed_active` (`:594-598`),
-  header text `request_state` (`:348-366`).
+- **Kind**: derived, recomputed on every render; nothing stored. **Defined in** (`crates/views/src/task_lists.rs`):
+  `Bucket`, `bucket`, `task_bucket`, `bucket_of`, `request_buckets`, `listed_active`; `Forest::new` and the header text
+  `request_state` stay in `crates/views/src/tasks.rs`.
+- **Ended groups** (`Ended`, `ended_requests`): the `Finished` bucket is listed in two folded sections. `finished`
+  (Delivered) holds a request with at least one ended task in `Done`; `cancelled` (Cancelled) holds every other one,
+  those without tasks included. A request still at work is placed by its ended tasks alone. Each group is ordered by
+  when it ended (the latest `live.task_since` of those tasks, else `live.request_times`), ties by request id, and
+  paged by 20. Both are derived from the task states and the history the daemon already reads: no new fact.
+  `sections_of` tells a terminal search result which section lists its task.
 - **Request**: `Active` if any of its tasks is not terminal (`Done`/`Cancelled`); else `Cleared` if `cleared` or every
   task is archived; else `Finished` if `closed` or it has tasks; else `Active`. A request that is a message, or
   answered without tasks, has no bucket until it has tasks. A task whose request does not exist gets one anyway:
@@ -7419,6 +7424,30 @@ terminals = ["Sent", "Kept"]
 - **Who moves it**: the daemon's `retry_pending` loop (every `EVERY`) runs `alondra report send <id> --retry` for each `Pending` report whose `next_at` passed; a held report has a card (`report_held_card.rs`) whose "Send it" or "Keep it" runs the CLI, and a repository change in the settings retries it once (`nudged`).
 - **Restart**: the file is the whole state; a daemon restart reads it again. A crash between GitHub's answer and the rename leaves the previous state, and the next try finds the gist and issue the earlier try left (`deliver` looks first), so no second issue is made.
 - **Concurrency**: the CLI's `flock` serializes the user's send and the daemon's retry of one report.
+
+### M-CLIENTS-R15 · TUI search, pages of the ended groups and refused views
+
+```toml state-machine
+id = "M-CLIENTS-R15"
+code = ["crates/cli-tui/src/tui/search.rs::Search", "crates/cli-tui/src/tui/section_pages.rs::Load", "crates/cli-tui/src/tui/section_pages.rs::Goal", "crates/cli-tui/src/tui/section_pages.rs::Then", "crates/cli-tui/src/tui/failed_views.rs::FailedViews"]
+truth = ["memory"]
+```
+
+- **Kind**: implicit, in the TUI process (`App.search`, `App.section_pages`, `App.loading_pages`, `App.refused`,
+  `App.kept_detail`). The daemon's views are the truth; all of this is a copy or the user's cursor, lost on restart.
+- **Search**: closed → open (`/`) → closed (⏎, Esc or leaving the screen). While open, `asked` is the key of what is
+  typed (none under three letters), `pending` whether its answer is on its way, `results` the last answer shown. An
+  answer to another key than `asked` is dropped. `ask_search` asks again after a change or a reconnection only while
+  nothing answers `asked`, no answer is on its way and the key was not refused.
+- **Pages** (`Load`, one per group at most): idle → loading a key → next key until its `Goal` (a number of pages, all,
+  or a task's row) or no page is left → published in `section_pages`, then `Then` moves the cursor. An answer to
+  another key is dropped. A change of the list while loading marks the load `outdated` and the group is read again
+  when it ends. Moving the cursor sets `Then::Stay`. A refused page ends the load.
+- **Refused views** (`FailedViews`): a key the daemon answered with an error is not asked again on its own. It leaves
+  the set when the user asks again (typing, opening the group, moving onto its row) or when the connection comes back.
+- **Way out**: every request thread sends an answer or an error (25 s limit), so `pending` and `loading_pages` never
+  stay set; a refused key leaves by any of the user's gestures above.
+- **Concurrency**: only the main thread mutates; requests run in threads (`spawn`) and come back through a channel.
 
 ### Findings (Rust part)
 

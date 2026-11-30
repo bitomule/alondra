@@ -214,6 +214,13 @@
       "title": "Activas"
     },
     {
+      "collapsed": true,
+      "count": 0,
+      "id": "finished",
+      "items": [],
+      "title": "Entregadas"
+    },
+    {
       "actions": [
         {
           "attachments": false,
@@ -231,13 +238,13 @@
       ],
       "collapsed": true,
       "count": 1,
-      "id": "finished",
+      "id": "cancelled",
       "items": [],
       "more": {
-        "key": "tasks?section=finished&after=0",
+        "key": "tasks?section=cancelled&after=0",
         "remaining": 1
       },
-      "title": "Completadas"
+      "title": "Canceladas"
     }
   ],
   "service": {

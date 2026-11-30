@@ -600,6 +600,19 @@ fn empty_list(app: &App) -> Vec<Line<'static>> {
     }
 }
 
+/// What is typed in the search, and under three letters why nothing is searched yet.
+fn search_line(search: &super::Search, width: usize) -> Line<'static> {
+    let mut spans = vec![
+        Span::styled(" / ", Style::new().fg(ACCENT).bold()),
+        Span::raw(search.input.text()),
+        Span::styled("▏", Style::new().fg(ACCENT)),
+    ];
+    if let Some(hint) = search.waiting_for_letters() {
+        spans.push(Span::styled(format!(" {hint}"), Style::new().fg(DIM)));
+    }
+    fit(spans, width)
+}
+
 fn draw_views_inbox_list(
     f: &mut Frame,
     app: &mut App,
@@ -608,8 +621,13 @@ fn draw_views_inbox_list(
 ) {
     let focused = app.focus == Pane::List || !app.detail_view.shown;
     let block = panel(Line::from(list_title(app).bold()), focused);
-    let inner = block.inner(area);
+    let mut inner = block.inner(area);
     f.render_widget(block, area);
+    if let Some(search) = app.search.as_ref().filter(|_| app.screen == Screen::Tasks) {
+        let [line, rest] = Layout::vertical([Constraint::Length(2), Constraint::Min(0)]).areas(inner);
+        f.render_widget(Paragraph::new(search_line(search, line.width as usize)), line);
+        inner = rest;
+    }
     let mut lines: Vec<Line> = Vec::new();
     let mut selected_range = None;
     for section in super::view_render::sections(home) {
@@ -636,13 +654,11 @@ fn draw_views_inbox_list(
                     Span::styled(if folded { "▸" } else { "▾" }, Style::new().fg(DIM)),
                 ]);
             }
-            spans.extend([
-                Span::styled(
-                    format!(" {text} "),
-                    Style::new().fg(color).add_modifier(Modifier::BOLD),
-                ),
-                Span::styled(count.to_string(), Style::new().fg(DIM)),
-            ]);
+            spans.push(Span::styled(format!(" {text} "), Style::new().fg(color).add_modifier(Modifier::BOLD)));
+            // The heading of the search results already says how many there are.
+            if home.view != "search" {
+                spans.push(Span::styled(count.to_string(), Style::new().fg(DIM)));
+            }
             spans.extend(header_actions(section, &spans, inner.width as usize));
             if selected {
                 selected_range = Some((lines.len(), lines.len() + 1));
@@ -700,7 +716,11 @@ fn draw_views_inbox_list(
         }
     }
     if lines.is_empty() {
-        centered_lines(f, inner, empty_list(app));
+        let message = match &home.empty {
+            Some(notice) if home.view == "search" => vec![Line::from(notice.text.clone().fg(DIM))],
+            _ => empty_list(app),
+        };
+        centered_lines(f, inner, message);
         return;
     }
     if let Some(range) = selected_range {
@@ -751,14 +771,7 @@ fn draw_views_card(f: &mut Frame, app: &mut App, area: Rect) {
             return;
         }
         let message = if app.card_view_asked.is_some() {
-            if selected
-                .as_deref()
-                .is_some_and(|key| key.starts_with("search"))
-            {
-                tr!("Searching…", "Buscando…")
-            } else {
-                tr!("Loading…", "Cargando…")
-            }
+            tr!("Loading…", "Cargando…")
         } else {
             tr!("Select an item", "Elige un elemento")
         };
@@ -1764,9 +1777,9 @@ pub(super) fn footer_keys(app: &App) -> Vec<(String, String)> {
         return vec![k("⏎", tr!("find", "buscar")), k("Esc", tr!("cancel", "cancela"))];
     }
     if app.screen == Screen::Tasks && app.reader.is_none() && !app.schedules_open
-        && app.search.as_ref().is_some_and(|search| search.editing)
+        && app.search.is_some()
     {
-        return vec![k("⏎/↑/↓", tr!("go to the results", "ir a los resultados")), k("Esc", tr!("cancel", "cancela"))];
+        return vec![k("↑/↓", tr!("walk the results", "recorre los resultados")), k("⏎", tr!("chooses", "elige")), k("Esc", tr!("leaves", "sale"))];
     }
     bar_keys(&app.bindings())
 }

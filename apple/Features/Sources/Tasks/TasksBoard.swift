@@ -95,10 +95,13 @@ public struct TasksBoard: Equatable, Sendable {
     public let schedules: Schedules?
     public let active: Fold
     public let finished: Fold
+    public let cancelled: Fold
     public let clearCompleted: WireAction?
     public let empty: Notice?
 
-    public var isEmpty: Bool { active.requests.isEmpty && finished.count == 0 }
+    public var isEmpty: Bool { active.requests.isEmpty && finished.count == 0 && cancelled.count == 0 }
+
+    public var folds: [Fold] { [active, finished, cancelled] }
 }
 
 public extension TasksBoard {
@@ -129,7 +132,9 @@ public extension TasksBoard {
             },
             active: fold("active", fallbackTitle: ""),
             finished: fold("finished", fallbackTitle: ""),
-            clearCompleted: section("finished")?.actions.first { $0.command == "clear_completed" },
+            cancelled: fold("cancelled", fallbackTitle: ""),
+            clearCompleted: ["finished", "cancelled"].lazy
+                .compactMap { section($0)?.actions.first { $0.command == "clear_completed" } }.first,
             empty: document.empty
         )
     }
@@ -148,9 +153,12 @@ public extension TasksBoard {
             return shown
         }
         let clearing = optimistic.hides(clearCompleted?.id)
+        func ended(_ fold: Fold) -> Fold {
+            clearing ? Fold(id: fold.id, title: fold.title, count: 0, requests: [], more: nil) : shown(fold)
+        }
         return TasksBoard(
             summary: summary, schedules: schedules, active: shown(active),
-            finished: clearing ? Fold(id: finished.id, title: finished.title, count: 0, requests: [], more: nil) : shown(finished),
+            finished: ended(finished), cancelled: ended(cancelled),
             clearCompleted: clearing ? nil : clearCompleted, empty: empty
         )
     }

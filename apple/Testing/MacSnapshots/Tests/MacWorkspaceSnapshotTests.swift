@@ -836,6 +836,51 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 900, height: 900), spanish: true) { MacServiceDetail(presentation: store) }
     }
 
+    func test_tasks_board_deliveredAndCancelled() throws {
+        try assertEndedGroups(detail: "delivered-review-tasks-mac", state: "Finished",
+                              titles: ["Fix the crash on first launch", "Rename the settings screen", "Export the logs"])
+    }
+
+    func test_tasks_board_deliveredAndCancelled_spanish() throws {
+        try assertEndedGroups(detail: "delivered-review-tasks-mac-es", state: "Terminada",
+                              titles: ["Arreglar el cierre en el primer inicio", "Renombrar la pantalla de ajustes", "Exportar los registros"],
+                              spanish: true)
+    }
+
+    private func assertEndedGroups(detail: String, state ended: String, titles: [String], spanish: Bool = false,
+                                   file: StaticString = #filePath, testName: String = #function, line: UInt = #line) throws {
+        let times = ["2026-09-30T09:20:00Z", "2026-09-28T10:00:00Z", "2026-09-12T10:00:00Z"]
+        let rows: [[String: Any]] = zip(titles, times).enumerated().map { index, row in
+            ["type": "row", "id": "r-ended-\(index)", "icon": "check", "title": row.0, "subtitle": ended, "depth": 0, "struck": false,
+             "trailing": ["kind": "time", "at": row.1, "format": "relative"]]
+        }
+        let items = try ContractCodec.decode([ViewItem].self, from: JSONSerialization.data(withJSONObject: rows))
+        let board = try withCancelledWork(try document(detail))
+        let store = try presentation(detail: detail, spanish: spanish) { state in
+            state.detailDocument = board
+            state.openSections = ["finished"]
+            state.sectionPages["finished"] = SectionPage(items: items, more: nil)
+        }
+        assertWindow(size: CGSize(width: 900, height: 900), spanish: spanish, file: file, testName: testName, line: line) {
+            MacServiceDetail(presentation: store)
+        }
+    }
+
+    /// The board with three cancelled requests and a delivered one, both groups folded with their counts.
+    private func withCancelledWork(_ document: ViewDocument) throws -> ViewDocument {
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: ContractCodec.encode(document)) as? [String: Any])
+        var sections = try XCTUnwrap(object["sections"] as? [[String: Any]])
+        for (id, count) in [("finished", 3), ("cancelled", 3)] {
+            let index = try XCTUnwrap(sections.firstIndex { $0["id"] as? String == id })
+            sections[index]["count"] = count
+            sections[index]["collapsed"] = true
+            sections[index]["items"] = [Any]()
+            sections[index]["more"] = ["key": "tasks?section=\(id)&after=0", "remaining": count]
+        }
+        object["sections"] = sections
+        return try ContractCodec.decode(ViewDocument.self, from: JSONSerialization.data(withJSONObject: object))
+    }
+
     func test_tasks_board_finishedOpen() throws {
         let finished = try document("tasks-mac-finished").sections.first { $0.id == "finished" }
         let store = try presentation(detail: "tasks-mac") { state in

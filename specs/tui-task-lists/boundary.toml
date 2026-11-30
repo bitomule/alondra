@@ -1,0 +1,13 @@
+id = "tui-task-lists"
+owns = [
+  "crates/cli-tui/src/tui/search.rs",
+  "crates/cli-tui/src/tui/section_pages.rs",
+  "crates/cli-tui/src/tui/failed_views.rs",
+]
+depends_on = ["task-lists"]
+
+[[suite]]
+id = "tui"
+run = ["bazelisk", "test", "//crates/cli-tui:cli_tui_test"]
+tests = ["crates/cli-tui/src/tui/tests/task_lists.rs"]
+timeout_minutes = 60

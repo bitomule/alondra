@@ -4,7 +4,7 @@
   "view": "tasks",
   "key": "tasks?section=finished&after=0",
   "client": "ios",
-  "version": "v3aeecf7d21b5da63",
+  "version": "v3562cc7017c5bb8b",
   "cursor": "cursor-1",
   "title": "Tareas",
   "status": {
@@ -583,7 +583,7 @@
     },
     {
       "id": "finished",
-      "title": "Completadas",
+      "title": "Entregadas",
       "count": 1,
       "collapsed": false,
       "items": [
@@ -701,6 +701,13 @@
           "resolves_card": true
         }
       ]
+    },
+    {
+      "id": "cancelled",
+      "title": "Canceladas",
+      "count": 0,
+      "collapsed": true,
+      "items": []
     }
   ]
 }

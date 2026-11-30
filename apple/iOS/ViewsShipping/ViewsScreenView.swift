@@ -209,7 +209,7 @@ struct ViewsScreenView: View {
             taskNow(section)
         } else if store.key.rawValue.hasPrefix("task:"), section.id == "waiting" {
             taskWaiting(section)
-        } else if isTasksScreen, ["active", "finished"].contains(section.id) {
+        } else if isTasksScreen, ["active", "finished", "cancelled"].contains(section.id) {
             if !section.collapsed {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .firstTextBaseline) {
