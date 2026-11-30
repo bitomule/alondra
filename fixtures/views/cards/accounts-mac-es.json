@@ -4,7 +4,7 @@
   "view": "accounts",
   "key": "accounts",
   "client": "mac",
-  "version": "v9fa36895fa1a66df",
+  "version": "v336eefd4cb617a5f",
   "cursor": "cursor-1",
   "title": "Cuentas",
   "status": {
@@ -1058,7 +1058,7 @@
           "id": "claude-implementation",
           "icon": "machine",
           "title": "Claude · Implementación",
-          "subtitle": "Predeterminado nativo si se comunica",
+          "subtitle": "El modelo predeterminado de Claude",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -1100,7 +1100,7 @@
           "id": "claude-general",
           "icon": "machine",
           "title": "Claude · Trabajo general",
-          "subtitle": "Predeterminado nativo si se comunica",
+          "subtitle": "El modelo predeterminado de Claude",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -1142,7 +1142,7 @@
           "id": "claude-design",
           "icon": "machine",
           "title": "Claude · Diseño",
-          "subtitle": "Predeterminado nativo si se comunica",
+          "subtitle": "El modelo predeterminado de Claude",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -1184,7 +1184,7 @@
           "id": "claude-review",
           "icon": "machine",
           "title": "Claude · Revisión",
-          "subtitle": "Predeterminado nativo si se comunica",
+          "subtitle": "El modelo predeterminado de Claude",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -1226,7 +1226,7 @@
           "id": "claude-orchestrator",
           "icon": "machine",
           "title": "Claude · Orquestador",
-          "subtitle": "Predeterminado nativo si se comunica",
+          "subtitle": "El modelo predeterminado de Claude",
           "depth": 0,
           "struck": false,
           "actions": [

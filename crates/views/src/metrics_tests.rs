@@ -90,11 +90,11 @@ fn each_value_reads_against_the_period_before_in_green_when_better_and_orange_wh
     let view = render("metrics?period=7d&compare=previous", &live(), Lang::En);
     let summary = facts(&view, "summary");
     assert!(summary.contains(&("Tasks ended", "3 · before 2 (+50%)", None)), "{summary:?}");
-    assert!(summary.contains(&("Your interventions per task", "1.0 · before 1.0", None)), "an unchanged value has no percentage: {summary:?}");
-    assert!(summary.contains(&("Change rounds per task", "0.3 · before 1.0 (-67%)", Some(Tone::Success))), "{summary:?}");
-    assert!(summary.contains(&("Done with no rework", "67% · before 50% (+33%)", Some(Tone::Success))), "{summary:?}");
+    assert!(summary.contains(&("Your interventions per task (average)", "1.0 · before 1.0", None)), "an unchanged value has no percentage: {summary:?}");
+    assert!(summary.contains(&("Change rounds per task (average)", "0.3 · before 1.0 (-67%)", Some(Tone::Success))), "{summary:?}");
+    assert!(summary.contains(&("Done with no rework", "67% · before 50% (+17 points)", Some(Tone::Success))), "{summary:?}");
     let cost = facts(&view, "cost");
-    assert!(cost.contains(&("Per task", "$3.75 · before $2.50 (+50%)", Some(Tone::Warning))), "an unpriced task stays out of the mean: {cost:?}");
+    assert!(cost.contains(&("Per task (average)", "$3.75 · before $2.50 (+50%)", Some(Tone::Warning))), "an unpriced task stays out of the mean: {cost:?}");
     assert!(cost.contains(&("Total", "$8.30 · before $5.00 (+66%)", None)), "the orchestrator's spend is in the total, which grows with the work: {cost:?}");
     assert_eq!(view.notices.last().map(|n| n.text.as_str()), Some("Provider's estimate, not your bill · measured in 3 of 3 tasks"));
 }
@@ -146,7 +146,7 @@ fn values_are_written_in_their_unit_and_language() {
     assert_eq!(shown(Unit::Micros, 4_200.0, Lang::En), "$0.0042", "a line costs fractions of a cent");
     assert_eq!(shown(Unit::Micros, 830_000.0, Lang::En), "$0.83");
     assert_eq!(shown(Unit::Tokens, 8_220_000_000.0, Lang::En), "8.22 B");
-    assert_eq!(shown(Unit::Tokens, 8_220_000_000.0, Lang::Es), "8,22 mil M");
+    assert_eq!(shown(Unit::Tokens, 8_220_000_000.0, Lang::Es), "8220 M");
     assert_eq!(shown(Unit::Tokens, 293_000.0, Lang::En), "293k");
     assert_eq!(shown(Unit::Millis, 45.0 * 60_000.0, Lang::En), "45 min");
     assert_eq!(shown(Unit::Millis, 150.0 * 60_000.0, Lang::Es), "2,5 h");

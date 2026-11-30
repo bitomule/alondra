@@ -356,6 +356,7 @@ impl App {
 
     pub(super) fn elicitation_key(&mut self, key: KeyEvent) -> Flow {
         let Some(form) = self.elicitation.as_mut() else { return Flow::Go };
+        let key = if form.editing() { key } else { super::leave::as_esc(key) };
         match form.key(key) {
             Pressed::Stay => {}
             Pressed::Close => self.elicitation = None,

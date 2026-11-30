@@ -13,6 +13,10 @@ use crate::domain_fixtures::inbox_items;
 mod client_language_tests;
 #[path = "disk_gate_tests.rs"]
 mod disk_gate_tests;
+#[path = "metrics_report_tests.rs"]
+mod metrics_report_tests;
+#[path = "settings_screen_tests.rs"]
+mod settings_screen_tests;
 #[path = "merge_message_tests.rs"]
 mod merge_message_tests;
 #[path = "spec_view_tests.rs"]

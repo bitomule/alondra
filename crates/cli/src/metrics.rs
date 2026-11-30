@@ -172,14 +172,14 @@ mod tests {
         let text = render(&sample());
         for expected in ["Metrics · Last 7 days · against the period before · only app",
             "Provider's estimate, not your bill · measured in 2 of 2 tasks", "Tasks ended", "2 · before 1 (+100%)",
-            "Change rounds per task       0.5 · before 0.0", "Per task          $1.50 · before $1.50\n",
-            "By model\n  sonnet · Medium: 2 tasks · 50% no rework · $1.50 per task"] {
+            "Change rounds per task (average)       0.5 · before 0.0", "Per task (average)          $1.50 · before $1.50\n",
+            "By model\n  sonnet · Medium: 2 tasks · 50% no rework · $1.50 per task on average"] {
             assert!(text.contains(expected), "{expected} missing from\n{text}");
         }
         crate::i18n::set_for_this_thread(Lang::Es);
         let text = render(&sample());
-        for expected in ["Métricas · Últimos 7 días · frente al periodo anterior · solo app", "medido en 2 de 2 tareas", "Rondas de cambios por tarea",
-            "Por modelo\n  sonnet · Medio: 2 tareas · 50 % sin retrabajo · 1,50 $ por tarea"] {
+        for expected in ["Métricas · Últimos 7 días · frente al periodo anterior · solo app", "medido en 2 de 2 tareas", "Rondas de cambios por tarea (media)",
+            "Por modelo\n  sonnet · Medio: 2 tareas · 50 % sin retrabajo · 1,50 $ de media por tarea"] {
             assert!(text.contains(expected), "{expected} missing from\n{text}");
         }
         let empty = report(&MetricsInputs::default(), &Query::default());

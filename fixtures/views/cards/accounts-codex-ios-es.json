@@ -4,7 +4,7 @@
   "view": "accounts",
   "key": "accounts",
   "client": "ios",
-  "version": "v74a5805246049853",
+  "version": "vc758f4e82a75935c",
   "cursor": "cursor-1",
   "title": "Cuentas",
   "status": {
@@ -296,7 +296,7 @@
           "id": "codex-implementation",
           "icon": "machine",
           "title": "Codex · Implementación",
-          "subtitle": "Predeterminado nativo si se comunica",
+          "subtitle": "El modelo predeterminado de Codex",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -338,7 +338,7 @@
           "id": "codex-general",
           "icon": "machine",
           "title": "Codex · Trabajo general",
-          "subtitle": "Predeterminado nativo si se comunica",
+          "subtitle": "El modelo predeterminado de Codex",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -380,7 +380,7 @@
           "id": "codex-design",
           "icon": "machine",
           "title": "Codex · Diseño",
-          "subtitle": "Predeterminado nativo si se comunica",
+          "subtitle": "El modelo predeterminado de Codex",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -422,7 +422,7 @@
           "id": "codex-review",
           "icon": "machine",
           "title": "Codex · Revisión",
-          "subtitle": "Predeterminado nativo si se comunica",
+          "subtitle": "El modelo predeterminado de Codex",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -464,7 +464,7 @@
           "id": "codex-orchestrator",
           "icon": "machine",
           "title": "Codex · Orquestador",
-          "subtitle": "Predeterminado nativo si se comunica",
+          "subtitle": "El modelo predeterminado de Codex",
           "depth": 0,
           "struck": false,
           "actions": [

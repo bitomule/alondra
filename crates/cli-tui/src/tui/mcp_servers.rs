@@ -5,6 +5,8 @@
 //! row with how many there are, that opens their own screen (`:mcp` opens it directly): per
 //! project, each server its nodes use with how it is, and the projects no node runs in, each checked
 //! on demand. Then Metrics, one row that opens that screen (`M` and `:metrics` open it directly).
+//! General and Accounts are there from the first frame, loading or saying why they could not be
+//! read; a failed one is read again only when something happens, never by a clock.
 //! Its buttons are the view's: Connect opens the sign-in as a card's does, Reconnect,
 //! Sign out, Delete and Check go to the daemon.
 
@@ -28,7 +30,74 @@ const GENERAL_SECTION: &str = "settings";
 const SERVERS_ROW: &str = "mcp_servers";
 const REPORT_ROW: &str = "crash_report";
 const METRICS_ROW: &str = "metrics";
+const RETRY_ROW: &str = "retry";
 const ACCENT: Color = Color::LightCyan;
+
+/// The two parts of Settings each read apart.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Part {
+    General,
+    Accounts,
+}
+
+impl Part {
+    const ALL: [Part; 2] = [Part::General, Part::Accounts];
+
+    pub(super) fn key(self) -> &'static str {
+        match self {
+            Part::General => GENERAL,
+            Part::Accounts => ACCOUNTS,
+        }
+    }
+
+    fn of_key(key: &str) -> Option<Part> {
+        Part::ALL.into_iter().find(|part| part.key() == key)
+    }
+
+    fn failure(self, error: &str) -> String {
+        match self {
+            Part::General => trf!("Can't read the general settings: {error}", "No se pueden leer los ajustes generales: {error}"),
+            Part::Accounts => trf!("Can't read the accounts: {error}", "No se pueden leer las cuentas: {error}"),
+        }
+    }
+}
+
+/// How the reading of a part goes: whether one is under way, what the screen says of a failed one,
+/// and the row that tries it again.
+#[derive(Default)]
+pub struct PartRead {
+    reading: bool,
+    error: Option<String>,
+    message: Option<String>,
+    retry: Option<Row>,
+}
+
+impl PartRead {
+    fn set(&mut self, part: Part, reading: bool, error: Option<String>) {
+        self.message = error.as_deref().map(|error| {
+            let said = part.failure(error);
+            match reading {
+                true => format!("{said}. {}", tr!("Trying again…", "Reintentando…")),
+                false => said,
+            }
+        });
+        self.retry = (error.is_some() && !reading).then(|| plain_row(&format!("{RETRY_ROW}:{}", part.key()), Icon::History, tr!("Retry", "Reintentar").into(), None));
+        (self.reading, self.error) = (reading, error);
+    }
+
+    /// What the part says besides its rows.
+    fn entries(&self, loaded: bool) -> impl Iterator<Item = Entry<'_>> {
+        let loading = (!loaded && self.message.is_none()).then(|| Entry::Note(tr!("Loading…", "Cargando…")));
+        loading.into_iter().chain(self.message.as_deref().map(Entry::Note)).chain(self.retry.as_ref().map(Entry::Row))
+    }
+}
+
+fn plain_row(id: &str, icon: Icon, title: String, subtitle: Option<String>) -> Row {
+    Row {
+        id: id.into(), link: None, icon, title, subtitle, badges: vec![], trailing: None, depth: 0,
+        struck: false, kind: None, children: vec![], folded: false, actions: vec![], account: None, model: None,
+    }
+}
 
 /// A line of the screen: a project's heading, what a section says of itself, or one of its rows.
 pub enum Entry<'a> {
@@ -42,6 +111,8 @@ pub enum Entry<'a> {
 pub struct McpServers {
     pub general: Option<View>,
     pub accounts: Option<View>,
+    general_read: PartRead,
+    accounts_read: PartRead,
     pub view: Option<View>,
     pub failed: Option<String>,
     pub sel: usize,
@@ -105,23 +176,18 @@ impl McpServers {
         if self.detail {
             return sections(self.view.as_ref());
         }
-        let mut entries = vec![];
-        let general: Vec<&Row> = self.general.iter().flat_map(|view| &view.sections)
+        let mut entries = vec![Entry::Group(tr!("General", "General"))];
+        entries.extend(self.general.iter().flat_map(|view| &view.sections)
             .filter(|section| section.id == GENERAL_SECTION)
             .flat_map(|section| &section.items)
             .filter_map(|item| match item {
-                Item::Row(row) => Some(row),
+                Item::Row(row) => Some(Entry::Row(row)),
                 _ => None,
-            })
-            .collect();
-        if !general.is_empty() {
-            entries.push(Entry::Group(tr!("General", "General")));
-            entries.extend(general.into_iter().map(Entry::Row));
-        }
-        if self.accounts.as_ref().is_some_and(|view| !view.sections.is_empty()) {
-            entries.push(Entry::Group(tr!("Accounts", "Cuentas")));
-            entries.extend(sections(self.accounts.as_ref()));
-        }
+            }));
+        entries.extend(self.general_read.entries(self.general.is_some()));
+        entries.push(Entry::Group(tr!("Accounts", "Cuentas")));
+        entries.extend(sections(self.accounts.as_ref()));
+        entries.extend(self.accounts_read.entries(self.accounts.is_some()));
         if let Some(servers) = &self.servers {
             entries.push(Entry::Group(tr!("MCP servers", "Servidores MCP")));
             entries.push(Entry::Row(servers));
@@ -143,13 +209,31 @@ impl McpServers {
     }
 
     fn report_row() -> Row {
-        Row {
-            id: REPORT_ROW.into(), link: None, icon: Icon::Warning, title: tr!("Send a crash report", "Enviar informe de fallo").into(),
-            subtitle: Some(tr!(
-                "The logs of this Mac with everything private left out; you see exactly what is sent before it leaves",
-                "Los logs de este Mac con todo lo privado fuera; antes de que salga ves exactamente lo que se envía"
-            ).into()),
-            badges: vec![], trailing: None, depth: 0, struck: false, kind: None, children: vec![], folded: false, actions: vec![], account: None, model: None,
+        plain_row(REPORT_ROW, Icon::Warning, tr!("Send a crash report", "Enviar informe de fallo").into(), Some(tr!(
+            "The logs of this Mac with everything private left out; you see exactly what is sent before it leaves",
+            "Los logs de este Mac con todo lo privado fuera; antes de que salga ves exactamente lo que se envía"
+        ).into()))
+    }
+
+    /// The part whose Retry the selected row is.
+    pub fn on_retry_row(&self) -> Option<Part> {
+        let selected = self.selected().filter(|_| !self.detail)?;
+        [(Part::General, &self.general_read), (Part::Accounts, &self.accounts_read)].into_iter()
+            .find_map(|(part, read)| read.retry.as_ref().is_some_and(|retry| std::ptr::eq(retry, selected)).then_some(part))
+    }
+
+    fn part_read(&mut self, part: Part) -> &mut PartRead {
+        match part {
+            Part::General => &mut self.general_read,
+            Part::Accounts => &mut self.accounts_read,
+        }
+    }
+
+    /// Whether the rows of `part` have arrived at least once.
+    fn loaded(&self, part: Part) -> bool {
+        match part {
+            Part::General => self.general.is_some(),
+            Part::Accounts => self.accounts.is_some(),
         }
     }
 
@@ -179,20 +263,11 @@ impl McpServers {
             Some(view) => view.summary.clone().unwrap_or_else(|| tr!("Open to see them", "Ábrelo para verlos").to_owned()),
             None => tr!("Loading…", "Cargando…").to_owned(),
         };
-        Row {
-        account: None, model: None,
-            id: SERVERS_ROW.into(), link: None, icon: Icon::Machine, title, subtitle: None, badges: vec![], trailing: None, depth: 0,
-            struck: false, kind: None, children: vec![], folded: false, actions: vec![],
-        }
+        plain_row(SERVERS_ROW, Icon::Machine, title, None)
     }
 
     fn metrics_row() -> Row {
-        Row {
-            id: METRICS_ROW.into(), link: None, icon: Icon::History,
-            title: tr!("Cost, tokens and how tasks went", "Coste, tokens y cómo fueron las tareas").to_owned(),
-            subtitle: None, badges: vec![], trailing: None, depth: 0, struck: false, kind: None, children: vec![], folded: false, actions: vec![],
-            account: None, model: None,
-        }
+        plain_row(METRICS_ROW, Icon::History, tr!("Cost, tokens and how tasks went", "Coste, tokens y cómo fueron las tareas").to_owned(), None)
     }
 
     pub fn rows(&self) -> Vec<&Row> {
@@ -244,6 +319,20 @@ impl McpServers {
     /// The data epoch the screen's buttons act on.
     pub fn epoch(&self) -> Option<String> {
         self.view.as_ref().or(self.accounts.as_ref()).or(self.general.as_ref()).map(|view| view.data_epoch.clone())
+    }
+
+    /// The row the user moved to; none while the selection is still where Settings opened it, so
+    /// the parts that arrive above it leave it at the top.
+    fn moved_to(&self) -> Option<String> {
+        self.selected().filter(|_| self.sel > 0).map(|row| row.id.clone())
+    }
+
+    /// Selects `row` again once the rows around it changed.
+    fn select_again(&mut self, row: Option<String>) {
+        if let Some(position) = row.and_then(|row| self.rows().iter().position(|shown| shown.id == row)) {
+            self.sel = position;
+        }
+        self.clamp();
     }
 
     fn clamp(&mut self) {
@@ -337,22 +426,58 @@ impl App {
             metrics: Some(McpServers::metrics_row()), ..McpServers::default()
         });
         self.load_mcp_servers();
-        self.load_general();
-        self.load_accounts();
+        self.load_part(Part::General);
+        self.load_part(Part::Accounts);
     }
 
-    fn load_accounts(&mut self) {
-        self.spawn(|tx, target| {
+    fn load_part(&mut self, part: Part) {
+        let Some(screen) = self.mcp_servers.as_mut() else { return };
+        let selected = screen.moved_to();
+        let read = screen.part_read(part);
+        let error = read.error.take();
+        read.set(part, true, error);
+        screen.select_again(selected);
+        self.spawn(move |tx, target| {
             let result = Client::for_target(target, Duration::from_secs(25))
-                .views(ACCOUNTS, None)
+                .views(part.key(), None)
                 .map_err(|e| format!("{e:#}"));
-            let _ = tx.send(Msg::ViewCard { key: ACCOUNTS.into(), result });
+            let _ = tx.send(Msg::ViewCard { key: part.key().into(), result });
         });
+    }
+
+    /// A read of the view `key` failed: when it is a part of Settings, its part says so and keeps
+    /// the rows it had.
+    pub(super) fn settings_read_failed(&mut self, key: &str, error: &str) {
+        let Some(part) = Part::of_key(key) else { return };
+        let Some(screen) = self.mcp_servers.as_mut() else { return };
+        let selected = screen.moved_to();
+        screen.part_read(part).set(part, false, Some(error.to_owned()));
+        screen.select_again(selected);
+    }
+
+    pub(super) fn retry_settings(&mut self) {
+        if let Some(part) = self.mcp_servers.as_ref().and_then(McpServers::on_retry_row) {
+            self.load_part(part);
+        }
+    }
+
+    /// Something happened that may let a failed part be read: the daemon pushed a change or the
+    /// connection came back. A part the change feed is about to read itself is left to it.
+    pub(super) fn reread_failed_settings(&mut self, feed_reads: impl Fn(&str) -> bool) {
+        let Some(screen) = self.mcp_servers.as_mut() else { return };
+        let due: Vec<Part> = Part::ALL.into_iter().filter(|&part| {
+            let fed = screen.loaded(part) && feed_reads(part.key());
+            let read = screen.part_read(part);
+            read.error.is_some() && !read.reading && !fed
+        }).collect();
+        for part in due {
+            self.load_part(part);
+        }
     }
 
     pub(super) fn accounts_loaded(&mut self, view: &View) {
         let Some(screen) = self.mcp_servers.as_mut() else { return };
-        let selected = screen.selected().map(|row| row.id.clone());
+        let selected = screen.moved_to();
         if let Some(order) = &mut screen.order {
             if order.epoch != view.data_epoch { order.command = None; }
             if order.epoch != view.data_epoch || (order.command.is_none() && view.account_configuration.as_ref().map(|configuration| &configuration.version) != Some(&order.version)) { order.conflict = true; }
@@ -364,23 +489,16 @@ impl App {
             });
         }
         screen.accounts = Some(view.clone());
-        if screen.order.is_none() && screen.account_detail.is_none() && let Some(selected) = selected && let Some(position) = screen.rows().iter().position(|row| row.id == selected) { screen.sel = position; }
-        screen.clamp();
+        screen.accounts_read.set(Part::Accounts, false, None);
+        screen.select_again(selected.filter(|_| screen.order.is_none() && screen.account_detail.is_none()));
         self.sync_open_views();
-    }
-
-    fn load_general(&mut self) {
-        self.spawn(|tx, target| {
-            let result = Client::for_target(target, Duration::from_secs(25))
-                .views(GENERAL, None)
-                .map_err(|e| format!("{e:#}"));
-            let _ = tx.send(Msg::ViewCard { key: GENERAL.into(), result });
-        });
     }
 
     pub(super) fn general_loaded(&mut self, view: &View) {
         let Some(screen) = self.mcp_servers.as_mut() else { return };
+        let selected = screen.moved_to();
         screen.general = Some(view.clone());
+        screen.general_read.set(Part::General, false, None);
         let rows: Vec<&Row> = view.sections.iter().flat_map(|section| &section.items)
             .filter_map(|item| match item {
                 Item::Row(row) => Some(row),
@@ -388,7 +506,7 @@ impl App {
             }).collect();
         screen.chosen.retain(|_, chosen| !chosen.applied
             && rows.iter().any(|row| row.id == chosen.row && row.subtitle == chosen.before));
-        screen.clamp();
+        screen.select_again(selected);
         self.sync_open_views();
     }
 
@@ -402,7 +520,7 @@ impl App {
         }
         let Some(chosen) = screen.chosen.get_mut(action_id) else { return };
         chosen.applied = true;
-        self.load_general();
+        self.load_part(Part::General);
     }
 
     /// Back: from the MCP servers' screen to Settings, and from Settings out.
@@ -410,8 +528,8 @@ impl App {
         if !self.settings_after_view.as_ref().is_some_and(|(_, depth)| self.view_navigation.len() <= *depth) { return; }
         self.mcp_servers = self.settings_after_view.take().map(|(settings, _)| settings);
         self.load_mcp_servers();
-        self.load_general();
-        self.load_accounts();
+        self.load_part(Part::General);
+        self.load_part(Part::Accounts);
     }
 
     pub(super) fn close_mcp_servers(&mut self) {
@@ -472,7 +590,7 @@ impl App {
     pub(super) fn account_order_answered(&mut self, command: &str, applied: bool) {
         let Some(screen) = &mut self.mcp_servers else { return };
         if !screen.order.as_ref().is_some_and(|order| order.command.as_deref() == Some(command)) { return; }
-        if applied { screen.order = None; screen.sel = 0; self.load_accounts(); }
+        if applied { screen.order = None; screen.sel = 0; self.load_part(Part::Accounts); }
         else if let Some(order) = &mut screen.order { order.command = None; order.conflict = true; }
     }
 

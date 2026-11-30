@@ -1,13 +1,31 @@
 use super::{action_id::{ActionId, Verb}, common, text::{t, tf}, Action, BuildError, ChoiceItem, Condition, Field, FieldKind, Form, Icon, Item, RenderContext, Style, View};
 use alondra_core::accounts::Provider;
 use alondra_domain_model::{ModelChooser, TaskId};
-use alondra_core::model_selection::{ModelCandidate, ModelKey, ModelProfile, PendingTaskSelection, RoleModelPolicy, TaskSelection};
+use alondra_core::model_selection::{AccountModelCatalog, ModelCandidate, ModelKey, ModelProfile, PendingTaskSelection, RoleModelPolicy, TaskSelection};
 use serde_json::json;
 pub use alondra_view_model::model_controls::{PROFILES, parse_profile};
 
 fn profile_label(profile: ModelProfile, context: &RenderContext<'_>) -> &'static str {
     let lang = context.lang;
     match profile { ModelProfile::Implementation => t!(lang, "Implementation", "Implementación"), ModelProfile::General => t!(lang, "General work", "Trabajo general"), ModelProfile::Design => t!(lang, "Design", "Diseño"), ModelProfile::Review => t!(lang, "Review", "Revisión"), ModelProfile::Orchestrator => t!(lang, "Orchestrator", "Orquestador") }
+}
+
+fn provider_default(provider: Provider, context: &RenderContext<'_>) -> String {
+    let provider = super::accounts::provider_name(provider);
+    tf!(context.lang, "{provider}'s default model", "El modelo predeterminado de {provider}")
+}
+
+fn effort_default(context: &RenderContext<'_>) -> String {
+    t!(context.lang, "The model's default", "El predeterminado del modelo").into()
+}
+
+fn no_default_known(provider: Provider, context: &RenderContext<'_>) -> String {
+    let provider = super::accounts::provider_name(provider);
+    tf!(context.lang, "{provider} doesn't say which model it uses by default: choose one", "{provider} no dice qué modelo usa por defecto: elige uno")
+}
+
+fn has_default(catalogs: &[&AccountModelCatalog]) -> bool {
+    catalogs.iter().any(|catalog| catalog.select(&RoleModelPolicy::NativeDefault).is_ok())
 }
 
 pub(super) fn profile_rows(context: &RenderContext<'_>) -> Vec<Item> {
@@ -19,7 +37,10 @@ pub(super) fn profile_rows(context: &RenderContext<'_>) -> Vec<Item> {
         row.actions = profile_actions(provider, *profile, slug, context);
         row.subtitle = Some(match context.index.model_profiles().get(&provider).and_then(|profiles| profiles.get(profile)) {
             Some(RoleModelPolicy::OrderedCandidates { candidates }) => candidates.iter().map(|candidate| candidate.model.clone()).collect::<Vec<_>>().join(" → "),
-            _ => t!(context.lang, "Native default when advertised", "Predeterminado nativo si se comunica").into(),
+            _ => {
+                let catalogs: Vec<_> = context.index.model_catalogs().iter().filter(|catalog| catalog.account.provider == provider).collect();
+                if catalogs.is_empty() || has_default(&catalogs) { provider_default(provider, context) } else { no_default_known(provider, context) }
+            }
         }); Item::Row(row)
     })).collect()
 }
@@ -32,7 +53,7 @@ fn profile_actions(provider: Provider, profile: ModelProfile, slug: &str, contex
     if let Some(mut model) = common::action(Verb::ModelProfile, &subject, 0, t!(context.lang, "Choose model", "Elegir modelo"), Style::Secondary) {
         model.id = ActionId::new(Verb::ModelProfile, &subject, 0, (!version.is_empty()).then(|| version.into())).expect("profile identity is valid").to_string();
         model.presentation = super::Presentation::Menu;
-        if catalogs.iter().any(|catalog| catalog.select(&RoleModelPolicy::NativeDefault).is_ok()) { model.options.push(super::ActionOption { id: "auto".into(), label: t!(context.lang, "Native default", "Predeterminado nativo").into(), description: None, style: Style::Plain, input: super::Input::None, key: None }); }
+        if has_default(&catalogs) { model.options.push(super::ActionOption { id: "auto".into(), label: provider_default(provider, context), description: None, style: Style::Plain, input: super::Input::None, key: None }); }
         for catalog in &catalogs { for item in catalog.models.iter().filter(|item| !item.hidden) {
             let id = format!("model:{}", ModelKey { provider, model: item.model.clone() }.wire_id());
             if !model.options.iter().any(|option| option.id == id) { model.options.push(super::ActionOption { id, label: item.display_name.clone(), description: Some(item.model.clone()), style: Style::Plain, input: super::Input::None, key: None }); }
@@ -44,7 +65,7 @@ fn profile_actions(provider: Provider, profile: ModelProfile, slug: &str, contex
     if let Some(RoleModelPolicy::OrderedCandidates { candidates }) = policy && let Some(candidate) = candidates.first()
         && let Some(mut effort) = common::action(Verb::ModelProfile, &subject, 0, t!(context.lang, "Reasoning effort", "Esfuerzo de razonamiento"), Style::Secondary) {
         effort.id = ActionId::new(Verb::ModelProfile, &subject, 0, (!version.is_empty()).then(|| version.into())).expect("profile identity is valid").to_string(); effort.presentation = super::Presentation::Menu;
-        effort.options.push(super::ActionOption { id: "effort:auto".into(), label: t!(context.lang, "Native default", "Predeterminado nativo").into(), description: None, style: Style::Plain, input: super::Input::None, key: None });
+        effort.options.push(super::ActionOption { id: "effort:auto".into(), label: effort_default(context), description: None, style: Style::Plain, input: super::Input::None, key: None });
         for native in catalogs.iter().flat_map(|catalog| &catalog.models).filter(|item| item.model == candidate.model).flat_map(|item| &item.reasoning_efforts) {
             let id = format!("effort:{native}"); if !effort.options.iter().any(|option| option.id == id) { effort.options.push(super::ActionOption { id, label: common::effort_label(native, context.lang).unwrap_or(native).into(), description: None, style: Style::Plain, input: super::Input::None, key: None }); }
         }
@@ -69,8 +90,13 @@ pub(super) fn profile(subject: &str, context: &RenderContext<'_>) -> Result<View
     let catalogs: Vec<_> = context.index.model_catalogs().iter().filter(|catalog| catalog.account.provider == provider).collect();
     let policy = context.index.model_profiles().get(&provider).and_then(|profiles| profiles.get(&profile)).cloned().unwrap_or_default();
     let candidates = match &policy { RoleModelPolicy::OrderedCandidates { candidates } => candidates.as_slice(), RoleModelPolicy::NativeDefault => &[] };
-    let mut choices = vec![ChoiceItem { id: "auto".into(), label: t!(context.lang, "Native default", "Predeterminado nativo").into(), description: None, group: None, available_when: None,
-        disabled_reason: (!catalogs.iter().any(|catalog| catalog.select(&RoleModelPolicy::NativeDefault).is_ok())).then(|| t!(context.lang, "The provider has not advertised a native default. Choose a model.", "El proveedor no ha comunicado un modelo predeterminado nativo. Elige un modelo.").into()) }];
+    let unknown_default = (!has_default(&catalogs)).then(|| if catalogs.is_empty() {
+        t!(context.lang, "Refresh models for this provider first", "Actualiza primero los modelos de este proveedor").into()
+    } else {
+        no_default_known(provider, context)
+    });
+    let mut choices = vec![ChoiceItem { id: "auto".into(), label: provider_default(provider, context), description: None, group: None, available_when: None,
+        disabled_reason: unknown_default }];
     let mut efforts: std::collections::BTreeMap<String, Vec<serde_json::Value>> = Default::default();
     for catalog in &catalogs { for model in catalog.models.iter().filter(|model| !model.hidden) {
         let id = ModelKey { provider, model: model.model.clone() }.wire_id();
@@ -88,7 +114,7 @@ pub(super) fn profile(subject: &str, context: &RenderContext<'_>) -> Result<View
         let mut model_field = field(&model_id, if position == 0 { t!(context.lang, "Model", "Modelo").into() } else { tf!(context.lang, "Candidate {number}", "Candidato {number}") }, FieldKind::Choice { items }, json!(candidates.get(position).map(|candidate| ModelKey { provider, model: candidate.model.clone() }.wire_id()).unwrap_or_else(|| if position == 0 { "auto".into() } else { String::new() })));
         if position > 0 { model_field.visible_when = Some(Condition { field: "model".into(), equals: None, any_of: model_ids.clone() }); }
         fields.push(model_field);
-        let mut reasoning = vec![ChoiceItem { id: "auto".into(), label: t!(context.lang, "Native default", "Predeterminado nativo").into(), description: None, group: None, disabled_reason: None, available_when: None }];
+        let mut reasoning = vec![ChoiceItem { id: "auto".into(), label: effort_default(context), description: None, group: None, disabled_reason: None, available_when: None }];
         reasoning.extend(efforts.iter().map(|(effort, models)| ChoiceItem { id: effort.clone(), label: common::effort_label(effort, context.lang).unwrap_or(effort).into(), description: None, group: None, disabled_reason: None, available_when: Some(Condition { field: model_id.clone(), equals: None, any_of: models.clone() }) }));
         let mut effort = field(&effort_id, t!(context.lang, "Reasoning effort", "Esfuerzo de razonamiento").into(), FieldKind::Choice { items: reasoning }, json!(candidates.get(position).and_then(|candidate| candidate.reasoning_effort.clone()).unwrap_or_else(|| "auto".into())));
         effort.visible_when = Some(Condition { field: model_id, equals: None, any_of: model_ids.clone() }); fields.push(effort);
