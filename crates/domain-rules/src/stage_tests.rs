@@ -156,6 +156,31 @@ fn a_change_of_role_that_keeps_failing_waits_for_the_user_who_can_try_again() {
     assert!(stages(&s).handover.as_ref().is_some_and(StageHandover::due), "trying again makes the change due once more");
 }
 
+// spec: problem-cards.one-card/answer-covers-both
+#[test]
+fn trying_again_on_the_one_card_makes_the_next_agent_start_due_once_more() {
+    let mut s = running(Some(true));
+    approve(&mut s);
+    for attempt in 1..=MAX_STAGE_ATTEMPTS {
+        let id = format!("stage-{attempt}");
+        begin(&mut s, &id).unwrap();
+        must(&mut s, Actor::System, Command::AbortTaskSelection { task_id: "t".into(), selection: None, refused: None });
+        must(&mut s, Actor::System, Command::StageHandoverFailed { task_id: "t".into(), transition: Some(id), refused: false });
+    }
+    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its host stopped".into(), quiet: false, signed_out: false, node: Some("a".into()) });
+    must(&mut s, Actor::System, Command::RaiseStartProblem { task_id: "t".into(), problem: StartProblem::StageStartRefused { role: ExecutionRole::Implementer, error: String::new() } });
+    let stopped = s.interactions.values().find(|card| s.folded_into_start_problem(card)).expect("the stopped session's card is folded").id.clone();
+    assert_eq!(open_problem_cards(&s).len(), 1);
+    assert!(!stages(&s).handover.as_ref().is_some_and(StageHandover::due), "nothing tries again by itself");
+    let card = s.open_start_problem(&"t".into()).expect("the one card").id.clone();
+    must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card, option_id: START_RETRY.into(), inputs: BTreeMap::new() });
+    assert!(stages(&s).handover.as_ref().is_some_and(StageHandover::due), "Alondra starts the next agent once more");
+    assert_eq!(stages(&s).handover.as_ref().map(|handover| (handover.attempts, handover.refused)), Some((0, false)), "its tries count again from none");
+    assert!(s.open(&s.interactions[&stopped]), "the stopped session's card still waits for its host");
+    assert!(s.open_start_problem(&"t".into()).is_none(), "the card that said why it cannot start is answered");
+    assert_aggregate_rules(&s);
+}
+
 #[test]
 fn each_role_uses_only_its_own_tools() {
     let mut s = running(Some(true));
