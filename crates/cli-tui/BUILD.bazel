@@ -85,7 +85,7 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
-# The suites of the TUI's components with specs, for the test that validates the repository's specs.
+# What the TUI's components with specs own and their suites, for the test that validates the repository's specs.
 filegroup(
     name = "task_screens_files",
     srcs = ["src/tui/tests/task_screens.rs"],
@@ -94,13 +94,13 @@ filegroup(
 
 filegroup(
     name = "new_request_composer_files",
-    srcs = ["src/tui/tests/new_request_composer.rs"],
+    srcs = ["src/tui/tests/new_request_composer.rs", "src/tui/work.rs"],
     visibility = ["//:__pkg__"],
 )
 
 filegroup(
     name = "tui_commands_files",
-    srcs = ["src/tui/tests/commands.rs"],
+    srcs = ["src/tui/commands.rs", "src/tui/tests/commands.rs"],
     visibility = ["//:__pkg__"],
 )
 

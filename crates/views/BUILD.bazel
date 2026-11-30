@@ -169,10 +169,17 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
-# The views suite of the component task-screens, for the test that validates the repository's specs.
+# What the component task-screens owns and its views suite, for the test that validates the
+# repository's specs.
 filegroup(
     name = "task_screens_files",
-    srcs = ["src/task_screens_tests.rs"],
+    srcs = [
+        "src/status.rs",
+        "src/task_node.rs",
+        "src/task_screens_tests.rs",
+        "src/task_state.rs",
+        "src/tasks.rs",
+    ],
     visibility = ["//:__pkg__"],
 )
 
