@@ -10,8 +10,9 @@ fn projection(value: f64, part_value: f64) -> LiveSnapshot {
             text: "Same reading".into(), detail: None, level: Level::Calm,
             parts: vec![GaugePart {
                 label: "Account".into(), value: part_value, text: "Same reading".into(),
-                detail: None, level: Level::Calm, group: None, lines: vec![],
+                detail: None, level: Level::Calm, group: None, lines: vec![], unmeasured: false, neutral: false,
             }],
+            neutral: false,
         }],
         ..Default::default()
     }

@@ -4,7 +4,7 @@
   "view": "task",
   "key": "task:t-651c38484cd2f34e74d5107ba05f7f15",
   "client": "mac",
-  "version": "vfc39e99ee2b10768",
+  "version": "v43e0adf80b62dacb",
   "cursor": "cursor-1",
   "title": "Restore the native review experience",
   "status": {
@@ -133,7 +133,7 @@
             },
             {
               "label": "Motivo",
-              "value": "Codex sin cuota o sin sesión: va en Trabajo"
+              "value": "Codex no estaba disponible para esta tarea: va en Trabajo"
             }
           ]
         }

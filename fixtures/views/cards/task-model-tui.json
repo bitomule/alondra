@@ -4,7 +4,7 @@
   "view": "task",
   "key": "task:t-651c38484cd2f34e74d5107ba05f7f15",
   "client": "tui",
-  "version": "va8ad39dd4d985ed5",
+  "version": "v1cf1a9a2712e7db1",
   "cursor": "cursor-1",
   "title": "Restore the native review experience",
   "status": {
@@ -133,7 +133,7 @@
             },
             {
               "label": "Reason",
-              "value": "Codex has no quota or session: running on Trabajo"
+              "value": "Codex was not available for this task: running on Trabajo"
             }
           ]
         }

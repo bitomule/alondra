@@ -21,6 +21,7 @@ mod tasks;
 mod title;
 mod updated;
 mod usage_banner;
+mod usage_sheet;
 mod version_watch;
 mod view_feed;
 mod view_render;

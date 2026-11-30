@@ -1440,17 +1440,7 @@ fn selection_sentence(reason: &str, effective: Option<&str>, task: &TaskId, cont
             None => t!(lang, "The requested model is unavailable", "El modelo solicitado no está disponible").into(),
         }),
         SystemSelection::CodexUnavailable => {
-            let provider = super::accounts::provider_name(alondra_core::accounts::Provider::Codex);
-            let reset = context.live.observed_at.and_then(|now| {
-                let usage = context.index.account_usage();
-                usage.iter().filter(|usage| usage.provider == alondra_core::accounts::Provider::Codex)
-                    .flat_map(|usage| &usage.windows).filter_map(|window| window.reading.resets_at).filter(|reset| *reset > now).min()
-                    .map(|reset| super::text::short_duration(reset.saturating_sub(now) as u64 / 1000))
-            });
-            let head = match reset {
-                Some(duration) => tf!(lang, "{provider} has no quota or session, back in {duration}", "{provider} sin cuota o sin sesión, vuelve en {duration}", provider = provider, duration = duration),
-                None => tf!(lang, "{provider} has no quota or session", "{provider} sin cuota o sin sesión", provider = provider),
-            };
+            let head = super::provider_unavailable::codex_head(context);
             Some(match running_on() {
                 Some(place) => tf!(lang, "{head}: running on {place}", "{head}: va en {place}", head = head, place = place),
                 None => head,

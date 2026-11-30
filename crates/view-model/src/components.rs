@@ -248,6 +248,9 @@ pub struct Gauge {
     /// the Claude margin's accounts.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<GaugePart>,
+    /// The reading has no state to colour: a client draws it grey, whatever `level` says.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub neutral: bool,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct GaugePart {
@@ -257,6 +260,12 @@ pub struct GaugePart {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
     pub level: Level,
+    /// No figure stands behind `value`: a client draws the bar empty and grey.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unmeasured: bool,
+    /// The part has no state to colour: a client draws its dot grey, whatever `level` says.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub neutral: bool,
     /// The section the part is listed under: the usage indicator's provider.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group: Option<String>,

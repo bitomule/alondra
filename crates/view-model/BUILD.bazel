@@ -45,6 +45,13 @@ rust_inputs_test(
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
 
+# An input of the component account-usage, for the test that validates the repository's specs.
+filegroup(
+    name = "account_usage_inputs",
+    srcs = ["src/components.rs"],
+    visibility = ["//:__pkg__"],
+)
+
 # The crate's production sources: the crash report's log catalog reads them, and fails on a test
 # file among them.
 filegroup(
