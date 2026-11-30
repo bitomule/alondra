@@ -110,7 +110,7 @@ exports_files(
 )
 
 exports_files(
-    ["specs/task-specs-screen/boundary.toml"],
+    ["specs/task-specs-screen/boundary.toml", "specs/problem-cards/boundary.toml"],
     visibility = ["//crates/views:__pkg__"],
 )
 

@@ -32,7 +32,7 @@ application_crate(
 incremental_rust_test(
     name = "views_test",
     timeout = "moderate",
-    compile_data = ["//crates/view-model:report_sources", "//fixtures/views:all", "//fixtures/views:cards", "//fixtures/views:metrics", "//fixtures/accounts:recorded-rows.json", "//:specs/account-usage/boundary.toml", "//:specs/metrics-report/boundary.toml", "//:specs/settings-screen/boundary.toml", "//:specs/task-specs-screen/boundary.toml"],
+    compile_data = ["//crates/view-model:report_sources", "//fixtures/views:all", "//fixtures/views:cards", "//fixtures/views:metrics", "//fixtures/accounts:recorded-rows.json", "//:specs/account-usage/boundary.toml", "//:specs/metrics-report/boundary.toml", "//:specs/settings-screen/boundary.toml", "//:specs/task-specs-screen/boundary.toml", "//:specs/problem-cards/boundary.toml"],
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
     crate_name = "alondra_views",
     crate_root = "src/lib.rs",

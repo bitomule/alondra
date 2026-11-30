@@ -106,3 +106,12 @@ fn a_validator_that_does_not_start_reads_in_the_readers_language() {
     assert_eq!(card_of(&spanish).title, "El validador de «Publicar la versión» no arranca");
     assert_eq!(card_of(&english).title, "The validator of “Publicar la versión” does not start");
 }
+
+const PROBLEM_CARDS_BOUNDARY: &str = include_str!("../../../specs/problem-cards/boundary.toml");
+
+// spec: problem-cards.boundary/depends-on-no-component
+#[test]
+fn the_problem_cards_depend_on_no_other_component() {
+    let listed: Vec<&str> = PROBLEM_CARDS_BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
+    assert_eq!(listed, ["[]"], "the problem cards");
+}
