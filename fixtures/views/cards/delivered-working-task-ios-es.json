@@ -4,11 +4,11 @@
   "view": "task",
   "key": "task:t-1",
   "client": "ios",
-  "version": "v5d9c8f67f4778109",
+  "version": "v02b99f1335635b74",
   "cursor": "cursor-1",
   "title": "Release the daemon with the memory pause fix",
   "status": {
-    "version": "v4be82b11694afbb8",
+    "version": "v1d7f43949413763a",
     "summary": "1 por leer · 1 tarea trabajando",
     "summary_parts": [
       {
@@ -44,11 +44,6 @@
       {
         "id": "needs_you",
         "label": "esperando por ti",
-        "value": 0
-      },
-      {
-        "id": "queued",
-        "label": "en cola",
         "value": 0
       },
       {

@@ -16,11 +16,6 @@
               "label": "Estado",
               "tone": "warning",
               "value": "Te necesita · «⚠️ destructivo · Bash: rm shared/secret»"
-            },
-            {
-              "kind": "folder",
-              "label": "Carpeta",
-              "value": "t1"
             }
           ],
           "type": "facts"
@@ -387,11 +382,6 @@
         "id": "needs_you",
         "label": "esperando por ti",
         "value": 1
-      },
-      {
-        "id": "queued",
-        "label": "en cola",
-        "value": 0
       },
       {
         "id": "paused",

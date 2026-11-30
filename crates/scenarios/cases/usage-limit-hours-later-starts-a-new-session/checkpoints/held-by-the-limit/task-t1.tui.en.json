@@ -24,25 +24,6 @@
     },
     {
       "collapsed": false,
-      "id": "readings",
-      "items": [
-        {
-          "items": [
-            {
-              "label": "Requested model",
-              "value": "Claude · demo-model"
-            },
-            {
-              "label": "Effective model",
-              "value": "Claude · demo-model · high"
-            }
-          ],
-          "type": "facts"
-        }
-      ]
-    },
-    {
-      "collapsed": false,
       "id": "elapsed",
       "items": [
         {
@@ -138,8 +119,8 @@
               "value": "You review it; accepting it merges it"
             },
             {
-              "label": "Effort",
-              "value": "Auto"
+              "label": "Model",
+              "value": "demo-model · auto"
             }
           ],
           "type": "facts"
@@ -289,11 +270,6 @@
         "value": 0
       },
       {
-        "id": "queued",
-        "label": "queued",
-        "value": 2
-      },
-      {
         "id": "paused",
         "label": "paused",
         "value": 0
@@ -301,7 +277,7 @@
       {
         "id": "other_waiting",
         "label": "waiting",
-        "value": 0
+        "value": 2
       }
     ],
     "gauges": [

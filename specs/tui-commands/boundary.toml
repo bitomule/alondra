@@ -1,0 +1,11 @@
+id = "tui-commands"
+owns = [
+  "crates/cli-tui/src/tui/commands.rs",
+]
+depends_on = []
+
+[[suite]]
+id = "tui"
+run = ["bazelisk", "test", "//crates/cli-tui:cli_tui_test"]
+tests = ["crates/cli-tui/src/tui/tests/commands.rs"]
+timeout_minutes = 60

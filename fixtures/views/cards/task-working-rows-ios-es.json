@@ -4,11 +4,11 @@
   "view": "tasks",
   "key": "tasks",
   "client": "ios",
-  "version": "va90d968995de87e8",
+  "version": "v8061368a4b55529d",
   "cursor": "cursor-1",
   "title": "Tareas",
   "status": {
-    "version": "v407c4134c94208ca",
+    "version": "vaedc6207395dba0c",
     "summary": "4 tareas trabajando",
     "summary_parts": [
       {
@@ -38,11 +38,6 @@
       {
         "id": "needs_you",
         "label": "esperando por ti",
-        "value": 0
-      },
-      {
-        "id": "queued",
-        "label": "en cola",
         "value": 0
       },
       {

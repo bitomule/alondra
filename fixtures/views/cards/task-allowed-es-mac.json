@@ -4,11 +4,11 @@
   "view": "task",
   "key": "task:t-651c38484cd2f34e74d5107ba05f7f15",
   "client": "mac",
-  "version": "v80a1455d013eb91f",
+  "version": "v772c1cbe9173a31b",
   "cursor": "cursor-1",
   "title": "Restore the native review experience",
   "status": {
-    "version": "v1d3dbaa5a349301c",
+    "version": "v4f87a53dfa44f524",
     "summary": "3 preguntas · 2 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -51,11 +51,6 @@
         "id": "needs_you",
         "label": "esperando por ti",
         "value": 1
-      },
-      {
-        "id": "queued",
-        "label": "en cola",
-        "value": 0
       },
       {
         "id": "paused",
@@ -111,11 +106,6 @@
                 "kind": "view",
                 "key": "request:r-9f2156b5a8894e53901f0af576dff6a2"
               }
-            },
-            {
-              "kind": "folder",
-              "label": "Carpeta",
-              "value": "t-651c38484cd2f34e74d5107ba05f7f15"
             }
           ]
         }
@@ -445,8 +435,13 @@
             "key": "pull_request:github.com/example/repo#12"
           },
           "icon": "pull_request",
-          "title": "1 · Add the compact schedule editor",
-          "subtitle": "feature/compact-schedule-editor → main",
+          "title": "PR #12 · Add the compact schedule editor",
+          "badges": [
+            {
+              "text": "Checks en marcha",
+              "tone": "info"
+            }
+          ],
           "depth": 0,
           "struck": false
         }

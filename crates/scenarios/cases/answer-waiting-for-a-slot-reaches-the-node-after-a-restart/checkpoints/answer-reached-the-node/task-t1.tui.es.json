@@ -16,11 +16,6 @@
               "label": "Estado",
               "tone": "accent",
               "value": "Trabajando · Turno en marcha desde las 09:01"
-            },
-            {
-              "kind": "folder",
-              "label": "Carpeta",
-              "value": "t1"
             }
           ],
           "type": "facts"
@@ -285,11 +280,6 @@
       {
         "id": "needs_you",
         "label": "esperando por ti",
-        "value": 0
-      },
-      {
-        "id": "queued",
-        "label": "en cola",
         "value": 0
       },
       {

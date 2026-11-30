@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:d",
   "client": "mac",
-  "version": "va1eb5d19b6c9e5d8",
+  "version": "v2b3f03f65832736a",
   "cursor": "cursor-1",
   "title": "Review the result",
   "status": {
-    "version": "vbee01b96d7e40406",
+    "version": "vce312e9bb814c3e5",
     "summary": "1 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -47,11 +47,6 @@
         "value": 0
       },
       {
-        "id": "queued",
-        "label": "en cola",
-        "value": 1
-      },
-      {
         "id": "paused",
         "label": "en pausa",
         "value": 0
@@ -59,7 +54,7 @@
       {
         "id": "other_waiting",
         "label": "en espera",
-        "value": 0
+        "value": 1
       }
     ],
     "gauges": [],

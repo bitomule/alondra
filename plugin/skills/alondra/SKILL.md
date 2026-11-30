@@ -326,7 +326,8 @@ Pick the tool by what you need:
   fix it and call `cleanup_done` again.
 - `post_merge_work`: something you started for the task still runs after its PR merged (a deploy,
   a Homebrew publish, a release script), above all in the background, where you look idle. Call
-  it with `task_id` and a one-line `reason` as soon as it starts: Alondra does not close the session while you say so. When it ends, call it again
+  it with `task_id` and a one-line `reason`, written in the user's language because the task shows
+  it as written, as soon as it starts: Alondra does not close the session while you say so. When it ends, call it again
   without `reason` (or call `cleanup_done`): the wait to close the session then starts over.
   Alondra never asks how long it takes. After the merge, a turn you end with nothing of yours
   running in the background also ends that work, unless you called `post_merge_work` with the

@@ -3,8 +3,7 @@ use super::{
     BuildError, Confirm, Fact, FactKind, Facts, Icon, Item, Markdown, Notice, RenderContext,
     Style, Tone, Trailing, View, action_id::Verb, common, text::{t, t as tr, tf},
 };
-use alondra_domain_model::{DomainState, ModelChooser, NodeEnd, Request, RequestId, Tally, Task, TaskId, TaskState};
-use alondra_core::model_label::model_family;
+use alondra_domain_model::{DomainState, NodeEnd, Request, RequestId, Tally, Task, TaskId, TaskState};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A task's own screen says its state with the fact that explains it, unless what it does now has its own lines.
@@ -303,10 +302,10 @@ fn request_row(request: &Request, forest: &Forest<'_>, context: &RenderContext<'
     if let Some(project) = context.index.request_project(&request.id) {
         row.badges.push(super::Label { text: project.into(), tone: Tone::Neutral, elapsed: None });
     }
-    if let Some(task) = tasks.iter().max_by_key(|task| task.revision) {
-        row.link = Some(super::Link::View { key: format!("task:{}", task.id) });
-    } else if context.client != super::Client::Tui {
-        row.link = None;
+    match tasks {
+        [task] => row.link = Some(super::Link::View { key: format!("task:{}", task.id) }),
+        [] if context.client == super::Client::Tui => {}
+        _ => row.link = None,
     }
     let mut children = task_tree(tasks, forest, context);
     if context.client != super::Client::Ios && !split {
@@ -329,20 +328,37 @@ fn request_row(request: &Request, forest: &Forest<'_>, context: &RenderContext<'
             }
             [] => {}
             _ if context.client == super::Client::Tui => {
-                let all = tasks_of(&request.id, context);
-                let done = all.iter().filter(|task| task.state.terminal()).count();
                 row.subtitle = None;
-                row.badges.insert(0, super::Label {
-                    text: tf!(context.lang, "{done} of {total}", "{done} de {total}", done = done, total = all.len()),
-                    tone: Tone::Neutral,
-                    elapsed: None,
-                });
+                row.folded = true;
+                if let Some(text) = endings(&tasks_of(&request.id, context), context.lang) {
+                    row.badges.insert(0, super::Label { text, tone: Tone::Neutral, elapsed: None });
+                }
             }
             _ => {}
         }
     }
     row.children = children;
     row
+}
+
+/// How a group's tasks ended, «2 done · 6 cancelled», without the endings no task had.
+fn endings(tasks: &[&Task], lang: super::Lang) -> Option<String> {
+    let count = |state: TaskState| tasks.iter().filter(|task| task.state == state).count();
+    let (done, cancelled) = (count(TaskState::Done), count(TaskState::Cancelled));
+    let mut parts = Vec::new();
+    if done > 0 {
+        parts.push(match done {
+            1 => t!(lang, "1 done", "1 hecha").to_owned(),
+            _ => tf!(lang, "{done} done", "{done} hechas"),
+        });
+    }
+    if cancelled > 0 {
+        parts.push(match cancelled {
+            1 => t!(lang, "1 cancelled", "1 cancelada").to_owned(),
+            _ => tf!(lang, "{cancelled} cancelled", "{cancelled} canceladas"),
+        });
+    }
+    (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
 fn request_state(request: &Request, tasks: &[&Task], context: &RenderContext<'_>) -> &'static str {
@@ -475,6 +491,14 @@ enum Entry<'a> {
     Request(&'a Request),
 }
 
+/// The list has one block for every task that waits, whether for room to start or for something else.
+fn listed_block(tally: Tally) -> Tally {
+    match tally {
+        Tally::Queued => Tally::Waiting,
+        other => other,
+    }
+}
+
 /// The active list in three blocks, For you, In progress and Waiting: one row per task, a header only for a
 /// request that is not a message to the orchestrator and has several tasks here. A task that waits on another
 /// is in Waiting, saying what it waits for, and a block counts only tasks: the blocks add up to the Tasks tab.
@@ -516,7 +540,7 @@ fn active_items(buckets: &BTreeMap<&RequestId, Bucket>, context: &RenderContext<
         };
         tasks.iter().map(|task| {
             let presentation = &shown[&task.id];
-            (presentation.tally(), order_of(presentation))
+            (listed_block(presentation.tally()), order_of(presentation))
         }).min().expect("an entry has a task")
     };
     let mut blocks: BTreeMap<Tally, Vec<(Entry<'_>, Order)>> = BTreeMap::new();
@@ -528,7 +552,7 @@ fn active_items(buckets: &BTreeMap<&RequestId, Bucket>, context: &RenderContext<
         };
         let mut by_block: BTreeMap<Tally, Vec<&Task>> = BTreeMap::new();
         for task in tasks {
-            by_block.entry(shown[&task.id].tally()).or_default().push(task);
+            by_block.entry(listed_block(shown[&task.id].tally())).or_default().push(task);
         }
         for (block, tasks) in by_block {
             if tasks.len() > 1 && matches!(block, Tally::NeedsYou | Tally::Working) {
@@ -546,13 +570,12 @@ fn active_items(buckets: &BTreeMap<&RequestId, Bucket>, context: &RenderContext<
         let (id, title) = match block {
             Tally::NeedsYou => ("block:for-you", t!(context.lang, "Waiting for you", "Esperando por ti")),
             Tally::Working => ("block:working", t!(context.lang, "Working", "Trabajando")),
-            Tally::Queued => ("block:queued", t!(context.lang, "Queued", "En cola")),
             Tally::Paused => ("block:paused", t!(context.lang, "Paused", "En pausa")),
-            Tally::Waiting => ("block:waiting", t!(context.lang, "Waiting", "En espera")),
+            Tally::Queued | Tally::Waiting => ("block:waiting", t!(context.lang, "Waiting", "En espera")),
         };
         let mut row = common::row(id, "", Icon::Task, title.into(), None);
         row.link = None;
-        if block == Tally::Queued {
+        if block == Tally::Waiting {
             row.subtitle = task_state::start_hold(&listed, context);
         }
         let mut count = 0;
@@ -652,7 +675,7 @@ fn group_row(request: &Request, tasks: &[&Task], context: &RenderContext<'_>) ->
     if let Some(project) = context.index.request_project(&request.id) {
         row.badges.push(super::Label { text: project.into(), tone: Tone::Neutral, elapsed: None });
     }
-    row.link = tasks.iter().max_by_key(|task| task.revision).map(|task| super::Link::View { key: format!("task:{}", task.id) });
+    row.link = None;
     if context.client == super::Client::Tui {
         row.badges.insert(0, super::Label {
             text: tf!(context.lang, "{count} tasks", "{count} tareas", count = tasks.len()),
@@ -858,12 +881,11 @@ fn now_line(task: &Task, context: &RenderContext<'_>) -> Option<super::Row> {
             .and_then(|stack| context.domain.pull_requests.get(&stack.pr_id))
             .and_then(|pr| line(tf!(lang, "waits for PR #{number} to be merged",
                 "espera al merge de la PR #{number}", number = pr.number), None)),
-        Situation::Finished | Situation::Cancelled => task.wrap_up.node.and_then(|end| line(match end {
-            NodeEnd::Closed => t!(lang, "node closed", "nodo cerrado"),
-            NodeEnd::Gone => t!(lang, "node already closed", "el nodo ya estaba cerrado"),
-            NodeEnd::KeptByUser => t!(lang, "node left open: you chose to keep it", "nodo abierto: elegiste dejarlo"),
-            NodeEnd::UsersOwn => t!(lang, "node left open: it is your own session", "nodo abierto: es tu propia sesión"),
-        }.into(), None)),
+        Situation::Finished | Situation::Cancelled => task.wrap_up.node.and_then(|end| match end {
+            NodeEnd::Closed | NodeEnd::Gone => None,
+            NodeEnd::KeptByUser => Some(t!(lang, "node left open: you chose to keep it", "nodo abierto: elegiste dejarlo")),
+            NodeEnd::UsersOwn => Some(t!(lang, "node left open: it is your own session", "nodo abierto: es tu propia sesión")),
+        }).and_then(|text| line(text.into(), None)),
         Situation::Working(Doing::Turn | Doing::OwnWork | Doing::AfterMerge) | Situation::Paused | Situation::Waiting(_) => None,
     }
 }
@@ -882,19 +904,6 @@ fn crash_report_action(task: &Task, context: &RenderContext<'_>) -> Option<super
     action.key = Some("!".into());
     action.link = Some(super::Link::Local { local: super::LocalLink::CrashReport { failure: failure.word().into() } });
     Some(action)
-}
-
-/// The folder the task works in: the worktree Alondra made for it, else one its node took over or
-/// entered; never a subagent's.
-fn folder(task: &Task) -> Option<&String> {
-    use alondra_domain_model::WorktreeOrigin;
-    let rank = |origin: WorktreeOrigin| match origin {
-        WorktreeOrigin::Task => Some(0),
-        WorktreeOrigin::Inherited => Some(1),
-        WorktreeOrigin::Entered => Some(2),
-        WorktreeOrigin::Subagent => None,
-    };
-    task.worktrees.iter().filter_map(|(path, worktree)| rank(worktree.origin).map(|rank| (rank, path))).min().map(|(_, path)| path)
 }
 
 pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, BuildError> {
@@ -920,14 +929,6 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
         link: None,
     }];
     let mut model_readings = vec![];
-    if let Some(model) = task_model_presentation(&task.id, context) {
-        let requested_differs = context.index.task_selection(&task.id).is_some_and(|selection| selection.requested.is_some())
-            && model.effective.as_ref() != Some(&model.requested);
-        if requested_differs { model_readings.push(Fact { kind: None, label: t!(context.lang, "Requested model", "Modelo solicitado").into(), value: model.requested, tone: None, link: None }); }
-        if let Some(effective) = model.effective { model_readings.push(Fact { kind: None, label: t!(context.lang, "Effective model", "Modelo efectivo").into(), value: effective, tone: None, link: None }); }
-        if let Some(pending) = model.pending { model_readings.push(Fact { kind: None, label: t!(context.lang, "Pending model", "Modelo pendiente").into(), value: pending, tone: Some(Tone::Warning), link: None }); }
-        if let Some(reason) = model.reason { model_readings.push(Fact { kind: None, label: t!(context.lang, "Reason", "Motivo").into(), value: reason, tone: None, link: None }); }
-    }
     if let Some(refused) = &task.move_refused {
         let account = refused.account.wire_id();
         model_readings.push(Fact {
@@ -965,7 +966,6 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
         .filter(|agent| !task.state.terminal() && common::current_task(context, agent).is_some_and(|current| current.id == task.id))
         .and_then(|agent| context.domain.agents.get(agent));
     let live = agent.and_then(|agent| context.live.nodes.iter().find(|node| node.agent_id == agent.id.0));
-    facts.extend(folder(task).map(|path| Fact { kind: Some(FactKind::Folder), label: t!(context.lang, "Folder", "Carpeta").into(), value: common::folder_name(path), tone: None, link: None }));
     view.sections.push(common::section(
         "header",
         None,
@@ -1045,21 +1045,17 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
     let prs: Vec<_> = merge_order(context, task).into_iter()
         .flat_map(|owner| context.index.prs_of_task(&owner.id).iter().filter_map(|id| context.domain.pull_requests.get(id))
             .map(move |pr| (owner, pr)))
-        .enumerate()
-        .map(|(index, (owner, pr))| {
+        .map(|(owner, pr)| {
             let details = context.live.pull_requests.iter().find(|details| details.id == pr.id.0);
-            let title = details.and_then(|details| details.title.as_deref())
-                .map(str::to_owned).unwrap_or_else(|| format!("PR #{}", pr.number));
-            let branches = details.and_then(|details| details.head_ref.as_deref())
-                .map(|head| format!("{head} → {}", details.and_then(|details| details.base_ref.as_deref()).unwrap_or(&pr.base)));
-            Item::Row(common::row(
-                &pr.id.0,
-                &format!("pull_request:{}", pr.id),
-                Icon::PullRequest,
-                format!("{} · {title}", index + 1),
-                branches.map(|branches| if owner.id == task.id { branches }
-                    else { format!("{} · {branches}", owner.title) }),
-            ))
+            let number = tf!(context.lang, "PR #{number}", "PR #{number}", number = pr.number);
+            let title = match details.and_then(|details| details.title.as_deref()) {
+                Some(title) => format!("{number} · {title}"),
+                None => number,
+            };
+            let mut row = common::row(&pr.id.0, &format!("pull_request:{}", pr.id), Icon::PullRequest, title,
+                (owner.id != task.id).then(|| owner.title.clone()));
+            row.badges.push(super::pr_status::label(super::pr_status::status(pr, details), context.lang));
+            Item::Row(row)
         })
         .collect();
     if !prs.is_empty() {
@@ -1111,29 +1107,9 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
             link: None,
         });
     }
-    if let Some(options) = context.live.task_options.get(id) {
-        if let Some(effort) = &options.effort {
-            task_options.push(Fact {
-                kind: None,
-                label: t!(context.lang, "Effort", "Esfuerzo").into(),
-                value: effort_label(effort, context.lang),
-                tone: None,
-                link: None,
-            });
-        }
-    }
     let running_model = live.and_then(|node| node.model.as_deref());
-    if let Some(launched) = &task.model {
-        let model = alondra_core::model_label::launched_model_label(&launched.model);
-        let mut value = match launched.chosen_by {
-            ModelChooser::Orchestrator => tf!(context.lang, "{model} · chosen by the orchestrator", "{model} · elegido por el orquestador", model = model),
-            ModelChooser::User => tf!(context.lang, "{model} · from your Effort choice", "{model} · por tu elección de esfuerzo", model = model),
-        };
-        if let Some(now) = running_model.filter(|now| model_family(now) != model_family(&launched.model)) {
-            value.push_str(&tf!(context.lang, " (now: {model})", " (ahora: {model})", model = alondra_core::model_label::model_label(now)));
-        }
-        task_options.push(Fact { kind: None, label: t!(context.lang, "Model", "Modelo").into(), value, tone: None, link: None });
-    }
+    task_options.extend(model_fact(task, running_model, context));
+    task_options.extend(unavailable_provider_fact(task, context));
     if let Some(account) = account_text(task, context) {
         let provider = super::accounts::provider_name(task.provider);
         task_options.push(Fact { kind: None, label: tf!(context.lang, "{provider} account", "Cuenta de {provider}", provider = provider), value: account, tone: None, link: None });
@@ -1408,20 +1384,26 @@ pub(super) fn without_launch_diagnostic(reason: &str) -> &str {
 
 const CODEX_UNAVAILABLE: &str = "Codex cannot serve this Sonnet-level task: No enabled compatible account is signed in with available quota; open Accounts to connect or refresh it. ";
 const CODEX_ROUTING: &str = "Provisional Sonnet-level routing to Codex. ";
+const CLAUDE_UNAVAILABLE: &str = "No Claude account has margin for this ";
 
-enum SystemSelection { AsRequested, Substituted, CodexUnavailable }
+enum SystemSelection { AsRequested, Substituted, Unavailable(alondra_core::accounts::Provider) }
+
+const AS_REQUESTED: [&str; 3] = ["Requested model on the first compatible account", "Task profile on the first compatible account", "Automatic account selection."];
+const SUBSTITUTED: &str = "Requested model unavailable; authorized model substitution";
 
 // Match complete system templates, never words inside an authored explanation.
 fn system_selection(reason: &str) -> Option<SystemSelection> {
-    match reason {
-        "Requested model on the first compatible account" | "Task profile on the first compatible account" | "Automatic account selection." => Some(SystemSelection::AsRequested),
-        "Requested model unavailable; authorized model substitution" => Some(SystemSelection::Substituted),
-        _ => {
-            if let Some(rest) = reason.strip_prefix(CODEX_ROUTING) { return system_selection(rest); }
-            let rest = reason.strip_prefix(CODEX_UNAVAILABLE)?;
-            system_selection(rest).map(|_| SystemSelection::CodexUnavailable)
-        }
+    use alondra_core::accounts::Provider;
+    if AS_REQUESTED.contains(&reason) { return Some(SystemSelection::AsRequested); }
+    if reason == SUBSTITUTED { return Some(SystemSelection::Substituted); }
+    if let Some(rest) = reason.strip_prefix(CODEX_ROUTING) { return system_selection(rest); }
+    if let Some(rest) = reason.strip_prefix(CODEX_UNAVAILABLE) {
+        return system_selection(rest).map(|_| SystemSelection::Unavailable(Provider::Codex));
     }
+    let (family, rest) = reason.strip_prefix(CLAUDE_UNAVAILABLE)?.split_once("-level task: ")?;
+    let routed = AS_REQUESTED.iter().chain([&SUBSTITUTED])
+        .any(|template| rest.strip_suffix(template).is_some_and(|error| error.ends_with(". ")));
+    (matches!(family, "opus" | "fable") && routed).then_some(SystemSelection::Unavailable(Provider::Claude))
 }
 
 /// One sentence, only when the task runs on something other than what was asked for. The full
@@ -1437,14 +1419,59 @@ fn selection_sentence(reason: &str, effective: Option<&str>, task: &TaskId, cont
             Some(place) => tf!(lang, "The requested model is unavailable: running on {place}", "El modelo solicitado no está disponible: va en {place}", place = place),
             None => t!(lang, "The requested model is unavailable", "El modelo solicitado no está disponible").into(),
         }),
-        SystemSelection::CodexUnavailable => {
-            let head = super::provider_unavailable::codex_head(context);
+        SystemSelection::Unavailable(provider) => {
+            let head = super::provider_unavailable::head_for(provider, context);
             Some(match running_on() {
                 Some(place) => tf!(lang, "{head}: running on {place}", "{head}: va en {place}", head = head, place = place),
                 None => head,
             })
         }
     }
+}
+
+/// The one line about the task's model: the one in use, its node's while it runs and the launch's
+/// otherwise, by name, with the effort in the reader's language.
+fn model_fact(task: &Task, running: Option<&str>, context: &RenderContext<'_>) -> Option<Fact> {
+    let lang = context.lang;
+    let effective = context.index.task_selection(&task.id).and_then(|selection| selection.effective.as_ref());
+    let model = running.map(str::to_owned)
+        .or_else(|| effective.map(|selection| selection.model.model.clone()))
+        .or_else(|| task.model.as_ref().map(|launched| launched.model.clone()))
+        .map(|model| model_name(&model));
+    let effort = context.live.task_options.get(&task.id.0).and_then(|options| options.effort.as_deref())
+        .or_else(|| effective.and_then(|selection| selection.reasoning_effort.as_deref()))
+        .map(|effort| effort_label(effort, lang));
+    let (label, value) = match (model, effort) {
+        (Some(model), Some(effort)) => (t!(lang, "Model", "Modelo"), format!("{model} · {}", effort.to_lowercase())),
+        (Some(model), None) => (t!(lang, "Model", "Modelo"), model),
+        (None, Some(effort)) => (t!(lang, "Effort", "Esfuerzo"), effort),
+        (None, None) => return None,
+    };
+    Some(Fact { kind: None, label: label.into(), value, tone: None, link: None })
+}
+
+/// Why the provider asked for could not take the task, the one reason the detail keeps beside the model.
+fn unavailable_provider_fact(task: &Task, context: &RenderContext<'_>) -> Option<Fact> {
+    let selection = context.index.task_selection(&task.id)?;
+    let reason = without_launch_diagnostic(selection.reason.as_deref()?);
+    if !matches!(system_selection(reason), Some(SystemSelection::Unavailable(_))) {
+        return None;
+    }
+    let provider = super::accounts::provider_name(task.provider);
+    let value = selection_sentence(reason, Some(provider), &task.id, context)?;
+    Some(Fact { kind: None, label: t!(context.lang, "Reason", "Motivo").into(), value, tone: None, link: None })
+}
+
+/// A Claude model by its family, «Opus»; a GPT one as «GPT-5.5 Codex»; any other id is its name.
+fn model_name(model: &str) -> String {
+    use alondra_core::model_label::{launched_model_label, model_family};
+    if model.starts_with("claude-") || !model.contains(['-', '.']) {
+        return launched_model_label(&model_family(model));
+    }
+    let Some(rest) = model.strip_prefix("gpt-") else { return model.to_owned() };
+    let mut parts = rest.split('-');
+    let version = format!("GPT-{}", parts.next().unwrap_or_default());
+    parts.fold(version, |name, part| format!("{name} {}", launched_model_label(part)))
 }
 
 fn task_model_presentation(task: &TaskId, context: &RenderContext<'_>) -> Option<super::TaskModelPresentation> {
