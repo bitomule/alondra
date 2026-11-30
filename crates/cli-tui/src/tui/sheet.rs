@@ -152,10 +152,12 @@ impl Drawing<'_> {
     fn scenario(&mut self, scenario: &SheetScenario) {
         let open = scenario.collapsed == self.folds.contains(&scenario.id);
         let state = scenario.result.as_ref().map(|result| &result.state);
-        let mut words = vec![scenario.kind.clone()];
-        words.extend(state.map(|state| format!("{} {}", glyph(state.icon), state.text)));
+        let mut right = vec![(scenario.kind.clone(), DIM)];
+        right.extend(state.map(|state| (format!("{} {}", glyph(state.icon), state.text), color(state.tone))));
+        right.extend(scenario.mark.as_ref().map(|mark| (mark.label.clone(), DIM)));
+        right.retain(|(word, _)| !word.is_empty());
         let quote = scenario.anchor.as_ref().map(|anchor| anchor.quote.as_str());
-        let mut head = Block::of_sheet(Kind::Head { glyph: if open { "▾" } else { "▸" }, right: marked(words, scenario.mark.as_ref()) }, 1, &scenario.title);
+        let mut head = Block::of_sheet(Kind::Head { glyph: if open { "▾" } else { "▸" }, right }, 1, &scenario.title);
         if let Some(quote) = quote {
             head = head.saying(quote);
         }
@@ -220,7 +222,7 @@ pub fn spec_blocks(sheet: &SpecSheet, folds: &BTreeSet<String>) -> Vec<Block> {
     if let Some(unchanged) = &sheet.unchanged {
         let id = format!("unchanged:{}", sheet.spec);
         let open = folds.contains(&id);
-        let mut head = Block::of_sheet(Kind::Head { glyph: if open { "▾" } else { "·" }, right: String::new() }, 1, &unchanged.label);
+        let mut head = Block::of_sheet(Kind::Head { glyph: if open { "▾" } else { "·" }, right: vec![] }, 1, &unchanged.label);
         head.fold = Some(id);
         drawing.push(head);
         if open {

@@ -1,7 +1,7 @@
 //! What Alondra reads of a commit of a task with git and the spec engine, for the guard of its
 //! delivery: facts only. The domain decides with them (`alondra_domain_model::delivery_validation`).
 use crate::spec_worktrees::SpecWorktrees;
-use alondra_domain_model::delivery_validation::{CommitReading, LedgerEntry, SpecFileChange, MAX_READING_PROBLEMS};
+use alondra_domain_model::delivery_validation::{CommitReading, LedgerEntry, SpecFileChange, MAX_READING_PROBLEMS, MAX_UNCOVERED};
 use alondra_domain_model::specs::{self, engine, Files, SpecFiles, SpecMode};
 use alondra_domain_model::validation::{MAX_ROUND_ITEMS, MAX_SCOPE_FILES};
 use alondra_domain_model::{DomainState, PrId, Task, TaskId, ValidationItem, ValidationKind, ValidationVerdict};
@@ -32,6 +32,36 @@ pub fn owed_items(project: &engine::Project, report: &engine::Report) -> Vec<Val
         .collect()
 }
 
+/// The ledger entries of `project` that differ from those of `before`, its base: what the branch
+/// recorded, which a delivery needs a validator to have recorded in Alondra.
+pub fn branch_ledger(project: &engine::Project, report: &engine::Report, before: Option<&engine::Project>) -> Vec<LedgerEntry> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut ledger = vec![];
+    for item in &report.items {
+        let Some(kind) = ValidationKind::of_engine(item.kind) else { continue };
+        if !seen.insert((item.subject.clone(), kind)) {
+            continue;
+        }
+        let Some(now) = project.recorded(&item.subject, item.kind) else { continue };
+        if before.and_then(|before| before.recorded(&item.subject, item.kind)).as_ref() == Some(&now) {
+            continue;
+        }
+        let verdict = match now.verdict {
+            None | Some(engine::Verdict::Met) => ValidationVerdict::Met,
+            Some(engine::Verdict::Unmet) => ValidationVerdict::Unmet,
+        };
+        ledger.push(LedgerEntry { subject: item.subject.clone(), kind, inputs: now.inputs, verdict });
+    }
+    ledger
+}
+
+/// The files of the ledger the branch changed (`branch`) that match nothing the specs hold: a
+/// delivery refuses them, and nobody can validate them.
+pub fn stray_ledger(project: &engine::Project, report: &engine::Report, branch: &[String]) -> Vec<String> {
+    let ledger = ledger_dir(project);
+    report.leftover.iter().filter(|path| path.starts_with(&ledger) && branch.contains(path)).take(MAX_SCOPE_FILES).cloned().collect()
+}
+
 /// Where `musts` records the checks of the repository's done-check. A validator commits it after
 /// the spec ledger: the ledger changes the inputs of a check that reads it, so the check stays
 /// pending until its own record is committed too.
@@ -47,8 +77,16 @@ pub fn ledger_dir(project: &engine::Project) -> String {
     format!("{}/ledger/", project.settings().specs.dir.trim_end_matches('/'))
 }
 
+/// The files of `changed` that no boundary names and no ignore pattern matches, in path order.
+pub fn uncovered_paths(project: &engine::Project, changed: &[String]) -> Vec<String> {
+    let mut paths: Vec<String> = changed.iter().filter(|path| project.classify(path) == engine::Coverage::Uncovered).cloned().collect();
+    paths.sort();
+    paths.dedup();
+    paths
+}
+
 fn empty(commit: &str, worktree: bool) -> CommitReading {
-    CommitReading { commit: commit.to_owned(), worktree, specs: true, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: None, default_branch: None, spec_changes: vec![] }
+    CommitReading { commit: commit.to_owned(), worktree, specs: true, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: None, default_branch: None, spec_changes: vec![], uncovered: vec![], uncovered_count: 0 }
 }
 
 /// A reading that says why Alondra could not read `commit`: a fact like any other, which never
@@ -96,26 +134,14 @@ pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &
     reading.problems.extend(report.problems.iter().map(|p| format!("{}:{}: {}", p.path, p.line, p.message)));
     reading.problems.truncate(MAX_READING_PROBLEMS);
     let before = load(&*base).ok().flatten();
-    let mut seen = std::collections::BTreeSet::new();
-    for item in &report.items {
-        let Some(kind) = ValidationKind::of_engine(item.kind) else { continue };
-        if !seen.insert((item.subject.clone(), kind)) {
-            continue;
-        }
-        let Some(now) = project.recorded(&item.subject, item.kind) else { continue };
-        if before.as_ref().and_then(|before| before.recorded(&item.subject, item.kind)).as_ref() == Some(&now) {
-            continue;
-        }
-        let verdict = match now.verdict {
-            None | Some(engine::Verdict::Met) => ValidationVerdict::Met,
-            Some(engine::Verdict::Unmet) => ValidationVerdict::Unmet,
-        };
-        reading.ledger.push(LedgerEntry { subject: item.subject.clone(), kind, inputs: now.inputs, verdict });
-    }
+    reading.ledger = branch_ledger(&project, &report, before.as_ref());
     reading.ledger.truncate(MAX_ROUND_ITEMS);
     let ledger = ledger_dir(&project);
     let branch = port.changed(root, &base_commit, commit)?;
-    reading.stray = report.leftover.iter().filter(|path| path.starts_with(&ledger) && branch.contains(path)).take(MAX_SCOPE_FILES).cloned().collect();
+    let uncovered = uncovered_paths(&project, &branch);
+    reading.uncovered_count = uncovered.len() as u32;
+    reading.uncovered = uncovered.into_iter().take(MAX_UNCOVERED).collect();
+    reading.stray = stray_ledger(&project, &report, &branch);
     if let Some(round) = task.validation.current() {
         reading.since = Some(round.implemented.clone());
         reading.changed = outside_ledgers(port.changed(root, &round.implemented, commit)?, &[ledger.clone(), DONE_CHECK_LEDGER.to_owned()]).into_iter().take(MAX_SCOPE_FILES).collect();
@@ -138,27 +164,35 @@ pub struct GitHubBase {
 }
 
 pub fn read_delivery(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId, tips: &BTreeMap<PrId, GitHubBase>) -> Result<Vec<CommitReading>, String> {
-    let Some(task) = state.tasks.get(task_id).filter(|task| task.gated()) else { return Ok(vec![]) };
+    let Some(task) = state.tasks.get(task_id) else { return Ok(vec![]) };
+    let gated = task.gated();
     let Some(root) = port.own(state, task_id) else {
-        return if state.open_prs(task).next().is_none() { Ok(vec![]) } else { Err("the task's worktree is gone, so its pull request cannot be read".into()) };
+        return if !gated || state.open_prs(task).next().is_none() { Ok(vec![]) } else { Err("the task's worktree is gone, so its pull request cannot be read".into()) };
     };
     let allowed = state.allowed_specs(task);
     let mut readings = vec![];
     for pr in state.open_prs(task) {
-        let tip = tips.get(&pr.id).ok_or_else(|| format!("GitHub did not report the base branch of pull request {}#{}, so its commit cannot be compared with it", pr.repository, pr.number))?;
-        readings.push(read_commit(port, &root, task, &pr.head, Some(tip), &allowed).map_err(|why| format!(
-            "the commit {} of pull request {}#{} cannot be read in the task's worktree ({why}). A task in stages delivers pull requests of its own repository only, \
-             because Alondra reads every delivered commit with the spec engine: close a pull request of another repository, or do that work in a task of its own",
-            pr.head, pr.repository, pr.number))?);
+        let read = tips.get(&pr.id).ok_or_else(|| format!("GitHub did not report the base branch of pull request {}#{}, so its commit cannot be compared with it", pr.repository, pr.number))
+            .and_then(|tip| read_commit(port, &root, task, &pr.head, Some(tip), &allowed).map_err(|why| format!(
+                "the commit {} of pull request {}#{} cannot be read in the task's worktree ({why}). A task in stages delivers pull requests of its own repository only, \
+                 because Alondra reads every delivered commit with the spec engine: close a pull request of another repository, or do that work in a task of its own",
+                pr.head, pr.repository, pr.number)));
+        match read {
+            Ok(reading) => readings.push(reading),
+            Err(why) if gated => return Err(why),
+            Err(_) => {}
+        }
     }
-    readings.push(read_commit(port, &root, task, &port.head_commit(&root)?, None, &allowed)?);
+    if gated {
+        readings.push(read_commit(port, &root, task, &port.head_commit(&root)?, None, &allowed)?);
+    }
     Ok(readings)
 }
 
 /// What Alondra reads for a delivery it holds for `task_id`: each commit of its open pull requests
 /// it has not read yet, against the commit GitHub reports its base branch at, or why it cannot.
 pub fn read_held(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId, tips: &BTreeMap<PrId, GitHubBase>) -> Vec<CommitReading> {
-    let Some(task) = state.tasks.get(task_id).filter(|task| task.gated()) else { return vec![] };
+    let Some(task) = state.tasks.get(task_id) else { return vec![] };
     let root = port.own(state, task_id);
     let allowed = state.allowed_specs(task);
     state.open_prs(task).filter(|pr| task.validation.reading_of(&pr.head, false).is_none()).map(|pr| {

@@ -246,11 +246,6 @@
         "value": 0
       },
       {
-        "id": "queued",
-        "label": "queued",
-        "value": 1
-      },
-      {
         "id": "paused",
         "label": "paused",
         "value": 0
@@ -258,7 +253,7 @@
       {
         "id": "other_waiting",
         "label": "waiting",
-        "value": 0
+        "value": 1
       }
     ],
     "gauges": [

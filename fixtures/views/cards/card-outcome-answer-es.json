@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:r-encrypt-answer",
   "client": "ios",
-  "version": "v0f4eea5f704fd934",
+  "version": "v77845b35b90c290b",
   "cursor": "cursor-1",
   "title": "Sí: el iPhone ya cifra las imágenes antes de subirlas",
   "status": {
-    "version": "vf0a15130e169930c",
+    "version": "v28b5dc42fe0d4082",
     "summary": "3 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -47,11 +47,6 @@
         "value": 0
       },
       {
-        "id": "queued",
-        "label": "en cola",
-        "value": 1
-      },
-      {
         "id": "paused",
         "label": "en pausa",
         "value": 0
@@ -59,7 +54,7 @@
       {
         "id": "other_waiting",
         "label": "en espera",
-        "value": 2
+        "value": 3
       }
     ],
     "gauges": [],

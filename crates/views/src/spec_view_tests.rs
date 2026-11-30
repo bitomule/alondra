@@ -288,6 +288,7 @@ fn validated() -> DomainState {
             scenarios: vec![scenario("part", "Part of an order", "valid"), scenario("more", "More than what is left", "stale")], source: None, base: None, parts: Default::default(), base_parts: Default::default(), decisions: Default::default() }],
         suites: vec![DeliveredSuite { id: "billing/unit".into(), state: "valid".into(), verdict: Some(ValidationVerdict::Met), output: Some("test result: ok. 3 passed".into()) }],
         outside: vec!["README.md".into()],
+        ignored: 0,
         sections: vec![],
     };
     let task = state.tasks.get_mut(&"t-1".into()).unwrap();
@@ -341,7 +342,7 @@ fn judged_on_a_capture(image: Option<alondra_domain_model::StoredImage>) -> Doma
 #[test]
 fn a_delivery_shows_the_kept_captures_and_says_when_the_evidence_is_not_available() {
     let image = alondra_domain_model::StoredImage { file: format!("files/images/{}.png", "b".repeat(64)), fingerprint: format!("sha256:{}", "b".repeat(64)), bytes: 900, width: 390, height: 844 };
-    for (state, expected, unavailable) in [(judged_on_a_capture(Some(image)), "Validated", false), (judged_on_a_capture(None), "Evidence not available", true)] {
+    for (state, expected, unavailable) in [(judged_on_a_capture(Some(image)), "By judgment", false), (judged_on_a_capture(None), "Evidence not available", true)] {
         let view = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, "card:i-3", "");
         let [sheet] = sheets(&view, "specs")[..] else { panic!("{view:?}") };
         let result = scenario(sheet, "billing.partial/part").result.as_ref().unwrap();

@@ -30,6 +30,7 @@ pub(super) enum Act {
     McpServers,
     CloseMcpServers,
     OpenMcpDetail,
+    RetrySettings,
     McpAction(usize),
     OpenAccountDetail,
     BeginAccountOrder,
@@ -236,11 +237,29 @@ impl App {
     }
 
     pub(super) fn bindings(&self) -> Table {
-        let mut t = Table::default();
+        let mut table = self.screen_bindings();
+        if !self.letters_are_text() {
+            super::leave::bind(&mut table);
+        }
+        table
+    }
+
+    /// Whether a letter pressed now is written somewhere.
+    fn letters_are_text(&self) -> bool {
+        self.typing_in_a_box() || (self.modal.is_none() && self.elicitation.as_ref().is_some_and(|form| form.editing()))
+    }
+
+    /// Whether a text box of the TUI takes the keys, so its screen offers none.
+    fn typing_in_a_box(&self) -> bool {
         let finding = self.reader.as_ref().is_some_and(|r| r.find.as_ref().is_some_and(|find| find.editing));
         let searching = self.screen == Screen::Tasks && self.reader.is_none() && !self.schedules_open
             && self.search.as_ref().is_some_and(|search| search.editing);
-        if (self.composer.is_some() || self.cmdline.is_some() || finding || searching) && self.modal.is_none() {
+        (self.composer.is_some() || self.cmdline.is_some() || finding || searching) && self.modal.is_none()
+    }
+
+    fn screen_bindings(&self) -> Table {
+        let mut t = Table::default();
+        if self.typing_in_a_box() {
             return t;
         }
         if let Some(modal) = &self.modal {
@@ -294,7 +313,7 @@ impl App {
         }
         t.help(vec![char('?')], "?", tr!("help", "ayuda"), Act::Help);
         t.help(vec![char(':')], ":", tr!("command line: :q :inbox :tasks :settings :metrics :report :<number>",
-            "línea de órdenes: :q :inbox :tasks :ajustes :métricas :informe :<número>"), Act::CmdLine);
+            "línea de órdenes: :q :bandeja :tareas :ajustes :métricas :informe :<número>"), Act::CmdLine);
         t.help(vec![char(']')], "]", tr!("next Mac, when this terminal is connected to several",
             "siguiente Mac, si este terminal está conectado a varios"), Act::NextMac);
         t
@@ -351,14 +370,14 @@ impl App {
         if opens_image {
             t.add(vec![char('o')], "o", tr!("open the image", "abrir la imagen"), Act::ReaderOpen);
         }
-        let mut close = vec![char('q'), char('h'), plain(KeyCode::Left)];
+        let mut close = vec![char('h'), plain(KeyCode::Left)];
         if !opens_image {
             close.insert(0, char('o'));
         }
         if r.find.is_none() {
             close.insert(0, plain(KeyCode::Esc));
         }
-        t.add(close, if r.find.is_none() { "Esc/q" } else { "q" }, tr!("back", "volver"), Act::ReaderClose);
+        t.add(close, if r.find.is_none() { "Esc" } else { "h" }, tr!("back", "volver"), Act::ReaderClose);
     }
 
     /// The buttons and actions of the document on screen. In the reader the digits answer, so the
@@ -452,7 +471,6 @@ impl App {
         self.screen_action_bindings(t);
         t.add(vec![char('n')], "n", tr!("create", "crear"), Act::NewSchedule);
         t.add(vec![plain(KeyCode::Esc), plain(KeyCode::Tab), char('s')], "Esc", tr!("back", "volver"), Act::CloseSchedules);
-        t.help(vec![char('q')], "q", tr!("quit", "salir"), Act::Quit);
     }
 
     fn rules_bindings(&self, t: &mut Table) {
@@ -468,7 +486,6 @@ impl App {
             super::rules::Source::Task(_) => 'v',
         };
         t.add(vec![plain(KeyCode::Esc), char(toggle)], "Esc", tr!("back", "volver"), Act::CloseRules);
-        t.help(vec![char('q')], "q", tr!("quit", "salir"), Act::Quit);
     }
 
     fn crash_report_bindings(&self, t: &mut Table) {
@@ -479,7 +496,7 @@ impl App {
                 moves.extend(page_keys());
                 t.add(moves, "j/k", tr!("scroll", "desplazar"), Act::Move);
             }
-            t.add(vec![plain(KeyCode::Esc), char('q'), char('h'), plain(KeyCode::Left)], "Esc", tr!("back to the report", "volver al informe"), Act::CloseReport);
+            t.add(vec![plain(KeyCode::Esc), char('h'), plain(KeyCode::Left)], "Esc", tr!("back to the report", "volver al informe"), Act::CloseReport);
             return;
         }
         if let Some(built) = report.built() {
@@ -495,7 +512,7 @@ impl App {
                 t.add(vec![char('r')], "r", super::crash_report::send_rest_label(&built.send_rest_without), Act::ReportSendRest);
             }
         }
-        t.add(vec![plain(KeyCode::Esc), char('q')], "Esc", tr!("close", "cerrar"), Act::CloseReport);
+        t.add(vec![plain(KeyCode::Esc)], "Esc", tr!("close", "cerrar"), Act::CloseReport);
     }
 
     fn metrics_bindings(&self, t: &mut Table) {
@@ -507,7 +524,6 @@ impl App {
             t.add(vec![plain(KeyCode::Enter), char('o')], "⏎", tr!("show", "mostrar"), Act::MetricsOpen);
         }
         t.add(vec![plain(KeyCode::Esc)], "Esc", tr!("back", "volver"), Act::MetricsBack);
-        t.help(vec![char('q')], "q", tr!("quit", "salir"), Act::Quit);
     }
 
     fn mcp_servers_bindings(&self, t: &mut Table) {
@@ -533,7 +549,9 @@ impl App {
         if !screen.detail && screen.accounts.as_ref().is_some_and(|view| view.sections.iter().flat_map(|section| &section.actions).any(|action| action.enabled && action.id.starts_with("account_order:"))) {
             t.add(vec![char('o')], "o", tr!("reorder accounts", "ordenar cuentas"), Act::BeginAccountOrder);
         }
-        if screen.on_report_row() {
+        if screen.on_retry_row().is_some() {
+            t.add(vec![plain(KeyCode::Enter), char('1')], "Enter", tr!("retry", "reintentar"), Act::RetrySettings);
+        } else if screen.on_report_row() {
             t.add(vec![plain(KeyCode::Enter), char('1')], "Enter", tr!("open", "abrir"), Act::CrashReport);
         } else if screen.on_servers_row() {
             t.add(vec![plain(KeyCode::Enter), char('1')], "Enter", tr!("open", "abrir"), Act::OpenMcpDetail);
@@ -550,7 +568,6 @@ impl App {
         }
         t.add(vec![plain(KeyCode::Esc), char(',')], "Esc", tr!("back", "volver"), Act::CloseMcpServers);
         t.help(vec![char('M')], "Shift+M", tr!("metrics", "métricas"), Act::Metrics);
-        t.help(vec![char('q')], "q", tr!("quit", "salir"), Act::Quit);
     }
 
     fn screen_action_bindings(&self, t: &mut Table) {
@@ -649,7 +666,6 @@ impl App {
         };
         t.add(vec![plain(KeyCode::Tab), plain(KeyCode::BackTab)], "Tab", next, Act::NextScreen);
         t.add(vec![char('n')], "n", tr!("new", "nuevo"), Act::NewWork);
-        t.add(vec![char('q')], "q", tr!("quit", "salir"), Act::Quit);
     }
 
     /// Runs what the table says `key` does now; a key the table does not list does nothing.
@@ -738,6 +754,7 @@ impl App {
             Act::McpServers => self.open_mcp_servers(false),
             Act::CloseMcpServers => self.close_mcp_servers(),
             Act::OpenMcpDetail => self.open_mcp_detail(),
+            Act::RetrySettings => self.retry_settings(),
             Act::McpAction(index) => return self.mcp_server_action(index),
             Act::OpenAccountDetail => self.open_account_detail(),
             Act::BeginAccountOrder => self.begin_account_order(),

@@ -855,8 +855,8 @@ impl Context<'_> {
                 self.edge(index)?.end_turn(task, Some(error)).map_err(|why| Self::failed(index, why))?;
                 self.settle().await?;
             }
-            Step::ProviderDown { error, status, tasks, detail, said } => {
-                let error = ApiError { detail: detail.clone(), said: said.clone(), ..api_error(index, error, *status)? };
+            Step::ProviderDown { error, status, tasks, detail, said, without_reset } => {
+                let error = ApiError { detail: detail.clone(), said: said.clone(), without_reset: *without_reset, ..api_error(index, error, *status)? };
                 self.edge(index)?.set_outage(Some((error, tasks.clone())));
             }
             Step::ProviderUp => self.edge(index)?.set_outage(None),

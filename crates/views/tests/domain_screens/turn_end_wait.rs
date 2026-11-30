@@ -468,7 +468,7 @@ pub(super) fn rewoken(s: &mut DomainState, id: &str, prefix: &str, mut input: St
     input
 }
 
-fn held(s: &DomainState) -> Vec<(String, ClaudeHold)> {
+fn held(s: &DomainState) -> Vec<(String, ProviderHold)> {
     s.claude_held().into_iter().map(|held| (held.task.0, held.hold)).collect()
 }
 

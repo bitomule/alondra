@@ -69,6 +69,10 @@ final class MacSpecSheetSnapshotTests: XCTestCase {
         assertSpecs(height: 1500) { SpecSheetView(sheet: SpecSheetFixtures.delivery(spanish: $0, evidenceAvailable: false)) }
     }
 
+    func test_deliveryFolded() {
+        assertSpecs(height: 3000) { SpecSheetView(sheet: SpecSheetFixtures.deliveryFolded(spanish: $0)) }
+    }
+
     func test_validatingNow() {
         assertSpecs(height: 360) { SpecSheetView(sheet: SpecSheetFixtures.validating(spanish: $0)) }
     }

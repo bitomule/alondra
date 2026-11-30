@@ -1,0 +1,11 @@
+id = "new-request-composer"
+owns = [
+  "crates/cli-tui/src/tui/work.rs",
+]
+depends_on = []
+
+[[suite]]
+id = "tui"
+run = ["bazelisk", "test", "//crates/cli-tui:cli_tui_test"]
+tests = ["crates/cli-tui/src/tui/tests/new_request_composer.rs"]
+timeout_minutes = 60

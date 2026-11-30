@@ -221,9 +221,11 @@ pub(crate) fn hold(domain: &dyn Runtime, now: Millis) {
     let accounts: Vec<_> = state.accounts.iter().filter(|status| status.state == AccountState::SignedIn && status.billing != AccountBilling::PayPerUse).cloned().collect();
     let until = accounts.iter().map(|status| status.provider).collect::<std::collections::BTreeSet<_>>().into_iter()
         .filter_map(|provider| alondra_core::usage::margin_returns_at(provider, &accounts, &state.account_usage, now)).min();
+    let no_usage = accounts.iter().any(|status| state.account_usage.iter()
+        .any(|usage| usage.provider == status.provider && usage.account == status.id && usage.plan_exhausted(now)));
     drop(read);
     if until.is_none() {
-        domain.live().usage_pause.wait_for_session(now);
+        domain.live().usage_pause.wait_for_session(no_usage, now);
     } else {
         domain.live().usage_pause.exhaust_for_margin(until, now);
     }

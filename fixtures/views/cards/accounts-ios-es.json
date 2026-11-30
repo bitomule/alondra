@@ -4,11 +4,11 @@
   "view": "accounts",
   "key": "accounts",
   "client": "ios",
-  "version": "v081ca4991f4c29c1",
+  "version": "vb1ffc927d0da4a5d",
   "cursor": "cursor-1",
   "title": "Cuentas",
   "status": {
-    "version": "ve47aaae2024e68d7",
+    "version": "v959c14ee1b52c030",
     "summary": "2 preguntas · 3 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -51,11 +51,6 @@
         "id": "needs_you",
         "label": "esperando por ti",
         "value": 1
-      },
-      {
-        "id": "queued",
-        "label": "en cola",
-        "value": 0
       },
       {
         "id": "paused",
@@ -1058,7 +1053,7 @@
           "id": "claude-implementation",
           "icon": "machine",
           "title": "Claude · Implementación",
-          "subtitle": "Predeterminado nativo si se comunica",
+          "subtitle": "El modelo predeterminado de Claude",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -1100,7 +1095,7 @@
           "id": "claude-general",
           "icon": "machine",
           "title": "Claude · Trabajo general",
-          "subtitle": "Predeterminado nativo si se comunica",
+          "subtitle": "El modelo predeterminado de Claude",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -1142,7 +1137,7 @@
           "id": "claude-design",
           "icon": "machine",
           "title": "Claude · Diseño",
-          "subtitle": "Predeterminado nativo si se comunica",
+          "subtitle": "El modelo predeterminado de Claude",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -1184,7 +1179,7 @@
           "id": "claude-review",
           "icon": "machine",
           "title": "Claude · Revisión",
-          "subtitle": "Predeterminado nativo si se comunica",
+          "subtitle": "El modelo predeterminado de Claude",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -1226,7 +1221,7 @@
           "id": "claude-orchestrator",
           "icon": "machine",
           "title": "Claude · Orquestador",
-          "subtitle": "Predeterminado nativo si se comunica",
+          "subtitle": "El modelo predeterminado de Claude",
           "depth": 0,
           "struck": false,
           "actions": [

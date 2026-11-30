@@ -1179,8 +1179,8 @@ fn a_signed_out_turn_waits_on_the_sign_in_card_until_claude_answers_again() {
     let mut driver = slice.launch_with("Write the release notes signed-out");
     slice.settle(&mut driver);
     assert_eq!(Slice::read_cards(&*slice.domain), [], "no card that tells the task to go on");
-    let held: Vec<(String, ClaudeHold)> = slice.domain.read().state().claude_held().into_iter().map(|held| (held.task.0, held.hold)).collect();
-    assert_eq!(held, [(TASK.to_owned(), ClaudeHold::SignedOut)]);
+    let held: Vec<(String, ProviderHold)> = slice.domain.read().state().claude_held().into_iter().map(|held| (held.task.0, held.hold)).collect();
+    assert_eq!(held, [(TASK.to_owned(), ProviderHold::SignedOut)]);
     let listed = |domain: &DomainRuntime| -> Vec<InteractionId> {
         domain.read().index().waiting().iter().map(|item| { let InboxSubject::Interaction { interaction_id, .. } = &item.subject; interaction_id.clone() })
             .filter(|id| id.0.starts_with(SIGNED_OUT_PREFIX)).collect()
@@ -1215,11 +1215,11 @@ fn an_overloaded_api_holds_the_task_until_the_scheduled_probe_finds_claude_answe
     let slice = Slice::new();
     let mut driver = slice.launch_with("Write the release notes overloaded");
     slice.settle(&mut driver);
-    let held: Vec<(String, ClaudeHold)> = slice.domain.read().state().claude_held().into_iter().map(|held| (held.task.0, held.hold)).collect();
-    assert_eq!(held, [(TASK.to_owned(), ClaudeHold::Outage)]);
+    let held: Vec<(String, ProviderHold)> = slice.domain.read().state().claude_held().into_iter().map(|held| (held.task.0, held.hold)).collect();
+    assert_eq!(held, [(TASK.to_owned(), ProviderHold::Outage)]);
     assert_eq!(Slice::read_cards(&*slice.domain), [], "no card that tells the task to go on");
     slice.hosts.recover();
-    crate::claude_access::probe(&*slice.domain, ClaudeHold::Outage, None);
+    crate::provider_access::probe(&*slice.domain, ProviderHold::Outage, None);
     assert_eq!(driver.pending_permits(), 1, "the probe's dispatch reached the owner");
     driver.step(&|| false).unwrap();
     slice.settle(&mut driver);
@@ -1245,34 +1245,13 @@ fn a_turn_claude_opens_by_itself_on_the_usage_limit_that_holds_its_task_keeps_th
         driver.observe_written().unwrap();
     }
     assert!(!driver.host_to_replace(), "the owner keeps its host");
-    let held: Vec<(String, ClaudeHold)> = slice.domain.read().state().claude_held().into_iter().map(|held| (held.task.0, held.hold)).collect();
-    assert_eq!(held, [(TASK.to_owned(), ClaudeHold::Usage)], "one wait for the limit");
+    let held: Vec<(String, ProviderHold)> = slice.domain.read().state().claude_held().into_iter().map(|held| (held.task.0, held.hold)).collect();
+    assert_eq!(held, [(TASK.to_owned(), ProviderHold::Usage)], "one wait for the limit");
     assert_eq!(slice.domain.read().state().live_state(&TASK.into()), Some(alondra_domain::LiveState::WaitingCapacity(alondra_domain::Capacity::Usage)));
     driver.stop().unwrap();
 }
 
 #[cfg(not(feature = "real-hosts"))]
-// 25-26 Oct: the usage limit came back at 01:00 and the daemon woke only the nodes its hooks saw
-// stop. Usage coming back probes Claude with a task of the Agent SDK the limit holds too, whatever
-// its card says of the reset, and Claude answering it lets the task go on.
-#[test]
-fn usage_coming_back_lets_a_task_of_the_agent_sdk_the_limit_held_go_on() {
-    let slice = Slice::new();
-    let mut driver = slice.launch_with("Write the release notes rate-limited");
-    slice.settle(&mut driver);
-    let held: Vec<(String, ClaudeHold)> = slice.domain.read().state().claude_held().into_iter().map(|held| (held.task.0, held.hold)).collect();
-    assert_eq!(held, [(TASK.to_owned(), ClaudeHold::Usage)]);
-    slice.hosts.recover();
-    crate::usage_pause::wake_nodes(&*slice.domain);
-    assert_eq!(driver.pending_permits(), 1, "the probe's dispatch reached the owner");
-    driver.step(&|| false).unwrap();
-    slice.settle(&mut driver);
-    let prompts = slice.prompts();
-    assert!(prompts.last().is_some_and(|prompt| prompt.starts_with("Your usage limit has renewed")), "{prompts:?}");
-    assert!(slice.domain.read().state().claude_held().is_empty(), "Claude answered: nothing waits for the limit");
-    driver.stop().unwrap();
-}
-
 // Each launch made a provider binding of its own while the store keeps one active binding per
 // host: every task after the first was refused with BindingRevoked.
 #[cfg(not(feature = "real-hosts"))]
@@ -4099,6 +4078,47 @@ async fn a_claude_that_never_starts_in_its_resumed_session_ends_on_the_lost_host
     assert!(card.body.contains("Claude did not start in its session"), "{}", card.body);
     assert!(open_card(&restarted, HANDOFF_DOUBT_PREFIX).is_none(), "no card asks about a message");
     drop(owner);
+}
+
+#[cfg(not(feature = "real-hosts"))]
+// 30 November: the transcript of a node's session was gone, so every host given it ended before its
+// Claude started and the task got the card that says Alondra could not resume its session. The
+// input it went on with still waited for a slot: the gate gave it one at once and took the task over
+// with a fresh host, which ended the same way and closed the card for the user. Hosts started several
+// times a second for a day. The card holds the task until the user answers it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_on_the_lost_host_card_is_not_taken_over_by_the_gate_until_the_user_answers() {
+    let slice = Slice::new();
+    let mut driver = slice.launch_with("consume-and-hold");
+    slice.until_working(&mut driver);
+    let session = slice.starts()[0]["session"].as_str().unwrap().to_owned();
+    slice.kill_host_and_daemon(driver);
+    slice.hosts.forget(&session);
+    let restarted = slice.restart();
+    let resumed = slice.take_over(&restarted);
+    restarted.enable_sdk(slice.backend.clone());
+    let mut changed = restarted.subscribe();
+    let owner = Owner::spawn(resumed);
+    let reader = Arc::clone(&restarted);
+    changed.wait_for(|_| open_card(&reader, HOST_LOST_PREFIX).is_some()).await.unwrap();
+    drop(owner);
+    let card = open_card(&restarted, HOST_LOST_PREFIX).unwrap();
+    let lifecycle = restarted.state().unwrap().lifecycle_of(&TASK.into()).unwrap();
+    assert!(!lifecycle.pending_inputs().is_empty(), "what the task goes on with still waits");
+    let generation = owner_generation(&slice.database);
+
+    for _ in 0..3 {
+        crate::admission::pass_at(&*restarted, &slice._home, alondra_core::now_millis()).await.unwrap();
+        restarted.join_retakes();
+    }
+    assert!(!restarted.state().unwrap().waits_for_turn(&TASK.into()), "the card, not a slot, is what the task waits for");
+    assert_eq!(owner_generation(&slice.database), generation, "no host took the task over on its own");
+    assert_eq!(open_card(&restarted, HOST_LOST_PREFIX).map(|open| open.id), Some(card.id.clone()), "the card waits for the user");
+
+    answer(&restarted, &card.id, RETAKE);
+    restarted.join_retakes();
+    assert!(owner_generation(&slice.database) > generation, "the user's answer takes the task over");
+    restarted.stop_sdk_owners();
 }
 
 

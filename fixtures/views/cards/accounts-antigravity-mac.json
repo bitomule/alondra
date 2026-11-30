@@ -4,11 +4,11 @@
   "view": "accounts",
   "key": "accounts",
   "client": "mac",
-  "version": "vfa033cae144795be",
+  "version": "v21e58035e4ae3048",
   "cursor": "cursor-1",
   "title": "Accounts",
   "status": {
-    "version": "v2449cfcaedc9d3ba",
+    "version": "vde20dbce9c06d482",
     "summary": "2 questions · 3 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -51,11 +51,6 @@
         "id": "needs_you",
         "label": "waiting for you",
         "value": 1
-      },
-      {
-        "id": "queued",
-        "label": "queued",
-        "value": 0
       },
       {
         "id": "paused",
@@ -703,7 +698,7 @@
           "id": "antigravity-implementation",
           "icon": "machine",
           "title": "Antigravity · Implementation",
-          "subtitle": "Native default when advertised",
+          "subtitle": "Antigravity's default model",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -745,7 +740,7 @@
           "id": "antigravity-general",
           "icon": "machine",
           "title": "Antigravity · General work",
-          "subtitle": "Native default when advertised",
+          "subtitle": "Antigravity's default model",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -787,7 +782,7 @@
           "id": "antigravity-design",
           "icon": "machine",
           "title": "Antigravity · Design",
-          "subtitle": "Native default when advertised",
+          "subtitle": "Antigravity's default model",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -829,7 +824,7 @@
           "id": "antigravity-review",
           "icon": "machine",
           "title": "Antigravity · Review",
-          "subtitle": "Native default when advertised",
+          "subtitle": "Antigravity's default model",
           "depth": 0,
           "struck": false,
           "actions": [

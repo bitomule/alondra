@@ -39,11 +39,25 @@ Alondra accepts that end because every validation of the round is met; it never 
 findings to decide. The round ends as blocked, not failed, and does not count toward the three
 failed rounds after which the user decides. A new implementer takes the work with the findings in
 its packet. Everything the validator recorded keeps counting at the same fingerprints: after the
-implementer resolves what blocked the delivery, it runs alondra spec validate. If it lists
-something, a new validator checks only that; if it lists nothing, the implementer delivers.
+implementer resolves what blocked the delivery, it asks for validation again. If something is
+listed, a new validator checks only that; if nothing is, the implementer delivers.
+
+What asking for validation lists on a commit is exactly what the delivery of that commit needs,
+so the two never disagree. It lists what the spec engine finds not valid there, and also every
+ledger entry the branch changed that no validator recorded in Alondra with that fingerprint and
+verdict: an entry written with alondra spec run or alondra spec record outside a round, or at a
+commit other than the one its round validated. The spec engine alone finds such an entry valid,
+so alondra spec validate does not show it, but the delivery refuses it as unrecorded. Listing it
+lets a validator judge it and record it, and the delivery then goes through without removing
+anything from the ledger. When a delivery is refused for such an entry and no round is open,
+the refusal says to ask for validation.
 
 In a task without stages the agent that validates is the one that did the work, so it is told
-to fix what blocks the delivery and go on, with no new agent.
+to fix what blocks the delivery and go on, with no new agent. That includes work it had to change
+after the commit its round validates, such as a build the base branch broke: it ends the round
+with end_validation saying what changed and why, and asks for validation on its new commit, which
+opens a new round there. While the round is open, asking for validation is refused, and the
+refusal names that way out.
 
 ## A task that continues another
 <!-- section: task-flow.continuation-overview explains: task-flow.continuation, decision:a-continuation-owns-the-open-pull-requests, decision:validations-carry-over-to-a-continuation -->

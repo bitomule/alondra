@@ -399,7 +399,7 @@ fn draw_head(f: &mut Frame, app: &App, area: Rect) {
             .collect()
     };
     let working = tallies(&["working"]);
-    let tasks = tallies(&["working", "needs_you", "queued", "paused", "other_waiting"]);
+    let tasks = tallies(&["working", "needs_you", "paused", "other_waiting"]);
     let fits = |spans: &[Span]| {
         lw + spans.iter().map(Span::width).sum::<usize>() + 2 <= area.width as usize
     };
@@ -468,12 +468,6 @@ fn bars(
             out.extend(usage_badge(gauge));
             continue;
         }
-        let hot = gauge.level == alondra_view_model::Level::Hot;
-        let color = match gauge.level {
-            alondra_view_model::Level::Calm => ACCENT,
-            alondra_view_model::Level::Warm => Color::Yellow,
-            alondra_view_model::Level::Hot => Color::LightRed,
-        };
         out.push(Span::raw(if named { "  " } else { " " }));
         if named {
             out.push(Span::styled(
@@ -481,28 +475,33 @@ fn bars(
                 Style::new().fg(SOFT),
             ));
         }
-        let filled = ((gauge.value.clamp(0.0, 1.0) * BAR_CELLS as f64).round() as usize).max(1);
-        out.push(Span::styled("▰".repeat(filled), Style::new().fg(color)));
-        out.push(Span::styled(
-            "▱".repeat(BAR_CELLS - filled),
-            Style::new().fg(DIM),
-        ));
-        out.push(Span::styled(
-            format!(" {}", gauge.text),
-            if hot {
-                Style::new()
-                    .fg(Color::LightRed)
-                    .add_modifier(Modifier::BOLD)
-            } else {
-                Style::new().fg(DIM)
-            },
-        ));
+        out.extend(gauge_bar(gauge));
     }
     out.push(Span::raw(" "));
     out
 }
 
 pub(super) const BAR_CELLS: usize = 4;
+
+/// A gauge's bar and what it reads, as the header and the help draw it.
+pub(super) fn gauge_bar(gauge: &alondra_view_model::Gauge) -> [Span<'static>; 3] {
+    let hot = gauge.level == alondra_view_model::Level::Hot;
+    let color = match gauge.level {
+        alondra_view_model::Level::Calm => ACCENT,
+        alondra_view_model::Level::Warm => Color::Yellow,
+        alondra_view_model::Level::Hot => Color::LightRed,
+    };
+    let filled = ((gauge.value.clamp(0.0, 1.0) * BAR_CELLS as f64).round() as usize).max(1);
+    let reading = match hot {
+        true => Style::new().fg(Color::LightRed).add_modifier(Modifier::BOLD),
+        false => Style::new().fg(DIM),
+    };
+    [
+        Span::styled("▰".repeat(filled), Style::new().fg(color)),
+        Span::styled("▱".repeat(BAR_CELLS - filled), Style::new().fg(DIM)),
+        Span::styled(format!(" {}", gauge.text), reading),
+    ]
+}
 
 fn draw_views_inbox(f: &mut Frame, app: &mut App, home: &alondra_view_model::View, area: Rect) {
     if !app.view_navigation.is_empty() && app.current_view().is_some_and(|view|
@@ -946,7 +945,8 @@ fn draw_mcp_servers(f: &mut Frame, app: &mut App, area: Rect) {
                 }
                 lines.push(Line::from(title.to_owned().bold().fg(DIM)));
             }
-            super::mcp_servers::Entry::Note(text) => lines.push(Line::from(text.to_owned().fg(DIM))),
+            super::mcp_servers::Entry::Note(text) => lines.extend(super::md::wrap(
+                vec![Span::styled(text.to_owned(), Style::new().fg(DIM))], width.saturating_sub(2), vec![Span::raw("  ")], vec![Span::raw("  ")])),
             super::mcp_servers::Entry::Row(row) => {
                 let start = lines.len();
                 lines.extend(super::mcp_servers::row_lines(&screen.shown(row), width, index == screen.sel));
@@ -1801,8 +1801,8 @@ fn composer_keys(c: &super::Composer) -> Vec<(String, String)> {
                 k("↑/↓", tr!("setting", "ajuste")),
                 k("⏎", tr!("shows its values", "muestra sus valores")),
                 k("p", tr!("project", "proyecto")),
-                k("i", tr!("issue", "issue")),
-                k("x", tr!("drop the issue", "quita la issue")),
+                k("i", tr!("issue", "incidencia")),
+                k("x", tr!("drop the issue", "quita la incidencia")),
                 k("Tab", tr!("back to the text", "vuelve al texto")),
             ];
         }
@@ -1810,7 +1810,7 @@ fn composer_keys(c: &super::Composer) -> Vec<(String, String)> {
             k("⏎", composer_action(&c.target)),
             k(
                 "Tab",
-                tr!("project, issue and options", "proyecto, issue y opciones"),
+                tr!("project, issue and options", "proyecto, incidencia y opciones"),
             ),
             k("Alt+⏎", tr!("new line", "nueva línea")),
             k(
@@ -2033,9 +2033,12 @@ fn packed(pieces: &[&[Span<'static>]], width: usize) -> Vec<Line<'static>> {
     rows
 }
 
+const HELP_WIDTH: u16 = 96;
+
 /// The help screen: every key of the screen behind it, from the same table the key bar and the
-/// handler read, then what the header bars mean and the keys that work everywhere.
-pub(super) fn help_lines(app: &App) -> Vec<Line<'static>> {
+/// handler read, then what the header bars mean and the keys that work everywhere. `width` is what
+/// a line has inside its box.
+pub(super) fn help_lines(app: &App, width: usize) -> Vec<Line<'static>> {
     let section = |t: &str| {
         Line::from(Span::styled(
             format!(" {t}"),
@@ -2061,8 +2064,8 @@ pub(super) fn help_lines(app: &App) -> Vec<Line<'static>> {
     lines.push(Line::default());
     lines.extend([
         section(tr!(
-            "Bars in the header, left to right",
-            "Barras de la cabecera, de izquierda a derecha"
+            "In the header",
+            "En la cabecera"
         )),
         row(
             tr!("● usage", "● uso"),
@@ -2071,27 +2074,12 @@ pub(super) fn help_lines(app: &App) -> Vec<Line<'static>> {
                 "margen de tus cuentas de cada proveedor: verde con margen, amarillo por encima del ritmo de hoy, queda poco o una cuenta parada, rojo si el trabajo nuevo espera, gris sin dato; u abre cada cuenta"
             ),
         ),
-        row(
-            "RAM",
-            tr!("the Mac's memory in use", "memoria del Mac en uso"),
-        ),
-        row(
-            "CPU",
-            tr!(
-                "the Mac's CPU in use; red when the load is too high to trust the readings",
-                "CPU del Mac en uso; en rojo si la carga es tan alta que las lecturas no son fiables"
-            ),
-        ),
-        row(
-            tr!("disk", "disco"),
-            tr!(
-                "free space on the Mac's disk; red when it is nearly full",
-                "espacio libre en el disco del Mac; en rojo si casi está lleno"
-            ),
-        ),
         Line::default(),
-        section(tr!("Always", "Siempre")),
     ]);
+    if let Some(status) = &app.view_status {
+        lines.extend(super::help_gauges::lines(&status.gauges, width));
+    }
+    lines.push(section(tr!("Always", "Siempre")));
     lines.extend(always.iter().map(|binding| row(&binding.hint, &binding.label)));
     lines.extend([
         row("Ctrl-c", tr!("quit", "salir")),
@@ -2108,19 +2096,8 @@ pub(super) fn help_lines(app: &App) -> Vec<Line<'static>> {
 
 fn draw_help(f: &mut Frame, app: &mut App) {
     let area = f.area();
-    let mut lines = help_lines(app);
-    if let Some(status) = &app.view_status {
-        for gauge in status.gauges.iter().filter(|gauge| gauge.id != USAGE) {
-            if let Some(detail) = &gauge.detail {
-                lines.push(Line::from(format!("{}: {detail}", gauge.label)).fg(DIM));
-            }
-            for part in &gauge.parts {
-                let detail = part.detail.as_deref().map(|detail| format!(" · {detail}")).unwrap_or_default();
-                lines.push(Line::from(format!("  {}: {}{detail}", part.label, part.text)).fg(DIM));
-            }
-        }
-    }
-    let w = 96.min(area.width.saturating_sub(2));
+    let w = HELP_WIDTH.min(area.width.saturating_sub(2));
+    let lines = help_lines(app, w.saturating_sub(2) as usize);
     let h = (lines.len() as u16 + 2).min(area.height.saturating_sub(2));
     let r = Rect {
         x: area.x + (area.width - w) / 2,

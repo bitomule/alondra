@@ -878,7 +878,7 @@ fn every_node_limit_the_mac_offers_is_reached_with_the_arrows_and_picked_with_en
     assert!(confirmed.contains("Limit: 8, set by you · automatic would be 6") && !confirmed.contains("Nodes at once: 8"), "{confirmed}");
 }
 
-fn mixed_provider_accounts() -> ViewDocument {
+pub(super) fn mixed_provider_accounts() -> ViewDocument {
     let mut view: ViewDocument = serde_json::from_value(super::parity::view_fixture("accounts-ios.json")).unwrap();
     let template = view.sections.iter().flat_map(|section| &section.items).find_map(|item| match item { alondra_views::Item::Row(row) => Some(row.clone()), _ => None }).unwrap();
     view.account_configuration = Some(alondra_views::AccountConfigurationPresentation { version: "cfg-one".into() });

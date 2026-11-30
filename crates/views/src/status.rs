@@ -58,11 +58,6 @@ pub(super) fn build(context: &RenderContext<'_>) -> Status {
                 value: activity.needs_you,
             },
             Count {
-                id: "queued".into(),
-                label: t!(context.lang, "queued", "en cola").into(),
-                value: activity.queued,
-            },
-            Count {
                 id: "paused".into(),
                 label: t!(context.lang, "paused", "en pausa").into(),
                 value: activity.paused,
@@ -70,7 +65,7 @@ pub(super) fn build(context: &RenderContext<'_>) -> Status {
             Count {
                 id: "other_waiting".into(),
                 label: t!(context.lang, "waiting", "en espera").into(),
-                value: activity.waiting,
+                value: activity.queued + activity.waiting,
             },
         ],
         gauges: context.live.gauges.clone(),
@@ -91,8 +86,13 @@ pub(super) fn build(context: &RenderContext<'_>) -> Status {
             paused_by_user: exhausted.paused_by_user,
         }),
         session_wait: context.live.waits_for_session.then(|| super::Notice {
-            text: t!(context.lang, "No provider account is available · check Accounts",
-                "No hay ninguna cuenta de proveedor disponible · revisa Cuentas").into(),
+            text: if context.live.waits_for_room {
+                t!(context.lang, "No usage left · goes on when an account has room",
+                    "Sin margen de uso · sigue cuando una cuenta tenga margen")
+            } else {
+                t!(context.lang, "No provider account is available · check Accounts",
+                    "No hay ninguna cuenta de proveedor disponible · revisa Cuentas")
+            }.into(),
             tone: Tone::Warning,
             action: None,
         }),

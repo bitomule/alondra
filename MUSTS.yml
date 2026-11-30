@@ -637,6 +637,7 @@ checks:
   crate-daemon-engine:
     uses: bazel/test
     paths:
+      - "specs/usage-hold/boundary.toml"
       - ".bazelrc"
       - ".bazelversion"
       - "agent-host/*.ts"

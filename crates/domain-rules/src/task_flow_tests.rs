@@ -83,7 +83,7 @@ fn record(verdict: ValidationVerdict) -> Command {
 fn reading(owed: Vec<ValidationItem>) -> Command {
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: HEAD.into(), worktree: true, specs: true, owed, problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
-        base: Some(BASE.into()), tip: None, pr_base: None, default_branch: Some("main".into()), spec_changes: vec![],
+        base: Some(BASE.into()), tip: None, pr_base: None, default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0,
     } }
 }
 fn present(id: &str) -> Command {
@@ -466,7 +466,11 @@ fn work_the_original_validated_is_delivered_by_the_task_that_continues_it() {
     let mut s = approved();
     validated_task(&mut s, "t-a", None);
     continuing(&mut s, Some("t-a"), ValidationVerdict::Met, "sha256:unit");
-    let ready = Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![], scope: vec![] };
+    let ledger = the(&s, "t").validation.readings.last().unwrap().ledger.clone();
+    assert_eq!(ledger.len(), 1, "the commit's ledger holds the entry the original recorded");
+    let items = s.to_validate(&"t".into(), vec![], &ledger);
+    assert!(items.is_empty(), "the entry the original recorded counts for the task that continues it: {items:?}");
+    let ready = Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items, scope: vec![] };
     assert_eq!(exec(&mut s, node("a"), ready).unwrap_err().code, "nothing_to_validate");
     must(&mut s, node("a"), present_done("result-1"));
     delivered(&s);
@@ -578,7 +582,7 @@ fn pr_reading(commit: &str, owed: Vec<ValidationItem>, changed: Vec<String>) -> 
     let ledger = round_items().into_iter().map(|item| LedgerEntry { subject: item.subject, kind: item.kind, inputs: item.inputs, verdict: ValidationVerdict::Met }).collect();
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: commit.into(), worktree: false, specs: true, owed, problems: vec![], ledger, stray: vec![], since: Some(C1.into()), changed,
-        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![],
+        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0,
     } }
 }
 /// The pull request received `head`.
@@ -647,7 +651,11 @@ fn after_the_update_only_what_the_spec_engine_lists_is_validated_again() {
     block(&mut s, "c");
     next_stage(&mut s, "i", 4);
     let changed = ValidationItem { inputs: "sha256:unit-after-c2".into(), ..item(UNIT, ValidationKind::Suite) };
-    must(&mut s, node("i"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: vec![changed.clone()], scope: vec![] });
+    let entry = |listed: ValidationItem| LedgerEntry { subject: listed.subject, kind: listed.kind, inputs: listed.inputs, verdict: ValidationVerdict::Met };
+    let ledger: Vec<LedgerEntry> = round_items().into_iter().map(entry).collect();
+    let items = s.to_validate(&"t".into(), vec![changed.clone()], &ledger);
+    assert_eq!(items, [changed.clone()], "round 1's records keep billing.partial/part out, and billing/unit is listed at its new fingerprint only");
+    must(&mut s, node("i"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items, scope: vec![] });
     let task = the(&s, "t");
     let round = task.validation.current().unwrap();
     assert_eq!((round.number, round.head.as_str()), (2, C2));
@@ -695,11 +703,113 @@ fn the_agent_of_a_task_without_stages_fixes_what_blocks_its_own_delivery() {
     assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Blocked);
     let said = told(&s);
     let last = said.last().expect("the agent is told how to go on");
-    let steps = ["Fix what blocks the delivery", "alondra spec validate", "present_result", "ready_for_validation"];
+    let steps = ["Fix what blocks the delivery", "commit and push", "then call ready_for_validation", "When it answers nothing_to_validate, deliver with present_result"];
     for step in steps {
         assert!(last.contains(step), "it is told «{step}»: {last}");
     }
     assert_eq!((the(&s, "t").stages.handover, runs(&s)), (None, 1), "the task has no handover");
+}
+
+// spec: task-flow.blocked-delivery/open-round-refusal-names-the-exit
+#[test]
+fn the_agent_of_a_task_without_stages_that_changed_its_work_during_its_round_is_told_the_way_out() {
+    let mut s = approved();
+    must(&mut s, node("a"), ready());
+    must(&mut s, node("a"), record(ValidationVerdict::Met));
+    let fixed = Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: vec![item(FULL, ValidationKind::Adequate)], scope: vec![] };
+    let refused = exec(&mut s, node("a"), fixed.clone()).unwrap_err();
+    assert_eq!(refused.code, "validation_open");
+    for wanted in ["If you changed your work after the commit this round validates, for a reason outside your specs",
+        "end the round with end_validation saying what changed and why", "then call ready_for_validation on your new commit"] {
+        assert!(refused.message.contains(wanted), "the refusal says «{wanted}»: {}", refused.message);
+    }
+    must(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "The base branch removed a crate the build named; fixed in c2".into() });
+    must(&mut s, node("a"), fixed);
+    let round = the(&s, "t").validation.current().cloned().unwrap();
+    assert_eq!((round.number, round.head.as_str(), round.state), (2, C2, RoundState::Validating), "the way out it names is accepted");
+}
+
+// spec: task-flow.blocked-delivery/lists-unrecorded-ledger-entries
+#[test]
+fn asking_for_validation_lists_the_ledger_entries_no_validator_recorded_as_the_delivery_refuses_them() {
+    let mut s = approved();
+    let full = item(FULL, ValidationKind::Adequate);
+    let unit_c1 = ValidationItem { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c1".into() };
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![full.clone(), unit_c1.clone()], scope: vec![] });
+    must(&mut s, node("a"), record(ValidationVerdict::Met));
+    must(&mut s, node("a"), Command::RecordValidation {
+        task_id: "t".into(), subject: UNIT.into(), check: ValidationKind::Suite, verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None,
+        output: Some("test result: ok".into()), evidence: vec![], inputs: unit_c1.inputs.clone(), listed: None,
+    });
+    must(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "The build is broken on this commit".into() });
+    assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Blocked);
+    let entry = |subject: &str, kind, inputs: &str| LedgerEntry { subject: subject.into(), kind, inputs: inputs.into(), verdict: ValidationVerdict::Met };
+    let ledger = vec![entry(FULL, ValidationKind::Adequate, &full.inputs), entry(UNIT, ValidationKind::Suite, "sha256:unit-c2")];
+    let unit = ValidationItem { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c2".into() };
+    let listed = s.to_validate(&"t".into(), vec![], &ledger);
+    assert_eq!(listed, [unit.clone()], "with nothing the engine lists, only the entry no validator recorded at its fingerprint is listed: the record at c1 does not count");
+    let changed = ValidationItem { inputs: "sha256:unit-c3".into(), ..unit.clone() };
+    assert_eq!(s.to_validate(&"t".into(), vec![changed.clone()], &ledger), [changed], "what the engine lists keeps its current fingerprint, without the stale entry");
+    let Command::RecordCommitReading { reading: mut read, .. } = reading(vec![]) else { unreachable!() };
+    read.ledger = ledger;
+    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: read });
+    let Err(refused) = exec(&mut s, node("a"), present("result-1")) else { panic!("the delivery refuses the unrecorded entry") };
+    assert_eq!(refused.code, "ledger_unrecorded");
+    assert_eq!(s.delivery_check(&"t".into(), &[DeliveryTarget::Text { text: "Done".into() }]).to_validate(), Some((HEAD.to_owned(), vec![unit.clone()])),
+        "the delivery needs exactly what asking for validation lists");
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: listed, scope: vec![] });
+    let round = the(&s, "t").validation.current().cloned().unwrap();
+    assert_eq!((round.number, round.head.as_str()), (2, C2));
+    assert_eq!(round.items.iter().map(|item| (item.subject.as_str(), item.kind, item.inputs.as_str())).collect::<Vec<_>>(), [(UNIT, ValidationKind::Suite, "sha256:unit-c2")]);
+}
+
+// spec: task-flow.blocked-delivery/round-and-delivery-agree
+#[test]
+fn recording_the_unrecorded_entry_a_round_lists_lets_its_delivery_through() {
+    let mut s = approved();
+    let unit = ValidationItem { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c2".into() };
+    let full = item(FULL, ValidationKind::Adequate);
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![full.clone(), unit.clone()], scope: vec![] });
+    must(&mut s, node("a"), Command::RecordValidation {
+        task_id: "t".into(), subject: UNIT.into(), check: ValidationKind::Suite, verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None,
+        output: None, evidence: vec![], inputs: unit.inputs.clone(), listed: Some(vec![full.clone(), unit.clone()]),
+    });
+    let mut judged = record(ValidationVerdict::Met);
+    if let Command::RecordValidation { listed, .. } = &mut judged {
+        *listed = Some(vec![full.clone()]);
+    }
+    must(&mut s, node("a"), judged);
+    let items: Vec<(String, ValidationState)> = the(&s, "t").validation.current().unwrap().items.iter().map(|item| (item.subject.clone(), item.state)).collect();
+    assert_eq!(items, [(FULL.to_owned(), ValidationState::Met)], "the entry a record now backs leaves what the round lists");
+    let Command::RecordCommitReading { reading: mut read, .. } = reading(vec![]) else { unreachable!() };
+    read.ledger = vec![LedgerEntry { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: unit.inputs.clone(), verdict: ValidationVerdict::Met }];
+    read.since = Some(HEAD.into());
+    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: read });
+    let mut delivery = present("result-1");
+    if let Command::PresentResult { checklist, .. } = &mut delivery {
+        *checklist = vec![ChecklistMark { item: "1".into(), evidence: vec![Evidence { kind: EvidenceKind::Scenario, value: FULL.into(), detail: None }] }];
+    }
+    must(&mut s, node("a"), delivery);
+    assert_eq!(the(&s, "t").final_presentation, Some("result-1".into()), "the delivery is accepted with the ledger as it was");
+}
+
+// spec: task-flow.blocked-delivery/unrecorded-refusal-names-the-exit
+#[test]
+fn the_refusal_of_an_unrecorded_ledger_entry_without_an_open_round_names_ready_for_validation() {
+    let mut s = approved();
+    must(&mut s, node("a"), ready());
+    must(&mut s, node("a"), record(ValidationVerdict::Met));
+    must(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "The build is broken on this commit".into() });
+    let unit = LedgerEntry { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c2".into(), verdict: ValidationVerdict::Met };
+    let Command::RecordCommitReading { reading: mut read, .. } = reading(vec![]) else { unreachable!() };
+    read.ledger = vec![unit];
+    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: read });
+    let refused = exec(&mut s, node("a"), present("result-1")).unwrap_err();
+    assert_eq!(refused.code, "ledger_unrecorded");
+    for wanted in ["billing/unit (suite)", "Call ready_for_validation: it lists these entries", "without removing it from the ledger"] {
+        assert!(refused.message.contains(wanted), "the refusal says «{wanted}»: {}", refused.message);
+    }
+    assert!(!refused.message.contains("remove those entries"), "{}", refused.message);
 }
 
 // spec: task-flow.blocked-delivery/conflict-refusal-names-the-exit
@@ -707,7 +817,13 @@ fn the_agent_of_a_task_without_stages_fixes_what_blocks_its_own_delivery() {
 fn the_refusal_of_a_validators_conflicting_pull_request_names_the_exit() {
     let mut s = staged_validating();
     meet_all(&mut s, "c");
-    let refused = validator_conflicts_text("https://github.com/owner/repo/pull/1", "main");
+    let mut implementer = s.clone();
+    implementer.tasks.get_mut(&TaskId::from("t")).unwrap().stages.runs.retain(|run| run.role != Some(ExecutionRole::Validator));
+    let theirs = presentation_conflicts(&implementer, &"t".into(), "https://github.com/owner/repo/pull/1", "main");
+    assert!(theirs.message.contains("rebase") && !theirs.message.contains("end_validation"), "anyone but the validator updates its branch: {}", theirs.message);
+    let refusal = presentation_conflicts(&s, &"t".into(), "https://github.com/owner/repo/pull/1", "main");
+    assert_eq!(refusal.code, "pr_conflicts", "the result is refused with pr_conflicts");
+    let refused = refusal.message;
     for wanted in ["conflicts with its base branch main", "End your round with end_validation", "saying in your findings what blocks the delivery",
         "every validation you recorded stays recorded", "an implementer resolves the conflicts", "never rebases"] {
         assert!(refused.contains(wanted), "the refusal says «{wanted}»: {refused}");
@@ -1196,6 +1312,9 @@ const OWNED: [(&str, &str); 11] = [
     ("crates/domain-model/src/checks/open_pr.rs", include_str!("../../domain-model/src/checks/open_pr.rs")),
     ("crates/domain-model/src/checks/stall.rs", include_str!("../../domain-model/src/checks/stall.rs")),
     ("crates/domain-model/src/checks/spec_rules.rs", include_str!("../../domain-model/src/checks/spec_rules.rs")),
+    ("crates/domain-model/src/validation.rs", include_str!("../../domain-model/src/validation.rs")),
+    ("crates/engine-ports/src/spec_reading.rs", include_str!("../../engine-ports/src/spec_reading.rs")),
+    ("crates/daemon-server/src/validation_checks.rs", include_str!("../../daemon-server/src/validation_checks.rs")),
 ];
 fn boundary() -> toml::Table {
     BOUNDARY.parse().expect("the boundary of task-flow reads")
@@ -1221,4 +1340,145 @@ fn the_rules_of_the_task_flow_never_reach_the_disk_the_network_a_program_or_a_th
 #[test]
 fn the_only_component_the_task_flow_depends_on_is_the_spec_engine() {
     assert_eq!(strings(&boundary(), "depends_on"), vec!["spec-engine".to_owned()]);
+}
+
+// ---- A delivery that changes a file no spec covers is not presented ----
+
+/// What Alondra read of the pull request's commit `commit`: `uncovered` are the files it changed
+/// that no spec covers, `count` how many there are in all.
+fn covering(commit: &str, specs: bool, uncovered: Vec<String>, count: u32, spec_changes: Vec<SpecFileChange>) -> Command {
+    Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
+        commit: commit.into(), worktree: false, specs, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
+        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes, uncovered, uncovered_count: count,
+    } }
+}
+fn present_pull_request(id: &str, pr: &str, head: &str) -> Command {
+    let targets = vec![DeliveryTarget::PullRequest { pr_id: pr.into(), head: head.into() }];
+    Command::PresentResult {
+        attachments: vec![], task_id: "t".into(), interaction_id: id.into(), body: "Refunds pay 40 EUR".into(),
+        card: CardSpec::delivery("Review the result", &targets, true), targets, is_final: true, nothing_to_review: false, checklist: vec![],
+    }
+}
+fn without_spec(paths: &[&str]) -> (Vec<String>, u32) {
+    (paths.iter().map(|path| (*path).to_owned()).collect(), paths.len() as u32)
+}
+fn files_without_spec(check: DeliveryCheck) -> (Vec<String>, u32) {
+    match check {
+        DeliveryCheck::FilesWithoutSpec { paths, total } => (paths, total),
+        other => panic!("the delivery is not held for files without a spec: {other:?}"),
+    }
+}
+fn is_presented(s: &DomainState, id: &str) -> bool {
+    the(s, "t").final_presentation == Some(id.into())
+}
+
+// spec: task-flow.uncovered-files/uncovered-refused
+#[test]
+fn a_delivery_that_changes_a_file_no_spec_covers_is_refused_naming_it_and_the_way_out() {
+    let mut s = with_pr();
+    let (paths, count) = without_spec(&["tools/report.py"]);
+    must(&mut s, Actor::System, covering(HEAD, true, paths, count, vec![]));
+
+    let refused = exec(&mut s, node("a"), present_pull_request("result-1", PR, HEAD)).unwrap_err();
+
+    assert_eq!(refused.code, "files_without_spec");
+    assert!(refused.message.contains("tools/report.py"), "{}", refused.message);
+    for way_out in ["boundary.toml", "`ignore`", "alondra.toml", "changes of specs the user approves"] {
+        assert!(refused.message.contains(way_out), "the refusal lacks «{way_out}»: {}", refused.message);
+    }
+    assert!(!is_presented(&s, "result-1"), "nothing is presented");
+}
+
+// spec: task-flow.uncovered-files/every-task-of-the-project
+#[test]
+fn every_kind_of_task_of_a_project_with_specs_is_held_for_a_file_no_spec_covers() {
+    let (paths, count) = without_spec(&["tools/report.py"]);
+
+    let mut staged = staged_validating();
+    must(&mut staged, Actor::System, covering(C1, true, paths.clone(), count, vec![]));
+    let staged_targets = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: C1.into() }];
+
+    let mut own_specs = approved();
+    must(&mut own_specs, node("a"), Command::RegisterPr {
+        task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+    });
+    must(&mut own_specs, Actor::System, covering(HEAD, true, paths.clone(), count, vec![]));
+
+    let mut no_specs = with_pr();
+    must(&mut no_specs, Actor::System, covering(HEAD, true, paths.clone(), count, vec![]));
+
+    let targets = vec![DeliveryTarget::PullRequest { pr_id: PR.into(), head: HEAD.into() }];
+    assert!(the(&own_specs, "t").validates_itself() && !the(&no_specs, "t").gated() && the(&staged, "t").stages.staged);
+    for (kind, check) in [
+        ("a task in stages", staged.delivery_check(&"t".into(), &staged_targets)),
+        ("a task without stages whose specs were approved", own_specs.delivery_check(&"t".into(), &targets)),
+        ("a task without stages and without specs", no_specs.delivery_check(&"t".into(), &targets)),
+    ] {
+        assert_eq!(files_without_spec(check), (paths.clone(), count), "{kind}");
+    }
+}
+
+// spec: task-flow.uncovered-files/covered-by-another-component
+#[test]
+fn a_delivery_whose_files_are_all_covered_is_presented() {
+    let mut s = with_pr();
+    must(&mut s, Actor::System, covering(HEAD, true, vec![], 0, vec![]));
+
+    must(&mut s, node("a"), present_pull_request("result-1", PR, HEAD));
+
+    assert!(is_presented(&s, "result-1"));
+}
+
+// spec: task-flow.uncovered-files/ignored-files-pass-and-count
+#[test]
+fn files_the_specs_ignore_never_hold_a_delivery() {
+    let mut s = with_pr();
+    must(&mut s, Actor::System, covering(HEAD, true, vec![], 0, vec![]));
+
+    must(&mut s, node("a"), present_pull_request("result-1", PR, HEAD));
+
+    assert!(is_presented(&s, "result-1"), "a reading counts no ignored file as uncovered");
+}
+
+// spec: task-flow.uncovered-files/ignoring-needs-approval
+#[test]
+fn adding_an_ignore_pattern_without_the_users_approval_is_refused_as_a_change_of_specs() {
+    let mut s = approved();
+    must(&mut s, node("a"), Command::RegisterPr {
+        task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+    });
+    must(&mut s, Actor::System, covering(HEAD, true, vec![], 0, vec![alondra_domain_model::SpecFileChange { path: "alondra.toml".into(), approved: false }]));
+
+    let refused = exec(&mut s, node("a"), present_pull_request("result-1", PR, HEAD)).unwrap_err();
+
+    assert_eq!(refused.code, "specs_differ");
+    assert!(refused.message.contains("alondra.toml"), "{}", refused.message);
+}
+
+// spec: task-flow.uncovered-files/project-without-specs
+#[test]
+fn a_project_without_specs_is_not_checked_for_files_without_a_spec() {
+    let mut s = with_pr();
+    must(&mut s, Actor::System, covering(HEAD, false, vec![], 0, vec![]));
+
+    must(&mut s, node("a"), present_pull_request("result-1", PR, HEAD));
+
+    assert!(is_presented(&s, "result-1"));
+}
+
+// spec: task-flow.uncovered-files/many-uncovered
+#[test]
+fn a_refusal_names_the_first_twenty_files_and_counts_the_rest() {
+    let all: Vec<String> = (0..45).map(|n| format!("tools/file-{n:02}.py")).collect();
+    let mut s = with_pr();
+    must(&mut s, Actor::System, covering(HEAD, true, all.clone(), 45, vec![]));
+
+    let refused = exec(&mut s, node("a"), present_pull_request("result-1", PR, HEAD)).unwrap_err();
+
+    assert_eq!(refused.code, "files_without_spec");
+    assert!(refused.message.contains(&all[..20].join(", ")), "{}", refused.message);
+    assert!(refused.message.contains("and 25 more") && !refused.message.contains("tools/file-20.py"), "{}", refused.message);
+    assert_eq!(the(&s, "t").validation.reading_of(HEAD, false).map(|reading| reading.uncovered_count), Some(45), "the reading keeps the count");
 }

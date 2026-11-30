@@ -8,9 +8,12 @@ owns = [
   "crates/domain-rules/src/stage_rules.rs",
   "crates/domain-model/src/stages.rs",
   "crates/domain-model/src/delivery_validation.rs",
+  "crates/domain-model/src/validation.rs",
   "crates/domain-model/src/checks/open_pr.rs",
   "crates/domain-model/src/checks/stall.rs",
   "crates/domain-model/src/checks/spec_rules.rs",
+  "crates/engine-ports/src/spec_reading.rs",
+  "crates/daemon-server/src/validation_checks.rs",
 ]
 depends_on = ["spec-engine"]
 
@@ -49,3 +52,9 @@ id = "disk-pauses"
 run = ["bazelisk", "test", "//crates/engine-sdk:engine_sdk_engine_test"]
 tests = ["crates/engine-sdk/src/sdk_owner/pause_tests.rs"]
 timeout_minutes = 90
+
+[[suite]]
+id = "reading"
+run = ["bazelisk", "test", "//crates/daemon-server:daemon_server_test"]
+tests = ["crates/daemon-server/src/validation_checks.rs"]
+timeout_minutes = 60

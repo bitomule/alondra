@@ -10,8 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 mod account_login;
 #[path = "account_settings.rs"]
 mod account_settings;
-#[path = "claude_access.rs"]
-mod claude_access;
+#[path = "provider_access.rs"]
+mod provider_access;
 #[path = "compaction.rs"]
 mod compaction;
 mod continuation_rules;
@@ -35,7 +35,7 @@ mod validation_rules;
 mod stage_rules;
 mod stall;
 
-pub(crate) use self::{account_login::*, account_settings::*, claude_access::*, compaction::*, continuation_rules::*, decisions::*, effect::*, mcp::*, mcp_wait::*, node_machine::*, open_pr::*, plan_review::*, pr_identity::*, scheduled_launch::*, snooze::*, spec_rules::*, stage_rules::*, stall::*, validation_rules::*};
+pub(crate) use self::{account_login::*, account_settings::*, provider_access::*, compaction::*, continuation_rules::*, decisions::*, effect::*, mcp::*, mcp_wait::*, node_machine::*, open_pr::*, plan_review::*, pr_identity::*, scheduled_launch::*, snooze::*, spec_rules::*, stage_rules::*, stall::*, validation_rules::*};
 
 type Result<T, E = DomainError> = std::result::Result<T, E>;
 
@@ -4113,10 +4113,10 @@ pub(crate) fn apply(
         }
         Command::ProbeClaudeAccess { provider, hold, account } => {
             system(actor)?;
-            if *hold == ClaudeHold::SignedOut {
+            if *hold == ProviderHold::SignedOut {
                 return fail("invalid_input", "Only the user's answer probes Claude's sign-in");
             }
-            if probe_claude(domain, *provider, *hold, account.as_ref(), lifecycles)?.is_none() {
+            if probe_provider(domain, *provider, *hold, account.as_ref(), lifecycles)?.is_none() {
                 return fail("not_found", "No task waits for Claude");
             }
         }

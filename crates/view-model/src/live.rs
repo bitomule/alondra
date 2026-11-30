@@ -75,6 +75,9 @@ pub struct LiveSnapshot {
     /// New work waits because no Claude account has a session; no time ends it.
     #[serde(default)]
     pub waits_for_session: bool,
+    /// With `waits_for_session`: signed-in accounts are out of usage, so room on one ends the wait.
+    #[serde(default)]
+    pub waits_for_room: bool,
     /// Why the last launch of a task that has not started was refused, by task id.
     #[serde(default)]
     pub launch_refusals: BTreeMap<String, LiveLaunchRefusal>,
@@ -177,7 +180,7 @@ pub struct LivePaused {
     /// The paused node; `None` for a queued task the user took out of the queue.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
-    /// Local clock time it was paused at, "14:05".
+    /// The local ISO time it was paused at.
     pub at: String,
     pub reason: LivePauseReason,
     /// Always `None` since memory stopped pausing nodes; kept for apps that decode it.
@@ -300,7 +303,7 @@ pub struct LiveNode {
     #[serde(default)]
     pub background: Vec<LiveBackground>,
     #[serde(default)]
-    pub background_badge: Option<String>,
+    pub background_running: LiveBackgroundCounts,
     pub working: bool,
     #[serde(default)]
     pub waiting: bool,
@@ -526,6 +529,16 @@ pub struct LiveConversation {
     pub cache_expires_at: Option<String>,
     /// first, size, cache_expired, account or lost.
     pub started_because: String,
+}
+/// How many subagents, commands and other things a node runs in the background now.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LiveBackgroundCounts {
+    #[serde(default)]
+    pub subagents: usize,
+    #[serde(default)]
+    pub commands: usize,
+    #[serde(default)]
+    pub other: usize,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LiveBackground {

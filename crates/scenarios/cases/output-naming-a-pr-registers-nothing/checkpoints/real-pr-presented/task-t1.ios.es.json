@@ -29,25 +29,6 @@
     },
     {
       "collapsed": false,
-      "id": "readings",
-      "items": [
-        {
-          "items": [
-            {
-              "label": "Modelo solicitado",
-              "value": "Codex · demo-model"
-            },
-            {
-              "label": "Modelo efectivo",
-              "value": "Codex · demo-model · high"
-            }
-          ],
-          "type": "facts"
-        }
-      ]
-    },
-    {
-      "collapsed": false,
       "id": "elapsed",
       "items": [
         {
@@ -183,6 +164,12 @@
       "id": "pull_requests",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Listo para merge",
+              "tone": "success"
+            }
+          ],
           "depth": 0,
           "icon": "pull_request",
           "id": "github.com/demo/app#7",
@@ -191,8 +178,7 @@
             "kind": "view"
           },
           "struck": false,
-          "subtitle": "csv-export → main",
-          "title": "1 · Pull request 7",
+          "title": "PR #7 · Pull request 7",
           "type": "row"
         }
       ],
@@ -214,8 +200,8 @@
               "value": "La revisas tú; al aceptarla, Alondra hace el merge"
             },
             {
-              "label": "Esfuerzo",
-              "value": "Automático"
+              "label": "Modelo",
+              "value": "demo-model · automático"
             }
           ],
           "type": "facts"
@@ -396,11 +382,6 @@
       {
         "id": "needs_you",
         "label": "esperando por ti",
-        "value": 0
-      },
-      {
-        "id": "queued",
-        "label": "en cola",
         "value": 0
       },
       {

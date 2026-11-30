@@ -471,9 +471,11 @@ mod tests {
         assert_eq!(written["specs/billing/old.feature"], specs::fingerprint_of(None));
     }
 
+    /// Every commit starts a detached `git maintenance` that repacks and deletes the loose objects
+    /// and their emptied folders while the next `git add` writes them, so a fixture turns it off.
     fn run(dir: &Path, args: &[&str]) {
         let output = Command::new("git").current_dir(dir).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1")
-            .args(["-c", "user.name=Ana", "-c", "user.email=ana@example.com"]).args(args).output().unwrap();
+            .args(["-c", "user.name=Ana", "-c", "user.email=ana@example.com", "-c", "maintenance.auto=false"]).args(args).output().unwrap();
         assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
     }
 
@@ -562,7 +564,7 @@ mod tests {
         let root = dir.canonicalize().unwrap();
         let run = |args: &[&str]| -> String {
             let out = Command::new("git").current_dir(&root).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1")
-                .args(["-c", "user.name=Ana", "-c", "user.email=ana@example.com"]).args(args).output().unwrap();
+                .args(["-c", "user.name=Ana", "-c", "user.email=ana@example.com", "-c", "maintenance.auto=false"]).args(args).output().unwrap();
             assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
             String::from_utf8_lossy(&out.stdout).trim().to_owned()
         };

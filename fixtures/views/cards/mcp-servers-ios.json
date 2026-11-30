@@ -4,12 +4,12 @@
   "view": "mcp_servers",
   "key": "mcp_servers",
   "client": "ios",
-  "version": "ved7c0bdc88ccba88",
+  "version": "vb307c7b7077a13b3",
   "cursor": "cursor-1",
   "title": "MCP servers",
   "summary": "9 servers · 3 need sign-in",
   "status": {
-    "version": "vf69c6fb3445f3047",
+    "version": "v9d5400daf57b5b0c",
     "summary": "2 questions · 3 to read · 1 task working",
     "summary_parts": [
       {
@@ -52,11 +52,6 @@
         "id": "needs_you",
         "label": "waiting for you",
         "value": 1
-      },
-      {
-        "id": "queued",
-        "label": "queued",
-        "value": 0
       },
       {
         "id": "paused",

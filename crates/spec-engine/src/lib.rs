@@ -156,6 +156,8 @@ pub struct SpecsSettings {
     pub enabled: bool,
     pub committed: bool,
     pub dir: String,
+    /// Patterns of the files nobody writes by hand, which no spec has to cover.
+    pub ignore: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -368,6 +370,18 @@ pub struct Suite {
     pub tests: Vec<String>,
     pub results: Option<String>,
     pub timeout_minutes: u32,
+}
+
+/// What the specs say of a path a branch changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Coverage {
+    /// A component's boundary names it, or it is one of the files of the specs themselves, which
+    /// no component owns.
+    Covered { component: Option<String> },
+    /// No boundary names it and an ignore pattern of the settings matches it.
+    Ignored,
+    /// No spec says what it does.
+    Uncovered,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -628,6 +642,11 @@ pub fn load(files: &dyn Files) -> Result<Project, Vec<Problem>> {
 impl Project {
     pub fn settings(&self) -> &Settings {
         &self.settings
+    }
+
+    /// Whether the specs cover, ignore or leave uncovered a path from the root of the repository.
+    pub fn classify(&self, path: &str) -> Coverage {
+        project::classify(self, path)
     }
 
     pub fn components(&self) -> &[Component] {

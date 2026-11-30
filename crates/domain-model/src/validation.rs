@@ -358,9 +358,13 @@ pub struct DeliveredValidation {
     pub specs: Vec<DeliveredSpec>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub suites: Vec<DeliveredSuite>,
-    /// Files the branch changed outside the components of the task's specs.
+    /// Files the branch changed outside the components of the task's specs: only what a delivery
+    /// recorded before every changed file had to be covered holds.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub outside: Vec<String>,
+    /// How many files the branch changed that the project's specs ignore.
+    #[serde(default, skip_serializing_if = "is_zero_count")]
+    pub ignored: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sections: Vec<DeliveredSection>,
 }
@@ -386,6 +390,10 @@ pub struct TaskValidation {
     /// The deliveries the user chose to review as they are, without their validation.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waived: Vec<InteractionId>,
+}
+
+fn is_zero_count(count: &u32) -> bool {
+    *count == 0
 }
 
 fn is_zero(value: &u8) -> bool {

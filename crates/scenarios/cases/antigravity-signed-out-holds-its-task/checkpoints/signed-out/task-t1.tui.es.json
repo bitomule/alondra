@@ -24,25 +24,6 @@
     },
     {
       "collapsed": false,
-      "id": "readings",
-      "items": [
-        {
-          "items": [
-            {
-              "label": "Modelo solicitado",
-              "value": "Antigravity · demo-model"
-            },
-            {
-              "label": "Modelo efectivo",
-              "value": "Antigravity · demo-model · high"
-            }
-          ],
-          "type": "facts"
-        }
-      ]
-    },
-    {
-      "collapsed": false,
       "id": "since",
       "items": [
         {
@@ -166,8 +147,8 @@
               "value": "La revisas tú; al aceptarla, Alondra hace el merge"
             },
             {
-              "label": "Esfuerzo",
-              "value": "Automático"
+              "label": "Modelo",
+              "value": "demo-model · automático"
             }
           ],
           "type": "facts"
@@ -336,11 +317,6 @@
         "id": "needs_you",
         "label": "esperando por ti",
         "value": 1
-      },
-      {
-        "id": "queued",
-        "label": "en cola",
-        "value": 0
       },
       {
         "id": "paused",

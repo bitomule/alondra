@@ -90,7 +90,7 @@ fn task(id: &str, request: &str, agent: Option<&str>, title: &str, state: TaskSt
 }
 
 /// The journal of a task whose node runs a turn through the Agent SDK.
-fn turn_runs(domain: &mut DomainState, task: &str, agent: &str) {
+pub(super) fn turn_runs(domain: &mut DomainState, task: &str, agent: &str) {
     use alondra_domain_model::{ExecutionIdentity, LifecycleRecord};
     domain.lifecycle_journal.insert(task.into(), vec![
         LifecycleRecord::Planned { input: format!("input:{task}:1") },
@@ -258,8 +258,10 @@ fn split_group_navigation_reaches_waiting_in_both_directions() {
         let mut app = app_on(Screen::Tasks, home.clone());
         let keys = app.inbox_keys();
         let shown = app.shown_home().unwrap();
-        let titles: Vec<_> = view_render::rows(&shown).into_iter().map(|(row, _)| row.title.clone()).collect();
-        assert_eq!(titles.iter().filter(|title| *title == "Public service audit").count(), 2);
+        let rows = view_render::rows(&shown);
+        assert_eq!(rows.iter().filter(|(row, _)| row.title == "Public service audit").count(), 2);
+        let titles: Vec<_> = rows.iter().filter(|(row, _)| !view_render::heading(row)).map(|(row, _)| row.title.clone()).collect();
+        drop(rows);
         assert_eq!(keys.len(), titles.len());
         drop(shown);
         let first = rendered(&mut app, 120, 45);
@@ -280,7 +282,7 @@ fn split_group_navigation_reaches_waiting_in_both_directions() {
                 "one contiguous selected row at {index}: {screen}");
             assert!(selected[0].1.contains(&titles[index]), "selected row at {index}: {screen}");
             if index == keys.len() - 1 {
-                assert!(screen.contains("EN COLA") && screen.contains("t-waiting"), "{screen}");
+                assert!(screen.contains("EN ESPERA") && screen.contains("t-waiting"), "{screen}");
                 assert!(app.list_scroll > 0);
             }
             let selected = app.sel.clone();
@@ -353,15 +355,15 @@ fn the_tasks_list_is_three_blocks_with_waiting_for_another_in_waiting_and_names_
     dump("tasks (blocks)", &screen);
     let lines: Vec<&str> = screen.lines().collect();
     let at = |needle: &str| lines.iter().position(|line| line.contains(needle)).unwrap_or_else(|| panic!("{needle}: {screen}"));
-    let blocks = ["WAITING FOR YOU 1", "WORKING 2", "QUEUED 3", "PAUSED 1", "WAITING 2"];
+    let blocks = ["WAITING FOR YOU 1", "WORKING 2", "PAUSED 1", "WAITING 5"];
     assert!(blocks.windows(2).all(|pair| at(pair[0]) < at(pair[1])), "{screen}");
     assert!(!screen.contains("IN PROGRESS"), "only what works is called by that name: {screen}");
-    assert!(lines[0].contains("2 working · 1 waiting for you · 3 queued · 1 paused · 2 waiting"), "the header says the same as the blocks: {screen}");
+    assert!(lines[0].contains("2 working · 1 waiting for you · 1 paused · 5 waiting"), "the header says the same as the blocks: {screen}");
     assert!(!screen.contains("ACTIVE"), "the blocks replace the Active title: {screen}");
-    assert_eq!(at("New starts wait: the Mac is short of memory"), at("QUEUED 3") + 1, "said once, under the header: {screen}");
+    assert_eq!(at("New starts wait: the Mac is short of memory"), at("WAITING 5") + 1, "said once, under the header: {screen}");
     assert!(!screen.contains("% free") && screen.matches("memory").count() == 1, "{screen}");
     let waiting = at("Decrement the badge on retraction");
-    assert!(waiting > at("WAITING 2"), "{screen}");
+    assert!(waiting > at("WAITING 5"), "{screen}");
     assert!(lines[waiting..waiting + 2].iter().any(|line| line.contains("Waits for")), "it says what it waits for: {screen}");
     assert!(!screen.contains("waiting for this") && !screen.contains("from: "), "{screen}");
     for loose in ["Review the schedule editor", "Write the release notes"] {
@@ -930,7 +932,7 @@ fn m_opens_the_more_menu_with_its_own_numbering_and_escape_closes_it() {
     assert!(screen.contains(" 2  Open on GitHub"), "{screen}");
     assert!(!screen.contains(" m  More…"), "the menu replaces the buttons: {screen}");
     let footer = draw::footer_keys(&app);
-    assert_eq!(footer.iter().map(|(key, _)| key.as_str()).collect::<Vec<_>>(), ["1-2", "Esc"]);
+    assert_eq!(footer.iter().map(|(key, _)| key.as_str()).collect::<Vec<_>>(), ["1-2", "Esc/q"]);
     press(&mut app, KeyCode::Esc);
     assert!(app.card_menu.is_none());
     assert!(rendered(&mut app, 120, 46).contains(" m  More… (2)"));
@@ -1545,7 +1547,7 @@ fn split_group_selection_survives_rows_inserted_before_it() {
     let shown = app.shown_home().unwrap();
     let group_ids: Vec<_> = view_render::rows(&shown).into_iter()
         .filter(|(row, _)| row.title == "Public service audit")
-        .map(|(row, _)| Key(row.id.clone())).collect();
+        .map(|(row, _)| Key(row.children[0].id.clone())).collect();
     drop(shown);
     assert_ne!(group_ids[0], group_ids[1]);
     let position = app.inbox_keys().iter().position(|key| key == &group_ids[1]).unwrap();

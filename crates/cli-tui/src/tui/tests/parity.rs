@@ -943,7 +943,7 @@ fn schedules_screen_has_its_own_footer_with_the_create_hint() {
     let keys = crate::tui::draw::footer_keys(&app);
 
     assert!(keys.iter().any(|(key, label)| key == "n" && label == "create"));
-    assert!(keys.iter().any(|(key, label)| key == "Esc" && label == "back"));
+    assert!(keys.iter().any(|(key, label)| key == "Esc/q" && label == "back"));
     assert!(!keys.iter().any(|(key, _)| key == "Shift+A" || key == "Tab"));
 }
 
@@ -1331,18 +1331,17 @@ fn tasks_open_on_the_first_task_and_leave_scheduled_to_the_s_key() {
 }
 
 #[test]
-fn help_lists_scheduled_tasks_the_disk_bar_and_no_fleet() {
+fn help_lists_scheduled_tasks_and_no_fleet() {
     for lang in [crate::i18n::Lang::En, crate::i18n::Lang::Es] {
         crate::i18n::set_for_this_thread(lang);
         let (tx, _rx) = std::sync::mpsc::sync_channel(8);
         let mut app = App::new(tx);
         app.screen = Screen::Tasks;
-        let help: String = crate::tui::draw::help_lines(&app)
+        let help: String = crate::tui::draw::help_lines(&app, 94)
             .iter()
             .map(|line| line.to_string())
             .collect::<Vec<_>>()
             .join("\n");
-        assert!(help.contains("RAM") && help.contains("CPU"), "{help}");
         assert!(!help.to_lowercase().contains("agent"), "{help}");
         assert!(!help.contains("sesión") && !help.contains("session"), "{help}");
         assert!(!help.to_lowercase().contains("fleet") && !help.to_lowercase().contains("flota"), "{help}");
@@ -1351,7 +1350,7 @@ fn help_lists_scheduled_tasks_the_disk_bar_and_no_fleet() {
     let (tx, _rx) = std::sync::mpsc::sync_channel(8);
     let mut app = App::new(tx);
     app.screen = Screen::Tasks;
-    let help: String = crate::tui::draw::help_lines(&app).iter().map(|line| line.to_string()).collect();
+    let help: String = crate::tui::draw::help_lines(&app, 94).iter().map(|line| line.to_string()).collect();
     assert!(help.contains("scheduled") && help.contains(":tasks"), "{help}");
 }
 
@@ -1529,6 +1528,69 @@ fn an_answer_unconfirmed_for_thirty_seconds_brings_its_card_back_saying_which_an
     assert_eq!(sent.len(), 3, "the retry after the failure, then the answer again");
     assert_eq!(sent.last().unwrap().1, first, "answering again sends the same command, which the daemon does once");
     assert!(!app.inbox_keys().contains(&Key(origin)), "and the card leaves again");
+}
+
+/// 30 November: the Mac took a reply and stalled for six minutes before it applied it. Every retry
+/// heard that the Mac was still applying it, yet after thirty seconds the card came back saying the
+/// Mac had not confirmed the answer, and answering it again was refused. An answer the Mac holds keeps
+/// its card out and the notice says the Mac has it; once applied, nothing of it is left pending.
+#[test]
+fn an_answer_the_mac_is_still_applying_keeps_its_card_out_and_clears_once_it_is_applied() {
+    crate::i18n::set_for_this_thread(crate::i18n::Lang::Es);
+    let (tx, _rx) = std::sync::mpsc::sync_channel(8);
+    let mut app = App::new(tx);
+    let (origin, _) = served_merge_card(&mut app);
+    let title = app.card_title(&Key(origin.clone()));
+    press(&mut app, KeyCode::Char('1'));
+    let request = posted(&app)[0].1.clone();
+    let began = now_millis();
+    app.on_msg(Msg::ViewAction { request: request.clone(), result: Err(Delivery::Unanswered) });
+    for second in [11, 13, 17, 25] {
+        app.tick_answers(began + second * 1_000);
+        app.on_msg(Msg::ViewAction { request: request.clone(), result: Err(Delivery::Running) });
+    }
+    app.tick_answers(began + optimistic::CONFIRMATION_MS + 1);
+    assert!(!app.inbox_keys().contains(&Key(origin.clone())), "the Mac holds the answer: the card stays out");
+    let notice = flash(&app);
+    assert!(notice.starts_with("Tu Mac recibió tu respuesta «") && notice.contains(&format!("» a «{title}» y aún la está aplicando.")), "{notice}");
+    assert!(!notice.contains("La tarjeta ha vuelto"), "{notice}");
+    assert_eq!(app.flash.as_ref().map(|f| f.kind), Some(FlashKind::Pending));
+
+    app.tick_answers(began + 6 * 60_000);
+    assert_eq!(posted(&app).last().unwrap().1, request, "asked again with the same command, for how it ended");
+    let done = Outcome { kind: OutcomeKind::Done, title: "Respuesta enviada".into(), body: None, next: None };
+    app.on_msg(Msg::ViewAction { request, result: Ok(ViewActionReply::Outcome(done)) });
+    assert_eq!(flash(&app), "Respuesta enviada");
+    assert_eq!(app.optimistic.unconfirmed_count(), 0, "nothing is left pending");
+    assert!(!app.inbox_keys().contains(&Key(origin.clone())), "the card the Mac answered stays out");
+    let posts = posted(&app).len();
+    app.tick_answers(began + 7 * 60_000);
+    assert_eq!(posted(&app).len(), posts, "an applied answer is sent no more");
+}
+
+/// An answer whose card came back because the Mac did not answer in time is cleared as soon as the
+/// Mac says it applied it: the notice gives way to the result and the card leaves for good.
+#[test]
+fn an_overdue_answer_the_mac_then_applies_leaves_nothing_pending() {
+    crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
+    let (tx, _rx) = std::sync::mpsc::sync_channel(8);
+    let mut app = App::new(tx);
+    let (origin, _) = served_merge_card(&mut app);
+    press(&mut app, KeyCode::Char('1'));
+    let request = posted(&app)[0].1.clone();
+    let began = now_millis();
+    app.on_msg(Msg::ViewAction { request: request.clone(), result: Err(Delivery::Unanswered) });
+    app.tick_answers(began + optimistic::CONFIRMATION_MS + 1);
+    assert!(app.inbox_keys().contains(&Key(origin.clone())), "the card is back while the Mac says nothing");
+    app.on_msg(Msg::ViewAction { request: request.clone(), result: Err(Delivery::Running) });
+    let done = Outcome { kind: OutcomeKind::Done, title: "Merged".into(), body: None, next: None };
+    app.on_msg(Msg::ViewAction { request, result: Ok(ViewActionReply::Outcome(done)) });
+    assert_eq!(flash(&app), "Merged", "the result replaces the notice");
+    assert_eq!(app.optimistic.unconfirmed_count(), 0);
+    assert!(app.optimistic.hides(&Key(origin.clone())), "the card the Mac applied leaves until a newer view");
+    let posts = posted(&app).len();
+    app.tick_answers(began + 5 * 60_000);
+    assert_eq!(posted(&app).len(), posts, "an applied answer is sent no more");
 }
 
 /// 14 October: the user wrote their changes in the reply of the Redraft PR's delivery from the TUI and

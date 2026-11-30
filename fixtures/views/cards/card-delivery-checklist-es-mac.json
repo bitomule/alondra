@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:hf-weekly-2026-09-30",
   "client": "mac",
-  "version": "v01014076357c3a42",
+  "version": "v1d929d748e455e3f",
   "cursor": "cursor-1",
   "title": "Review the beta candidate",
   "status": {
-    "version": "ve47aaae2024e68d7",
+    "version": "v959c14ee1b52c030",
     "summary": "2 preguntas · 3 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -51,11 +51,6 @@
         "id": "needs_you",
         "label": "esperando por ti",
         "value": 1
-      },
-      {
-        "id": "queued",
-        "label": "en cola",
-        "value": 0
       },
       {
         "id": "paused",
@@ -223,6 +218,46 @@
       ]
     },
     {
+      "id": "checks",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "checks",
+          "summary": {
+            "text": "2 de 3 correctos, 1 en marcha",
+            "tone": "info"
+          },
+          "items": [
+            {
+              "name": "Lint",
+              "state": "pending"
+            },
+            {
+              "name": "Build",
+              "state": "pass"
+            },
+            {
+              "name": "Unit tests",
+              "state": "pass"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "description",
+      "title": "Descripción",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "Replaces the long schedule form with a compact editor.\n\n- Repeat and time on one row\n- Launch options in a sheet",
+          "truncated": false,
+          "commentable": false
+        }
+      ]
+    },
+    {
       "id": "plan",
       "title": "Plan aprobado · 3 de 3 hechos",
       "collapsed": false,
@@ -242,7 +277,7 @@
                 "url": "https://github.com/example/repo/commit/3f2a1c9e5b7d4a1f8c6e2b9d0a7f5c3e1b8d6a4f"
               },
               "icon": "branch",
-              "title": "Commit · 3f2a1c9",
+              "title": "Commit",
               "depth": 1,
               "struck": false
             }
@@ -294,46 +329,6 @@
               "struck": false
             }
           ]
-        }
-      ]
-    },
-    {
-      "id": "checks",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "checks",
-          "summary": {
-            "text": "2 de 3 correctos, 1 en marcha",
-            "tone": "info"
-          },
-          "items": [
-            {
-              "name": "Lint",
-              "state": "pending"
-            },
-            {
-              "name": "Build",
-              "state": "pass"
-            },
-            {
-              "name": "Unit tests",
-              "state": "pass"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "description",
-      "title": "Descripción",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "markdown",
-          "text": "Replaces the long schedule form with a compact editor.\n\n- Repeat and time on one row\n- Launch options in a sheet",
-          "truncated": false,
-          "commentable": false
         }
       ]
     },

@@ -293,6 +293,23 @@ final class CardDetailSnapshotTests: XCTestCase {
         assertDetail(store, language: .spanish)
     }
 
+    // MARK: A final delivery with its specs
+
+    func test_deliveryWithItsSpecs() throws {
+        assertWholeCard(try Fixtures.document("card-delivery-specs"), language: .english)
+    }
+
+    func test_deliveryWithItsSpecs_es() throws {
+        assertWholeCard(try Fixtures.document("card-delivery-specs-es"), language: .spanish)
+    }
+
+    private func assertWholeCard(_ document: ViewDocument, language: SnapshotLanguage, testName: String = #function, line: UInt = #line) {
+        let store = ScreenStores.cardDetail(document)
+        assertScreen([.light, .dark], language: language, inWindow: true, testName: testName, line: line) {
+            ScreenFrame(height: 2600) { CardDetailView(store: store) }
+        }
+    }
+
     // MARK: A research that ends in a plan card, or in a report that is only seen
 
     /// The screen reads the plan a card carries when it loads; the store starts already loaded.

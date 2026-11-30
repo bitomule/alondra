@@ -9,7 +9,7 @@ use super::{
 use alondra_domain::LiveState;
 use alondra_domain_model::{
     Attention, Delivery, Doing, Tally, TaskReading, Instruction, InteractionId, PrState, Situation, StallClosing, Task,
-    TaskEnding, TaskPriority, WaitReason, WaitsFor,
+    TaskEnding, TaskId, TaskPriority, WaitReason, WaitsFor,
 };
 use alondra_domain_model::AlondraStep as Step;
 
@@ -271,7 +271,7 @@ fn waiting(task: &Task, waits: WaitsFor, context: &RenderContext<'_>) -> Present
         }
         WaitsFor::Usage => usage_wait(task, context),
         WaitsFor::ProviderApi => match common::paused(task, context).filter(|paused| matches!(paused.reason, LivePauseReason::ApiError | LivePauseReason::ApiOutage)) {
-            Some(paused) => common::api_wait_label(paused, lang),
+            Some(paused) => common::api_wait_label(paused, context),
             None => {
                 let provider = provider_name(task);
                 tf!(lang, "{provider} API · retries by itself", "API de {provider} · reintenta sola")
@@ -342,6 +342,7 @@ fn slot_fact(task: &Task, context: &RenderContext<'_>) -> (String, Option<usize>
     }
     let refusal = context.live.launch_refusals.get(&task.id.0).map(|refusal| match (refusal.reason.as_str(), refusal.detail.as_deref()) {
         ("workspace_untrusted", _) => t!(lang, "Claude Code doesn't trust its folder", "Claude Code no confía en su carpeta").into(),
+        ("usage_exhausted", _) if context.live.waits_for_room => no_usage_left(lang).into(),
         ("usage_exhausted", _) if context.live.waits_for_session => t!(lang, "Waiting for a provider session", "Esperando una sesión de proveedor").into(),
         ("usage_exhausted", _) => t!(lang, "Usage limit reached", "Límite de uso alcanzado").into(),
         ("worktrees_unavailable", _) => t!(lang, "Worktree folder unavailable", "Carpeta de worktrees no disponible").into(),
@@ -370,6 +371,7 @@ fn slot_fact(task: &Task, context: &RenderContext<'_>) -> (String, Option<usize>
         return (waits, None);
     }
     let fact = match context.live.start_waits.get(&task.id.0) {
+        Some(_) if context.live.waits_for_room => no_usage_left(lang),
         Some(_) if context.live.waits_for_session => t!(lang, "Waiting for a provider session · starts once an account has one",
             "Esperando una sesión de proveedor · arranca cuando una cuenta la tenga"),
         Some(_) if context.live.usage_exhausted.is_some() => t!(lang, "Usage limit reached · starts when it is back",
@@ -378,6 +380,10 @@ fn slot_fact(task: &Task, context: &RenderContext<'_>) -> (String, Option<usize>
         None => t!(lang, "Its session ended before it delivered", "Su sesión terminó sin que entregara"),
     };
     (fact.into(), None)
+}
+
+fn no_usage_left(lang: super::Lang) -> &'static str {
+    t!(lang, "No usage left · starts once an account has room", "Sin margen de uso · arranca cuando una cuenta tenga margen")
 }
 
 /// «2nd of 3 · 6 of 6 slots taken», or the one that goes next.
@@ -401,17 +407,17 @@ fn machine_fact(task: &Task, context: &RenderContext<'_>) -> String {
     let lang = context.lang;
     let declared = |reason: &str| Some(reason.trim().trim_end_matches('.')).filter(|reason| !reason.is_empty()).map(str::to_owned);
     if let Some(paused) = common::paused(task, context) {
-        let at = clock(&paused.at);
+        let since = common::past_time(&paused.at, context, common::Past::Since);
         return match paused.reason {
             LivePauseReason::Machine => paused.waits_for.as_deref().and_then(declared)
-                .map_or_else(|| tf!(lang, "Waits for the Mac since {at}", "Espera al Mac desde las {at}"), |reason| tf!(lang, "{reason} · since {at}", "{reason} · desde las {at}")),
-            _ => tf!(lang, "Mac memory since {at} · resumes by itself", "Memoria del Mac desde las {at} · se reanuda sola"),
+                .map_or_else(|| tf!(lang, "Waits for the Mac {since}", "Espera al Mac {since}"), |reason| format!("{reason} · {since}")),
+            _ => tf!(lang, "Mac memory {since} · resumes by itself", "Memoria del Mac {since} · se reanuda sola"),
         };
     }
     t!(lang, "Mac memory · resumes by itself", "Memoria del Mac · se reanuda sola").into()
 }
 
-/// The provider and account whose usage limit holds the task, and when it renews.
+/// The provider and account whose usage limit holds the task, and the event that ends it.
 fn usage_wait(task: &Task, context: &RenderContext<'_>) -> String {
     let lang = context.lang;
     let provider = provider_name(task);
@@ -425,7 +431,7 @@ fn usage_wait(task: &Task, context: &RenderContext<'_>) -> String {
     };
     match context.live.task_usage_until.get(&task.id.0).and_then(|until| until.get(11..16)) {
         Some(until) => tf!(lang, "{who} limit until {until}", "Límite de {who} hasta las {until}"),
-        None => tf!(lang, "{who} limit", "Límite de {who}"),
+        None => tf!(lang, "{who} limit · goes on when the account has room", "Límite de {who} · sigue cuando la cuenta tenga margen"),
     }
 }
 
@@ -438,8 +444,8 @@ fn paused_fact(task: &Task, context: &RenderContext<'_>) -> String {
     let by_user = common::paused(task, context).filter(|paused| paused.reason == LivePauseReason::User);
     let fact = match by_user {
         Some(paused) => {
-            let at = clock(&paused.at);
-            tf!(lang, "You paused it at {at}", "La pausaste a las {at}")
+            let at = common::past_time(&paused.at, context, common::Past::At);
+            tf!(lang, "You paused it {at}", "La pausaste {at}")
         }
         None => t!(lang, "You paused it", "La pausaste").into(),
     };
@@ -482,8 +488,29 @@ fn cancelled_fact(task: &Task, context: &RenderContext<'_>) -> String {
             t!(lang, "Alondra removes what it left", "Alondra retira lo que dejó")
         }.into();
     }
-    context.live.cancel_reasons.get(&task.id.0).map(|reason| reason.trim().to_owned()).filter(|reason| !reason.is_empty())
+    context.live.cancel_reasons.get(&task.id.0).map(|reason| naming_tasks(reason.trim(), context)).filter(|reason| !reason.is_empty())
         .unwrap_or_else(|| t!(lang, "No reason recorded", "Sin motivo registrado").into())
+}
+
+/// Text someone wrote, with each task id in it as that task's title; an id no task has stays as written.
+fn naming_tasks(text: &str, context: &RenderContext<'_>) -> String {
+    let of_an_id = |c: char| c.is_alphanumeric() || c == '-' || c == '_';
+    let mut named = String::new();
+    let mut rest = text;
+    while !rest.is_empty() {
+        let (word, after) = rest.split_at(rest.find(|c| !of_an_id(c)).unwrap_or(rest.len()));
+        match context.domain.tasks.get(&TaskId(word.into())).filter(|_| word.starts_with("t-")) {
+            Some(task) => {
+                let title = &task.title;
+                named.push_str(&tf!(context.lang, "“{title}”", "«{title}»"));
+            }
+            None => named.push_str(word),
+        }
+        let (between, next) = after.split_at(after.find(of_an_id).unwrap_or(after.len()));
+        named.push_str(between);
+        rest = next;
+    }
+    named
 }
 
 /// What a task waits for from other tasks: their PR to merge, or the tasks themselves.
@@ -509,9 +536,9 @@ fn sign_in_fact(task: &Task, context: &RenderContext<'_>) -> Option<String> {
     let lang = context.lang;
     let held = context.index.cards_of_task(&task.id).iter().rev().find_map(|id| {
         let card = context.domain.interactions.get(id).filter(|card| card.author == alondra_domain_model::Author::System && context.domain.open(card))?;
-        alondra_domain_model::ClaudeHold::of(card)
+        alondra_domain_model::ProviderHold::of(card)
     });
-    if held == Some(alondra_domain_model::ClaudeHold::SignedOut) {
+    if held == Some(alondra_domain_model::ProviderHold::SignedOut) {
         return Some(t!(lang, "Waiting for you to sign in to Claude", "Espera a que inicies sesión en Claude").into());
     }
     let waiting = context.index.mcp_wait_of_task(&task.id)?;

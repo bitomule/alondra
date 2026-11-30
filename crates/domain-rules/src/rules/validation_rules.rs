@@ -52,7 +52,9 @@ pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task
     }
     if itself && task.validation.current().is_some_and(|round| round.state == RoundState::Validating) {
         return refuse("validation_open", "task_id",
-            "Your round of validation is open: validate what it lists, record each with record_validation, then deliver, or end it with end_validation");
+            "Your round of validation is open: validate what it lists, record each with record_validation, then deliver, or end it with end_validation. \
+             If you changed your work after the commit this round validates, for a reason outside your specs (a build the base branch broke, a conflict with it), \
+             end the round with end_validation saying what changed and why, then call ready_for_validation on your new commit: it opens a new round there");
     }
     if task.stages.handover.is_some() {
         return refuse("handover_pending", "task_id", "This task already passes to another agent: end your turn");
@@ -176,8 +178,8 @@ pub(crate) fn end_validation(domain: &mut DomainState, actor: &Actor, task_id: &
         if task.validates_itself() {
             let text = format!(
                 "Your round of validation ended as blocked: every validation of it is met and stays recorded, and you said this keeps the work from being delivered: {findings}. \
-                 Fix what blocks the delivery, commit and push, then run alondra spec validate: when it lists nothing, deliver with present_result; \
-                 when it lists something, call ready_for_validation and validate only that.");
+                 Fix what blocks the delivery, commit and push, then call ready_for_validation: it lists what your new commit still needs validated, \
+                 ledger entries no validator recorded included, and you validate only that. When it answers nothing_to_validate, deliver with present_result.");
             return tell(domain, task_id, text, lifecycles);
         }
         task.stages.handover = Some(handover(ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: number }));

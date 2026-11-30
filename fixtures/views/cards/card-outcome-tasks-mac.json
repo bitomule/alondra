@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:request-tasks-r-sync-1",
   "client": "mac",
-  "version": "v10ea6137a215deb6",
+  "version": "v1210a405b42761ae",
   "cursor": "cursor-1",
   "title": "I created 3 tasks",
   "status": {
-    "version": "v007d7dc02654ca37",
+    "version": "v64ad5a612c7e927e",
     "summary": "3 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -47,11 +47,6 @@
         "value": 0
       },
       {
-        "id": "queued",
-        "label": "queued",
-        "value": 1
-      },
-      {
         "id": "paused",
         "label": "paused",
         "value": 0
@@ -59,7 +54,7 @@
       {
         "id": "other_waiting",
         "label": "waiting",
-        "value": 2
+        "value": 3
       }
     ],
     "gauges": [],

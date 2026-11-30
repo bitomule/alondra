@@ -1,0 +1,11 @@
+id = "tui-help-gauges"
+owns = [
+  "crates/cli-tui/src/tui/help_gauges.rs",
+]
+depends_on = []
+
+[[suite]]
+id = "tui"
+run = ["bazelisk", "test", "//crates/cli-tui:cli_tui_test"]
+tests = ["crates/cli-tui/src/tui/tests/help_gauges.rs"]
+timeout_minutes = 60

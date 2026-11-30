@@ -1001,7 +1001,7 @@ fn a_previous_native_credentials_generation_cannot_change_the_new_accounts_auth_
 
 #[test]
 fn a_codex_turn_the_usage_limit_ended_holds_its_task_even_when_its_account_is_not_confirmed(){
-    use alondra_domain_model::ClaudeHold;
+    use alondra_domain_model::ProviderHold;
     use alondra_provider_contract::{ApiFailure,TurnOutcome};
     let native=ProviderBinding::new("composite-binding".into(),"codex-app-server".into(),"fixture-instance".into(),"fixture-config".into(),1,1,BTreeSet::from([Capability::OfferInput]),"default".into(),1).unwrap();
     let (fixture,store,execution)=running_with(&native);let runtime=runtime(&fixture,store);
@@ -1010,7 +1010,7 @@ fn a_codex_turn_the_usage_limit_ended_holds_its_task_even_when_its_account_is_no
     observe(1,vec![Observation::Available,Observation::TurnStarted{input,turn:turn.clone()}]);
     observe(2,vec![Observation::TurnEnded{turn,outcome:TurnOutcome::ApiFailed(ApiFailure {error:"rate_limit".into(),status:Some(429),resets_at:Some(4_102_444_800), ..Default::default() }), disposition: alondra_provider_contract::TurnDisposition::Reusable }]);
     let state=runtime.read();
-    assert!(state.state().claude_held().iter().any(|held|held.task==task() && held.hold==ClaudeHold::Usage),"the limit holds the task until the provider's reset");
+    assert!(state.state().claude_held().iter().any(|held|held.task==task() && held.hold==ProviderHold::Usage),"the limit holds the task until the provider's reset");
 }
 
 #[test]

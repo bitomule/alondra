@@ -4,11 +4,11 @@
   "view": "metrics",
   "key": "metrics?period=7d&compare=previous",
   "client": "ios",
-  "version": "vca2b7bc8a517ea2b",
+  "version": "v7096549e6bcd108d",
   "cursor": "metrics-cursor",
   "title": "Métricas",
   "status": {
-    "version": "v1d91f73a21efb865",
+    "version": "v624bb686ce9ed999",
     "summary": "0 tareas trabajando",
     "summary_parts": [
       {
@@ -38,11 +38,6 @@
       {
         "id": "needs_you",
         "label": "esperando por ti",
-        "value": 0
-      },
-      {
-        "id": "queued",
-        "label": "en cola",
         "value": 0
       },
       {
@@ -191,16 +186,16 @@
             },
             {
               "label": "Sin retrabajo",
-              "value": "67 % · antes 50 % (+33 %)",
+              "value": "67 % · antes 50 % (+17 puntos)",
               "tone": "success"
             },
             {
-              "label": "Rondas de cambios por tarea",
+              "label": "Rondas de cambios por tarea (media)",
               "value": "0,3 · antes 1,0 (-67 %)",
               "tone": "success"
             },
             {
-              "label": "Intervenciones tuyas por tarea",
+              "label": "Intervenciones tuyas por tarea (media)",
               "value": "1,0 · antes 1,0"
             },
             {
@@ -232,25 +227,25 @@
               "value": "8,30 $ · antes 5,00 $ (+66 %)"
             },
             {
-              "label": "Por tarea",
+              "label": "Por tarea (media)",
               "value": "3,75 $ · antes 2,50 $ (+50 %)",
               "tone": "warning"
             },
             {
-              "label": "Mediana por tarea",
+              "label": "Por tarea (mediana)",
               "value": "3,75 $ · antes 2,50 $ (+50 %)",
               "tone": "warning"
             },
             {
-              "label": "Por PR fusionado",
+              "label": "Por PR fusionado (media)",
               "value": "2,50 $ · antes 2,50 $"
             },
             {
-              "label": "Por línea cambiada",
+              "label": "Por línea cambiada (media)",
               "value": "0,0104 $ · antes 0,0104 $"
             },
             {
-              "label": "Por sesión",
+              "label": "Por sesión (media)",
               "value": "0,83 $ · antes 1,25 $ (-34 %)",
               "tone": "success"
             }
@@ -283,11 +278,11 @@
               "value": "2,3 M · antes 1,4 M (+64 %)"
             },
             {
-              "label": "Pasos por tarea",
+              "label": "Pasos por tarea (media)",
               "value": "170,0 · antes 170,0"
             },
             {
-              "label": "Mediana de pasos por tarea",
+              "label": "Pasos por tarea (mediana)",
               "value": "170 · antes 170"
             },
             {
@@ -311,19 +306,19 @@
               "value": "1,5 h · antes 1,5 h"
             },
             {
-              "label": "Trabajando, por tarea",
+              "label": "Trabajando, por tarea (media)",
               "value": "50 min · antes 50 min"
             },
             {
-              "label": "Esperando por ti, por tarea",
+              "label": "Esperando por ti, por tarea (media)",
               "value": "20 min · antes 20 min"
             },
             {
-              "label": "En cola, por tarea",
+              "label": "En cola, por tarea (media)",
               "value": "2 min · antes 2 min"
             },
             {
-              "label": "Bloqueada, por tarea",
+              "label": "Bloqueada, por tarea (media)",
               "value": "0 min · antes 0 min"
             }
           ]
@@ -357,7 +352,7 @@
           },
           "icon": "node",
           "title": "opus · Medio",
-          "subtitle": "1 tarea · 0 % sin retrabajo · 6,00 $ por tarea",
+          "subtitle": "1 tarea · 0 % sin retrabajo · 6,00 $ de media por tarea",
           "depth": 0,
           "struck": false
         },
@@ -370,7 +365,7 @@
           },
           "icon": "node",
           "title": "sonnet · Medio",
-          "subtitle": "1 tarea · 100 % sin retrabajo · 1,50 $ por tarea",
+          "subtitle": "1 tarea · 100 % sin retrabajo · 1,50 $ de media por tarea",
           "depth": 0,
           "struck": false
         }
@@ -390,7 +385,7 @@
           },
           "icon": "project",
           "title": "alondra",
-          "subtitle": "2 tareas · 50 % sin retrabajo · 3,75 $ por tarea",
+          "subtitle": "2 tareas · 50 % sin retrabajo · 3,75 $ de media por tarea",
           "depth": 0,
           "struck": false
         },

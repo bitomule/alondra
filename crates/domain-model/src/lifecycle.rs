@@ -1595,7 +1595,7 @@ impl DomainState {
 
     /// The wait `failure` asks for, when it asks for one.
     pub fn hold_after_failure(&mut self, task: &TaskId, failure: &SdkApiFailure, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
-        match self.sdk_failure_kind(task, failure).and_then(ClaudeHold::for_failure) {
+        match self.sdk_failure_kind(task, failure).and_then(ProviderHold::for_failure) {
             Some(hold) => self.hold_on_claude(task, hold, failure, effects, lifecycles),
             None => Ok(()),
         }
@@ -2288,7 +2288,9 @@ impl DomainState {
     /// that says why and offers to try again or to cancel it. Nothing runs it until the user says.
     /// A card that only asked how the task goes on becomes this one, so the task has one card.
     /// When the provider refused the account for want of a sign-in, the account is signed out, so
-    /// no other work starts on it, and the card asks to sign in before trying again.
+    /// no other work starts on it, and the card asks to sign in before trying again. A task in the
+    /// middle of a change of role or account has its execution held by that change, which takes
+    /// the ended host over itself: it is no outage, and no card pauses the task.
     pub fn record_host_lost(&mut self, task: &TaskId, reason: &str, quiet: bool, signed_out: bool, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
         if self.tasks.get(task).is_some_and(|task| self.node_closing(task)) {
             return self.reconcile_recovery_cards(task, lifecycles);
@@ -2297,11 +2299,14 @@ impl DomainState {
             .ok_or_else(|| DomainError::new("conflict", format!("Task {task} has no execution to lose")))?;
         self.sdk_execution(task, generation, lifecycles)?;
         self.validator_lost(task);
+        if self.tasks.get(task).is_some_and(|task| task.pending_selection.is_some()) {
+            return Ok(());
+        }
         let cards: Vec<(InteractionId, WaitReason)> = self.lifecycle(lifecycles, task)?.cards().into_iter().map(|(card, reason)| (card.clone(), reason)).collect();
         if cards.iter().any(|(card, _)| self.interactions.get(card).is_some_and(retakes)) {
             return Ok(());
         }
-        if cards.iter().any(|(card, _)| self.claude_hold(card) == Some(ClaudeHold::Usage)) {
+        if cards.iter().any(|(card, _)| self.claude_hold(card) == Some(ProviderHold::Usage)) {
             return Ok(());
         }
         if cards.iter().any(|(card, _)| self.interactions.get(card).is_some_and(is_stall_case)) {
@@ -2315,7 +2320,7 @@ impl DomainState {
         let lost_card = |id: InteractionId, revision: u64| {
             let mut card = host_lost_card(id, task, &title, reason, revision);
             if let Some(key) = &provider {
-                let (need, _) = crate::claude_access::hold_text(key.provider, ClaudeHold::SignedOut);
+                let (need, _) = crate::provider_access::hold_text(key.provider, ProviderHold::SignedOut);
                 let why = format!("{} refused this task's account before taking its input: it is not signed in, or its key was refused. Sign in with the command Accounts shows for it, or set its key, then press {RETAKE_LABEL}.", key.provider.display_name());
                 card.card = CardSpec::new(CardKind::Problem, need).why(&why).content(ContentKind::Diagnosis, &capitalized(reason));
                 card.card.recommended = Some(RETAKE.into());

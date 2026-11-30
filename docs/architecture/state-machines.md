@@ -1160,15 +1160,15 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
 
 | From | Event [guard] | Result |
 |---|---|---|
-| no open round | `ReadyForValidation` [the implementer of a staged task, no handover, no open change of specs, no decision card, a commit, items not empty] | `Requested`; handover to `Validator` (`ReadyForValidation`) |
+| no open round | `ReadyForValidation` [the implementer of a staged task, no handover, no open change of specs, no decision card, a commit, items not empty] | `Requested`; handover to `Validator` (`ReadyForValidation`). The items are what the delivery of that commit needs: what the engine lists there, then each ledger entry the branch changed that no record of the task or a task it continues backs with that fingerprint and verdict (`DomainState::unrecorded`, the guard's own filter). The branch's ledger is compared with the base that delivery compares it with (`validation_checks::ledger_base`): with an open pull request of the task, where the commit leaves the tip GitHub reports for that pull request's base branch, read before the command is stamped; until GitHub reports it, the head of the open pull request the task is stacked on when its pull request targets that task's branch, else the default branch; without a pull request, the default branch, as a worktree's delivery reads it |
 | no open round | `ReadyForValidation` [the agent of a task without stages whose specs the user approved, a commit, items not empty] | `Validating` at once, with that agent's generation: it validates its own work, and no handover follows |
 | `Requested`, `Interrupted` | a run in the validator's role is admitted, or its host is taken over | `Validating` with its generation; incomplete items owed again |
 | `Validating` | the validator's host is lost | `Interrupted`; what it owed is `Incomplete`, what it recorded stays; the lost host's own path follows |
 | `Validating` | `EndValidation` [an item `Unmet`] | `Failed`; `failed + 1`; handover to `Implementer` (`ValidationFailed`), or at the third the `system:spec_change` card `ValidationExhausted`; a task without stages tells the same agent what is unmet instead of any handover |
 | `Validating` | `EndValidation` [no item `Unmet`, `head` ≠ `implemented`] | `Failed` without counting; handover to `Implementer` (`ValidationFailed`): the commits the pull request received after the implementer's are the implementer's to take |
-| `Validating` | `EndValidation` [no item `Unmet`, none owed, `head` = `implemented`] | `Blocked` with the findings, without counting: every validation is met and something outside the specs keeps the work from being delivered (the findings say what; Alondra never reads them to decide). Handover to `Implementer` (`ValidationBlocked`); what the validator recorded keeps counting, so the implementer delivers itself when the engine lists nothing after its update. A task without stages tells the same agent to fix it and deliver, or to call `ReadyForValidation` when the engine lists something |
+| `Validating` | `EndValidation` [no item `Unmet`, none owed, `head` = `implemented`] | `Blocked` with the findings, without counting: every validation is met and something outside the specs keeps the work from being delivered (the findings say what; Alondra never reads them to decide). Handover to `Implementer` (`ValidationBlocked`); what the validator recorded keeps counting, so the implementer delivers itself when the engine lists nothing after its update. A task without stages tells the same agent to fix it, commit and call `ReadyForValidation`, which opens a new round on that commit when it lists something and refuses `nothing_to_validate`, the cue to deliver, when it does not. That is also how the agent leaves a round after changing its work past the round's commit for a reason outside its specs: `ReadyForValidation` while its round is `Validating` is refused `validation_open` with that way out |
 | `Validating` | `EndValidation` [no item `Unmet`, some owed] | `Interrupted`; handover to a new `Validator` (`ValidatorRetry`, which a validator owes too), or, already retried, the card `ValidationStuck` |
-| `Validating` | `RecordValidation` | `items` become what the engine lists on `head` as Alondra read it, keeping the state of an item at the same fingerprint (`Running` otherwise), then the record applies |
+| `Validating` | `RecordValidation` | `items` become what asking for validation lists on `head` as Alondra read it (ledger entries the branch changed that no record backs included), keeping the state of an item at the same fingerprint; an entry a record now backs leaves the list, as what the engine no longer lists does (`Running` otherwise), then the record applies |
 | `Validating` | `PresentResult` final by the validator [the delivery guard admits it] | `Delivered` |
 | `Delivered` | the delivery is withdrawn because its pull request moved | `Validating` on the new head, `implemented` unchanged; the validator is told to validate again what changed, or to end the round when the commit changed anything but the ledger |
 | no open round | Alondra delivers the task's open pull request for its node [the guard finds what no validator checked on the pull request's commit] | a new round `Requested` on that commit with those items; handover to `Validator` (`ReadyForValidation`); nothing reaches the user |
@@ -1211,7 +1211,8 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   `ClaimMergeAuthorization` asks the same guard again before a merge; `commit_on_base` (a pull
   request's commit is its own base: already on the base branch); `specs_differ` (a delivered
   commit holds spec files otherwise than its base or the user approved them, turning specs off
-  included); then for each commit of a project with specs, `validation_required` (implementer) or `validation_pending`
+  included); `files_without_spec` (a delivered commit changes files no boundary names and no `ignore`
+  pattern matches, in every task of a project with specs); then for each commit of a project with specs, `validation_required` (implementer) or `validation_pending`
   (validator) when the engine lists anything there, `spec_change_open` (a change of the specs
   waits), `ledger_unrecorded` for a ledger entry no validator recorded with that fingerprint and
   verdict, neither for the delivering task nor for a task it continues along its chain of
@@ -1695,7 +1696,7 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
 |---|---|
 | Out | no entry in `asking`/queue/`turn_waits` |
 | Waiting (start) | `asking[key]`, or a `launch_queue` row, or a pause that `returns()` |
-| Waiting (turn) | `waits_for_turn` in the domain + `turn_waits[task]` |
+| Waiting (turn) | `waits_for_turn` in the domain + `turn_waits[task]`; a task held on its host-lost card never waits for a turn (`DomainState::held_on_lost_host`, checked by `passes_gate_in`) |
 | Admitted (start/return) | `admitted` contains `(key, at)` and `now-at < IN_FLIGHT` |
 | Turn granted | `turns ∋ task` |
 | Turn taken | `taken[task] ⊇ slot_waiters` |
@@ -1818,6 +1819,16 @@ truth = ["memory", "sqlite:provider_execution_owners"]
 | Waiting for space | `waiting_for_space ∋ task` |
 | Lost | host-lost card in the domain + `host_losses_told` |
 
+- **Lost holds until the user answers**: a task held on its host-lost card (a `Pause` card of the user that offers
+  `RETAKE`) does not pass the gate (`node_machine.rs::passes_gate_in` → `held_on_lost_host`), so no input of it waits
+  for a slot and `go_on` never calls `take_if_unowned` for it. Before, its re-queued input took a slot at once, the
+  gate took the task over with a fresh host, and a successful launch closed the card as `retake` for the user: a
+  session that could not be resumed was retried several times a second, without end. Its ways out are the user's
+  answer (`retake_lost` → `retake_manually`) and a message of the user (`TellNode` settles the card first). A daemon
+  start may still take it over once (`take_all`). Test:
+  `sdk_owner::tests::a_task_on_the_lost_host_card_is_not_taken_over_by_the_gate_until_the_user_answers`; scenario
+  `restart-loses-a-host-and-a-retake-brings-it-back` (`retake-failed`).
+
 - **Lost for want of a sign-in** (Antigravity): when the host's last batch carries the `authentication_required`
   code of `alondra/accountBlocked`, or of `alondra/inputRefused` before `agy` took the input
   (`provider-antigravity/src/context.rs::signed_out`), the `Driver` keeps `native_signed_out` for that host only
@@ -1870,6 +1881,10 @@ truth = ["memory", "sqlite:provider_execution_owners"]
   Retakes by task (`take_again`, `take_all`) name no node: they take whatever the task runs. Test:
   `auto_launch::tests::the_owner_of_a_kept_node_never_takes_over_the_node_the_reopened_task_runs_on` (a hook,
   `before_replacement`, holds the old owner between its look and its replacement).
+  A host that closes while a change of role or account holds the task's execution (`pending_selection` set) is not an
+  outage: that change takes the ended host over itself, so `record_host_lost` records nothing and puts no pause card. A
+  pause card there refused every admission of the next execution (`Admit` refuses an open pause), and the change
+  aborted. Test: `stage_tests::a_host_that_closes_while_the_task_hands_over_does_not_pause_it`.
 
 ### M-ENGINE-5 · `Owner` thread loop (explicit in code)
 
@@ -2020,6 +2035,10 @@ truth = ["memory"]
 
 - **Kind**: implicit. **Defined in**: `usage_pause.rs:41-53` (`Record`).
 - **States**: `exhausted`, `announced`, `resumed_at`, `strikes`, `by_margin` and `settled_cards`.
+- **Waits with no time** (`Exhausted::no_session`): no account can work and no reset is known. `no_usage` says a
+  signed-in subscription account is out of usage; every probe pass (`usage_probe::hold`) derives it again from the
+  domain's accounts and readings, and a change of it is announced again. It only picks what the app and the notice
+  say: either wait ends on the same facts.
 - **Persistence and restart**: rebuilt with `usage_probe`. The gate's `Reason::Usage` pauses are only created for
   `--bg` nodes (`:428-445`); SDK nodes wait on `ClaudeHeld` cards of the domain, which belong to another audit (described as M-ENGINE-28 since #540).
 - **Jitter**: a pause the user did not choose resumes up to `JITTER_MAX_MS` (45 s) after its reset, at random
@@ -3422,36 +3441,39 @@ truth = ["file:wait.json"]
   (`clear_ended_waits`, in `published`, under the store lock) | ignored on read if its `pid` no longer exists.
 - Display only (`read_wait_file` says so: "never an input to admission or lifecycle decisions").
 
-### M-ENGINE-28 · Holds of an SDK task on its provider and their probe (`ClaudeHold`, explicit; added after #540)
+### M-ENGINE-28 · Holds of an SDK task on its provider and their probe (`ProviderHold`, explicit; added after #540)
 
 ```toml state-machine
 id = "M-ENGINE-28"
-code = ["crates/domain-model/src/claude_access.rs::ClaudeHold", "crates/domain-model/src/claude_access.rs::hold_on_claude", "crates/domain-model/src/lifecycle.rs::hold_after_failure", "crates/daemon-engine/src/claude_access.rs::Schedule"]
+code = ["crates/domain-model/src/provider_access.rs::ProviderHold", "crates/domain-model/src/provider_access.rs::hold_on_claude", "crates/domain-model/src/lifecycle.rs::hold_after_failure", "crates/daemon-engine/src/provider_access.rs::Schedule"]
 truth = ["derived"]
 ```
 
 At `68770a298`; this machine was outside the audited scope (M-ENGINE-9 pointed at it) and is described here because
 #540 changed it.
-- **Defined in**: `ClaudeHold { SignedOut, Outage, Usage }` (`domain-model/src/claude_access.rs:42`, owners `:58-64`:
+- **Defined in**: `ProviderHold { SignedOut, Outage, Usage }` (`domain-model/src/provider_access.rs`, owners in `owner`:
   the user for a sign-in, `Capacity(ClaudeApi)` / `Capacity(Usage)` otherwise); the hold's card
   (`SystemCard::ClaudeSignedOut | ClaudeOutage { quiet, detail, said } | ClaudeUsage { resets_at }`,
   `system_card.rs:23-36`); the task's pause in the lifecycle (`Paused { card, owner }`); the schedule
-  `daemon-engine/src/claude_access.rs:20-88` (`Schedule::due`, `run`). Failures come from the provider's turn end
+  `daemon-engine/src/provider_access.rs` (`Schedule::due`, `run`). Failures come from the provider's turn end
   (`TurnOutcome::ApiFailed(ApiFailure { error, status, resets_at, detail, said })`, `provider-contract/src/lib.rs`)
   through `hold_after_failure` (`domain-model/src/lifecycle.rs:1544-1550`).
 - **States per task**: not held → held (last hold record of its journal is `Paused` on a hold card, its lifecycle
-  still waits on that `Pause` card, and the card's credential cause is current: `claude_held`, `claude_access.rs:210-226`)
+  still waits on that `Pause` card, and the card's credential cause is current: `claude_held`)
   → probing (the schedule or `claude_answered` resumed it: last hold record is `Resumed`, no `TurnEnded` since;
-  `last_hold`, `:140-152`) → not held when its next turn ends, or held again.
-- **Transitions**: `hold_on_claude` (`:313-354`) opens a hold card and the pause; an existing pause on the same hold
+  `last_hold`) → not held when its next turn ends, or held again.
+- **Transitions**: `hold_on_claude` opens a hold card and the pause; an existing pause on the same hold
   stays, an outage gives way to a sign-in or a limit (`PauseEnded` of the old card), any other pause stands.
-  `probe_claude` (`:359-367`, command `ProbeClaudeAccess`) resumes the oldest held task of a wait and withdraws its
-  card; `claude_answered` (`:373-387`) resumes every task the same wait held once the model answers; the user's answer
-  to the card resumes that task (`settle_claude_card`, `:391-411`).
-- **Probe schedule** (memory only, lost on restart, where the first probe then waits a whole interval again): one
-  wait per (provider, hold, account); an outage is probed every `OUTAGE_PROBE` = 2 min, a limit at its reset or every
-  `QUIET_RETRY` = 10 min (`api_failure.rs:13-16`); a sign-in never. A probe command refused (for example by a revision
-  conflict) is only logged and waits for the next interval.
+  `probe_provider` (command `ProbeClaudeAccess`) resumes the oldest held task of a wait and withdraws its
+  card; `claude_answered` resumes every task the same wait held once the model answers (for Codex only the task
+  that answered); the user's answer to the card resumes that task (`settle_claude_card`).
+- **Probe schedule** (memory only, lost on restart): one wait per (provider, hold, account). An outage is probed
+  every `OUTAGE_PROBE` = 2 min; a sign-in never. A usage limit has no retry interval: it is probed only on an
+  event, the reset time its provider gave passing (once, when it is later than the latest refusal) or a reading of
+  that account measured after the latest refusal, and after the schedule's last send, that shows room
+  (`has_room`). While a task the schedule sent since the latest refusal still runs its turn, the rest wait. The
+  refusal time is the commit time of the revision that raised the hold's card (`Journal::revision_times`), so it
+  survives a restart and reads the same for holds an earlier version stored.
 - **What #540 changed**:
   - An outage card of a Claude task is **quiet** until Alondra's retry failed too: `quiet = provider is Claude && !retried_on_outage(task)`
     (`:347`, `retried_on_outage` `:171-175`: the task's last hold record is `Resumed` on an outage card and its turn
@@ -7247,18 +7269,20 @@ truth = ["memory"]
 
 - **Kind**: explicit (struct with two maps). **Defined in**: `crates/cli-tui/src/tui/optimistic.rs:24-171`; used in `crates/cli-tui/src/tui.rs:1605-1654` (send), `2356-2442` (answer), `2444-2483` (timer), `2075` (reconcile).
 - **Source of truth**: TUI process memory, one per Mac tab (`App.optimistic`, `tui.rs:759`). Since G9 (issue #526) the automatic restart carries the `Sending` entries of every tab to the new process in `Restore::unconfirmed` (`MacAnswers` per Mac id), and `take_over` resumes them due at once. An entry whose request carries a secret (an account key, a secret card answer) is never written to the restore file: its card shows again in the new process unless the daemon applied it, and the file is a new `0600` file with a random name, created without following links (`restore.rs`). **Copies and derivatives**: the daemon keeps a receipt per `command_id` (UUID v4, `client.rs:783-789`).
-- **States** per command: `Sending{failures, retry_at: None}` (attempt in flight or just created), `Sending{retry_at: Some}` (waiting for retry), `Sending{overdue: true}` (30 s without confirmation; the card comes back), then removed. Per card: `Applied{version, epoch}` (hidden until a view with another version arrives).
+- **States** per command: `Sending{failures, retry_at: None}` (attempt in flight or just created), `Sending{retry_at: Some}` (waiting for retry), `Sending{overdue: true}` (30 s without confirmation; the card comes back unless `received`), `received` (the daemon answered `in_progress`: it holds the answer and still applies it; stored with a serde default), then removed. Per card: `Applied{version, epoch}` (hidden until a view with another version arrives).
 - **Events, guards, effects**:
 
 | From | Event [guard] | To / effect |
 |---|---|---|
 | none | `begin` (submit) [no equal action in flight] | Sending; card hidden; POST /actions |
 | Sending | equal submit [`same_action`: same action_id, option_id, input] | same command, `again`: began=now, overdue=false; the same request is resent |
-| Sending | response Unsent/Unanswered/Running | `failed`: retry_at = now + 1,2,4,8,15,15... s |
+| Sending | response Unsent/Unanswered | `failed`: retry_at = now + 1,2,4,8,15,15... s |
+| Sending | response Running (`in_progress`) | `running`: received=true, then as `failed` |
 | Sending (retry_at <= now) | tick | `due`: the same `command_id` is resent |
-| Sending | 30 s without confirmation | overdue=true; the card returns with a notice; keeps retrying without limit |
+| Sending | 30 s without confirmation [not received] | overdue=true; the card returns with a notice; keeps retrying without limit |
+| Sending | 30 s without confirmation [received] | overdue=true; the card stays out; a pending notice says the Mac received the answer and still applies it; keeps asking |
 | Sending | response Done/Started | removed; Applied{version = current home} |
-| Sending | response Refused/Failed/Unknown/Changed | removed; the card returns if it was not already back |
+| Sending | response Refused/Failed/Unknown/Changed | removed; the card returns if it was not already back (a received answer's card is still out, so it returns) |
 | Sending/Applied | view of another `data_epoch` | removed without notice |
 | Applied | view with a version different from the stored one | removed (the view wins) |
 

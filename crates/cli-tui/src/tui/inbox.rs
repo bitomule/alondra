@@ -237,7 +237,7 @@ impl App {
         let Some(menu) = self.card_menu.clone() else {
             return Flow::Go;
         };
-        let index = match key.code {
+        let index = match super::leave::as_esc(key).code {
             KeyCode::Esc => {
                 self.card_menu = None;
                 return Flow::Go;

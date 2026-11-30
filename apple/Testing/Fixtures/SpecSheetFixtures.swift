@@ -178,6 +178,24 @@ enum SpecSheetFixtures {
             unchanged: quiet(words, count: 12))
     }
 
+    /// A delivery of twenty-six scenarios drawn folded, the three that are not validated first, then the two by judgment.
+    static func deliveryFolded(spanish: Bool = false) -> SpecSheet {
+        let words = Words(spanish: spanish)
+        let notValidated = line(.warning, .warning, words.pick("Not validated", "Sin validar"))
+        let byJudgment = line(.question, .info, words.pick("By judgment", "Por juicio"))
+        let validated = line(.check, .success, words.pick("Validated", "Validado"))
+        let states = [notValidated, notValidated, notValidated, byJudgment, byJudgment] + Array(repeating: validated, count: 21)
+        let scenarios = states.enumerated().map { index, state in
+            SheetScenario(
+                id: "billing.partial/rule-\(index)", title: words.pick("Refund rule \(index + 1)", "Regla de reembolso \(index + 1)"),
+                kind: state.text == byJudgment.text ? words.judgment : words.test, collapsed: true,
+                lanes: lanes(words, given: [SheetStep(text: "a paid order of 30 EUR")], when: [SheetStep(text: "10 EUR are refunded")], then: [SheetStep(text: "the customer receives 10 EUR")]),
+                result: SheetResult(state: state))
+        }
+        return SpecSheet(id: "s1", spec: "billing.partial", title: "Partial refunds",
+                         explanation: "A customer gets back any amount up to what is left of the order.", scenarios: scenarios)
+    }
+
     /// A delivery that is being validated right now.
     static func validating(spanish: Bool = false) -> SpecSheet {
         let words = Words(spanish: spanish)

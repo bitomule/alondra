@@ -112,7 +112,7 @@ pub(super) fn new_request(key: &str, context: &RenderContext<'_>) -> Result<View
         .project_options
         .get(&project)
         .unwrap_or(&context.live.options);
-    fields.extend(specs.iter().map(|spec| option_field(spec, context.lang, context.client)));
+    fields.extend(specs.iter().map(|spec| option_field(spec, context.lang)));
     enrich_model_fields(&mut fields, context);
     fields.push(Field {
         id: "issue".into(),
@@ -189,7 +189,7 @@ pub(super) fn new_request(key: &str, context: &RenderContext<'_>) -> Result<View
     Ok(view)
 }
 
-pub(super) fn option_field(spec: &Spec, lang: super::Lang, client: Client) -> Field {
+pub(super) fn option_field(spec: &Spec, lang: super::Lang) -> Field {
     let builtin_label = |id: &str, value: Option<&str>, fallback: &str| -> String {
         if !spec.builtin { return fallback.into(); }
         if id == "effort" {
@@ -205,7 +205,6 @@ pub(super) fn option_field(spec: &Spec, lang: super::Lang, client: Client) -> Fi
                 Some(_) => fallback.into(),
             };
         }
-        if client == Client::Tui { return fallback.into(); }
         match (id, value, lang) {
             ("pr", None, _) => "PRs",
             ("pr", Some("review"), super::Lang::En) => "Review each one",

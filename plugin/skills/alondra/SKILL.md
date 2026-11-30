@@ -326,7 +326,8 @@ Pick the tool by what you need:
   fix it and call `cleanup_done` again.
 - `post_merge_work`: something you started for the task still runs after its PR merged (a deploy,
   a Homebrew publish, a release script), above all in the background, where you look idle. Call
-  it with `task_id` and a one-line `reason` as soon as it starts: Alondra does not close the session while you say so. When it ends, call it again
+  it with `task_id` and a one-line `reason`, written in the user's language because the task shows
+  it as written, as soon as it starts: Alondra does not close the session while you say so. When it ends, call it again
   without `reason` (or call `cleanup_done`): the wait to close the session then starts over.
   Alondra never asks how long it takes. After the merge, a turn you end with nothing of yours
   running in the background also ends that work, unless you called `post_merge_work` with the
@@ -617,7 +618,10 @@ A task without stages has one agent, you, and your mission says so when its proj
 («Specs in this project»). You may change specs too, but only with the user's approval: load the
 `spec-design` skill, send the files with `propose_specs` and present a plan through plan mode; the
 user approves them on the plan's card and you go on in the same task, committing the files
-Alondra writes. A delivery refused with `specs_differ` for files you already wrote goes on the
+Alondra writes. A delivery refused with `files_without_spec` lists changed files no spec covers: cover each one in a
+component's `boundary.toml` with the scenarios that say what it does, or add it to `ignore` in the
+`[specs]` table of `alondra.toml` when it is generated; both are changes of specs the user
+approves. A delivery refused with `specs_differ` for files you already wrote goes on the
 same way: propose them as your branch holds them and present a plan. Once specs are approved you
 validate your own work against them with the `spec-validation` skill (`ready_for_validation`, then
 `record_validation` for each item, then commit only the ledger and deliver); what you find unmet

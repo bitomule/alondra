@@ -339,7 +339,7 @@ async fn gather_now(
     let key = format!("{lang:?}|{}", keys.join("\n"));
     let watched = !keys.iter().any(|key| reads_unwatched_sources(key));
     if !watched { client.view_observation.add(Metric::Unwatched, 1); }
-    if watched && let Some(live) = snapshots.get(client, &key, read, quota_clock(state, keys, now)) {
+    if watched && let Some(live) = snapshots.get(client, &key, read, view_clock(state, keys, now)) {
         client.view_observation.add(Metric::FinalHit, 1);
         return live;
     }
@@ -368,7 +368,7 @@ async fn gather_now(
     }
     let mut parts = live.0.parts.clone();
     keyed_at(client, state, keys, issue_data).await.apply(&mut parts);
-    parts.observed_at = super::components::Part::new(quota_clock(state, keys, now));
+    parts.observed_at = super::components::Part::new(view_clock(state, keys, now));
     let live = snapshots.reuse_payload(&key, Snapshot::from_components(parts, &client.view_observation));
     if watched && let Some(facts) = facts {
         snapshots.insert(client, key, facts, live.clone());
@@ -376,14 +376,16 @@ async fn gather_now(
     live
 }
 
-fn quota_clock(state: &DomainState, keys: &[String], now: Millis) -> Option<Millis> {
-    (keys.iter().any(|key| {
+/// The minute the views read as now: the task screens word past times by it, and the account
+/// screens how old a measured quota is.
+fn view_clock(state: &DomainState, keys: &[String], now: Millis) -> Option<Millis> {
+    let measured = || state.accounts.iter().any(|account| state.account_usage.iter().any(|usage|
+        usage.provider == account.provider && usage.account == account.id && usage.measured_at().is_some()));
+    keys.iter().any(|key| {
         let key = key.split('?').next().unwrap_or(key);
-        matches!(key, "accounts" | "settings" | "new_request" | "tasks") || key.starts_with("account:") || key.starts_with("task:")
-    })
-        && state.accounts.iter().any(|account| state.account_usage.iter().any(|usage|
-            usage.provider == account.provider && usage.account == account.id && usage.measured_at().is_some())))
-        .then_some(now.div_euclid(60_000) * 60_000)
+        key == "tasks" || key.starts_with("task:") || key.starts_with("request:")
+            || (matches!(key, "accounts" | "settings" | "new_request") || key.starts_with("account:")) && measured()
+    }).then_some(now.div_euclid(60_000) * 60_000)
 }
 
 async fn keyed_at(
@@ -500,9 +502,9 @@ async fn gather_inner(
 ) -> Snapshot {
     let state = snapshot.state();
     client.view_observation.add(if clock_only { Metric::GatherSampler } else { Metric::GatherShared }, 1);
-    let (exhausted, waits_for_session) = match client.api.live.usage(&*client.domain) {
-        Some(standing) if standing.no_session => (None, true),
-        standing => (standing, false),
+    let (exhausted, waits_for_session, waits_for_room) = match client.api.live.usage(&*client.domain) {
+        Some(standing) if standing.no_session => (None, true, standing.no_usage),
+        standing => (standing, false, false),
     };
     let waiting = waiting_to_start(client, state);
     let read = Stored::read(client, state, &waiting, keys, clock_only);
@@ -652,7 +654,7 @@ async fn gather_inner(
     };
     let keyed = gather_keyed(client, state, keys, issue_data).await;
     let live = LiveSnapshot {
-        observed_at: quota_clock(state, keys, now),
+        observed_at: view_clock(state, keys, now),
         closed_nodes: client.api.live.closed_sessions(&*client.domain),
         closed_tasks: state.tasks.values().filter(|task| task.released.as_ref().is_some_and(|node| node.relaunch == crate::client_routes::Relaunch::AskUser))
             .map(|task| task.id.0.clone()).collect(),
@@ -685,6 +687,7 @@ async fn gather_inner(
             paused_by_user: exhausted.by_user,
         }),
         waits_for_session,
+        waits_for_room,
         launch_refusals,
         start_waits,
         pacing: client.api.admission.pacing(&*client.domain, now),
@@ -752,22 +755,12 @@ pub(super) fn node_row(client: &crate::client_routes::Client, read: &alondra_dom
         .map(|summary| summary.lines().next().unwrap_or("").chars().take(141).collect());
     let running: Vec<(&str, &alondra_core::BackgroundItem)> = reported.background.iter()
         .filter(|(_, _, end)| end.is_none()).map(|(id, item, _)| (id.as_str(), item)).collect();
-    let counts = [alondra_core::BackgroundKind::Agent, alondra_core::BackgroundKind::Shell,
-        alondra_core::BackgroundKind::Other].into_iter().filter_map(|kind| {
-            let count = running.iter().filter(|(_, item)| item.kind == kind).count();
-            (count > 0).then(|| {
-                let noun = match (lang, kind) {
-                    (Lang::En, alondra_core::BackgroundKind::Agent) => "subagent",
-                    (Lang::En, alondra_core::BackgroundKind::Shell) => "shell",
-                    (Lang::En, alondra_core::BackgroundKind::Other) => "task",
-                    (Lang::Es, alondra_core::BackgroundKind::Agent) => "subagente",
-                    (Lang::Es, alondra_core::BackgroundKind::Shell) => "shell",
-                    (Lang::Es, alondra_core::BackgroundKind::Other) => "tarea",
-                };
-                format!("{count} {noun}{}", if count == 1 { "" } else { "s" })
-            })
-        }).collect::<Vec<_>>();
-    let background_badge = (!counts.is_empty()).then(|| counts.join(" · "));
+    let count = |kind| running.iter().filter(|(_, item)| item.kind == kind).count();
+    let background_running = alondra_view_model::LiveBackgroundCounts {
+        subagents: count(alondra_core::BackgroundKind::Agent),
+        commands: count(alondra_core::BackgroundKind::Shell),
+        other: count(alondra_core::BackgroundKind::Other),
+    };
     let context = mine.iter()
         .find_map(|task| client.api.live.context_used(&*client.domain, &task.id))
         .map(|used| (used.percent(), used.window));
@@ -826,7 +819,7 @@ pub(super) fn node_row(client: &crate::client_routes::Client, read: &alondra_dom
                 since: timestamp(item.started_at),
                 state: run_state(item.started_at, end),
             }).collect(),
-        background_badge,
+        background_running,
         reported_wait,
         working: matches!(&sdk, Some(Some(alondra_domain::LiveState::Working(alondra_domain::Worker::Turn)))),
         waiting: matches!(&sdk, Some(Some(alondra_domain::LiveState::WaitingUser(_)))),
@@ -1379,13 +1372,13 @@ mod cache_tests {
             assert_eq!(one.join().unwrap(), two.join().unwrap());
         });
         let cold = observation.totals();
-        assert_eq!(cold.metrics[Metric::DigestSerializations as usize], 30, "the empty node tree needs no JSON serialization");
-        assert_eq!(cold.metrics[Metric::HashOperations as usize], 31);
+        assert_eq!(cold.metrics[Metric::DigestSerializations as usize], 31, "the empty node tree needs no JSON serialization");
+        assert_eq!(cold.metrics[Metric::HashOperations as usize], 32);
         let changed = first.clone().with_clock(Some(60_000));
         changed.digest();
         first.digest();
-        assert_eq!(observation.totals().metrics[Metric::DigestSerializations as usize], 31);
-        assert_eq!(observation.totals().metrics[Metric::HashOperations as usize], 33);
+        assert_eq!(observation.totals().metrics[Metric::DigestSerializations as usize], 32);
+        assert_eq!(observation.totals().metrics[Metric::HashOperations as usize], 34);
         assert_eq!(observation.totals().metrics[Metric::Materializations as usize], 0);
     }
 
@@ -1984,7 +1977,7 @@ mod cache_tests {
         assert_eq!(node.last_message_at, Some(timestamp(1_002)));
         assert_eq!(node.cost_cents, Some(42));
         assert_eq!(node.model.as_deref(), Some("claude-opus-5-5"));
-        assert_eq!(node.background_badge.as_deref(), Some("1 subagent · 1 shell"));
+        assert_eq!(node.background_running, alondra_view_model::LiveBackgroundCounts { subagents: 1, commands: 1, other: 0 });
         assert_eq!(node.background.iter().map(|item| item.label.as_str()).collect::<Vec<_>>(), ["sleep 600"], "a running subagent shows as a run, not twice");
         assert_eq!(node.subagents.iter().map(|run| run.label.as_str()).collect::<Vec<_>>(), ["Check the links"]);
         assert_eq!(node.steps.iter().map(|step| (step.subject.as_str(), step.state)).collect::<Vec<_>>(), [("Write the changelog", StepState::InProgress)]);

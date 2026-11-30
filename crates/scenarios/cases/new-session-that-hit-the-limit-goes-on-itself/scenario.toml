@@ -1,3 +1,4 @@
+# spec: usage-hold.resume-on-margin/reading-with-room-resumes
 name = "a large conversation whose new session started while the usage limit held it, so that its first request answered with no tokens, goes on in that same new session when the limit renews"
 max_virtual = "6h"
 
@@ -25,17 +26,28 @@ task = "t1"
 do = "provider_down"
 error = "rate_limit"
 status = 429
+without_reset = true
 tasks = ["t1"]
 
 [[step]]
 do = "turn_end"
 task = "t1"
 
-# The limit gives no reset time: once the reset Alondra estimated passes, it sends the task back
-# every 10 minutes while the limit stands, each time on a host of its own.
+# The limit gives no reset time: no host starts for the task until a reading shows room.
 [[step]]
 do = "advance"
 by = "2h"
+
+[[step]]
+do = "checkpoint"
+name = "no-host-before-a-reading-with-room"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 1
+running = 0
+sessions = 1
 
 [[step]]
 do = "rest"
@@ -59,7 +71,7 @@ name = "the-new-session-goes-on-after-the-limit"
 [[step.expect]]
 check = "hosts"
 task = "t1"
-started = 11
+started = 3
 running = 1
 sessions = 2
 

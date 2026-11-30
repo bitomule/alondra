@@ -4,11 +4,11 @@
   "view": "accounts",
   "key": "accounts",
   "client": "mac",
-  "version": "v8c10ee60a0748133",
+  "version": "v304d0082d4ee33e0",
   "cursor": "cursor-1",
   "title": "Cuentas",
   "status": {
-    "version": "ve47aaae2024e68d7",
+    "version": "v959c14ee1b52c030",
     "summary": "2 preguntas · 3 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -51,11 +51,6 @@
         "id": "needs_you",
         "label": "esperando por ti",
         "value": 1
-      },
-      {
-        "id": "queued",
-        "label": "en cola",
-        "value": 0
       },
       {
         "id": "paused",
@@ -703,7 +698,7 @@
           "id": "antigravity-implementation",
           "icon": "machine",
           "title": "Antigravity · Implementación",
-          "subtitle": "Predeterminado nativo si se comunica",
+          "subtitle": "El modelo predeterminado de Antigravity",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -745,7 +740,7 @@
           "id": "antigravity-general",
           "icon": "machine",
           "title": "Antigravity · Trabajo general",
-          "subtitle": "Predeterminado nativo si se comunica",
+          "subtitle": "El modelo predeterminado de Antigravity",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -787,7 +782,7 @@
           "id": "antigravity-design",
           "icon": "machine",
           "title": "Antigravity · Diseño",
-          "subtitle": "Predeterminado nativo si se comunica",
+          "subtitle": "El modelo predeterminado de Antigravity",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -829,7 +824,7 @@
           "id": "antigravity-review",
           "icon": "machine",
           "title": "Antigravity · Revisión",
-          "subtitle": "Predeterminado nativo si se comunica",
+          "subtitle": "El modelo predeterminado de Antigravity",
           "depth": 0,
           "struck": false,
           "actions": [

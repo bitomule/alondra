@@ -4,11 +4,11 @@
   "view": "tasks",
   "key": "tasks?section=finished&after=0",
   "client": "mac",
-  "version": "vd6ea55a035a918d2",
+  "version": "v6cfdaa7068632fcd",
   "cursor": "cursor-1",
   "title": "Tasks",
   "status": {
-    "version": "vba3dff056d5e13f1",
+    "version": "v1b2113f47e552ec6",
     "summary": "2 questions · 3 to read · 2 tasks working",
     "summary_parts": [
       {
@@ -53,11 +53,6 @@
         "value": 1
       },
       {
-        "id": "queued",
-        "label": "queued",
-        "value": 3
-      },
-      {
         "id": "paused",
         "label": "paused",
         "value": 1
@@ -65,7 +60,7 @@
       {
         "id": "other_waiting",
         "label": "waiting",
-        "value": 2
+        "value": 5
       }
     ],
     "gauges": [
@@ -293,13 +288,49 @@
         },
         {
           "type": "row",
-          "id": "block:queued",
+          "id": "block:paused",
           "icon": "task",
-          "title": "Queued",
+          "title": "Paused",
+          "trailing": {
+            "kind": "text",
+            "text": "1"
+          },
+          "depth": 0,
+          "struck": false,
+          "children": [
+            {
+              "id": "t-hf-share-hint",
+              "link": {
+                "kind": "view",
+                "key": "task:t-hf-share-hint"
+              },
+              "icon": "task",
+              "title": "Photos extension hint after the first blur",
+              "subtitle": "You paused it · BlurCamera · weekly improvement",
+              "badges": [
+                {
+                  "text": "Paused",
+                  "tone": "neutral"
+                },
+                {
+                  "text": "BlurCamera",
+                  "tone": "neutral"
+                }
+              ],
+              "depth": 1,
+              "struck": false
+            }
+          ]
+        },
+        {
+          "type": "row",
+          "id": "block:waiting",
+          "icon": "task",
+          "title": "Waiting",
           "subtitle": "New starts wait: the Mac is short of memory",
           "trailing": {
             "kind": "text",
-            "text": "3"
+            "text": "5"
           },
           "depth": 0,
           "struck": false,
@@ -343,6 +374,28 @@
               ]
             },
             {
+              "id": "t-badge-decrement",
+              "link": {
+                "kind": "view",
+                "key": "task:t-badge-decrement"
+              },
+              "icon": "task",
+              "title": "Decrement the badge on retraction",
+              "subtitle": "Waits for “Restore the native review experience” · Badge accuracy",
+              "badges": [
+                {
+                  "text": "Waiting",
+                  "tone": "neutral"
+                },
+                {
+                  "text": "Demo Garden",
+                  "tone": "neutral"
+                }
+              ],
+              "depth": 1,
+              "struck": false
+            },
+            {
               "id": "t-hf-registry",
               "link": {
                 "kind": "view",
@@ -359,6 +412,24 @@
                 {
                   "text": "BlurCamera",
                   "tone": "neutral"
+                }
+              ],
+              "depth": 1,
+              "struck": false
+            },
+            {
+              "id": "t-legacy-editor",
+              "link": {
+                "kind": "view",
+                "key": "task:t-legacy-editor"
+              },
+              "icon": "pull_request",
+              "title": "Review the schedule editor",
+              "subtitle": "For review",
+              "badges": [
+                {
+                  "text": "Delivered",
+                  "tone": "info"
                 }
               ],
               "depth": 1,
@@ -383,96 +454,6 @@
               "struck": false
             }
           ]
-        },
-        {
-          "type": "row",
-          "id": "block:paused",
-          "icon": "task",
-          "title": "Paused",
-          "trailing": {
-            "kind": "text",
-            "text": "1"
-          },
-          "depth": 0,
-          "struck": false,
-          "children": [
-            {
-              "id": "t-hf-share-hint",
-              "link": {
-                "kind": "view",
-                "key": "task:t-hf-share-hint"
-              },
-              "icon": "task",
-              "title": "Photos extension hint after the first blur",
-              "subtitle": "You paused it · BlurCamera · weekly improvement",
-              "badges": [
-                {
-                  "text": "Paused",
-                  "tone": "neutral"
-                },
-                {
-                  "text": "BlurCamera",
-                  "tone": "neutral"
-                }
-              ],
-              "depth": 1,
-              "struck": false
-            }
-          ]
-        },
-        {
-          "type": "row",
-          "id": "block:waiting",
-          "icon": "task",
-          "title": "Waiting",
-          "trailing": {
-            "kind": "text",
-            "text": "2"
-          },
-          "depth": 0,
-          "struck": false,
-          "children": [
-            {
-              "id": "t-badge-decrement",
-              "link": {
-                "kind": "view",
-                "key": "task:t-badge-decrement"
-              },
-              "icon": "task",
-              "title": "Decrement the badge on retraction",
-              "subtitle": "Waits for “Restore the native review experience” · Badge accuracy",
-              "badges": [
-                {
-                  "text": "Waiting",
-                  "tone": "neutral"
-                },
-                {
-                  "text": "Demo Garden",
-                  "tone": "neutral"
-                }
-              ],
-              "depth": 1,
-              "struck": false
-            },
-            {
-              "id": "t-legacy-editor",
-              "link": {
-                "kind": "view",
-                "key": "task:t-legacy-editor"
-              },
-              "icon": "pull_request",
-              "title": "Review the schedule editor",
-              "subtitle": "For review",
-              "badges": [
-                {
-                  "text": "Delivered",
-                  "tone": "info"
-                }
-              ],
-              "depth": 1,
-              "struck": false
-            }
-          ]
         }
       ]
     },
@@ -485,10 +466,6 @@
         {
           "type": "row",
           "id": "r-blurcamera:ended",
-          "link": {
-            "kind": "view",
-            "key": "task:t-hf-post"
-          },
           "icon": "mission",
           "title": "BlurCamera · weekly improvement",
           "badges": [
