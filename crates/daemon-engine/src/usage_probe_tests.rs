@@ -380,7 +380,7 @@ fn an_explicit_paid_account_is_not_blocked_by_automatic_chain_readiness() {
     let paid = AccountStatus { billing: AccountBilling::PayPerUse, ..codex_status(AccountState::SignedIn) };
     readiness_accounts(&domain, vec![paid]);
     assert!(alondra_core::usage::eligible_account_keys(&[], &domain.read().state().accounts, &[], NOW).is_empty(), "automatic selection still refuses paid accounts");
-    domain.live().usage_pause.wait_for_session(NOW);
+    domain.live().usage_pause.wait_for_session(false, NOW);
     follow(&domain, NOW);
     assert!(!domain.live().usage_pause.is_active(), "a user-authorized paid launch must reach its own guarded selector");
 }

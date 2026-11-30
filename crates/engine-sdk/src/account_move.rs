@@ -82,7 +82,7 @@ fn destination(state: &DomainState, policy: Policy, from: &AccountId, now: Milli
 
 /// When the limit the task leaves resets: what Claude said with it, else what the account's
 /// usage says, else one session window from now.
-fn resets(state: &DomainState, held: &ClaudeHeld, now: Millis) -> Millis {
+fn resets(state: &DomainState, held: &ProviderHeld, now: Millis) -> Millis {
     held.resets_at
         .and_then(|seconds| Millis::try_from(seconds).ok()?.checked_mul(1000))
         .filter(|at| *at > now)
@@ -92,7 +92,7 @@ fn resets(state: &DomainState, held: &ClaudeHeld, now: Millis) -> Millis {
 
 /// Records the plan of moving the held task to `to`: the session its execution runs, which the
 /// execution on `to` resumes in the same folder.
-fn plan(domain: &dyn Runtime, held: &ClaudeHeld, to: AccountId, now: Millis) -> anyhow::Result<i64> {
+fn plan(domain: &dyn Runtime, held: &ProviderHeld, to: AccountId, now: Millis) -> anyhow::Result<i64> {
     use anyhow::Context as _;
     let state = domain.state();
     let node = state.tasks.get(&held.task).and_then(|task| task.agent_id.clone()).context("the task has no node")?;
@@ -275,7 +275,7 @@ fn plan_held(domain: &dyn Runtime) {
     }
     let state = domain.state();
     let (journal, policy, now) = (moves(domain), policy(domain), alondra_core::now_millis());
-    for held in state.claude_held().into_iter().filter(|held| held.hold == ClaudeHold::Usage) {
+    for held in state.claude_held().into_iter().filter(|held| held.hold == ProviderHold::Usage) {
         if held.provider != Provider::Claude || state.tasks.get(&held.task).is_none_or(|task|task.selection.is_some()){continue;}
         let tried = journal.iter().filter(|moving| moving.task == held.task)
             .any(|moving| !moving.step.ended() || moving.plan.card == held.card || (moving.step == AccountMoveStep::Done && moving.plan.until > now));

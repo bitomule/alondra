@@ -680,7 +680,7 @@ fn disabled_codex_waiting_for_native_capacity() -> (Slice, Driver, PathBuf, alon
         order: config.ordered_accounts().into_iter().map(|(key, _)| key).collect(), version: alondra_core::accounts::config_version(&config) });
     let mut driver = launch(&slice); slice.settle(&mut driver);
     let state = slice.domain.state().unwrap(); let task = TaskId::from(TASK);
-    let held = state.claude_held().into_iter().find(|held| held.task == task && held.provider == Provider::Codex && held.hold == alondra_domain_model::ClaudeHold::Usage).expect("the actual native quota result held the existing node");
+    let held = state.claude_held().into_iter().find(|held| held.task == task && held.provider == Provider::Codex && held.hold == alondra_domain_model::ProviderHold::Usage).expect("the actual native quota result held the existing node");
     let execution = state.lifecycle_of(&task).unwrap().execution().unwrap().clone();
     crate::accounts::change_for_provider(&*slice.domain, &slice._home, &user(), Provider::Codex,
         &alondra_core::accounts::AccountChange::Disable { account: AccountId::default_account() }).unwrap();
@@ -705,7 +705,7 @@ fn assert_no_native_inference_from_account_probe(slice: &Slice, sidecar: &Path) 
 fn a_disabled_existing_codex_node_recovers_from_real_native_capacity_without_becoming_new_work_eligible() {
     use alondra_core::accounts::AccountState;
     let (slice, mut driver, sidecar, execution, card) = disabled_codex_waiting_for_native_capacity();
-    assert!(crate::accounts::probe_current_codex(&*slice.domain, &TASK.into(), Some(alondra_domain_model::ClaudeHold::Usage)).unwrap());
+    assert!(crate::accounts::probe_current_codex(&*slice.domain, &TASK.into(), Some(alondra_domain_model::ProviderHold::Usage)).unwrap());
     let state = slice.domain.state().unwrap(); let key = AccountKey::native(Provider::Codex);
     let account = state.accounts.iter().find(|account| account.provider == key.provider && account.id == key.account).unwrap();
     assert_eq!(account.state, AccountState::Disabled);
@@ -736,7 +736,7 @@ fn an_existing_codex_probe_records_a_real_workspace_replacement_without_publishi
     replaced.workspace_id = Some("replacement-workspace".into());
     replaced.rate_limits = Some(serde_json::json!({"accountId":"replacement-workspace","ordinaryUsageAllowed":true,"rateLimits":null}));
     alondra_engine_doubles::accounts::of(slice.domain.ports()).answer_every_codex(Ok(replaced));
-    assert!(crate::accounts::probe_current_codex(&*slice.domain, &TASK.into(), Some(alondra_domain_model::ClaudeHold::Usage)).unwrap_err().contains("original managed account and workspace"));
+    assert!(crate::accounts::probe_current_codex(&*slice.domain, &TASK.into(), Some(alondra_domain_model::ProviderHold::Usage)).unwrap_err().contains("original managed account and workspace"));
     let state = slice.domain.state().unwrap(); let key = AccountKey::native(Provider::Codex);
     let account = state.accounts.iter().find(|account| account.provider == key.provider && account.id == key.account).unwrap();
     assert_eq!(account.state, AccountState::Disabled); assert_eq!(account.native_identity.as_deref(), Some("replacement-workspace"));
@@ -758,7 +758,7 @@ fn an_existing_codex_probe_never_turns_new_api_key_billing_into_paid_authorizati
     let mut api_key = alondra_engine_doubles::accounts::codex_fixture();
     (api_key.account_type, api_key.pay_per_use, api_key.workspace_id, api_key.email, api_key.plan) = (Some("apiKey".into()), true, None, None, None);
     alondra_engine_doubles::accounts::of(slice.domain.ports()).answer_every_codex(Ok(api_key));
-    assert!(crate::accounts::probe_current_codex(&*slice.domain, &TASK.into(), Some(alondra_domain_model::ClaudeHold::Usage)).is_err());
+    assert!(crate::accounts::probe_current_codex(&*slice.domain, &TASK.into(), Some(alondra_domain_model::ProviderHold::Usage)).is_err());
     let state = slice.domain.state().unwrap(); let key = AccountKey::native(Provider::Codex);
     let account = state.accounts.iter().find(|account| account.provider == key.provider && account.id == key.account).unwrap();
     assert_eq!(account.state, AccountState::Disabled); assert_eq!(account.billing, AccountBilling::PayPerUse);
@@ -1805,7 +1805,7 @@ fn a_usage_limit_whose_turn_end_the_domain_refuses_still_holds_the_task_and_its_
     crate::domain_store::refuse_next(crate::domain_store::Refuse::TurnEnd);
     slice.settle(&mut driver);
     let task = TaskId::from(TASK);
-    let held = |slice: &Slice| slice.domain.state().unwrap().claude_held().iter().filter(|held| held.task == task && held.hold == alondra_domain_model::ClaudeHold::Usage).count();
+    let held = |slice: &Slice| slice.domain.state().unwrap().claude_held().iter().filter(|held| held.task == task && held.hold == alondra_domain_model::ProviderHold::Usage).count();
     let turns = |trace: &Path| transcript(trace).iter().filter(|request| request["method"] == "turn/start").count();
     assert_eq!(held(&slice), 1, "the limit holds the task although its turn end was refused");
     assert_eq!(slice.domain.state().unwrap().live_state(&task), Some(alondra_domain::LiveState::WaitingCapacity(alondra_domain::Capacity::Usage)), "the task holds no working slot");
@@ -1877,7 +1877,7 @@ async fn a_task_held_by_the_codex_limit_starts_on_the_account_it_moved_to(){
     slice.domain.enable_sdk(slice.backend.clone());
     let mut driver=launch(&slice);
     slice.settle(&mut driver);
-    let held=|slice:&Slice|slice.domain.state().unwrap().claude_held().iter().filter(|held|held.task==task&&held.hold==alondra_domain_model::ClaudeHold::Usage).count();
+    let held=|slice:&Slice|slice.domain.state().unwrap().claude_held().iter().filter(|held|held.task==task&&held.hold==alondra_domain_model::ProviderHold::Usage).count();
     assert_eq!(held(&slice),1,"Codex's limit holds the task");
     slice.domain.add_sdk_owner(Owner::spawn(driver));
     request_move(&slice);

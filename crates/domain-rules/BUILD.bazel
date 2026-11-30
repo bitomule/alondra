@@ -56,6 +56,16 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
+# What the component usage-hold owns and tests here, for the test that validates the repository's specs.
+filegroup(
+    name = "usage_hold_files",
+    srcs = [
+        "src/provider_access.rs",
+        "src/usage_hold_tests.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 incremental_rust_test(
     name = "domain_rules_test",
     timeout = "moderate",

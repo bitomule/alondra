@@ -118,8 +118,8 @@ fn a_hold_card_is_a_claude_hold_by_its_kind_alone() {
         card: CardSpec::new(CardKind::Problem, "Sign in"), clarification: None, snoozed_until: None, resurfaced_at_revision: None,
         system_card,
     };
-    assert_eq!(ClaudeHold::of(&card("claude-signed-out-t-1", None)), None);
-    assert_eq!(ClaudeHold::of(&card("anything", Some(SystemCard::ClaudeUsage { resets_at: Some(9) }))), Some(ClaudeHold::Usage));
+    assert_eq!(ProviderHold::of(&card("claude-signed-out-t-1", None)), None);
+    assert_eq!(ProviderHold::of(&card("anything", Some(SystemCard::ClaudeUsage { resets_at: Some(9) }))), Some(ProviderHold::Usage));
 }
 
 #[test]

@@ -58,7 +58,7 @@ pub mod accounts;
 pub mod antigravity_accounts;
 pub mod allow_always;
 pub mod api_failures;
-pub mod claude_access;
+pub mod provider_access;
 pub use alondra_daemon_engine_model::claude_trust;
 pub mod cleanup;
 pub mod domain_agent_lifecycle;

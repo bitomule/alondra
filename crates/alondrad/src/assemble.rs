@@ -335,7 +335,7 @@ pub(crate) async fn assemble_with(
         domain.clone(),
         push_alerts::PushAlerts { domain: domain.clone(), push: push.clone(), service: service.clone(), client: client.clone() },
     ));
-    tasks.spawn(claude_access::run(domain.clone()));
+    tasks.spawn(provider_access::run(domain.clone()));
     tasks.spawn(accounts::run(domain.clone(), config.home.clone()));
     tasks.spawn(usage_probe::run(domain.clone(), config.home.clone()));
     tasks.spawn(mcp_waits::run(domain.clone()));
