@@ -58,11 +58,6 @@ pub(super) fn build(context: &RenderContext<'_>) -> Status {
                 value: activity.needs_you,
             },
             Count {
-                id: "queued".into(),
-                label: t!(context.lang, "queued", "en cola").into(),
-                value: activity.queued,
-            },
-            Count {
                 id: "paused".into(),
                 label: t!(context.lang, "paused", "en pausa").into(),
                 value: activity.paused,
@@ -70,7 +65,7 @@ pub(super) fn build(context: &RenderContext<'_>) -> Status {
             Count {
                 id: "other_waiting".into(),
                 label: t!(context.lang, "waiting", "en espera").into(),
-                value: activity.waiting,
+                value: activity.queued + activity.waiting,
             },
         ],
         gauges: context.live.gauges.clone(),

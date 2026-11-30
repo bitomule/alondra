@@ -145,7 +145,7 @@ fn indexed_node_rows_preserve_reported_work_and_localized_clocks() {
     for (n, report) in reports.into_iter().enumerate() { fixture.report("reported", report, 1_000 + n as i64); }
     let state = fixture.client.domain.read().state().as_ref().clone();
     let rows = fixture.equivalent(state.clone(), "reported", &BTreeMap::new(), &None);
-    assert_ne!(rows[0].as_ref().unwrap().background_badge, rows[1].as_ref().unwrap().background_badge);
+    assert_eq!(rows[0].as_ref().unwrap().background_running, rows[1].as_ref().unwrap().background_running);
     for row in rows.into_iter().flatten() {
         assert_eq!(row.project.as_deref(), Some("others"));
         assert_eq!(row.subagents.len(), 2);
@@ -167,7 +167,7 @@ fn indexed_node_rows_preserve_reported_work_and_localized_clocks() {
     }
     fixture.report("reported", json!({"event":"session.end"}), 30_000);
     for row in fixture.equivalent(state, "reported", &BTreeMap::new(), &None).into_iter().flatten() {
-        assert_eq!(row.background_badge, None);
+        assert_eq!(row.background_running, Default::default());
         assert_eq!(row.tool, None);
     }
 }
@@ -257,22 +257,12 @@ fn reference_node_row(client: &crate::client_routes::Client, state: &DomainState
         .map(|summary| summary.lines().next().unwrap_or("").chars().take(141).collect());
     let running: Vec<(&str, &alondra_core::BackgroundItem)> = reported.background.iter()
         .filter(|(_, item)| reported.shell_end(item).is_none()).map(|(id, item)| (id.as_str(), item)).collect();
-    let counts = [alondra_core::BackgroundKind::Agent, alondra_core::BackgroundKind::Shell,
-        alondra_core::BackgroundKind::Other].into_iter().filter_map(|kind| {
-            let count = running.iter().filter(|(_, item)| item.kind == kind).count();
-            (count > 0).then(|| {
-                let noun = match (lang, kind) {
-                    (Lang::En, alondra_core::BackgroundKind::Agent) => "subagent",
-                    (Lang::En, alondra_core::BackgroundKind::Shell) => "shell",
-                    (Lang::En, alondra_core::BackgroundKind::Other) => "task",
-                    (Lang::Es, alondra_core::BackgroundKind::Agent) => "subagente",
-                    (Lang::Es, alondra_core::BackgroundKind::Shell) => "shell",
-                    (Lang::Es, alondra_core::BackgroundKind::Other) => "tarea",
-                };
-                format!("{count} {noun}{}", if count == 1 { "" } else { "s" })
-            })
-        }).collect::<Vec<_>>();
-    let background_badge = (!counts.is_empty()).then(|| counts.join(" · "));
+    let count = |kind| running.iter().filter(|(_, item)| item.kind == kind).count();
+    let background_running = alondra_view_model::LiveBackgroundCounts {
+        subagents: count(alondra_core::BackgroundKind::Agent),
+        commands: count(alondra_core::BackgroundKind::Shell),
+        other: count(alondra_core::BackgroundKind::Other),
+    };
     let context = mine.iter()
         .find_map(|task| client.domain.contexts().used(&task.id))
         .map(|used| (used.percent(), used.window));
@@ -334,7 +324,7 @@ fn reference_node_row(client: &crate::client_routes::Client, state: &DomainState
                 since: timestamp(item.started_at),
                 state: run_state(item.started_at, end),
             }).collect(),
-        background_badge,
+        background_running,
         reported_wait,
         working: matches!(&sdk, Some(Some(alondra_domain::LiveState::Working(alondra_domain::Worker::Turn)))),
         waiting: matches!(&sdk, Some(Some(alondra_domain::LiveState::WaitingUser(_)))),

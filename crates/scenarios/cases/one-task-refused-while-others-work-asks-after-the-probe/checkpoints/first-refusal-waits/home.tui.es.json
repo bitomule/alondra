@@ -46,11 +46,6 @@
         "value": 0
       },
       {
-        "id": "queued",
-        "label": "en cola",
-        "value": 1
-      },
-      {
         "id": "paused",
         "label": "en pausa",
         "value": 0
@@ -58,7 +53,7 @@
       {
         "id": "other_waiting",
         "label": "en espera",
-        "value": 0
+        "value": 1
       }
     ],
     "gauges": [

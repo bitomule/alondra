@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:github.com/bitomule/alondra#17",
   "client": "ios",
-  "version": "v1098d34f29cf6bf3",
+  "version": "v4e08257a23bbe139",
   "cursor": "cursor-1",
   "title": "Review the result · alondra#17",
   "status": {
-    "version": "v6b5ae49fe320973e",
+    "version": "va49f125f2523ef30",
     "summary": "2 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -45,11 +45,6 @@
         "id": "needs_you",
         "label": "waiting for you",
         "value": 1
-      },
-      {
-        "id": "queued",
-        "label": "queued",
-        "value": 0
       },
       {
         "id": "paused",

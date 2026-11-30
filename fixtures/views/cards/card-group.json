@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:g-q2",
   "client": "ios",
-  "version": "v45f2b82e0de615de",
+  "version": "v93275cb9e4c434b8",
   "cursor": "cursor-1",
   "title": "Ship it today?",
   "status": {
-    "version": "ve1db32a3429ccf23",
+    "version": "vf4224f781997ac2a",
     "summary": "3 questions · 2 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -51,11 +51,6 @@
         "id": "needs_you",
         "label": "waiting for you",
         "value": 1
-      },
-      {
-        "id": "queued",
-        "label": "queued",
-        "value": 0
       },
       {
         "id": "paused",

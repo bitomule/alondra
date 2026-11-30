@@ -144,10 +144,9 @@
           "type": "row",
           "id": "github.com/example/repo#12",
           "icon": "pull_request",
-          "title": "1 · Añadir el editor compacto de programaciones",
+          "title": "PR #12 · Añadir el editor compacto de programaciones", "badges": [{"text": "Checks en marcha", "tone": "info"}],
           "depth": 0,
           "struck": false,
-          "subtitle": "feature/compact-schedule-editor → main",
           "link": {
             "kind": "view",
             "key": "pull_request:github.com/example/repo#12"
