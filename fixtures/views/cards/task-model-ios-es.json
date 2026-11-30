@@ -4,11 +4,11 @@
   "view": "task",
   "key": "task:t-651c38484cd2f34e74d5107ba05f7f15",
   "client": "ios",
-  "version": "v5ecabcec07b11417",
+  "version": "v40162aa6ec49080e",
   "cursor": "cursor-1",
   "title": "Restore the native review experience",
   "status": {
-    "version": "ve47aaae2024e68d7",
+    "version": "v959c14ee1b52c030",
     "summary": "2 preguntas · 3 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -51,11 +51,6 @@
         "id": "needs_you",
         "label": "esperando por ti",
         "value": 1
-      },
-      {
-        "id": "queued",
-        "label": "en cola",
-        "value": 0
       },
       {
         "id": "paused",
@@ -107,29 +102,6 @@
               "kind": "request",
               "label": "Solicitud",
               "value": "Polish the Alondra beta"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "readings",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "facts",
-          "items": [
-            {
-              "label": "Modelo solicitado",
-              "value": "Codex · gpt-demo"
-            },
-            {
-              "label": "Modelo efectivo",
-              "value": "Claude · sonnet"
-            },
-            {
-              "label": "Motivo",
-              "value": "Codex no estaba disponible para esta tarea: va en Trabajo"
             }
           ]
         }
@@ -453,8 +425,13 @@
             "key": "pull_request:github.com/example/repo#12"
           },
           "icon": "pull_request",
-          "title": "1 · Add the compact schedule editor",
-          "subtitle": "feature/compact-schedule-editor → main",
+          "title": "PR #12 · Add the compact schedule editor",
+          "badges": [
+            {
+              "text": "Checks en marcha",
+              "tone": "info"
+            }
+          ],
           "depth": 0,
           "struck": false
         }
@@ -480,6 +457,10 @@
             {
               "label": "Proyecto",
               "value": "Demo Garden"
+            },
+            {
+              "label": "Modelo",
+              "value": "Sonnet"
             },
             {
               "label": "Cuenta de Claude",

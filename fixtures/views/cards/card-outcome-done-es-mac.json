@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:request-done-r-accounts",
   "client": "mac",
-  "version": "v3ae468b1feee532d",
+  "version": "v32423b3f027c465d",
   "cursor": "cursor-1",
   "title": "Hecho en parte: se canceló 1 de 3 tareas",
   "status": {
-    "version": "vf0a15130e169930c",
+    "version": "v28b5dc42fe0d4082",
     "summary": "3 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -47,11 +47,6 @@
         "value": 0
       },
       {
-        "id": "queued",
-        "label": "en cola",
-        "value": 1
-      },
-      {
         "id": "paused",
         "label": "en pausa",
         "value": 0
@@ -59,7 +54,7 @@
       {
         "id": "other_waiting",
         "label": "en espera",
-        "value": 2
+        "value": 3
       }
     ],
     "gauges": [],

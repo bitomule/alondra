@@ -2530,7 +2530,7 @@ fn plan_points(item: &InboxItem, context: &RenderContext<'_>) -> Option<(String,
         row.children = mark.evidence.iter().enumerate().map(|(n, evidence)| {
             let value = evidence.value.trim();
             let (icon, label, shown) = match evidence.kind {
-                EvidenceKind::Commit => (Icon::Branch, "Commit", &value[..value.len().min(7)]),
+                EvidenceKind::Commit => (Icon::Branch, "Commit", ""),
                 EvidenceKind::Test => (Icon::Check, "Test", value),
                 EvidenceKind::Command => (Icon::Action, t!(lang, "Command", "Comando"), value),
                 EvidenceKind::Screenshot => (Icon::Attachment, t!(lang, "Screenshot", "Captura"),
@@ -2544,7 +2544,8 @@ fn plan_points(item: &InboxItem, context: &RenderContext<'_>) -> Option<(String,
                 EvidenceKind::Scenario => super::spec_delivery::evidence_state(interaction, value, context).or_else(|| evidence.detail.clone()),
                 _ => evidence.detail.clone(),
             };
-            let mut child = bare(format!("plan-{}-{n}", mark.item), icon, format!("{label} · {}", clip(shown, 120)), detail.as_deref().map(|d| clip(d, 240)));
+            let title = if shown.is_empty() { label.to_owned() } else { format!("{label} · {}", clip(shown, 120)) };
+            let mut child = bare(format!("plan-{}-{n}", mark.item), icon, title, detail.as_deref().map(|d| clip(d, 240)));
             child.depth = 1;
             child.link = match evidence.kind {
                 EvidenceKind::Commit => repository.as_ref().map(|base| Link::Url { url: format!("{base}/commit/{value}") }),

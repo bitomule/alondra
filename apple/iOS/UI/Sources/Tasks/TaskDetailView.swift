@@ -4,7 +4,7 @@ import AlondraFeatures
 import ComposableArchitecture
 import SwiftUI
 
-/// One task: its state, folder and what its node reports, what the node is doing right now and
+/// One task: its state and what its node reports, what the node is doing right now and
 /// needs, how far its steps, subagents and workflows have got, what runs in the background and what
 /// it said last, what it waits for from you, its request, pull requests, dependencies, documents,
 /// options and the commands it lets through without asking, with interrupt, relaunch,
@@ -134,12 +134,6 @@ public struct TaskDetailView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.leading)
-            }
-            if let folder = detail.folder {
-                Text(verbatim: folder.replacing(/^\/Users\/[^\/]+\//, with: "~/"))
-                    .font(.mono(.caption))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
             }
             if !detail.readings.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {

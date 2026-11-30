@@ -4,11 +4,11 @@
   "view": "machine",
   "key": "machine",
   "client": "ios",
-  "version": "v5ddd7ec10ac51178",
+  "version": "v43144666e1df439e",
   "cursor": "cursor-1",
   "title": "Máquina",
   "status": {
-    "version": "v9a5cdd5dddc61664",
+    "version": "vd863659612fb67a8",
     "summary": "2 preguntas · 3 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -53,11 +53,6 @@
         "value": 1
       },
       {
-        "id": "queued",
-        "label": "en cola",
-        "value": 4
-      },
-      {
         "id": "paused",
         "label": "en pausa",
         "value": 0
@@ -65,7 +60,7 @@
       {
         "id": "other_waiting",
         "label": "en espera",
-        "value": 2
+        "value": 6
       }
     ],
     "gauges": [

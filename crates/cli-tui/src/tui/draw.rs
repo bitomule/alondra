@@ -399,7 +399,7 @@ fn draw_head(f: &mut Frame, app: &App, area: Rect) {
             .collect()
     };
     let working = tallies(&["working"]);
-    let tasks = tallies(&["working", "needs_you", "queued", "paused", "other_waiting"]);
+    let tasks = tallies(&["working", "needs_you", "paused", "other_waiting"]);
     let fits = |spans: &[Span]| {
         lw + spans.iter().map(Span::width).sum::<usize>() + 2 <= area.width as usize
     };
@@ -1801,8 +1801,8 @@ fn composer_keys(c: &super::Composer) -> Vec<(String, String)> {
                 k("↑/↓", tr!("setting", "ajuste")),
                 k("⏎", tr!("shows its values", "muestra sus valores")),
                 k("p", tr!("project", "proyecto")),
-                k("i", tr!("issue", "issue")),
-                k("x", tr!("drop the issue", "quita la issue")),
+                k("i", tr!("issue", "incidencia")),
+                k("x", tr!("drop the issue", "quita la incidencia")),
                 k("Tab", tr!("back to the text", "vuelve al texto")),
             ];
         }
@@ -1810,7 +1810,7 @@ fn composer_keys(c: &super::Composer) -> Vec<(String, String)> {
             k("⏎", composer_action(&c.target)),
             k(
                 "Tab",
-                tr!("project, issue and options", "proyecto, issue y opciones"),
+                tr!("project, issue and options", "proyecto, incidencia y opciones"),
             ),
             k("Alt+⏎", tr!("new line", "nueva línea")),
             k(

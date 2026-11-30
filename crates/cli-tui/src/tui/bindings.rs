@@ -294,7 +294,7 @@ impl App {
         }
         t.help(vec![char('?')], "?", tr!("help", "ayuda"), Act::Help);
         t.help(vec![char(':')], ":", tr!("command line: :q :inbox :tasks :settings :metrics :report :<number>",
-            "línea de órdenes: :q :inbox :tasks :ajustes :métricas :informe :<número>"), Act::CmdLine);
+            "línea de órdenes: :q :bandeja :tareas :ajustes :métricas :informe :<número>"), Act::CmdLine);
         t.help(vec![char(']')], "]", tr!("next Mac, when this terminal is connected to several",
             "siguiente Mac, si este terminal está conectado a varios"), Act::NextMac);
         t

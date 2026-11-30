@@ -140,11 +140,6 @@
             "value": 0
           },
           {
-            "id": "queued",
-            "label": "en cola",
-            "value": 0
-          },
-          {
             "id": "paused",
             "label": "en pausa",
             "value": 0
@@ -276,11 +271,6 @@
       {
         "id": "needs_you",
         "label": "esperando por ti",
-        "value": 0
-      },
-      {
-        "id": "queued",
-        "label": "en cola",
         "value": 0
       },
       {

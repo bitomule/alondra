@@ -4,11 +4,11 @@
   "view": "accounts",
   "key": "accounts",
   "client": "ios",
-  "version": "v0457119afc66d2be",
+  "version": "v76394afcf9e4c894",
   "cursor": "cursor-1",
   "title": "Accounts",
   "status": {
-    "version": "v2449cfcaedc9d3ba",
+    "version": "vde20dbce9c06d482",
     "summary": "2 questions · 3 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -51,11 +51,6 @@
         "id": "needs_you",
         "label": "waiting for you",
         "value": 1
-      },
-      {
-        "id": "queued",
-        "label": "queued",
-        "value": 0
       },
       {
         "id": "paused",

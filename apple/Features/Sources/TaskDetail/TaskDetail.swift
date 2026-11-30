@@ -61,7 +61,6 @@ public struct TaskDetail: Equatable, Sendable {
     public let since: Date?
     /// "Running for" or "Took" and the label whose time the app counts.
     public let runTime: RunTime?
-    public let folder: String?
     public let request: Reference?
     public let now: Reference?
     /// What the node reports while it works: the tool it runs, what it left in the background, its
@@ -143,7 +142,6 @@ public extension TaskDetail {
             runTime: rowsOf("elapsed").first.flatMap { row in
                 row.badges.first { $0.elapsed != nil }.map { RunTime(title: row.title, label: $0) }
             },
-            folder: facts.first { $0.kind == .folder }?.value,
             request: facts.first { $0.kind == .request }.map { Reference(text: $0.value, link: $0.link) },
             now: now,
             readings: factsOf("readings"),

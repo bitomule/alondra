@@ -34,6 +34,7 @@ incremental_rust_test(
     name = "cli_tui_test",
     env = {"TEST_EXECS": "/bin/sh /usr/bin/defaults /usr/bin/id tmpdir"},
     timeout = "moderate",
+    compile_data = ["//:specs/new-request-composer/boundary.toml", "//:specs/tui-commands/boundary.toml"],
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
     crate_name = "alondra_cli_tui",
     crate_root = "src/lib.rs",
@@ -81,6 +82,25 @@ filegroup(
         "src/tui/usage_sheet.rs",
         "src/tui/usage_sheet_tests.rs",
     ],
+    visibility = ["//:__pkg__"],
+)
+
+# The suites of the TUI's components with specs, for the test that validates the repository's specs.
+filegroup(
+    name = "task_screens_files",
+    srcs = ["src/tui/tests/task_screens.rs"],
+    visibility = ["//:__pkg__"],
+)
+
+filegroup(
+    name = "new_request_composer_files",
+    srcs = ["src/tui/tests/new_request_composer.rs"],
+    visibility = ["//:__pkg__"],
+)
+
+filegroup(
+    name = "tui_commands_files",
+    srcs = ["src/tui/tests/commands.rs"],
     visibility = ["//:__pkg__"],
 )
 

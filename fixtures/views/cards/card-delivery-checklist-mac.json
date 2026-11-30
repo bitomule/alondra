@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:hf-weekly-2026-09-30",
   "client": "mac",
-  "version": "vea8c6685601a48fe",
+  "version": "v98c4a6a53a28cebc",
   "cursor": "cursor-1",
   "title": "Review the beta candidate",
   "status": {
-    "version": "v2449cfcaedc9d3ba",
+    "version": "vde20dbce9c06d482",
     "summary": "2 questions · 3 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -51,11 +51,6 @@
         "id": "needs_you",
         "label": "waiting for you",
         "value": 1
-      },
-      {
-        "id": "queued",
-        "label": "queued",
-        "value": 0
       },
       {
         "id": "paused",
@@ -242,7 +237,7 @@
                 "url": "https://github.com/example/repo/commit/3f2a1c9e5b7d4a1f8c6e2b9d0a7f5c3e1b8d6a4f"
               },
               "icon": "branch",
-              "title": "Commit · 3f2a1c9",
+              "title": "Commit",
               "depth": 1,
               "struck": false
             }

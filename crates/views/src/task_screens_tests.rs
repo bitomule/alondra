@@ -1,0 +1,498 @@
+//! The task screens, the views suite of the component `task-screens`: the list of tasks, the
+//! header's counts and the detail of one task.
+use super::*;
+use alondra_domain::{Capacity, LiveState};
+
+const CLIENTS: [Client; 3] = [Client::Tui, Client::Ios, Client::Mac];
+
+/// Monday 30 November 2026 at 10:00; Bazel runs the tests in UTC.
+const NOW: i64 = 1_796_032_800_000;
+
+fn quiet() -> DomainState {
+    let mut state = fixture();
+    state.interactions.clear();
+    state.tasks.get_mut(&"t-1".into()).unwrap().final_presentation = None;
+    state
+}
+
+fn add_task(state: &mut DomainState, id: &str, title: &str, task_state: TaskState) {
+    let mut task = state.tasks[&"t-1".into()].clone();
+    task.id = id.into();
+    task.title = title.into();
+    task.state = task_state;
+    task.agent_id = None;
+    task.final_presentation = None;
+    state.tasks.insert(task.id.clone(), task);
+}
+
+fn set_state(state: &mut DomainState, id: &str, task_state: TaskState) {
+    state.tasks.get_mut(&id.into()).unwrap().state = task_state;
+}
+
+fn queued(task: &str, position: usize, hold: LiveHold) -> LiveQueued {
+    LiveQueued { task_id: task.into(), position, of: 2, hold, pausable: true, node: None }
+}
+
+const SLOTS: LiveHold = LiveHold::Slots { working: 6, limit: 6 };
+
+fn row_ids(rows: &[Row]) -> Vec<String> {
+    rows.iter().flat_map(|row| std::iter::once(row.id.clone()).chain(row_ids(&row.children))).collect()
+}
+
+fn facts(view: &View) -> Vec<(String, String)> {
+    view.sections.iter().flat_map(|section| &section.items)
+        .flat_map(|item| match item { Item::Facts(facts) => facts.items.clone(), _ => vec![] })
+        .map(|fact| (fact.label, fact.value)).collect()
+}
+
+fn values(view: &View, label: &str) -> Vec<String> {
+    facts(view).into_iter().filter(|(name, _)| name == label).map(|(_, value)| value).collect()
+}
+
+fn detail(state: &DomainState, live: &LiveSnapshot, client: Client, lang: Lang) -> View {
+    render(state, live, client, lang, "task:t-1", "")
+}
+
+fn rows_of<'a>(view: &'a View, section: &str) -> Vec<&'a Row> {
+    node_work_rows(view, section)
+}
+
+// spec: task-screens.waiting-group/one-group
+#[test]
+fn tasks_that_wait_for_room_or_for_something_else_share_one_group() {
+    let mut state = quiet();
+    set_state(&mut state, "t-1", TaskState::NotStarted);
+    add_task(&mut state, "t-memory", "Wait for memory", TaskState::NotStarted);
+    add_task(&mut state, "t-after", "Wait for the parser", TaskState::WaitingDependency);
+    state.tasks.get_mut(&"t-after".into()).unwrap().dependencies = ["t-1".into()].into();
+    add_task(&mut state, "t-delivered", "Delivered work", TaskState::ForYourReview);
+    let live = pacing_live(vec![queued("t-1", 1, SLOTS), queued("t-memory", 2, LiveHold::Memory { free: Some(9) })], vec![], None);
+    let blocks = active_blocks(&state, &live, Client::Tui, Lang::Es);
+    assert_eq!(blocks.iter().map(|block| block.title.as_str()).collect::<Vec<_>>(), ["En espera"]);
+    let ids = row_ids(&blocks);
+    for task in ["t-1", "t-memory", "t-after", "t-delivered"] {
+        assert!(ids.iter().any(|id| id == task), "{task} in {ids:?}");
+    }
+}
+
+// spec: task-screens.waiting-group/group-title-per-language
+#[test]
+fn the_waiting_group_has_one_name_in_each_language() {
+    let mut state = quiet();
+    set_state(&mut state, "t-1", TaskState::NotStarted);
+    let live = pacing_live(vec![queued("t-1", 1, SLOTS)], vec![], None);
+    for (lang, name) in [(Lang::Es, "En espera"), (Lang::En, "Waiting")] {
+        let blocks = active_blocks(&state, &live, Client::Tui, lang);
+        assert_eq!(blocks.iter().map(|block| block.title.as_str()).collect::<Vec<_>>(), [name]);
+    }
+}
+
+// spec: task-screens.waiting-group/row-says-what-it-waits-for
+#[test]
+fn a_row_that_waits_for_the_disk_says_so_in_the_waiting_group() {
+    let mut state = quiet();
+    set_state(&mut state, "t-1", TaskState::NotStarted);
+    let in_state = LiveState::WaitingCapacity(Capacity::Disk);
+    let live = LiveSnapshot::default();
+    let view = render_in(&state, &live, Client::Tui, Lang::Es, "tasks", "", Some(&in_state));
+    let active = view.sections.iter().find(|section| section.id == "active").unwrap();
+    let Item::Row(block) = &active.items[0] else { panic!("{active:?}") };
+    assert_eq!(block.title, "En espera");
+    assert_eq!(block.children[0].subtitle.as_deref(), Some("Espacio en disco · se reanuda sola"));
+}
+
+// spec: task-screens.waiting-group/held-starts-said-on-the-group
+#[test]
+fn the_waiting_group_says_why_new_starts_are_held() {
+    let mut state = quiet();
+    set_state(&mut state, "t-1", TaskState::NotStarted);
+    let live = pacing_live(vec![queued("t-1", 1, LiveHold::Memory { free: Some(9) })], vec![], None);
+    let blocks = active_blocks(&state, &live, Client::Tui, Lang::Es);
+    assert_eq!((blocks[0].title.as_str(), blocks[0].subtitle.as_deref()),
+        ("En espera", Some("Los arranques nuevos esperan: el Mac va justo de memoria")));
+}
+
+// spec: task-screens.waiting-group/resumed-task-that-waits-for-room
+#[test]
+fn a_resumed_task_that_waits_for_a_slot_is_in_the_waiting_group() {
+    let mut state = quiet();
+    node_in(&mut state, NodePhase::ThroughSdk);
+    hold_pause(&mut state, "t-1", "a-1", PauseReason::ByUser);
+    let live = pacing_live(vec![queued("t-1", 1, SLOTS)], vec![], None);
+    let blocks = active_blocks(&state, &live, Client::Tui, Lang::Es);
+    assert_eq!(blocks.iter().map(|block| block.title.as_str()).collect::<Vec<_>>(), ["En espera"]);
+    assert!(row_ids(&blocks).iter().any(|id| id == "t-1"));
+}
+
+// spec: task-screens.waiting-group/header-counts-once
+#[test]
+fn the_header_counts_every_waiting_task_once() {
+    let mut state = quiet();
+    set_state(&mut state, "t-1", TaskState::NotStarted);
+    for n in 1..7 {
+        add_task(&mut state, &format!("t-room-{n}"), "Waits for room", TaskState::NotStarted);
+    }
+    for n in 0..23 {
+        add_task(&mut state, &format!("t-other-{n}"), "Waits for another", TaskState::WaitingDependency);
+    }
+    let status = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::Es, "tasks", "").status;
+    let waiting: Vec<_> = status.counts.iter().filter(|count| count.label == "en espera").map(|count| count.value).collect();
+    assert_eq!(waiting, [30]);
+    assert!(status.counts.iter().all(|count| count.label != "en cola"), "{:?}", status.counts);
+}
+
+/// A request that ended with `done` done tasks and `cancelled` cancelled ones.
+fn ended(done: usize, cancelled: usize) -> DomainState {
+    let mut state = quiet();
+    state.requests.get_mut(&"r-1".into()).unwrap().title = Some("Ship it".into());
+    let endings: Vec<_> = std::iter::repeat_n(TaskState::Done, done).chain(std::iter::repeat_n(TaskState::Cancelled, cancelled)).collect();
+    set_state(&mut state, "t-1", endings[0].clone());
+    for (n, ending) in endings.iter().enumerate().skip(1) {
+        add_task(&mut state, &format!("t-{}", n + 1), "Another", ending.clone());
+    }
+    state
+}
+
+// spec: task-screens.request-groups/counts-by-ending
+#[test]
+fn a_group_that_ended_counts_its_tasks_by_how_they_ended() {
+    for (done, cancelled, lang, badge) in [
+        (2, 6, Lang::Es, "2 hechas · 6 canceladas"),
+        (1, 1, Lang::Es, "1 hecha · 1 cancelada"),
+        (3, 0, Lang::Es, "3 hechas"),
+        (0, 4, Lang::Es, "4 canceladas"),
+        (2, 6, Lang::En, "2 done · 6 cancelled"),
+    ] {
+        let view = render(&ended(done, cancelled), &LiveSnapshot::default(), Client::Tui, lang, "tasks?section=finished&after=0", "");
+        let row = rows_of(&view, "finished")[0];
+        assert_eq!(row.badges[0].text, badge);
+    }
+}
+
+// spec: task-screens.request-groups/group-opens-no-detail
+#[test]
+fn a_groups_row_has_no_link_and_each_task_under_it_has_its_own() {
+    let mut state = quiet();
+    state.requests.get_mut(&"r-1".into()).unwrap().title = Some("Ship it".into());
+    set_state(&mut state, "t-1", TaskState::Running);
+    add_task(&mut state, "t-2", "Second", TaskState::Running);
+    for id in ["t-1", "t-2"] {
+        let agent = format!("a-{id}");
+        state.tasks.get_mut(&id.into()).unwrap().agent_id = Some(agent.as_str().into());
+    }
+    let ended = ended(1, 1);
+    for client in CLIENTS {
+        let blocks = active_blocks(&state, &LiveSnapshot::default(), client, Lang::Es);
+        let group = blocks.iter().flat_map(|block| &block.children).find(|row| row.id == "group:r-1").expect("a group");
+        assert_eq!(group.link, None, "{client:?}");
+        let links: Vec<_> = group.children.iter().map(|row| row.link.clone()).collect();
+        for id in ["t-1", "t-2"] {
+            assert!(links.contains(&Some(Link::View { key: format!("task:{id}") })), "{client:?} {links:?}");
+        }
+        let view = render(&ended, &LiveSnapshot::default(), client, Lang::Es, "tasks?section=finished&after=0", "");
+        let row = rows_of(&view, "finished")[0];
+        assert_eq!(row.link, None, "{client:?}");
+        assert!(row.children.iter().all(|task| task.link.is_some()), "{client:?} {row:?}");
+    }
+}
+
+// spec: task-screens.detail-without-internal-ids/no-folder
+#[test]
+fn the_detail_shows_no_folder_on_any_client() {
+    let mut state = quiet();
+    node_in(&mut state, NodePhase::ThroughSdk);
+    let task = state.tasks.get_mut(&"t-1".into()).unwrap();
+    task.project = Some("app".into());
+    task.worktrees.insert("/work/app/.claude/worktrees/t-fix-crash".into(), alondra_domain_model::TaskWorktree {
+        origin: alondra_domain_model::WorktreeOrigin::Task, branch: None, discard: false, end: None,
+    });
+    for client in CLIENTS {
+        let view = detail(&state, &LiveSnapshot::default(), client, Lang::Es);
+        assert_eq!(values(&view, "Carpeta"), Vec::<String>::new(), "{client:?}");
+        assert!(section_facts(&view, "options").contains(&("Proyecto".into(), "app".into())), "{client:?}");
+        assert!(!serde_json::to_string(&view).unwrap().contains("t-fix-crash"), "{client:?}");
+    }
+}
+
+// spec: task-screens.detail-without-internal-ids/no-line-for-a-node-that-closed
+#[test]
+fn an_ended_task_says_how_its_node_ended_only_when_the_user_chose_it() {
+    use alondra_domain_model::NodeEnd;
+    for (ending, node, lines) in [
+        (TaskState::Done, NodeEnd::Closed, vec![]),
+        (TaskState::Cancelled, NodeEnd::Gone, vec![]),
+        (TaskState::Done, NodeEnd::KeptByUser, vec!["nodo abierto: elegiste dejarlo"]),
+    ] {
+        let mut state = quiet();
+        let task = state.tasks.get_mut(&"t-1".into()).unwrap();
+        task.state = ending;
+        task.wrap_up.node = Some(node);
+        let view = detail(&state, &LiveSnapshot::default(), Client::Tui, Lang::Es);
+        assert_eq!(rows_of(&view, "now").iter().map(|row| row.title.as_str()).collect::<Vec<_>>(), lines, "{node:?}");
+    }
+}
+
+// spec: task-screens.detail-without-internal-ids/other-task-by-title
+#[test]
+fn a_task_a_cancel_reason_names_is_shown_by_its_title() {
+    for (reason, lang, shown) in [
+        ("continúa en t-new", Lang::Es, "continúa en «Fix the crash on launch»"),
+        ("continues in t-new", Lang::En, "continues in “Fix the crash on launch”"),
+        ("continúa en t-missing", Lang::Es, "continúa en t-missing"),
+    ] {
+        let mut state = quiet();
+        set_state(&mut state, "t-1", TaskState::Cancelled);
+        add_task(&mut state, "t-new", "Fix the crash on launch", TaskState::NotStarted);
+        let live = LiveSnapshot { cancel_reasons: [("t-1".into(), reason.into())].into(), ..LiveSnapshot::default() };
+        let said = detail_state_text(&state, &live, Client::Tui, lang);
+        assert!(said.ends_with(&format!("· {shown}")), "{said}");
+    }
+}
+
+// spec: task-screens.detail-without-internal-ids/commit-without-its-hash
+#[test]
+fn a_commit_given_as_evidence_is_named_without_its_hash() {
+    use alondra_domain_model::{Checklist, ChecklistItem, ChecklistMark, Evidence, EvidenceKind};
+    let mut state = fixture();
+    state.interactions.retain(|id, _| id.0 == "i-3");
+    set_state(&mut state, "t-1", TaskState::ForYourReview);
+    state.checklists.insert("t-1".into(), Checklist { plan: "hold-plan".into(), items: vec![ChecklistItem { id: "1".into(), text: "Fix it".into() }] });
+    state.checklist_marks.insert("i-3".into(), vec![ChecklistMark { item: "1".into(),
+        evidence: vec![Evidence { kind: EvidenceKind::Commit, value: "0123456789abcdef0123".into(), detail: None }] }]);
+    for client in CLIENTS {
+        let view = detail(&state, &LiveSnapshot::default(), client, Lang::Es);
+        let mut json = serde_json::to_value(&view).unwrap();
+        without_links(&mut json);
+        assert!(!json.to_string().contains("0123456"), "{client:?}: {json}");
+        let card = render(&state, &LiveSnapshot::default(), client, Lang::Es, "card:i-3", "");
+        let mut json = serde_json::to_value(&card).unwrap();
+        without_links(&mut json);
+        let text = json.to_string();
+        assert!(text.contains("\"title\":\"Commit\""), "{client:?}: {text}");
+        assert!(!text.contains("0123456"), "{client:?}: {text}");
+    }
+}
+
+/// A link's address is not a text of the screen.
+fn without_links(json: &mut serde_json::Value) {
+    match json {
+        serde_json::Value::Object(object) => {
+            object.remove("link");
+            object.values_mut().for_each(without_links);
+        }
+        serde_json::Value::Array(items) => items.iter_mut().for_each(without_links),
+        _ => {}
+    }
+}
+
+fn read_pr(title: &str, draft: bool) -> LivePullRequest {
+    LivePullRequest { id: "pr-693".into(), title: Some(title.into()), fetched: true, draft,
+        head_ref: Some("fix-crash".into()), base_ref: Some("main".into()), ..LivePullRequest::default() }
+}
+
+fn with_pr(state: &mut DomainState, task: &str, number: u64, pr_state: PrState) {
+    let mut pr = pr_fixture().pull_requests[&"pr-1".into()].clone();
+    pr.id = format!("pr-{number}").as_str().into();
+    pr.task_id = task.into();
+    pr.number = number;
+    pr.state = pr_state;
+    state.pull_requests.insert(pr.id.clone(), pr);
+}
+
+// spec: task-screens.detail-without-internal-ids/branch-stays-in-the-pull-request
+#[test]
+fn the_pull_requests_own_view_shows_its_branch() {
+    let mut state = quiet();
+    with_pr(&mut state, "t-1", 693, PrState::Open);
+    let live = LiveSnapshot { pull_requests: vec![read_pr("Fix the crash on launch", false)], ..LiveSnapshot::default() };
+    let view = render(&state, &live, Client::Tui, Lang::Es, "pull_request:pr-693", "");
+    let branch = values(&view, "Rama");
+    assert!(branch.iter().any(|value| value.starts_with("fix-crash")), "{:?}", facts(&view));
+}
+
+// spec: task-screens.pull-request-rows/title-and-state
+#[test]
+fn a_pull_requests_row_shows_its_title_and_its_state() {
+    for (pr_state, draft, badge) in [(PrState::Merged, false, "Mergeado"), (PrState::Closed, false, "Cerrado"), (PrState::Open, true, "Borrador")] {
+        let mut state = quiet();
+        with_pr(&mut state, "t-1", 693, pr_state);
+        let live = LiveSnapshot { pull_requests: vec![read_pr("Fix the crash on launch", draft)], ..LiveSnapshot::default() };
+        let view = detail(&state, &live, Client::Tui, Lang::Es);
+        let rows = rows_of(&view, "pull_requests");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].title, "PR #693 · Fix the crash on launch");
+        assert_eq!(badges(rows[0]), [badge]);
+        assert_eq!(rows[0].subtitle, None);
+    }
+}
+
+// spec: task-screens.pull-request-rows/title-not-read-yet
+#[test]
+fn a_pull_request_not_read_yet_is_named_by_its_number() {
+    let mut state = quiet();
+    with_pr(&mut state, "t-1", 693, PrState::Merged);
+    let view = detail(&state, &LiveSnapshot::default(), Client::Tui, Lang::Es);
+    let rows = rows_of(&view, "pull_requests");
+    assert_eq!((rows[0].title.as_str(), badges(rows[0])), ("PR #693", vec!["Mergeado"]));
+}
+
+// spec: task-screens.pull-request-rows/other-task-in-the-stack
+#[test]
+fn a_pull_request_of_another_task_of_the_stack_names_that_task() {
+    let mut state = quiet();
+    add_task(&mut state, "t-split", "Split the parser", TaskState::Running);
+    let task = state.tasks.get_mut(&"t-1".into()).unwrap();
+    task.title = "Fix the crash on launch".into();
+    task.dependencies = ["t-split".into()].into();
+    with_pr(&mut state, "t-split", 690, PrState::Open);
+    with_pr(&mut state, "t-1", 693, PrState::Open);
+    let live = LiveSnapshot { pull_requests: vec![LivePullRequest { id: "pr-690".into(), title: Some("Move the lexer".into()), ..LivePullRequest::default() }],
+        ..LiveSnapshot::default() };
+    let view = detail(&state, &live, Client::Tui, Lang::Es);
+    let rows: Vec<_> = rows_of(&view, "pull_requests").iter().map(|row| (row.title.clone(), row.subtitle.clone())).collect();
+    assert_eq!(rows, [("PR #690 · Move the lexer".into(), Some("Split the parser".into())), ("PR #693".into(), None)]);
+}
+
+fn launched(model: &str) -> Option<TaskModel> {
+    Some(TaskModel { model: model.into(), chosen_by: ModelChooser::Orchestrator })
+}
+
+/// Task t-1, launched with Sonnet, whose node runs Opus at high effort.
+fn running_opus() -> (DomainState, LiveSnapshot) {
+    let mut state = quiet();
+    node_in(&mut state, NodePhase::ThroughSdk);
+    state.tasks.get_mut(&"t-1".into()).unwrap().model = launched("sonnet");
+    let mut live = LiveSnapshot { nodes: vec![LiveNode { model: Some("claude-opus-5-5".into()), ..node_on_its_task() }], ..LiveSnapshot::default() };
+    live.task_options.insert("t-1".into(), LiveTaskOptions { effort: Some("high".into()) });
+    (state, live)
+}
+
+fn model_lines(view: &View, label: &str) -> Vec<String> {
+    let options = section_facts(view, "options");
+    assert!(facts(view).iter().all(|(name, _)| !["Modelo efectivo", "Modelo solicitado", "Modelo pendiente", "Motivo", "Esfuerzo", "Effort"]
+        .contains(&name.as_str())), "{:?}", facts(view));
+    options.into_iter().filter(|(name, _)| name == label).map(|(_, value)| value).collect()
+}
+
+// spec: task-screens.model-line/one-line
+#[test]
+fn the_detail_has_one_model_line_with_the_model_in_use_and_its_effort() {
+    let (state, live) = running_opus();
+    assert_eq!(model_lines(&detail(&state, &live, Client::Tui, Lang::Es), "Modelo"), ["Opus · alto"]);
+}
+
+// spec: task-screens.model-line/english
+#[test]
+fn the_model_line_reads_in_english() {
+    let (state, live) = running_opus();
+    assert_eq!(model_lines(&detail(&state, &live, Client::Tui, Lang::En), "Model"), ["Opus · high"]);
+}
+
+// spec: task-screens.model-line/before-it-runs
+#[test]
+fn a_task_that_has_not_run_shows_the_model_it_was_launched_with() {
+    let mut state = quiet();
+    set_state(&mut state, "t-1", TaskState::NotStarted);
+    state.tasks.get_mut(&"t-1".into()).unwrap().model = launched("sonnet");
+    assert_eq!(model_lines(&detail(&state, &LiveSnapshot::default(), Client::Tui, Lang::Es), "Modelo"), ["Sonnet"]);
+}
+
+fn paused_at(at: &str, reason: LivePauseReason) -> LivePaused {
+    LivePaused { task_id: "t-1".into(), session: Some("a-1".into()), at: at.into(), reason, fine_minutes: None, next: false, waits_for: None, retry: None }
+}
+
+fn at_now(paused: LivePaused) -> LiveSnapshot {
+    LiveSnapshot { observed_at: Some(NOW), ..pacing_live(vec![], vec![paused], None) }
+}
+
+// spec: task-screens.pause-time/paused-at
+#[test]
+fn the_time_a_task_was_paused_reads_as_a_day_the_reader_knows() {
+    let mut state = quiet();
+    node_in(&mut state, NodePhase::ThroughSdk);
+    for (at, lang, line) in [
+        ("2026-11-30T09:15:00.000+00:00", Lang::Es, "La pausaste a las 09:15"),
+        ("2026-11-29T22:10:00.000+00:00", Lang::Es, "La pausaste ayer a las 22:10"),
+        ("2026-11-27T18:34:00.000+00:00", Lang::Es, "La pausaste el viernes a las 18:34"),
+        ("2026-11-20T08:00:00.000+00:00", Lang::Es, "La pausaste el 20 nov a las 08:00"),
+        ("2026-11-30T09:15:00.000+00:00", Lang::En, "You paused it at 09:15"),
+        ("2026-11-29T22:10:00.000+00:00", Lang::En, "You paused it yesterday at 22:10"),
+        ("2026-11-27T18:34:00.000+00:00", Lang::En, "You paused it on Friday at 18:34"),
+        ("2026-11-20T08:00:00.000+00:00", Lang::En, "You paused it on 20 Nov at 08:00"),
+    ] {
+        let said = detail_state_text(&state, &at_now(paused_at(at, LivePauseReason::User)), Client::Tui, lang);
+        assert!(said.ends_with(&format!("· {line}")), "{said} lacks «{line}»");
+    }
+}
+
+// spec: task-screens.pause-time/service-down-since
+#[test]
+fn the_time_the_service_went_down_reads_as_a_day_the_reader_knows() {
+    let mut state = quiet();
+    node_in(&mut state, NodePhase::ThroughSdk);
+    let live = at_now(LivePaused { session: None, ..paused_at("2026-11-27T18:34:00.000+00:00", LivePauseReason::ApiOutage) });
+    let down = LiveState::WaitingCapacity(Capacity::ClaudeApi);
+    for (lang, line) in [(Lang::Es, "Esperando al servicio de Claude desde el viernes a las 18:34"), (Lang::En, "Waiting for the Claude service since Friday at 18:34")] {
+        let view = render_in(&state, &live, Client::Tui, lang, "task:t-1", "", Some(&down));
+        let said = facts(&view).remove(0).1;
+        assert!(said.ends_with(&format!("· {line}")), "{said} lacks «{line}»");
+    }
+}
+
+// spec: task-screens.background-words/command-kind
+#[test]
+fn a_command_in_the_background_is_named_in_the_readers_language() {
+    let mut state = quiet();
+    node_in(&mut state, NodePhase::ThroughSdk);
+    let mut node = node_on_its_task();
+    node.background = vec![LiveBackground { kind: "shell".into(), label: "make test".into(), since: "2026-11-30T09:00:00Z".into(), state: RunState::Running }];
+    let live = LiveSnapshot { nodes: vec![node], ..LiveSnapshot::default() };
+    for (lang, title, kind) in [(Lang::Es, "En segundo plano", "Comando"), (Lang::En, "In the background", "Command")] {
+        let view = detail(&state, &live, Client::Tui, lang);
+        let section = view.sections.iter().find(|section| section.id == "background").unwrap();
+        assert_eq!(section.title.as_deref(), Some(title));
+        let rows = rows_of(&view, "background");
+        assert_eq!((rows[0].title.as_str(), rows[0].subtitle.as_deref()), ("make test", Some(kind)));
+    }
+}
+
+// spec: task-screens.background-words/badge-counts
+#[test]
+fn the_badge_counts_subagents_and_commands_in_the_readers_language() {
+    let mut state = quiet();
+    node_in(&mut state, NodePhase::ThroughSdk);
+    for (subagents, commands, lang, label, badge) in [
+        (1, 2, Lang::Es, "En segundo plano", "1 subagente · 2 comandos"),
+        (0, 1, Lang::Es, "En segundo plano", "1 comando"),
+        (2, 1, Lang::En, "In the background", "2 subagents · 1 command"),
+    ] {
+        let node = LiveNode { background_running: LiveBackgroundCounts { subagents, commands, other: 0 }, ..node_on_its_task() };
+        let live = LiveSnapshot { nodes: vec![node], ..LiveSnapshot::default() };
+        assert_eq!(values(&detail(&state, &live, Client::Tui, lang), label), [badge]);
+    }
+}
+
+// spec: task-screens.background-words/subagent-without-its-kind
+#[test]
+fn a_subagent_shows_its_description_and_model_not_its_kind() {
+    let mut state = quiet();
+    node_in(&mut state, NodePhase::ThroughSdk);
+    let mut node = node_on_its_task();
+    node.subagents = vec![LiveRun { label: "Trace the texts".into(), kind: Some("general-purpose".into()), model: Some("sonnet".into()),
+        since: "2026-11-30T09:00:00Z".into(), ..Default::default() }];
+    let live = LiveSnapshot { nodes: vec![node], ..LiveSnapshot::default() };
+    let view = detail(&state, &live, Client::Tui, Lang::Es);
+    let section = view.sections.iter().find(|section| section.id == "subagents").unwrap();
+    assert_eq!(section.title.as_deref(), Some("Subagentes"));
+    let rows = rows_of(&view, "subagents");
+    assert_eq!((rows[0].title.as_str(), rows[0].subtitle.as_deref()), ("Trace the texts", Some("Sonnet")));
+}
+
+const BOUNDARY: &str = include_str!("../../../specs/task-screens/boundary.toml");
+
+// spec: task-screens.boundary/depends-on-no-component
+#[test]
+fn the_task_screens_depend_on_no_other_component() {
+    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
+    assert_eq!(listed, ["[]"]);
+}

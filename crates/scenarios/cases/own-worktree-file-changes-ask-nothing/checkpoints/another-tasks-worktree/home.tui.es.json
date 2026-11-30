@@ -276,11 +276,6 @@
         "value": 2
       },
       {
-        "id": "queued",
-        "label": "en cola",
-        "value": 0
-      },
-      {
         "id": "paused",
         "label": "en pausa",
         "value": 0

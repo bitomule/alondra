@@ -4,10 +4,10 @@
   "view": "settled_card",
   "key": "card:a98d034b-249e-4487-a89b-57de38c26372",
   "client": "mac",
-  "version": "v0f5c448d3c3fa9d8",
+  "version": "v3aae2c125f43b5d9",
   "cursor": "cursor-1",
   "status": {
-    "version": "v5026531a89c9c273",
+    "version": "vbbaba42d5d038382",
     "summary": "1 pregunta · 3 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -50,11 +50,6 @@
         "id": "needs_you",
         "label": "esperando por ti",
         "value": 1
-      },
-      {
-        "id": "queued",
-        "label": "en cola",
-        "value": 0
       },
       {
         "id": "paused",
