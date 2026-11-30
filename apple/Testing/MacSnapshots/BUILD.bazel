@@ -64,3 +64,11 @@ swift_test(
 )
 
 repo_tree()
+
+# The captures a judged scenario of the component account-usage looks at, for the test that
+# validates the repository's specs.
+filegroup(
+    name = "account_usage_captures",
+    srcs = glob(["Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_usageRows*.png"]),
+    visibility = ["//:__pkg__"],
+)

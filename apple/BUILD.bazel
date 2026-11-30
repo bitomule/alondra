@@ -383,3 +383,10 @@ ios_extension(
 )
 
 repo_tree()
+
+# What the component account-usage owns here, for the test that validates the repository's specs.
+filegroup(
+    name = "account_usage_files",
+    srcs = ["macOS/Workspace/MacGaugeParts.swift"],
+    visibility = ["//:__pkg__"],
+)

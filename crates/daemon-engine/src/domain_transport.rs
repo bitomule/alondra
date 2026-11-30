@@ -254,7 +254,7 @@ async fn node_hold(mut stream: UnixStream, domain: &Arc<dyn Runtime>, card: Valu
     let posting = domain.clone();
     let request = card.clone();
     let posted = domain.hook_work().run(move ||
-        crate::domain_holds::post(&*posting, &request, posting.live().mods.is_node(&request.session_id))
+        crate::domain_holds::post(&*posting, &request, crate::reports(&*posting).is_node(&*posting, &request.session_id))
     ).await??;
     let mut written = None;
     let reply = match posted {
@@ -325,11 +325,11 @@ async fn node_connection(mut stream: UnixStream, domain: &Arc<dyn Runtime>, hell
         }
         Ok::<_, anyhow::Error>(number)
     }).await??;
-    if domain.live().mods.session(&session).and_then(|reported| reported.connection) != Some(number) {
+    if crate::reports(&**domain).session(&**domain, &session).and_then(|reported| reported.connection) != Some(number) {
         return Ok(());
     }
     if let Some(pid) = stream.peer_cred().ok().and_then(|credentials| credentials.pid()) {
-        domain.live().mods.set_peer(&session, pid as u32);
+        crate::reports(&**domain).set_peer(&**domain, &session, pid as u32);
     }
     let mut lines = domain.live().pushes.attach(&session, number);
     let mut changed = domain.subscribe();
@@ -345,7 +345,7 @@ async fn node_connection(mut stream: UnixStream, domain: &Arc<dyn Runtime>, hell
                 Ok::<_, anyhow::Error>((pending, sent))
             }).await??;
             sent = next_sent;
-            if domain.live().mods.session(&session).and_then(|reported| reported.connection) != Some(number) {
+            if crate::reports(&**domain).session(&**domain, &session).and_then(|reported| reported.connection) != Some(number) {
                 return Ok(());
             }
             for line in pending {
@@ -367,7 +367,7 @@ async fn node_connection(mut stream: UnixStream, domain: &Arc<dyn Runtime>, hell
     }
     .await;
     domain.live().pushes.detach(&session, number);
-    domain.live().mods.disconnect(&session, number);
+    crate::reports(&**domain).disconnect(&**domain, &session, number);
     held.or_else(|error: anyhow::Error| match error.downcast_ref::<std::io::Error>().map(std::io::Error::kind) {
         Some(std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::BrokenPipe) => Ok(()),
         _ => Err(error),
@@ -532,7 +532,7 @@ fn respond(domain: &dyn Runtime, payload: &Value) -> Result<Reply> {
         log!("blocked {session_id} from acting as the user: {reason}");
         return Ok(Reply::Plain(pre_tool_use_denied(&reason)));
     }
-    if let Some(held) = crate::domain_holds::hold_elicitation(domain, payload, domain.live().mods.is_node(&session_id))? {
+    if let Some(held) = crate::domain_holds::hold_elicitation(domain, payload, crate::reports(domain).is_node(domain, &session_id))? {
         return Ok(Reply::Held(held));
     }
     match event.as_str() {
@@ -605,7 +605,7 @@ fn undelivered(domain: &dyn Runtime, agent_id: &AgentId, payload: &Value) -> Res
 }
 
 fn driven_by_user(domain: &dyn Runtime, agent_id: &AgentId) -> bool {
-    !domain.live().mods.is_node(&agent_id.0) || domain.live().node(&agent_id.0).is_some_and(|node| node.attached)
+    !crate::reports(domain).is_node(domain, &agent_id.0) || domain.live().node(&agent_id.0).is_some_and(|node| node.attached)
 }
 
 /// The node machine paused the node (the Mac, its own `wait_for_machine`, Alondra's pacing of
@@ -627,7 +627,7 @@ fn paused(state: &DomainState, agent_id: &AgentId) -> bool {
 pub(crate) fn stopped_without_delivering(domain: &dyn Runtime, state: &DomainState, agent_id: &AgentId,
     stop_blocks: impl Fn(&TaskId) -> Option<(u32, i64)>) -> Option<bool> {
     let session = agent_id.0.as_str();
-    let idle = domain.live().mods.session(session).is_some_and(|reported| reported.connection.is_some()
+    let idle = crate::reports(domain).session(domain, session).is_some_and(|reported| reported.connection.is_some()
         && reported.tool.is_none() && (reported.background.is_empty() || reported.work_gone())
         && (reported.job.as_ref().is_some_and(|job| job.phase == crate::job_state::Phase::Blocked)
             || reported.working_since.is_none() && reported.halt().is_none()));
@@ -828,6 +828,7 @@ pub mod fixtures;
 
 #[cfg(test)]
 mod tests {
+    use alondra_engine_live::node_reports::ReportsOf as _;
     use super::*;
     use alondra_domain_model::*;
     use std::collections::BTreeMap;
@@ -835,7 +836,7 @@ mod tests {
 
     /// An Agent with a Task, a question and the User's answer queued for it.
     fn answered_question(domain: &Arc<dyn Runtime>, agent: &str) {
-        domain.live().mods.loaded_in(agent);
+        domain.reports().loaded_in(agent);
         command(domain, Actor::System, &format!("register-{agent}"), Command::RegisterAgent {
             agent_id: agent.into(), name: agent.into(), at: 0
         });
@@ -1248,16 +1249,17 @@ mod tests {
         let domain = fixture.open();
         command(&domain, Actor::System, "register", Command::RegisterAgent { agent_id: "session-a".into(), name: "A".into(), at: 0 });
         for (event, tool) in [("PostToolBatch", None), ("PreToolUse", Some("Bash"))] {
-            let (taken, release) = std::sync::mpsc::channel();
+            let (taken, held) = std::sync::mpsc::channel();
+            let (release, released) = std::sync::mpsc::channel::<()>();
             let busy = {
                 let domain = domain.clone();
                 alondra_core::clock::spawn_thread(move || {
                     let _writer = domain.store().lock().unwrap();
                     taken.send(()).unwrap();
-                    clock::blocking_sleep(Duration::from_secs(2));
+                    let _ = released.recv();
                 })
             };
-            release.recv().unwrap();
+            held.recv().unwrap();
             let (mut client, server) = UnixStream::pair().unwrap();
             let handling = tokio::spawn({
                 let domain = domain.clone();
@@ -1269,6 +1271,7 @@ mod tests {
             let read = clock::timeout(Duration::from_secs(1), client.read_to_end(&mut reply)).await;
             assert!(read.is_ok(), "{event} waited for the store before its reply");
             assert_eq!(&reply[..], b"\x00\xc8{}");
+            release.send(()).unwrap();
             handling.await.unwrap().unwrap();
             busy.join().unwrap();
         }
@@ -1551,7 +1554,7 @@ mod tests {
         domain.connect_node(serde_json::from_value(json!({"session_id": "agent-a", "version": "2.1.287"})).unwrap(), started);
         hook(domain, json!({"session_id": "agent-a", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": RELEASE}}), Some(6)).await;
         mod_report(domain, json!({"event": "shell.start", "id": "b1", "command": RELEASE}), started);
-        domain.live().mods.set_shell_alive("agent-a", Some(true), started + 1);
+        domain.reports().set_shell_alive("agent-a", Some(true), started + 1);
         let stop = json!({"session_id": "agent-a", "hook_event_name": "Stop",
             "background_tasks": [{"id": "b1", "type": "shell", "command": RELEASE}]});
         assert_eq!(hook(domain, stop, Some(6)).await.0, json!({}), "its command will wake it: no hold-back");
@@ -1582,7 +1585,7 @@ mod tests {
         domain.connect_node(serde_json::from_value(json!({"session_id": "agent-a", "version": "2.1.287"})).unwrap(), at);
         domain.report(serde_json::from_value(json!({"session_id": "agent-a", "event": "subagent.end", "id": "sub"})).unwrap(), at);
         domain.report(serde_json::from_value(json!({"session_id": "agent-a", "event": "subagent.start", "id": "sub"})).unwrap(), at);
-        domain.live().mods.set_shell_alive("agent-a", Some(false), at + 1);
+        domain.reports().set_shell_alive("agent-a", Some(false), at + 1);
     }
 
     /// The node of the flaky snapshots task: its one question answered, it ended its turn saying
@@ -1790,7 +1793,7 @@ mod tests {
         domain.live().pushes.interrupt("session-a").unwrap();
         assert_eq!(newer.line().await.unwrap(), json!({"interrupt": true}));
         newer.close().await;
-        assert!(domain.live().mods.session("session-a").unwrap().connection_lost());
+        assert!(domain.reports().session("session-a").unwrap().connection_lost());
     }
 
     fn permission(agent: &str) -> Value {
@@ -2314,8 +2317,8 @@ mod tests {
         let domain = fixture.open();
         working_agent_without_mod(&domain, "no-mod");
         command(&domain, Actor::System, "register-idle", Command::RegisterAgent { agent_id: "idle".into(), name: "idle".into(), at: 0 });
-        domain.live().mods.loaded_in("idle");
-        domain.live().mods.loaded_in("stranger");
+        domain.reports().loaded_in("idle");
+        domain.reports().loaded_in("stranger");
         for card in [permission("no-mod"), permission("idle"), permission("stranger")] {
             assert_eq!(answered_without_a_card(&domain, card.clone()).await, json!({"held": false}), "{card}");
         }

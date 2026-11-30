@@ -106,6 +106,8 @@ struct Machine {
     refused_starts: BTreeMap<TaskId, AccountKey>,
     /// The revision at which a task's admission was refused: it is tried again once something changed.
     unadmitted: BTreeMap<TaskId, Revision>,
+    /// The tasks holding a slot at a revision: the domain changes only with its revision.
+    slots: Option<(Revision, BTreeSet<TaskId>)>,
     /// The turns the orchestrator ended: it rests every ten minutes, answering or failing.
     rests: u64,
     last_rest: Millis,
@@ -182,7 +184,7 @@ impl Machine {
             domain: Arc::new(DomainState::new("machine")), world: World::new(history.script.clone(), history.slots), watch: Watch::default(),
             granted: BTreeSet::new(), wakes: BTreeMap::new(), rearms: BTreeMap::new(), agents: 0, commands: 0, refused: BTreeMap::new(),
             cursors: BTreeMap::new(), messages: Vec::new(), owing: BTreeMap::new(), taken: BTreeMap::new(),
-            deferred: BTreeMap::new(), refused_starts: BTreeMap::new(), unadmitted: BTreeMap::new(), rests: 0, last_rest: 0, seen: Seen::default(), trace: Vec::new(),
+            deferred: BTreeMap::new(), refused_starts: BTreeMap::new(), unadmitted: BTreeMap::new(), slots: None, rests: 0, last_rest: 0, seen: Seen::default(), trace: Vec::new(),
             answered: BTreeMap::new(),
         };
         let user = Actor::User { user_id: "u".into() };
@@ -287,8 +289,14 @@ impl Machine {
     }
 
     /// The tasks the gate counts at work: those holding a slot but the turns that still wait for one.
-    fn at_work(&self, state: &DomainState) -> usize {
-        tests::slot_tasks(state).into_iter().filter(|task| !state.waits_for_turn(task) || self.granted.contains(task)).count()
+    fn at_work(&mut self, state: &DomainState) -> usize {
+        let slots = match self.slots.take() {
+            Some((revision, slots)) if revision == state.revision => slots,
+            _ => tests::slot_tasks(state),
+        };
+        let working = slots.iter().filter(|task| !state.waits_for_turn(task) || self.granted.contains(*task)).count();
+        self.slots = Some((state.revision, slots));
+        working
     }
 
     /// How long the clock has seen `task` owe what it owes now.

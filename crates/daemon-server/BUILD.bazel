@@ -46,6 +46,7 @@ TEST_COMPILE_DATA = [
     "//fixtures/push",
     "//fixtures/views:all",
     "//fixtures/views:cards",
+    "//fixtures/views:routes",
     "//crates/alondrad:Info.plist",
 ]
 
@@ -62,6 +63,7 @@ TEST_DEPS = all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_DEPS + 
     "//crates/engine-kernel-api:engine_kernel_api",
     "//crates/engine-admission:engine_admission",
     "//crates/engine-github:engine_github",
+    "//crates/engine-live:engine_live",
     "//crates/engine-mcp:engine_mcp",
     "//crates/engine-orchestrator:engine_orchestrator",
     "//crates/engine-sdk:engine_sdk",
@@ -99,6 +101,7 @@ incremental_rust_test(
     data = [
         "//fixtures/client-v2",
         "//fixtures/views:all",
+        "//fixtures/views:routes",
     ],
     edition = "2024",
     rustc_flags = TEST_RUSTC_FLAGS,
@@ -142,6 +145,7 @@ incremental_rust_test(
         "//agent-host:fake-codex-mcp.py",
         "//fixtures/client-v2",
         "//fixtures/views:all",
+        "//fixtures/views:routes",
     ],
     edition = "2024",
     rustc_flags = TEST_RUSTC_FLAGS,
@@ -187,6 +191,16 @@ filegroup(
     name = "report_sources",
     srcs = production_sources(test_only = TEST_ONLY),
     visibility = ["//crates/alondra:__pkg__", "//crates/alondrad:__pkg__", "//crates/cli-report:__pkg__"],
+)
+
+# The suite of the component account-usage here, for the test that validates the repository's specs.
+filegroup(
+    name = "account_usage_files",
+    srcs = [
+        "src/views/usage_gauge.rs",
+        "src/views/usage_gauge_tests.rs",
+    ],
+    visibility = ["//:__pkg__"],
 )
 
 repo_tree()

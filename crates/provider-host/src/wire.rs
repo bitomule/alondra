@@ -117,6 +117,9 @@ pub(super) struct Connection {
     queued_bytes: usize,
     cursor: LaneCursor,
     failed: bool,
+    /// An acknowledgement could not be written, as to a host that ended: nothing more is sent to
+    /// it, and what it wrote before is still read.
+    unwritable: bool,
 }
 impl Connection {
     pub fn attach(
@@ -209,6 +212,7 @@ impl Connection {
                 delivered: None,
             },
             failed: false,
+            unwritable: false,
         })
     }
 
@@ -220,7 +224,7 @@ impl Connection {
         prepared: &PreparedCommand,
         wait: ReceiptWait,
     ) -> Result<Handoff, AdapterError> {
-        self.check_owner(owner)?;
+        self.check_writer(owner)?;
         let result = self.submit_inner(prepared, wait);
         if result.is_err() {
             self.failed = true;
@@ -298,7 +302,7 @@ impl Connection {
         prepared: &PreparedCommand,
         deadline: Instant,
     ) -> Result<Handoff, AdapterError> {
-        self.check_owner(owner)?;
+        self.check_writer(owner)?;
         let result = self.reconcile_inner(prepared, deadline);
         if result.is_err() {
             self.failed = true;
@@ -428,7 +432,7 @@ impl Connection {
         cursor: u64,
         deadline: Instant,
     ) -> Result<(), AdapterError> {
-        self.check_owner(owner)?;
+        self.check_writer(owner)?;
         if self.cursor.delivered != Some(cursor) {
             return Err(invalid("ACK exceeds delivered evidence"));
         }
@@ -446,7 +450,7 @@ impl Connection {
             deadline,
         );
         if result.is_err() {
-            self.failed = true;
+            self.unwritable = true;
         } else {
             self.cursor.committed = self.cursor.committed.max(cursor);
         }
@@ -472,6 +476,12 @@ impl Connection {
             return Err(AdapterError::Disconnected);
         }
         alondra_foundation::readable_unless_rung(&self.probe, bell, timeout).map_err(disconnected)
+    }
+    fn check_writer(&self, owner: &impl HostOwner) -> Result<(), AdapterError> {
+        if self.unwritable {
+            return Err(AdapterError::Disconnected);
+        }
+        self.check_owner(owner)
     }
     fn check_owner(&self, owner: &impl HostOwner) -> Result<(), AdapterError> {
         if self.failed {

@@ -530,6 +530,32 @@ fn a_close_records_the_interrupted_result_of_a_host_that_reacts_after_more_than_
     assert!(closed.ended.is_ok() && !closed.runs && !closed.stops.contains(&alondra_engine_doubles::agent_host::Stop::Kill), "{:?}", closed.stops);
 }
 
+// A host that writes its last two events and ends before the owner reads them: the
+// acknowledgement of the first can no longer reach it, and the owner used to stop reading there,
+// so the turn's interrupted result was never committed.
+#[cfg(not(feature = "real-hosts"))]
+#[test]
+fn a_close_commits_every_event_a_host_that_already_ended_left_unread() {
+    let slice = Slice::new();
+    slice.hosts.model().set_interrupted(alondra_claude_host_model::Interrupted::SaysThenWrites);
+    let mut driver = slice.launch_working();
+    driver.interrupt_grace = Duration::from_secs(30);
+    let folder = driver.worker.state_directory().to_path_buf();
+    let served = slice.hosts.hosts.served(&folder).expect("the host runs");
+    let mut ended = Some(served.clone());
+    slice.on_acknowledge(move || {
+        if let Some(host) = ended.take() {
+            host.wait();
+        }
+    });
+    let mut owner = Owner::spawn(driver);
+    let closed = owner.close();
+    assert!(closed.is_ok(), "{:?}", closed.as_ref().err().map(|failed| &failed.why));
+    assert!(!served.alive());
+    assert_eq!(slice.observations_with("Stopping"), 1, "Claude's last message was committed");
+    assert_eq!(slice.observations_with("aborted_streaming"), 1, "the turn's interrupted result was committed");
+}
+
 // A host that never reacts to the interrupt cannot hold the close for ever: once the owner's grace
 // passes, the host is killed and the close ends.
 #[cfg(not(feature = "real-hosts"))]

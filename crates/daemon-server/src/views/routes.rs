@@ -429,6 +429,15 @@ pub(super) fn valid_open_key(key: &str) -> bool {
     view_key(&base, &options).as_deref() == Some(key)
 }
 
+/// The views without an id and the prefixes of those with one. `fixtures/views/routes/keys.txt`
+/// names each of them, and the Apple apps' tests load every key it holds.
+const PLAIN_VIEWS: [&str; 12] = [
+    "home", "sidebar", "tasks", "orchestrator", "schedules", "new_request", "issue_picker", "search", "machine", "mcp_servers", "accounts", "metrics",
+];
+const NAMED_VIEWS: [&str; 9] = [
+    "card", "document", "pull_request", "task", "request", "schedule", "model_profile", "task_selection", "task_specs",
+];
+
 fn normalize_key(raw: &str) -> Option<String> {
     // Relay requests carry the entire key as one encoded path segment. Axum may
     // already have decoded its Path extractor; decoding twice is never allowed.
@@ -458,34 +467,10 @@ fn normalize_key(raw: &str) -> Option<String> {
     } else {
         raw
     };
-    if matches!(
-        raw,
-        "home"
-            | "sidebar"
-            | "tasks"
-            | "orchestrator"
-            | "schedules"
-            | "new_request"
-            | "issue_picker"
-            | "search"
-            | "machine"
-            | "mcp_servers"
-            | "accounts"
-            | "metrics"
-    ) {
+    if PLAIN_VIEWS.contains(&raw) {
         return Some(raw.into());
     }
-    for prefix in [
-        "card",
-        "document",
-        "pull_request",
-        "task",
-        "request",
-        "schedule",
-        "model_profile",
-        "task_selection",
-        "task_specs",
-    ] {
+    for prefix in NAMED_VIEWS {
         let id = raw
             .strip_prefix(&format!("{prefix}:"))
             .or_else(|| raw.strip_prefix(&format!("{prefix}%3A")))
@@ -569,6 +554,18 @@ mod tests {
         let reached: std::collections::HashSet<_> = keys.into_iter().filter_map(alondra_view_model::Family::of).collect();
         let missing: Vec<_> = alondra_view_model::Family::ALL.iter().filter(|family| !reached.contains(family)).collect();
         assert!(missing.is_empty(), "a family no device can open: {missing:?}");
+    }
+
+    #[test]
+    fn the_routes_the_apps_are_tested_against_are_every_route_this_daemon_serves() {
+        let keys: Vec<&str> = include_str!("../../../../fixtures/views/routes/keys.txt").lines().collect();
+        for key in &keys {
+            assert!(valid_open_key(key), "{key}");
+        }
+        let missing: Vec<_> = PLAIN_VIEWS.iter().filter(|name| !keys.iter().any(|key| key.split('?').next() == Some(**name)))
+            .chain(NAMED_VIEWS.iter().filter(|prefix| !keys.iter().any(|key| key.strip_prefix(**prefix).is_some_and(|rest| rest.starts_with(':')))))
+            .collect();
+        assert!(missing.is_empty(), "add them to fixtures/views/routes/keys.txt: {missing:?}");
     }
 
     #[test]

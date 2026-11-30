@@ -99,11 +99,11 @@ Why this combination, for Bazel 8.4:
 
 ## Exceptions
 
-`LAYER_EXCEPTIONS` in the table lists the dependencies that break the rule today, by dependent
-package: 62 when it was introduced. The list only shrinks: `crate_layers_test` fails on an entry
-nothing uses, and on a count different from `EXCEPTION_CEILING` in
-`tools/layers/crate_layers_test.py`, which drops with every entry removed. Adding one means raising
-that ceiling in the same change, in plain sight of review.
+The rule has no exceptions any more. `LAYER_EXCEPTIONS` in the table listed the dependencies that
+broke it, by dependent package: 62 when it was introduced, and none since phase 8 of the plan to
+empty it. `EXCEPTION_CEILING` in `tools/layers/crate_layers_test.py` is 0, and the test fails on any
+entry: adding one means raising that ceiling in the same change, in plain sight of review. The
+paragraphs below say how each entry went.
 
 The phases of the build-graph plan empty it: `engine-ports` (phase 3) and the wide application
 (phase 4) remove the application's dependencies on its sisters, and the five of `daemon-server` on
@@ -201,3 +201,12 @@ ceiling down from 8 to 1): only the roots and the tests see the kernel.
 Measured with `edit_bench --query-only` (crates / test targets reopened) on main at b6741b9: an edit of
 `domain_runtime.rs` in the kernel went from 18 / 88 to 10 / 71. An edit of the port (its `domain_runtime.rs`
 or `sdk_backend.rs`) still reopens 18 / 88, what any edit of the kernel reopened before the split.
+
+Phase 8 took the last one, `daemon-engine` → `engine-live`. What each node's mod reports and its
+host observes (`Report`, `Envelope`, `Hello`, `Reported` with the SDK's, Codex's and Antigravity's
+readings, and `NodeWork`) are values of `engine-ports` (`node_reports`, `node_work`); the node
+reports themselves (`Reports`) are an extension `engine-live` keeps on the runtime, as it keeps the
+contexts. `daemon-engine` asks for both through the port `LiveReports`, which `engine-live` gives
+the registry in its `wire` and `alondrad` calls: a node's reports, its connections, what its host
+said and that it ended, the threads it runs, its wait file and what each task measured of its
+conversation. The list is empty (the ceiling down from 1 to 0): no crate breaks the rule.

@@ -226,7 +226,7 @@ pub fn final_checks(worktrees: &dyn Worktrees, repository: &dyn Fn(&Path), slow:
     std::fs::write(dir.join("notes.txt"), "not committed\n").unwrap();
     assert_eq!(check(CHECK_LIMIT).as_deref(), Some("worktree_not_clean"));
     std::fs::remove_file(dir.join("notes.txt")).unwrap();
-    slow(&dir, Duration::from_secs(2));
+    slow(&dir, Duration::from_millis(500));
     assert_eq!(check(Duration::from_millis(100)).as_deref(), Some("worktree_check_timed_out"), "a check that did not finish is never taken as clean");
     assert_eq!(check(CHECK_LIMIT), None, "the same worktree passes once the check has the time it needs");
 }

@@ -10,6 +10,7 @@ pub(crate) mod feed_probe;
 pub(crate) mod live;
 pub(crate) mod observation;
 pub(crate) mod reset_time;
+mod usage_gauge;
 pub(crate) mod routes;
 pub(crate) mod spec_actions;
 #[cfg(test)]

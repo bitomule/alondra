@@ -43,6 +43,7 @@ tempfile.workspace = true
 [dev-dependencies]
 alondra-engine-github.workspace = true
 alondra-engine-mcp.workspace = true
+alondra-engine-live.workspace = true
 alondra-engine-worktrees.workspace = true
 alondra-engine-kernel.workspace = true
 alondra-domain-rules.workspace = true

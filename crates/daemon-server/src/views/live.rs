@@ -3,14 +3,14 @@ use alondra_daemon_engine::domain_runtime::RuntimeRecords as _;
 #[cfg(test)]
 use alondra_daemon_engine::live::LiveOf as _;
 #[cfg(test)]
-use alondra_daemon_engine::contexts::ContextsOf as _;
+use alondra_engine_live::contexts::ContextsOf as _;
 use alondra_engine_ports::gate::GateOf as _;
 use crate::locks::Poisonable as _;
-use super::reset_time;
 use super::observation::{Observation, Metric, Cause, Stage};
 use alondra_core::Millis;
+#[cfg(test)]
 use alondra_core::accounts::Provider;
-use alondra_core::usage::{self, AccountLine, AccountStand, ProviderUsage, UsageState};
+use alondra_core::usage::ProviderUsage;
 use alondra_domain_model::{DomainState, NodePhase, PrState, PullRequest, TaskId, TaskState};
 use alondra_view_model::{
     Gauge, InboxTime, Lang, Level, LiveActivity, LiveBackground, LiveHistoryStep, LiveNode, LiveOrchestrator,
@@ -1166,6 +1166,7 @@ fn digest_hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 #[cfg(not(feature = "real-hosts"))]
 mod cache_tests {
+    use alondra_engine_live::node_reports::ReportsOf as _;
     use crate::engine_tests::Kernel as _;
     use alondra_engine_admission::AdmissionOf as _;
     use alondra_store_sqlite::AsSqlite as _;
@@ -1262,11 +1263,11 @@ mod cache_tests {
         let read = domain.read();
         let first = gather_now(&client, &read, Lang::En, &[], false, true, 2_000).await;
         assert_eq!(first.nodes[0].workflows[0].workflow.as_ref().unwrap().running, 1);
-        let reports = domain.live().mods.change_cursor();
+        let reports = domain.reports().change_cursor();
         let before = observation.totals();
         fs::write(&journal, format!("{started}{{\"type\":\"result\",\"agentId\":\"worker\"}}\n")).unwrap();
         let finished = gather_now(&client, &read, Lang::En, &[], false, true, 2_000).await;
-        assert_eq!(domain.live().mods.change_cursor(), reports, "only the external file changed");
+        assert_eq!(domain.reports().change_cursor(), reports, "only the external file changed");
         assert_eq!(finished.nodes[0].workflows[0].workflow.as_ref().unwrap().running, 0);
         assert_eq!(finished.nodes[0].workflows[0].workflow.as_ref().unwrap().done, 1);
         assert_eq!(observation.totals().metrics[Metric::NodeExternalRows as usize] - before.metrics[Metric::NodeExternalRows as usize], 1);
@@ -1898,8 +1899,8 @@ mod cache_tests {
         let limit = 2_000 + 48 * 60 * 60_000;
         let working = gather_at(&client, &read, Lang::En, &[], false, false, limit).await;
         assert_eq!(working.nodes[0].tool_since, Some(alondra_engine_ports::usage::clock_text(2_000, limit, false)));
-        domain.live().mods.set_shell_alive("reported", Some(false), limit);
-        domain.live().mods.set_shell_alive("reported", Some(false), limit + 1);
+        domain.reports().set_shell_alive("reported", Some(false), limit);
+        domain.reports().set_shell_alive("reported", Some(false), limit + 1);
         let working_view = client.views.render("tasks", &read, &working, Client::Mac, Lang::En, Transport::Loopback).unwrap();
         report(&*domain, serde_json::json!({"session_id": "reported", "event": "turn.complete", "answer": "Done", "aborted": true}), limit + 2);
         let answer = gather_at(&client, &read, Lang::En, &[], false, false, limit + 2).await;
@@ -1930,7 +1931,7 @@ mod cache_tests {
             (2_200, message(None, json!([{"type": "tool_use", "id": "build", "name": "Bash", "input": {"command": "make build"}}]))),
             (2_300, message(Some("child"), json!([{"type": "text", "text": "Child thread only."}]))),
         ] {
-            domain.live().mods.apply_sdk("sdk-a", &observed, at);
+            domain.reports().apply_sdk("sdk-a", &observed, at);
         }
         let read = domain.read();
         let open = gather_at(&client, &read, Lang::En, &[], false, false, 2_400).await;
@@ -1938,12 +1939,12 @@ mod cache_tests {
         assert_eq!(node.last_message.as_deref(), Some("The parser checks passed. I am reviewing the diff."));
         assert_eq!(node.last_message_at, Some(timestamp(2_100)));
         assert_eq!(node.tool.as_deref(), Some("Bash: make build"));
-        assert_eq!(domain.live().mods.session("sdk-a").unwrap().answer.unwrap().text, "Previous turn.");
-        domain.live().mods.apply_sdk("sdk-a", &json!({"type": "system", "subtype": "session_state_changed", "state": "idle"}), 2_500);
+        assert_eq!(domain.reports().session("sdk-a").unwrap().answer.unwrap().text, "Previous turn.");
+        domain.reports().apply_sdk("sdk-a", &json!({"type": "system", "subtype": "session_state_changed", "state": "idle"}), 2_500);
         let idle = gather_at(&client, &read, Lang::En, &[], false, false, 2_500).await;
         assert_eq!(idle.nodes[0].last_message, node.last_message, "idle without a result keeps the last words");
         assert_eq!(idle.nodes[0].last_message_at, node.last_message_at);
-        domain.live().mods.apply_sdk("sdk-a", &json!({"type": "result", "result": "Review complete."}), 2_600);
+        domain.reports().apply_sdk("sdk-a", &json!({"type": "result", "result": "Review complete."}), 2_600);
         let ended = gather_at(&client, &read, Lang::En, &[], false, false, 2_700).await;
         assert_eq!(ended.nodes[0].last_message.as_deref(), Some("Review complete."));
         assert_eq!(ended.nodes[0].last_message_at, Some(timestamp(2_600)));
@@ -1973,7 +1974,7 @@ mod cache_tests {
             message(None, json!([{"type": "tool_use", "id": "toolu_bash", "name": "Bash", "input": {"command": "cargo test"}}])),
             message(Some("toolu_agent"), json!([{"type": "tool_use", "id": "toolu_read", "name": "Read", "input": {"file_path": "/w/README.md"}}])),
         ].into_iter().enumerate() {
-            domain.live().mods.apply_sdk("sdk-a", &observed, 1_000 + at as Millis);
+            domain.reports().apply_sdk("sdk-a", &observed, 1_000 + at as Millis);
         }
         let read = domain.read();
         let live = gather_at(&client, &read, Lang::En, &[], false, false, 2_000).await;
@@ -1987,7 +1988,7 @@ mod cache_tests {
         assert_eq!(node.background.iter().map(|item| item.label.as_str()).collect::<Vec<_>>(), ["sleep 600"], "a running subagent shows as a run, not twice");
         assert_eq!(node.subagents.iter().map(|run| run.label.as_str()).collect::<Vec<_>>(), ["Check the links"]);
         assert_eq!(node.steps.iter().map(|step| (step.subject.as_str(), step.state)).collect::<Vec<_>>(), [("Write the changelog", StepState::InProgress)]);
-        let threads = domain.live().threads("sdk-a").expect("its activity");
+        let threads = client.api.live.threads(&*domain, "sdk-a").expect("its activity");
         assert_eq!(threads.iter().map(|thread| (thread.agent_id.as_deref(), thread.summary.as_deref())).collect::<Vec<_>>(),
             [(None, Some("cargo test")), (Some("a1"), Some("/w/README.md"))]);
     }
@@ -2063,7 +2064,7 @@ mod cache_tests {
         let mut published = None;
         let gauge = |text: &str, value: f64| Gauge {
             id: "usage".into(), label: "Usage".into(), value, text: text.into(),
-            detail: None, level: Level::Calm, parts: vec![]
+            detail: None, level: Level::Calm, parts: vec![], neutral: false
         };
         assert_eq!(published_gauges(&mut published, now, Lang::En, true, || (vec![gauge("50%", 0.5)], vec![]))[0].text, "50%");
         let mut computed = false;
@@ -2086,7 +2087,7 @@ mod cache_tests {
         let mut published = None;
         let gauge = |text: &str| Gauge {
             id: "usage".into(), label: "Usage".into(), value: 0.5, text: text.into(),
-            detail: None, level: Level::Calm, parts: vec![]
+            detail: None, level: Level::Calm, parts: vec![], neutral: false
         };
         assert_eq!(published_gauges(&mut published, now, Lang::En, false, || (vec![gauge("late")], vec![]))[0].text, "late");
         assert!(published.is_none(), "a late sample leaves nothing to keep");
@@ -2248,6 +2249,15 @@ fn machine_step(id: &str) -> Option<f64> {
     }
 }
 
+/// Whether every account reads the same: its state and its figure. Its sentences are left out,
+/// since a countdown or the age of a reading changes on its own.
+fn same_accounts(left: &[alondra_view_model::GaugePart], right: &[alondra_view_model::GaugePart]) -> bool {
+    left.len() == right.len()
+        && left.iter().zip(right).all(|(a, b)| {
+            (&a.label, &a.text, a.level, a.unmeasured, a.neutral) == (&b.label, &b.text, b.level, b.unmeasured, b.neutral) && a.value == b.value
+        })
+}
+
 /// Whether publishing `right` over `left` would show nothing meaningful: a Claude reading counts
 /// whenever its text, detail or level moves; a machine gauge only past its step or on a new level.
 fn same_visible_gauges(left: &[Gauge], right: &[Gauge]) -> bool {
@@ -2255,212 +2265,10 @@ fn same_visible_gauges(left: &[Gauge], right: &[Gauge]) -> bool {
         && left.iter().zip(right).all(|(a, b)| {
             let same_reading = match machine_step(&a.id) {
                 Some(step) => (a.value - b.value).abs() < step,
-                None => a.text == b.text && a.detail == b.detail,
+                None => a.text == b.text && a.detail == b.detail && same_accounts(&a.parts, &b.parts),
             };
-            a.id == b.id && same_reading && a.level == b.level
+            a.id == b.id && same_reading && a.level == b.level && a.neutral == b.neutral
         })
-}
-
-/// A reading older than this is shown with its age: turns refresh it every few minutes while a
-/// node works, so an hour without one means no node has run, and the 5-hour window can have moved
-/// by tens of points.
-const STALE_READING_MS: Millis = 60 * 60 * 1000;
-
-fn reading_age(measured_at: Millis, now: Millis, lang: Lang) -> Option<String> {
-    let age = now - measured_at;
-    if age <= STALE_READING_MS {
-        return None;
-    }
-    let hours = (age as f64 / STALE_READING_MS as f64).round() as i64;
-    let (amount, unit) = if hours >= 48 { (hours / 24, "d") } else { (hours, "h") };
-    Some(match lang {
-        Lang::En => format!("measured {amount} {unit} ago"),
-        Lang::Es => format!("medido hace {amount} {unit}"),
-    })
-}
-
-/// Every provider's room in one gauge: a colour and a word for the provider in the worst state,
-/// since a task for one provider cannot run on another, and one part per account.
-fn usage_gauge(providers: &[ProviderUsage], lang: Lang, now: Millis) -> Option<Gauge> {
-    let (worst, state) = usage::worst(providers)?;
-    let name = provider_name(worst.provider);
-    let room_everywhere = state == UsageState::WithRoom && providers.len() > 1;
-    let label = if room_everywhere { match lang { Lang::En => "Usage", Lang::Es => "Uso" }.to_owned() } else { name.to_owned() };
-    let back = worst.back_at().filter(|back| *back > now);
-    let mut text = state_word(state, lang).to_owned();
-    if let (UsageState::Out, Some(back)) = (state, back) {
-        let at = reset_time::clock_or_day(back, now, reset_time::local_offset_secs, lang);
-        text.push_str(&match lang { Lang::En => format!(" · back {at}"), Lang::Es => format!(" · vuelve {at}") });
-    }
-    let names = |providers: &[&ProviderUsage]| {
-        let names: Vec<_> = providers.iter().map(|provider| provider_name(provider.provider)).collect();
-        match (names.split_last(), lang) {
-            (Some((last, [])), _) => (*last).to_owned(),
-            (Some((last, rest)), Lang::En) => format!("{} and {last}", rest.join(", ")),
-            (Some((last, rest)), Lang::Es) => format!("{} y {last}", rest.join(", ")),
-            (None, _) => String::new(),
-        }
-    };
-    let mut detail = match (state, lang) {
-        (UsageState::WithRoom, _) => {
-            let all: Vec<_> = providers.iter().filter(|provider| provider.state().is_some()).collect();
-            match (lang, all.len()) {
-                (Lang::En, 1) => format!("You can go on: {} has room", names(&all)),
-                (Lang::En, _) => format!("You can go on: {} have room", names(&all)),
-                (Lang::Es, 1) => format!("Puedes seguir: {} tiene margen", names(&all)),
-                (Lang::Es, _) => format!("Puedes seguir: {} tienen margen", names(&all)),
-            }
-        }
-        (UsageState::OverPace, Lang::En) => format!("{name} is over today's pace: going on spends part of the coming days"),
-        (UsageState::OverPace, Lang::Es) => format!("{name} va por encima del ritmo de hoy: seguir gasta parte de los próximos días"),
-        (UsageState::Low, Lang::En) => format!("{name} is running low: its accounts are close to their limit"),
-        (UsageState::Low, Lang::Es) => format!("A {name} le queda poco margen: sus cuentas están cerca de su límite"),
-        (UsageState::Out, _) => {
-            let until = back.map(|back| reset_time::five_hour_reset(back, now, reset_time::local_offset_secs, lang));
-            match (until, lang) {
-                (Some(until), Lang::En) => format!("{name} has no room: its new tasks wait · back {until}"),
-                (Some(until), Lang::Es) => format!("{name} no tiene margen: sus tareas nuevas esperan · vuelve {until}"),
-                (None, Lang::En) => format!("{name} has no room: its new tasks wait"),
-                (None, Lang::Es) => format!("{name} no tiene margen: sus tareas nuevas esperan"),
-            }
-        }
-    };
-    let going_on: Vec<_> = providers.iter().filter(|provider| provider.provider != worst.provider && provider.state().is_some_and(|state| state != UsageState::Out)).collect();
-    if state == UsageState::Out && !going_on.is_empty() {
-        detail.push_str(&match (lang, going_on.len()) {
-            (Lang::En, 1) => format!(" · {} goes on", names(&going_on)),
-            (Lang::En, _) => format!(" · {} go on", names(&going_on)),
-            (Lang::Es, 1) => format!(" · {} sigue", names(&going_on)),
-            (Lang::Es, _) => format!(" · {} siguen", names(&going_on)),
-        });
-    }
-    let best = worst.accounts.iter().filter(|line| line.state.is_some()).min_by_key(|line| line.state);
-    Some(Gauge {
-        id: "usage".into(),
-        label,
-        value: best.and_then(|line| line.margin).unwrap_or(0.0),
-        text,
-        detail: Some(detail),
-        level: state_level(Some(state)),
-        parts: providers
-            .iter()
-            .flat_map(|provider| provider.accounts.iter().map(|line| account_part(provider.provider, line, lang, now)))
-            .collect(),
-    })
-}
-
-fn provider_name(provider: Provider) -> &'static str {
-    provider.display_name()
-}
-
-fn state_word(state: UsageState, lang: Lang) -> &'static str {
-    match (state, lang) {
-        (UsageState::WithRoom, Lang::En) => "with room",
-        (UsageState::WithRoom, Lang::Es) => "con margen",
-        (UsageState::OverPace, Lang::En) => "over pace",
-        (UsageState::OverPace, Lang::Es) => "por encima del ritmo",
-        (UsageState::Low, Lang::En) => "running low",
-        (UsageState::Low, Lang::Es) => "queda poco",
-        (UsageState::Out, Lang::En) => "no room",
-        (UsageState::Out, Lang::Es) => "sin margen",
-    }
-}
-
-fn state_level(state: Option<UsageState>) -> Level {
-    match state {
-        None | Some(UsageState::WithRoom) => Level::Calm,
-        Some(UsageState::OverPace | UsageState::Low) => Level::Warm,
-        Some(UsageState::Out) => Level::Hot,
-    }
-}
-
-fn account_part(provider: Provider, line: &AccountLine, lang: Lang, now: Millis) -> alondra_view_model::GaugePart {
-    let whole = |percent: f64| percent.round();
-    let mut lines = Vec::new();
-    let text = match (&line.stand, line.state) {
-        (AccountStand::PayPerUse, _) => {
-            lines.push(match lang {
-                Lang::En => "Paid per use: only requests that choose it run on it".to_owned(),
-                Lang::Es => "De pago por uso: solo la usan las peticiones que la eligen".to_owned(),
-            });
-            match lang { Lang::En => "per use", Lang::Es => "por uso" }.to_owned()
-        }
-        (AccountStand::Disabled, _) => match lang { Lang::En => "off", Lang::Es => "desactivada" }.to_owned(),
-        (AccountStand::SignedOut, _) => {
-            let hint = match &line.sign_in {
-                Some(command) => alondra_view_model::accounts::command_hint(provider, command, lang),
-                None => alondra_view_model::accounts::named_hint(provider, &line.name, lang),
-            };
-            lines.push(match lang {
-                Lang::En => format!("Signed out. {hint}"),
-                Lang::Es => format!("Sin sesión. {hint}"),
-            });
-            match lang { Lang::En => "signed out", Lang::Es => "sin sesión" }.to_owned()
-        }
-        (AccountStand::AtLimit { until }, _) => {
-            lines.push(match (until.filter(|until| *until > now), lang) {
-                (Some(until), Lang::En) => format!("At its limit · back {}", reset_time::five_hour_reset(until, now, reset_time::local_offset_secs, lang)),
-                (Some(until), Lang::Es) => format!("En su límite · vuelve {}", reset_time::five_hour_reset(until, now, reset_time::local_offset_secs, lang)),
-                (None, Lang::En) => "At its limit".to_owned(),
-                (None, Lang::Es) => "En su límite".to_owned(),
-            });
-            state_word(UsageState::Out, lang).to_owned()
-        }
-        (AccountStand::CanWork, None) => {
-            lines.push(match lang {
-                Lang::En => "Alondra has not checked this account yet".to_owned(),
-                Lang::Es => "Alondra aún no ha comprobado esta cuenta".to_owned(),
-            });
-            match lang { Lang::En => "not checked", Lang::Es => "sin comprobar" }.to_owned()
-        }
-        (AccountStand::CanWork, state) => {
-            if let Some(week) = line.week_percent {
-                let left = whole(100.0 - week);
-                let reset = line.week_resets_at.filter(|reset| *reset > now)
-                    .map(|reset| reset_time::reset_day_and_time(reset, now, reset_time::local_offset_secs, lang));
-                lines.push(match (reset, lang) {
-                    (Some(reset), Lang::En) => format!("{left}% of the week left · resets {reset}"),
-                    (Some(reset), Lang::Es) => format!("Le queda el {left} % de la semana · se reinicia {reset}"),
-                    (None, Lang::En) => format!("{left}% of the week left"),
-                    (None, Lang::Es) => format!("Le queda el {left} % de la semana"),
-                });
-            }
-            if let Some((spent, share)) = line.spent_todays_share() {
-                lines.push(match lang {
-                    Lang::En => format!("Today's share is spent ({}% of {}%)", whole(spent), whole(share)),
-                    Lang::Es => format!("Hoy ya ha gastado su parte ({} % de {} %)", whole(spent), whole(share)),
-                });
-            }
-            let week_low = line.week_percent.is_some_and(|week| week > 100.0 * (1.0 - usage::LOW_WEEK_LEFT));
-            if state == Some(UsageState::Low) && !week_low {
-                let reset = line.five_hour_resets_at.filter(|reset| *reset > now)
-                    .map(|reset| reset_time::five_hour_reset(reset, now, reset_time::local_offset_secs, lang));
-                lines.push(match (reset, lang) {
-                    (Some(reset), Lang::En) => format!("The 5-hour window is nearly full · frees up {reset}"),
-                    (Some(reset), Lang::Es) => format!("La ventana de 5 h está casi llena · se libera {reset}"),
-                    (None, Lang::En) => "The 5-hour window is nearly full".to_owned(),
-                    (None, Lang::Es) => "La ventana de 5 h está casi llena".to_owned(),
-                });
-            }
-            if line.measured_at.is_none() {
-                lines.push(match lang { Lang::En => "Not measured yet", Lang::Es => "Aún sin medir" }.to_owned());
-            }
-            state_word(state.unwrap_or(UsageState::WithRoom), lang).to_owned()
-        }
-    };
-    if let Some(age) = line.measured_at.and_then(|measured_at| reading_age(measured_at, now, lang)) {
-        let mut chars = age.chars();
-        lines.push(chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default());
-    }
-    alondra_view_model::GaugePart {
-        label: line.name.clone(),
-        value: line.week_percent.map_or(if line.state == Some(UsageState::Out) { 0.0 } else { 1.0 }, |week| (1.0 - week / 100.0).clamp(0.0, 1.0)),
-        text,
-        detail: (!lines.is_empty()).then(|| lines.join(" · ")),
-        level: state_level(line.state),
-        group: Some(provider_name(provider).to_owned()),
-        lines,
-    }
 }
 
 fn gauges(
@@ -2469,7 +2277,7 @@ fn gauges(
     lang: Lang,
     now: Millis,
 ) -> Vec<Gauge> {
-    let mut out: Vec<Gauge> = usage_gauge(providers, lang, now).into_iter().collect();
+    let mut out: Vec<Gauge> = super::usage_gauge::usage_gauge(providers, lang, now).into_iter().collect();
     if let Some(free) = machine.memory_free_percent {
         let used = 100 - free.min(100);
         out.push(Gauge {
@@ -2489,6 +2297,7 @@ fn gauges(
                 Level::Calm
             },
             parts: vec![],
+            neutral: false,
         });
     }
     let cpu = f64::from(machine.cpu_usage);
@@ -2508,6 +2317,7 @@ fn gauges(
             Level::Calm
         },
         parts: vec![],
+        neutral: false,
     });
     if machine.disk_total > 0 {
         let usable = machine.disk_available.saturating_add(machine.disk_purgeable);
@@ -2537,6 +2347,7 @@ fn gauges(
                 Level::Calm
             },
             parts: vec![],
+            neutral: false,
         });
     }
     out
@@ -2559,6 +2370,8 @@ fn timestamp(millis: i64) -> String {
 #[cfg(test)]
 #[cfg(not(feature = "real-hosts"))]
 mod tests {
+    use crate::views::usage_gauge::tests::{NOW, line, provider};
+    use alondra_core::usage::AccountStand;
     use super::*;
     use alondra_domain_model::{Actor, Command, CommandEnvelope, LaunchPlan, PROTOCOL_VERSION};
 
@@ -2661,7 +2474,7 @@ mod tests {
     #[test]
     fn ram_wakes_clients_only_past_its_step_or_on_a_new_level() {
         let memory = |value: f64, level: Level| Gauge { id: "memory".into(), label: "RAM".into(), value,
-            text: format!("{}%", (value * 100.0).round()), detail: None, level, parts: vec![] };
+            text: format!("{}%", (value * 100.0).round()), detail: None, level, parts: vec![], neutral: false };
         assert!(same_visible_gauges(&[memory(0.50, Level::Calm)], &[memory(0.51, Level::Calm)]));
         assert!(same_visible_gauges(&[memory(0.50, Level::Calm)], &[memory(0.59, Level::Calm)]));
         assert!(!same_visible_gauges(&[memory(0.50, Level::Calm)], &[memory(0.61, Level::Calm)]));
@@ -2671,7 +2484,7 @@ mod tests {
     #[test]
     fn disk_wakes_clients_only_past_its_step_or_on_a_new_level() {
         let disk = |value: f64, text: &str, level: Level| Gauge { id: "disk".into(), label: "Disk".into(), value,
-            text: text.into(), detail: None, level, parts: vec![] };
+            text: text.into(), detail: None, level, parts: vec![], neutral: false };
         assert!(same_visible_gauges(&[disk(0.880, "58 GB free", Level::Warm)], &[disk(0.881, "57 GB free", Level::Warm)]));
         assert!(!same_visible_gauges(&[disk(0.880, "58 GB free", Level::Warm)], &[disk(0.901, "48 GB free", Level::Warm)]));
         assert!(!same_visible_gauges(&[disk(0.849, "70 GB free", Level::Calm)], &[disk(0.851, "69 GB free", Level::Warm)]));
@@ -2680,10 +2493,21 @@ mod tests {
     #[test]
     fn every_usage_reading_change_wakes_clients() {
         let usage = |text: &str, detail: &str| Gauge { id: "usage".into(), label: "Claude".into(),
-            value: 0.83, text: text.into(), detail: Some(detail.into()), level: Level::Calm, parts: vec![] };
+            value: 0.83, text: text.into(), detail: Some(detail.into()), level: Level::Calm, parts: vec![], neutral: false };
         assert!(same_visible_gauges(&[usage("with room", "You can go on")], &[usage("with room", "You can go on")]));
         assert!(!same_visible_gauges(&[usage("with room", "You can go on")], &[usage("over pace", "You can go on")]));
         assert!(!same_visible_gauges(&[usage("with room", "You can go on")], &[usage("with room", "Claude is over today's pace")]));
+    }
+
+    #[test]
+    fn an_account_that_changes_under_the_same_header_wakes_clients() {
+        let read = |other: Option<f64>, minutes: i64| {
+            let stopped = line("Default", AccountStand::AtLimit { until: Some(NOW + 7_200_000) }, Some(100.0), None, None);
+            let working = line("Claude 2", AccountStand::CanWork, other, None, None);
+            gauges(&alondra_core::Machine::default(), &[provider(Provider::Claude, vec![stopped, working])], Lang::Es, NOW + minutes * 60_000)
+        };
+        assert!(!same_visible_gauges(&read(Some(30.0), 0), &read(Some(40.0), 0)), "the other account used more of its week");
+        assert!(same_visible_gauges(&read(Some(30.0), 0), &read(Some(30.0), 1)), "a countdown alone wakes no one");
     }
 
     #[test]
@@ -2745,156 +2569,10 @@ mod tests {
     #[test]
     fn cpu_wakes_clients_only_on_a_meaningful_change() {
         let cpu = |value: f64, level: Level| Gauge { id: "cpu".into(), label: "CPU".into(), value,
-            text: format!("{}%", (value * 100.0).round()), detail: None, level, parts: vec![] };
+            text: format!("{}%", (value * 100.0).round()), detail: None, level, parts: vec![], neutral: false };
         assert!(same_visible_gauges(&[cpu(0.34, Level::Calm)], &[cpu(0.41, Level::Calm)]));
         assert!(!same_visible_gauges(&[cpu(0.34, Level::Calm)], &[cpu(0.45, Level::Calm)]));
         assert!(!same_visible_gauges(&[cpu(0.84, Level::Calm)], &[cpu(0.86, Level::Warm)]));
-    }
-
-    const NOW: Millis = 1_790_192_202_000;
-    const HOUR: Millis = 3_600_000;
-
-    fn line(name: &str, stand: AccountStand, week: Option<f64>, five: Option<f64>, today: Option<(f64, f64)>) -> AccountLine {
-        let mut line = AccountLine { name: name.into(), stand, margin: week.map(|week| 1.0 - week / 100.0), week_percent: week,
-            five_hour_percent: five, today_spent: today.map(|(spent, _)| spent), today_share: today.map(|(_, share)| share),
-            week_resets_at: Some(NOW + 4 * 24 * HOUR), five_hour_resets_at: Some(NOW + 2 * HOUR), measured_at: Some(NOW), state: None, limit: None, sign_in: None };
-        line.state = usage::usage_state(&line, usage::default_reserve());
-        line
-    }
-
-    fn provider(provider: Provider, accounts: Vec<AccountLine>) -> ProviderUsage {
-        ProviderUsage { provider, accounts }
-    }
-
-    fn usage_of(providers: &[ProviderUsage], lang: Lang) -> Gauge {
-        gauges(&at_rest(), providers, lang, NOW).into_iter().find(|gauge| gauge.id == "usage").unwrap()
-    }
-
-    fn at_rest() -> alondra_core::Machine {
-        alondra_core::Machine { at: 0, memory_total: 100, memory_available: 50,
-            memory_free_percent: Some(50), memory_pressure: None, compressor: None, load: [0.0; 3], cpus: 8, cpu_usage: 0.0,
-            disk_total: 100, disk_available: 50, disk_purgeable: 0, unreliable: false }
-    }
-
-    fn room() -> Vec<ProviderUsage> {
-        vec![
-            provider(Provider::Claude, vec![line("Principal", AccountStand::CanWork, Some(30.0), Some(10.0), Some((2.0, 15.0))),
-                line("Facturas", AccountStand::PayPerUse, None, None, None)]),
-            provider(Provider::Codex, vec![line("Codex", AccountStand::CanWork, Some(20.0), Some(5.0), None)]),
-        ]
-    }
-
-    #[test]
-    fn one_usage_gauge_replaces_the_claude_ones_and_lists_every_account_by_provider() {
-        let english = gauges(&at_rest(), &room(), Lang::En, NOW);
-        assert_eq!(english.iter().map(|gauge| gauge.id.as_str()).collect::<Vec<_>>(), ["usage", "memory", "cpu", "disk"]);
-        let usage = &english[0];
-        assert_eq!((usage.label.as_str(), usage.text.as_str(), usage.level), ("Usage", "with room", Level::Calm));
-        assert_eq!(usage.detail.as_deref(), Some("You can go on: Claude and Codex have room"));
-        let parts: Vec<_> = usage.parts.iter().map(|part| (part.group.as_deref().unwrap(), part.label.as_str(), part.text.as_str(), part.level)).collect();
-        assert_eq!(parts, [("Claude", "Principal", "with room", Level::Calm), ("Claude", "Facturas", "per use", Level::Calm),
-            ("Codex", "Codex", "with room", Level::Calm)]);
-        assert!(usage.parts[0].lines[0].starts_with("70% of the week left · resets "), "{:?}", usage.parts[0].lines);
-        assert_eq!(usage.parts[0].lines.len(), 1, "within today's share and a free window there is nothing else to say");
-        assert_eq!(usage.parts[0].detail.as_deref(), Some(usage.parts[0].lines[0].as_str()), "older clients read the same sentences");
-        assert!(!usage.parts[0].lines[0].contains("2026-"), "reset dates are human, not ISO");
-        let spanish = usage_of(&room(), Lang::Es);
-        assert_eq!((spanish.label.as_str(), spanish.text.as_str()), ("Uso", "con margen"));
-        assert_eq!(spanish.detail.as_deref(), Some("Puedes seguir: Claude y Codex tienen margen"));
-        assert!(spanish.parts[0].lines[0].starts_with("Le queda el 70 % de la semana · se reinicia "));
-        assert_eq!(spanish.parts[1].lines, ["De pago por uso: solo la usan las peticiones que la eligen"]);
-    }
-
-    #[test]
-    fn the_gauge_names_the_provider_in_the_worst_state() {
-        let mut over = room();
-        over[0].accounts[0] = line("Principal", AccountStand::CanWork, Some(30.0), Some(10.0), Some((18.0, 15.0)));
-        let usage = usage_of(&over, Lang::Es);
-        assert_eq!((usage.label.as_str(), usage.text.as_str(), usage.level), ("Claude", "por encima del ritmo", Level::Warm));
-        assert_eq!(usage.detail.as_deref(), Some("Claude va por encima del ritmo de hoy: seguir gasta parte de los próximos días"));
-        assert_eq!(usage.parts[0].lines[1], "Hoy ya ha gastado su parte (18 % de 15 %)");
-
-        let mut low = room();
-        low[1].accounts[0] = line("Codex", AccountStand::CanWork, Some(20.0), Some(95.0), None);
-        let usage = usage_of(&low, Lang::En);
-        assert_eq!((usage.label.as_str(), usage.text.as_str(), usage.level), ("Codex", "running low", Level::Warm));
-        assert!(usage.parts[2].lines[1].starts_with("The 5-hour window is nearly full · frees up in 2 h"), "{:?}", usage.parts[2].lines);
-        let mut week = room();
-        week[1].accounts[0] = line("Codex", AccountStand::CanWork, Some(90.0), Some(5.0), None);
-        assert_eq!(usage_of(&week, Lang::Es).parts[2].lines.len(), 1, "a week running low says so in its own line, without the window");
-        assert!(usage_of(&week, Lang::Es).parts[2].lines[0].starts_with("Le queda el 10 % de la semana"));
-
-        let mut both = over.clone();
-        both[1] = low[1].clone();
-        assert_eq!(usage_of(&both, Lang::En).text, "running low", "running low is worse than over pace");
-    }
-
-    #[test]
-    fn a_provider_has_room_while_its_best_account_does() {
-        let mut one_out = room();
-        one_out[0].accounts.insert(0, line("Trabajo", AccountStand::AtLimit { until: Some(NOW + HOUR) }, None, None, None));
-        let usage = usage_of(&one_out, Lang::En);
-        assert_eq!((usage.text.as_str(), usage.level), ("with room", Level::Calm));
-        assert_eq!((usage.parts[0].text.as_str(), usage.parts[0].level), ("no room", Level::Hot));
-        assert!(usage.parts[0].lines[0].starts_with("At its limit · back in 1 h ("), "{:?}", usage.parts[0].lines);
-    }
-
-    #[test]
-    fn with_no_account_able_to_work_the_gauge_is_red_says_when_it_comes_back_and_who_goes_on() {
-        let mut out = room();
-        out[0].accounts = vec![line("Principal", AccountStand::AtLimit { until: Some(NOW + 2 * HOUR) }, None, None, None),
-            line("Trabajo", AccountStand::SignedOut, None, None, None)];
-        out[0].accounts[1].sign_in = Some("CLAUDE_CONFIG_DIR=~/.alondra/accounts/trabajo claude".into());
-        let usage = usage_of(&out, Lang::Es);
-        assert_eq!((usage.label.as_str(), usage.level), ("Claude", Level::Hot));
-        assert!(usage.text.starts_with("sin margen · vuelve "), "{}", usage.text);
-        let detail = usage.detail.unwrap();
-        assert!(detail.starts_with("Claude no tiene margen: sus tareas nuevas esperan · vuelve en 2 h (") && detail.ends_with(") · Codex sigue"), "{detail}");
-        assert_eq!(usage.parts[1].lines, ["Sin sesión. Abre Terminal en el Mac, ejecuta CLAUDE_CONFIG_DIR=~/.alondra/accounts/trabajo claude e inicia sesión con /login"]);
-        let alone = usage_of(&out[..1], Lang::En);
-        assert!(!alone.detail.unwrap().contains("goes on"), "no one else to go on");
-        let signed_out = [provider(Provider::Claude, vec![line("Trabajo", AccountStand::SignedOut, None, None, None)])];
-        let usage = usage_of(&signed_out, Lang::En);
-        assert_eq!((usage.text.as_str(), usage.detail.as_deref()), ("no room", Some("Claude has no room: its new tasks wait")));
-    }
-
-    #[test]
-    fn a_single_provider_is_always_named() {
-        let usage = usage_of(&room()[..1], Lang::Es);
-        assert_eq!((usage.label.as_str(), usage.text.as_str()), ("Claude", "con margen"));
-        assert_eq!(usage.detail.as_deref(), Some("Puedes seguir: Claude tiene margen"));
-    }
-
-    #[test]
-    fn an_account_not_checked_yet_says_so_and_shows_no_gauge_alone() {
-        let mut unchecked = line("Default", AccountStand::CanWork, None, None, None);
-        unchecked.state = None;
-        unchecked.measured_at = None;
-        assert!(gauges(&at_rest(), &[provider(Provider::Claude, vec![unchecked.clone()])], Lang::Es, NOW).iter().all(|gauge| gauge.id != "usage"));
-        let mut both = room();
-        both[0].accounts.push(unchecked);
-        let part = usage_of(&both, Lang::Es).parts.into_iter().find(|part| part.label == "Default").unwrap();
-        assert_eq!((part.text.as_str(), part.lines.as_slice()), ("sin comprobar", ["Alondra aún no ha comprobado esta cuenta".to_owned()].as_slice()));
-    }
-
-    #[test]
-    fn nothing_to_show_without_a_subscription_account() {
-        let per_use = [provider(Provider::Claude, vec![line("Facturas", AccountStand::PayPerUse, None, None, None)])];
-        assert!(gauges(&at_rest(), &per_use, Lang::En, NOW).iter().all(|gauge| gauge.id != "usage"));
-    }
-
-    #[test]
-    fn an_account_not_measured_or_measured_long_ago_says_so() {
-        let mut never = line("Principal", AccountStand::CanWork, None, None, None);
-        never.measured_at = None;
-        let usage = usage_of(&[provider(Provider::Claude, vec![never])], Lang::Es);
-        assert_eq!((usage.text.as_str(), usage.parts[0].lines.clone()), ("con margen", vec!["Aún sin medir".to_owned()]));
-        let mut old = line("Principal", AccountStand::CanWork, Some(30.0), None, None);
-        old.measured_at = Some(NOW - 2 * HOUR);
-        let english = usage_of(&[provider(Provider::Claude, vec![old.clone()])], Lang::En);
-        assert_eq!(english.parts[0].lines.last().map(String::as_str), Some("Measured 2 h ago"));
-        let spanish = usage_of(&[provider(Provider::Claude, vec![old])], Lang::Es);
-        assert_eq!(spanish.parts[0].lines.last().map(String::as_str), Some("Medido hace 2 h"));
     }
 }
 

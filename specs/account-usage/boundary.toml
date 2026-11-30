@@ -1,0 +1,30 @@
+id = "account-usage"
+owns = [
+  "crates/daemon-server/src/views/usage_gauge.rs",
+  "crates/views/src/provider_unavailable.rs",
+  "crates/cli-tui/src/tui/usage_sheet.rs",
+  "apple/macOS/Workspace/MacGaugeParts.swift",
+]
+inputs = [
+  "crates/core/src/usage.rs",
+  "crates/view-model/src/components.rs",
+]
+depends_on = []
+
+[[suite]]
+id = "gauge"
+run = ["bazelisk", "test", "//crates/daemon-server:daemon_server_test"]
+tests = ["crates/daemon-server/src/views/usage_gauge_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "views"
+run = ["bazelisk", "test", "//crates/views:views_test"]
+tests = ["crates/views/src/account_usage_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "tui"
+run = ["bazelisk", "test", "//crates/cli-tui:cli_tui_test"]
+tests = ["crates/cli-tui/src/tui/usage_sheet_tests.rs"]
+timeout_minutes = 60

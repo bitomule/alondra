@@ -414,7 +414,11 @@ async fn watch(domain: std::sync::Arc<dyn Runtime>, alerts: impl Alerts, jitter_
     }
 }
 
+/// Under test the jitter is half its range: a scenario then sees the same instants on every run.
 fn jitter(max_ms: u64) -> u64 {
+    if alondra_foundation::under_test() {
+        return max_ms / 2;
+    }
     u64::from_str_radix(&alondra_foundation::random_hex(4), 16).unwrap_or_default().checked_rem(max_ms).unwrap_or(0)
 }
 
@@ -449,7 +453,7 @@ fn wake_legacy_nodes(domain: &dyn Runtime, require_capacity: bool) {
 
 fn legacy_wake_ready(state: &alondra_domain_model::DomainState, agent: &alondra_domain_model::AgentId, now: Millis, require_capacity: bool) -> bool {
     use alondra_core::accounts::{AccountKey, Provider};
-    if crate::sdk_live::runs_through_sdk(state, agent) { return false; }
+    if alondra_engine_ports::hosts::runs_through_sdk(state, agent) { return false; }
     let mut tasks = state.tasks.values().filter(|task| task.agent_id.as_ref() == Some(agent));
     let key = if let Some(task) = tasks.next() {
         let key = task.account_key();

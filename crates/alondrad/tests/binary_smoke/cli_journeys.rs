@@ -1,6 +1,7 @@
 //! One v2-only daemon on a temporary HOME. A fake Claude session speaks to it the
 //! way a real one does: through the real `alondra mcp-node` binary with the
 //! capability the daemon issued it, and through `alondra hook` on the hook socket.
+use alondra_engine_live::node_reports::ReportsOf as _;
 use alondra_daemon_engine::live::LiveOf as _;
 use alondra_daemon_server::auth;
 use alondra_daemon_server::domain_bootstrap::{DomainDaemon, router};
@@ -220,7 +221,7 @@ async fn a_node_mod_reports_through_the_cli_and_its_open_connection_is_its_liven
     let home = root.join("home");
     std::fs::create_dir_all(&home).unwrap();
     let daemon = Daemon::start(&home).await;
-    let mods = &daemon.domain.live().mods;
+    let mods = &daemon.domain.reports();
 
     let (mut held, reader) = connect(&home);
     let mut reader = Some(reader);
@@ -305,7 +306,7 @@ async fn a_message_after_a_daemon_restart_reaches_the_reconnected_node_under_an_
     let daemon = Daemon::start(&home).await;
     let (mut helper, reader) = connect(&home);
     let mut reader = Some(reader);
-    let mods = &daemon.domain.live().mods;
+    let mods = &daemon.domain.reports();
     eventually("the helper is connected to the new daemon", || mods.session(SESSION).is_some_and(|s| s.connection.is_some())).await;
     let _again = daemon.domain.live().pushes.message(SESSION, "Alice", "AGAIN", true).unwrap();
     let line = next_line(&mut reader, patience).expect("the message after the restart is written");

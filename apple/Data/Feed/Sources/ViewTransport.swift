@@ -339,12 +339,7 @@ struct ViewRoute {
         guard !key.isEmpty, key.utf8.count <= 1024 else { return nil }
         let parts = key.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
         let path = String(parts[0])
-        if !["home", "sidebar", "tasks", "schedules", "new_request", "issue_picker", "search", "machine", "mcp_servers", "accounts"].contains(path) {
-            let named = ["card", "document", "pull_request", "task", "request", "node", "schedule"]
-            guard let colon = path.firstIndex(of: ":"), named.contains(String(path[..<colon])) else { return nil }
-            let id = String(path[path.index(after: colon)...])
-            guard APIRequest.validViewID(id) else { return nil }
-        }
+        guard APIRequest.validViewKey(path) else { return nil }
         guard parts.count == 2 else { return ViewRoute(path: path, query: []) }
         let raw = String(parts[1])
         guard !raw.isEmpty, let components = URLComponents(string: "alondra://view?" + raw.replacingOccurrences(of: "+", with: "%20")),
@@ -372,6 +367,10 @@ struct ViewRoute {
         case "search":
             guard values.count == 1, let q = values["q"] else { return nil }
             return ViewRoute(path: path, query: [("q", q)])
+        case "metrics":
+            let names = ["period", "compare", "project", "model", "effort"]
+            guard Set(values.keys).isSubset(of: names) else { return nil }
+            return ViewRoute(path: path, query: names.compactMap { name in values[name].map { (name, $0) } })
         default: return nil
         }
     }

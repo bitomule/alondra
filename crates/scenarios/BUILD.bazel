@@ -113,12 +113,13 @@ rust_link_test(
 )
 
 # Every edit of any crate relinks the runner and reruns this test, so its cases run in shards side
-# by side, one case each: the edit loop waits for the longest case. The runner fails when the
-# count differs from the number of cases.
+# by side, balanced by the seconds `cases/seconds.tsv` measured for each: the edit loop waits for the
+# longest case, and each shard's fixed start is paid once for several short cases. The runner fails
+# when the table misses a case or a shard would take longer than the longest case.
 sh_test(
     name = "scenarios_test",
     size = "medium",
-    shard_count = 47,
+    shard_count = 16,
     srcs = ["run_scenarios.sh"],
     data = [":host_relay", ":scenarios_runner"] + glob(["cases/**"]),
     env = {"HOME": ".", "TEST_EXECS": "own-sandbox", "TZ": "UTC"} | RELAY_ENV,

@@ -18,6 +18,7 @@ mod branch_update;
 pub mod metrics;
 mod misc;
 mod pacing;
+mod provider_unavailable;
 pub mod pr_status;
 mod schedules;
 mod spec_sheet;

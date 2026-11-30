@@ -41,7 +41,6 @@ pub struct Live {
     changes: alondra_foundation::changes::Changes<LiveChangeKey>,
     /// A holder that panics leaves it whole, so it is recovered: one insert.
     presence: Mutex<HashMap<String, i64>>,
-    pub mods: crate::node_reports::Reports,
     pub pushes: crate::node_push::Pushes,
     /// A sandbox daemon registers the Agent of any session whose mod connects, so a hand-launched
     /// probe node can be sent to.
@@ -306,9 +305,6 @@ impl Live {
     }
 
     pub fn threads(&self, session_id: &str) -> Option<Vec<alondra_core::activity::Activity>> {
-        if let Some(activity) = self.mods.session(session_id).as_ref().and_then(|session| crate::codex_live::activity(session).or_else(|| crate::antigravity_live::activity(session)).or_else(|| crate::sdk_live::activity(session))) {
-            return Some(activity);
-        }
         let view = self.view.lock_or_exit("the live sessions");
         let node = view.nodes.get(session_id)?;
         Some(view.activity(node, now_millis()))
@@ -487,7 +483,7 @@ mod sdk_node_tests {
             apply(&mut state, Actor::Orchestrator { generation: 0 }, Command::CreateTask { priority: Default::default(), plan_items: None, continues: None, task_id: task.clone().into(), request_id: request.into(), title: "Notes".into(),
                 agent_id: None, review_prs: false, dependencies: BTreeSet::new(), stack: None, launch: Some(LaunchPlan::new("node", "/tmp")) });
             apply(&mut state, Actor::System, Command::AdmitExecution { provider: alondra_core::accounts::Provider::Claude, task_id: task.clone().into(), agent_id: agent.into(),
-                conversation: format!("conversation-{task}"), instance: format!("instance-{task}"), host: crate::sdk_live::HOST.into(), model: None, account: None, leaves_limit: None });
+                conversation: format!("conversation-{task}"), instance: format!("instance-{task}"), host: alondra_engine_ports::hosts::HOST.into(), model: None, account: None, leaves_limit: None });
         }
         state
     }
@@ -593,18 +589,18 @@ impl<R: alondra_engine_ports::Runtime + ?Sized> LiveOf for R {
     }
 
     fn connect_node(&self, hello: crate::node_reports::Hello, at: alondra_core::Millis) -> u64 {
-        self.live().mods.connect(hello, at)
+        crate::reports(self.as_runtime()).connect(self.as_runtime(), hello, at)
     }
 
     fn report(&self, envelope: crate::node_reports::Envelope, at: alondra_core::Millis) {
         if let crate::node_reports::Report::PromptSubmit { origin } = envelope.report {
             self.live().observe_prompt(&envelope.session_id, origin);
         }
-        self.live().mods.apply(envelope, at);
+        crate::reports(self.as_runtime()).report(self.as_runtime(), envelope, at);
     }
 
     fn launched_by_alondra(&self, agent: &alondra_domain_model::AgentId) -> anyhow::Result<bool> {
-        if self.store().lock_or_exit("the domain store").launched_by_alondra(&agent.0)? || self.live().mods.started_with_a_launch_key(&agent.0) {
+        if self.store().lock_or_exit("the domain store").launched_by_alondra(&agent.0)? || crate::reports(self.as_runtime()).started_with_a_launch_key(self.as_runtime(), &agent.0) {
             return Ok(true);
         }
         Ok(self.state().schedule.runs.values().any(|run| run.launch.as_ref().is_some_and(|launch| launch.agent_id.as_ref() == Some(agent))))

@@ -22,6 +22,7 @@ swift_test(
     size = "medium",
     copts = STRICT_SWIFT_CONCURRENCY_COPTS,
     srcs = glob(["Tests/**/*.swift"]),
+    data = ["//fixtures/views:routes"],
     deps = [
         ":AlondraFeed",
         "//apple/Testing:AlondraTestSupport",

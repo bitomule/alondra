@@ -153,7 +153,7 @@
         ],
         "gauges": [
           {
-            "detail": "Claude has no room: its new tasks wait",
+            "detail": "Claude is signed out: its new tasks wait",
             "id": "usage",
             "label": "Claude",
             "level": "hot",
@@ -170,7 +170,7 @@
                 "value": 0.9
               }
             ],
-            "text": "no room",
+            "text": "signed out",
             "value": 0.0
           },
           {
@@ -296,7 +296,7 @@
     ],
     "gauges": [
       {
-        "detail": "Claude has no room: its new tasks wait",
+        "detail": "Claude is signed out: its new tasks wait",
         "id": "usage",
         "label": "Claude",
         "level": "hot",
@@ -313,7 +313,7 @@
             "value": 0.9
           }
         ],
-        "text": "no room",
+        "text": "signed out",
         "value": 0.0
       },
       {

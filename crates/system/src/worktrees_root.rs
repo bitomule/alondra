@@ -21,24 +21,12 @@ impl Volumes for System {
     fn identity(&self, path: &Path) -> Option<String> {
         #[cfg(target_os = "macos")]
         {
-            use std::io::Write;
-            use std::process::{Command, Stdio};
-            use std::os::unix::ffi::{OsStrExt, OsStringExt};
+            use std::os::unix::ffi::OsStrExt;
             let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
             let mut stats = std::mem::MaybeUninit::<libc::statfs>::uninit();
             if unsafe { libc::statfs(path.as_ptr(), stats.as_mut_ptr()) } != 0 { return None; }
             let stats = unsafe { stats.assume_init() };
-            let mount = unsafe { std::ffi::CStr::from_ptr(stats.f_mntonname.as_ptr()) };
-            let mount = std::ffi::OsString::from_vec(mount.to_bytes().to_vec());
-            let info = Command::new("/usr/sbin/diskutil").args(["info", "-plist"]).arg(mount).output().ok()?;
-            if !info.status.success() { return None; }
-            let mut convert = Command::new("/usr/bin/plutil").args(["-convert", "json", "-o", "-", "-"])
-                .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().ok()?;
-            convert.stdin.take()?.write_all(&info.stdout).ok()?;
-            let out = convert.wait_with_output().ok()?;
-            if !out.status.success() { return None; }
-            let info: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
-            info.get("VolumeUUID")?.as_str().map(str::to_owned)
+            volume_uuid(unsafe { std::ffi::CStr::from_ptr(stats.f_mntonname.as_ptr()) })
         }
         #[cfg(not(target_os = "macos"))]
         {
@@ -51,6 +39,48 @@ impl Volumes for System {
         { std::process::Command::new("/usr/sbin/diskutil").args(["mount", identity]).status().is_ok_and(|status| status.success()) }
         #[cfg(not(target_os = "macos"))]
         { let _ = identity; false }
+    }
+}
+
+/// The `VolumeUUID` that `diskutil info` shows for the volume mounted at `mount`.
+#[cfg(target_os = "macos")]
+fn volume_uuid(mount: &std::ffi::CStr) -> Option<String> {
+    use std::ffi::{c_char, c_void, CStr};
+    type Ref = *const c_void;
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFURLCreateFromFileSystemRepresentation(allocator: Ref, buffer: *const u8, length: isize, is_directory: u8) -> Ref;
+        fn CFDictionaryGetValue(dictionary: Ref, key: Ref) -> Ref;
+        fn CFUUIDCreateString(allocator: Ref, uuid: Ref) -> Ref;
+        fn CFStringGetCString(string: Ref, buffer: *mut c_char, size: isize, encoding: u32) -> u8;
+        fn CFRelease(object: Ref);
+    }
+    #[link(name = "DiskArbitration", kind = "framework")]
+    unsafe extern "C" {
+        static kDADiskDescriptionVolumeUUIDKey: Ref;
+        fn DASessionCreate(allocator: Ref) -> Ref;
+        fn DADiskCreateFromVolumePath(allocator: Ref, session: Ref, path: Ref) -> Ref;
+        fn DADiskCopyDescription(disk: Ref) -> Ref;
+    }
+    const UTF8: u32 = 0x0800_0100;
+    struct Owned(Ref);
+    impl Drop for Owned {
+        fn drop(&mut self) { unsafe { CFRelease(self.0) } }
+    }
+    let owned = |object: Ref| (!object.is_null()).then_some(Owned(object));
+    let none = std::ptr::null();
+    let bytes = mount.to_bytes();
+    unsafe {
+        let session = owned(DASessionCreate(none))?;
+        let url = owned(CFURLCreateFromFileSystemRepresentation(none, bytes.as_ptr(), bytes.len() as isize, 1))?;
+        let disk = owned(DADiskCreateFromVolumePath(none, session.0, url.0))?;
+        let description = owned(DADiskCopyDescription(disk.0))?;
+        let uuid = CFDictionaryGetValue(description.0, kDADiskDescriptionVolumeUUIDKey);
+        if uuid.is_null() { return None; }
+        let text = owned(CFUUIDCreateString(none, uuid))?;
+        let mut buffer = [0 as c_char; 64];
+        if CFStringGetCString(text.0, buffer.as_mut_ptr(), buffer.len() as isize, UTF8) == 0 { return None; }
+        CStr::from_ptr(buffer.as_ptr()).to_str().ok().map(str::to_owned)
     }
 }
 

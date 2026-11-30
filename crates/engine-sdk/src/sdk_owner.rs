@@ -323,6 +323,9 @@ pub struct Driver {
     pub(crate) host_wait: Duration,
     /// How long `settle_interrupt` waits for a host that says nothing (`INTERRUPT_GRACE`).
     pub(crate) interrupt_grace: Duration,
+    /// Set once `settle_interrupt` reads what a host asked to stop still says: that host may have
+    /// ended, so an acknowledgement that cannot reach it no longer stops the reading.
+    settling: bool,
     /// Runs once, in the step that goes on to wait for the host, just before it does.
     pub(crate) before_host_wait: Option<Box<dyn FnOnce() + Send>>,
     /// Runs once a dispatch has recorded its command, just before the command goes to the host.
@@ -1783,7 +1786,7 @@ impl Driver {
                 None
             }
         };
-        Self { bell, host_wait: WAKE, interrupt_grace: INTERRUPT_GRACE, pause, in_hand: Some(InHand::new(&domain, &task)), capability: domain.agent_capability(&agent.0), domain, worker, scope, task, agent, permits: VecDeque::new(), controls: VecDeque::new(), awaiting: None, replacement: false, results: vec![], host_closed: false, owner_failed: false, native_account_refusal:None, native_signed_out: false, native_failure: None, identity_kept: false, native_session: None, moves_to_this_release: false, releases: false, resuming_since: None, resumes_released: false, conversation: None, new_session: false, untaken: false, requeued: false, relaunches: 0, silent_hosts: 0, plugin: None, opening_timeout: OPENING_TIMEOUT, opening_deadline: None, refused: BTreeSet::new(), refuse_offers: 0, fail_next_step: false, declines_next_release: false, panic_next_step: false, handoffs: Arc::default(), before_host_wait: None, before_handoff: None, before_release_ends: None }
+        Self { bell, host_wait: WAKE, interrupt_grace: INTERRUPT_GRACE, settling: false, pause, in_hand: Some(InHand::new(&domain, &task)), capability: domain.agent_capability(&agent.0), domain, worker, scope, task, agent, permits: VecDeque::new(), controls: VecDeque::new(), awaiting: None, replacement: false, results: vec![], host_closed: false, owner_failed: false, native_account_refusal:None, native_signed_out: false, native_failure: None, identity_kept: false, native_session: None, moves_to_this_release: false, releases: false, resuming_since: None, resumes_released: false, conversation: None, new_session: false, untaken: false, requeued: false, relaunches: 0, silent_hosts: 0, plugin: None, opening_timeout: OPENING_TIMEOUT, opening_deadline: None, refused: BTreeSet::new(), refuse_offers: 0, fail_next_step: false, declines_next_release: false, panic_next_step: false, handoffs: Arc::default(), before_host_wait: None, before_handoff: None, before_release_ends: None }
     }
 
     /// The runtime of the daemon that owns this host.
@@ -2128,7 +2131,10 @@ impl Driver {
         }
         for observation in self.sealed().observations {
             self.domain.before_acknowledge();
-            self.worker.acknowledge(&observation).map_err(adapter("acknowledging the observation"))?;
+            match self.worker.acknowledge(&observation) {
+                Err(error) if !self.settling => return Err(adapter("acknowledging the observation")(error)),
+                _ => {}
+            }
         }
         let provider = self.worker.provider();
         if let Some(failure) = self.worker.rules().session_failure(&batch) {
@@ -2494,6 +2500,7 @@ impl Driver {
     /// killed: its turn then has no result to record, and ends with the host as the turn of any
     /// host that was lost.
     fn settle_interrupt(&mut self) {
+        self.settling = true;
         let deadline = clock::instant() + self.interrupt_grace;
         let mut silent = Duration::ZERO;
         while !self.host_closed {

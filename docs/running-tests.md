@@ -252,12 +252,12 @@ generated from the BUILD files: `bazel run //tools:test_execs -- write` rewrites
 | `/bin/rm` | `//:plugin_mod_test`, `//crates/alondra:doctor_service_test`, `//crates/daemon-engine:daemon_engine_test`, `//deploy/apple:increment_version_test`, `//tools:plugin_mod_test_tmpdir_test` | The plugin test script removes its work folder. |
 | `/usr/bin/true` | `//crates/agent-runtime:readiness_test`, `//crates/core:alondra_core_test`, `//crates/daemon-server:daemon_server_test`, `//crates/engine-live:engine_live_test`, `//crates/process-group:process_group_test` | Tests that need a process that starts and exits at once. |
 | `own-sandbox` | `//agent-host:sea_test`, `//crates/agent-runtime:owned_host_test`, `//crates/scenarios:scenarios_test`, `//deploy/brew:upgrade_rehearsal_test`, `//tools:bazel_test_tmpdir_test` | The test starts sandbox-exec itself, which cannot run inside the guard's sandbox, so the target runs unguarded. |
-| `/usr/bin/plutil` | `//crates/alondra:cli_api_test`, `//crates/alondra:doctor_service_test`, `//crates/cli:cli_test`, `//crates/system:system_test` | The CLI writes and checks the launchd plist with `plutil`. |
 | `/bin/cp` | `//:plugin_mod_test`, `//deploy/apple:increment_version_test`, `//tools:plugin_mod_test_tmpdir_test` | The plugin test script copies the plugin it tests. |
 | `/bin/mkdir` | `//agent-host:umask_test`, `//crates/alondra:doctor_service_test`, `//deploy/apple:increment_version_test` | The test script lays out a throwaway repository. |
 | `/bin/mv` | `//crates/alondra:doctor_service_test`, `//crates/system:system_test`, `//tools/worktree_setup_test:setup_test` | The worktree setup script moves its generated rc file into place. |
 | `/usr/bin/grep` | `//crates/alondra:doctor_service_test`, `//tools/worktree_setup_test:setup_test`, `//tools:bazel_artifact_paths_test` | The worktree setup script checks the lines it already wrote. |
 | `/usr/bin/mktemp` | `//deploy/apple:increment_version_test`, `//tools/worktree_setup_test:setup_test`, `//tools:plugin_mod_test_tmpdir_test` | The plugin test script makes its own work folder. |
+| `/usr/bin/plutil` | `//crates/alondra:cli_api_test`, `//crates/alondra:doctor_service_test`, `//crates/cli:cli_test` | The CLI writes and checks the launchd plist with `plutil`. |
 | `/usr/bin/touch` | `//crates/alondra:doctor_service_test`, `//crates/daemon-server:daemon_server_test`, `//crates/engine-github:engine_github_test` | Fake `gh` scripts leave a mark that they ran. |
 | `/usr/bin/wc` | `//crates/alondra:doctor_service_test`, `//crates/daemon-server:daemon_server_test`, `//crates/engine-github:engine_github_test` | Fake scripts count the calls they received. |
 | `/usr/sbin/lsof` | `//crates/alondra:cli_api_test`, `//crates/alondra:doctor_service_test`, `//tools:reap_test_hosts_test` | Reapers and the doctor find the processes that hold a file. |
@@ -427,8 +427,11 @@ a Mac. The world decides what the provider answers:
   cases whose name contains it. `//crates/scenarios:scenarios_harness_test` tests the harness
   itself: it names each failure with its own error, runs a scenario twice to the same bytes, and
   refuses anything that reaches a real process.
-- `scenarios_test` runs one case per shard (`shard_count` is the number of cases; the runner fails
-  every shard, naming the count to set, when they differ), so an edit waits for the longest case.
+- `scenarios_test` splits its cases into shards by the seconds `crates/scenarios/cases/seconds.tsv`
+  measured for each, longest first into the lightest shard, so an edit waits for the longest case
+  and the fixed start of a shard (2 to 3 s) is paid once for several short cases. A new case adds
+  its line (the seconds of its `ok (N s)` line); the runner fails every shard, saying what to
+  change, when the table and the cases differ or a shard would take longer than the longest case.
   Each case's line carries its real time (`scenario <name> ... ok (7.42 s)`), followed by where it
   went: assembly, steps by kind, the runner's waits for calm, checkpoints, teardown. The clock is
   virtual and knows the deadlines of the daemon's pending timed waits, so the runner waits for calm

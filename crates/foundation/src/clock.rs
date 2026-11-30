@@ -692,6 +692,21 @@ pub fn deadline_within(window: Duration) -> bool {
     }
 }
 
+/// How long from now until the earliest timed wait pending on the current virtual clock that ends
+/// after now and within `window`; never on the system clock. Moving the time forward by it wakes
+/// that wait alone with whatever shares its deadline, as the real time would.
+pub fn next_deadline_within(window: Duration) -> Option<Duration> {
+    match Clock::current() {
+        Clock::Virtual { deadlines, .. } => {
+            let now = instant();
+            let horizon = now + window;
+            let next = deadlines.pending().range((std::ops::Bound::Excluded(now), std::ops::Bound::Included(horizon))).next().map(|(at, _)| *at);
+            next.map(|at| at - now)
+        }
+        Clock::System => None,
+    }
+}
+
 pub fn sleep(duration: Duration) -> impl Future<Output = ()> + Send {
     sleep_until(instant() + duration)
 }
