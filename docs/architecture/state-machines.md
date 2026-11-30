@@ -1853,6 +1853,10 @@ truth = ["memory", "sqlite:provider_execution_owners"]
   Retakes by task (`take_again`, `take_all`) name no node: they take whatever the task runs. Test:
   `auto_launch::tests::the_owner_of_a_kept_node_never_takes_over_the_node_the_reopened_task_runs_on` (a hook,
   `before_replacement`, holds the old owner between its look and its replacement).
+  A host that closes while a change of role or account holds the task's execution (`pending_selection` set) is not an
+  outage: that change takes the ended host over itself, so `record_host_lost` records nothing and puts no pause card. A
+  pause card there refused every admission of the next execution (`Admit` refuses an open pause), and the change
+  aborted. Test: `stage_tests::a_host_that_closes_while_the_task_hands_over_does_not_pause_it`.
 
 ### M-ENGINE-5 · `Owner` thread loop (explicit in code)
 
