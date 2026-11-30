@@ -118,6 +118,40 @@ pub struct Commit {
     read: Mutex<Reads>,
 }
 
+/// The most bytes of file contents kept for every commit read so far; past it the kept ones go.
+const KEPT_BYTES: usize = 64 * 1024 * 1024;
+
+/// The largest file kept: a bigger one is read again when it is needed again.
+const KEPT_FILE_BYTES: usize = 1024 * 1024;
+
+/// File contents by the object git names them with. An object's name is its content's hash, so a
+/// file read for a commit is the same file for its base, for the next read of the same commit and
+/// for the retry of a read that ran out of time: only a file no commit read before asks git.
+static KEPT: Mutex<Kept> = Mutex::new(Kept { bytes: 0, files: BTreeMap::new() });
+
+struct Kept {
+    bytes: usize,
+    files: BTreeMap<String, Vec<u8>>,
+}
+
+fn kept(object: &str) -> Option<Vec<u8>> {
+    KEPT.lock().unwrap_or_else(std::sync::PoisonError::into_inner).files.get(object).cloned()
+}
+
+fn keep(object: &str, bytes: &[u8]) {
+    if bytes.len() > KEPT_FILE_BYTES {
+        return;
+    }
+    let mut kept = KEPT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if kept.bytes + bytes.len() > KEPT_BYTES {
+        kept.files.clear();
+        kept.bytes = 0;
+    }
+    if kept.files.insert(object.to_owned(), bytes.to_vec()).is_none() {
+        kept.bytes += bytes.len();
+    }
+}
+
 /// What a commit has read so far, and the one git that reads its files.
 #[derive(Default)]
 struct Reads {
@@ -158,6 +192,10 @@ impl Files for Commit {
         if let Some(read) = reads.files.get(path) {
             return read.clone();
         }
+        if let Some(bytes) = kept(object) {
+            reads.files.insert(path.to_owned(), Some(bytes.clone()));
+            return Some(bytes);
+        }
         if reads.stopped {
             return None;
         }
@@ -173,6 +211,9 @@ impl Files for Commit {
         let read = reads.batch.as_mut().and_then(|batch| batch.object(object, CHECK_LIMIT));
         match read {
             Some(bytes) => {
+                if let Some(bytes) = &bytes {
+                    keep(object, bytes);
+                }
                 reads.files.insert(path.to_owned(), bytes.clone());
                 bytes
             }
@@ -608,8 +649,33 @@ mod tests {
         for path in checkout.paths() {
             assert_eq!(head.read(&path), checkout.read(&path), "{path:?} is read as the commit holds it");
         }
-        assert_eq!(started() - before, 1, "one git hands every file of the commit");
+        assert!(started() - before <= 1, "one git hands every file of the commit");
         assert_eq!(head.read("crates/billing/src/missing.rs"), None, "a path the commit does not hold");
+    }
+
+    #[test]
+    fn a_file_one_read_took_from_git_is_not_asked_of_git_again_by_the_next_commit_or_the_retry() {
+        let dir = Directory::new();
+        std::fs::create_dir_all(&*dir).unwrap();
+        let root = dir.canonicalize().unwrap();
+        run(&root, &["init", "-q", "-b", "main"]);
+        std::fs::write(root.join("shared.rs"), "pub fn shared() {}\n").unwrap();
+        std::fs::write(root.join("moves.rs"), "pub fn moves() {}\n").unwrap();
+        run(&root, &["add", "-A"]);
+        run(&root, &["commit", "-q", "-m", "Base"]);
+        std::fs::write(root.join("moves.rs"), "pub fn moved() {}\n").unwrap();
+        run(&root, &["commit", "-q", "-a", "-m", "Work"]);
+        let port = GitSpecWorktrees;
+        let head = port.head_commit(&root).unwrap();
+        let base = port.commit(&root, &format!("{head}~1")).unwrap();
+        let work = port.commit(&root, &head).unwrap();
+        assert_eq!(work.read("shared.rs").as_deref(), Some(&b"pub fn shared() {}\n"[..]));
+        let again = port.commit(&root, &head).unwrap();
+        let before = started();
+        assert_eq!(base.read("shared.rs").as_deref(), Some(&b"pub fn shared() {}\n"[..]), "the base holds the same file");
+        assert_eq!(again.read("shared.rs").as_deref(), Some(&b"pub fn shared() {}\n"[..]), "a second read of the same commit");
+        assert_eq!(started() - before, 0, "no git was asked for a file an earlier read already took");
+        assert_eq!(base.read("moves.rs").as_deref(), Some(&b"pub fn moves() {}\n"[..]), "a file no read took yet still comes from git");
     }
 
     #[test]
