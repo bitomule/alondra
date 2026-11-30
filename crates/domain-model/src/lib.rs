@@ -45,6 +45,7 @@ mod situation;
 mod stages;
 pub mod specs;
 mod spec_evidence;
+pub use spec_evidence::evidence_matches;
 mod spec_parts;
 pub mod spec_card;
 pub mod validation;

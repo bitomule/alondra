@@ -199,7 +199,7 @@ fn keep_shown(shown: &mut DeliveredValidation, head: &dyn Files, base: &dyn File
                 .and_then(|known| known.judgment.as_ref()?.pattern.clone());
             for verdict in scenario.verdicts.iter_mut().filter(|verdict| verdict.kind == ValidationKind::Judged) {
                 let looked: Vec<String> = match (&verdict.evidence[..], &pattern) {
-                    ([], Some(pattern)) => paths.iter().filter(|path| engine::evidence_matches(pattern, folder, path)).take(MAX_KEPT_CAPTURES).cloned().collect(),
+                    ([], Some(pattern)) => paths.iter().filter(|path| alondra_domain_model::evidence_matches(pattern, folder, path)).take(MAX_KEPT_CAPTURES).cloned().collect(),
                     (evidence, _) => evidence.to_vec(),
                 };
                 for path in looked {

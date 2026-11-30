@@ -2002,7 +2002,7 @@ fn evidence_of(project: &alondra_domain_model::specs::engine::Project, tree: &dy
     let found = project.specs().iter().flat_map(|loaded| loaded.spec.scenarios.iter().map(move |scenario| (format!("{}/{}", loaded.spec.id, scenario.id), loaded, scenario)))
         .find(|(id, _, _)| id == subject && kind == engine::Kind::Judged)
         .and_then(|(_, loaded, scenario)| Some((scenario.judgment.as_ref()?.pattern.clone()?, loaded.path.rsplit_once('/').map_or(String::new(), |(folder, _)| folder.to_owned()))));
-    found.into_iter().flat_map(|(pattern, folder)| tree.paths().into_iter().filter(move |path| engine::evidence_matches(&pattern, &folder, path)))
+    found.into_iter().flat_map(|(pattern, folder)| tree.paths().into_iter().filter(move |path| alondra_domain_model::evidence_matches(&pattern, &folder, path)))
         .filter_map(|path| tree.read(&path).map(|bytes| engine::Evidence { name: path, bytes }))
         .collect()
 }

@@ -339,12 +339,6 @@ pub fn matches(pattern: &str, path: &str) -> bool {
     pattern::matches(pattern, path)
 }
 
-/// Whether `path` is a file an `@evidence:` pattern names: the pattern matches it from the root of
-/// the repository or, for a file inside `component_folder`, from that folder.
-pub fn evidence_matches(pattern: &str, component_folder: &str, path: &str) -> bool {
-    pattern::evidence_matches(pattern, component_folder, path)
-}
-
 /// Which kind of evidence a file is, from the extension of its name.
 pub fn evidence_kind(name: &str) -> EvidenceKind {
     match name.rsplit_once('.').map(|(_, extension)| extension) {

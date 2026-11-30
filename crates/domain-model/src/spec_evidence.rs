@@ -5,6 +5,13 @@ use std::collections::BTreeSet;
 
 const IMAGE_EXTENSIONS: [&str; 3] = [".png", ".jpg", ".jpeg"];
 
+/// Whether `path` is a file an `@evidence:` pattern names, as the spec engine reads it: the pattern
+/// matches it from the root of the repository or, for a file inside `component_folder`, from there.
+pub fn evidence_matches(pattern: &str, component_folder: &str, path: &str) -> bool {
+    engine::matches(pattern, path)
+        || path.strip_prefix(component_folder).and_then(|rest| rest.strip_prefix('/')).is_some_and(|rest| engine::matches(pattern, rest))
+}
+
 #[derive(Default)]
 pub(crate) struct ApprovedEvidence {
     /// Each approved pattern with the folder of the component of its scenario.
@@ -42,6 +49,6 @@ impl ApprovedEvidence {
     pub(crate) fn exempts(&self, path: &str) -> bool {
         IMAGE_EXTENSIONS.iter().any(|extension| path.ends_with(extension))
             && !self.cited.contains(path)
-            && self.patterns.iter().any(|(pattern, folder)| engine::evidence_matches(pattern, folder, path))
+            && self.patterns.iter().any(|(pattern, folder)| evidence_matches(pattern, folder, path))
     }
 }
