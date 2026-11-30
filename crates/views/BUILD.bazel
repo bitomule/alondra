@@ -32,7 +32,7 @@ application_crate(
 incremental_rust_test(
     name = "views_test",
     timeout = "moderate",
-    compile_data = ["//crates/view-model:report_sources", "//fixtures/views:all", "//fixtures/views:cards", "//fixtures/views:metrics", "//fixtures/accounts:recorded-rows.json", "//:specs/account-usage/boundary.toml", "//:specs/task-screens/boundary.toml"],
+    compile_data = ["//crates/view-model:report_sources", "//fixtures/views:all", "//fixtures/views:cards", "//fixtures/views:metrics", "//fixtures/accounts:recorded-rows.json", "//:specs/account-usage/boundary.toml", "//:specs/task-screens/boundary.toml", "//:specs/task-specs-screen/boundary.toml"],
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
     crate_name = "alondra_views",
     crate_root = "src/lib.rs",
@@ -190,6 +190,14 @@ filegroup(
         "src/account_usage_tests.rs",
         "src/provider_unavailable.rs",
     ],
+    visibility = ["//:__pkg__"],
+)
+
+# What the component task-specs-screen owns and its suite, for the test that validates the
+# repository's specs.
+filegroup(
+    name = "task_specs_screen_files",
+    srcs = ["src/specs.rs", "src/task_specs_screen_tests.rs"],
     visibility = ["//:__pkg__"],
 )
 

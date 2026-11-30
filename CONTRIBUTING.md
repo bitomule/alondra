@@ -20,8 +20,7 @@ copyright assignment: you keep your copyright.
 Everything you commit, comment or attach to a pull request is public and stays in git history. Do
 not include secrets, personal data (real emails, home paths such as `/Users/<name>`, device or account
 ids, public IP addresses), names of private repositories or apps, unpublished security problems or
-internal reports. Use synthetic values such as `ana@example.com` and `/Users/ana`, and commit with
-your GitHub `noreply` email. `//tools:public_data_guard_test` fails when a tracked file carries such
+internal reports. Use synthetic values such as `ana@example.com` and `/Users/ana`. `//tools:public_data_guard_test` fails when a tracked file carries such
 data.
 
 ## Build and test

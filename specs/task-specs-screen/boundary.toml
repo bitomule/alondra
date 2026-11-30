@@ -1,0 +1,11 @@
+id = "task-specs-screen"
+owns = [
+  "crates/views/src/specs.rs",
+]
+depends_on = ["spec-engine"]
+
+[[suite]]
+id = "views"
+run = ["bazelisk", "test", "//crates/views:views_test"]
+tests = ["crates/views/src/task_specs_screen_tests.rs"]
+timeout_minutes = 60

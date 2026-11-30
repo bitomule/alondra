@@ -49,4 +49,11 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+# Every kind of view key the daemon serves: the daemon's and the Apple apps' tests read it.
+filegroup(
+    name = "routes",
+    srcs = ["routes/keys.txt"],
+    visibility = ["//visibility:public"],
+)
+
 repo_tree()

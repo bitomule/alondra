@@ -1,6 +1,7 @@
 //! The specs of a task's plan: the section of the plan's card that shows them as specs a person
 //! reads (an explanation, then the scenarios), never their raw syntax, and the screens where the
-//! user adds, edits and removes them before approving the plan.
+//! user adds, edits and removes them before approving the plan. Afterwards the same screen shows
+//! the approved specs, read only.
 use super::{
     Client,
     action_id::{ActionId, Verb},
@@ -9,7 +10,7 @@ use super::{
     text::{t, tf},
     Action, ActionOption, ActionBar, BuildError, Confirm, Field, FieldKind, Form, Icon, Input, Item, Lang, Markdown, Notice, Presentation, RenderContext, Section, SheetPartKind, SpecSheet, Style, Tone, View,
 };
-use alondra_domain_model::specs::{self, SpecContent, SpecDirs, SpecDraft, SpecFileKind, SpecFiles, SpecLevel, SpecMode};
+use alondra_domain_model::specs::{self, AmendmentState, ApprovedSpecs, SpecContent, SpecDirs, SpecDraft, SpecFileKind, SpecFiles, SpecLevel, SpecMode};
 use std::collections::{BTreeMap, BTreeSet};
 use alondra_domain_model::spec_card::SpecCard;
 use alondra_domain_model::{Author, Hold, Interaction, InteractionPayload, Scope, SystemCard, Task, TaskId};
@@ -58,6 +59,20 @@ pub(super) fn edit_link(interaction: &Interaction, context: &RenderContext<'_>) 
     task.specs.draft.as_ref()?;
     matches!(interaction.payload, InteractionPayload::Question { answer: None, .. })
         .then(|| common::view_link(&format!("{EDITOR}:{}", task.id), t!(context.lang, "Edit the specs", "Editar las specs")))
+}
+
+/// The one button of a task's detail to its specs: it edits the proposal while its plan waits, and
+/// otherwise shows the approved specs.
+pub(super) fn task_link(task: &Task, context: &RenderContext<'_>) -> Option<Action> {
+    let label = if task.specs.draft.is_some() && context.domain.open_plan_card(&task.id).is_some() {
+        t!(context.lang, "Edit the specs", "Editar las specs")
+    } else {
+        task.specs.approved.as_ref()?;
+        t!(context.lang, "See the specs", "Ver las specs")
+    };
+    let mut action = common::view_link(&format!("{EDITOR}:{}", task.id), label);
+    action.key = Some("e".into());
+    Some(action)
 }
 
 /// Why the plan on `interaction` cannot be approved for its specs, if it cannot.
@@ -319,13 +334,51 @@ pub(super) fn build(tail: &str, context: &RenderContext<'_>) -> Result<View, Bui
     let mut parts = tail.splitn(3, ':');
     let id = parts.next().filter(|id| !id.is_empty()).ok_or(BuildError::InvalidKey)?;
     match (parts.next(), parts.next()) {
-        (None, _) => editor(id, context),
+        (None, _) => screen(id, context),
         (Some("spec"), Some(h)) => spec_form(id, h, context),
         (Some("scenario"), Some(h)) => scenario_form(id, h, context),
         (Some("decision"), Some(h)) => decision_form(id, h, context),
         (Some("part"), Some(part)) => part_form(id, part, context),
         _ => Err(BuildError::InvalidKey),
     }
+}
+
+/// The editor of the proposal while its plan waits, the approved specs once it was decided, and
+/// the closed editor of a proposal that was never approved.
+fn screen(id: &str, context: &RenderContext<'_>) -> Result<View, BuildError> {
+    let task = context.domain.tasks.get(&TaskId::from(id)).ok_or(BuildError::NotFound)?;
+    match &task.specs.approved {
+        Some(approved) if task.specs.draft.is_none() || context.domain.open_plan_card(&task.id).is_none() => Ok(approved_view(task, approved, context)),
+        _ => editor(id, context),
+    }
+}
+
+/// A notice for each change to the approved specs that waits for the user on its card.
+fn pending_changes(task: &Task, context: &RenderContext<'_>) -> Vec<Item> {
+    task.specs.amendments.iter()
+        .filter(|amendment| amendment.state == AmendmentState::Proposed)
+        .filter_map(|amendment| amendment.card.as_ref())
+        .map(|card| Item::Notice(Notice {
+            text: t!(context.lang, "A change to these specs waits for you", "Un cambio de estas specs te espera").into(),
+            tone: Tone::YourTurn,
+            action: Some(common::view_link(&format!("card:{card}"), t!(context.lang, "Open the card", "Abrir la tarjeta"))),
+        }))
+        .collect()
+}
+
+fn screen_title(task: &Task, context: &RenderContext<'_>) -> String {
+    tf!(context.lang, "Specs of “{title}”", "Specs de «{title}»", title = task.title)
+}
+
+fn approved_view(task: &Task, approved: &ApprovedSpecs, context: &RenderContext<'_>) -> View {
+    let mut sections = vec![];
+    let waiting = pending_changes(task, context);
+    if !waiting.is_empty() {
+        sections.push(common::section("pending", None, waiting));
+    }
+    let changes = Changes::new(&approved.files, &approved.before, &approved.parts, &approved.dirs, &BTreeMap::new());
+    sections.push(common::section("specs", Some("Specs".into()), changes.items(None, context.lang)));
+    common::view(EDITOR, &format!("{EDITOR}:{}", task.id), Some(screen_title(task, context)), context, sections)
 }
 
 fn editor(id: &str, context: &RenderContext<'_>) -> Result<View, BuildError> {
@@ -447,7 +500,7 @@ fn editor(id: &str, context: &RenderContext<'_>) -> Result<View, BuildError> {
     if !others.is_empty() {
         sections.push(common::section("files", Some(t!(lang, "Other files", "Otros archivos").into()), others));
     }
-    Ok(common::view(EDITOR, &key, Some(tf!(lang, "Specs of “{title}”", "Specs de «{title}»", title = task.title)), context, sections))
+    Ok(common::view(EDITOR, &key, Some(screen_title(task, context)), context, sections))
 }
 
 /// The form of a diagram or a mockup: `<kind>:<target>:<part>`, where `new` adds one.

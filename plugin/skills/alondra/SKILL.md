@@ -93,8 +93,7 @@ service, secrets, or the ids of a private tracker. Use synthetic values (`ana@ex
 `/Users/ana`, `203.0.113.7`). That context belongs on the cards you send to the user, or in the
 private repository the project keeps for it.
 
-Title pull requests and name branches by what changes, link issues as `#N`, and commit with the
-user's GitHub `noreply` email. When you find private data already published, tell the user with a
+Title pull requests and name branches by what changes, and link issues as `#N`. When you find private data already published, tell the user with a
 card; never rewrite history, close or delete anything on your own.
 
 ## Your task
