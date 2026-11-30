@@ -21,11 +21,6 @@
               "kind": "request",
               "label": "Solicitud",
               "value": "Add the CSV export"
-            },
-            {
-              "kind": "folder",
-              "label": "Carpeta",
-              "value": "t1"
             }
           ],
           "type": "facts"
@@ -76,20 +71,6 @@
       ]
     },
     {
-      "collapsed": false,
-      "id": "now",
-      "items": [
-        {
-          "depth": 0,
-          "icon": "history",
-          "id": "now",
-          "struck": false,
-          "title": "el nodo ya estaba cerrado",
-          "type": "row"
-        }
-      ]
-    },
-    {
       "collapsed": true,
       "id": "request",
       "items": [
@@ -107,6 +88,12 @@
       "id": "pull_requests",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Mergeado",
+              "tone": "success"
+            }
+          ],
           "depth": 0,
           "icon": "pull_request",
           "id": "github.com/demo/app#7",
@@ -115,7 +102,7 @@
             "kind": "view"
           },
           "struck": false,
-          "title": "1 · PR #7",
+          "title": "PR #7",
           "type": "row"
         }
       ],
@@ -221,11 +208,6 @@
       {
         "id": "needs_you",
         "label": "esperando por ti",
-        "value": 0
-      },
-      {
-        "id": "queued",
-        "label": "en cola",
         "value": 0
       },
       {
