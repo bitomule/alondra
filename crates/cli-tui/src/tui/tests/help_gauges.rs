@@ -81,6 +81,8 @@ fn the_help_reads_what_the_status_reads_now() {
 #[test]
 fn with_no_bar_of_the_mac_there_is_no_section_for_them() {
     let lines = help(&with_gauges(vec![], crate::i18n::Lang::En));
+    assert!(at(&lines, "This screen") < at(&lines, "In the header"));
+    assert!(at(&lines, "In the header") < at(&lines, "Always"));
     for line in &lines {
         for absent in ["The Mac now", "RAM", "CPU", "Disk"] {
             assert!(!line.contains(absent), "{absent}: {line}");

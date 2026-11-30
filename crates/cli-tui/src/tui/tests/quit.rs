@@ -248,19 +248,24 @@ fn in_a_text_box_q_is_a_letter() {
     assert_eq!(app.composer.as_ref().expect("still writing").input.text(), "q");
 }
 
-fn entry_of_q(app: &App) -> String {
-    let table = app.bindings();
-    let binding = table.find(&leave::key()).expect("every screen lists q");
-    binding.label.clone()
+/// What the help reads beside each key hint that names q.
+fn entries_of_q(app: &App) -> Vec<String> {
+    draw::help_lines(app, 94).iter()
+        .filter_map(|line| match &line.spans[..] {
+            [hint, said] if hint.content.trim().split('/').any(|key| key == "q") => Some(said.content.to_string()),
+            _ => None,
+        })
+        .collect()
 }
 
 // spec: tui-quit.keys/help-says-what-q-does
 #[test]
 fn the_help_says_what_q_does_on_each_screen() {
-    let app = metrics_on_inbox();
-    assert_eq!(entry_of_q(&app), "volver");
-    assert!(app.bindings().find(&leave::key()).unwrap().hint.ends_with("/q"));
-    assert_eq!(entry_of_q(&inbox()), "salir");
+    let mut app = metrics_on_inbox();
+    crate::i18n::set_for_this_thread(crate::i18n::Lang::Es);
+    app.help = true;
+    assert_eq!(entries_of_q(&app), ["volver"]);
+    assert_eq!(entries_of_q(&inbox()), ["salir"]);
 }
 
 const TUI_QUIT_BOUNDARY: &str = include_str!("../../../../../specs/tui-quit/boundary.toml");
