@@ -263,3 +263,83 @@ fn the_cards_rust_code_never_reaches_the_disk_the_network_a_program_or_a_thread(
 fn the_only_component_the_card_depends_on_is_the_task_flow() {
     assert_eq!(listed("depends_on"), ["task-flow"]);
 }
+
+const SUMMARY_ES: &str = "## Qué cambia para ti\n\nPuedes devolver una parte de un pedido y ver cuánto queda por devolver.";
+const SUMMARY_EN: &str = "## What changes for you\n\nYou can refund part of an order and see how much is left to refund.";
+
+/// The feature file of the delivery the captures show: twenty-six scenarios, two of them judged.
+fn refunds_feature(spanish: bool) -> String {
+    let title = if spanish { "Las devoluciones devuelven el dinero" } else { "Refunds return the money" };
+    let scenarios = (0..26).map(|n| {
+        let judged = if matches!(n, 3 | 4) { " @judged" } else { "" };
+        let name = scenario_title(n, spanish);
+        format!("\n  @id:s{n}{judged}\n  Scenario: {name}\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n")
+    }).collect::<String>();
+    format!("@spec:billing.refunds\nFeature: {title}\n{scenarios}")
+}
+
+fn scenario_title(n: usize, spanish: bool) -> String {
+    if spanish { format!("Regla de devolución {}", n + 1) } else { format!("Refund rule {}", n + 1) }
+}
+
+/// A final delivery without a pull request: its summary, twenty-six scenarios, three not validated and two by judgment, and 530 ignored files.
+fn captured_delivery(spanish: bool) -> DomainState {
+    let scenarios = (0..26).map(|n| {
+        let id = format!("s{n}");
+        let mut scenario = match n {
+            3 | 4 => by_judgment(&id),
+            7 | 12 | 20 => not_validated(&id),
+            _ => validated(&id),
+        };
+        scenario.title = scenario_title(n, spanish);
+        scenario
+    }).collect();
+    let body = if spanish { SUMMARY_ES } else { SUMMARY_EN };
+    let mut state = delivered(body, scenarios, 530, vec![]);
+    let spec = &mut state.tasks.get_mut(&"t-1".into()).unwrap().validation.delivered[0].specs[0];
+    spec.title = if spanish { "Las devoluciones devuelven el dinero".into() } else { "Refunds return the money".into() };
+    spec.source = Some(refunds_feature(spanish));
+    state.tasks.get_mut(&"t-1".into()).unwrap().title = if spanish { "Devoluciones parciales".into() } else { "Partial refunds".into() };
+    state.interactions.retain(|id, _| id.0 == "i-3");
+    let delivery = state.interactions.get_mut(&"i-3".into()).unwrap();
+    delivery.card = alondra_domain_model::CardSpec::delivery(body, &[], true);
+    delivery.card.title = Some(if spanish { "Devolver una parte de un pedido".into() } else { "Refund part of an order".into() });
+    delivery.card.need = "Review the result".into();
+    state
+}
+
+fn captured_view(key: &str, spanish: bool, client: Client) -> View {
+    let state = captured_delivery(spanish);
+    let live = LiveSnapshot::default();
+    let index = alondra_domain_model::ReadIndex::build(&state);
+    build(key, RenderContext {
+        domain: &state, index: &index, live: &live, client, lang: if spanish { Lang::Es } else { Lang::En },
+        transport: Transport::Loopback, cursor: "cursor-1", rendered_at: "2026-09-30T10:00:00Z",
+    }).unwrap()
+}
+
+// spec: delivery-card.order/summary-before-specs
+// spec: delivery-card.scenario-state/not-validated-first
+#[test]
+fn the_delivery_card_the_captures_show_matches_its_golden() {
+    macro_rules! golden {
+        ($name:literal) => {
+            ($name, include_str!(concat!("../../../fixtures/views/cards/", $name)))
+        };
+    }
+    for (spanish, client, (filename, expected)) in [
+        (false, Client::Ios, golden!("card-delivery-specs.json")),
+        (true, Client::Ios, golden!("card-delivery-specs-es.json")),
+        (false, Client::Mac, golden!("card-delivery-specs-mac.json")),
+        (true, Client::Mac, golden!("card-delivery-specs-es-mac.json")),
+        (false, Client::Tui, golden!("card-delivery-specs-tui.json")),
+        (true, Client::Tui, golden!("card-delivery-specs-es-tui.json")),
+    ] {
+        let view = captured_view("card:i-3", spanish, client);
+        assert_eq!(&order(&view)[..3], ["card", "content", "specs"], "{filename}");
+        assert_golden(filename, &view, expected);
+    }
+    for (spanish, (filename, expected)) in [(false, golden!("home-delivery-specs-tui.json")), (true, golden!("home-delivery-specs-es-tui.json"))] {
+        assert_golden(filename, &captured_view("home", spanish, Client::Tui), expected);
+    }
+}

@@ -9,6 +9,8 @@ use ratatui::style::{Color, Modifier};
 
 const WIDTH: u16 = 120;
 const HEIGHT: u16 = 34;
+/// Rows enough for a delivery of twenty-six scenarios down to its last line.
+const TALL: u16 = 62;
 const CARD: &str = "hf-weekly-2026-09-30";
 
 /// The card's own words as the server writes them in Spanish (`views/card.rs`).
@@ -166,8 +168,8 @@ fn tui_shots() {
             std::fs::write(out.join(format!("{shot}-{name}.html")), html).unwrap();
         }
         let mut delivery = delivery_with_specs(lang);
-        std::fs::write(out.join(format!("16-delivery-specs-{name}.html")), page(&mut delivery)).unwrap();
-        std::fs::write(out.join(format!("16-delivery-specs-light-{name}.html")), light_page(&mut delivery)).unwrap();
+        std::fs::write(out.join(format!("16-delivery-specs-{name}.html")), themed_page(&mut delivery, DARK, TALL)).unwrap();
+        std::fs::write(out.join(format!("16-delivery-specs-light-{name}.html")), themed_page(&mut delivery, LIGHT, TALL)).unwrap();
         let mut uncheckable = app_with_the_pr_card(lang);
         let mut card = view_fixture(if es { "card-pr-uncheckable-es-tui.json" } else { "card-pr-uncheckable-tui.json" });
         card["key"] = format!("card:{CARD}").into();
@@ -195,31 +197,18 @@ fn tui_shots() {
     }
 }
 
-/// The card of a delivery with twenty-six scenarios: its summary first, then «Specs» with each scenario folded.
+/// The card of a final delivery as the daemon renders it: its summary first, then «Specs» with twenty-six scenarios folded.
 fn delivery_with_specs(lang: crate::i18n::Lang) -> App {
-    let es = lang == crate::i18n::Lang::Es;
-    let state = |n: usize| match n {
-        0..=2 => ("warning", "warning", if es { "Sin validar" } else { "Not validated" }),
-        3..=4 => ("question", "info", if es { "Por juicio" } else { "By judgment" }),
-        _ => ("check", "success", if es { "Validado" } else { "Validated" }),
-    };
-    let scenarios: Vec<serde_json::Value> = (0..26).map(|n| {
-        let (icon, tone, text) = state(n);
-        let title = if es { format!("Regla de reembolso {}", n + 1) } else { format!("Refund rule {}", n + 1) };
-        serde_json::json!({"id": format!("billing.partial/rule-{n}"), "title": title, "kind": if n == 3 || n == 4 { "judgment" } else { "test" }, "collapsed": true,
-            "lanes": [{"kind": "given", "label": "Given", "steps": [{"text": "a paid order of 30 EUR"}]}],
-            "result": {"state": {"icon": icon, "tone": tone, "text": text}}})
-    }).collect();
-    let sheet = serde_json::json!({"type": "spec_sheet", "id": "spec:billing.partial", "spec": "billing.partial", "title": if es { "Devoluciones parciales" } else { "Partial refunds" },
-        "explanation": "", "parts": [], "scenarios": scenarios});
-    let summary = if es { "## Qué cambia para ti\n\nPuedes reembolsar una parte de un pedido." } else { "## What changes for you\n\nYou can refund part of an order." };
-    let mut view = view_fixture("card-question.json");
-    let card = view["sections"][0].clone();
-    view["sections"] = serde_json::json!([card,
-        {"id": "content", "collapsed": false, "items": [{"type": "markdown", "text": summary, "truncated": false, "commentable": false}]},
-        {"id": "specs", "title": "Specs", "collapsed": false, "items": [sheet,
-            {"type": "notice", "text": if es { "Además, 530 archivos ignorados por las specs." } else { "Also 530 files the specs ignore." }, "tone": "neutral"}]}]);
-    super::screens::card_screen(serde_json::from_value(view).unwrap(), lang)
+    let suffix = if lang == crate::i18n::Lang::Es { "-es" } else { "" };
+    crate::i18n::set_for_this_thread(lang);
+    let (tx, _rx) = std::sync::mpsc::sync_channel(8);
+    let mut app = App::new(tx);
+    app.on_msg(Msg::home(Ok(serde_json::from_value(view_fixture(&format!("home-delivery-specs{suffix}-tui.json"))).unwrap())));
+    app.reconcile();
+    app.sel = Some(Key("i-3".into()));
+    let card = view_fixture(&format!("card-delivery-specs{suffix}-tui.json"));
+    app.on_msg(Msg::ViewCard { key: "card:i-3".into(), result: Ok(serde_json::from_value(card).unwrap()) });
+    app
 }
 
 /// The PR card while GitHub requires a review before the PR can merge: no merge is offered and the card says why.
@@ -260,18 +249,21 @@ fn task_in_stages(lang: crate::i18n::Lang) -> App {
     app
 }
 
+const DARK: (&str, &str) = ("#16181d", "#d7dae0");
+const LIGHT: (&str, &str) = ("#fafafa", "#24292e");
+
 fn page(app: &mut App) -> String {
-    themed_page(app, "#16181d", "#d7dae0")
+    themed_page(app, DARK, HEIGHT)
 }
 
 /// The same screen in a terminal with a light profile: what the TUI leaves to the terminal's own
 /// colours turns light, and its named colours stay.
 fn light_page(app: &mut App) -> String {
-    themed_page(app, "#fafafa", "#24292e")
+    themed_page(app, LIGHT, HEIGHT)
 }
 
-fn themed_page(app: &mut App, background: &str, foreground: &str) -> String {
-    let backend = ratatui::backend::TestBackend::new(WIDTH, HEIGHT);
+fn themed_page(app: &mut App, (background, foreground): (&str, &str), height: u16) -> String {
+    let backend = ratatui::backend::TestBackend::new(WIDTH, height);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
     terminal.draw(|frame| draw::draw(frame, app)).unwrap();
     let buffer = terminal.backend().buffer();

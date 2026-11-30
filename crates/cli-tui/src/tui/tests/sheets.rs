@@ -209,3 +209,24 @@ fn a_delivered_scenario_reads_folded_as_its_title_and_its_state_with_no_step_in_
         assert!(!drawn.contains(step), "«{step}» shows while the scenarios are folded:\n{drawn}");
     }
 }
+
+// spec: delivery-card.scenario-state/state-words
+#[test]
+fn each_state_of_a_folded_scenario_is_drawn_in_the_colour_of_its_tone() {
+    use ratatui::style::Color;
+    let states = [("Sin validar", "warning", Color::Yellow), ("Por juicio", "info", Color::Cyan), ("Validado", "success", Color::Green)];
+    let scenarios: Vec<Value> = states.iter().enumerate().map(|(n, (text, tone, _))| {
+        let mut scenario = scenario(&format!("s{n}"), &format!("Escenario {n}"), true);
+        scenario["result"] = json!({"state": {"icon": "check", "tone": tone, "text": text}});
+        scenario
+    }).collect();
+    let delivered: views::SpecSheet = serde_json::from_value(json!({"id": "spec:billing.partial", "spec": "billing.partial", "title": "Devoluciones parciales",
+        "explanation": "", "parts": [], "scenarios": scenarios})).unwrap();
+
+    let drawn = md::render(&sheet::spec_blocks(&delivered, &Default::default()), 90);
+
+    for (text, _, color) in states {
+        let span = drawn.lines.iter().flat_map(|line| &line.spans).find(|span| span.content.contains(text)).unwrap_or_else(|| panic!("«{text}» is not drawn"));
+        assert_eq!(span.style.fg, Some(color), "{text}");
+    }
+}
