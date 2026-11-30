@@ -90,10 +90,19 @@ Alondra reads the delivered commit again when it starts, from the task's worktre
 gone, from the project's repository, and joins it with the validations it saved. When the commit
 cannot be read, the daemon's log says why and the card keeps saying the evidence is not available.
 
+## The components a task keeps
+<!-- section: task-flow.kept-components-overview explains: task-flow.kept-components, decision:a-task-keeps-the-components-its-specs-touch -->
+
+Each time a task's specs are proposed, edited or changed, Alondra keeps with them, for each
+component they touch, its boundary and the title and number of scenarios of up to 50 of its other
+specs, read from the worktree with the change over it. Approving keeps them with the approved
+specs. The screens of the task's specs draw the components from there, so they still draw after
+the worktree is gone; a task stored before this reads with none.
+
 ## What the rules may reach
 <!-- section: task-flow.boundary-overview explains: task-flow.boundary, boundary:task-flow -->
 
-The component owns the domain's rules for stages, specs, validation and continuations. They decide
-on the domain's state alone and read a worktree only through the spec engine and the domain's
-ports, the only component they depend on being the spec engine. Their tests are in one file per
-suite: the rules suite and the views suite.
+The component owns the domain's rules for stages, specs, validation and continuations, and the
+specs a task keeps. They decide on the domain's state alone and read a worktree only through the
+spec engine and the domain's ports, the only component they depend on being the spec engine. Their
+tests are in one file per suite: the rules suite and the views suite.

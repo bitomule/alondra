@@ -21,16 +21,16 @@ Feature: A task's specs open from its detail
   @id:approved-specs-read-only
   Scenario: After approval the screen shows the approved specs as rules, read only
     Given a task "Partial refunds" whose approved specs add "specs/billing/partial.feature" with 2 scenarios and change "specs/billing/refund.feature"
-    When the view "task_specs:<task>" is built
+    When the view "task_specs:<task>" is built for a client that announces "spec_map"
     Then its title is "Specs of “Partial refunds”" in English and «Specs de «Partial refunds»» in Spanish
-    And its section "Specs" holds one spec sheet per approved spec, with its explanation and its 2 scenarios, marked "new" for "specs/billing/partial.feature" and "changed" for "specs/billing/refund.feature"
-    And the screen offers no link to edit a spec, scenario, decision or part, no "Take out of the plan" menu and no "Change the level" menu
+    And its map holds the spec of "specs/billing/partial.feature" marked "new" with its explanation and its 2 scenarios, and the spec of "specs/billing/refund.feature" marked "changed"
+    And no node of the map holds the action "Edit", "Add", "Take out of the plan" or "Change the level"
 
   @id:finished-task-keeps-its-specs
   Scenario Outline: A finished task keeps its specs visible without its worktree
     Given a task with approved specs that is <state> and whose worktree no longer exists
     When the detail of that task and the view "task_specs:<task>" are built
-    Then the detail holds the button "See the specs" and the view holds the same spec sheets as before the task ended
+    Then the detail holds the button "See the specs" and the view holds the same map as before the task ended, its components included
 
     Examples:
       | state     |
@@ -42,7 +42,7 @@ Feature: A task's specs open from its detail
     Given a task with approved specs and a change to them that waits for the user on its card
     When the view "task_specs:<task>" is built
     Then its first section holds the notice "A change to these specs waits for you" in English and «Un cambio de estas specs te espera» in Spanish, linking to that card
-    And the approved spec sheets follow it unchanged
+    And the approved specs follow it unchanged
 
   @id:every-client-shows-it @judged:capture @evidence:docs/captures/task-specs-from-detail/*.png
   Scenario: The terminal, the iPhone and the Mac open the specs from the task's detail

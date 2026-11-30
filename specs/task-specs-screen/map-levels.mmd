@@ -1,0 +1,8 @@
+flowchart LR
+  Card[Card with specs] -->|Enter| Summary[Summary - stage, counts, components]
+  Detail[Task detail] -->|e| Summary
+  Summary --> Component[Component - boundary and all its specs]
+  Component --> Spec[Spec - explanation, decisions, diagrams]
+  Spec --> Scenario[Scenario - steps, mockups, tests and judgments]
+  Summary --> Decisions[Decisions]
+  Summary --> Reference[Reference prose]
