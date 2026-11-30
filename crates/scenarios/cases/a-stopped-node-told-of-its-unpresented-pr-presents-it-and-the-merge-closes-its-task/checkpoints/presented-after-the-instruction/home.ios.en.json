@@ -147,6 +147,19 @@
         },
         {
           "collapsed": false,
+          "id": "description",
+          "items": [
+            {
+              "commentable": false,
+              "text": "Review the result",
+              "truncated": false,
+              "type": "markdown"
+            }
+          ],
+          "title": "Description"
+        },
+        {
+          "collapsed": false,
           "id": "plan",
           "items": [
             {
@@ -172,19 +185,6 @@
             }
           ],
           "title": "Approved plan · 1 of 1 done"
-        },
-        {
-          "collapsed": false,
-          "id": "description",
-          "items": [
-            {
-              "commentable": false,
-              "text": "Review the result",
-              "truncated": false,
-              "type": "markdown"
-            }
-          ],
-          "title": "Description"
         },
         {
           "collapsed": false,
