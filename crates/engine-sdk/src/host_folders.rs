@@ -7,7 +7,7 @@
 //! it waits for a receipt only that host's journal can settle. When the daemon starts it deletes
 //! what already meets those conditions. The folders hosts that ended leave beside a node's are
 //! `ended_hosts`'s.
-use alondra_engine_kernel::sdk_backend::SdkOf as _;
+use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use alondra_engine_ports::Runtime;
 use crate::sdk_backend::SdkBackend;
 use alondra_core::accounts::Provider;

@@ -3,8 +3,8 @@
 //! background, its subagents, workflows and task list. The SDK's messages say all of it (the
 //! `SDKMessage` types of `@anthropic-ai/claude-agent-sdk`); nothing here makes a node connected,
 //! starts its turn or moves its state, which the domain alone decides for a node of the SDK.
-use alondra_engine_kernel::sdk_backend::SdkOf as _;
-use crate::node_reports::{Report, Reported, short_label};
+use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
+use crate::node_reports::{Record as _, Report, Reported, short_label};
 use crate::node_work::StepIn;
 use alondra_core::activity::Activity;
 use alondra_core::metrics::steps::StepCounts;
@@ -82,36 +82,7 @@ impl TerminalReason {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Readings {
-    /// The main thread's calls whose result says what their input does not, by `tool_use_id`.
-    calls: Vec<(String, String, Value)>,
-    /// The subagent run each `Agent` call started, by the call's `tool_use_id`.
-    runs: Vec<(String, String)>,
-    /// The call each subagent runs now, by its run.
-    tools: Vec<(String, ToolInFlight)>,
-    /// The runs `background_tasks_changed` listed last.
-    listed: Vec<String>,
-    said: Option<String>,
-    last_message: Option<(String, Millis)>,
-    /// Between the main thread's first message of a turn and the turn's result.
-    in_turn: bool,
-    pub cost_cents: Option<u64>,
-    /// Since when the main thread does what it does now.
-    since: Option<Millis>,
-    /// The model calls of the turn, its subagents' too, until the turn's result counts them.
-    steps: alondra_core::metrics::steps::StepMeter,
-}
-
-impl Readings {
-    pub fn last_message(&self) -> Option<(&str, Millis)> {
-        self.last_message.as_ref().map(|(text, at)| (text.as_str(), *at))
-    }
-
-    fn run_of(&self, call: &str) -> Option<String> {
-        self.runs.iter().find(|(known, _)| known == call).map(|(_, run)| run.clone())
-    }
-}
+pub use alondra_engine_ports::node_reports::SdkReadings as Readings;
 
 fn text(value: &Value) -> Option<String> {
     value.as_str().filter(|text| !text.is_empty()).map(|text| text.chars().take(SUMMARY_LIMIT).collect())

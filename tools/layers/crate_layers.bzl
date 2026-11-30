@@ -57,6 +57,8 @@ CRATE_LAYERS = {
     "crates/daemon-engine-model": PORTS,
     # The domain's authority, content files, hook texts and schedules the engine and its adapters share.
     "crates/daemon-support": PORTS,
+    # What the engine's pieces use of the kernel, written on `dyn Runtime`.
+    "crates/engine-kernel-api": PORTS,
     "crates/engine-kernel": APPLICATION,
     "crates/daemon-engine": APPLICATION,
     "crates/engine-admission": APPLICATION,
@@ -98,34 +100,7 @@ PRIVATE_TO = {
 # The dependencies that break the rule today, by dependent package. This list only shrinks: a
 # change that removes a dependency removes its entry, `crate_layers_test` fails on an entry no
 # dependency uses, and its ceiling drops with every entry removed.
-LAYER_EXCEPTIONS = {
-    "crates/daemon-engine": [
-        "crates/engine-kernel",
-        "crates/engine-live",
-    ],
-    "crates/engine-admission": [
-    ],
-    "crates/engine-github": [
-        "crates/engine-kernel",
-    ],
-    "crates/engine-kernel": [
-    ],
-    "crates/engine-live": [
-        "crates/engine-kernel",
-    ],
-    "crates/engine-mcp": [
-        "crates/engine-kernel",
-    ],
-    "crates/engine-orchestrator": [
-        "crates/engine-kernel",
-    ],
-    "crates/engine-sdk": [
-        "crates/engine-kernel",
-    ],
-    "crates/engine-worktrees": [
-        "crates/engine-kernel",
-    ],
-}
+LAYER_EXCEPTIONS = {}
 
 # The packages outside the root whose tests run a crate or a binary of the root: they rerun on
 # every edit of the daemon. Any other test that reaches the root, through `deps` or `data`, fails

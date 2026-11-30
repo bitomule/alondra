@@ -8,7 +8,7 @@ use anyhow::{Context, Result};
 use serde_json::Value;
 
 use alondra_engine_ports::Runtime;
-use alondra_engine_kernel::domain_runtime::RuntimeRecords as _;
+use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
 use crate::locks::Poisonable as _;
 
 /// Mounts a recorded worktree's volume from metadata kept on the daemon's own disk.

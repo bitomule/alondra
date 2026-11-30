@@ -11,6 +11,7 @@ use crate::github::GitHub;
 use crate::hosts::SdkHosts;
 use crate::machine::MachineProbe;
 use crate::mcp::McpServers;
+use crate::node_reports::LiveReports;
 use crate::orchestrator::OrchestratorEngine;
 use crate::plugins::Plugins;
 use crate::processes::Processes;
@@ -119,7 +120,7 @@ impl Registry {
     }
 }
 
-fn every_port() -> [(TypeId, &'static str); 31] {
+fn every_port() -> [(TypeId, &'static str); 32] {
     [
         (TypeId::of::<dyn Accounts>(), "Accounts"),
         (TypeId::of::<dyn AccountsApi>(), "AccountsApi"),
@@ -132,6 +133,7 @@ fn every_port() -> [(TypeId, &'static str); 31] {
         (TypeId::of::<dyn Disk>(), "Disk"),
         (TypeId::of::<GitHub>(), "GitHub"),
         (TypeId::of::<dyn LiveApi>(), "LiveApi"),
+        (TypeId::of::<dyn LiveReports>(), "LiveReports"),
         (TypeId::of::<dyn MachineProbe>(), "MachineProbe"),
         (TypeId::of::<dyn McpApi>(), "McpApi"),
         (TypeId::of::<dyn McpServers>(), "McpServers"),
@@ -182,7 +184,7 @@ mod tests {
     #[test]
     fn a_registry_names_every_port_nothing_implements() {
         let registry = Registry::default();
-        assert_eq!(registry.missing(), ["Accounts", "AccountsApi", "AgentProviders", "AgentHost", "AdmissionEngine", "AdmissionGate", "AdmissionApi", "BatchProviders", "Disk", "GitHub", "LiveApi", "MachineProbe", "McpApi", "McpServers", "MessagesApi", "OrchestratorEngine", "OrchestratorApi", "Plugins", "Processes", "PullRequestsApi", "RuntimeApi", "ScheduleClock", "SdkApi", "SdkEngine", "SdkHosts", "Screens", "SessionWorktrees", "SignInReturns", "TaskWorktrees", "ToolsApi", "Worktrees"]);
+        assert_eq!(registry.missing(), ["Accounts", "AccountsApi", "AgentProviders", "AgentHost", "AdmissionEngine", "AdmissionGate", "AdmissionApi", "BatchProviders", "Disk", "GitHub", "LiveApi", "LiveReports", "MachineProbe", "McpApi", "McpServers", "MessagesApi", "OrchestratorEngine", "OrchestratorApi", "Plugins", "Processes", "PullRequestsApi", "RuntimeApi", "ScheduleClock", "SdkApi", "SdkEngine", "SdkHosts", "Screens", "SessionWorktrees", "SignInReturns", "TaskWorktrees", "ToolsApi", "Worktrees"]);
         struct Greeter;
         impl Greets for Greeter {
             fn greet(&self) -> &'static str {
@@ -190,6 +192,6 @@ mod tests {
             }
         }
         registry.provide::<dyn Greets>(Arc::new(Greeter));
-        assert_eq!(registry.missing().len(), 31, "a port outside the required ones never counts");
+        assert_eq!(registry.missing().len(), 32, "a port outside the required ones never counts");
     }
 }

@@ -26,7 +26,7 @@ application_crate(
     deps = all_crate_deps(normal = True) + WORKSPACE_DEPS + [
         "//crates/daemon-engine-model:daemon_engine_model",
         "//crates/daemon-support:daemon_support",
-        "//crates/engine-kernel:engine_kernel",
+        "//crates/engine-kernel-api:engine_kernel_api",
     ],
 )
 
@@ -45,6 +45,7 @@ incremental_rust_test(
         "//crates/daemon-support:daemon_support",
         "//crates/engine-doubles:engine_doubles",
         "//crates/engine-kernel:engine_kernel",
+        "//crates/engine-kernel-api:engine_kernel_api",
         "//crates/store-sqlite:store_sqlite",
         "//crates/github-gh:github_gh",
     ],

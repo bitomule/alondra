@@ -1,7 +1,10 @@
-//! Accounts as the account tests here and in the crates above set them up.
-use super::*;
+//! Accounts as the account tests here and in the crates above set them up. No library carries it:
+//! each test crate compiles this file as a module, and gives it `crate::test_support`.
+use alondra_daemon_engine::accounts::{Claude, Refused, config, store};
 use crate::test_support::Directory;
-use alondra_core::accounts::{Distribution, Policy, ProviderAccount};
+use alondra_core::accounts::{AccountBilling, AccountId, AccountsConfig, Distribution, Policy, ProviderAccount};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::os::unix::fs::PermissionsExt as _;
 
 
@@ -65,7 +68,7 @@ pub fn with(accounts: Vec<ProviderAccount>) -> AccountsConfig {
 
 impl Fixture {
     pub fn store(&self, next: &AccountsConfig) -> Result<(), Refused> {
-        let seen = version(&config(&self.home).unwrap());
+        let seen = alondra_core::accounts::config_version(&config(&self.home).unwrap());
         store(&*self.accounts, &self.home, &self.user_home, Some(&self.claude), &seen, next, &[])
     }
     pub fn claude_tree(&self) -> Vec<String> {

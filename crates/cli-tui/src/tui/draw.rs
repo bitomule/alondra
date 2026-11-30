@@ -11,6 +11,7 @@ use ratatui::widgets::{
 };
 
 use super::md::{self, str_width, truncate, wrap};
+use super::usage_sheet::{USAGE, draw_usage_sheet, usage_badge};
 use super::{App, FlashKind, Key, Pane, Screen, Target, View, unavailable};
 use crate::i18n::{self, Occupancy};
 use crate::runtime::RuntimeNode;
@@ -18,7 +19,7 @@ use alondra_core::NodeState;
 
 pub(super) const ACCENT: Color = Color::LightYellow;
 pub(super) const DIM: Color = Color::DarkGray;
-const SOFT: Color = Color::Gray;
+pub(super) const SOFT: Color = Color::Gray;
 const SEL_BG: Color = Color::Indexed(236);
 const COMMENT: Color = Color::LightMagenta;
 
@@ -120,7 +121,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     }
 }
 
-fn panel(title: Line<'static>, focused: bool) -> Panel<'static> {
+pub(super) fn panel(title: Line<'static>, focused: bool) -> Panel<'static> {
     Panel::bordered()
         .border_type(BorderType::Rounded)
         .border_style(Style::new().fg(if focused { ACCENT } else { DIM }))
@@ -188,7 +189,7 @@ fn scrollbar(f: &mut Frame, area: Rect, total: usize, pos: usize) {
 }
 
 /// Bottom-border hint that there is more to read below (or that the end is reached).
-fn more_hint(scroll: usize, h: usize, total: usize) -> Option<Line<'static>> {
+pub(super) fn more_hint(scroll: usize, h: usize, total: usize) -> Option<Line<'static>> {
     if total <= h {
         return None;
     }
@@ -501,85 +502,7 @@ fn bars(
     out
 }
 
-const BAR_CELLS: usize = 4;
-
-pub(super) const USAGE: &str = "usage";
-
-fn usage_color(level: alondra_view_model::Level) -> Color {
-    match level {
-        alondra_view_model::Level::Calm => Color::Green,
-        alondra_view_model::Level::Warm => Color::Yellow,
-        alondra_view_model::Level::Hot => Color::LightRed,
-    }
-}
-
-/// `● Claude: over pace`: the colour and the word of the provider in the worst state.
-fn usage_badge(gauge: &alondra_view_model::Gauge) -> Vec<Span<'static>> {
-    let hot = gauge.level == alondra_view_model::Level::Hot;
-    vec![
-        Span::styled("● ", Style::new().fg(usage_color(gauge.level))),
-        Span::styled(format!("{}: ", gauge.label), Style::new().fg(SOFT)),
-        Span::styled(gauge.text.clone(), if hot { Style::new().fg(Color::LightRed).add_modifier(Modifier::BOLD) } else { Style::new().fg(SOFT) }),
-    ]
-}
-
-fn usage_sheet_lines(gauge: &alondra_view_model::Gauge) -> Vec<Line<'static>> {
-    let mut lines = vec![Line::from(usage_badge(gauge))];
-    if let Some(detail) = &gauge.detail {
-        lines.push(Line::from(detail.clone()).fg(SOFT));
-    }
-    let mut group: Option<&str> = None;
-    for part in &gauge.parts {
-        if part.group.as_deref() != group {
-            group = part.group.as_deref();
-            lines.push(Line::default());
-            lines.push(Line::from(group.unwrap_or_default().to_owned()).bold());
-        }
-        let filled = (part.value.clamp(0.0, 1.0) * BAR_CELLS as f64).round() as usize;
-        lines.push(Line::from(vec![
-            Span::styled("  ● ", Style::new().fg(usage_color(part.level))),
-            Span::styled(format!("{}  ", part.label), Style::new().bold()),
-            Span::styled("▰".repeat(filled), Style::new().fg(usage_color(part.level))),
-            Span::styled("▱".repeat(BAR_CELLS - filled), Style::new().fg(DIM)),
-            Span::styled(format!(" {}", part.text), Style::new().fg(SOFT)),
-        ]));
-        let said = if part.lines.is_empty() { part.detail.iter().cloned().collect() } else { part.lines.clone() };
-        lines.extend(said.into_iter().map(|line| Line::from(format!("    {line}")).fg(DIM)));
-    }
-    lines.push(Line::default());
-    lines.push(Line::from(vec![
-        Span::styled("● ", Style::new().fg(Color::Green)),
-        Span::styled(tr!("with room   ", "con margen   "), Style::new().fg(DIM)),
-        Span::styled("● ", Style::new().fg(Color::Yellow)),
-        Span::styled(tr!("over pace or running low   ", "por encima del ritmo o queda poco   "), Style::new().fg(DIM)),
-        Span::styled("● ", Style::new().fg(Color::LightRed)),
-        Span::styled(tr!("no room: new work waits", "sin margen: el trabajo nuevo espera"), Style::new().fg(DIM)),
-    ]));
-    lines
-}
-
-fn draw_usage_sheet(f: &mut Frame, app: &mut App) {
-    let Some(gauge) = app.view_status.as_ref().and_then(|status| status.gauges.iter().find(|gauge| gauge.id == USAGE)) else {
-        app.usage_sheet = false;
-        return;
-    };
-    let lines = usage_sheet_lines(gauge);
-    let area = f.area();
-    let w = 96.min(area.width.saturating_sub(2));
-    let inner = usize::from(w.saturating_sub(2)).max(1);
-    let total: usize = lines.iter().map(|line| line.width().div_ceil(inner).max(1)).sum();
-    let h = (total as u16 + 2).min(area.height.saturating_sub(2));
-    let r = Rect { x: area.x + (area.width - w) / 2, y: area.y + (area.height - h) / 2, width: w, height: h };
-    let view_h = h.saturating_sub(2) as usize;
-    app.usage_view = View { h: view_h, total, shown: true };
-    app.usage_scroll = app.usage_scroll.min(total.saturating_sub(view_h));
-    let mut block = panel(Line::from(tr!(" Usage · any key closes ", " Uso · cualquier tecla cierra ").bold()), true);
-    if let Some(hint) = more_hint(app.usage_scroll, view_h, lines.len()) {
-        block = block.title_bottom(hint);
-    }
-    f.render_widget(Clear, r);
-    f.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }).scroll((app.usage_scroll as u16, 0)).block(block), r);
-}
+pub(super) const BAR_CELLS: usize = 4;
 
 fn draw_views_inbox(f: &mut Frame, app: &mut App, home: &alondra_view_model::View, area: Rect) {
     if !app.view_navigation.is_empty() && app.current_view().is_some_and(|view|
@@ -2144,8 +2067,8 @@ pub(super) fn help_lines(app: &App) -> Vec<Line<'static>> {
         row(
             tr!("● usage", "● uso"),
             tr!(
-                "room on your accounts of every provider: green with room, yellow over today's pace or running low, red when new work waits; u opens each account",
-                "margen de tus cuentas de cada proveedor: verde con margen, amarillo por encima del ritmo de hoy o queda poco, rojo si el trabajo nuevo espera; u abre cada cuenta"
+                "room on your accounts of every provider: green with room, yellow over today's pace, running low or an account stopped, red when new work waits, grey with no data; u opens each account",
+                "margen de tus cuentas de cada proveedor: verde con margen, amarillo por encima del ritmo de hoy, queda poco o una cuenta parada, rojo si el trabajo nuevo espera, gris sin dato; u abre cada cuenta"
             ),
         ),
         row(

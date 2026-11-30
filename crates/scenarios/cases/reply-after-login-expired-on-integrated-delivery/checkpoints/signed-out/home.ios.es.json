@@ -153,7 +153,7 @@
         ],
         "gauges": [
           {
-            "detail": "Claude no tiene margen: sus tareas nuevas esperan",
+            "detail": "Claude sin sesión: sus tareas nuevas esperan",
             "id": "usage",
             "label": "Claude",
             "level": "hot",
@@ -170,7 +170,7 @@
                 "value": 0.9
               }
             ],
-            "text": "sin margen",
+            "text": "sin sesión",
             "value": 0.0
           },
           {
@@ -296,7 +296,7 @@
     ],
     "gauges": [
       {
-        "detail": "Claude no tiene margen: sus tareas nuevas esperan",
+        "detail": "Claude sin sesión: sus tareas nuevas esperan",
         "id": "usage",
         "label": "Claude",
         "level": "hot",
@@ -313,7 +313,7 @@
             "value": 0.9
           }
         ],
-        "text": "sin margen",
+        "text": "sin sesión",
         "value": 0.0
       },
       {

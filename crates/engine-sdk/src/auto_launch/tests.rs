@@ -1,4 +1,4 @@
-use alondra_engine_kernel::sdk_backend::SdkOf as _;
+use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use alondra_store_sqlite::AsSqlite as _;
 use crate::gate::GateOf as _;
 use crate::sdk_owner::SdkOwners as _;

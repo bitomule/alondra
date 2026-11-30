@@ -15,7 +15,7 @@ use anyhow::{Result, anyhow};
 
 use crate::locks::Poisonable as _;
 use alondra_engine_ports::Runtime;
-use alondra_engine_kernel::domain_runtime::RuntimeRecords as _;
+use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
 use alondra_engine_ports::worktrees::TaskWorktree;
 
 enum Settled {

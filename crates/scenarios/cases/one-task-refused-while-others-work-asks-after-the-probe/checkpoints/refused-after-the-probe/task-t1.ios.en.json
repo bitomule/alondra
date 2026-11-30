@@ -61,7 +61,7 @@
           "struck": false,
           "title": "Since",
           "trailing": {
-            "at": "2026-11-15T09:03:40.000+00:00",
+            "at": "2026-11-15T09:02:10.000+00:00",
             "format": "relative",
             "kind": "time"
           },
@@ -153,7 +153,7 @@
           "subtitle": "Claude Code cannot use the Claude API until this is fixed outside Alondra. Fix it, then tell the task to go on, or cancel it.",
           "timestamps": [
             {
-              "at": "2026-11-15T09:03:40.000+00:00",
+              "at": "2026-11-15T09:02:10.000+00:00",
               "format": "relative",
               "role": "created"
             }
@@ -366,19 +366,19 @@
         "level": "calm",
         "parts": [
           {
-            "detail": "Not measured yet",
+            "detail": "90% of the week left",
             "group": "Claude",
             "label": "Default",
             "level": "calm",
             "lines": [
-              "Not measured yet"
+              "90% of the week left"
             ],
             "text": "with room",
-            "value": 1.0
+            "value": 0.9
           }
         ],
         "text": "with room",
-        "value": 0.0
+        "value": 0.8
       },
       {
         "id": "memory",

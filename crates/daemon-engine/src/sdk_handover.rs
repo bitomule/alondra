@@ -2,14 +2,14 @@
 //! the engine meets them: what is said to such a node follows it to its SDK node once its move is
 //! done, and how Alondra asks Claude Code about a session and stops it. The moves themselves are
 //! carried out above the engine (`bg_handover`).
-use alondra_engine_kernel::sdk_backend::SdkOf as _;
+use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use crate::live::LiveOf as _;
 use alondra_core::clock;
 use alondra_engine_ports::Runtime;
 use crate::domain_store::{Handover, HandoverStep};
 use crate::node_push::Unreachable;
 use alondra_domain_model::*;
-pub use alondra_engine_kernel::bg_sessions::{
+pub use alondra_engine_kernel_api::bg_sessions::{
     BgSessions, ClaudeSessions, EVERY, Handovers, HandoversOf, handover_of, identity, member, still_running, successor,
 };
 

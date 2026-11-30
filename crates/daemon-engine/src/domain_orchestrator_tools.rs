@@ -2,8 +2,8 @@
 //! Agent for a Task, type a message into an Agent's session, press Esc in it and read the
 //! machine. Each call carries the orchestrator execution's bearer; the domain changes a call
 //! implies (the new Agent, an assignment, a reopened Task) are that orchestrator's commands.
-use alondra_engine_kernel::sdk_backend::SdkOf as _;
-use alondra_engine_kernel::domain_runtime::RuntimeRecords as _;
+use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
+use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
 use crate::gate::GateOf as _;
 use crate::hosts::HostsOf as _;
 use crate::live::LiveOf as _;
@@ -19,7 +19,7 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-pub use alondra_engine_kernel::launches::{
+pub use alondra_engine_kernel_api::launches::{
     CanonicalTaskContext, MissionAuthor, approved_plan, canonical_task_context, own_worktree, producer_prompt,
     validate_native_requirements, validate_request_selection,
 };
@@ -676,7 +676,7 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
     let first_run = !prior_native && reopening.is_none() && task.stages.runs.is_empty();
     let staged = body.stages.as_ref().is_some_and(|choice| choice.staged) && first_run;
     let mission = if staged {
-        format!("{mission}\n\n{}", alondra_engine_kernel::launches::AUTHOR_MISSION)
+        format!("{mission}\n\n{}", alondra_engine_kernel_api::launches::AUTHOR_MISSION)
     } else {
         let settings = std::fs::read(Path::new(&cwd).join(alondra_domain_model::specs::SETTINGS_PATH)).ok();
         let chose_stages = body.stages.as_ref().is_some_and(|choice| choice.staged) || task.stages.staged;
@@ -691,7 +691,7 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
     }
     {
         match &replaced {
-            Some(old) if crate::sdk_live::runs_through_sdk(&current, old) => {
+            Some(old) if alondra_engine_ports::hosts::runs_through_sdk(&current, old) => {
                 crate::blocking_work::blocking(|| {
                     domain.hosts().stop(old)?;
                     domain.hosts().end_unowned_host(task.id.clone())
@@ -838,7 +838,7 @@ pub fn owned_worktree(domain: &dyn Runtime, session: &str) -> Option<String> {
 /// Where a node works: the worktree Claude Code made for it, else the folder it started in.
 fn node_folder(domain: &dyn Runtime, session: &str) -> Option<String> {
     domain.ports().worktrees().worktree_of(session).and_then(|dir| dir.to_str().map(str::to_owned))
-        .or_else(|| domain.live().mods.session(session).and_then(|reported| reported.cwd))
+        .or_else(|| crate::reports(domain).session(domain, session).and_then(|reported| reported.cwd))
 }
 
 /// A new node for a task whose node closed, launched with the task's mission in the folder the
@@ -961,7 +961,7 @@ pub struct SendBody {
 pub async fn send(domain: &dyn Runtime, home: &Path, actor: &Actor, body: SendBody) -> Result<Value, DomainError> {
     let current = state(domain)?;
     let agent_id = agent(&current, &body.node)?;
-    let node_runs =domain.live().mods.session(&agent_id.0).and_then(|reported| reported.model);
+    let node_runs =crate::reports(domain).session(domain, &agent_id.0).and_then(|reported| reported.model);
     let node_model = node_runs.as_deref().map(alondra_core::model_label::model_family);
     if let Some(task_id) = &body.task {
         let task = current.tasks.get(task_id).ok_or_else(|| DomainError::new("not_found", "task does not exist"))?;

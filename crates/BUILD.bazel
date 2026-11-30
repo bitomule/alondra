@@ -42,6 +42,7 @@ WORKSPACE_MEMBERS = [
     "engine-mcp",
     "engine-worktrees",
     "engine-kernel",
+    "engine-kernel-api",
     "engine-ports",
     "github-gh",
     "engine-orchestrator",

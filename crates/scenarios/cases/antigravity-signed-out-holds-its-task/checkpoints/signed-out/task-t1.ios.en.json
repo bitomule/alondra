@@ -336,24 +336,22 @@
     ],
     "gauges": [
       {
-        "detail": "You can go on: Claude has room",
         "id": "usage",
         "label": "Claude",
         "level": "calm",
+        "neutral": true,
         "parts": [
           {
-            "detail": "Not measured yet",
             "group": "Claude",
             "label": "Default",
             "level": "calm",
-            "lines": [
-              "Not measured yet"
-            ],
-            "text": "with room",
-            "value": 1.0
+            "neutral": true,
+            "text": "not measured",
+            "unmeasured": true,
+            "value": 0.0
           }
         ],
-        "text": "with room",
+        "text": "not measured",
         "value": 0.0
       },
       {

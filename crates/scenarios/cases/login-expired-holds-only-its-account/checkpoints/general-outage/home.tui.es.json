@@ -46,7 +46,7 @@
           "subtitle": "Claude Code dice: «API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}». Volvió a fallar cuando Alondra lo reintentó. Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas.",
           "timestamps": [
             {
-              "at": "2026-11-15T09:04:46.000+00:00",
+              "at": "2026-11-15T09:03:13.000+00:00",
               "format": "relative",
               "role": "created"
             }
@@ -117,7 +117,7 @@
           "subtitle": "Claude Code dice: «API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}». Volvió a fallar cuando Alondra lo reintentó. Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas.",
           "timestamps": [
             {
-              "at": "2026-11-15T09:04:46.000+00:00",
+              "at": "2026-11-15T09:03:13.000+00:00",
               "format": "relative",
               "role": "created"
             }
@@ -190,30 +190,30 @@
         "level": "calm",
         "parts": [
           {
-            "detail": "Aún sin medir",
+            "detail": "Le queda el 90 % de la semana",
             "group": "Claude",
             "label": "Default",
             "level": "calm",
             "lines": [
-              "Aún sin medir"
+              "Le queda el 90 % de la semana"
             ],
             "text": "con margen",
-            "value": 1.0
+            "value": 0.9
           },
           {
-            "detail": "Aún sin medir",
+            "detail": "Le queda el 90 % de la semana",
             "group": "Claude",
             "label": "Work",
             "level": "calm",
             "lines": [
-              "Aún sin medir"
+              "Le queda el 90 % de la semana"
             ],
             "text": "con margen",
-            "value": 1.0
+            "value": 0.9
           }
         ],
         "text": "con margen",
-        "value": 0.0
+        "value": 0.8
       },
       {
         "id": "memory",

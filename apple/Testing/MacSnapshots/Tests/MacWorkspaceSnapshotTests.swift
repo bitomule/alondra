@@ -88,6 +88,20 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 340, height: 240), spanish: true) { MacGaugeParts(gauge: gauge, parts: gauge.parts ?? []) }
     }
 
+    private static let usageRows = #"{"id":"usage","label":"Claude","value":0.5,"text":"Default has no room","detail":"Default is at its weekly limit · new work goes on in Claude's other accounts","level":"warm","parts":[{"label":"Claude 2","value":0.5,"text":"with room","detail":"50% of the week left · resets Friday at 01:00","level":"calm","group":"Claude"},{"label":"Codex","value":0.0,"text":"disabled","level":"calm","unmeasured":true,"neutral":true,"group":"Codex"},{"label":"Antigravity","value":0.0,"text":"not measured","level":"calm","unmeasured":true,"neutral":true,"group":"Antigravity"}]}"#
+    private static let usageRowsSpanish = #"{"id":"usage","label":"Claude","value":0.5,"text":"Default sin margen","detail":"Default en su límite semanal · el trabajo nuevo sigue en las demás cuentas de Claude","level":"warm","parts":[{"label":"Claude 2","value":0.5,"text":"con margen","detail":"Le queda el 50 % de la semana · se reinicia el viernes a las 01:00","level":"calm","group":"Claude"},{"label":"Codex","value":0.0,"text":"desactivada","level":"calm","unmeasured":true,"neutral":true,"group":"Codex"},{"label":"Antigravity","value":0.0,"text":"sin medir","level":"calm","unmeasured":true,"neutral":true,"group":"Antigravity"}]}"#
+
+    // spec: account-usage.account-row/mac-bar
+    func test_usageRows_drawOnlyMeasuredBars() throws {
+        let gauge = try ContractCodec.decode(WireGauge.self, from: Data(Self.usageRows.utf8))
+        assertWindow(size: CGSize(width: 340, height: 190)) { MacGaugeParts(gauge: gauge, parts: gauge.parts ?? []) }
+    }
+
+    func test_usageRows_drawOnlyMeasuredBars_es() throws {
+        let gauge = try ContractCodec.decode(WireGauge.self, from: Data(Self.usageRowsSpanish.utf8))
+        assertWindow(size: CGSize(width: 340, height: 190), spanish: true) { MacGaugeParts(gauge: gauge, parts: gauge.parts ?? []) }
+    }
+
     func test_sidebar_listsWhatWaitsForYou() throws {
         let store = try presentation(edit: { $0.selection = .viewKey("card:a98d034b-249e-4487-a89b-57de38c26372") })
         assertWindow(size: CGSize(width: 320, height: 880)) { MacServiceSidebar(presentation: store) }

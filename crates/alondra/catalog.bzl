@@ -22,6 +22,7 @@ CATALOG_FRAGMENTS = [
     ("engine_mcp", "//crates/engine-mcp:report_sources", "--log --words"),
     ("engine_worktrees", "//crates/engine-worktrees:report_sources", "--log --words"),
     ("engine_kernel", "//crates/engine-kernel:report_sources", "--log --words"),
+    ("engine_kernel_api", "//crates/engine-kernel-api:report_sources", "--log --words"),
     ("engine_ports", "//crates/engine-ports:report_sources", "--words"),
     ("github_gh", "//crates/github-gh:report_sources", "--words"),
     ("engine_orchestrator", "//crates/engine-orchestrator:report_sources", "--log --words"),

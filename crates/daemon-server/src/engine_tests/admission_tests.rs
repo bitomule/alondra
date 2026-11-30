@@ -3,7 +3,7 @@
 //! gate hands old pauses over, a home renamed by an older daemon, Settings, and usage readings.
 //! The gate's own decisions are tested in engine-admission, against doubles of the engine.
 use alondra_daemon_engine::domain_transport::PAUSED_BY_USER;
-use alondra_daemon_engine::domain_transport::fixtures::*;
+use crate::transport_fixtures::*;
 use alondra_daemon_engine::gate::GateOf as _;
 use alondra_daemon_engine::live::LiveOf as _;
 use alondra_engine_admission::AdmissionOf as _;
@@ -80,7 +80,7 @@ fn home() -> Home {
 
 fn open(home: &std::path::Path) -> Arc<DomainRuntime> {
     super::wired();
-    Arc::new(alondra_daemon_engine::wiring::open(home).unwrap())
+    Arc::new(crate::engine_opening::open(home).unwrap())
 }
 
 fn run(domain: &DomainRuntime, actor: Actor, command: Command) {
@@ -209,7 +209,7 @@ fn another_providers_capacity_does_not_admit_a_usage_paused_node() {
     run(&domain, Actor::System, Command::RecordRuntimeFacts { task_id: "t1".into(), generation: 1, facts: vec![
         RuntimeObservation::ResourceAvailable, RuntimeObservation::TurnStarted { turn: "turn-t1".into(), input },
     ] });
-    domain.report(alondra_daemon_engine::node_reports::Envelope { session_id: "agent-t1".into(), report: alondra_daemon_engine::node_reports::Report::TurnStart }, 1_000);
+    domain.report(alondra_engine_live::node_reports::Envelope { session_id: "agent-t1".into(), report: alondra_engine_live::node_reports::Report::TurnStart }, 1_000);
     let status = |provider| AccountStatus { antigravity: None, provider, id: AccountId::default_account(), name: "Personal".into(), state: AccountState::SignedIn,
         native_identity: None, email: None, plan: None, billing: Default::default(), sign_ins: 0, profile: None };
     run(&domain, Actor::System, Command::RecordAccounts { accounts: vec![status(Provider::Claude), status(Provider::Codex)], reserve: alondra_core::usage::default_reserve() });

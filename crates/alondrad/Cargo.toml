@@ -23,6 +23,7 @@ alondra-daemon-engine.workspace = true
 alondra-engine-admission.workspace = true
 alondra-engine-github.workspace = true
 alondra-engine-mcp.workspace = true
+alondra-engine-live.workspace = true
 alondra-engine-worktrees.workspace = true
 alondra-engine-orchestrator.workspace = true
 alondra-engine-sdk.workspace = true
@@ -45,6 +46,8 @@ p256 = { version = "0.14.0", features = ["ecdsa", "pem", "pkcs8"] }
 ring = "0.17.14"
 reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "http2", "json"] }
 url = "2.5"
+alondra-engine-kernel.workspace = true
+alondra-engine-kernel-api.workspace = true
 rusqlite = { workspace = true, features = ["backup"] }
 serde.workspace = true
 serde_json.workspace = true
@@ -55,7 +58,6 @@ toml.workspace = true
 [dev-dependencies]
 alondra-engine-doubles.workspace = true
 alondra-daemon-engine-model.workspace = true
-alondra-engine-kernel.workspace = true
 alondra-view-model.workspace = true
 h2 = "0.4.19"
 tempfile.workspace = true

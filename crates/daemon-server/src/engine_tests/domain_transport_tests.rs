@@ -1,7 +1,7 @@
 //! The producer transport while a client reads views and the feed through alondrad's routes.
 use alondra_store_sqlite::AsSqlite as _;
 use alondra_engine_admission::AdmissionOf as _;
-use alondra_daemon_engine::domain_transport::fixtures::*;
+use crate::transport_fixtures::*;
 use alondra_daemon_engine::domain_transport::*;
 use alondra_domain_model::*;
 use serde_json::{Value, json};

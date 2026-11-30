@@ -1,8 +1,23 @@
 //! The daemon's input adapter: the HTTP routes, the iroh and direct transports, the pushes and the
 //! screens' cache the clients read. `alondrad` assembles it with the engine and the screens.
-// The engine's fixtures take its `Directory`, so alondrad's tests share that one.
 #[cfg(test)]
-pub use alondra_daemon_engine::test_support;
+#[path = "../../test_support.rs"]
+pub mod test_support;
+#[cfg(test)]
+#[path = "../../daemon-engine/src/opening.rs"]
+pub mod engine_opening;
+#[cfg(test)]
+#[path = "../../daemon-engine/src/domain_transport/fixtures.rs"]
+pub mod transport_fixtures;
+#[cfg(test)]
+#[path = "../../daemon-engine/src/host_fixtures.rs"]
+pub mod host_fixtures;
+#[cfg(test)]
+#[path = "../../daemon-engine/src/usage_pause/fixtures.rs"]
+pub mod usage_pause_fixtures;
+#[cfg(test)]
+#[path = "../../daemon-engine/src/plan_reviews/fixtures.rs"]
+pub mod plan_review_fixtures;
 
 #[macro_use]
 extern crate alondra_foundation;
@@ -42,6 +57,8 @@ pub use alondra_engine_ports::disk;
 #[cfg(test)]
 pub use alondra_store_sqlite::domain_database_migration;
 #[cfg(test)]
+pub use alondra_engine_live::{node_reports, node_work, sdk_live};
+#[cfg(test)]
 pub use alondra_daemon_engine::{
     accounts,
     antigravity_accounts,
@@ -52,8 +69,6 @@ pub use alondra_daemon_engine::{
     domain_messages,
     domain_orchestrator_reads,
     domain_orchestrator_tools,
-    domain_runtime,
-    domain_store,
     domain_transport,
     issues,
     launch_plans,
@@ -61,14 +76,10 @@ pub use alondra_daemon_engine::{
     machine,
     node_close,
     node_push,
-    node_reports,
-    node_work,
     obligation_watch,
     options,
-    retention,
     runtime_api,
     sdk_handover,
-    sdk_live,
     task_context,
     usage_pause,
     usage_probe,
@@ -85,6 +96,8 @@ pub use alondra_engine_worktrees::{home_renames, task_worktrees};
 pub use alondra_engine_admission::{admission, machine_state, machine_watch, pauses};
 #[cfg(test)]
 pub use alondra_engine_orchestrator::domain_orchestrator;
+#[cfg(test)]
+pub use alondra_engine_kernel::{domain_runtime, domain_store, retention};
 #[cfg(test)]
 pub use alondra_daemon_engine::domain_agent_lifecycle;
 

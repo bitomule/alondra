@@ -7,13 +7,13 @@
 //! closed for a reason of its own (a replacement that stopped short, a node closed while the user
 //! asked for changes) is relaunched the same way, in the folder that node worked in.
 use crate::engine::EngineOf as _;
-use alondra_engine_kernel::domain_runtime::RuntimeRecords as _;
+use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
 use alondra_engine_ports::gate::GateOf as _;
 use alondra_core::clock;
 use crate::locks::Poisonable as _;
 use alondra_daemon_engine_model::LaunchBody;
 use alondra_engine_ports::sdk::Relaunch;
-use alondra_engine_kernel::start_failures;
+use alondra_engine_kernel_api::start_failures;
 use alondra_engine_ports::Runtime;
 use crate::domain_store::{AutoLaunchReason, AutoLaunchState};
 use alondra_domain_model::{DomainError, DomainState, Task, TaskId, TaskState};
@@ -85,7 +85,7 @@ fn cancel_planless(domain: &dyn Runtime, state: &DomainState) -> Result<()> {
         .filter(|task| !planned.contains_key(&task.id) && !state.schedule.runs.values().any(|run| run.task_id.as_ref() == Some(&task.id)))
         .collect();
     for task in planless {
-        let cancelled = alondra_engine_kernel::domain_runtime::RuntimeRecords::execute_system_command(domain, alondra_domain_model::Command::CancelTask { task_id: task.id.clone(), reason: None });
+        let cancelled = alondra_engine_kernel_api::domain_runtime::RuntimeRecords::execute_system_command(domain, alondra_domain_model::Command::CancelTask { task_id: task.id.clone(), reason: None });
         if let Err(error) = cancelled {
             log!("could not cancel {}, which has no launch plan: {error:?}", task.id);
             continue;

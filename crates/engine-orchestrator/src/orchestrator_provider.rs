@@ -15,7 +15,7 @@ pub struct BatchHandoff {
 
 pub(crate) struct Batch {
     pub(crate) owner: BatchOwner,
-    pub(crate) domain: std::sync::Arc<crate::domain_runtime::DomainRuntime>,
+    pub(crate) domain: std::sync::Arc<dyn alondra_engine_ports::Runtime>,
     pub(crate) backend: crate::sdk_backend::SdkBackend,
     pub(crate) home: std::path::PathBuf,
     pub(crate) directory: std::path::PathBuf,
@@ -30,7 +30,7 @@ pub(crate) struct Batch {
     pub(crate) selection: BatchSelection,
 }
 
-pub(crate) fn selection(domain: &crate::domain_runtime::DomainRuntime, home: &std::path::Path, now: alondra_core::Millis) -> Result<BatchSelection, alondra_domain_model::DomainError> {
+pub(crate) fn selection(domain: &dyn alondra_engine_ports::Runtime, home: &std::path::Path, now: alondra_core::Millis) -> Result<BatchSelection, alondra_domain_model::DomainError> {
     use alondra_core::model_selection::{TaskSelection, ModelProfile};
     let before = domain.read();
     let policy_revision = format!("{}:{}", before.state().account_config_version, before.state().model_profiles_version);
@@ -54,7 +54,7 @@ pub(crate) async fn execute(batch: Batch, spawned: impl FnOnce() -> anyhow::Resu
 }
 
 
-pub(crate) fn record_limit(domain: &crate::domain_runtime::DomainRuntime, selection: &BatchSelection, until: Option<alondra_core::Millis>, now: alondra_core::Millis) {
+pub(crate) fn record_limit(domain: &dyn alondra_engine_ports::Runtime, selection: &BatchSelection, until: Option<alondra_core::Millis>, now: alondra_core::Millis) {
     use alondra_domain_model::{Actor, Command, CommandEnvelope, PROTOCOL_VERSION};
     use alondra_core::usage::{Share, UsageReading, WindowKind, WindowReading};
     let account = &selection.account;
@@ -85,7 +85,7 @@ pub(crate) fn record_limit(domain: &crate::domain_runtime::DomainRuntime, select
 
 /// The provider refused the account's native policy before any work: it takes no new work until
 /// the account itself changes. Nothing is recorded when the account already changed during the batch.
-pub(crate) fn record_policy_refused(domain: &crate::domain_runtime::DomainRuntime, selection: &BatchSelection, now: alondra_core::Millis) {
+pub(crate) fn record_policy_refused(domain: &dyn alondra_engine_ports::Runtime, selection: &BatchSelection, now: alondra_core::Millis) {
     use alondra_domain_model::{Actor, Command, CommandEnvelope, PROTOCOL_VERSION};
     let account = &selection.account;
     let Some(source) = selection.account_status.as_ref() else { return };

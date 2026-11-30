@@ -1205,7 +1205,7 @@ pub(super) fn usage_gauges(lang: crate::i18n::Lang) -> serde_json::Value {
          "parts": [
             {"label": "Principal", "group": "Claude", "value": 0.7, "text": t("por encima del ritmo", "over pace"), "level": "warm",
              "lines": [t("Le queda el 70 % de la semana · se reinicia el lunes a las 02:00", "70% of the week left · resets Monday at 02:00"),
-                       t("Hoy ya ha gastado su parte (18 % de 15 %)", "Today's share is spent (18% of 15%)")]},
+                       t("Hoy: 18 % gastado, tocaba 15 %", "Today: 18% spent, share was 15%")]},
             {"label": "Trabajo", "group": "Claude", "value": 0.0, "text": t("sin margen", "no room"), "level": "hot",
              "lines": [t("En su límite · vuelve en 2 h (14:30)", "At its limit · back in 2 h (14:30)")]},
             {"label": "Codex", "group": "Codex", "value": 0.8, "text": t("con margen", "with room"), "level": "calm",
@@ -1257,7 +1257,7 @@ fn u_opens_the_usage_sheet_with_one_section_per_provider_and_any_key_closes_it()
         "Claude va por encima del ritmo de hoy: seguir gasta parte de los próximos días",
         "● Principal  ▰▰▰▱ por encima del ritmo",
         "Le queda el 70 % de la semana · se reinicia el lunes a las 02:00",
-        "Hoy ya ha gastado su parte (18 % de 15 %)",
+        "Hoy: 18 % gastado, tocaba 15 %",
         "● Trabajo  ▱▱▱▱ sin margen",
         "En su límite · vuelve en 2 h (14:30)",
         "● Codex  ▰▰▰▱ con margen",

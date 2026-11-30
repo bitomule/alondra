@@ -20,6 +20,7 @@ CRATES = [
     "engine-mcp",
     "engine-worktrees",
     "engine-kernel",
+    "engine-kernel-api",
     "engine-orchestrator",
     "engine-admission",
     "engine-sdk",

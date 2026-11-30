@@ -1175,7 +1175,7 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   (full commit shas, bounded; the latest reading of a commit wins, at most 16 kept). The daemon reads
   the commit of every open pull request of the task and its worktree's HEAD before each final
   `PresentResult` (`daemon-server/src/validation_checks.rs::read_delivery`, within the delivery
-  review's git limit, `worktree_unreadable` otherwise); the GitHub loop reads the commits of a held
+  review's git limit; when the limit passes the read keeps running and keeps the files it read in memory, so the refusal `worktree_check_timed_out` says to send the same call again, which finds most of it read); the GitHub loop reads the commits of a held
   delivery (`engine-github/src/domain_github.rs::read_held`). Every open pull request of the task is
   read; a commit Alondra cannot read in the task's worktree, a pull request of another repository
   included, refuses a node's delivery (`worktree_unreadable`, saying that a task in stages delivers
@@ -1650,7 +1650,7 @@ and the open-issues list.
 Paths that are about to change (the Bazel layers work (phase 4d-runtime)): `DomainRuntime::of`
 (`crates/engine-kernel/src/domain_runtime.rs`, used by `daemon-engine/src/wiring.rs`). Phase 5f replaced
 `crates/engine-sdk/src/sdk_owner/worker.rs` with the `AgentProvider` port (`crates/engine-ports/src/agent_workers.rs`)
-and made `crates/engine-kernel/src/sdk_backend.rs` ask versions through `AgentHost::run`; neither changes a state or
+and made `crates/engine-kernel-api/src/sdk_backend.rs` ask versions through `AgentHost::run`; neither changes a state or
 a transition. No finding below depends on them; the proposed tests use `Admission`, `Owners` and the test doubles,
 which do not move.
 
@@ -1910,7 +1910,7 @@ truth = ["memory"]
     thread does, so the gate adds no lock cycle.
   - **After an interrupting stop (`close`, `halt`)**: once its loop ended, the owner thread reads and commits what the
     host still says (`Driver::settle_interrupt`) until the host closes, so the turn's interrupted result is recorded
-    however long the host takes to write it; it used to drop the connection after one `WAKE`. A host still open
+    however long the host takes to write it; it used to drop the connection after one `WAKE`. While it settles (`settling`), an acknowledgement that cannot reach the host, which may already have ended, does not stop the reading: the owner commits every event the host left until the host's end (M-PROV-5). Before, the first failed acknowledgement ended the reading and the later events, such as the interrupted result, were never committed. A host still open
     `INTERRUPT_GRACE` (10 s) after the request, by the clock or by polls that found it silent, is killed and has no
     result to record; `driver.stop()` then waits for its exit as before. A plain `stop` reads nothing more.
   - **Not gated**: the owner thread's own stops (`driver.stop()` at the end of the loop, `:2732`, and inside
@@ -2005,6 +2005,9 @@ truth = ["memory"]
 - **States**: `exhausted`, `announced`, `resumed_at`, `strikes`, `by_margin` and `settled_cards`.
 - **Persistence and restart**: rebuilt with `usage_probe`. The gate's `Reason::Usage` pauses are only created for
   `--bg` nodes (`:428-445`); SDK nodes wait on `ClaudeHeld` cards of the domain, which belong to another audit (described as M-ENGINE-28 since #540).
+- **Jitter**: a pause the user did not choose resumes up to `JITTER_MAX_MS` (45 s) after its reset, at random
+  (`jitter`, `usage_pause.rs`). Under `bazel test` it is half that range, so a scenario that lets the reset pass
+  sees the same instants on every run. It only paces the resume; no state depends on it.
 
 ### M-ENGINE-10 · Closing a task's SDK node (implicit)
 
@@ -2059,8 +2062,8 @@ At `3fc0370ea` the `sdk_owner.rs` rows above read: `opening_deadline` `:1934`, `
 minutes before a resting task's prompt cache expired and was not listed here (M-ENGINE-25).
 
 Second-pass coverage A (M-ENGINE-11..17): `crates/engine-admission/src/machine_watch.rs` (code, 1-1068, and the tests
-that fix the design), `crates/engine-admission/src/disk_peaks.rs`, `crates/engine-kernel/src/launches.rs`,
-`crates/engine-kernel/src/bg_sessions.rs`. Followed only as far as needed to check guards:
+that fix the design), `crates/engine-admission/src/disk_peaks.rs`, `crates/engine-kernel-api/src/launches.rs`,
+`crates/engine-kernel-api/src/bg_sessions.rs`. Followed only as far as needed to check guards:
 `engine-admission/src/admission.rs` (`admit`, `snapshot_locked`, `working_tasks`, `reserving_tasks`,
 `hold_for_disk`), `engine-ports/src/disk.rs`, `system/src/disk.rs`, `engine-ports/src/machine.rs`, `engine-admission/src/swap_disk.rs`,
 `engine-sdk/src/bg_handover.rs`, `store-sqlite/src/handover.rs`, `engine-ports/src/journal/handover.rs`,
@@ -2387,7 +2390,7 @@ where = "crates/daemon-server/src/service/relay.rs"
 decides = "pace"
 [[timer]]
 name = "STALE_READING_MS"
-where = "crates/daemon-server/src/views/live.rs"
+where = "crates/daemon-server/src/views/usage_gauge.rs"
 decides = "pace"
 [[timer]]
 name = "MAX_SKEW_MS"
@@ -2577,11 +2580,11 @@ where = "crates/engine-github/src/open_pr_sweep.rs"
 decides = "pace"
 [[timer]]
 name = "EVERY"
-where = "crates/engine-kernel/src/bg_sessions.rs"
+where = "crates/engine-kernel-api/src/bg_sessions.rs"
 decides = "pace"
 [[timer]]
 name = "TURN_DEADLINE"
-where = "crates/engine-kernel/src/bg_sessions.rs"
+where = "crates/engine-kernel-api/src/bg_sessions.rs"
 decides = "state"
 machine = "M-LIFE-3"
 triggers = "interrupts a claude --bg node turn that did not end"
@@ -2595,7 +2598,7 @@ where = "crates/engine-kernel/src/retention.rs"
 decides = "pace"
 [[timer]]
 name = "VERSION_TIMEOUT"
-where = "crates/engine-kernel/src/sdk_backend.rs"
+where = "crates/engine-kernel-api/src/sdk_backend.rs"
 decides = "pace"
 [[timer]]
 name = "KEPT_MS"
@@ -3054,7 +3057,7 @@ What follows describes the machine as it was audited.
 
 ```toml state-machine
 id = "M-ENGINE-16"
-code = ["crates/engine-sdk/src/bg_handover.rs::advance", "crates/engine-kernel/src/bg_sessions.rs::Handovers"]
+code = ["crates/engine-sdk/src/bg_handover.rs::advance", "crates/engine-kernel-api/src/bg_sessions.rs::Handovers"]
 truth = ["sqlite:sdk_handover_steps"]
 states = "crates/engine-ports/src/journal/handover.rs::Step"
 variants = ["Planned", "BgStopped", "SdkAdmitted", "Done"]
@@ -3067,7 +3070,7 @@ terminals = ["Done"]
     (`store-sqlite/src/handover.rs:8-24`);
   - reader `handovers` (`:85-113`);
   - engine `bg_handover::advance` (`engine-sdk/src/bg_handover.rs:83-102`), serialized with `Handovers.moving`
-    (`engine-kernel/src/bg_sessions.rs:120-128`).
+    (`engine-kernel-api/src/bg_sessions.rs:120-128`).
 - **Source of truth / copies**: SQLite (`domain.db`). Derivatives:
   - `handover_of` and `successor` (`bg_sessions.rs:150-163`);
   - `sdk_handover::tell`/`follow`, which wait for `Done` to forward messages
@@ -3091,11 +3094,11 @@ terminals = ["Done"]
 
 ```toml state-machine
 id = "M-ENGINE-17"
-code = ["crates/engine-kernel/src/launches.rs::own_worktree"]
+code = ["crates/engine-kernel-api/src/launches.rs::own_worktree"]
 truth = ["sqlite:task_worktrees", "sqlite:inherited_worktrees"]
 ```
 
-- **Kind**: implicit. **Defined in**: `launches::own_worktree` (`engine-kernel/src/launches.rs:31-53`).
+- **Kind**: implicit. **Defined in**: `launches::own_worktree` (`engine-kernel-api/src/launches.rs:39-64`).
 - **Source of truth, in two places**:
   - a `task_worktree` row in the store (direct write);
   - `Task.worktrees` in the domain (`RecordTaskWorktree`), both in `DomainRuntime::set_task_worktree`
@@ -3187,7 +3190,7 @@ truth = ["sqlite:command_audit", "memory"]
 
 ```toml state-machine
 id = "M-ENGINE-19"
-code = ["crates/engine-kernel/src/domain_runtime/seals.rs::Seals"]
+code = ["crates/engine-kernel-api/src/domain_runtime/seals.rs::Seals"]
 truth = ["memory"]
 ```
 
@@ -3274,15 +3277,16 @@ truth = ["derived"]
 
 ```toml state-machine
 id = "M-ENGINE-23"
-code = ["crates/engine-live/src/node_reports.rs::Reported", "crates/engine-live/src/node_reports.rs::Reports"]
+code = ["crates/engine-ports/src/node_reports.rs::Reported", "crates/engine-live/src/node_reports.rs::Reports"]
 truth = ["memory"]
 ```
 
-- **Kind**: implicit, composite. **Defined in**: `crates/engine-live/src/node_reports.rs:113-155` (state),
-  `:256-335` (`record`), `:374-477` (`apply_on`, `apply_sdk`, `apply_codex`, `sdk_ended`, `connect`, `disconnect`).
+- **Kind**: implicit, composite. **Defined in**: `crates/engine-ports/src/node_reports.rs` (state, read by the engine
+  through the port `LiveReports`), `crates/engine-live/src/node_reports.rs` (`record`), `:374-477` (`apply_on`, `apply_sdk`, `apply_codex`, `sdk_ended`, `connect`, `disconnect`).
 - **Source of truth**: memory only (`Mutex<HashMap<String, Reported>>`); the domain never records it (`:1-7`). Three
-  producers: the `claude --bg` mod (`node_event`, `node_connect`), the SDK host (`sdk_live::feed`, from
-  `daemon-engine/src/wiring.rs:340`) and Codex's (`codex_live::feed`, `:341`).
+  producers: the `claude --bg` mod (`node_event`, `node_connect`), the SDK host (`sdk_live::feed`) and Codex's
+  (`codex_live::feed`), both reached from `daemon-engine/src/wiring.rs` (`SdkEngine::feed`) through
+  `LiveReports::host_said` (`engine-live/src/port.rs`).
 - **Composite states** (bg): `known` (`started_at`) × `connection` (`connection: Option<u64>`) × `ended` × `in turn`
   (`working_since`/`tool`/`job`) × `background work` (`background`, `background_known`).
   - `connection_lost` = known ∧ ¬ended ∧ no connection (`:251-253`).
@@ -3307,11 +3311,11 @@ truth = ["memory"]
 
 ```toml state-machine
 id = "M-ENGINE-24"
-code = ["crates/engine-live/src/node_work.rs::NodeWork", "crates/engine-ports/src/live_view.rs::StepStatus"]
+code = ["crates/engine-ports/src/node_work.rs::NodeWork", "crates/engine-ports/src/live_view.rs::StepStatus"]
 truth = ["memory"]
 ```
 
-- **Kind**: implicit. **Defined in**: `engine-live/src/node_work.rs:91-271`.
+- **Kind**: implicit. **Defined in**: `engine-ports/src/node_work.rs`.
 - **States per subagent/workflow**: running (`end: None`) → finished (`Finished|Failed|Stopped`); never reopened
   (`agent_started` on a finished one only updates the description, `:112-129`). Limits: 5 finished, 20 running
   (`keep_recent`, the oldest is discarded).
@@ -3836,7 +3840,7 @@ restart (every published release restarts the daemon). · **Overlap**: none know
 
 #### F-ENGINE-8 · `own_worktree` does not delete the worktree of a task that ended while starting: the domain command rejects it before reaching that branch
 **Class**: CONFIRMED. The deterministic part is `own_worktree` on an already finished task. The precondition is that
-**Status**: FIXED in group G1 (PR #548). `own_worktree` reads whether the task ended after trying to record the worktree, and an ended task's worktree is released at once with `task_not_active` instead of `storage_unavailable` (`crates/engine-kernel/src/launches.rs`). Test: `a_worktree_made_for_a_task_cancelled_while_it_started_goes_at_once` (`//crates/engine-sdk:engine_sdk_engine_test`). Ablation: with `own_worktree` as on `main` it fails with `storage_unavailable` and the worktree stays; restored, it passes.
+**Status**: FIXED in group G1 (PR #548). `own_worktree` reads whether the task ended after trying to record the worktree, and an ended task's worktree is released at once with `task_not_active` instead of `storage_unavailable` (`crates/engine-kernel-api/src/launches.rs`). Test: `a_worktree_made_for_a_task_cancelled_while_it_started_goes_at_once` (`//crates/engine-sdk:engine_sdk_engine_test`). Ablation: with `own_worktree` as on `main` it fails with `storage_unavailable` and the worktree stays; restored, it passes.
 the task ends (for example the user cancels it) during `isolate` or `reopen`, which can take a while (git worktree,
 fetch). · **Severity**: S3: an orphan worktree on disk until the next daemon start, and a misleading error
 (`storage_unavailable`). · **Probability**: low. · **Overlap**: none. New evidence.
@@ -4416,7 +4420,7 @@ Inventory (helpers: `foundation/src/save.rs:9` `save::atomic` does fsync of the 
 | `admission.json` (`engine-admission/src/admission.rs:304-310`) | `save::atomic` | Partial (pauses in SQLite first) | `pauses.rs:111-133` prunes `owed/resumed` |
 | `sdk/<instance>/launch-options.json` (`daemon-engine-model/src/launch.rs:136`) | `save::atomic` | Partial (`selection`), JSON before the commit (`engine-sdk/src/provider_transition.rs:472-473`) | Not confirmed |
 | `domain-capabilities.json` (`engine-kernel/src/domain_runtime/capabilities.rs:93-127`) | atomic with folder fsync | Derived; pruned against SQLite on load | Yes; unreadable → **does not start** |
-| `options.toml` + `options.pending` (`engine-kernel/src/settings_projection.rs`) | two phases with a receipt in SQLite | Yes | Yes, `provider_settings::recover_store` |
+| `options.toml` + `options.pending` (`engine-kernel-api/src/settings_projection.rs`) | two phases with a receipt in SQLite | Yes | Yes, `provider_settings::recover_store` |
 | `options.toml` via `set_node_limit` (`engine-admission/src/admission.rs:1116`) | tmp+rename without fsync, without looking at `options.pending` | No | — |
 | `database-migration.json`, `service-recovery.json` | atomic with folder fsync | — | Yes |
 | `config.toml` | tmp+rename without fsync | No | unreadable → does not start |
@@ -4529,7 +4533,7 @@ readers = ["crates/alondrad/src/preflight.rs"]
 machine = "M-PROV-12"
 [[file]]
 name = "options.toml"
-writer = ["crates/engine-kernel/src/settings_projection.rs", "crates/engine-admission/src/admission.rs"]
+writer = ["crates/engine-kernel-api/src/settings_projection.rs", "crates/engine-admission/src/admission.rs"]
 readers = ["crates/core/src/options.rs", "crates/alondrad/src/preflight.rs"]
 machine = "M-PROV-12"
 [[file]]
@@ -6217,7 +6221,7 @@ truth = ["memory", "sqlite:provider_active_bindings", "sqlite:provider_binding_c
 
 - **Kind**: explicit in the host, mirrored in Rust. **Defined in**: host `persistent-core.ts:114-169` (`current`, `connection`, `receive`, `attach`); Rust `crates/provider-claude/src/wire.rs:96-185` (`Connection::attach`), `:426-438` (`check_owner`); the generation is reserved in the store (`reserve_owner`, see M-ENGINE-4).
 - **Source of truth**: `journal.ownerGeneration` (fsynced `attached` record, `journal.ts:130-132`) and `this.owner` (live lane). In Rust: `Connection.failed` and `pending_attach.owner_generation`.
-- **States per lane**: Connected (hello and challenge sent, fresh `nonce`) to Owner (attach with generation greater than the journal's and a valid HMAC proof) to Revoked (socket closed, or another lane with a higher generation, `:165-167`). In Rust: Healthy to Failed (`failed = true` after any error in `submit`, `reconcile`, `next` or `acknowledge`; sticky, `wire.rs:192-196`).
+- **States per lane**: Connected (hello and challenge sent, fresh `nonce`) to Owner (attach with generation greater than the journal's and a valid HMAC proof) to Revoked (socket closed, or another lane with a higher generation, `:165-167`). In Rust: Healthy to Failed (`failed = true` after any error in `submit`, `reconcile` or `next`; sticky, `wire.rs:192-196`), and Healthy to Unwritable (`unwritable = true` after an `acknowledge` that could not be written, as to a host that ended; sticky): an unwritable connection sends nothing more (`check_writer` refuses `submit`, `reconcile` and `acknowledge`) but still reads what the host wrote before, until its end or a read error makes it Failed.
 - **Guards**: `current(lane)` before each effect and after each `await` (`:114-117`); the ACK requires the generation, `cursor <= sentCursor` and `cursor >= acknowledged` (`:137`). In Rust every operation goes through `check_owner`: a failed connection prepares and sends nothing (`wire.rs:317-329`).
 - **Rejected**: attach with an equal or lower generation, spent nonce or false proof destroys the socket with diagnostic `owner_message_rejected`. Any frame other than `attach` before becoming owner does the same.
 - **Terminals**: Revoked. A reconnection needs a new generation (`PERSISTENCE.md`, paragraph 3).
@@ -6262,6 +6266,7 @@ truth = ["memory"]
 - **Source of truth**: the host outbox (events with `cursor` = previous + 1, starting at `journal_base` in a continued host) and, in SQLite, `provider_observation_heads` plus the normalization checkpoint.
 - **States per event**: Persisted, then Sent to the lane (`lane.sentCursor`), then Delivered to Rust (`LaneCursor.delivered`), then Committed in SQL (observation, checkpoint and facts in one transaction), then ACK sent, then ACK persisted in the host (the event leaves memory; the file on compaction).
 - **Guards**: the first event of a new lane must have `cursor <= committed+1` and the following ones must be contiguous (`wire.rs:455-465`). The store accepts only head+1 and treats an already stored cursor with the same digest as `Duplicate` (no facts) and with another digest as `ObservationConflict`. The ACK can only cover what was delivered (`wire.rs:393-395`).
+- **An ACK that cannot be written** (the host ended after writing its last events): the event stays Committed without its ACK, and the worker no longer holds it (`HostWorker::acknowledge` lets it go once the commit is validated, before the write). The connection becomes Unwritable (M-PROV-3) and the events still in the socket are read and committed; the host that ended keeps them un-ACKed in its outbox, so a later reader of that journal finds them as duplicates and repeats no facts.
 - **Redelivery after reconnection**: the host resends from `journal.acknowledged` (`:121`); what Rust already committed arrives as a duplicate and repeats no facts. There are no gaps and no undetected duplicates.
 - **Invariants**: capacity is 64 MiB of un-ACKed evidence; beyond that the host marks `uncertain` and stops admitting effects (`journal.ts:73`, `persistent-core.ts:374-381`).
 - **A write that fails** (a full disk): its bytes may have reached the outbox, whole or in part, while the host never counted the event. From then on the journal takes no record (`Journal.broken`), so no later event carries that cursor again. An outbox a host of 0.3.71 or before left with a cursor written twice or skipped is read up to the break, the rest as uncertain (`EndedJournal::read`, in the Claude, Codex and Antigravity adapters): the takeover keeps what came before and starts a host that resumes the same session. Before, it refused the whole journal with `InvalidObservation`: on 27 November two nodes the disk paused never got a host again, through a restart, the end of their pause and «Try again».

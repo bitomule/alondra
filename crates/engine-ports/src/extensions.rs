@@ -171,6 +171,59 @@ mod tests {
         fn read_current_task_context(&self, _: &str, _: &alondra_domain_model::TaskId, _: Option<&alondra_store::ContextRef>, _: usize) -> Result<alondra_store::ContextPage, DomainError> {
             unreachable!("no extension here reads a conversation")
         }
+        fn work(&self, _: crate::domain_api::Lane) -> &alondra_foundation::blocking_work::BlockingWork {
+            unreachable!("no extension here runs blocking work")
+        }
+        fn request_plan_mode(&self, _: &str, _: &alondra_domain_model::TaskId, _: &str) -> Result<CommandOutcome, crate::journal::StoreError> {
+            unreachable!("no extension here turns on plan mode")
+        }
+        fn read_batch_outcomes(&self, _: &str, _: Option<&str>, _: bool, _: &str, _: usize) -> Result<serde_json::Value, DomainError> {
+            unreachable!("no extension here reads batches")
+        }
+        fn metrics_inputs(&self, _: alondra_core::Millis) -> anyhow::Result<alondra_core::metrics::report::MetricsInputs> {
+            unreachable!("no extension here reads metrics")
+        }
+        fn execute_bearer_answered(
+            &self,
+            _: &str,
+            _: &CommandEnvelope,
+            _: Box<dyn FnOnce(&alondra_domain_model::DomainState) -> Result<(), DomainError> + '_>,
+        ) -> Result<(CommandOutcome, bool), crate::journal::StoreError> {
+            unreachable!("no extension here commits")
+        }
+        fn stored_reads(&self) -> std::sync::Arc<crate::stored_files::StoredReads> {
+            unreachable!("no extension here reads stored files")
+        }
+        fn publish_batch_report(&self, _: &str, _: u64, _: &[u8], _: &crate::journal::batch::BatchReport) -> Result<(), crate::journal::StoreError> {
+            unreachable!("no extension here records a batch")
+        }
+        fn bind_orchestrator(&self, _: &str) -> Result<alondra_foundation::principal::Capability, crate::journal::StoreError> {
+            unreachable!("no extension here binds the orchestrator")
+        }
+        fn bind_orchestrator_session(&self, _: &str) -> Result<(), crate::journal::StoreError> {
+            unreachable!("no extension here binds the orchestrator")
+        }
+        fn end_execution(&self, _: &str) -> Vec<String> {
+            unreachable!("no extension here ends an execution")
+        }
+        fn announce_request_tasks(&self) -> anyhow::Result<()> {
+            unreachable!("no extension here announces tasks")
+        }
+        fn orchestrator_rests(&self) -> &std::sync::atomic::AtomicU64 {
+            unreachable!("no extension here counts the orchestrator's rests")
+        }
+        fn note_orchestrator_progress(&self) {
+            unreachable!("no extension here counts the orchestrator's progress")
+        }
+        fn orchestrator_progress(&self) -> u64 {
+            unreachable!("no extension here counts the orchestrator's progress")
+        }
+        fn execute_tool_operation(self: Arc<Self>, _: String, _: Option<String>, _: &'static str, _: serde_json::Value, _: crate::domain_api::ToolWork) -> crate::domain_api::ToolWork {
+            unreachable!("no extension here runs an operation")
+        }
+        fn drain_batch_operations<'a>(&'a self, _: &'a str) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), crate::journal::StoreError>> + Send + 'a>> {
+            unreachable!("no extension here drains a batch")
+        }
     }
 
     #[derive(Debug, PartialEq)]

@@ -4,7 +4,7 @@
 mod node_environment;
 
 use alondra_daemon_engine_model::{Failed, LaunchOptions, account_of};
-use alondra_engine_kernel::sdk_backend::SdkBackend;
+use alondra_engine_kernel_api::sdk_backend::SdkBackend;
 use alondra_daemon_engine_model::WrittenFailure as _;
 use alondra_core::accounts::Provider;
 use alondra_engine_ports::Runtime;
@@ -111,10 +111,10 @@ fn node_instructions(plugin: &std::path::Path, provider: &str) -> Result<String,
 /// access, the folder of a named account and, for a key, the path of the file that keeps it, which
 /// only the host reads. The key itself never passes through the daemon.
 fn antigravity_account(home: &std::path::Path, account: &alondra_core::accounts::AccountId, profile: &mut WorkerProfile) -> Result<(), Failed> {
-    let config = alondra_engine_kernel::accounts_file::config(home).map_err(Failed::new)?;
+    let config = alondra_engine_kernel_api::accounts_file::config(home).map_err(Failed::new)?;
     let settings = config.antigravity_settings(account);
-    let registered = alondra_engine_kernel::accounts_file::registered_provider(home, Provider::Antigravity);
-    let folder = alondra_engine_kernel::sdk_backend::managed_account_folder(home, Provider::Antigravity, account, &registered).map_err(|error| Failed::new(format!("{error:#}")))?;
+    let registered = alondra_engine_kernel_api::accounts_file::registered_provider(home, Provider::Antigravity);
+    let folder = alondra_engine_kernel_api::sdk_backend::managed_account_folder(home, Provider::Antigravity, account, &registered).map_err(|error| Failed::new(format!("{error:#}")))?;
     use alondra_core::antigravity_account::Access;
     // An API key account cannot run without its key, which the host says before agy starts; a Cloud
     // project uses a key only when one is set, else Google's application default credentials.

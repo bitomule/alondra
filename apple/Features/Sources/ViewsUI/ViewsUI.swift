@@ -167,13 +167,14 @@ public struct ViewItemRenderer: View {
         case let .checks(value): ChecksView(checks: value, onLink: onLink)
         case let .timeline(value): TimelineView(timeline: value)
         case let .form(value): FormView(form: value, onSubmit: onAction, onOpenForm: onForm)
-        case let .notice(value): NoticeView(notice: value, onAction: onAction)
+        case let .notice(value): noticeView(value)
         case let .actions(value): ActionBarView(bar: value, onAction: onAction, onLink: onLink, excludingActionIDs: excludedActionIDs)
         case let .specSheet(value): EditedSpecSheet(sheet: value, onLink: onLink, onAction: onAction)
         case let .decisionSheet(value): EditedDecisionSheet(sheet: value, onLink: onLink, onAction: onAction)
         case .unsupported: UnsupportedItemView()
         }
     }
+    public func noticeView(_ notice: Notice) -> NoticeView { NoticeView(notice: notice, onAction: onAction, onLink: onLink) }
 }
 
 public struct SectionView: View {
@@ -402,8 +403,10 @@ public struct TimelineView: View {
 public struct NoticeView: View {
     public let notice: Notice
     public var onAction: (Action) -> Void
-    public init(notice: Notice, onAction: @escaping (Action) -> Void = { _ in }) { self.notice = notice; self.onAction = onAction }
-    public var body: some View { HStack(alignment: .top, spacing: 10) { Image(systemName: notice.tone == .critical || notice.tone == .warning ? "exclamationmark.triangle.fill" : "info.circle.fill").foregroundStyle(toneColor(notice.tone)); VStack(alignment: .leading, spacing: 6) { Text(notice.text).font(.callout); if let action = notice.action { Button(action.label) { onAction(action) }.font(.footnote.weight(.semibold)).disabled(!action.enabled); DisabledReason(action).font(.caption).foregroundStyle(.secondary) } } }.padding(12).frame(maxWidth: .infinity, alignment: .leading).background(toneColor(notice.tone).opacity(0.10), in: .rect(cornerRadius: 12)) }
+    public var onLink: (Link) -> Void
+    public init(notice: Notice, onAction: @escaping (Action) -> Void = { _ in }, onLink: @escaping (Link) -> Void = { _ in }) { self.notice = notice; self.onAction = onAction; self.onLink = onLink }
+    public func perform(_ action: Action) { if let link = action.link { onLink(link) } else { onAction(action) } }
+    public var body: some View { HStack(alignment: .top, spacing: 10) { Image(systemName: notice.tone == .critical || notice.tone == .warning ? "exclamationmark.triangle.fill" : "info.circle.fill").foregroundStyle(toneColor(notice.tone)); VStack(alignment: .leading, spacing: 6) { Text(notice.text).font(.callout); if let action = notice.action { Button(action.label) { perform(action) }.font(.footnote.weight(.semibold)).disabled(!action.enabled); DisabledReason(action).font(.caption).foregroundStyle(.secondary) } } }.padding(12).frame(maxWidth: .infinity, alignment: .leading).background(toneColor(notice.tone).opacity(0.10), in: .rect(cornerRadius: 12)) }
 }
 
 public struct ActionBarView: View {

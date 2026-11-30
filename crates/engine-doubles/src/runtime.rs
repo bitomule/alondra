@@ -113,4 +113,57 @@ impl Runtime for Forwarded {
     fn read_current_task_context(&self, bearer: &str, task: &TaskId, after: Option<&ContextRef>, limit: usize) -> Result<ContextPage, DomainError> {
         self.0.read_current_task_context(bearer, task, after, limit)
     }
+    fn work(&self, lane: alondra_engine_ports::domain_api::Lane) -> &alondra_foundation::blocking_work::BlockingWork {
+        self.0.work(lane)
+    }
+    fn request_plan_mode(&self, bearer: &str, task: &TaskId, operation: &str) -> Result<CommandOutcome, StoreError> {
+        self.0.request_plan_mode(bearer, task, operation)
+    }
+    fn read_batch_outcomes(&self, bearer: &str, run: Option<&str>, list_runs: bool, after: &str, limit: usize) -> Result<serde_json::Value, DomainError> {
+        self.0.read_batch_outcomes(bearer, run, list_runs, after, limit)
+    }
+    fn metrics_inputs(&self, now: alondra_core::Millis) -> anyhow::Result<alondra_core::metrics::report::MetricsInputs> {
+        self.0.metrics_inputs(now)
+    }
+    fn execute_bearer_answered(
+        &self,
+        bearer: &str,
+        envelope: &CommandEnvelope,
+        check: Box<dyn FnOnce(&DomainState) -> Result<(), DomainError> + '_>,
+    ) -> Result<(CommandOutcome, bool), StoreError> {
+        self.0.execute_bearer_answered(bearer, envelope, check)
+    }
+    fn stored_reads(&self) -> Arc<alondra_engine_ports::stored_files::StoredReads> {
+        self.0.stored_reads()
+    }
+    fn publish_batch_report(&self, run: &str, cursor: u64, evidence: &[u8], report: &alondra_engine_ports::journal::batch::BatchReport) -> Result<(), StoreError> {
+        self.0.publish_batch_report(run, cursor, evidence, report)
+    }
+    fn bind_orchestrator(&self, execution_id: &str) -> Result<Capability, StoreError> {
+        self.0.bind_orchestrator(execution_id)
+    }
+    fn bind_orchestrator_session(&self, session: &str) -> Result<(), StoreError> {
+        self.0.bind_orchestrator_session(session)
+    }
+    fn end_execution(&self, execution: &str) -> Vec<String> {
+        self.0.end_execution(execution)
+    }
+    fn announce_request_tasks(&self) -> anyhow::Result<()> {
+        self.0.announce_request_tasks()
+    }
+    fn orchestrator_rests(&self) -> &std::sync::atomic::AtomicU64 {
+        self.0.orchestrator_rests()
+    }
+    fn note_orchestrator_progress(&self) {
+        self.0.note_orchestrator_progress()
+    }
+    fn orchestrator_progress(&self) -> u64 {
+        self.0.orchestrator_progress()
+    }
+    fn execute_tool_operation(self: Arc<Self>, bearer: String, identity: Option<String>, kind: &'static str, request: serde_json::Value, work: alondra_engine_ports::domain_api::ToolWork) -> alondra_engine_ports::domain_api::ToolWork {
+        self.0.clone().execute_tool_operation(bearer, identity, kind, request, work)
+    }
+    fn drain_batch_operations<'a>(&'a self, run: &'a str) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), StoreError>> + Send + 'a>> {
+        self.0.drain_batch_operations(run)
+    }
 }

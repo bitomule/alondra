@@ -21,6 +21,28 @@ final class FeedTests: XCTestCase {
         XCTAssertNil(ViewRoute.parse("home?focus="))
     }
 
+    func testATasksSpecsAndTheirEditorsAreViewsTheAppCanLoad() {
+        for key in ["task_specs:t-1", "task_specs:t-1:scenario:0123456789ab", "task_specs:t-1:part:diagram:s1:new"] {
+            XCTAssertEqual(ViewRoute.parse(key)?.path, key, key)
+        }
+        for key in ["task_specs:", "task_specs:t-1:", "task_specs:t-1:..", "task_specs:../devices", "task:t-1:scenario"] {
+            XCTAssertNil(ViewRoute.parse(key), key)
+        }
+    }
+
+    func testEveryViewTheDaemonServesIsOneTheAppCanLoad() throws {
+        let keys = try String(contentsOf: URL(fileURLWithPath: "fixtures/views/routes/keys.txt"), encoding: .utf8)
+            .split(separator: "\n").map(String.init)
+        XCTAssertFalse(keys.isEmpty)
+        let refused = keys.filter { key in
+            guard let route = ViewRoute.parse(key) else { return true }
+            let path = ["views", route.path]
+            let query = [("protocol", "1"), ("client", "ios"), ("lang", "en")] + route.query
+            return !(APIRequest.validClientContractRoute(method: .get, path: path) && APIRequest.validClientQuery(method: .get, path: path, query: query))
+        }
+        XCTAssertEqual(refused, [])
+    }
+
     func testViewIDsAreTheOnesTheDaemonAccepts() {
         for id in [
             "hf-weekly-2026-09-30",

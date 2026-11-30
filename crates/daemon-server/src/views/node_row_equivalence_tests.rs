@@ -1,6 +1,7 @@
+use alondra_engine_live::node_reports::ReportsOf as _;
 use super::*;
 use alondra_daemon_engine::live::LiveOf as _;
-use alondra_daemon_engine::contexts::ContextsOf as _;
+use alondra_engine_live::contexts::ContextsOf as _;
 use alondra_domain_model::{Actor, AgentId, Command, CommandEnvelope, LaunchPlan, ReadSnapshot, PROTOCOL_VERSION};
 use serde_json::json;
 use std::sync::Arc;
@@ -49,11 +50,11 @@ impl Fixture {
 
     fn report(&self, agent: &str, mut report: Value, at: Millis) {
         report["session_id"] = json!(agent);
-        self.client.domain.live().mods.apply(serde_json::from_value(report).unwrap(), at);
+        self.client.domain.reports().apply(serde_json::from_value(report).unwrap(), at);
     }
 
     fn context(&self, task: &str, tokens: u64) {
-        use alondra_daemon_engine::contexts::ContextEvent;
+        use alondra_engine_live::contexts::ContextEvent;
         let contexts = self.client.domain.contexts();
         let _ = contexts.observed(&task.into(), ContextEvent::Answered {
             tokens, cache: None, model: Some("fixture-model".into()), cached: Default::default(),
@@ -157,7 +158,7 @@ fn indexed_node_rows_preserve_reported_work_and_localized_clocks() {
         assert!(row.tool_since.is_some());
         assert_eq!(row.model.as_deref(), Some("fixture-model"));
     }
-    fixture.client.domain.live().mods.apply_sdk("reported", &json!({
+    fixture.client.domain.reports().apply_sdk("reported", &json!({
         "type":"result", "subtype":"success", "result":"SDK answer", "total_cost_usd":0.42,
     }), 20_000);
     for row in fixture.equivalent(state.clone(), "reported", &BTreeMap::new(), &None).into_iter().flatten() {
@@ -177,7 +178,7 @@ fn indexed_node_rows_preserve_sdk_turn_and_pause_states() {
     let fixture = Fixture::new();
     fixture.agent("sdk-node", "SDK worker");
     fixture.task("current");
-    alondra_daemon_engine::domain_transport::fixtures::admitted_sdk_execution(&(fixture.client.domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), "current", "sdk-node", 0);
+    crate::transport_fixtures::admitted_sdk_execution(&(fixture.client.domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), "current", "sdk-node", 0);
     let state = fixture.client.domain.read().state().as_ref().clone();
     for row in fixture.equivalent(state, "sdk-node", &BTreeMap::new(), &None).into_iter().flatten() {
         assert_eq!(row.state_key.as_deref(), Some("busy"));
@@ -210,7 +211,7 @@ fn reference_node_row(client: &crate::client_routes::Client, state: &DomainState
     exhausted: &Option<alondra_engine_ports::orchestrator::Exhausted>, now: Millis) -> Option<LiveNode> {
     let node_tasks = alondra_domain_model::NodeTasks::new(state);
     let session_id = agent.id.0.clone();
-    let reported = client.domain.live().mods.session(&session_id).unwrap_or_default();
+    let reported = client.domain.reports().session(&session_id).unwrap_or_default();
     let mine = node_tasks.of(&agent.id);
     let open_task = mine.iter().any(|task| !task.archived
         && !matches!(task.state, TaskState::Done | TaskState::Closing | TaskState::Cancelled));
@@ -278,7 +279,7 @@ fn reference_node_row(client: &crate::client_routes::Client, state: &DomainState
     let reported_wait = mine.first()
         .and_then(|task| {
             let lifecycle = state.lifecycle_of(&task.id).ok()?;
-            alondra_daemon_engine::sdk_live::wait_file(&*client.domain, task.account_key().provider, lifecycle.execution()?.instance().as_str())
+            alondra_engine_live::sdk_live::wait_file(&*client.domain, task.account_key().provider, lifecycle.execution()?.instance().as_str())
         })
         .and_then(|path| alondra_engine_ports::live_view::read_wait_file(&path))
         .map(|wait| alondra_view_model::LiveReportedWait { what: wait.what, progress: wait.progress, detail: wait.detail, since: timestamp(wait.since_ms) });

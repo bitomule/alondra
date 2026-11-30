@@ -2274,3 +2274,139 @@ ceiling of `LAYER_EXCEPTIONS` from 12 to 8, [layers.md](layers.md)):
   on every edit.
 - **The sampler** costs what any edit of `engine-ports` costs, more than before. It is a loop of a
   few lines next to the port it feeds; its readings change with the port, not on their own.
+
+## The kernel behind its port (phase 7 of emptying the exceptions, 2026-11-30, main at b6741b9)
+
+What the engine's pieces used of `engine-kernel` moved to `engine-kernel-api`, a crate of the
+`ports` layer written on `dyn Runtime`; the kernel keeps the `Runtime` itself, which only the roots
+and the tests open. `daemon-engine`, `engine-github`, `engine-live`, `engine-mcp`,
+`engine-orchestrator`, `engine-sdk` and `engine-worktrees` depend on the port, not the kernel: seven
+entries gone, the ceiling down from 8 to 1. The one left is `daemon-engine` → `engine-live`
+(phase 8).
+
+`edit_bench --query-only`. Before the split the kernel and its port were one crate, so any edit of
+it reopened what an edit of the port reopens now:
+
+| Edit | Before: crates / test targets reopened | After |
+|---|---:|---:|
+| `engine-kernel/src/domain_runtime.rs` (the `Runtime`) | 18 / 88 | 10 / 71 |
+| `engine-kernel-api/src/domain_runtime.rs` (what the pieces call) | 18 / 88 | 18 / 88 |
+| `engine-kernel-api/src/sdk_backend.rs` | 18 / 88 | 18 / 88 |
+
+- **The `Runtime`'s own code** (how it commits, publishes and stores) reopens only the roots and the
+  tests that open a runtime: eight crates fewer.
+- **The port** costs what the kernel cost before. It holds what the pieces call, which changes less
+  often than the implementation behind it.
+
+## The test seconds of an edit of the rules (2026-11-30)
+
+Phase 2 of the plan to bring an edit of `domain-rules/src/rules.rs` and its tests to 120 s. Each
+slow test target was measured case by case (`--report-time`, then the slowest cases alone with
+the test binary Bazel built), the costliest causes cut, and `edit_bench --profile --edit
+crates/domain-rules/src/rules.rs` run before and after on the same main, one after the other.
+
+**What the cases showed.** Run alone, almost every case reported at 10 to 43 s takes under 1 s:
+`engine_github_test`'s six `domain_github` cases take 0.06 to 0.7 s (12 s in the full run), the
+stale model catalog of `daemon_engine_test` 1.4 s (32.5 s), `engine_sdk_engine_test`'s
+`account_move` and `auto_launch` cases under 0.8 s (17 to 24 s). The full run is CPU-bound: a
+loaded Mac shares 11 cores among every test target, so a case's seconds are mostly other work.
+What was really spent:
+
+| Target | Case | Cause | Change |
+|---|---|---|---|
+| `scenarios_test` | the spec cases (7 to 15 s) | 378 git processes in the longest case, each waited for by polling every 10 ms | the spec engine waits on its git (`system/src/spec_worktree.rs`) |
+| `scenarios_test` | every shard | 2.2 to 3.5 s of the shard's own start for cases of 0.2 to 1 s | 16 shards balanced by the seconds of `cases/seconds.tsv` instead of one case each |
+| `system_test` | 13 `launch_worktree::worktrees_root_*` (4 to 11 s alone) | each read of a volume's identity ran `diskutil info -plist` and `plutil` (0.3 s) | Disk Arbitration gives the same `VolumeUUID` in about 1 ms (`system/src/worktrees_root.rs`) |
+| `system_test`, `engine_doubles_test` | the git contract | a slow check of 2 s, run twice per `git status` | 0.5 s, still 5 times the 100 ms limit it must exceed |
+| `domain_rules_test` | `every_command_leaves_an_index_that_reads_what_the_state_answers` (4.5 s alone, 58 s loaded) | 86 % in the check that every button refuses what its guard refuses, run again for the same state and command ~40 times a step | the check judges each state and command once (`domain-rules/src/invariants.rs`) |
+| `machine_model_test` | the eight plain-history properties | every admission built a read index to count the slots of an unchanged state | the slots are read once per revision |
+| `daemon_server_test` | `a_slow_first_start_of_a_new_binary_still_reports_its_version` (12.3 s) | the fake binary slept 12 s, under a 30 s budget | sleeps 1 s under a 500 ms version budget, which fails if the version is asked first |
+| `daemon_engine_test` | `a_hook_is_answered_while_the_store_is_busy_and_recorded_after` (4 s) | the store was held for 2 s, twice | held until the reply is read |
+| `daemon_server_host_test` | `a_reply_claude_holds_reads_as_being_delivered_with_no_deadline` (3.4 s) | the fake Claude slept an hour and was stopped after a grace | it ends when its input does |
+| `cli_tui_test` | the key hint audit | a fixture parsed on every screen and a 3 ms tick 200 times | parsed once per thread, a 1 ms tick |
+
+In the scenarios the cases summed 148 s before and 97 s after (one run each, both loaded), the
+longest 15 s and 7.5 s.
+
+**The edit, before and after on main at de7d31bf3**, one run each, back to back:
+
+| | Before | After |
+|---|---:|---:|
+| Build: critical path | 20 s | 27 s |
+| Longest test target | `system_test` 74 s | `engine_sdk_engine_test` 48 s |
+| Critical path | 90 s | 87 s |
+| Edit + test | 158 s | 133 s |
+| Test seconds of the 45 targets both runs tested | 1123 s | 962 s |
+| Load average | 24 to 39 | 17 to 32 |
+
+- `domain_rules_test` 21 → 6 s, `system_test` 75 → 42 s, `machine_model_test` 47 → 16 s,
+  `engine_github_test` 29 → 16 s, `scenarios_test` 294 → 267 s summed in 16 shards instead of 46.
+- **The goal is not met:** 133 s of 120. The Mac was running other tasks' builds (load 17 to 39 on
+  11 cores), and the test seconds are CPU shared with them; `edit_bench` on main at ca431529d
+  with a load of 8 to 12 took 164 s before any change, so the same run spans 25 s or more with
+  the load alone.
+- Each run tested only part of the 86 test targets the edit reopens (55 and 46); the rest came
+  from the cache, so the sums are not the 957 s of the plan's measurement. On main at ca431529d,
+  with all 86 run, they summed 1195 s of test actions.
+- What is left is CPU, not waiting: `engine_sdk_engine_test` takes 19 s alone with 66 s of CPU,
+  and the scenarios 97 s of cases.
+
+`test_catalog compare` over the whole tree, from main at ca431529d to this change on de7d31bf3:
+7375 tests in the same target, 6 in another target or module under the same name, 59 new and 1
+lost, all from the merges in between: the lost
+`selection_transition::tests::restart_requires_proven_continuity_and_never_crosses_codex_homes`
+left with #751. No test of a target this change touches moved or stopped running.
+## The engine without engine-live, and the list empty (phase 8 of emptying the exceptions, 2026-11-30, measured at ba62e64b6 on main a529ef743)
+
+`daemon-engine` no longer depends on `engine-live`, the last entry of `LAYER_EXCEPTIONS`: the list is
+empty and its ceiling 0 ([layers.md](layers.md)). What a node's mod reports and its host observes
+(`Reported` with its readings, `NodeWork`) are values of `engine-ports`; the node reports are an
+extension `engine-live` keeps on the runtime, and the engine reads them, and the contexts, through
+the port `LiveReports`, which `alondrad` wires.
+
+`edit_bench --query-only`, before on main (f634e0aef) and after on this change:
+
+| Edit | Before: crates / test targets reopened | After |
+|---|---:|---:|
+| `engine-live/src/node_reports.rs` | 11 / 64 | 10 / 60 |
+| `engine-live/src/sdk_live.rs` | 11 / 64 | 10 / 60 |
+| `daemon-engine/src/live.rs`, for reference | 10 / 61 | 10 / 61 |
+| `engine-ports/src/live_view.rs`, for reference | 37 / 146 | 37 / 146 |
+| `engine-ports/src/node_reports.rs` and `node_work.rs` (new) | — | 37 / 146 |
+
+- **An edit of the live view** no longer reopens `daemon-engine`: one crate and four test targets
+  fewer. What hangs under the engine still links `engine-live` in its tests.
+- **The values that moved** cost what any edit of `engine-ports` costs. They are the shape of a
+  report, which changes with the port, not the code that fills them in.
+
+### Edit and test with the list empty
+
+`edit_bench --tracked --profile` on the shared Mac after this change, one run of each edit, load
+average 14 to 28. "Before" is the final measurement of the hexagonal build plan above (main at
+30bf7797a); main has gained test targets since, so the counts are not the same tree. The goal is
+unchanged: in adapters, the engine and the root, 30 s from compiling to the last test; in the
+domain, compiling ≤ 60 s and in all ≤ 120 s. The cut of the rules' test seconds above (#762)
+merged after this measurement and is not in its numbers.
+
+| Edit | Layer | Crates / test targets reopened, before → after | Build: critical path, before → after | Longest test target | Edit + test, before → after |
+|---|---|---:|---:|---|---:|
+| `views/src/task_state.rs` | adapter | 11 / 57 → 11 / 62 | 26 → 21 s | `daemon_server_test` 22 s | 101 → 89 s |
+| `github-gh/src/cli.rs` | adapter | 6 / 36 → 6 / 37 | 5 → 2 s | `engine_github_test` 14 s | 35 → **24 s** |
+| `engine-admission/src/admission.rs` | engine | 10 / 55 → 10 / 61 | 23 → 20 s | `engine_sdk_engine_test` 47 s | 101 → 100 s |
+| `engine-orchestrator/src/domain_orchestrator.rs` | engine | 10 / 54 → 10 / 57 | 17 → 13 s | `daemon_server_test` 20 s | 71 → 80 s |
+| `engine-live/src/node_reports.rs` | engine | 11 / 58 → 10 / 60 | 26 → 17 s | `engine_sdk_engine_test` 49 s | 99 → 81 s |
+| `engine-sdk/src/sdk_owner.rs` | engine | 10 / 55 → 10 / 61 | 23 → 16 s | `engine_sdk_engine_test` 52 s | 105 → 95 s |
+| `alondrad/src/assemble.rs` | root | 9 / 42 → 9 / 43 | 10 → 9 s | `state_inventory_test` 13 s | 69 → 54 s |
+| `domain-rules/src/rules.rs` | domain | 12 / 69 → 12 / 87 | 47 → 26 s | `system_test` 66 s | 165 → 142 s |
+
+- **Compiling.** Every edit compiles in under 30 s of critical path, the rules in 26 s of their 60.
+- **Edit + test.** `github-gh` meets the 30 s goal (24 s). The other adapters, the engine and the
+  root take 54 to 100 s, and the rules 142 s of 120. Seven edits are faster than before (the
+  admission by 1 s), the orchestrator 9 s slower; differences of a few seconds are the load.
+- **What is left.** The longest test is a test target, not a compile: `engine_sdk_engine_test`
+  (47 to 52 s) on the three engine edits, `daemon_server_test` on `views` and the orchestrator,
+  `system_test` (66 s) on the rules. Splitting those targets is the lever left; no dependency of
+  the layer graph is.
+- **The one failure.** After the edit of `admission.rs`, `spec-engine:repository_test` failed with
+  stale passes of the `disk-gate` spec: the bench's own one-line edit changes a file that spec
+  cites, so its recorded validations no longer match. It passes on the committed tree.

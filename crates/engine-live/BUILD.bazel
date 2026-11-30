@@ -6,8 +6,8 @@ load("//bazel/rules:rust_inputs_test.bzl", "rust_inputs_test")
 load("//:version.bzl", "VERSION")
 load("//bazel/rules:rust_sources.bzl", "production_sources")
 
-# A subsystem on the kernel beside the others: it depends on none of them, and only the engine
-# that wires them sees it.
+# A subsystem on the kernel's port beside the others: it depends on none of them, the engine asks
+# for it through `LiveReports`, and only the roots and the tests see it.
 WORKSPACE_DEPS = [
     "//crates/engine-ports:engine_ports",
     "//crates/foundation:foundation",
@@ -21,10 +21,11 @@ application_crate(
     name = "engine_live",
     srcs = production_sources(),
     crate_name = "alondra_engine_live",
+    test_visibility = ["//crates/daemon-engine:__pkg__", "//crates/daemon-server:__pkg__", "//crates/engine-sdk:__pkg__"],
     version = VERSION,
     deps = all_crate_deps(normal = True) + WORKSPACE_DEPS + [
         "//crates/daemon-support:daemon_support",
-        "//crates/engine-kernel:engine_kernel",
+        "//crates/engine-kernel-api:engine_kernel_api",
     ],
 )
 
@@ -41,6 +42,7 @@ low_opt_rust_test(
     deps = all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_DEPS + [
         "//crates/daemon-support:daemon_support",
         "//crates/engine-kernel:engine_kernel",
+        "//crates/engine-kernel-api:engine_kernel_api",
     ],
 )
 

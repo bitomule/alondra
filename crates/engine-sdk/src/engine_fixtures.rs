@@ -2,10 +2,10 @@
 //! orchestrator's tools they call and the automatic launches they set up. No library carries them:
 //! each test crate that uses them compiles this file as a module of its own, and gives it
 //! `crate::engine_tests::wired`, which says how its threads open a runtime
-//! (`alondra_daemon_engine::wiring::open_with`), `crate::engine_tests::SdkLaunches`, the launches
+//! (`crate::engine_opening::open_with`, whose file `daemon-engine/src/opening.rs` it compiles too), `crate::engine_tests::SdkLaunches`, the launches
 //! its hosts record, and `crate::test_support`. Without the feature real-hosts it holds the hosts
 //! the models play too (`model_hosts`), which build on the test crate's `crate::model_fixture`.
-use alondra_engine_sdk::domain_runtime::DomainRuntime;
+use alondra_engine_kernel::domain_runtime::DomainRuntime;
 use std::path::Path;
 
 #[path = "auto_launch/fixtures.rs"]
@@ -26,5 +26,5 @@ pub fn open(home: &Path) -> anyhow::Result<DomainRuntime> {
 
 pub fn open_at(home: &Path, database: &Path) -> anyhow::Result<DomainRuntime> {
     crate::engine_tests::wired();
-    alondra_daemon_engine::wiring::open_at(home, database)
+    crate::engine_opening::open_at(home, database)
 }

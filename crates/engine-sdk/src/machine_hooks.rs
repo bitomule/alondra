@@ -38,7 +38,7 @@ pub mod sdk_owner {
         use super::*;
 
         pub fn wake_command(state: &DomainState, task: &TaskId, agent: &AgentId) -> Option<(String, Command)> {
-            alondra_engine_kernel::untaken::wake_command(state, task, agent)
+            alondra_engine_kernel_api::untaken::wake_command(state, task, agent)
         }
     }
 }

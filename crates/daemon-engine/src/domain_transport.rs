@@ -254,7 +254,7 @@ async fn node_hold(mut stream: UnixStream, domain: &Arc<dyn Runtime>, card: Valu
     let posting = domain.clone();
     let request = card.clone();
     let posted = domain.hook_work().run(move ||
-        crate::domain_holds::post(&*posting, &request, posting.live().mods.is_node(&request.session_id))
+        crate::domain_holds::post(&*posting, &request, crate::reports(&*posting).is_node(&*posting, &request.session_id))
     ).await??;
     let mut written = None;
     let reply = match posted {
@@ -325,11 +325,11 @@ async fn node_connection(mut stream: UnixStream, domain: &Arc<dyn Runtime>, hell
         }
         Ok::<_, anyhow::Error>(number)
     }).await??;
-    if domain.live().mods.session(&session).and_then(|reported| reported.connection) != Some(number) {
+    if crate::reports(&**domain).session(&**domain, &session).and_then(|reported| reported.connection) != Some(number) {
         return Ok(());
     }
     if let Some(pid) = stream.peer_cred().ok().and_then(|credentials| credentials.pid()) {
-        domain.live().mods.set_peer(&session, pid as u32);
+        crate::reports(&**domain).set_peer(&**domain, &session, pid as u32);
     }
     let mut lines = domain.live().pushes.attach(&session, number);
     let mut changed = domain.subscribe();
@@ -345,7 +345,7 @@ async fn node_connection(mut stream: UnixStream, domain: &Arc<dyn Runtime>, hell
                 Ok::<_, anyhow::Error>((pending, sent))
             }).await??;
             sent = next_sent;
-            if domain.live().mods.session(&session).and_then(|reported| reported.connection) != Some(number) {
+            if crate::reports(&**domain).session(&**domain, &session).and_then(|reported| reported.connection) != Some(number) {
                 return Ok(());
             }
             for line in pending {
@@ -367,7 +367,7 @@ async fn node_connection(mut stream: UnixStream, domain: &Arc<dyn Runtime>, hell
     }
     .await;
     domain.live().pushes.detach(&session, number);
-    domain.live().mods.disconnect(&session, number);
+    crate::reports(&**domain).disconnect(&**domain, &session, number);
     held.or_else(|error: anyhow::Error| match error.downcast_ref::<std::io::Error>().map(std::io::Error::kind) {
         Some(std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::BrokenPipe) => Ok(()),
         _ => Err(error),
@@ -532,7 +532,7 @@ fn respond(domain: &dyn Runtime, payload: &Value) -> Result<Reply> {
         log!("blocked {session_id} from acting as the user: {reason}");
         return Ok(Reply::Plain(pre_tool_use_denied(&reason)));
     }
-    if let Some(held) = crate::domain_holds::hold_elicitation(domain, payload, domain.live().mods.is_node(&session_id))? {
+    if let Some(held) = crate::domain_holds::hold_elicitation(domain, payload, crate::reports(domain).is_node(domain, &session_id))? {
         return Ok(Reply::Held(held));
     }
     match event.as_str() {
@@ -605,7 +605,7 @@ fn undelivered(domain: &dyn Runtime, agent_id: &AgentId, payload: &Value) -> Res
 }
 
 fn driven_by_user(domain: &dyn Runtime, agent_id: &AgentId) -> bool {
-    !domain.live().mods.is_node(&agent_id.0) || domain.live().node(&agent_id.0).is_some_and(|node| node.attached)
+    !crate::reports(domain).is_node(domain, &agent_id.0) || domain.live().node(&agent_id.0).is_some_and(|node| node.attached)
 }
 
 /// The node machine paused the node (the Mac, its own `wait_for_machine`, Alondra's pacing of
@@ -627,7 +627,7 @@ fn paused(state: &DomainState, agent_id: &AgentId) -> bool {
 pub(crate) fn stopped_without_delivering(domain: &dyn Runtime, state: &DomainState, agent_id: &AgentId,
     stop_blocks: impl Fn(&TaskId) -> Option<(u32, i64)>) -> Option<bool> {
     let session = agent_id.0.as_str();
-    let idle = domain.live().mods.session(session).is_some_and(|reported| reported.connection.is_some()
+    let idle = crate::reports(domain).session(domain, session).is_some_and(|reported| reported.connection.is_some()
         && reported.tool.is_none() && (reported.background.is_empty() || reported.work_gone())
         && (reported.job.as_ref().is_some_and(|job| job.phase == crate::job_state::Phase::Blocked)
             || reported.working_since.is_none() && reported.halt().is_none()));
@@ -822,225 +822,13 @@ pub fn render(state: &DomainState, message: &OutboxMessage) -> String {
     }
 }
 
-/// The transport as tests here and in the crates above drive it.
-pub mod fixtures {
-    use super::*;
-    use alondra_domain_model::*;
-    use std::collections::BTreeMap;
-
-
-    pub struct Fixture(pub crate::test_support::Directory);
-    impl Fixture {
-        pub fn new() -> Self {
-            let home = crate::test_support::Directory::new();
-            std::fs::create_dir(&home).unwrap();
-            Self(home)
-        }
-        pub fn open(&self) -> Arc<dyn Runtime> {
-            self.open_domain()
-        }
-        pub fn open_domain(&self) -> Arc<crate::domain_runtime::DomainRuntime> {
-            Arc::new(crate::wiring::open(&self.0).unwrap())
-        }
-    }
-    impl Drop for Fixture {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
-    /// The SDK execution of `task`, admitted for `agent`, launched in a remote workspace and in
-    /// its first turn.
-    pub fn admitted_sdk_execution(domain: &Arc<dyn Runtime>, task: &str, agent: &str, n: usize) {
-        let state = domain.state();
-        let admit = CommandEnvelope {
-            protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: format!("admit-{n}").as_str().into(),
-            expected_revision: state.revision, command: Command::AdmitExecution {
-                provider: alondra_core::accounts::Provider::Claude, task_id: task.into(), agent_id: agent.into(),
-                conversation: format!("conversation-{n}"), instance: format!("instance-{n}"), host: "fixture-service".into(),
-                model: None, account: None, leaves_limit: None,
-            },
-        };
-        let binding = alondra_provider_contract::ProviderBinding::new(format!("composite-binding-{n}"), "fixture-service".into(),
-            format!("fixture-instance-{n}"), "fixture-config".into(), 1, 1,
-            BTreeSet::from([alondra_provider_contract::Capability::OfferInput]), "fixture-credential-reference".into(), 1).unwrap();
-        let task: TaskId = task.into();
-        domain.own(alondra_store::AuthorityScope::new(state.data_epoch.clone()).unwrap(), |owner| {
-            owner.stage_command(&Actor::System, &admit, crate::domain_store::Attached::None)?;
-            owner.with_lifecycle(&mut |journal| {
-                let pending = journal.load(&task)?.pending_inputs()[0].clone();
-                journal.give_input_text(&task, alondra_store::InputPayload::new(pending, "Work").unwrap())?;
-                journal.stage_launch(&task, &alondra_provider_contract::Placement::RemoteWorkspace("sandbox/workspace".into()), &binding)?;
-                let execution = journal.load(&task)?.execution().unwrap().clone();
-                journal.reserve_owner(&execution, 0)?;
-                Ok(())
-            })
-        }).unwrap();
-        let state = domain.state();
-        let Some(LifecycleRecord::Planned { input }) = state.lifecycle_journal.get(&task).and_then(|records| records.iter().next().cloned()) else {
-            panic!("a task's journal starts planned")
-        };
-        command(domain, Actor::System, &format!("turn-{n}"), Command::RecordRuntimeFacts { task_id: task, generation: 1, facts: vec![
-            RuntimeObservation::ResourceAvailable, RuntimeObservation::TurnStarted { turn: format!("turn-{n}").as_str().into(), input },
-        ] });
-    }
-
-    pub fn command(domain: &Arc<dyn Runtime>, actor: Actor, id: &str, command: Command) {
-        for (n, observation) in domain.state().mergeable_observations(&command).into_iter().enumerate() {
-            let seen = domain.state();
-            domain.execute(&Actor::System, &CommandEnvelope {
-                protocol_version: PROTOCOL_VERSION, data_epoch: seen.data_epoch.clone(), command_id: format!("{id}-merge-verdict-{n}").into(),
-                expected_revision: seen.revision, command: observation,
-            }, None, || Ok(())).unwrap();
-        }
-        let state = domain.state();
-        domain.execute(&actor, &CommandEnvelope {
-            protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(),
-            command_id: id.into(), expected_revision: state.revision, command,
-        }, None, || Ok(())).unwrap();
-    }
-
-    pub fn free_text_question(domain: &Arc<dyn Runtime>, id: &str, actor: Actor, scope: Scope, recipient: Recipient, body: &str) {
-        command(domain, actor, &format!("ask-{id}"), Command::AskQuestion {
-            attachments: vec![], interaction_id: id.into(), scope, recipient,
-            body: body.into(), blocking: false, options: vec![], card: alondra_domain_model::CardSpec::derived(alondra_domain_model::CardKind::Provide, "Answer the question"),
-        });
-    }
-
-    pub fn free_text_answer(domain: &Arc<dyn Runtime>, actor: Actor, id: &str, text: &str) {
-        command(domain, actor, &format!("answer-{id}"), Command::AnswerQuestion {
-            attachments: vec![], interaction_id: id.into(), option_id: String::new(),
-            inputs: BTreeMap::from([("text".into(), InputValue::Text(text.into()))]),
-        });
-    }
-
-    pub fn outbox_message(domain: &Arc<dyn Runtime>, id: &str, recipient_kind: &str) -> OutboxMessage {
-        domain.store().lock_or_recover("a test's fixture").pending_messages().unwrap().into_iter()
-            .find(|message| message.interaction_id.as_deref() == Some(id) && message.recipient_kind == recipient_kind)
-            .unwrap()
-    }
-
-    pub fn node_with_task(domain: &Arc<dyn Runtime>) {
-        domain.live().mods.loaded_in("agent-a");
-        command(domain, Actor::System, "register", Command::RegisterAgent {
-            agent_id: "agent-a".into(), name: "Agent A".into(), at: 0
-        });
-        command(domain, Actor::User { user_id: "u".into() }, "request", Command::CreateRequest {
-            request_id: "request".into(), body: "Work".into(), auto_merge: false, maintenance: false, message: false,
-        });
-        command(domain, Actor::Orchestrator { generation: 0 }, "task", Command::CreateTask { priority: Default::default(), plan_items: None, continues: None,
-            task_id: "task".into(), request_id: "request".into(), title: "Task".into(),
-            agent_id: Some("agent-a".into()), review_prs: false, dependencies: BTreeSet::new(), stack: None,
-            launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")),
-        });
-    }
-
-    pub fn agent_actor() -> Actor {
-        Actor::Agent { agent_id: "agent-a".into() }
-    }
-
-    pub fn user_actor() -> Actor {
-        Actor::User { user_id: "u".into() }
-    }
-
-    pub fn task_scope() -> Scope {
-        Scope::Task { task_id: "task".into() }
-    }
-
-    pub fn option(id: &str) -> QuestionOption {
-        QuestionOption { id: id.into(), label: id.into(), description: None }
-    }
-
-
-    pub struct Silent;
-    impl crate::usage_pause::Alerts for Silent {
-        async fn tell(&self, _: impl Fn(bool) -> String + Send + Sync, _: bool) {}
-    }
-
-    pub async fn hook(domain: &Arc<dyn Runtime>, payload: Value, ack: Option<u8>) -> (Value, Result<()>) {
-        let (mut client, server) = UnixStream::pair().unwrap();
-        let body = serde_json::to_vec(&json!({"launched": true, "payload": payload})).unwrap();
-        client.write_u32(body.len() as u32).await.unwrap();
-        client.write_all(&body).await.unwrap();
-        let mut bytes = vec![];
-        let (result, _) = tokio::join!(handle(server, domain), async {
-            client.read_to_end(&mut bytes).await.unwrap();
-            if let Some(ack) = ack {
-                let _ = client.write_u8(ack).await;
-            }
-            drop(client);
-        });
-        assert_eq!(u16::from_be_bytes([bytes[0], bytes[1]]), 200);
-        (serde_json::from_slice(&bytes[2..]).unwrap(), result)
-    }
-
-    pub async fn send_hook(client: &mut UnixStream, payload: Value) {
-        let body = serde_json::to_vec(&json!({"launched": true, "payload": payload})).unwrap();
-        client.write_u32(body.len() as u32).await.unwrap();
-        client.write_all(&body).await.unwrap();
-    }
-
-    pub fn working_agent(domain: &Arc<dyn Runtime>, agent: &str) {
-        working_agent_without_mod(domain, agent);
-        domain.live().mods.loaded_in(agent);
-    }
-
-    pub fn working_agent_without_mod(domain: &Arc<dyn Runtime>, agent: &str) {
-        let user = || Actor::User { user_id: "u".into() };
-        command(domain, Actor::System, &format!("register-{agent}"), Command::RegisterAgent { agent_id: agent.into(), name: agent.into(), at: 0 });
-        command(domain, user(), &format!("request-{agent}"),
-            Command::CreateRequest { request_id: format!("request-{agent}").into(), body: "Work".into(), auto_merge: false, maintenance: false, message: false });
-        command(domain, Actor::Orchestrator { generation: 0 }, &format!("task-{agent}"), Command::CreateTask { priority: Default::default(), plan_items: None, continues: None,
-            task_id: format!("task-{agent}").into(), request_id: format!("request-{agent}").into(),
-            title: "Task".into(), agent_id: Some(agent.into()), review_prs: false, dependencies: BTreeSet::new(), stack: None,
-            launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")),
-        });
-    }
-
-    pub fn single_question(agent: &str) -> Value {
-        let mut card = ask(agent);
-        card["input"]["questions"].as_array_mut().unwrap().truncate(1);
-        card
-    }
-
-    pub fn ask(agent: &str) -> Value {
-        json!({"session_id": agent, "id": "toolu-ask", "kind": "question",
-            "input": {"questions": [
-                {"header":"Database", "question": "Which database?", "options": [{"label": "Postgres", "description": "Shared server"}, {"label": "SQLite"}]},
-                {"question": "Also migrate the old rows?"}]}})
-    }
-
-    pub async fn reply(client: &mut UnixStream) -> Value {
-        let mut bytes = vec![];
-        client.read_to_end(&mut bytes).await.unwrap();
-        let _ = client.write_u8(6).await;
-        assert_eq!(u16::from_be_bytes([bytes[0], bytes[1]]), 200);
-        serde_json::from_slice(&bytes[2..]).unwrap()
-    }
-
-    pub fn answer(domain: &Arc<dyn Runtime>, id: &InteractionId, option: &str, note: Option<&str>) {
-        answer_with(domain, id, option, note.map(|note| BTreeMap::from([(Hold::NOTE.to_owned(), InputValue::Text(note.into()))])).unwrap_or_default());
-    }
-
-    pub fn answer_with(domain: &Arc<dyn Runtime>, id: &InteractionId, option: &str, inputs: BTreeMap<String, InputValue>) {
-        command(domain, Actor::User { user_id: "u".into() }, &format!("answer-{id}"), Command::AnswerQuestion {
-            attachments: vec![], interaction_id: id.clone(), option_id: option.into(), inputs,
-        });
-    }
-
-    pub fn three_questions(agent: &str) -> Value {
-        json!({"session_id": agent, "id": "toolu-three", "kind": "question",
-            "input": {"questions": [
-                {"question": "How do the devices reach the Mac?", "header": "Network", "options": [
-                    {"label": "LAN and Tailscale (Recommended)", "description": "Works at home and away"},
-                    {"label": "LAN only", "description": "Only at home"}]},
-                {"question": "Which port should it listen on?", "options": [{"label": "7777"}, {"label": "8080 (Recommended)"}]},
-                {"question": "Keep the old pairings?", "options": [{"label": "Keep them"}, {"label": "Pair again"}]}]}})
-    }
-}
+#[cfg(test)]
+#[path = "domain_transport/fixtures.rs"]
+pub mod fixtures;
 
 #[cfg(test)]
 mod tests {
+    use alondra_engine_live::node_reports::ReportsOf as _;
     use super::*;
     use alondra_domain_model::*;
     use std::collections::BTreeMap;
@@ -1048,7 +836,7 @@ mod tests {
 
     /// An Agent with a Task, a question and the User's answer queued for it.
     fn answered_question(domain: &Arc<dyn Runtime>, agent: &str) {
-        domain.live().mods.loaded_in(agent);
+        domain.reports().loaded_in(agent);
         command(domain, Actor::System, &format!("register-{agent}"), Command::RegisterAgent {
             agent_id: agent.into(), name: agent.into(), at: 0
         });
@@ -1461,16 +1249,17 @@ mod tests {
         let domain = fixture.open();
         command(&domain, Actor::System, "register", Command::RegisterAgent { agent_id: "session-a".into(), name: "A".into(), at: 0 });
         for (event, tool) in [("PostToolBatch", None), ("PreToolUse", Some("Bash"))] {
-            let (taken, release) = std::sync::mpsc::channel();
+            let (taken, held) = std::sync::mpsc::channel();
+            let (release, released) = std::sync::mpsc::channel::<()>();
             let busy = {
                 let domain = domain.clone();
                 alondra_core::clock::spawn_thread(move || {
                     let _writer = domain.store().lock().unwrap();
                     taken.send(()).unwrap();
-                    clock::blocking_sleep(Duration::from_secs(2));
+                    let _ = released.recv();
                 })
             };
-            release.recv().unwrap();
+            held.recv().unwrap();
             let (mut client, server) = UnixStream::pair().unwrap();
             let handling = tokio::spawn({
                 let domain = domain.clone();
@@ -1482,6 +1271,7 @@ mod tests {
             let read = clock::timeout(Duration::from_secs(1), client.read_to_end(&mut reply)).await;
             assert!(read.is_ok(), "{event} waited for the store before its reply");
             assert_eq!(&reply[..], b"\x00\xc8{}");
+            release.send(()).unwrap();
             handling.await.unwrap().unwrap();
             busy.join().unwrap();
         }
@@ -1764,7 +1554,7 @@ mod tests {
         domain.connect_node(serde_json::from_value(json!({"session_id": "agent-a", "version": "2.1.287"})).unwrap(), started);
         hook(domain, json!({"session_id": "agent-a", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": RELEASE}}), Some(6)).await;
         mod_report(domain, json!({"event": "shell.start", "id": "b1", "command": RELEASE}), started);
-        domain.live().mods.set_shell_alive("agent-a", Some(true), started + 1);
+        domain.reports().set_shell_alive("agent-a", Some(true), started + 1);
         let stop = json!({"session_id": "agent-a", "hook_event_name": "Stop",
             "background_tasks": [{"id": "b1", "type": "shell", "command": RELEASE}]});
         assert_eq!(hook(domain, stop, Some(6)).await.0, json!({}), "its command will wake it: no hold-back");
@@ -1795,7 +1585,7 @@ mod tests {
         domain.connect_node(serde_json::from_value(json!({"session_id": "agent-a", "version": "2.1.287"})).unwrap(), at);
         domain.report(serde_json::from_value(json!({"session_id": "agent-a", "event": "subagent.end", "id": "sub"})).unwrap(), at);
         domain.report(serde_json::from_value(json!({"session_id": "agent-a", "event": "subagent.start", "id": "sub"})).unwrap(), at);
-        domain.live().mods.set_shell_alive("agent-a", Some(false), at + 1);
+        domain.reports().set_shell_alive("agent-a", Some(false), at + 1);
     }
 
     /// The node of the flaky snapshots task: its one question answered, it ended its turn saying
@@ -2003,7 +1793,7 @@ mod tests {
         domain.live().pushes.interrupt("session-a").unwrap();
         assert_eq!(newer.line().await.unwrap(), json!({"interrupt": true}));
         newer.close().await;
-        assert!(domain.live().mods.session("session-a").unwrap().connection_lost());
+        assert!(domain.reports().session("session-a").unwrap().connection_lost());
     }
 
     fn permission(agent: &str) -> Value {
@@ -2527,8 +2317,8 @@ mod tests {
         let domain = fixture.open();
         working_agent_without_mod(&domain, "no-mod");
         command(&domain, Actor::System, "register-idle", Command::RegisterAgent { agent_id: "idle".into(), name: "idle".into(), at: 0 });
-        domain.live().mods.loaded_in("idle");
-        domain.live().mods.loaded_in("stranger");
+        domain.reports().loaded_in("idle");
+        domain.reports().loaded_in("stranger");
         for card in [permission("no-mod"), permission("idle"), permission("stranger")] {
             assert_eq!(answered_without_a_card(&domain, card.clone()).await, json!({"held": false}), "{card}");
         }

@@ -199,7 +199,7 @@ INVENTORY_SURFACES = (
     "crates/alondrad/Info.plist",
     "crates/daemon-server/src/iroh_endpoint.rs",
     "crates/daemon-server/src/service/relay.rs",
-    "crates/engine-kernel/src/sdk_backend.rs",
+    "crates/engine-kernel-api/src/sdk_backend.rs",
     "crates/system/src/launch_worktree.rs",
     "crates/system/src/codex_credentials.rs",
     "crates/daemon-support/src/new_runtime_surface.rs",

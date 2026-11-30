@@ -47,15 +47,28 @@ exports_files(
 # and the sources and tests of each component but the spec engine, which lists its own.
 filegroup(
     name = "spec_files",
-    srcs = glob(["specs/**", "docs/decisions/**", "docs/reference/**"]) + [
+    srcs = glob([
+        "specs/**",
+        "docs/decisions/**",
+        "docs/reference/**",
+        "docs/captures/task-specs-from-detail/*.png",
+    ]) + [
+        "//apple/Testing/MacSnapshots:account_usage_captures",
+        "//apple:account_usage_files",
+        "//crates/cli-tui:account_usage_files",
+        "//crates/core:account_usage_inputs",
+        "//crates/view-model:account_usage_inputs",
+        "//crates/daemon-server:account_usage_files",
         "//crates/domain-model:task_flow_files",
         "//crates/engine-admission:disk_gate_files",
         "//crates/domain-rules:task_flow_files",
-        "//crates/engine-kernel:stage_handover_files",
+        "//crates/engine-kernel-api:stage_handover_files",
         "//crates/engine-sdk:stage_handover_files",
         "//crates/store:stage_handover_files",
+        "//crates/views:account_usage_files",
         "//crates/views:disk_gate_files",
         "//crates/views:task_flow_files",
+        "//crates/views:task_specs_screen_files",
     ],
     visibility = ["//crates/spec-engine:__pkg__"],
 )
@@ -79,7 +92,17 @@ exports_files(
 
 exports_files(
     ["specs/stage-handover/boundary.toml"],
-    visibility = ["//crates/engine-kernel:__pkg__"],
+    visibility = ["//crates/engine-kernel-api:__pkg__"],
+)
+
+exports_files(
+    ["specs/account-usage/boundary.toml"],
+    visibility = ["//crates/views:__pkg__"],
+)
+
+exports_files(
+    ["specs/task-specs-screen/boundary.toml"],
+    visibility = ["//crates/views:__pkg__"],
 )
 
 exports_files(

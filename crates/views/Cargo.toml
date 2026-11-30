@@ -20,3 +20,4 @@ sha2.workspace = true
 alondra-domain-rules.workspace = true
 proptest.workspace = true
 tempfile.workspace = true
+toml.workspace = true

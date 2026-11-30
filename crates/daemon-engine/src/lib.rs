@@ -2,8 +2,14 @@
 //! the transports, everything below the admission gate and the routes and views that `alondrad`
 //! serves. It asks the gate through the port of engine-ports (`gate`).
 
+#[cfg(test)]
 #[path = "../../test_support.rs"]
 pub mod test_support;
+#[cfg(test)]
+#[path = "opening.rs"]
+mod thread_opening;
+#[cfg(test)]
+use wiring as engine_opening;
 
 #[macro_use]
 extern crate alondra_foundation;
@@ -31,19 +37,18 @@ use alondra_daemon_support::{
     watcher,
 };
 
-pub use alondra_engine_kernel::TEST_JOURNAL;
-pub use alondra_engine_kernel::{
-    domain_runtime,
-    domain_sessions,
-    domain_store,
-    extension,
-    metrics_capture,
-    retention,
-    sdk_backend,
-    settings_projection,
-};
+pub use alondra_engine_kernel_api::{domain_sessions, extension, metrics_capture, sdk_backend, settings_projection};
+#[cfg(not(test))]
+pub use alondra_engine_kernel_api::{domain_runtime, domain_store};
+#[cfg(test)]
+pub use alondra_engine_kernel::{TEST_JOURNAL, domain_runtime, domain_store, retention};
 
-pub use alondra_engine_live::{antigravity_live, codex_live, contexts, node_reports, node_work, sdk_live};
+use alondra_engine_ports::node_reports;
+
+/// The live reports `engine-live` keeps, which the registry hands out.
+fn reports(runtime: &dyn alondra_engine_ports::Runtime) -> std::sync::Arc<dyn node_reports::LiveReports> {
+    node_reports::of(runtime.ports())
+}
 #[cfg(test)]
 use alondra_engine_github::domain_merges;
 #[cfg(test)]
@@ -63,7 +68,10 @@ pub mod domain_orchestrator_reads;
 pub mod domain_orchestrator_tools;
 pub mod domain_transport;
 pub mod gate;
+#[cfg(test)]
 pub mod host_fixtures;
+#[cfg(test)]
+mod host_fixtures_tests;
 pub mod hosts;
 pub mod obligation_watch;
 pub use alondra_daemon_engine_model::issues;
@@ -84,7 +92,7 @@ pub mod sdk_handover;
 pub use alondra_daemon_engine_model::settings_file;
 pub mod start_failures;
 pub mod task_context;
-pub use alondra_engine_kernel::untaken;
+pub use alondra_engine_kernel_api::untaken;
 pub mod usage_pause;
 pub mod usage_probe;
 pub mod runtime_api;

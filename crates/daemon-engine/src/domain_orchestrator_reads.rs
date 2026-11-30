@@ -20,7 +20,7 @@ fn wire<T: serde::Serialize>(value: &T) -> Value {
 
 /// A live session as the legacy overview listed it, named after its Agent.
 fn model_of(domain: &dyn Runtime, session_id: &str) -> Value {
-    json!(domain.live().mods.session(session_id).and_then(|reported| reported.model))
+    json!(crate::reports(domain).session(domain, session_id).and_then(|reported| reported.model))
 }
 
 /// A node whose session is closed, and that its task's lifecycle no longer runs.
@@ -88,7 +88,7 @@ fn node_row(node: &Node, state: &DomainState, domain: &dyn Runtime) -> Value {
 /// A node of the Agent SDK, which no hook session describes: the domain's phase of it, its task
 /// as the domain holds it, whether this daemon runs its host, and what its host's events said last.
 fn sdk_node_row(agent: &Agent, state: &DomainState, domain: &dyn Runtime) -> Value {
-    let reported = domain.live().mods.session(&agent.id.0).unwrap_or_default();
+    let reported = crate::reports(domain).session(domain, &agent.id.0).unwrap_or_default();
     let mut node = Node::new(&agent.id.0, agent.since);
     node.alive = false;
     node.name = Some(agent.name.clone());
@@ -114,7 +114,7 @@ fn node_rows(domain: &dyn Runtime, state: &DomainState) -> Vec<Value> {
         .filter(|n| state.agents.contains_key(&AgentId(n.session_id.clone())))
         .map(|n| node_row(n, state, domain)).collect();
     rows.extend(state.agents.values()
-        .filter(|agent| !live.iter().any(|n| n.session_id == agent.id.0) && crate::sdk_live::runs_through_sdk(state, &agent.id))
+        .filter(|agent| !live.iter().any(|n| n.session_id == agent.id.0) && alondra_engine_ports::hosts::runs_through_sdk(state, &agent.id))
         .map(|agent| sdk_node_row(agent, state, domain)));
     rows
 }
@@ -225,7 +225,7 @@ pub fn node(domain: &dyn Runtime, key: &str) -> Result<Value, DomainError> {
     let live = domain.live().node(&agent.0);
     let mut node = match live {
         Some(live) => node_row(&live, &state, domain),
-        None if crate::sdk_live::runs_through_sdk(&state, &agent) || state.agents[&agent].phase == NodePhase::ThroughSdk =>
+        None if alondra_engine_ports::hosts::runs_through_sdk(&state, &agent) || state.agents[&agent].phase == NodePhase::ThroughSdk =>
             sdk_node_row(&state.agents[&agent], &state, domain),
         None => json!({"session_id": agent.0, "alive": false}),
     };

@@ -10,7 +10,7 @@ impl Executor {
         let epoch = self.domain.read().state().data_epoch.clone();
         let current = self
             .domain
-            .store
+            .store()
             .lock_or_exit("the domain store")
             .unfinished_orchestrator_batches(&epoch, Some(&run.id), None)?
             .iter()
@@ -32,7 +32,7 @@ impl Executor {
             let retained = process::recorded_run(&directory)?;
             let batches = self
                 .domain
-                .store
+                .store()
                 .lock_or_exit("the domain store")
                 .unfinished_orchestrator_batches(
                     &epoch,
@@ -75,13 +75,13 @@ impl Executor {
                             _ => anyhow::bail!("the batch has an invalid user reconciliation"),
                         }
                         self.domain
-                            .store
+                            .store()
                             .lock_or_exit("the domain store")
                             .finish_batch(&batch.run)?;
                         continue 'discover;
                     }
                     self.domain
-                        .store
+                        .store()
                         .lock_or_exit("the domain store")
                         .finish_batch(&batch.run)?;
                     continue;
@@ -107,7 +107,7 @@ impl Executor {
                 }
                 if !unresolved && !active {
                     self.domain
-                        .store
+                        .store()
                         .lock_or_exit("the domain store")
                         .finish_batch(&batch.run)?;
                     self.domain
@@ -194,7 +194,7 @@ impl Executor {
                 let cut_by_shutdown = runtime.cut_by_shutdown.as_deref() == Some(run.id.as_str())
                     && !self.domain.orchestrator().runs.lock_or_recover("the orchestrator runs").contains(&run.id);
                 let cut_selection = if cut_by_shutdown && !self.domain.confirmed_batch_effects(&run.id, &admitted)? {
-                    self.domain.store.lock_or_exit("the domain store").batch_selection(&run.id)?
+                    self.domain.store().lock_or_exit("the domain store").batch_selection(&run.id)?
                 } else { None };
                 if let Some(selection) = cut_selection {
                     let unconfirmed = self.domain.unconfirmed_operations(&run.id);
@@ -216,7 +216,7 @@ impl Executor {
                     return Ok(());
                 }
                 let (effects, operations, selection) = {
-                    let store = self.domain.store.lock_or_exit("the domain store");
+                    let store = self.domain.store().lock_or_exit("the domain store");
                     (
                         store.batch_effects(&run.id)?,
                         store.tool_operations(&run.id)?,
@@ -225,7 +225,7 @@ impl Executor {
                 };
                 let recorded_stop = self
                     .domain
-                    .store
+                    .store()
                     .lock_or_exit("the domain store")
                     .batch_stop(&run.id)?;
                 let automatic = batch.attempts.iter().any(|attempt| {
@@ -251,7 +251,7 @@ impl Executor {
                         .contains(&run.id)
                     && !self
                         .domain
-                        .store
+                        .store()
                         .lock_or_exit("the domain store")
                         .batch_completed(&run.id)?;
                 let recorded_stop = recorded_stop.or_else(|| cold_batch.then(|| (BatchStop::Interrupted,
@@ -322,7 +322,7 @@ impl Executor {
                     self.save(&runtime)?;
                 }
                 self.domain
-                    .store
+                    .store()
                     .lock_or_exit("the domain store")
                     .reconcile_orchestrator_batch(&run.id, continuation)?;
                 if !continuation {
@@ -330,7 +330,7 @@ impl Executor {
                 }
                 if !continuation || legacy_resolution {
                     self.domain
-                        .store
+                        .store()
                         .lock_or_exit("the domain store")
                         .finish_batch(&run.id)?;
                     self.domain
@@ -374,7 +374,7 @@ impl Executor {
         }
         runtime.cut_by_shutdown = None;
         self.save(&runtime)?;
-        self.domain.store.lock_or_exit("the domain store").reconcile_orchestrator_batch(&run.id, true)?;
+        self.domain.store().lock_or_exit("the domain store").reconcile_orchestrator_batch(&run.id, true)?;
         self.domain.note_orchestrator_progress();
         log!("orchestrator: batch {} was cut by the daemon's stop with unconfirmed operations; the next batch gets them as evidence", run.id);
         Ok(())

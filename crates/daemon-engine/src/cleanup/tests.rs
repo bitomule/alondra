@@ -1,4 +1,5 @@
-use alondra_engine_kernel::domain_runtime::RuntimeRecords as _;
+use alondra_engine_live::node_reports::ReportsOf as _;
+use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
 use crate::domain_runtime::DomainRuntime;
 use alondra_store_sqlite::AsSqlite as _;
 use crate::live::LiveOf as _;
@@ -317,7 +318,7 @@ impl Rig {
         self.domain.live().observe(&serde_json::json!({"session_id": session, "hook_event_name": "SessionStart"}));
         self.domain.live().observe(&serde_json::json!({"session_id": session, "hook_event_name": "Stop"}));
         if let Some(key) = launch_key {
-            self.domain.live().mods.loaded_for(&session, Some(key));
+            self.domain.reports().loaded_for(&session, Some(key));
         }
         self.sessions.listed.lock().unwrap().push(short);
         let id = format!("t{n}");

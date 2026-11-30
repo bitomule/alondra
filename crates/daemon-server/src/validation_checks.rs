@@ -28,6 +28,18 @@ pub(crate) fn delivery_unreadable(why: &str) -> DomainError {
     error
 }
 
+/// The refusal of a delivery whose commits Alondra was still reading when the time ran out. The
+/// read goes on and keeps what it read, so the same call again finds most of it done: this is a
+/// wait, never a verdict on the worktree.
+pub(crate) fn delivery_read_timed_out(limit: std::time::Duration) -> DomainError {
+    let mut error = DomainError::new("worktree_check_timed_out", format!(
+        "Nothing was presented yet: reading the task's delivered commits with git took more than {} s. Send the same present_result again, \
+         with the same interaction_id: it does not duplicate the card, and the second reading starts from what the first one read.",
+        limit.as_secs()));
+    error.subject = Some("is_final".into());
+    error
+}
+
 /// The components the task's work is about: those its approved specs belong to, and those
 /// whose validations a round listed; every component when it names none.
 fn task_components(project: &engine::Project, task: &Task) -> BTreeSet<String> {
@@ -334,6 +346,13 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::path::PathBuf;
     use std::sync::Mutex;
+
+    #[test]
+    fn a_read_that_ran_out_of_time_is_a_wait_to_send_again_never_an_unreadable_worktree() {
+        let refused = delivery_read_timed_out(std::time::Duration::from_secs(60));
+        assert_eq!(refused.code, "worktree_check_timed_out");
+        assert!(refused.message.contains("same interaction_id"), "{}", refused.message);
+    }
 
     const SETTINGS: &str = "format = 1\n\n[specs]\nenabled = true\n";
     const BOUNDARY: &str = "id = \"billing\"\nowns = [\"crates/billing/**\"]\n\n[[suite]]\nid = \"unit\"\nrun = [\"true\"]\ntests = [\"crates/billing/tests/*.rs\"]\n";

@@ -55,20 +55,53 @@ fn assert_guard_matches_execution(
     envelope: &CommandEnvelope,
     guarded: Option<&DomainError>,
 ) {
-    if state.validate().is_err() {
-        return;
+    if JUDGED.with_borrow(|judged| judged.state.as_ref() != Some(state)) {
+        let journaled = journaled(state).map(std::rc::Rc::new);
+        JUDGED.set(Judged { state: Some(state.clone()), journaled, executed: Vec::new() });
     }
-    let mut journaled = state.clone();
-    if !journaled.journal_every_task() {
-        return;
-    }
-    let executed = crate::rules::prepare_transition(&journaled, actor, envelope).err();
+    let (journaled, known) = JUDGED.with_borrow(|judged| {
+        let known = judged.executed.iter().find(|(a, e, _)| a == actor && e == envelope).map(|(_, _, error)| error.clone());
+        (judged.journaled.clone(), known)
+    });
+    let Some(journaled) = journaled else { return };
+    let executed = known.unwrap_or_else(|| {
+        let executed = crate::rules::prepare_transition(&journaled, actor, envelope).err();
+        JUDGED.with_borrow_mut(|judged| {
+            if judged.journaled.as_ref().is_some_and(|kept| std::rc::Rc::ptr_eq(kept, &journaled)) {
+                judged.executed.push((actor.clone(), envelope.clone(), executed.clone()));
+            }
+        });
+        executed
+    });
     assert_eq!(
         guarded,
         executed.as_ref(),
         "the guard and the command disagree on {:?}",
         envelope.command
     );
+}
+
+/// The state every button of `state` runs its command on, or none when `state` says nothing.
+fn journaled(state: &DomainState) -> Option<DomainState> {
+    if state.validate().is_err() {
+        return None;
+    }
+    let mut journaled = state.clone();
+    journaled.journal_every_task().then_some(journaled)
+}
+
+/// The last state whose buttons were judged, what they run on, and what each command did there:
+/// a screen projects the same button many times over one state, and the same command on the same
+/// state does the same.
+#[derive(Default)]
+struct Judged {
+    state: Option<DomainState>,
+    journaled: Option<std::rc::Rc<DomainState>>,
+    executed: Vec<(Actor, CommandEnvelope, Option<DomainError>)>,
+}
+
+thread_local! {
+    static JUDGED: std::cell::RefCell<Judged> = std::cell::RefCell::default();
 }
 
 /// From now on, every button this process projects runs its command on a copy, which must refuse

@@ -3,12 +3,13 @@
 //! execution. The batch is claimed from the domain outbox before Claude runs
 //! and finished as handed, retryable or uncertain afterwards; finishing an
 //! invocation never completes a Task.
-use alondra_engine_kernel::domain_runtime::RuntimeRecords as _;
-use alondra_engine_kernel::sdk_backend::SdkOf as _;
+use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
+use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use alondra_engine_ports::Runtime as _;
 use crate::engine::OrchestratorOf as _;
 use alondra_domain_model::SystemCard;
 use crate::locks::Poisonable as _;
+#[cfg(test)]
 use crate::domain_runtime::DomainRuntime;
 use crate::domain_store::OutboxMessage;
 use crate::orchestrator_process::{self as process, BatchEnd, Ownership};
@@ -158,7 +159,7 @@ fn mark_host_started(runtime: &mut Runtime) {
 }
 
 /// Marks the batch running while the daemon stops on purpose, so the next start resumes it.
-pub fn note_shutdown(domain: &DomainRuntime, home: &Path) {
+pub fn note_shutdown(domain: &dyn alondra_engine_ports::Runtime, home: &Path) {
     if load(home).is_ok_and(|runtime| runtime.active_run.is_none()) {
         return;
     }
@@ -207,33 +208,33 @@ const BATCH_CAUSE: &str = "orchestrator_batch";
 const STUCK_CAUSE: &str = "orchestrator_stuck";
 
 pub struct Executor {
-    pub domain: Arc<DomainRuntime>,
+    pub domain: Arc<dyn alondra_engine_ports::Runtime>,
     pub home: PathBuf,
     pub claude_home: PathBuf,
 }
 
 /// A notice for the orchestrator is read once Alondra handed it over (or gave it up): it no
 /// longer waits for anyone.
-pub(crate) fn read_handed_notices(domain: &DomainRuntime) {
+pub(crate) fn read_handed_notices(domain: &dyn alondra_engine_ports::Runtime) {
     read_handed(domain, |_| {});
 }
 
 /// The startup sweep finds every notice an older daemon never read: 443 on the real data, each a
 /// command that holds the domain store. Back to back they kept the store from the HTTP server's
 /// two workers for seconds, so the sweep hands it back after each notice for as long as it held it.
-pub fn read_handed_notices_in_background(domain: &DomainRuntime) {
+pub fn read_handed_notices_in_background(domain: &dyn alondra_engine_ports::Runtime) {
     read_handed(domain, |held| alondra_core::clock::blocking_sleep(held.max(SWEEP_PAUSE)));
 }
 
 const SWEEP_PAUSE: Duration = Duration::from_millis(2);
 
-fn read_handed(domain: &DomainRuntime, pause: impl Fn(Duration)) {
-    let out = match domain.store.lock_or_exit("the domain store").orchestrator_notices_out() {
+fn read_handed(domain: &dyn alondra_engine_ports::Runtime, pause: impl Fn(Duration)) {
+    let out = match domain.store().lock_or_exit("the domain store").orchestrator_notices_out() {
         Ok(out) => out,
         Err(error) => return log!("could not list the orchestrator's handed notices: {error:#}"),
     };
     for id in out {
-        let Ok(state) = domain.state() else { return };
+        let state = domain.state();
         let unread = state.interactions.get(&InteractionId::from(id.as_str())).is_some_and(|i| {
             i.recipient == Recipient::Orchestrator && matches!(&i.payload, InteractionPayload::Information { read_by } if read_by.is_empty())
         });
@@ -283,7 +284,7 @@ fn choices_text(user: &str, home: &Path, choices: &crate::domain_store::RequestL
 
 impl Executor {
     fn pending(&self) -> Result<Vec<OutboxMessage>> {
-        let store = self.domain.store.lock_or_exit("the domain store");
+        let store = self.domain.store().lock_or_exit("the domain store");
         Ok(store.pending_messages()?.into_iter()
             .filter(|message| message.recipient_kind == "orchestrator").collect())
     }
@@ -313,7 +314,7 @@ impl Executor {
                 return load(&self.home);
             }
             let (effects,operations,selection) = {
-                let store = self.domain.store.lock_or_exit("the domain store");
+                let store = self.domain.store().lock_or_exit("the domain store");
                 (store.batch_effects(&run.id)?,store.tool_operations(&run.id)?,store.batch_selection(&run.id)?)
             };
             if (!effects.is_empty() || !operations.is_empty()) && let Some(selection) = selection {
@@ -335,7 +336,7 @@ impl Executor {
     }
 
     fn give_up(&self, run: &Run, reason: &str) -> Result<()> {
-        let mut store = self.domain.store.lock_or_exit("the domain store");
+        let mut store = self.domain.store().lock_or_exit("the domain store");
         for (attempt, version) in &run.attempts {
             store.finish_message(*attempt, *version, State::Uncertain, Some(reason))?;
             store.resolve_uncertain(*attempt, *version + 1, false)?;
@@ -344,7 +345,7 @@ impl Executor {
     }
 
     fn finish(&self, run: &Run, state: State, reason: Option<&str>) -> Result<()> {
-        let mut store = self.domain.store.lock_or_exit("the domain store");
+        let mut store = self.domain.store().lock_or_exit("the domain store");
         for (attempt, version) in &run.attempts {
             store.finish_message(*attempt, *version, state, reason)?;
         }
@@ -357,7 +358,7 @@ impl Executor {
         let Some(run) = runtime.active_run.take().filter(|run| run.id == run_id) else {
             bail!("no ambiguous execution {run_id}");
         };
-        let mut store = self.domain.store.lock_or_exit("the domain store");
+        let mut store = self.domain.store().lock_or_exit("the domain store");
         if !store.settle_orchestrator_batch(&run.id, State::Discarded, Some("explicit_user_reconciliation"))? {
             for (attempt, version) in &run.attempts {
                 store.resolve_uncertain(*attempt, *version + 1, false)?;
@@ -384,7 +385,7 @@ impl Executor {
         let Some(run) = runtime.active_run.take().filter(|run| run.id == run_id) else {
             bail!("no ambiguous execution {run_id}");
         };
-        let mut store = self.domain.store.lock_or_exit("the domain store");
+        let mut store = self.domain.store().lock_or_exit("the domain store");
         if !store.settle_orchestrator_batch(&run.id, State::Retryable, Some("explicit_user_reconciliation"))? {
             for (attempt, version) in &run.attempts {
                 store.resolve_uncertain(*attempt, *version + 1, true)?;
@@ -428,7 +429,7 @@ impl Executor {
     /// the one before) reads the whole state; one that resumes it reads what changed and what the
     /// orchestrator owes now.
     fn prompt(&self, runtime: &Runtime, opening: Option<&str>, projects_root: Option<&Path>, messages: &[OutboxMessage]) -> Result<String> {
-        let state = self.domain.state()?;
+        let state = self.domain.state();
         let mut text = String::from("You are Alondra's orchestrator. Load the alondra-orchestrator skill. Process this inbox batch with the Alondra tools; use Alondra ask for user questions. Every open Request below marked (no task of its own) leaves this batch with its Tasks, an answer given with close_request, folded into the open Task that already covers it, or a question to the user: an answer written only in this conversation reaches nobody. Before create_task, compare each such Request with the open Tasks listed below: when one already covers what it asks, create no Task; send what is new to that Task's node and close the Request with close_request and folded_into naming that Task (outcome folded). Never two Tasks for the same work. A Request that lists its tasks already has them: never give it Tasks again unless every one of them has ended. After processing the batch, finish this invocation. Do not wait or poll for future work.\n");
         if opening.is_none() {
             text = String::from("You are Alondra's orchestrator, in the conversation that holds your skill and the batches before this one. Process this inbox batch with the Alondra tools; use Alondra ask for user questions. Every open Request below marked (no task of its own) leaves this batch with its Tasks, an answer given with close_request, folded into the open Task that already covers it (outcome folded), or a question to the user. Before create_task, compare each such Request with the open Tasks listed below: never two Tasks for the same work. After processing the batch, finish this invocation. Do not wait or poll for future work.\n");
@@ -451,7 +452,7 @@ impl Executor {
             let header = format!("\nCONFIRMED BATCH HANDOFF {}: {}. Continue pending GOALS from current committed state; never replay previous tool calls. Use batch_outcomes for its durable references.\n",handoff.run_id,handoff.reason);
             if transfer.len()+header.len()>8192 {transfer.push_str("More batch references were omitted from this bounded prompt.\n");break;}
             transfer.push_str(&header);
-            let store = self.domain.store.lock_or_exit("the domain store");
+            let store = self.domain.store().lock_or_exit("the domain store");
             for effect in store.batch_effects(&handoff.run_id)?.into_iter().take(8) {
                 let line = format!("Confirmed domain command {} ({}) at revision {}; receipt {}.\n",effect.command_id,effect.kind,effect.revision,effect.receipt_ref.command_id);
                 if transfer.len()+line.len()>8192 {break;}
@@ -460,7 +461,7 @@ impl Executor {
         }
         text.push_str(&transfer);
         let user = alondra_core::config::user_name();
-        let opened = self.domain.store.lock_or_exit("the domain store").request_times()?;
+        let opened = self.domain.store().lock_or_exit("the domain store").request_times()?;
         let shown = if opening.is_some() { Shown::Whole } else { Shown::Open };
         text.push_str(&summary(&state, &Ages { now: now_millis(), opened }, shown, |request| self.domain.request_launch(request).ok().flatten()
             .map(|choices| choices_text(&user, &self.home, &choices))));
@@ -474,7 +475,7 @@ impl Executor {
         for message in messages {
             text.push_str(&format!("\n{}\n", self.domain.engine().render_message(&state, message)));
             if let Some(case) = message.interaction_id.as_ref().and_then(|id| state.interactions.get(&InteractionId(id.clone()))) {
-                text.push_str(&crate::stall_context::context(&self.domain, &state, case));
+                text.push_str(&crate::stall_context::context(&*self.domain, &state, case));
             }
         }
         Ok(text)
@@ -517,21 +518,21 @@ impl Executor {
         now: Option<i64>,
     ) -> Result<()> {
         let now = now.unwrap_or_else(now_millis);
-        crate::orchestrator_inbox::settle_overdue(&self.domain, now);
+        crate::orchestrator_inbox::settle_overdue(&*self.domain, now);
         self.repair_incomplete().await?;
         if *stop.borrow() { return Ok(()); }
         self.apply_problem_answers()?;
         let mut runtime = load(&self.home)?;
-        self.domain.orchestrator_rests.store(runtime.rests, std::sync::atomic::Ordering::Relaxed);
+        self.domain.orchestrator_rests().store(runtime.rests, std::sync::atomic::Ordering::Relaxed);
         self.domain.engine().follow_usage(now);
         if self.domain.engine().usage_pause().is_some_and(|pause|pause.by_user) { return Ok(()); }
         if runtime.active_run.is_none() {
-            crate::orchestrator_inbox::hand_replans(&self.domain);
+            crate::orchestrator_inbox::hand_replans(&*self.domain);
         }
         if runtime.active_run.is_some() || runtime.retry_at.is_some_and(|at| at > now) {
             return Ok(());
         }
-        let selection = match crate::orchestrator_provider::selection(&self.domain, &self.home, now) {
+        let selection = match crate::orchestrator_provider::selection(&*self.domain, &self.home, now) {
             Ok(selection) => selection,
             Err(error) => {
                 if self.domain.engine().account_wait().wait_for(&error.message) { log!("orchestrator waits for account/model selection: {}", error.message); }
@@ -541,7 +542,7 @@ impl Executor {
         if self.domain.engine().account_wait().end() { log!("orchestrator resumes with {}", selection.account.wire_id()); }
         if self.domain.engine().usage_pause().is_some() { return Ok(()); }
         {
-            let mut store = self.domain.store.lock_or_exit("the domain store");
+            let mut store = self.domain.store().lock_or_exit("the domain store");
             store.discard_expired_orchestrator_messages(
                 now.saturating_sub(crate::domain_store::ORCHESTRATOR_MESSAGE_TTL_MS),
             )?;
@@ -554,7 +555,7 @@ impl Executor {
                 fits
             }).collect();
         if pending.is_empty() && runtime.pending_resolutions.is_empty() {
-            crate::orchestrator_inbox::hand_replans(&self.domain);
+            crate::orchestrator_inbox::hand_replans(&*self.domain);
             if runtime.last_error.is_some() {
                 log!("orchestrator: the messages its failed start was retrying expired; the failure no longer holds the inbox ({})",
                     runtime.last_error.as_deref().unwrap_or_default());
@@ -564,7 +565,7 @@ impl Executor {
                 runtime.consecutive_failures = 0;
                 self.save(&runtime)?;
             }
-            crate::orchestrator_inbox::settle(&self.domain);
+            crate::orchestrator_inbox::settle(&*self.domain);
             return Ok(());
         }
         let (Some(orchestrator_plugin), Some(node_plugin)) = (
@@ -584,12 +585,12 @@ impl Executor {
             _ => process::uuid()?,
         };
         let resume = migration.is_none();
-        let state = self.domain.state()?;
+        let state = self.domain.state();
         let epoch = state.data_epoch.clone();
         let asked = crate::orchestrator_inbox::asked(&state);
         drop(state);
         let ids: Vec<i64> = pending.iter().map(|message| message.id).collect();
-        let (claims, owner) = self.domain.store.lock_or_exit("the domain store")
+        let (claims, owner) = self.domain.store().lock_or_exit("the domain store")
             .claim_selected_orchestrator_batch(&ids, &run_id, &session, epoch, Some(&selection))?;
         self.domain.orchestrator().runs.lock_or_recover("the orchestrator runs").insert(run_id.clone());
         let attempts: Vec<(i64, u64)> = claims.iter().map(|claim| (claim.attempt_id, claim.version)).collect();
@@ -598,7 +599,7 @@ impl Executor {
             return Ok(());
         }
         self.domain.engine().log_account_choice("orchestrator batch", &selection.account, now);
-        let state = self.domain.state()?;
+        let state = self.domain.state();
         let replans_only = crate::orchestrator_inbox::only_replan_reminders(claimed.iter()
             .map(|m| m.interaction_id.as_ref().and_then(|id| state.interactions.get(&InteractionId(id.clone()))).and_then(|card| card.system_card.as_ref())));
         drop(state);
@@ -673,7 +674,7 @@ impl Executor {
         };
         let changes = self.domain.end_execution(&run_id);
         let refused_before_any_work = output.stream.denied && changes.is_empty() && !output.stream.may_have_effects()
-            && self.domain.store.lock_or_exit("the domain store").tool_operations(&run_id)?.is_empty();
+            && self.domain.store().lock_or_exit("the domain store").tool_operations(&run_id)?.is_empty();
         let logical_stop = if output.stream.denied { Some(BatchStop::Denied) }
             else if output.stream.native_request_rejected { Some(BatchStop::Interrupted) }
             else { None };
@@ -695,7 +696,7 @@ impl Executor {
         }
         let Some(run) = runtime.active_run.clone() else { return Ok(()) };
         let end = if runtime.cancel_requested {
-            let has_effects = !changes.is_empty() || !self.domain.store.lock_or_exit("the domain store").tool_operations(&run_id)?.is_empty();
+            let has_effects = !changes.is_empty() || !self.domain.store().lock_or_exit("the domain store").tool_operations(&run_id)?.is_empty();
             BatchEnd::Cancelled { effects: has_effects.then_some(changes.clone()) }
         } else if refused_before_any_work {
             BatchEnd::NotStarted { why: output.stream.error.clone().unwrap_or_else(|| "The provider denied the batch before it called any Alondra tool".into()) }
@@ -729,10 +730,10 @@ impl Executor {
         if !matches!(end, BatchEnd::Handled | BatchEnd::Cancelled { .. })
             && let Some(reset) = output.stream.limit()
         {
-            crate::orchestrator_provider::record_limit(&self.domain, &selection, reset, now_millis());
+            crate::orchestrator_provider::record_limit(&*self.domain, &selection, reset, now_millis());
         }
         if output.stream.denied && matches!(end, BatchEnd::NotStarted { .. }) && selection.account.provider == alondra_core::accounts::Provider::Codex {
-            crate::orchestrator_provider::record_policy_refused(&self.domain, &selection, now_millis());
+            crate::orchestrator_provider::record_policy_refused(&*self.domain, &selection, now_millis());
         }
         if !matches!(end, BatchEnd::Handled) {
             log!("orchestrator: batch {} did not end handled ({:?}); result received: {}, success: {}, denied: {}, storage failure: {}, native request rejected: {}, restarted: {}; admitted {:?}; unconfirmed {:?}",
@@ -790,11 +791,11 @@ impl Executor {
     /// step; a message still waiting is the next batch's, and settling before it would close or
     /// remind about a request the orchestrator has not seen yet.
     fn handled(&self, mut runtime: Runtime, run: &Run, (requests, suggestions): &(Vec<RequestId>, Vec<InteractionId>)) -> Result<()> {
-        self.domain.store.lock_or_exit("the domain store").finish_batch(&run.id)?;
+        self.domain.store().lock_or_exit("the domain store").finish_batch(&run.id)?;
         self.domain.orchestrator().runs.lock_or_recover("the orchestrator runs").remove(&run.id);
-        let settled = self.domain.store.lock_or_exit("the domain store").settle_orchestrator_batch(&run.id, State::Handed, None)?;
+        let settled = self.domain.store().lock_or_exit("the domain store").settle_orchestrator_batch(&run.id, State::Handed, None)?;
         if !settled { self.finish(run, State::Handed, None)?; }
-        read_handed_notices(&self.domain);
+        read_handed_notices(&*self.domain);
         if let Err(error) = self.domain.announce_request_tasks() {
             log!("orchestrator: batch {} could not announce its tasks: {error}", run.id);
         }
@@ -814,7 +815,7 @@ impl Executor {
             let _ = self.domain.withdraw_problem(&InteractionId(problem));
         }
         for handoff in prior_handoffs {
-            self.domain.store.lock_or_exit("the domain store").finish_batch(&handoff.run_id)?;
+            self.domain.store().lock_or_exit("the domain store").finish_batch(&handoff.run_id)?;
             self.domain.orchestrator().runs.lock_or_recover("the orchestrator runs").remove(&handoff.run_id);
         }
         self.save(&runtime)?;
@@ -823,13 +824,13 @@ impl Executor {
         // hands at every rest, or the word to go on after the task limit, must not keep what it
         // owes the nodes from ever being settled.
         let waiting = !self.pending()?.is_empty();
-        crate::orchestrator_inbox::hand_replans(&self.domain);
+        crate::orchestrator_inbox::hand_replans(&*self.domain);
         self.go_on_after_the_task_limit(run)?;
         if waiting {
             return Ok(());
         }
-        crate::orchestrator_inbox::settle(&self.domain);
-        let state = self.domain.state()?;
+        crate::orchestrator_inbox::settle(&*self.domain);
+        let state = self.domain.state();
         let left = crate::orchestrator_inbox::unresolved(&state, requests, suggestions);
         if !left.is_empty() {
             log!("orchestrator: batch {} left without an outcome: {}", run.id, left.join(", "));
@@ -841,7 +842,7 @@ impl Executor {
     /// next turn starts at once to create them, and nothing waits for a clock.
     fn go_on_after_the_task_limit(&self, run: &Run) -> Result<()> {
         use alondra_domain_model::orchestrator_batch::TURN_TASK_LIMIT;
-        let created = self.domain.store.lock_or_exit("the domain store").tasks_created_in(&run.id)?;
+        let created = self.domain.store().lock_or_exit("the domain store").tasks_created_in(&run.id)?;
         if created < TURN_TASK_LIMIT {
             return Ok(());
         }
@@ -859,7 +860,7 @@ impl Executor {
         let Some((backend, _)) = self.domain.sdk() else { return false };
         match conversation.provider {
             alondra_core::accounts::Provider::Claude => alondra_core::accounts::AccountId::parse(&conversation.account).ok()
-                .and_then(|account| crate::orchestrator_sdk::conversation_kept(&self.domain, backend, &self.home, &account, directory, &conversation.id))
+                .and_then(|account| crate::orchestrator_sdk::conversation_kept(&*self.domain, backend, &self.home, &account, directory, &conversation.id))
                 .is_some_and(|kept| !kept),
             alondra_core::accounts::Provider::Codex => backend.for_provider(alondra_core::accounts::Provider::Codex, &self.home)
                 .is_ok_and(|backend| !backend.state_root.join("native-threads").join(&conversation.id).exists()),
@@ -879,7 +880,7 @@ impl Executor {
         }
         let file = match (previous.provider, self.domain.sdk(), alondra_core::accounts::AccountId::parse(&previous.account)) {
             (alondra_core::accounts::Provider::Claude, Some((backend, _)), Ok(account)) =>
-                crate::orchestrator_sdk::keep_conversation(&self.domain, backend, &self.home, &account, directory, &previous.id),
+                crate::orchestrator_sdk::keep_conversation(&*self.domain, backend, &self.home, &account, directory, &previous.id),
             _ => None,
         };
         handoff(previous, why, file.as_deref())
@@ -887,7 +888,7 @@ impl Executor {
 
     /// What a batch was about, as the user knows it: the cards and tasks its messages came from.
     fn subjects(&self, messages: &[OutboxMessage]) -> Vec<String> {
-        let Ok(state) = self.domain.state() else { return vec![] };
+        let state = self.domain.state();
         let mut subjects: Vec<String> = vec![];
         for message in messages {
             let interaction = message.interaction_id.as_ref().and_then(|id| state.interactions.get(&InteractionId(id.clone())));
@@ -918,13 +919,13 @@ impl Executor {
             return;
         }
         runtime.rests = runtime.rests.saturating_add(1);
-        self.domain.orchestrator_rests.store(runtime.rests, std::sync::atomic::Ordering::Relaxed);
+        self.domain.orchestrator_rests().store(runtime.rests, std::sync::atomic::Ordering::Relaxed);
     }
 
     fn failed(&self, mut runtime: Runtime, run: &Run, error: String, problem: Option<BatchProblem>) -> Result<()> {
         self.rested(&mut runtime, run);
         let done = self.failed_batch(runtime, run, error, problem);
-        crate::orchestrator_inbox::hand_replans(&self.domain);
+        crate::orchestrator_inbox::hand_replans(&*self.domain);
         done
     }
 
@@ -1009,7 +1010,7 @@ impl Executor {
     /// The user's answer to a failed batch's Problem is the decision on that execution; a
     /// Problem whose execution was settled some other way stops waiting.
     pub(crate) fn apply_problem_answers(&self) -> Result<()> {
-        let state = self.domain.state()?;
+        let state = self.domain.state();
         let mut runtime = load(&self.home)?;
         for interaction in state.interactions.values().filter(|card| card.author == Author::System
             && matches!(card.system_card, Some(SystemCard::StuckProblem)) && !card.withdrawn)
@@ -1160,7 +1161,7 @@ pub fn status(executor: &Executor) -> Result<serde_json::Value> {
         (_, Some(_)) => "failed",
         (None, None) => "idle",
     };
-    let state = executor.domain.state()?;
+    let state = executor.domain.state();
     let owes = crate::orchestrator_inbox::ledger(&state, true).len();
     let handed_to_you = state.interactions.values()
         .filter(|i| matches!(i.system_card, Some(alondra_domain_model::SystemCard::Inbox { about: alondra_domain_model::InboxCard::UnsplitProblem, .. })) && state.open(i))
@@ -1181,7 +1182,7 @@ pub fn status(executor: &Executor) -> Result<serde_json::Value> {
     }))
 }
 
-pub fn executor(domain: Arc<DomainRuntime>, home: &Path) -> Executor {
+pub fn executor(domain: Arc<dyn alondra_engine_ports::Runtime>, home: &Path) -> Executor {
     Executor { domain, home: home.to_owned(), claude_home: crate::watcher::claude_home() }
 }
 
@@ -1192,11 +1193,11 @@ pub struct Api;
 
 impl alondra_engine_ports::domain_api::OrchestratorApi for Api {
     fn status(&self, runtime: Arc<dyn alondra_engine_ports::Runtime>, home: &Path) -> Result<serde_json::Value> {
-        status(&executor(DomainRuntime::shared(runtime), home))
+        status(&executor(runtime, home))
     }
 
     fn decide(&self, runtime: Arc<dyn alondra_engine_ports::Runtime>, home: &Path, decision: Decision, body: Option<&serde_json::Value>) -> serde_json::Value {
-        decide(&executor(DomainRuntime::shared(runtime), home), decision, body)
+        decide(&executor(runtime, home), decision, body)
     }
 
     fn active_run(&self, home: &Path) -> Result<alondra_engine_ports::orchestrator::ActiveRun> {
@@ -1225,7 +1226,7 @@ pub fn decide(executor: &Executor, decision: Decision, body: Option<&serde_json:
     }
 }
 
-pub async fn run(domain: Arc<DomainRuntime>, home: PathBuf, claude_home: PathBuf) -> Result<()> {
+pub async fn run(domain: Arc<dyn alondra_engine_ports::Runtime>, home: PathBuf, claude_home: PathBuf) -> Result<()> {
     let executor = Arc::new(Executor { domain, home: home.clone(), claude_home });
     let directory = home.join("runtime/orchestrator");
     let _ownership = loop {
@@ -1339,12 +1340,12 @@ pub mod testing {
         environment
     }
 
-    fn seed_command(domain:&DomainRuntime,id:&str,command:Command) {
-        let state=domain.state().unwrap();
+    fn seed_command(domain:&dyn alondra_engine_ports::Runtime,id:&str,command:Command) {
+        let state=domain.state();
         domain.execute_as_system(CommandEnvelope {protocol_version:PROTOCOL_VERSION,data_epoch:state.data_epoch.clone(),command_id:id.into(),expected_revision:state.revision,command}).unwrap();
     }
 
-    pub fn seed_native_metadata(domain:&DomainRuntime, home:&std::path::Path) {
+    pub fn seed_native_metadata(domain:&dyn alondra_engine_ports::Runtime, home:&std::path::Path) {
         let option_path = alondra_core::options::path_in(&home);
             if !option_path.exists() {
                 std::fs::write(&option_path, "[accounts]\nconnected=[\"claude\"]\n[model_profiles.claude.orchestrator]\nmode=\"ordered_candidates\"\ncandidates=[{model=\"opus\"}]\n").unwrap();
@@ -1363,13 +1364,13 @@ pub mod testing {
                 use alondra_core::model_selection::{AccountModelCatalog,CatalogModel};
                 let key = AccountKey::new(Provider::Claude,AccountId::default_account());
                 if domain.read().state().accounts.is_empty() {
-                seed_command(&domain,"fixture-account",Command::RecordAccounts { accounts: vec![AccountStatus { antigravity: None, provider: Provider::Claude,id: key.account.clone(),name:"Default".into(),state:AccountState::SignedIn,native_identity: None, email:None,plan:None,billing:AccountBilling::default(),sign_ins: 0, profile: None }],reserve:alondra_core::usage::default_reserve() });
+                seed_command(domain,"fixture-account",Command::RecordAccounts { accounts: vec![AccountStatus { antigravity: None, provider: Provider::Claude,id: key.account.clone(),name:"Default".into(),state:AccountState::SignedIn,native_identity: None, email:None,plan:None,billing:AccountBilling::default(),sign_ins: 0, profile: None }],reserve:alondra_core::usage::default_reserve() });
                 }
-                seed_command(&domain,"fixture-account-order",Command::RecordAccountConfiguration { order:vec![key.clone()],version:"fixture-accounts".into() });
+                seed_command(domain,"fixture-account-order",Command::RecordAccountConfiguration { order:vec![key.clone()],version:"fixture-accounts".into() });
                 let file = alondra_core::options::OptionsFile::parse(&std::fs::read_to_string(&option_path).unwrap()).unwrap();
                 let version = alondra_core::model_selection::profiles_version(&file.model_profiles);
-                seed_command(&domain,"fixture-model-profiles",Command::RecordModelProfiles { profiles:file.model_profiles,version });
-                seed_command(&domain,"fixture-model-catalog",Command::RecordModelCatalog { catalog:AccountModelCatalog { account:key,revision:"fixture-models".into(),models:vec![CatalogModel { model:"opus".into(),display_name:"Native fixture model".into(),reasoning_efforts:vec![],default_reasoning_effort:None,context_window:Some(200000),input_modalities:vec!["text".into()],is_default:false,hidden:false }],native_default:None,measured_at:0 } });
+                seed_command(domain,"fixture-model-profiles",Command::RecordModelProfiles { profiles:file.model_profiles,version });
+                seed_command(domain,"fixture-model-catalog",Command::RecordModelCatalog { catalog:AccountModelCatalog { account:key,revision:"fixture-models".into(),models:vec![CatalogModel { model:"opus".into(),display_name:"Native fixture model".into(),reasoning_efforts:vec![],default_reasoning_effort:None,context_window:Some(200000),input_modalities:vec!["text".into()],is_default:false,hidden:false }],native_default:None,measured_at:0 } });
             }
     }
 
@@ -1377,11 +1378,11 @@ pub mod testing {
         /// The orchestrator of `domain` through the SDK on `backend`, with Alondra's plugins
         /// registered in `root`; it keeps `root` and `hosts` until it is dropped. A test crate whose
         /// doubled hosts a model plays gives it the backend of that model.
-        pub fn serving<R: AsRef<Path> + Send + 'static>(root: R, domain: Arc<DomainRuntime>, home: PathBuf, backend: crate::sdk_backend::SdkBackend, hosts: Box<dyn Send>) -> Self {
+        pub fn serving<R: AsRef<Path> + Send + 'static>(root: R, domain: Arc<dyn alondra_engine_ports::Runtime>, home: PathBuf, backend: crate::sdk_backend::SdkBackend, hosts: Box<dyn Send>) -> Self {
             let (folder, owner) = (root.as_ref().to_owned(), root);
             let claude_home = registered_plugins(&folder);
-            domain.enable_sdk(backend);
-            seed_native_metadata(&domain,&home);
+            crate::sdk_backend::enable(&domain, backend);
+            seed_native_metadata(&*domain,&home);
             let ownership = Ownership::acquire(&home.join("runtime/orchestrator")).unwrap().unwrap();
             Self {
                 executor: Executor { domain, home, claude_home: claude_home.clone() }, _ownership: ownership,
@@ -1398,12 +1399,12 @@ pub mod testing {
             self.played.as_ref().map(|played| &played.model)
         }
 
-        pub fn domain(&self) -> &DomainRuntime {
-            &self.executor.domain
+        pub fn domain(&self) -> &dyn alondra_engine_ports::Runtime {
+            &*self.executor.domain
         }
 
         pub fn run(&self, actor: Actor, id: &str, command: Command) {
-            let state = self.domain().state().unwrap();
+            let state = self.domain().state();
             self.domain().execute(&actor, &CommandEnvelope {
                 protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(),
                 command_id: id.into(), expected_revision: state.revision, command,
@@ -1412,7 +1413,7 @@ pub mod testing {
 
         /// A node working on task `t` asks the orchestrator `body`: one orchestrator inbox message.
         pub fn ask(&self, n: u32, body: &str) {
-            if self.domain().state().unwrap().tasks.is_empty() {
+            if self.domain().state().tasks.is_empty() {
                 self.run(Actor::System, "agent", Command::RegisterAgent { agent_id: "a".into(), name: "A".into(), at: 0 });
                 self.run(Actor::Orchestrator { generation: 0 }, "request", Command::CreateRequest { request_id: "r".into(), body: "Work".into(), auto_merge: false, maintenance: false, message: false });
                 self.run(Actor::Orchestrator { generation: 0 }, "task", Command::CreateTask { priority: Default::default(), plan_items: None, continues: None,
@@ -1515,20 +1516,20 @@ pub mod testing {
         }
 
         pub fn pending(&self) -> usize {
-            self.domain().store.lock_or_exit("the domain store").pending_messages().unwrap().into_iter().filter(|m| m.recipient_kind == "orchestrator").count()
+            self.domain().store().lock_or_exit("the domain store").pending_messages().unwrap().into_iter().filter(|m| m.recipient_kind == "orchestrator").count()
         }
 
         pub fn attempts(&self) -> Vec<String> {
-            self.domain().store.lock_or_exit("the domain store").delivery_evidence_page(0).unwrap().into_iter()
+            self.domain().store().lock_or_exit("the domain store").delivery_evidence_page(0).unwrap().into_iter()
                 .filter(|i| i.recipient_kind == "orchestrator").map(|i| i.state).collect()
         }
 
         pub fn cards(&self, prefix: &str) -> Vec<String> {
-            self.domain().state().unwrap().interactions.keys().filter(|id| id.0.starts_with(prefix)).map(|id| id.0.clone()).collect()
+            self.domain().state().interactions.keys().filter(|id| id.0.starts_with(prefix)).map(|id| id.0.clone()).collect()
         }
 
         pub fn unresolved(&self) -> Vec<String> {
-            let state = self.domain().state().unwrap();
+            let state = self.domain().state();
             let requests: Vec<RequestId> = state.requests.keys().cloned().collect();
             let suggestions: Vec<InteractionId> = state.interactions.keys().cloned().collect();
             crate::orchestrator_inbox::unresolved(&state, &requests, &suggestions)
@@ -1609,8 +1610,8 @@ mod tests {
     use alondra_domain_model::*;
     use alondra_core::accounts::{AccountBilling, AccountId};
 
-    fn command(domain: &DomainRuntime, actor: Actor, id: &str, command: Command) {
-        let state = domain.state().unwrap();
+    fn command(domain: &dyn alondra_engine_ports::Runtime, actor: Actor, id: &str, command: Command) {
+        let state = domain.state();
         domain.execute(&actor, &CommandEnvelope {
             protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(),
             command_id: id.into(), expected_revision: state.revision, command,
@@ -1622,15 +1623,15 @@ mod tests {
         f.ask(n, &format!("Where do I put change {n}?"));
     }
 
-    fn outbox(domain: &DomainRuntime) -> Vec<(i64, String)> {
-        domain.store.lock().unwrap().pending_messages().unwrap().into_iter()
+    fn outbox(domain: &dyn alondra_engine_ports::Runtime) -> Vec<(i64, String)> {
+        domain.store().lock().unwrap().pending_messages().unwrap().into_iter()
             .filter(|m| m.recipient_kind == "orchestrator").map(|m| (m.id, m.state)).collect()
     }
 
     /// The reminders `settle` sent back to the orchestrator when a batch left something open.
-    fn reminders(domain: &DomainRuntime) -> Vec<String> {
+    fn reminders(domain: &dyn alondra_engine_ports::Runtime) -> Vec<String> {
         use alondra_domain_model::orchestrator_cards::{UNANSWERED_NOTICE_PREFIX, UNSETTLED_NOTICE_PREFIX, UNSPLIT_NOTICE_PREFIX};
-        domain.store.lock().unwrap().pending_messages().unwrap().into_iter()
+        domain.store().lock().unwrap().pending_messages().unwrap().into_iter()
             .filter(|m| m.recipient_kind == "orchestrator")
             .filter_map(|m| m.interaction_id)
             .filter(|id| [UNANSWERED_NOTICE_PREFIX, UNSETTLED_NOTICE_PREFIX, UNSPLIT_NOTICE_PREFIX].iter().any(|prefix| id.starts_with(prefix)))
@@ -1638,15 +1639,15 @@ mod tests {
     }
 
     /// The orchestrator's inbox without those reminders.
-    fn unhandled(domain: &DomainRuntime) -> Vec<(i64, String)> {
+    fn unhandled(domain: &dyn alondra_engine_ports::Runtime) -> Vec<(i64, String)> {
         let reminders = reminders(domain);
-        domain.store.lock().unwrap().pending_messages().unwrap().into_iter()
+        domain.store().lock().unwrap().pending_messages().unwrap().into_iter()
             .filter(|m| m.recipient_kind == "orchestrator" && m.interaction_id.as_ref().is_none_or(|id| !reminders.contains(id)))
             .map(|m| (m.id, m.state)).collect()
     }
 
-    fn attempts(domain: &DomainRuntime) -> Vec<(i64, String, Option<String>)> {
-        domain.store.lock().unwrap().delivery_evidence_page(0).unwrap().into_iter()
+    fn attempts(domain: &dyn alondra_engine_ports::Runtime) -> Vec<(i64, String, Option<String>)> {
+        domain.store().lock().unwrap().delivery_evidence_page(0).unwrap().into_iter()
             .filter(|i| i.recipient_kind == "orchestrator").map(|i| (i.message_id, i.state, i.reason)).collect()
     }
 
@@ -1684,7 +1685,7 @@ mod tests {
         f.tell("after-full", "The request after disk space returns");
         f.tick().await;
         assert_eq!(f.starts().len(), 2, "writes recovered but active_run silently blocked the next batch");
-        let evidence = f.domain().store.lock().unwrap().delivery_evidence_page(0).unwrap();
+        let evidence = f.domain().store().lock().unwrap().delivery_evidence_page(0).unwrap();
         assert_eq!(evidence.iter().filter(|attempt| attempt.recipient_kind == "orchestrator").count(), 2, "a finished batch must not be replayed");
         assert!(load(&f.executor.home).unwrap().active_run.is_none());
         assert!(f.cards(PROBLEM_PREFIX).is_empty());
@@ -1693,7 +1694,7 @@ mod tests {
     #[tokio::test]
     async fn a_batch_reaches_one_invocation_with_a_bound_capability_and_is_handed_once() {
         let f = fixture();
-        let domain = &f.executor.domain;
+        let domain = &*f.executor.domain;
         ask_orchestrator(&f, 1);
         ask_orchestrator(&f, 2);
         assert_eq!(outbox(domain).len(), 2);
@@ -1712,12 +1713,12 @@ mod tests {
         let runtime = load(&f.executor.home).unwrap();
         assert!(runtime.active_run.is_none() && runtime.session_id.is_some() && runtime.last_error.is_none());
         let session = runtime.session_id.clone().unwrap();
-        assert_eq!(domain.state().unwrap().orchestrator_session, Some(session.as_str().into()), "the domain names the orchestrator by its session");
-        let state = domain.state().unwrap();
+        assert_eq!(domain.state().orchestrator_session, Some(session.as_str().into()), "the domain names the orchestrator by its session");
+        let state = domain.state();
         assert!(state.orchestrator_batch_base.is_some_and(|base| state.tasks.values().all(|task| task.created_revision < base)),
             "the batch starts after every task it was shown: {:?}", state.orchestrator_batch_base);
         {
-            let store = domain.store.lock().unwrap();
+            let store = domain.store().lock().unwrap();
             for item in store.delivery_evidence_page(0).unwrap().into_iter().filter(|i| i.recipient_kind == "orchestrator" && i.state == "handed") {
                 assert_eq!(store.orchestrator_delivery(item.attempt_id).unwrap().as_deref(), Some(session.as_str()), "each message records the session it was handed to");
             }
@@ -1750,7 +1751,7 @@ mod tests {
     #[tokio::test]
     async fn a_run_that_worked_around_a_refused_read_is_handed_and_frees_the_orchestrator() {
         let f = fixture();
-        let domain = &f.executor.domain;
+        let domain = &*f.executor.domain;
         let projects = f.root.join("projects");
         std::fs::create_dir_all(&projects).unwrap();
         std::fs::write(alondra_core::options::path_in(&f.executor.home), format!("projects_root = {:?}\n", projects.to_str().unwrap())).unwrap();
@@ -1773,7 +1774,7 @@ mod tests {
     #[tokio::test]
     async fn a_run_that_cannot_be_prepared_is_released_for_retry_instead_of_left_running() {
         let f = fixture();
-        let domain = &f.executor.domain;
+        let domain = &*f.executor.domain;
         ask_orchestrator(&f, 1);
         let blocked = f.executor.home.join("domain-capabilities.json.next");
         std::fs::create_dir_all(blocked.join("occupied")).unwrap();
@@ -1798,7 +1799,7 @@ mod tests {
     #[tokio::test]
     async fn stale_orchestrator_messages_expire_before_execution_but_boundary_messages_remain() {
         let f = fixture();
-        let domain = &f.executor.domain;
+        let domain = &*f.executor.domain;
         ask_orchestrator(&f, 1);
         ask_orchestrator(&f, 2);
         command(domain, Actor::System, "user-info", Command::PublishInformation {
@@ -1807,7 +1808,7 @@ mod tests {
         });
         let cutoff = now_millis().saturating_sub(crate::domain_store::ORCHESTRATOR_MESSAGE_TTL_MS);
         {
-            let mut store = domain.store.lock().unwrap();
+            let mut store = domain.store().lock().unwrap();
             store.sqlite_mut().set_message_created_at_for_test(1, cutoff - 1).unwrap();
             store.sqlite_mut().set_message_created_at_for_test(2, cutoff).unwrap();
             let user_message = store.pending_messages().unwrap().into_iter()
@@ -1825,7 +1826,7 @@ mod tests {
 
         f.tick().await;
 
-        let mut store = domain.store.lock().unwrap();
+        let mut store = domain.store().lock().unwrap();
         assert_eq!(store.sqlite().message_outbox_state_for_test(1).unwrap(), "discarded");
         assert_eq!(store.sqlite().message_outbox_state_for_test(2).unwrap(), "handed");
         assert_eq!(store.pending_messages().unwrap().iter().filter(|message| message.recipient_kind == "user").count(), 1,
@@ -1840,13 +1841,13 @@ mod tests {
     #[tokio::test]
     async fn a_request_whose_message_expired_during_failed_starts_goes_back_to_the_orchestrator() {
         let f = fixture();
-        let domain = &f.executor.domain;
+        let domain = &*f.executor.domain;
         command(domain, Actor::User { user_id: "u".into() }, "request", Command::CreateRequest {
             request_id: "lost".into(), body: "Fix the login".into(), auto_merge: false, maintenance: false, message: false,
         });
         let message = outbox(domain)[0].0;
         {
-            let mut store = domain.store.lock().unwrap();
+            let mut store = domain.store().lock().unwrap();
             let claim = store.claim_message(message).unwrap().unwrap();
             assert!(store.finish_message(claim.attempt_id, claim.version, State::Retryable, Some("orchestrator_launch_failed")).unwrap());
             let expired = now_millis().saturating_sub(crate::domain_store::ORCHESTRATOR_MESSAGE_TTL_MS) - 1;
@@ -1865,11 +1866,11 @@ mod tests {
     #[test]
     fn orchestrator_claim_rechecks_expiry_and_keeps_the_exact_cutoff_eligible() {
         let f = fixture();
-        let domain = &f.executor.domain;
+        let domain = &*f.executor.domain;
         ask_orchestrator(&f, 1);
         ask_orchestrator(&f, 2);
         let created_at = 1_000;
-        let mut store = domain.store.lock().unwrap();
+        let mut store = domain.store().lock().unwrap();
         store.sqlite_mut().set_message_created_at_for_test(1, created_at).unwrap();
         store.sqlite_mut().set_message_created_at_for_test(2, created_at).unwrap();
 
@@ -1889,8 +1890,8 @@ mod tests {
             "discarding an unclaimed message does not invent a delivery attempt");
     }
 
-    fn answer_problem(domain: &DomainRuntime, run_id: &str, option: &str) {
-        let state = domain.state().unwrap();
+    fn answer_problem(domain: &dyn alondra_engine_ports::Runtime, run_id: &str, option: &str) {
+        let state = domain.state();
         domain.execute(&Actor::User { user_id: "device:phone".into() }, &CommandEnvelope {
             protocol_version: PROTOCOL_VERSION,
             data_epoch: state.data_epoch.clone(),
@@ -1912,15 +1913,15 @@ mod tests {
     fn an_unconfirmed_batch_is_a_problem_card_and_its_answer_is_the_decision() {
         for (option, replays) in [("retry", true), ("continue", false)] {
             let f = fixture();
-            let domain = &f.executor.domain;
+            let domain = &*f.executor.domain;
             ask_orchestrator(&f, 1);
             let pending = unhandled(domain)[0].0;
-            let claim = domain.store.lock().unwrap().claim_message(pending).unwrap().unwrap();
-            let epoch = domain.state().unwrap().data_epoch.clone();
+            let claim = domain.store().lock().unwrap().claim_message(pending).unwrap().unwrap();
+            let epoch = domain.state().data_epoch.clone();
             let run = Run { id: "unconfirmed-decision".into(), message_ids: vec![claim.message.id],
                 attempts: vec![(claim.attempt_id, claim.version)], started_at: 1, spawned: true, replans_only: false };
             {
-                let mut store = domain.store.lock().unwrap();
+                let mut store = domain.store().lock().unwrap();
                 store.bind_batch_effects(&run.id, &epoch).unwrap();
                 store.begin_tool_operation(&run.id, "call", "interrupt", &serde_json::json!({"session_id":"a"})).unwrap();
             }
@@ -1929,14 +1930,14 @@ mod tests {
             save(&f.executor.home, &runtime).unwrap();
             f.executor.recover().unwrap();
             let id = format!("{PROBLEM_PREFIX}{}", run.id);
-            let problem = domain.state().unwrap().interactions[&id.clone().into()].clone();
+            let problem = domain.state().interactions[&id.clone().into()].clone();
             assert_eq!(problem.card.kind, CardKind::Problem);
             assert_eq!(problem.author, Author::System);
             let InteractionPayload::Question { options, .. } = &problem.payload else { panic!("a Problem is asked like a question") };
             assert_eq!(options.iter().map(|o| o.id.as_str()).collect::<Vec<_>>(), ["continue", "retry"]);
             assert_eq!(problem.card.recommended.as_deref(), Some("continue"));
             assert_eq!(BatchProblem::from_body(&problem.body).unwrap().stop, BatchStop::Interrupted);
-            assert_eq!(domain.store.lock().unwrap().tool_operations(&run.id).unwrap().len(), 1);
+            assert_eq!(domain.store().lock().unwrap().tool_operations(&run.id).unwrap().len(), 1);
             answer_problem(domain, &run.id, option);
             f.executor.apply_problem_answers().unwrap();
             let runtime = load(&f.executor.home).unwrap();
@@ -1950,10 +1951,10 @@ mod tests {
     async fn a_run_that_changed_nothing_runs_the_batch_again_with_its_prompt_and_asks_nobody() {
         let f = fixture();
         f.mark(DIED_BEFORE_ANSWERING);
-        let domain = &f.executor.domain;
+        let domain = &*f.executor.domain;
         ask_orchestrator(&f, 1);
         f.tick().await;
-        assert!(!domain.state().unwrap().interactions.keys().any(|id| id.0.starts_with(PROBLEM_PREFIX)),
+        assert!(!domain.state().interactions.keys().any(|id| id.0.starts_with(PROBLEM_PREFIX)),
             "a run that changed nothing is not a decision for the user");
         let runtime = load(&f.executor.home).unwrap();
         assert!(runtime.active_run.is_none() && runtime.retry_at.is_some(), "{runtime:?}");
@@ -1975,11 +1976,11 @@ mod tests {
     async fn repeated_launch_failures_keep_requests_and_recover_without_a_user_card() {
         let f = fixture();
         f.mark(DIED_BEFORE_ANSWERING);
-        let domain = &f.executor.domain;
+        let domain = &*f.executor.domain;
         ask_orchestrator(&f, 1);
         for failure in 1..=4 {
             f.tick().await;
-            let state = domain.state().unwrap();
+            let state = domain.state();
             assert!(!state.interactions.values().any(|i| !i.withdrawn && matches!(i.system_card, Some(SystemCard::StuckProblem))));
             let runtime = load(&f.executor.home).unwrap();
             assert_eq!(runtime.consecutive_failures, failure);
@@ -2023,7 +2024,7 @@ mod tests {
         };
         let first = InteractionId(first);
         let orphan = InteractionId(orphan);
-        let before = restarted.domain.state().unwrap();
+        let before = restarted.domain.state();
         assert!(before.interactions[&first].withdrawn, "the later problem replaced the pointer's older card");
         assert!(!before.interactions[&orphan].withdrawn);
         assert_eq!(load(&restarted.home).unwrap().stuck_problem.as_deref(), Some(first.0.as_str()));
@@ -2036,7 +2037,7 @@ mod tests {
             home: f.executor.home.clone(),
             claude_home: f.executor.claude_home.clone(),
         };
-        let state = reopened_again.domain.state().unwrap();
+        let state = reopened_again.domain.state();
         assert!(state.interactions[&first].withdrawn);
         assert!(state.interactions[&orphan].withdrawn);
         let revision = state.revision;
@@ -2050,7 +2051,7 @@ mod tests {
         assert_eq!(reopened_again.pending().unwrap().into_iter()
             .map(|message| message.id).collect::<Vec<_>>(), pending);
         reopened_again.apply_problem_answers().unwrap();
-        assert_eq!(reopened_again.domain.state().unwrap().revision, revision,
+        assert_eq!(reopened_again.domain.state().revision, revision,
             "a second reconciliation adds no domain writes");
     }
 
@@ -2069,7 +2070,7 @@ mod tests {
 
     fn announced(f: &Fixture) -> Vec<Vec<String>> {
         use alondra_domain_model::request_outcome::TasksCard;
-        let state = f.domain().state().unwrap();
+        let state = f.domain().state();
         f.cards(alondra_domain_model::request_outcome::TASKS_PREFIX).iter()
             .map(|id| TasksCard::from_body(&state.interactions[&InteractionId::from(id.as_str())].body).unwrap())
             .map(|card| card.tasks.into_iter().map(|task| task.id).collect())
@@ -2091,7 +2092,7 @@ mod tests {
         };
         let ((), ()) = tokio::join!(f.tick(), turn);
         assert_eq!(announced(&f), [["model", "ios", "mac"]], "one card, in the order the tasks run");
-        assert!(f.domain().state().unwrap().unannounced_tasks().is_empty());
+        assert!(f.domain().state().unannounced_tasks().is_empty());
         f.tell("later", "Anything else?");
         let ((), ()) = tokio::join!(f.tick(), async { f.held().await; f.release(); });
         assert_eq!(announced(&f).len(), 1, "the next turn tells nothing new");
@@ -2124,7 +2125,7 @@ mod tests {
             assert_eq!(notices(), (failure + 1).min(crate::orchestrator_inbox::REPLAN_REMINDERS), "handed at the start and again when the turn ended, up to the last reminder, {failure} turns in");
             again(&f);
         }
-        let state = f.executor.domain.state().unwrap();
+        let state = f.executor.domain.state();
         assert!(state.open_start_problem(&"second".into()).is_none(), "the user is never asked");
     }
 
@@ -2152,7 +2153,7 @@ mod tests {
     async fn a_run_stopped_before_it_changed_anything_is_settled_without_a_card() {
         let f = fixture();
         f.hold_before_claude();
-        let domain = &f.executor.domain;
+        let domain = &*f.executor.domain;
         ask_orchestrator(&f, 1);
         let canceller = async {
             f.held().await;
@@ -2161,7 +2162,7 @@ mod tests {
         };
         let ((), ()) = tokio::join!(f.tick(), canceller);
         assert!(f.prompts().is_empty(), "Claude never saw the batch");
-        assert!(!domain.state().unwrap().interactions.keys().any(|id| id.0.starts_with(PROBLEM_PREFIX)));
+        assert!(!domain.state().interactions.keys().any(|id| id.0.starts_with(PROBLEM_PREFIX)));
         let runtime = load(&f.executor.home).unwrap();
         assert!(runtime.active_run.is_none() && runtime.last_error.is_none() && !runtime.cancel_requested, "{runtime:?}");
         assert_eq!(runtime.pending_resolutions.len(), 1, "the orchestrator hears it was stopped");
@@ -2172,13 +2173,13 @@ mod tests {
     async fn a_denial_before_any_call_retries_later_without_asking_the_user() {
         let f = fixture();
         f.mark("fixture:denied-first");
-        let domain = &f.executor.domain;
+        let domain = &*f.executor.domain;
         ask_orchestrator(&f, 1);
         f.tick().await;
         let runtime = load(&f.executor.home).unwrap();
         assert!(runtime.active_run.is_none() && runtime.retry_at.is_some(), "{runtime:?}");
         assert_eq!(runtime.failure, Some(Failure::Launch));
-        assert!(!domain.state().unwrap().interactions.keys().any(|id| id.0.starts_with(PROBLEM_PREFIX)), "nothing ran, so nobody is asked");
+        assert!(!domain.state().interactions.keys().any(|id| id.0.starts_with(PROBLEM_PREFIX)), "nothing ran, so nobody is asked");
         assert!(attempts(domain).iter().all(|(_, state, reason)| state == "retryable" && reason.as_deref() == Some("orchestrator_launch_failed")));
     }
 
@@ -2186,20 +2187,20 @@ mod tests {
     async fn a_batch_settled_elsewhere_withdraws_its_problem() {
         let f = fixture();
         f.mark("fixture:denied");
-        let domain = &f.executor.domain;
+        let domain = &*f.executor.domain;
         ask_orchestrator(&f, 1);
         f.tick().await;
         let run = load(&f.executor.home).unwrap().active_run.unwrap();
         f.executor.acknowledge(&run.id).unwrap();
         f.executor.apply_problem_answers().unwrap();
-        assert!(domain.state().unwrap().interactions[&format!("{PROBLEM_PREFIX}{}", run.id).into()].withdrawn);
+        assert!(domain.state().interactions[&format!("{PROBLEM_PREFIX}{}", run.id).into()].withdrawn);
     }
 
     #[tokio::test]
     async fn a_failed_execution_is_ambiguous_until_acknowledged_and_resolved_at_restart() {
         let f = fixture();
         f.mark("fixture:denied");
-        let domain = &f.executor.domain;
+        let domain = &*f.executor.domain;
         ask_orchestrator(&f, 1);
         f.tick().await;
         let runtime = load(&f.executor.home).unwrap();
@@ -2231,7 +2232,7 @@ mod tests {
         let mut runtime = load(&f.executor.home).unwrap();
         ask_orchestrator(&f, 3);
         let pending = unhandled(domain)[0].0;
-        let claim = domain.store.lock().unwrap().claim_message(pending).unwrap().unwrap();
+        let claim = domain.store().lock().unwrap().claim_message(pending).unwrap().unwrap();
         runtime.active_run = Some(Run { id: "interrupted".into(), message_ids: vec![claim.message.id],
             attempts: vec![(claim.attempt_id, claim.version)], started_at: 1, spawned: true, replans_only: false });
         save(&f.executor.home, &runtime).unwrap();
@@ -2246,12 +2247,12 @@ mod tests {
     fn a_native_billing_change_cannot_turn_a_selected_batch_into_automatic_paid_use() {
         let f=fixture();
         let domain=&f.executor.domain;
-        let selected=crate::orchestrator_provider::selection(domain,&f.executor.home,now_millis()).unwrap();
-        let before=domain.state().unwrap();
+        let selected=crate::orchestrator_provider::selection(&**domain,&f.executor.home,now_millis()).unwrap();
+        let before=domain.state();
         let mut accounts=before.accounts.clone();
         accounts[0].billing=alondra_core::accounts::AccountBilling::PayPerUse;
         f.run(Actor::System,"native-billing-changed",Command::RecordAccounts {accounts,reserve:before.account_reserve});
-        let mut store=domain.store.lock().unwrap();
+        let mut store=domain.store().lock().unwrap();
         assert!(store.claim_selected_orchestrator_batch(&[],"paid-race","native-session",before.data_epoch.clone(),Some(&selected)).is_err());
         assert!(store.batch_selection("paid-race").unwrap().is_none(),"No run or provider offer was created");
     }
@@ -2260,12 +2261,12 @@ mod tests {
     fn a_restart_keeps_an_unconfirmed_physical_operation_ambiguous() {
         let f = fixture();
         ask_orchestrator(&f,1);
-        let domain = &f.executor.domain;
+        let domain = &*f.executor.domain;
         let pending = unhandled(domain)[0].0;
-        let claim = domain.store.lock().unwrap().claim_message(pending).unwrap().unwrap();
-        let epoch = domain.state().unwrap().data_epoch.clone();
+        let claim = domain.store().lock().unwrap().claim_message(pending).unwrap().unwrap();
+        let epoch = domain.state().data_epoch.clone();
         {
-            let mut store = domain.store.lock().unwrap();
+            let mut store = domain.store().lock().unwrap();
             store.bind_batch_effects("uncertain-restart",&epoch).unwrap();
             store.begin_tool_operation("uncertain-restart","call","interrupt",&serde_json::json!({"session_id":"a"})).unwrap();
         }
@@ -2310,12 +2311,12 @@ mod tests {
     #[tokio::test]
     async fn an_interrupted_batch_is_not_replayed_but_one_fresh_run_sees_its_open_request() {
         let f = fixture();
-        let domain = &f.executor.domain;
+        let domain = &*f.executor.domain;
         command(domain, Actor::User { user_id: "u".into() }, "request", Command::CreateRequest {
             request_id: "bc2466f2".into(), body: "Make the editor readable".into(), auto_merge: false, maintenance: false, message: false,
         });
         let pending = outbox(domain)[0].0;
-        let claim = domain.store.lock().unwrap().claim_message(pending).unwrap().unwrap();
+        let claim = domain.store().lock().unwrap().claim_message(pending).unwrap().unwrap();
         save(&f.executor.home, &Runtime {
             session_id: Some("session".into()),
             active_run: Some(Run { id: "interrupted".into(), message_ids: vec![claim.message.id],
@@ -2348,7 +2349,7 @@ mod tests {
     async fn an_accepted_plan_in_phases_reaches_the_orchestrator_at_once_and_one_left_without_tasks_is_flagged() {
         use alondra_domain_model::orchestrator_cards::{UNSPLIT_NOTICE_PREFIX, UNSPLIT_PROBLEM_PREFIX};
         let f = fixture();
-        let domain = &f.executor.domain;
+        let domain = &*f.executor.domain;
         command(domain, Actor::System, "agent", Command::RegisterAgent { agent_id: "a".into(), name: "A".into(), at: 0 });
         command(domain, Actor::Orchestrator { generation: 0 }, "request", Command::CreateRequest {
             request_id: "r".into(), body: "Design several Claude accounts".into(), auto_merge: false, maintenance: false, message: false,
@@ -2375,7 +2376,7 @@ mod tests {
 
         let reminder = format!("{UNSPLIT_NOTICE_PREFIX}implement-design-result-1");
         assert_eq!(reminders(domain), [reminder.clone()], "a batch that left the plan without tasks is told so");
-        let text = domain.state().unwrap().interactions[&InteractionId::from(reminder.as_str())].body.clone();
+        let text = domain.state().interactions[&InteractionId::from(reminder.as_str())].body.clone();
         assert!(text.contains("holds a plan the user approved and still has no implementation Task")
             && text.contains("one per phase") && !text.contains("answer it and close it"), "{text}");
 
@@ -2388,7 +2389,7 @@ mod tests {
     fn each_open_request_carries_the_choices_it_was_asked_with() {
         let f = fixture();
         ask_orchestrator(&f, 1);
-        let state = f.executor.domain.state().unwrap();
+        let state = f.executor.domain.state();
         let text = summary(&state, &no_ages(), Shown::Whole, |request| (request.0 == "r").then(|| "  options: project App · Effort: hard".to_owned()));
         assert!(text.contains("request r (tasks: t not_started): Work\n  options: project App · Effort: hard\ntask t"), "{text}");
     }
@@ -2396,15 +2397,15 @@ mod tests {
     #[test]
     fn a_reply_to_a_card_names_the_card_it_answers() {
         let f = fixture();
-        command(&f.executor.domain, Actor::Orchestrator { generation: 0 }, "notice", Command::PublishInformation {
+        command(&*f.executor.domain, Actor::Orchestrator { generation: 0 }, "notice", Command::PublishInformation {
             attachments: vec![], interaction_id: "notice".into(), scope: Scope::Orchestrator { request_id: None },
             recipient: alondra_domain_model::Recipient::User, body: "The weekly report is ready.".into(),
             card: alondra_domain_model::CardSpec::new(alondra_domain_model::CardKind::Know, "Read the weekly report"),
         });
-        command(&f.executor.domain, Actor::User { user_id: "u".into() }, "reply", Command::CreateCardReply {
+        command(&*f.executor.domain, Actor::User { user_id: "u".into() }, "reply", Command::CreateCardReply {
             request_id: "reply".into(), interaction_id: "notice".into(), body: "Why so late?".into(), auto_merge: false,
         });
-        let text = summary(&f.executor.domain.state().unwrap(), &no_ages(), Shown::Whole, |_| None);
+        let text = summary(&f.executor.domain.state(), &no_ages(), Shown::Whole, |_| None);
         assert!(text.contains("request reply (no task of its own): Why so late?\n  the user wrote it as a reply to the card notice “Read the weekly report”\n"), "{text}");
     }
 
@@ -2421,14 +2422,14 @@ mod tests {
         let hour = 60 * 60 * 1_000;
         let f = fixture();
         ask_orchestrator(&f, 1);
-        command(&f.executor.domain, Actor::User { user_id: "u".into() }, "old", Command::CreateRequest {
+        command(&*f.executor.domain, Actor::User { user_id: "u".into() }, "old", Command::CreateRequest {
             request_id: "old".into(), body: "Split the public repo".into(), auto_merge: false, maintenance: false, message: false,
         });
-        command(&f.executor.domain, Actor::User { user_id: "u".into() }, "recent", Command::CreateRequest {
+        command(&*f.executor.domain, Actor::User { user_id: "u".into() }, "recent", Command::CreateRequest {
             request_id: "recent".into(), body: "Fix the badge".into(), auto_merge: false, maintenance: false, message: false,
         });
         let now = 100 * 24 * hour;
-        let text = summary(&f.executor.domain.state().unwrap(), &ages(now, &[("old", now - 73 * hour), ("recent", now - 5 * hour), ("r", now - 10)]), Shown::Whole, |_| None);
+        let text = summary(&f.executor.domain.state(), &ages(now, &[("old", now - 73 * hour), ("recent", now - 5 * hour), ("r", now - 10)]), Shown::Whole, |_| None);
         assert!(text.contains("request old (opened 3 days ago) (no task of its own): Split the public repo"), "{text}");
         assert!(text.contains("request recent (opened 5 hours ago) (no task of its own): Fix the badge"), "{text}");
         assert!(text.contains("request r (opened less than an hour ago) (tasks: t not_started): Work"), "{text}");
@@ -2438,10 +2439,10 @@ mod tests {
     fn a_request_whose_tasks_all_ended_is_told_to_be_closed() {
         let f = fixture();
         ask_orchestrator(&f, 1);
-        let before = summary(&f.executor.domain.state().unwrap(), &no_ages(), Shown::Whole, |_| None);
+        let before = summary(&f.executor.domain.state(), &no_ages(), Shown::Whole, |_| None);
         assert!(!before.contains("every task of it has ended"), "{before}");
-        command(&f.executor.domain, Actor::Orchestrator { generation: 0 }, "cancel", Command::CancelTask { task_id: "t".into(), reason: None });
-        let after = summary(&f.executor.domain.state().unwrap(), &no_ages(), Shown::Whole, |_| None);
+        command(&*f.executor.domain, Actor::Orchestrator { generation: 0 }, "cancel", Command::CancelTask { task_id: "t".into(), reason: None });
+        let after = summary(&f.executor.domain.state(), &no_ages(), Shown::Whole, |_| None);
         assert!(after.contains("request r (tasks: t closing; every task of it has ended: close it with close_request, or create its next tasks): Work"), "{after}");
     }
 
@@ -2452,22 +2453,22 @@ mod tests {
         let body = "A request that already has its tasks and waits for them to end. ".repeat(20);
         for n in 0..60 {
             let request = format!("busy-{n}");
-            command(&f.executor.domain, Actor::User { user_id: "u".into() }, &request, Command::CreateRequest {
+            command(&*f.executor.domain, Actor::User { user_id: "u".into() }, &request, Command::CreateRequest {
                 request_id: request.as_str().into(), body: body.clone(), auto_merge: false, maintenance: false, message: false,
             });
-            command(&f.executor.domain, Actor::Orchestrator { generation: 0 }, &format!("title-{n}"), Command::TitleRequest {
+            command(&*f.executor.domain, Actor::Orchestrator { generation: 0 }, &format!("title-{n}"), Command::TitleRequest {
                 request_id: request.as_str().into(), title: format!("Busy {n}"),
             });
-            command(&f.executor.domain, Actor::Orchestrator { generation: 0 }, &format!("task-{n}"), Command::CreateTask { priority: Default::default(),
+            command(&*f.executor.domain, Actor::Orchestrator { generation: 0 }, &format!("task-{n}"), Command::CreateTask { priority: Default::default(),
                 task_id: format!("t-busy-{n}").into(), request_id: request.as_str().into(), title: format!("Busy {n}"), agent_id: None,
                 review_prs: false, dependencies: Default::default(), stack: None, launch: Some(LaunchPlan::new("node", "/tmp/project")),
                 plan_items: None, continues: None,
             });
         }
-        command(&f.executor.domain, Actor::User { user_id: "u".into() }, "fresh", Command::CreateRequest {
+        command(&*f.executor.domain, Actor::User { user_id: "u".into() }, "fresh", Command::CreateRequest {
             request_id: "fresh".into(), body: "A node that waits holds no memory".into(), auto_merge: false, maintenance: false, message: false,
         });
-        let text = summary(&f.executor.domain.state().unwrap(), &no_ages(), Shown::Whole, |_| None);
+        let text = summary(&f.executor.domain.state(), &no_ages(), Shown::Whole, |_| None);
         assert!(body.len() * 60 > MAX_SUMMARY_BYTES, "the open requests alone outgrow the bound");
         for n in 0..60 {
             assert!(text.contains(&format!("request busy-{n} (tasks: t-busy-{n} not_started): ")), "busy-{n} lost its tasks:\n{text}");
@@ -2480,10 +2481,10 @@ mod tests {
     fn a_request_not_split_yet_reaches_the_orchestrator_whole() {
         let f = fixture();
         let long = format!("{} end of the message", "word ".repeat(80));
-        command(&f.executor.domain, Actor::User { user_id: "u".into() }, "long", Command::CreateRequest {
+        command(&*f.executor.domain, Actor::User { user_id: "u".into() }, "long", Command::CreateRequest {
             request_id: "long".into(), body: long.clone(), auto_merge: false, maintenance: false, message: false,
         });
-        let text = summary(&f.executor.domain.state().unwrap(), &no_ages(), Shown::Whole, |_| None);
+        let text = summary(&f.executor.domain.state(), &no_ages(), Shown::Whole, |_| None);
         assert!(text.contains("end of the message"), "{text}");
     }
 
@@ -2491,7 +2492,7 @@ mod tests {
     async fn the_user_decides_on_an_ambiguous_execution_through_its_status() {
         let f = fixture();
         f.mark("fixture:denied");
-        let domain = &f.executor.domain;
+        let domain = &*f.executor.domain;
         assert_eq!(status(&f.executor).unwrap()["phase"], "idle");
         ask_orchestrator(&f, 1);
         assert_eq!(status(&f.executor).unwrap()["queue_depth"], 1);
@@ -2512,14 +2513,14 @@ mod tests {
         assert_eq!(status(&f.executor).unwrap()["phase"], "idle");
         assert_eq!(decision_route("/orchestrator/retry"), Some(Decision::Retry));
         assert_eq!(decision_route("/orchestrator/messages"), None);
-        assert!(domain.state().unwrap().interactions.keys().any(|id| id.0 == format!("{PROBLEM_PREFIX}{}", run.id)));
+        assert!(domain.state().interactions.keys().any(|id| id.0 == format!("{PROBLEM_PREFIX}{}", run.id)));
     }
 
     #[tokio::test]
     async fn a_retry_offers_the_batch_again_and_a_cancel_is_ambiguous() {
         let f = fixture();
         f.mark("fixture:denied");
-        let domain = &f.executor.domain;
+        let domain = &*f.executor.domain;
         ask_orchestrator(&f, 1);
         f.tick().await;
         let run = load(&f.executor.home).unwrap().active_run.unwrap();
@@ -2536,10 +2537,10 @@ mod tests {
             provider: Provider::Claude, id: AccountId::default_account(), name: "default".into(), state,
             native_identity: None, email: None, plan: None, billing: AccountBilling::default(), sign_ins: 0, profile: None,
         }];
-        command(&f.executor.domain, Actor::System, id, Command::RecordAccounts { accounts, reserve: alondra_core::usage::default_reserve() });
+        command(&*f.executor.domain, Actor::System, id, Command::RecordAccounts { accounts, reserve: alondra_core::usage::default_reserve() });
         if state == alondra_core::accounts::AccountState::SignedIn {
             let catalog=alondra_core::model_selection::AccountModelCatalog { account:alondra_core::accounts::AccountKey::native(Provider::Claude),revision:"fixture-models".into(),native_default:None,measured_at:now_millis(),models:vec![alondra_core::model_selection::CatalogModel { model:"opus".into(),display_name:"Native fixture model".into(),reasoning_efforts:vec![],default_reasoning_effort:None,context_window:Some(200000),input_modalities:vec!["text".into()],is_default:false,hidden:false }] };
-            command(&f.executor.domain,Actor::System,&format!("{id}-models"),Command::RecordModelCatalog {catalog});
+            command(&*f.executor.domain,Actor::System,&format!("{id}-models"),Command::RecordModelCatalog {catalog});
         }
     }
 
@@ -2547,7 +2548,7 @@ mod tests {
     async fn without_a_signed_in_account_work_waits_for_a_session_and_resumes_the_moment_one_has_it() {
         use alondra_core::accounts::AccountState;
         let f = fixture();
-        let domain = &f.executor.domain;
+        let domain = &*f.executor.domain;
         accounts_seen(&f, "accounts-out", AccountState::SignedOut);
         ask_orchestrator(&f, 1);
         f.tick().await;
@@ -2575,16 +2576,16 @@ mod tests {
     #[tokio::test]
     async fn no_batch_starts_while_usage_is_exhausted_and_it_runs_once_when_usage_is_back() {
         let f = fixture();
-        let domain = &f.executor.domain;
+        let domain = &*f.executor.domain;
         ask_orchestrator(&f, 1);
-        alondra_engine_doubles::orchestrator::usage(&**domain).exhaust(now_millis() + 3_600_000, now_millis());
+        alondra_engine_doubles::orchestrator::usage(domain).exhaust(now_millis() + 3_600_000, now_millis());
         f.tick().await;
         f.tick().await;
         assert_eq!(f.starts().len(), 0, "paused: Claude is not started");
         assert_eq!(outbox(domain).len(), 1, "and the batch waits, untouched");
         assert!(load(&f.executor.home).unwrap().active_run.is_none());
 
-        alondra_engine_doubles::orchestrator::usage(&**domain).resume();
+        alondra_engine_doubles::orchestrator::usage(domain).resume();
         f.tick().await;
         assert_eq!(f.starts().len(), 1, "resumed: the pending batch runs");
         assert!(unhandled(domain).is_empty());
@@ -2593,7 +2594,7 @@ mod tests {
         assert_eq!(f.starts().len(), 2, "the reminder is the only batch after it");
         f.tick().await;
         assert_eq!(f.starts().len(), 2, "and then nothing more");
-        assert!(domain.state().unwrap().interactions[&"q1".into()].withdrawn, "unanswered after its reminder: back to its node");
+        assert!(domain.state().interactions[&"q1".into()].withdrawn, "unanswered after its reminder: back to its node");
     }
 
 
@@ -2606,8 +2607,8 @@ mod tests {
         let claude_home = super::testing::registered_plugins(&root);
         let _ownership = crate::orchestrator_process::Ownership::acquire(&home.join("runtime/orchestrator")).unwrap().unwrap();
         let executor = Executor { domain: domain.clone(), home: home.clone(), claude_home };
-        super::testing::seed_native_metadata(&domain,&home);
-        command(&domain, Actor::User { user_id: "u".into() }, "m-1", Command::CreateRequest {
+        super::testing::seed_native_metadata(&*domain,&home);
+        command(&*domain, Actor::User { user_id: "u".into() }, "m-1", Command::CreateRequest {
             request_id: "m-1".into(), body: "Where do I put change 1?".into(), auto_merge: false, maintenance: false, message: true,
         });
         executor.tick().await.unwrap();
@@ -2615,7 +2616,7 @@ mod tests {
         assert_eq!(runtime.failure, Some(Failure::Launch), "{runtime:?}");
         assert_eq!(runtime.last_error.as_deref(), Some(crate::sdk_backend::NO_HOST));
         assert!(runtime.active_run.is_none() && runtime.retry_at.is_some(), "{runtime:?}");
-        assert!(attempts(&domain).iter().all(|(_, state, _)| state == "retryable"));
+        assert!(attempts(&*domain).iter().all(|(_, state, _)| state == "retryable"));
     }
 
     #[test]

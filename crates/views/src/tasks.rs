@@ -986,10 +986,8 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
     let specs = super::specs::task_facts(task, context);
     if !specs.is_empty() {
         let mut items = vec![Item::Facts(Facts { items: specs })];
-        if task.specs.draft.is_some() && context.domain.open_plan_card(&task.id).is_some() {
-            let mut edit = common::view_link(&format!("{}:{}", super::specs::EDITOR, task.id), t!(context.lang, "Edit the specs", "Editar las specs"));
-            edit.key = Some("e".into());
-            items.push(Item::Actions(super::ActionBar { actions: vec![edit] }));
+        if let Some(open) = super::specs::task_link(task, context) {
+            items.push(Item::Actions(super::ActionBar { actions: vec![open] }));
         }
         view.sections.push(common::section("specs", Some("Specs".into()), items));
     }
@@ -1440,17 +1438,7 @@ fn selection_sentence(reason: &str, effective: Option<&str>, task: &TaskId, cont
             None => t!(lang, "The requested model is unavailable", "El modelo solicitado no está disponible").into(),
         }),
         SystemSelection::CodexUnavailable => {
-            let provider = super::accounts::provider_name(alondra_core::accounts::Provider::Codex);
-            let reset = context.live.observed_at.and_then(|now| {
-                let usage = context.index.account_usage();
-                usage.iter().filter(|usage| usage.provider == alondra_core::accounts::Provider::Codex)
-                    .flat_map(|usage| &usage.windows).filter_map(|window| window.reading.resets_at).filter(|reset| *reset > now).min()
-                    .map(|reset| super::text::short_duration(reset.saturating_sub(now) as u64 / 1000))
-            });
-            let head = match reset {
-                Some(duration) => tf!(lang, "{provider} has no quota or session, back in {duration}", "{provider} sin cuota o sin sesión, vuelve en {duration}", provider = provider, duration = duration),
-                None => tf!(lang, "{provider} has no quota or session", "{provider} sin cuota o sin sesión", provider = provider),
-            };
+            let head = super::provider_unavailable::codex_head(context);
             Some(match running_on() {
                 Some(place) => tf!(lang, "{head}: running on {place}", "{head}: va en {place}", head = head, place = place),
                 None => head,

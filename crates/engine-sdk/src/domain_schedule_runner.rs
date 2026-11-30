@@ -1,8 +1,8 @@
 //! Schedule v2's local-calendar and launch preparation adapter. The command
 //! carrying this intent must be committed with its Run, Request, and Task before
 //! a technical launch claim can call Claude.
-use alondra_engine_kernel::domain_runtime::RuntimeRecords as _;
-use alondra_engine_kernel::launches::{MissionAuthor, producer_prompt};
+use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
+use alondra_engine_kernel_api::launches::{MissionAuthor, producer_prompt};
 use crate::engine::EngineOf as _;
 use alondra_engine_ports::gate::GateOf as _;
 use crate::locks::Poisonable as _;
@@ -134,7 +134,7 @@ async fn prepare_sdk(
     let mut selected_launch = launch.clone();
     selected_launch.options_json = serde_json::to_string(&resolved).map_err(|why| alondra_domain_model::DomainError::new("invalid_input", why.to_string()))?;
     let (workplace, plugin, resolved) = prepare_claimed(domain, &selected_launch, task, home, profile.as_deref()).await?;
-    alondra_engine_kernel::launches::own_worktree(domain, task, &workplace).await?;
+    alondra_engine_kernel_api::launches::own_worktree(domain, task, &workplace).await?;
     Ok(Prepared { workplace, plugin, resolved, account })
 }
 

@@ -3347,7 +3347,7 @@ for line in sys.stdin:
             review_prs:false, dependencies:Default::default(), stack:None,
             launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")),
         });
-        alondra_daemon_engine::domain_store::admit_through_sdk_with_host(domain.kernel(), &"task".into(), "agent-a", "alondra-sdk");
+        alondra_engine_kernel::domain_store::admit_through_sdk_with_host(domain.kernel(), &"task".into(), "agent-a", "alondra-sdk");
         apply_seed_command(&*domain, Actor::System, "info", Command::PublishInformation {
             attachments:vec![], interaction_id:"info".into(), scope:alondra_domain_model::Scope::Task { task_id:"task".into() },
             recipient:alondra_domain_model::Recipient::User, body:"Update".into(),

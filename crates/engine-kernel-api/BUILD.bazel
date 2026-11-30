@@ -1,0 +1,81 @@
+load("//tools/layers:crates.bzl", "port_crate")
+load("//bazel/rules:tree.bzl", "repo_tree")
+load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
+load("@crates//:defs.bzl", "all_crate_deps")
+load("//bazel/rules:rust_inputs_test.bzl", "rust_inputs_test")
+load("//:version.bzl", "VERSION")
+load("//bazel/rules:rust_sources.bzl", "production_sources")
+
+# What the engine's pieces use of the kernel, on `dyn Runtime`: they depend on this crate, and only
+# the roots and the tests on the kernel that implements it.
+WORKSPACE_DEPS = [
+    "//crates/engine-ports:engine_ports",
+    "//crates/core:alondra_core",
+    "//crates/host:host",
+    "//crates/daemon-engine-model:daemon_engine_model",
+    "//crates/daemon-support:daemon_support",
+    "//crates/domain:domain",
+    "//crates/domain-model:domain_model",
+    "//crates/foundation:foundation",
+    "//crates/process-group:process_group",
+    "//crates/store:store",
+]
+
+port_crate(
+    name = "engine_kernel_api",
+    srcs = production_sources(),
+    crate_name = "alondra_engine_kernel_api",
+    version = VERSION,
+    deps = all_crate_deps(normal = True) + WORKSPACE_DEPS,
+)
+
+low_opt_rust_test(
+    name = "engine_kernel_api_test",
+    size = "small",
+    srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
+    crate_name = "alondra_engine_kernel_api",
+    crate_root = "src/lib.rs",
+    # The boundary test of stage-handover reads the component's boundary and every file it owns.
+    compile_data = [
+        "//:specs/stage-handover/boundary.toml",
+        "//crates/store:stage_handover_files",
+    ],
+    edition = "2024",
+    # Bazel test-setup resolves a relative HOME to this test's TEST_TMPDIR.
+    env = {"HOME": "."},
+    version = VERSION,
+    deps = all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_DEPS + ["//crates/domain-rules:domain_rules", "//crates/engine-doubles:engine_doubles"],
+)
+
+rust_inputs_test(
+    name = "production_inputs_test",
+    size = "small",
+    required_sources = ["crates/engine-kernel-api/src/lib.rs", "crates/engine-kernel-api/src/domain_runtime.rs"],
+    source_dir = "crates/engine-kernel-api/src/",
+    target_under_test = ":engine_kernel_api",
+    test_only_sources = ["crates/test_support.rs"],
+    test_sources = False,
+)
+
+exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
+
+# The crate's production sources: the crash report's log catalog reads them, and fails on a test
+# file among them; alondrad's lock policy test reads them too.
+filegroup(
+    name = "report_sources",
+    srcs = production_sources(),
+    visibility = ["//crates/alondra:__pkg__", "//crates/cli-report:__pkg__", "//crates/alondrad:__pkg__", "//crates/daemon-server:__pkg__"],
+)
+
+# What the component stage-handover owns here and its kernel suite, for the test that validates
+# the repository's specs.
+filegroup(
+    name = "stage_handover_files",
+    srcs = [
+        "src/stage_packet.rs",
+        "src/stage_packet_tests.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+repo_tree()

@@ -7,7 +7,7 @@
 //! ended counts as a node reporting the server connected: every node that reports it signed out,
 //! the one that signed in too, connects it again.
 use alondra_core::clock;
-use crate::domain_runtime::DomainRuntime;
+use alondra_engine_ports::Runtime;
 use crate::locks::Poisonable as _;
 use alondra_domain_model::{
     Actor, Command, CommandEnvelope, DomainError, DomainState, McpServerKey, McpServerState,
@@ -37,8 +37,8 @@ fn envelope(state: &DomainState, command: Command) -> CommandEnvelope {
 }
 
 /// Runs `command` as Alondra when its guard lets it now.
-fn system(domain: &DomainRuntime, command: Command) -> Result<u64, DomainError> {
-    let state = domain.state().map_err(|error| DomainError::new("storage_unavailable", error.to_string()))?;
+fn system(domain: &dyn Runtime, command: Command) -> Result<u64, DomainError> {
+    let state = domain.state();
     let envelope = envelope(&state, command);
     state.guard(&Actor::System, &envelope)?;
     match domain.execute_as_system(envelope) {
@@ -93,7 +93,7 @@ fn open_sign_in<'a>(state: &'a DomainState, task: &TaskId, server: &str) -> Opti
     state.mcp.get(agent)?.sign_ins.get(server)
 }
 
-fn still_open(domain: &DomainRuntime, open: &OpenSignIn) -> bool {
+fn still_open(domain: &dyn Runtime, open: &OpenSignIn) -> bool {
     open.callback_port.is_none_or(|port| domain.ports().sign_in_returns().listening(port))
 }
 
@@ -102,7 +102,7 @@ fn browser(server: &str, open: &OpenSignIn) -> Opened {
 }
 
 /// Waits until `outcome` says something of the domain, for at most `ANSWER`.
-async fn answered<T>(domain: &DomainRuntime, mut outcome: impl FnMut(&DomainState) -> Option<T>) -> Option<T> {
+async fn answered<T>(domain: &dyn Runtime, mut outcome: impl FnMut(&DomainState) -> Option<T>) -> Option<T> {
     let mut changes = domain.subscribe();
     let deadline = clock::instant() + ANSWER;
     loop {
@@ -138,7 +138,6 @@ fn opened(state: &DomainState, target: &Target, task: &TaskId, server: &McpServe
 /// the node of the oldest waiting task that can open it. A node that has not said how its
 /// servers are since the daemon started is asked first.
 pub async fn connect(domain: &dyn alondra_engine_ports::Runtime, target: &Target) -> Result<Opened, DomainError> {
-    let domain = DomainRuntime::of(domain);
     let mut name = String::new();
     for asked in [false, true] {
         let snapshot = domain.read();
@@ -182,7 +181,6 @@ pub async fn connect(domain: &dyn alondra_engine_ports::Runtime, target: &Target
 /// Where the browser came back to after the user signed in on another device: it reaches the
 /// node's Claude in memory, never written down, and the node then says how its servers are.
 pub async fn give_back(domain: Arc<dyn alondra_engine_ports::Runtime>, target: &Target, address: String) -> Result<(), DomainError> {
-    let domain = &DomainRuntime::shared(domain);
     let state = domain.read();
     let (key, waiting) = acting(state.state(), target)?;
     let name = key.name.clone();
@@ -194,7 +192,7 @@ pub async fn give_back(domain: Arc<dyn alondra_engine_ports::Runtime>, target: &
     drop(state);
     let runtime = domain.clone();
     let (server, at) = (name.clone(), task.clone());
-    let delivered = alondra_core::clock::spawn_blocking(move || crate::mcp_sign_in::complete(&runtime, &at, &server, &address)).await
+    let delivered = alondra_core::clock::spawn_blocking(move || crate::mcp_sign_in::complete(&*runtime, &at, &server, &address)).await
         .map_err(|_| DomainError::new("unavailable", "The sign-in could not be handed to Claude"))?;
     match delivered {
         Ok(()) => {}
@@ -215,7 +213,6 @@ pub async fn give_back(domain: Arc<dyn alondra_engine_ports::Runtime>, target: &
 
 /// Reconnect: every acting node that can reads its sign-in to the server again.
 pub fn reconnect(domain: &dyn alondra_engine_ports::Runtime, target: &Target) -> Result<usize, DomainError> {
-    let domain = DomainRuntime::of(domain);
     let (key, tasks) = acting(domain.read().state(), target)?;
     let reconnected = tasks.iter()
         .filter(|task| system(domain, Command::ReconnectMcp { task_id: (*task).clone(), server: key.name.clone() }).is_ok())
@@ -229,7 +226,6 @@ pub fn reconnect(domain: &dyn alondra_engine_ports::Runtime, target: &Target) ->
 /// Sign out: the first node that can has its Claude forget and revoke its sign-in to the server,
 /// and every other node that uses it connects it again, so none keeps using a revoked sign-in.
 pub fn sign_out(domain: &dyn alondra_engine_ports::Runtime, target: &Target) -> Result<String, DomainError> {
-    let domain = DomainRuntime::of(domain);
     let (key, tasks) = acting(domain.read().state(), target)?;
     let clear = |task: &TaskId| Command::ClearMcpSignIn { task_id: task.clone(), server: key.name.clone() };
     let Some(cleared) = tasks.iter().find(|task| allowed(domain.read().state(), clear(task))).cloned() else {
@@ -339,7 +335,7 @@ fn reported(state: &DomainState, task: &TaskId, name: &str) -> Option<McpServerK
     state.mcp.get(agent)?.servers.iter().find(|server| server.name == name).map(McpServerKey::of)
 }
 
-pub async fn run(domain: Arc<DomainRuntime>) {
+pub async fn run(domain: Arc<dyn Runtime>) {
     let mut changes = domain.subscribe();
     let mut reconnects = Reconnects::default();
     let mut seen: BTreeSet<Returning> = BTreeSet::new();
@@ -368,7 +364,7 @@ pub async fn run(domain: Arc<DomainRuntime>) {
         let (due, next) = reconnects.due(&nodes(state), now);
         drop(snapshot);
         for (task, server) in due {
-            match system(&domain, Command::ReconnectMcp { task_id: task.clone(), server: server.clone() }) {
+            match system(&*domain, Command::ReconnectMcp { task_id: task.clone(), server: server.clone() }) {
                 Ok(_) => log!("connecting {server} again for task {task}: someone signed in to it"),
                 Err(error) if error.code == "no_task" || error.code == "task_not_active" => {}
                 Err(error) => log!("could not connect {server} again for task {task}: {}", error.message),

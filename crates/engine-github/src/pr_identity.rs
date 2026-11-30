@@ -1,8 +1,8 @@
 //! Which pull request a read of GitHub reached, decided here, in GitHub's adapter: the domain
 //! only gets the verdict. A change to a pull request (close, merge, retarget, ready) carries the
 //! key a read confirmed at its current address in the same round, and nothing else acts.
-use alondra_engine_kernel::domain_runtime::RuntimeRecords;
-use crate::domain_runtime::DomainRuntime;
+use alondra_engine_kernel_api::domain_runtime::RuntimeRecords;
+use alondra_engine_ports::Runtime;
 use crate::domain_store::StoreError;
 use alondra_domain_model::{Command, DomainState, PrAddressVerdict, PrIdentity, PrRead, ProviderPrKey, PullRequest};
 use alondra_engine_ports::github::{GhFailure, PrObserver, ReadIdentity};
@@ -66,9 +66,9 @@ fn pointless(pr: &PullRequest, read_repository: &str, started: alondra_domain_mo
 /// about which pull request it is, and gives back the record as it stands then with the key every
 /// change to it must carry: only when the read confirmed that the record is that pull request at
 /// the address it has now.
-pub fn identify(domain: &DomainRuntime, pr: &PullRequest, read_repository: &str, started: alondra_domain_model::Millis, answer: Answer<'_>)
+pub fn identify(domain: &dyn Runtime, pr: &PullRequest, read_repository: &str, started: alondra_domain_model::Millis, answer: Answer<'_>)
     -> Result<Option<(PullRequest, ProviderPrKey)>> {
-    let state = domain.state()?;
+    let state = domain.state();
     let pr_id = state.surviving_pr(&pr.id).clone();
     let Some(known) = state.pull_requests.get(&pr_id).filter(|known| known.is_tracked()) else { return Ok(None) };
     let verdict = verdict(known, &task_branches(&state, known), read_repository, answer);
@@ -84,7 +84,7 @@ pub fn identify(domain: &DomainRuntime, pr: &PullRequest, read_repository: &str,
         }
     }
     let PrAddressVerdict::Confirmed { key, current_repository, .. } = verdict else { return Ok(None) };
-    let state = domain.state()?;
+    let state = domain.state();
     let now = &state.pull_requests[state.surviving_pr(&pr_id)];
     let checked = now.is_tracked() && now.identity.is_verified() && now.identity.key() == Some(&key) && now.repository == current_repository;
     Ok(checked.then(|| (now.clone(), key)))
@@ -98,8 +98,8 @@ pub fn expected(pr: &PullRequest) -> Option<&ProviderPrKey> {
 
 /// Finds again, by their locator, the pull requests whose address no longer leads to them, and
 /// tells the domain where each is now, or that it is gone for certain.
-pub async fn relocate(domain: &DomainRuntime, observer: &impl PrObserver, asked: &mut std::collections::BTreeMap<alondra_domain_model::PrId, alondra_domain_model::Millis>) -> Result<()> {
-    let state = domain.state()?;
+pub async fn relocate(domain: &dyn Runtime, observer: &impl PrObserver, asked: &mut std::collections::BTreeMap<alondra_domain_model::PrId, alondra_domain_model::Millis>) -> Result<()> {
+    let state = domain.state();
     let lost: Vec<PullRequest> = state.pull_requests.values()
         .filter(|pr| pr.is_tracked() && pr.relocation_asked_at.is_some() && pr.identity.locator().is_some()).cloned().collect();
     asked.retain(|id, _| lost.iter().any(|pr| pr.id == *id));

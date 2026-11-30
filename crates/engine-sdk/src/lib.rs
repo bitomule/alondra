@@ -26,17 +26,24 @@ use alondra_daemon_support::watcher;
 #[cfg(feature = "whole-engine")]
 use alondra_daemon_engine::{
     accounts, allow_always, claude_access, domain_agent_lifecycle, domain_holds, domain_messages, domain_orchestrator_reads,
-    domain_orchestrator_tools, domain_transport, gate, host_fixtures, hosts, contexts, launch_plans, live,
-    node_close, node_exit, node_push, node_reports, obligation_watch, options, sdk_handover, sdk_live,
+    domain_orchestrator_tools, domain_transport, gate, hosts, launch_plans, live,
+    node_close, node_exit, node_push, obligation_watch, options, sdk_handover,
     start_failures, untaken, usage_pause, usage_probe,
 };
+#[cfg(test)]
+#[cfg(feature = "whole-engine")]
+use alondra_engine_live::{contexts, node_reports, sdk_live};
 #[cfg(test)]
 #[cfg(feature = "whole-engine")]
 use alondra_engine_worktrees::{cancelled_worktrees, task_worktrees};
 #[cfg(test)]
 #[cfg(feature = "whole-engine")]
 use alondra_engine_admission::{admission, machine_state, machine_watch};
-pub use alondra_engine_kernel::{domain_runtime, domain_store, sdk_backend};
+pub use alondra_engine_kernel_api::sdk_backend;
+#[cfg(not(test))]
+pub use alondra_engine_kernel_api::{domain_runtime, domain_store};
+#[cfg(test)]
+pub use alondra_engine_kernel::{domain_runtime, domain_store};
 
 pub mod account_move;
 pub mod auto_launch;
@@ -51,6 +58,18 @@ pub mod engine_assembly;
 #[cfg(test)]
 #[cfg(feature = "whole-engine")]
 pub mod engine_fixtures;
+#[cfg(test)]
+#[cfg(feature = "whole-engine")]
+#[path = "../../daemon-engine/src/opening.rs"]
+pub mod engine_opening;
+#[cfg(test)]
+#[cfg(feature = "whole-engine")]
+#[path = "../../daemon-engine/src/host_fixtures.rs"]
+pub mod host_fixtures;
+#[cfg(test)]
+#[cfg(feature = "whole-engine")]
+#[path = "../../daemon-engine/src/accounts_fixtures.rs"]
+pub mod accounts_fixtures;
 pub mod host_folders;
 #[cfg(test)]
 #[cfg(feature = "whole-engine")]

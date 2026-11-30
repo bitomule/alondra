@@ -288,7 +288,7 @@ impl App {
             self.schedule_bindings(&mut t);
         } else {
             self.list_bindings(&mut t);
-            if self.view_status.as_ref().is_some_and(|status| status.gauges.iter().any(|gauge| gauge.id == super::draw::USAGE)) {
+            if self.view_status.as_ref().is_some_and(|status| status.gauges.iter().any(|gauge| gauge.id == super::usage_sheet::USAGE)) {
                 t.add(vec![char('u')], "u", tr!("usage", "uso"), Act::Usage);
             }
         }

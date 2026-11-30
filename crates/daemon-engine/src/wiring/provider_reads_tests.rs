@@ -1,7 +1,8 @@
 //! The engine reads what a host said through the adapter of its provider the root wired, and a
 //! provider no adapter was wired for is named instead of being read as silence.
+use alondra_engine_live::node_reports::ReportsOf as _;
 use super::*;
-use crate::contexts::ContextsOf as _;
+use alondra_engine_live::contexts::ContextsOf as _;
 use alondra_engine_ports::agent_workers::{AgentProvider, AgentProviders, AgentWorker, WorkerConfiguration};
 use alondra_foundation::{CommandId, ConversationId, ExecutionStamp, HostId, InstanceId};
 use alondra_provider_contract::{AdapterError, Cached, ContextEvent, LiveScope, OrderedObservation, ProviderBinding};
@@ -65,7 +66,7 @@ fn what_a_claude_host_said_is_read_through_the_adapter_its_root_wired() {
     Engine.context_observed(&runtime, &task, Provider::Claude, &observation(), 10);
     assert_eq!(runtime.contexts().used(&task).map(|used| used.tokens), Some(42_000), "the size of the conversation is the one the adapter read");
     Engine.feed(&runtime, Provider::Claude, &agent, &observation());
-    assert_eq!(runtime.live().mods.session(&agent.0).and_then(|session| session.model).as_deref(), Some("sdk-model"));
+    assert_eq!(runtime.reports().session(&agent.0).and_then(|session| session.model).as_deref(), Some("sdk-model"));
 }
 
 #[test]
@@ -75,7 +76,7 @@ fn an_adopted_codex_session_follows_the_scope_its_adapter_read_from_the_checkpoi
     AgentProviders::add(runtime.ports(), Arc::new(Says(Provider::Codex)));
     let (task, agent): (TaskId, AgentId) = ("task".into(), "agent".into());
     Engine.restore_live_scope(&runtime, Provider::Codex, &task, &agent, b"a checkpoint");
-    let session = runtime.live().mods.session(&agent.0).expect("the adopted session is followed");
+    let session = runtime.reports().session(&agent.0).expect("the adopted session is followed");
     assert_eq!((session.model.as_deref(), session.cwd.as_deref()), (Some("native-model"), Some("/workspace")));
 }
 
