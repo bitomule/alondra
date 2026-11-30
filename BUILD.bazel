@@ -74,6 +74,12 @@ filegroup(
         "//crates/store:stage_handover_files",
         "//crates/views:account_usage_files",
         "//crates/views:delivery_card_files",
+        "//crates/cli-tui:settings_screen_files",
+        "//crates/cli-tui:tui_help_gauges_files",
+        "//crates/cli-tui:tui_quit_files",
+        "//crates/view-model:metrics_report_files",
+        "//crates/views:metrics_report_files",
+        "//crates/views:settings_screen_files",
         "//crates/views:disk_gate_files",
         "//crates/views:task_flow_files",
         "//crates/views:task_specs_screen_files",
@@ -121,6 +127,16 @@ exports_files(
 exports_files(
     ["specs/disk-gate/boundary.toml"],
     visibility = ["//crates/engine-admission:__pkg__"],
+)
+
+exports_files(
+    ["specs/metrics-report/boundary.toml", "specs/settings-screen/boundary.toml"],
+    visibility = ["//crates/views:__pkg__"],
+)
+
+exports_files(
+    ["specs/tui-quit/boundary.toml", "specs/tui-help-gauges/boundary.toml"],
+    visibility = ["//crates/cli-tui:__pkg__"],
 )
 
 exports_files(

@@ -4,7 +4,7 @@
   "view": "metrics",
   "key": "metrics?period=7d&compare=previous",
   "client": "ios",
-  "version": "va60ca77c3b87d7a6",
+  "version": "vdb0f735344cafb33",
   "cursor": "metrics-cursor",
   "title": "Metrics",
   "status": {
@@ -191,16 +191,16 @@
             },
             {
               "label": "Done with no rework",
-              "value": "67% · before 50% (+33%)",
+              "value": "67% · before 50% (+17 points)",
               "tone": "success"
             },
             {
-              "label": "Change rounds per task",
+              "label": "Change rounds per task (average)",
               "value": "0.3 · before 1.0 (-67%)",
               "tone": "success"
             },
             {
-              "label": "Your interventions per task",
+              "label": "Your interventions per task (average)",
               "value": "1.0 · before 1.0"
             },
             {
@@ -232,25 +232,25 @@
               "value": "$8.30 · before $5.00 (+66%)"
             },
             {
-              "label": "Per task",
+              "label": "Per task (average)",
               "value": "$3.75 · before $2.50 (+50%)",
               "tone": "warning"
             },
             {
-              "label": "Median per task",
+              "label": "Per task (median)",
               "value": "$3.75 · before $2.50 (+50%)",
               "tone": "warning"
             },
             {
-              "label": "Per merged PR",
+              "label": "Per merged PR (average)",
               "value": "$2.50 · before $2.50"
             },
             {
-              "label": "Per changed line",
+              "label": "Per changed line (average)",
               "value": "$0.0104 · before $0.0104"
             },
             {
-              "label": "Per session",
+              "label": "Per session (average)",
               "value": "$0.83 · before $1.25 (-34%)",
               "tone": "success"
             }
@@ -283,11 +283,11 @@
               "value": "2.3 M · before 1.4 M (+64%)"
             },
             {
-              "label": "Steps per task",
+              "label": "Steps per task (average)",
               "value": "170.0 · before 170.0"
             },
             {
-              "label": "Median steps per task",
+              "label": "Steps per task (median)",
               "value": "170 · before 170"
             },
             {
@@ -311,19 +311,19 @@
               "value": "1.5 h · before 1.5 h"
             },
             {
-              "label": "Working, per task",
+              "label": "Working, per task (average)",
               "value": "50 min · before 50 min"
             },
             {
-              "label": "Waiting for you, per task",
+              "label": "Waiting for you, per task (average)",
               "value": "20 min · before 20 min"
             },
             {
-              "label": "Queued, per task",
+              "label": "Queued, per task (average)",
               "value": "2 min · before 2 min"
             },
             {
-              "label": "Blocked, per task",
+              "label": "Blocked, per task (average)",
               "value": "0 min · before 0 min"
             }
           ]
@@ -357,7 +357,7 @@
           },
           "icon": "node",
           "title": "opus · Medium",
-          "subtitle": "1 task · 0% no rework · $6.00 per task",
+          "subtitle": "1 task · 0% no rework · $6.00 per task on average",
           "depth": 0,
           "struck": false
         },
@@ -370,7 +370,7 @@
           },
           "icon": "node",
           "title": "sonnet · Medium",
-          "subtitle": "1 task · 100% no rework · $1.50 per task",
+          "subtitle": "1 task · 100% no rework · $1.50 per task on average",
           "depth": 0,
           "struck": false
         }
@@ -390,7 +390,7 @@
           },
           "icon": "project",
           "title": "alondra",
-          "subtitle": "2 tasks · 50% no rework · $3.75 per task",
+          "subtitle": "2 tasks · 50% no rework · $3.75 per task on average",
           "depth": 0,
           "struck": false
         },

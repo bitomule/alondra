@@ -37,6 +37,7 @@ incremental_rust_test(
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
     crate_name = "alondra_cli_tui",
     crate_root = "src/lib.rs",
+    compile_data = ["//:specs/tui-help-gauges/boundary.toml", "//:specs/tui-quit/boundary.toml"],
     data = [
         "//fixtures/client-v2",
         "//fixtures/markdown",
@@ -89,6 +90,26 @@ filegroup(
     name = "delivery_card_files",
     srcs = ["src/tui/sheet.rs", "src/tui/tests/sheets.rs"],
     visibility = ["//:__pkg__", "//crates/views:__pkg__"],
+)
+
+# What the components settings-screen, tui-help-gauges and tui-quit own here and their TUI suites,
+# for the test that validates the repository's specs.
+filegroup(
+    name = "settings_screen_files",
+    srcs = ["src/tui/mcp_servers.rs", "src/tui/tests/settings_screen.rs"],
+    visibility = ["//:__pkg__"],
+)
+
+filegroup(
+    name = "tui_help_gauges_files",
+    srcs = ["src/tui/help_gauges.rs", "src/tui/tests/help_gauges.rs"],
+    visibility = ["//:__pkg__"],
+)
+
+filegroup(
+    name = "tui_quit_files",
+    srcs = ["src/tui/leave.rs", "src/tui/tests/quit.rs"],
+    visibility = ["//:__pkg__"],
 )
 
 repo_tree()

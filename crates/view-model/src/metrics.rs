@@ -26,29 +26,29 @@ pub fn label(metric: Metric, lang: Lang) -> &'static str {
     match metric {
         Metric::Tasks => t!(lang, "Tasks ended", "Tareas terminadas"),
         Metric::Clean => t!(lang, "Done with no rework", "Sin retrabajo"),
-        Metric::ChangeRounds => t!(lang, "Change rounds per task", "Rondas de cambios por tarea"),
-        Metric::Interventions => t!(lang, "Your interventions per task", "Intervenciones tuyas por tarea"),
+        Metric::ChangeRounds => t!(lang, "Change rounds per task (average)", "Rondas de cambios por tarea (media)"),
+        Metric::Interventions => t!(lang, "Your interventions per task (average)", "Intervenciones tuyas por tarea (media)"),
         Metric::Reopened => t!(lang, "Reopened", "Reabiertas"),
         Metric::Relaunched => t!(lang, "Relaunched", "Relanzadas"),
         Metric::Cancelled => t!(lang, "Cancelled", "Canceladas"),
         Metric::CostTotal => t!(lang, "Total", "Total"),
-        Metric::CostPerTask => t!(lang, "Per task", "Por tarea"),
-        Metric::MedianCostPerTask => t!(lang, "Median per task", "Mediana por tarea"),
-        Metric::CostPerPr => t!(lang, "Per merged PR", "Por PR fusionado"),
-        Metric::CostPerLine => t!(lang, "Per changed line", "Por línea cambiada"),
-        Metric::CostPerSession => t!(lang, "Per session", "Por sesión"),
+        Metric::CostPerTask => t!(lang, "Per task (average)", "Por tarea (media)"),
+        Metric::MedianCostPerTask => t!(lang, "Per task (median)", "Por tarea (mediana)"),
+        Metric::CostPerPr => t!(lang, "Per merged PR (average)", "Por PR fusionado (media)"),
+        Metric::CostPerLine => t!(lang, "Per changed line (average)", "Por línea cambiada (media)"),
+        Metric::CostPerSession => t!(lang, "Per session (average)", "Por sesión (media)"),
         Metric::InputTokens => t!(lang, "Input", "Entrada"),
         Metric::OutputTokens => t!(lang, "Output", "Salida"),
         Metric::CacheReadTokens => t!(lang, "Cache read", "Caché leída"),
         Metric::CacheWriteTokens => t!(lang, "Cache written", "Caché escrita"),
-        Metric::StepsPerTask => t!(lang, "Steps per task", "Pasos por tarea"),
-        Metric::MedianSteps => t!(lang, "Median steps per task", "Mediana de pasos por tarea"),
+        Metric::StepsPerTask => t!(lang, "Steps per task (average)", "Pasos por tarea (media)"),
+        Metric::MedianSteps => t!(lang, "Steps per task (median)", "Pasos por tarea (mediana)"),
         Metric::IdleSteps => t!(lang, "Steps that only look or wait", "Pasos que solo miran o esperan"),
         Metric::TaskTime => t!(lang, "Time per task (median)", "Tiempo por tarea (mediana)"),
-        Metric::Working => t!(lang, "Working, per task", "Trabajando, por tarea"),
-        Metric::WaitingForYou => t!(lang, "Waiting for you, per task", "Esperando por ti, por tarea"),
-        Metric::Queued => t!(lang, "Queued, per task", "En cola, por tarea"),
-        Metric::Blocked => t!(lang, "Blocked, per task", "Bloqueada, por tarea"),
+        Metric::Working => t!(lang, "Working, per task (average)", "Trabajando, por tarea (media)"),
+        Metric::WaitingForYou => t!(lang, "Waiting for you, per task (average)", "Esperando por ti, por tarea (media)"),
+        Metric::Queued => t!(lang, "Queued, per task (average)", "En cola, por tarea (media)"),
+        Metric::Blocked => t!(lang, "Blocked, per task (average)", "Bloqueada, por tarea (media)"),
     }
 }
 
@@ -58,6 +58,17 @@ fn decimals(value: f64, places: usize, lang: Lang) -> String {
         Lang::En => text,
         Lang::Es => text.replace('.', ","),
     }
+}
+
+/// Spanish writes four figures together and groups from five on: `7300`, `12.300`.
+fn spanish_integer(value: u64) -> String {
+    let mut text = value.to_string();
+    if value >= 10_000 {
+        for at in (1..=(text.len() - 1) / 3).map(|group| text.len() - 3 * group).collect::<Vec<_>>() {
+            text.insert(at, '.');
+        }
+    }
+    text
 }
 
 /// A value in its unit, as both the screen and the CLI write it.
@@ -80,11 +91,9 @@ pub fn shown(unit: Unit, value: f64, lang: Lang) -> String {
         Unit::Tokens => match value {
             v if v < 1_000.0 => format!("{v:.0}"),
             v if v < 1_000_000.0 => format!("{:.0}k", v / 1_000.0),
+            v if lang == Lang::Es && v >= 999_950_000.0 => format!("{} M", spanish_integer((v / 1_000_000.0).round() as u64)),
             v if v < 1_000_000_000.0 => format!("{} M", decimals(v / 1_000_000.0, 1, lang)),
-            v => match lang {
-                Lang::En => format!("{} B", decimals(v / 1_000_000_000.0, 2, lang)),
-                Lang::Es => format!("{} mil M", decimals(v / 1_000_000_000.0, 2, lang)),
-            },
+            v => format!("{} B", decimals(v / 1_000_000_000.0, 2, lang)),
         },
         Unit::Millis => {
             let minutes = value / 60_000.0;
@@ -99,20 +108,36 @@ pub fn shown(unit: Unit, value: f64, lang: Lang) -> String {
     }
 }
 
-/// «A · before B (±x %)», or only A when nothing is compared.
+/// «A · before B (±x %)», a share moving in points, or only A when nothing is compared.
 pub fn compared(value: &Value, lang: Lang) -> String {
     let unit = value.metric.unit();
     let now = value.value.map_or_else(|| "—".to_owned(), |v| shown(unit, v, lang));
     let Some(before) = value.previous else { return now };
+    let moved = match unit {
+        Unit::Percent => value.value.and_then(|current| points(current, before, lang)),
+        _ => value.change.filter(|change| change.abs() >= 0.5).map(|change| match lang {
+            Lang::En => format!("{change:+.0}%"),
+            Lang::Es => format!("{change:+.0} %"),
+        }),
+    };
     let before = shown(unit, before, lang);
-    let mut text = tf!(lang, "{now} · before {before}", "{now} · antes {before}");
-    if let Some(change) = value.change.filter(|change| change.abs() >= 0.5) {
-        text.push_str(&match lang {
-            Lang::En => format!(" ({change:+.0}%)"),
-            Lang::Es => format!(" ({change:+.0} %)"),
-        });
+    let text = tf!(lang, "{now} · before {before}", "{now} · antes {before}");
+    match moved {
+        Some(moved) => format!("{text} ({moved})"),
+        None => text,
     }
-    text
+}
+
+/// How far a share moved, as the difference of the two figures as they are written.
+fn points(now: f64, before: f64, lang: Lang) -> Option<String> {
+    let written = |share: f64| format!("{share:.0}").parse::<i64>().ok();
+    let moved = written(now)? - written(before)?;
+    let unit = match moved.abs() {
+        0 => return None,
+        1 => t!(lang, "point", "punto"),
+        _ => t!(lang, "points", "puntos"),
+    };
+    Some(format!("{moved:+} {unit}"))
 }
 
 pub fn period_label(period: Period, lang: Lang) -> &'static str {
@@ -157,7 +182,7 @@ pub fn group_summary(group: &Group, lang: Lang) -> String {
     }
     if let Some(cost) = figures.value(Metric::CostPerTask) {
         let cost = shown(Unit::Micros, cost, lang);
-        parts.push(tf!(lang, "{cost} per task", "{cost} por tarea"));
+        parts.push(tf!(lang, "{cost} per task on average", "{cost} de media por tarea"));
     }
     parts.join(" · ")
 }
