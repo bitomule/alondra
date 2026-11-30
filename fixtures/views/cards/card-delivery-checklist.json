@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:hf-weekly-2026-09-30",
   "client": "ios",
-  "version": "v57b0862b44cf802a",
+  "version": "vf1d0be96d2a5f146",
   "cursor": "cursor-1",
   "title": "Review the beta candidate",
   "status": {
@@ -219,6 +219,46 @@
       ]
     },
     {
+      "id": "checks",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "checks",
+          "summary": {
+            "text": "2 of 3 passed, 1 running",
+            "tone": "info"
+          },
+          "items": [
+            {
+              "name": "Lint",
+              "state": "pending"
+            },
+            {
+              "name": "Build",
+              "state": "pass"
+            },
+            {
+              "name": "Unit tests",
+              "state": "pass"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "description",
+      "title": "Description",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "Replaces the long schedule form with a compact editor.\n\n- Repeat and time on one row\n- Launch options in a sheet",
+          "truncated": false,
+          "commentable": false
+        }
+      ]
+    },
+    {
       "id": "plan",
       "title": "Approved plan · 3 of 3 done",
       "collapsed": false,
@@ -290,46 +330,6 @@
               "struck": false
             }
           ]
-        }
-      ]
-    },
-    {
-      "id": "checks",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "checks",
-          "summary": {
-            "text": "2 of 3 passed, 1 running",
-            "tone": "info"
-          },
-          "items": [
-            {
-              "name": "Lint",
-              "state": "pending"
-            },
-            {
-              "name": "Build",
-              "state": "pass"
-            },
-            {
-              "name": "Unit tests",
-              "state": "pass"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "description",
-      "title": "Description",
-      "collapsed": false,
-      "items": [
-        {
-          "type": "markdown",
-          "text": "Replaces the long schedule form with a compact editor.\n\n- Repeat and time on one row\n- Launch options in a sheet",
-          "truncated": false,
-          "commentable": false
         }
       ]
     },

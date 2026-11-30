@@ -182,3 +182,30 @@ fn the_specs_screen_shows_a_menu_folded_under_its_own_key() {
     press(&mut app, 'x');
     assert_eq!(app.card_menu.as_ref().map(|menu| menu.entries.len()), Some(2));
 }
+
+// spec: delivery-card.scenario-state/every-scenario-folded
+// spec: delivery-card.scenario-state/state-words
+#[test]
+fn a_delivered_scenario_reads_folded_as_its_title_and_its_state_with_no_step_in_sight() {
+    crate::i18n::set_for_this_thread(crate::i18n::Lang::Es);
+    let states = [("Sin validar", "warning"), ("Por juicio", "question"), ("Validado", "check")];
+    let scenarios: Vec<Value> = states.iter().enumerate().map(|(n, (text, icon))| {
+        let mut scenario = scenario(&format!("s{n}"), &format!("Escenario {n}"), true);
+        scenario["result"] = json!({"state": {"icon": icon, "tone": "neutral", "text": text}});
+        scenario["parts"] = json!([]);
+        scenario
+    }).collect();
+    let delivered: views::SpecSheet = serde_json::from_value(json!({"id": "spec:billing.partial", "spec": "billing.partial", "title": "Devoluciones parciales",
+        "explanation": "", "anchor": anchor("spec", "billing.partial"), "parts": [], "scenarios": scenarios})).unwrap();
+    let app = App::new(std::sync::mpsc::sync_channel(1).0);
+
+    let drawn = lines(&app, &sheet::spec_blocks(&delivered, &Default::default()));
+
+    for (n, (text, _)) in states.iter().enumerate() {
+        let header = drawn.lines().find(|line| line.contains(&format!("Escenario {n}"))).unwrap_or_else(|| panic!("no header for {n}:\n{drawn}"));
+        assert!(header.contains('▸') && header.contains(text), "«{header}» is not a folded header with its state");
+    }
+    for step in ["a paid order of 30 EUR", "10 EUR are refunded", "Partiendo de"] {
+        assert!(!drawn.contains(step), "«{step}» shows while the scenarios are folded:\n{drawn}");
+    }
+}

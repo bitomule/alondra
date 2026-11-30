@@ -1194,7 +1194,8 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   `ClaimMergeAuthorization` asks the same guard again before a merge; `commit_on_base` (a pull
   request's commit is its own base: already on the base branch); `specs_differ` (a delivered
   commit holds spec files otherwise than its base or the user approved them, turning specs off
-  included); then for each commit of a project with specs, `validation_required` (implementer) or `validation_pending`
+  included); `files_without_spec` (a delivered commit changes files no boundary names and no `ignore`
+  pattern matches, in every task of a project with specs); then for each commit of a project with specs, `validation_required` (implementer) or `validation_pending`
   (validator) when the engine lists anything there, `spec_change_open` (a change of the specs
   waits), `ledger_unrecorded` for a ledger entry no validator recorded with that fingerprint and
   verdict, neither for the delivering task nor for a task it continues along its chain of

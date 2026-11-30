@@ -165,6 +165,9 @@ fn tui_shots() {
             let html = page(&mut app);
             std::fs::write(out.join(format!("{shot}-{name}.html")), html).unwrap();
         }
+        let mut delivery = delivery_with_specs(lang);
+        std::fs::write(out.join(format!("16-delivery-specs-{name}.html")), page(&mut delivery)).unwrap();
+        std::fs::write(out.join(format!("16-delivery-specs-light-{name}.html")), light_page(&mut delivery)).unwrap();
         let mut uncheckable = app_with_the_pr_card(lang);
         let mut card = view_fixture(if es { "card-pr-uncheckable-es-tui.json" } else { "card-pr-uncheckable-tui.json" });
         card["key"] = format!("card:{CARD}").into();
@@ -190,6 +193,33 @@ fn tui_shots() {
         let html = page(&mut answered(lang, unknown));
         std::fs::write(out.join(format!("8-outcome-unknown-{name}.html")), html).unwrap();
     }
+}
+
+/// The card of a delivery with twenty-six scenarios: its summary first, then «Specs» with each scenario folded.
+fn delivery_with_specs(lang: crate::i18n::Lang) -> App {
+    let es = lang == crate::i18n::Lang::Es;
+    let state = |n: usize| match n {
+        0..=2 => ("warning", "warning", if es { "Sin validar" } else { "Not validated" }),
+        3..=4 => ("question", "info", if es { "Por juicio" } else { "By judgment" }),
+        _ => ("check", "success", if es { "Validado" } else { "Validated" }),
+    };
+    let scenarios: Vec<serde_json::Value> = (0..26).map(|n| {
+        let (icon, tone, text) = state(n);
+        let title = if es { format!("Regla de reembolso {}", n + 1) } else { format!("Refund rule {}", n + 1) };
+        serde_json::json!({"id": format!("billing.partial/rule-{n}"), "title": title, "kind": if n == 3 || n == 4 { "judgment" } else { "test" }, "collapsed": true,
+            "lanes": [{"kind": "given", "label": "Given", "steps": [{"text": "a paid order of 30 EUR"}]}],
+            "result": {"state": {"icon": icon, "tone": tone, "text": text}}})
+    }).collect();
+    let sheet = serde_json::json!({"type": "spec_sheet", "id": "spec:billing.partial", "spec": "billing.partial", "title": if es { "Devoluciones parciales" } else { "Partial refunds" },
+        "explanation": "", "parts": [], "scenarios": scenarios});
+    let summary = if es { "## Qué cambia para ti\n\nPuedes reembolsar una parte de un pedido." } else { "## What changes for you\n\nYou can refund part of an order." };
+    let mut view = view_fixture("card-question.json");
+    let card = view["sections"][0].clone();
+    view["sections"] = serde_json::json!([card,
+        {"id": "content", "collapsed": false, "items": [{"type": "markdown", "text": summary, "truncated": false, "commentable": false}]},
+        {"id": "specs", "title": "Specs", "collapsed": false, "items": [sheet,
+            {"type": "notice", "text": if es { "Además, 530 archivos ignorados por las specs." } else { "Also 530 files the specs ignore." }, "tone": "neutral"}]}]);
+    super::screens::card_screen(serde_json::from_value(view).unwrap(), lang)
 }
 
 /// The PR card while GitHub requires a review before the PR can merge: no merge is offered and the card says why.

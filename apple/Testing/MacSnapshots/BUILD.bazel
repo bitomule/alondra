@@ -63,6 +63,13 @@ swift_test(
     ],
 )
 
+# What the component delivery-card owns here, for the test that validates the repository's specs.
+filegroup(
+    name = "delivery_card_files",
+    srcs = ["Tests/MacSpecSheetSnapshotTests.swift"] + glob(["Tests/__Snapshots__/MacSpecSheetSnapshotTests/**"]),
+    visibility = ["//:__pkg__"],
+)
+
 repo_tree()
 
 # The captures a judged scenario of the component account-usage looks at, for the test that

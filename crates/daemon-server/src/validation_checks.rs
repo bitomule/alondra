@@ -265,7 +265,8 @@ fn snapshot(project: &engine::Project, report: &engine::Report, state: &DomainSt
     let sections = project.sections().iter().filter(|section| changed.contains(&section.path))
         .map(|section| DeliveredSection { id: section.id.clone(), path: section.path.clone(), text: section.text.clone() })
         .collect();
-    DeliveredValidation { delivery: delivery.clone(), head: head.to_owned(), specs, suites, outside: outside(project, task, changed), sections }
+    let ignored = changed.iter().filter(|path| project.classify(path) == engine::Coverage::Ignored).count() as u32;
+    DeliveredValidation { delivery: delivery.clone(), head: head.to_owned(), specs, suites, outside: vec![], ignored, sections }
 }
 
 /// Keeps what Alondra read of a commit of the task, for the domain's guard of its delivery.
@@ -400,7 +401,7 @@ mod tests {
     #[test]
     fn a_delivery_keeps_what_its_card_draws_and_a_copy_of_each_capture_a_judgment_rests_on() {
         let home = crate::test_support::Directory::new();
-        std::fs::create_dir_all(home.join("files")).unwrap();
+        home.create_subdirectory("files");
         let images = HomeImages::new(&home);
         let png = [&b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"[..], &390u32.to_be_bytes(), &844u32.to_be_bytes(), &[8, 6, 0, 0, 0]].concat();
         let feature = "@spec:billing.partial\n@diagram:flow.mmd\nFeature: Partial refunds\n\n  @id:shown @judged:capture @evidence:captures/*.png\n  Scenario: The sheet shows what is left\n    Then it shows 20 EUR\n";
@@ -541,6 +542,82 @@ mod tests {
 
     fn named(items: &[alondra_domain_model::ValidationItem]) -> Vec<String> {
         items.iter().map(|item| format!("{} {}", item.subject, item.kind.as_str())).collect()
+    }
+
+    /// The task, with its pull request at the commit that adds `files` to the base, in a project whose
+    /// base is `base`.
+    fn changing(base: Tree, files: &[(String, &str)], staged: bool) -> (Repo, DomainState) {
+        let repo = Repo::new(base);
+        let tree = files.iter().fold(repo.tree(&sha('0')), |tree, (path, text)| tree.with(path, text));
+        let head = repo.commit('1', tree);
+        repo.check_out(&sha('0'));
+        let mut task = task(ExecutionRole::Implementer);
+        task.stages.staged = staged;
+        (repo, with_pr(state_with(task), "ana/app", 1, &head))
+    }
+
+    fn file(path: &str) -> (String, &'static str) {
+        (path.to_owned(), "x\n")
+    }
+
+    // spec: task-flow.uncovered-files/uncovered-refused
+    // spec: task-flow.uncovered-files/every-task-of-the-project
+    #[test]
+    fn a_commit_that_changes_a_file_no_component_names_is_read_with_it_uncovered_in_every_kind_of_task() {
+        for staged in [true, false] {
+            let (repo, state) = changing(base(), &[file("crates/billing/src/lib.rs"), file("tools/report.py")], staged);
+
+            assert_eq!(check(&repo, state), Ok(DeliveryCheck::FilesWithoutSpec { paths: vec!["tools/report.py".into()], total: 1 }), "staged {staged}");
+        }
+    }
+
+    // spec: task-flow.uncovered-files/covered-by-another-component
+    #[test]
+    fn a_file_another_component_owns_is_covered() {
+        let other = base().with("specs/accounts/boundary.toml", "id = \"accounts\"\nowns = [\"crates/accounts/**\"]\n");
+        let (repo, state) = changing(other, &[file("crates/accounts/src/lib.rs")], false);
+
+        assert_eq!(check(&repo, state), Ok(DeliveryCheck::NotGated));
+    }
+
+    // spec: task-flow.uncovered-files/ignored-files-pass-and-count
+    #[test]
+    fn files_the_settings_ignore_pass_and_are_counted_without_being_named() {
+        let ignoring = base().with("alondra.toml", &format!("{SETTINGS}ignore = [\".musts/**\"]\n"));
+        let ledger: Vec<(String, &str)> = (0..530).map(|n| file(&format!(".musts/ledger/{n}.json"))).collect();
+        let owned = [file("crates/billing/src/lib.rs")];
+        let (repo, state) = changing(ignoring.clone(), &[owned.to_vec(), ledger.clone()].concat(), false);
+        assert_eq!(check(&repo, state), Ok(DeliveryCheck::NotGated));
+
+        let repo = Repo::new(ignoring);
+        let tree = ledger.iter().fold(repo.tree(&sha('0')).with("crates/billing/src/lib.rs", "pub fn refund(paid: u32, part: u32) -> u32 { part.min(paid) }\n"), |tree, (path, text)| tree.with(path, text));
+        let head = repo.commit('1', tree);
+        let state = validated(&repo, &head, true);
+        let shown = delivered_with(&repo, &NoImages, &state, &"t".into(), &delivery()).expect("its card shows the specs");
+        assert_eq!((shown.ignored, shown.outside), (530, vec![]));
+    }
+
+    // spec: task-flow.uncovered-files/project-without-specs
+    #[test]
+    fn a_project_without_settings_has_no_file_without_a_spec() {
+        let (repo, state) = changing(Tree(BTreeMap::new()).with("README.md", "x\n"), &[file("tools/report.py")], false);
+
+        assert_eq!(check(&repo, state), Ok(DeliveryCheck::NotGated));
+    }
+
+    // spec: task-flow.uncovered-files/many-uncovered
+    #[test]
+    fn many_uncovered_files_are_kept_by_count_and_named_twenty_at_a_time() {
+        let files: Vec<(String, &str)> = (0..45).map(|n| file(&format!("tools/file-{n:02}.py"))).collect();
+        let (repo, state) = changing(base(), &files, false);
+
+        let held = check(&repo, state).unwrap();
+
+        let DeliveryCheck::FilesWithoutSpec { paths, total } = &held else { panic!("{held:?}") };
+        assert_eq!((paths.len(), *total), (45, 45));
+        let said = held.refusal(None).unwrap();
+        assert_eq!(said.code, "files_without_spec");
+        assert!(said.message.contains(&paths[..20].join(", ")) && said.message.contains("and 25 more") && !said.message.contains("file-20.py"), "{}", said.message);
     }
 
     #[test]

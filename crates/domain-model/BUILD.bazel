@@ -98,6 +98,7 @@ filegroup(
         "src/pr_identity.rs",
         "src/stage_rules.rs",
         "src/stages.rs",
+        "src/validation.rs",
     ],
     visibility = ["//crates/domain-rules:__pkg__"],
 )

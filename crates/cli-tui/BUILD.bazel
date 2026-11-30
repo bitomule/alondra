@@ -84,6 +84,13 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
+# What the component delivery-card owns here, for the test that validates the repository's specs.
+filegroup(
+    name = "delivery_card_files",
+    srcs = ["src/tui/sheet.rs", "src/tui/tests/sheets.rs"],
+    visibility = ["//:__pkg__", "//crates/views:__pkg__"],
+)
+
 repo_tree()
 
 # Every edit of the rules recompiles this test crate: incremental, that takes 5-15 s instead of 15-37 s

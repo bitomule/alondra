@@ -44,4 +44,11 @@ filegroup(
     visibility = ["//apple:__pkg__"],
 )
 
+# What the component delivery-card owns here, for the test that validates the repository's specs.
+filegroup(
+    name = "delivery_card_files",
+    srcs = ["Sources/Specs/SheetScenarioView.swift"],
+    visibility = ["//:__pkg__"],
+)
+
 repo_tree()

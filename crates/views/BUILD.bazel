@@ -32,7 +32,7 @@ application_crate(
 incremental_rust_test(
     name = "views_test",
     timeout = "moderate",
-    compile_data = ["//crates/view-model:report_sources", "//fixtures/views:all", "//fixtures/views:cards", "//fixtures/views:metrics", "//fixtures/accounts:recorded-rows.json", "//:specs/account-usage/boundary.toml", "//:specs/task-specs-screen/boundary.toml"],
+    compile_data = ["//:specs/delivery-card/boundary.toml", "//crates/cli-tui:delivery_card_files", "//crates/view-model:report_sources", "//fixtures/views:all", "//fixtures/views:cards", "//fixtures/views:metrics", "//fixtures/accounts:recorded-rows.json", "//:specs/account-usage/boundary.toml", "//:specs/task-specs-screen/boundary.toml"],
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
     crate_name = "alondra_views",
     crate_root = "src/lib.rs",
@@ -191,6 +191,13 @@ filegroup(
 filegroup(
     name = "task_specs_screen_files",
     srcs = ["src/specs.rs", "src/task_specs_screen_tests.rs"],
+    visibility = ["//:__pkg__"],
+)
+
+# What the component delivery-card owns here, for the test that validates the repository's specs.
+filegroup(
+    name = "delivery_card_files",
+    srcs = ["src/card.rs", "src/delivery_card_tests.rs", "src/spec_delivery.rs"],
     visibility = ["//:__pkg__"],
 )
 
