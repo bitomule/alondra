@@ -1,0 +1,2 @@
+# Closed by the validator after the commit, so the pre-commit hook must not wait for them.
+root/crate-spec-engine
