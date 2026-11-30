@@ -109,7 +109,7 @@ fn an_expired_sign_in_leaves_its_account_signed_out_until_claude_answers_on_it()
     turn_on_resumed(&mut s, "t", "turn-2");
     must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![RuntimeObservation::ModelAnswered] });
     assert_eq!(account_state(&s, "work"), (SignedIn, 1), "signed in again: its credential's next generation");
-    assert_eq!(held(&s), [("u".into(), ClaudeHold::SignedOut)], "the default account's sign-in still waits");
+    assert_eq!(held(&s), [("u".into(), ProviderHold::SignedOut)], "the default account's sign-in still waits");
     accounts_seen(&mut s, &[("default", SignedIn), ("work", SignedIn)]);
     assert_eq!(account_state(&s, "work"), (SignedIn, 1), "the generation is kept");
     assert_aggregate_rules(&s);
@@ -491,7 +491,7 @@ fn notices(outcome: &CommandOutcome) -> usize {
     outcome.effects.iter().filter(|e| matches!(e, DomainEffect::NotifyUser { .. })).count()
 }
 
-fn held(s: &DomainState) -> Vec<(String, ClaudeHold)> {
+fn held(s: &DomainState) -> Vec<(String, ProviderHold)> {
     s.claude_held().into_iter().map(|held| (held.task.0, held.hold)).collect()
 }
 

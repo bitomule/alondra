@@ -3405,36 +3405,39 @@ truth = ["file:wait.json"]
   (`clear_ended_waits`, in `published`, under the store lock) | ignored on read if its `pid` no longer exists.
 - Display only (`read_wait_file` says so: "never an input to admission or lifecycle decisions").
 
-### M-ENGINE-28 · Holds of an SDK task on its provider and their probe (`ClaudeHold`, explicit; added after #540)
+### M-ENGINE-28 · Holds of an SDK task on its provider and their probe (`ProviderHold`, explicit; added after #540)
 
 ```toml state-machine
 id = "M-ENGINE-28"
-code = ["crates/domain-model/src/claude_access.rs::ClaudeHold", "crates/domain-model/src/claude_access.rs::hold_on_claude", "crates/domain-model/src/lifecycle.rs::hold_after_failure", "crates/daemon-engine/src/claude_access.rs::Schedule"]
+code = ["crates/domain-model/src/provider_access.rs::ProviderHold", "crates/domain-model/src/provider_access.rs::hold_on_claude", "crates/domain-model/src/lifecycle.rs::hold_after_failure", "crates/daemon-engine/src/provider_access.rs::Schedule"]
 truth = ["derived"]
 ```
 
 At `68770a298`; this machine was outside the audited scope (M-ENGINE-9 pointed at it) and is described here because
 #540 changed it.
-- **Defined in**: `ClaudeHold { SignedOut, Outage, Usage }` (`domain-model/src/claude_access.rs:42`, owners `:58-64`:
+- **Defined in**: `ProviderHold { SignedOut, Outage, Usage }` (`domain-model/src/provider_access.rs`, owners in `owner`:
   the user for a sign-in, `Capacity(ClaudeApi)` / `Capacity(Usage)` otherwise); the hold's card
   (`SystemCard::ClaudeSignedOut | ClaudeOutage { quiet, detail, said } | ClaudeUsage { resets_at }`,
   `system_card.rs:23-36`); the task's pause in the lifecycle (`Paused { card, owner }`); the schedule
-  `daemon-engine/src/claude_access.rs:20-88` (`Schedule::due`, `run`). Failures come from the provider's turn end
+  `daemon-engine/src/provider_access.rs` (`Schedule::due`, `run`). Failures come from the provider's turn end
   (`TurnOutcome::ApiFailed(ApiFailure { error, status, resets_at, detail, said })`, `provider-contract/src/lib.rs`)
   through `hold_after_failure` (`domain-model/src/lifecycle.rs:1544-1550`).
 - **States per task**: not held → held (last hold record of its journal is `Paused` on a hold card, its lifecycle
-  still waits on that `Pause` card, and the card's credential cause is current: `claude_held`, `claude_access.rs:210-226`)
+  still waits on that `Pause` card, and the card's credential cause is current: `claude_held`)
   → probing (the schedule or `claude_answered` resumed it: last hold record is `Resumed`, no `TurnEnded` since;
-  `last_hold`, `:140-152`) → not held when its next turn ends, or held again.
-- **Transitions**: `hold_on_claude` (`:313-354`) opens a hold card and the pause; an existing pause on the same hold
+  `last_hold`) → not held when its next turn ends, or held again.
+- **Transitions**: `hold_on_claude` opens a hold card and the pause; an existing pause on the same hold
   stays, an outage gives way to a sign-in or a limit (`PauseEnded` of the old card), any other pause stands.
-  `probe_claude` (`:359-367`, command `ProbeClaudeAccess`) resumes the oldest held task of a wait and withdraws its
-  card; `claude_answered` (`:373-387`) resumes every task the same wait held once the model answers; the user's answer
-  to the card resumes that task (`settle_claude_card`, `:391-411`).
-- **Probe schedule** (memory only, lost on restart, where the first probe then waits a whole interval again): one
-  wait per (provider, hold, account); an outage is probed every `OUTAGE_PROBE` = 2 min, a limit at its reset or every
-  `QUIET_RETRY` = 10 min (`api_failure.rs:13-16`); a sign-in never. A probe command refused (for example by a revision
-  conflict) is only logged and waits for the next interval.
+  `probe_provider` (command `ProbeClaudeAccess`) resumes the oldest held task of a wait and withdraws its
+  card; `claude_answered` resumes every task the same wait held once the model answers (for Codex only the task
+  that answered); the user's answer to the card resumes that task (`settle_claude_card`).
+- **Probe schedule** (memory only, lost on restart): one wait per (provider, hold, account). An outage is probed
+  every `OUTAGE_PROBE` = 2 min; a sign-in never. A usage limit has no retry interval: it is probed only on an
+  event, the reset time its provider gave passing (once, when it is later than the latest refusal) or a reading of
+  that account measured after the latest refusal, and after the schedule's last send, that shows room
+  (`has_room`). While a task the schedule sent since the latest refusal still runs its turn, the rest wait. The
+  refusal time is the commit time of the revision that raised the hold's card (`Journal::revision_times`), so it
+  survives a restart and reads the same for holds an earlier version stored.
 - **What #540 changed**:
   - An outage card of a Claude task is **quiet** until Alondra's retry failed too: `quiet = provider is Claude && !retried_on_outage(task)`
     (`:347`, `retried_on_outage` `:171-175`: the task's last hold record is `Resumed` on an outage card and its turn

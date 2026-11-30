@@ -114,4 +114,13 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
+# What the component usage-hold reads here, for the test that validates the repository's specs.
+filegroup(
+    name = "usage_hold_files",
+    srcs = [
+        "src/provider_access.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 repo_tree()

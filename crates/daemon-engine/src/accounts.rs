@@ -385,10 +385,10 @@ impl NativeAuthAccount {
 }
 
 /// Refreshes only the account of this existing native session, including when disabled for new work.
-pub fn probe_current_codex(domain: &dyn Runtime, task_id: &alondra_domain_model::TaskId, hold: Option<alondra_domain_model::ClaudeHold>) -> Result<bool, String> {
-    use alondra_domain_model::{ClaudeHold, DomainError};
+pub fn probe_current_codex(domain: &dyn Runtime, task_id: &alondra_domain_model::TaskId, hold: Option<alondra_domain_model::ProviderHold>) -> Result<bool, String> {
+    use alondra_domain_model::{ProviderHold, DomainError};
     use crate::domain_store::{Attached, StoreError};
-    if hold == Some(ClaudeHold::SignedOut) { return Err("Only the user's answer checks a signed-out native session".into()); }
+    if hold == Some(ProviderHold::SignedOut) { return Err("Only the user's answer checks a signed-out native session".into()); }
     let (fence, file) = probe_fence(domain, domain.home())?;
     let task = fence.state.tasks.get(task_id).filter(|task| !task.over() && task.provider == Provider::Codex && task.selection.is_some())
         .ok_or("The current Codex task is no longer active")?.clone();
@@ -448,7 +448,7 @@ pub fn probe_current_codex(domain: &dyn Runtime, task_id: &alondra_domain_model:
         }
         if let Some(why) = refusal { return Ok(Err(why)); }
         transaction.require_native_identity(&binding, Some(&expected))?;
-        if !crate::claude_access::native_capacity_for_existing(transaction.state(), &key, now) { return Ok(Ok(false)); }
+        if !crate::provider_access::native_capacity_for_existing(transaction.state(), &key, now) { return Ok(Ok(false)); }
         let Some(hold) = hold else { return Ok(Ok(true)); };
         let candidate = transaction.state().claude_held().into_iter().filter(|held| held.provider == key.provider && held.hold == hold && held.account == key.account)
             .min_by_key(|held| transaction.state().interactions.get(&held.card).map(|card| card.order));

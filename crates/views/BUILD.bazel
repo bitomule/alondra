@@ -194,6 +194,15 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
+# What the component usage-hold tests here, for the test that validates the repository's specs.
+filegroup(
+    name = "usage_hold_files",
+    srcs = [
+        "src/usage_hold_tests.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 repo_tree()
 
 # Every edit of the rules recompiles this test crate: incremental, that takes 5-15 s instead of 15-37 s

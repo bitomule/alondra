@@ -199,10 +199,12 @@ pub enum Step {
     /// Claude's API fails every turn with this error, for every account, until `provider_up`; only
     /// the turns of `tasks` when it names any. A turn that starts meanwhile ends on it at once.
     /// `detail` is Claude Code's finer code of the error (`connection_failed`: this Mac cannot
-    /// reach the API) and `said` what Claude Code writes of it.
+    /// reach the API) and `said` what Claude Code writes of it. A usage limit refuses `without_reset`
+    /// when it says nothing of when it resets.
     ProviderDown {
         #[serde(default = "Step::server_error")] error: String, #[serde(default)] status: Option<u16>, #[serde(default)] tasks: Vec<String>,
         #[serde(default)] detail: Option<String>, #[serde(default)] said: Option<String>,
+        #[serde(default)] without_reset: bool,
     },
     ProviderUp,
     /// The sign-in of `account` expired: Claude says it is signed out, and every turn on it ends on

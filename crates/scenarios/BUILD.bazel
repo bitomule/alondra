@@ -90,6 +90,16 @@ rust_inputs_test(
     test_sources = False,
 )
 
+# What the component usage-hold tests here, for the test that validates the repository's specs.
+filegroup(
+    name = "usage_hold_files",
+    srcs = [
+        "cases/new-session-that-hit-the-limit-goes-on-itself/scenario.toml",
+        "cases/usage-limit-hours-later-starts-a-new-session/scenario.toml",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 # Every case of `cases/`, one after another, each with its name. Bazel's rust_test always runs the
 # libtest harness, so the runner is a binary and `scenarios_test` runs it: `--test_arg=<name>` runs
 # the cases whose name contains it, and the shards split the rest.

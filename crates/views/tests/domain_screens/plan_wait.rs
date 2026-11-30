@@ -177,7 +177,7 @@ fn sdk_turn_on_provider(s: &mut DomainState, provider: alondra_core::accounts::P
     format!("{TURN_ENDED_PREFIX}{id}-1-{turn}")
 }
 
-fn held(s: &DomainState) -> Vec<(String, ClaudeHold)> {
+fn held(s: &DomainState) -> Vec<(String, ProviderHold)> {
     s.claude_held().into_iter().map(|held| (held.task.0, held.hold)).collect()
 }
 

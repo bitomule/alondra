@@ -431,10 +431,8 @@ pub(crate) fn session_is_back(domain: &dyn Runtime) {
 }
 
 /// Puts every node the limit stopped in the admission gate's queue, which tells them to carry on one
-/// at a time, brings back the ones whose connection was lost meanwhile, and probes Claude with a
-/// task of each account whose limit holds tasks of the Agent SDK.
+/// at a time, and brings back the ones whose connection was lost meanwhile.
 pub fn wake_nodes(domain: &dyn Runtime) {
-    crate::claude_access::probe_usage_holds(domain);
     wake_legacy_nodes(domain, true);
 }
 
@@ -473,7 +471,7 @@ pub fn task_usage_ready(state: &alondra_domain_model::DomainState, task: &alondr
 
 fn account_retry_ready(state: &alondra_domain_model::DomainState, key: &alondra_core::accounts::AccountKey, since: Millis, now: Millis, require_capacity: bool) -> bool {
     use alondra_core::accounts::{AccountState, Provider};
-    if key.provider == Provider::Codex { return crate::claude_access::native_capacity_ready(state, key, since); }
+    if key.provider == Provider::Codex { return crate::provider_access::native_capacity_ready(state, key, since); }
     let Some(account) = state.accounts.iter().find(|account| account.provider == key.provider && account.id == key.account) else {
         return state.accounts.is_empty() && state.account_config_version.is_empty();
     };

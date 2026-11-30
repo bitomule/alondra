@@ -15,7 +15,7 @@
               "kind": "state",
               "label": "State",
               "tone": "neutral",
-              "value": "Waiting · Claude limit until 10:00"
+              "value": "Waiting · Claude limit · goes on when the account has room"
             },
             {
               "kind": "request",
@@ -352,6 +352,10 @@
       "text": "idle",
       "tone": "neutral"
     },
+    "session_wait": {
+      "text": "No provider account is available · check Accounts",
+      "tone": "warning"
+    },
     "summary": "0 tasks working",
     "summary_parts": [
       {
@@ -361,13 +365,6 @@
         "other": "{count} tasks working"
       }
     ],
-    "usage_exhausted": {
-      "macs_exhausted": 1,
-      "macs_total": 1,
-      "paused_by_user": false,
-      "scope": "this_mac",
-      "until": "2026-11-15T10:00:10.000+00:00"
-    },
     "version": "<version>"
   },
   "title": "Write the release notes",

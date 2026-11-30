@@ -1595,7 +1595,7 @@ impl DomainState {
 
     /// The wait `failure` asks for, when it asks for one.
     pub fn hold_after_failure(&mut self, task: &TaskId, failure: &SdkApiFailure, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
-        match self.sdk_failure_kind(task, failure).and_then(ClaudeHold::for_failure) {
+        match self.sdk_failure_kind(task, failure).and_then(ProviderHold::for_failure) {
             Some(hold) => self.hold_on_claude(task, hold, failure, effects, lifecycles),
             None => Ok(()),
         }
@@ -2254,7 +2254,7 @@ impl DomainState {
         if cards.iter().any(|(card, _)| self.interactions.get(card).is_some_and(retakes)) {
             return Ok(());
         }
-        if cards.iter().any(|(card, _)| self.claude_hold(card) == Some(ClaudeHold::Usage)) {
+        if cards.iter().any(|(card, _)| self.claude_hold(card) == Some(ProviderHold::Usage)) {
             return Ok(());
         }
         if cards.iter().any(|(card, _)| self.interactions.get(card).is_some_and(is_stall_case)) {
@@ -2268,7 +2268,7 @@ impl DomainState {
         let lost_card = |id: InteractionId, revision: u64| {
             let mut card = host_lost_card(id, task, &title, reason, revision);
             if let Some(key) = &provider {
-                let (need, _) = crate::claude_access::hold_text(key.provider, ClaudeHold::SignedOut);
+                let (need, _) = crate::provider_access::hold_text(key.provider, ProviderHold::SignedOut);
                 let why = format!("{} refused this task's account before taking its input: it is not signed in, or its key was refused. Sign in with the command Accounts shows for it, or set its key, then press {RETAKE_LABEL}.", key.provider.display_name());
                 card.card = CardSpec::new(CardKind::Problem, need).why(&why).content(ContentKind::Diagnosis, &capitalized(reason));
                 card.card.recommended = Some(RETAKE.into());
