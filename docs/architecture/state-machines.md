@@ -2001,6 +2001,12 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   next turn a slot (`may_take_turn`: slots and memory), else it waits there and looks again on the
   next pass. Its abort records `StageHandoverFailed` and, after the third or at once when the
   start is refused for good (`REFUSED_STARTS`), raises `StageStartRefused` for the user.
+  A change whose task is ending or ended (`task_ending`: its lifecycle `Finishing`, `Completed` or `Cancelled`, or
+  the task with an `ending` or terminal) goes to `Aborted` at `Requested` or `Draining`, and a `Kind::Stage` one also
+  at `SourceFenced`, `ContextReady` and right before it starts its target: `abort_for_ended_task` releases the context
+  it prepared and its fence, records no `StageHandoverFailed` and starts no agent (the cancel already dropped the
+  task's `handover`). `pass` and `request_stage` request no change of role for a task another task continues
+  (`live_continuation`).
 - **Concurrency**: the `advancing` mutex serializes its own steps. It does **not** exclude retakes that were
   already running (F-ENGINE-12).
 
