@@ -171,10 +171,16 @@ pub fn files_without_spec_text(paths: &[String], total: u32) -> String {
         named.join(", "))
 }
 
-/// The refusal of the validator of a task in stages whose pull request `url` conflicts with its
-/// base branch `base`: it never resolves the conflicts, and ends its round.
-pub fn validator_conflicts(url: &str, base: &str) -> DomainError {
-    DomainError::new("pr_conflicts", validator_conflicts_text(url, base))
+/// Why the presentation of `task_id` is refused when its pull request `url` conflicts with its base
+/// branch `base`: the validator of a task in stages ends its round so an implementer resolves the
+/// conflicts; anyone else updates its branch the way the user chose.
+pub fn presentation_conflicts(state: &DomainState, task_id: &TaskId, url: &str, base: &str) -> DomainError {
+    let validator = state.tasks.get(task_id).is_some_and(|task| task.stages.role() == Some(ExecutionRole::Validator));
+    if validator {
+        return DomainError::new("pr_conflicts", validator_conflicts_text(url, base));
+    }
+    DomainError::new("pr_conflicts", format!("GitHub reports that {url} conflicts with {base}, so nothing was presented: {how}, then present the PR again \
+        with present_result and its new head. If you cannot resolve them, ask the user.", how = state.branch_update.instruction(base)))
 }
 
 fn validator_conflicts_text(url: &str, base: &str) -> String {

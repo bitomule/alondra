@@ -817,7 +817,11 @@ fn the_refusal_of_an_unrecorded_ledger_entry_without_an_open_round_names_ready_f
 fn the_refusal_of_a_validators_conflicting_pull_request_names_the_exit() {
     let mut s = staged_validating();
     meet_all(&mut s, "c");
-    let refusal = validator_conflicts("https://github.com/owner/repo/pull/1", "main");
+    let mut implementer = s.clone();
+    implementer.tasks.get_mut(&TaskId::from("t")).unwrap().stages.runs.retain(|run| run.role != Some(ExecutionRole::Validator));
+    let theirs = presentation_conflicts(&implementer, &"t".into(), "https://github.com/owner/repo/pull/1", "main");
+    assert!(theirs.message.contains("rebase") && !theirs.message.contains("end_validation"), "anyone but the validator updates its branch: {}", theirs.message);
+    let refusal = presentation_conflicts(&s, &"t".into(), "https://github.com/owner/repo/pull/1", "main");
     assert_eq!(refusal.code, "pr_conflicts", "the result is refused with pr_conflicts");
     let refused = refusal.message;
     for wanted in ["conflicts with its base branch main", "End your round with end_validation", "saying in your findings what blocks the delivery",
