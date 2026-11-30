@@ -1,0 +1,181 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "home",
+  "key": "home",
+  "client": "tui",
+  "version": "v203db465c0f4b5cd",
+  "cursor": "cursor-1",
+  "status": {
+    "version": "vce312e9bb814c3e5",
+    "summary": "1 por leer · 0 tareas trabajando",
+    "summary_parts": [
+      {
+        "id": "to_read",
+        "count": 1,
+        "one": "{count} por leer",
+        "other": "{count} por leer"
+      },
+      {
+        "id": "working",
+        "count": 0,
+        "one": "{count} tarea trabajando",
+        "other": "{count} tareas trabajando"
+      }
+    ],
+    "badge": 1,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Bandeja",
+        "value": 1
+      },
+      {
+        "id": "tasks",
+        "label": "Tareas",
+        "value": 1
+      },
+      {
+        "id": "working",
+        "label": "trabajando",
+        "value": 0
+      },
+      {
+        "id": "needs_you",
+        "label": "esperando por ti",
+        "value": 0
+      },
+      {
+        "id": "paused",
+        "label": "en pausa",
+        "value": 0
+      },
+      {
+        "id": "other_waiting",
+        "label": "en espera",
+        "value": 1
+      }
+    ],
+    "gauges": [],
+    "orchestrator": {
+      "text": "inactivo",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "waiting",
+      "title": "Te espera",
+      "count": 1,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "card",
+          "id": "i-3",
+          "kind": "review",
+          "need": "Revisa el resultado",
+          "title_is_separate": true,
+          "why": "Puedes devolver una parte de un pedido y ver cuánto queda por devolver.",
+          "meta": "Alondra",
+          "content_row": {
+            "kind": "report",
+            "icon": "notice",
+            "label": "Informe",
+            "summary": "2 puntos"
+          },
+          "link": {
+            "kind": "view",
+            "key": "card:i-3"
+          },
+          "icon": "document",
+          "eyebrow": {
+            "text": "Revisar",
+            "tone": "accent"
+          },
+          "title": "Devolver una parte de un pedido",
+          "subtitle": "Puedes devolver una parte de un pedido y ver cuánto queda por devolver.",
+          "context": [
+            {
+              "icon": "task",
+              "text": "Devoluciones parciales",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              },
+              "state": {
+                "text": "En espera",
+                "tone": "neutral"
+              }
+            }
+          ],
+          "detail": "reference"
+        }
+      ]
+    },
+    {
+      "id": "detail",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "card",
+          "id": "i-3",
+          "kind": "review",
+          "need": "Revisa el resultado",
+          "title_is_separate": true,
+          "why": "Puedes devolver una parte de un pedido y ver cuánto queda por devolver.",
+          "meta": "Alondra",
+          "content_row": {
+            "kind": "report",
+            "icon": "notice",
+            "label": "Informe",
+            "summary": "2 puntos"
+          },
+          "reply": {
+            "id": "reply:i-3@1",
+            "label": "Responder",
+            "style": "secondary",
+            "role": "neutral",
+            "presentation": "button",
+            "input": {
+              "kind": "text",
+              "placeholder": "Responder a Devoluciones parciales…",
+              "required": true,
+              "multiline": true
+            },
+            "attachments": true,
+            "enabled": true,
+            "stamp": "Enviado",
+            "key": "r",
+            "resolves_card": false
+          },
+          "link": {
+            "kind": "view",
+            "key": "card:i-3"
+          },
+          "icon": "document",
+          "eyebrow": {
+            "text": "Revisar",
+            "tone": "accent"
+          },
+          "title": "Devolver una parte de un pedido",
+          "subtitle": "Puedes devolver una parte de un pedido y ver cuánto queda por devolver.",
+          "context": [
+            {
+              "icon": "task",
+              "text": "Devoluciones parciales",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              },
+              "state": {
+                "text": "En espera",
+                "tone": "neutral"
+              }
+            }
+          ],
+          "detail": "included"
+        }
+      ]
+    }
+  ]
+}

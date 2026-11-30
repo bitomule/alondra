@@ -52,6 +52,13 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
+# What the component metrics-report owns here, for the test that validates the repository's specs.
+filegroup(
+    name = "metrics_report_files",
+    srcs = ["src/metrics.rs"],
+    visibility = ["//:__pkg__"],
+)
+
 # The crate's production sources: the crash report's log catalog reads them, and fails on a test
 # file among them.
 filegroup(

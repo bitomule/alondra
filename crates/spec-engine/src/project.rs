@@ -5,7 +5,7 @@ use crate::ledger::{self, LedgerFile};
 use crate::pattern::matches;
 use crate::problem::{finish, key_line, problem, unreadable};
 use crate::{
-    Code, Component, Decision, Files, LoadedSpec, Marker, Part, Problem, Project, Promise, Scenario, Section, Settings, Status,
+    Code, Component, Coverage, Decision, Files, LoadedSpec, Marker, Part, Problem, Project, Promise, Scenario, Section, Settings, Status,
     boundary, decision, feature, fingerprint, markers, part, reference, settings,
 };
 use crate::feature::ReadSpec;
@@ -665,4 +665,32 @@ fn read_ledger(source: &mut Source<'_>, project: &mut Project, paths: &[String],
     leftover.sort();
     project.ledger = files;
     project.leftover = leftover;
+}
+
+pub(crate) fn classify(project: &Project, path: &str) -> Coverage {
+    let configured = &project.settings;
+    if path == settings::PATH {
+        return Coverage::Covered { component: None };
+    }
+    let names = |component: &Component| {
+        let patterns = component.owns.iter().chain(&component.inputs).chain(&component.data).chain(&component.fixtures);
+        let suites = component.suites.iter().flat_map(|suite| &suite.tests);
+        patterns.chain(suites).any(|pattern| matches(pattern, path)) || component.surface.as_deref() == Some(path)
+    };
+    if let Some(component) = project.components.iter().find(|component| names(component)) {
+        return Coverage::Covered { component: Some(component.id.clone()) };
+    }
+    let folders = [
+        Some(&configured.specs.dir),
+        configured.decisions.enabled.then_some(&configured.decisions.dir),
+        configured.reference.enabled.then_some(&configured.reference.dir),
+    ];
+    let in_folder = |dir: &String| path.strip_prefix(dir.as_str()).is_some_and(|rest| rest.starts_with('/'));
+    if folders.into_iter().flatten().any(in_folder) {
+        return Coverage::Covered { component: None };
+    }
+    if configured.specs.ignore.iter().any(|pattern| matches(pattern, path)) {
+        return Coverage::Ignored;
+    }
+    Coverage::Uncovered
 }

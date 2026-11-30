@@ -1,0 +1,1687 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "card",
+  "key": "card:i-3",
+  "client": "tui",
+  "version": "vf7305a38ffaf7127",
+  "cursor": "cursor-1",
+  "title": "Refund part of an order",
+  "status": {
+    "version": "v7780f04c92dd9d5e",
+    "summary": "1 to read · 0 tasks working",
+    "summary_parts": [
+      {
+        "id": "to_read",
+        "count": 1,
+        "one": "{count} to read",
+        "other": "{count} to read"
+      },
+      {
+        "id": "working",
+        "count": 0,
+        "one": "{count} task working",
+        "other": "{count} tasks working"
+      }
+    ],
+    "badge": 1,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Inbox",
+        "value": 1
+      },
+      {
+        "id": "tasks",
+        "label": "Tasks",
+        "value": 1
+      },
+      {
+        "id": "working",
+        "label": "working",
+        "value": 0
+      },
+      {
+        "id": "needs_you",
+        "label": "waiting for you",
+        "value": 0
+      },
+      {
+        "id": "paused",
+        "label": "paused",
+        "value": 0
+      },
+      {
+        "id": "other_waiting",
+        "label": "waiting",
+        "value": 1
+      }
+    ],
+    "gauges": [],
+    "orchestrator": {
+      "text": "idle",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "card",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "card",
+          "id": "i-3",
+          "kind": "review",
+          "need": "Review the result",
+          "title_is_separate": true,
+          "why": "You can refund part of an order and see how much is left to refund.",
+          "meta": "Alondra",
+          "content_row": {
+            "kind": "report",
+            "icon": "notice",
+            "label": "Report",
+            "summary": "2 points"
+          },
+          "reply": {
+            "id": "reply:i-3@1",
+            "label": "Reply",
+            "style": "secondary",
+            "role": "neutral",
+            "presentation": "button",
+            "input": {
+              "kind": "text",
+              "placeholder": "Reply to Partial refunds…",
+              "required": true,
+              "multiline": true
+            },
+            "attachments": true,
+            "enabled": true,
+            "stamp": "Sent",
+            "key": "r",
+            "resolves_card": false
+          },
+          "link": {
+            "kind": "view",
+            "key": "card:i-3"
+          },
+          "icon": "document",
+          "eyebrow": {
+            "text": "Review",
+            "tone": "accent"
+          },
+          "title": "Refund part of an order",
+          "subtitle": "You can refund part of an order and see how much is left to refund.",
+          "context": [
+            {
+              "icon": "task",
+              "text": "Partial refunds",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              },
+              "state": {
+                "text": "Waiting",
+                "tone": "neutral"
+              }
+            }
+          ],
+          "detail": "included"
+        }
+      ]
+    },
+    {
+      "id": "content",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "## What changes for you\n\nYou can refund part of an order and see how much is left to refund.",
+          "truncated": false,
+          "commentable": false
+        }
+      ]
+    },
+    {
+      "id": "specs",
+      "title": "Specs",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "Validated by the same agent that did the work.",
+          "truncated": false,
+          "commentable": false
+        },
+        {
+          "type": "markdown",
+          "text": "**23 of 26 scenarios validated** on commit `0123456`. A judgment is a validator's verdict, never a fact a test showed.",
+          "truncated": false,
+          "commentable": false
+        },
+        {
+          "type": "spec_sheet",
+          "id": "spec:billing.refunds",
+          "spec": "billing.refunds",
+          "title": "Refunds return the money",
+          "mark": {
+            "change": "new",
+            "label": "new"
+          },
+          "scenarios": [
+            {
+              "id": "billing.refunds/s7",
+              "title": "Refund rule 8",
+              "kind": "test",
+              "mark": {
+                "change": "new",
+                "label": "new"
+              },
+              "collapsed": true,
+              "lanes": [
+                {
+                  "kind": "given",
+                  "label": "Given",
+                  "steps": [
+                    {
+                      "text": "a paid order of 30 EUR"
+                    }
+                  ]
+                },
+                {
+                  "kind": "when",
+                  "label": "When",
+                  "steps": [
+                    {
+                      "text": "10 EUR are refunded"
+                    }
+                  ]
+                },
+                {
+                  "kind": "then",
+                  "label": "Then",
+                  "steps": [
+                    {
+                      "text": "the customer receives 10 EUR"
+                    }
+                  ]
+                }
+              ],
+              "result": {
+                "state": {
+                  "icon": "warning",
+                  "tone": "warning",
+                  "text": "Not validated"
+                },
+                "checks": [
+                  {
+                    "icon": "warning",
+                    "tone": "warning",
+                    "text": "passes: out of date"
+                  }
+                ]
+              },
+              "anchor": {
+                "id": "scenario:billing.refunds/s7",
+                "quote": "billing.refunds/s7 · Refund rule 8"
+              }
+            },
+            {
+              "id": "billing.refunds/s12",
+              "title": "Refund rule 13",
+              "kind": "test",
+              "mark": {
+                "change": "new",
+                "label": "new"
+              },
+              "collapsed": true,
+              "lanes": [
+                {
+                  "kind": "given",
+                  "label": "Given",
+                  "steps": [
+                    {
+                      "text": "a paid order of 30 EUR"
+                    }
+                  ]
+                },
+                {
+                  "kind": "when",
+                  "label": "When",
+                  "steps": [
+                    {
+                      "text": "10 EUR are refunded"
+                    }
+                  ]
+                },
+                {
+                  "kind": "then",
+                  "label": "Then",
+                  "steps": [
+                    {
+                      "text": "the customer receives 10 EUR"
+                    }
+                  ]
+                }
+              ],
+              "result": {
+                "state": {
+                  "icon": "warning",
+                  "tone": "warning",
+                  "text": "Not validated"
+                },
+                "checks": [
+                  {
+                    "icon": "warning",
+                    "tone": "warning",
+                    "text": "passes: out of date"
+                  }
+                ]
+              },
+              "anchor": {
+                "id": "scenario:billing.refunds/s12",
+                "quote": "billing.refunds/s12 · Refund rule 13"
+              }
+            },
+            {
+              "id": "billing.refunds/s20",
+              "title": "Refund rule 21",
+              "kind": "test",
+              "mark": {
+                "change": "new",
+                "label": "new"
+              },
+              "collapsed": true,
+              "lanes": [
+                {
+                  "kind": "given",
+                  "label": "Given",
+                  "steps": [
+                    {
+                      "text": "a paid order of 30 EUR"
+                    }
+                  ]
+                },
+                {
+                  "kind": "when",
+                  "label": "When",
+                  "steps": [
+                    {
+                      "text": "10 EUR are refunded"
+                    }
+                  ]
+                },
+                {
+                  "kind": "then",
+                  "label": "Then",
+                  "steps": [
+                    {
+                      "text": "the customer receives 10 EUR"
+                    }
+                  ]
+                }
+              ],
+              "result": {
+                "state": {
+                  "icon": "warning",
+                  "tone": "warning",
+                  "text": "Not validated"
+                },
+                "checks": [
+                  {
+                    "icon": "warning",
+                    "tone": "warning",
+                    "text": "passes: out of date"
+                  }
+                ]
+              },
+              "anchor": {
+                "id": "scenario:billing.refunds/s20",
+                "quote": "billing.refunds/s20 · Refund rule 21"
+              }
+            },
+            {
+              "id": "billing.refunds/s3",
+              "title": "Refund rule 4",
+              "kind": "judgment",
+              "mark": {
+                "change": "new",
+                "label": "new"
+              },
+              "collapsed": true,
+              "lanes": [
+                {
+                  "kind": "given",
+                  "label": "Given",
+                  "steps": [
+                    {
+                      "text": "a paid order of 30 EUR"
+                    }
+                  ]
+                },
+                {
+                  "kind": "when",
+                  "label": "When",
+                  "steps": [
+                    {
+                      "text": "10 EUR are refunded"
+                    }
+                  ]
+                },
+                {
+                  "kind": "then",
+                  "label": "Then",
+                  "steps": [
+                    {
+                      "text": "the customer receives 10 EUR"
+                    }
+                  ]
+                }
+              ],
+              "result": {
+                "state": {
+                  "icon": "question",
+                  "tone": "info",
+                  "text": "By judgment"
+                },
+                "checks": [
+                  {
+                    "icon": "check",
+                    "tone": "success",
+                    "text": "judgment: valid"
+                  }
+                ]
+              },
+              "anchor": {
+                "id": "scenario:billing.refunds/s3",
+                "quote": "billing.refunds/s3 · Refund rule 4"
+              }
+            },
+            {
+              "id": "billing.refunds/s4",
+              "title": "Refund rule 5",
+              "kind": "judgment",
+              "mark": {
+                "change": "new",
+                "label": "new"
+              },
+              "collapsed": true,
+              "lanes": [
+                {
+                  "kind": "given",
+                  "label": "Given",
+                  "steps": [
+                    {
+                      "text": "a paid order of 30 EUR"
+                    }
+                  ]
+                },
+                {
+                  "kind": "when",
+                  "label": "When",
+                  "steps": [
+                    {
+                      "text": "10 EUR are refunded"
+                    }
+                  ]
+                },
+                {
+                  "kind": "then",
+                  "label": "Then",
+                  "steps": [
+                    {
+                      "text": "the customer receives 10 EUR"
+                    }
+                  ]
+                }
+              ],
+              "result": {
+                "state": {
+                  "icon": "question",
+                  "tone": "info",
+                  "text": "By judgment"
+                },
+                "checks": [
+                  {
+                    "icon": "check",
+                    "tone": "success",
+                    "text": "judgment: valid"
+                  }
+                ]
+              },
+              "anchor": {
+                "id": "scenario:billing.refunds/s4",
+                "quote": "billing.refunds/s4 · Refund rule 5"
+              }
+            },
+            {
+              "id": "billing.refunds/s0",
+              "title": "Refund rule 1",
+              "kind": "test",
+              "mark": {
+                "change": "new",
+                "label": "new"
+              },
+              "collapsed": true,
+              "lanes": [
+                {
+                  "kind": "given",
+                  "label": "Given",
+                  "steps": [
+                    {
+                      "text": "a paid order of 30 EUR"
+                    }
+                  ]
+                },
+                {
+                  "kind": "when",
+                  "label": "When",
+                  "steps": [
+                    {
+                      "text": "10 EUR are refunded"
+                    }
+                  ]
+                },
+                {
+                  "kind": "then",
+                  "label": "Then",
+                  "steps": [
+                    {
+                      "text": "the customer receives 10 EUR"
+                    }
+                  ]
+                }
+              ],
+              "result": {
+                "state": {
+                  "icon": "check",
+                  "tone": "success",
+                  "text": "Validated"
+                },
+                "checks": [
+                  {
+                    "icon": "check",
+                    "tone": "success",
+                    "text": "passes: valid"
+                  }
+                ]
+              },
+              "anchor": {
+                "id": "scenario:billing.refunds/s0",
+                "quote": "billing.refunds/s0 · Refund rule 1"
+              }
+            },
+            {
+              "id": "billing.refunds/s1",
+              "title": "Refund rule 2",
+              "kind": "test",
+              "mark": {
+                "change": "new",
+                "label": "new"
+              },
+              "collapsed": true,
+              "lanes": [
+                {
+                  "kind": "given",
+                  "label": "Given",
+                  "steps": [
+                    {
+                      "text": "a paid order of 30 EUR"
+                    }
+                  ]
+                },
+                {
+                  "kind": "when",
+                  "label": "When",
+                  "steps": [
+                    {
+                      "text": "10 EUR are refunded"
+                    }
+                  ]
+                },
+                {
+                  "kind": "then",
+                  "label": "Then",
+                  "steps": [
+                    {
+                      "text": "the customer receives 10 EUR"
+                    }
+                  ]
+                }
+              ],
+              "result": {
+                "state": {
+                  "icon": "check",
+                  "tone": "success",
+                  "text": "Validated"
+                },
+                "checks": [
+                  {
+                    "icon": "check",
+                    "tone": "success",
+                    "text": "passes: valid"
+                  }
+                ]
+              },
+              "anchor": {
+                "id": "scenario:billing.refunds/s1",
+                "quote": "billing.refunds/s1 · Refund rule 2"
+              }
+            },
+            {
+              "id": "billing.refunds/s2",
+              "title": "Refund rule 3",
+              "kind": "test",
+              "mark": {
+                "change": "new",
+                "label": "new"
+              },
+              "collapsed": true,
+              "lanes": [
+                {
+                  "kind": "given",
+                  "label": "Given",
+                  "steps": [
+                    {
+                      "text": "a paid order of 30 EUR"
+                    }
+                  ]
+                },
+                {
+                  "kind": "when",
+                  "label": "When",
+                  "steps": [
+                    {
+                      "text": "10 EUR are refunded"
+                    }
+                  ]
+                },
+                {
+                  "kind": "then",
+                  "label": "Then",
+                  "steps": [
+                    {
+                      "text": "the customer receives 10 EUR"
+                    }
+                  ]
+                }
+              ],
+              "result": {
+                "state": {
+                  "icon": "check",
+                  "tone": "success",
+                  "text": "Validated"
+                },
+                "checks": [
+                  {
+                    "icon": "check",
+                    "tone": "success",
+                    "text": "passes: valid"
+                  }
+                ]
+              },
+              "anchor": {
+                "id": "scenario:billing.refunds/s2",
+                "quote": "billing.refunds/s2 · Refund rule 3"
+              }
+            },
+            {
+              "id": "billing.refunds/s5",
+              "title": "Refund rule 6",
+              "kind": "test",
+              "mark": {
+                "change": "new",
+                "label": "new"
+              },
+              "collapsed": true,
+              "lanes": [
+                {
+                  "kind": "given",
+                  "label": "Given",
+                  "steps": [
+                    {
+                      "text": "a paid order of 30 EUR"
+                    }
+                  ]
+                },
+                {
+                  "kind": "when",
+                  "label": "When",
+                  "steps": [
+                    {
+                      "text": "10 EUR are refunded"
+                    }
+                  ]
+                },
+                {
+                  "kind": "then",
+                  "label": "Then",
+                  "steps": [
+                    {
+                      "text": "the customer receives 10 EUR"
+                    }
+                  ]
+                }
+              ],
+              "result": {
+                "state": {
+                  "icon": "check",
+                  "tone": "success",
+                  "text": "Validated"
+                },
+                "checks": [
+                  {
+                    "icon": "check",
+                    "tone": "success",
+                    "text": "passes: valid"
+                  }
+                ]
+              },
+              "anchor": {
+                "id": "scenario:billing.refunds/s5",
+                "quote": "billing.refunds/s5 · Refund rule 6"
+              }
+            },
+            {
+              "id": "billing.refunds/s6",
+              "title": "Refund rule 7",
+              "kind": "test",
+              "mark": {
+                "change": "new",
+                "label": "new"
+              },
+              "collapsed": true,
+              "lanes": [
+                {
+                  "kind": "given",
+                  "label": "Given",
+                  "steps": [
+                    {
+                      "text": "a paid order of 30 EUR"
+                    }
+                  ]
+                },
+                {
+                  "kind": "when",
+                  "label": "When",
+                  "steps": [
+                    {
+                      "text": "10 EUR are refunded"
+                    }
+                  ]
+                },
+                {
+                  "kind": "then",
+                  "label": "Then",
+                  "steps": [
+                    {
+                      "text": "the customer receives 10 EUR"
+                    }
+                  ]
+                }
+              ],
+              "result": {
+                "state": {
+                  "icon": "check",
+                  "tone": "success",
+                  "text": "Validated"
+                },
+                "checks": [
+                  {
+                    "icon": "check",
+                    "tone": "success",
+                    "text": "passes: valid"
+                  }
+                ]
+              },
+              "anchor": {
+                "id": "scenario:billing.refunds/s6",
+                "quote": "billing.refunds/s6 · Refund rule 7"
+              }
+            },
+            {
+              "id": "billing.refunds/s8",
+              "title": "Refund rule 9",
+              "kind": "test",
+              "mark": {
+                "change": "new",
+                "label": "new"
+              },
+              "collapsed": true,
+              "lanes": [
+                {
+                  "kind": "given",
+                  "label": "Given",
+                  "steps": [
+                    {
+                      "text": "a paid order of 30 EUR"
+                    }
+                  ]
+                },
+                {
+                  "kind": "when",
+                  "label": "When",
+                  "steps": [
+                    {
+                      "text": "10 EUR are refunded"
+                    }
+                  ]
+                },
+                {
+                  "kind": "then",
+                  "label": "Then",
+                  "steps": [
+                    {
+                      "text": "the customer receives 10 EUR"
+                    }
+                  ]
+                }
+              ],
+              "result": {
+                "state": {
+                  "icon": "check",
+                  "tone": "success",
+                  "text": "Validated"
+                },
+                "checks": [
+                  {
+                    "icon": "check",
+                    "tone": "success",
+                    "text": "passes: valid"
+                  }
+                ]
+              },
+              "anchor": {
+                "id": "scenario:billing.refunds/s8",
+                "quote": "billing.refunds/s8 · Refund rule 9"
+              }
+            },
+            {
+              "id": "billing.refunds/s9",
+              "title": "Refund rule 10",
+              "kind": "test",
+              "mark": {
+                "change": "new",
+                "label": "new"
+              },
+              "collapsed": true,
+              "lanes": [
+                {
+                  "kind": "given",
+                  "label": "Given",
+                  "steps": [
+                    {
+                      "text": "a paid order of 30 EUR"
+                    }
+                  ]
+                },
+                {
+                  "kind": "when",
+                  "label": "When",
+                  "steps": [
+                    {
+                      "text": "10 EUR are refunded"
+                    }
+                  ]
+                },
+                {
+                  "kind": "then",
+                  "label": "Then",
+                  "steps": [
+                    {
+                      "text": "the customer receives 10 EUR"
+                    }
+                  ]
+                }
+              ],
+              "result": {
+                "state": {
+                  "icon": "check",
+                  "tone": "success",
+                  "text": "Validated"
+                },
+                "checks": [
+                  {
+                    "icon": "check",
+                    "tone": "success",
+                    "text": "passes: valid"
+                  }
+                ]
+              },
+              "anchor": {
+                "id": "scenario:billing.refunds/s9",
+                "quote": "billing.refunds/s9 · Refund rule 10"
+              }
+            },
+            {
+              "id": "billing.refunds/s10",
+              "title": "Refund rule 11",
+              "kind": "test",
+              "mark": {
+                "change": "new",
+                "label": "new"
+              },
+              "collapsed": true,
+              "lanes": [
+                {
+                  "kind": "given",
+                  "label": "Given",
+                  "steps": [
+                    {
+                      "text": "a paid order of 30 EUR"
+                    }
+                  ]
+                },
+                {
+                  "kind": "when",
+                  "label": "When",
+                  "steps": [
+                    {
+                      "text": "10 EUR are refunded"
+                    }
+                  ]
+                },
+                {
+                  "kind": "then",
+                  "label": "Then",
+                  "steps": [
+                    {
+                      "text": "the customer receives 10 EUR"
+                    }
+                  ]
+                }
+              ],
+              "result": {
+                "state": {
+                  "icon": "check",
+                  "tone": "success",
+                  "text": "Validated"
+                },
+                "checks": [
+                  {
+                    "icon": "check",
+                    "tone": "success",
+                    "text": "passes: valid"
+                  }
+                ]
+              },
+              "anchor": {
+                "id": "scenario:billing.refunds/s10",
+                "quote": "billing.refunds/s10 · Refund rule 11"
+              }
+            },
+            {
+              "id": "billing.refunds/s11",
+              "title": "Refund rule 12",
+              "kind": "test",
+              "mark": {
+                "change": "new",
+                "label": "new"
+              },
+              "collapsed": true,
+              "lanes": [
+                {
+                  "kind": "given",
+                  "label": "Given",
+                  "steps": [
+                    {
+                      "text": "a paid order of 30 EUR"
+                    }
+                  ]
+                },
+                {
+                  "kind": "when",
+                  "label": "When",
+                  "steps": [
+                    {
+                      "text": "10 EUR are refunded"
+                    }
+                  ]
+                },
+                {
+                  "kind": "then",
+                  "label": "Then",
+                  "steps": [
+                    {
+                      "text": "the customer receives 10 EUR"
+                    }
+                  ]
+                }
+              ],
+              "result": {
+                "state": {
+                  "icon": "check",
+                  "tone": "success",
+                  "text": "Validated"
+                },
+                "checks": [
+                  {
+                    "icon": "check",
+                    "tone": "success",
+                    "text": "passes: valid"
+                  }
+                ]
+              },
+              "anchor": {
+                "id": "scenario:billing.refunds/s11",
+                "quote": "billing.refunds/s11 · Refund rule 12"
+              }
+            },
+            {
+              "id": "billing.refunds/s13",
+              "title": "Refund rule 14",
+              "kind": "test",
+              "mark": {
+                "change": "new",
+                "label": "new"
+              },
+              "collapsed": true,
+              "lanes": [
+                {
+                  "kind": "given",
+                  "label": "Given",
+                  "steps": [
+                    {
+                      "text": "a paid order of 30 EUR"
+                    }
+                  ]
+                },
+                {
+                  "kind": "when",
+                  "label": "When",
+                  "steps": [
+                    {
+                      "text": "10 EUR are refunded"
+                    }
+                  ]
+                },
+                {
+                  "kind": "then",
+                  "label": "Then",
+                  "steps": [
+                    {
+                      "text": "the customer receives 10 EUR"
+                    }
+                  ]
+                }
+              ],
+              "result": {
+                "state": {
+                  "icon": "check",
+                  "tone": "success",
+                  "text": "Validated"
+                },
+                "checks": [
+                  {
+                    "icon": "check",
+                    "tone": "success",
+                    "text": "passes: valid"
+                  }
+                ]
+              },
+              "anchor": {
+                "id": "scenario:billing.refunds/s13",
+                "quote": "billing.refunds/s13 · Refund rule 14"
+              }
+            },
+            {
+              "id": "billing.refunds/s14",
+              "title": "Refund rule 15",
+              "kind": "test",
+              "mark": {
+                "change": "new",
+                "label": "new"
+              },
+              "collapsed": true,
+              "lanes": [
+                {
+                  "kind": "given",
+                  "label": "Given",
+                  "steps": [
+                    {
+                      "text": "a paid order of 30 EUR"
+                    }
+                  ]
+                },
+                {
+                  "kind": "when",
+                  "label": "When",
+                  "steps": [
+                    {
+                      "text": "10 EUR are refunded"
+                    }
+                  ]
+                },
+                {
+                  "kind": "then",
+                  "label": "Then",
+                  "steps": [
+                    {
+                      "text": "the customer receives 10 EUR"
+                    }
+                  ]
+                }
+              ],
+              "result": {
+                "state": {
+                  "icon": "check",
+                  "tone": "success",
+                  "text": "Validated"
+                },
+                "checks": [
+                  {
+                    "icon": "check",
+                    "tone": "success",
+                    "text": "passes: valid"
+                  }
+                ]
+              },
+              "anchor": {
+                "id": "scenario:billing.refunds/s14",
+                "quote": "billing.refunds/s14 · Refund rule 15"
+              }
+            },
+            {
+              "id": "billing.refunds/s15",
+              "title": "Refund rule 16",
+              "kind": "test",
+              "mark": {
+                "change": "new",
+                "label": "new"
+              },
+              "collapsed": true,
+              "lanes": [
+                {
+                  "kind": "given",
+                  "label": "Given",
+                  "steps": [
+                    {
+                      "text": "a paid order of 30 EUR"
+                    }
+                  ]
+                },
+                {
+                  "kind": "when",
+                  "label": "When",
+                  "steps": [
+                    {
+                      "text": "10 EUR are refunded"
+                    }
+                  ]
+                },
+                {
+                  "kind": "then",
+                  "label": "Then",
+                  "steps": [
+                    {
+                      "text": "the customer receives 10 EUR"
+                    }
+                  ]
+                }
+              ],
+              "result": {
+                "state": {
+                  "icon": "check",
+                  "tone": "success",
+                  "text": "Validated"
+                },
+                "checks": [
+                  {
+                    "icon": "check",
+                    "tone": "success",
+                    "text": "passes: valid"
+                  }
+                ]
+              },
+              "anchor": {
+                "id": "scenario:billing.refunds/s15",
+                "quote": "billing.refunds/s15 · Refund rule 16"
+              }
+            },
+            {
+              "id": "billing.refunds/s16",
+              "title": "Refund rule 17",
+              "kind": "test",
+              "mark": {
+                "change": "new",
+                "label": "new"
+              },
+              "collapsed": true,
+              "lanes": [
+                {
+                  "kind": "given",
+                  "label": "Given",
+                  "steps": [
+                    {
+                      "text": "a paid order of 30 EUR"
+                    }
+                  ]
+                },
+                {
+                  "kind": "when",
+                  "label": "When",
+                  "steps": [
+                    {
+                      "text": "10 EUR are refunded"
+                    }
+                  ]
+                },
+                {
+                  "kind": "then",
+                  "label": "Then",
+                  "steps": [
+                    {
+                      "text": "the customer receives 10 EUR"
+                    }
+                  ]
+                }
+              ],
+              "result": {
+                "state": {
+                  "icon": "check",
+                  "tone": "success",
+                  "text": "Validated"
+                },
+                "checks": [
+                  {
+                    "icon": "check",
+                    "tone": "success",
+                    "text": "passes: valid"
+                  }
+                ]
+              },
+              "anchor": {
+                "id": "scenario:billing.refunds/s16",
+                "quote": "billing.refunds/s16 · Refund rule 17"
+              }
+            },
+            {
+              "id": "billing.refunds/s17",
+              "title": "Refund rule 18",
+              "kind": "test",
+              "mark": {
+                "change": "new",
+                "label": "new"
+              },
+              "collapsed": true,
+              "lanes": [
+                {
+                  "kind": "given",
+                  "label": "Given",
+                  "steps": [
+                    {
+                      "text": "a paid order of 30 EUR"
+                    }
+                  ]
+                },
+                {
+                  "kind": "when",
+                  "label": "When",
+                  "steps": [
+                    {
+                      "text": "10 EUR are refunded"
+                    }
+                  ]
+                },
+                {
+                  "kind": "then",
+                  "label": "Then",
+                  "steps": [
+                    {
+                      "text": "the customer receives 10 EUR"
+                    }
+                  ]
+                }
+              ],
+              "result": {
+                "state": {
+                  "icon": "check",
+                  "tone": "success",
+                  "text": "Validated"
+                },
+                "checks": [
+                  {
+                    "icon": "check",
+                    "tone": "success",
+                    "text": "passes: valid"
+                  }
+                ]
+              },
+              "anchor": {
+                "id": "scenario:billing.refunds/s17",
+                "quote": "billing.refunds/s17 · Refund rule 18"
+              }
+            },
+            {
+              "id": "billing.refunds/s18",
+              "title": "Refund rule 19",
+              "kind": "test",
+              "mark": {
+                "change": "new",
+                "label": "new"
+              },
+              "collapsed": true,
+              "lanes": [
+                {
+                  "kind": "given",
+                  "label": "Given",
+                  "steps": [
+                    {
+                      "text": "a paid order of 30 EUR"
+                    }
+                  ]
+                },
+                {
+                  "kind": "when",
+                  "label": "When",
+                  "steps": [
+                    {
+                      "text": "10 EUR are refunded"
+                    }
+                  ]
+                },
+                {
+                  "kind": "then",
+                  "label": "Then",
+                  "steps": [
+                    {
+                      "text": "the customer receives 10 EUR"
+                    }
+                  ]
+                }
+              ],
+              "result": {
+                "state": {
+                  "icon": "check",
+                  "tone": "success",
+                  "text": "Validated"
+                },
+                "checks": [
+                  {
+                    "icon": "check",
+                    "tone": "success",
+                    "text": "passes: valid"
+                  }
+                ]
+              },
+              "anchor": {
+                "id": "scenario:billing.refunds/s18",
+                "quote": "billing.refunds/s18 · Refund rule 19"
+              }
+            },
+            {
+              "id": "billing.refunds/s19",
+              "title": "Refund rule 20",
+              "kind": "test",
+              "mark": {
+                "change": "new",
+                "label": "new"
+              },
+              "collapsed": true,
+              "lanes": [
+                {
+                  "kind": "given",
+                  "label": "Given",
+                  "steps": [
+                    {
+                      "text": "a paid order of 30 EUR"
+                    }
+                  ]
+                },
+                {
+                  "kind": "when",
+                  "label": "When",
+                  "steps": [
+                    {
+                      "text": "10 EUR are refunded"
+                    }
+                  ]
+                },
+                {
+                  "kind": "then",
+                  "label": "Then",
+                  "steps": [
+                    {
+                      "text": "the customer receives 10 EUR"
+                    }
+                  ]
+                }
+              ],
+              "result": {
+                "state": {
+                  "icon": "check",
+                  "tone": "success",
+                  "text": "Validated"
+                },
+                "checks": [
+                  {
+                    "icon": "check",
+                    "tone": "success",
+                    "text": "passes: valid"
+                  }
+                ]
+              },
+              "anchor": {
+                "id": "scenario:billing.refunds/s19",
+                "quote": "billing.refunds/s19 · Refund rule 20"
+              }
+            },
+            {
+              "id": "billing.refunds/s21",
+              "title": "Refund rule 22",
+              "kind": "test",
+              "mark": {
+                "change": "new",
+                "label": "new"
+              },
+              "collapsed": true,
+              "lanes": [
+                {
+                  "kind": "given",
+                  "label": "Given",
+                  "steps": [
+                    {
+                      "text": "a paid order of 30 EUR"
+                    }
+                  ]
+                },
+                {
+                  "kind": "when",
+                  "label": "When",
+                  "steps": [
+                    {
+                      "text": "10 EUR are refunded"
+                    }
+                  ]
+                },
+                {
+                  "kind": "then",
+                  "label": "Then",
+                  "steps": [
+                    {
+                      "text": "the customer receives 10 EUR"
+                    }
+                  ]
+                }
+              ],
+              "result": {
+                "state": {
+                  "icon": "check",
+                  "tone": "success",
+                  "text": "Validated"
+                },
+                "checks": [
+                  {
+                    "icon": "check",
+                    "tone": "success",
+                    "text": "passes: valid"
+                  }
+                ]
+              },
+              "anchor": {
+                "id": "scenario:billing.refunds/s21",
+                "quote": "billing.refunds/s21 · Refund rule 22"
+              }
+            },
+            {
+              "id": "billing.refunds/s22",
+              "title": "Refund rule 23",
+              "kind": "test",
+              "mark": {
+                "change": "new",
+                "label": "new"
+              },
+              "collapsed": true,
+              "lanes": [
+                {
+                  "kind": "given",
+                  "label": "Given",
+                  "steps": [
+                    {
+                      "text": "a paid order of 30 EUR"
+                    }
+                  ]
+                },
+                {
+                  "kind": "when",
+                  "label": "When",
+                  "steps": [
+                    {
+                      "text": "10 EUR are refunded"
+                    }
+                  ]
+                },
+                {
+                  "kind": "then",
+                  "label": "Then",
+                  "steps": [
+                    {
+                      "text": "the customer receives 10 EUR"
+                    }
+                  ]
+                }
+              ],
+              "result": {
+                "state": {
+                  "icon": "check",
+                  "tone": "success",
+                  "text": "Validated"
+                },
+                "checks": [
+                  {
+                    "icon": "check",
+                    "tone": "success",
+                    "text": "passes: valid"
+                  }
+                ]
+              },
+              "anchor": {
+                "id": "scenario:billing.refunds/s22",
+                "quote": "billing.refunds/s22 · Refund rule 23"
+              }
+            },
+            {
+              "id": "billing.refunds/s23",
+              "title": "Refund rule 24",
+              "kind": "test",
+              "mark": {
+                "change": "new",
+                "label": "new"
+              },
+              "collapsed": true,
+              "lanes": [
+                {
+                  "kind": "given",
+                  "label": "Given",
+                  "steps": [
+                    {
+                      "text": "a paid order of 30 EUR"
+                    }
+                  ]
+                },
+                {
+                  "kind": "when",
+                  "label": "When",
+                  "steps": [
+                    {
+                      "text": "10 EUR are refunded"
+                    }
+                  ]
+                },
+                {
+                  "kind": "then",
+                  "label": "Then",
+                  "steps": [
+                    {
+                      "text": "the customer receives 10 EUR"
+                    }
+                  ]
+                }
+              ],
+              "result": {
+                "state": {
+                  "icon": "check",
+                  "tone": "success",
+                  "text": "Validated"
+                },
+                "checks": [
+                  {
+                    "icon": "check",
+                    "tone": "success",
+                    "text": "passes: valid"
+                  }
+                ]
+              },
+              "anchor": {
+                "id": "scenario:billing.refunds/s23",
+                "quote": "billing.refunds/s23 · Refund rule 24"
+              }
+            },
+            {
+              "id": "billing.refunds/s24",
+              "title": "Refund rule 25",
+              "kind": "test",
+              "mark": {
+                "change": "new",
+                "label": "new"
+              },
+              "collapsed": true,
+              "lanes": [
+                {
+                  "kind": "given",
+                  "label": "Given",
+                  "steps": [
+                    {
+                      "text": "a paid order of 30 EUR"
+                    }
+                  ]
+                },
+                {
+                  "kind": "when",
+                  "label": "When",
+                  "steps": [
+                    {
+                      "text": "10 EUR are refunded"
+                    }
+                  ]
+                },
+                {
+                  "kind": "then",
+                  "label": "Then",
+                  "steps": [
+                    {
+                      "text": "the customer receives 10 EUR"
+                    }
+                  ]
+                }
+              ],
+              "result": {
+                "state": {
+                  "icon": "check",
+                  "tone": "success",
+                  "text": "Validated"
+                },
+                "checks": [
+                  {
+                    "icon": "check",
+                    "tone": "success",
+                    "text": "passes: valid"
+                  }
+                ]
+              },
+              "anchor": {
+                "id": "scenario:billing.refunds/s24",
+                "quote": "billing.refunds/s24 · Refund rule 25"
+              }
+            },
+            {
+              "id": "billing.refunds/s25",
+              "title": "Refund rule 26",
+              "kind": "test",
+              "mark": {
+                "change": "new",
+                "label": "new"
+              },
+              "collapsed": true,
+              "lanes": [
+                {
+                  "kind": "given",
+                  "label": "Given",
+                  "steps": [
+                    {
+                      "text": "a paid order of 30 EUR"
+                    }
+                  ]
+                },
+                {
+                  "kind": "when",
+                  "label": "When",
+                  "steps": [
+                    {
+                      "text": "10 EUR are refunded"
+                    }
+                  ]
+                },
+                {
+                  "kind": "then",
+                  "label": "Then",
+                  "steps": [
+                    {
+                      "text": "the customer receives 10 EUR"
+                    }
+                  ]
+                }
+              ],
+              "result": {
+                "state": {
+                  "icon": "check",
+                  "tone": "success",
+                  "text": "Validated"
+                },
+                "checks": [
+                  {
+                    "icon": "check",
+                    "tone": "success",
+                    "text": "passes: valid"
+                  }
+                ]
+              },
+              "anchor": {
+                "id": "scenario:billing.refunds/s25",
+                "quote": "billing.refunds/s25 · Refund rule 26"
+              }
+            }
+          ],
+          "anchor": {
+            "id": "spec:billing.refunds",
+            "quote": "billing.refunds · Refunds return the money"
+          }
+        },
+        {
+          "type": "notice",
+          "text": "Also 530 files the specs ignore.",
+          "tone": "neutral"
+        }
+      ]
+    },
+    {
+      "id": "context",
+      "title": "Context",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "Task",
+              "value": "Partial refunds",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

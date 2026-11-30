@@ -13,6 +13,10 @@ use serde::{Deserialize, Serialize};
 pub const MAX_READINGS: usize = 16;
 /// The most problems of the spec engine a reading keeps.
 pub const MAX_READING_PROBLEMS: usize = 50;
+/// The most uncovered files a reading keeps; it keeps their count apart.
+pub const MAX_UNCOVERED: usize = 200;
+/// The uncovered files a refusal names.
+const NAMED_UNCOVERED: usize = 20;
 
 /// One entry of a commit's ledger that differs from where its branch leaves the base branch.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -79,6 +83,16 @@ pub struct CommitReading {
     /// included, read on the commit whatever it says of specs.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spec_changes: Vec<SpecFileChange>,
+    /// The first files the branch changed that no spec covers and no ignore pattern matches.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub uncovered: Vec<String>,
+    /// How many files the branch changed that no spec covers, those kept in `uncovered` included.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub uncovered_count: u32,
+}
+
+fn is_zero(count: &u32) -> bool {
+    *count == 0
 }
 
 impl CommitReading {
@@ -86,6 +100,7 @@ impl CommitReading {
     pub fn bounded(&self) -> bool {
         self.owed.len() <= MAX_ROUND_ITEMS && self.ledger.len() <= MAX_ROUND_ITEMS && self.stray.len() <= MAX_SCOPE_FILES
             && self.changed.len() <= MAX_SCOPE_FILES && self.problems.len() <= MAX_READING_PROBLEMS && self.spec_changes.len() <= MAX_SCOPE_FILES
+            && self.uncovered.len() <= MAX_UNCOVERED
     }
 }
 
@@ -144,6 +159,18 @@ pub fn specs_differ_text(unapproved: &[String], other: &[String], staged: bool) 
     format!("Nothing was presented: on the delivered commit {}. {way_out}", parts.join("; "))
 }
 
+/// What a delivery that changes files no spec covers is told.
+pub fn files_without_spec_text(paths: &[String], total: u32) -> String {
+    let named = paths.iter().take(NAMED_UNCOVERED).cloned().collect::<Vec<_>>();
+    let more = (total as usize).saturating_sub(named.len());
+    let rest = if more > 0 { format!(" and {more} more") } else { String::new() };
+    format!(
+        "Nothing was presented: in a project with specs nothing changes without a spec, and these changed files are covered by none: {}{rest}. \
+         Cover each one in the boundary.toml of the component it belongs to, with the scenarios that say what it does, or, when it is generated or nobody writes it by hand, add it to `ignore` in the [specs] table of alondra.toml. \
+         Both are changes of specs the user approves: propose them with propose_specs and a plan (or request_spec_change in a task in stages).",
+        named.join(", "))
+}
+
 /// What the validator of a task in stages is told when the pull request `url` it presents
 /// conflicts with its base branch `base`: it never resolves the conflicts, and ends its round.
 pub fn validator_conflicts_text(url: &str, base: &str) -> String {
@@ -170,6 +197,8 @@ pub enum DeliveryCheck {
     OnBase(Vec<String>),
     /// A delivered commit holds spec files otherwise than its base or the user approved them.
     SpecsDiffer { unapproved: Vec<String>, other: Vec<String> },
+    /// A delivered commit changes files no spec covers.
+    FilesWithoutSpec { paths: Vec<String>, total: u32 },
     /// A change of the specs still waits for its author or the user.
     SpecChangeOpen,
     /// A validator checks the work now, and someone else delivers it.
@@ -223,6 +252,7 @@ impl DeliveryCheck {
                 "Nothing was presented: the delivered commit ({}) is already on its pull request's base branch as GitHub reports it, so nothing in it is the task's work. Push the task's commits to its pull request and present it again.",
                 listed(commits))),
             Self::SpecsDiffer { unapproved, other } => ("specs_differ", specs_differ_text(unapproved, other, who.staged)),
+            Self::FilesWithoutSpec { paths, total } => ("files_without_spec", files_without_spec_text(paths, *total)),
             Self::SpecChangeOpen => ("spec_change_open",
                 "Nothing was presented: a change of the specs still waits for its author or the user. The work is delivered once it is settled.".to_owned()),
             Self::RoundOpen => ("validation_open", "A validator checks this work now: end your turn, it delivers once every check passes".to_owned()),
@@ -282,9 +312,30 @@ fn delivered_commits(task: &Task, targets: &[DeliveryTarget]) -> Vec<(String, Op
 }
 
 impl DomainState {
+    /// The files the pull requests of a delivery change that no spec covers, as Alondra read them:
+    /// in every task of a project with specs, whatever its stages.
+    fn files_without_spec(task: &Task, targets: &[DeliveryTarget]) -> Option<DeliveryCheck> {
+        let mut paths: Vec<String> = vec![];
+        let mut total = 0;
+        for target in targets {
+            let DeliveryTarget::PullRequest { head, .. } = target else { continue };
+            let Some(reading) = task.validation.reading_of(head, false).filter(|reading| reading.specs && reading.uncovered_count > 0) else { continue };
+            paths.extend(reading.uncovered.iter().cloned());
+            total += reading.uncovered_count;
+        }
+        (total > 0).then(|| {
+            paths.sort();
+            paths.dedup();
+            DeliveryCheck::FilesWithoutSpec { paths, total }
+        })
+    }
+
     /// Where a delivery of `task_id` carrying `targets` stands against its validation.
     pub fn delivery_check(&self, task_id: &TaskId, targets: &[DeliveryTarget]) -> DeliveryCheck {
-        let Some(task) = self.tasks.get(task_id).filter(|task| task.gated()) else { return DeliveryCheck::NotGated };
+        let Some(task) = self.tasks.get(task_id) else { return DeliveryCheck::NotGated };
+        if !task.gated() {
+            return Self::files_without_spec(task, targets).unwrap_or(DeliveryCheck::NotGated);
+        }
         let validator = Deliverer::of(task).validates();
         let commits = delivered_commits(task, targets);
         let unread: Vec<String> = commits.iter().filter(|(commit, pr)| task.validation.reading_of(commit, pr.is_none()).is_none()).map(|(commit, _)| commit.clone()).collect();
@@ -320,6 +371,9 @@ impl DomainState {
         if !unapproved.is_empty() || !other.is_empty() {
             let paths = |changes: Vec<&SpecFileChange>| changes.into_iter().map(|change| change.path.clone()).collect();
             return DeliveryCheck::SpecsDiffer { unapproved: paths(unapproved), other: paths(other) };
+        }
+        if let Some(check) = Self::files_without_spec(task, targets) {
+            return check;
         }
         let readings: Vec<&CommitReading> = read.into_iter().filter(|reading| reading.specs).collect();
         let spec_change_open = task.specs.amendments.iter().any(|a| matches!(a.state, AmendmentState::Requested | AmendmentState::Proposed));
@@ -410,7 +464,7 @@ impl DomainState {
                 let round = task.validation.current().map_or(0, |round| round.number);
                 handover(ExecutionRole::Validator, HandoverCause::ValidatorRetry { round })
             }
-            DeliveryCheck::ChangedAfterValidation { .. } | DeliveryCheck::SpecsDiffer { .. } | DeliveryCheck::OnBase(_) | DeliveryCheck::UnexpectedBase { .. } => handover(ExecutionRole::Implementer, HandoverCause::DeliveryReturned),
+            DeliveryCheck::ChangedAfterValidation { .. } | DeliveryCheck::SpecsDiffer { .. } | DeliveryCheck::FilesWithoutSpec { .. } | DeliveryCheck::OnBase(_) | DeliveryCheck::UnexpectedBase { .. } => handover(ExecutionRole::Implementer, HandoverCause::DeliveryReturned),
             DeliveryCheck::Listed { items, .. } if items.is_empty() => handover(ExecutionRole::Implementer, HandoverCause::DeliveryReturned),
             DeliveryCheck::Listed { .. } | DeliveryCheck::Unrecorded { .. } => {
                 let (commit, items) = check.to_validate().expect("listed or unrecorded");

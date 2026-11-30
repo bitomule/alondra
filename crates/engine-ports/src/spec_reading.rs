@@ -1,7 +1,7 @@
 //! What Alondra reads of a commit of a task with git and the spec engine, for the guard of its
 //! delivery: facts only. The domain decides with them (`alondra_domain_model::delivery_validation`).
 use crate::spec_worktrees::SpecWorktrees;
-use alondra_domain_model::delivery_validation::{CommitReading, LedgerEntry, SpecFileChange, MAX_READING_PROBLEMS};
+use alondra_domain_model::delivery_validation::{CommitReading, LedgerEntry, SpecFileChange, MAX_READING_PROBLEMS, MAX_UNCOVERED};
 use alondra_domain_model::specs::{self, engine, Files, SpecFiles, SpecMode};
 use alondra_domain_model::validation::{MAX_ROUND_ITEMS, MAX_SCOPE_FILES};
 use alondra_domain_model::{DomainState, PrId, Task, TaskId, ValidationItem, ValidationKind, ValidationVerdict};
@@ -47,8 +47,16 @@ pub fn ledger_dir(project: &engine::Project) -> String {
     format!("{}/ledger/", project.settings().specs.dir.trim_end_matches('/'))
 }
 
+/// The files of `changed` that no boundary names and no ignore pattern matches, in path order.
+pub fn uncovered_paths(project: &engine::Project, changed: &[String]) -> Vec<String> {
+    let mut paths: Vec<String> = changed.iter().filter(|path| project.classify(path) == engine::Coverage::Uncovered).cloned().collect();
+    paths.sort();
+    paths.dedup();
+    paths
+}
+
 fn empty(commit: &str, worktree: bool) -> CommitReading {
-    CommitReading { commit: commit.to_owned(), worktree, specs: true, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: None, default_branch: None, spec_changes: vec![] }
+    CommitReading { commit: commit.to_owned(), worktree, specs: true, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: None, default_branch: None, spec_changes: vec![], uncovered: vec![], uncovered_count: 0 }
 }
 
 /// A reading that says why Alondra could not read `commit`: a fact like any other, which never
@@ -115,6 +123,9 @@ pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &
     reading.ledger.truncate(MAX_ROUND_ITEMS);
     let ledger = ledger_dir(&project);
     let branch = port.changed(root, &base_commit, commit)?;
+    let uncovered = uncovered_paths(&project, &branch);
+    reading.uncovered_count = uncovered.len() as u32;
+    reading.uncovered = uncovered.into_iter().take(MAX_UNCOVERED).collect();
     reading.stray = report.leftover.iter().filter(|path| path.starts_with(&ledger) && branch.contains(path)).take(MAX_SCOPE_FILES).cloned().collect();
     if let Some(round) = task.validation.current() {
         reading.since = Some(round.implemented.clone());
@@ -138,27 +149,35 @@ pub struct GitHubBase {
 }
 
 pub fn read_delivery(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId, tips: &BTreeMap<PrId, GitHubBase>) -> Result<Vec<CommitReading>, String> {
-    let Some(task) = state.tasks.get(task_id).filter(|task| task.gated()) else { return Ok(vec![]) };
+    let Some(task) = state.tasks.get(task_id) else { return Ok(vec![]) };
+    let gated = task.gated();
     let Some(root) = port.own(state, task_id) else {
-        return if state.open_prs(task).next().is_none() { Ok(vec![]) } else { Err("the task's worktree is gone, so its pull request cannot be read".into()) };
+        return if !gated || state.open_prs(task).next().is_none() { Ok(vec![]) } else { Err("the task's worktree is gone, so its pull request cannot be read".into()) };
     };
     let allowed = state.allowed_specs(task);
     let mut readings = vec![];
     for pr in state.open_prs(task) {
-        let tip = tips.get(&pr.id).ok_or_else(|| format!("GitHub did not report the base branch of pull request {}#{}, so its commit cannot be compared with it", pr.repository, pr.number))?;
-        readings.push(read_commit(port, &root, task, &pr.head, Some(tip), &allowed).map_err(|why| format!(
-            "the commit {} of pull request {}#{} cannot be read in the task's worktree ({why}). A task in stages delivers pull requests of its own repository only, \
-             because Alondra reads every delivered commit with the spec engine: close a pull request of another repository, or do that work in a task of its own",
-            pr.head, pr.repository, pr.number))?);
+        let read = tips.get(&pr.id).ok_or_else(|| format!("GitHub did not report the base branch of pull request {}#{}, so its commit cannot be compared with it", pr.repository, pr.number))
+            .and_then(|tip| read_commit(port, &root, task, &pr.head, Some(tip), &allowed).map_err(|why| format!(
+                "the commit {} of pull request {}#{} cannot be read in the task's worktree ({why}). A task in stages delivers pull requests of its own repository only, \
+                 because Alondra reads every delivered commit with the spec engine: close a pull request of another repository, or do that work in a task of its own",
+                pr.head, pr.repository, pr.number)));
+        match read {
+            Ok(reading) => readings.push(reading),
+            Err(why) if gated => return Err(why),
+            Err(_) => {}
+        }
     }
-    readings.push(read_commit(port, &root, task, &port.head_commit(&root)?, None, &allowed)?);
+    if gated {
+        readings.push(read_commit(port, &root, task, &port.head_commit(&root)?, None, &allowed)?);
+    }
     Ok(readings)
 }
 
 /// What Alondra reads for a delivery it holds for `task_id`: each commit of its open pull requests
 /// it has not read yet, against the commit GitHub reports its base branch at, or why it cannot.
 pub fn read_held(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId, tips: &BTreeMap<PrId, GitHubBase>) -> Vec<CommitReading> {
-    let Some(task) = state.tasks.get(task_id).filter(|task| task.gated()) else { return vec![] };
+    let Some(task) = state.tasks.get(task_id) else { return vec![] };
     let root = port.own(state, task_id);
     let allowed = state.allowed_specs(task);
     state.open_prs(task).filter(|pr| task.validation.reading_of(&pr.head, false).is_none()).map(|pr| {

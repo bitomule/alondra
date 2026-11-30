@@ -5,13 +5,8 @@ impl App {
     pub(super) fn run_command(&mut self, line: &str) -> Flow {
         match line {
             "" => {}
-            "q" | "q!" | "qa" | "qa!" | "quit" | "wq" | "x" => {
-                if self.reader.is_some() && matches!(line, "q" | "q!" | "quit") {
-                    self.reader = None;
-                } else {
-                    return Flow::Quit;
-                }
-            }
+            "q" | "q!" => return self.press(leave::key()),
+            "qa" | "qa!" | "quit" | "wq" | "x" => return Flow::Quit,
             "h" | "help" => {
                 self.help = true;
                 self.help_scroll = 0;

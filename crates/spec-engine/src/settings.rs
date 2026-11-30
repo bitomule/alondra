@@ -1,6 +1,6 @@
 use serde::Deserialize;
 
-use crate::pattern::folder;
+use crate::pattern::{folder, is_inside};
 use crate::problem::{TOML_MAX_BYTES, finish, key_line, problem, table_key_line, toml_line, too_large};
 use crate::{Code, FolderSettings, Problem, Settings, SpecsSettings};
 
@@ -25,6 +25,8 @@ struct RawSpecs {
     enabled: Option<bool>,
     committed: Option<bool>,
     dir: Option<String>,
+    #[serde(default)]
+    ignore: Vec<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -36,7 +38,7 @@ struct RawFolder {
 
 fn defaults() -> Settings {
     Settings {
-        specs: SpecsSettings { enabled: false, committed: true, dir: "specs".to_string() },
+        specs: SpecsSettings { enabled: false, committed: true, dir: "specs".to_string(), ignore: Vec::new() },
         decisions: FolderSettings { enabled: false, dir: "docs/decisions".to_string() },
         reference: FolderSettings { enabled: false, dir: "docs/reference".to_string() },
     }
@@ -73,11 +75,13 @@ pub(crate) fn read(bytes: Option<&[u8]>) -> Result<Settings, Vec<Problem>> {
         checked_folder(raw.decisions.dir, base.decisions.dir, table_key_line(source, "decisions", "dir"), &mut problems);
     let reference_dir =
         checked_folder(raw.reference.dir, base.reference.dir, table_key_line(source, "reference", "dir"), &mut problems);
+    let ignore = checked_patterns(&raw.specs.ignore, table_key_line(source, "specs", "ignore"), &mut problems);
     let settings = Settings {
         specs: SpecsSettings {
             enabled: raw.specs.enabled.unwrap_or(false),
             committed: raw.specs.committed.unwrap_or(true),
             dir: specs_dir,
+            ignore,
         },
         decisions: FolderSettings { enabled: raw.decisions.enabled.unwrap_or(false), dir: decisions_dir },
         reference: FolderSettings { enabled: raw.reference.enabled.unwrap_or(false), dir: reference_dir },
@@ -101,4 +105,16 @@ fn checked_folder(written: Option<String>, fallback: String, line: usize, proble
             written
         }
     }
+}
+
+fn checked_patterns(written: &[String], line: usize, problems: &mut Vec<Problem>) -> Vec<String> {
+    for pattern in written.iter().filter(|pattern| !is_inside(pattern)) {
+        problems.push(problem(
+            Code::PathOutsideRepository,
+            PATH,
+            line,
+            format!("the ignore pattern {pattern:?} is not a relative path inside the repository"),
+        ));
+    }
+    written.to_vec()
 }

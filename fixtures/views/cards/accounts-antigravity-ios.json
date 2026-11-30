@@ -4,7 +4,7 @@
   "view": "accounts",
   "key": "accounts",
   "client": "ios",
-  "version": "v76394afcf9e4c894",
+  "version": "v563ad1fab96ec600",
   "cursor": "cursor-1",
   "title": "Accounts",
   "status": {
@@ -698,7 +698,7 @@
           "id": "antigravity-implementation",
           "icon": "machine",
           "title": "Antigravity · Implementation",
-          "subtitle": "Native default when advertised",
+          "subtitle": "Antigravity's default model",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -740,7 +740,7 @@
           "id": "antigravity-general",
           "icon": "machine",
           "title": "Antigravity · General work",
-          "subtitle": "Native default when advertised",
+          "subtitle": "Antigravity's default model",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -782,7 +782,7 @@
           "id": "antigravity-design",
           "icon": "machine",
           "title": "Antigravity · Design",
-          "subtitle": "Native default when advertised",
+          "subtitle": "Antigravity's default model",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -824,7 +824,7 @@
           "id": "antigravity-review",
           "icon": "machine",
           "title": "Antigravity · Review",
-          "subtitle": "Native default when advertised",
+          "subtitle": "Antigravity's default model",
           "depth": 0,
           "struck": false,
           "actions": [
