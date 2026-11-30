@@ -137,19 +137,25 @@ pub(crate) fn stamp_with(port: &dyn SpecWorktrees, state: &DomainState, command:
     Ok(())
 }
 
-/// The commit the branch's ledger is compared with, as the delivery of `commit` compares it: where
-/// `commit` leaves the tip GitHub reports for the base branch of the task's open pull request,
-/// whichever branch it targets. Before Alondra has that tip: for a task stacked on another's open
-/// pull request, where `commit` leaves that pull request's head; otherwise where it leaves the
-/// repository's default branch.
+/// The commit the branch's ledger is compared with, as the delivery of `commit` compares it. With
+/// an open pull request, where `commit` leaves the tip GitHub reports for that pull request's base
+/// branch; until Alondra has that tip, where it leaves the head of the open pull request it is
+/// stacked on when it targets that task's branch, and the default branch otherwise. Without one,
+/// the delivery reads the worktree, so where `commit` leaves the repository's default branch.
 fn ledger_base(port: &dyn SpecWorktrees, root: &std::path::Path, state: &DomainState, task: &Task, commit: &str, tips: &Tips) -> Option<String> {
-    let open: Vec<&alondra_domain_model::PullRequest> = state.open_prs(task).filter(|pr| tips.contains_key(&pr.id)).collect();
-    if let Some(pr) = open.iter().find(|pr| pr.head == commit).or(open.first()) {
-        return port.merge_base(root, commit, &tips[&pr.id].tip).ok();
+    let open: Vec<&alondra_domain_model::PullRequest> = state.open_prs(task).collect();
+    let Some(pr) = open.iter().find(|pr| pr.head == commit).or(open.first()) else {
+        return port.base_commit(root, commit).ok();
+    };
+    if let Some(github) = tips.get(&pr.id) {
+        return port.merge_base(root, commit, &github.tip).ok();
     }
-    let upstream = task.stack.as_ref().and_then(|stack| state.pull_requests.get(&stack.pr_id)).filter(|pr| pr.state == alondra_domain_model::PrState::Open);
+    let upstream = task.stack.as_ref()
+        .filter(|stack| state.tasks.get(&stack.upstream_task).is_some_and(|up| up.worktrees.values().any(|worktree| worktree.branch.as_deref() == Some(pr.base.as_str()))))
+        .and_then(|stack| state.pull_requests.get(&stack.pr_id))
+        .filter(|up| up.state == alondra_domain_model::PrState::Open);
     match upstream {
-        Some(pr) => port.merge_base(root, commit, &pr.head).ok(),
+        Some(up) => port.merge_base(root, commit, &up.head).ok(),
         None => port.base_commit(root, commit).ok(),
     }
 }
@@ -585,31 +591,44 @@ mod tests {
         assert!(refused.message.contains("specs/ledger/billing/suites/gone.toml") && refused.message.contains("Remove them"), "{}", refused.message);
     }
 
+    /// A task stacked on the open pull request of task `up`, whose branch is `t-up`, at `upstream`.
+    fn stacked_on(mut state: DomainState, upstream: &str) -> DomainState {
+        let upstream_id = alondra_domain_model::PrId("github.com/owner/repo#1".into());
+        state.pull_requests.insert(upstream_id.clone(), PullRequest {
+            id: upstream_id.clone(), task_id: "up".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1, head: upstream.into(), base: "main".into(),
+            state: alondra_domain_model::PrState::Open, merged_head: None, allowed_methods: vec![], review: None, aliases: Default::default(), address_read_at: 0,
+            identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None,
+        });
+        let mut up = task(ExecutionRole::Implementer);
+        up.id = "up".into();
+        up.worktrees.insert("/worktrees/up".into(), alondra_domain_model::TaskWorktree { origin: alondra_domain_model::WorktreeOrigin::Task, branch: Some("t-up".into()), discard: false, end: None });
+        state.tasks.insert("up".into(), up);
+        state.tasks.get_mut(&TaskId::from("t")).unwrap().stack = Some(alondra_domain_model::StackDependency {
+            upstream_task: "up".into(), presentation_id: InteractionId("up-result".into()), pr_id: upstream_id, head: upstream.into() });
+        state
+    }
+
+    fn listed(repo: &Repo, state: &DomainState, tips: &Tips) -> Vec<alondra_domain_model::ValidationItem> {
+        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
+        stamp_with(repo, state, &mut command, tips).unwrap();
+        let Command::ReadyForValidation { items, .. } = command else { unreachable!() };
+        items
+    }
+
     #[test]
-    fn a_task_stacked_on_another_pull_request_lists_only_the_ledger_its_own_commits_changed() {
+    fn a_stacked_task_lists_the_ledger_its_own_pull_request_carries_over_its_base() {
         let repo = Repo::new(base());
         let head = implemented(&repo);
         let upstream = repo.commit('2', ledger_for(&repo, &head));
         let own = repo.commit('3', repo.tree(&upstream).with("README.md", "Refunds\n"));
-        let mut state = state_with(task(ExecutionRole::Implementer));
-        let ready = || Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
-        let mut unstacked = ready();
-        stamp_with(&repo, &state, &mut unstacked, &Tips::new()).unwrap();
-        let Command::ReadyForValidation { items, .. } = &unstacked else { unreachable!() };
-        assert_eq!(named(items), ["billing.partial/alone adequate", "billing.partial/part adequate", "billing/unit suite"], "against the default branch the upstream's entries are the branch's");
-        let pr_id = alondra_domain_model::PrId("github.com/owner/repo#1".into());
-        state.pull_requests.insert(pr_id.clone(), PullRequest {
-            id: pr_id.clone(), task_id: "up".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1, head: upstream.clone(), base: "main".into(),
-            state: alondra_domain_model::PrState::Open, merged_head: None, allowed_methods: vec![], review: None, aliases: Default::default(), address_read_at: 0,
-            identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None,
-        });
-        state.tasks.get_mut(&TaskId::from("t")).unwrap().stack = Some(alondra_domain_model::StackDependency {
-            upstream_task: "up".into(), presentation_id: InteractionId("up-result".into()), pr_id, head: upstream.clone() });
-        let mut stacked = ready();
-        stamp_with(&repo, &state, &mut stacked, &Tips::new()).unwrap();
-        let Command::ReadyForValidation { head: stamped, items, .. } = &stacked else { unreachable!() };
-        assert_eq!(*stamped, own);
-        assert!(items.is_empty(), "stacked on the upstream's pull request, its ledger is the upstream's, as the delivery reads it: {items:?}");
+        let state = stacked_on(state_with(task(ExecutionRole::Implementer)), &upstream);
+        let Ok(DeliveryCheck::Unrecorded { items: refused, .. }) = check(&repo, state.clone()) else { panic!("its worktree is delivered against the default branch, which refuses the upstream's entries") };
+        let without_pr = listed(&repo, &state, &Tips::new());
+        assert_eq!(named(&without_pr), ["billing.partial/alone adequate", "billing.partial/part adequate", "billing/unit suite"]);
+        assert_eq!(without_pr, refused, "with no pull request of its own, asking compares with the default branch as the delivery of its worktree does");
+        let mut targeting_upstream = with_pr(state, "owner/repo", 2, &own);
+        targeting_upstream.pull_requests.get_mut(&alondra_domain_model::PrId("github.com/owner/repo#2".into())).unwrap().base = "t-up".into();
+        assert!(listed(&repo, &targeting_upstream, &Tips::new()).is_empty(), "its pull request targets the upstream's branch: before GitHub reports that branch's tip, it compares with the upstream's head");
     }
 
     #[test]
@@ -618,27 +637,14 @@ mod tests {
         let head = implemented(&repo);
         let upstream = repo.commit('2', ledger_for(&repo, &head));
         let own = repo.commit('3', repo.tree(&upstream).with("README.md", "Refunds\n"));
-        let mut state = with_pr(state_with(task(ExecutionRole::Implementer)), "owner/repo", 2, &own);
-        let upstream_id = alondra_domain_model::PrId("github.com/owner/repo#1".into());
-        state.pull_requests.insert(upstream_id.clone(), PullRequest {
-            id: upstream_id.clone(), task_id: "up".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1, head: upstream.clone(), base: "main".into(),
-            state: alondra_domain_model::PrState::Open, merged_head: None, allowed_methods: vec![], review: None, aliases: Default::default(), address_read_at: 0,
-            identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None,
-        });
-        state.tasks.get_mut(&TaskId::from("t")).unwrap().stack = Some(alondra_domain_model::StackDependency {
-            upstream_task: "up".into(), presentation_id: InteractionId("up-result".into()), pr_id: upstream_id, head: upstream.clone() });
+        let state = with_pr(stacked_on(state_with(task(ExecutionRole::Implementer)), &upstream), "owner/repo", 2, &own);
         let own_id = alondra_domain_model::PrId("github.com/owner/repo#2".into());
-        let ready = |tips: &Tips| {
-            let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
-            stamp_with(&repo, &state, &mut command, tips).unwrap();
-            let Command::ReadyForValidation { items, .. } = command else { unreachable!() };
-            items
-        };
         let Ok(DeliveryCheck::Unrecorded { items: refused, .. }) = check(&repo, state.clone()) else { panic!("its delivery against the default branch refuses the upstream's entries") };
-        let listed = ready(&Tips::from([(own_id.clone(), github_base("main", sha('0')))]));
-        assert_eq!(named(&listed), ["billing.partial/alone adequate", "billing.partial/part adequate", "billing/unit suite"]);
-        assert_eq!(listed, refused, "its pull request targets the default branch, so asking compares with it as the delivery does, though the upstream's is still open");
-        assert!(ready(&Tips::from([(own_id, github_base("t-up", upstream.clone()))])).is_empty(), "retargeted on the upstream's branch, the upstream's entries are not its own");
+        let against_main = listed(&repo, &state, &Tips::from([(own_id.clone(), github_base("main", sha('0')))]));
+        assert_eq!(named(&against_main), ["billing.partial/alone adequate", "billing.partial/part adequate", "billing/unit suite"]);
+        assert_eq!(against_main, refused, "its pull request targets the default branch, so asking compares with it as the delivery does, though the upstream's is still open");
+        assert_eq!(listed(&repo, &state, &Tips::new()), refused, "before GitHub reports the tip, it still compares with the branch its pull request targets");
+        assert!(listed(&repo, &state, &Tips::from([(own_id, github_base("t-up", upstream.clone()))])).is_empty(), "retargeted on the upstream's branch, the upstream's entries are not its own");
     }
 
     // spec: task-flow.blocked-delivery/round-and-delivery-agree
