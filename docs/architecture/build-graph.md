@@ -2356,3 +2356,57 @@ longest 15 s and 7.5 s.
 lost, all from the merges in between: the lost
 `selection_transition::tests::restart_requires_proven_continuity_and_never_crosses_codex_homes`
 left with #751. No test of a target this change touches moved or stopped running.
+## The engine without engine-live, and the list empty (phase 8 of emptying the exceptions, 2026-11-30, measured at ba62e64b6 on main a529ef743)
+
+`daemon-engine` no longer depends on `engine-live`, the last entry of `LAYER_EXCEPTIONS`: the list is
+empty and its ceiling 0 ([layers.md](layers.md)). What a node's mod reports and its host observes
+(`Reported` with its readings, `NodeWork`) are values of `engine-ports`; the node reports are an
+extension `engine-live` keeps on the runtime, and the engine reads them, and the contexts, through
+the port `LiveReports`, which `alondrad` wires.
+
+`edit_bench --query-only`, before on main (f634e0aef) and after on this change:
+
+| Edit | Before: crates / test targets reopened | After |
+|---|---:|---:|
+| `engine-live/src/node_reports.rs` | 11 / 64 | 10 / 60 |
+| `engine-live/src/sdk_live.rs` | 11 / 64 | 10 / 60 |
+| `daemon-engine/src/live.rs`, for reference | 10 / 61 | 10 / 61 |
+| `engine-ports/src/live_view.rs`, for reference | 37 / 146 | 37 / 146 |
+| `engine-ports/src/node_reports.rs` and `node_work.rs` (new) | — | 37 / 146 |
+
+- **An edit of the live view** no longer reopens `daemon-engine`: one crate and four test targets
+  fewer. What hangs under the engine still links `engine-live` in its tests.
+- **The values that moved** cost what any edit of `engine-ports` costs. They are the shape of a
+  report, which changes with the port, not the code that fills them in.
+
+### Edit and test with the list empty
+
+`edit_bench --tracked --profile` on the shared Mac after this change, one run of each edit, load
+average 14 to 28. "Before" is the final measurement of the hexagonal build plan above (main at
+30bf7797a); main has gained test targets since, so the counts are not the same tree. The goal is
+unchanged: in adapters, the engine and the root, 30 s from compiling to the last test; in the
+domain, compiling ≤ 60 s and in all ≤ 120 s. The cut of the rules' test seconds above (#762)
+merged after this measurement and is not in its numbers.
+
+| Edit | Layer | Crates / test targets reopened, before → after | Build: critical path, before → after | Longest test target | Edit + test, before → after |
+|---|---|---:|---:|---|---:|
+| `views/src/task_state.rs` | adapter | 11 / 57 → 11 / 62 | 26 → 21 s | `daemon_server_test` 22 s | 101 → 89 s |
+| `github-gh/src/cli.rs` | adapter | 6 / 36 → 6 / 37 | 5 → 2 s | `engine_github_test` 14 s | 35 → **24 s** |
+| `engine-admission/src/admission.rs` | engine | 10 / 55 → 10 / 61 | 23 → 20 s | `engine_sdk_engine_test` 47 s | 101 → 100 s |
+| `engine-orchestrator/src/domain_orchestrator.rs` | engine | 10 / 54 → 10 / 57 | 17 → 13 s | `daemon_server_test` 20 s | 71 → 80 s |
+| `engine-live/src/node_reports.rs` | engine | 11 / 58 → 10 / 60 | 26 → 17 s | `engine_sdk_engine_test` 49 s | 99 → 81 s |
+| `engine-sdk/src/sdk_owner.rs` | engine | 10 / 55 → 10 / 61 | 23 → 16 s | `engine_sdk_engine_test` 52 s | 105 → 95 s |
+| `alondrad/src/assemble.rs` | root | 9 / 42 → 9 / 43 | 10 → 9 s | `state_inventory_test` 13 s | 69 → 54 s |
+| `domain-rules/src/rules.rs` | domain | 12 / 69 → 12 / 87 | 47 → 26 s | `system_test` 66 s | 165 → 142 s |
+
+- **Compiling.** Every edit compiles in under 30 s of critical path, the rules in 26 s of their 60.
+- **Edit + test.** `github-gh` meets the 30 s goal (24 s). The other adapters, the engine and the
+  root take 54 to 100 s, and the rules 142 s of 120. Seven edits are faster than before (the
+  admission by 1 s), the orchestrator 9 s slower; differences of a few seconds are the load.
+- **What is left.** The longest test is a test target, not a compile: `engine_sdk_engine_test`
+  (47 to 52 s) on the three engine edits, `daemon_server_test` on `views` and the orchestrator,
+  `system_test` (66 s) on the rules. Splitting those targets is the lever left; no dependency of
+  the layer graph is.
+- **The one failure.** After the edit of `admission.rs`, `spec-engine:repository_test` failed with
+  stale passes of the `disk-gate` spec: the bench's own one-line edit changes a file that spec
+  cites, so its recorded validations no longer match. It passes on the committed tree.
