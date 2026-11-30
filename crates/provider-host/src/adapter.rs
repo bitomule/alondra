@@ -512,10 +512,9 @@ impl<P: NativeProvider> HostWorker<P> {
             .as_ref()
             .ok_or(AdapterError::InvalidObservation)?;
         validate_ack(self.adapter.host()?.owner(), pending, committed)?;
-        self.adapter
-            .acknowledge(committed.execution(), committed.cursor())?;
         self.pending = None;
-        Ok(())
+        self.adapter
+            .acknowledge(committed.execution(), committed.cursor())
     }
 }
 fn validate_ack(
