@@ -1,0 +1,33 @@
+id = "task-close"
+owns = [
+  "crates/domain-rules/src/rules.rs",
+  "crates/domain-rules/src/rules/merged_work.rs",
+  "crates/domain-model/src/lifecycle.rs",
+  "crates/domain-model/src/checks.rs",
+  "crates/domain-model/src/close_problem.rs",
+  "crates/engine-sdk/src/task_closer.rs",
+  "crates/engine-worktrees/src/**",
+  "crates/system/src/worktree.rs",
+  "crates/scenarios/cases/task-close-*.toml",
+  "docs/architecture/worktrees.md",
+  "docs/architecture/task-states.md",
+]
+depends_on = []
+
+[[suite]]
+id = "rules"
+run = ["bazelisk", "test", "//crates/domain-rules:domain_rules_test"]
+tests = ["crates/domain-rules/src/task_close_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "worktrees"
+run = ["bazelisk", "test", "//crates/engine-worktrees:engine_worktrees_test"]
+tests = ["crates/engine-worktrees/src/task_close_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "closer"
+run = ["bazelisk", "test", "//crates/engine-sdk:engine_sdk_engine_test"]
+tests = ["crates/engine-sdk/src/task_closer/task_close_tests.rs"]
+timeout_minutes = 60
