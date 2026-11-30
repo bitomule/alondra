@@ -103,3 +103,63 @@ fn the_delivery_of_a_round_its_own_agent_validated_says_the_same_agent() {
     let specs = shown(&render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, "card:i-3", ""), "specs");
     assert!(specs.contains("Validated by the same agent that did the work"), "{specs}");
 }
+
+fn run(state: &mut DomainState, actor: alondra_domain_model::Actor, command: alondra_domain_model::Command) {
+    use alondra_domain_rules::Apply as _;
+    state.seed_mergeable_for_presented(&command);
+    let envelope = alondra_domain_model::CommandEnvelope {
+        protocol_version: alondra_domain_model::PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: format!("c-{}", state.revision).into(),
+        expected_revision: state.revision, command,
+    };
+    if let Err(error) = state.execute(&actor, &envelope) {
+        panic!("refused: {error}");
+    }
+}
+
+// spec: task-flow.full-level-validator/open-round-finishes-as-it-started
+#[test]
+fn a_round_its_own_agent_already_validates_is_delivered_as_validated_by_that_agent() {
+    use alondra_domain_model::{Actor, ApprovedSpecs, CardSpec, Command, CommitReading, DeliveryTarget, ExecutionRole, RoundState, ValidationItem, ValidationKind, ValidationVerdict};
+    const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+    let agent = || Actor::Agent { agent_id: "a".into() };
+    let ready = || Command::ReadyForValidation { task_id: "t".into(), head: COMMIT.into(), scope: vec![],
+        items: vec![ValidationItem { subject: "billing.refunds/full".into(), kind: ValidationKind::Adequate, inputs: "sha256:full".into() }] };
+    let mut state = crate::domain_fixtures::at_work();
+    state.tasks.get_mut(&"t".into()).unwrap().specs.approved = Some(ApprovedSpecs {
+        card: "plan".into(), revision: 1, level: SpecLevel::Light, mode: SpecMode::Committed, files: Default::default(), before: Default::default(),
+        dirs: Default::default(), parts: Default::default(), unwritten: Default::default(),
+    });
+    run(&mut state, agent(), ready());
+    state.tasks.get_mut(&"t".into()).unwrap().specs.approved.as_mut().unwrap().level = SpecLevel::Full;
+    let mut state: DomainState = serde_json::from_value(serde_json::to_value(&state).unwrap()).expect("the stored state still reads");
+
+    run(&mut state, agent(), Command::RecordValidation {
+        task_id: "t".into(), subject: "billing.refunds/full".into(), check: ValidationKind::Adequate, verdict: ValidationVerdict::Met,
+        reasoning: Some("The test asserts the refunded amount".into()), nearest_wrong: Some("Refunding 30 EUR".into()),
+        output: None, evidence: vec![], inputs: "sha256:full".into(), listed: None,
+    });
+    run(&mut state, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
+        commit: COMMIT.into(), worktree: true, specs: true, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: Some(COMMIT.into()), changed: vec![],
+        base: Some("1111111111111111111111111111111111111111".into()), tip: None, pr_base: None, default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0,
+    } });
+    let targets = vec![DeliveryTarget::Text { text: "Done".into() }];
+    run(&mut state, agent(), Command::PresentResult {
+        attachments: vec![], task_id: "t".into(), interaction_id: "result-1".into(), body: "Full refunds pay 40 EUR".into(),
+        card: CardSpec::delivery("Review the result", &targets, true), targets, is_final: true, nothing_to_review: false, checklist: vec![],
+    });
+    assert_eq!(state.tasks[&"t".into()].final_presentation, Some("result-1".into()), "the delivery is accepted");
+    run(&mut state, Actor::System, Command::RecordDeliveredValidation { task_id: "t".into(), validation: DeliveredValidation {
+        delivery: "result-1".into(), head: COMMIT.into(), specs: vec![], suites: vec![], outside: vec![], ignored: 0, sections: vec![],
+    } });
+
+    for (lang, said) in [(Lang::En, "Validated by the same agent that did the work"), (Lang::Es, "Validado por el mismo agente que hizo el trabajo")] {
+        let specs = shown(&render(&state, &LiveSnapshot::default(), Client::Tui, lang, "card:result-1", ""), "specs");
+        assert!(specs.contains(said), "{lang:?} lacks «{said}»: {specs}");
+        assert!(!specs.contains("separate agent") && !specs.contains("otro agente"), "{specs}");
+    }
+
+    run(&mut state, agent(), ready());
+    let task = &state.tasks[&"t".into()];
+    assert_eq!(task.stages.handover.as_ref().map(|handover| handover.to), Some(ExecutionRole::Validator), "a later round goes to a new validator");
+    assert_eq!(task.validation.current().map(|round| (round.number, round.state, round.generation)), Some((2, RoundState::Requested, None)));
+}

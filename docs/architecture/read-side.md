@@ -288,7 +288,10 @@ observation and those not normalized yet keep their bytes; the schema's triggers
 else. Once an execution is no longer its task's current one, its released rows are removed and
 only the checkpoint's observation stays. `retention` runs the bounded pass
 (`LifecycleTransaction::retain_evidence`) a minute after start and every hour, and gives the disk
-the space back with `PRAGMA incremental_vacuum`; a database still without incremental vacuum is
+the space back with `PRAGMA incremental_vacuum`; each pass holds the domain's writer, so its
+queries read only what they may change: the input texts it lets go of are looked for among the
+inputs of ended tasks alone, with the uncertain dispatches listed once (a check per input through
+its task's dispatches took a minute per pass for a task with tens of thousands of inputs); a database still without incremental vacuum is
 rebuilt once with `VACUUM`. Nothing in Alondra shows these bytes; to see what a native Claude
 said, read its host's `sdk/<instance>/outbox`.
 

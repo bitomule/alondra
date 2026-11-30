@@ -4,11 +4,11 @@
   "view": "task",
   "key": "task:t-651c38484cd2f34e74d5107ba05f7f15",
   "client": "ios",
-  "version": "v407e41501795e572",
+  "version": "vc9c5c90915022152",
   "cursor": "cursor-1",
   "title": "Restore the native review experience",
   "status": {
-    "version": "v2449cfcaedc9d3ba",
+    "version": "vde20dbce9c06d482",
     "summary": "2 questions · 3 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -51,11 +51,6 @@
         "id": "needs_you",
         "label": "waiting for you",
         "value": 1
-      },
-      {
-        "id": "queued",
-        "label": "queued",
-        "value": 0
       },
       {
         "id": "paused",
@@ -454,8 +449,13 @@
             "key": "pull_request:github.com/example/repo#12"
           },
           "icon": "pull_request",
-          "title": "1 · Add the compact schedule editor",
-          "subtitle": "feature/compact-schedule-editor → main",
+          "title": "PR #12 · Add the compact schedule editor",
+          "badges": [
+            {
+              "text": "Checks running",
+              "tone": "info"
+            }
+          ],
           "depth": 0,
           "struck": false
         }

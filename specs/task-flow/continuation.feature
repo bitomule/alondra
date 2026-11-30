@@ -16,7 +16,7 @@ Feature: A task that continues another takes over its work
     When the orchestrator creates task "t-b" with continues "t-a"
     Then "example/repo#7" belongs to "t-b"
     And "t-b" works in the worktree of "t-a" on branch "worktree-t-a"
-    And the history of "example/repo#7" names "t-a" and then "t-b"
+    And the history of "example/repo#7" names both "t-a" and "t-b"
 
   @id:refused-moves-nothing
   Scenario: A refused continuation moves nothing

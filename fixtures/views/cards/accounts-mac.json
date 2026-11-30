@@ -4,11 +4,11 @@
   "view": "accounts",
   "key": "accounts",
   "client": "mac",
-  "version": "vd359d2f72f56dc2e",
+  "version": "v610ec51856d72f4b",
   "cursor": "cursor-1",
   "title": "Accounts",
   "status": {
-    "version": "v2449cfcaedc9d3ba",
+    "version": "vde20dbce9c06d482",
     "summary": "2 questions · 3 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -51,11 +51,6 @@
         "id": "needs_you",
         "label": "waiting for you",
         "value": 1
-      },
-      {
-        "id": "queued",
-        "label": "queued",
-        "value": 0
       },
       {
         "id": "paused",

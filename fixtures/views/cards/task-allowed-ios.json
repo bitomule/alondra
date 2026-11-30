@@ -4,11 +4,11 @@
   "view": "task",
   "key": "task:t-651c38484cd2f34e74d5107ba05f7f15",
   "client": "ios",
-  "version": "v99841b50f40086eb",
+  "version": "v2e3df3f319130cdc",
   "cursor": "cursor-1",
   "title": "Restore the native review experience",
   "status": {
-    "version": "v20a039a3e8b0ffa4",
+    "version": "v626298de55873148",
     "summary": "3 questions · 2 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -51,11 +51,6 @@
         "id": "needs_you",
         "label": "waiting for you",
         "value": 1
-      },
-      {
-        "id": "queued",
-        "label": "queued",
-        "value": 0
       },
       {
         "id": "paused",
@@ -107,11 +102,6 @@
               "kind": "request",
               "label": "Request",
               "value": "Polish the Alondra beta"
-            },
-            {
-              "kind": "folder",
-              "label": "Folder",
-              "value": "t-651c38484cd2f34e74d5107ba05f7f15"
             }
           ]
         }
@@ -441,8 +431,13 @@
             "key": "pull_request:github.com/example/repo#12"
           },
           "icon": "pull_request",
-          "title": "1 · Add the compact schedule editor",
-          "subtitle": "feature/compact-schedule-editor → main",
+          "title": "PR #12 · Add the compact schedule editor",
+          "badges": [
+            {
+              "text": "Checks running",
+              "tone": "info"
+            }
+          ],
           "depth": 0,
           "struck": false
         }

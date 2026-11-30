@@ -1039,6 +1039,7 @@ truth = ["sqlite:task_stages"]
 | handover with `transition` | `StageHandoverFailed` naming it | `transition = None`, `attempts + 1`; `refused` once `attempts = 3`, or at once when the start is refused for good (`REFUSED_STARTS`) |
 | handover due, the task has no execution, no deferred or refused move and no open start problem | `StageHandoverFailed` with no `transition` and `refused`, with its `StageStartRefused` start problem | `attempts + 1`, `refused` |
 | handover `refused` | the user answers `retry` on its `StageStartRefused` start problem | `attempts = 0`, `refused = false` |
+| a stopped-session card (`SystemCard::HostLost`, answered by `RETAKE`) is open | an open start problem on the same task | no transition: the card is folded away from Waiting for You (`folded_into_start_problem`, through `grouped_away`) so the user sees one problem card; the task's lifecycle still holds it, `close_host_lost_card` closes it when a host runs the task, and it shows again once no start problem is open |
 
 - **Engine**: `provider_transition::pass` starts every due handover (`request_stage`: account and
   model through `select_account` with the role's selection) as a `Kind::Stage` selection change
@@ -1148,15 +1149,15 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
 
 | From | Event [guard] | Result |
 |---|---|---|
-| no open round | `ReadyForValidation` [the implementer of a staged task, or the agent of a task without stages whose specs the user approved at level full; no handover, no open change of specs, no decision card, a commit, items not empty] | `Requested`; a task without stages takes its roles; handover to `Validator` (`ReadyForValidation`) |
+| no open round | `ReadyForValidation` [the implementer of a staged task, or the agent of a task without stages whose specs the user approved at level full; no handover, no open change of specs, no decision card, a commit, items not empty] | `Requested`; a task without stages takes its roles; handover to `Validator` (`ReadyForValidation`). The items are what the delivery of that commit needs: what the engine lists there, then each ledger entry the branch changed that no record of the task or a task it continues backs with that fingerprint and verdict (`DomainState::unrecorded`, the guard's own filter). The branch's ledger is compared with the base that delivery compares it with (`validation_checks::ledger_base`): with an open pull request of the task, where the commit leaves the tip GitHub reports for that pull request's base branch, read before the command is stamped; until GitHub reports it, the head of the open pull request the task is stacked on when its pull request targets that task's branch, else the default branch; without a pull request, the default branch, as a worktree's delivery reads it |
 | no open round | `ReadyForValidation` [the agent of a task without stages whose specs the user approved at level light, a commit, items not empty] | `Validating` at once, with that agent's generation: it validates its own work, and no handover follows |
 | `Requested`, `Interrupted` | a run in the validator's role is admitted, or its host is taken over | `Validating` with its generation; incomplete items owed again |
 | `Validating` | the validator's host is lost | `Interrupted`; what it owed is `Incomplete`, what it recorded stays; the lost host's own path follows |
 | `Validating` | `EndValidation` [an item `Unmet`] | `Failed`; `failed + 1`; handover to `Implementer` (`ValidationFailed`), or at the third the `system:spec_change` card `ValidationExhausted`; a task whose agent validates itself (`Task::validates_itself`: no stages and approved specs of level light, or a round of its own that was already `Validating` when it was stored, whatever its level) tells that agent what is unmet instead of any handover |
 | `Validating` | `EndValidation` [no item `Unmet`, `head` ≠ `implemented`] | `Failed` without counting; handover to `Implementer` (`ValidationFailed`): the commits the pull request received after the implementer's are the implementer's to take |
-| `Validating` | `EndValidation` [no item `Unmet`, none owed, `head` = `implemented`] | `Blocked` with the findings, without counting: every validation is met and something outside the specs keeps the work from being delivered (the findings say what; Alondra never reads them to decide). Handover to `Implementer` (`ValidationBlocked`); what the validator recorded keeps counting, so the implementer delivers itself when the engine lists nothing after its update. A task whose agent validates itself tells that agent to fix it and deliver, or to call `ReadyForValidation` when the engine lists something |
+| `Validating` | `EndValidation` [no item `Unmet`, none owed, `head` = `implemented`] | `Blocked` with the findings, without counting: every validation is met and something outside the specs keeps the work from being delivered (the findings say what; Alondra never reads them to decide). Handover to `Implementer` (`ValidationBlocked`); what the validator recorded keeps counting, so the implementer delivers itself when the engine lists nothing after its update. A task whose agent validates itself tells that same agent to fix it, commit and call `ReadyForValidation`, which opens a new round on that commit when it lists something and refuses `nothing_to_validate`, the cue to deliver, when it does not. That is also how the agent leaves a round after changing its work past the round's commit for a reason outside its specs: `ReadyForValidation` while its round is `Validating` is refused `validation_open` with that way out |
 | `Validating` | `EndValidation` [no item `Unmet`, some owed] | `Interrupted`; handover to a new `Validator` (`ValidatorRetry`, which a validator owes too), or, already retried, the card `ValidationStuck` |
-| `Validating` | `RecordValidation` | `items` become what the engine lists on `head` as Alondra read it, keeping the state of an item at the same fingerprint (`Running` otherwise), then the record applies |
+| `Validating` | `RecordValidation` | `items` become what asking for validation lists on `head` as Alondra read it (ledger entries the branch changed that no record backs included), keeping the state of an item at the same fingerprint; an entry a record now backs leaves the list, as what the engine no longer lists does (`Running` otherwise), then the record applies |
 | `Validating` | `PresentResult` final by the validator [the delivery guard admits it] | `Delivered` |
 | `Delivered` | the delivery is withdrawn because its pull request moved | `Validating` on the new head, `implemented` unchanged; the validator is told to validate again what changed, or to end the round when the commit changed anything but the ledger |
 | no open round | Alondra delivers the task's open pull request for its node [the guard finds what no validator checked on the pull request's commit] | a new round `Requested` on that commit with those items; handover to `Validator` (`ReadyForValidation`); nothing reaches the user |
@@ -1684,7 +1685,7 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
 |---|---|
 | Out | no entry in `asking`/queue/`turn_waits` |
 | Waiting (start) | `asking[key]`, or a `launch_queue` row, or a pause that `returns()` |
-| Waiting (turn) | `waits_for_turn` in the domain + `turn_waits[task]` |
+| Waiting (turn) | `waits_for_turn` in the domain + `turn_waits[task]`; a task held on its host-lost card never waits for a turn (`DomainState::held_on_lost_host`, checked by `passes_gate_in`) |
 | Admitted (start/return) | `admitted` contains `(key, at)` and `now-at < IN_FLIGHT` |
 | Turn granted | `turns ∋ task` |
 | Turn taken | `taken[task] ⊇ slot_waiters` |
@@ -1806,6 +1807,16 @@ truth = ["memory", "sqlite:provider_execution_owners"]
 | Released (idle_release) | `lifecycle.host_released()` and the `Owner` finished |
 | Waiting for space | `waiting_for_space ∋ task` |
 | Lost | host-lost card in the domain + `host_losses_told` |
+
+- **Lost holds until the user answers**: a task held on its host-lost card (a `Pause` card of the user that offers
+  `RETAKE`) does not pass the gate (`node_machine.rs::passes_gate_in` → `held_on_lost_host`), so no input of it waits
+  for a slot and `go_on` never calls `take_if_unowned` for it. Before, its re-queued input took a slot at once, the
+  gate took the task over with a fresh host, and a successful launch closed the card as `retake` for the user: a
+  session that could not be resumed was retried several times a second, without end. Its ways out are the user's
+  answer (`retake_lost` → `retake_manually`) and a message of the user (`TellNode` settles the card first). A daemon
+  start may still take it over once (`take_all`). Test:
+  `sdk_owner::tests::a_task_on_the_lost_host_card_is_not_taken_over_by_the_gate_until_the_user_answers`; scenario
+  `restart-loses-a-host-and-a-retake-brings-it-back` (`retake-failed`).
 
 - **Lost for want of a sign-in** (Antigravity): when the host's last batch carries the `authentication_required`
   code of `alondra/accountBlocked`, or of `alondra/inputRefused` before `agy` took the input
@@ -7244,18 +7255,20 @@ truth = ["memory"]
 
 - **Kind**: explicit (struct with two maps). **Defined in**: `crates/cli-tui/src/tui/optimistic.rs:24-171`; used in `crates/cli-tui/src/tui.rs:1605-1654` (send), `2356-2442` (answer), `2444-2483` (timer), `2075` (reconcile).
 - **Source of truth**: TUI process memory, one per Mac tab (`App.optimistic`, `tui.rs:759`). Since G9 (issue #526) the automatic restart carries the `Sending` entries of every tab to the new process in `Restore::unconfirmed` (`MacAnswers` per Mac id), and `take_over` resumes them due at once. An entry whose request carries a secret (an account key, a secret card answer) is never written to the restore file: its card shows again in the new process unless the daemon applied it, and the file is a new `0600` file with a random name, created without following links (`restore.rs`). **Copies and derivatives**: the daemon keeps a receipt per `command_id` (UUID v4, `client.rs:783-789`).
-- **States** per command: `Sending{failures, retry_at: None}` (attempt in flight or just created), `Sending{retry_at: Some}` (waiting for retry), `Sending{overdue: true}` (30 s without confirmation; the card comes back), then removed. Per card: `Applied{version, epoch}` (hidden until a view with another version arrives).
+- **States** per command: `Sending{failures, retry_at: None}` (attempt in flight or just created), `Sending{retry_at: Some}` (waiting for retry), `Sending{overdue: true}` (30 s without confirmation; the card comes back unless `received`), `received` (the daemon answered `in_progress`: it holds the answer and still applies it; stored with a serde default), then removed. Per card: `Applied{version, epoch}` (hidden until a view with another version arrives).
 - **Events, guards, effects**:
 
 | From | Event [guard] | To / effect |
 |---|---|---|
 | none | `begin` (submit) [no equal action in flight] | Sending; card hidden; POST /actions |
 | Sending | equal submit [`same_action`: same action_id, option_id, input] | same command, `again`: began=now, overdue=false; the same request is resent |
-| Sending | response Unsent/Unanswered/Running | `failed`: retry_at = now + 1,2,4,8,15,15... s |
+| Sending | response Unsent/Unanswered | `failed`: retry_at = now + 1,2,4,8,15,15... s |
+| Sending | response Running (`in_progress`) | `running`: received=true, then as `failed` |
 | Sending (retry_at <= now) | tick | `due`: the same `command_id` is resent |
-| Sending | 30 s without confirmation | overdue=true; the card returns with a notice; keeps retrying without limit |
+| Sending | 30 s without confirmation [not received] | overdue=true; the card returns with a notice; keeps retrying without limit |
+| Sending | 30 s without confirmation [received] | overdue=true; the card stays out; a pending notice says the Mac received the answer and still applies it; keeps asking |
 | Sending | response Done/Started | removed; Applied{version = current home} |
-| Sending | response Refused/Failed/Unknown/Changed | removed; the card returns if it was not already back |
+| Sending | response Refused/Failed/Unknown/Changed | removed; the card returns if it was not already back (a received answer's card is still out, so it returns) |
 | Sending/Applied | view of another `data_epoch` | removed without notice |
 | Applied | view with a version different from the stored one | removed (the view wins) |
 

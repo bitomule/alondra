@@ -16,11 +16,6 @@
               "label": "State",
               "tone": "accent",
               "value": "Working · Turn running since 09:01"
-            },
-            {
-              "kind": "folder",
-              "label": "Folder",
-              "value": "t1"
             }
           ],
           "type": "facts"
@@ -285,11 +280,6 @@
       {
         "id": "needs_you",
         "label": "waiting for you",
-        "value": 0
-      },
-      {
-        "id": "queued",
-        "label": "queued",
         "value": 0
       },
       {

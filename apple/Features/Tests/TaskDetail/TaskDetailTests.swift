@@ -42,9 +42,8 @@ final class TaskDetailTests: XCTestCase {
                        "a fact named like the action but not marked as the priority stays text")
     }
 
-    func testTheHeaderTakesItsStateRequestAndFolderByTheirKindNotTheirPlaceOrText() throws {
+    func testTheHeaderTakesItsStateAndRequestByTheirKindNotTheirPlaceOrText() throws {
         let detail = try taskDetail(header: [
-            ["kind": "folder", "label": "Folder", "value": "~/wt"],
             ["kind": "request", "label": "Request", "value": "/fix the build"],
             ["kind": "state", "label": "State", "value": "Working", "tone": "accent"],
         ])
@@ -52,11 +51,9 @@ final class TaskDetailTests: XCTestCase {
         XCTAssertEqual(detail.state, "Working")
         XCTAssertEqual(detail.stateTone, .accent)
         XCTAssertEqual(detail.request?.text, "/fix the build")
-        XCTAssertEqual(detail.folder, "~/wt")
 
         let older = try taskDetail(header: [["label": "State", "value": "Working"], ["label": "Request", "value": "/fix the build"]],
                                    options: [["label": "Priority", "value": "Normal"]])
-        XCTAssertNil(older.folder, "a fact without a kind is never taken for the folder")
         XCTAssertNil(older.options.elements.first.flatMap(older.priorityMenu(for:)))
     }
 
@@ -144,7 +141,6 @@ final class TaskDetailTests: XCTestCase {
         XCTAssertEqual(detail.waiting.elements.count, 5)
         XCTAssertEqual(detail.pullRequests.elements.count, 1)
         XCTAssertEqual(detail.dependencies.elements.count, 0)
-        XCTAssertNil(detail.folder, "this task has no node yet")
         XCTAssertTrue(detail.readings.isEmpty)
         XCTAssertNil(detail.interrupt)
         XCTAssertEqual(detail.actions.map(\.command), ["set_priority", "cancel"], "an open task can only change its priority or be cancelled")
@@ -156,7 +152,6 @@ final class TaskDetailTests: XCTestCase {
 
         XCTAssertEqual(detail.state, "Working")
         XCTAssertEqual(detail.request?.text, "Build a feature")
-        XCTAssertEqual(detail.folder, "/work/alondra/.claude/worktrees/t-1")
         XCTAssertEqual(detail.readings.map(\.label), ["Running", "In the background", "Context", "Cost"])
         XCTAssertEqual(detail.readings.map(\.value), ["Bash: cargo test", "2 subagents · 1 shell", "84% of 200K tokens", "$1.20"])
         XCTAssertEqual(detail.activity.title, "Right now")
@@ -189,7 +184,6 @@ final class TaskDetailTests: XCTestCase {
 
         XCTAssertEqual(detail.interrupt?.confirm?.button, "Interrupt")
         XCTAssertNotNil(detail.message)
-        XCTAssertEqual(detail.folder, "t-1")
         XCTAssertFalse(detail.readings.isEmpty)
         XCTAssertFalse(detail.activity.elements.isEmpty)
         XCTAssertNotNil(detail.lastMessage)

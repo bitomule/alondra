@@ -16,7 +16,7 @@ Feature: A task that could not use Codex says why in the words of the usage scre
 
     Examples:
       | accounts                               | spanish                          | english                          |
-      | all disabled                           | Codex desactivada                | Codex is disabled                |
+      | all disabled                           | Codex desactivado                | Codex is disabled                |
       | one signed out and one disabled        | Codex sin sesión                 | Codex is signed out              |
       | one at its limit that is back in 2 days | Codex sin margen, vuelve en 2 d  | Codex has no room, back in 2 d   |
       | one at its limit with no known return  | Codex sin margen                 | Codex has no room                |
@@ -26,7 +26,7 @@ Feature: A task that could not use Codex says why in the words of the usage scre
   Scenario: A disabled provider promises no return
     Given every Codex account is disabled and one has a window that resets in 2 days
     When the task's reason is read
-    Then it says "Codex desactivada" and no return time
+    Then it says "Codex desactivado" and no return time
 
   @id:can-work-again
   Scenario: Once Codex can work again the reason speaks of the start

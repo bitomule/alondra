@@ -144,10 +144,9 @@
           "type": "row",
           "id": "github.com/example/repo#12",
           "icon": "pull_request",
-          "title": "1 · Add the compact schedule editor",
+          "title": "PR #12 · Add the compact schedule editor", "badges": [{"text": "Checks running", "tone": "info"}],
           "depth": 0,
           "struck": false,
-          "subtitle": "feature/compact-schedule-editor → main",
           "link": {
             "kind": "view",
             "key": "pull_request:github.com/example/repo#12"

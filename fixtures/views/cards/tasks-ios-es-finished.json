@@ -4,11 +4,11 @@
   "view": "tasks",
   "key": "tasks?section=finished&after=0",
   "client": "ios",
-  "version": "v3aeecf7d21b5da63",
+  "version": "v06ff657df7ab5a24",
   "cursor": "cursor-1",
   "title": "Tareas",
   "status": {
-    "version": "vd9f3fad782e14a64",
+    "version": "v30b97ed61f37005f",
     "summary": "2 preguntas · 3 por leer · 2 tareas trabajando",
     "summary_parts": [
       {
@@ -53,11 +53,6 @@
         "value": 1
       },
       {
-        "id": "queued",
-        "label": "en cola",
-        "value": 3
-      },
-      {
         "id": "paused",
         "label": "en pausa",
         "value": 1
@@ -65,7 +60,7 @@
       {
         "id": "other_waiting",
         "label": "en espera",
-        "value": 2
+        "value": 5
       }
     ],
     "gauges": [
@@ -320,13 +315,62 @@
         },
         {
           "type": "row",
-          "id": "block:queued",
+          "id": "block:paused",
           "icon": "task",
-          "title": "En cola",
+          "title": "En pausa",
+          "trailing": {
+            "kind": "text",
+            "text": "1"
+          },
+          "depth": 0,
+          "struck": false,
+          "children": [
+            {
+              "id": "t-hf-share-hint",
+              "link": {
+                "kind": "view",
+                "key": "task:t-hf-share-hint"
+              },
+              "icon": "task",
+              "title": "Photos extension hint after the first blur",
+              "subtitle": "Pausada",
+              "badges": [
+                {
+                  "text": "Pausada",
+                  "tone": "neutral"
+                },
+                {
+                  "text": "BlurCamera",
+                  "tone": "neutral"
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "children": [
+                {
+                  "id": "activity",
+                  "icon": "notice",
+                  "title": "La pausaste · BlurCamera · weekly improvement",
+                  "depth": 0,
+                  "struck": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "row",
+          "id": "block:waiting",
+          "icon": "task",
+          "title": "En espera",
           "subtitle": "Los arranques nuevos esperan: el Mac va justo de memoria",
           "trailing": {
             "kind": "text",
-            "text": "3"
+            "text": "5"
           },
           "depth": 0,
           "struck": false,
@@ -383,6 +427,41 @@
               ]
             },
             {
+              "id": "t-badge-decrement",
+              "link": {
+                "kind": "view",
+                "key": "task:t-badge-decrement"
+              },
+              "icon": "task",
+              "title": "Decrement the badge on retraction",
+              "subtitle": "En espera",
+              "badges": [
+                {
+                  "text": "En espera",
+                  "tone": "neutral"
+                },
+                {
+                  "text": "Demo Garden",
+                  "tone": "neutral"
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "children": [
+                {
+                  "id": "activity",
+                  "icon": "notice",
+                  "title": "Espera a «Restore the native review experience» · Badge accuracy",
+                  "depth": 0,
+                  "struck": false
+                }
+              ]
+            },
+            {
               "id": "t-hf-registry",
               "link": {
                 "kind": "view",
@@ -412,6 +491,37 @@
                   "id": "activity",
                   "icon": "notice",
                   "title": "Claude Code no confía en su carpeta · BlurCamera · weekly improvement",
+                  "depth": 0,
+                  "struck": false
+                }
+              ]
+            },
+            {
+              "id": "t-legacy-editor",
+              "link": {
+                "kind": "view",
+                "key": "task:t-legacy-editor"
+              },
+              "icon": "pull_request",
+              "title": "Review the schedule editor",
+              "subtitle": "Entregada",
+              "badges": [
+                {
+                  "text": "Entregada",
+                  "tone": "info"
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "children": [
+                {
+                  "id": "activity",
+                  "icon": "notice",
+                  "title": "Para revisar",
                   "depth": 0,
                   "struck": false
                 }
@@ -449,135 +559,6 @@
               ]
             }
           ]
-        },
-        {
-          "type": "row",
-          "id": "block:paused",
-          "icon": "task",
-          "title": "En pausa",
-          "trailing": {
-            "kind": "text",
-            "text": "1"
-          },
-          "depth": 0,
-          "struck": false,
-          "children": [
-            {
-              "id": "t-hf-share-hint",
-              "link": {
-                "kind": "view",
-                "key": "task:t-hf-share-hint"
-              },
-              "icon": "task",
-              "title": "Photos extension hint after the first blur",
-              "subtitle": "Pausada",
-              "badges": [
-                {
-                  "text": "Pausada",
-                  "tone": "neutral"
-                },
-                {
-                  "text": "BlurCamera",
-                  "tone": "neutral"
-                }
-              ],
-              "trailing": {
-                "kind": "count",
-                "value": 0
-              },
-              "depth": 1,
-              "struck": false,
-              "children": [
-                {
-                  "id": "activity",
-                  "icon": "notice",
-                  "title": "La pausaste · BlurCamera · weekly improvement",
-                  "depth": 0,
-                  "struck": false
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "type": "row",
-          "id": "block:waiting",
-          "icon": "task",
-          "title": "En espera",
-          "trailing": {
-            "kind": "text",
-            "text": "2"
-          },
-          "depth": 0,
-          "struck": false,
-          "children": [
-            {
-              "id": "t-badge-decrement",
-              "link": {
-                "kind": "view",
-                "key": "task:t-badge-decrement"
-              },
-              "icon": "task",
-              "title": "Decrement the badge on retraction",
-              "subtitle": "En espera",
-              "badges": [
-                {
-                  "text": "En espera",
-                  "tone": "neutral"
-                },
-                {
-                  "text": "Demo Garden",
-                  "tone": "neutral"
-                }
-              ],
-              "trailing": {
-                "kind": "count",
-                "value": 0
-              },
-              "depth": 1,
-              "struck": false,
-              "children": [
-                {
-                  "id": "activity",
-                  "icon": "notice",
-                  "title": "Espera a «Restore the native review experience» · Badge accuracy",
-                  "depth": 0,
-                  "struck": false
-                }
-              ]
-            },
-            {
-              "id": "t-legacy-editor",
-              "link": {
-                "kind": "view",
-                "key": "task:t-legacy-editor"
-              },
-              "icon": "pull_request",
-              "title": "Review the schedule editor",
-              "subtitle": "Entregada",
-              "badges": [
-                {
-                  "text": "Entregada",
-                  "tone": "info"
-                }
-              ],
-              "trailing": {
-                "kind": "count",
-                "value": 0
-              },
-              "depth": 1,
-              "struck": false,
-              "children": [
-                {
-                  "id": "activity",
-                  "icon": "notice",
-                  "title": "Para revisar",
-                  "depth": 0,
-                  "struck": false
-                }
-              ]
-            }
-          ]
         }
       ]
     },
@@ -590,10 +571,6 @@
         {
           "type": "row",
           "id": "r-blurcamera:ended",
-          "link": {
-            "kind": "view",
-            "key": "task:t-hf-post"
-          },
           "icon": "mission",
           "title": "BlurCamera · weekly improvement",
           "badges": [

@@ -37,7 +37,7 @@ incremental_rust_test(
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
     crate_name = "alondra_cli_tui",
     crate_root = "src/lib.rs",
-    compile_data = ["//:specs/tui-help-gauges/boundary.toml", "//:specs/tui-quit/boundary.toml"],
+    compile_data = ["//:specs/new-request-composer/boundary.toml", "//:specs/tui-commands/boundary.toml", "//:specs/tui-help-gauges/boundary.toml", "//:specs/tui-quit/boundary.toml"],
     data = [
         "//fixtures/client-v2",
         "//fixtures/markdown",
@@ -109,6 +109,26 @@ filegroup(
 filegroup(
     name = "tui_quit_files",
     srcs = ["src/tui/leave.rs", "src/tui/tests/quit.rs"],
+    visibility = ["//:__pkg__"],
+)
+
+# What the components task-screens, new-request-composer and tui-commands own here and their TUI
+# suites, for the test that validates the repository's specs.
+filegroup(
+    name = "task_screens_files",
+    srcs = ["src/tui/tests/task_screens.rs"],
+    visibility = ["//:__pkg__"],
+)
+
+filegroup(
+    name = "new_request_composer_files",
+    srcs = ["src/tui/tests/new_request_composer.rs", "src/tui/work.rs"],
+    visibility = ["//:__pkg__"],
+)
+
+filegroup(
+    name = "tui_commands_files",
+    srcs = ["src/tui/commands.rs", "src/tui/tests/commands.rs"],
     visibility = ["//:__pkg__"],
 )
 

@@ -614,7 +614,7 @@ impl Admission {
             Some(LivePaused {
                 task_id: entry.task.0.clone(),
                 session: Some(session.clone()),
-                at: alondra_engine_ports::usage::clock_text(entry.since, now, false),
+                at: instant(entry.since),
                 reason: match &entry.reason {
                     Reason::Memory => LivePauseReason::Memory,
                     Reason::Declared { .. } | Reason::Disk => LivePauseReason::Machine,
@@ -639,7 +639,7 @@ impl Admission {
         }).chain(queue_pauses(&state).map(|(task, since)| LivePaused {
             task_id: task.0.clone(),
             session: None,
-            at: alondra_engine_ports::usage::clock_text(since, now, false),
+            at: instant(since),
             reason: LivePauseReason::User,
             fine_minutes: None,
             next: false,
@@ -1351,6 +1351,11 @@ fn queue_pauses(state: &DomainState) -> impl Iterator<Item = (&TaskId, Millis)> 
 
 pub(crate) fn held_by_user(domain: &dyn Runtime, task: &TaskId) -> bool {
     paused_in_queue(&domain.state(), task)
+}
+
+/// The local ISO time of `millis`, which each screen words in its reader's language.
+fn instant(millis: Millis) -> String {
+    alondra_foundation::log::local_iso(millis.div_euclid(1000) as _, 0)
 }
 
 /// Queued tasks an older daemon paused in the gate's own file, with their row taken out of the

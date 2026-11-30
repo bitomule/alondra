@@ -180,10 +180,6 @@
               "depth": 1,
               "icon": "mission",
               "id": "group:00000000-0000-4000-8000-000000000002",
-              "link": {
-                "key": "task:t4",
-                "kind": "view"
-              },
               "struck": false,
               "title": "Write the release notes",
               "trailing": {
@@ -269,11 +265,6 @@
       {
         "id": "needs_you",
         "label": "esperando por ti",
-        "value": 0
-      },
-      {
-        "id": "queued",
-        "label": "en cola",
         "value": 0
       },
       {

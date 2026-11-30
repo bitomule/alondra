@@ -4,11 +4,11 @@
   "view": "tasks",
   "key": "tasks",
   "client": "tui",
-  "version": "vdb34688e8ccb78b9",
+  "version": "v2a8d0e520cd91cc5",
   "cursor": "cursor-1",
   "title": "Tareas",
   "status": {
-    "version": "v7d5f48f52968bf38",
+    "version": "v283ccfda0f5f74f4",
     "summary": "2 preguntas · 3 por leer · 2 tareas trabajando",
     "summary_parts": [
       {
@@ -53,11 +53,6 @@
         "value": 1
       },
       {
-        "id": "queued",
-        "label": "en cola",
-        "value": 1
-      },
-      {
         "id": "paused",
         "label": "en pausa",
         "value": 0
@@ -65,7 +60,7 @@
       {
         "id": "other_waiting",
         "label": "en espera",
-        "value": 2
+        "value": 3
       }
     ],
     "gauges": [
@@ -273,66 +268,12 @@
         },
         {
           "type": "row",
-          "id": "block:queued",
-          "icon": "task",
-          "title": "En cola",
-          "trailing": {
-            "kind": "text",
-            "text": "1"
-          },
-          "depth": 0,
-          "struck": false,
-          "children": [
-            {
-              "id": "t-paused-builder",
-              "link": {
-                "kind": "view",
-                "key": "task:t-paused-builder"
-              },
-              "icon": "task",
-              "title": "Fix the vanished session",
-              "subtitle": "The build queue is full · desde las 09:40",
-              "badges": [
-                {
-                  "text": "En espera",
-                  "tone": "neutral"
-                },
-                {
-                  "text": "Demo Garden",
-                  "tone": "neutral"
-                }
-              ],
-              "depth": 1,
-              "struck": false,
-              "actions": [
-                {
-                  "id": "resume:paused-builder@6",
-                  "label": "Reanudar",
-                  "style": "primary",
-                  "role": "advance",
-                  "description": "En cuanto haya hueco",
-                  "presentation": "button",
-                  "input": {
-                    "kind": "none"
-                  },
-                  "attachments": false,
-                  "enabled": true,
-                  "stamp": "Reanudando…",
-                  "key": "u",
-                  "resolves_card": false
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "type": "row",
           "id": "block:waiting",
           "icon": "task",
           "title": "En espera",
           "trailing": {
             "kind": "text",
-            "text": "2"
+            "text": "3"
           },
           "depth": 0,
           "struck": false,
@@ -380,6 +321,46 @@
               ],
               "depth": 1,
               "struck": false
+            },
+            {
+              "id": "t-paused-builder",
+              "link": {
+                "kind": "view",
+                "key": "task:t-paused-builder"
+              },
+              "icon": "task",
+              "title": "Fix the vanished session",
+              "subtitle": "The build queue is full · desde las 09:40",
+              "badges": [
+                {
+                  "text": "En espera",
+                  "tone": "neutral"
+                },
+                {
+                  "text": "Demo Garden",
+                  "tone": "neutral"
+                }
+              ],
+              "depth": 1,
+              "struck": false,
+              "actions": [
+                {
+                  "id": "resume:paused-builder@6",
+                  "label": "Reanudar",
+                  "style": "primary",
+                  "role": "advance",
+                  "description": "En cuanto haya hueco",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "stamp": "Reanudando…",
+                  "key": "u",
+                  "resolves_card": false
+                }
+              ]
             }
           ]
         }

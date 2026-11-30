@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:github.com/example/repo#12",
   "client": "mac",
-  "version": "v2a6a5981d6a4e1da",
+  "version": "ve9cef3fbf8882481",
   "cursor": "cursor-1",
   "title": "Review the beta candidate",
   "status": {
-    "version": "ve47aaae2024e68d7",
+    "version": "v959c14ee1b52c030",
     "summary": "2 preguntas · 3 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -51,11 +51,6 @@
         "id": "needs_you",
         "label": "esperando por ti",
         "value": 1
-      },
-      {
-        "id": "queued",
-        "label": "en cola",
-        "value": 0
       },
       {
         "id": "paused",

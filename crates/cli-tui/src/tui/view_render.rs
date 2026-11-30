@@ -81,8 +81,11 @@ pub fn entries(
             match item {
                 Item::Row(row) if opens_schedules(view, &row.id) => {}
                 Item::Row(row) => {
-                    result.push((row.id.clone(), false, row.link.clone()));
-                    result.extend(shown_rows(row, open_rows).into_iter().map(|child| (child.id.clone(), true, child.link.clone())));
+                    if !heading(row) {
+                        result.push((row.id.clone(), false, row.link.clone()));
+                    }
+                    result.extend(shown_rows(row, open_rows).into_iter().filter(|child| !heading(child))
+                        .map(|child| (child.id.clone(), true, child.link.clone())));
                 }
                 Item::Card(card) if section.id != "detail" => {
                     result.push((card.id.clone(), false, card.link.clone()));
@@ -92,6 +95,12 @@ pub fn entries(
         }
     }
     result
+}
+
+/// A row that only titles the rows under it, such as a group of several tasks: it opens and folds
+/// nothing, so the selection skips it.
+pub fn heading(row: &Row) -> bool {
+    row.link.is_none() && !row.folded && !row.children.is_empty()
 }
 
 /// Everything under a row, in reading order: the list draws a task tree as one indented column.

@@ -4,11 +4,11 @@
   "view": "tasks",
   "key": "tasks",
   "client": "mac",
-  "version": "v5f403f41eda52416",
+  "version": "vf5d77144ae7fb9ef",
   "cursor": "cursor-1",
   "title": "Tasks",
   "status": {
-    "version": "vd17f808710eaa254",
+    "version": "v4ffeb3cb40ee6a5f",
     "summary": "1 to read · 1 task working",
     "summary_parts": [
       {
@@ -44,11 +44,6 @@
       {
         "id": "needs_you",
         "label": "waiting for you",
-        "value": 0
-      },
-      {
-        "id": "queued",
-        "label": "queued",
         "value": 0
       },
       {

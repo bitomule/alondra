@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:i-1",
   "client": "ios",
-  "version": "v9dc50f368bea4361",
+  "version": "v6027df53f977f94a",
   "cursor": "cursor-1",
   "title": "Sign in to the calendar",
   "status": {
-    "version": "vb48aabc450a206b9",
+    "version": "v01ecf70c671cfc74",
     "summary": "2 questions · 2 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -51,11 +51,6 @@
         "id": "needs_you",
         "label": "waiting for you",
         "value": 1
-      },
-      {
-        "id": "queued",
-        "label": "queued",
-        "value": 0
       },
       {
         "id": "paused",

@@ -4,11 +4,11 @@
   "view": "task",
   "key": "task:t-1",
   "client": "ios",
-  "version": "v0ad94fa5ceae5d82",
+  "version": "v3d895bef268353a1",
   "cursor": "cursor-1",
   "title": "Build a feature",
   "status": {
-    "version": "vfadb6b70886b1166",
+    "version": "v3508383be0a0dd81",
     "summary": "1 task working",
     "summary_parts": [
       {
@@ -38,11 +38,6 @@
       {
         "id": "needs_you",
         "label": "waiting for you",
-        "value": 0
-      },
-      {
-        "id": "queued",
-        "label": "queued",
         "value": 0
       },
       {
@@ -80,11 +75,6 @@
               "kind": "request",
               "label": "Request",
               "value": "Build a feature"
-            },
-            {
-              "kind": "folder",
-              "label": "Folder",
-              "value": "t-1"
             }
           ]
         }
@@ -103,7 +93,7 @@
             },
             {
               "label": "In the background",
-              "value": "2 subagents · 1 shell"
+              "value": "2 subagents · 1 command"
             },
             {
               "label": "Context",
@@ -228,7 +218,7 @@
           "id": "subagent:0",
           "icon": "history",
           "title": "Explore the parser",
-          "subtitle": "Explore · Haiku 4.5",
+          "subtitle": "Haiku 4.5",
           "badges": [
             {
               "text": "Running",
@@ -256,7 +246,6 @@
           "id": "subagent:1",
           "icon": "history",
           "title": "Review the diff",
-          "subtitle": "general-purpose",
           "badges": [
             {
               "text": "Finished",
@@ -275,7 +264,6 @@
           "id": "subagent:2",
           "icon": "history",
           "title": "Audit the tests",
-          "subtitle": "Explore",
           "badges": [
             {
               "text": "Finished",
@@ -301,7 +289,7 @@
           "id": "2026-09-30T09:40:00Z",
           "icon": "history",
           "title": "npm run dev",
-          "subtitle": "Shell",
+          "subtitle": "Command",
           "badges": [
             {
               "text": "Running",
@@ -329,7 +317,7 @@
           "id": "2026-09-30T09:30:00Z",
           "icon": "history",
           "title": "swift build",
-          "subtitle": "Shell",
+          "subtitle": "Command",
           "badges": [
             {
               "text": "Failed",
@@ -348,7 +336,7 @@
           "id": "2026-09-30T09:20:00Z",
           "icon": "history",
           "title": "cargo fmt",
-          "subtitle": "Shell",
+          "subtitle": "Command",
           "badges": [
             {
               "text": "Finished",
@@ -419,6 +407,10 @@
             {
               "label": "PR handling",
               "value": "Auto-merge: Alondra merges it once its checks pass"
+            },
+            {
+              "label": "Model",
+              "value": "Opus"
             }
           ]
         }

@@ -276,11 +276,6 @@
         "value": 2
       },
       {
-        "id": "queued",
-        "label": "queued",
-        "value": 0
-      },
-      {
         "id": "paused",
         "label": "paused",
         "value": 0

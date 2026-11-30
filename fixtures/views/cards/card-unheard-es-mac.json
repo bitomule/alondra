@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:unheard-t-651c38484cd2f34e74d5107ba05f7f15-90",
   "client": "mac",
-  "version": "v7a9f92fa41cb1866",
+  "version": "v8fbd4163fca957ce",
   "cursor": "cursor-1",
   "title": "«Restore the native review experience» se ha parado y te escribe",
   "status": {
-    "version": "v0239b247745c0359",
+    "version": "v1b9f2fb4ae3003f2",
     "summary": "1 pregunta · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -45,11 +45,6 @@
         "id": "needs_you",
         "label": "esperando por ti",
         "value": 1
-      },
-      {
-        "id": "queued",
-        "label": "en cola",
-        "value": 0
       },
       {
         "id": "paused",

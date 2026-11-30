@@ -314,7 +314,8 @@ impl OptionsForm {
             .map(|(at, index)| {
                 let field = &self.fields[index];
                 let shown = self.value_label(field);
-                let shown = if shown.is_empty() { tr!("none", "ninguno").to_owned() } else { shown };
+                let none = if field.id == "issue" || field.id == "account" { tr!("none", "ninguna") } else { tr!("none", "ninguno") };
+                let shown = if shown.is_empty() { none.to_owned() } else { shown };
                 (field.label.clone(), shown, self.focus == Some(at))
             })
             .collect();

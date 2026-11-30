@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:mcp-sign-in-t-18",
   "client": "ios",
-  "version": "ved0440bcd7e60aba",
+  "version": "v12224ed7fc5ed80a",
   "cursor": "cursor-1",
   "title": "Sign in to linear: 2 tasks wait for it",
   "status": {
-    "version": "ve0b49fb04aa2c5b2",
+    "version": "vb5dcc4ed9db3a7eb",
     "summary": "1 question · 1 task working",
     "summary_parts": [
       {
@@ -45,11 +45,6 @@
         "id": "needs_you",
         "label": "waiting for you",
         "value": 2
-      },
-      {
-        "id": "queued",
-        "label": "queued",
-        "value": 0
       },
       {
         "id": "paused",

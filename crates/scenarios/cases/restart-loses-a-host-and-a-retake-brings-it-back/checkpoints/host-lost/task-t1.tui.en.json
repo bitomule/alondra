@@ -309,7 +309,7 @@
               "link": {
                 "kind": "local",
                 "local": {
-                  "failure": "session-ended",
+                  "failure": "not-resumed",
                   "kind": "crash_report"
                 }
               },
@@ -359,11 +359,6 @@
         "id": "needs_you",
         "label": "waiting for you",
         "value": 1
-      },
-      {
-        "id": "queued",
-        "label": "queued",
-        "value": 0
       },
       {
         "id": "paused",

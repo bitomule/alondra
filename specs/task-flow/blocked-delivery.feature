@@ -10,6 +10,9 @@ Feature: A validator hands back validated work it cannot deliver
   blocked, not failed, and an implementer takes the work with those findings. What the
   validator recorded keeps counting, so after the implementer's update only what the spec
   engine lists again is validated again, and when it lists nothing the implementer delivers.
+  What asking for validation lists on a commit is exactly what its delivery needs: what the spec
+  engine finds not valid, and every ledger entry the branch changed that no validator recorded
+  in Alondra with that fingerprint and verdict.
 
   @id:met-round-hands-back
   Scenario: A validator whose round is all met hands the work back
@@ -58,7 +61,7 @@ Feature: A validator hands back validated work it cannot deliver
     Given a task without stages whose own agent recorded every validation of its round as met
     When the agent calls "end_validation" with findings "The pull request conflicts with main"
     Then its round ends with state "blocked"
-    And the same agent is told to fix what blocks the delivery, then deliver with "present_result", or call "ready_for_validation" when "alondra spec validate" lists something
+    And the same agent is told to fix what blocks the delivery, commit and push, then call "ready_for_validation", and to deliver with "present_result" when it answers "nothing_to_validate"
     And the task has no handover
 
   @id:conflict-refusal-names-the-exit
@@ -76,3 +79,36 @@ Feature: A validator hands back validated work it cannot deliver
     Then the result is refused with "changed_after_validation" naming "crates/billing/src/lib.rs"
     And the refusal tells the validator to take that change out, so that only the ledger differs from "c1"
     And the refusal tells the validator to end its round with "end_validation" when what blocks the delivery lies outside its specs
+
+  @id:open-round-refusal-names-the-exit
+  Scenario: The agent of a task without stages that changed its work during its round is told the way out
+    Given a task without stages whose own agent opened its round on commit "c1" and recorded every validation of it as met
+    And the agent committed "c2", which changes "crates/billing/src/lib.rs" to fix the build
+    When the agent calls "ready_for_validation"
+    Then it is refused with "validation_open"
+    And the refusal tells the agent that work it changed after the commit its round validates, for a reason outside its specs, ends the round with "end_validation" saying what changed and why
+    And the refusal tells the agent to call "ready_for_validation" on its new commit after that
+
+  @id:lists-unrecorded-ledger-entries
+  Scenario: Asking for validation lists the ledger entries no validator recorded
+    Given a task whose round 1 on commit "c1" ended as blocked with "billing.partial/part" and "billing/unit" recorded as met
+    And commit "c2" of the task holds the ledger entry "billing/unit" (suite) met at fingerprint "sha256:unit-c2", which no validator recorded in Alondra
+    And the spec engine lists nothing to validate on "c2"
+    When "ready_for_validation" is called on "c2"
+    Then round 2 opens on "c2" with exactly the item "billing/unit" (suite) at fingerprint "sha256:unit-c2"
+
+  @id:round-and-delivery-agree
+  Scenario: Recording what a round lists lets its delivery through
+    Given round 2 of a task without stages opened on commit "c2" with exactly the item "billing/unit" (suite) at fingerprint "sha256:unit-c2", a ledger entry no validator had recorded
+    When the agent records "billing/unit" (suite) as met
+    And the agent presents its pull request at "c2" as its final result
+    Then the delivery is accepted
+    And the ledger of "c2" is the one it held before the round: no entry was removed
+
+  @id:unrecorded-refusal-names-the-exit
+  Scenario: The refusal of an unrecorded ledger entry names the way out when no round is open
+    Given a task without stages whose round 1 ended as blocked
+    And its commit "c2" holds the ledger entry "billing/unit" (suite) met at fingerprint "sha256:unit-c2", which no validator recorded in Alondra
+    When the agent presents its result at "c2"
+    Then it is refused with "ledger_unrecorded" naming "billing/unit (suite)"
+    And the refusal tells the agent to call "ready_for_validation", which lists that entry to validate and record, without removing it from the ledger

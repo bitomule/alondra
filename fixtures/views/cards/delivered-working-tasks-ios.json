@@ -4,11 +4,11 @@
   "view": "tasks",
   "key": "tasks",
   "client": "ios",
-  "version": "v69a599eb7894fb12",
+  "version": "v1d38f948ea9c5b01",
   "cursor": "cursor-1",
   "title": "Tasks",
   "status": {
-    "version": "vd17f808710eaa254",
+    "version": "v4ffeb3cb40ee6a5f",
     "summary": "1 to read · 1 task working",
     "summary_parts": [
       {
@@ -44,11 +44,6 @@
       {
         "id": "needs_you",
         "label": "waiting for you",
-        "value": 0
-      },
-      {
-        "id": "queued",
-        "label": "queued",
         "value": 0
       },
       {

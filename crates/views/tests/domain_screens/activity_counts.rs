@@ -14,17 +14,20 @@ fn context<'a>(state: &'a DomainState, index: &'a ReadIndex, live: &'a LiveSnaps
     }
 }
 
-/// What the Live Activity is sent, and what the status header shows of the same state.
+/// What the Live Activity is sent, and what the status header shows of the same state: the header
+/// counts the tasks that wait for room with the others that wait.
 fn surfaces(state: &DomainState, index: &ReadIndex) -> (ActivityCounts, ActivityCounts, u32) {
     let live = LiveSnapshot::default();
     let view = views::build("home", context(state, index, &live)).expect("home renders");
     let count = |id: &str| view.status.counts.iter().find(|count| count.id == id).map(|count| count.value).expect(id);
     let header = ActivityCounts {
-        inbox: count("inbox"), needs_you: count("needs_you"), working: count("working"), queued: count("queued"),
+        inbox: count("inbox"), needs_you: count("needs_you"), working: count("working"), queued: 0,
         paused: count("paused"), waiting: count("other_waiting"),
     };
     assert_eq!(header.tasks(), count("tasks"), "the categories add up to the open tasks");
-    (views::activity_counts(&context(state, index, &live)), header, view.status.badge)
+    let mut activity = views::activity_counts(&context(state, index, &live));
+    activity.waiting += std::mem::take(&mut activity.queued);
+    (activity, header, view.status.badge)
 }
 
 proptest! {

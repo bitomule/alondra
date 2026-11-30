@@ -6,7 +6,7 @@ pub(crate) fn inbox_items(state: &DomainState) -> Vec<InboxItem> {
     ReadIndex::build(state).queued(state).map(std::borrow::Cow::into_owned).collect()
 }
 
-pub(crate) use prs::{answered_while_its_turn_waits, two_open_prs};
+pub(crate) use prs::{answered_while_its_turn_waits, at_work, two_open_prs};
 pub(crate) use mcp::waiting_for_linear;
 
 mod prs {
@@ -48,7 +48,8 @@ fn user() -> Actor {
     Actor::User { user_id: "u".into() }
 }
 
-fn at_work() -> DomainState {
+/// Task `t` without stages, whose agent `a` is at work in its first turn.
+pub(crate) fn at_work() -> DomainState {
     let mut s = DomainState::new("epoch");
     must(&mut s, Actor::System, Command::RegisterAgent { agent_id: AGENT.into(), name: "Node".into(), at: 0 });
     must(&mut s, user(), Command::CreateRequest { request_id: "r".into(), body: "Work".into(), auto_merge: false, maintenance: false, message: false });

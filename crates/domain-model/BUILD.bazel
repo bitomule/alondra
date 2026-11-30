@@ -126,3 +126,16 @@ filegroup(
 )
 
 repo_tree()
+
+# What the component problem-cards owns and reads here, and its suite, for the test that validates
+# the repository's specs.
+filegroup(
+    name = "problem_cards_files",
+    srcs = [
+        "src/lifecycle.rs",
+        "src/problem_card.rs",
+        "src/problem_card_tests.rs",
+        "src/start_problem.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)

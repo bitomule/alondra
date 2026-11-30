@@ -388,13 +388,22 @@ impl DomainState {
 
 
     /// What `task`'s node goes on with passes the gate first. A node that closes does not: cleaning
-    /// up frees what the others wait for. Nor one a pause holds, which comes back through the gate.
+    /// up frees what the others wait for. Nor one a pause holds, which comes back through the gate,
+    /// nor one held on the card that says its host was lost: only the user's answer takes it over.
     pub fn turn_passes_gate(&self, task: &TaskId) -> bool {
         self.tasks.get(task).is_some_and(|t| self.passes_gate_in(&self.fact_index(), t))
     }
 
+    /// `task` waits for the user on the card that says Alondra could not resume its session.
+    pub fn held_on_lost_host(&self, task: &TaskId) -> bool {
+        self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.cards().into_iter().any(|(card, reason)|
+            reason == alondra_domain::WaitReason::Pause
+                && lifecycle.card_owner(card) == Some(alondra_domain::Owner::User)
+                && self.interactions.get(card).is_some_and(retakes)))
+    }
+
     fn passes_gate_in(&self, index: &FactIndex<'_>, t: &Task) -> bool {
-        if t.over() {
+        if t.over() || self.held_on_lost_host(&t.id) {
             return false;
         }
         let Some(agent) = t.agent_id.as_ref().filter(|agent| Some(*agent) != self.orchestrator_session.as_ref()) else { return false };

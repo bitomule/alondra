@@ -4083,6 +4083,47 @@ async fn a_claude_that_never_starts_in_its_resumed_session_ends_on_the_lost_host
     drop(owner);
 }
 
+#[cfg(not(feature = "real-hosts"))]
+// 30 November: the transcript of a node's session was gone, so every host given it ended before its
+// Claude started and the task got the card that says Alondra could not resume its session. The
+// input it went on with still waited for a slot: the gate gave it one at once and took the task over
+// with a fresh host, which ended the same way and closed the card for the user. Hosts started several
+// times a second for a day. The card holds the task until the user answers it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_on_the_lost_host_card_is_not_taken_over_by_the_gate_until_the_user_answers() {
+    let slice = Slice::new();
+    let mut driver = slice.launch_with("consume-and-hold");
+    slice.until_working(&mut driver);
+    let session = slice.starts()[0]["session"].as_str().unwrap().to_owned();
+    slice.kill_host_and_daemon(driver);
+    slice.hosts.forget(&session);
+    let restarted = slice.restart();
+    let resumed = slice.take_over(&restarted);
+    restarted.enable_sdk(slice.backend.clone());
+    let mut changed = restarted.subscribe();
+    let owner = Owner::spawn(resumed);
+    let reader = Arc::clone(&restarted);
+    changed.wait_for(|_| open_card(&reader, HOST_LOST_PREFIX).is_some()).await.unwrap();
+    drop(owner);
+    let card = open_card(&restarted, HOST_LOST_PREFIX).unwrap();
+    let lifecycle = restarted.state().unwrap().lifecycle_of(&TASK.into()).unwrap();
+    assert!(!lifecycle.pending_inputs().is_empty(), "what the task goes on with still waits");
+    let generation = owner_generation(&slice.database);
+
+    for _ in 0..3 {
+        crate::admission::pass_at(&*restarted, &slice._home, alondra_core::now_millis()).await.unwrap();
+        restarted.join_retakes();
+    }
+    assert!(!restarted.state().unwrap().waits_for_turn(&TASK.into()), "the card, not a slot, is what the task waits for");
+    assert_eq!(owner_generation(&slice.database), generation, "no host took the task over on its own");
+    assert_eq!(open_card(&restarted, HOST_LOST_PREFIX).map(|open| open.id), Some(card.id.clone()), "the card waits for the user");
+
+    answer(&restarted, &card.id, RETAKE);
+    restarted.join_retakes();
+    assert!(owner_generation(&slice.database) > generation, "the user's answer takes the task over");
+    restarted.stop_sdk_owners();
+}
+
 
 
 

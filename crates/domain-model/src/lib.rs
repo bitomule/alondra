@@ -22,6 +22,10 @@ mod crash_report;
 mod model;
 mod api_failure;
 mod provider_access;
+mod problem_card;
+#[cfg(test)]
+#[path = "problem_card_tests.rs"]
+mod problem_card_tests;
 mod journal;
 mod lifecycle;
 pub mod measure;
@@ -50,7 +54,7 @@ mod spec_parts;
 pub mod spec_card;
 pub mod validation;
 pub mod delivery_validation;
-pub use delivery_validation::{specs_differ_text, validator_conflicts_text, CommitReading, DeliveryCheck, Deliverer, LedgerEntry, SpecFileChange};
+pub use delivery_validation::{presentation_conflicts, specs_differ_text, CommitReading, DeliveryCheck, Deliverer, LedgerEntry, SpecFileChange};
 mod system_card;
 pub use attention::*;
 pub use specs::{KeptImages, NoImages, SpecContent, StoredImage, AmendmentState, ApprovedSpecs, DecisionAnswer, DecisionFields, DecisionVerdict, ProposedDecision, SpecAmendment, SpecCheck, SpecDirs, SpecDraft, SpecFile, SpecFileKind, SpecFiles, SpecLevel, SpecMode, SpecProblem, TaskSpecs};

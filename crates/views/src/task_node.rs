@@ -260,9 +260,8 @@ pub(super) fn work_sections(node: &super::LiveNode, lang: super::Lang) -> Vec<su
         sections.push(common::section("steps", Some(t!(lang, "Steps", "Pasos").into()), items));
     }
     let subagents = node.subagents.iter().enumerate().map(|(index, run)| {
-        let about = [run.kind.clone(), run.model.as_deref().map(alondra_core::model_label::model_label)]
-            .into_iter().flatten().collect::<Vec<_>>().join(" · ");
-        (run.state, Item::Row(run_row(&format!("subagent:{index}"), run, (!about.is_empty()).then_some(about), lang)))
+        let model = run.model.as_deref().map(alondra_core::model_label::launched_model_label);
+        (run.state, Item::Row(run_row(&format!("subagent:{index}"), run, model, lang)))
     }).collect();
     sections.extend(running_then_finished("subagents", t!(lang, "Subagents", "Subagentes"),
         t!(lang, "Finished subagents", "Subagentes terminados"), subagents));
@@ -283,6 +282,33 @@ pub(super) fn work_sections(node: &super::LiveNode, lang: super::Lang) -> Vec<su
     sections
 }
 
+/// «1 subagent · 2 commands»: how many things of each kind a node runs in the background.
+fn background_badge(running: &super::LiveBackgroundCounts, lang: super::Lang) -> Option<String> {
+    let mut parts = Vec::new();
+    let count = running.subagents;
+    if count > 0 {
+        parts.push(match count {
+            1 => t!(lang, "1 subagent", "1 subagente").to_owned(),
+            _ => tf!(lang, "{count} subagents", "{count} subagentes"),
+        });
+    }
+    let count = running.commands;
+    if count > 0 {
+        parts.push(match count {
+            1 => t!(lang, "1 command", "1 comando").to_owned(),
+            _ => tf!(lang, "{count} commands", "{count} comandos"),
+        });
+    }
+    let count = running.other;
+    if count > 0 {
+        parts.push(match count {
+            1 => t!(lang, "1 task", "1 tarea").to_owned(),
+            _ => tf!(lang, "{count} tasks", "{count} tareas"),
+        });
+    }
+    (!parts.is_empty()).then(|| parts.join(" · "))
+}
+
 /// What a live node reads now: the tool it runs, its background work, a last turn that was
 /// interrupted and its context.
 pub(super) fn node_readings(node: &super::LiveNode, context: &RenderContext<'_>) -> Vec<Fact> {
@@ -295,8 +321,8 @@ pub(super) fn node_readings(node: &super::LiveNode, context: &RenderContext<'_>)
         };
         readings.push(Fact { kind: None, label: t!(lang, "Running", "Ejecutando").into(), value, tone: None, link: None });
     }
-    if let Some(text) = &node.background_badge {
-        readings.push(Fact { kind: None, label: t!(lang, "In the background", "En segundo plano").into(), value: text.clone(),
+    if let Some(value) = background_badge(&node.background_running, lang) {
+        readings.push(Fact { kind: None, label: t!(lang, "In the background", "En segundo plano").into(), value,
             tone: None, link: None });
     }
     if node.last_turn_aborted && !common::working(&node.agent_id, context) {
@@ -348,7 +374,7 @@ pub(super) fn background_sections(node: &super::LiveNode, context: &RenderContex
         let mut row = common::row(&background.since, "node", Icon::History, background.label.clone(),
             Some(match background.kind.as_str() {
                 "agent" => t!(context.lang, "Subagent", "Subagente"),
-                "shell" => t!(context.lang, "Shell", "Shell"),
+                "shell" => t!(context.lang, "Command", "Comando"),
                 _ => t!(context.lang, "Task", "Tarea"),
             }.into()));
         row.link = None;
@@ -381,10 +407,7 @@ pub(super) fn activity_rows(agent: &alondra_domain_model::Agent, context: &Rende
     Some(activity.iter().map(|entry| {
         let title = entry.summary.clone().or_else(|| entry.tool.clone())
             .unwrap_or_else(|| t!(context.lang, "Working", "Trabajando").into());
-        let subagent = entry.agent_id.as_ref().map(|_| match &entry.agent_type {
-            Some(kind) => format!("{} · {kind}", t!(context.lang, "Subagent", "Subagente")),
-            None => t!(context.lang, "Subagent", "Subagente").into(),
-        });
+        let subagent = entry.agent_id.as_ref().map(|_| t!(context.lang, "Subagent", "Subagente").to_owned());
         let task = entry.task.as_ref().filter(|task| shown.is_none_or(|shown| shown.0 != **task))
             .map(|task| context.domain.tasks.get(&TaskId(task.clone())).map_or_else(|| task.clone(), |known| known.title.clone()))
             .map(|task| format!("{} {task}", t!(context.lang, "Task", "Tarea")));

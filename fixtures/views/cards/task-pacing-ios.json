@@ -4,11 +4,11 @@
   "view": "task",
   "key": "task:t-queued-next",
   "client": "ios",
-  "version": "vef061ee5536e183d",
+  "version": "v2818511e2c08392a",
   "cursor": "cursor-1",
   "title": "Fix the crash when the schedule list is empty",
   "status": {
-    "version": "v9fcaff624875d67d",
+    "version": "v7395d72e2bf4de4d",
     "summary": "2 questions · 3 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -53,11 +53,6 @@
         "value": 1
       },
       {
-        "id": "queued",
-        "label": "queued",
-        "value": 4
-      },
-      {
         "id": "paused",
         "label": "paused",
         "value": 0
@@ -65,7 +60,7 @@
       {
         "id": "other_waiting",
         "label": "waiting",
-        "value": 2
+        "value": 6
       }
     ],
     "gauges": [

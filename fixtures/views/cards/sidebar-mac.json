@@ -4,10 +4,10 @@
   "view": "sidebar",
   "key": "sidebar",
   "client": "mac",
-  "version": "vb42af1e3e98a3135",
+  "version": "ve488cd638d223da5",
   "cursor": "cursor-1",
   "status": {
-    "version": "v9cc3f1a3a5f135d1",
+    "version": "vafeca05e41e8283f",
     "summary": "5 pending · 0 in progress",
     "summary_parts": [
       {
@@ -50,11 +50,6 @@
         "id": "needs_you",
         "label": "waiting for you",
         "value": 1
-      },
-      {
-        "id": "queued",
-        "label": "queued",
-        "value": 0
       },
       {
         "id": "paused",
@@ -291,11 +286,11 @@
       "view": "card",
       "key": "card:a98d034b-249e-4487-a89b-57de38c26372",
       "client": "mac",
-      "version": "v408d1877711fd99f",
+      "version": "va18f51842dbe58fd",
       "cursor": "cursor-1",
       "title": "Choose the welcome copy",
       "status": {
-        "version": "v2449cfcaedc9d3ba",
+        "version": "vde20dbce9c06d482",
         "summary": "2 questions · 3 to read · 0 tasks working",
         "summary_parts": [
           {
@@ -338,11 +333,6 @@
             "id": "needs_you",
             "label": "waiting for you",
             "value": 1
-          },
-          {
-            "id": "queued",
-            "label": "queued",
-            "value": 0
           },
           {
             "id": "paused",
@@ -536,11 +526,11 @@
       "view": "card",
       "key": "card:8fa4034b-249e-4487-a89b-57de38c26372",
       "client": "mac",
-      "version": "ve77f99b69a1f3a7b",
+      "version": "v96f58272491757c8",
       "cursor": "cursor-1",
       "title": "Ship the compact schedule editor with this beta?",
       "status": {
-        "version": "v2449cfcaedc9d3ba",
+        "version": "vde20dbce9c06d482",
         "summary": "2 questions · 3 to read · 0 tasks working",
         "summary_parts": [
           {
@@ -583,11 +573,6 @@
             "id": "needs_you",
             "label": "waiting for you",
             "value": 1
-          },
-          {
-            "id": "queued",
-            "label": "queued",
-            "value": 0
           },
           {
             "id": "paused",
@@ -751,11 +736,11 @@
       "view": "card",
       "key": "card:hf-weekly-2026-09-30",
       "client": "mac",
-      "version": "vcd0eb96fd872bed9",
+      "version": "v363369115c7baa79",
       "cursor": "cursor-1",
       "title": "Review the beta candidate",
       "status": {
-        "version": "v2449cfcaedc9d3ba",
+        "version": "vde20dbce9c06d482",
         "summary": "2 questions · 3 to read · 0 tasks working",
         "summary_parts": [
           {
@@ -798,11 +783,6 @@
             "id": "needs_you",
             "label": "waiting for you",
             "value": 1
-          },
-          {
-            "id": "queued",
-            "label": "queued",
-            "value": 0
           },
           {
             "id": "paused",

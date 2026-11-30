@@ -4472,6 +4472,37 @@ fn an_input_lets_go_of_its_text_only_once_its_task_is_done_or_cancelled() {
     tx.load(&"task".into()).expect("the journal still reads without the texts");
 }
 
+/// 30 November: a node whose host was lost again and again for a day had 37,000 inputs and as
+/// many dispatches. The pass that lets go of the texts of ended tasks looked, for each input of
+/// every task, through the dispatches of its task before it asked whether the task had ended: a
+/// minute per pass, under the domain's writer, and seven passes stopped every answer for seven
+/// minutes. A pass reads an open task's inputs a bounded number of times, whatever its dispatches.
+#[test]
+fn a_retention_pass_does_not_walk_an_open_tasks_dispatches_for_each_of_its_inputs() {
+    const INPUTS: usize = 600;
+    let mut fixture = Fixture::new();
+    fixture.create("task");
+    fixture.launch("task");
+    for n in 0..INPUTS {
+        fixture.connection.execute("INSERT INTO lifecycle_inputs(task_id,input_id,body) VALUES('task',?1,'Carry on')", [format!("told-{n}")]).unwrap();
+        fixture.connection.execute(
+            "INSERT INTO lifecycle_dispatches(task_id,generation,input_id,kind,status,claimed_revision) VALUES('task',1,?1,'input','handed',1)",
+            [format!("told-{n}")],
+        ).unwrap();
+    }
+    let steps = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let counted = steps.clone();
+    fixture.connection.progress_handler(1_000, Some(move || {
+        counted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        false
+    })).unwrap();
+    let retained = retain(&mut fixture);
+    fixture.connection.progress_handler(1_000, None::<fn() -> bool>).unwrap();
+    assert_eq!(retained.texts_released, 0, "an open task keeps its texts");
+    let steps = steps.load(std::sync::atomic::Ordering::Relaxed) * 1_000;
+    assert!(steps < 200 * INPUTS as u64, "{steps} steps of the database for {INPUTS} inputs of an open task");
+}
+
 fn cached<'connection>(connection: &'connection Connection, cache: &'connection AggregateCache) -> LifecycleTransaction<'connection> {
     let transaction = Transaction::new_unchecked(connection, TransactionBehavior::Immediate).unwrap();
     LifecycleTransaction::attach_cached(transaction, scope(), cache).unwrap()

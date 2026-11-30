@@ -2,7 +2,7 @@ use super::*;
 use alondra_domain_model::{CardKind, CardSpec, CardType, InboxCard, NodePauseKind, Reader, SystemCard, SystemCardKind};
 
 /// Data the system actually keeps in these cards; prose belongs to the final view.
-fn system_fixture(kind: SystemCardKind) -> DomainState {
+pub(super) fn system_fixture(kind: SystemCardKind) -> DomainState {
     use SystemCardKind as K;
     let mut state = fixture();
     state.tasks.get_mut(&"t-1".into()).unwrap().title = "Publicar la versión".into();

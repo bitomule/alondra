@@ -1,5 +1,6 @@
 mod agents;
 mod bindings;
+mod commands;
 mod crash_report;
 mod draw;
 mod dropped;
@@ -56,6 +57,15 @@ mod sheet_tests;
 #[cfg(test)]
 #[path = "tui/tests/shots.rs"]
 mod shots;
+#[cfg(test)]
+#[path = "tui/tests/task_screens.rs"]
+mod task_screens_tests;
+#[cfg(test)]
+#[path = "tui/tests/new_request_composer.rs"]
+mod new_request_composer_tests;
+#[cfg(test)]
+#[path = "tui/tests/commands.rs"]
+mod commands_tests;
 #[cfg(test)]
 mod views_tests;
 
@@ -2289,8 +2299,12 @@ impl App {
         let command = request["command_id"].as_str().unwrap_or_default();
         let outcome = match result {
             Ok(ViewActionReply::Outcome(outcome)) => outcome,
-            Err(Delivery::Unsent | Delivery::Unanswered | Delivery::Running) => {
+            Err(Delivery::Unsent | Delivery::Unanswered) => {
                 self.optimistic.failed(command, now_millis());
+                return;
+            }
+            Err(Delivery::Running) => {
+                self.optimistic.running(command, now_millis());
                 return;
             }
             Err(Delivery::Unknown(reason)) => alondra_view_model::unknown_outcome(reason, crate::i18n::lang()),
@@ -2386,11 +2400,34 @@ impl App {
     }
 
     /// An answer the daemon has not confirmed in time: its card is back where it was, and the user
-    /// is told which answer did not arrive. It goes on being sent.
+    /// is told which answer did not arrive. It goes on being sent. One the Mac said it holds and is
+    /// still applying keeps its card out, and the user is told the Mac has it.
     fn answer_overdue(&mut self, overdue: optimistic::Overdue) {
+        let optimistic::Answer { card, label } = overdue.answer;
+        if overdue.received {
+            self.pending(match (card.is_empty(), label.is_empty()) {
+                (false, false) => trf!(
+                    "Your Mac received your answer “{label}” to “{card}” and is still applying it.",
+                    "Tu Mac recibió tu respuesta «{label}» a «{card}» y aún la está aplicando."
+                ),
+                (false, true) => trf!(
+                    "Your Mac received your answer to “{card}” and is still applying it.",
+                    "Tu Mac recibió tu respuesta a «{card}» y aún la está aplicando."
+                ),
+                (true, false) => trf!(
+                    "Your Mac received your answer “{label}” and is still applying it.",
+                    "Tu Mac recibió tu respuesta «{label}» y aún la está aplicando."
+                ),
+                (true, true) => tr!(
+                    "Your Mac received your answer and is still applying it.",
+                    "Tu Mac recibió tu respuesta y aún la está aplicando."
+                )
+                .to_owned(),
+            });
+            return;
+        }
         self.rule_overdue(&overdue.command);
         self.show_again(overdue.target);
-        let optimistic::Answer { card, label } = overdue.answer;
         self.notice(match (card.is_empty(), label.is_empty()) {
             (false, false) => trf!(
                 "Your Mac has not confirmed your answer “{label}” to “{card}”. The card is back; Alondra keeps sending it.",
@@ -2707,47 +2744,6 @@ impl App {
             _ => {
                 input.handle(k);
             }
-        }
-        Flow::Go
-    }
-
-    fn run_command(&mut self, line: &str) -> Flow {
-        match line {
-            "" => {}
-            "q" | "q!" => return self.press(leave::key()),
-            "qa" | "qa!" | "quit" | "wq" | "x" => return Flow::Quit,
-            "h" | "help" => {
-                self.help = true;
-                self.help_scroll = 0;
-            }
-            "inbox" | "i" => {
-                self.reader = None;
-                self.show(Screen::Inbox);
-            }
-            "tasks" | "t" => {
-                self.reader = None;
-                self.show(Screen::Tasks);
-            }
-            "settings" | "ajustes" | "mcp" => {
-                self.reader = None;
-                self.open_mcp_servers(line == "mcp");
-            }
-            "report" | "informe" => {
-                self.reader = None;
-                self.open_crash_report("other");
-            }
-            "metrics" | "métricas" | "metricas" => {
-                self.reader = None;
-                self.open_metrics();
-            }
-            n if n.parse::<usize>().is_ok_and(|n| n > 0) && self.reader.is_none() => {
-                let i = n.parse::<isize>().unwrap_or(1) - 1;
-                self.move_inbox(i);
-            }
-            other => self.fail(trf!(
-                "Not a command: {other}  (try :q, :help, :inbox, :tasks, :settings, :report, :<number>)",
-                "No es un comando: {other}  (prueba :q, :help, :inbox, :tasks, :ajustes, :informe, :<número>)"
-            )),
         }
         Flow::Go
     }

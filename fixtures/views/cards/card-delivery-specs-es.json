@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:i-3",
   "client": "ios",
-  "version": "v9dee0204594a748e",
+  "version": "v8425d2ed0e2cfef9",
   "cursor": "cursor-1",
   "title": "Devolver una parte de un pedido",
   "status": {
-    "version": "v160782bfb7fc643d",
+    "version": "vce312e9bb814c3e5",
     "summary": "1 por leer · 0 tareas trabajando",
     "summary_parts": [
       {
@@ -44,11 +44,6 @@
       {
         "id": "needs_you",
         "label": "esperando por ti",
-        "value": 0
-      },
-      {
-        "id": "queued",
-        "label": "en cola",
         "value": 0
       },
       {

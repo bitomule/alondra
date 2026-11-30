@@ -898,7 +898,7 @@ async fn execute_command<H: DomainHost>(
     let mut envelope = envelope;
     work.run(move || {
         if let Err(refusal) = crate::spec_checks::stamp(host.domain(), &mut envelope.command)
-            .and_then(|()| crate::validation_checks::stamp(host.domain(), &mut envelope.command)) {
+            .and_then(|()| crate::validation_checks::stamp(host.domain(), &mut envelope.command, &Default::default())) {
             return domain_error(refusal);
         }
         let home = host.home().to_owned();
@@ -1094,13 +1094,18 @@ async fn checked_producer_command<H: DomainHost>(
         let merger = host.new_work_client().map_or_else(|| github.merger.clone(), crate::client_routes::Client::pr_merger);
         steps.step("the public content review", final_delivery_review(host.api(), host.home(), merger, github.reads.clone(), state, &envelope.command)).await?
     } else { None };
+    let tips = match (&envelope.command, host.new_work_client()) {
+        (Command::ReadyForValidation { task_id, .. } | Command::RecordValidation { task_id, .. }, Some(client)) =>
+            steps.step("reading the base branches of the task's pull requests on GitHub", async { Ok::<_, DomainError>(client.base_heads(task_id).await) }).await?,
+        _ => Default::default(),
+    };
     let work = host.api().runtime.work(host.domain(), Lane::Producer).clone();
     let mut envelope = envelope;
     steps.step("storing it", work.run(move || {
         check_launch_plan(host.domain(), host.home(), &envelope.command)?;
         host.api().tools.stamp_project(host.domain(), host.home(), &mut envelope.command);
         crate::spec_checks::stamp(host.domain(), &mut envelope.command)?;
-        crate::validation_checks::stamp(host.domain(), &mut envelope.command)?;
+        crate::validation_checks::stamp(host.domain(), &mut envelope.command, &tips)?;
         let kept = crate::result_files::keep(host.home(), &mut envelope.command)?;
         let executed = host.api().runtime.execute_bearer_answered(host.domain(), &token, &envelope, Box::new(|state| {
             reviewed.as_ref().map_or(Ok(()), |reviewed| reviewed.verify(state))
@@ -1161,7 +1166,7 @@ pub(crate) fn encrypted_command_runtime(
             );
         }
     };
-    if let Err(refusal) = crate::spec_checks::stamp(domain, &mut envelope.command).and_then(|()| crate::validation_checks::stamp(domain, &mut envelope.command)) {
+    if let Err(refusal) = crate::spec_checks::stamp(domain, &mut envelope.command).and_then(|()| crate::validation_checks::stamp(domain, &mut envelope.command, &Default::default())) {
         return Ok(json!({"status":422,"body":refusal}));
     }
     let result = domain.execute(

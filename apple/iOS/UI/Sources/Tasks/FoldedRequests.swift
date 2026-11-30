@@ -67,19 +67,33 @@ private struct FinishedRequestRow: View {
     let request: TasksBoard.Request
     let first: Bool
     let open: (AlondraContract.Link) -> Void
+    @State private var showsTasks = false
 
     private var cancelled: Bool { request.icon != .check && request.tasks.filter { !$0.isChain }.allSatisfy(\.struck) }
 
     var body: some View {
         if let link = request.link {
-            Button { open(link) } label: { content(opensTask: true) }
+            Button { open(link) } label: { content(chevron: .zero) }
                 .buttonStyle(PressStyle())
+        } else if request.tasks.isEmpty {
+            content(chevron: nil)
         } else {
-            content(opensTask: false)
+            VStack(spacing: 0) {
+                Button { withAnimation(.smooth) { showsTasks.toggle() } } label: {
+                    content(chevron: .degrees(showsTasks ? 90 : 0))
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityHint(showsTasks ? Text("Hides them") : Text("Shows them"))
+                if showsTasks {
+                    TaskLines(lines: request.lines(open: []), openChains: [], open: open, toggleChain: { _ in })
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 12)
+                }
+            }
         }
     }
 
-    private func content(opensTask: Bool) -> some View {
+    private func content(chevron: Angle?) -> some View {
         HStack(spacing: 8) {
             HStack(alignment: .top, spacing: 12) {
                 Glyph(symbol: cancelled ? "xmark" : "checkmark", tint: cancelled ? Palette.slate : Palette.sage)
@@ -107,8 +121,9 @@ private struct FinishedRequestRow: View {
                 }
             }
             Spacer(minLength: 0)
-            if opensTask {
+            if let chevron {
                 Image(systemName: "chevron.right")
+                    .rotationEffect(chevron)
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)

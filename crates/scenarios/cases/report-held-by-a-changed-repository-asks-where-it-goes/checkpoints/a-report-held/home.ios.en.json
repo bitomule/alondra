@@ -140,11 +140,6 @@
             "value": 0
           },
           {
-            "id": "queued",
-            "label": "queued",
-            "value": 0
-          },
-          {
             "id": "paused",
             "label": "paused",
             "value": 0
@@ -274,11 +269,6 @@
       {
         "id": "needs_you",
         "label": "waiting for you",
-        "value": 0
-      },
-      {
-        "id": "queued",
-        "label": "queued",
         "value": 0
       },
       {

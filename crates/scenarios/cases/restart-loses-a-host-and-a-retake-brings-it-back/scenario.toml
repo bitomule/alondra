@@ -1,4 +1,4 @@
-name = "a restart that loses a node's host, its journal left with an event twice by a full disk, asks the user, and trying again starts a host that resumes the same session"
+name = "a restart that loses a node's host, its journal left with an event twice by a full disk, asks the user; trying again while no host can start leaves the task on the card, with no takeover of the gate's own, and trying again once one can starts a host that resumes the same session"
 max_virtual = "1h"
 
 [[step]]
@@ -28,6 +28,32 @@ max = "10m"
 do = "checkpoint"
 name = "host-lost"
 screens = ["home", "task:t1"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "host-lost-t1"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 1
+running = 0
+sessions = 1
+
+[[step]]
+do = "answer"
+card = "host-lost-t1"
+option = "retake"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "retake-failed"
+screens = ["home"]
 
 [[step.expect]]
 check = "view_shows"

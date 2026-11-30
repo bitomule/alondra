@@ -4,10 +4,10 @@
   "view": "sidebar",
   "key": "sidebar",
   "client": "mac",
-  "version": "vc3b928ef170198b3",
+  "version": "v719eff7f3566166f",
   "cursor": "cursor-1",
   "status": {
-    "version": "va7041a1ca8666ecc",
+    "version": "vf5538759c49e3dce",
     "summary": "5 pendientes · 0 en marcha",
     "summary_parts": [
       {
@@ -50,11 +50,6 @@
         "id": "needs_you",
         "label": "esperando por ti",
         "value": 1
-      },
-      {
-        "id": "queued",
-        "label": "en cola",
-        "value": 0
       },
       {
         "id": "paused",
@@ -291,11 +286,11 @@
       "view": "card",
       "key": "card:a98d034b-249e-4487-a89b-57de38c26372",
       "client": "mac",
-      "version": "vc5af1bb0c37f87eb",
+      "version": "vb015f507fa71facb",
       "cursor": "cursor-1",
       "title": "Choose the welcome copy",
       "status": {
-        "version": "ve47aaae2024e68d7",
+        "version": "v959c14ee1b52c030",
         "summary": "2 preguntas · 3 por leer · 0 tareas trabajando",
         "summary_parts": [
           {
@@ -338,11 +333,6 @@
             "id": "needs_you",
             "label": "esperando por ti",
             "value": 1
-          },
-          {
-            "id": "queued",
-            "label": "en cola",
-            "value": 0
           },
           {
             "id": "paused",
@@ -536,11 +526,11 @@
       "view": "card",
       "key": "card:8fa4034b-249e-4487-a89b-57de38c26372",
       "client": "mac",
-      "version": "vd5b776a549f41b73",
+      "version": "v0a4d4cc9149a030f",
       "cursor": "cursor-1",
       "title": "Ship the compact schedule editor with this beta?",
       "status": {
-        "version": "ve47aaae2024e68d7",
+        "version": "v959c14ee1b52c030",
         "summary": "2 preguntas · 3 por leer · 0 tareas trabajando",
         "summary_parts": [
           {
@@ -583,11 +573,6 @@
             "id": "needs_you",
             "label": "esperando por ti",
             "value": 1
-          },
-          {
-            "id": "queued",
-            "label": "en cola",
-            "value": 0
           },
           {
             "id": "paused",
@@ -751,11 +736,11 @@
       "view": "card",
       "key": "card:hf-weekly-2026-09-30",
       "client": "mac",
-      "version": "ve93f34ed2a0c0dca",
+      "version": "va2a398d64cb63318",
       "cursor": "cursor-1",
       "title": "Review the beta candidate",
       "status": {
-        "version": "ve47aaae2024e68d7",
+        "version": "v959c14ee1b52c030",
         "summary": "2 preguntas · 3 por leer · 0 tareas trabajando",
         "summary_parts": [
           {
@@ -798,11 +783,6 @@
             "id": "needs_you",
             "label": "esperando por ti",
             "value": 1
-          },
-          {
-            "id": "queued",
-            "label": "en cola",
-            "value": 0
           },
           {
             "id": "paused",

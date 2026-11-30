@@ -1111,15 +1111,15 @@ async fn the_background_badges_come_from_the_mods_subagent_shell_and_end_of_turn
     let badge = async |fixture: &Fixture| {
         task_shown(fixture, "task-1", "en").await.into_iter().map(|(text, _)| text).collect::<Vec<_>>()
     };
-    assert!(!badge(&fixture).await.iter().any(|text| text.contains("subagents") || text.contains("shells")));
+    assert!(!badge(&fixture).await.iter().any(|text| text.contains("subagents") || text.contains("commands")));
 
     report(json!({"event": "subagent.start", "id": "sa-1", "description": "Fix the parser"}), now);
     report(json!({"event": "subagent.start", "id": "sa-2", "description": "Review it"}), now);
     report(json!({"event": "shell.start", "id": "u1", "command": "until false; do sleep 5; done"}), now);
-    assert!(badge(&fixture).await.contains(&"2 subagents · 1 shell".to_owned()), "the same text as when the job state listed them");
+    assert!(badge(&fixture).await.contains(&"2 subagents · 1 command".to_owned()), "the same text as when the job state listed them");
 
     report(json!({"event": "subagent.end", "id": "sa-1"}), now);
-    assert!(badge(&fixture).await.contains(&"1 subagent · 1 shell".to_owned()));
+    assert!(badge(&fixture).await.contains(&"1 subagent · 1 command".to_owned()));
 
     report(json!({"event": "background", "tasks": [{"id": "b1", "type": "monitor", "description": "tail -f log"}]}), now);
     assert!(badge(&fixture).await.contains(&"1 task".to_owned()), "the list at the end of a turn replaces what was reported before");
@@ -1158,7 +1158,7 @@ async fn a_task_shows_the_subagents_workflows_and_task_list_its_nodes_mod_report
     assert_eq!(section("steps")["title"], "Pasos");
     assert_eq!(rows("steps").len(), 2);
     let subagents = rows("subagents");
-    assert_eq!((subagents[0]["title"].as_str(), subagents[0]["subtitle"].as_str()), (Some("Fix the parser"), Some("Explore · Haiku 4.5")));
+    assert_eq!((subagents[0]["title"].as_str(), subagents[0]["subtitle"].as_str()), (Some("Fix the parser"), Some("Haiku 4.5")));
     assert_eq!(rows("workflows")[0]["title"], "review-loop");
     let background = rows("background");
     assert_eq!(background.len(), 1, "a subagent or workflow is listed once, under its own section: {background:?}");
@@ -1178,7 +1178,7 @@ async fn a_background_shell_whose_process_is_gone_ended_and_stops_counting_as_wo
         now - 3 * 60 * 60 * 1000);
     mods.reports().set_shell_alive("agent-a", Some(true), now);
     let shown = task_shown(&fixture, "task-1", "en").await;
-    assert!(shown.contains(&("1 shell".into(), "neutral".into())), "three hours on a live shell is work: {shown:?}");
+    assert!(shown.contains(&("1 command".into(), "neutral".into())), "three hours on a live shell is work: {shown:?}");
     mods.reports().set_shell_alive("agent-a", Some(false), now);
     let shown = task_shown(&fixture, "task-1", "en").await;
     assert!(shown.iter().all(|(label, _)| !label.contains("shell")), "nothing runs once its shell is gone: {shown:?}");

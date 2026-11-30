@@ -4,11 +4,11 @@
   "view": "task_specs",
   "key": "task_specs:t-1",
   "client": "ios",
-  "version": "v8cd8550d00b4a6f7",
+  "version": "va8aec32c075aed95",
   "cursor": "cursor-1",
   "title": "Specs of “Build a feature”",
   "status": {
-    "version": "vb48aabc450a206b9",
+    "version": "v01ecf70c671cfc74",
     "summary": "2 questions · 2 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -51,11 +51,6 @@
         "id": "needs_you",
         "label": "waiting for you",
         "value": 1
-      },
-      {
-        "id": "queued",
-        "label": "queued",
-        "value": 0
       },
       {
         "id": "paused",

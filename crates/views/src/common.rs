@@ -87,11 +87,6 @@ pub(super) fn state_tone(state: &str) -> super::Tone {
 
 pub(super) use alondra_view_model::text::effort_label;
 
-/// A folder by its own name: the full path says whose Mac it is.
-pub(super) fn folder_name(path: &str) -> String {
-    path.trim_end_matches('/').rsplit('/').find(|part| !part.is_empty()).unwrap_or(path).to_owned()
-}
-
 /// The place in the gate's queue of a task that waits there, whether it has a node or not.
 pub(super) fn gate_queued<'a>(task: &alondra_domain_model::Task, context: &'a RenderContext<'_>) -> Option<&'a super::LiveQueued> {
     context.live.pacing.as_ref()?.queued.iter().find(|queued| queued.task_id == task.id.0)
@@ -176,12 +171,18 @@ pub(super) fn paused<'a>(task: &alondra_domain_model::Task, context: &'a RenderC
 }
 
 /// "Claude API error at 14:05 · retries at 14:07 (attempt 2 of 3)", or the wait for the API to come back.
-pub(super) fn api_wait_label(paused: &super::LivePaused, lang: super::Lang) -> String {
+pub(super) fn api_wait_label(paused: &super::LivePaused, context: &RenderContext<'_>) -> String {
     use super::{LivePauseReason, text::tf};
-    let at = &paused.at;
+    let lang = context.lang;
     let since = match paused.reason {
-        LivePauseReason::ApiOutage => tf!(lang, "Waiting for the Claude service since {at}", "Esperando al servicio de Claude desde las {at}"),
-        _ => tf!(lang, "Claude API error at {at}", "Error de la API de Claude a las {at}"),
+        LivePauseReason::ApiOutage => {
+            let since = past_time(&paused.at, context, Past::Since);
+            tf!(lang, "Waiting for the Claude service {since}", "Esperando al servicio de Claude {since}")
+        }
+        _ => {
+            let at = past_time(&paused.at, context, Past::At);
+            tf!(lang, "Claude API error {at}", "Error de la API de Claude {at}")
+        }
     };
     let of = alondra_domain_model::API_RETRIES.len();
     match (&paused.retry, paused.reason) {
@@ -411,3 +412,67 @@ pub(super) fn orchestrator_state(context: &RenderContext<'_>) -> OrchestratorSta
     }
 }
 
+
+/// How a past time is introduced: «at 09:15» or «since 09:15».
+#[derive(Clone, Copy)]
+pub(super) enum Past {
+    At,
+    Since,
+}
+
+/// A past moment, given as a local ISO time, by the day the reader knows it by: the hour alone today,
+/// then yesterday, the weekday within the last week and the date before that.
+pub(super) fn past_time(at: &str, context: &RenderContext<'_>, past: Past) -> String {
+    use super::{Lang, text::tf};
+    let lang = context.lang;
+    let clock = at.get(11..16).unwrap_or(at);
+    let today = context.live.observed_at.and_then(|now| {
+        day_number(&alondra_foundation::log::local_iso(now.div_euclid(1000) as _, 0))
+    });
+    let day = day_number(at).zip(today).and_then(|(day, today)| {
+        let weekday = (day + 4).rem_euclid(7) as usize;
+        let month = at.get(5..7)?.parse::<usize>().ok()?.checked_sub(1)?;
+        let number = at.get(8..10)?.parse::<u32>().ok()?;
+        let on = |name: String| match past {
+            Past::At => format!("on {name}"),
+            Past::Since => name,
+        };
+        match today - day {
+            1 => Some(t!(lang, "yesterday", "ayer").to_owned()),
+            2..=6 => Some(match lang {
+                Lang::Es => format!("el {}", ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"][weekday]),
+                Lang::En => on(["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][weekday].into()),
+            }),
+            7.. => match lang {
+                Lang::Es => ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sept", "oct", "nov", "dic"]
+                    .get(month).map(|month| format!("el {number} {month}")),
+                Lang::En => ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+                    .get(month).map(|month| on(format!("{number} {month}"))),
+            },
+            _ => None,
+        }
+    });
+    match day {
+        Some(day) => {
+            let moment = tf!(lang, "{day} at {clock}", "{day} a las {clock}");
+            match past {
+                Past::At => moment,
+                Past::Since => tf!(lang, "since {moment}", "desde {moment}"),
+            }
+        }
+        None => match past {
+            Past::At => tf!(lang, "at {clock}", "a las {clock}"),
+            Past::Since => tf!(lang, "since {clock}", "desde las {clock}"),
+        },
+    }
+}
+
+/// The day of a local ISO time, counted from 1 January 1970.
+fn day_number(at: &str) -> Option<i64> {
+    let part = |range: std::ops::Range<usize>| at.get(range)?.parse::<i64>().ok();
+    let (year, month, day) = (part(0..4)?, part(5..7)?, part(8..10)?);
+    let year = if month <= 2 { year - 1 } else { year };
+    let (era, of_era) = (year.div_euclid(400), year.rem_euclid(400));
+    let of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
+    Some(era * 146_097 + of_era * 365 + of_era / 4 - of_era / 100 + of_year - 719_468)
+}
