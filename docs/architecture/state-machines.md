@@ -1017,8 +1017,10 @@ truth = ["sqlite:task_stages"]
 - **Kind**: explicit, product. A task is no longer one agent: a task the orchestrator creates with
   `stages: {staged: true}` is worked by successive executions, each a new agent instance with the
   role (`ExecutionRole ∈ {Author, Implementer, Validator}`), model and account of its stage, one at
-  a time, in the same worktree and PR. A task without stages keeps one execution with no role, as
-  before.
+  a time, in the same worktree and PR. A task without stages keeps one execution with no role until
+  another agent has to validate it (approved specs of level full, M-LIFE-17): then it takes the
+  selection of each role from the one it has and is staged from there on (`Task::take_roles`), in the
+  same command that owes the handover.
 - **Components**: `staged` × `reason` (the orchestrator's choice, shown on the task) × `selections`
   (the selection each role starts with, kept apart from `Task.selection`: what the user chose by
   hand holds in every role, the role's profile fills the rest) × `handover: Option<StageHandover{to,
@@ -1107,7 +1109,10 @@ transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rej
   task name (M-GH-13). A copy removed by hand leaves its file in `unwritten` with the error logged.
 - **Delivery**: a final delivery is refused (`specs_differ`) when the branch holds a spec file
   changed from where it leaves its base without the user's approval, or an approved one otherwise
-  than approved; `spec_settings_unreadable` when the settings cannot be read
+  than approved, except a PNG or JPEG that an approved `@evidence:` pattern matches (its feature
+  file held as approved or as the base holds it), no spec cites as a mockup or a diagram and the
+  user did not approve as a file (`domain-model/src/spec_evidence.rs`, derived from the two trees
+  and the approved files on each read, never stored); `spec_settings_unreadable` when the settings cannot be read
   (`daemon-server/src/spec_checks.rs::delivery_refusal`).
 - **Persistence and restart**: the whole record is one JSON row of `task_specs`, written by the
   commit that changes it. A write cut by a restart is done again on the next pass: the files are
@@ -1143,13 +1148,13 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
 
 | From | Event [guard] | Result |
 |---|---|---|
-| no open round | `ReadyForValidation` [the implementer of a staged task, no handover, no open change of specs, no decision card, a commit, items not empty] | `Requested`; handover to `Validator` (`ReadyForValidation`) |
-| no open round | `ReadyForValidation` [the agent of a task without stages whose specs the user approved, a commit, items not empty] | `Validating` at once, with that agent's generation: it validates its own work, and no handover follows |
+| no open round | `ReadyForValidation` [the implementer of a staged task, or the agent of a task without stages whose specs the user approved at level full; no handover, no open change of specs, no decision card, a commit, items not empty] | `Requested`; a task without stages takes its roles; handover to `Validator` (`ReadyForValidation`) |
+| no open round | `ReadyForValidation` [the agent of a task without stages whose specs the user approved at level light, a commit, items not empty] | `Validating` at once, with that agent's generation: it validates its own work, and no handover follows |
 | `Requested`, `Interrupted` | a run in the validator's role is admitted, or its host is taken over | `Validating` with its generation; incomplete items owed again |
 | `Validating` | the validator's host is lost | `Interrupted`; what it owed is `Incomplete`, what it recorded stays; the lost host's own path follows |
-| `Validating` | `EndValidation` [an item `Unmet`] | `Failed`; `failed + 1`; handover to `Implementer` (`ValidationFailed`), or at the third the `system:spec_change` card `ValidationExhausted`; a task without stages tells the same agent what is unmet instead of any handover |
+| `Validating` | `EndValidation` [an item `Unmet`] | `Failed`; `failed + 1`; handover to `Implementer` (`ValidationFailed`), or at the third the `system:spec_change` card `ValidationExhausted`; a task whose agent validates itself (`Task::validates_itself`: no stages and approved specs of level light, or a round of its own that was already `Validating` when it was stored, whatever its level) tells that agent what is unmet instead of any handover |
 | `Validating` | `EndValidation` [no item `Unmet`, `head` ≠ `implemented`] | `Failed` without counting; handover to `Implementer` (`ValidationFailed`): the commits the pull request received after the implementer's are the implementer's to take |
-| `Validating` | `EndValidation` [no item `Unmet`, none owed, `head` = `implemented`] | `Blocked` with the findings, without counting: every validation is met and something outside the specs keeps the work from being delivered (the findings say what; Alondra never reads them to decide). Handover to `Implementer` (`ValidationBlocked`); what the validator recorded keeps counting, so the implementer delivers itself when the engine lists nothing after its update. A task without stages tells the same agent to fix it and deliver, or to call `ReadyForValidation` when the engine lists something |
+| `Validating` | `EndValidation` [no item `Unmet`, none owed, `head` = `implemented`] | `Blocked` with the findings, without counting: every validation is met and something outside the specs keeps the work from being delivered (the findings say what; Alondra never reads them to decide). Handover to `Implementer` (`ValidationBlocked`); what the validator recorded keeps counting, so the implementer delivers itself when the engine lists nothing after its update. A task whose agent validates itself tells that agent to fix it and deliver, or to call `ReadyForValidation` when the engine lists something |
 | `Validating` | `EndValidation` [no item `Unmet`, some owed] | `Interrupted`; handover to a new `Validator` (`ValidatorRetry`, which a validator owes too), or, already retried, the card `ValidationStuck` |
 | `Validating` | `RecordValidation` | `items` become what the engine lists on `head` as Alondra read it, keeping the state of an item at the same fingerprint (`Running` otherwise), then the record applies |
 | `Validating` | `PresentResult` final by the validator [the delivery guard admits it] | `Delivered` |
