@@ -125,6 +125,7 @@ impl Journal for DomainStore {
     fn finish_batch(&mut self, run: &str) -> Result<()> { DomainStore::finish_batch(self, run) }
     fn finish_message(&mut self, attempt_id: i64, version: u64, state: alondra_core::delivery::State, reason: Option<&str>) -> Result<bool> { DomainStore::finish_message(self, attempt_id, version, state, reason) }
     fn fold_ended_tasks(&mut self, limit: usize) -> Result<usize> { DomainStore::fold_ended_tasks(self, limit) }
+    fn record_ended_tasks(&mut self, limit: usize) -> Result<usize> { DomainStore::record_ended_tasks(self, limit) }
     fn forget_auto_launch(&mut self, task_id: &TaskId) -> Result<()> { DomainStore::forget_auto_launch(self, task_id) }
     fn forget_inherited_worktree(&mut self, agent_id: &str) -> Result<()> { DomainStore::forget_inherited_worktree(self, agent_id) }
     fn forget_planless_blocks(&mut self) -> Result<usize> { DomainStore::forget_planless_blocks(self) }

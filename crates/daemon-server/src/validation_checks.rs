@@ -10,10 +10,12 @@ use alondra_domain_model::DeliveredCapture;
 use alondra_engine_ports::kept_images::HomeImages;
 use alondra_domain_model::{
     Command, CommitReading, DeclaringTest, DeliveredScenario, DeliveredSection, DeliveredSpec, DeliveredSuite, DeliveredValidation, DeliveredVerdict, DomainError, DomainState,
-    ExecutionRole, InteractionId, RoundState, Task, TaskId, ValidationKind,
+    DeliveryTarget, Interaction, InteractionId, InteractionPayload, RoundState, SystemCard, Task, TaskId, ValidationKind,
 };
 use alondra_engine_ports::spec_worktrees::SpecWorktrees;
 use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::sync::Arc;
 
 fn unreadable(error: impl std::fmt::Display) -> DomainError {
     DomainError::new("worktree_unreadable", format!(
@@ -179,33 +181,148 @@ pub(crate) fn read_delivery(domain: &dyn Runtime, state: &DomainState, task_id: 
     spec_reading::read_delivery(&*port, state, task_id, tips)
 }
 
-/// What a validator's delivery of `task_id` shows of its specs, read from the commit it delivers.
+/// What the delivery `delivery` of `task_id` shows of its specs, read from the commit it
+/// delivers. A commit that cannot be read never stops the delivery: the log says why.
 pub(crate) fn delivered(domain: &dyn Runtime, state: &DomainState, task_id: &TaskId, delivery: &InteractionId) -> Option<DeliveredValidation> {
     let port = domain.ports().spec_worktrees()?;
     delivered_with(&*port, &HomeImages::new(domain.home()), state, task_id, delivery)
+        .unwrap_or_else(|why| {
+            log!("{}", not_kept(task_id, delivery, &why));
+            None
+        })
 }
 
-pub(crate) fn delivered_with(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: &DomainState, task_id: &TaskId, delivery: &InteractionId) -> Option<DeliveredValidation> {
-    let task = state.tasks.get(task_id).filter(|task| task.stages.role() == Some(ExecutionRole::Validator) || task.validates_itself())?;
-    let root = port.own(state, task_id)?;
+fn not_kept(task_id: &TaskId, delivery: &InteractionId, why: &str) -> String {
+    format!("{delivery} of {task_id}: what it shows of its specs could not be read for its card: {why}")
+}
+
+/// What a delivery of a gated task shows, whoever presents it; `None` when there is nothing to
+/// show of it.
+pub(crate) fn delivered_with(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: &DomainState, task_id: &TaskId, delivery: &InteractionId) -> Result<Option<DeliveredValidation>, String> {
+    let Some(task) = state.tasks.get(task_id).filter(|task| task.gated()) else { return Ok(None) };
+    let Some(root) = port.own(state, task_id) else {
+        return if task.validation.rounds.is_empty() { Ok(None) } else { Err("the task has no worktree".into()) };
+    };
     let head = match state.open_prs(task).next() {
         Some(pr) => pr.head.clone(),
-        None => port.head_commit(&root).ok()?,
+        None => port.head_commit(&root)?,
     };
-    let files = port.commit(&root, &head).ok()?;
-    let project = load(&*files).ok()??;
+    let base = port.base_commit(&root, &head)?;
+    shown_at(port, images, state, task, delivery, &Commit { root, head, base })
+}
+
+/// A delivered commit, where to read it and the commit it is compared with.
+struct Commit {
+    root: PathBuf,
+    head: String,
+    base: String,
+}
+
+fn shown_at(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: &DomainState, task: &Task, delivery: &InteractionId, commit: &Commit) -> Result<Option<DeliveredValidation>, String> {
+    let Commit { root, head, base } = commit;
+    let files = port.commit(root, head)?;
+    let Some(project) = load(&*files).map_err(|problems| problems_text(&problems))? else { return Ok(None) };
     let report = project.report(None);
-    let base = port.base_commit(&root, &head).ok()?;
-    let changed = port.changed(&root, &base, &head).ok()?;
-    let base_files = port.commit(&root, &base).ok()?;
-    let mut shown = snapshot(&project, &report, state, task_id, delivery, &head, &changed);
+    let changed = port.changed(root, base, head)?;
+    let base_files = port.commit(root, base)?;
+    let mut shown = snapshot(&project, &report, state, &task.id, delivery, head, &changed);
+    if task.validation.rounds.is_empty() && shown.specs.iter().all(|spec| spec.scenarios.is_empty()) {
+        return Ok(None);
+    }
     keep_shown(&mut shown, &*files, &*base_files, images);
     let titles: std::collections::BTreeMap<&str, &str> = project.decisions().iter().map(|decision| (decision.id.as_str(), decision.title.as_str())).collect();
     for spec in &mut shown.specs {
         let cited = project.specs().iter().find(|loaded| loaded.path == spec.path).into_iter().flat_map(|loaded| &loaded.spec.decisions);
         spec.decisions = cited.filter_map(|id| Some((id.clone(), titles.get(id.as_str())?.to_string()))).collect();
     }
-    Some(shown)
+    Ok(Some(shown))
+}
+
+/// The standing deliveries whose card has nothing of their specs to show although there is
+/// something: of a task that had a validation round, or one Alondra presented itself.
+fn without_evidence(state: &DomainState) -> impl Iterator<Item = (&Task, &Interaction)> {
+    state.tasks.values().filter(|task| task.gated()).filter_map(|task| {
+        let delivery = state.interactions.get(task.final_presentation.as_ref()?)?;
+        let missing = !delivery.withdrawn
+            && matches!(delivery.payload, InteractionPayload::Delivery { is_final: true, .. })
+            && (!task.validation.rounds.is_empty() || presented_by_alondra(delivery))
+            && task.validation.delivered(&delivery.id).is_none();
+        missing.then_some((task, delivery))
+    })
+}
+
+fn presented_by_alondra(delivery: &Interaction) -> bool {
+    delivery.system_card == Some(SystemCard::OpenPrDelivery)
+}
+
+/// The evidence of a delivery already stored, read from the commit it delivered and compared with
+/// the base Alondra read for it then, joined with the validations saved for its task.
+fn recovered(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: &DomainState, task: &Task, delivery: &Interaction) -> Result<Option<DeliveredValidation>, String> {
+    let InteractionPayload::Delivery { targets, .. } = &delivery.payload else { return Ok(None) };
+    let pull_request = targets.iter().find_map(|target| match target {
+        DeliveryTarget::PullRequest { head, .. } => Some(head.as_str()),
+        _ => None,
+    });
+    let reading = match pull_request {
+        Some(head) => task.validation.reading_of(head, false),
+        None => task.validation.readings.iter().rev().find(|reading| reading.worktree),
+    }.ok_or("Alondra keeps no reading of the delivered commit")?;
+    if !reading.specs {
+        return Ok(None);
+    }
+    let base = reading.base.clone().ok_or("the reading of the delivered commit has no base")?;
+    let root = port.repository(state, &task.id).ok_or("neither the task's worktree nor its repository is on this Mac")?;
+    shown_at(port, images, state, task, &delivery.id, &Commit { root, head: reading.commit.clone(), base })
+}
+
+/// The deliveries without their evidence a pass has to read: every one when Alondra starts,
+/// afterwards the ones Alondra presents itself, each once while it runs.
+fn due<'a>(state: &'a DomainState, starting: bool, tried: &'a BTreeSet<InteractionId>) -> impl Iterator<Item = (&'a Task, &'a Interaction)> {
+    without_evidence(state).filter(move |(_, delivery)| (starting || presented_by_alondra(delivery)) && !tried.contains(&delivery.id))
+}
+
+fn recover_pass(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: &DomainState, starting: bool, tried: &mut BTreeSet<InteractionId>) -> Vec<(TaskId, InteractionId, Result<Option<DeliveredValidation>, String>)> {
+    let read: Vec<_> = due(state, starting, tried)
+        .map(|(task, delivery)| (task.id.clone(), delivery.id.clone(), recovered(port, images, state, task, delivery)))
+        .collect();
+    tried.extend(read.iter().map(|(_, delivery, _)| delivery.clone()));
+    read
+}
+
+/// Keeps the evidence of every delivery that lacks it, from when Alondra starts.
+pub async fn keep_missing_evidence(domain: Arc<dyn Runtime>) {
+    let mut changed = domain.subscribe();
+    let mut tried = BTreeSet::new();
+    let mut starting = true;
+    loop {
+        if due(&domain.state(), starting, &tried).next().is_some() {
+            let reading = domain.clone();
+            let mut passed = std::mem::take(&mut tried);
+            let pass = alondra_core::clock::spawn_blocking_unwatched(move || {
+                let Some(port) = reading.ports().spec_worktrees() else { return passed };
+                let images = HomeImages::new(reading.home());
+                for (task_id, delivery, read) in recover_pass(&*port, &images, &reading.state(), starting, &mut passed) {
+                    match read {
+                        Ok(Some(validation)) => record_delivered(&*reading, &task_id, &delivery, validation),
+                        Ok(None) => {}
+                        Err(why) => log!("{}", not_kept(&task_id, &delivery, &why)),
+                    }
+                }
+                passed
+            });
+            match pass.await {
+                Ok(passed) => tried = passed,
+                Err(error) => {
+                    log!("the pass over the deliveries without their evidence stopped: {error}");
+                    return;
+                }
+            }
+        }
+        starting = false;
+        if changed.changed().await.is_err() {
+            return;
+        }
+    }
 }
 
 /// The most bytes of evidence one delivery keeps.
@@ -339,7 +456,7 @@ pub(crate) fn record_delivered(domain: &dyn Runtime, task_id: &TaskId, delivery:
 mod tests {
     use super::*;
     use alondra_domain_model::validation::RoundItem;
-    use alondra_domain_model::{DeliveryCheck, DeliveryTarget, PullRequest, SpecFiles, TaskRun, TaskState, ValidationRecord, ValidationRound, ValidationState, ValidationVerdict};
+    use alondra_domain_model::{Author, CardKind, CardSpec, DeliveryCheck, ExecutionRole, PullRequest, Recipient, SpecFiles, TaskRun, TaskState, ValidationRecord, ValidationRound, ValidationState, ValidationVerdict};
     use alondra_domain_model::specs::{Files, NoImages};
     use alondra_domain_model::{DeliveredScenario, DeliveredSpec, DeliveredVerdict};
     use alondra_engine_ports::spec_worktrees::FileBytes;
@@ -410,6 +527,7 @@ mod tests {
     }
     impl SpecWorktrees for Repo {
         fn own(&self, _: &DomainState, _: &TaskId) -> Option<PathBuf> { (!*self.gone.lock().unwrap()).then(|| PathBuf::from("/worktree")) }
+        fn repository(&self, _: &DomainState, _: &TaskId) -> Option<PathBuf> { Some(PathBuf::from("/repository")) }
         fn all(&self, _: &DomainState, _: &TaskId) -> Vec<PathBuf> { vec![PathBuf::from("/worktree")] }
         fn head(&self, _: &Path) -> Result<SpecSource, String> { Ok(Box::new(self.tree(&self.head.lock().unwrap().clone()))) }
         fn base(&self, _: &Path) -> Result<SpecSource, String> { Ok(Box::new(self.tree(&sha('0')))) }
@@ -464,6 +582,135 @@ mod tests {
         assert!(home.join(&kept.file).is_file() && images.read(&kept).is_some(), "the copy is downloadable from Alondra's files");
         let unnamed = shown(vec![]);
         assert_eq!(unnamed.scenarios[0].verdicts[0].captures.len(), 2, "with no path named, the captures are the ones @evidence matches");
+    }
+
+    fn shown_of(repo: &Repo, state: &DomainState) -> DeliveredValidation {
+        delivered_with(repo, &NoImages, state, &"t".into(), &delivery()).unwrap().expect("its card shows the specs")
+    }
+
+    fn assert_shows_what_was_validated(shown: &DeliveredValidation) {
+        let scenarios: Vec<_> = shown.specs.iter().flat_map(|spec| &spec.scenarios).collect();
+        assert_eq!(scenarios.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["billing.partial/part", "billing.partial/alone"]);
+        for scenario in scenarios {
+            assert!(!scenario.states.is_empty() && scenario.states.iter().all(|(_, state)| state == "valid"), "{:?}", scenario.states);
+            assert_eq!(scenario.verdicts.iter().map(|v| (v.verdict, v.reasoning.as_deref())).collect::<Vec<_>>(), [(ValidationVerdict::Met, Some("Checked"))]);
+        }
+    }
+
+    /// The task of `validated`, in the hands of an implementer after the validator's round was
+    /// blocked.
+    fn blocked_then_implementer(repo: &Repo, head: &str) -> DomainState {
+        let mut state = validated(repo, head, true);
+        let task = state.tasks.get_mut(&TaskId::from("t")).unwrap();
+        task.stages.runs.push(TaskRun { generation: 4, agent: "i".into(), role: Some(ExecutionRole::Implementer), provider: Default::default(), account: None, model: None });
+        task.validation.rounds[0].state = RoundState::Blocked;
+        state
+    }
+
+    /// `state` with its pull request at `head`, read as the daemon reads it before a delivery, and
+    /// the final delivery `id` of it standing.
+    fn presented(repo: &Repo, state: DomainState, head: &str, id: &str) -> DomainState {
+        let mut state = with_pr(state, "ana/app", 1, head);
+        let task_id = TaskId::from("t");
+        let tips = state.open_prs(&state.tasks[&task_id]).map(|pr| (pr.id.clone(), github_base(&pr.base, sha('0')))).collect();
+        let readings = spec_reading::read_delivery(repo, &state, &task_id, &tips).unwrap();
+        let targets = state.open_prs(&state.tasks[&task_id]).map(|pr| DeliveryTarget::PullRequest { pr_id: pr.id.clone(), head: pr.head.clone() }).collect();
+        let id = InteractionId(id.into());
+        state.interactions.insert(id.clone(), Interaction {
+            attachments: vec![], id: id.clone(), scope: alondra_domain_model::Scope::Task { task_id: task_id.clone() }, author: Author::System, recipient: Recipient::User,
+            body: "Done".into(), blocking: false, subject: None, payload: InteractionPayload::Delivery { targets, is_final: true, acceptance: None, feedback: vec![] },
+            revision: 1, order: 1, withdrawn: false, card: CardSpec::new(CardKind::Review, String::from("Refunds")), clarification: None, snoozed_until: None,
+            resurfaced_at_revision: None, system_card: None, shortened: false,
+        });
+        let task = state.tasks.get_mut(&task_id).unwrap();
+        task.final_presentation = Some(id);
+        for reading in readings {
+            task.validation.push_reading(reading);
+        }
+        state
+    }
+
+    // spec: task-flow.delivery-evidence/every-deliverer
+    #[test]
+    fn whoever_presents_a_validated_delivery_its_card_keeps_what_was_validated() {
+        let repo = Repo::new(base());
+        let head = implemented(&repo);
+        let validator = validated(&repo, &head, true);
+        let implementer = blocked_then_implementer(&repo, &head);
+        let mut itself = validated(&repo, &head, true);
+        let task = itself.tasks.get_mut(&TaskId::from("t")).unwrap();
+        task.stages = Default::default();
+        task.specs.approved = Some(serde_json::from_value(serde_json::json!({ "card": "plan", "revision": 1, "level": "light", "mode": "committed", "files": {} })).expect("approved specs as stored"));
+        repo.commit('2', ledger_for(&repo, &head));
+        repo.commit('3', repo.tree(&sha('2')).with("version.bzl", "VERSION = \"2\"\n"));
+
+        for state in [validator, implementer.clone(), itself] {
+            assert_shows_what_was_validated(&shown_of(&repo, &state));
+        }
+
+        let mut by_alondra = presented(&repo, implementer, &sha('3'), "alondra-delivers");
+        by_alondra.interactions.get_mut(&InteractionId("alondra-delivers".into())).unwrap().system_card = Some(SystemCard::OpenPrDelivery);
+        let mut tried = BTreeSet::new();
+        let kept = recover_pass(&repo, &NoImages, &by_alondra, false, &mut tried);
+        assert_shows_what_was_validated(kept[0].2.as_ref().unwrap().as_ref().expect("Alondra's own delivery keeps it too"));
+        assert!(recover_pass(&repo, &NoImages, &by_alondra, false, &mut tried).is_empty(), "each is tried once while Alondra runs");
+    }
+
+    // spec: task-flow.delivery-evidence/recovered-from-saved-validations
+    #[test]
+    fn a_delivery_stored_without_its_evidence_gets_it_back_once_its_worktree_is_gone() {
+        let repo = Repo::new(base());
+        let head = implemented(&repo);
+        let state = blocked_then_implementer(&repo, &head);
+        let delivered_commit = repo.commit('2', ledger_for(&repo, &head));
+        let state = presented(&repo, state, &delivered_commit, "result-1");
+        *repo.gone.lock().unwrap() = true;
+        *repo.no_base.lock().unwrap() = true;
+
+        assert!(recover_pass(&repo, &NoImages, &state, false, &mut BTreeSet::new()).is_empty(), "a node's delivery is recovered only when Alondra starts");
+        let recovered = recover_pass(&repo, &NoImages, &state, true, &mut BTreeSet::new());
+
+        let [(task, id, Ok(Some(shown)))] = &recovered[..] else { panic!("{recovered:?}") };
+        assert_eq!((task.0.as_str(), id, shown.head.as_str()), ("t", &delivery(), delivered_commit.as_str()));
+        assert_shows_what_was_validated(shown);
+    }
+
+    // spec: task-flow.delivery-evidence/kept-once
+    #[test]
+    fn a_delivery_whose_evidence_is_kept_is_never_read_again() {
+        let repo = Repo::new(base());
+        let head = implemented(&repo);
+        let state = blocked_then_implementer(&repo, &head);
+        let delivered_commit = repo.commit('2', ledger_for(&repo, &head));
+        let mut state = presented(&repo, state, &delivered_commit, "result-1");
+        let kept = DeliveredValidation { delivery: delivery(), head: delivered_commit, ..Default::default() };
+        state.tasks.get_mut(&TaskId::from("t")).unwrap().validation.push_delivered(kept);
+        repo.commits.lock().unwrap().clear();
+
+        assert!(recover_pass(&repo, &NoImages, &state, true, &mut BTreeSet::new()).is_empty());
+    }
+
+    // spec: task-flow.delivery-evidence/unreadable-delivery
+    #[test]
+    fn a_commit_that_cannot_be_read_says_which_delivery_and_why_and_keeps_nothing() {
+        let repo = Repo::new(base());
+        let head = implemented(&repo);
+        let state = blocked_then_implementer(&repo, &head);
+        let delivered_commit = repo.commit('2', ledger_for(&repo, &head));
+        let state = presented(&repo, state, &delivered_commit, "result-1");
+        repo.commits.lock().unwrap().remove(&delivered_commit);
+
+        let recovered = recover_pass(&repo, &NoImages, &state, true, &mut BTreeSet::new());
+
+        let [(task, id, Err(why))] = &recovered[..] else { panic!("{recovered:?}") };
+        let said = not_kept(task, id, why);
+        assert!(said.starts_with("result-1 of t: ") && said.ends_with(&format!("no commit {delivered_commit}")), "{said}");
+    }
+
+    #[test]
+    fn a_task_that_never_had_a_round_and_touches_no_scenario_keeps_nothing() {
+        let repo = Repo::new(Tree(BTreeMap::new()).with("alondra.toml", SETTINGS).with("src/lib.rs", "x\n"));
+        assert_eq!(delivered_with(&repo, &NoImages, &state_with(task(ExecutionRole::Implementer)), &"t".into(), &delivery()), Ok(None));
     }
 
     fn base() -> Tree {
@@ -763,7 +1010,7 @@ mod tests {
         let tree = ledger.iter().fold(repo.tree(&sha('0')).with("crates/billing/src/lib.rs", "pub fn refund(paid: u32, part: u32) -> u32 { part.min(paid) }\n"), |tree, (path, text)| tree.with(path, text));
         let head = repo.commit('1', tree);
         let state = validated(&repo, &head, true);
-        let shown = delivered_with(&repo, &NoImages, &state, &"t".into(), &delivery()).expect("its card shows the specs");
+        let shown = shown_of(&repo, &state);
         assert_eq!((shown.ignored, shown.outside), (530, vec![]));
     }
 
@@ -797,7 +1044,7 @@ mod tests {
         let state = validated(&repo, &head, true);
         repo.commit('2', ledger_for(&repo, &head));
         assert_eq!(check(&repo, state.clone()), Ok(DeliveryCheck::Validated));
-        let shown = delivered_with(&repo, &NoImages, &state, &"t".into(), &delivery()).expect("its card shows the specs");
+        let shown = shown_of(&repo, &state);
         let scenarios: Vec<&str> = shown.specs.iter().flat_map(|spec| &spec.scenarios).map(|scenario| scenario.id.as_str()).collect();
         assert_eq!(scenarios, ["billing.partial/part", "billing.partial/alone"]);
         let part = &shown.specs[0].scenarios[0];
@@ -839,7 +1086,7 @@ mod tests {
         state.tasks.insert(original.id.clone(), original);
         state.tasks.insert("t".into(), continuation);
         repo.commit('2', ledger_for(&repo, &head));
-        let shown = delivered_with(&repo, &NoImages, &state, &"t".into(), &delivery()).expect("its card shows the specs");
+        let shown = shown_of(&repo, &state);
         assert_eq!(shown.suites.iter().map(|suite| (suite.id.as_str(), suite.verdict)).collect::<Vec<_>>(), [("billing/unit", Some(ValidationVerdict::Met))]);
         let verdicts: Vec<(&str, Option<&str>)> = shown.specs.iter().flat_map(|spec| &spec.scenarios)
             .flat_map(|scenario| scenario.verdicts.iter().map(move |verdict| (scenario.id.as_str(), verdict.reasoning.as_deref()))).collect();

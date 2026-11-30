@@ -14,6 +14,8 @@ pub type FileBytes = BTreeMap<String, Option<Vec<u8>>>;
 pub trait SpecWorktrees: Send + Sync {
     /// The worktree Alondra made for the task, where its specs are proposed and written.
     fn own(&self, state: &DomainState, task: &TaskId) -> Option<PathBuf>;
+    /// A folder of the repository the task worked in, which outlives its worktrees.
+    fn repository(&self, state: &DomainState, task: &TaskId) -> Option<PathBuf>;
     /// Every worktree the task still holds: its own and those of the subagents it launched.
     fn all(&self, state: &DomainState, task: &TaskId) -> Vec<PathBuf>;
     /// The files of the commit checked out at `root`, read from git's objects, never from the disk.

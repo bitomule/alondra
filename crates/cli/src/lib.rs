@@ -17,6 +17,7 @@ mod files;
 mod handover;
 mod help;
 mod metrics;
+mod metrics_specs;
 mod node;
 mod provider_accounts;
 mod report_wait;

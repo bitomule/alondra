@@ -1218,6 +1218,19 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   validator; code after `implemented`, spec files changed without approval, a commit already on
   its base and a commit Alondra could not read go back to the implementer; an open round goes to a new validator; an open change of the specs already waits for its author or the user. No timer
   decides any of it. `specs_differ` comes first, from M-LIFE-16.
+- **Delivery evidence** (`delivered`, what the delivery's card shows of its specs): derived from
+  the delivered commit and the saved records, at most one entry per delivery
+  (`RecordDeliveredValidation`, system only, replacing that delivery's entry). No guard and no
+  transition reads it. Every gated delivery keeps it, whoever presents it: a node's `PresentResult`
+  right after it is stored, read from its worktree. A background task of the daemon
+  (`daemon-server/src/validation_checks.rs::keep_missing_evidence`) covers the rest: when Alondra
+  starts, each task's standing delivery that has none although its task had a round or Alondra
+  presented it, read at the commit of the stored reading and compared with that reading's base, from
+  the task's worktree or, once removed, from its repository; afterwards, on each committed change,
+  only the deliveries Alondra presents itself. Each is tried once while the daemon runs; one that
+  cannot be read is logged, changes nothing and is tried again at the next start. A crash between a
+  delivery and its evidence is repaired by that start. A node's delivery in flight while the
+  daemon's first pass runs records under the same command id, so only one of the two is stored.
 - **Persistence and restart**: the whole record is one JSON row of `task_validations`, written by
   the commit that changes it; a task without a row was never validated. A restart keeps every round,
   record and reading, and the guard is a function of them alone: replaying the journal never records
@@ -4629,14 +4642,21 @@ machine = "M-ENGINE-27"
 
 ```toml state-machine
 id = "M-STORE-13"
-code = ["crates/store-sqlite/src/retention.rs", "crates/store/src/retention.rs"]
-truth = ["derived", "sqlite:retention_marks"]
+code = ["crates/store-sqlite/src/retention.rs", "crates/store/src/retention.rs", "crates/store-sqlite/src/sdd_record.rs"]
+truth = ["derived", "sqlite:retention_marks", "sqlite:sdd_records"]
 ```
 
 `crates/store-sqlite/src/retention.rs` (bodies and receipts 7 days, except receipts pinned by batches; message texts of
 finished tasks) and `crates/store/src/retention.rs` (observation bytes, commands of non-current executions, texts of
 inputs of finished tasks except `uncertain` dispatches). Each pass in its own transaction; none of it is domain state
 (the cache is kept).
+
+`crates/store-sqlite/src/sdd_record.rs` is the one thing here that retention never reaches: `sdd_records` holds one
+row per ended task and is derived, never domain state. It is written by `fold` (a task whose history or spend moved on)
+and by `write_pending` (an ended task with no row, or whose last history revision is newer than the row's
+`folded_revision`), so a restart repeats the write harmlessly (one row per task, an upsert) and a reopened task is
+rewritten when it ends again. The costs of a row stay when the sessions they came from have been pruned. Nothing
+decides by time: the fold of the 7-day samples above runs first, and the row keeps what it read.
 
 ### M-STORE-14 · Relaxed durability (`alondra_foundation::durability`, PR #493)
 

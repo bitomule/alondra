@@ -124,6 +124,6 @@ impl DomainStore {
         let releases = self.conn.prepare("SELECT version,first_seen_at FROM daemon_releases ORDER BY first_seen_at,version")?
             .query_map([], |r| Ok(Release { version: r.get(0)?, first_seen_at: r.get(1)? }))?
             .collect::<rusqlite::Result<_>>()?;
-        Ok(MetricsInputs { now, tasks, weeks, days, releases })
+        Ok(MetricsInputs { now, tasks, weeks, days, releases, sdd_records: self.sdd_records()? })
     }
 }
