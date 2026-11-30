@@ -7,7 +7,7 @@ use super::{
     common,
     spec_sheet::{lanes, line, picture, spec_sheet, Source, Version},
     text::{t, tf},
-    Icon, Item, Markdown, Notice, RenderContext, Section, SheetAnchor, SheetPart, SheetPartKind, SheetResult, SheetScenario, SheetUnchanged, SheetVerdict, SpecSheet, Tone,
+    Icon, Item, Markdown, Notice, RenderContext, Section, SheetAnchor, SheetPart, SheetPartKind, SheetResult, SheetScenario, SheetVerdict, SpecSheet, Tone,
 };
 use alondra_domain_model::spec_card;
 use alondra_domain_model::specs::{engine, StoredImage};
@@ -65,21 +65,47 @@ fn all_valid(scenario: &DeliveredScenario) -> bool {
     scenario.states.iter().all(|(_, state)| state == "valid")
 }
 
+/// How a scenario of a delivery stands, from what needs a look first to what a test showed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum ScenarioState {
+    Validating,
+    NotValidated,
+    EvidenceUnavailable,
+    ByJudgment,
+    Validated,
+}
+
+fn state_of(scenario: &DeliveredScenario, validating: bool) -> ScenarioState {
+    let unavailable = scenario.judged.as_deref() == Some("capture")
+        && scenario.verdicts.iter().any(|verdict| verdict.kind == ValidationKind::Judged && verdict.captures.iter().all(|capture| capture.image.is_none()));
+    if validating {
+        ScenarioState::Validating
+    } else if !all_valid(scenario) {
+        ScenarioState::NotValidated
+    } else if unavailable {
+        ScenarioState::EvidenceUnavailable
+    } else if scenario.judged.is_some() {
+        ScenarioState::ByJudgment
+    } else {
+        ScenarioState::Validated
+    }
+}
+
+fn line_of(state: ScenarioState, lang: super::Lang) -> super::SheetLine {
+    match state {
+        ScenarioState::Validating => line(Icon::History, Tone::Info, t!(lang, "Validating now", "Validando ahora"), None),
+        ScenarioState::NotValidated => line(Icon::Warning, Tone::Warning, t!(lang, "Not validated", "Sin validar"), None),
+        ScenarioState::EvidenceUnavailable => line(Icon::Notice, Tone::Warning, t!(lang, "Evidence not available", "Evidencia no disponible"), None),
+        ScenarioState::ByJudgment => line(Icon::Question, Tone::Info, t!(lang, "By judgment", "Por juicio"), None),
+        ScenarioState::Validated => line(Icon::Check, Tone::Success, t!(lang, "Validated", "Validado"), None),
+    }
+}
+
 /// The result of a scenario inside its sheet: its state, each check, the tests that declare it and
 /// what the validator judged.
 fn result(scenario: &DeliveredScenario, delivered: &DeliveredValidation, validating: bool, context: &RenderContext<'_>) -> SheetResult {
     let lang = context.lang;
-    let unavailable = scenario.judged.as_deref() == Some("capture")
-        && scenario.verdicts.iter().any(|verdict| verdict.kind == ValidationKind::Judged && verdict.captures.iter().all(|capture| capture.image.is_none()));
-    let state = if validating {
-        line(Icon::History, Tone::Info, t!(lang, "Validating now", "Validando ahora"), None)
-    } else if !all_valid(scenario) {
-        line(Icon::Warning, Tone::Warning, t!(lang, "Not validated", "Sin validar"), None)
-    } else if unavailable {
-        line(Icon::Notice, Tone::Warning, t!(lang, "Evidence not available", "Evidencia no disponible"), None)
-    } else {
-        line(Icon::Check, Tone::Success, t!(lang, "Validated", "Validado"), None)
-    };
+    let state = line_of(state_of(scenario, validating), lang);
     let checks = scenario.states.iter().map(|(kind, state)| {
         let (icon, tone) = if state == "valid" { (Icon::Check, Tone::Success) } else { (Icon::Warning, Tone::Warning) };
         line(icon, tone, format!("{}: {}", check_word(kind, context), state_word(state, context)), None)
@@ -194,21 +220,20 @@ fn delivered_sheet(spec: &DeliveredSpec, delivered: &DeliveredValidation, task: 
     let fill = |drawn: &mut SheetScenario| {
         let found = spec.scenarios.iter().find(|scenario| scenario.id == drawn.id);
         drawn.result = found.map(|found| result(found, delivered, running(&found.id), context));
-        drawn.collapsed = drawn.result.as_ref().is_some_and(|result| result.state.tone == Tone::Success);
+        drawn.collapsed = true;
     };
-    sheet.scenarios.iter_mut().for_each(fill);
-    if let Some(mut folded) = sheet.unchanged.take() {
-        folded.scenarios.iter_mut().for_each(fill);
-        let (quiet, loud): (Vec<_>, Vec<_>) = folded.scenarios.into_iter().partition(|scenario| scenario.collapsed);
-        sheet.scenarios.extend(loud);
-        sheet.unchanged = (!quiet.is_empty()).then(|| SheetUnchanged {
-            label: match quiet.len() {
-                1 => t!(lang, "1 unchanged scenario, validated", "1 escenario sin cambios, validado").into(),
-                n => tf!(lang, "{n} unchanged scenarios, validated", "{n} escenarios sin cambios, validados"),
-            },
-            scenarios: quiet,
-        });
+    if let Some(folded) = sheet.unchanged.take() {
+        sheet.scenarios.extend(folded.scenarios);
     }
+    sheet.scenarios.iter_mut().for_each(fill);
+    let rank = |scenario: &SheetScenario| {
+        spec.scenarios.iter().find(|found| found.id == scenario.id).map_or(ScenarioState::NotValidated, |found| state_of(found, running(&found.id)))
+    };
+    sheet.scenarios.sort_by_key(|scenario| match rank(scenario) {
+        ScenarioState::Validated => 2,
+        ScenarioState::ByJudgment => 1,
+        _ => 0,
+    });
     sheet
 }
 
@@ -278,6 +303,12 @@ fn delivered_items(delivered: &DeliveredValidation, task: &Task, context: &Rende
     for section in &delivered.sections {
         items.push(plain(tf!(lang, "**Reference changed** · `{path}`", "**Referencia cambiada** · `{path}`", path = section.path)));
         items.push(plain(clip(&section.text, 4000)));
+    }
+    if delivered.ignored > 0 {
+        items.push(notice(match delivered.ignored {
+            1 => t!(lang, "Also 1 file the specs ignore.", "Además, 1 archivo ignorado por las specs.").to_owned(),
+            n => tf!(lang, "Also {n} files the specs ignore.", "Además, {n} archivos ignorados por las specs."),
+        }, Tone::Neutral));
     }
     items
 }

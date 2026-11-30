@@ -27,7 +27,7 @@ fn a_file_that_only_enables_specs_takes_every_default() {
     assert_eq!(
         settings,
         Settings {
-            specs: SpecsSettings { enabled: true, committed: true, dir: "specs".to_string() },
+            specs: SpecsSettings { enabled: true, committed: true, dir: "specs".to_string(), ignore: vec![] },
             decisions: FolderSettings { enabled: false, dir: "docs/decisions".to_string() },
             reference: FolderSettings { enabled: false, dir: "docs/reference".to_string() },
         }
@@ -57,7 +57,7 @@ dir = \"handbook\"
     assert_eq!(
         settings,
         Settings {
-            specs: SpecsSettings { enabled: true, committed: false, dir: "product/specs".to_string() },
+            specs: SpecsSettings { enabled: true, committed: false, dir: "product/specs".to_string(), ignore: vec![] },
             decisions: FolderSettings { enabled: true, dir: "adr".to_string() },
             reference: FolderSettings { enabled: true, dir: "handbook".to_string() },
         }

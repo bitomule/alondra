@@ -85,6 +85,13 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
+# What the component delivery-card owns here, for the test that validates the repository's specs.
+filegroup(
+    name = "delivery_card_files",
+    srcs = ["src/tui/sheet.rs", "src/tui/tests/sheets.rs"],
+    visibility = ["//:__pkg__", "//crates/views:__pkg__"],
+)
+
 # What the components settings-screen, tui-help-gauges and tui-quit own here and their TUI suites,
 # for the test that validates the repository's specs.
 filegroup(

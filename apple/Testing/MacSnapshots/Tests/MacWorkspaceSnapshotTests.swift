@@ -541,6 +541,16 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 900, height: 820), spanish: true, alignTop: true) { MacServiceDetail(presentation: store) }
     }
 
+    func test_card_deliveryWithItsSpecs() throws {
+        let store = try presentation(detail: "card-delivery-specs-mac")
+        assertWindow(size: CGSize(width: 900, height: 4400), alignTop: true) { MacServiceDetail(presentation: store) }
+    }
+
+    func test_card_deliveryWithItsSpecs_spanish() throws {
+        let store = try presentation(detail: "card-delivery-specs-es-mac")
+        assertWindow(size: CGSize(width: 900, height: 4400), spanish: true, alignTop: true) { MacServiceDetail(presentation: store) }
+    }
+
     func test_card_deliveryThatProposesAPlan_spanish() throws {
         let store = try presentation(detail: "card-delivery-plan-es-mac", spanish: true)
         assertWindow(size: CGSize(width: 900, height: 900), spanish: true, alignTop: true) { MacServiceDetail(presentation: store) }

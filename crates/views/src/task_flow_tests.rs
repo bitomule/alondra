@@ -27,7 +27,7 @@ fn delivered(staged: bool) -> DomainState {
             scenarios: vec![DeliveredScenario { id: "billing.refunds/full".into(), title: "Full refund".into(), steps: vec![], states: vec![("passes".into(), "valid".into())],
                 tests: vec![], judged: None, verdicts: vec![] }],
             source: None, base: None, parts: Default::default(), base_parts: Default::default(), decisions: Default::default() }],
-        suites: vec![], outside: vec![], sections: vec![],
+        suites: vec![], outside: vec![], ignored: 0, sections: vec![],
     });
     state
 }

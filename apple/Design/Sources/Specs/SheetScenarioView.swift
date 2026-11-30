@@ -46,6 +46,10 @@ struct SheetScenarioView: View {
             ChipRow(stacked: stacksChips) {
                 Label(scenario.kind, systemImage: scenario.kind.isJudgment ? "eye" : "checkmark.seal")
                     .font(.caption.weight(.semibold)).foregroundStyle(Palette.slate).fixedSize(horizontal: false, vertical: true)
+                if let state = foldedState {
+                    Label(state.text, systemImage: SheetStyle.symbol(state.icon, state.tone))
+                        .font(.caption.weight(.semibold)).foregroundStyle(SheetStyle.color(state.tone)).fixedSize(horizontal: false, vertical: true)
+                }
                 if let mark = scenario.mark { SheetMarkView(mark: mark) }
                 if let state = savingState { SheetSavingView(saving: state) }
             }
@@ -73,8 +77,12 @@ struct SheetScenarioView: View {
             .accessibilityAddTraits(.isButton)
     }
 
+    private var foldedState: SheetLine? {
+        expanded ? nil : scenario.result?.state
+    }
+
     private var stacksChips: Bool {
-        typeSize.isAccessibilitySize || scenario.kind.count + (scenario.mark?.label.count ?? 0) + (savingState == nil ? 0 : 12) > 16
+        typeSize.isAccessibilitySize || scenario.kind.count + (foldedState?.text.count ?? 0) + (scenario.mark?.label.count ?? 0) + (savingState == nil ? 0 : 12) > 16
     }
 
     private var savingState: SheetSaving? {

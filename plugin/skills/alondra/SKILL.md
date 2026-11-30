@@ -617,7 +617,10 @@ A task without stages has one agent, you, and your mission says so when its proj
 («Specs in this project»). You may change specs too, but only with the user's approval: load the
 `spec-design` skill, send the files with `propose_specs` and present a plan through plan mode; the
 user approves them on the plan's card and you go on in the same task, committing the files
-Alondra writes. A delivery refused with `specs_differ` for files you already wrote goes on the
+Alondra writes. A delivery refused with `files_without_spec` lists changed files no spec covers: cover each one in a
+component's `boundary.toml` with the scenarios that say what it does, or add it to `ignore` in the
+`[specs]` table of `alondra.toml` when it is generated; both are changes of specs the user
+approves. A delivery refused with `specs_differ` for files you already wrote goes on the
 same way: propose them as your branch holds them and present a plan. Once specs are approved you
 validate your own work against them with the `spec-validation` skill (`ready_for_validation`, then
 `record_validation` for each item, then commit only the ledger and deliver); what you find unmet
