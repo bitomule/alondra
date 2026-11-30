@@ -5,7 +5,11 @@ use alondra_domain_model::specs::SpecDirs;
 use alondra_domain_model::{AmendmentState, Hold, InteractionId, SpecAmendment, SpecCheck, SpecDraft, SpecFiles, SpecLevel, SpecMode, TaskState};
 
 const BOUNDARY: &str = include_str!("../../../specs/task-specs-screen/boundary.toml");
-const OWNED: [(&str, &str); 1] = [("crates/views/src/specs.rs", include_str!("specs.rs"))];
+const OWNED: [(&str, &str); 3] = [
+    ("crates/views/src/specs.rs", include_str!("specs.rs")),
+    ("crates/views/src/spec_map.rs", include_str!("spec_map.rs")),
+    ("crates/view-model/src/spec_map.rs", include_str!("../../view-model/src/spec_map.rs")),
+];
 
 const PARTIAL_PATH: &str = "specs/billing/partial.feature";
 const PARTIAL: &str = "@spec:billing.partial\nFeature: Partial refunds\n  Any amount up to what is left of the order comes back.\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n\n  @id:rest\n  Scenario: The rest of an order\n    Given an order with 20 EUR left\n    When 20 EUR are refunded\n    Then nothing is left to refund\n";
@@ -164,4 +168,210 @@ fn the_screens_never_reach_the_disk_the_network_a_program_or_a_thread() {
 #[test]
 fn the_only_component_the_screens_depend_on_is_the_spec_engine() {
     assert_eq!(strings(&boundary(), "depends_on"), vec!["spec-engine".to_owned()]);
+}
+
+// ---- The map: editing it and the cards that open on it ----
+
+mod from_the_map {
+    use super::super::spec_map_tests::{delivery, node, planned, the_map, with_map, PARTIAL_PATH};
+    use super::*;
+    use alondra_domain_model::specs::{self as model_specs, SpecEdit};
+
+    fn action<'a>(map: &'a SpecMap, id: &str, key: &str) -> &'a Action {
+        node(map, id).actions.iter().find(|action| action.key.as_deref() == Some(key)).unwrap_or_else(|| panic!("{id} has no action {key}: {:?}", node(map, id).actions))
+    }
+
+    fn choices(action: &Action) -> Vec<&str> {
+        action.options.iter().map(|option| option.label.as_str()).collect()
+    }
+
+    fn opens(action: &Action, part: &str) -> bool {
+        action.options.iter().all(|option| matches!(&option.link, Some(Link::View { key }) if key.starts_with("task_specs:t-1:") && key.contains(part)))
+    }
+
+    fn plan_map() -> SpecMap {
+        the_map(&with_map(&planned(), Lang::En, "task_specs:t-1"))
+    }
+
+    // spec: task-specs-screen.editing/edit-selected
+    #[test]
+    fn the_action_edit_opens_the_form_of_the_node_or_of_one_of_its_parts() {
+        let map = plan_map();
+        let spec = action(&map, "spec:billing.partial", "e");
+        assert_eq!((spec.label.as_str(), choices(spec)), ("Edit", vec!["The spec", "Diagram “Refund flow”"]));
+        assert!(opens(spec, "task_specs:t-1:"));
+        let scenario = action(&map, "scenario:billing.partial/part", "e");
+        assert_eq!(choices(scenario), ["The scenario", "Mockup “Refund sheet”"]);
+        let plain = action(&map, "scenario:billing.partial/at-once", "e");
+        assert!(plain.options.is_empty() && matches!(&plain.link, Some(Link::View { key }) if key.contains(":scenario:")), "{plain:?}");
+        let decision = action(&map, "decision:refund-what-is-left", "e");
+        assert!(matches!(&decision.link, Some(Link::View { key }) if key.contains(":decision:")), "{decision:?}");
+        let spanish = the_map(&with_map(&planned(), Lang::Es, "task_specs:t-1"));
+        assert_eq!(action(&spanish, "spec:billing.partial", "e").label, "Editar");
+    }
+
+    // spec: task-specs-screen.editing/add-inside
+    #[test]
+    fn the_action_add_adds_inside_the_node() {
+        let map = plan_map();
+        for (id, wanted) in [
+            ("component:billing", vec!["A spec"]),
+            ("spec:billing.partial", vec!["A scenario", "A diagram", "A mockup"]),
+            ("scenario:billing.partial/at-once", vec!["A diagram", "A mockup"]),
+            ("decisions", vec!["A decision"]),
+            ("components", vec!["A spec in a new component"]),
+        ] {
+            let add = action(&map, id, "a");
+            assert_eq!((add.label.as_str(), choices(add)), ("Add", wanted), "{id}");
+            assert!(opens(add, "task_specs:t-1") || opens(add, ":"), "{id}");
+        }
+        let spanish = the_map(&with_map(&planned(), Lang::Es, "task_specs:t-1"));
+        assert_eq!(action(&spanish, "component:billing", "a").label, "Añadir");
+    }
+
+    // spec: task-specs-screen.editing/take-out
+    #[test]
+    fn taking_a_node_out_of_the_plan_asks_first() {
+        let map = plan_map();
+        let take = action(&map, "scenario:billing.partial/at-once", "x");
+        assert_eq!(take.label, "Take out of the plan");
+        assert_eq!(take.confirm.as_ref().map(|confirm| confirm.title.as_str()), Some("Take “Two refunds at the same time” out of the plan?"));
+        let id = alondra_view_model::action_id::ActionId::parse(&take.id).unwrap();
+        assert!(id.extra.as_deref().is_some_and(|extra| extra.starts_with("rmsc-")), "{id:?}");
+        let spanish = the_map(&with_map(&planned(), Lang::Es, "task_specs:t-1"));
+        assert_eq!(action(&spanish, "scenario:billing.partial/at-once", "x").label, "Quitar del plan");
+        let mut state = planned();
+        let task = state.tasks.get_mut(&"t-1".into()).unwrap();
+        let draft = task.specs.draft.as_mut().unwrap();
+        let (_, files) = model_specs::edited(draft, &SpecEdit::RemoveScenario { path: PARTIAL_PATH.into(), scenario: "at-once".into() }).unwrap();
+        draft.files = files;
+        let after = the_map(&with_map(&state, Lang::En, "task_specs:t-1"));
+        assert_eq!(node(&after, "spec:billing.partial").note.as_deref(), Some("2 scenarios"));
+    }
+
+    // spec: task-specs-screen.editing/change-level
+    #[test]
+    fn the_level_changes_from_the_summary() {
+        let map = plan_map();
+        let level = action(&map, "summary", "N");
+        assert_eq!((level.label.as_str(), choices(level)), ("Change the level", vec!["None", "Light", "Full"]));
+        let current: Vec<&str> = level.options.iter().filter(|option| option.description.as_deref().is_some_and(|text| text.starts_with("Current"))).map(|option| option.label.as_str()).collect();
+        assert_eq!(current, ["Light"]);
+        let spanish = the_map(&with_map(&planned(), Lang::Es, "task_specs:t-1"));
+        assert_eq!(action(&spanish, "summary", "N").label, "Cambiar el nivel");
+    }
+
+    // spec: task-specs-screen.editing/no-separate-list
+    #[test]
+    fn there_is_no_separate_list_of_what_to_edit() {
+        for (lang, title) in [(Lang::En, "Choose what to edit"), (Lang::Es, "Elegir qué editar")] {
+            let view = with_map(&planned(), lang, "task_specs:t-1");
+            assert!(view.sections.iter().all(|section| section.title.as_deref() != Some(title)), "{:?}", view.sections.iter().map(|s| &s.id).collect::<Vec<_>>());
+            assert!(!serde_json::to_string(&view).unwrap().contains(title));
+        }
+    }
+
+    // spec: task-specs-screen.from-cards/plan-card
+    #[test]
+    fn a_plan_card_opens_on_the_map_of_its_proposal() {
+        for (lang, tabs) in [(Lang::En, ["Specs", "Plan"]), (Lang::Es, ["Specs", "Plan"])] {
+            let view = with_map(&planned(), lang, "card:i-1");
+            assert_eq!(view.tabs.iter().map(|tab| tab.title.as_str()).collect::<Vec<_>>(), tabs);
+            let map_section = view.sections.iter().find(|section| section.items.iter().any(|item| matches!(item, Item::SpecMap(_)))).unwrap();
+            assert_eq!(map_section.tab.as_deref(), Some("specs"));
+            assert_eq!(the_map(&view).selected, "summary");
+            let card = view.sections.iter().find(|section| section.id == "card").unwrap();
+            assert_eq!(card.tab, None, "the buttons belong to the card, on both tabs");
+            assert!(view.sections.iter().filter(|section| section.id != "card" && section.id != map_section.id).all(|section| section.tab.as_deref() == Some("plan")));
+        }
+    }
+
+    // spec: task-specs-screen.from-cards/delivery-card
+    #[test]
+    fn a_final_delivery_opens_on_the_map_of_what_it_validated() {
+        for (lang, second) in [(Lang::En, "Result"), (Lang::Es, "Resultado")] {
+            let view = with_map(&delivery(), lang, "card:i-3");
+            assert_eq!(view.tabs.iter().map(|tab| tab.title.as_str()).collect::<Vec<_>>(), ["Specs", second]);
+            let map = the_map(&view);
+            assert_eq!(map.nodes.iter().filter(|node| node.kind == MapKind::Scenario && node.state.is_some()).count(), 6);
+        }
+    }
+
+    // spec: task-specs-screen.from-cards/change-card
+    #[test]
+    fn a_change_to_approved_specs_opens_on_the_map_of_the_change() {
+        use alondra_domain_model::spec_card::SpecCard;
+        use alondra_domain_model::{Author, SystemCard};
+        let mut state = delivery();
+        let task = state.tasks.get_mut(&"t-1".into()).unwrap();
+        task.validation.delivered.clear();
+        let approved = task.specs.approved.clone().unwrap();
+        task.specs.amended(SpecAmendment {
+            id: "a1".into(), reason: "Refund in two steps".into(), state: AmendmentState::Proposed, files: approved.files.clone(),
+            before: approved.files.clone(), check: None, card: Some("i-2".into()), words: None,
+        });
+        let card = state.interactions.get_mut(&"i-2".into()).unwrap();
+        card.author = Author::System;
+        card.system_card = Some(SystemCard::SpecChange);
+        card.body = SpecCard::Amendment { task: "t-1".into(), id: "a1".into() }.to_body();
+        for (lang, second) in [(Lang::En, "Change"), (Lang::Es, "Cambio")] {
+            let view = with_map(&state, lang, "card:i-2");
+            assert_eq!(view.tabs.iter().map(|tab| tab.title.as_str()).collect::<Vec<_>>(), ["Specs", second]);
+            let map = the_map(&view);
+            assert_eq!(node(&map, "spec:billing.partial").mark.as_ref().map(|mark| mark.word.as_str()), Some(if lang == Lang::En { "unchanged" } else { "sin cambios" }));
+        }
+    }
+
+    // spec: task-specs-screen.from-cards/project-without-specs
+    #[test]
+    fn in_a_project_without_specs_a_card_holds_no_tab_and_nothing_about_specs() {
+        let mut state = fixture();
+        state.holds.insert("i-1".into(), Hold::Plan);
+        for key in ["card:i-1", "card:i-3"] {
+            let view = with_map(&state, Lang::En, key);
+            assert!(view.tabs.is_empty());
+            let json = serde_json::to_string(&view).unwrap();
+            assert!(!json.contains("spec_map") && !json.contains(r#""title":"Specs""#), "{key}: {json}");
+        }
+    }
+
+    // spec: task-specs-screen.from-cards/plan-without-spec-changes
+    #[test]
+    fn a_plan_that_changes_no_spec_holds_no_tab() {
+        let state = planned_empty();
+        for (lang, said) in [(Lang::En, "This plan changes no spec"), (Lang::Es, "Este plan no cambia ninguna spec")] {
+            let view = with_map(&state, lang, "card:i-1");
+            assert!(view.tabs.is_empty());
+            let section = view.sections.iter().find(|section| section.id == "specs").unwrap();
+            assert!(section.items.iter().any(|item| matches!(item, Item::Markdown(markdown) if markdown.text.contains(said))), "{section:?}");
+        }
+    }
+
+    fn planned_empty() -> DomainState {
+        let mut state = planned();
+        let draft = state.tasks.get_mut(&"t-1".into()).unwrap().specs.draft.as_mut().unwrap();
+        draft.level = SpecLevel::None;
+        draft.files.clear();
+        state
+    }
+
+    // spec: task-specs-screen.from-cards/client-without-map
+    #[test]
+    fn a_client_without_the_map_gets_the_card_as_before() {
+        let mut view = render(&planned(), &LiveSnapshot::default(), Client::Tui, Lang::En, "card:i-1", "");
+        ClientCapabilities::default().adapt_view(&mut view, Lang::En);
+        assert!(view.tabs.is_empty() && view.sections.iter().all(|section| section.tab.is_none()));
+        let specs = view.sections.iter().find(|section| section.id == "specs").unwrap();
+        assert!(specs.items.iter().any(|item| matches!(item, Item::SpecSheet(_))));
+        assert!(!serde_json::to_string(&view).unwrap().contains("spec_map"));
+    }
+
+    // spec: task-specs-screen.from-task-detail/approved-specs-read-only
+    #[test]
+    fn after_approval_the_map_allows_nothing() {
+        let map = the_map(&with_map(&approved(), Lang::En, "task_specs:t-1"));
+        assert!(map.nodes.iter().all(|node| node.actions.is_empty()));
+        assert_eq!(node(&map, "spec:billing.partial").mark.as_ref().map(|mark| mark.word.as_str()), Some("new"));
+        assert_eq!(node(&map, "spec:billing.refund").mark.as_ref().map(|mark| mark.word.as_str()), Some("changed"));
+    }
 }

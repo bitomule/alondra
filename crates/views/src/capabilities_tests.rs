@@ -74,3 +74,11 @@ fn an_old_client_is_not_offered_the_account_actions_of_a_provider_it_does_not_kn
     assert!(find(&view).disabled_reason.as_deref().unwrap().contains("Update Alondra"));
     assert!(find(&modern).enabled);
 }
+
+#[test]
+fn a_client_announces_the_map_of_specs_and_the_daemon_only_sends_it_to_that_client() {
+    assert!(ClientCapabilities::SUPPORTED.contains(&"spec_map"));
+    assert!(ClientCapabilities::parse("spec_map").unwrap().contains("spec_map"));
+    assert!(!ClientCapabilities::default().contains("spec_map"));
+    assert_eq!(ClientCapabilities::parse("spec_map,future").unwrap().query(), "spec_map");
+}

@@ -157,7 +157,7 @@ pub fn lift_blocks(sections: &mut Vec<Section>) {
             })).into_iter().chain(children.into_iter().map(Item::Row)).collect(),
             card_ids: vec![],
             card_waits: vec![],
-            more: None, style: None, actions: vec![],
+            more: None, style: None, actions: vec![], tab: None, only: None,
         }
     });
     sections.splice(at..at, blocks);
@@ -192,6 +192,7 @@ pub fn rows(view: &View) -> Vec<(&Row, bool)> {
                 | Item::Actions(_)
                 | Item::SpecSheet(_)
                 | Item::DecisionSheet(_)
+                | Item::SpecMap(_)
                 | Item::Unknown => {}
             }
         }
@@ -828,7 +829,7 @@ pub fn document_lines(view: &View, width: usize, open_checks: bool, open_folds: 
                 ))),
                 Item::SpecSheet(sheet) => lines.extend(super::md::render(&super::sheet::spec_blocks(sheet, &BTreeSet::new()), width).lines),
                 Item::DecisionSheet(sheet) => lines.extend(super::md::render(&super::sheet::decision_blocks(sheet), width).lines),
-                Item::Actions(_) | Item::Unknown => {}
+                Item::Actions(_) | Item::SpecMap(_) | Item::Unknown => {}
             }
         }
     }
@@ -854,7 +855,7 @@ pub fn placeholders(view: &mut View) {
             Item::Form(form) => supported_form(form),
             Item::Notice(notice) => supported_notice(notice),
             Item::Actions(bar) => bar.actions.iter_mut().for_each(supported_action),
-            Item::ContentRef(_) | Item::Timeline(_) | Item::SpecSheet(_) | Item::DecisionSheet(_) => {}
+            Item::ContentRef(_) | Item::Timeline(_) | Item::SpecSheet(_) | Item::DecisionSheet(_) | Item::SpecMap(_) => {}
         }
     }
     view.empty.iter_mut().chain(&mut view.notices).chain(&mut view.status.update).for_each(supported_notice);

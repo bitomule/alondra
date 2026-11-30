@@ -68,6 +68,7 @@ filegroup(
         "//crates/core:sdd_record_files",
         "//crates/domain-model:sdd_record_files",
         "//crates/store-sqlite:sdd_record_files",
+        "//crates/view-model:delivery_card_files",
         "//crates/daemon-server:task_flow_files",
         "//crates/domain-model:task_flow_files",
         "//crates/engine-ports:task_flow_files",
@@ -99,6 +100,9 @@ filegroup(
         "//crates/domain-model:problem_cards_files",
         "//crates/domain-rules:problem_cards_files",
         "//crates/views:problem_cards_files",
+        "//crates/views:view_protocol_files",
+        "//crates/view-model:view_protocol_files",
+        "//crates/view-model:task_specs_screen_files",
     ],
     visibility = ["//crates/spec-engine:__pkg__"],
 )

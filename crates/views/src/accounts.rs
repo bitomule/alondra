@@ -208,8 +208,7 @@ fn weight_action(account: &AccountStatus, measured_plan: Option<&str>, context: 
     action.description = Some(t!(lang, "How much room it counts for when work is spread, as plans do: Pro 1, Max 5x 5, Max 20x 10",
         "Cuánto margen cuenta al repartir el trabajo, como los planes: Pro 1, Max 5x 5, Max 20x 10").into());
     let option = |id: String, label: String, description: Option<String>| super::ActionOption {
-        id, label, description, style: Style::Secondary, input: Input::None, key: None,
-    };
+        id, label, description, style: Style::Secondary, input: Input::None, key: None, link: None };
     let by_plan = alondra_core::usage::plan_weight(measured_plan.or(account.plan.as_deref()));
     if allowed(context, account.provider, AccountChange::SetWeight { account: account.id.clone(), weight: None }).is_ok() {
         action.options.push(option("auto".into(), tf!(lang, "By plan ({by_plan})", "Por plan ({by_plan})"), None));
@@ -265,7 +264,7 @@ fn add_row(provider: Provider, context: &RenderContext<'_>) -> Item {
                 "Una cuenta de proyecto de Google Cloud se añade con alondra accounts add en el Mac, que pide su proyecto").into());
             for access in [Access::Google, Access::Enterprise, Access::ApiKey] {
                 add.options.push(super::ActionOption { id: access.as_str().into(), label: access_label(access, lang).into(), description: None,
-                    style: Style::Secondary, input: input.clone(), key: None });
+                    style: Style::Secondary, input: input.clone(), key: None, link: None });
             }
         } else {
             add.input = input;
@@ -358,8 +357,7 @@ fn policy_row(context: &RenderContext<'_>) -> Item {
         };
         change.presentation = Presentation::Menu;
         change.options.push(super::ActionOption {
-            id: id.into(), label: label.into(), description: Some(description.into()), style: Style::Secondary, input: Input::None, key: None,
-        });
+            id: id.into(), label: label.into(), description: Some(description.into()), style: Style::Secondary, input: Input::None, key: None, link: None });
         row.actions.push(change);
     }
     Item::Row(row)

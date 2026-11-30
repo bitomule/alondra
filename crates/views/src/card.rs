@@ -164,6 +164,7 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
     if !history.is_empty() {
         sections.push(super::common::section("history", Some(t!(context.lang, "History", "Historial").into()), history));
     }
+    let tabs = super::specs::tabs(found, context, &mut sections);
     Ok(View {
         protocol: VIEWS_PROTOCOL,
         data_epoch: domain.data_epoch.0.clone(),
@@ -175,6 +176,7 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
         title: Some(title),
         status: super::status::build(context),
         sections,
+        tabs,
         empty: None,
         notices: vec![],
         service: None,
@@ -215,6 +217,7 @@ fn settled_view(key: String, settled: Settled, context: &RenderContext<'_>) -> V
         service: None,
         account_configuration: None,
         first_cards: vec![],
+        tabs: vec![],
         summary: None,
     }
 }
