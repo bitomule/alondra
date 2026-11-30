@@ -29,6 +29,8 @@ mod task_flow_tests;
 mod account_usage_tests;
 #[path = "task_specs_screen_tests.rs"]
 mod task_specs_screen_tests;
+#[path = "usage_hold_tests.rs"]
+mod usage_hold_tests;
 
 fn inbox_badge(state: &DomainState) -> u32 {
     super::inbox_badge(&alondra_domain_model::ReadIndex::build(state))
@@ -9252,7 +9254,7 @@ fn a_task_waiting_for_the_usage_limit_says_until_when_on_every_client() {
         format!("{} · {fact}", badge.text)
     };
     for client in [Client::Ios, Client::Mac, Client::Tui] {
-        assert_eq!(badge(&live, client, Lang::En), "Waiting · Claude limit", "no reset known");
+        assert_eq!(badge(&live, client, Lang::En), "Waiting · Claude limit · goes on when the account has room", "no reset known");
     }
     live.task_usage_until.insert("t-1".into(), "2026-09-30T17:40:00.000+02:00".into());
     for client in [Client::Ios, Client::Mac, Client::Tui] {
@@ -9272,7 +9274,7 @@ fn a_codex_task_waiting_for_its_usage_limit_names_codex() {
         let row = rows_with_parents(&list).into_iter().map(|(_, row)| row).find(|row| row.id == "t-1").expect("t-1 is listed");
         format!("{} · {}", row.badges[0].text, row.subtitle.clone().unwrap_or_default())
     };
-    assert_eq!(badge(&state, &live, Lang::En), "Waiting · Codex limit");
+    assert_eq!(badge(&state, &live, Lang::En), "Waiting · Codex limit · goes on when the account has room");
     live.task_usage_until.insert("t-1".into(), "2026-11-11T08:05:08.000+01:00".into());
     assert_eq!(badge(&state, &live, Lang::En), "Waiting · Codex limit until 08:05");
     assert_eq!(badge(&state, &live, Lang::Es), "En espera · Límite de Codex hasta las 08:05");

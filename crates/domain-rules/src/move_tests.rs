@@ -249,8 +249,8 @@ fn a_disk_pause_ends_with_the_move_of_the_task_it_paused() {
 fn usage_limit() -> SdkApiFailure {
     SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: None, ..Default::default() }
 }
-fn usage_holds(s: &DomainState) -> Vec<ClaudeHeld> {
-    s.claude_held().into_iter().filter(|held| held.task == TaskId::from("t") && held.hold == ClaudeHold::Usage).collect()
+fn usage_holds(s: &DomainState) -> Vec<ProviderHeld> {
+    s.claude_held().into_iter().filter(|held| held.task == TaskId::from("t") && held.hold == ProviderHold::Usage).collect()
 }
 /// Task `t` on Codex, its turn ended by Codex's usage limit: the task waits for the reset.
 fn held_by_the_codex_limit(s: &mut DomainState, turn: &str) -> InteractionId {

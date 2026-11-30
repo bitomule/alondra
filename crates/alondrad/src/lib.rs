@@ -6,7 +6,7 @@ use alondra_engine_admission::AdmissionOf as _;
 use alondra_engine_sdk::sdk_owner::SdkOwners as _;
 use alondra_daemon_engine::live::LiveOf as _;
 use alondra_daemon_engine::{
-    accounts, claude_access, domain_store, domain_transport, local_network_card, machine, obligation_watch, options,
+    accounts, provider_access, domain_store, domain_transport, local_network_card, machine, obligation_watch, options,
     usage_pause, usage_probe,
 };
 use alondra_engine_github::{domain_github, domain_merges};

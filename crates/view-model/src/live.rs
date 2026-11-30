@@ -75,6 +75,9 @@ pub struct LiveSnapshot {
     /// New work waits because no Claude account has a session; no time ends it.
     #[serde(default)]
     pub waits_for_session: bool,
+    /// With `waits_for_session`: signed-in accounts are out of usage, so room on one ends the wait.
+    #[serde(default)]
+    pub waits_for_room: bool,
     /// Why the last launch of a task that has not started was refused, by task id.
     #[serde(default)]
     pub launch_refusals: BTreeMap<String, LiveLaunchRefusal>,

@@ -5,6 +5,9 @@ use super::*;
 use alondra_domain::Event;
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "usage_hold_tests.rs"]
+mod usage_hold_tests;
+
 pub(super) fn user() -> Actor {
     Actor::User { user_id: "u".into() }
 }
@@ -911,7 +914,7 @@ fn listed_holds(s: &DomainState) -> Vec<String> {
 fn notices(outcome: &CommandOutcome) -> usize {
     outcome.effects.iter().filter(|e| matches!(e, DomainEffect::NotifyUser { .. })).count()
 }
-fn held(s: &DomainState) -> Vec<(String, ClaudeHold)> {
+fn held(s: &DomainState) -> Vec<(String, ProviderHold)> {
     s.claude_held().into_iter().map(|held| (held.task.0, held.hold)).collect()
 }
 /// The task goes on with the input its resume gave it: a new turn starts on it.
@@ -939,7 +942,7 @@ fn tasks_signed_out_of_claude_wait_on_cards_listed_and_announced_as_one() {
     for generic in [generic_t, generic_u] {
         assert!(!s.interactions.contains_key(&InteractionId::from(generic.as_str())), "no generic card");
     }
-    assert_eq!(held(&s), [("t".into(), ClaudeHold::SignedOut), ("u".into(), ClaudeHold::SignedOut)]);
+    assert_eq!(held(&s), [("t".into(), ProviderHold::SignedOut), ("u".into(), ProviderHold::SignedOut)]);
     assert_aggregate_rules(&s);
 }
 
@@ -952,7 +955,7 @@ fn signing_in_probes_one_task_and_the_model_answering_lets_every_held_task_go_on
     fail_turn(&mut s, "u", "turn-1", "authentication_failed", Some(401));
     let listed = listed_holds(&s).pop().unwrap();
     must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: listed.as_str().into(), option_id: SIGNED_IN.into(), inputs: BTreeMap::new() });
-    assert_eq!(held(&s), [("u".into(), ClaudeHold::SignedOut)], "one task probes");
+    assert_eq!(held(&s), [("u".into(), ProviderHold::SignedOut)], "one task probes");
     assert_eq!(kinds(&s, "t").last().map(String::as_str), Some("resumed"));
     assert_eq!(listed_holds(&s), Vec::<String>::new(), "nothing to press while the probe runs");
     turn_on_resumed(&mut s, "t", "turn-2");
@@ -976,7 +979,7 @@ fn a_probe_that_fails_again_lists_the_one_card_again() {
     let again = fail_turn(&mut s, "t", "turn-2", "authentication_failed", Some(401));
     assert_eq!(notices(&again), 0, "the user already knows");
     assert_eq!(listed_holds(&s).len(), 1, "one card to press again");
-    assert_eq!(held(&s), [("t".into(), ClaudeHold::SignedOut), ("u".into(), ClaudeHold::SignedOut)]);
+    assert_eq!(held(&s), [("t".into(), ProviderHold::SignedOut), ("u".into(), ProviderHold::SignedOut)]);
     assert_aggregate_rules(&s);
 }
 
@@ -993,23 +996,23 @@ fn an_outage_or_the_usage_limit_is_listed_once_unannounced_and_a_probe_lets_exac
         failure: Some(SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: Some(4_102_444_800), ..Default::default() }), failed: None });
     assert_eq!((notices(&outage), notices(&usage)), (0, 0), "never announced");
     assert!(listed_holds(&s).is_empty(), "the outage waits for Alondra's retry and the limit for its reset, without a card: {:?}", listed_holds(&s));
-    assert_eq!(held(&s), [("t".into(), ClaudeHold::Outage), ("u".into(), ClaudeHold::Outage), ("v".into(), ClaudeHold::Usage)]);
-    let limit = s.claude_held().into_iter().find(|held| held.hold == ClaudeHold::Usage).unwrap();
+    assert_eq!(held(&s), [("t".into(), ProviderHold::Outage), ("u".into(), ProviderHold::Outage), ("v".into(), ProviderHold::Usage)]);
+    let limit = s.claude_held().into_iter().find(|held| held.hold == ProviderHold::Usage).unwrap();
     assert_eq!(limit.resets_at, Some(4_102_444_800), "the reset Claude gave");
-    assert_eq!(exec(&mut s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ClaudeHold::SignedOut, account: None }).unwrap_err().code, "invalid_input",
+    assert_eq!(exec(&mut s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ProviderHold::SignedOut, account: None }).unwrap_err().code, "invalid_input",
         "only the user's answer probes the sign-in");
-    assert_eq!(exec(&mut s, user(), Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ClaudeHold::Outage, account: None }).unwrap_err().code, "forbidden");
-    must(&mut s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ClaudeHold::Outage, account: None });
-    assert_eq!(held(&s), [("u".into(), ClaudeHold::Outage), ("v".into(), ClaudeHold::Usage)], "one probe, the oldest");
+    assert_eq!(exec(&mut s, user(), Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ProviderHold::Outage, account: None }).unwrap_err().code, "forbidden");
+    must(&mut s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ProviderHold::Outage, account: None });
+    assert_eq!(held(&s), [("u".into(), ProviderHold::Outage), ("v".into(), ProviderHold::Usage)], "one probe, the oldest");
     let resumed_text = |s: &DomainState, id: &str| s.lifecycle_journal[&TaskId::from(id)].iter().rev()
         .find_map(|record| match record { LifecycleRecord::Resumed { text, .. } => text.clone(), _ => None });
     assert_eq!(resumed_text(&s, "t").as_deref(), Some(GO_ON), "the API answers again");
-    must(&mut s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ClaudeHold::Usage, account: None });
-    assert_eq!(held(&s), [("u".into(), ClaudeHold::Outage)]);
+    must(&mut s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ProviderHold::Usage, account: None });
+    assert_eq!(held(&s), [("u".into(), ProviderHold::Outage)]);
     let renewed = resumed_text(&s, "v").expect("the limit's task is told to go on");
     assert!(renewed.starts_with("Your usage limit has renewed: Claude answers again. Go on with your task now"), "{renewed}");
     assert!(renewed.contains("never wait for one with sleep, cron or a background loop"), "{renewed}");
-    assert_eq!(exec(&mut s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ClaudeHold::Usage, account: None }).unwrap_err().code, "not_found");
+    assert_eq!(exec(&mut s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ProviderHold::Usage, account: None }).unwrap_err().code, "not_found");
     assert_aggregate_rules(&s);
 }
 
@@ -1026,9 +1029,9 @@ fn an_outage_card_shows_only_once_a_retry_fails_too_with_what_claude_code_said()
         failure: Some(unreachable.clone()), failed: None });
     let outcome = fail(&mut s, "turn-1");
     assert_eq!(notices(&outcome), 0);
-    assert_eq!(held(&s), [("t".into(), ClaudeHold::Outage)]);
+    assert_eq!(held(&s), [("t".into(), ProviderHold::Outage)]);
     assert!(listed_holds(&s).is_empty(), "the first failure waits for Alondra's retry: {:?}", listed_holds(&s));
-    must(&mut s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ClaudeHold::Outage, account: None });
+    must(&mut s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ProviderHold::Outage, account: None });
     turn_on_resumed(&mut s, "t", "turn-2");
     fail(&mut s, "turn-2");
     let listed = listed_holds(&s);
@@ -1036,13 +1039,13 @@ fn an_outage_card_shows_only_once_a_retry_fails_too_with_what_claude_code_said()
     let card = s.interactions.values().find(|card| card.id.0 == listed[0]).unwrap();
     assert_eq!(card.system_card, Some(SystemCard::ClaudeOutage { quiet: false, detail: Some("connection_failed".into()), said: Some(said.into()) }));
 
-    must(&mut s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ClaudeHold::Outage, account: None });
+    must(&mut s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ProviderHold::Outage, account: None });
     turn_on_resumed(&mut s, "t", "turn-3");
     must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![RuntimeObservation::ModelAnswered] });
     must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-3".into(), failure: None, failed: None });
     must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![RuntimeObservation::TurnUnprompted { turn: "turn-4".into() }] });
     fail(&mut s, "turn-4");
-    assert_eq!(held(&s), [("t".into(), ClaudeHold::Outage)]);
+    assert_eq!(held(&s), [("t".into(), ProviderHold::Outage)]);
     assert!(listed_holds(&s).is_empty(), "a failure after a turn that worked waits for a retry again: {:?}", listed_holds(&s));
     assert_aggregate_rules(&s);
 }
@@ -1063,13 +1066,13 @@ fn the_usage_limit_is_a_wait_of_its_task_and_never_a_card_for_the_user() {
     assert!(s.open_user_card(&"t".into()).is_none(), "the task asks the user nothing");
     assert!(!s.node_waits_on_user(&AgentId("a".into())), "nothing waits on the user, so the gate counts no wait on the user");
     assert_eq!(s.usage_resets_by_task(1), BTreeMap::from([(TaskId::from("t"), 4_102_444_800_000)]), "the reset reaches the task's state");
-    assert_eq!(held(&s), [("t".into(), ClaudeHold::Usage)], "the hidden card still anchors the wait");
-    must(&mut s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ClaudeHold::Usage, account: None });
+    assert_eq!(held(&s), [("t".into(), ProviderHold::Usage)], "the hidden card still anchors the wait");
+    must(&mut s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ProviderHold::Usage, account: None });
     assert!(matches!(s.live_state(&"t".into()), Some(alondra_domain::LiveState::Working(_))), "the reset lets it go on");
     assert_aggregate_rules(&s);
 }
 #[test]
-fn a_codex_limit_waits_without_a_card_and_comes_back_when_its_accounts_window_resets() {
+fn a_codex_limit_waits_without_a_card_and_shows_no_reset_its_refusal_did_not_give() {
     use alondra_core::usage::{AccountUsage, Share, UsageWindow, WindowKind, WindowReading};
     let mut s = world();
     sdk_turn_on_provider(&mut s, alondra_core::accounts::Provider::Codex, "t", "a", "turn-1", None);
@@ -1077,9 +1080,9 @@ fn a_codex_limit_waits_without_a_card_and_comes_back_when_its_accounts_window_re
         windows: vec![UsageWindow { measured_at: 1, reading: WindowReading { kind: WindowKind::Other("codex:account:primary:10080".into()), used: Share::FULL, exhausted: true, resets_at: Some(5_000) } }] });
     must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(),
         failure: Some(SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: None, ..Default::default() }), failed: None });
-    assert_eq!(held(&s), [("t".into(), ClaudeHold::Usage)]);
+    assert_eq!(held(&s), [("t".into(), ProviderHold::Usage)]);
     assert!(listed_holds(&s).is_empty(), "no card in Waiting for You: {:?}", listed_holds(&s));
-    assert_eq!(s.usage_resets_by_task(1), BTreeMap::from([(TaskId::from("t"), 5_000)]), "the account's week says when");
+    assert!(s.usage_resets_by_task(1).is_empty(), "only a reset its provider gave with the refusal is shown");
     assert_aggregate_rules(&s);
 }
 // 25 Oct, t-codex-support-design: the limit paused the task, then work of its own ended and
@@ -1104,8 +1107,8 @@ fn a_turn_that_hits_the_limit_while_the_limit_already_holds_its_task_ends_on_the
         failure: Some(SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: Some(4_102_444_800), ..Default::default() }), failed: None });
     assert_eq!(kinds(&s, "t").last().map(String::as_str), Some("turn_ended"), "the end of the turn is recorded");
     assert_eq!(s.live_state(&"t".into()), Some(usage), "the task still waits for the usage limit");
-    assert_eq!(held(&s), [("t".into(), ClaudeHold::Usage)], "on one card");
-    must(&mut s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ClaudeHold::Usage, account: None });
+    assert_eq!(held(&s), [("t".into(), ProviderHold::Usage)], "on one card");
+    must(&mut s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ProviderHold::Usage, account: None });
     assert!(matches!(s.live_state(&"t".into()), Some(alondra_domain::LiveState::Working(_))), "the reset lets it go on");
     assert_aggregate_rules(&s);
 }
@@ -1124,9 +1127,9 @@ fn a_turn_the_limit_ends_while_the_api_holds_its_task_waits_for_the_limit_instea
     must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-2".into(),
         failure: Some(SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: Some(4_102_444_800), ..Default::default() }), failed: None });
     assert!(outage(&s).withdrawn, "the API answered, with the limit");
-    assert_eq!(held(&s), [("t".into(), ClaudeHold::Usage)]);
+    assert_eq!(held(&s), [("t".into(), ProviderHold::Usage)]);
     assert_eq!(s.live_state(&"t".into()), Some(alondra_domain::LiveState::WaitingCapacity(alondra_domain::Capacity::Usage)));
-    must(&mut s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ClaudeHold::Usage, account: None });
+    must(&mut s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ProviderHold::Usage, account: None });
     assert!(held(&s).is_empty());
     assert_aggregate_rules(&s);
 }
@@ -1161,11 +1164,11 @@ fn claude_answering_on_one_account_lets_only_that_accounts_held_tasks_go_on() {
     }
     assert!(listed_holds(&s).is_empty(), "each account's limit waits without a card: {:?}", listed_holds(&s));
     let probed = |s: &DomainState| s.claude_held().into_iter().map(|held| (held.task.0, held.account.to_string())).collect::<Vec<_>>();
-    must(&mut s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ClaudeHold::Usage, account: Some(alondra_core::accounts::AccountId::parse("work").unwrap()) });
+    must(&mut s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ProviderHold::Usage, account: Some(alondra_core::accounts::AccountId::parse("work").unwrap()) });
     assert_eq!(probed(&s), [("t".into(), "default".into()), ("u".into(), "default".into()), ("w".into(), "work".into())], "the work account's reset probes one of its own");
     turn_on_resumed(&mut s, "v", "turn-2");
     must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "v".into(), generation: 1, facts: vec![RuntimeObservation::ModelAnswered] });
-    assert_eq!(held(&s), [("t".into(), ClaudeHold::Usage), ("u".into(), ClaudeHold::Usage)], "the default account is still out: its tasks wait");
+    assert_eq!(held(&s), [("t".into(), ProviderHold::Usage), ("u".into(), ProviderHold::Usage)], "the default account is still out: its tasks wait");
     assert_eq!(kinds(&s, "w").last().map(String::as_str), Some("resumed"), "the rest of the work account goes on");
     assert!(listed_holds(&s).is_empty(), "the default account's limit still waits without a card");
     assert_aggregate_rules(&s);
@@ -1194,7 +1197,7 @@ fn an_existing_legacy_execution_cannot_leave_its_accounts_limit_on_another_accou
     assert_eq!(admit_off_limit(&mut s,"t","m","work",&card).unwrap_err().code,"invalid_input","same account does not bypass its hold");
     assert_eq!(s.task_account(&"t".into()),alondra_core::accounts::AccountId::parse("work").unwrap());
     assert_eq!(s.tasks[&TaskId::from("t")].agent_id,Some("a".into()));assert!(!s.interactions[&card].withdrawn);
-    must(&mut s,Actor::System,Command::ProbeClaudeAccess{provider:alondra_core::accounts::Provider::Claude,hold:ClaudeHold::Usage,account:Some(alondra_core::accounts::AccountId::parse("work").unwrap())});
+    must(&mut s,Actor::System,Command::ProbeClaudeAccess{provider:alondra_core::accounts::Provider::Claude,hold:ProviderHold::Usage,account:Some(alondra_core::accounts::AccountId::parse("work").unwrap())});
     turn_on_resumed(&mut s,"t","turn-2");
     must(&mut s,Actor::System,Command::RecordRuntimeFacts{task_id:"t".into(),generation:1,facts:vec![RuntimeObservation::ModelAnswered]});
     assert_eq!(s.task_account(&"t".into()),alondra_core::accounts::AccountId::parse("work").unwrap());
@@ -1232,10 +1235,10 @@ fn the_api_answering_on_any_account_lets_every_task_the_outage_held_go_on() {
     fail_turn(&mut s, "u", "turn-1", "overloaded", Some(529));
     usage_turn(&mut s, "v", 4_102_448_400);
     assert!(listed_holds(&s).is_empty(), "the API waits for Alondra's retry, and the limit for its reset, without a card: {:?}", listed_holds(&s));
-    must(&mut s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ClaudeHold::Outage, account: None });
+    must(&mut s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ProviderHold::Outage, account: None });
     turn_on_resumed(&mut s, "t", "turn-2");
     must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![RuntimeObservation::ModelAnswered] });
-    assert_eq!(held(&s), [("v".into(), ClaudeHold::Usage)], "the API works for the work account too; its limit still stands");
+    assert_eq!(held(&s), [("v".into(), ProviderHold::Usage)], "the API works for the work account too; its limit still stands");
     assert_aggregate_rules(&s);
 }
 
@@ -1272,7 +1275,7 @@ fn a_refusal_signing_in_cannot_fix_asks_on_the_tasks_own_card_with_its_reason() 
 }
 
 fn probe_outage(s: &mut DomainState) {
-    must(s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ClaudeHold::Outage, account: None });
+    must(s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ProviderHold::Outage, account: None });
 }
 fn refusal_cards(s: &DomainState) -> Vec<String> {
     s.interactions.values().filter(|i| s.open(i) && i.card.effective_title().contains("refuses this request")).map(|i| i.id.0.clone()).collect()
@@ -1288,7 +1291,7 @@ fn a_403_on_every_task_is_one_hold_on_the_api_and_no_refusal() {
         let failed = fail_turn(&mut s, task, "turn-1", "authentication_failed", Some(403));
         assert_eq!(notices(&failed), 0, "{task}: waiting out the API is never announced");
     }
-    assert_eq!(held(&s), [("t".into(), ClaudeHold::Outage), ("u".into(), ClaudeHold::Outage)]);
+    assert_eq!(held(&s), [("t".into(), ProviderHold::Outage), ("u".into(), ProviderHold::Outage)]);
     probe_outage(&mut s);
     turn_on_resumed(&mut s, "t", "turn-2");
     fail_turn(&mut s, "t", "turn-2", "authentication_failed", Some(403));
@@ -1305,7 +1308,7 @@ fn a_403_the_task_alone_gets_again_after_waiting_is_its_refusal() {
     let mut s = world();
     sdk_turn(&mut s, "t", "a");
     fail_turn(&mut s, "t", "turn-1", "authentication_failed", Some(403));
-    assert_eq!(held(&s), [("t".into(), ClaudeHold::Outage)], "a first 403 may be the API's");
+    assert_eq!(held(&s), [("t".into(), ProviderHold::Outage)], "a first 403 may be the API's");
     assert_eq!(refusal_cards(&s), Vec::<String>::new());
     probe_outage(&mut s);
     turn_on_resumed(&mut s, "t", "turn-2");
@@ -2196,7 +2199,7 @@ fn a_task_the_usage_limit_holds_is_not_lost_when_its_host_ends_and_gives_up_its_
     let lost = must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its new host stopped".into(), quiet: false, signed_out: false, node: None });
     assert!(!s.interactions.keys().any(|id| id.0.starts_with(HOST_LOST_PREFIX)), "no lost-host card");
     assert_eq!(notices(&lost), 0);
-    assert_eq!(held(&s), [("t".into(), ClaudeHold::Usage)], "it still waits for the limit");
+    assert_eq!(held(&s), [("t".into(), ProviderHold::Usage)], "it still waits for the limit");
     assert_eq!(s.live_state(&"t".into()), Some(alondra_domain::LiveState::WaitingCapacity(alondra_domain::Capacity::Usage)));
 }
 
@@ -2426,7 +2429,7 @@ fn provider_qualified_sign_out_grouping_and_answers_never_cross_equal_default_sl
     turn_on_resumed(&mut s,"u","turn-2");
     must(&mut s,Actor::System,Command::RecordRuntimeFacts {task_id:"u".into(),generation:1,facts:vec![RuntimeObservation::ModelAnswered]});
     assert_eq!(state(&s,Provider::Codex),AccountState::SignedIn); assert_eq!(state(&s,Provider::Claude),AccountState::SignedOut);
-    assert_eq!(held(&s),[("t".into(),ClaudeHold::SignedOut)]);
+    assert_eq!(held(&s),[("t".into(),ProviderHold::SignedOut)]);
 }
 
 #[test]
@@ -2437,11 +2440,11 @@ fn a_codex_outage_probe_and_answer_do_not_release_claudes_outage() {
     fail_turn(&mut s,"t","turn-1","overloaded_error",Some(503)); fail_turn(&mut s,"u","turn-1","overloaded_error",Some(503));
     assert_eq!(listed_holds(&s).len(),1,"Codex's outage is a card of its own; Claude's waits for Alondra's retry without one");
     assert_eq!(s.claude_held().len(),2,"outages of different services never group together");
-    must(&mut s,Actor::System,Command::ProbeClaudeAccess {provider:Provider::Codex,hold:ClaudeHold::Outage,account:None});
-    assert_eq!(held(&s),[("t".into(),ClaudeHold::Outage)]);
+    must(&mut s,Actor::System,Command::ProbeClaudeAccess {provider:Provider::Codex,hold:ProviderHold::Outage,account:None});
+    assert_eq!(held(&s),[("t".into(),ProviderHold::Outage)]);
     turn_on_resumed(&mut s,"u","turn-2");
     must(&mut s,Actor::System,Command::RecordRuntimeFacts {task_id:"u".into(),generation:1,facts:vec![RuntimeObservation::ModelAnswered]});
-    assert_eq!(held(&s),[("t".into(),ClaudeHold::Outage)]);
+    assert_eq!(held(&s),[("t".into(),ProviderHold::Outage)]);
 }
 
 #[test]
@@ -2459,9 +2462,9 @@ fn quota_never_changes_the_provider_of_a_started_legacy_execution_even_when_defa
 
 #[test]
 fn legacy_probe_wire_defaults_to_claude_and_codex_is_explicit() {
-    let legacy=Command::ProbeClaudeAccess {provider:alondra_core::accounts::Provider::Claude,hold:ClaudeHold::Usage,account:None};
+    let legacy=Command::ProbeClaudeAccess {provider:alondra_core::accounts::Provider::Claude,hold:ProviderHold::Usage,account:None};
     let value=serde_json::to_value(&legacy).unwrap(); assert!(value.get("provider").is_none()); assert_eq!(serde_json::from_value::<Command>(value).unwrap(),legacy);
-    let code=Command::ProbeClaudeAccess {provider:alondra_core::accounts::Provider::Codex,hold:ClaudeHold::Usage,account:None};
+    let code=Command::ProbeClaudeAccess {provider:alondra_core::accounts::Provider::Codex,hold:ProviderHold::Usage,account:None};
     assert_eq!(serde_json::to_value(&code).unwrap()["provider"],"codex");
 }
 
@@ -2511,7 +2514,7 @@ fn a_proven_new_identity_does_not_inherit_a_previous_identity_auth_hold() {
         seen.iter_mut().find(|account| account.provider == provider).unwrap().state = AccountState::SignedIn;
         must(&mut state, Actor::System, Command::RecordAccounts { accounts: seen, reserve: alondra_core::usage::default_reserve() });
         assert_eq!(state.accounts.iter().find(|account| account.provider == provider).unwrap().state, AccountState::SignedIn, "an unavailable B probe cannot reapply A's hold");
-        assert_eq!(exec(&mut state, Actor::System, Command::ProbeClaudeAccess { provider, hold: ClaudeHold::SignedOut, account: Some(key.account.clone()) }).unwrap_err().code, "invalid_input", "automatic probes never resume authentication holds; user confirmation is required");
+        assert_eq!(exec(&mut state, Actor::System, Command::ProbeClaudeAccess { provider, hold: ProviderHold::SignedOut, account: Some(key.account.clone()) }).unwrap_err().code, "invalid_input", "automatic probes never resume authentication holds; user confirmation is required");
         assert_eq!(exec(&mut state, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: hold.clone(), option_id: SIGNED_IN.into(), inputs: BTreeMap::new() }).unwrap_err().code, "account_credentials_changed");
         assert_eq!(state.lifecycle_journal[&TaskId::from("t")], journal);
         assert_eq!(state.tasks[&TaskId::from("t")].account_key(), key);
@@ -2542,7 +2545,7 @@ fn same_identity_reauthentication_keeps_its_usage_wait_attached_to_the_existing_
         assert_eq!(state.accounts.iter().find(|account| account.provider == provider).unwrap().sign_ins, 1);
         assert_eq!(state.claude_held().len(), 1, "same-identity renewal never orphans the current usage wait");
         assert_eq!(state.account_usage, quota, "reauthentication is not evidence the quota reset");
-        must(&mut state, Actor::System, Command::ProbeClaudeAccess { provider, hold: ClaudeHold::Usage, account: Some(key.account.clone()) });
+        must(&mut state, Actor::System, Command::ProbeClaudeAccess { provider, hold: ProviderHold::Usage, account: Some(key.account.clone()) });
         assert_eq!(state.lifecycle_of(&TaskId::from("t")).unwrap().execution().cloned(), execution);
         assert_eq!(state.tasks[&TaskId::from("t")].account_key(), key);
     }
@@ -2571,13 +2574,13 @@ fn typed_codex_holds_keep_creation_time_paid_authority_when_the_account_policy_c
         sdk_turn_on_provider(&mut state, Provider::Codex, "t", "a", "turn-1", None);
         record_creation(&mut state, "t", originally_paid);
         usage_turn(&mut state, "t", 4_102_444_800);
-        let card = state.interactions.values().find(|card| matches!(&card.scope, Scope::Task { task_id } if task_id.0 == "t") && ClaudeHold::of(card) == Some(ClaudeHold::Usage)).unwrap().id.clone();
+        let card = state.interactions.values().find(|card| matches!(&card.scope, Scope::Task { task_id } if task_id.0 == "t") && ProviderHold::of(card) == Some(ProviderHold::Usage)).unwrap().id.clone();
         let journal = state.lifecycle_journal[&TaskId::from("t")].clone();
         let selection = state.tasks[&TaskId::from("t")].selection.clone();
         record_policy(&mut state, !originally_paid);
         assert!(state.claude_held().is_empty(), "a different current spending policy never authorizes recovery of this existing node");
         assert!(!state.grouped_away(&state.interactions[&card]), "the existing card remains independently visible");
-        assert_eq!(exec(&mut state, Actor::System, Command::ProbeClaudeAccess { provider: Provider::Codex, hold: ClaudeHold::Usage, account: Some(key.account.clone()) }).unwrap_err().code, "not_found");
+        assert_eq!(exec(&mut state, Actor::System, Command::ProbeClaudeAccess { provider: Provider::Codex, hold: ProviderHold::Usage, account: Some(key.account.clone()) }).unwrap_err().code, "not_found");
         sdk_turn_on_provider(&mut state, Provider::Codex, "u", "b", "turn-1", None);
         record_creation(&mut state, "u", !originally_paid);
         must(&mut state, Actor::System, Command::RecordRuntimeFacts { task_id: "u".into(), generation: 1, facts: vec![RuntimeObservation::ModelAnswered] });
@@ -2585,7 +2588,7 @@ fn typed_codex_holds_keep_creation_time_paid_authority_when_the_account_policy_c
         assert_eq!(state.lifecycle_journal[&TaskId::from("t")], journal);
         assert_eq!(state.tasks[&TaskId::from("t")].selection, selection, "no new paid consent or account pin is created");
         usage_turn(&mut state, "u", 4_102_444_800);
-        let probe = exec(&mut state, Actor::System, Command::ProbeClaudeAccess { provider: Provider::Codex, hold: ClaudeHold::Usage, account: Some(key.account.clone()) });
+        let probe = exec(&mut state, Actor::System, Command::ProbeClaudeAccess { provider: Provider::Codex, hold: ProviderHold::Usage, account: Some(key.account.clone()) });
         if originally_paid { assert!(probe.is_ok(), "the independently authorized managed target remains probeable"); }
         else { assert_eq!(probe.unwrap_err().code, "not_found", "the newer paid target also remains standalone"); }
         assert!(!state.interactions[&card].withdrawn, "a probe never substitutes another session's API credential identity");
@@ -2614,12 +2617,12 @@ fn a_managed_codex_answer_never_heals_an_original_paid_target_with_the_same_publ
     let mut paid = TaskSelection::automatic(ModelProfile::General); paid.account = Some(key.clone()); paid.paid_account_grant = Some(key.clone());
     must(&mut state, Actor::System, Command::RecordTaskSelection { task_id: "t".into(), selection: paid, pending: None });
     usage_turn(&mut state, "t", 4_102_444_800);
-    let card = state.interactions.values().find(|card| matches!(&card.scope, Scope::Task { task_id } if task_id.0 == "t") && ClaudeHold::of(card) == Some(ClaudeHold::Usage)).unwrap().id.clone();
+    let card = state.interactions.values().find(|card| matches!(&card.scope, Scope::Task { task_id } if task_id.0 == "t") && ProviderHold::of(card) == Some(ProviderHold::Usage)).unwrap().id.clone();
     let journal = state.lifecycle_journal[&TaskId::from("t")].clone(); let selection = state.tasks[&TaskId::from("t")].selection.clone();
     assert!(!state.grouped_away(&state.interactions[&card]));
     must(&mut state, Actor::System, Command::RecordRuntimeFacts { task_id: "u".into(), generation: 1, facts: vec![RuntimeObservation::ModelAnswered] });
     assert!(!state.interactions[&card].withdrawn, "a managed source seal and equal Pay policy cannot identify an older API-key target");
-    assert_eq!(exec(&mut state, Actor::System, Command::ProbeClaudeAccess { provider: Provider::Codex, hold: ClaudeHold::Usage, account: Some(key.account.clone()) }).unwrap_err().code, "not_found");
+    assert_eq!(exec(&mut state, Actor::System, Command::ProbeClaudeAccess { provider: Provider::Codex, hold: ProviderHold::Usage, account: Some(key.account.clone()) }).unwrap_err().code, "not_found");
     assert_eq!(state.lifecycle_journal[&TaskId::from("t")], journal);
     assert_eq!(state.tasks[&TaskId::from("t")].selection, selection, "the original spending grant remains untouched");
 }

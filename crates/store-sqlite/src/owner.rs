@@ -582,7 +582,7 @@ impl<'connection> OwnerTransaction<'connection> {
             }
             if let Command::RecordTurnBoundary { task_id, generation, turn, failure, failed } = &envelope.command {
                 let hold = failure.as_ref()
-                    .filter(|failure| alondra_domain_model::classify_sdk(&failure.error, failure.status).and_then(alondra_domain_model::ClaudeHold::for_failure).is_some())
+                    .filter(|failure| alondra_domain_model::classify_sdk(&failure.error, failure.status).and_then(alondra_domain_model::ProviderHold::for_failure).is_some())
                     .map(|failure| CommandEnvelope {
                         command_id: format!("{}:hold", envelope.command_id.0).as_str().into(),
                         command: Command::RecordClaudeHold { task_id: task_id.clone(), generation: *generation, failure: failure.clone() },

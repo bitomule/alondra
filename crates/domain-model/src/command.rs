@@ -1025,7 +1025,7 @@ pub enum Command {
     ProbeClaudeAccess {
         #[serde(default, skip_serializing_if = "alondra_core::accounts::Provider::is_claude")]
         provider: alondra_core::accounts::Provider,
-        hold: ClaudeHold,
+        hold: ProviderHold,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         account: Option<alondra_core::accounts::AccountId>,
     },

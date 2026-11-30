@@ -3450,7 +3450,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
             instance: "instance".into(), host: "sdk-host".into(), model: None, account: None, leaves_limit: None }, false),
         (Command::RecordRuntimeFacts { task_id: ids.task.into(), generation: 1, facts: vec![RuntimeObservation::ResourceAvailable] }, false),
         (Command::RecordTurnBoundary { task_id: ids.task.into(), generation: 1, turn: "turn".into(), failure: None, failed: None }, false),
-        (Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ClaudeHold::Outage, account: None }, false),
+        (Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ProviderHold::Outage, account: None }, false),
         (Command::BeginAccountLogin { account: alondra_core::accounts::AccountKey::native(alondra_core::accounts::Provider::Codex), attempt: "attempt".into(), started_at: 0 }, true),
         (Command::CancelAccountLogin { account: alondra_core::accounts::AccountKey::native(alondra_core::accounts::Provider::Codex), attempt: "attempt".into() }, false),
         (Command::RecordAccountLogin { login: AccountLogin { account: alondra_core::accounts::AccountKey::native(alondra_core::accounts::Provider::Codex), attempt: "attempt".into(), started_at: 0, phase: AccountLoginPhase::Failed, challenge: None, error: None } }, false),

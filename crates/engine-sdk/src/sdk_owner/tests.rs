@@ -1179,8 +1179,8 @@ fn a_signed_out_turn_waits_on_the_sign_in_card_until_claude_answers_again() {
     let mut driver = slice.launch_with("Write the release notes signed-out");
     slice.settle(&mut driver);
     assert_eq!(Slice::read_cards(&*slice.domain), [], "no card that tells the task to go on");
-    let held: Vec<(String, ClaudeHold)> = slice.domain.read().state().claude_held().into_iter().map(|held| (held.task.0, held.hold)).collect();
-    assert_eq!(held, [(TASK.to_owned(), ClaudeHold::SignedOut)]);
+    let held: Vec<(String, ProviderHold)> = slice.domain.read().state().claude_held().into_iter().map(|held| (held.task.0, held.hold)).collect();
+    assert_eq!(held, [(TASK.to_owned(), ProviderHold::SignedOut)]);
     let listed = |domain: &DomainRuntime| -> Vec<InteractionId> {
         domain.read().index().waiting().iter().map(|item| { let InboxSubject::Interaction { interaction_id, .. } = &item.subject; interaction_id.clone() })
             .filter(|id| id.0.starts_with(SIGNED_OUT_PREFIX)).collect()
@@ -1215,11 +1215,11 @@ fn an_overloaded_api_holds_the_task_until_the_scheduled_probe_finds_claude_answe
     let slice = Slice::new();
     let mut driver = slice.launch_with("Write the release notes overloaded");
     slice.settle(&mut driver);
-    let held: Vec<(String, ClaudeHold)> = slice.domain.read().state().claude_held().into_iter().map(|held| (held.task.0, held.hold)).collect();
-    assert_eq!(held, [(TASK.to_owned(), ClaudeHold::Outage)]);
+    let held: Vec<(String, ProviderHold)> = slice.domain.read().state().claude_held().into_iter().map(|held| (held.task.0, held.hold)).collect();
+    assert_eq!(held, [(TASK.to_owned(), ProviderHold::Outage)]);
     assert_eq!(Slice::read_cards(&*slice.domain), [], "no card that tells the task to go on");
     slice.hosts.recover();
-    crate::claude_access::probe(&*slice.domain, ClaudeHold::Outage, None);
+    crate::provider_access::probe(&*slice.domain, ProviderHold::Outage, None);
     assert_eq!(driver.pending_permits(), 1, "the probe's dispatch reached the owner");
     driver.step(&|| false).unwrap();
     slice.settle(&mut driver);
@@ -1245,34 +1245,13 @@ fn a_turn_claude_opens_by_itself_on_the_usage_limit_that_holds_its_task_keeps_th
         driver.observe_written().unwrap();
     }
     assert!(!driver.host_to_replace(), "the owner keeps its host");
-    let held: Vec<(String, ClaudeHold)> = slice.domain.read().state().claude_held().into_iter().map(|held| (held.task.0, held.hold)).collect();
-    assert_eq!(held, [(TASK.to_owned(), ClaudeHold::Usage)], "one wait for the limit");
+    let held: Vec<(String, ProviderHold)> = slice.domain.read().state().claude_held().into_iter().map(|held| (held.task.0, held.hold)).collect();
+    assert_eq!(held, [(TASK.to_owned(), ProviderHold::Usage)], "one wait for the limit");
     assert_eq!(slice.domain.read().state().live_state(&TASK.into()), Some(alondra_domain::LiveState::WaitingCapacity(alondra_domain::Capacity::Usage)));
     driver.stop().unwrap();
 }
 
 #[cfg(not(feature = "real-hosts"))]
-// 25-26 Oct: the usage limit came back at 01:00 and the daemon woke only the nodes its hooks saw
-// stop. Usage coming back probes Claude with a task of the Agent SDK the limit holds too, whatever
-// its card says of the reset, and Claude answering it lets the task go on.
-#[test]
-fn usage_coming_back_lets_a_task_of_the_agent_sdk_the_limit_held_go_on() {
-    let slice = Slice::new();
-    let mut driver = slice.launch_with("Write the release notes rate-limited");
-    slice.settle(&mut driver);
-    let held: Vec<(String, ClaudeHold)> = slice.domain.read().state().claude_held().into_iter().map(|held| (held.task.0, held.hold)).collect();
-    assert_eq!(held, [(TASK.to_owned(), ClaudeHold::Usage)]);
-    slice.hosts.recover();
-    crate::usage_pause::wake_nodes(&*slice.domain);
-    assert_eq!(driver.pending_permits(), 1, "the probe's dispatch reached the owner");
-    driver.step(&|| false).unwrap();
-    slice.settle(&mut driver);
-    let prompts = slice.prompts();
-    assert!(prompts.last().is_some_and(|prompt| prompt.starts_with("Your usage limit has renewed")), "{prompts:?}");
-    assert!(slice.domain.read().state().claude_held().is_empty(), "Claude answered: nothing waits for the limit");
-    driver.stop().unwrap();
-}
-
 // Each launch made a provider binding of its own while the store keeps one active binding per
 // host: every task after the first was refused with BindingRevoked.
 #[cfg(not(feature = "real-hosts"))]

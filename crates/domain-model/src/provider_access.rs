@@ -39,13 +39,13 @@ pub const MOVED_ON: &str = concat!("Your task now runs on another Claude account
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum ClaudeHold {
+pub enum ProviderHold {
     SignedOut,
     Outage,
     Usage,
 }
 
-impl ClaudeHold {
+impl ProviderHold {
     pub fn for_failure(kind: SdkFailureKind) -> Option<Self> {
         match kind {
             SdkFailureKind::SignedOut => Some(Self::SignedOut),
@@ -104,7 +104,7 @@ impl ClaudeHold {
         match self {
             Self::SignedOut => "Claude Code's sign-in expired, so the tasks that run through it wait. Open Terminal, run claude and sign in with /login, then press I signed in.",
             Self::Outage => "The Claude API kept failing after Claude Code's own retries. Alondra tries one task again every 2 minutes; when Claude answers, every waiting task goes on.",
-            Self::Usage => "The tasks that run through Claude Code wait until the limit resets. Alondra tries one then; when Claude answers, every waiting task goes on.",
+            Self::Usage => "The tasks that run through Claude wait until the limit resets or the usage meter shows the account has room again. Alondra tries one then; when Claude answers, every waiting task goes on.",
         }
     }
 }
@@ -112,24 +112,24 @@ impl ClaudeHold {
 
 /// A task Claude holds, the card it waits on and the account it runs on.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ClaudeHeld {
+pub struct ProviderHeld {
     pub provider: Provider,
     pub task: TaskId,
-    pub hold: ClaudeHold,
+    pub hold: ProviderHold,
     pub card: InteractionId,
     pub account: AccountId,
     /// When the usage limit resets, in Unix seconds, when Claude said.
     pub resets_at: Option<u64>,
 }
 
-impl ClaudeHeld {
+impl ProviderHeld {
     /// What the hold waits for: the API, for every account; a sign-in or a limit, of its account.
-    pub fn waits_for(&self) -> (Provider, ClaudeHold, Option<AccountId>) {
+    pub fn waits_for(&self) -> (Provider, ProviderHold, Option<AccountId>) {
         (self.provider, self.hold, self.hold.of_account(&self.account))
     }
 }
 
-impl ClaudeHold {
+impl ProviderHold {
     /// The account a hold of a task on `account` waits for; none for the API, which is shared.
     pub fn of_account(self, account: &AccountId) -> Option<AccountId> {
         (self != Self::Outage).then(|| account.clone())
@@ -138,7 +138,7 @@ impl ClaudeHold {
 
 /// A task's last pause (true) or resume (false) on a Claude hold, and whether a turn ended after it.
 fn last_hold<'a>(journal: &'a Journal, cards: &BTreeMap<InteractionId, Interaction>) -> Option<(&'a InteractionId, bool, bool)> {
-    let held = |card: &InteractionId| cards.get(card).and_then(ClaudeHold::of).is_some();
+    let held = |card: &InteractionId| cards.get(card).and_then(ProviderHold::of).is_some();
     let mut ended_since = false;
     for record in journal.iter().rev() {
         match record {
@@ -153,24 +153,24 @@ fn last_hold<'a>(journal: &'a Journal, cards: &BTreeMap<InteractionId, Interacti
 
 impl DomainState {
     /// The Claude hold `card` stands for, when it is one of Alondra's hold cards.
-    pub fn claude_hold(&self, card: &InteractionId) -> Option<ClaudeHold> {
-        self.interactions.get(card).and_then(ClaudeHold::of)
+    pub fn claude_hold(&self, card: &InteractionId) -> Option<ProviderHold> {
+        self.interactions.get(card).and_then(ProviderHold::of)
     }
 
     /// Whether `task` fails on its own: it went on from waiting out the API, its turn failed again
     /// before ending, and no other task of its provider still waits for the API.
     pub fn refused_alone(&self, task: &TaskId) -> bool {
         let Some(journal) = self.lifecycle_journal.get(task) else { return false };
-        let back_from_outage = matches!(last_hold(journal, &self.interactions), Some((card, false, false)) if self.claude_hold(card) == Some(ClaudeHold::Outage));
+        let back_from_outage = matches!(last_hold(journal, &self.interactions), Some((card, false, false)) if self.claude_hold(card) == Some(ProviderHold::Outage));
         let provider = self.task_account_key(task).provider;
-        back_from_outage && !self.claude_held().iter().any(|held| held.task != *task && held.provider == provider && held.hold == ClaudeHold::Outage)
+        back_from_outage && !self.claude_held().iter().any(|held| held.task != *task && held.provider == provider && held.hold == ProviderHold::Outage)
     }
 
     /// Whether `task` went on from waiting out the API, as Alondra's retry or the user's, and its
     /// turn has not ended since: a failure now is the API failing again after a retry.
     pub fn retried_on_outage(&self, task: &TaskId) -> bool {
         self.lifecycle_journal.get(task).is_some_and(|journal| {
-            matches!(last_hold(journal, &self.interactions), Some((card, false, false)) if self.claude_hold(card) == Some(ClaudeHold::Outage))
+            matches!(last_hold(journal, &self.interactions), Some((card, false, false)) if self.claude_hold(card) == Some(ProviderHold::Outage))
         })
     }
 
@@ -207,7 +207,7 @@ impl DomainState {
         card.card.cause.as_ref().is_none_or(|cause| *cause == credential_cause(&key, generation))
     }
 
-    pub fn claude_held(&self) -> Vec<ClaudeHeld> {
+    pub fn claude_held(&self) -> Vec<ProviderHeld> {
         let mut held = vec![];
         for (task, journal) in &self.lifecycle_journal {
             if self.tasks.get(task).is_none_or(Task::over) {
@@ -219,28 +219,27 @@ impl DomainState {
                 lifecycle.cards().iter().any(|(id, reason)| *id == card && *reason == LifecycleWait::Pause)
             });
             if waits && self.interactions.get(card).is_none_or(|card| self.current_hold_credentials(card)) {
-                held.push(ClaudeHeld { provider: self.task_account_key(task).provider, task: task.clone(), hold, card: card.clone(), account: self.task_account(task), resets_at: self.usage_resets_at(card) });
+                held.push(ProviderHeld { provider: self.task_account_key(task).provider, task: task.clone(), hold, card: card.clone(), account: self.task_account(task), resets_at: self.usage_resets_at(card) });
             }
         }
         held
     }
 
-    /// When the usage limit that holds each task comes back, in milliseconds: what the hold's
-    /// provider said, else when its account's windows that ran out reset.
+    /// The reset time, in milliseconds, the provider gave each task its usage limit holds, while
+    /// that time is ahead of `now`.
     pub fn usage_resets_by_task(&self, now: alondra_core::Millis) -> BTreeMap<TaskId, alondra_core::Millis> {
         self.claude_held().into_iter()
-            .filter(|held| held.hold == ClaudeHold::Usage)
+            .filter(|held| held.hold == ProviderHold::Usage)
             .filter_map(|held| {
-                let said = held.resets_at.and_then(|seconds| alondra_core::Millis::try_from(seconds).ok()?.checked_mul(1000));
-                let account = || self.account_usage.iter().find(|usage| usage.provider == held.provider && usage.account == held.account)?.plan_exhausted_until(now);
-                Some((held.task, said.or_else(account)?))
+                let said = alondra_core::Millis::try_from(held.resets_at?).ok()?.checked_mul(1000)?;
+                (said > now).then_some((held.task, said))
             })
             .collect()
     }
 
     /// What a hold's card waits for: its hold, and the account of its task unless it waits for the API.
-    pub fn claude_card_waits_for(&self, card: &Interaction) -> Option<(ClaudeHold, Option<AccountId>)> {
-        let hold = ClaudeHold::of(card)?;
+    pub fn claude_card_waits_for(&self, card: &Interaction) -> Option<(ProviderHold, Option<AccountId>)> {
+        let hold = ProviderHold::of(card)?;
         if !self.current_hold_credentials(card) { return None; }
         let account = match &card.scope {
             Scope::Task { task_id } => self.task_account(task_id),
@@ -249,14 +248,14 @@ impl DomainState {
         Some((hold, hold.of_account(&account)))
     }
 
-    pub fn provider_card_waits_for(&self, card: &Interaction) -> Option<(Provider, ClaudeHold, Option<AccountId>)> {
+    pub fn provider_card_waits_for(&self, card: &Interaction) -> Option<(Provider, ProviderHold, Option<AccountId>)> {
         let (hold, account) = self.claude_card_waits_for(card)?;
         let provider = match &card.scope { Scope::Task { task_id } => self.task_account_key(task_id).provider, _ => Provider::Claude };
         Some((provider,hold,account))
     }
 
     /// The holds a probe runs for now: a task sent on from one whose next turn has not ended.
-    pub fn probing(&self) -> BTreeSet<(Provider, ClaudeHold, Option<AccountId>)> {
+    pub fn probing(&self) -> BTreeSet<(Provider, ProviderHold, Option<AccountId>)> {
         self.lifecycle_journal
             .iter()
             .filter(|(task, _)| self.tasks.get(*task).is_some_and(|t| !t.over()))
@@ -273,7 +272,7 @@ impl DomainState {
     /// of sight.
     pub fn shown_claude_cards(&self) -> BTreeSet<InteractionId> {
         let probing = self.probing();
-        let mut oldest: BTreeMap<(Provider, ClaudeHold, Option<AccountId>), &Interaction> = BTreeMap::new();
+        let mut oldest: BTreeMap<(Provider, ProviderHold, Option<AccountId>), &Interaction> = BTreeMap::new();
         for card in self.interactions.values().filter(|i| i.author == Author::System && self.open(i)) {
             let Some(waits_for) = self.provider_card_waits_for(card) else { continue };
             if probing.contains(&waits_for) || matches!(card.system_card, Some(SystemCard::ClaudeOutage { quiet: true, .. })) {
@@ -310,22 +309,22 @@ impl DomainState {
     /// refuses the end of the turn: the same hold stays as it is, a hold on the API gives way to
     /// the sign-in or the limit, and any other pause (the user's, the machine's) stands, so the
     /// next turn meets the hold again if it still holds. Nor does a lifecycle that cannot wait now.
-    pub fn hold_on_claude(&mut self, task: &TaskId, hold: ClaudeHold, failure: &SdkApiFailure, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<(), DomainError> {
+    pub fn hold_on_claude(&mut self, task: &TaskId, hold: ProviderHold, failure: &SdkApiFailure, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<(), DomainError> {
         let resets_at = failure.resets_at;
         let standing = self.lifecycle(lifecycles, task)?.cards().into_iter()
             .find(|(_, reason)| *reason == LifecycleWait::Pause)
             .map(|(card, _)| card.clone());
         let replaced = match &standing {
             None => None,
-            Some(card) if self.claude_hold(card) == Some(ClaudeHold::Outage) && hold != ClaudeHold::Outage => Some(card.clone()),
+            Some(card) if self.claude_hold(card) == Some(ProviderHold::Outage) && hold != ProviderHold::Outage => Some(card.clone()),
             Some(_) => return Ok(()),
         };
         let revision = self.revision + 1;
         let id = InteractionId(match (hold, resets_at) {
-            (ClaudeHold::SignedOut, _) => format!("{SIGNED_OUT_PREFIX}{task}-{revision}"),
-            (ClaudeHold::Outage, _) => format!("{OUTAGE_PREFIX}{task}-{revision}"),
-            (ClaudeHold::Usage, Some(at)) => format!("{USAGE_UNTIL}{at}-{task}-{revision}"),
-            (ClaudeHold::Usage, None) => format!("{USAGE_PREFIX}{task}-{revision}"),
+            (ProviderHold::SignedOut, _) => format!("{SIGNED_OUT_PREFIX}{task}-{revision}"),
+            (ProviderHold::Outage, _) => format!("{OUTAGE_PREFIX}{task}-{revision}"),
+            (ProviderHold::Usage, Some(at)) => format!("{USAGE_UNTIL}{at}-{task}-{revision}"),
+            (ProviderHold::Usage, None) => format!("{USAGE_PREFIX}{task}-{revision}"),
         });
         let paused = LifecycleRecord::Paused { card: id.clone(), owner: Some(hold.owner().into()) };
         let records: Vec<LifecycleRecord> = replaced.iter().map(|card| LifecycleRecord::PauseEnded { card: card.clone() }).chain([paused]).collect();
@@ -335,9 +334,9 @@ impl DomainState {
         }
         let key = self.task_account_key(task);
         let account = key.account.clone();
-        let announce = hold == ClaudeHold::SignedOut
+        let announce = hold == ProviderHold::SignedOut
             && !self.claude_held().iter().any(|held| held.waits_for() == (key.provider, hold, Some(account.clone())));
-        if hold == ClaudeHold::SignedOut {
+        if hold == ProviderHold::SignedOut {
             self.account_signed_out(&key);
         }
         if let Some(card) = &replaced {
@@ -361,7 +360,7 @@ impl DomainState {
     pub fn claude_answered(&mut self, source: &TaskId, account: &AccountKey, lifecycles: &mut Lifecycles) -> Result<(), DomainError> {
         for held in self.claude_held() {
             if account.provider == Provider::Codex && held.task != *source { continue; }
-            if held.provider == account.provider && (held.hold == ClaudeHold::Outage || held.account == account.account) {
+            if held.provider == account.provider && (held.hold == ProviderHold::Outage || held.account == account.account) {
                 self.withdraw_hold(&held.card);
                 self.resume_held(&held, None, lifecycles)?;
             }
@@ -379,8 +378,8 @@ impl DomainState {
     /// account now: its turn ended on the limit, nothing else holds it and it runs through the
     /// SDK. The daemon moves only such a task (`move_when_exhausted`), and the admission that
     /// moves it is judged again.
-    pub fn held_by_limit(&self, task: &TaskId) -> Option<ClaudeHeld> {
-        let held = self.claude_held().into_iter().find(|held| held.task == *task && held.hold == ClaudeHold::Usage)?;
+    pub fn held_by_limit(&self, task: &TaskId) -> Option<ProviderHeld> {
+        let held = self.claude_held().into_iter().find(|held| held.task == *task && held.hold == ProviderHold::Usage)?;
         let node = self.tasks.get(task)?.agent_id.clone()?;
         let mut lifecycle = self.lifecycle_of(task).ok()?;
         if lifecycle.execution()?.host().as_str() == alondra_domain::CLAUDE_BG_HOST {
@@ -417,7 +416,7 @@ impl DomainState {
         }
     }
 
-    pub fn resume_held(&mut self, held: &ClaudeHeld, written: Option<&str>, lifecycles: &mut Lifecycles) -> Result<(), DomainError> {
+    pub fn resume_held(&mut self, held: &ProviderHeld, written: Option<&str>, lifecycles: &mut Lifecycles) -> Result<(), DomainError> {
         let mut text = String::from(if held.provider == Provider::Claude { held.hold.go_on() } else { "Continue your existing task. Alondra manages provider waits; do not poll, sleep or schedule a retry yourself." });
         if let Some(written) = written {
             text.push_str("\n\nThe user wrote: ");
@@ -434,7 +433,7 @@ pub fn credential_cause(key: &AccountKey, generation: u64) -> String {
     cause
 }
 
-fn hold_card(id: InteractionId, task: &TaskId, provider: Provider, hold: ClaudeHold, system: SystemCard, revision: u64) -> Interaction {
+fn hold_card(id: InteractionId, task: &TaskId, provider: Provider, hold: ProviderHold, system: SystemCard, revision: u64) -> Interaction {
     let (need, why) = hold_text(provider, hold);
     let mut card = CardSpec::new(CardKind::Problem, need).why(why);
     let option = hold.option();
@@ -458,14 +457,14 @@ fn hold_card(id: InteractionId, task: &TaskId, provider: Provider, hold: ClaudeH
 }
 
 /// What the card of `hold` on `provider` asks and why.
-pub(crate) fn hold_text(provider: Provider, hold: ClaudeHold) -> (&'static str, &'static str) {
+pub(crate) fn hold_text(provider: Provider, hold: ProviderHold) -> (&'static str, &'static str) {
     match (provider, hold) {
         (Provider::Claude, _) => (hold.need(),hold.why()),
-        (Provider::Codex, ClaudeHold::SignedOut)=>("Sign in to Codex outside Alondra","The Codex sign-in needs attention. On the Mac, run codex login, then press I signed in."),
-        (Provider::Codex, ClaudeHold::Outage)=>("Codex is not answering: tasks wait for it","Alondra checks native account metadata before continuing an existing waiting task. No model prompt is sent as a health check."),
-        (Provider::Codex, ClaudeHold::Usage)=>("The Codex usage limit is reached: tasks wait for it","Alondra checks the native account quota and continues waiting tasks when fresh account-wide capacity is available."),
-        (Provider::Antigravity, ClaudeHold::SignedOut)=>("Sign in to Antigravity outside Alondra","The Antigravity account is signed out or its key was refused. In Terminal on the Mac, run the sign-in command Accounts shows for it (agy acp --login for the default account), or set its API key, then press I signed in."),
-        (Provider::Antigravity, ClaudeHold::Outage)=>("Antigravity is not answering: tasks wait for it","Alondra checks the account with agy acp before continuing a waiting task. No model prompt is sent as a health check."),
-        (Provider::Antigravity, ClaudeHold::Usage)=>("The Antigravity usage limit is reached: tasks wait for it","Alondra reads the account's usage with agy and continues waiting tasks once a group of models has room again."),
+        (Provider::Codex, ProviderHold::SignedOut)=>("Sign in to Codex outside Alondra","The Codex sign-in needs attention. On the Mac, run codex login, then press I signed in."),
+        (Provider::Codex, ProviderHold::Outage)=>("Codex is not answering: tasks wait for it","Alondra checks native account metadata before continuing an existing waiting task. No model prompt is sent as a health check."),
+        (Provider::Codex, ProviderHold::Usage)=>("The Codex usage limit is reached: tasks wait for it","The tasks that run through Codex wait until the limit resets or the usage meter shows the account has room again. Alondra tries one then; when Codex answers, every waiting task goes on."),
+        (Provider::Antigravity, ProviderHold::SignedOut)=>("Sign in to Antigravity outside Alondra","The Antigravity account is signed out or its key was refused. In Terminal on the Mac, run the sign-in command Accounts shows for it (agy acp --login for the default account), or set its API key, then press I signed in."),
+        (Provider::Antigravity, ProviderHold::Outage)=>("Antigravity is not answering: tasks wait for it","Alondra checks the account with agy acp before continuing a waiting task. No model prompt is sent as a health check."),
+        (Provider::Antigravity, ProviderHold::Usage)=>("The Antigravity usage limit is reached: tasks wait for it","The tasks that run through Antigravity wait until the limit resets or the usage meter shows the account has room again. Alondra tries one then; when Antigravity answers, every waiting task goes on."),
     }
 }
