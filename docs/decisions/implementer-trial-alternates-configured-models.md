@@ -1,7 +1,7 @@
 +++
 id = "implementer-trial-alternates-configured-models"
 title = "A configured trial alternates the implementer's model across the tasks with approved specs"
-status = "proposed"
+status = "accepted"
 date = "2026-11-30"
 supersedes = []
 superseded_by = ""
