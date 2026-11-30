@@ -465,6 +465,16 @@ fn a_task_its_requested_provider_could_not_take_keeps_the_reason_beside_the_mode
     }
 }
 
+// spec: task-screens.model-line/requested-provider-could-not-take-it
+#[test]
+fn a_reason_for_a_task_on_the_only_default_account_names_its_provider_never_the_model_id() {
+    let (state, live) = routed_with(CODEX_COULD_NOT, "claude-opus-5-5",
+        vec![account(Provider::Claude, "default", "default", AccountState::SignedIn)]);
+    let view = detail(&state, &live, Client::Tui, Lang::Es);
+    let said = model_and_reason(&view, ["Modelo", "Motivo"]);
+    assert!(said.len() == 2 && said[1].1.ends_with(": va en Claude"), "{said:?}");
+}
+
 // spec: task-screens.model-line/no-reason-for-other-changes
 #[test]
 fn a_model_changed_for_any_other_reason_shows_no_reason_line() {

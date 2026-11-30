@@ -33,7 +33,7 @@ fn head(provider: Provider, accounts: &[AccountStatus], readings: &[AccountUsage
     if any(|stand| *stand == AccountStand::SignedOut) {
         tf!(lang, "{name} is signed out", "{name} sin sesión", name = name)
     } else if any(|stand| *stand == AccountStand::Disabled) {
-        tf!(lang, "{name} is disabled", "{name} desactivada", name = name)
+        tf!(lang, "{name} is disabled", "{name} desactivado", name = name)
     } else {
         tf!(lang, "{name} is paid per use", "{name} de pago por uso", name = name)
     }

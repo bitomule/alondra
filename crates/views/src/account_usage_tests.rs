@@ -59,7 +59,7 @@ fn the_tasks_reason_uses_the_state_of_the_codex_accounts() {
     let signed_in = || codex("default", AccountState::SignedIn);
     let per_use = || account(Provider::Codex, "default", "default", AccountState::SignedIn, AccountBilling::PayPerUse);
     for (accounts, readings, spanish, english) in [
-        (vec![disabled()], vec![], "Codex desactivada", "Codex is disabled"),
+        (vec![disabled()], vec![], "Codex desactivado", "Codex is disabled"),
         (vec![codex("default", AccountState::SignedOut), codex("work", AccountState::Disabled)], vec![], "Codex sin sesión", "Codex is signed out"),
         (vec![signed_in()], vec![week("default", 1.0, true)], "Codex sin margen, vuelve en 2 d", "Codex has no room, back in 2 d"),
         (vec![signed_in()], vec![week("default", 1.0, false)], "Codex sin margen", "Codex has no room"),
@@ -74,7 +74,7 @@ fn the_tasks_reason_uses_the_state_of_the_codex_accounts() {
 #[test]
 fn a_disabled_provider_promises_no_return() {
     let said = reason(vec![codex("default", AccountState::Disabled)], vec![week("default", 0.4, true)], Lang::Es);
-    assert_eq!(said, "Codex desactivada: va en Claude 2");
+    assert_eq!(said, "Codex desactivado: va en Claude 2");
 }
 
 // spec: account-usage.unavailable-provider/can-work-again

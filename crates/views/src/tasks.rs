@@ -1459,8 +1459,8 @@ fn unavailable_provider_fact(task: &Task, context: &RenderContext<'_>) -> Option
     if !matches!(system_selection(reason), Some(SystemSelection::Unavailable(_))) {
         return None;
     }
-    let effective = selection.effective.as_ref().map(|effective| effective.model.model.as_str());
-    let value = selection_sentence(reason, effective, &task.id, context)?;
+    let provider = super::accounts::provider_name(task.provider);
+    let value = selection_sentence(reason, Some(provider), &task.id, context)?;
     Some(Fact { kind: None, label: t!(context.lang, "Reason", "Motivo").into(), value, tone: None, link: None })
 }
 
