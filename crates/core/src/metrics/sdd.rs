@@ -1,14 +1,12 @@
 //! What spec-driven work cost and what it came to, one record per ended task, and the comparisons
 //! of `alondra metrics specs`. The record is facts only: what Alondra did not store is empty.
-use super::report::{Period, Tokens};
+use super::report::{DAY_MS, Period, Tokens};
 use crate::Millis;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// The fewest tasks a group needs before its figures can be compared.
 pub const ENOUGH_TASKS: usize = 20;
-const MINUTE_MS: i64 = 60_000;
-const DAY_MS: i64 = 24 * 60 * 60 * 1_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -94,7 +92,7 @@ pub struct SddRecord {
 
 impl SddRecord {
     pub fn minutes_between(from: Millis, to: Millis) -> i64 {
-        (to - from).max(0) / MINUTE_MS
+        (to - from).max(0) / 60_000
     }
 
     /// Whether the task needed more work after it was delivered: it was reopened or fixed later.

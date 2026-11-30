@@ -4624,14 +4624,21 @@ machine = "M-ENGINE-27"
 
 ```toml state-machine
 id = "M-STORE-13"
-code = ["crates/store-sqlite/src/retention.rs", "crates/store/src/retention.rs"]
-truth = ["derived", "sqlite:retention_marks"]
+code = ["crates/store-sqlite/src/retention.rs", "crates/store/src/retention.rs", "crates/store-sqlite/src/sdd_record.rs"]
+truth = ["derived", "sqlite:retention_marks", "sqlite:sdd_records"]
 ```
 
 `crates/store-sqlite/src/retention.rs` (bodies and receipts 7 days, except receipts pinned by batches; message texts of
 finished tasks) and `crates/store/src/retention.rs` (observation bytes, commands of non-current executions, texts of
 inputs of finished tasks except `uncertain` dispatches). Each pass in its own transaction; none of it is domain state
 (the cache is kept).
+
+`crates/store-sqlite/src/sdd_record.rs` is the one thing here that retention never reaches: `sdd_records` holds one
+row per ended task and is derived, never domain state. It is written by `fold` (a task whose history or spend moved on)
+and by `write_pending` (an ended task with no row, or whose last history revision is newer than the row's
+`folded_revision`), so a restart repeats the write harmlessly (one row per task, an upsert) and a reopened task is
+rewritten when it ends again. The costs of a row stay when the sessions they came from have been pruned. Nothing
+decides by time: the fold of the 7-day samples above runs first, and the row keeps what it read.
 
 ### M-STORE-14 · Relaxed durability (`alondra_foundation::durability`, PR #493)
 
