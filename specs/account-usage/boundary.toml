@@ -35,6 +35,6 @@ timeout_minutes = 60
 
 [[suite]]
 id = "engine"
-run = ["bazelisk", "test", "//crates/engine-sdk:engine_sdk_test"]
+run = ["bazelisk", "test", "//crates/engine-sdk:engine_sdk_engine_test"]
 tests = ["crates/engine-sdk/src/engine_tests/unavailable_provider_tests.rs"]
 timeout_minutes = 60
