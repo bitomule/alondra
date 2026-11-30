@@ -1,0 +1,22 @@
+id = "problem-cards"
+owns = [
+  "crates/domain-model/src/start_problem.rs",
+  "crates/domain-model/src/problem_card.rs",
+]
+inputs = [
+  "crates/domain-model/src/lifecycle.rs",
+  "crates/views/src/card.rs",
+]
+depends_on = []
+
+[[suite]]
+id = "domain"
+run = ["bazelisk", "test", "//crates/domain-model:domain_model_test"]
+tests = ["crates/domain-model/src/problem_card_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "views"
+run = ["bazelisk", "test", "//crates/views:views_test"]
+tests = ["crates/views/src/problem_card_language_tests.rs"]
+timeout_minutes = 60
