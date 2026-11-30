@@ -1,0 +1,20 @@
+id = "task-screens"
+owns = [
+  "crates/views/src/tasks.rs",
+  "crates/views/src/task_state.rs",
+  "crates/views/src/task_node.rs",
+  "crates/views/src/status.rs",
+]
+depends_on = []
+
+[[suite]]
+id = "views"
+run = ["bazelisk", "test", "//crates/views:views_test"]
+tests = ["crates/views/src/task_screens_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "tui"
+run = ["bazelisk", "test", "//crates/cli-tui:cli_tui_test"]
+tests = ["crates/cli-tui/src/tui/tests/task_screens.rs"]
+timeout_minutes = 60
