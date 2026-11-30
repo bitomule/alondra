@@ -32,6 +32,36 @@ pub fn owed_items(project: &engine::Project, report: &engine::Report) -> Vec<Val
         .collect()
 }
 
+/// The ledger entries of `project` that differ from those of `before`, its base: what the branch
+/// recorded, which a delivery needs a validator to have recorded in Alondra.
+pub fn branch_ledger(project: &engine::Project, report: &engine::Report, before: Option<&engine::Project>) -> Vec<LedgerEntry> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut ledger = vec![];
+    for item in &report.items {
+        let Some(kind) = ValidationKind::of_engine(item.kind) else { continue };
+        if !seen.insert((item.subject.clone(), kind)) {
+            continue;
+        }
+        let Some(now) = project.recorded(&item.subject, item.kind) else { continue };
+        if before.and_then(|before| before.recorded(&item.subject, item.kind)).as_ref() == Some(&now) {
+            continue;
+        }
+        let verdict = match now.verdict {
+            None | Some(engine::Verdict::Met) => ValidationVerdict::Met,
+            Some(engine::Verdict::Unmet) => ValidationVerdict::Unmet,
+        };
+        ledger.push(LedgerEntry { subject: item.subject.clone(), kind, inputs: now.inputs, verdict });
+    }
+    ledger
+}
+
+/// The files of the ledger the branch changed (`branch`) that match nothing the specs hold: a
+/// delivery refuses them, and nobody can validate them.
+pub fn stray_ledger(project: &engine::Project, report: &engine::Report, branch: &[String]) -> Vec<String> {
+    let ledger = ledger_dir(project);
+    report.leftover.iter().filter(|path| path.starts_with(&ledger) && branch.contains(path)).take(MAX_SCOPE_FILES).cloned().collect()
+}
+
 /// Where `musts` records the checks of the repository's done-check. A validator commits it after
 /// the spec ledger: the ledger changes the inputs of a check that reads it, so the check stays
 /// pending until its own record is committed too.
@@ -104,29 +134,14 @@ pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &
     reading.problems.extend(report.problems.iter().map(|p| format!("{}:{}: {}", p.path, p.line, p.message)));
     reading.problems.truncate(MAX_READING_PROBLEMS);
     let before = load(&*base).ok().flatten();
-    let mut seen = std::collections::BTreeSet::new();
-    for item in &report.items {
-        let Some(kind) = ValidationKind::of_engine(item.kind) else { continue };
-        if !seen.insert((item.subject.clone(), kind)) {
-            continue;
-        }
-        let Some(now) = project.recorded(&item.subject, item.kind) else { continue };
-        if before.as_ref().and_then(|before| before.recorded(&item.subject, item.kind)).as_ref() == Some(&now) {
-            continue;
-        }
-        let verdict = match now.verdict {
-            None | Some(engine::Verdict::Met) => ValidationVerdict::Met,
-            Some(engine::Verdict::Unmet) => ValidationVerdict::Unmet,
-        };
-        reading.ledger.push(LedgerEntry { subject: item.subject.clone(), kind, inputs: now.inputs, verdict });
-    }
+    reading.ledger = branch_ledger(&project, &report, before.as_ref());
     reading.ledger.truncate(MAX_ROUND_ITEMS);
     let ledger = ledger_dir(&project);
     let branch = port.changed(root, &base_commit, commit)?;
     let uncovered = uncovered_paths(&project, &branch);
     reading.uncovered_count = uncovered.len() as u32;
     reading.uncovered = uncovered.into_iter().take(MAX_UNCOVERED).collect();
-    reading.stray = report.leftover.iter().filter(|path| path.starts_with(&ledger) && branch.contains(path)).take(MAX_SCOPE_FILES).cloned().collect();
+    reading.stray = stray_ledger(&project, &report, &branch);
     if let Some(round) = task.validation.current() {
         reading.since = Some(round.implemented.clone());
         reading.changed = outside_ledgers(port.changed(root, &round.implemented, commit)?, &[ledger.clone(), DONE_CHECK_LEDGER.to_owned()]).into_iter().take(MAX_SCOPE_FILES).collect();

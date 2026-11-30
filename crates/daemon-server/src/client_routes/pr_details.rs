@@ -528,23 +528,9 @@ const PRESENT_PAUSE: Duration = Duration::from_secs(2);
 const HEAD_ATTEMPTS: usize = 3;
 const HEAD_PAUSE: Duration = if cfg!(test) { Duration::ZERO } else { Duration::from_secs(2) };
 
-/// Why the presentation of `task_id` is refused when its PR `pr` conflicts: the validator of a task
-/// in stages ends its round so an implementer resolves the conflicts; anyone else updates its branch.
+/// Why the presentation of `task_id` is refused when its PR `pr` conflicts.
 fn conflicts_refusal(state: &alondra_domain_model::DomainState, task_id: &alondra_domain_model::TaskId, pr: &PullRequest) -> DomainError {
-    let validator = state.tasks.get(task_id).is_some_and(|task| task.stages.role() == Some(alondra_domain_model::ExecutionRole::Validator));
-    let text = if validator {
-        alondra_domain_model::validator_conflicts_text(&alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number), &pr.base)
-    } else {
-        presentation_conflicts_text(pr, state.branch_update)
-    };
-    DomainError::new("pr_conflicts", text)
-}
-
-fn presentation_conflicts_text(pr: &PullRequest, update: alondra_domain_model::BranchUpdate) -> String {
-    let url = alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number);
-    let base = &pr.base;
-    format!("GitHub reports that {url} conflicts with {base}, so nothing was presented: {how}, then present the PR again \
-        with present_result and its new head. If you cannot resolve them, ask the user.", how = update.instruction(base))
+    alondra_domain_model::presentation_conflicts(state, task_id, &alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number), &pr.base)
 }
 
 fn missing_images_text(pr: &PullRequest, missing: &[PrImage]) -> String {
