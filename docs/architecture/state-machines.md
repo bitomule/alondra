@@ -2003,6 +2003,10 @@ truth = ["memory"]
 
 - **Kind**: implicit. **Defined in**: `usage_pause.rs:41-53` (`Record`).
 - **States**: `exhausted`, `announced`, `resumed_at`, `strikes`, `by_margin` and `settled_cards`.
+- **Waits with no time** (`Exhausted::no_session`): no account can work and no reset is known. `no_usage` says a
+  signed-in subscription account is out of usage; every probe pass (`usage_probe::hold`) derives it again from the
+  domain's accounts and readings, and a change of it is announced again. It only picks what the app and the notice
+  say: either wait ends on the same facts.
 - **Persistence and restart**: rebuilt with `usage_probe`. The gate's `Reason::Usage` pauses are only created for
   `--bg` nodes (`:428-445`); SDK nodes wait on `ClaudeHeld` cards of the domain, which belong to another audit (described as M-ENGINE-28 since #540).
 - **Jitter**: a pause the user did not choose resumes up to `JITTER_MAX_MS` (45 s) after its reset, at random
