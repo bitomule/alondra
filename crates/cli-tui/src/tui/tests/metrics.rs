@@ -137,7 +137,7 @@ fn a_better_value_is_green_a_worse_one_orange_and_the_rest_plain() {
     let style = |text: &str| lines.iter().flat_map(|line| &line.spans)
         .find(|span| span.content == text).unwrap_or_else(|| panic!("no {text}")).style;
     assert_eq!(style("67%").fg, Some(ratatui::style::Color::LightGreen));
-    assert_eq!(style(" (+33%)").fg, Some(ratatui::style::Color::LightGreen));
+    assert_eq!(style(" (+17 points)").fg, Some(ratatui::style::Color::LightGreen));
     assert_eq!(style("$3.75").fg, Some(ratatui::style::Color::Yellow));
     assert_eq!(style("$8.30").fg, None);
     assert!(style("$8.30").add_modifier.contains(ratatui::style::Modifier::BOLD));
@@ -149,7 +149,7 @@ fn a_narrow_screen_puts_each_value_under_its_label() {
     let shown: ViewDocument = view("metrics", "period:7d");
     let text = texts(&super::metrics::lines(&shown, 0, 30).lines);
     let label = text.iter().position(|line| line.trim() == "Done with no rework").unwrap_or_else(|| panic!("{text:#?}"));
-    assert_eq!(text[label + 1].trim_end(), "    67%  before 50% (+33%)");
+    assert_eq!([text[label + 1].trim_end(), text[label + 2].trim_end()], ["    67%  before 50% (+17", "    points)"]);
 }
 
 #[test]
