@@ -47,7 +47,12 @@ exports_files(
 # and the sources and tests of each component but the spec engine, which lists its own.
 filegroup(
     name = "spec_files",
-    srcs = glob(["specs/**", "docs/decisions/**", "docs/reference/**"]) + [
+    srcs = glob([
+        "specs/**",
+        "docs/decisions/**",
+        "docs/reference/**",
+        "docs/captures/task-specs-from-detail/*.png",
+    ]) + [
         "//apple/Testing/MacSnapshots:account_usage_captures",
         "//apple:account_usage_files",
         "//crates/cli-tui:account_usage_files",
