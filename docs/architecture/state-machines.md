@@ -1213,6 +1213,19 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   validator; code after `implemented`, spec files changed without approval, a commit already on
   its base and a commit Alondra could not read go back to the implementer; an open round goes to a new validator; an open change of the specs already waits for its author or the user. No timer
   decides any of it. `specs_differ` comes first, from M-LIFE-16.
+- **Delivery evidence** (`delivered`, what the delivery's card shows of its specs): derived from
+  the delivered commit and the saved records, at most one entry per delivery
+  (`RecordDeliveredValidation`, system only, replacing that delivery's entry). No guard and no
+  transition reads it. Every gated delivery keeps it, whoever presents it: a node's `PresentResult`
+  right after it is stored, read from its worktree. A background task of the daemon
+  (`daemon-server/src/validation_checks.rs::keep_missing_evidence`) covers the rest: when Alondra
+  starts, each task's standing delivery that has none although its task had a round or Alondra
+  presented it, read at the commit of the stored reading and compared with that reading's base, from
+  the task's worktree or, once removed, from its repository; afterwards, on each committed change,
+  only the deliveries Alondra presents itself. Each is tried once while the daemon runs; one that
+  cannot be read is logged, changes nothing and is tried again at the next start. A crash between a
+  delivery and its evidence is repaired by that start. A node's delivery in flight while the
+  daemon's first pass runs records under the same command id, so only one of the two is stored.
 - **Persistence and restart**: the whole record is one JSON row of `task_validations`, written by
   the commit that changes it; a task without a row was never validated. A restart keeps every round,
   record and reading, and the guard is a function of them alone: replaying the journal never records
