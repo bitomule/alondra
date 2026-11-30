@@ -1175,7 +1175,7 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   (full commit shas, bounded; the latest reading of a commit wins, at most 16 kept). The daemon reads
   the commit of every open pull request of the task and its worktree's HEAD before each final
   `PresentResult` (`daemon-server/src/validation_checks.rs::read_delivery`, within the delivery
-  review's git limit, `worktree_unreadable` otherwise); the GitHub loop reads the commits of a held
+  review's git limit; when the limit passes the read keeps running and keeps the files it read in memory, so the refusal `worktree_check_timed_out` says to send the same call again, which finds most of it read); the GitHub loop reads the commits of a held
   delivery (`engine-github/src/domain_github.rs::read_held`). Every open pull request of the task is
   read; a commit Alondra cannot read in the task's worktree, a pull request of another repository
   included, refuses a node's delivery (`worktree_unreadable`, saying that a task in stages delivers
