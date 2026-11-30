@@ -11,6 +11,8 @@ use crate::domain_fixtures::inbox_items;
 
 #[path = "client_language_tests.rs"]
 mod client_language_tests;
+#[path = "problem_card_language_tests.rs"]
+mod problem_card_language_tests;
 #[path = "disk_gate_tests.rs"]
 mod disk_gate_tests;
 #[path = "metrics_report_tests.rs"]

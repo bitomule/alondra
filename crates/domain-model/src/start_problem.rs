@@ -17,11 +17,11 @@ pub fn card(title: &str, problem: &StartProblem, dependency: Option<&str>, lang:
     match problem {
         StartProblem::LaunchFailed { error } => CardSpec::new(CardKind::Problem, need(tf!(lang, "“{title}” does not start", "«{title}» no arranca")))
             .why(why(tf!(lang, "Alondra tried to start it {n} times and it failed every time.", "Alondra intentó arrancarla {n} veces y falló todas.", n = START_RETRIES.len() + 1)))
-            .content(ContentKind::Diagnosis, error.trim()),
+            .content(ContentKind::Diagnosis, &with_technical_detail(t!(lang, "Its agent could not be started.", "No se pudo arrancar su agente."), error, lang)),
         StartProblem::PlanRefused { error } => CardSpec::new(CardKind::Problem, need(tf!(lang, "Fix the launch plan of “{title}” or cancel it", "Corrige el plan de arranque de «{title}» o cancélala")))
             .why(why(t!(lang, "Its start was refused for its plan, and the same plan is refused every time. Fix it with update_launch_plan or set_launch_plan, or answer cancel with the reason.",
                 "Su arranque se rechazó por su plan, y el mismo plan se rechaza siempre. Corrígelo con update_launch_plan o set_launch_plan, o responde cancel con el motivo.").to_owned()))
-            .content(ContentKind::Diagnosis, error.trim()),
+            .content(ContentKind::Diagnosis, &with_technical_detail(t!(lang, "Its launch plan was refused, and the same plan is refused every time.", "Su plan de arranque se rechazó, y el mismo plan se rechaza siempre."), error, lang)),
         StartProblem::Untrusted { folder, error } => {
             let name = folder.rsplit('/').find(|part| !part.is_empty()).unwrap_or(folder);
             let reason = match error {
@@ -58,21 +58,21 @@ pub fn card(title: &str, problem: &StartProblem, dependency: Option<&str>, lang:
                         "Alondra devolvió su nodo a la tarea {n} veces y la API le cortó el turno todas. Otros nodos sí reciben respuesta, así que la API no está caída para todos.",
                         n = attempts.saturating_sub(1)))),
             };
-            card.content(ContentKind::Diagnosis, &diagnosis)
+            card.content(ContentKind::Diagnosis, &with_technical_detail(t!(lang, "The Claude API cut its node's turns.", "La API de Claude cortó los turnos de su nodo."), &diagnosis, lang))
         }
         StartProblem::MoveStartRefused { account, error } => {
             let account = account.wire_id();
             CardSpec::new(CardKind::Problem, need(tf!(lang, "“{title}” does not start on {account}", "«{title}» no arranca en {account}")))
                 .why(why(tf!(lang, "It moved to {account}, and its start there is refused. Alondra does not try again by itself: the same start gets the same refusal.",
                     "Se movió a {account} y allí se rechaza su arranque. Alondra no lo reintenta sola: el mismo arranque recibe el mismo rechazo.")))
-                .content(ContentKind::Diagnosis, &diagnosis(error, lang))
+                .content(ContentKind::Diagnosis, &diagnosis(t!(lang, "It could not start on the new account.", "No pudo arrancar en la cuenta nueva."), error, lang))
         }
         StartProblem::StageStartRefused { role, error } => {
             let who = role_name(*role, lang);
             CardSpec::new(CardKind::Problem, need(tf!(lang, "The {who} of “{title}” does not start", "El {who} de «{title}» no arranca")))
                 .why(why(tf!(lang, "Its plan is approved and a new agent should take it over as its {who}, but that agent does not start. Alondra does not try again by itself.",
                     "Su plan está aprobado y un agente nuevo debería seguir con ella como {who}, pero ese agente no arranca. Alondra no lo reintenta sola.")))
-                .content(ContentKind::Diagnosis, &diagnosis(error, lang))
+                .content(ContentKind::Diagnosis, &diagnosis(&tf!(lang, "The {who} could not start.", "El {who} no pudo arrancar."), error, lang))
         }
         StartProblem::DependencyCancelled { .. } => {
             let other = dependency.unwrap_or(t!(lang, "A task it depends on", "Una tarea de la que depende"));
@@ -82,14 +82,21 @@ pub fn card(title: &str, problem: &StartProblem, dependency: Option<&str>, lang:
     }
 }
 
-/// What the card shows of a refused start: the refusal as it was worded, or, when none was kept
-/// because the task's own records refused it, a sentence of the card's language.
-fn diagnosis(error: &str, lang: Lang) -> String {
+/// What the card shows of a refused start: when none was kept because the task's own records
+/// refused it, a sentence of the card's language; otherwise `plain` and the refusal as it was
+/// worded, apart under its own heading.
+fn diagnosis(plain: &str, error: &str, lang: Lang) -> String {
     if error.is_empty() {
         return t!(lang, "The task was in a state that did not allow this change. Nothing was lost: try again.",
             "La tarea estaba en un estado que no permitía este cambio. No se ha perdido nada: reinténtalo.").to_owned();
     }
-    error.trim().to_owned()
+    with_technical_detail(plain, error, lang)
+}
+
+/// `plain`, then the raw `error` under a heading of its own, so the words come before the detail.
+fn with_technical_detail(plain: &str, error: &str, lang: Lang) -> String {
+    let heading = t!(lang, "Technical detail", "Detalle técnico");
+    format!("{plain}\n\n## {heading}\n\n{}", error.trim())
 }
 
 /// The ways out the card offers, each saying what choosing it does.

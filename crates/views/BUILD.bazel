@@ -208,6 +208,14 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
+# What the component problem-cards reads here and its suite, for the test that validates the
+# repository's specs.
+filegroup(
+    name = "problem_cards_files",
+    srcs = ["src/card.rs", "src/problem_card_language_tests.rs"],
+    visibility = ["//:__pkg__"],
+)
+
 repo_tree()
 
 # Every edit of the rules recompiles this test crate: incremental, that takes 5-15 s instead of 15-37 s

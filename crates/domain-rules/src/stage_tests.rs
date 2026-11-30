@@ -244,3 +244,29 @@ proptest! {
         }
     }
 }
+
+fn open_problem_cards(s: &DomainState) -> Vec<(Option<SystemCard>, CardKind)> {
+    s.interactions.values().filter(|card| card.recipient == Recipient::User && s.open(card) && !s.grouped_away(card) && card.card.kind == CardKind::Problem)
+        .map(|card| (card.system_card.clone(), card.card.kind)).collect()
+}
+
+// spec: problem-cards.one-card/start-problem-replaces-stopped-card
+#[test]
+fn a_task_that_stopped_and_cannot_start_leaves_one_card() {
+    let mut s = running(Some(true));
+    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its host stopped".into(), quiet: false, signed_out: false, node: Some("a".into()) });
+    assert_eq!(open_problem_cards(&s).len(), 1, "the stopped session has its card");
+    must(&mut s, Actor::System, Command::RaiseStartProblem { task_id: "t".into(), problem: StartProblem::StageStartRefused { role: ExecutionRole::Validator, error: String::new() } });
+    assert_eq!(open_problem_cards(&s), [(Some(SystemCard::StartProblem), CardKind::Problem)], "the card that says why it cannot start is the only one");
+    assert_aggregate_rules(&s);
+}
+
+// spec: problem-cards.one-card/stopped-card-after-start-problem
+#[test]
+fn a_host_that_ends_while_a_start_problem_is_open_adds_no_second_card() {
+    let mut s = running(Some(true));
+    must(&mut s, Actor::System, Command::RaiseStartProblem { task_id: "t".into(), problem: StartProblem::StageStartRefused { role: ExecutionRole::Validator, error: String::new() } });
+    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its host stopped".into(), quiet: false, signed_out: false, node: Some("a".into()) });
+    assert_eq!(open_problem_cards(&s), [(Some(SystemCard::StartProblem), CardKind::Problem)]);
+    assert_aggregate_rules(&s);
+}

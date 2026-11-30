@@ -22,6 +22,10 @@ mod crash_report;
 mod model;
 mod api_failure;
 mod claude_access;
+mod problem_card;
+#[cfg(test)]
+#[path = "problem_card_tests.rs"]
+mod problem_card_tests;
 mod journal;
 mod lifecycle;
 pub mod measure;
