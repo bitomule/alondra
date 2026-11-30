@@ -40,6 +40,9 @@ no task is left as written. The branch stays in the pull request's own view.
 The options of a task have one line «Modelo»: the model in use by its name and the effort in the
 reader's language, such as «Opus · alto». Before a task runs it is the model it was launched with.
 Who chose it, the model asked for, a pending change and the router's reason are not shown.
+The one exception is a task that runs elsewhere because no Codex account could take it: its
+options also have a line «Motivo» with the state of the Codex accounts, such as «Codex
+desactivada: va en Claude 2», as account-usage.unavailable-provider says.
 
 ## Pull requests in the detail
 <!-- section: task-screens.pull-request-rows-overview explains: task-screens.pull-request-rows -->
