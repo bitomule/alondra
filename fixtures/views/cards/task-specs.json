@@ -4,7 +4,7 @@
   "view": "task_specs",
   "key": "task_specs:t-1",
   "client": "ios",
-  "version": "vf97e51e4021bba80",
+  "version": "v259c2bfc9efa4dcb",
   "cursor": "cursor-1",
   "title": "Specs of “Build a feature”",
   "status": {
@@ -388,7 +388,7 @@
                   "lines": [
                     {
                       "text": "billing",
-                      "detail": "1 of its 1 specs change",
+                      "detail": "its only spec changes",
                       "node": "component:billing"
                     }
                   ]

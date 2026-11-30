@@ -1119,14 +1119,15 @@ fn a_task_stored_before_components_were_kept_reads_as_it_was() {
 #[test]
 fn a_component_keeps_at_most_fifty_of_its_other_specs() {
     let mut project = billing_project();
-    for n in 0..70 {
+    for n in 0..67 {
         project = project.with(&format!("specs/billing/more{n:02}.feature"), &feature(&format!("billing.more{n:02}"), &format!("More {n}"), 1));
     }
     let partial = feature("billing.partial", "Partial refunds", 1);
     let check = specs::check(&project, &changes(&[(PARTIAL_PATH, Some(&partial))]), &specs::NoImages);
     let billing = &check.kept["billing"];
     assert_eq!(billing.specs.len(), 50);
-    assert_eq!(billing.more, 23, "70 more specs and the 3 the project already had, 50 kept");
-    let ids: Vec<&str> = billing.specs.iter().map(|spec| spec.id.as_str()).collect();
-    assert!(ids.windows(2).all(|pair| pair[0] < pair[1]), "in the order of their identifiers");
+    assert_eq!(billing.more, 20, "70 other specs: 67 added here and the 3 the project already had, 50 kept");
+    let ids: Vec<String> = billing.specs.iter().map(|spec| spec.id.clone()).collect();
+    let first: Vec<String> = (0..50).map(|n| format!("billing.more{n:02}")).collect();
+    assert_eq!(ids, first, "the first 50 in the order of their identifiers");
 }

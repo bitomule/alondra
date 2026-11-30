@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:i-1",
   "client": "ios",
-  "version": "v1f5a6801a6b7fed8",
+  "version": "v5bcec4e29e3c5321",
   "cursor": "cursor-1",
   "title": "Body 0",
   "status": {
@@ -196,7 +196,7 @@
                   "lines": [
                     {
                       "text": "billing",
-                      "detail": "cambian 1 de sus 1 specs",
+                      "detail": "cambia su única spec",
                       "node": "component:billing"
                     }
                   ]

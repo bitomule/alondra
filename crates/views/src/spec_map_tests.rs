@@ -3,7 +3,7 @@
 use super::*;
 use alondra_domain_model::specs::{self, DecisionFields, KeptComponent, KeptSpec, SpecDirs, StoredImage};
 use alondra_domain_model::{
-    DeliveredScenario, DeliveredSpec, DeliveredValidation, Hold, SpecCheck, SpecContent, SpecDraft, SpecFiles, SpecLevel, SpecMode, SpecProblem,
+    DeclaringTest, DeliveredScenario, DeliveredSpec, DeliveredValidation, DeliveredVerdict, Hold, ValidationKind, ValidationVerdict, SpecCheck, SpecContent, SpecDraft, SpecFiles, SpecLevel, SpecMode, SpecProblem,
 };
 use std::collections::BTreeMap;
 
@@ -151,6 +151,9 @@ fn the_summary_names_each_touched_component_and_draws_what_it_depends_on() {
     let summary = node(&map, "summary");
     let found: Vec<(&str, &str)> = lines(summary, "Components it touches").iter().map(|line| (line.text.as_str(), line.detail.as_deref().unwrap())).collect();
     assert_eq!(found, [("billing", "src/billing/** · 2 of its 4 specs change"), ("payments", "src/payments/** · 1 of its 3 specs change")]);
+    let spanish = the_map(&with_map(&planned(), Lang::Es, "task_specs:t-1"));
+    let said: Vec<&str> = lines(node(&spanish, "summary"), "Componentes que toca").iter().map(|line| line.detail.as_deref().unwrap()).collect();
+    assert_eq!(said, ["src/billing/** · cambian 2 de sus 4 specs", "src/payments/** · cambia 1 de sus 3 specs"]);
     let code = diagram(summary);
     assert!(code.contains("billing[\"billing\"]") && code.contains("payments[\"payments\"]") && code.contains("billing --> payments"), "{code}");
     assert_eq!(code.matches("-->").count(), 1);
@@ -208,7 +211,10 @@ pub(super) fn delivery() -> DomainState {
     task.specs.approve(&"i-1".into(), 8, SpecLevel::Light, &files, &check);
     let scenario = |spec: &str, id: &str, state: &str, judged: Option<&str>| DeliveredScenario {
         id: format!("{spec}/{id}"), title: id.into(), steps: vec![],
-        states: vec![(if judged.is_some() { "judged" } else { "passes" }.into(), state.into())], tests: vec![], judged: judged.map(Into::into), verdicts: vec![],
+        states: vec![(if judged.is_some() { "judged" } else { "passes" }.into(), state.into())],
+        tests: if judged.is_some() { vec![] } else { vec![DeclaringTest { path: format!("src/billing/{id}.rs"), line: 12, name: None, suites: vec!["billing/unit".into()] }] },
+        judged: judged.map(Into::into),
+        verdicts: if judged.is_none() { vec![] } else { vec![DeliveredVerdict { kind: ValidationKind::Judged, verdict: ValidationVerdict::Met, reasoning: Some("It is refused.".into()), nearest_wrong: None, evidence: vec![], captures: vec![] }] },
     };
     let spec = |id: &str, path: &str, source: &str, base: Option<&str>, scenarios| DeliveredSpec {
         id: id.into(), path: path.into(), title: id.into(), scenarios, source: Some(source.into()), base: base.map(Into::into),
@@ -258,6 +264,25 @@ fn once_delivered_each_scenario_says_its_state() {
         assert!(partial.note.as_deref().unwrap().contains(if lang == Lang::En { "1 not validated" } else { "1 sin validar" }));
         let first = &lines(partial, if lang == Lang::En { "Scenarios" } else { "Escenarios" })[0];
         assert_eq!(first.text, "Two refunds at the same time", "the scenarios not validated come first");
+        let counted = if lang == Lang::En { "4 validated · 1 by judgment · 1 not validated" } else { "4 validados · 1 por juicio · 1 sin validar" };
+        let billing = node(&map, "component:billing");
+        assert_eq!(billing.note.as_deref(), Some(counted));
+        assert!(billing.state.as_ref().is_some_and(|state| state.icon == Icon::Warning), "{billing:?}");
+        let delivery_card = render(&delivery(), &LiveSnapshot::default(), Client::Tui, lang, "card:i-3", "");
+        let shown: Vec<(&str, &SheetResult)> = delivery_card.sections.iter().filter(|section| section.id == "specs").flat_map(|section| &section.items)
+            .filter_map(|item| match item { Item::SpecSheet(sheet) => Some(sheet), _ => None })
+            .flat_map(|sheet| sheet.all_scenarios()).map(|scenario| (scenario.id.as_str(), scenario.result.as_ref().unwrap())).collect();
+        assert_eq!(shown.len(), 6);
+        for (id, wanted) in shown {
+            let found = node(&map, &format!("scenario:{id}"));
+            let result = found.blocks.iter().find_map(|block| match block { MapBlock::Result { result } => Some(result), _ => None });
+            assert_eq!((result, found.state.as_ref()), (Some(wanted), Some(&wanted.state)), "{id}");
+            assert!(!wanted.checks.is_empty(), "{id}");
+            let judgment = if lang == Lang::En { "Judgment · " } else { "Juicio · " };
+            assert!(wanted.verdicts.iter().all(|verdict| verdict.line.text.starts_with(judgment)), "{wanted:?}");
+            assert_eq!(wanted.verdicts.is_empty(), !id.ends_with("more-than-left"), "{id}");
+            assert_eq!(wanted.tests.is_empty(), id.ends_with("more-than-left"), "{id}");
+        }
     }
 }
 
@@ -340,18 +365,22 @@ fn a_changed_scenario_shows_the_steps_it_removes_and_adds() {
     files.insert(REFUNDS_PATH.into(), text(&REFUNDS_BEFORE.replace(
         "    Then the customer receives 30 EUR\n", "    Then the customer receives 30 EUR and the sheet says \"Refunded\"\n    And nothing is left to refund\n")));
     check.before.insert(REFUNDS_PATH.into(), text(REFUNDS_BEFORE));
-    let map = the_map(&with_map(&planned_with((files, check)), Lang::En, "task_specs:t-1"));
-    let full = node(&map, "scenario:billing.refunds/full");
-    let MapBlock::Steps { lanes } = full.blocks.iter().find(|block| matches!(block, MapBlock::Steps { .. })).unwrap() else { unreachable!() };
-    let then: Vec<(&str, Option<&str>)> = lanes[2].steps.iter().map(|step| (step.text.as_str(), step.mark.as_ref().map(|mark| mark.word.as_str()))).collect();
-    assert_eq!(then, [
-        ("the customer receives 30 EUR", Some("removed")),
-        ("the customer receives 30 EUR and the sheet says \"Refunded\"", Some("new")),
-        ("nothing is left to refund", Some("new")),
-    ]);
-    assert!(lanes[0].steps.iter().chain(&lanes[1].steps).all(|step| step.mark.is_none()));
-    let found = facts(full);
-    assert_eq!((found[0].1.as_str(), found[1].1.as_str(), full.mark.as_ref().unwrap().word.as_str()), ("test", "Refunds", "changed"));
+    let state = planned_with((files, check));
+    for (lang, added, removed) in [(Lang::En, "added", "removed"), (Lang::Es, "añadido", "quitado")] {
+        let map = the_map(&with_map(&state, lang, "task_specs:t-1"));
+        let full = node(&map, "scenario:billing.refunds/full");
+        let MapBlock::Steps { lanes } = full.blocks.iter().find(|block| matches!(block, MapBlock::Steps { .. })).unwrap() else { unreachable!() };
+        let then: Vec<(&str, Option<&str>)> = lanes[2].steps.iter().map(|step| (step.text.as_str(), step.mark.as_ref().map(|mark| mark.word.as_str()))).collect();
+        assert_eq!(then, [
+            ("the customer receives 30 EUR", Some(removed)),
+            ("the customer receives 30 EUR and the sheet says \"Refunded\"", Some(added)),
+            ("nothing is left to refund", Some(added)),
+        ]);
+        assert!(lanes[0].steps.iter().chain(&lanes[1].steps).all(|step| step.mark.is_none()));
+        let (kind, title, word) = if lang == Lang::En { ("test", "Refunds", "changed") } else { ("test", "Refunds", "cambiado") };
+        let found = facts(full);
+        assert_eq!((found[0].1.as_str(), found[1].1.as_str(), full.mark.as_ref().unwrap().word.as_str()), (kind, title, word));
+    }
 }
 
 // spec: task-specs-screen.map/reference-as-prose

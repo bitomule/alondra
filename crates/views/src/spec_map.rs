@@ -359,7 +359,14 @@ impl Builder<'_, '_> {
             let changes = touched.iter().filter(|spec| spec.component == *id).count();
             let total = self.component_total(id, touched);
             let owns = kept.and_then(|kept| boundary_value(&kept.boundary).into_iter().find(|(key, _)| *key == "owns")).map(|(_, values)| values.join(", "));
-            let detail = [owns, Some(tf!(lang, "{changes} of its {total} specs change", "cambian {changes} de sus {total} specs"))].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+            let changing = if changes == 1 && total == 1 {
+                t!(lang, "its only spec changes", "cambia su única spec").to_owned()
+            } else if changes == 1 {
+                tf!(lang, "{changes} of its {total} specs change", "cambia {changes} de sus {total} specs")
+            } else {
+                tf!(lang, "{changes} of its {total} specs change", "cambian {changes} de sus {total} specs")
+            };
+            let detail = [owns, Some(changing)].into_iter().flatten().collect::<Vec<_>>().join(" · ");
             MapLine { text: id.clone(), detail: Some(detail), mark: None, state: None, node: Some(format!("component:{id}")) }
         }).collect();
         if !lines.is_empty() {

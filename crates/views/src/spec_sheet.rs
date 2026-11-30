@@ -77,6 +77,15 @@ pub(super) fn mark(change: SheetChange, lang: Lang, feminine: bool) -> SheetMark
     SheetMark { change, label: label.into() }
 }
 
+fn step_mark(change: SheetChange, lang: Lang) -> SheetMark {
+    let label = match change {
+        SheetChange::New => t!(lang, "added", "añadido"),
+        SheetChange::Removed => t!(lang, "removed", "quitado"),
+        _ => return mark(change, lang, false),
+    };
+    SheetMark { change, label: label.into() }
+}
+
 fn lane_label(kind: SheetLaneKind, lang: Lang) -> &'static str {
     match kind {
         SheetLaneKind::Given => t!(lang, "Given", "Partiendo de"),
@@ -127,7 +136,7 @@ fn marked_lanes(steps: &[(&engine::Step, Option<SheetChange>)], lang: Lang) -> V
             engine::Keyword::Then => Some(SheetLaneKind::Then),
             engine::Keyword::And | engine::Keyword::But => None,
         };
-        let drawn = SheetStep { text: step.text.clone(), mark: change.map(|change| mark(change, lang, false)), table: step.table.clone(), doc: step.doc.clone() };
+        let drawn = SheetStep { text: step.text.clone(), mark: change.map(|change| step_mark(change, lang)), table: step.table.clone(), doc: step.doc.clone() };
         match lanes.last_mut() {
             Some(lane) if kind.is_none_or(|kind| kind == lane.kind) => lane.steps.push(drawn),
             _ => {

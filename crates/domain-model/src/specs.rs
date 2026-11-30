@@ -1188,6 +1188,19 @@ pub fn handle(text: &str) -> String {
     fingerprint_of(Some(text.as_bytes())).chars().skip("sha256:".len()).take(12).collect()
 }
 
+/// The edit that takes out of `draft` what the extra of an action names: `rmsc-<handle>`,
+/// `rmspec-<handle>` or `rmdec-<handle>`.
+pub fn removal(draft: &SpecDraft, extra: &str) -> Option<SpecEdit> {
+    let (op, h) = extra.split_once('-')?;
+    let file = || file_of(draft, h).map(str::to_owned);
+    match op {
+        "rmsc" => scenario_of(draft, h).map(|(path, scenario)| SpecEdit::RemoveScenario { path, scenario }),
+        "rmspec" => file().map(|path| SpecEdit::RemoveSpec { path }),
+        "rmdec" => file().map(|path| SpecEdit::RemoveDecision { path }),
+        _ => None,
+    }
+}
+
 pub fn scenario_handle(path: &str, id: &str) -> String {
     handle(&format!("{path}#{id}"))
 }
