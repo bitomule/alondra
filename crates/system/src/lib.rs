@@ -337,7 +337,7 @@ mod tests {
     fn slow_status(dir: &std::path::Path, delay: std::time::Duration) {
         use std::os::unix::fs::PermissionsExt as _;
         let hook = dir.parent().unwrap().join(format!("{}-slow-fsmonitor", dir.file_name().unwrap().to_string_lossy()));
-        std::fs::write(&hook, format!("#!/bin/sh\nsleep {}\nexit 1\n", delay.as_secs())).unwrap();
+        std::fs::write(&hook, format!("#!/bin/sh\nsleep {}\nexit 1\n", delay.as_secs_f64())).unwrap();
         std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
         let git = std::process::Command::new("git").arg("-C").arg(dir).args(["config", "core.fsmonitor", hook.to_str().unwrap()]).output().unwrap();
         assert!(git.status.success());

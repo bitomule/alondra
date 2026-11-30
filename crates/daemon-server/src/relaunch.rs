@@ -179,6 +179,10 @@ impl Watcher {
 
 /// Runs the binary found at `path` the way launchd would, with this daemon's environment.
 pub fn run_preflight(path: &Path) -> Outcome {
+    run_preflight_within(path, VERSION_TIMEOUT)
+}
+
+fn run_preflight_within(path: &Path, version_timeout: Duration) -> Outcome {
     let preflight = output(path, "--preflight", PREFLIGHT_TIMEOUT);
     let passed = match &preflight {
         None => Err(format!("{} --preflight did not finish", path.display())),
@@ -186,7 +190,7 @@ pub fn run_preflight(path: &Path) -> Outcome {
         Some((false, text)) => Err(text.lines().map(str::trim).filter(|l| !l.is_empty()).last()
             .unwrap_or("preflight failed without a reason").to_string()),
     };
-    let version = preflight.and_then(|_| output(path, "--version", VERSION_TIMEOUT))
+    let version = preflight.and_then(|_| output(path, "--version", version_timeout))
         .and_then(|(ok, text)| ok.then(|| text.split_whitespace().last().map(str::to_string)).flatten());
     Outcome { version, passed }
 }
@@ -423,10 +427,10 @@ mod tests {
         let bin = dir.join("alondrad");
         let started = dir.join("started");
         replace(&bin, &format!(
-            "#!/bin/sh\n[ -e '{0}' ] || {{ touch '{0}'; sleep 12; }}\n[ \"$1\" = --version ] && echo 'alondrad 99.0.0'\nexit 0\n",
+            "#!/bin/sh\n[ -e '{0}' ] || {{ touch '{0}'; sleep 1; }}\n[ \"$1\" = --version ] && echo 'alondrad 99.0.0'\nexit 0\n",
             started.display()));
         std::fs::set_permissions(&bin, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-        let outcome = run_preflight(&bin);
+        let outcome = run_preflight_within(&bin, Duration::from_millis(500));
         assert_eq!(outcome.passed, Ok(()));
         assert_eq!(outcome.version.as_deref(), Some("99.0.0"));
     }

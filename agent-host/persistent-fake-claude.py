@@ -491,8 +491,9 @@ for raw in sys.stdin:
             sys.exit(7)
         elif 'stall-while-held' in text and not os.path.exists(capture + '.start'):
             # Like a native Claude that holds the prompt without a turn, resumed or not, until the
-            # test lets it start with a file next to the capture.
-            time.sleep(3600)
+            # test lets it start with a file next to the capture. It still ends when its input does.
+            sys.stdin.read()
+            sys.exit(0)
         elif text.endswith('running-then-silent') and not resumed:
             # Like a native Claude that takes the prompt up at once and says nothing for long.
             serial += 1

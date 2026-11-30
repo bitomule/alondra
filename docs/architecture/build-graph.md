@@ -2297,3 +2297,62 @@ it reopened what an edit of the port reopens now:
   tests that open a runtime: eight crates fewer.
 - **The port** costs what the kernel cost before. It holds what the pieces call, which changes less
   often than the implementation behind it.
+
+## The test seconds of an edit of the rules (2026-11-30)
+
+Phase 2 of the plan to bring an edit of `domain-rules/src/rules.rs` and its tests to 120 s. Each
+slow test target was measured case by case (`--report-time`, then the slowest cases alone with
+the test binary Bazel built), the costliest causes cut, and `edit_bench --profile --edit
+crates/domain-rules/src/rules.rs` run before and after on the same main, one after the other.
+
+**What the cases showed.** Run alone, almost every case reported at 10 to 43 s takes under 1 s:
+`engine_github_test`'s six `domain_github` cases take 0.06 to 0.7 s (12 s in the full run), the
+stale model catalog of `daemon_engine_test` 1.4 s (32.5 s), `engine_sdk_engine_test`'s
+`account_move` and `auto_launch` cases under 0.8 s (17 to 24 s). The full run is CPU-bound: a
+loaded Mac shares 11 cores among every test target, so a case's seconds are mostly other work.
+What was really spent:
+
+| Target | Case | Cause | Change |
+|---|---|---|---|
+| `scenarios_test` | the spec cases (7 to 15 s) | 378 git processes in the longest case, each waited for by polling every 10 ms | the spec engine waits on its git (`system/src/spec_worktree.rs`) |
+| `scenarios_test` | every shard | 2.2 to 3.5 s of the shard's own start for cases of 0.2 to 1 s | 16 shards balanced by the seconds of `cases/seconds.tsv` instead of one case each |
+| `system_test` | 13 `launch_worktree::worktrees_root_*` (4 to 11 s alone) | each read of a volume's identity ran `diskutil info -plist` and `plutil` (0.3 s) | Disk Arbitration gives the same `VolumeUUID` in about 1 ms (`system/src/worktrees_root.rs`) |
+| `system_test`, `engine_doubles_test` | the git contract | a slow check of 2 s, run twice per `git status` | 0.5 s, still 5 times the 100 ms limit it must exceed |
+| `domain_rules_test` | `every_command_leaves_an_index_that_reads_what_the_state_answers` (4.5 s alone, 58 s loaded) | 86 % in the check that every button refuses what its guard refuses, run again for the same state and command ~40 times a step | the check judges each state and command once (`domain-rules/src/invariants.rs`) |
+| `machine_model_test` | the eight plain-history properties | every admission built a read index to count the slots of an unchanged state | the slots are read once per revision |
+| `daemon_server_test` | `a_slow_first_start_of_a_new_binary_still_reports_its_version` (12.3 s) | the fake binary slept 12 s, under a 30 s budget | sleeps 1 s under a 500 ms version budget, which fails if the version is asked first |
+| `daemon_engine_test` | `a_hook_is_answered_while_the_store_is_busy_and_recorded_after` (4 s) | the store was held for 2 s, twice | held until the reply is read |
+| `daemon_server_host_test` | `a_reply_claude_holds_reads_as_being_delivered_with_no_deadline` (3.4 s) | the fake Claude slept an hour and was stopped after a grace | it ends when its input does |
+| `cli_tui_test` | the key hint audit | a fixture parsed on every screen and a 3 ms tick 200 times | parsed once per thread, a 1 ms tick |
+
+In the scenarios the cases summed 148 s before and 97 s after (one run each, both loaded), the
+longest 15 s and 7.5 s.
+
+**The edit, before and after on main at de7d31bf3**, one run each, back to back:
+
+| | Before | After |
+|---|---:|---:|
+| Build: critical path | 20 s | 27 s |
+| Longest test target | `system_test` 74 s | `engine_sdk_engine_test` 48 s |
+| Critical path | 90 s | 87 s |
+| Edit + test | 158 s | 133 s |
+| Test seconds of the 45 targets both runs tested | 1123 s | 962 s |
+| Load average | 24 to 39 | 17 to 32 |
+
+- `domain_rules_test` 21 → 6 s, `system_test` 75 → 42 s, `machine_model_test` 47 → 16 s,
+  `engine_github_test` 29 → 16 s, `scenarios_test` 294 → 267 s summed in 16 shards instead of 46.
+- **The goal is not met:** 133 s of 120. The Mac was running other tasks' builds (load 17 to 39 on
+  11 cores), and the test seconds are CPU shared with them; `edit_bench` on main at ca431529d
+  with a load of 8 to 12 took 164 s before any change, so the same run spans 25 s or more with
+  the load alone.
+- Each run tested only part of the 86 test targets the edit reopens (55 and 46); the rest came
+  from the cache, so the sums are not the 957 s of the plan's measurement. On main at ca431529d,
+  with all 86 run, they summed 1195 s of test actions.
+- What is left is CPU, not waiting: `engine_sdk_engine_test` takes 19 s alone with 66 s of CPU,
+  and the scenarios 97 s of cases.
+
+`test_catalog compare` over the whole tree, from main at ca431529d to this change on de7d31bf3:
+7375 tests in the same target, 6 in another target or module under the same name, 59 new and 1
+lost, all from the merges in between: the lost
+`selection_transition::tests::restart_requires_proven_continuity_and_never_crosses_codex_homes`
+left with #751. No test of a target this change touches moved or stopped running.
