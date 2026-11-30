@@ -675,7 +675,7 @@ pub async fn list(repository: &Path) -> Result<Vec<Listed>, String> {
         .ok_or_else(|| format!("git could not list the worktrees of {}", repository.display()))?;
     Ok(listed.split("\n\n").enumerate().filter_map(|(at, record)| {
         let field = |name: &str| record.lines().find_map(|line| line.strip_prefix(name));
-        let locked = record.lines().any(|line| line == "locked" || line.starts_with("locked "));
+        let locked = field("locked").is_some();
         Some(Listed {
             path: PathBuf::from(field("worktree ")?),
             branch: field("branch refs/heads/").map(str::to_owned),

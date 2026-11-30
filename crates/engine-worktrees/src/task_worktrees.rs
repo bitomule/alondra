@@ -2,7 +2,7 @@
 //! launched: recorded from what Claude Code says it made, and settled when the task closes.
 use std::path::Path;
 
-use alondra_domain_model::{AgentId, Command, DomainState, Task, TaskId, WorktreeEnd, WorktreeOrigin};
+use alondra_domain_model::{AgentId, Command, DomainState, PrState, Task, TaskId, WorktreeEnd, WorktreeOrigin};
 use alondra_engine_ports::worktrees::{Conversations, TaskWorktree};
 use anyhow::{Context, Result};
 use serde_json::Value;
@@ -141,6 +141,13 @@ pub fn heir(domain: &dyn Runtime, task: &Task, path: &str) -> Result<Option<Task
 
 pub use alondra_engine_ports::worktrees::{Unreachable, settle_text};
 
+/// The heads of `task`'s merged pull requests: work at them is saved, whatever became of the branch.
+pub(crate) fn saved_heads(state: &DomainState, task: &Task) -> Vec<String> {
+    state.task_prs(task).filter(|pr| pr.state == PrState::Merged)
+        .flat_map(|pr| pr.merged_head.iter().cloned().chain([pr.head.clone()]))
+        .collect()
+}
+
 /// What each worktree of the task that the node did not give up, and no other open task goes on
 /// in, still holds that no remote has: the work that keeps the task from closing, by path.
 pub async fn leftovers(domain: &dyn Runtime, task: &Task) -> Vec<(String, String)> {
@@ -162,7 +169,7 @@ pub async fn leftovers(domain: &dyn Runtime, task: &Task) -> Vec<(String, String
                 continue;
             }
         }
-        let saved = crate::ended_worktrees::saved_heads(&domain.state(), task);
+        let saved = saved_heads(&domain.state(), task);
         match domain.ports().worktrees().held(Path::new(path), &saved).await {
             Ok(held) if held.nothing() => {}
             Ok(held) => left.push((path.clone(), held.in_words(Path::new(path)))),

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use alondra_domain_model::discard_worktrees::{CancelledWorktree, DISCARD_WORKTREES_PREFIX, DiscardWorktrees, Holding};
 use alondra_domain_model::{
-    Author, Command, DomainState, InteractionId, InteractionPayload, NodeEnd, PrState, Scope, SystemCard, Task, TaskId, WorktreeEnd,
+    Author, Command, DomainState, InteractionId, InteractionPayload, NodeEnd, Scope, SystemCard, Task, TaskId, WorktreeEnd,
 };
 use alondra_view_model::Lang;
 use anyhow::{Result, anyhow};
@@ -58,13 +58,6 @@ async fn listing(domain: &dyn Runtime) -> Listing {
         }
     }
     listed
-}
-
-/// The heads of `task`'s merged pull requests: work at them is saved, whatever became of the branch.
-pub(crate) fn saved_heads(state: &DomainState, task: &Task) -> Vec<String> {
-    state.task_prs(task).filter(|pr| pr.state == PrState::Merged)
-        .flat_map(|pr| pr.merged_head.iter().cloned().chain([pr.head.clone()]))
-        .collect()
 }
 
 /// The folder names and pull request branches by which worktrees are a task's.
@@ -154,7 +147,7 @@ async fn release_one(domain: &dyn Runtime, task: &Task, path: &str, source: Sour
         if !alondras {
             return Ok(if source == Source::Launched { Released::Left } else { Released::Ended(WorktreeEnd::UsersOwn) });
         }
-        let saved = saved_heads(&domain.state(), task);
+        let saved = crate::task_worktrees::saved_heads(&domain.state(), task);
         let held = worktrees.held(dir, &saved).await.map_err(|why| anyhow!(why))?;
         if !held.nothing() {
             return Ok(Released::Unsaved(Holding { path: path.to_owned(), files: held.files, commits: held.commits }));

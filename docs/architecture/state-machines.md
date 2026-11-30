@@ -168,7 +168,7 @@ Issue: #518 · Severity: S1 · Findings: F-GH-2, F-GH-4, F-GH-3, F-GH-6, F-ENGIN
   of a task that ended while it was starting is removed then, not at the next start. Retention keeps
   a message's attachments while its task is open, and deletes only inside Alondra's known folders of
   `files/`; anything else is listed, never deleted (user decision).
-- **Files**: `crates/engine-worktrees/src/cancelled_worktrees.rs`, `task_worktrees.rs`,
+- **Files**: `crates/engine-worktrees/src/ended_worktrees.rs`, `task_worktrees.rs`,
   `crates/system/src/worktree.rs` (the branch decision as a pure function of facts),
   `crates/engine-doubles/src/worktrees.rs` and its contract, `crates/engine-ports/src/files_retention.rs`,
   the store retention of attachments, `docs/on-your-mac.md`.
@@ -828,11 +828,19 @@ transitions = ["ThroughSdk -> Closed"]
 ```toml state-machine
 id = "M-LIFE-10"
 code = ["crates/domain-model/src/model.rs::WrapUp", "crates/domain-model/src/model.rs::NodeEnd", "crates/domain-model/src/checks.rs::node_closing"]
-truth = ["sqlite:task_wrap_ups", "sqlite:task_cleanup_turns", "sqlite:node_last_words", "sqlite:task_stalls"]
+truth = ["sqlite:task_wrap_ups", "sqlite:task_cleanup_turns", "sqlite:task_merged_ends", "sqlite:node_last_words", "sqlite:task_stalls"]
 ```
 
 - **Kind**: implicit. **Defined in**: `Task.wrap_up` (`asked_at`, `cleaned_at`, `node: Option<NodeEnd>`, `post_merge_work`, `close_cancelled`, `cleanup_turn: Option<CleanupTurn>`) + `node_closing()` (`rules.rs:2540-2546`: terminal, `wrap_up.node` or confirmed cleanup) + `in_cleanup`, `wraps_up`.
 - Governs rule 8 of the doc (nothing asks, nobody resumes it). `RecordNodeEnd` drains everything at once if the task ends (`rules.rs:5409-5414`), or releases the execution if not.
+- **End by merged work** (`work_merged`, table `task_merged_ends`; `rules/merged_work.rs`): a task not in a turn whose last
+  open PR is merged or closed, one at least merged, records the lifecycle's `WorkMerged` and ends `Completing`. Only
+  `ObservePrState` and `ReviewWaits` (the daemon's start) ask, so no time decides it. It does not end with declared work
+  after the merge or a user message unanswered; with unproven checklist points the system card `MergedUnproven` asks
+  once (its id is per task), answered «close» (ends) or «resume» (ends the pause, tells the node). A node of such a task
+  is closed like a cancelled one's (`Due::Cancelled`): never asked to clean up. A second observation finds the task
+  ending and does nothing; `Reopen` resets the field with the wrap-up. `RecordNodeEnd` with `KeptByUser`/`UsersOwn`
+  no longer marks worktrees: the closer releases them first, and `Cleanup` is not drained while a record is open.
 - **Cleanup turn** (`CleanupTurn ∈ {Began, Rested}`, table `task_cleanup_turns`): what the node did with the request
   to clean up when it never called `cleanup_done`. `wrap_up_step` clears it when it asks and when the delivery stops
   being settled; a turn that begins while the request is open sets `Began` (`lifecycle.rs::turn_began`), and the end
@@ -2101,7 +2109,7 @@ that fix the design), `crates/engine-admission/src/disk_peaks.rs`, `crates/engin
 `hold_for_disk`), `engine-ports/src/disk.rs`, `system/src/disk.rs`, `engine-ports/src/machine.rs`, `engine-admission/src/swap_disk.rs`,
 `engine-sdk/src/bg_handover.rs`, `store-sqlite/src/handover.rs`, `engine-ports/src/journal/handover.rs`,
 `engine-sdk/src/sdk_owner.rs` (`start_bound`), `domain-rules/src/rules.rs` (`AdmitExecution`, `RecordTaskWorktree`),
-`engine-kernel/src/domain_runtime.rs` (`set_task_worktree`, `changed`), `engine-worktrees/src/cancelled_worktrees.rs`,
+`engine-kernel/src/domain_runtime.rs` (`set_task_worktree`, `changed`), `engine-worktrees/src/ended_worktrees.rs`,
 `daemon-server/src/domain_bootstrap.rs` (`agent_waiting_machine`), `alondrad/src/{lib,assemble}.rs`. Not audited:
 `machine_state.rs` (`MacState`, memory and swap) beyond its use. The `git log` of the four main files shows only crate
 and port moves (#298, #300, #363, #366, #406, #434, #445, #447, #478, #496), with no earlier fix for what follows.
@@ -3890,7 +3898,7 @@ fetch). · **Severity**: S3: an orphan worktree on disk until the next daemon st
   4. `own_worktree` turns that error into `storage_unavailable` and returns with `?` (`launches.rs:41-42`). It never
      reads the state nor reaches `release_recorded_worktree` (`:43-52`). That branch is only reached if the task ends
      in the instant between the command commit and `domain.state()`.
-  5. The cancellation close (`release_cancelled`, `engine-worktrees/src/cancelled_worktrees.rs:66-71`) reads
+  5. The cancellation close (`release_cancelled`, `engine-worktrees/src/ended_worktrees.rs:66-71`) reads
      `task_worktree` on cancel. If it ran before the direct write, it did not see it. The startup sweep (`sweep`,
      `:143-170`) picks it up on the next start, and only for `Cancelled` tasks.
 - **Minimal sequence**:
@@ -5150,31 +5158,32 @@ truth = ["derived"]
   the task has **any** merged PR (`merged_pr(task)`, `rules.rs:1950`) or if the branch is already in the local default
   branch (`worktree.rs:671-701`). `discard_worktree` (cancelled tasks) deletes it only if it is on a remote or in the
   default branch (`delete_saved_branch`, `:703-716`). See F-GH-4.
-- **Callers**: `release_all` (`task_worktrees.rs:177-225`), `finish_unattended` and `finish_with_worktree`
-  (`task_closer.rs:176-185`, `:588-603`), `release_cancelled`/`apply_answers`/`sweep` (cancelled tasks), `sweep_shells`.
+- **Callers**: `release_all`/`settle`/`sweep` (`ended_worktrees.rs`), reached from `finish_unattended`, `finish_with_worktree`
+  and `leave` (`task_closer.rs`), and `sweep_shells`.
 
-### M-GH-10 · Worktrees of cancelled tasks and their card (`cancelled_worktrees.rs`)
+### M-GH-10 · Worktrees of ended tasks and their card (`ended_worktrees.rs`)
 
 ```toml state-machine
 id = "M-GH-10"
-code = ["crates/engine-worktrees/src/cancelled_worktrees.rs::sweep", "crates/engine-worktrees/src/cancelled_worktrees.rs::release_cancelled"]
-truth = ["derived"]
+code = ["crates/engine-worktrees/src/ended_worktrees.rs::sweep", "crates/engine-worktrees/src/ended_worktrees.rs::release_all"]
+truth = ["derived", "sqlite:pr_branches"]
 ```
 
-- **Kind**: composite. A worktree x the system card `DiscardWorktrees` (question + form; open, answered "delete all" /
-  "delete the marked" / "keep", or withdrawn).
-- `release_cancelled` (when a cancelled task closes): no uncommitted files -> `discard_worktree` (Removed); with them ->
-  `KeptByUser` and one card per task (`:66-107`). `apply_answers` (at the start of **every** closer pass,
-  `task_closer.rs:222-224`) deletes with `discard_worktree` (without looking at unsaved work) every path that an answered
-  card asked to delete and that is "not in use" (`:121-142`). `sweep` (at daemon start) goes over the cancelled tasks
-  (`:146-180`).
-- **Terminals**: an answered card is never withdrawn, and compaction keeps Alondra's cards (`compaction.rs:7`), so its
-  effect is reapplied forever. See F-GH-2.
-- **Final behaviour** (F-GH-2, F-GH-10, F-GH-11): `apply_answers` applies a «delete» answer once and records the path
-  `Removed`, also a launch folder the task never recorded (`ReleaseTaskWorktree` with `Removed` on an ended task inserts
-  that record); a recorded end stops every later pass. `sweep` never touches a path whose record in the cancelled task
-  ended (any end), one that any task's record says the user keeps (`KeptByUser`, `UsersOwn`), or one with commits no
-  remote has (`Worktrees::unsaved`): those stay as they are, with no card; uncommitted files still go to the card.
+- **Kind**: composite. A worktree x its record's end x the system card `DiscardWorktrees` (one per task; open, answered
+  «discard» / «keep», or withdrawn; older releases raised one for several tasks, answered by ticking).
+- `release_all` (every end of a task, and leaving its session open): candidates are the open records, the launch folder
+  and the worktrees git lists in the projects that are the task's by folder name or by the head branch of one of its PRs
+  (`pr_branches`, written from each confirmed read of a PR; a lost row only means that worktree is not found by branch).
+  Never a main or locked checkout, nor another live task's. Nothing unsaved (`held`: uncommitted files, commits no remote
+  has, saved if at or before a merged PR's head) -> removed. Otherwise `KeptByUser` and one card per task.
+- `settle` (every closer pass) applies each «discard» once, only while the task is over and the record is `KeptByUser`
+  or missing, and releases what an archived task still holds. A recorded end stops every later pass.
+- `sweep` (daemon start only, one listing per project, none when no task ended) releases what done and cancelled tasks
+  still have, including records an older release marked `KeptByUser` when their session was left open (`wrap_up.node ==
+  KeptByUser` and no card asked about the path). A folder a card asked about, or kept by the user, is left. A task
+  reopened meanwhile keeps its folder: `in_use` is read again right before each removal.
+- **Restart**: removal is idempotent (`.<name>.removing` is finished on the next try); a card is not raised twice for a
+  path a card already covers, so a crash between the card and the record repeats only the record.
 
 ### M-GH-11 · Task close: domain wrap-up + closer bookkeeping
 
@@ -5283,7 +5292,7 @@ truth = ["derived"]
 
 #### F-GH-2 · An already-answered "delete unsaved changes?" card deletes the recreated worktree of a reopened task, on every closer pass
 **Class**: CONFIRMED · **Severity**: S1 · **Probability**: low · **Overlap**: none.
-**Status**: FIXED in group G1 (PR #548). `apply_answers` decides each worktree by the newest card that listed it, applies a «delete» answer only while the task is still `Cancelled` and the path's record is still `KeptByUser` (or the path has no record), and records `Removed`; a cancellation after a reopening asks again under a new card id; `in_use` counts the task itself while it has not ended (`crates/engine-worktrees/src/cancelled_worktrees.rs`, `task_worktrees.rs`). Test: `an_answered_delete_card_never_touches_the_worktree_of_the_task_reopened_after_it` (`//crates/engine-sdk:engine_sdk_engine_test`), which also cancels the reopened task again. Ablation: with the module and `in_use` as on `main` the test fails; restored, it passes.
+**Status**: FIXED in group G1 (PR #548). `apply_answers` decides each worktree by the newest card that listed it, applies a «delete» answer only while the task is still `Cancelled` and the path's record is still `KeptByUser` (or the path has no record), and records `Removed`; a cancellation after a reopening asks again under a new card id; `in_use` counts the task itself while it has not ended (`crates/engine-worktrees/src/ended_worktrees.rs`, `task_worktrees.rs`). Test: `an_answered_delete_card_never_touches_the_worktree_of_the_task_reopened_after_it` (`//crates/engine-sdk:engine_sdk_engine_test`), which also cancels the reopened task again. Ablation: with the module and `in_use` as on `main` the test fails; restored, it passes.
 - **Invalid state/transition and broken invariant**: a live task whose worktree Alondra deletes without checking for unsaved
   work. It breaks "a worktree with unsaved work is not touched without the user's word" (`cancelled_worktrees.rs:1-4`):
   the user's word was about another life of the task.
@@ -5314,7 +5323,7 @@ truth = ["derived"]
 - **Expected fix and files**: apply the answer once and record it (for example `ReleaseTaskWorktree Removed` of the
   `KeptByUser` record, or mark the card as applied), and only while the task is still cancelled and the record of that
   path is still `KeptByUser`; `in_use` must also count the task itself if it is not finished.
-  Files: `crates/engine-worktrees/src/cancelled_worktrees.rs`, `task_worktrees.rs`.
+  Files: `crates/engine-worktrees/src/ended_worktrees.rs`, `task_worktrees.rs`.
 
 #### F-GH-3 · The startup sweep of cancelled tasks deletes a worktree that task handed to another, if the other is already closing or the user kept it
 **Class**: CONFIRMED · **Severity**: S2 · **Probability**: low · **Overlap**: none.
@@ -5506,7 +5515,7 @@ GitHub read, for both cases). Ablation in the PR.
 
 #### F-GH-10 · A «delete» answer about a launch folder the domain never recorded is applied again on every closer pass
 **Class**: CONFIRMED · **Severity**: S1 · **Probability**: low · **Overlap**: F-GH-2 (same card, the path without a record).
-**Status**: FIXED (review of PR #548). After deleting, `apply_answers` records the path `Removed` whether or not the task had a record of it: `ReleaseTaskWorktree { end: Removed }` on an ended task now inserts a `Removed` record (`origin: Task`) for a path it never recorded, and any other end is still `not_found` (`crates/domain-model/src/rules.rs`, `crates/engine-worktrees/src/cancelled_worktrees.rs`). Tests: `a_delete_answer_about_a_folder_the_domain_never_recorded_is_applied_once` (`//crates/engine-sdk:engine_sdk_engine_test`), `an_ended_task_records_as_removed_a_launch_folder_it_never_recorded` (`//crates/domain-model:domain_model_test`). Ablation: with `apply_answers` releasing only recorded paths (as on `main`), the folder made there after the answer is deleted again and the engine test fails; restored, it passes.
+**Status**: FIXED (review of PR #548). After deleting, `apply_answers` records the path `Removed` whether or not the task had a record of it: `ReleaseTaskWorktree { end: Removed }` on an ended task now inserts a `Removed` record (`origin: Task`) for a path it never recorded, and any other end is still `not_found` (`crates/domain-model/src/rules.rs`, `crates/engine-worktrees/src/ended_worktrees.rs`). Tests: `a_delete_answer_about_a_folder_the_domain_never_recorded_is_applied_once` (`//crates/engine-sdk:engine_sdk_engine_test`), `an_ended_task_records_as_removed_a_launch_folder_it_never_recorded` (`//crates/domain-model:domain_model_test`). Ablation: with `apply_answers` releasing only recorded paths (as on `main`), the folder made there after the answer is deleted again and the engine test fails; restored, it passes.
 - **Evidence**: the folder the sweep or a cancellation lists can be only the task's launch folder (`task_worktrees`), with
   no record in `task.worktrees`. `apply_answers` lets `recorded == None` through and, after `discard_worktree`, recorded the
   end only `if recorded.is_some()` (`cancelled_worktrees.rs`, on `main` at `8d46b4783`). Nothing marks the answer applied,
@@ -5517,7 +5526,7 @@ GitHub read, for both cases). Ablation in the PR.
 
 #### F-GH-11 · The startup sweep deletes a folder another finished task kept with «Leave», and commits not pushed
 **Class**: CONFIRMED · **Severity**: S1 · **Probability**: low · **Overlap**: F-GH-3 (that fix read only the cancelled task's own record).
-**Status**: FIXED (review of PR #548). `sweep` skips a path that any task's record ended `KeptByUser` or `UsersOwn`, a path whose own record ended at all, and a path whose worktree holds commits no remote has (`settle_path` with `keep_unpushed`, through `Worktrees::unsaved`); such a folder is left as it is, with no card (`crates/engine-worktrees/src/cancelled_worktrees.rs`). The cancellation itself (`release_cancelled`) is unchanged. Tests: `the_startup_sweep_never_deletes_a_folder_a_finished_task_kept_with_commits_not_pushed`, `the_startup_sweep_leaves_a_cancelled_worktree_whose_commits_no_remote_has` (`//crates/engine-sdk:engine_sdk_engine_test`). Ablation: with the sweep as on `main` both fail (the folder is deleted); restored, both pass.
+**Status**: FIXED (review of PR #548). `sweep` skips a path that any task's record ended `KeptByUser` or `UsersOwn`, a path whose own record ended at all, and a path whose worktree holds commits no remote has (`settle_path` with `keep_unpushed`, through `Worktrees::unsaved`); such a folder is left as it is, with no card (`crates/engine-worktrees/src/ended_worktrees.rs`). The cancellation itself (`release_cancelled`) is unchanged. Tests: `the_startup_sweep_never_deletes_a_folder_a_finished_task_kept_with_commits_not_pushed`, `the_startup_sweep_leaves_a_cancelled_worktree_whose_commits_no_remote_has` (`//crates/engine-sdk:engine_sdk_engine_test`). Ablation: with the sweep as on `main` both fail (the folder is deleted); restored, both pass.
 - **Evidence**: `release_cancelled` hands an unrecorded launch folder to the task working in it (`heir`) but records the end
   only for recorded paths, so the cancelled task T1 keeps a `task_worktrees` row P with no record. T2 then finishes, its
   close stops on commits not pushed and the user answers «Leave it open»: T2's record of P ends `KeptByUser`. At the next
