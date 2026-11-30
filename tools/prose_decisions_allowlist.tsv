@@ -222,7 +222,9 @@ crates/host/src/claude_update.rs	if text.contains("/node_modules/@anthropic-ai/c
 crates/host/src/claude_update.rs	let mut command = Command::new("/bin/ps");	format	ps comm column compared as an exact executable path; failures conservatively keep the updater waiting
 crates/view-model/src/now_fact.rs	let label = label.strip_prefix("Bash: ").unwrap_or(label);	display	the label of a running tool only picks the words a node row shows
 crates/views/src/tasks.rs	if let Some(rest) = reason.strip_prefix(CODEX_ROUTING) { return system_selection(rest); }	own-grammar	parses the selection reason Alondra itself writes, to show it localized
-crates/views/src/tasks.rs	let rest = reason.strip_prefix(CODEX_UNAVAILABLE)?;	own-grammar	parses the selection reason Alondra itself writes, to show it localized
+crates/views/src/tasks.rs	if let Some(rest) = reason.strip_prefix(CODEX_UNAVAILABLE) {	own-grammar	parses the selection reason Alondra itself writes, to show it localized
+crates/views/src/tasks.rs	let (family, rest) = reason.strip_prefix(CLAUDE_UNAVAILABLE)?.split_once("-level task: ")?;	own-grammar	parses the selection reason Alondra itself writes, to show it localized
+crates/views/src/tasks.rs	.any(|template| rest.strip_suffix(template).is_some_and(|error| error.ends_with(". ")));	own-grammar	parses the selection reason Alondra itself writes, to show it localized
 crates/daemon-server/src/views/actions.rs	despite_pending_message: action.extra.as_deref().is_some_and(|extra| extra.starts_with(alondra_view_model::action_id::MERGE_ANYWAY)),	own-grammar	the merge button's own action id carries the marker; only Alondra writes it
 crates/scenarios-transcript/src/anonymize.rs	if IDENTITY.contains(&key) || key.to_lowercase().contains("email") {	security-parse	the leak scanner of committed transcripts reads text on purpose
 crates/scenarios-transcript/src/guard.rs	text.len() > 2 && text.starts_with('«') && text.ends_with('»') && !text[2..text.len() - 2].contains(['«', '»'])	security-parse	the leak scanner of committed transcripts reads text on purpose
