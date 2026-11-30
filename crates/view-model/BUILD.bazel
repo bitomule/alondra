@@ -63,7 +63,7 @@ filegroup(
 filegroup(
     name = "view_protocol_files",
     srcs = ["src/components.rs", "src/lib.rs", "src/capabilities.rs"],
-    visibility = ["//:__pkg__"],
+    visibility = ["//:__pkg__", "//crates/views:__pkg__"],
 )
 
 # What the component delivery-card owns here, for the test that validates the repository's specs.
