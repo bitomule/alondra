@@ -3,7 +3,7 @@ use alondra_daemon_engine::domain_runtime::RuntimeRecords as _;
 #[cfg(test)]
 use alondra_daemon_engine::live::LiveOf as _;
 #[cfg(test)]
-use alondra_daemon_engine::contexts::ContextsOf as _;
+use alondra_engine_live::contexts::ContextsOf as _;
 use alondra_engine_ports::gate::GateOf as _;
 use crate::locks::Poisonable as _;
 use super::reset_time;
@@ -1166,6 +1166,7 @@ fn digest_hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 #[cfg(not(feature = "real-hosts"))]
 mod cache_tests {
+    use alondra_engine_live::node_reports::ReportsOf as _;
     use crate::engine_tests::Kernel as _;
     use alondra_engine_admission::AdmissionOf as _;
     use alondra_store_sqlite::AsSqlite as _;
@@ -1262,11 +1263,11 @@ mod cache_tests {
         let read = domain.read();
         let first = gather_now(&client, &read, Lang::En, &[], false, true, 2_000).await;
         assert_eq!(first.nodes[0].workflows[0].workflow.as_ref().unwrap().running, 1);
-        let reports = domain.live().mods.change_cursor();
+        let reports = domain.reports().change_cursor();
         let before = observation.totals();
         fs::write(&journal, format!("{started}{{\"type\":\"result\",\"agentId\":\"worker\"}}\n")).unwrap();
         let finished = gather_now(&client, &read, Lang::En, &[], false, true, 2_000).await;
-        assert_eq!(domain.live().mods.change_cursor(), reports, "only the external file changed");
+        assert_eq!(domain.reports().change_cursor(), reports, "only the external file changed");
         assert_eq!(finished.nodes[0].workflows[0].workflow.as_ref().unwrap().running, 0);
         assert_eq!(finished.nodes[0].workflows[0].workflow.as_ref().unwrap().done, 1);
         assert_eq!(observation.totals().metrics[Metric::NodeExternalRows as usize] - before.metrics[Metric::NodeExternalRows as usize], 1);
@@ -1898,8 +1899,8 @@ mod cache_tests {
         let limit = 2_000 + 48 * 60 * 60_000;
         let working = gather_at(&client, &read, Lang::En, &[], false, false, limit).await;
         assert_eq!(working.nodes[0].tool_since, Some(alondra_engine_ports::usage::clock_text(2_000, limit, false)));
-        domain.live().mods.set_shell_alive("reported", Some(false), limit);
-        domain.live().mods.set_shell_alive("reported", Some(false), limit + 1);
+        domain.reports().set_shell_alive("reported", Some(false), limit);
+        domain.reports().set_shell_alive("reported", Some(false), limit + 1);
         let working_view = client.views.render("tasks", &read, &working, Client::Mac, Lang::En, Transport::Loopback).unwrap();
         report(&*domain, serde_json::json!({"session_id": "reported", "event": "turn.complete", "answer": "Done", "aborted": true}), limit + 2);
         let answer = gather_at(&client, &read, Lang::En, &[], false, false, limit + 2).await;
@@ -1930,7 +1931,7 @@ mod cache_tests {
             (2_200, message(None, json!([{"type": "tool_use", "id": "build", "name": "Bash", "input": {"command": "make build"}}]))),
             (2_300, message(Some("child"), json!([{"type": "text", "text": "Child thread only."}]))),
         ] {
-            domain.live().mods.apply_sdk("sdk-a", &observed, at);
+            domain.reports().apply_sdk("sdk-a", &observed, at);
         }
         let read = domain.read();
         let open = gather_at(&client, &read, Lang::En, &[], false, false, 2_400).await;
@@ -1938,12 +1939,12 @@ mod cache_tests {
         assert_eq!(node.last_message.as_deref(), Some("The parser checks passed. I am reviewing the diff."));
         assert_eq!(node.last_message_at, Some(timestamp(2_100)));
         assert_eq!(node.tool.as_deref(), Some("Bash: make build"));
-        assert_eq!(domain.live().mods.session("sdk-a").unwrap().answer.unwrap().text, "Previous turn.");
-        domain.live().mods.apply_sdk("sdk-a", &json!({"type": "system", "subtype": "session_state_changed", "state": "idle"}), 2_500);
+        assert_eq!(domain.reports().session("sdk-a").unwrap().answer.unwrap().text, "Previous turn.");
+        domain.reports().apply_sdk("sdk-a", &json!({"type": "system", "subtype": "session_state_changed", "state": "idle"}), 2_500);
         let idle = gather_at(&client, &read, Lang::En, &[], false, false, 2_500).await;
         assert_eq!(idle.nodes[0].last_message, node.last_message, "idle without a result keeps the last words");
         assert_eq!(idle.nodes[0].last_message_at, node.last_message_at);
-        domain.live().mods.apply_sdk("sdk-a", &json!({"type": "result", "result": "Review complete."}), 2_600);
+        domain.reports().apply_sdk("sdk-a", &json!({"type": "result", "result": "Review complete."}), 2_600);
         let ended = gather_at(&client, &read, Lang::En, &[], false, false, 2_700).await;
         assert_eq!(ended.nodes[0].last_message.as_deref(), Some("Review complete."));
         assert_eq!(ended.nodes[0].last_message_at, Some(timestamp(2_600)));
@@ -1973,7 +1974,7 @@ mod cache_tests {
             message(None, json!([{"type": "tool_use", "id": "toolu_bash", "name": "Bash", "input": {"command": "cargo test"}}])),
             message(Some("toolu_agent"), json!([{"type": "tool_use", "id": "toolu_read", "name": "Read", "input": {"file_path": "/w/README.md"}}])),
         ].into_iter().enumerate() {
-            domain.live().mods.apply_sdk("sdk-a", &observed, 1_000 + at as Millis);
+            domain.reports().apply_sdk("sdk-a", &observed, 1_000 + at as Millis);
         }
         let read = domain.read();
         let live = gather_at(&client, &read, Lang::En, &[], false, false, 2_000).await;
@@ -1987,7 +1988,7 @@ mod cache_tests {
         assert_eq!(node.background.iter().map(|item| item.label.as_str()).collect::<Vec<_>>(), ["sleep 600"], "a running subagent shows as a run, not twice");
         assert_eq!(node.subagents.iter().map(|run| run.label.as_str()).collect::<Vec<_>>(), ["Check the links"]);
         assert_eq!(node.steps.iter().map(|step| (step.subject.as_str(), step.state)).collect::<Vec<_>>(), [("Write the changelog", StepState::InProgress)]);
-        let threads = domain.live().threads("sdk-a").expect("its activity");
+        let threads = client.api.live.threads(&*domain, "sdk-a").expect("its activity");
         assert_eq!(threads.iter().map(|thread| (thread.agent_id.as_deref(), thread.summary.as_deref())).collect::<Vec<_>>(),
             [(None, Some("cargo test")), (Some("a1"), Some("/w/README.md"))]);
     }

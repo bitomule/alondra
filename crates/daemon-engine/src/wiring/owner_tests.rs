@@ -94,9 +94,9 @@ fn a_reported_wait_without_a_pid_lasts_until_the_turn_ends() {
     let path = root.join(execution.instance().as_str()).join("wait.json");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(&path, br#"{"what":"the server","since_ms":1794324000000}"#).unwrap();
-    assert!(crate::sdk_live::read_wait_file(&path).is_some());
+    assert!(alondra_engine_ports::live_view::read_wait_file(&path).is_some());
     observe(2, vec![Observation::ModelAnswered]);
-    assert!(crate::sdk_live::read_wait_file(&path).is_some(), "another fact does not expire a report without a PID");
+    assert!(alondra_engine_ports::live_view::read_wait_file(&path).is_some(), "another fact does not expire a report without a PID");
     observe(3, vec![Observation::TurnEnded { turn, outcome: alondra_provider_contract::TurnOutcome::Completed, disposition: alondra_provider_contract::TurnDisposition::Reusable }]);
     assert!(!path.exists(), "the committed TurnEnded deletes the report before publishing");
 }

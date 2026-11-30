@@ -1,8 +1,8 @@
 //! The transport as the tests of the engine and of the crates above drive it. No library carries
 //! it: each test crate compiles this file as a module, and gives it `crate::test_support` and
 //! `crate::engine_opening`.
+use alondra_engine_live::node_reports::ReportsOf as _;
 use alondra_daemon_engine::domain_transport::handle;
-use alondra_daemon_engine::live::LiveOf as _;
 use alondra_domain_model::*;
 use alondra_engine_ports::Runtime;
 use alondra_engine_ports::journal::OutboxMessage;
@@ -107,7 +107,7 @@ pub fn outbox_message(domain: &Arc<dyn Runtime>, id: &str, recipient_kind: &str)
 }
 
 pub fn node_with_task(domain: &Arc<dyn Runtime>) {
-    domain.live().mods.loaded_in("agent-a");
+    domain.reports().loaded_in("agent-a");
     command(domain, Actor::System, "register", Command::RegisterAgent {
         agent_id: "agent-a".into(), name: "Agent A".into(), at: 0
     });
@@ -168,7 +168,7 @@ pub async fn send_hook(client: &mut UnixStream, payload: Value) {
 
 pub fn working_agent(domain: &Arc<dyn Runtime>, agent: &str) {
     working_agent_without_mod(domain, agent);
-    domain.live().mods.loaded_in(agent);
+    domain.reports().loaded_in(agent);
 }
 
 pub fn working_agent_without_mod(domain: &Arc<dyn Runtime>, agent: &str) {

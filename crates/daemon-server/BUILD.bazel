@@ -62,6 +62,7 @@ TEST_DEPS = all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_DEPS + 
     "//crates/engine-kernel-api:engine_kernel_api",
     "//crates/engine-admission:engine_admission",
     "//crates/engine-github:engine_github",
+    "//crates/engine-live:engine_live",
     "//crates/engine-mcp:engine_mcp",
     "//crates/engine-orchestrator:engine_orchestrator",
     "//crates/engine-sdk:engine_sdk",

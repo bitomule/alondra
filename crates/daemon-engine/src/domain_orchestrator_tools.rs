@@ -691,7 +691,7 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
     }
     {
         match &replaced {
-            Some(old) if crate::sdk_live::runs_through_sdk(&current, old) => {
+            Some(old) if alondra_engine_ports::hosts::runs_through_sdk(&current, old) => {
                 crate::blocking_work::blocking(|| {
                     domain.hosts().stop(old)?;
                     domain.hosts().end_unowned_host(task.id.clone())
@@ -838,7 +838,7 @@ pub fn owned_worktree(domain: &dyn Runtime, session: &str) -> Option<String> {
 /// Where a node works: the worktree Claude Code made for it, else the folder it started in.
 fn node_folder(domain: &dyn Runtime, session: &str) -> Option<String> {
     domain.ports().worktrees().worktree_of(session).and_then(|dir| dir.to_str().map(str::to_owned))
-        .or_else(|| domain.live().mods.session(session).and_then(|reported| reported.cwd))
+        .or_else(|| crate::reports(domain).session(domain, session).and_then(|reported| reported.cwd))
 }
 
 /// A new node for a task whose node closed, launched with the task's mission in the folder the
@@ -961,7 +961,7 @@ pub struct SendBody {
 pub async fn send(domain: &dyn Runtime, home: &Path, actor: &Actor, body: SendBody) -> Result<Value, DomainError> {
     let current = state(domain)?;
     let agent_id = agent(&current, &body.node)?;
-    let node_runs =domain.live().mods.session(&agent_id.0).and_then(|reported| reported.model);
+    let node_runs =crate::reports(domain).session(domain, &agent_id.0).and_then(|reported| reported.model);
     let node_model = node_runs.as_deref().map(alondra_core::model_label::model_family);
     if let Some(task_id) = &body.task {
         let task = current.tasks.get(task_id).ok_or_else(|| DomainError::new("not_found", "task does not exist"))?;

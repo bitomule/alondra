@@ -84,7 +84,7 @@ fn why(state: &DomainState, domain: &dyn Runtime, claude_home: &Path, agent: &Ag
 /// its worktree, which `claude rm` of this one would delete.
 fn worked_in(state: &DomainState, domain: &dyn Runtime, agent: &AgentId, dir: &Path) -> bool {
     state.tasks.values().filter(|task| !task.over()).filter_map(|task| task.agent_id.as_ref()).filter(|other| *other != agent)
-        .filter_map(|other| domain.live().mods.session(&other.0)?.cwd)
+        .filter_map(|other| crate::reports(domain).session(domain, &other.0)?.cwd)
         .any(|cwd| Path::new(&cwd).starts_with(dir))
 }
 
@@ -114,7 +114,7 @@ fn free_stopped(domain: &dyn Runtime, state: &DomainState, claude_home: &Path, d
         let session = known.id.0.as_str();
         let node = domain.live().node(session);
         if node.as_ref().is_some_and(|node| node.is_orchestrator) || !domain.launched_by_alondra(&known.id).unwrap_or(false)
-            || !crate::node_exit::has_open_task(domain, session) || domain.live().mods.connected(session)
+            || !crate::node_exit::has_open_task(domain, session) || crate::reports(domain).connected(domain, session)
             || !crate::node_exit::session_ended_in(domain, claude_home, session) || crate::sdk_handover::moved(domain, &known.id)
         {
             continue;
@@ -255,7 +255,7 @@ async fn closed_task_worktrees(
 
 fn open_task_works_in(state: &DomainState, domain: &dyn Runtime, dir: &Path) -> bool {
     state.tasks.values().filter(|task| !task.over()).filter_map(|task| task.agent_id.as_ref())
-        .filter_map(|agent| domain.live().mods.session(&agent.0)?.cwd)
+        .filter_map(|agent| crate::reports(domain).session(domain, &agent.0)?.cwd)
         .any(|cwd| Path::new(&cwd).starts_with(dir))
 }
 

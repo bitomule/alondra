@@ -1,7 +1,6 @@
 //! What the server asks of the engine beyond the runtime's own operations, each part through its
 //! port of `DomainApi`: the live view, the accounts, the messages to nodes and the orchestrator's
 //! tools. Each answer is the engine's own function.
-use crate::contexts::ContextsOf as _;
 use crate::live::{LiveChangeKey, LiveOf as _};
 use alondra_core::accounts::{AccountChange, AccountKey, Provider};
 use alondra_core::activity::Activity;
@@ -45,7 +44,7 @@ impl LiveApi for Api {
     }
 
     fn threads(&self, runtime: &dyn Runtime, session: &str) -> Option<Vec<Activity>> {
-        runtime.live().threads(session)
+        crate::reports(runtime).threads(runtime, session).or_else(|| runtime.live().threads(session))
     }
 
     fn closed_sessions(&self, runtime: &dyn Runtime) -> Vec<String> {
@@ -57,7 +56,7 @@ impl LiveApi for Api {
     }
 
     fn session(&self, runtime: &dyn Runtime, session: &str) -> Option<SessionReading> {
-        runtime.live().mods.session(session).map(|reported| reported.reading())
+        crate::reports(runtime).session(runtime, session).map(|reported| reported.reading())
     }
 
     fn interrupt(&self, runtime: &dyn Runtime, session: &str) -> bool {
@@ -102,35 +101,35 @@ impl LiveApi for Api {
     }
 
     fn reports_changes(&self, runtime: &dyn Runtime) -> tokio::sync::watch::Receiver<()> {
-        runtime.live().mods.changed.subscribe()
+        crate::reports(runtime).changes(runtime)
     }
 
     fn reports_cursor(&self, runtime: &dyn Runtime) -> Cursor {
-        runtime.live().mods.change_cursor()
+        crate::reports(runtime).change_cursor(runtime)
     }
 
     fn reports_since(&self, runtime: &dyn Runtime, cursor: &Cursor) -> Delta<String> {
-        runtime.live().mods.changes_since(cursor)
+        crate::reports(runtime).changes_since(runtime, cursor)
     }
 
     fn contexts_version(&self, runtime: &dyn Runtime) -> u64 {
-        runtime.contexts().version()
+        crate::reports(runtime).contexts_version(runtime)
     }
 
     fn contexts_cursor(&self, runtime: &dyn Runtime) -> Cursor {
-        runtime.contexts().change_cursor()
+        crate::reports(runtime).contexts_cursor(runtime)
     }
 
     fn contexts_since(&self, runtime: &dyn Runtime, cursor: &Cursor) -> Delta<TaskId> {
-        runtime.contexts().changes_since(cursor)
+        crate::reports(runtime).contexts_since(runtime, cursor)
     }
 
     fn context_used(&self, runtime: &dyn Runtime, task: &TaskId) -> Option<Used> {
-        runtime.contexts().used(task)
+        crate::reports(runtime).context_used(runtime, task)
     }
 
     fn wait_file(&self, runtime: &dyn Runtime, provider: Provider, instance: &str) -> Option<PathBuf> {
-        crate::sdk_live::wait_file(runtime, provider, instance)
+        crate::reports(runtime).wait_file(runtime, provider, instance)
     }
 }
 

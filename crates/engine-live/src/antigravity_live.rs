@@ -2,8 +2,8 @@
 //! notifications as agy sent them, and the host's own `alondra/*` notices of the session and of
 //! each prompt. The answer, the calls under way and the plan go to the live view; nothing here
 //! moves the node's state.
-use crate::antigravity_readings::Readings;
-use crate::node_reports::{Answer, Report, Reported, short_label};
+use crate::node_reports::{Answer, Record as _, Report, Reported, short_label};
+use alondra_engine_ports::node_reports::AntigravityReadings as Readings;
 use alondra_core::activity::Activity;
 use alondra_core::{Millis, ToolInFlight};
 use serde_json::Value;
