@@ -124,19 +124,23 @@ impl UsagePause {
         true
     }
 
-    /// No Claude account has a session: new work waits with no time to end it, until an account has
-    /// one. A wait the accounts' readings started becomes this one; the user's pause and a limit
+    /// No account can work and no reset time is known: new work waits with no time to end it, until an
+    /// account can; `no_usage` says a signed-in one is out of usage rather than missing. A wait the accounts' readings started becomes this one; the user's pause and a limit
     /// Claude reported stand.
-    pub(crate) fn wait_for_session(&self, now: Millis) -> Change {
+    pub(crate) fn wait_for_session(&self, no_usage: bool, now: Millis) -> Change {
         let mut record = self.record.lock_or_recover("the usage pause");
         let by_margin = record.by_margin;
         let change = match record.exhausted.as_mut() {
             None => {
-                record.exhausted = Some(Exhausted { until: now, since: now, by_user: false, no_session: true });
+                record.exhausted = Some(Exhausted { until: now, since: now, by_user: false, no_session: true, no_usage });
                 Change::Started
             }
             Some(standing) if by_margin && !standing.by_user && !standing.no_session => {
-                *standing = Exhausted { until: now, since: now, by_user: false, no_session: true };
+                *standing = Exhausted { until: now, since: now, by_user: false, no_session: true, no_usage };
+                Change::Extended
+            }
+            Some(standing) if standing.no_session && standing.no_usage != no_usage => {
+                standing.no_usage = no_usage;
                 Change::Extended
             }
             Some(_) => return Change::Unchanged,
@@ -171,7 +175,7 @@ impl UsagePause {
         let reported = until.filter(|at| *at > now).unwrap_or(now + UNKNOWN_RESET_WAIT_MS);
         let change = match record.exhausted.as_mut() {
             Some(standing) if standing.no_session => {
-                *standing = Exhausted { until: reported, since: now, by_user: false, no_session: false };
+                *standing = Exhausted { until: reported, since: now, by_user: false, no_session: false, no_usage: false };
                 record.announced = false;
                 Change::Extended
             }
@@ -194,7 +198,7 @@ impl UsagePause {
                 let flapping = record.resumed_at.is_some_and(|at| now - at < FLAP_WINDOW_MS);
                 record.strikes = if flapping { record.strikes + 1 } else { 0 };
                 let backoff = if record.strikes == 0 || by_margin { 0 } else { (BACKOFF_BASE_MS << record.strikes.min(10)).min(BACKOFF_CAP_MS) };
-                record.exhausted = Some(Exhausted { until: reported.max(now + backoff), since: now, by_user: false, no_session: false });
+                record.exhausted = Some(Exhausted { until: reported.max(now + backoff), since: now, by_user: false, no_session: false, no_usage: false });
                 record.announced = false;
                 Change::Started
             }
@@ -216,10 +220,11 @@ impl UsagePause {
                 standing.until = standing.until.max(until);
                 standing.by_user = true;
                 standing.no_session = false;
+                standing.no_usage = false;
                 if changed { Change::Extended } else { Change::Unchanged }
             }
             None => {
-                record.exhausted = Some(Exhausted { until, since: now, by_user: true, no_session: false });
+                record.exhausted = Some(Exhausted { until, since: now, by_user: true, no_session: false, no_usage: false });
                 Change::Started
             }
         };
@@ -279,6 +284,10 @@ impl UsagePause {
 }
 
 pub(crate) fn out_text(exhausted: &Exhausted, now: Millis, spanish: bool) -> String {
+    if exhausted.no_usage {
+        return if spanish { "Sin margen de uso: sigue cuando una cuenta tenga margen".into() }
+            else { "No usage left: goes on when an account has room".into() };
+    }
     if exhausted.no_session {
         return if spanish { "No hay ninguna cuenta de proveedor disponible: revisa Cuentas".into() }
             else { "No provider account is available: check Accounts".into() };
@@ -389,7 +398,7 @@ async fn watch(domain: std::sync::Arc<dyn Runtime>, alerts: impl Alerts, jitter_
     loop {
         if let Some((exhausted, again)) = pause.claim_announcement() {
             let now = now_millis();
-            let passive = again || !exhausted.no_session;
+            let passive = again || !exhausted.no_session || exhausted.no_usage;
             alerts.tell(move |spanish| out_text(&exhausted, now, spanish), passive).await;
         }
         let Some(standing) = pause.current().filter(|standing| !standing.no_session) else {
@@ -526,7 +535,7 @@ mod tests {
         assert_eq!(pause.resume_due(2_000), None);
         assert_eq!(pause.current().unwrap().until, 9_000);
         assert_eq!(pause.resume_due(9_000), Some(false));
-        pause.wait_for_session(10_000);
+        pause.wait_for_session(false, 10_000);
         assert_eq!(pause.resume_due(99_000), None);
         assert!(pause.waits_for_session());
     }
@@ -591,7 +600,7 @@ mod tests {
     #[test]
     fn an_explicit_user_pause_survives_provider_capacity_returning_after_a_session_wait() {
         let pause = UsagePause::default();
-        pause.wait_for_session(1_000);
+        pause.wait_for_session(false, 1_000);
         assert_eq!(pause.pause_by_user(9_000, 2_000), Change::Extended);
         let standing = pause.current().unwrap();
         assert!(standing.by_user);
@@ -606,11 +615,11 @@ mod tests {
         let pause = UsagePause::default();
         assert!(!pause.is_active());
         assert_eq!(pause.exhaust(Some(5_000_000), 1_000_000), Change::Started);
-        assert_eq!(pause.current(), Some(Exhausted { until: 5_000_000, since: 1_000_000, by_user: false, no_session: false }));
+        assert_eq!(pause.current(), Some(Exhausted { until: 5_000_000, since: 1_000_000, by_user: false, no_session: false, no_usage: false }));
         assert_eq!(pause.exhaust(Some(4_000_000), 1_100_000), Change::Unchanged, "an earlier reset changes nothing");
         assert_eq!(pause.exhaust(Some(6_000_000), 1_200_000), Change::Extended);
-        assert_eq!(pause.current(), Some(Exhausted { until: 6_000_000, since: 1_000_000, by_user: false, no_session: false }), "extended, still since the start");
-        assert_eq!(pause.claim_announcement(), Some((Exhausted { until: 6_000_000, since: 1_000_000, by_user: false, no_session: false }, false)));
+        assert_eq!(pause.current(), Some(Exhausted { until: 6_000_000, since: 1_000_000, by_user: false, no_session: false, no_usage: false }), "extended, still since the start");
+        assert_eq!(pause.claim_announcement(), Some((Exhausted { until: 6_000_000, since: 1_000_000, by_user: false, no_session: false, no_usage: false }, false)));
         assert_eq!(pause.claim_announcement(), None, "told once");
         assert_eq!(pause.resume(7_000_000), Some(true));
         assert_eq!(pause.resume(7_000_001), None);
@@ -638,8 +647,8 @@ mod tests {
     fn a_wait_for_a_session_has_no_time_to_end_it_and_only_a_session_or_a_real_limit_replace_it() {
         let pause = UsagePause::default();
         assert_eq!(pause.exhaust_for_margin(None, 1_000_000), Change::Started);
-        assert_eq!(pause.wait_for_session(1_000_000), Change::Extended, "the readings' wait becomes a wait for a session");
-        assert_eq!(pause.current(), Some(Exhausted { until: 1_000_000, since: 1_000_000, by_user: false, no_session: true }));
+        assert_eq!(pause.wait_for_session(false, 1_000_000), Change::Extended, "the readings' wait becomes a wait for a session");
+        assert_eq!(pause.current(), Some(Exhausted { until: 1_000_000, since: 1_000_000, by_user: false, no_session: true, no_usage: false }));
         assert!(!pause.margin_back(1_000_000 + UNKNOWN_RESET_WAIT_MS), "no reset ends it");
         assert!(pause.waits_for_session());
         let (told, _) = pause.claim_announcement().unwrap();
@@ -648,21 +657,21 @@ mod tests {
         assert!(!pause.is_active());
         assert!(!pause.session_back());
 
-        pause.wait_for_session(2_000_000);
+        pause.wait_for_session(false, 2_000_000);
         assert_eq!(pause.exhaust(Some(9_000_000), 2_000_000), Change::Extended, "Claude reporting a limit is the quota again");
-        assert_eq!(pause.current(), Some(Exhausted { until: 9_000_000, since: 2_000_000, by_user: false, no_session: false }));
-        assert_eq!(pause.wait_for_session(2_100_000), Change::Unchanged, "a limit Claude reported stands");
+        assert_eq!(pause.current(), Some(Exhausted { until: 9_000_000, since: 2_000_000, by_user: false, no_session: false, no_usage: false }));
+        assert_eq!(pause.wait_for_session(false, 2_100_000), Change::Unchanged, "a limit Claude reported stands");
         assert!(!pause.session_back());
 
         let by_user = UsagePause::default();
         by_user.pause_by_user(9_000_000, 1_000_000);
-        assert_eq!(by_user.wait_for_session(1_000_000), Change::Unchanged, "the user's pause stands");
+        assert_eq!(by_user.wait_for_session(false, 1_000_000), Change::Unchanged, "the user's pause stands");
     }
 
     #[test]
     fn the_notice_names_the_time_in_the_users_language_and_the_day_when_it_is_not_today() {
         let now = at(7, 14, 0);
-        let out_text = |until, now, spanish| out_text(&Exhausted { until, since: now, by_user: false, no_session: false }, now, spanish);
+        let out_text = |until, now, spanish| out_text(&Exhausted { until, since: now, by_user: false, no_session: false, no_usage: false }, now, spanish);
         assert_eq!(out_text(at(7, 15, 45), now, false), "No usage capacity until 15:45");
         assert_eq!(out_text(at(7, 15, 45), now, true), "Sin margen hasta 15:45");
         assert_eq!(out_text(at(12, 0, 0), now, false), "No usage capacity until Mon 00:00");
@@ -865,7 +874,7 @@ mod tests {
     async fn no_account_with_a_session_sounds_because_only_the_user_can_fix_it() {
         let (domain, home) = domain();
         let told = Told(Arc::new(Mutex::new(vec![])));
-        domain.live().usage_pause.wait_for_session(now_millis());
+        domain.live().usage_pause.wait_for_session(false, now_millis());
         let watcher = tokio::spawn(watch(domain.clone(), told.clone(), 0));
         for _ in 0..200 {
             if !told.0.lock().unwrap().is_empty() {

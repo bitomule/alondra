@@ -88,3 +88,37 @@ fn the_card_of_the_hold_says_what_it_waits_for_and_names_the_provider() {
         ]);
     }
 }
+
+/// The header and the line of a queued task that has not started, while no account can work.
+fn waiting(waits_for_room: bool, refused_launch: bool, lang: Lang) -> (String, String) {
+    let mut state = fixture();
+    state.interactions.clear();
+    state.tasks.get_mut(&"t-1".into()).unwrap().state = TaskState::NotStarted;
+    let mut live = LiveSnapshot { waits_for_session: true, waits_for_room, ..LiveSnapshot::default() };
+    if refused_launch {
+        live.launch_refusals.insert("t-1".into(), LiveLaunchRefusal { reason: "usage_exhausted".into(), detail: None });
+    } else {
+        live.start_waits.insert("t-1".into(), LiveStartWait::Room);
+    }
+    let header = render(&state, &live, Client::Ios, lang, "tasks", "").status.session_wait.expect("the header says why").text;
+    (header, active_row(&state, &live, Client::Mac, lang, "t-1").1.subtitle.expect("its state"))
+}
+
+// spec: usage-hold.no-account-has-room/header-no-usage-left
+// spec: usage-hold.no-account-has-room/queued-task-no-usage-left
+#[test]
+fn with_signed_in_accounts_out_of_usage_the_header_and_the_queue_say_what_lets_work_go_on() {
+    for refused_launch in [false, true] {
+        assert_eq!(waiting(true, refused_launch, Lang::Es),
+            ("Sin margen de uso · sigue cuando una cuenta tenga margen".into(), "Sin margen de uso · arranca cuando una cuenta tenga margen".into()));
+        assert_eq!(waiting(true, refused_launch, Lang::En),
+            ("No usage left · goes on when an account has room".into(), "No usage left · starts once an account has room".into()));
+    }
+}
+
+// spec: usage-hold.no-account-has-room/no-signed-in-account-keeps-check-accounts
+#[test]
+fn with_no_signed_in_account_the_header_says_to_check_accounts() {
+    assert_eq!(waiting(false, false, Lang::Es).0, "No hay ninguna cuenta de proveedor disponible · revisa Cuentas");
+    assert_eq!(waiting(false, false, Lang::En).0, "No provider account is available · check Accounts");
+}

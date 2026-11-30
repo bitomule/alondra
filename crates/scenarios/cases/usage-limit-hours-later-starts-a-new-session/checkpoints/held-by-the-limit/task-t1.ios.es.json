@@ -353,7 +353,7 @@
       "tone": "neutral"
     },
     "session_wait": {
-      "text": "No hay ninguna cuenta de proveedor disponible · revisa Cuentas",
+      "text": "Sin margen de uso · sigue cuando una cuenta tenga margen",
       "tone": "warning"
     },
     "summary": "0 tareas trabajando",

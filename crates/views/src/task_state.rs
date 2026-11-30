@@ -342,6 +342,7 @@ fn slot_fact(task: &Task, context: &RenderContext<'_>) -> (String, Option<usize>
     }
     let refusal = context.live.launch_refusals.get(&task.id.0).map(|refusal| match (refusal.reason.as_str(), refusal.detail.as_deref()) {
         ("workspace_untrusted", _) => t!(lang, "Claude Code doesn't trust its folder", "Claude Code no confía en su carpeta").into(),
+        ("usage_exhausted", _) if context.live.waits_for_room => no_usage_left(lang).into(),
         ("usage_exhausted", _) if context.live.waits_for_session => t!(lang, "Waiting for a provider session", "Esperando una sesión de proveedor").into(),
         ("usage_exhausted", _) => t!(lang, "Usage limit reached", "Límite de uso alcanzado").into(),
         ("worktrees_unavailable", _) => t!(lang, "Worktree folder unavailable", "Carpeta de worktrees no disponible").into(),
@@ -370,6 +371,7 @@ fn slot_fact(task: &Task, context: &RenderContext<'_>) -> (String, Option<usize>
         return (waits, None);
     }
     let fact = match context.live.start_waits.get(&task.id.0) {
+        Some(_) if context.live.waits_for_room => no_usage_left(lang),
         Some(_) if context.live.waits_for_session => t!(lang, "Waiting for a provider session · starts once an account has one",
             "Esperando una sesión de proveedor · arranca cuando una cuenta la tenga"),
         Some(_) if context.live.usage_exhausted.is_some() => t!(lang, "Usage limit reached · starts when it is back",
@@ -378,6 +380,10 @@ fn slot_fact(task: &Task, context: &RenderContext<'_>) -> (String, Option<usize>
         None => t!(lang, "Its session ended before it delivered", "Su sesión terminó sin que entregara"),
     };
     (fact.into(), None)
+}
+
+fn no_usage_left(lang: super::Lang) -> &'static str {
+    t!(lang, "No usage left · starts once an account has room", "Sin margen de uso · arranca cuando una cuenta tenga margen")
 }
 
 /// «2nd of 3 · 6 of 6 slots taken», or the one that goes next.

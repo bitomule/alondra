@@ -351,7 +351,7 @@
       "tone": "neutral"
     },
     "session_wait": {
-      "text": "No provider account is available · check Accounts",
+      "text": "No usage left · goes on when an account has room",
       "tone": "warning"
     },
     "summary": "0 tasks working",
