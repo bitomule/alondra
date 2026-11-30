@@ -2,7 +2,7 @@ a-branch-that-turns-specs-off-is-not-delivered	4.06
 a-continuation-delivers-what-its-original-validated	5.88
 a-continuation-takes-the-open-pull-request-and-the-original-never-comes-back	1.62
 a-delivery-is-checked-on-its-pull-requests-commit-not-the-worktree	5.63
-a-stopped-node-told-of-its-unpresented-pr-presents-it-and-the-merge-closes-its-task	2.00
+a-stopped-node-told-of-its-unpresented-pr-presents-it-and-the-merge-closes-its-task	2.92
 a-task-without-stages-proposes-its-specs-on-its-plan-and-validates-them-itself	4.40
 a-validator-hands-a-conflicting-pull-request-to-the-implementer	5.88
 an-implementer-who-writes-the-ledger-by-hand-cannot-deliver	6.34
@@ -10,7 +10,7 @@ answer-waiting-for-a-slot-reaches-the-node-after-a-restart	1.76
 answering-one-pr-card-keeps-the-other	0.77
 antigravity-signed-out-holds-its-task	0.68
 antigravity-turn-cut-and-resumed	1.04
-cancelling-a-staged-task-in-validation-ends-it	2.00
+cancelling-a-staged-task-in-validation-ends-it	3.61
 claude-api-errors-raise-a-card-only-when-they-persist	1.09
 codex-turn-cut-and-resumed	0.98
 disk-wait-names-the-holders-and-frees-a-cancelled-task	2.80
