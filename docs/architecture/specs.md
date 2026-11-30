@@ -468,7 +468,10 @@ writes it and marks every decision it supersedes as superseded by it.
 
 A final delivery is refused with `specs_differ` when the branch holds a spec file changed from
 where it leaves its base branch without the user's approval, or an approved one otherwise than
-approved (every file is compared by its bytes, so a mockup counts like a spec); reference prose is reviewed with the delivery and the ledger is the validation's. It is
+approved (every file is compared by its bytes, so a mockup counts like a spec); reference prose is reviewed with the delivery and the ledger is the validation's. A `.png`, `.jpg` or `.jpeg` that an approved
+`@evidence:` pattern matches (its feature file held as approved, or as the base holds it) is the
+capture of a judgment and is not held back, unless a spec cites it as a mockup or a diagram or the
+user approved it as a file of the task. It is
 refused with `spec_settings_unreadable` when the settings cannot be read: a broken `alondra.toml`
 never turns specs off.
 

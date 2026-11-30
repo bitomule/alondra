@@ -998,3 +998,97 @@ fn a_round_its_own_agent_already_validates_finishes_as_it_started() {
     must(&mut s, node("a"), ready());
     assert_eq!(the(&s, "t").stages.handover.as_ref().map(|handover| handover.to), Some(ExecutionRole::Validator), "a later round goes to a new validator");
 }
+
+// ---- Captures named by an approved evidence pattern ----
+
+const CAPTURE_PNG: &str = "specs/billing/captures/sheet.png";
+
+fn evidence_spec(pattern: &str) -> String {
+    format!("{REFUNDS}\n  @id:shown @judged:capture @evidence:{pattern}\n  Scenario: The sheet shows what is left\n    Then it shows 20 EUR left\n")
+}
+
+/// A task whose approved spec asks for the captures `pattern` names: what its branch holds, the
+/// base it left and what the user approved.
+fn approved_evidence(pattern: &str) -> (Mem, Mem, specs::SpecFiles) {
+    let spec = evidence_spec(pattern);
+    (Mem::project().with(REFUNDS_PATH, &spec), Mem::project(), changes(&[(REFUNDS_PATH, Some(&spec))]))
+}
+
+/// The files `specs_differ` would name for that delivery.
+fn held_back(head: &Mem, base: &Mem, allowed: &specs::SpecFiles) -> Vec<String> {
+    specs::drift(head, base, allowed).expect("readable").into_iter().map(|drift| drift.path).collect()
+}
+
+// spec: task-flow.evidence-at-delivery/matching-capture-is-exempt
+#[test]
+fn captures_an_approved_pattern_matches_are_delivered() {
+    let (head, base, allowed) = approved_evidence("captures/*.png");
+    let head = head.with(CAPTURE_PNG, "sheet").with("specs/billing/captures/empty.png", "empty");
+    assert_eq!(held_back(&head, &base, &allowed), Vec::<String>::new());
+}
+
+// spec: task-flow.evidence-at-delivery/root-pattern-is-exempt
+#[test]
+fn captures_a_pattern_from_the_root_matches_are_delivered() {
+    let (head, base, allowed) = approved_evidence("specs/billing/captures/*.png");
+    assert_eq!(held_back(&head.with(CAPTURE_PNG, "sheet"), &base, &allowed), Vec::<String>::new());
+}
+
+// spec: task-flow.evidence-at-delivery/base-pattern-is-exempt
+#[test]
+fn captures_a_pattern_of_the_base_matches_are_replaced_or_removed() {
+    let base = Mem::project().with(REFUNDS_PATH, &evidence_spec("captures/*.png")).with(CAPTURE_PNG, "before");
+    let none = specs::SpecFiles::new();
+    assert_eq!(held_back(&base.clone().with(CAPTURE_PNG, "after"), &base, &none), Vec::<String>::new());
+    let mut removed = base.clone();
+    removed.0.remove(CAPTURE_PNG);
+    assert_eq!(held_back(&removed, &base, &none), Vec::<String>::new());
+}
+
+// spec: task-flow.evidence-at-delivery/unmatched-image-is-refused
+#[test]
+fn an_image_no_evidence_pattern_matches_is_refused() {
+    let (head, base, allowed) = approved_evidence("captures/*.png");
+    let head = head.with("specs/billing/notes/sketch.png", "sketch");
+    assert_eq!(held_back(&head, &base, &allowed), ["specs/billing/notes/sketch.png"]);
+}
+
+// spec: task-flow.evidence-at-delivery/unapproved-pattern-exempts-nothing
+#[test]
+fn a_pattern_the_user_did_not_approve_exempts_nothing() {
+    let head = Mem::project().with(REFUNDS_PATH, &evidence_spec("captures/*.png")).with(CAPTURE_PNG, "sheet");
+    assert_eq!(held_back(&head, &Mem::project(), &specs::SpecFiles::new()), [CAPTURE_PNG, REFUNDS_PATH]);
+    let (_, base, allowed) = approved_evidence("captures/*.png");
+    let widened = Mem::project().with(REFUNDS_PATH, &evidence_spec("**")).with("specs/billing/notes/sketch.png", "sketch");
+    assert_eq!(held_back(&widened, &base, &allowed), ["specs/billing/notes/sketch.png", REFUNDS_PATH], "a pattern widened after the approval");
+}
+
+// spec: task-flow.evidence-at-delivery/spec-files-never-exempt
+#[test]
+fn a_spec_file_a_pattern_reaches_is_refused() {
+    let examples = [("**", "specs/billing/other.feature"), ("**", "specs/billing/boundary.toml"), ("captures/**", "specs/billing/captures/notes.feature"),
+        ("*", "alondra.toml"), ("**", "docs/decisions/keep-ledger.md")];
+    for (pattern, path) in examples {
+        let (head, base, allowed) = approved_evidence(pattern);
+        let text = if path == "alondra.toml" { format!("{SETTINGS}\n") } else { "# changed\n".to_owned() };
+        assert_eq!(held_back(&head.with(path, &text), &base, &allowed), [path], "{pattern}");
+    }
+}
+
+// spec: task-flow.evidence-at-delivery/mockup-never-exempt
+#[test]
+fn an_image_a_spec_cites_as_a_mockup_or_a_diagram_is_refused() {
+    for tag in ["mockup", "diagram"] {
+        let spec = evidence_spec("captures/*.png").replace("@id:shown", &format!("@id:shown @{tag}:captures/sheet.png"));
+        let base = Mem::project().with(REFUNDS_PATH, &spec).with(CAPTURE_PNG, "approved");
+        assert_eq!(held_back(&base.clone().with(CAPTURE_PNG, "other"), &base, &specs::SpecFiles::new()), [CAPTURE_PNG], "@{tag}");
+    }
+}
+
+// spec: task-flow.evidence-at-delivery/approved-image-keeps-its-bytes
+#[test]
+fn an_image_the_user_approved_is_compared_with_what_was_approved() {
+    let (head, base, mut allowed) = approved_evidence("captures/*.png");
+    allowed.extend(changes(&[(CAPTURE_PNG, Some("approved"))]));
+    assert_eq!(held_back(&head.with(CAPTURE_PNG, "other"), &base, &allowed), [CAPTURE_PNG]);
+}

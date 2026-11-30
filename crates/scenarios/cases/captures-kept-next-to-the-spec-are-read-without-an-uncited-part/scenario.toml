@@ -153,6 +153,10 @@ message = "Put the approved mockup back"
 path = "specs/billing/refund-sheet.png"
 png = [390, 844]
 
+[[step.files]]
+path = "specs/billing/captures/empty.png"
+png = [390, 600]
+
 [[step]]
 do = "ready_for_validation"
 task = "t1"
@@ -192,7 +196,7 @@ task = "t1"
 subject = "billing.partial/shown"
 check = "judged"
 verdict = "met"
-evidence = ["specs/billing/captures/sheet.png"]
+evidence = ["specs/billing/captures/empty.png", "specs/billing/captures/sheet.png"]
 
 [[step]]
 do = "spec_ledger"

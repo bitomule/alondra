@@ -2,6 +2,7 @@
 //! with it, and every later change, which waits for the user too. Alondra reads them with the spec
 //! engine over the files of the task's worktree, and compares what the branch holds with what the
 //! user approved by the content of each file, never by what an agent says.
+use crate::spec_evidence::ApprovedEvidence;
 use crate::{InteractionId, Revision};
 pub use alondra_spec_engine as engine;
 pub use alondra_spec_engine::Files;
@@ -645,8 +646,9 @@ pub struct SpecDrift {
 }
 
 /// The spec files `head` changed from `base` without the user's approval, and the approved ones
-/// it does not hold as approved. Reference prose and the ledger are never compared: the first is
-/// reviewed with the delivery, the second is written by the validation. `Err` when the settings
+/// it does not hold as approved. Reference prose, the ledger and the captures an approved
+/// `@evidence:` pattern matches are never held back: the first is reviewed with the delivery, the
+/// second is written by the validation, the third is judged by it. `Err` when the settings
 /// of `head` cannot be read.
 pub fn drift(head: &dyn Files, base: &dyn Files, allowed: &SpecFiles) -> Result<Vec<SpecDrift>, SpecProblem> {
     let (head_mode, dirs) = mode(head)?;
@@ -659,6 +661,7 @@ pub fn drift(head: &dyn Files, base: &dyn Files, allowed: &SpecFiles) -> Result<
     let mut paths: BTreeSet<String> = head.paths().into_iter().chain(base.paths()).filter(|path| guarded(path)).collect();
     paths.extend(allowed.keys().cloned());
     let mut found = vec![];
+    let evidence = std::cell::LazyCell::new(|| ApprovedEvidence::of(head, base, allowed, &dirs));
     for path in paths {
         let now = head.read(&path);
         match allowed.get(&path) {
@@ -668,7 +671,7 @@ pub fn drift(head: &dyn Files, base: &dyn Files, allowed: &SpecFiles) -> Result<
                 }
             }
             None => {
-                if now != base.read(&path) {
+                if now != base.read(&path) && !evidence.exempts(&path) {
                     found.push(SpecDrift { path, approved: false });
                 }
             }
