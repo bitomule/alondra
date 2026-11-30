@@ -129,6 +129,17 @@ fn a_task_whose_pull_requests_were_all_closed_does_not_end() {
     assert!(s.node_pause(&"a".into()).is_some());
 }
 
+// spec: task-close.merged-work/unanswered-message-keeps-it
+#[test]
+fn a_task_with_a_message_of_the_user_still_unanswered_does_not_end() {
+    let mut s = paused();
+    must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: "Rename the button too".into(), from_user: true, answers: None });
+    assert!(!the(&s).pending_user_inputs.is_empty());
+    observe(&mut s, "pr", PrState::Merged);
+    assert!(!ended_by_merge(&s));
+    assert!(s.node_pause(&"a".into()).is_some(), "it stays paused");
+}
+
 // spec: task-close.merged-work/running-turn-gets-the-notice
 #[test]
 fn a_task_whose_agent_is_in_a_turn_is_only_told() {

@@ -60,6 +60,30 @@ async fn listing(domain: &dyn Runtime) -> Listing {
     listed
 }
 
+/// Adds the worktrees of the repositories `task` worked in that no project covers, the local copy of
+/// a repository outside the projects folder: each is listed once, from any worktree of it the task
+/// recorded.
+async fn add_copies(domain: &dyn Runtime, task: &Task, listing: &mut Listing) {
+    let worktrees = domain.ports().worktrees();
+    for path in task.worktrees.keys() {
+        let dir = Path::new(path);
+        let covered = |listing: &Listing| listing.iter().any(|listed| canonical(&listed.path) == canonical(dir));
+        if covered(listing) || !worktrees.exists(dir) {
+            continue;
+        }
+        match worktrees.list(dir).await {
+            Ok(copy) => {
+                for listed in copy {
+                    if !listing.iter().any(|known| canonical(&known.path) == canonical(&listed.path)) {
+                        listing.push(listed);
+                    }
+                }
+            }
+            Err(why) => log!("{why}"),
+        }
+    }
+}
+
 /// The folder names and pull request branches by which worktrees are a task's.
 #[derive(Default)]
 struct Names {
@@ -225,7 +249,8 @@ async fn release_paths(domain: &dyn Runtime, task: &Task, paths: Vec<(String, So
 /// Releases every worktree of a task that is ending.
 pub async fn release_all(domain: &dyn Runtime, task: &Task) -> Result<()> {
     let task = &crate::task_worktrees::recover_noted(domain, task)?;
-    let listing = listing(domain).await;
+    let mut listing = listing(domain).await;
+    add_copies(domain, task, &mut listing).await;
     let paths = candidates(domain, &domain.state(), task, &listing)?;
     release_paths(domain, task, paths, false).await
 }
@@ -236,10 +261,11 @@ pub async fn sweep(domain: &dyn Runtime) -> Result<()> {
     if ended.is_empty() {
         return Ok(());
     }
-    let listing = listing(domain).await;
+    let mut listing = listing(domain).await;
     for id in ended {
         let state = domain.state();
         let Some(task) = state.tasks.get(&id).filter(|task| task.over()) else { continue };
+        add_copies(domain, task, &mut listing).await;
         let mut paths = candidates(domain, &state, task, &listing)?;
         let asked = asked_paths(&state);
         paths.retain(|(path, _)| !asked.contains(path.as_str()) && !crate::task_worktrees::in_use(domain, &state, &id, path)

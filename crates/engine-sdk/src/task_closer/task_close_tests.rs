@@ -4,6 +4,7 @@ use super::*;
 use alondra_domain_model::discard_worktrees::{DISCARD_WORK_LABEL, KEEP_WORKTREES_LABEL};
 use alondra_domain_model::{MergeMethod, PrId, PrState, Relaunch, WorktreeEnd, WorktreeOrigin};
 use alondra_engine_doubles::worktrees as git;
+use alondra_engine_ports::worktrees::Worktrees as _;
 use proptest::prelude::*;
 use std::path::{Path, PathBuf};
 
@@ -58,7 +59,12 @@ impl World {
     }
 
     fn register_pr(&self, id: &str, repository: &str, number: u64, head: &str) {
-        self.send(agent(), Command::RegisterPr { task_id: "t".into(), pr_id: id.into(), host: "github.com".into(), repository: repository.into(), number,
+        self.register_pr_of("t", id, repository, number, head);
+    }
+
+    fn register_pr_of(&self, task: &str, id: &str, repository: &str, number: u64, head: &str) {
+        let agent_id = if task == "t" { SESSION } else { "agent-b" };
+        self.send(Actor::Agent { agent_id: agent_id.into() }, Command::RegisterPr { task_id: task.into(), pr_id: id.into(), host: "github.com".into(), repository: repository.into(), number,
             head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash] });
     }
 
@@ -80,8 +86,23 @@ impl World {
         }
     }
 
+    /// The daemon's closer started as it is at start, stopped once nothing changes any more.
     async fn start(&self) {
-        crate::ended_worktrees::sweep(&*self.rig.domain).await.unwrap();
+        let closer = tokio::spawn(crate::task_closer::run(self.rig.domain.clone(), self.rig.sessions.clone(), Timing::new(thirty_minutes())));
+        let (mut last, mut quiet) = (self.activity(), 0);
+        while quiet < 15 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            let now = self.activity();
+            quiet = if now == last { quiet + 1 } else { 0 };
+            last = now;
+        }
+        closer.abort();
+        let _ = closer.await;
+    }
+
+    fn activity(&self) -> (u64, usize) {
+        let listings = std::fs::read_dir(&*self.root).unwrap().flatten().map(|entry| git::listings(&entry.path())).sum();
+        (self.rig.domain.state().unwrap().revision, listings)
     }
 
     fn record_of(&self, dir: &Path) -> Option<WorktreeEnd> {
@@ -109,9 +130,14 @@ impl World {
     }
 }
 
-fn assert_removed(world: &World, dir: &Path) {
+async fn assert_removed(world: &World, dir: &Path) {
     assert!(!dir.exists(), "{} stays", dir.display());
     assert_eq!(world.record_of(dir), Some(WorktreeEnd::Removed));
+    let relative = dir.strip_prefix(&*world.root).unwrap();
+    let repository = world.root.join(relative.components().next().unwrap());
+    let name = dir.file_name().unwrap();
+    let listed = git::Worktrees::default().list(&repository).await.unwrap();
+    assert!(listed.iter().all(|worktree| worktree.path.file_name() != Some(name) || worktree.main), "git still lists {}: {listed:?}", dir.display());
 }
 
 // spec: task-close.worktree-removal/every-end-removes
@@ -138,7 +164,7 @@ async fn every_way_a_task_ends_removes_a_clean_worktree() {
         }
         world.close().await;
         assert!(world.rig.task().state.terminal(), "{end}: {:?}", world.rig.task().state);
-        assert_removed(&world, &world.own);
+        assert_removed(&world, &world.own).await;
         assert!(world.rig.discard_cards().is_empty(), "{end}");
     }
 }
@@ -151,7 +177,7 @@ async fn archiving_a_finished_task_removes_the_worktree_it_still_has() {
     assert!(world.own.exists(), "nothing happens until the user archives it");
     world.send(user(), Command::ArchiveTask { task_id: "t".into(), archived: true });
     world.rig.pass(T0 + MINUTE).await;
-    assert_removed(&world, &world.own);
+    assert_removed(&world, &world.own).await;
 }
 
 // spec: task-close.worktree-removal/unsaved-work-asks-once
@@ -200,7 +226,7 @@ async fn leaving_the_session_open_does_not_keep_the_worktree() {
     world.rig.pass(T0 + 11 * MINUTE).await;
     world.rig.assert_done(NodeEnd::KeptByUser);
     assert_eq!(world.rig.sessions.removals(), 0, "the session is not stopped");
-    assert_removed(&world, &world.own);
+    assert_removed(&world, &world.own).await;
 }
 
 // spec: task-close.worktree-removal/squash-merged-branch-is-saved
@@ -213,17 +239,27 @@ async fn a_branch_merged_by_squash_whose_remote_branch_is_gone_counts_as_saved()
     world.merge("pr", &head);
     world.close().await;
     assert_eq!(world.rig.task().state, TaskState::Done);
-    assert_removed(&world, &world.own);
+    assert_removed(&world, &world.own).await;
     assert!(world.rig.discard_cards().is_empty());
 }
 
 #[derive(Clone, Debug)]
 enum Step {
     Cancel,
+    Merge,
     Dirty,
+    DirtyOther,
     Pass,
     Start,
     Answer(&'static str),
+}
+
+/// The paths named by cards about unsaved work that nobody has answered yet.
+fn open_paths(world: &World) -> Vec<String> {
+    world.rig.discard_cards().iter()
+        .filter(|card| !card.withdrawn && matches!(card.payload, InteractionPayload::Question { answer: None, .. }))
+        .flat_map(|card| DiscardWorktrees::from_body(&card.body).unwrap().tasks.into_iter().flat_map(|entry| entry.paths))
+        .collect()
 }
 
 proptest! {
@@ -231,27 +267,37 @@ proptest! {
     // spec: task-close.worktree-removal/ended-task-never-done-with-open-records
     #[test]
     fn an_ended_task_has_no_worktree_that_is_neither_removed_kept_nor_asked_about(steps in proptest::collection::vec(
-        prop_oneof![Just(Step::Cancel), Just(Step::Dirty), Just(Step::Pass), Just(Step::Start), Just(Step::Answer("keep")), Just(Step::Answer("discard"))], 1..10)) {
+        prop_oneof![Just(Step::Cancel), Just(Step::Merge), Just(Step::Dirty), Just(Step::DirtyOther), Just(Step::Pass), Just(Step::Start),
+            Just(Step::Answer("keep")), Just(Step::Answer("discard"))], 1..12)) {
         tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async {
             let world = World::undelivered();
-            let mut cancelled = false;
+            let other = world.unrecorded("other", ".claude/worktrees/t");
+            world.record(&other);
+            let mut ended = false;
             for step in steps {
                 match step {
-                    Step::Cancel if !cancelled => {
+                    Step::Cancel if !ended => {
                         world.cancel(user());
-                        cancelled = true;
+                        ended = true;
+                    }
+                    Step::Merge if !ended => {
+                        world.register_pr("pr", "example/repo", 7, HEAD);
+                        world.release_node();
+                        world.merge("pr", HEAD);
+                        ended = true;
                     }
                     Step::Dirty if world.own.exists() => std::fs::write(world.own.join("a.txt"), "a").unwrap(),
+                    Step::DirtyOther if other.exists() => std::fs::write(other.join("b.txt"), "b").unwrap(),
                     Step::Pass => world.close().await,
                     Step::Start => world.start().await,
-                    Step::Answer(answer) if world.rig.discard_cards().iter().any(|card| matches!(card.payload, InteractionPayload::Question { answer: None, .. })) => world.rig.answer_discard(answer),
+                    Step::Answer(answer) if !open_paths(&world).is_empty() => world.rig.answer_discard(answer),
                     _ => {}
                 }
                 let task = world.rig.task();
                 if task.state.terminal() {
-                    let asked = !world.rig.discard_cards().is_empty();
+                    let asked = open_paths(&world);
                     for (path, worktree) in &task.worktrees {
-                        assert!(matches!(worktree.end, Some(WorktreeEnd::Removed | WorktreeEnd::KeptByUser)) || asked, "{path}: {:?}", worktree.end);
+                        assert!(matches!(worktree.end, Some(WorktreeEnd::Removed | WorktreeEnd::KeptByUser)) || asked.contains(path), "{path}: {:?}", worktree.end);
                         assert!(worktree.end != Some(WorktreeEnd::Removed) || !Path::new(path).exists(), "{path} is on disk");
                     }
                 }
@@ -303,18 +349,45 @@ async fn unsaved_work_in_a_found_worktree_goes_to_the_same_card() {
 async fn a_worktree_that_is_not_the_tasks_is_never_touched() {
     let world = World::undelivered();
     world.send(user(), Command::CreateRequest { request_id: "r2".into(), body: "Work".into(), auto_merge: false, maintenance: false, message: false });
+    world.send(Actor::System, Command::RegisterAgent { agent_id: "agent-b".into(), name: "B".into(), at: 0 });
     world.send(Actor::Orchestrator { generation: 0 }, Command::CreateTask { priority: Default::default(), plan_items: None, continues: None,
-        task_id: "tb".into(), request_id: "r2".into(), title: "Live".into(), agent_id: None, review_prs: false, dependencies: Default::default(), stack: None,
+        task_id: "tb".into(), request_id: "r2".into(), title: "Live".into(), agent_id: Some("agent-b".into()), review_prs: false, dependencies: Default::default(), stack: None,
         launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")) });
-    world.register_pr("pr", "example/other", 3, HEAD);
-    world.rig.domain.store.lock().unwrap().record_pr_branch(&PrId::from("pr"), "fix/output-base").unwrap();
-    let anothers = world.unrecorded("other", ".claude/worktrees/tb");
+    let branch = |pr: &str, name: &str| world.rig.domain.store.lock().unwrap().record_pr_branch(&PrId::from(pr), name).unwrap();
+    world.register_pr("pr-main", "example/other", 3, HEAD);
+    branch("pr-main", "fix/output-base");
+    world.register_pr("pr-shared", "example/other", 4, HEAD);
+    branch("pr-shared", "feature-b");
+    world.register_pr_of("tb", "pr-live", "example/other", 5, HEAD);
+    branch("pr-live", "feature-b");
+    let named_after_another = world.unrecorded("other", ".claude/worktrees/tb");
+    let on_another_branch = world.unrecorded("other", "scratch/b");
+    git::checkout(&on_another_branch, "feature-b");
     let main = world.root.join("other");
     git::checkout(&main, "fix/output-base");
     world.cancel(user());
     world.close().await;
-    assert!(anothers.exists(), "the live task's worktree stays");
+    assert!(named_after_another.exists(), "a folder named after a live task stays");
+    assert!(on_another_branch.exists(), "a worktree on the head branch of a live task's pull request stays");
     assert!(main.join(".git").is_dir(), "a main checkout stays");
+}
+
+// spec: task-close.unrecorded-worktrees/one-listing-per-repository
+#[tokio::test]
+async fn the_local_copy_of_a_repository_outside_the_projects_folder_is_listed_once() {
+    let world = World::undelivered();
+    let outside = crate::test_support::Directory::new();
+    let copy = outside.join("copy");
+    std::fs::create_dir_all(&copy).unwrap();
+    git::repository(&copy);
+    let recorded = copy.join(".claude/worktrees/recorded");
+    let by_name = copy.join(".claude/worktrees/t");
+    git::make_worktree(&copy, &recorded).unwrap();
+    git::make_worktree(&copy, &by_name).unwrap();
+    world.record(&recorded);
+    world.cancel(user());
+    world.close().await;
+    assert!(!recorded.exists() && !by_name.exists());
 }
 
 // spec: task-close.unrecorded-worktrees/missing-checkout-is-skipped
@@ -326,7 +399,7 @@ async fn a_pull_request_repository_with_no_local_checkout_is_skipped() {
     world.merge("pr", HEAD);
     world.close().await;
     assert_eq!(world.rig.task().state, TaskState::Done);
-    assert_removed(&world, &world.own);
+    assert_removed(&world, &world.own).await;
 }
 
 // spec: task-close.unrecorded-worktrees/one-listing-per-repository
@@ -351,7 +424,7 @@ async fn each_repository_is_listed_once_per_close() {
 async fn a_worktree_an_older_release_kept_after_leave_it_open_is_removed_at_start() {
     let world = World::left_open_by_an_older_release();
     world.start().await;
-    assert_removed(&world, &world.own);
+    assert_removed(&world, &world.own).await;
 }
 
 // spec: task-close.startup-sweep/kept-on-purpose-stays

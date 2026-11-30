@@ -371,3 +371,7 @@ mod tests {
         assert!(registry.missing().iter().all(|port| !matches!(*port, "Accounts" | "Disk" | "MachineProbe" | "Plugins" | "Processes" | "ScheduleClock" | "SignInReturns" | "Worktrees")), "{:?}", registry.missing());
     }
 }
+
+#[cfg(test)]
+#[path = "task_close_tests.rs"]
+mod task_close_tests;

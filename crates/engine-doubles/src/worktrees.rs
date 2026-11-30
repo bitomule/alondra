@@ -555,7 +555,8 @@ impl Port for Worktrees {
 
     fn list<'a>(&'a self, repository: &'a Path) -> Git<'a, Result<Vec<Listed>, String>> {
         answer(async move {
-            let main = canonical(repository);
+            let given = canonical(repository);
+            let main = if given.join(".git").is_file() { repository_of(&given).unwrap_or(given) } else { given };
             *self.state().listings.entry(main.clone()).or_default() += 1;
             let mut listed = vec![Listed { path: main.clone(), branch: self.state().checked_out.get(&main).cloned().or_else(|| Some("main".into())), main: true }];
             for record in std::fs::read_dir(main.join(".git/worktrees")).into_iter().flatten().flatten() {
@@ -818,6 +819,9 @@ mod tests {
         crate::contract::final_checks(&double, &repository, &slow, &alondra_domain_rules::Rules);
         crate::contract::saved_work(&double, &crate::contract::Saving {
             task_worktree: &testing::task_worktree, local_commit: &|top| { local_commit(top); }, push: &push, branch_exists: &branch_exists,
+        });
+        crate::contract::squash_merged_and_removed(&double, &crate::contract::Squashing {
+            task_worktree: &testing::task_worktree, local_commit: &local_commit,
         });
         crate::contract::finished_branches(&double, &crate::contract::Finishing {
             remoteless_worktree: &testing::remoteless_task_worktree, local_commit: &|top| { local_commit(top); }, branch_exists: &branch_exists,

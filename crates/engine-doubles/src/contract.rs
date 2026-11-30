@@ -263,6 +263,39 @@ pub fn saved_work(worktrees: &dyn Worktrees, saving: &Saving) {
     assert!(!(saving.branch_exists)(&repo, "worktree-u"), "a branch whose commits a remote has goes with its worktree");
 }
 
+/// How a contract test makes a task's worktree and commits in it, returning the commit's id.
+pub struct Squashing<'a> {
+    pub task_worktree: &'a dyn Fn(&Path, &str) -> PathBuf,
+    pub local_commit: &'a dyn Fn(&Path) -> String,
+}
+
+/// The worktrees git lists include a task's until it is removed; a commit that no remote has but a
+/// saved head names, as a squash-merged pull request's head does, is not held; a linked worktree
+/// removed is no longer listed and the main checkout always is.
+pub fn squash_merged_and_removed(worktrees: &dyn Worktrees, squashing: &Squashing) {
+    let scratch = Directory::new();
+    let dir = (squashing.task_worktree)(&scratch, "t");
+    let repo = scratch.join("repo");
+    let listed = |repository: &Path| -> Vec<(PathBuf, bool)> {
+        ready(worktrees.list(repository)).unwrap().into_iter()
+            .map(|entry| (entry.path.canonicalize().unwrap_or(entry.path), entry.main)).collect()
+    };
+    let top = dir.canonicalize().unwrap();
+    assert!(listed(&repo).contains(&(top.clone(), false)), "git lists the task's worktree as a linked one");
+    assert!(listed(&repo).iter().any(|(_, main)| *main), "and the main checkout");
+
+    let tip = (squashing.local_commit)(&dir);
+    assert_eq!(ready(worktrees.held(&dir, &[])).unwrap().commits, 1, "a commit no remote has is held");
+    assert!(ready(worktrees.held(&dir, &[tip])).unwrap().nothing(), "a commit a saved head names is not held");
+
+    assert!(matches!(ready(worktrees.remove_linked(&repo)).unwrap(), TaskWorktree::NotAlondras), "a main checkout is never removed");
+    assert!(matches!(ready(worktrees.remove_linked(&dir)).unwrap(), TaskWorktree::Removed { .. }));
+    assert!(!dir.exists());
+    assert!(!listed(&repo).iter().any(|(path, _)| *path == top), "git no longer lists a removed worktree");
+    assert!(listed(&repo).iter().any(|(_, main)| *main), "the main checkout stays listed");
+    assert!(matches!(ready(worktrees.remove_linked(&dir)).unwrap(), TaskWorktree::Absent));
+}
+
 /// How a contract test makes a task's worktree in a repository with no remote, commits in it, and
 /// reads whether a branch is still there.
 pub struct Finishing<'a> {
