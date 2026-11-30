@@ -105,6 +105,9 @@ pub enum Interrupted {
     /// The host ends the running turn as an interrupted one, writes its result and then ends, once
     /// `after` has passed on the model's clock, as the real host does after it signals Claude.
     Writes { after: std::time::Duration },
+    /// The host writes one more of Claude's messages, then the turn's interrupted result, and ends at
+    /// once: a daemon that reads late finds the host gone with both still unread.
+    SaysThenWrites,
     /// The host goes on as if nothing was asked: only a kill ends it.
     Ignores,
 }
@@ -1581,7 +1584,24 @@ impl ClaudeModel {
                     served.end(stop.status());
                 });
             }
+            Interrupted::SaysThenWrites => {
+                if let Some(host) = self.host(served.process_id()) {
+                    let mut state = lock(&host.state);
+                    self.last_words(&host, &mut state);
+                    self.abort_turn(&host, &mut state);
+                }
+                served.end(stop.status());
+            }
         }
+    }
+
+    /// One more message of the turn Claude runs, as Claude may still write while it is interrupted.
+    fn last_words(&self, host: &Host, state: &mut State) {
+        let Some(taken) = state.turn.clone() else { return };
+        let (uuid, last) = (self.uuid(), taken.last().cloned().unwrap_or_default());
+        let message = json!({"type": "assistant", "uuid": uuid, "parent_tool_use_id": null, "user_message_uuid": last, "user_message_uuids": taken,
+            "message": {"role": "assistant", "content": [{"type": "text", "text": "Stopping"}]}, "session_id": host.session});
+        self.emit(host, state, "message", message);
     }
 
     /// Answers a run of Claude's command line or of the host's probes from the world, and refuses
