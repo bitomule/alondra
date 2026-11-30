@@ -76,16 +76,20 @@ fn outside(project: &engine::Project, task: &Task, changed: &[String]) -> Vec<St
 
 /// Fills in a validation command what Alondra reads of the task's worktree, in place of whatever
 /// its sender put there.
-pub(crate) fn stamp(domain: &dyn Runtime, command: &mut Command) -> Result<(), DomainError> {
+/// `tips` are the base branches GitHub reports for the task's open pull requests, as a delivery
+/// reads them; without them the ledger is compared with the repository's own references.
+pub(crate) fn stamp(domain: &dyn Runtime, command: &mut Command, tips: &Tips) -> Result<(), DomainError> {
     if !matches!(command, Command::ReadyForValidation { .. } | Command::RecordValidation { .. }) {
         return Ok(());
     }
     let state = domain.state();
     let Some(port) = domain.ports().spec_worktrees() else { return Ok(()) };
-    stamp_with(&*port, &state, command)
+    stamp_with(&*port, &state, command, tips)
 }
 
-pub(crate) fn stamp_with(port: &dyn SpecWorktrees, state: &DomainState, command: &mut Command) -> Result<(), DomainError> {
+pub(crate) type Tips = std::collections::BTreeMap<alondra_domain_model::PrId, spec_reading::GitHubBase>;
+
+pub(crate) fn stamp_with(port: &dyn SpecWorktrees, state: &DomainState, command: &mut Command, tips: &Tips) -> Result<(), DomainError> {
     match command {
         Command::ReadyForValidation { task_id, head, items, scope } => {
             head.clear();
@@ -112,11 +116,17 @@ pub(crate) fn stamp_with(port: &dyn SpecWorktrees, state: &DomainState, command:
                     "No test declares these scenarios, and they are not judgments: {}. Mark the test that checks each with a `spec: <spec>/<scenario>` comment above it before asking for validation.",
                     uncovered.join(", "))));
             }
+            let base = ledger_base(port, &root, state, task, &commit, tips);
+            let changed = base.as_ref().and_then(|base| port.changed(&root, base, &commit).ok());
+            let stray = changed.as_deref().map(|changed| spec_reading::stray_ledger(&project, &report, changed)).unwrap_or_default();
+            if !stray.is_empty() {
+                return Err(DomainError::new("ledger_stray", format!(
+                    "These files of the ledger match nothing the specs hold, and a delivery refuses them: {}. Remove them, commit, and call ready_for_validation again.", stray.join(", "))));
+            }
             *head = commit.clone();
-            *items = owed_items(&project, &report);
-            if let Ok(base) = port.base_commit(&root, &commit)
-                && let Ok(changed) = port.changed(&root, &base, &commit)
-            {
+            let before = base.as_ref().and_then(|base| port.commit(&root, base).ok()).and_then(|files| load(&*files).ok().flatten());
+            *items = state.to_validate(task_id, owed_items(&project, &report), &spec_reading::branch_ledger(&project, &report, before.as_ref()));
+            if let Some(changed) = changed {
                 *scope = outside(&project, task, &changed);
             }
         }
@@ -128,12 +138,38 @@ pub(crate) fn stamp_with(port: &dyn SpecWorktrees, state: &DomainState, command:
             let files = port.commit(&root, &round.head).map_err(unreadable)?;
             if let Ok(Some(project)) = load(&*files) {
                 *inputs = project.fingerprint(subject.trim(), kind.engine()).unwrap_or_default();
-                *listed = Some(owed_items(&project, &project.report(None)));
+                let task = state.tasks.get(task_id).expect("its round was read above");
+                let before = ledger_base(port, &root, state, task, &round.head, tips).and_then(|base| port.commit(&root, &base).ok()).and_then(|files| load(&*files).ok().flatten());
+                let report = project.report(None);
+                *listed = Some(state.to_validate(task_id, owed_items(&project, &report), &spec_reading::branch_ledger(&project, &report, before.as_ref())));
             }
         }
         _ => {}
     }
     Ok(())
+}
+
+/// The commit the branch's ledger is compared with, as the delivery of `commit` compares it. With
+/// an open pull request, where `commit` leaves the tip GitHub reports for that pull request's base
+/// branch; until Alondra has that tip, where it leaves the head of the open pull request it is
+/// stacked on when it targets that task's branch, and the default branch otherwise. Without one,
+/// the delivery reads the worktree, so where `commit` leaves the repository's default branch.
+fn ledger_base(port: &dyn SpecWorktrees, root: &std::path::Path, state: &DomainState, task: &Task, commit: &str, tips: &Tips) -> Option<String> {
+    let open: Vec<&alondra_domain_model::PullRequest> = state.open_prs(task).collect();
+    let Some(pr) = open.iter().find(|pr| pr.head == commit).or(open.first()) else {
+        return port.base_commit(root, commit).ok();
+    };
+    if let Some(github) = tips.get(&pr.id) {
+        return port.merge_base(root, commit, &github.tip).ok();
+    }
+    let upstream = task.stack.as_ref()
+        .filter(|stack| state.tasks.get(&stack.upstream_task).is_some_and(|up| up.worktrees.values().any(|worktree| worktree.branch.as_deref() == Some(pr.base.as_str()))))
+        .and_then(|stack| state.pull_requests.get(&stack.pr_id))
+        .filter(|up| up.state == alondra_domain_model::PrState::Open);
+    match upstream {
+        Some(up) => port.merge_base(root, commit, &up.head).ok(),
+        None => port.base_commit(root, commit).ok(),
+    }
 }
 
 /// What Alondra reads before a final delivery of `task_id`: the commits it carries, for the
@@ -385,7 +421,9 @@ mod tests {
             Ok(if *self.own_base.lock().unwrap() { commit.to_owned() } else { sha('0') })
         }
         fn merge_base(&self, _: &Path, _: &str, tip: &str) -> Result<String, String> {
-            if tip == sha('0') { Ok(sha('0')) } else { Err(format!("no common history with {tip}")) }
+            if tip == sha('0') { Ok(sha('0')) }
+            else if self.commits.lock().unwrap().contains_key(tip) { Ok(tip.to_owned()) }
+            else { Err(format!("no common history with {tip}")) }
         }
         fn changed(&self, _: &Path, from: &str, to: &str) -> Result<Vec<String>, String> {
             let (from, to) = (self.tree(from).0, self.tree(to).0);
@@ -515,15 +553,146 @@ mod tests {
         let state = state_with(task(ExecutionRole::Implementer));
         let mut command = Command::ReadyForValidation { task_id: "t".into(), head: "an agent's guess".into(), items: vec![], scope: vec![] };
         repo.dirty.lock().unwrap().push("crates/billing/src/lib.rs".into());
-        assert_eq!(stamp_with(&repo, &state, &mut command).unwrap_err().code, "uncommitted_work", "a validator checks a commit");
+        assert_eq!(stamp_with(&repo, &state, &mut command, &Tips::new()).unwrap_err().code, "uncommitted_work", "a validator checks a commit");
         repo.dirty.lock().unwrap().clear();
-        stamp_with(&repo, &state, &mut command).unwrap();
+        stamp_with(&repo, &state, &mut command, &Tips::new()).unwrap();
         let Command::ReadyForValidation { head: stamped, items, .. } = &command else { unreachable!() };
         assert_eq!(*stamped, head);
         let project = engine::load(&repo.tree(&head)).unwrap();
         let listed: Vec<(&str, ValidationKind)> = items.iter().map(|item| (item.subject.as_str(), item.kind)).collect();
         assert_eq!(listed, [("billing.partial/alone", ValidationKind::Adequate), ("billing.partial/part", ValidationKind::Adequate), ("billing/unit", ValidationKind::Suite)]);
         assert!(items.iter().all(|item| Some(item.inputs.clone()) == project.fingerprint(&item.subject, item.kind.engine())));
+    }
+
+    /// A round 1 on the implemented commit that ended blocked with its judgments recorded but not
+    /// its suite, and a commit whose ledger holds the suite's entry no validator recorded.
+    fn suite_written_outside_a_round(repo: &Repo) -> (DomainState, String) {
+        let head = implemented(repo);
+        let mut state = validated(repo, &head, true);
+        let task = state.tasks.get_mut(&TaskId::from("t")).unwrap();
+        task.validation.records.retain(|record| record.subject != "billing/unit");
+        task.validation.rounds[0].state = RoundState::Blocked;
+        let written = repo.commit('2', ledger_for(repo, &head));
+        (state, written)
+    }
+
+    fn record_suite(command_inputs: &str) -> Command {
+        Command::RecordValidation { task_id: "t".into(), subject: "billing/unit".into(), check: ValidationKind::Suite, verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None,
+            output: None, evidence: vec![], inputs: command_inputs.into(), listed: None }
+    }
+
+    // spec: task-flow.blocked-delivery/lists-unrecorded-ledger-entries
+    #[test]
+    fn ready_for_validation_lists_the_ledger_entries_no_validator_recorded_as_the_delivery_refuses_them() {
+        let repo = Repo::new(base());
+        let (state, written) = suite_written_outside_a_round(&repo);
+        assert!(engine::load(&repo.tree(&written)).unwrap().report(None).items.iter().all(|item| item.state == engine::State::Valid), "the spec engine lists nothing on it");
+        let Ok(DeliveryCheck::Unrecorded { items: refused, .. }) = check(&repo, state.clone()) else { panic!("the delivery refuses the suite no validator recorded") };
+        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
+        stamp_with(&repo, &state, &mut command, &Tips::new()).unwrap();
+        let Command::ReadyForValidation { head, items, .. } = &command else { unreachable!() };
+        assert_eq!(*head, written);
+        assert_eq!(named(items), ["billing/unit suite"]);
+        assert_eq!(Some(items[0].inputs.clone()), engine::load(&repo.tree(&written)).unwrap().fingerprint("billing/unit", ValidationKind::Suite.engine()));
+        assert_eq!(*items, refused, "asking for validation lists exactly what the delivery refuses");
+    }
+
+    #[test]
+    fn a_ledger_file_that_matches_nothing_refuses_asking_for_validation_as_it_refuses_the_delivery() {
+        let repo = Repo::new(base());
+        let (state, written) = suite_written_outside_a_round(&repo);
+        repo.commit('3', repo.tree(&written).with("specs/ledger/billing/suites/gone.toml", "inputs = \"sha256:e809ffef434a53f15e55052aa8357c84a409d716298abc5e68fa535ccf04bec3\"\n"));
+        let checked = check(&repo, state.clone());
+        let Ok(DeliveryCheck::Unrecorded { stray, .. }) = checked else { panic!("the delivery refuses the stray file: {checked:?}") };
+        assert_eq!(stray, ["specs/ledger/billing/suites/gone.toml"]);
+        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
+        let refused = stamp_with(&repo, &state, &mut command, &Tips::new()).unwrap_err();
+        assert_eq!(refused.code, "ledger_stray");
+        assert!(refused.message.contains("specs/ledger/billing/suites/gone.toml") && refused.message.contains("Remove them"), "{}", refused.message);
+    }
+
+    /// A task stacked on the open pull request of task `up`, whose branch is `t-up`, at `upstream`.
+    fn stacked_on(mut state: DomainState, upstream: &str) -> DomainState {
+        let upstream_id = alondra_domain_model::PrId("github.com/owner/repo#1".into());
+        state.pull_requests.insert(upstream_id.clone(), PullRequest {
+            id: upstream_id.clone(), task_id: "up".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1, head: upstream.into(), base: "main".into(),
+            state: alondra_domain_model::PrState::Open, merged_head: None, allowed_methods: vec![], review: None, aliases: Default::default(), address_read_at: 0,
+            identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None,
+        });
+        let mut up = task(ExecutionRole::Implementer);
+        up.id = "up".into();
+        up.worktrees.insert("/worktrees/up".into(), alondra_domain_model::TaskWorktree { origin: alondra_domain_model::WorktreeOrigin::Task, branch: Some("t-up".into()), discard: false, end: None });
+        state.tasks.insert("up".into(), up);
+        state.tasks.get_mut(&TaskId::from("t")).unwrap().stack = Some(alondra_domain_model::StackDependency {
+            upstream_task: "up".into(), presentation_id: InteractionId("up-result".into()), pr_id: upstream_id, head: upstream.into() });
+        state
+    }
+
+    fn listed(repo: &Repo, state: &DomainState, tips: &Tips) -> Vec<alondra_domain_model::ValidationItem> {
+        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
+        stamp_with(repo, state, &mut command, tips).unwrap();
+        let Command::ReadyForValidation { items, .. } = command else { unreachable!() };
+        items
+    }
+
+    #[test]
+    fn a_stacked_task_lists_the_ledger_its_own_pull_request_carries_over_its_base() {
+        let repo = Repo::new(base());
+        let head = implemented(&repo);
+        let upstream = repo.commit('2', ledger_for(&repo, &head));
+        let own = repo.commit('3', repo.tree(&upstream).with("README.md", "Refunds\n"));
+        let state = stacked_on(state_with(task(ExecutionRole::Implementer)), &upstream);
+        let Ok(DeliveryCheck::Unrecorded { items: refused, .. }) = check(&repo, state.clone()) else { panic!("its worktree is delivered against the default branch, which refuses the upstream's entries") };
+        let without_pr = listed(&repo, &state, &Tips::new());
+        assert_eq!(named(&without_pr), ["billing.partial/alone adequate", "billing.partial/part adequate", "billing/unit suite"]);
+        assert_eq!(without_pr, refused, "with no pull request of its own, asking compares with the default branch as the delivery of its worktree does");
+        let mut targeting_upstream = with_pr(state, "owner/repo", 2, &own);
+        targeting_upstream.pull_requests.get_mut(&alondra_domain_model::PrId("github.com/owner/repo#2".into())).unwrap().base = "t-up".into();
+        assert!(listed(&repo, &targeting_upstream, &Tips::new()).is_empty(), "its pull request targets the upstream's branch: before GitHub reports that branch's tip, it compares with the upstream's head");
+    }
+
+    #[test]
+    fn a_stacked_task_whose_pull_request_targets_the_default_branch_lists_what_its_delivery_refuses() {
+        let repo = Repo::new(base().with("alondra.toml", &format!("{SETTINGS}ignore = [\"README.md\"]\n")));
+        let head = implemented(&repo);
+        let upstream = repo.commit('2', ledger_for(&repo, &head));
+        let own = repo.commit('3', repo.tree(&upstream).with("README.md", "Refunds\n"));
+        let state = with_pr(stacked_on(state_with(task(ExecutionRole::Implementer)), &upstream), "owner/repo", 2, &own);
+        let own_id = alondra_domain_model::PrId("github.com/owner/repo#2".into());
+        let checked = check(&repo, state.clone());
+        let Ok(DeliveryCheck::Unrecorded { items: refused, .. }) = checked else { panic!("its delivery against the default branch refuses the upstream's entries: {checked:?}") };
+        let against_main = listed(&repo, &state, &Tips::from([(own_id.clone(), github_base("main", sha('0')))]));
+        assert_eq!(named(&against_main), ["billing.partial/alone adequate", "billing.partial/part adequate", "billing/unit suite"]);
+        assert_eq!(against_main, refused, "its pull request targets the default branch, so asking compares with it as the delivery does, though the upstream's is still open");
+        assert_eq!(listed(&repo, &state, &Tips::new()), refused, "before GitHub reports the tip, it still compares with the branch its pull request targets");
+        assert!(listed(&repo, &state, &Tips::from([(own_id, github_base("t-up", upstream.clone()))])).is_empty(), "retargeted on the upstream's branch, the upstream's entries are not its own");
+    }
+
+    // spec: task-flow.blocked-delivery/round-and-delivery-agree
+    #[test]
+    fn recording_what_the_round_lists_lets_its_delivery_through() {
+        let repo = Repo::new(base());
+        let (mut state, written) = suite_written_outside_a_round(&repo);
+        let mut ready = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
+        stamp_with(&repo, &state, &mut ready, &Tips::new()).unwrap();
+        let Command::ReadyForValidation { items, .. } = ready else { unreachable!() };
+        let task = state.tasks.get_mut(&TaskId::from("t")).unwrap();
+        task.validation.rounds.push(ValidationRound { number: 2, head: written.clone(), implemented: written.clone(),
+            items: items.iter().map(|item| RoundItem { subject: item.subject.clone(), kind: item.kind, inputs: item.inputs.clone(), state: ValidationState::Running, reason: None }).collect(),
+            scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false });
+        let mut record = record_suite("an agent's guess");
+        stamp_with(&repo, &state, &mut record, &Tips::new()).unwrap();
+        let Command::RecordValidation { inputs, listed, .. } = &record else { unreachable!() };
+        assert_eq!(*inputs, items[0].inputs, "recorded at the round's commit");
+        assert_eq!(listed.as_deref(), Some(items.as_slice()));
+        state.tasks.get_mut(&TaskId::from("t")).unwrap().validation.push_record(ValidationRecord { subject: "billing/unit".into(), kind: ValidationKind::Suite, inputs: inputs.clone(),
+            verdict: ValidationVerdict::Met, round: 2, generation: 3, reasoning: None, nearest_wrong: None, output: None, evidence: vec![], revision: 2 });
+        let mut after = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
+        stamp_with(&repo, &state, &mut after, &Tips::new()).unwrap();
+        let Command::ReadyForValidation { items: left, .. } = &after else { unreachable!() };
+        assert!(left.is_empty(), "nothing is left to validate on that commit: {left:?}");
+        state.tasks.get_mut(&TaskId::from("t")).unwrap().validation.current_mut().unwrap().items[0].state = ValidationState::Met;
+        assert_eq!(check(&repo, state), Ok(DeliveryCheck::Validated), "the commit is delivered with its ledger as it was");
     }
 
     /// What the domain's guard says of a final delivery of the task after Alondra read it as the

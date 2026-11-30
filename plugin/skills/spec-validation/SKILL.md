@@ -79,8 +79,13 @@ In a task without stages whose specs the user approved, you did the work and you
 `ready_for_validation` once your work is committed and pushed; the round opens at once on that
 commit with you as its validator, and it lists what to validate. Then follow the steps below as a
 validator would. What you find unmet comes back to you with `end_validation`: fix it, commit and
-call `ready_for_validation` again. Your delivery passes the same gate, and its card says that the
-agent that did the work validated it. Be as strict as a separate validator: the user reads that
+call `ready_for_validation` again. If you have to change your work after the commit your round
+validates, for a reason outside your specs (a build the base branch broke, a conflict with it),
+end the round with `end_validation` saying what changed and why, commit the change, and call
+`ready_for_validation` on the new commit: a new round opens there with what that commit still
+needs. Never write ledger entries outside a round to get past it: an entry no validator recorded in
+Alondra is listed again by `ready_for_validation` and refused by the delivery until it is recorded.
+Your delivery passes the same gate, and its card says that the agent that did the work validated it. Be as strict as a separate validator: the user reads that
 mark and weighs your verdicts by it.
 
 ## 4. Deliver, or send it back
