@@ -278,14 +278,18 @@ fn the_domain_files_of_the_component_never_reach_outside() {
         ("crates/domain-model/src/lifecycle.rs", include_str!("../../domain-model/src/lifecycle.rs")),
         ("crates/domain-model/src/checks.rs", include_str!("../../domain-model/src/checks.rs")),
         ("crates/domain-model/src/close_problem.rs", include_str!("../../domain-model/src/close_problem.rs")),
+        ("crates/domain-model/src/discard_worktrees.rs", include_str!("../../domain-model/src/discard_worktrees.rs")),
+        ("crates/domain-rules/src/task_close_tests.rs", include_str!("task_close_tests.rs")),
+        ("crates/domain-rules/src/worktree_close_tests.rs", include_str!("worktree_close_tests.rs")),
     ];
     let owned: BTreeSet<String> = boundary()["owns"].as_array().unwrap().iter().map(|path| path.as_str().unwrap().to_owned())
         .filter(|path| path.starts_with("crates/domain-")).collect();
     assert_eq!(sources.iter().map(|(path, _)| (*path).to_owned()).collect::<BTreeSet<_>>(), owned, "every domain file the component owns is searched");
     for (path, source) in sources {
         let code = source.split("#[cfg(test)]\nmod tests").next().unwrap();
-        for reached in ["std::fs", "std::process", "std::net", "std::thread"] {
-            assert!(!code.contains(reached), "{path} uses {reached}");
+        for module in ["fs", "process", "net", "thread"] {
+            let reached = format!("std::{module}");
+            assert!(!code.contains(&reached), "{path} uses {reached}");
         }
     }
 }
