@@ -653,13 +653,14 @@ mod tests {
 
     #[test]
     fn a_stacked_task_whose_pull_request_targets_the_default_branch_lists_what_its_delivery_refuses() {
-        let repo = Repo::new(base());
+        let repo = Repo::new(base().with("alondra.toml", &format!("{SETTINGS}ignore = [\"README.md\"]\n")));
         let head = implemented(&repo);
         let upstream = repo.commit('2', ledger_for(&repo, &head));
         let own = repo.commit('3', repo.tree(&upstream).with("README.md", "Refunds\n"));
         let state = with_pr(stacked_on(state_with(task(ExecutionRole::Implementer)), &upstream), "owner/repo", 2, &own);
         let own_id = alondra_domain_model::PrId("github.com/owner/repo#2".into());
-        let Ok(DeliveryCheck::Unrecorded { items: refused, .. }) = check(&repo, state.clone()) else { panic!("its delivery against the default branch refuses the upstream's entries") };
+        let checked = check(&repo, state.clone());
+        let Ok(DeliveryCheck::Unrecorded { items: refused, .. }) = checked else { panic!("its delivery against the default branch refuses the upstream's entries: {checked:?}") };
         let against_main = listed(&repo, &state, &Tips::from([(own_id.clone(), github_base("main", sha('0')))]));
         assert_eq!(named(&against_main), ["billing.partial/alone adequate", "billing.partial/part adequate", "billing/unit suite"]);
         assert_eq!(against_main, refused, "its pull request targets the default branch, so asking compares with it as the delivery does, though the upstream's is still open");
