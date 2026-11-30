@@ -27,6 +27,20 @@ the first one ends its turn. What that validator finds unmet goes to a new agent
 and the next round goes to a validator again. The delivery card says which happened: «Validated
 by the same agent that did the work», or «Validated by a separate agent», as in a task in stages.
 
+## Captures are not specs
+<!-- section: task-flow.evidence-at-delivery-overview explains: task-flow.evidence-at-delivery, decision:approved-evidence-is-not-a-spec-change -->
+
+A judged scenario names its captures with an @evidence pattern, and those captures usually live
+next to the spec, in a captures folder of the component. They are the evidence of a judgment, not
+a spec, so the gate that refuses unapproved changes under the specs folder with specs_differ lets
+them through: an image that a pattern the user approved matches may be added, replaced or removed
+without a new approval. A pattern counts as approved when its feature file is as the user approved
+it for the task or as the base branch holds it; a pattern the agent added on its own exempts
+nothing. The exemption covers only images, never a feature file, a boundary, the settings, a
+decision, a reference page or an image a spec cites as a mockup or a diagram, even when the
+pattern reaches it. A changed capture still asks for its judgment again, because it changes the
+judgment's fingerprint.
+
 ## When a validator cannot deliver validated work
 <!-- section: task-flow.blocked-delivery-overview explains: task-flow.blocked-delivery, decision:a-validator-judges-only-the-code-against-its-specs -->
 
