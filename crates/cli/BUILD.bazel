@@ -70,6 +70,16 @@ filegroup(
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
 
+# What the component sdd-record owns, reads and tests here, for the test that validates the repository's specs.
+filegroup(
+    name = "sdd_record_files",
+    srcs = [
+        "src/metrics_specs.rs",
+        "src/metrics_specs_tests.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 repo_tree()
 
 # Every edit of the rules recompiles this test crate: incremental, that takes 5-15 s instead of 15-37 s

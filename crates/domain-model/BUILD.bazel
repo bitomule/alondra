@@ -125,6 +125,17 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
+# What the component sdd-record owns, reads and tests here, for the test that validates the repository's specs.
+filegroup(
+    name = "sdd_record_files",
+    srcs = [
+        "src/specs.rs",
+        "src/stages.rs",
+        "src/validation.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 repo_tree()
 
 # What the component problem-cards owns and reads here, and its suite, for the test that validates

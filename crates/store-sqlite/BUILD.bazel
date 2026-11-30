@@ -67,6 +67,17 @@ filegroup(
     visibility = ["//crates/alondra:__pkg__", "//crates/cli-report:__pkg__", "//crates/alondrad:__pkg__", "//crates/daemon-server:__pkg__"],
 )
 
+# What the component sdd-record owns, reads and tests here, for the test that validates the repository's specs.
+filegroup(
+    name = "sdd_record_files",
+    srcs = [
+        "src/model_metrics.sql",
+        "src/sdd_record.rs",
+        "src/sdd_record_tests.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 repo_tree()
 
 # Every edit of the rules recompiles this test crate: incremental, that takes 5-15 s instead of 15-37 s
