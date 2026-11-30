@@ -59,10 +59,9 @@ fn list_style(mut section: super::Section) -> super::Section {
 pub(super) fn usage_line(account: &AccountStatus, measured: Option<&alondra_core::usage::AccountUsage>, context: &RenderContext<'_>) -> Option<String> {
     let lang = context.lang;
     let mut parts = vec![];
-    if account.provider == Provider::Antigravity && account.billing == AccountBilling::PayPerUse {
+    parts.push(quota_summary(measured, context.live.observed_at, lang));
+    if account.billing == AccountBilling::PayPerUse {
         parts.push(t!(lang, "billed per use", "se paga por uso").into());
-    } else {
-        parts.push(quota_summary(measured, context.live.observed_at, lang));
     }
     match context.index.nodes_on_account_key(&AccountKey { provider: account.provider, account: account.id.clone() }) {
         0 => {}

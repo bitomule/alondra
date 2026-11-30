@@ -1178,14 +1178,14 @@ pub(crate) fn provider_hold_text(interaction: &Interaction, domain: &DomainState
         Scope::Task { task_id } => domain.tasks.get(task_id).map(|task| task.provider).unwrap_or_default(),
         _ => alondra_core::accounts::Provider::Claude,
     };
-    let status = account.as_ref().filter(|account| !account.is_default())
+    let sharing = domain.accounts.iter().filter(|status| status.provider == provider).count() > 1;
+    let status = account.as_ref().filter(|_| sharing)
         .map(|account| domain.accounts.iter().find(|status| status.provider == provider && status.id == *account).cloned().unwrap_or_else(|| alondra_core::accounts::AccountStatus { antigravity: None,
             provider, id: account.clone(), name: account.to_string(), state: alondra_core::accounts::AccountState::SignedOut, native_identity: None, email: None, plan: None,
             billing: alondra_core::accounts::AccountBilling::default(), sign_ins: 0, profile: None,
         }));
     let named = status.as_ref().map(|status| status.name.clone());
     let sign_in = status.as_ref().map_or_else(|| super::accounts::sign_in_hint(provider, None, lang), |status| super::accounts::account_sign_in_hint(status, lang));
-    let sharing = domain.accounts.iter().filter(|status| status.provider == provider).count() > 1;
     let account_name = account.as_ref().and_then(|account| domain.accounts.iter().find(|status| status.provider == provider && status.id == *account)).map(|status| status.name.clone()).or_else(|| named.clone());
     let name = super::accounts::provider_name(provider);
     let (detail, said) = match &interaction.system_card {

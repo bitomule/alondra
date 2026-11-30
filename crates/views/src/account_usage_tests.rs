@@ -94,8 +94,11 @@ fn the_tasks_reason_uses_the_state_of_the_accounts_of_the_provider_that_could_no
 #[test]
 fn a_disabled_provider_promises_no_return() {
     for (provider, name) in [(Provider::Codex, "Codex"), (Provider::Claude, "Claude"), (Provider::Antigravity, "Antigravity")] {
-        let said = reason(provider, vec![accounts_of(provider, "default", AccountState::Disabled)], vec![week(provider, "default", 0.4, true)], Lang::Es);
+        let at_its_limit = week(provider, "default", 1.0, true);
+        let said = reason(provider, vec![accounts_of(provider, "default", AccountState::Disabled)], vec![at_its_limit.clone()], Lang::Es);
         assert_eq!(said, format!("{name} desactivado: va en {}", running_on(provider)));
+        let enabled = reason(provider, vec![accounts_of(provider, "default", AccountState::SignedIn)], vec![at_its_limit], Lang::Es);
+        assert_eq!(enabled, format!("{name} sin margen, vuelve en 2 d: va en {}", running_on(provider)), "the same window does promise a return once enabled");
     }
 }
 
@@ -106,6 +109,9 @@ fn once_the_provider_can_work_again_the_reason_speaks_of_the_start() {
         let accounts = || vec![accounts_of(provider, "default", AccountState::SignedIn)];
         assert_eq!(reason(provider, accounts(), vec![], Lang::Es), format!("{name} no estaba disponible para esta tarea: va en {}", running_on(provider)));
         assert_eq!(reason(provider, accounts(), vec![], Lang::En), format!("{name} was not available for this task: running on {}", running_on(provider)));
+        let one_can_work = vec![accounts_of(provider, "default", AccountState::Disabled), accounts_of(provider, "work", AccountState::SignedIn)];
+        assert_eq!(reason(provider, one_can_work, vec![], Lang::Es), format!("{name} no estaba disponible para esta tarea: va en {}", running_on(provider)),
+            "one account that can work is enough");
     }
 }
 
@@ -120,8 +126,14 @@ fn the_provider_named_is_the_one_recorded_whatever_the_sentence_beside_it_says()
 // spec: account-usage.unavailable-provider/no-record-no-reason
 #[test]
 fn a_task_with_no_recorded_provider_keeps_no_reason_line_however_its_explanation_reads() {
-    let stored = Stored { recorded: None, explanation: "Codex cannot serve this task" };
-    assert_eq!(reading(&stored, vec![accounts_of(Provider::Codex, "default", AccountState::Disabled)], vec![], Lang::En, Provider::Claude), None);
+    let accounts = || vec![accounts_of(Provider::Codex, "default", AccountState::Disabled)];
+    let none = Stored { recorded: None, explanation: "Codex cannot serve this task" };
+    for lang in [Lang::Es, Lang::En] {
+        assert_eq!(reading(&none, accounts(), vec![], lang, Provider::Claude), None, "{lang:?}");
+    }
+    let recorded = Stored { recorded: Some(Provider::Codex), explanation: "Codex cannot serve this task" };
+    assert_eq!(reading(&recorded, accounts(), vec![], Lang::Es, Provider::Claude).as_deref(), Some("Codex desactivado: va en Claude 2"),
+        "the same task with the provider recorded does say why, so the missing line is not an empty implementation");
 }
 
 // spec: account-usage.unavailable-provider/older-sentences-still-read
@@ -143,7 +155,7 @@ fn quota_line_of(view: &View, name: &str) -> String {
         Item::Row(row) if row.title == name => Some(row),
         _ => None,
     }).expect("the account is listed");
-    row.subtitle.clone().expect("it has a subtitle")
+    row.subtitle.clone().expect("it has a subtitle").lines().last().expect("its quota line").to_owned()
 }
 
 fn quota_state(provider: Provider, windows: Vec<(WindowKind, f64, Option<i64>)>, measured_ago: i64) -> (DomainState, LiveSnapshot) {
@@ -164,13 +176,13 @@ fn quota_state(provider: Provider, windows: Vec<(WindowKind, f64, Option<i64>)>,
 fn an_account_never_measured_says_its_quota_is_unknown() {
     for provider in Provider::ALL {
         let (state, live) = quota_state(provider, vec![], 0);
-        assert!(quota_line_of(&accounts_screen(&state, &live, Lang::Es), "Principal").ends_with("Cuota desconocida"));
-        assert!(quota_line_of(&accounts_screen(&state, &live, Lang::En), "Principal").ends_with("Quota unknown"));
+        assert_eq!(quota_line_of(&accounts_screen(&state, &live, Lang::Es), "Principal"), "Cuota desconocida");
+        assert_eq!(quota_line_of(&accounts_screen(&state, &live, Lang::En), "Principal"), "Quota unknown");
         let request = render(&state, &live, Client::Tui, Lang::Es, "new_request", "");
         let form = request.sections.iter().flat_map(|section| &section.items).find_map(|item| if let Item::Form(form) = item { Some(form) } else { None }).unwrap();
         let FieldKind::Choice { items } = &form.fields.iter().find(|field| field.id == "account").unwrap().kind else { panic!("account picker") };
         let about = items.iter().find(|item| item.id == format!("{}/default", provider.as_str())).and_then(|item| item.description.as_deref()).unwrap_or_default();
-        assert!(about.contains("Cuota desconocida"), "{provider:?}: {about}");
+        assert_eq!(about, "Cuota desconocida", "{provider:?}");
     }
 }
 
@@ -182,8 +194,8 @@ fn a_measured_account_says_each_window_when_it_resets_and_nothing_else() {
         (Provider::Codex, WindowKind::Session, "Sesión 40 % · semana 20 % · reinicia en 2 h 00 min", "Session 40 % · week 20 % · resets in 2 h 00 min"),
     ] {
         let (state, live) = quota_state(provider, vec![(session, 0.4, None), (WindowKind::Weekly, 0.2, Some(NOW + 2 * 60 * 60 * 1000))], 60_000);
-        assert!(quota_line_of(&accounts_screen(&state, &live, Lang::Es), "Principal").ends_with(spanish), "{provider:?}");
-        assert!(quota_line_of(&accounts_screen(&state, &live, Lang::En), "Principal").ends_with(english), "{provider:?}");
+        assert_eq!(quota_line_of(&accounts_screen(&state, &live, Lang::Es), "Principal"), spanish, "{provider:?}");
+        assert_eq!(quota_line_of(&accounts_screen(&state, &live, Lang::En), "Principal"), english, "{provider:?}");
     }
 }
 

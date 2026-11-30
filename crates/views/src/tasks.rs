@@ -1555,7 +1555,10 @@ fn stage_facts(task: &Task, context: &RenderContext<'_>) -> Vec<Fact> {
         }
         let provider = super::accounts::provider_name(run.provider);
         parts.push(match &run.account {
-            Some(account) => format!("{provider} · {}", account.as_str()),
+            Some(account) => {
+                let named = context.index.accounts().iter().find(|status| status.provider == run.provider && status.id == *account);
+                format!("{provider} · {}", named.map_or_else(|| account.as_str().to_owned(), |status| status.name.clone()))
+            }
             None => provider.to_owned(),
         });
         if let Some(&cents) = costs.and_then(|costs| costs.get(&run.agent.0)) {

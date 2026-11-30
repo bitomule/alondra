@@ -4,7 +4,7 @@
   "view": "accounts",
   "key": "accounts",
   "client": "ios",
-  "version": "v6a2ff40583a28fee",
+  "version": "v78bed687d2c22231",
   "cursor": "cursor-1",
   "title": "Cuentas",
   "status": {
@@ -120,7 +120,7 @@
           "id": "antigravity-studio",
           "icon": "machine",
           "title": "Studio",
-          "subtitle": "Antigravity · Clave de API de Gemini · Clave puesta\nse paga por uso",
+          "subtitle": "Antigravity · Clave de API de Gemini · Clave puesta\nCuota desconocida · se paga por uso",
           "badges": [
             {
               "text": "Con sesión",
@@ -278,7 +278,7 @@
           "id": "antigravity-fresh",
           "icon": "machine",
           "title": "Fresh",
-          "subtitle": "Antigravity · Clave de API de Gemini · Sin clave\nse paga por uso",
+          "subtitle": "Antigravity · Clave de API de Gemini · Sin clave\nCuota desconocida · se paga por uso",
           "badges": [
             {
               "text": "Sin sesión",
@@ -429,7 +429,7 @@
           "id": "antigravity-lab",
           "icon": "machine",
           "title": "Lab",
-          "subtitle": "Antigravity · Proyecto de Google Cloud · Sin clave\nse paga por uso",
+          "subtitle": "Antigravity · Proyecto de Google Cloud · Sin clave\nCuota desconocida · se paga por uso",
           "badges": [
             {
               "text": "Sin sesión",

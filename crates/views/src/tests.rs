@@ -9830,6 +9830,8 @@ fn codex_hold_cards_use_qualified_account_names_and_native_sign_in_guidance() {
     ].map(|(provider, name)| AccountStatus { antigravity: None, provider, id: AccountId::parse("work").unwrap(), name: name.into(), state: AccountState::SignedOut,
         native_identity: None, email: None, plan: None, billing: AccountBilling::default(), sign_ins: 0,
         profile: Some(if provider == Provider::Codex { "~/.alondra/provider-accounts/codex/work" } else { "~/.alondra/accounts/work" }.into()) }).to_vec();
+    state.accounts.push(AccountStatus { antigravity: None, provider: Provider::Codex, id: AccountId::default_account(), name: "Codex personal".into(), state: AccountState::SignedIn,
+        native_identity: None, email: None, plan: None, billing: AccountBilling::default(), sign_ins: 0, profile: None });
     let mut interaction = state.interactions[&"i-1".into()].clone();
     state.interactions.clear();
     interaction.id = "claude-signed-out-t-1".into();
@@ -11019,7 +11021,7 @@ fn antigravity_accounts_show_their_access_key_and_sign_in_and_never_the_key() {
         assert_eq!(default.subtitle.as_deref(), Some(if es { "Antigravity · Cuenta de Google\ngemini-4-neon-high 40 % · Antigüedad de lectura desconocida" } else { "Antigravity · Google account\ngemini-4-neon-high 40 % · Reading age unknown" }));
         assert!(!labels(&default).iter().any(|label| label.contains("key") || label.contains("clave")), "a Google account takes no key");
         let studio = row("studio");
-        assert_eq!(studio.subtitle.as_deref(), Some(if es { "Antigravity · Clave de API de Gemini · Clave puesta\nse paga por uso" } else { "Antigravity · Gemini API key · Key set\nbilled per use" }));
+        assert_eq!(studio.subtitle.as_deref(), Some(if es { "Antigravity · Clave de API de Gemini · Clave puesta\nCuota desconocida · se paga por uso" } else { "Antigravity · Gemini API key · Key set\nQuota unknown · billed per use" }));
         let key = studio.actions.iter().find(|action| action.label == if es { "Cambiar clave" } else { "Replace key" }).unwrap();
         assert!(matches!(key.input, Input::Text { secret: true, .. }), "the key is typed in a secret field");
         assert!(key.id.starts_with("account_credential:studio@") && key.id.ends_with("~antigravity"), "{}", key.id);

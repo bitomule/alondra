@@ -72,6 +72,12 @@ fn with_several_accounts_of_the_provider_the_state_names_the_held_one() {
 // spec: usage-hold.held-state/state-after-reset-passed
 #[test]
 fn a_reset_time_shows_only_while_it_is_ahead() {
+    let before = (i64::try_from(NOON).unwrap() - 3600) * 1000;
+    for (reset, millis) in [(NOON, i64::try_from(NOON).unwrap() * 1000), (NOON + 7200, (i64::try_from(NOON).unwrap() + 7200) * 1000)] {
+        let held = one(Provider::Codex, Some(reset));
+        let shown: Vec<_> = held.usage_resets_by_task(before).into_values().collect();
+        assert_eq!(shown, [millis], "the time the screen shows is the hold's own reset time");
+    }
     assert_eq!(states(&one(Provider::Codex, Some(NOON)), true), ["Límite de Codex hasta las 12:00", "Codex limit until 12:00"]);
     assert_eq!(states(&one(Provider::Claude, None), false)[0], "Límite de Claude · sigue cuando la cuenta tenga margen");
     assert_eq!(states(&one(Provider::Claude, Some(NOON)), false)[0], "Límite de Claude · sigue cuando la cuenta tenga margen");
@@ -150,23 +156,35 @@ fn alone(provider: Provider) -> Vec<AccountStatus> {
 // spec: usage-hold.hold-card/sign-in-card
 #[test]
 fn a_card_for_a_signed_out_provider_names_the_provider() {
-    for provider in Provider::ALL {
-        let name = crate::accounts::provider_name(provider);
+    for (provider, name) in [(Provider::Claude, "Claude"), (Provider::Codex, "Codex"), (Provider::Antigravity, "Antigravity")] {
         let card = |lang| hold_card(provider, alone(provider), "default", ProviderHold::SignedOut, failing(None, None), 1, lang).0;
         assert_eq!(card(Lang::Es), format!("Inicia sesión en {name} fuera de Alondra"));
         assert_eq!(card(Lang::En), format!("Sign in to {name} outside Alondra"));
     }
 }
 
+/// One account of the provider that is not its default one, as a Mac that signed in only with a named account has.
+fn alone_named(provider: Provider) -> Vec<AccountStatus> {
+    vec![account(provider, "work", "Trabajo")]
+}
+
+// spec: usage-hold.hold-card/sign-in-card
+#[test]
+fn with_a_single_account_the_sign_in_card_names_none_even_when_it_is_not_the_default_one() {
+    let card = |lang| hold_card(Provider::Codex, alone_named(Provider::Codex), "work", ProviderHold::SignedOut, failing(None, None), 1, lang).0;
+    assert_eq!(card(Lang::Es), "Inicia sesión en Codex fuera de Alondra");
+    assert_eq!(card(Lang::En), "Sign in to Codex outside Alondra");
+}
+
 // spec: usage-hold.hold-card/sign-in-card-of-an-account
 #[test]
 fn with_several_accounts_the_sign_in_card_names_the_one_signed_out() {
-    for provider in [Provider::Claude, Provider::Codex] {
-        let name = crate::accounts::provider_name(provider);
+    for (provider, name) in [(Provider::Claude, "Claude"), (Provider::Codex, "Codex")] {
         let accounts = vec![account(provider, "default", "Personal"), account(provider, "work", "Trabajo")];
-        let card = |lang| hold_card(provider, accounts.clone(), "work", ProviderHold::SignedOut, failing(None, None), 1, lang).0;
-        assert_eq!(card(Lang::Es), format!("Inicia sesión en la cuenta de {name} Trabajo en el Mac"));
-        assert_eq!(card(Lang::En), format!("Sign in to the {name} account Trabajo on the Mac"));
+        let card = |on: &str, lang| hold_card(provider, accounts.clone(), on, ProviderHold::SignedOut, failing(None, None), 1, lang).0;
+        assert_eq!(card("work", Lang::Es), format!("Inicia sesión en la cuenta de {name} Trabajo en el Mac"));
+        assert_eq!(card("work", Lang::En), format!("Sign in to the {name} account Trabajo on the Mac"));
+        assert_eq!(card("default", Lang::En), format!("Sign in to the {name} account Personal on the Mac"), "the default account is named too when there are several");
     }
 }
 
@@ -213,5 +231,7 @@ fn a_card_for_a_usage_limit_names_the_provider_and_with_several_accounts_the_acc
     assert_eq!(need(Provider::Codex, alone(Provider::Codex), "default", 2, Lang::En), "Codex's usage limit is reached: 2 tasks wait");
     let two = vec![account(Provider::Codex, "default", "Personal"), account(Provider::Codex, "work", "Trabajo")];
     assert_eq!(need(Provider::Codex, two.clone(), "work", 1, Lang::Es), "La cuenta de Codex Trabajo agotó su límite: una tarea espera");
-    assert_eq!(need(Provider::Codex, two, "work", 1, Lang::En), "The Codex account Trabajo reached its limit: a task waits");
+    assert_eq!(need(Provider::Codex, two.clone(), "work", 1, Lang::En), "The Codex account Trabajo reached its limit: a task waits");
+    assert_eq!(need(Provider::Codex, two, "default", 1, Lang::En), "The Codex account Personal reached its limit: a task waits", "several accounts name the default one too");
+    assert_eq!(need(Provider::Codex, alone_named(Provider::Codex), "work", 2, Lang::En), "Codex's usage limit is reached: 2 tasks wait", "a single account is never named");
 }

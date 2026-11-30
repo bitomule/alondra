@@ -292,8 +292,8 @@ fn an_outage_is_probed_once_per_interval_and_a_sign_in_never() {
 }
 
 /// What Alondra tells the phone, in Spanish and in English, once it pauses new work over `accounts`,
-/// each of those named in `refused` refused for its usage limit with no reset time.
-fn pause_notices(accounts: Vec<AccountStatus>, refused: &[Provider]) -> [String; 2] {
+/// each account named in `refused` refused for its usage limit with no reset time.
+fn pause_notices(accounts: Vec<AccountStatus>, refused: &[(Provider, &str)]) -> [String; 2] {
     use alondra_domain_model::{Command as DomainCommand, CommandEnvelope, PROTOCOL_VERSION};
     use crate::live::LiveOf as _;
     let home = crate::test_support::Directory::new();
@@ -307,9 +307,10 @@ fn pause_notices(accounts: Vec<AccountStatus>, refused: &[Provider]) -> [String;
         domain.execute_as_system(envelope).unwrap();
     };
     run("accounts", DomainCommand::RecordAccounts { accounts, reserve: alondra_core::usage::default_reserve() });
-    for (position, provider) in refused.iter().enumerate() {
-        let window = WindowReading { kind: WindowKind::Other("codex:account:limit".into()), used: Share::FULL, resets_at: None, exhausted: true };
-        run(&format!("refused-{position}"), DomainCommand::RecordAccountUsage { provider: *provider, account: AccountId::default_account(),
+    for (position, (provider, id)) in refused.iter().enumerate() {
+        let kind = if *provider == Provider::Claude { WindowKind::Session } else { WindowKind::Other("codex:account:limit".into()) };
+        let window = WindowReading { kind, used: Share::FULL, resets_at: None, exhausted: true };
+        run(&format!("refused-{position}"), DomainCommand::RecordAccountUsage { provider: *provider, account: AccountId::parse(id).unwrap(),
             reading: UsageReading { plan: None, complete: false, windows: vec![window] }, at: at(10, 0), day: "2026-11-30".into() });
     }
     crate::usage_probe::follow(&domain, at(10, 0));
@@ -318,14 +319,31 @@ fn pause_notices(accounts: Vec<AccountStatus>, refused: &[Provider]) -> [String;
 }
 
 fn status(provider: Provider, state: AccountState, billing: AccountBilling) -> AccountStatus {
-    AccountStatus { antigravity: None, provider, id: AccountId::default_account(), name: "Personal".into(), state, native_identity: None,
+    named(provider, "default", state, billing)
+}
+
+fn named(provider: Provider, id: &str, state: AccountState, billing: AccountBilling) -> AccountStatus {
+    AccountStatus { antigravity: None, provider, id: AccountId::parse(id).unwrap(), name: id.into(), state, native_identity: None,
         email: None, plan: None, billing, sign_ins: 0, profile: None }
 }
 
 // spec: usage-hold.no-account-has-room/notice-no-usage-left
 #[test]
 fn the_notice_of_a_signed_in_account_out_of_usage_says_what_lets_work_go_on() {
-    assert_eq!(pause_notices(vec![status(Provider::Codex, AccountState::SignedIn, AccountBilling::default())], &[Provider::Codex]),
+    assert_eq!(pause_notices(vec![status(Provider::Codex, AccountState::SignedIn, AccountBilling::default())], &[(Provider::Codex, "default")]),
+        ["Sin margen de uso: sigue cuando una cuenta tenga margen", "No usage left: goes on when an account has room"]);
+}
+
+// spec: usage-hold.no-account-has-room/header-no-usage-left
+// spec: usage-hold.no-account-has-room/queued-task-no-usage-left
+#[test]
+fn every_signed_in_claude_account_refused_for_its_limit_holds_new_work_for_the_lack_of_usage() {
+    let both = vec![named(Provider::Claude, "default", AccountState::SignedIn, AccountBilling::default()),
+        named(Provider::Claude, "work", AccountState::SignedIn, AccountBilling::default())];
+    assert_eq!(pause_notices(both, &[(Provider::Claude, "default"), (Provider::Claude, "work")]),
+        ["Sin margen de uso: sigue cuando una cuenta tenga margen", "No usage left: goes on when an account has room"]);
+    let one = vec![named(Provider::Claude, "default", AccountState::SignedIn, AccountBilling::default())];
+    assert_eq!(pause_notices(one, &[(Provider::Claude, "default")]),
         ["Sin margen de uso: sigue cuando una cuenta tenga margen", "No usage left: goes on when an account has room"]);
 }
 

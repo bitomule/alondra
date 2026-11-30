@@ -4,7 +4,7 @@
   "view": "accounts",
   "key": "accounts",
   "client": "mac",
-  "version": "v55b591855cde1fb9",
+  "version": "v093faddc9180aad3",
   "cursor": "cursor-1",
   "title": "Accounts",
   "status": {
@@ -120,7 +120,7 @@
           "id": "antigravity-studio",
           "icon": "machine",
           "title": "Studio",
-          "subtitle": "Antigravity · Gemini API key · Key set\nbilled per use",
+          "subtitle": "Antigravity · Gemini API key · Key set\nQuota unknown · billed per use",
           "badges": [
             {
               "text": "Signed in",
@@ -278,7 +278,7 @@
           "id": "antigravity-fresh",
           "icon": "machine",
           "title": "Fresh",
-          "subtitle": "Antigravity · Gemini API key · No key\nbilled per use",
+          "subtitle": "Antigravity · Gemini API key · No key\nQuota unknown · billed per use",
           "badges": [
             {
               "text": "Signed out",
@@ -429,7 +429,7 @@
           "id": "antigravity-lab",
           "icon": "machine",
           "title": "Lab",
-          "subtitle": "Antigravity · Google Cloud project · No key\nbilled per use",
+          "subtitle": "Antigravity · Google Cloud project · No key\nQuota unknown · billed per use",
           "badges": [
             {
               "text": "Signed out",
