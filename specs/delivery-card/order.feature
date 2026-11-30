@@ -1,0 +1,21 @@
+@spec:delivery-card.order
+Feature: The summary of a delivery comes before its specs
+  The person reviewing a delivery first reads what changes for them, in the words the
+  agent wrote, and only then how it was validated. The card of a final delivery shows
+  the card itself, then the delivery's own content (its summary, or its pull request
+  with its description), then the section "Specs", then the points of the approved
+  plan, then the rest as before.
+
+  @id:summary-before-specs
+  Scenario Outline: Sections of a final delivery
+    Given a task with approved specs whose final delivery "i-3" says "## Qué cambia para ti" <with>
+    And whose validation shows 26 scenarios
+    When the card "i-3" is drawn in Spanish for the <client>
+    Then its sections come in the order "card", <content>, "specs", "plan"
+    And the text "Qué cambia para ti" comes before the first scenario
+
+    Examples:
+      | with                          | content                   | client |
+      | without a pull request        | "content"                 | TUI    |
+      | with the open pull request 12 | the pull request sections | iPhone |
+      | with the open pull request 12 | the pull request sections | Mac    |

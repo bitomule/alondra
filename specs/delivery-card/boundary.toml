@@ -1,0 +1,31 @@
+id = "delivery-card"
+owns = [
+  "crates/views/src/card.rs",
+  "crates/views/src/spec_delivery.rs",
+  "crates/cli-tui/src/tui/sheet.rs",
+  "apple/Design/Sources/Specs/SheetScenarioView.swift",
+]
+depends_on = ["task-flow"]
+fixtures = [
+  "apple/Testing/Fixtures/SpecSheetFixtures.swift",
+  "apple/Testing/Snapshots/Tests/__Snapshots__/SpecSheetSnapshotTests/**",
+  "apple/Testing/MacSnapshots/Tests/__Snapshots__/MacSpecSheetSnapshotTests/**",
+]
+
+[[suite]]
+id = "views"
+run = ["bazelisk", "test", "//crates/views:views_test"]
+tests = ["crates/views/src/delivery_card_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "tui"
+run = ["bazelisk", "test", "//crates/cli-tui:cli_tui_test"]
+tests = ["crates/cli-tui/src/tui/tests/sheets.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "apps"
+run = ["bazelisk", "test", "//apple/Testing/Snapshots:AlondraScreenSnapshotTests", "//apple/Testing/MacSnapshots:AlondraMacSnapshotTests"]
+tests = ["apple/Testing/Snapshots/Tests/SpecSheetSnapshotTests.swift", "apple/Testing/MacSnapshots/Tests/MacSpecSheetSnapshotTests.swift"]
+timeout_minutes = 90
