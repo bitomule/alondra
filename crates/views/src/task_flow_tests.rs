@@ -75,7 +75,7 @@ fn the_plan_of_a_task_without_stages_shows_the_specs_its_agent_proposed() {
 // spec: task-flow.full-level-validator/delivery-says-separate-agent
 #[test]
 fn the_delivery_of_a_task_of_level_full_says_a_separate_agent_validated_it() {
-    let mut state = delivered(true);
+    let mut state = delivered(false);
     let task = state.tasks.get_mut(&"t-1".into()).unwrap();
     let run = |generation, role| alondra_domain_model::TaskRun { generation, agent: format!("agent-{generation}").into(), role, provider: Default::default(), account: None, model: None };
     task.stages.runs = vec![run(1, None), run(2, Some(alondra_domain_model::ExecutionRole::Validator))];
