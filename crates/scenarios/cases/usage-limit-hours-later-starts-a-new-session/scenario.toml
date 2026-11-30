@@ -1,3 +1,5 @@
+# spec: usage-hold.resume-on-margin/no-host-while-limit-stands
+# spec: usage-hold.resume-on-margin/reading-with-room-resumes
 name = "large conversations the usage limit held past their prompt cache go on in new sessions, which write little to the cache, though the request that hit the limit answered with no tokens; a result that waits hours for the user is never compacted while it waits, and once accepted it still closes, and its cleanup goes on in another new session that does not read the whole conversation again; once that task closed and its texts were let go, a task the limit holds afterwards goes on hours later in a new session too"
 max_virtual = "14h"
 
@@ -45,6 +47,7 @@ task = "t2"
 do = "provider_down"
 error = "rate_limit"
 status = 429
+without_reset = true
 
 [[step]]
 do = "tell"
@@ -76,13 +79,31 @@ screens = ["task:t1"]
 [[step.expect]]
 check = "view_shows"
 screen = "task:t1"
-text = "Claude limit"
+text = "Claude limit · goes on when the account has room"
 
-# The limit stands for hours, past the prompt cache: Alondra sends a task back every 10 minutes
-# while it stands, and each goes on at the first of those once it ends.
+# The limit gives no reset time and stands for hours, past the prompt cache: no host starts for a
+# held task until a reading of the account shows room.
 [[step]]
 do = "advance"
 by = "3h"
+
+[[step]]
+do = "checkpoint"
+name = "no-host-while-the-limit-stands"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 1
+running = 0
+sessions = 1
+
+[[step.expect]]
+check = "hosts"
+task = "t2"
+started = 1
+running = 0
+sessions = 1
 
 [[step]]
 do = "provider_up"
@@ -102,7 +123,7 @@ name = "a-new-session-goes-on"
 [[step.expect]]
 check = "hosts"
 task = "t1"
-started = 10
+started = 3
 running = 1
 sessions = 2
 
@@ -114,7 +135,7 @@ max = 20000
 [[step.expect]]
 check = "hosts"
 task = "t2"
-started = 10
+started = 3
 running = 1
 sessions = 2
 
@@ -154,7 +175,7 @@ name = "resting-in-the-last-minutes-of-its-cache"
 [[step.expect]]
 check = "hosts"
 task = "t1"
-started = 10
+started = 3
 running = 0
 sessions = 2
 
@@ -234,6 +255,7 @@ task = "t3"
 do = "provider_down"
 error = "rate_limit"
 status = 429
+without_reset = true
 tasks = ["t3"]
 
 [[step]]
@@ -286,7 +308,7 @@ state = "running"
 [[step.expect]]
 check = "hosts"
 task = "t3"
-started = 11
+started = 3
 running = 1
 sessions = 2
 

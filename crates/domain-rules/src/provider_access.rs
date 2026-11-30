@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 /// The daemon's schedule: the task of the oldest card of `hold` goes on, to probe whether
 /// Claude works again; for a limit, of `account` when it names one. Its card is withdrawn:
 /// nobody answered it.
-pub(crate) fn probe_claude(domain: &mut DomainState, provider: Provider, hold: ClaudeHold, account: Option<&AccountId>, lifecycles: &mut Lifecycles) -> Result<Option<TaskId>, DomainError> {
+pub(crate) fn probe_provider(domain: &mut DomainState, provider: Provider, hold: ProviderHold, account: Option<&AccountId>, lifecycles: &mut Lifecycles) -> Result<Option<TaskId>, DomainError> {
     let held = domain.claude_held().into_iter().filter(|held| held.provider == provider && held.hold == hold && account.is_none_or(|account| held.account == *account));
     let Some(probe) = held.min_by_key(|held| domain.interactions.get(&held.card).map(|i| i.order)) else {
         return Ok(None);
@@ -50,7 +50,7 @@ pub(crate) fn settle_claude_card(domain: &mut DomainState, card: &InteractionId,
 /// with `card`: the card is withdrawn and the task goes on with an input of its own, whose
 /// words are the ones the new execution is launched with.
 pub(crate) fn leave_limit(domain: &mut DomainState, task: &TaskId, card: &InteractionId, provider: Provider, to: &AccountId, lifecycles: &mut Lifecycles) -> Result<(), DomainError> {
-    let Some(held) = domain.claude_held().into_iter().find(|held| held.task == *task && held.card == *card && held.hold == ClaudeHold::Usage) else {
+    let Some(held) = domain.claude_held().into_iter().find(|held| held.task == *task && held.card == *card && held.hold == ProviderHold::Usage) else {
         return Err(DomainError::new("conflict", "The task no longer waits on that usage limit"));
     };
     let target = AccountKey::new(provider,to.clone());
@@ -73,8 +73,8 @@ pub(crate) fn leave_hold_for_the_move(domain: &mut DomainState, task: &TaskId, t
     let Some(held) = domain.claude_held().into_iter().find(|held| held.task == *task) else { return Ok(()) };
     let from = AccountKey::new(held.provider, held.account.clone());
     let left = match held.hold {
-        ClaudeHold::Outage => from.provider != to.provider,
-        ClaudeHold::Usage | ClaudeHold::SignedOut => from != *to,
+        ProviderHold::Outage => from.provider != to.provider,
+        ProviderHold::Usage | ProviderHold::SignedOut => from != *to,
     };
     if !left || refuses_work_off_a_hold(domain, task, to).is_some() {
         return Ok(());
@@ -101,7 +101,7 @@ pub(crate) fn refuses_work_off_a_hold(domain: &DomainState, task: &TaskId, targe
 /// holds a task stays signed out until Claude answers on it, whatever its sign-in check says,
 /// and one seen signed in again after it was signed out counts its credential's next generation.
 pub(crate) fn record_accounts(domain: &mut DomainState, seen: &[alondra_core::accounts::AccountStatus]) {
-    let held: BTreeSet<AccountKey> = domain.claude_held().into_iter().filter(|held| held.hold == ClaudeHold::SignedOut).map(|held| AccountKey::new(held.provider,held.account)).collect();
+    let held: BTreeSet<AccountKey> = domain.claude_held().into_iter().filter(|held| held.hold == ProviderHold::SignedOut).map(|held| AccountKey::new(held.provider,held.account)).collect();
     let before = std::mem::take(&mut domain.accounts);
     let mut replaced = BTreeSet::new();
     let mut credentials_changed = BTreeSet::new();
@@ -145,7 +145,7 @@ pub(crate) fn record_accounts(domain: &mut DomainState, seen: &[alondra_core::ac
         })
         .collect();
     for card in domain.interactions.values_mut() {
-        if card.author != Author::System || ClaudeHold::of(card).is_none() { continue; }
+        if card.author != Author::System || ProviderHold::of(card).is_none() { continue; }
         let Scope::Task { task_id } = &card.scope else { continue };
         let Some(task) = domain.tasks.get(task_id) else { continue };
         let key = task.account_key();

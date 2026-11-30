@@ -46,6 +46,9 @@ pub struct Exhausted {
     /// No provider account is available: `until` is no time at all, only an account becoming available ends the wait.
     #[serde(default)]
     pub no_session: bool,
+    /// With `no_session`: a signed-in subscription account is out of usage, so a reading with room ends the wait.
+    #[serde(default)]
+    pub no_usage: bool,
 }
 
 /// Why no work starts for want of an account, while it waits for one. A holder that panics leaves it

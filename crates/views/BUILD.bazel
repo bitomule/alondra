@@ -208,6 +208,18 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
+# What the component usage-hold tests here, for the test that validates the repository's specs.
+filegroup(
+    name = "usage_hold_files",
+    srcs = [
+        "src/status.rs",
+        "src/task_state.rs",
+        "src/tasks.rs",
+        "src/usage_hold_tests.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 # What the component delivery-card owns here, for the test that validates the repository's specs.
 filegroup(
     name = "delivery_card_files",

@@ -1,0 +1,44 @@
+id = "usage-hold"
+owns = [
+  "crates/daemon-engine/src/provider_access.rs",
+  "crates/domain-rules/src/provider_access.rs",
+  "crates/daemon-engine/src/usage_pause.rs",
+  "crates/views/src/status.rs",
+  "crates/views/src/task_state.rs",
+  "crates/views/src/tasks.rs",
+]
+inputs = [
+  "crates/domain-model/src/provider_access.rs",
+  "crates/core/src/usage.rs",
+  "crates/daemon-engine/src/accounts.rs",
+  "crates/daemon-engine/src/antigravity_accounts.rs",
+  "crates/daemon-engine/src/usage_probe.rs",
+]
+depends_on = []
+
+[[suite]]
+id = "engine"
+run = ["bazelisk", "test", "//crates/daemon-engine:daemon_engine_test"]
+tests = ["crates/daemon-engine/src/usage_hold_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "rules"
+run = ["bazelisk", "test", "//crates/domain-rules:domain_rules_test"]
+tests = ["crates/domain-rules/src/usage_hold_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "views"
+run = ["bazelisk", "test", "//crates/views:views_test"]
+tests = ["crates/views/src/usage_hold_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "scenarios"
+run = ["bazelisk", "test", "//crates/scenarios:scenarios_test"]
+tests = [
+  "crates/scenarios/cases/new-session-that-hit-the-limit-goes-on-itself/scenario.toml",
+  "crates/scenarios/cases/usage-limit-hours-later-starts-a-new-session/scenario.toml",
+]
+timeout_minutes = 60

@@ -63,7 +63,7 @@ pub use alondra_daemon_engine::{
     accounts,
     antigravity_accounts,
     allow_always,
-    claude_access,
+    provider_access,
     cleanup,
     domain_holds,
     domain_messages,

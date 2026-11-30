@@ -74,6 +74,8 @@ pub struct ApiError {
     pub detail: Option<String>,
     /// What Claude Code writes of the error in its synthetic message.
     pub said: Option<String>,
+    /// The usage limit refuses without saying when it resets.
+    pub without_reset: bool,
 }
 
 impl ApiError {
@@ -123,6 +125,8 @@ struct World {
     /// When the usage limit the API answers with resets, in milliseconds: an hour after the API
     /// began to answer with it.
     limit_resets_at: Option<i64>,
+    /// A usage limit stands that says nothing of when it resets.
+    limit_without_reset: bool,
     /// Tasks no new host can start for.
     unstartable: BTreeSet<String>,
     /// How many tokens each session's conversation holds, for the tasks whose answers report what
@@ -424,8 +428,9 @@ impl ClaudeModel {
 
     pub fn set_outage(&self, outage: Option<(ApiError, Vec<String>)>) {
         let mut world = lock(&self.0.world);
-        let limited = outage.as_ref().is_some_and(|(error, _)| error.error == "rate_limit");
+        let limited = outage.as_ref().is_some_and(|(error, _)| error.error == "rate_limit" && !error.without_reset);
         world.limit_resets_at = limited.then(|| world.limit_resets_at.unwrap_or_else(|| alondra_core::now_millis() + 3_600_000));
+        world.limit_without_reset = outage.as_ref().is_some_and(|(error, _)| error.error == "rate_limit" && error.without_reset);
         world.outage = outage;
     }
 
@@ -1430,9 +1435,13 @@ impl ClaudeModel {
             Some(error) => {
                 let limited = error.error == "rate_limit";
                 if limited {
-                    let (event, resets_at) = (self.uuid(), self.limit_resets_at());
+                    let mut info = json!({"status": "rejected", "rateLimitType": "five_hour", "utilization": 1.0});
+                    if !error.without_reset {
+                        info["resetsAt"] = (self.limit_resets_at() / 1000).into();
+                    }
+                    let event = self.uuid();
                     self.emit(host, state, "status", json!({"type": "rate_limit_event", "uuid": event, "session_id": host.session,
-                        "rate_limit_info": {"status": "rejected", "resetsAt": resets_at / 1000, "rateLimitType": "five_hour", "utilization": 1.0}}));
+                        "rate_limit_info": info}));
                 }
                 let unused = json!({"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0,
                     "cache_creation": {"ephemeral_5m_input_tokens": 0, "ephemeral_1h_input_tokens": 0}});
@@ -1652,9 +1661,13 @@ impl ClaudeModel {
                 });
             }
             drop(probe);
-            let session = match lock(&self.0.world).limit_resets_at {
-                Some(resets_at) => json!({"kind": "five_hour", "used": 1.0, "resets_at": resets_at}),
-                None => json!({"kind": "five_hour", "used": 0.2}),
+            let session = {
+                let world = lock(&self.0.world);
+                match world.limit_resets_at {
+                    Some(resets_at) => json!({"kind": "five_hour", "used": 1.0, "resets_at": resets_at}),
+                    None if world.limit_without_reset => json!({"kind": "five_hour", "used": 1.0}),
+                    None => json!({"kind": "five_hour", "used": 0.2}),
+                }
             };
             return answer(json!({"plan": "max", "rate_limits_available": true, "windows": [session, {"kind": "seven_day", "used": 0.1}]}));
         }
@@ -1736,7 +1749,7 @@ fn scripted_refusal(status: u16) -> ApiError {
         429 => ("rate_limit", LIMIT_TEXT),
         _ => ("server_error", "API Error: 529 Overloaded"),
     };
-    ApiError { error: error.into(), status: Some(status), detail: None, said: Some(said.into()) }
+    ApiError { error: error.into(), status: Some(status), detail: None, said: Some(said.into()), without_reset: false }
 }
 
 /// The plan Claude's own turn first asks to leave plan mode with: longer than Alondra takes.

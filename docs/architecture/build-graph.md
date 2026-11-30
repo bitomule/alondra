@@ -1879,7 +1879,7 @@ commit, both before phase 7e and the `domain-model` rename reached main:
 
 What a command changes left `domain-model` for a new `crates/domain-rules` (`alondra_domain_rules`):
 the big `apply` of every command, the passes every command runs after it, the decisions on SDK cards
-and the halves of `node_machine`, `claude_access`, `stage_rules`, `account_settings`, `mcp`,
+and the halves of `node_machine`, `provider_access`, `stage_rules`, `account_settings`, `mcp`,
 `mcp_wait`, `compaction` and `account_login` that change the state, about 6,400 lines. Rust lets no
 crate add methods to a type of another, so they are functions of the rules crate over
 `&mut DomainState`.
