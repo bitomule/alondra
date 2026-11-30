@@ -78,6 +78,7 @@ struct ScenarioView<'a> {
     outline: bool,
     judged: Option<&'static str>,
     evidence: Option<&'a str>,
+    captures: Vec<&'a str>,
     boundary: Option<&'static str>,
     reserved: bool,
     parts: Vec<PartView<'a>>,
@@ -175,6 +176,11 @@ fn scenario_view<'a>(project: &'a Project, loaded: &LoadedSpec, scenario: &'a Sc
         outline: scenario.outline,
         judged: scenario.judgment.as_ref().map(|judgment| judgment.evidence.as_str()),
         evidence: scenario.judgment.as_ref().and_then(|judgment| judgment.pattern.as_deref()),
+        captures: scenario
+            .judgment
+            .as_ref()
+            .and_then(|judgment| judgment.pattern.as_deref())
+            .map_or_else(Vec::new, |pattern| part::evidence_files(&project.listed, loaded, pattern)),
         boundary: scenario.promise.map(|promise| promise.as_str()),
         reserved: scenario.reserved,
         parts: part_views(project, loaded, of_scenario(scenario)),

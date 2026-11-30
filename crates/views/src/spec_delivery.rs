@@ -260,7 +260,7 @@ pub(super) fn delivery_section(interaction: &Interaction, context: &RenderContex
 fn delivered_items(delivered: &DeliveredValidation, task: &Task, context: &RenderContext<'_>) -> Vec<Item> {
     let lang = context.lang;
     let mut items = vec![];
-    items.push(plain(if task.stages.staged {
+    items.push(plain(if task.validated_by_another_agent() {
         t!(lang, "Validated by a separate agent.", "Validado por otro agente.").into()
     } else {
         t!(lang, "Validated by the same agent that did the work.", "Validado por el mismo agente que hizo el trabajo.").into()

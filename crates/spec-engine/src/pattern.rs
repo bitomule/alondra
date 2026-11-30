@@ -86,3 +86,14 @@ pub(crate) fn folder(dir: &str) -> Option<String> {
     let trimmed = dir.trim_end_matches('/');
     (is_inside(trimmed) && !trimmed.contains('*')).then(|| trimmed.to_string())
 }
+
+/// Whether `path` is a file an `@evidence:` pattern names: the pattern matches it from the root,
+/// or from `component_folder` when the file lies inside that folder.
+pub(crate) fn evidence_matches(pattern: &str, component_folder: &str, path: &str) -> bool {
+    if matches(pattern, path) {
+        return true;
+    }
+    path.strip_prefix(component_folder)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .is_some_and(|rest| matches(pattern, rest))
+}

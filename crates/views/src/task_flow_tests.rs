@@ -71,3 +71,35 @@ fn the_plan_of_a_task_without_stages_shows_the_specs_its_agent_proposed() {
     let [sheet] = sheets[..] else { panic!("{view:?}") };
     assert_eq!((sheet.spec.as_str(), sheet.title.as_str()), ("billing.refunds", "Refunds return the money"), "the sheet of {REFUNDS_PATH}");
 }
+
+// spec: task-flow.full-level-validator/delivery-says-separate-agent
+#[test]
+fn the_delivery_of_a_task_of_level_full_says_a_separate_agent_validated_it() {
+    let mut state = delivered(true);
+    let task = state.tasks.get_mut(&"t-1".into()).unwrap();
+    let run = |generation, role| alondra_domain_model::TaskRun { generation, agent: format!("agent-{generation}").into(), role, provider: Default::default(), account: None, model: None };
+    task.stages.runs = vec![run(1, None), run(2, Some(alondra_domain_model::ExecutionRole::Validator))];
+    task.validation.rounds.push(alondra_domain_model::ValidationRound {
+        number: 1, head: "0123456789abcdef0123456789abcdef01234567".into(), implemented: "0123456789abcdef0123456789abcdef01234567".into(), items: vec![], scope: vec![],
+        state: alondra_domain_model::RoundState::Delivered, generation: Some(2), findings: None, retried: false,
+    });
+    for (lang, said) in [(Lang::En, "Validated by a separate agent"), (Lang::Es, "Validado por otro agente")] {
+        let specs = shown(&render(&state, &LiveSnapshot::default(), Client::Tui, lang, "card:i-3", ""), "specs");
+        assert!(specs.contains(said), "{lang:?} lacks «{said}»: {specs}");
+        assert!(!specs.contains("same agent") && !specs.contains("mismo agente"), "{specs}");
+    }
+}
+
+// spec: task-flow.specs-without-stages/delivery-says-same-agent
+#[test]
+fn the_delivery_of_a_round_its_own_agent_validated_says_the_same_agent() {
+    let mut state = delivered(true);
+    let task = state.tasks.get_mut(&"t-1".into()).unwrap();
+    task.stages.runs = vec![alondra_domain_model::TaskRun { generation: 1, agent: "agent-1".into(), role: None, provider: Default::default(), account: None, model: None }];
+    task.validation.rounds.push(alondra_domain_model::ValidationRound {
+        number: 1, head: "0123456789abcdef0123456789abcdef01234567".into(), implemented: "0123456789abcdef0123456789abcdef01234567".into(), items: vec![], scope: vec![],
+        state: alondra_domain_model::RoundState::Delivered, generation: Some(1), findings: None, retried: false,
+    });
+    let specs = shown(&render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, "card:i-3", ""), "specs");
+    assert!(specs.contains("Validated by the same agent that did the work"), "{specs}");
+}

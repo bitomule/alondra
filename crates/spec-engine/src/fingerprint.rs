@@ -151,8 +151,8 @@ pub(crate) fn judged(project: &Project, loaded: &LoadedSpec, scenario: &Scenario
     lines.push(&["scenario", write_scenario(scenario).as_str()]);
     match &judgment.pattern {
         Some(pattern) => {
-            for path in project.listed.iter().filter(|path| matches(pattern, path)) {
-                lines.push(&["evidence", path.as_str(), hash(project, path)]);
+            for path in part::evidence_files(&project.listed, loaded, pattern) {
+                lines.push(&["evidence", path, hash(project, path)]);
             }
         }
         None => lines.push(&["component", loaded.component.as_str(), component_of(project, &loaded.component)]),

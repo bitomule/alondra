@@ -916,3 +916,85 @@ fn a_refusal_names_the_first_twenty_files_and_counts_the_rest() {
     assert!(refused.message.contains("and 25 more") && !refused.message.contains("tools/file-20.py"), "{}", refused.message);
     assert_eq!(the(&s, "t").validation.reading_of(HEAD, false).map(|reading| reading.uncovered_count), Some(45), "the reading keeps the count");
 }
+
+// ---- Work of level full is validated by an agent that did not do it ----
+
+/// `approved`, with the specs of level full: the stored task still has no stages.
+fn approved_full() -> DomainState {
+    let mut s = approved();
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().specs.approved.as_mut().unwrap().level = SpecLevel::Full;
+    s
+}
+/// `approved_full`, whose agent `a` said the work was ready and whose validator `v` took over.
+fn full_validating() -> DomainState {
+    let mut s = approved_full();
+    must(&mut s, node("a"), ready());
+    next_stage(&mut s, "v", 2);
+    s
+}
+
+// spec: task-flow.full-level-validator/full-goes-to-another-agent
+#[test]
+fn saying_the_work_is_ready_hands_a_task_of_level_full_to_a_new_validator() {
+    let mut s = approved_full();
+    must(&mut s, node("a"), ready());
+    let round = the(&s, "t").validation.current().cloned().expect("a round");
+    assert_eq!((round.head.as_str(), round.state, round.generation), (HEAD, RoundState::Requested, None));
+    assert_eq!(the(&s, "t").stages.handover.as_ref().map(|handover| handover.to), Some(ExecutionRole::Validator));
+    let said = told(&s);
+    assert!(said.last().is_some_and(|text| text.contains("validator")), "{said:?}");
+    next_stage(&mut s, "v", 2);
+    let task = the(&s, "t");
+    assert_eq!((task.stages.runs.len(), task.stages.role()), (2, Some(ExecutionRole::Validator)));
+    assert_eq!(task.validation.current().map(|round| round.state), Some(RoundState::Validating));
+}
+
+// spec: task-flow.full-level-validator/worker-cannot-record
+#[test]
+fn the_agent_that_did_the_work_of_a_task_of_level_full_records_nothing_in_the_round() {
+    let mut s = approved_full();
+    must(&mut s, node("a"), ready());
+    let refused = exec(&mut s, node("a"), record(ValidationVerdict::Met)).unwrap_err();
+    assert_eq!(refused.code, "no_validation");
+    assert!(the(&s, "t").validation.records.is_empty());
+}
+
+// spec: task-flow.full-level-validator/unmet-goes-to-a-new-agent
+#[test]
+fn work_the_validator_of_a_task_of_level_full_finds_unmet_goes_to_a_new_agent_that_fixes_it() {
+    let mut s = full_validating();
+    must(&mut s, node("v"), record(ValidationVerdict::Unmet));
+    must(&mut s, node("v"), Command::EndValidation { task_id: "t".into(), findings: "A full refund still pays 30 EUR".into() });
+    assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Failed);
+    assert_eq!(the(&s, "t").stages.handover.as_ref().map(|handover| handover.to), Some(ExecutionRole::Implementer));
+    next_stage(&mut s, "w", 3);
+    assert_eq!((runs(&s), the(&s, "t").stages.role()), (3, Some(ExecutionRole::Implementer)));
+    must(&mut s, node("w"), ready());
+    assert_eq!(the(&s, "t").stages.handover.as_ref().map(|handover| handover.to), Some(ExecutionRole::Validator));
+    assert_eq!(the(&s, "t").validation.current().map(|round| (round.number, round.state)), Some((2, RoundState::Requested)));
+}
+
+// spec: task-flow.full-level-validator/delivery-waits-for-another-agent
+#[test]
+fn the_refusal_of_an_unvalidated_delivery_of_a_task_of_level_full_names_the_separate_validator() {
+    let mut s = approved_full();
+    must(&mut s, Actor::System, reading(vec![item(FULL, ValidationKind::Adequate)]));
+    let refused = exec(&mut s, node("a"), present("result-1")).unwrap_err();
+    assert_eq!(refused.code, "validation_required");
+    assert!(refused.message.contains("ready_for_validation") && refused.message.contains("another agent validates"), "{}", refused.message);
+    assert_eq!(the(&s, "t").final_presentation, None);
+}
+
+// spec: task-flow.full-level-validator/open-round-finishes-as-it-started
+#[test]
+fn a_round_its_own_agent_already_validates_finishes_as_it_started() {
+    let mut s = approved();
+    must(&mut s, node("a"), ready());
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().specs.approved.as_mut().unwrap().level = SpecLevel::Full;
+    assert!(the(&s, "t").validates_itself() && !the(&s, "t").validated_by_another_agent());
+    must(&mut s, node("a"), record(ValidationVerdict::Unmet));
+    must(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "A full refund still pays 30 EUR".into() });
+    assert_eq!((the(&s, "t").stages.handover, runs(&s)), (None, 1));
+    must(&mut s, node("a"), ready());
+    assert_eq!(the(&s, "t").stages.handover.as_ref().map(|handover| handover.to), Some(ExecutionRole::Validator), "a later round goes to a new validator");
+}

@@ -95,7 +95,7 @@ scenario, one or several per line.
 | Feature or scenario | `@mockup:<file>` | A mockup that illustrates it |
 | Scenario | `@id:<id>` | The identifier of the scenario. Exactly one |
 | Scenario | `@judged`, `@judged:capture`, `@judged:video` | A judgment, and the evidence it needs |
-| Scenario | `@evidence:<pattern>` | Committed captures the judgment looks at. Only with `@judged:capture` |
+| Scenario | `@evidence:<pattern>` | Committed captures the judgment looks at: a file matches when the pattern matches its path from the root of the repository or, for a file inside the folder of the scenario's component, its path from that folder (`captures/*.png`). Only with `@judged:capture` |
 | Scenario | `@boundary:surface`, `@boundary:data`, `@boundary:dependencies` | The scenario states a promise of the boundary |
 | Scenario | `@reserved` | Kept out of the packet handed to an implementer |
 
@@ -159,7 +159,7 @@ with a mistake further down is shown by a client as its source.
 | `too_many_parts` | a spec holds more than 16 `@diagram:` and `@mockup:` tags, feature and scenarios together | the feature file and the line of the seventeenth |
 | `missing_part` | the cited file is not listed | the feature file and the tag's line |
 | `too_large` | the cited file is over its limit | the feature file and the tag's line |
-| `uncited_part` | a `.mmd`, `.png`, `.jpg` or `.jpeg` file under `specs/<component>/` is cited by no tag and matched by no `@evidence:` pattern. Not reported while a feature file of that folder cannot be read | that file |
+| `uncited_part` | a `.mmd`, `.png`, `.jpg` or `.jpeg` file under `specs/<component>/` is cited by no tag and matched by no `@evidence:` pattern, read from the root or from the folder of the component of its scenario. Not reported while a feature file of that folder cannot be read | that file |
 
 `alondra spec list` gives each spec and each scenario its `parts`: `path` from the root, `kind`
 (`diagram` or `mockup`), `fingerprint`, `bytes`, and `width` and `height` (`null` for a diagram).
@@ -272,7 +272,7 @@ that nothing but the inputs below can change it:
 | Component | The path and the content hash of every listed file that matches `owns` or `inputs`, in path order, then the fingerprint of every component in `depends_on`, in id order |
 | Suite | The component, the suite id, its arguments, each of its `tests` patterns, and the path and content hash of every listed file that matches one of them, in path order |
 | Adequate | The canonical text of the scenario, the title, description and background of its spec, the path and content hash of every diagram and mockup of the feature and of the scenario, and the path and content hash of every test file that declares it |
-| Judged | The canonical text of the scenario, the path and content hash of every diagram and mockup of the scenario and, with `@evidence`, the path and content hash of every listed file that matches it; without it, the component |
+| Judged | The canonical text of the scenario, the path and content hash of every diagram and mockup of the scenario and, with `@evidence`, the path and content hash of every listed file that matches it from the root or from the folder of its component, each once; without it, the component |
 | Reference | The text of the section and, for everything it explains, the canonical text of the spec or the content hash of the boundary or decision file |
 
 ## States

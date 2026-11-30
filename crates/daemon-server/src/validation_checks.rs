@@ -194,11 +194,12 @@ fn keep_shown(shown: &mut DeliveredValidation, head: &dyn Files, base: &dyn File
         spec.base_parts = parts(base, &spec.path, spec.base.as_deref());
         let read = spec.source.as_deref().and_then(|source| engine::read_spec(&spec.path, source.as_bytes()).ok());
         for scenario in &mut spec.scenarios {
+            let folder = spec.path.rsplit_once('/').map_or("", |(folder, _)| folder);
             let pattern = read.as_ref().and_then(|read| read.scenarios.iter().find(|known| scenario.id.rsplit('/').next() == Some(known.id.as_str())))
                 .and_then(|known| known.judgment.as_ref()?.pattern.clone());
             for verdict in scenario.verdicts.iter_mut().filter(|verdict| verdict.kind == ValidationKind::Judged) {
                 let looked: Vec<String> = match (&verdict.evidence[..], &pattern) {
-                    ([], Some(pattern)) => paths.iter().filter(|path| engine::matches(pattern, path)).take(MAX_KEPT_CAPTURES).cloned().collect(),
+                    ([], Some(pattern)) => paths.iter().filter(|path| engine::evidence_matches(pattern, folder, path)).take(MAX_KEPT_CAPTURES).cloned().collect(),
                     (evidence, _) => evidence.to_vec(),
                 };
                 for path in looked {

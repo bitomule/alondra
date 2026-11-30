@@ -105,15 +105,48 @@ impl CommitReading {
 }
 
 impl Task {
-    /// A task without stages whose specs the user approved: the agent that does its work validates
-    /// it against them, with the same round and the same gate as a task in stages.
+    /// A task without stages whose specs the user approved at level light, or whose own agent
+    /// already validates an open round of any level: that agent validates its work against them,
+    /// with the same round and the same gate as a task in stages.
     pub fn validates_itself(&self) -> bool {
-        !self.stages.staged && self.specs.approved.is_some()
+        if self.stages.staged {
+            return false;
+        }
+        match &self.specs.approved {
+            Some(approved) => {
+                approved.level != crate::specs::SpecLevel::Full
+                    || self.validation.current().is_some_and(|round| round.state == RoundState::Validating)
+            }
+            None => false,
+        }
+    }
+
+    /// A task without stages whose specs the user approved at level full: another agent validates
+    /// its work. It takes the roles of a task in stages when its agent says the work is ready.
+    pub fn validated_apart(&self) -> bool {
+        !self.stages.staged && self.specs.approved.is_some() && !self.validates_itself()
+    }
+
+    /// Gives a task without stages the roles of one in stages, so that another agent validates it.
+    pub fn take_roles(&mut self) {
+        if self.stages.staged {
+            return;
+        }
+        let chosen = self.selection.clone().unwrap_or_else(|| alondra_core::model_selection::TaskSelection::automatic(ExecutionRole::Implementer.profile()));
+        self.stages.selections = crate::TaskStages::role_selections(&chosen);
+        self.stages.staged = true;
+    }
+
+    /// Whether the execution that validated the last round is not the one that did the work: a
+    /// validator of its own role. A task that never had a round answers by whether it has stages.
+    pub fn validated_by_another_agent(&self) -> bool {
+        let Some(generation) = self.validation.rounds.last().and_then(|round| round.generation) else { return self.stages.staged };
+        self.stages.runs.iter().any(|run| run.generation == generation && run.role == Some(ExecutionRole::Validator))
     }
 
     /// Whether its deliveries pass the guard of its validation.
     pub fn gated(&self) -> bool {
-        self.stages.staged || self.validates_itself()
+        self.stages.staged || self.validates_itself() || self.validated_apart()
     }
 }
 
@@ -264,7 +297,7 @@ impl DeliveryCheck {
                 "Nothing was presented: the spec engine lists what is not validated on your commit ({}). Validate the work yourself: commit it, call ready_for_validation, then run and judge each item it lists, record each with record_validation, commit only the ledger and deliver again.",
                 listed(named(items).iter().chain(problems)))),
             Self::Listed { items, problems, .. } if !validator => ("validation_required", format!(
-                "Nothing was presented: the spec engine lists what is not validated on your commit ({}). In a task in stages a validator checks it: commit your work and call ready_for_validation.",
+                "Nothing was presented: the spec engine lists what is not validated on your commit ({}). Another agent validates this work: commit it and call ready_for_validation so that another agent validates it.",
                 listed(named(items).iter().chain(problems)))),
             Self::Listed { items, problems, .. } => ("validation_pending", format!(
                 "Nothing was presented: alondra spec validate is not clean on the delivered commit ({}). Validate each, record it with record_validation, commit only the ledger and deliver again.",
@@ -454,7 +487,7 @@ impl DomainState {
                 return Ok(());
             }
             DeliveryCheck::SpecChangeOpen => return Ok(()),
-            _ if !task.stages.staged => {
+            _ if !task.stages.staged && !task.validated_apart() => {
                 let Some(refusal) = check.refusal_to(Deliverer::of(task)) else { return Ok(()) };
                 let input = self.next_input(task_id);
                 let text = format!("Alondra did not deliver your open pull request: {}", refusal.message);
@@ -480,6 +513,7 @@ impl DomainState {
         if task.stages.handover.is_some() {
             return Ok(());
         }
+        task.take_roles();
         let to = next.to;
         task.stages.handover = Some(next);
         let input = self.next_input(task_id);

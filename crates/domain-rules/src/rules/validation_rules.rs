@@ -46,7 +46,7 @@ pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task
     role_allows(domain, actor, task_id, RoleTool::ReadyForValidation)?;
     let task = domain.assigned(actor, task_id)?;
     let itself = task.validates_itself();
-    if task.stages.role() != Some(ExecutionRole::Implementer) && !itself {
+    if task.stages.role() != Some(ExecutionRole::Implementer) && !itself && !task.validated_apart() {
         return refuse("validation_needs_stages", "task_id",
             "Only the implementer of a task in stages, or the agent of a task whose specs the user approved, asks for validation. Deliver with present_result as usual");
     }
@@ -93,6 +93,7 @@ pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task
     if itself {
         return Ok(());
     }
+    task.take_roles();
     task.stages.handover = Some(handover(ExecutionRole::Validator, HandoverCause::ReadyForValidation { round: number }));
     let input = domain.next_input(task_id);
     domain.decide(lifecycles, task_id, LifecycleRecord::Told { input, text: Some(stage_input(ExecutionRole::Validator)), answers: None })
@@ -168,12 +169,13 @@ pub(crate) fn end_validation(domain: &mut DomainState, actor: &Actor, task_id: &
     let owed = round.owed().count() > 0;
     let moved = round.head != round.implemented;
     let (number, retried) = (round.number, round.retried);
+    let itself = domain.tasks[task_id].validates_itself();
     let task = domain.tasks.get_mut(task_id).expect("assigned");
     let round = task.validation.current_mut().expect("open above");
     round.findings = Some(findings.clone());
     if !unmet && !owed && !moved {
         round.state = RoundState::Blocked;
-        if task.validates_itself() {
+        if itself {
             let text = format!(
                 "Your round of validation ended as blocked: every validation of it is met and stays recorded, and you said this keeps the work from being delivered: {findings}. \
                  Fix what blocks the delivery, commit and push, then run alondra spec validate: when it lists nothing, deliver with present_result; \
@@ -193,7 +195,7 @@ pub(crate) fn end_validation(domain: &mut DomainState, actor: &Actor, task_id: &
             let body = SpecCard::ValidationExhausted { task: task_id.0.clone(), round: number, specs };
             return raise_spec_card(domain, &card_id, task_id, &body, effects, created);
         }
-        if task.validates_itself() {
+        if itself {
             let unmet: Vec<String> = round_unmet(task);
             let text = format!(
                 "Your round of validation ended with what is not met: {}. Fix it in your work, commit, and call ready_for_validation again to validate it once more. Your findings: {findings}",
@@ -217,7 +219,7 @@ pub(crate) fn end_validation(domain: &mut DomainState, actor: &Actor, task_id: &
             return raise_spec_card(domain, &card_id, task_id, &body, effects, created);
         }
         round.retried = true;
-        if task.validates_itself() {
+        if itself {
             let text = format!(
                 "Your round of validation ended without running all of it: {findings}. Fix what kept it from running, commit, and call ready_for_validation again.");
             return tell(domain, task_id, text, lifecycles);
@@ -303,6 +305,7 @@ pub(crate) fn settle_validation_card(domain: &mut DomainState, actor: &Actor, ca
         };
         return tell(domain, &task_id, text, lifecycles);
     }
+    task.take_roles();
     let next = match option {
         spec_card::STRONGER => {
             if let Some(author) = task.stages.selections.get(&ExecutionRole::Author).cloned() {

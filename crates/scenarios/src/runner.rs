@@ -1999,10 +1999,10 @@ impl alondra_domain_model::specs::Files for WorkingTree {
 /// them.
 fn evidence_of(project: &alondra_domain_model::specs::engine::Project, tree: &dyn alondra_domain_model::specs::Files, subject: &str, kind: alondra_domain_model::specs::engine::Kind) -> Vec<alondra_domain_model::specs::engine::Evidence> {
     use alondra_domain_model::specs::engine;
-    let pattern = project.specs().iter().flat_map(|loaded| loaded.spec.scenarios.iter().map(move |scenario| (format!("{}/{}", loaded.spec.id, scenario.id), scenario)))
-        .find(|(id, _)| id == subject && kind == engine::Kind::Judged)
-        .and_then(|(_, scenario)| scenario.judgment.as_ref()?.pattern.clone());
-    pattern.into_iter().flat_map(|pattern| tree.paths().into_iter().filter(move |path| engine::matches(&pattern, path)))
+    let found = project.specs().iter().flat_map(|loaded| loaded.spec.scenarios.iter().map(move |scenario| (format!("{}/{}", loaded.spec.id, scenario.id), loaded, scenario)))
+        .find(|(id, _, _)| id == subject && kind == engine::Kind::Judged)
+        .and_then(|(_, loaded, scenario)| Some((scenario.judgment.as_ref()?.pattern.clone()?, loaded.path.rsplit_once('/').map_or(String::new(), |(folder, _)| folder.to_owned()))));
+    found.into_iter().flat_map(|(pattern, folder)| tree.paths().into_iter().filter(move |path| engine::evidence_matches(&pattern, &folder, path)))
         .filter_map(|path| tree.read(&path).map(|bytes| engine::Evidence { name: path, bytes }))
         .collect()
 }

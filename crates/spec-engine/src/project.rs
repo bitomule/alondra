@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ident::split_subject;
 use crate::ledger::{self, LedgerFile};
-use crate::pattern::matches;
+use crate::pattern::{evidence_matches, matches};
 use crate::problem::{finish, key_line, problem, unreadable};
 use crate::{
     Code, Component, Coverage, Decision, Files, LoadedSpec, Marker, Part, Problem, Project, Promise, Scenario, Section, Settings, Status,
@@ -612,13 +612,9 @@ fn read_markers(
 }
 
 fn read_evidence(source: &mut Source<'_>, specs: &[LoadedSpec], listed: &[String]) {
-    let patterns: Vec<&str> = specs
-        .iter()
-        .flat_map(|loaded| loaded.spec.scenarios.iter())
-        .filter_map(|scenario| scenario.judgment.as_ref().and_then(|judgment| judgment.pattern.as_deref()))
-        .collect();
+    let patterns = part::evidence_patterns(specs);
     for path in listed {
-        if patterns.iter().any(|pattern| matches(pattern, path)) {
+        if patterns.iter().any(|(pattern, folder)| evidence_matches(pattern, folder, path)) {
             source.read(path);
         }
     }
