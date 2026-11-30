@@ -54,12 +54,18 @@ fn terminal(state: &str) -> bool {
     matches!(state, "done" | "cancelled")
 }
 
+/// The sum of `costs`; empty when there are none or any of them is unknown, never a partial sum.
 fn sum_costs(costs: impl Iterator<Item = Option<i64>>) -> Option<i64> {
-    costs.fold(None, |total, cost| match (total, cost) {
-        (total, None) => total,
-        (None, cost) => cost,
-        (Some(total), Some(cost)) => Some(total + cost),
-    })
+    let costs: Option<Vec<i64>> = costs.collect();
+    costs.filter(|costs| !costs.is_empty()).map(|costs| costs.iter().sum())
+}
+
+fn cost_per_model(costs: impl Iterator<Item = (String, Option<i64>)>) -> Vec<ModelCost> {
+    let mut by_model: BTreeMap<String, Vec<Option<i64>>> = BTreeMap::new();
+    for (model, cost) in costs {
+        by_model.entry(model).or_default().push(cost);
+    }
+    by_model.into_iter().map(|(model, costs)| ModelCost { model, cost_micros: sum_costs(costs.into_iter()) }).collect()
 }
 
 fn json<T: serde::de::DeserializeOwned>(c: &Connection, sql: &str, task: &str) -> rusqlite::Result<Option<T>> {
@@ -129,22 +135,33 @@ fn runs_of(facts: &Facts) -> Vec<Run> {
     }).collect()
 }
 
+/// The entry of a task without stages whose per-session usage is gone: only the models it spent on are known.
+fn unmeasured_single(facts: &Facts) -> StageEntry {
+    let models: Vec<String> = facts.folded_usage.iter().map(|(model, _)| family(model)).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
+    let model = match models.len() {
+        0 => None,
+        1 => models.into_iter().next(),
+        _ => Some(StageEntry::MIXED.to_owned()),
+    };
+    StageEntry { role: SINGLE.into(), model, effort: None, provider: None, runs: 0, tokens: None, cost_micros: None, models: vec![] }
+}
+
 fn stage_entries(facts: &Facts) -> Vec<StageEntry> {
     let runs = runs_of(facts);
+    if runs.is_empty() {
+        return vec![unmeasured_single(facts)];
+    }
     let mut roles: Vec<&str> = ExecutionRole::ALL.iter().map(|role| role.as_str()).chain([SINGLE]).collect();
     roles.retain(|role| runs.iter().any(|run| run.role == *role));
     roles.into_iter().map(|role| {
         let members: Vec<&Run> = runs.iter().filter(|run| run.role == role).collect();
         let usage: Vec<&Usage> = facts.usage.iter().filter(|usage| members.iter().any(|run| run.agent == usage.session)).collect();
-        let mut by_model: BTreeMap<String, Option<i64>> = BTreeMap::new();
-        for run in &members {
-            let model = run.model.as_deref().map(family).unwrap_or_else(|| "unknown".into());
-            let cost = sum_costs(facts.usage.iter().filter(|usage| usage.session == run.agent).map(|usage| usage.cost_micros));
-            let entry = by_model.entry(model).or_insert(None);
-            *entry = sum_costs([*entry, cost].into_iter());
-        }
-        let model = match by_model.len() {
-            1 => by_model.keys().next().cloned(),
+        let models = cost_per_model(members.iter().map(|run| (
+            run.model.as_deref().map(family).unwrap_or_else(|| "unknown".into()),
+            sum_costs(facts.usage.iter().filter(|usage| usage.session == run.agent).map(|usage| usage.cost_micros)),
+        )));
+        let model = match models.len() {
+            1 => Some(models[0].model.clone()),
             _ => Some(StageEntry::MIXED.to_owned()),
         };
         let effort = members.iter().rev().find_map(|run| facts.chosen.iter().rev().find(|(agent, _, effort)| *agent == run.agent && effort.is_some()).and_then(|(_, _, effort)| effort.clone()));
@@ -155,7 +172,7 @@ fn stage_entries(facts: &Facts) -> Vec<StageEntry> {
         StageEntry {
             role: role.to_owned(), model, effort, provider: usage.first().map(|usage| usage.provider.clone()), runs: members.len() as i64,
             tokens, cost_micros: sum_costs(usage.iter().map(|usage| usage.cost_micros)),
-            models: by_model.into_iter().map(|(model, cost_micros)| ModelCost { model, cost_micros }).collect(),
+            models,
         }
     }).collect()
 }
@@ -166,14 +183,9 @@ pub(super) fn build(task: &str, facts: &Facts) -> Option<SddRecord> {
     let created_at = facts.history.first()?.0;
     let first_delivery_at = facts.history.iter().find(|(_, state)| state == "for_your_review").map(|(at, _)| *at);
     let (usage_costs, by_model): (Option<i64>, Vec<ModelCost>) = if facts.usage.is_empty() {
-        (sum_costs(facts.folded_usage.iter().map(|(_, cost)| *cost)), facts.folded_usage.iter().map(|(model, cost)| ModelCost { model: family(model), cost_micros: *cost }).collect())
+        (sum_costs(facts.folded_usage.iter().map(|(_, cost)| *cost)), cost_per_model(facts.folded_usage.iter().map(|(model, cost)| (family(model), *cost))))
     } else {
-        let mut models: BTreeMap<String, Option<i64>> = BTreeMap::new();
-        for usage in &facts.usage {
-            let entry = models.entry(family(&usage.model)).or_insert(None);
-            *entry = sum_costs([*entry, usage.cost_micros].into_iter());
-        }
-        (sum_costs(facts.usage.iter().map(|usage| usage.cost_micros)), models.into_iter().map(|(model, cost_micros)| ModelCost { model, cost_micros }).collect())
+        (sum_costs(facts.usage.iter().map(|usage| usage.cost_micros)), cost_per_model(facts.usage.iter().map(|usage| (family(&usage.model), usage.cost_micros))))
     };
     let amendments = facts.specs.as_ref().map(|specs| &specs.amendments[..]).unwrap_or_default();
     Some(SddRecord {
@@ -201,19 +213,47 @@ pub(super) fn build(task: &str, facts: &Facts) -> Option<SddRecord> {
     })
 }
 
+/// What the record states about spend once sessions it was counted from are gone: the figures
+/// that would be partial are left empty.
+fn without_partial_spend(record: &mut SddRecord) {
+    record.cost_micros = None;
+    for model in &mut record.cost_by_model {
+        model.cost_micros = None;
+    }
+    for stage in &mut record.stages {
+        stage.cost_micros = None;
+        stage.tokens = None;
+        for model in &mut stage.models {
+            model.cost_micros = None;
+        }
+    }
+}
+
 /// Writes the record of an ended task, or updates it when the task ended again. The costs a
-/// record already holds stay when the usage they came from is gone.
+/// record already holds stay when the usage they came from is gone; when only part of it is
+/// gone, the costs are left empty rather than partial.
 pub(super) fn write(c: &Connection, task: &str) -> rusqlite::Result<bool> {
     let facts = facts(c, task)?;
-    let Some(record) = build(task, &facts) else { return Ok(false) };
-    let kept_costs = facts.usage.is_empty() && c.query_row("SELECT EXISTS(SELECT 1 FROM sdd_records WHERE task_id=?1 AND stages<>'[]')", [task], |row| row.get::<_, bool>(0))?;
-    let (by_model, stages) = (serde_json::to_string(&record.cost_by_model), serde_json::to_string(&record.stages));
-    let costs_sql = if kept_costs { "cost_micros=cost_micros,cost_by_model=cost_by_model,stages=stages" } else { "cost_micros=excluded.cost_micros,cost_by_model=excluded.cost_by_model,stages=excluded.stages" };
+    let Some(mut record) = build(task, &facts) else { return Ok(false) };
+    let previous: Option<(Vec<String>, bool)> = c.query_row("SELECT costed_sessions,stages<>'[]' FROM sdd_records WHERE task_id=?1", [task], |row| {
+        Ok((serde_json::from_str(&row.get::<_, String>(0)?).unwrap_or_default(), row.get(1)?))
+    }).optional()?;
+    let mut sessions: Vec<String> = facts.usage.iter().map(|usage| usage.session.clone()).collect();
+    sessions.dedup();
+    let (previous_sessions, had_stages) = previous.unwrap_or_default();
+    let kept_costs = facts.usage.is_empty() && had_stages;
+    if kept_costs {
+        sessions = previous_sessions;
+    } else if !previous_sessions.iter().all(|session| sessions.contains(session)) {
+        without_partial_spend(&mut record);
+    }
+    let (by_model, stages, sessions) = (serde_json::to_string(&record.cost_by_model), serde_json::to_string(&record.stages), serde_json::to_string(&sessions));
+    let costs_sql = if kept_costs { "cost_micros=cost_micros,cost_by_model=cost_by_model,stages=stages,costed_sessions=costed_sessions" } else { "cost_micros=excluded.cost_micros,cost_by_model=excluded.cost_by_model,stages=excluded.stages,costed_sessions=excluded.costed_sessions" };
     c.execute(
         &format!(
             "INSERT INTO sdd_records(task_id,outcome,specs,staged,created_at,first_delivery_at,done_at,validation_rounds,unmet_before_delivery,
-              amendments_requested,amendments_approved,delivery_rejections,reviewer_changes,reopened,cost_micros,cost_by_model,stages,folded_revision)
-             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)
+              amendments_requested,amendments_approved,delivery_rejections,reviewer_changes,reopened,cost_micros,cost_by_model,stages,folded_revision,costed_sessions)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)
              ON CONFLICT(task_id) DO UPDATE SET outcome=excluded.outcome,specs=excluded.specs,staged=excluded.staged,created_at=excluded.created_at,
               first_delivery_at=excluded.first_delivery_at,done_at=excluded.done_at,validation_rounds=excluded.validation_rounds,
               unmet_before_delivery=excluded.unmet_before_delivery,amendments_requested=excluded.amendments_requested,
@@ -224,7 +264,7 @@ pub(super) fn write(c: &Connection, task: &str) -> rusqlite::Result<bool> {
             task, record.outcome, record.specs.as_str(), record.staged, record.created_at, record.first_delivery_at, record.done_at,
             record.validation_rounds, record.unmet_before_delivery, record.amendments_requested, record.amendments_approved,
             record.delivery_rejections, record.reviewer_changes, record.reopened, record.cost_micros,
-            by_model.unwrap_or_default(), stages.unwrap_or_default(), facts.revision,
+            by_model.unwrap_or_default(), stages.unwrap_or_default(), facts.revision, sessions.unwrap_or_default(),
         ],
     )?;
     Ok(true)

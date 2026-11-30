@@ -400,3 +400,29 @@ fn measure_retention() {
     let retained = runtime.retain(alondra_core::now_millis() + days * DAY).unwrap();
     eprintln!("retention: {:.0} ms; {} ended tasks compacted; {:?}; {:?}", started.elapsed().as_secs_f64() * 1000.0, retained.compacted, retained.evidence, retained.tables);
 }
+
+// spec: sdd-record.task-record/backfill
+#[test]
+fn the_daemon_writes_the_record_of_more_ended_tasks_than_one_pass_holds() {
+    const ENDED: i64 = 300;
+    let fixture = Fixture::new();
+    drop(ended_task(&fixture, &alondra_domain_rules::Rules));
+    let runtime = crate::domain_runtime::DomainRuntime::open_unwired_at(&fixture.0, &fixture.path()).unwrap();
+    let writer = Connection::open(fixture.path()).unwrap();
+    writer.execute_batch("PRAGMA foreign_keys=OFF").unwrap();
+    let columns = |table: &str| -> Vec<String> {
+        writer.prepare(&format!("SELECT name FROM pragma_table_info('{table}')")).unwrap()
+            .query_map([], |row| row.get(0)).unwrap().collect::<rusqlite::Result<_>>().unwrap()
+    };
+    for (table, key) in [("tasks", "id"), ("task_history", "task_id")] {
+        let select: Vec<String> = columns(table).into_iter().map(|column| if column == key { format!("{key}||'-'||n.i") } else { column }).collect();
+        writer.execute(
+            &format!("WITH RECURSIVE n(i) AS(SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<{ENDED}) INSERT INTO {table} SELECT {} FROM {table},n WHERE {key}='task-1'", select.join(",")),
+            [],
+        ).unwrap();
+    }
+    runtime.record_ended_tasks().unwrap();
+    let observer = Connection::open(fixture.path()).unwrap();
+    let recorded: i64 = observer.query_row("SELECT count(*) FROM sdd_records", [], |row| row.get(0)).unwrap();
+    assert_eq!(recorded, ENDED + 1, "more ended tasks than one pass each have a record");
+}

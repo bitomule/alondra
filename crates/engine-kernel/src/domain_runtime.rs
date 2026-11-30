@@ -500,6 +500,7 @@ impl DomainRuntime {
                 break;
             }
         }
+        self.record_ended_tasks()?;
         let policies = self.store.lock_or_exit("the domain store").retention_policies();
         for policy in policies {
             let mut changed = 0;
@@ -963,10 +964,19 @@ impl DomainRuntime {
         self.store.lock_or_exit("the domain store").record_release(version, at)
     }
 
+    /// Writes the lasting record of every ended task still without one, a bounded pass at a time.
+    /// It runs before anything is pruned, so no record is written from usage already pruned.
+    pub(crate) fn record_ended_tasks(&self) -> Result<(), StoreError> {
+        const PASS: usize = 256;
+        while self.store.lock_or_exit("the domain store").record_ended_tasks(PASS)? == PASS {}
+        Ok(())
+    }
+
     /// What the Metrics screen sums, with the tasks that ended since the last fold folded first.
     pub fn metrics_inputs(&self, now: alondra_core::Millis) -> Result<alondra_core::metrics::report::MetricsInputs> {
         const PASS: usize = 256;
         while self.store.lock_or_exit("the domain store").fold_ended_tasks(PASS)? == PASS {}
+        self.record_ended_tasks()?;
         self.store.lock_or_exit("the domain store").metrics_inputs(now)
     }
 

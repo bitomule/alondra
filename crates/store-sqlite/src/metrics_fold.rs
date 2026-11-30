@@ -100,12 +100,24 @@ impl DomainStore {
         for task in &tasks {
             folded += usize::from(fold(&tx, task)?);
         }
-        let recorded = super::sdd_record::write_pending(&tx, limit)?;
         tx.commit()?;
-        if folded + recorded > 0 {
+        if folded > 0 {
             self.note_side_write();
         }
         Ok(folded)
+    }
+
+    /// Writes the lasting record of at most `limit` ended tasks that have none or whose history
+    /// moved on, and says how many it wrote. Callers repeat it until a pass writes fewer than
+    /// `limit`, and before anything is pruned.
+    pub fn record_ended_tasks(&mut self, limit: usize) -> Result<usize> {
+        let tx = self.conn.transaction()?;
+        let recorded = super::sdd_record::write_pending(&tx, limit)?;
+        tx.commit()?;
+        if recorded > 0 {
+            self.note_side_write();
+        }
+        Ok(recorded)
     }
 
     /// The merged PRs of tasks folded in the last week whose size is not known yet, with the

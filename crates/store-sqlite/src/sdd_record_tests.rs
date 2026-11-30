@@ -94,11 +94,14 @@ fn the_record_says_the_specs_a_task_ended_with() {
 #[test]
 fn the_record_keeps_the_times_to_the_first_delivery_and_to_the_end() {
     let db = Db::new();
-    db.task("t", 10 * HOUR, &[("not_started", 0), ("running", 0), ("for_your_review", 2), ("for_your_review", 0), ("done", 0)]);
-    db.0.execute("UPDATE command_audit SET at=?1 WHERE revision=5", [13 * HOUR + HOUR / 4]).unwrap();
+    let (first, done) = (12 * HOUR + HOUR / 2, 13 * HOUR + HOUR / 4);
+    db.task("t", 10 * HOUR, &[("not_started", 0), ("running", 0), ("for_your_review", 0), ("running", 0), ("for_your_review", 0), ("done", 0)]);
+    for (revision, at) in [(3, first), (4, first + HOUR / 4), (5, 13 * HOUR), (6, done)] {
+        db.0.execute("UPDATE command_audit SET at=?1 WHERE revision=?2", params![at, revision]).unwrap();
+    }
     let record = db.record("t");
-    assert_eq!((record.created_at, record.first_delivery_at, record.done_at), (10 * HOUR, Some(12 * HOUR), 13 * HOUR + HOUR / 4));
-    assert_eq!((record.minutes_to_delivery, record.minutes_to_done), (Some(120), 195));
+    assert_eq!((record.created_at, record.first_delivery_at, record.done_at), (10 * HOUR, Some(first), done));
+    assert_eq!((record.minutes_to_delivery, record.minutes_to_done), (Some(150), 195));
 }
 
 // spec: sdd-record.task-record/never-delivered
@@ -121,10 +124,10 @@ fn round(number: u32, state: &str, items: &[&str]) -> serde_json::Value {
 fn the_record_counts_validation_rounds_and_what_they_caught_before_the_first_delivery() {
     let db = Db::new();
     db.done("t");
-    let rounds = json!({"rounds": [round(1, "failed", &["unmet", "unmet", "met"]), round(2, "delivered", &["met", "met", "met"])]});
+    let rounds = json!({"rounds": [round(1, "failed", &["unmet", "unmet", "met"]), round(2, "delivered", &["met", "met", "met"]), round(3, "failed", &["unmet"])]});
     db.0.execute("INSERT INTO task_validations VALUES('t',?1)", [rounds.to_string()]).unwrap();
     let record = db.record("t");
-    assert_eq!((record.validation_rounds, record.unmet_before_delivery), (2, 2));
+    assert_eq!((record.validation_rounds, record.unmet_before_delivery), (3, 2));
 }
 
 // spec: sdd-record.task-record/amendments-and-rejections
@@ -189,7 +192,7 @@ fn the_record_outlives_the_pruning_of_the_other_metrics() {
     tx.commit().unwrap();
     db.0.execute("UPDATE usage_sessions SET folded=1", []).unwrap();
     let tx = db.0.unchecked_transaction().unwrap();
-    super::super::metrics_fold::samples_of_folded_tasks(&tx, 120 * DAY, 100).ok();
+    super::super::metrics_fold::samples_of_folded_tasks(&tx, 120 * DAY, 100).unwrap();
     tx.commit().unwrap();
     assert_eq!(db.0.query_row("SELECT count(*) FROM task_metrics", [], |row| row.get::<_, i64>(0)).unwrap(), 0);
     assert_eq!(read_all(&db.0).unwrap(), vec![before]);
@@ -303,4 +306,39 @@ const BOUNDARY: &str = include_str!("../../../specs/sdd-record/boundary.toml");
 fn the_record_of_spec_driven_work_depends_on_no_other_component() {
     let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
     assert_eq!(listed, ["[]"]);
+}
+
+#[test]
+fn a_cost_that_is_partly_unknown_is_left_empty_not_summed() {
+    let db = Db::new();
+    db.done("t");
+    db.stages("t", true, &[("i1", "implementer", "sonnet")]);
+    db.spent("t", "i1", "claude-sonnet-5-5", Some(1_000_000));
+    db.0.execute("INSERT INTO usage_sessions(session_id,model,provider,task_id,role,cost_micros,input,output,cache_read,cache_write,first_at,last_at) VALUES('i1','gpt-5','codex','t','node',NULL,1,1,1,1,0,0)", []).unwrap();
+    let record = db.record("t");
+    assert_eq!((record.cost_micros, record.stages[0].cost_micros), (None, None));
+    assert_eq!(record.cost_by_model.iter().map(|model| (model.model.as_str(), model.cost_micros)).collect::<Vec<_>>(), [("gpt-5", None), ("sonnet", Some(1_000_000))]);
+}
+
+#[test]
+fn a_task_without_stages_and_without_usage_keeps_its_single_entry_with_no_cost() {
+    let db = Db::new();
+    db.done("t");
+    db.0.execute("INSERT INTO task_model_usage VALUES('t','claude-opus-5-5','claude',3000000,1,2,3,4)", []).unwrap();
+    let record = db.record("t");
+    assert_eq!((record.stages.len(), record.stages[0].role.as_str(), record.stages[0].model.as_deref(), record.stages[0].cost_micros), (1, "single", Some("opus"), None));
+}
+
+#[test]
+fn a_task_reopened_after_some_of_its_usage_was_pruned_does_not_keep_a_partial_cost() {
+    let db = Db::new();
+    db.done("t");
+    db.stages("t", true, &[("i1", "implementer", "sonnet"), ("i2", "implementer", "sonnet")]);
+    db.spent("t", "i1", "claude-sonnet-5-5", Some(1_000_000));
+    assert_eq!(db.record("t").cost_micros, Some(1_000_000));
+    db.0.execute("DELETE FROM usage_sessions", []).unwrap();
+    db.spent("t", "i2", "claude-sonnet-5-5", Some(500_000));
+    db.task("t", 20 * HOUR, &[("running", 1), ("done", 1)]);
+    let record = db.record("t");
+    assert_eq!((record.cost_micros, record.stages[0].cost_micros), (None, None));
 }

@@ -46,10 +46,10 @@ fn table(out: &mut String, title: &str, groups: &[Group]) {
         return;
     }
     let header = [
-        tr!("Group", "Grupo"), tr!("Tasks", "Tareas"), tr!("Cost (median)", "Coste (mediana)"), tr!("Cost (average)", "Coste (media)"),
+        tr!("Group", "Grupo"), tr!("Tasks (count)", "Tareas (nº)"), tr!("Cost (median)", "Coste (mediana)"), tr!("Cost (average)", "Coste (media)"),
         tr!("To delivery (median, min)", "Hasta entrega (mediana, min)"), tr!("Validation rounds (average)", "Rondas de validación (media)"),
         tr!("Unmet caught (average)", "Incumplidas cazadas (media)"), tr!("Spec changes (average)", "Cambios de specs (media)"),
-        tr!("Sent back (average)", "Devueltas (media)"), tr!("Rework", "Retrabajo"), tr!("Clean", "Limpias"),
+        tr!("Sent back (average)", "Devueltas (media)"), tr!("Rework (share of tasks)", "Retrabajo (% de tareas)"), tr!("Clean (share of tasks)", "Limpias (% de tareas)"),
     ].map(str::to_owned);
     let mut rows = vec![header.to_vec()];
     for group in groups {
@@ -67,7 +67,12 @@ fn table(out: &mut String, title: &str, groups: &[Group]) {
         out.push_str(&format!("  {}\n", cells.join("  ").trim_end()));
         if index > 0 && !groups[index - 1].enough {
             let (name, tasks) = (&groups[index - 1].group, groups[index - 1].tasks);
-            out.push_str(&format!("    {}\n", trf!("{name}: {tasks} tasks, fewer than {ENOUGH_TASKS}: not enough to compare", "{name}: {tasks} tareas, menos de {ENOUGH_TASKS}: no bastan para comparar")));
+            let line = if tasks == 1 {
+                trf!("{name}: 1 task, fewer than {ENOUGH_TASKS}: not enough to compare", "{name}: 1 tarea, menos de {ENOUGH_TASKS}: no bastan para comparar")
+            } else {
+                trf!("{name}: {tasks} tasks, fewer than {ENOUGH_TASKS}: not enough to compare", "{name}: {tasks} tareas, menos de {ENOUGH_TASKS}: no bastan para comparar")
+            };
+            out.push_str(&format!("    {line}\n"));
         }
     }
 }

@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS sdd_records (
  cost_by_model TEXT NOT NULL CHECK(json_valid(cost_by_model)),
  stages TEXT NOT NULL CHECK(json_valid(stages)),
  trial_arm TEXT,
+ costed_sessions TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(costed_sessions)),
  folded_revision INTEGER NOT NULL
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS sdd_records_done ON sdd_records(done_at);

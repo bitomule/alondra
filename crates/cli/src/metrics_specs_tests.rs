@@ -51,7 +51,7 @@ fn a_period_that_is_not_one_is_refused_before_asking_the_daemon() {
 fn the_text_reads_as_two_tables_and_says_when_a_group_is_too_small() {
     crate::i18n::set_for_this_thread(Lang::En);
     let text = render(&sample(&[record("a", SpecsLevel::Full), record("b", SpecsLevel::Light)]));
-    for expected in ["By specs", "By implementer model", "Cost (median)", "Cost (average)", "Validation rounds (average)", "$1.00", "full: 1 tasks, fewer than 20: not enough to compare"] {
+    for expected in ["By specs", "By implementer model", "Cost (median)", "Cost (average)", "Validation rounds (average)", "Rework (share of tasks)", "$1.00", "full: 1 task, fewer than 20: not enough to compare"] {
         assert!(text.contains(expected), "{expected} missing from\n{text}");
     }
     crate::i18n::set_for_this_thread(Lang::Es);
