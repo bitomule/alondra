@@ -8,7 +8,21 @@ owns = [
   "crates/engine-sdk/src/task_closer.rs",
   "crates/engine-worktrees/src/**",
   "crates/system/src/worktree.rs",
-  "crates/scenarios/cases/task-close-*.toml",
+  "crates/scenarios/cases/task-close-*/**",
+  "crates/domain-rules/src/task_close_tests.rs",
+  "crates/domain-rules/src/worktree_close_tests.rs",
+  "crates/domain-model/src/discard_worktrees.rs",
+  "crates/domain/src/lifecycle.rs",
+  "crates/domain/src/lifecycle/commands.rs",
+  "crates/engine-github/src/pr_identity.rs",
+  "crates/engine-sdk/src/task_closer/tests.rs",
+  "crates/engine-sdk/src/task_closer/task_close_tests.rs",
+  "crates/engine-ports/src/task_worktrees.rs",
+  "crates/engine-ports/src/worktrees.rs",
+  "crates/engine-ports/src/spec_worktrees.rs",
+  "crates/system/src/spec_worktree.rs",
+  "crates/system/src/task_close_tests.rs",
+  "crates/system/src/lib.rs",
   "docs/architecture/worktrees.md",
   "docs/architecture/task-states.md",
 ]
@@ -30,4 +44,10 @@ timeout_minutes = 60
 id = "closer"
 run = ["bazelisk", "test", "//crates/engine-sdk:engine_sdk_engine_test"]
 tests = ["crates/engine-sdk/src/task_closer/task_close_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "system"
+run = ["bazelisk", "test", "//crates/system:system_test"]
+tests = ["crates/system/src/task_close_tests.rs"]
 timeout_minutes = 60

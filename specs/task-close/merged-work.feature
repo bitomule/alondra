@@ -53,6 +53,13 @@ Feature: A task whose work is merged ends by itself
     Then "t-a" is waiting for "t-b"
     And no card is raised for "t-a"
 
+  @id:unanswered-message-keeps-it
+  Scenario: A task with a message of the user not yet answered does not end
+    Given task "t-a" paused by the user, with pull request "example/repo#7" open and a message of the user not yet delivered to its agent
+    When Alondra observes "example/repo#7" merged
+    Then "t-a" is paused
+    And no card is raised for "t-a"
+
   @id:unproven-checklist-asks
   Scenario: A task with points of its approved plan still unproven asks the user
     Given task "t-a" paused by the user, whose approved plan has points 2 and 3 without evidence

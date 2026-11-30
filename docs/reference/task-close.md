@@ -12,11 +12,12 @@ Alondra; waiting covers waiting for other tasks, for the user's answer and for a
 The merge Alondra observes is the event, and the daemon's start covers tasks that were already
 in that state. Its open cards are withdrawn and its worktrees released.
 
-Three cases do not end this way. A task whose agent is in a turn only gets the merged notice,
-as before. A task that declared work after the merge keeps waiting for that work. A task with
-points of its approved plan without evidence asks the user once: close it, or resume it with the
-merged notice. A task with no pull request never ends this way, even if its branch has no
-commits of its own.
+Four cases do not end this way. A task whose agent is in a turn only gets the merged notice,
+as before. A task that declared work after the merge keeps waiting for that work. A task with a
+message of the user not yet delivered to its agent stays as it is, so the message is not lost.
+A task with points of its approved plan without evidence asks the user once: close it, or
+resume it with the merged notice. A task with no pull request never ends this way, even if its
+branch has no commits of its own.
 
 ## Releasing the worktrees of a task that ends
 <!-- section: task-close.worktree-removal-overview explains: task-close.worktree-removal, decision:an-ended-task-keeps-only-the-worktrees-the-user-kept -->
@@ -33,11 +34,11 @@ releases the worktrees.
 <!-- section: task-close.unrecorded-worktrees-overview explains: task-close.unrecorded-worktrees -->
 
 An agent may run `git worktree add` itself, in its repository or in another. When the task
-ends, Alondra lists the worktrees of each project it knows and of the local checkout of each
-repository of the task's pull requests, once per repository. It takes as the task's the ones
-whose folder is named exactly after the task and the ones on the head branch of one of the
-task's pull requests, never a main checkout and never a worktree of another live task, and
-releases them like the recorded ones.
+ends, Alondra lists the worktrees of each project it knows and of the repository of every
+worktree the task recorded, such as a local copy outside the projects folder, once per
+repository. It takes as the task's the ones whose folder is named exactly after the task and
+the ones on the head branch of one of the task's pull requests, never a main checkout and
+never a worktree of another live task, and releases them like the recorded ones.
 
 ## The sweep at the daemon's start
 <!-- section: task-close.startup-sweep-overview explains: task-close.startup-sweep -->
