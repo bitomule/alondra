@@ -45,8 +45,11 @@ async fn listing(domain: &dyn Runtime) -> Listing {
             return vec![];
         }
     };
-    let user_home = domain.store().lock_or_exit("the domain store").protected().protected.home.clone();
-    let root = options.projects_root(&user_home);
+    let folders = domain.store().lock_or_exit("the domain store").protected().protected.clone();
+    let root = match options.projects_root {
+        Some(_) => options.projects_root(&folders.home),
+        None => folders.projects_root,
+    };
     let mut listed = vec![];
     for (_, project) in alondra_core::options::projects(&root).into_iter().filter(|(_, path)| path.join(".git").is_dir()) {
         match domain.ports().worktrees().list(&project).await {

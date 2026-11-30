@@ -224,9 +224,12 @@ pub async fn assemble(config: &Config, state: Arc<domain_bootstrap::DomainDaemon
     }
     let domain = domain_runtime::DomainRuntime::shared(state.domain());
     // The user folders the daemon was put together with: what a task's worktree can never be, and
-    // where its projects are listed.
-    let projects_root = alondra_engine_ports::options::options_at(&config.home)
-        .map(|options| options.projects_root(&seams.user_home)).unwrap_or_else(|_| seams.user_home.join("Projects"));
+    // where its projects are listed. A sandbox never lists the user's own projects, whose
+    // worktrees an ending task of its invented world could otherwise delete.
+    let default_root = if config.sandbox { config.home.join("Projects") } else { seams.user_home.join("Projects") };
+    let projects_root = alondra_engine_ports::options::options_at(&config.home).ok()
+        .filter(|options| options.projects_root.is_some())
+        .map_or(default_root, |options| options.projects_root(&seams.user_home));
     {
         use alondra_daemon_server::locks::Poisonable as _;
         let mut store = domain.store.lock_or_exit("the domain store");
