@@ -2,6 +2,10 @@ id = "usage-hold"
 owns = [
   "crates/daemon-engine/src/provider_access.rs",
   "crates/domain-rules/src/provider_access.rs",
+  "crates/daemon-engine/src/usage_pause.rs",
+  "crates/views/src/status.rs",
+  "crates/views/src/task_state.rs",
+  "crates/views/src/tasks.rs",
 ]
 inputs = [
   "crates/domain-model/src/provider_access.rs",
