@@ -14,7 +14,7 @@ SQL = [
     "src/model_metrics.sql",
     "src/sdd_record.sql",
 ]
-TEST_DATA = SQL + ["//fixtures/domain-v2:acceptance.json"]
+TEST_DATA = SQL + ["//fixtures/domain-v2:acceptance.json", "//:specs/sdd-record/boundary.toml"]
 
 # The tests alondrad's check of the acceptance catalog finds its evidence in.
 exports_files(["src/tests.rs", "src/schedule_acceptance_tests.rs"], visibility = ["//crates/alondrad:__pkg__", "//crates/daemon-server:__pkg__"])
