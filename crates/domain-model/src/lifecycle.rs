@@ -2241,7 +2241,9 @@ impl DomainState {
     /// that says why and offers to try again or to cancel it. Nothing runs it until the user says.
     /// A card that only asked how the task goes on becomes this one, so the task has one card.
     /// When the provider refused the account for want of a sign-in, the account is signed out, so
-    /// no other work starts on it, and the card asks to sign in before trying again.
+    /// no other work starts on it, and the card asks to sign in before trying again. A task in the
+    /// middle of a change of role or account has its execution held by that change, which takes
+    /// the ended host over itself: it is no outage, and no card pauses the task.
     pub fn record_host_lost(&mut self, task: &TaskId, reason: &str, quiet: bool, signed_out: bool, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
         if self.tasks.get(task).is_some_and(|task| self.node_closing(task)) {
             return self.reconcile_recovery_cards(task, lifecycles);
@@ -2250,6 +2252,9 @@ impl DomainState {
             .ok_or_else(|| DomainError::new("conflict", format!("Task {task} has no execution to lose")))?;
         self.sdk_execution(task, generation, lifecycles)?;
         self.validator_lost(task);
+        if self.tasks.get(task).is_some_and(|task| task.pending_selection.is_some()) {
+            return Ok(());
+        }
         let cards: Vec<(InteractionId, WaitReason)> = self.lifecycle(lifecycles, task)?.cards().into_iter().map(|(card, reason)| (card.clone(), reason)).collect();
         if cards.iter().any(|(card, _)| self.interactions.get(card).is_some_and(retakes)) {
             return Ok(());

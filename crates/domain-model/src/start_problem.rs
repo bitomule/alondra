@@ -65,14 +65,14 @@ pub fn card(title: &str, problem: &StartProblem, dependency: Option<&str>, lang:
             CardSpec::new(CardKind::Problem, need(tf!(lang, "“{title}” does not start on {account}", "«{title}» no arranca en {account}")))
                 .why(why(tf!(lang, "It moved to {account}, and its start there is refused. Alondra does not try again by itself: the same start gets the same refusal.",
                     "Se movió a {account} y allí se rechaza su arranque. Alondra no lo reintenta sola: el mismo arranque recibe el mismo rechazo.")))
-                .content(ContentKind::Diagnosis, error.trim())
+                .content(ContentKind::Diagnosis, &diagnosis(error, lang))
         }
         StartProblem::StageStartRefused { role, error } => {
             let who = role_name(*role, lang);
             CardSpec::new(CardKind::Problem, need(tf!(lang, "The {who} of “{title}” does not start", "El {who} de «{title}» no arranca")))
                 .why(why(tf!(lang, "Its plan is approved and a new agent should take it over as its {who}, but that agent does not start. Alondra does not try again by itself.",
                     "Su plan está aprobado y un agente nuevo debería seguir con ella como {who}, pero ese agente no arranca. Alondra no lo reintenta sola.")))
-                .content(ContentKind::Diagnosis, error.trim())
+                .content(ContentKind::Diagnosis, &diagnosis(error, lang))
         }
         StartProblem::DependencyCancelled { .. } => {
             let other = dependency.unwrap_or(t!(lang, "A task it depends on", "Una tarea de la que depende"));
@@ -80,6 +80,16 @@ pub fn card(title: &str, problem: &StartProblem, dependency: Option<&str>, lang:
                 .why(why(tf!(lang, "“{title}” was waiting for “{other}” to finish, and it will not.", "«{title}» esperaba a que «{other}» terminara, y no va a terminar.")))
         }
     }
+}
+
+/// What the card shows of a refused start: the refusal as it was worded, or, when none was kept
+/// because the task's own records refused it, a sentence of the card's language.
+fn diagnosis(error: &str, lang: Lang) -> String {
+    if error.is_empty() {
+        return t!(lang, "The task was in a state that did not allow this change. Nothing was lost: try again.",
+            "La tarea estaba en un estado que no permitía este cambio. No se ha perdido nada: reinténtalo.").to_owned();
+    }
+    error.trim().to_owned()
 }
 
 /// The ways out the card offers, each saying what choosing it does.
@@ -152,5 +162,21 @@ pub fn role_name(role: crate::ExecutionRole, lang: Lang) -> &'static str {
         crate::ExecutionRole::Author => t!(lang, "author", "autor"),
         crate::ExecutionRole::Implementer => t!(lang, "implementer", "implementador"),
         crate::ExecutionRole::Validator => t!(lang, "validator", "validador"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ExecutionRole;
+
+    #[test]
+    fn a_start_refused_by_the_tasks_own_records_reads_in_the_cards_language() {
+        let problem = StartProblem::StageStartRefused { role: ExecutionRole::Validator, error: String::new() };
+        for (lang, expected) in [(Lang::Es, "La tarea estaba en un estado que no permitía este cambio"), (Lang::En, "The task was in a state that did not allow this change")] {
+            let body = card("Tarea", &problem, None, lang).content.expect("the card explains it").body;
+            assert!(body.starts_with(expected), "{body}");
+            assert!(!body.contains("lifecycle") && !body.contains("InvalidState"), "{body}");
+        }
     }
 }

@@ -32,7 +32,7 @@ application_crate(
 incremental_rust_test(
     name = "views_test",
     timeout = "moderate",
-    compile_data = ["//crates/view-model:report_sources", "//fixtures/views:all", "//fixtures/views:cards", "//fixtures/views:metrics", "//fixtures/accounts:recorded-rows.json", "//:specs/account-usage/boundary.toml", "//:specs/task-specs-screen/boundary.toml"],
+    compile_data = ["//:specs/delivery-card/boundary.toml", "//crates/cli-tui:delivery_card_files", "//crates/view-model:report_sources", "//fixtures/views:all", "//fixtures/views:cards", "//fixtures/views:metrics", "//fixtures/accounts:recorded-rows.json", "//:specs/account-usage/boundary.toml", "//:specs/metrics-report/boundary.toml", "//:specs/settings-screen/boundary.toml", "//:specs/task-specs-screen/boundary.toml"],
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
     crate_name = "alondra_views",
     crate_root = "src/lib.rs",
@@ -169,6 +169,20 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
+# What the components metrics-report and settings-screen own here and their views suites, for the
+# test that validates the repository's specs.
+filegroup(
+    name = "metrics_report_files",
+    srcs = ["src/metrics.rs", "src/metrics_report_tests.rs"],
+    visibility = ["//:__pkg__"],
+)
+
+filegroup(
+    name = "settings_screen_files",
+    srcs = ["src/model_controls.rs", "src/settings_screen_tests.rs"],
+    visibility = ["//:__pkg__"],
+)
+
 # The views suite of the component disk-gate, for the test that validates the repository's specs.
 filegroup(
     name = "disk_gate_files",
@@ -203,6 +217,13 @@ filegroup(
         "src/tasks.rs",
         "src/usage_hold_tests.rs",
     ],
+    visibility = ["//:__pkg__"],
+)
+
+# What the component delivery-card owns here, for the test that validates the repository's specs.
+filegroup(
+    name = "delivery_card_files",
+    srcs = ["src/card.rs", "src/delivery_card_tests.rs", "src/spec_delivery.rs"],
     visibility = ["//:__pkg__"],
 )
 

@@ -128,12 +128,6 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
     let card = from_item(item, context, true)?;
     let title = card.title.clone();
     let mut sections = vec![super::common::section("card", None, vec![Item::Card(card)])];
-    if let Some(specs) = super::spec_delivery::delivery_section(found, context) {
-        sections.push(specs);
-    }
-    if let Some((title, points)) = plan_points(item, context) {
-        sections.push(super::common::section("plan", Some(title), points));
-    }
     match pr_sections(item, context) {
         Some(pr_sections) => sections.extend(pr_sections),
         None => {
@@ -142,6 +136,12 @@ pub(super) fn build(id: &str, context: &RenderContext<'_>) -> Result<View, Build
                 sections.push(super::common::section("content", None, content));
             }
         }
+    }
+    if let Some(specs) = super::spec_delivery::delivery_section(found, context) {
+        sections.push(specs);
+    }
+    if let Some((title, points)) = plan_points(item, context) {
+        sections.push(super::common::section("plan", Some(title), points));
     }
     if let Some(specs) = super::specs::plan_section(found, context).or_else(|| super::specs::change_section(found, context)) {
         sections.push(specs);

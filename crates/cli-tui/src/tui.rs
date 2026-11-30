@@ -5,10 +5,12 @@ mod draw;
 mod dropped;
 mod elicitation_form;
 mod files;
+mod help_gauges;
 mod identity;
 mod inbox;
 mod input;
 mod keys;
+mod leave;
 mod mcp_sign_in;
 pub(crate) mod md;
 mod optimistic;
@@ -28,6 +30,9 @@ mod view_render;
 mod work;
 
 #[cfg(test)]
+#[path = "tui/tests/help_gauges.rs"]
+mod help_gauges_tests;
+#[cfg(test)]
 #[path = "tui/tests/keyhints.rs"]
 mod keyhints;
 #[cfg(test)]
@@ -37,8 +42,14 @@ mod metrics_tests;
 #[path = "tui/tests/parity.rs"]
 mod parity;
 #[cfg(test)]
+#[path = "tui/tests/quit.rs"]
+mod quit_tests;
+#[cfg(test)]
 #[path = "tui/tests/screens.rs"]
 mod screens;
+#[cfg(test)]
+#[path = "tui/tests/settings_screen.rs"]
+mod settings_screen_tests;
 #[cfg(test)]
 #[path = "tui/tests/sheets.rs"]
 mod sheet_tests;
@@ -1999,6 +2010,9 @@ impl App {
                     }
                 }
                 self.loaded = true;
+                if self.offline {
+                    self.reread_failed_settings(|_| false);
+                }
                 self.connected = true;
                 self.offline = false;
                 self.reconcile();
@@ -2080,6 +2094,7 @@ impl App {
                 if metrics::reads(&key) {
                     self.metrics_loaded(&key, Err(&error));
                 }
+                self.settings_read_failed(&key, &error);
                 if self.card_view_asked.as_deref() == Some(&key) {
                     if key.starts_with("search") {
                         if let Some(search) = self.search.as_mut() {
@@ -2091,6 +2106,11 @@ impl App {
                 }
             }
             Msg::ViewFeed(Ok(feed)) => {
+                let pushed = feed.reset || !feed.stale.is_empty()
+                    || self.view_status.as_ref().is_some_and(|status| status.version != feed.status.version);
+                if pushed || self.offline {
+                    self.reread_failed_settings(|key| feed.reset || feed.stale.iter().any(|stale| stale == key));
+                }
                 self.view_data_epoch = Some(feed.data_epoch);
                 self.view_status = Some(feed.status);
                 if feed.reset {
@@ -2694,13 +2714,8 @@ impl App {
     fn run_command(&mut self, line: &str) -> Flow {
         match line {
             "" => {}
-            "q" | "q!" | "qa" | "qa!" | "quit" | "wq" | "x" => {
-                if self.reader.is_some() && matches!(line, "q" | "q!" | "quit") {
-                    self.reader = None;
-                } else {
-                    return Flow::Quit;
-                }
-            }
+            "q" | "q!" => return self.press(leave::key()),
+            "qa" | "qa!" | "quit" | "wq" | "x" => return Flow::Quit,
             "h" | "help" => {
                 self.help = true;
                 self.help_scroll = 0;

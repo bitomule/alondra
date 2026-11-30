@@ -143,4 +143,11 @@ test_suite(
     visibility = ["//visibility:public"],
 )
 
+# What the component delivery-card owns here, for the test that validates the repository's specs.
+filegroup(
+    name = "delivery_card_files",
+    srcs = ["Tests/SpecSheetSnapshotTests.swift"] + glob(["Tests/__Snapshots__/SpecSheetSnapshotTests/**"]),
+    visibility = ["//:__pkg__"],
+)
+
 repo_tree()

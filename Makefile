@@ -73,7 +73,7 @@ tui-shots:
 		--nocache_test_results --zip_undeclared_test_outputs=false --test_output=errors
 	@mkdir -p $(TUI_SHOTS)
 	@for page in .bazel-links/bazel-testlogs/crates/cli-tui/cli_tui_test/test.outputs/*.html; do \
-		"$(CHROME)" --headless=new --disable-gpu --hide-scrollbars --window-size=1110,664 \
+		"$(CHROME)" --headless=new --disable-gpu --hide-scrollbars --window-size=1110,$$(awk 'END { print int(NR * 18.75) + 26 }' $$page) \
 			--screenshot="$(TUI_SHOTS)/$$(basename $$page .html).png" "file://$(CURDIR)/$$page" >/dev/null 2>&1; \
 	done
 	@ls $(TUI_SHOTS)

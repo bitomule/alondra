@@ -4,7 +4,7 @@
   "view": "accounts",
   "key": "accounts",
   "client": "mac",
-  "version": "v70c3992a8aeebcef",
+  "version": "vd359d2f72f56dc2e",
   "cursor": "cursor-1",
   "title": "Accounts",
   "status": {
@@ -1058,7 +1058,7 @@
           "id": "claude-implementation",
           "icon": "machine",
           "title": "Claude · Implementation",
-          "subtitle": "Native default when advertised",
+          "subtitle": "Claude's default model",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -1100,7 +1100,7 @@
           "id": "claude-general",
           "icon": "machine",
           "title": "Claude · General work",
-          "subtitle": "Native default when advertised",
+          "subtitle": "Claude's default model",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -1142,7 +1142,7 @@
           "id": "claude-design",
           "icon": "machine",
           "title": "Claude · Design",
-          "subtitle": "Native default when advertised",
+          "subtitle": "Claude's default model",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -1184,7 +1184,7 @@
           "id": "claude-review",
           "icon": "machine",
           "title": "Claude · Review",
-          "subtitle": "Native default when advertised",
+          "subtitle": "Claude's default model",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -1226,7 +1226,7 @@
           "id": "claude-orchestrator",
           "icon": "machine",
           "title": "Claude · Orchestrator",
-          "subtitle": "Native default when advertised",
+          "subtitle": "Claude's default model",
           "depth": 0,
           "struck": false,
           "actions": [

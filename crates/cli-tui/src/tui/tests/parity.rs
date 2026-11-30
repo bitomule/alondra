@@ -943,7 +943,7 @@ fn schedules_screen_has_its_own_footer_with_the_create_hint() {
     let keys = crate::tui::draw::footer_keys(&app);
 
     assert!(keys.iter().any(|(key, label)| key == "n" && label == "create"));
-    assert!(keys.iter().any(|(key, label)| key == "Esc" && label == "back"));
+    assert!(keys.iter().any(|(key, label)| key == "Esc/q" && label == "back"));
     assert!(!keys.iter().any(|(key, _)| key == "Shift+A" || key == "Tab"));
 }
 
@@ -1331,18 +1331,17 @@ fn tasks_open_on_the_first_task_and_leave_scheduled_to_the_s_key() {
 }
 
 #[test]
-fn help_lists_scheduled_tasks_the_disk_bar_and_no_fleet() {
+fn help_lists_scheduled_tasks_and_no_fleet() {
     for lang in [crate::i18n::Lang::En, crate::i18n::Lang::Es] {
         crate::i18n::set_for_this_thread(lang);
         let (tx, _rx) = std::sync::mpsc::sync_channel(8);
         let mut app = App::new(tx);
         app.screen = Screen::Tasks;
-        let help: String = crate::tui::draw::help_lines(&app)
+        let help: String = crate::tui::draw::help_lines(&app, 94)
             .iter()
             .map(|line| line.to_string())
             .collect::<Vec<_>>()
             .join("\n");
-        assert!(help.contains("RAM") && help.contains("CPU"), "{help}");
         assert!(!help.to_lowercase().contains("agent"), "{help}");
         assert!(!help.contains("sesión") && !help.contains("session"), "{help}");
         assert!(!help.to_lowercase().contains("fleet") && !help.to_lowercase().contains("flota"), "{help}");
@@ -1351,7 +1350,7 @@ fn help_lists_scheduled_tasks_the_disk_bar_and_no_fleet() {
     let (tx, _rx) = std::sync::mpsc::sync_channel(8);
     let mut app = App::new(tx);
     app.screen = Screen::Tasks;
-    let help: String = crate::tui::draw::help_lines(&app).iter().map(|line| line.to_string()).collect();
+    let help: String = crate::tui::draw::help_lines(&app, 94).iter().map(|line| line.to_string()).collect();
     assert!(help.contains("scheduled") && help.contains(":tasks"), "{help}");
 }
 
