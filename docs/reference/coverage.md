@@ -1,9 +1,9 @@
 # Coverage of changed files
 
 What the spec engine answers for each file a branch changed, and what Alondra does with that
-answer before a delivery goes out. The specs under `specs/spec-engine/coverage.feature` and
-`specs/task-flow/uncovered-files.feature` are the source of truth; where this page disagrees with
-one, the spec wins.
+answer before a delivery goes out. The specs under `specs/spec-engine/coverage.feature`,
+`specs/spec-engine/rest-owner.feature` and `specs/task-flow/uncovered-files.feature` are the source
+of truth; where this page disagrees with one, the spec wins.
 
 ## Covered, ignored or uncovered
 <!-- section: spec-engine.coverage-overview explains: spec-engine.coverage, decision:every-changed-file-has-a-spec -->
@@ -27,3 +27,23 @@ the scenarios that say what it does, or adds it to the ignore list when it is ge
 changes of specs, so the user approves them on a plan's card like any other. The check applies to
 every task of a project with specs, with or without stages and with or without approved specs.
 A project without `alondra.toml` is not checked.
+
+## One component may own the rest
+<!-- section: spec-engine.rest-owner-overview explains: spec-engine.rest-owner, decision:one-component-owns-the-rest -->
+
+A repository that moves to specs one part at a time can give every file an owner on the first day:
+one boundary sets `owns_rest = true`, and that component owns every listed file no other component
+owns. The files of the specs, decisions and reference folders, `alondra.toml` and the files an
+ignore pattern matches stay out of it, so recording a run never makes the rest owner stale and a
+lock file still changes nothing. Owning is what counts: a file another component only names as an
+input, fixture, test or data still belongs to the rest. With a rest owner no file is uncovered.
+
+The rest owner depends on every other component. Its suites go stale when a file it owns changes
+and when a file any other component owns changes, because the code in the rest usually uses every
+other part; a change to a file of the rest leaves the suites of the other components as they were.
+No component may depend on the rest owner, which would be a cycle, and a project has at most one:
+a second is refused with `duplicate_rest_owner`. A rest owner regenerates only what its own `owns`
+patterns cover, so it can set `owns_rest` and no `owns` at all.
+
+A real component is carved out of the rest by adding its boundary with the files it owns: from then
+on those files are covered by it, and the rest owner's boundary does not change.
