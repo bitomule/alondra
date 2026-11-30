@@ -10,7 +10,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 pub struct GitSpecWorktrees;
 
@@ -55,16 +55,17 @@ fn git_within(dir: &Path, args: &[&str], limit: Duration) -> Result<Vec<u8>, Str
     });
     let stdout = drain(child.stdout.take().map(|pipe| Box::new(pipe) as Box<dyn Read + Send>));
     let stderr = drain(child.stderr.take().map(|pipe| Box::new(pipe) as Box<dyn Read + Send>));
-    let deadline = Instant::now() + limit;
-    let status = loop {
-        match child.try_wait().map_err(|error| format!("git could not run: {error}"))? {
-            Some(status) => break status,
-            None if Instant::now() >= deadline => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(format!("git {} did not finish within {} seconds", args.first().unwrap_or(&""), limit.as_secs()));
-            }
-            None => std::thread::sleep(Duration::from_millis(10)),
+    // The child stays unreaped until `wait` returns, so its pid cannot name another process when
+    // the deadline kills it.
+    let pid = child.id() as libc::pid_t;
+    let (exited, exit) = mpsc::channel();
+    std::thread::spawn(move || exited.send(child.wait()));
+    let status = match exit.recv_timeout(limit) {
+        Ok(status) => status.map_err(|error| format!("git could not run: {error}"))?,
+        Err(_) => {
+            unsafe { libc::kill(pid, libc::SIGKILL) };
+            let _ = exit.recv();
+            return Err(format!("git {} did not finish within {} seconds", args.first().unwrap_or(&""), limit.as_secs()));
         }
     };
     let (stdout, stderr) = (stdout.join().unwrap_or_default(), stderr.join().unwrap_or_default());
@@ -696,7 +697,7 @@ mod tests {
         git(&root, &["init", "--quiet"]).unwrap();
         let fifo = std::ffi::CString::new(root.join("never-written").into_os_string().into_encoded_bytes()).unwrap();
         assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0, "a pipe nobody writes to");
-        let started = Instant::now();
+        let started = std::time::Instant::now();
         let refused = git_within(&root, &["hash-object", "never-written"], Duration::from_millis(200)).unwrap_err();
         assert!(refused.contains("did not finish"), "{refused}");
         assert!(started.elapsed() < Duration::from_secs(10), "it was stopped, not waited for");

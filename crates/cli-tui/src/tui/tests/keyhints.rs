@@ -9,7 +9,11 @@ use super::*;
 const QUESTION: &str = "a98d034b-249e-4487-a89b-57de38c26372";
 
 fn view(name: &str) -> ViewDocument {
-    serde_json::from_value(super::parity::view_fixture(name)).unwrap()
+    thread_local! {
+        static PARSED: std::cell::RefCell<std::collections::HashMap<String, ViewDocument>> = Default::default();
+    }
+    PARSED.with(|parsed| parsed.borrow_mut().entry(name.to_owned())
+        .or_insert_with(|| serde_json::from_value(super::parity::view_fixture(name)).unwrap()).clone())
 }
 
 fn on(screen: Screen, home: &str) -> App {
@@ -511,7 +515,7 @@ fn the_audit_builds_every_screen_at_the_same_moment() {
     let (state, typing, make) = states().into_iter().find(|(state, ..)| *state == "tasks, a working task").unwrap();
     let readings = std::cell::RefCell::new(Vec::new());
     let slow = || {
-        std::thread::sleep(std::time::Duration::from_millis(3));
+        std::thread::sleep(std::time::Duration::from_millis(1));
         readings.borrow_mut().push(alondra_core::now_millis());
         make()
     };

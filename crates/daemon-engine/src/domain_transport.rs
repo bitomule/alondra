@@ -1248,16 +1248,17 @@ mod tests {
         let domain = fixture.open();
         command(&domain, Actor::System, "register", Command::RegisterAgent { agent_id: "session-a".into(), name: "A".into(), at: 0 });
         for (event, tool) in [("PostToolBatch", None), ("PreToolUse", Some("Bash"))] {
-            let (taken, release) = std::sync::mpsc::channel();
+            let (taken, held) = std::sync::mpsc::channel();
+            let (release, released) = std::sync::mpsc::channel::<()>();
             let busy = {
                 let domain = domain.clone();
                 alondra_core::clock::spawn_thread(move || {
                     let _writer = domain.store().lock().unwrap();
                     taken.send(()).unwrap();
-                    clock::blocking_sleep(Duration::from_secs(2));
+                    let _ = released.recv();
                 })
             };
-            release.recv().unwrap();
+            held.recv().unwrap();
             let (mut client, server) = UnixStream::pair().unwrap();
             let handling = tokio::spawn({
                 let domain = domain.clone();
@@ -1269,6 +1270,7 @@ mod tests {
             let read = clock::timeout(Duration::from_secs(1), client.read_to_end(&mut reply)).await;
             assert!(read.is_ok(), "{event} waited for the store before its reply");
             assert_eq!(&reply[..], b"\x00\xc8{}");
+            release.send(()).unwrap();
             handling.await.unwrap().unwrap();
             busy.join().unwrap();
         }
