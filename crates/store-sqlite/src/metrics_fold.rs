@@ -107,6 +107,19 @@ impl DomainStore {
         Ok(folded)
     }
 
+    /// Writes the lasting record of at most `limit` ended tasks that have none or whose history
+    /// moved on, and says how many it wrote. Callers repeat it until a pass writes fewer than
+    /// `limit`, and before anything is pruned.
+    pub fn record_ended_tasks(&mut self, limit: usize) -> Result<usize> {
+        let tx = self.conn.transaction()?;
+        let recorded = super::sdd_record::write_pending(&tx, limit)?;
+        tx.commit()?;
+        if recorded > 0 {
+            self.note_side_write();
+        }
+        Ok(recorded)
+    }
+
     /// The merged PRs of tasks folded in the last week whose size is not known yet, with the
     /// address GitHub answers for each.
     pub fn prs_without_size(&self, now: Millis, limit: usize) -> Result<Vec<(String, String)>> {
@@ -356,6 +369,7 @@ fn fold(tx: &Transaction<'_>, task: &str) -> rusqlite::Result<bool> {
             flag(pr_merged), revision, provider, kind,
         ],
     )?;
+    super::sdd_record::write(tx, task)?;
     tx.execute("UPDATE usage_sessions SET folded=1 WHERE task_id=?1", [task])?;
     tx.execute("UPDATE session_steps SET folded=1 WHERE task_id=?1", [task])?;
     Ok(true)

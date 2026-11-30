@@ -286,9 +286,11 @@ impl DomainState {
         oldest.into_values().map(|card| card.id.clone()).collect()
     }
 
-    /// A card of Claude's holds that Waiting for You leaves out: another of its hold stands for it.
+    /// A card that Waiting for You leaves out because another stands for it: one of Claude's holds, or
+    /// the stopped session of a task that cannot start.
     pub fn grouped_away(&self, i: &Interaction) -> bool {
         i.author == Author::System && self.provider_card_waits_for(i).is_some() && !self.shown_claude_cards().contains(&i.id)
+            || self.folded_into_start_problem(i)
     }
 
     /// How many open cards wait for what `card` waits for: the tasks held with it.

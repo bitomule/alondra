@@ -81,6 +81,17 @@ unrelated task recorded, is still refused. The check reads the original's record
 delivery is checked and stores nothing new, so a continuation refused before this change delivers
 once Alondra is updated.
 
+## What a delivery keeps of its specs
+<!-- section: task-flow.delivery-evidence-overview explains: task-flow.delivery-evidence -->
+
+The card of a final delivery never reads a worktree: it draws what Alondra kept when the delivery
+went out. Alondra keeps it for every delivery the validation gate admits, whoever presents it. After
+a blocked round, the implementer that fixes what blocked it may deliver with nothing left to
+validate; that card shows the same evidence as a validator's. If a delivery was stored without it,
+Alondra reads the delivered commit again when it starts, from the task's worktree or, once that is
+gone, from the project's repository, and joins it with the validations it saved. When the commit
+cannot be read, the daemon's log says why and the card keeps saying the evidence is not available.
+
 ## Cancelling a task
 <!-- section: task-flow.cancel-overview explains: task-flow.cancel, decision:a-cancelled-task-closes-its-open-pull-request -->
 

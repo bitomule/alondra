@@ -139,6 +139,7 @@ pub fn router(state: Arc<DomainDaemon>) -> Router {
         .route("/devices/pending/{id}/approve", post(approve_pending_device))
         .route("/devices/pending/{id}/deny", post(deny_pending_device))
         .route("/metrics", get(metrics))
+        .route("/metrics/specs", get(metrics_specs))
         .route("/cleanup", post(cleanup))
         .route("/sdk-handover", get(sdk_handover))
         .route("/files-sweep", get(files_sweep))
@@ -707,6 +708,32 @@ async fn metrics(
     match alondra_core::clock::spawn_blocking(move || api.runtime.metrics_inputs(&*domain, alondra_core::now_millis())).await {
         Ok(Ok(inputs)) => Json(alondra_core::metrics::report::report(&inputs, &query)).into_response(),
         _ => crate::domain_api::domain_error(DomainError::new("storage_unavailable", "the metrics could not be read")),
+    }
+}
+
+/// The record of every ended task and how the groups of them compare, for `alondra metrics specs`;
+/// local only. Its query is `period`: 7d, 30d, 90d or all.
+async fn metrics_specs(
+    State(state): State<Arc<DomainDaemon>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    RawQuery(query): RawQuery,
+) -> Response {
+    if let Some(refused) = local_only(&peer, &headers) {
+        return refused;
+    }
+    let period = query.as_deref().unwrap_or_default().split('&').find_map(|pair| pair.strip_prefix("period=")).map(|period| alondra_core::metrics::report::Period::parse(period));
+    let period = match period {
+        None => Some(alondra_core::metrics::report::Period::Month),
+        Some(period) => period,
+    };
+    let Some(period) = period else {
+        return crate::domain_api::domain_error(DomainError::new("invalid_input", "the period must be 7d, 30d, 90d or all"));
+    };
+    let (domain, api) = (state.domain(), state.api.clone());
+    match alondra_core::clock::spawn_blocking(move || api.runtime.metrics_inputs(&*domain, alondra_core::now_millis())).await {
+        Ok(Ok(inputs)) => Json(alondra_core::metrics::sdd::report(&inputs.sdd_records, period, inputs.now)).into_response(),
+        _ => crate::domain_api::domain_error(DomainError::new("storage_unavailable", "the records could not be read")),
     }
 }
 

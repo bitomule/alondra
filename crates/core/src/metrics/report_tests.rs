@@ -47,7 +47,7 @@ fn week(days_ago: i64, tasks: i64, cost_micros: i64) -> WeekRow {
 }
 
 fn inputs(tasks: Vec<TaskRow>, weeks: Vec<WeekRow>) -> MetricsInputs {
-    MetricsInputs { now: NOW, tasks, weeks, days: vec![], releases: vec![] }
+    MetricsInputs { now: NOW, tasks, weeks, days: vec![], releases: vec![], sdd_records: vec![] }
 }
 
 fn query(text: &str) -> Query {

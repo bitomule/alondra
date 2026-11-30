@@ -149,6 +149,7 @@ pub trait Journal: Send {
     fn finish_batch(&mut self, run: &str) -> Result<()>;
     fn finish_message(&mut self, attempt_id: i64, version: u64, state: alondra_core::delivery::State, reason: Option<&str>) -> Result<bool>;
     fn fold_ended_tasks(&mut self, limit: usize) -> Result<usize>;
+    fn record_ended_tasks(&mut self, limit: usize) -> Result<usize>;
     fn forget_auto_launch(&mut self, task_id: &TaskId) -> Result<()>;
     fn forget_inherited_worktree(&mut self, agent_id: &str) -> Result<()>;
     fn forget_planless_blocks(&mut self) -> Result<usize>;
