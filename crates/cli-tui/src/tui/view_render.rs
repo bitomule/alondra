@@ -920,6 +920,7 @@ fn unknown_row(n: usize) -> Row {
         children: vec![],
         folded: false,
         actions: vec![],
+        worktrees: vec![],
     }
 }
 

@@ -95,7 +95,7 @@ impl PartRead {
 fn plain_row(id: &str, icon: Icon, title: String, subtitle: Option<String>) -> Row {
     Row {
         id: id.into(), link: None, icon, title, subtitle, badges: vec![], trailing: None, depth: 0,
-        struck: false, kind: None, children: vec![], folded: false, actions: vec![], account: None, model: None,
+        struck: false, kind: None, children: vec![], folded: false, actions: vec![], account: None, model: None, worktrees: vec![],
     }
 }
 
