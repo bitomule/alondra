@@ -116,7 +116,7 @@ exports_files(
 )
 
 exports_files(
-    ["docs/architecture/cards.md", "specs/task-flow/boundary.toml"],
+    ["docs/architecture/cards.md", "specs/task-close/boundary.toml", "specs/task-flow/boundary.toml"],
     visibility = ["//crates/domain-rules:__pkg__"],
 )
 

@@ -361,6 +361,10 @@ fn save_wrap_up(c: &Connection, t: &Task) -> Result<()> {
          close_cancelled=excluded.close_cancelled,node_end=excluded.node_end",
         params![t.id.0, w.asked_at.map(|r| r as i64), w.cleaned_at.map(|r| r as i64), w.close_cancelled as i64, node_end],
     )?;
+    exec(c, "DELETE FROM task_merged_ends WHERE task_id=?1", [&t.id.0])?;
+    if !w.work_merged.is_empty() {
+        exec(c, "INSERT INTO task_merged_ends(task_id,pull_requests) VALUES(?1,?2)", params![t.id.0, serde_json::to_string(&w.work_merged)?])?;
+    }
     exec(c, "DELETE FROM task_cleanup_turns WHERE task_id=?1", [&t.id.0])?;
     if let Some(turn) = w.cleanup_turn {
         let turn = serde_json::to_value(turn)?.as_str().context("cleanup turn is a string")?.to_owned();
@@ -1548,8 +1552,17 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
             node: node.map(|n| decode(Value::String(n))).transpose()?,
             post_merge_work: None,
             cleanup_turn: None,
+            work_merged: vec![],
         };
         state.tasks.get_mut(&TaskId::from(id)).context("wrap-up task missing")?.wrap_up = wrap_up;
+    }
+    drop(stored);
+    let mut merged_ends = c.prepare("SELECT task_id, pull_requests FROM task_merged_ends")?;
+    let mut stored = merged_ends.query([])?;
+    while let Some(row) = stored.next()? {
+        let id: String = row.get(0)?;
+        let pull_requests = serde_json::from_str(&row.get::<_, String>(1)?)?;
+        state.tasks.get_mut(&TaskId::from(id)).context("merged end task missing")?.wrap_up.work_merged = pull_requests;
     }
     drop(stored);
     let mut cleanup_turns = c.prepare("SELECT task_id, turn FROM task_cleanup_turns")?;

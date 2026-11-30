@@ -1810,6 +1810,12 @@ impl Context<'_> {
                         written.map_or_else(|| "it answered nothing that says".to_owned(), |written| format!("it wrote {written}")))),
                 }
             }
+            Expect::WorktreeRemoved { task } => {
+                let top = self.worktrees.get(task).ok_or_else(|| ScenarioError::Invalid(format!("task {task} has no worktree")))?;
+                if top.exists() {
+                    return Err(failed(format!("the worktree of {task} is removed"), format!("{} is on disk", top.display())));
+                }
+            }
             Expect::WorktreeFile { task, path, text, png } => {
                 let top = self.worktrees.get(task).ok_or_else(|| ScenarioError::Invalid(format!("task {task} has no worktree")))?;
                 if let Some(size) = png {

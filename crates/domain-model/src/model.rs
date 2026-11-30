@@ -472,6 +472,10 @@ pub struct WrapUp {
     /// The task was cancelled while it had a node, so Alondra closes that node.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub close_cancelled: bool,
+    /// The pull requests, as `owner/repo#7`, whose merge ended the task without its node: Alondra
+    /// closes that node without asking it to clean up.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub work_merged: Vec<String>,
     /// What became of the node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub node: Option<NodeEnd>,

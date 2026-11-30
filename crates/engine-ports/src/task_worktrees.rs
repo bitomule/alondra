@@ -17,13 +17,14 @@ pub trait TaskWorktrees: Send + Sync {
     fn may_handle(&self, runtime: &dyn Runtime, path: &str) -> Result<(), String>;
     /// What each worktree of `task` still holds that no remote has, by path.
     fn leftovers<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a Task) -> Work<'a, Vec<(String, String)>>;
-    /// Releases every worktree of `task`; what is left, by path.
-    fn release_all<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a Task) -> Work<'a, anyhow::Result<Vec<(String, String)>>>;
-    fn sweep_cancelled<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>>;
+    /// Releases every worktree of `task`, which is ending.
+    fn release_all<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a Task) -> Work<'a, anyhow::Result<()>>;
+    /// Releases what ended tasks still have on disk.
+    fn sweep_ended<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>>;
     /// Deletes what ended tasks left of their worktrees once git removed the contents; how many went.
     fn sweep_shells<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<usize>>;
-    fn release_cancelled<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a Task) -> Work<'a, anyhow::Result<()>>;
-    fn apply_cancelled_answers<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>>;
+    /// Deletes what the user chose to delete and releases what archived tasks still have.
+    fn settle<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>>;
 }
 
 /// The registry's task worktrees.

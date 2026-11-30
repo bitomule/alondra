@@ -7,7 +7,7 @@ use alondra_domain_model::{ChecklistMark, DeliveryTarget, DomainError, DomainSta
 use serde_json::Value;
 use tokio::process::Command;
 
-pub use alondra_engine_ports::worktrees::{Protected, TaskWorktree, WorktreeOrigin};
+pub use alondra_engine_ports::worktrees::{Held, Listed, Protected, TaskWorktree, WorktreeOrigin};
 
 pub use alondra_core::config::user_name;
 
@@ -666,6 +666,60 @@ pub async fn unsaved(top: &Path) -> Result<Option<String>, String> {
         parts.push(format!("{unpushed} commit(s) not pushed"));
     }
     Ok((!parts.is_empty()).then(|| format!("{} in {}", parts.join(" and "), top.display())))
+}
+
+/// The worktrees git lists for the repository whose checkout is `repository`; the first one it
+/// lists is the main checkout.
+pub async fn list(repository: &Path) -> Result<Vec<Listed>, String> {
+    let listed = git(repository, &["worktree", "list", "--porcelain"]).await
+        .ok_or_else(|| format!("git could not list the worktrees of {}", repository.display()))?;
+    Ok(listed.split("\n\n").enumerate().filter_map(|(at, record)| {
+        let field = |name: &str| record.lines().find_map(|line| line.strip_prefix(name));
+        let locked = record.lines().any(|line| line == "locked" || line.starts_with("locked "));
+        Some(Listed {
+            path: PathBuf::from(field("worktree ")?),
+            branch: field("branch refs/heads/").map(str::to_owned),
+            main: at == 0 || locked || record.lines().any(|line| line == "bare"),
+        })
+    }).collect())
+}
+
+/// What `top` holds that is nowhere else; a commit that is, or comes before, one of `saved` is saved.
+pub async fn held(top: &Path, saved: &[String]) -> Result<Held, String> {
+    let files = uncommitted_files(top).await?;
+    let unreadable = || format!("git could not tell whether {} holds commits not pushed", top.display());
+    let mut commits = unpushed_commits(top).await.ok_or_else(unreadable)?;
+    if commits > 0 {
+        let mut known = vec![];
+        for head in saved {
+            if git(top, &["cat-file", "-e", &format!("{head}^{{commit}}")]).await.is_some() {
+                known.push(head.as_str());
+            }
+        }
+        if !known.is_empty() {
+            let mut args = vec!["rev-list", "--count", "HEAD", "--not", "--remotes"];
+            args.extend(known);
+            commits = git(top, &args).await.and_then(|count| count.parse().ok()).ok_or_else(unreadable)?;
+        }
+    }
+    Ok(Held { files, commits })
+}
+
+/// Deletes the linked worktree at `top`, wherever it is: a main checkout, or a folder that is not
+/// the top of a worktree, is never deleted.
+pub async fn remove_linked(top: &Path) -> Result<TaskWorktree, String> {
+    if !top.exists() {
+        return Ok(TaskWorktree::Absent);
+    }
+    let named = git(top, &["rev-parse", "--path-format=absolute", "--show-toplevel"]).await.map(PathBuf::from);
+    let same = named.is_some_and(|named| matches!((named.canonicalize(), top.canonicalize()), (Ok(a), Ok(b)) if a == b));
+    if !same || !top.join(".git").is_file() || git_admin_dir(top).is_none() {
+        return Ok(TaskWorktree::NotAlondras);
+    }
+    let trash = beside(top).ok_or_else(|| format!("{} has no folder name", top.display()))?;
+    std::fs::rename(top, &trash).map_err(|e| format!("could not set {} aside to delete it: {e}", top.display()))?;
+    let freed = empty_trash(top.to_path_buf(), trash).await?;
+    Ok(TaskWorktree::Removed { freed })
 }
 
 /// The files of `top` that no commit has: changed, staged or not tracked by git.

@@ -392,6 +392,8 @@ pub enum Expect {
     /// or `none` while it waits on the user's card.
     Answered { task: String, request: String, answer: String },
     /// The file `path` of the worktree of `task` holds `text`, or, without `text`, does not exist.
+    /// The folder of the worktree of `task` is gone from disk.
+    WorktreeRemoved { task: String },
     WorktreeFile { task: String, path: String, #[serde(default)] text: Option<String>, #[serde(default)] png: Option<[u32; 2]> },
     /// How many SDK hosts the daemon started for `task`, how many of them run now, and how many
     /// Claude sessions they held between them.

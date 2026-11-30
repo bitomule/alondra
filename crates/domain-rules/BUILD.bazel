@@ -74,6 +74,7 @@ incremental_rust_test(
         "fixtures/inbox_order.json",
         "//:docs/architecture/cards.md",
         "//:docs/architecture/state-machines.md",
+        "//:specs/task-close/boundary.toml",
         "//:specs/task-flow/boundary.toml",
         "//crates/daemon-server:task_flow_files",
         "//crates/domain-model:scanned_sources",

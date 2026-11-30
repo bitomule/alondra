@@ -79,12 +79,31 @@ use invented sandbox tasks, with ANSI colors, the sandbox banner and live machin
 
 ## Closing and cleanup
 
-Closing, cancelling and `alondra cleanup` recognize the recorded external worktrees by their
-repository ownership and Git metadata. They preserve unsaved work under the existing rules.
-Deletion first renames the worktree to `.<task>.removing` beside it, so its temporary trash stays
-on the same volume. An interrupted deletion resumes there. An unavailable folder is kept for a
-later cleanup; its Git record is not pruned. Older worktrees moved behind symbolic links retain
-the same cleanup behavior.
+Every end of a task (delivered, ended by its merge, cancelled, without an agent, or archived with a
+worktree left) releases every worktree it holds (`engine-worktrees/src/ended_worktrees.rs`). One
+with nothing unsaved is removed. Uncommitted files and commits no remote has count as unsaved; a
+commit that is the head of a merged pull request of the task, or comes before it, counts as saved,
+also after a squash merge deleted the remote branch. All the unsaved worktrees of a task go to one
+card, which says what each holds and offers to discard the work or keep the worktrees. Only keeping
+leaves a worktree on disk. Leaving a session open on the card of a failed close keeps the session,
+not the worktrees. A task never reads as done while a worktree record is open. While a live node
+cleans up after an accepted delivery, it is still first asked to settle its unsaved work itself.
+
+A close also finds the worktrees an agent made with `git worktree add`: Alondra lists, once each,
+the worktrees of every git checkout under the projects root, and takes the ones whose folder is
+named exactly after the task or that are on the head branch of one of its pull requests (the branch
+GitHub named when Alondra read the pull request). A main checkout, a locked worktree and a worktree
+of another live task are never taken.
+
+Each start of the daemon releases, with the same rules, what done and cancelled tasks still have on
+disk, including worktrees an older release recorded as kept after «Leave it open». Worktrees the
+user kept on the unsaved work card stay. Nothing is swept between two starts.
+
+`alondra cleanup` recognizes the recorded external worktrees by their repository ownership and Git
+metadata. Deletion first renames the worktree to `.<task>.removing` beside it, so its temporary
+trash stays on the same volume. An interrupted deletion resumes there. An unavailable folder is kept
+for a later cleanup; its Git record is not pruned. Older worktrees moved behind symbolic links
+retain the same cleanup behavior.
 
 This setting does not create, format or configure a volume, change Spotlight or Time Machine,
 or request administrator privileges.

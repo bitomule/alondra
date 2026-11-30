@@ -45,8 +45,11 @@ pub(super) fn system_fixture(kind: SystemCardKind) -> DomainState {
         K::CloseProblem => (SystemCard::CloseProblem, alondra_domain_model::close_problem::CloseProblem {
             title: "Publicar la versión".into(), cancelled: false, stop: alondra_domain_model::close_problem::CloseStop::Working, detail: String::new(),
         }.to_body()),
+        K::MergedUnproven => (SystemCard::MergedUnproven, alondra_domain_model::close_problem::MergedUnproven {
+            title: "Publicar la versión".into(), pull_requests: vec!["example/repo#12".into()], points: vec!["2".into(), "3".into()],
+        }.to_body()),
         K::DiscardWorktrees => (SystemCard::DiscardWorktrees, alondra_domain_model::discard_worktrees::DiscardWorktrees { tasks: vec![
-            alondra_domain_model::discard_worktrees::CancelledWorktree { task_id: "t-1".into(), title: "Publicar la versión".into(), files: 1, paths: vec!["src/main.rs".into()] },
+            alondra_domain_model::discard_worktrees::CancelledWorktree { task_id: "t-1".into(), title: "Publicar la versión".into(), files: 1, paths: vec!["src/main.rs".into()], holds: vec![] },
         ] }.to_body()),
         K::OpenPrDelivery => (SystemCard::OpenPrDelivery, alondra_domain_model::open_pr_delivery::OpenPrDelivery {
             title: "Publicar la versión".into(), repository: "example/repo".into(), number: 12,
@@ -127,6 +130,7 @@ fn fixture_options(kind: SystemCardKind, body: &str) -> Vec<QuestionOption> {
         LaunchProblem => vec![option(alondra_domain_model::LAUNCH_RETRY_OPTION, "Try again"), option("seen", "Skip it")],
         StartProblem => alondra_domain_model::start_problem::options(&alondra_domain_model::start_problem::from_body(body).unwrap(), Lang::En),
         CloseProblem => alondra_domain_model::close_problem::CloseProblem::from_body(body).unwrap().options().0,
+        MergedUnproven => alondra_domain_model::close_problem::MergedUnproven::from_body(body).unwrap().options(),
         DiscardWorktrees => alondra_domain_model::discard_worktrees::DiscardWorktrees::from_body(body).unwrap().options().0,
         BatchProblem => vec![option(alondra_domain_model::orchestrator_batch::BATCH_CONTINUE, alondra_domain_model::orchestrator_batch::BATCH_CONTINUE_LABEL), option(alondra_domain_model::orchestrator_batch::BATCH_RETRY, alondra_domain_model::orchestrator_batch::BATCH_RETRY_LABEL)],
         StuckProblem => vec![option(alondra_domain_model::orchestrator_cards::STUCK_RETRY, alondra_domain_model::orchestrator_cards::STUCK_RETRY_LABEL)],
@@ -161,6 +165,7 @@ fn stored_title(kind: SystemCardKind) -> &'static str {
         StartProblem => "Relaunch “Publicar la versión” or cancel it",
         PostMergeProblem => "Decide whether to close the session",
         CloseProblem => "Alondra can't close the session of “Publicar la versión”",
+        MergedUnproven => "Close or resume “Publicar la versión”: its work is merged",
         DiscardWorktrees => "Delete the worktree of “Publicar la versión”?",
         OpenPrDelivery => "Review PR #12 of “Publicar la versión”",
         LaunchProblem => "Scheduled task \"Publicar la versión\" could not start",

@@ -236,6 +236,8 @@ pub trait Journal: Send {
     fn task_was_launched(&self, task_id: &TaskId) -> Result<bool>;
     fn task_worktree(&self, task_id: &TaskId) -> Result<Option<String>>;
     fn task_worktrees(&self) -> Result<Vec<(TaskId, String)>>;
+    fn pr_branches(&self) -> Result<std::collections::BTreeMap<alondra_domain_model::PrId, String>>;
+    fn record_pr_branch(&mut self, pr: &alondra_domain_model::PrId, branch: &str) -> Result<()>;
     fn tool_operations(&self, run: &str) -> Result<Vec<(String,String,String,Option<String>,Option<String>)>>;
     fn transport_receipt(&mut self, identity: TransportIdentity<'_>) -> std::result::Result<Option<CommandOutcome>, StoreError>;
     fn unfinished_orchestrator_batches(&self, epoch: &DataEpoch, active: Option<&str>, retained: Option<&str>) -> Result<Vec<UnfinishedBatch>>;

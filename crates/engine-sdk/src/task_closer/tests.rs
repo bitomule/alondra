@@ -1432,15 +1432,6 @@ impl Rig {
         });
     }
 
-    fn answer_discard_ticking(&self, tasks: &[&str]) {
-        let card = self.discard_cards()[0].id.clone();
-        let form = json!({"delete": tasks}).as_object().unwrap().clone();
-        command(&self.domain, user(), "answer-discard-ticked", Command::AnswerQuestion {
-            attachments: vec![], interaction_id: card, option_id: "accept".into(),
-            inputs: [(alondra_domain_model::ANSWER_CONTENT.to_string(), alondra_domain_model::InputValue::Form(form))].into(),
-        });
-    }
-
     /// A task already cancelled that has no node, with a worktree of its own left behind.
     fn cancelled_with_worktree(&self, id: &str, unsaved: &[&str]) -> (crate::test_support::Directory, std::path::PathBuf) {
         command(&self.domain, user(), &format!("request-{id}"), Command::CreateRequest {
@@ -1539,7 +1530,7 @@ async fn keeping_the_unsaved_files_of_a_cancelled_task_touches_nothing_and_never
     for minutes in [1, 60, 600] {
         rig.pass(T0 + minutes * MINUTE).await;
     }
-    crate::cancelled_worktrees::sweep(&*rig.domain).await.unwrap();
+    crate::ended_worktrees::sweep(&*rig.domain).await.unwrap();
     assert!(dir.join("a.txt").exists());
     assert!(branch_exists(&root.join("repo"), "worktree-t"));
     assert_eq!(rig.discard_cards().len(), 1, "the answered card is why nobody asks again");
@@ -1601,7 +1592,7 @@ async fn a_cancelled_task_with_an_open_pull_request_keeps_its_branch_when_its_wo
 }
 
 #[tokio::test]
-async fn the_cancelled_worktrees_left_before_this_rule_are_settled_with_one_card() {
+async fn the_cancelled_worktrees_left_before_this_rule_are_settled_with_one_card_per_task() {
     let rig = Rig::undelivered(thirty_minutes());
     let (_a_root, a) = rig.cancelled_with_worktree("t-a", &["one.txt", "two.txt"]);
     let (b_root, b) = rig.cancelled_with_worktree("t-b", &[]);
@@ -1610,23 +1601,17 @@ async fn the_cancelled_worktrees_left_before_this_rule_are_settled_with_one_card
         assert_eq!(rig.domain.state().unwrap().tasks[&TaskId::from(task)].state, TaskState::Cancelled);
     }
 
-    crate::cancelled_worktrees::sweep(&*rig.domain).await.unwrap();
+    crate::ended_worktrees::sweep(&*rig.domain).await.unwrap();
     assert!(!b.exists(), "a worktree with nothing unsaved goes without asking");
     assert!(!branch_exists(&b_root.join("repo"), "worktree-t-b"));
     assert!(a.join("one.txt").exists() && c.join("three.txt").exists(), "the others wait for the user");
-    let cards = rig.discard_cards();
-    assert_eq!(cards.len(), 1, "one card for all of them");
-    let card = DiscardWorktrees::from_body(&cards[0].body).unwrap();
-    assert_eq!(card.tasks.iter().map(|task| (task.task_id.as_str(), task.files)).collect::<Vec<_>>(), [("t-a", 2), ("t-c", 1)]);
-    let (options, _) = card.options();
-    assert_eq!(options.iter().map(|o| o.label.as_str()).collect::<Vec<_>>(), ["Delete the ticked", "Delete all", "Keep all"]);
+    let cards: Vec<DiscardWorktrees> = rig.discard_cards().iter().map(|card| DiscardWorktrees::from_body(&card.body).unwrap()).collect();
+    let mut asked: Vec<(&str, usize)> = cards.iter().flat_map(|card| &card.tasks).map(|task| (task.task_id.as_str(), task.files)).collect();
+    asked.sort();
+    assert_eq!(asked, [("t-a", 2), ("t-c", 1)], "one card for each task");
 
-    crate::cancelled_worktrees::sweep(&*rig.domain).await.unwrap();
-    assert_eq!(rig.discard_cards().len(), 1, "a second start does not repeat the card");
-
-    rig.answer_discard("discard");
-    rig.pass(T0).await;
-    assert!(!a.exists() && !c.exists(), "Delete all removes the listed worktrees");
+    crate::ended_worktrees::sweep(&*rig.domain).await.unwrap();
+    assert_eq!(rig.discard_cards().len(), 2, "a second start repeats no card");
 }
 
 #[tokio::test]
@@ -1657,7 +1642,7 @@ async fn the_startup_sweep_leaves_the_worktree_a_cancelled_task_handed_to_a_task
         rig.pass(T0 + minutes * MINUTE).await;
     }
     assert!(rig.task().over(), "the task it was handed to is closing, its commit not pushed yet: {:?} {:?}", rig.task().state, rig.task().ending);
-    crate::cancelled_worktrees::sweep(&*rig.domain).await.unwrap();
+    crate::ended_worktrees::sweep(&*rig.domain).await.unwrap();
     assert!(dir.exists(), "the worktree ends with the task it was handed to, not with the cancelled one");
 }
 
@@ -1666,7 +1651,7 @@ async fn a_delete_answer_about_a_folder_the_domain_never_recorded_is_applied_onc
     let rig = Rig::undelivered(thirty_minutes());
     let (root, dir) = rig.cancelled_with_worktree("t-a", &["one.txt"]);
     assert_eq!(worktree_end(&rig, "t-a", &dir), None, "only the launch folder knows it");
-    crate::cancelled_worktrees::sweep(&*rig.domain).await.unwrap();
+    crate::ended_worktrees::sweep(&*rig.domain).await.unwrap();
     rig.answer_discard("discard");
     rig.pass(T0).await;
     assert!(!dir.exists(), "the answer deletes it");
@@ -1676,14 +1661,14 @@ async fn a_delete_answer_about_a_folder_the_domain_never_recorded_is_applied_onc
     for minutes in [1, 2, 60] {
         rig.pass(T0 + minutes * MINUTE).await;
     }
-    crate::cancelled_worktrees::sweep(&*rig.domain).await.unwrap();
+    crate::ended_worktrees::sweep(&*rig.domain).await.unwrap();
     assert!(dir.join("later.txt").exists(), "a folder made there after the answer is not what the user said to delete");
     assert_eq!(worktree_end(&rig, "t-a", &dir), Some(Some(alondra_domain_model::WorktreeEnd::Removed)), "the answer was settled once");
     assert_eq!(rig.discard_cards().len(), 1);
 }
 
 #[tokio::test]
-async fn the_startup_sweep_never_deletes_a_folder_a_finished_task_kept_with_commits_not_pushed() {
+async fn the_startup_sweep_asks_about_unpushed_commits_after_a_session_was_left_open() {
     let rig = Rig::new(thirty_minutes());
     let (root, dir) = rig.cancelled_with_worktree("t-a", &[]);
     rig.domain.set_task_worktree(&"t".into(), dir.to_str().unwrap()).unwrap();
@@ -1695,24 +1680,20 @@ async fn the_startup_sweep_never_deletes_a_folder_a_finished_task_kept_with_comm
     assert_eq!(worktree_end(&rig, "t", &dir), Some(Some(alondra_domain_model::WorktreeEnd::KeptByUser)));
     assert_eq!(worktree_end(&rig, "t-a", &dir), None, "the cancelled task handed over its launch folder without a record");
 
-    crate::cancelled_worktrees::sweep(&*rig.domain).await.unwrap();
-    assert!(dir.join(".git").exists(), "the user said to leave it");
+    crate::ended_worktrees::sweep(&*rig.domain).await.unwrap();
+    assert!(dir.join(".git").exists(), "the user said to leave the session, and the commits are nowhere else");
     assert!(branch_exists(&root.join("repo"), "worktree-t-a"));
-    assert!(rig.discard_cards().is_empty());
+    assert_eq!(rig.discard_cards().len(), 1, "one card asks about them");
 }
 
 #[tokio::test]
-async fn the_startup_sweep_leaves_a_cancelled_worktree_whose_commits_no_remote_has() {
+async fn the_startup_sweep_asks_about_a_cancelled_worktree_whose_commits_no_remote_has() {
     let rig = Rig::undelivered(thirty_minutes());
     let (_root, dir) = rig.cancelled_with_worktree("t-a", &[]);
     alondra_engine_doubles::worktrees::local_commit(&dir);
-    crate::cancelled_worktrees::sweep(&*rig.domain).await.unwrap();
+    crate::ended_worktrees::sweep(&*rig.domain).await.unwrap();
     assert!(dir.join(".git").exists(), "commits not pushed are never deleted unasked");
-    assert!(rig.discard_cards().is_empty(), "no files wait for an answer");
-
-    alondra_engine_doubles::worktrees::push(&dir);
-    crate::cancelled_worktrees::sweep(&*rig.domain).await.unwrap();
-    assert!(!dir.exists(), "once pushed, nothing is lost");
+    assert_eq!(rig.discard_cards().len(), 1);
 }
 
 #[tokio::test]
@@ -1759,36 +1740,11 @@ async fn a_worktree_made_for_a_task_cancelled_while_it_started_goes_at_once() {
 async fn keeping_all_the_existing_cancelled_worktrees_deletes_none_and_no_later_start_asks_again() {
     let rig = Rig::undelivered(thirty_minutes());
     let (_a_root, a) = rig.cancelled_with_worktree("t-a", &["one.txt"]);
-    crate::cancelled_worktrees::sweep(&*rig.domain).await.unwrap();
+    crate::ended_worktrees::sweep(&*rig.domain).await.unwrap();
     rig.answer_discard("keep");
     rig.pass(T0).await;
-    crate::cancelled_worktrees::sweep(&*rig.domain).await.unwrap();
+    crate::ended_worktrees::sweep(&*rig.domain).await.unwrap();
     assert!(a.join("one.txt").exists());
-    assert_eq!(rig.discard_cards().len(), 1);
-}
-
-#[tokio::test]
-async fn deciding_the_existing_worktrees_one_by_one_deletes_only_the_ticked_and_leaves_the_others_untouched() {
-    let rig = Rig::undelivered(thirty_minutes());
-    let (_a_root, a) = rig.cancelled_with_worktree("t-a", &["one.txt"]);
-    let (b_root, b) = rig.cancelled_with_worktree("t-b", &["two.txt"]);
-    let (_c_root, c) = rig.cancelled_with_worktree("t-c", &["three.txt"]);
-    crate::cancelled_worktrees::sweep(&*rig.domain).await.unwrap();
-    let cards = rig.discard_cards();
-    assert_eq!(cards.len(), 1);
-    let spec = &cards[0].card;
-    let form = spec.form.as_ref().expect("the card lets the user tick the worktrees to delete");
-    let alondra_core::requested_form::RequestedFieldKind::Choices { options, .. } = &form.fields[0].kind else { panic!("a multiple choice") };
-    assert_eq!(options.iter().map(|o| o.value.as_str()).collect::<Vec<_>>(), ["t-a", "t-b", "t-c"]);
-
-    rig.answer_discard_ticking(&["t-a", "t-b"]);
-    rig.pass(T0).await;
-    assert!(!a.exists() && !b.exists(), "the ticked worktrees are deleted");
-    assert!(!branch_exists(&b_root.join("repo"), "worktree-t-b"));
-    assert!(c.join("three.txt").exists(), "the one left unticked is intact");
-    crate::cancelled_worktrees::sweep(&*rig.domain).await.unwrap();
-    rig.pass(T0 + MINUTE).await;
-    assert!(c.join("three.txt").exists(), "and nobody asks about it again");
     assert_eq!(rig.discard_cards().len(), 1);
 }
 
@@ -1908,7 +1864,7 @@ async fn cancelling_a_task_whose_stored_worktrees_are_home_and_the_projects_root
     for minutes in [0, 5, 10] {
         rig.pass(T0 + minutes * MINUTE).await;
     }
-    crate::cancelled_worktrees::sweep(&*rig.domain).await.unwrap();
+    crate::ended_worktrees::sweep(&*rig.domain).await.unwrap();
     assert_eq!(rig.task().state, TaskState::Cancelled);
     assert!(rig.discard_cards().is_empty(), "nobody is asked to delete the home or the projects root");
     for dir in [&folders.home, &folders.projects] {
@@ -2093,3 +2049,6 @@ async fn a_folder_an_open_continuation_launches_in_is_never_swept_even_when_it_l
     crate::task_worktrees::sweep_shells(&*rig.domain).await.unwrap();
     assert!(!dir.exists(), "once nobody goes on in it, it is a leftover");
 }
+
+#[path = "task_close_tests.rs"]
+mod task_close_tests;

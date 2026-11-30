@@ -200,11 +200,13 @@ fn a_dirty_subagent_worktree_holds_the_node_end_until_it_is_given_up() {
 }
 
 #[test]
-fn a_node_the_user_keeps_keeps_its_worktrees() {
+fn leaving_a_node_open_marks_none_of_its_worktrees_as_the_users() {
     let mut s = working();
     apply(&mut s, &mut Disk { dirty: BTreeSet::new() }, &Step::Cancel);
     must(&mut s, Actor::System, Command::RecordNodeEnd { task_id: TASK.into(), end: NodeEnd::KeptByUser, agent_id: Some(AGENT.into()) });
-    assert_eq!(s.tasks[&TASK.into()].worktrees[PATHS[0]].end, Some(WorktreeEnd::KeptByUser));
+    let task = &s.tasks[&TASK.into()];
+    assert_eq!(task.worktrees[PATHS[0]].end, None, "the session stays open; the closer releases the worktree");
+    assert!(!task.state.terminal(), "no task ends with a worktree neither removed nor kept");
 }
 
 #[test]
@@ -216,14 +218,18 @@ fn a_node_discards_only_worktrees_of_its_task_that_still_exist() {
 }
 
 #[test]
-fn an_ended_task_records_as_removed_a_launch_folder_it_never_recorded() {
+fn an_ended_task_records_how_a_worktree_it_never_recorded_ended() {
     let mut s = working();
     let release = |s: &mut DomainState, end| exec(s, Actor::System, Command::ReleaseTaskWorktree { task_id: TASK.into(), path: PATHS[1].into(), end });
     assert_eq!(release(&mut s, WorktreeEnd::Removed).unwrap_err().code, "not_found", "a working task records its worktrees first");
     apply(&mut s, &mut Disk { dirty: BTreeSet::new() }, &Step::Cancel);
+    let open: Vec<String> = s.tasks[&TASK.into()].open_worktrees().map(|(path, _)| path.clone()).collect();
+    for path in open {
+        must(&mut s, Actor::System, Command::ReleaseTaskWorktree { task_id: TASK.into(), path, end: WorktreeEnd::Removed });
+    }
     must(&mut s, Actor::System, Command::RecordNodeEnd { task_id: TASK.into(), end: NodeEnd::KeptByUser, agent_id: Some(AGENT.into()) });
     assert!(s.tasks[&TASK.into()].state.terminal());
-    assert_eq!(release(&mut s, WorktreeEnd::KeptByUser).unwrap_err().code, "not_found", "only a removal is recorded after the end");
+    assert_eq!(release(&mut s, WorktreeEnd::HandedOver).unwrap_err().code, "not_found", "an ended task hands nothing over that it never recorded");
     release(&mut s, WorktreeEnd::Removed).unwrap();
     release(&mut s, WorktreeEnd::Removed).unwrap();
     let recorded = &s.tasks[&TASK.into()].worktrees[PATHS[1]];
