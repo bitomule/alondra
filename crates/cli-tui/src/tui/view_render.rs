@@ -1004,6 +1004,7 @@ fn unknown_row(n: usize) -> Row {
         folded: false,
         actions: vec![],
         worktrees: vec![],
+        listed_in: None,
     }
 }
 

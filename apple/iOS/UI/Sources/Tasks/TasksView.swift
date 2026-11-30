@@ -73,13 +73,15 @@ public struct TasksView: View {
                         store.send(.showMore(board.active.id))
                     }
                 }
-                FoldedRequests(fold: board.finished, expanded: store.expanded.contains(board.finished.id),
-                               loading: store.loadingMore.contains(board.finished.id),
-                               clearable: board.clearCompleted != nil,
-                               toggle: { store.send(.foldToggled(board.finished.id)) },
-                               clear: { store.send(.clearCompleted) },
-                               more: { store.send(.showMore(board.finished.id)) },
-                               open: { store.send(.open($0)) })
+                ForEach([board.finished, board.cancelled], id: \.id) { fold in
+                    FoldedRequests(fold: fold, expanded: store.expanded.contains(fold.id),
+                                   loading: store.loadingMore.contains(fold.id),
+                                   clearable: board.clearCompleted != nil,
+                                   toggle: { store.send(.foldToggled(fold.id)) },
+                                   clear: { store.send(.clearCompleted) },
+                                   more: { store.send(.showMore(fold.id)) },
+                                   open: { store.send(.open($0)) })
+                }
             }
         } else {
             ScreenPhaseView(phase: store.screen.phase, missing: "Tasks are unavailable") { store.send(.task) }

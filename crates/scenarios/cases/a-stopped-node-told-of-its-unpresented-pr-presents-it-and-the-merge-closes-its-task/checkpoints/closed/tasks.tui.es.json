@@ -95,7 +95,14 @@
         "key": "tasks?section=finished&after=0",
         "remaining": 1
       },
-      "title": "Completadas"
+      "title": "Entregadas"
+    },
+    {
+      "collapsed": true,
+      "count": 0,
+      "id": "cancelled",
+      "items": [],
+      "title": "Canceladas"
     }
   ],
   "service": {

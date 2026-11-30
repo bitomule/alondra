@@ -4,7 +4,7 @@
   "view": "tasks",
   "key": "tasks",
   "client": "mac",
-  "version": "va69e2c068c5b03f9",
+  "version": "ve7965aeb80c0e9ea",
   "cursor": "cursor-1",
   "title": "Tasks",
   "status": {
@@ -369,7 +369,7 @@
     },
     {
       "id": "finished",
-      "title": "Completed",
+      "title": "Delivered",
       "count": 1,
       "collapsed": true,
       "items": [],
@@ -392,6 +392,13 @@
           "resolves_card": true
         }
       ]
+    },
+    {
+      "id": "cancelled",
+      "title": "Cancelled",
+      "count": 0,
+      "collapsed": true,
+      "items": []
     }
   ]
 }

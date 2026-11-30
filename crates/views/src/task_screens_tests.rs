@@ -166,8 +166,9 @@ fn a_group_that_ended_counts_its_tasks_by_how_they_ended() {
         (0, 4, Lang::Es, "4 canceladas"),
         (2, 6, Lang::En, "2 done · 6 cancelled"),
     ] {
-        let view = render(&ended(done, cancelled), &LiveSnapshot::default(), Client::Tui, lang, "tasks?section=finished&after=0", "");
-        let row = rows_of(&view, "finished")[0];
+        let section = if done == 0 { "cancelled" } else { "finished" };
+        let view = render(&ended(done, cancelled), &LiveSnapshot::default(), Client::Tui, lang, &format!("tasks?section={section}&after=0"), "");
+        let row = rows_of(&view, section)[0];
         assert_eq!(row.badges[0].text, badge);
     }
 }

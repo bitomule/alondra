@@ -1,0 +1,17 @@
+id = "task-lists"
+owns = [
+  "crates/views/src/task_lists.rs",
+  "crates/views/src/search.rs",
+]
+
+[[suite]]
+id = "views"
+run = ["bazelisk", "test", "//crates/views:views_test"]
+tests = ["crates/views/src/task_lists_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "budget"
+run = ["bazelisk", "test", "//crates/views:views_budget_test"]
+tests = ["crates/views/tests/views_budget.rs"]
+timeout_minutes = 60

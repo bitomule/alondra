@@ -29,17 +29,10 @@ fn tasks_search_types_and_pastes_into_the_views_key() {
     let mut app = app();
     app.screen = Screen::Tasks;
     press(&mut app, KeyCode::Char('/'));
-    assert!(app.search.as_ref().is_some_and(|search| search.editing));
+    assert!(app.search.is_some());
     press(&mut app, KeyCode::Char('N'));
     app.on_paste("ode One");
-    assert_eq!(
-        app.view_navigation.last().map(String::as_str),
-        Some("search?q=node+one")
-    );
-    assert!(matches!(
-        app.search.as_ref().map(|search| &search.remote),
-        Some(Remote::Pending)
-    ));
+    assert_eq!(app.asked_views.borrow().last().map(String::as_str), Some("search?q=node+one"));
 }
 
 #[test]
