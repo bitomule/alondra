@@ -162,16 +162,19 @@ public struct APIRequest: Sendable, Equatable {
         }
     }
 
-    private static func validViewKey(_ key: String) -> Bool {
-        guard key.utf8.count <= 261 else { return false }
-        if ["home", "sidebar", "tasks", "schedules", "new_request", "issue_picker", "search", "machine", "mcp_servers", "accounts"].contains(key) {
+    /// The view keys, without their query, that a client may ask its Mac for.
+    public static func validViewKey(_ key: String) -> Bool {
+        guard key.utf8.count <= 1024 else { return false }
+        if ["home", "sidebar", "tasks", "orchestrator", "schedules", "new_request", "issue_picker", "search", "machine", "mcp_servers",
+            "accounts", "metrics"].contains(key) {
             return true
         }
-        guard let colon = key.firstIndex(of: ":"),
-              ["card", "document", "pull_request", "task", "request", "node", "schedule"].contains(String(key[..<colon])) else {
-            return false
-        }
-        return validViewID(String(key[key.index(after: colon)...]))
+        let named = ["card", "document", "pull_request", "task", "request", "node", "schedule", "model_profile", "task_selection", "task_specs"]
+        guard let colon = key.firstIndex(of: ":"), named.contains(String(key[..<colon])) else { return false }
+        let id = String(key[key.index(after: colon)...])
+        // A spec editor's key goes on past the task: `task_specs:<task>:scenario:<scenario>`.
+        let ids = key[..<colon] == "task_specs" ? id.split(separator: ":", omittingEmptySubsequences: false).map(String.init) : [id]
+        return ids.allSatisfy(validViewID)
     }
 
     public static func validViewID(_ id: String) -> Bool {
@@ -257,6 +260,8 @@ public struct APIRequest: Sendable, Equatable {
             return extra.isEmpty || extra == ["refresh": "1"] || (extra.count == 1 && extra["q"] != nil)
         case "search":
             return extra.isEmpty || (extra.count == 1 && extra["q"] != nil)
+        case "metrics":
+            return Set(extra.keys).isSubset(of: ["period", "compare", "project", "model", "effort"])
         default:
             return extra.isEmpty
         }

@@ -21,6 +21,8 @@ mod spec_view_tests;
 mod task_flow_tests;
 #[path = "account_usage_tests.rs"]
 mod account_usage_tests;
+#[path = "task_specs_screen_tests.rs"]
+mod task_specs_screen_tests;
 
 fn inbox_badge(state: &DomainState) -> u32 {
     super::inbox_badge(&alondra_domain_model::ReadIndex::build(state))

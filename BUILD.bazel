@@ -63,6 +63,7 @@ filegroup(
         "//crates/views:account_usage_files",
         "//crates/views:disk_gate_files",
         "//crates/views:task_flow_files",
+        "//crates/views:task_specs_screen_files",
     ],
     visibility = ["//crates/spec-engine:__pkg__"],
 )
@@ -91,6 +92,11 @@ exports_files(
 
 exports_files(
     ["specs/account-usage/boundary.toml"],
+    visibility = ["//crates/views:__pkg__"],
+)
+
+exports_files(
+    ["specs/task-specs-screen/boundary.toml"],
     visibility = ["//crates/views:__pkg__"],
 )
 

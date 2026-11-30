@@ -211,6 +211,24 @@ final class TaskDetailTests: XCTestCase {
         XCTAssertTrue(TaskDetail(document: try Fixtures.document("task-ios")).allowed.elements.isEmpty, "a task that allows nothing has no section")
     }
 
+    func testTheSpecsSectionKeepsItsFactsAndTheButtonThatOpensThem() throws {
+        let detail = TaskDetail(document: try Samples.document("task-detail", editing: { object in
+            var sections = object["sections"] as! [[String: Any]]
+            sections.append(["id": "specs", "title": "Specs", "collapsed": false, "items": [
+                ["type": "facts", "items": [["label": "Approved", "value": "3 files"]]],
+                ["type": "actions", "actions": [[
+                    "id": "", "label": "See the specs", "style": "plain", "presentation": "button", "input": ["kind": "none"],
+                    "attachments": false, "enabled": true, "link": ["kind": "view", "key": "task_specs:t-1"]
+                ]]]
+            ]])
+            object["sections"] = sections
+        }))
+
+        XCTAssertEqual(detail.specs.elements.map(\.value), ["3 files"])
+        XCTAssertEqual(detail.specsLink?.label, "See the specs")
+        XCTAssertEqual(detail.specsLink?.link, .view(key: "task_specs:t-1"))
+    }
+
     func testASectionTheScreenDoesNotKnowIsIgnored() throws {
         let document = try Samples.document("task-detail") { object in
             var sections = object["sections"] as? [[String: Any]] ?? []
