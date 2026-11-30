@@ -10,7 +10,7 @@ use crate::{fake::{Fakes, native::{self, Order}, script::Step}, sandbox::Sandbox
 use alondra_spec_engine as engine;
 
 const TASK: &str = "t-validation";
-const SETTINGS: &str = "format = 1\n\n[specs]\nenabled = true\n";
+const SETTINGS: &str = "format = 1\n\n[specs]\nenabled = true\nignore = [\"README.md\"]\n";
 const BOUNDARY: &str = "id = \"billing\"\nowns = [\"src/billing/**\"]\n\n[[suite]]\nid = \"unit\"\nrun = [\"cargo\", \"test\", \"--package\", \"billing\"]\ntests = [\"src/billing/tests/*.rs\"]\n";
 const BEFORE_PARTIAL: &str = "@spec:billing.partial\nFeature: Partial refunds\n  A customer gets back any amount up to what is left of the order.\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n\n  @id:more-than-left\n  Scenario: More than what is left\n    Given a paid order of 30 EUR with 18 EUR refunded\n    When 20 EUR are refunded\n    Then the refund is refused with \"Only 12.00 EUR is left to refund\"\n\n  @id:stands-alone @boundary:dependencies\n  Scenario: Billing uses no other component\n    Given the billing code\n    When its dependencies are listed\n    Then none is another component\n";
 const FLOW: &str = "flowchart LR\n  Order[Paid order] --> Check{Within what is left?}\n  Check -->|yes| Refund[Refund]\n  Check -->|no| Refuse[Refusal]\n";
@@ -215,4 +215,22 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
             Ok(())
         })
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_file_the_implementer_changes_is_covered_or_ignored_by_its_specs() {
+        let base = base_files().0;
+        let tree = implemented_files();
+        let project = engine::load(&tree).expect("the invented repository loads");
+        let uncovered: Vec<&String> = tree.0.iter()
+            .filter(|(path, bytes)| base.get(*path) != Some(*bytes))
+            .map(|(path, _)| path)
+            .filter(|path| project.classify(path) == engine::Coverage::Uncovered)
+            .collect();
+        assert_eq!(uncovered, Vec::<&String>::new());
+    }
 }
