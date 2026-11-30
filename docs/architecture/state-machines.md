@@ -5018,8 +5018,10 @@ variants = ["Deliver", "Close"]
   `Close{comment}`); rules in `rules/open_pr.rs`. Effectors in `domain_github.rs:117-201` (`reconcile`, `deliver_held`,
   `settle_status`) and their in-memory bookkeeping `ObservationFailures` (failed reads, rejected closes with doubled
   wait, cards).
-- **States**: None -> `Close` (user cancellation with an open PR, `close_task`) / `Deliver` (closed by the orchestrator or
-  Alondra, or `AdoptOpenPr`). `Close` -> None when the PR stops being open (`ObservePrState`, `rules.rs:5138-5142`),
+- **States**: None -> `Close` (any cancellation of a task with an open PR it has not delivered, by the user, the
+  orchestrator or Alondra, `close_task`; decision `a-cancelled-task-closes-its-open-pull-request`) / `Deliver`
+  (`AdoptOpenPr`, an unread delivery held by `hold_unvalidated_delivery`, or the user's `review-as-is` on a stopped
+  task, `Deliver{unvalidated: true}`). A PR the task delivered stays with the user: only the user's cancel ends it. `Close` -> None when the PR stops being open (`ObservePrState`, `rules.rs:5138-5142`),
   when another task takes the PR (`RegisterPr`, `rules.rs:4664`) or on reopen (`ReopenTask`, `rules.rs:5300`).
   `Deliver` -> None with `SettleOpenPr` (Closed: `cancel`; Open/Merged: `OpenPrDelivery` delivery card).
 - **Effects**: `observer.close(...)` (comment plus close on GitHub) from `reconcile` when the PR is still Open and the
