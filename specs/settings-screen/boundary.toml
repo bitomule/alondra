@@ -1,0 +1,18 @@
+id = "settings-screen"
+owns = [
+  "crates/views/src/model_controls.rs",
+  "crates/cli-tui/src/tui/mcp_servers.rs",
+]
+depends_on = []
+
+[[suite]]
+id = "views"
+run = ["bazelisk", "test", "//crates/views:views_test"]
+tests = ["crates/views/src/settings_screen_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "tui"
+run = ["bazelisk", "test", "//crates/cli-tui:cli_tui_test"]
+tests = ["crates/cli-tui/src/tui/tests/settings_screen.rs"]
+timeout_minutes = 60

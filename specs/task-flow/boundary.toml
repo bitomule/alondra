@@ -6,8 +6,11 @@ owns = [
   "crates/domain-rules/src/stage_rules.rs",
   "crates/domain-model/src/stages.rs",
   "crates/domain-model/src/delivery_validation.rs",
+  "crates/domain-model/src/validation.rs",
   "crates/domain-model/src/checks/open_pr.rs",
   "crates/domain-model/src/checks/spec_rules.rs",
+  "crates/engine-ports/src/spec_reading.rs",
+  "crates/daemon-server/src/validation_checks.rs",
 ]
 depends_on = ["spec-engine"]
 
@@ -21,4 +24,10 @@ timeout_minutes = 60
 id = "views"
 run = ["bazelisk", "test", "//crates/views:views_test"]
 tests = ["crates/views/src/task_flow_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "reading"
+run = ["bazelisk", "test", "//crates/daemon-server:daemon_server_test"]
+tests = ["crates/daemon-server/src/validation_checks.rs"]
 timeout_minutes = 60

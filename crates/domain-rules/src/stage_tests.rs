@@ -118,6 +118,24 @@ fn the_implementer_takes_the_task_over_from_a_new_execution_with_its_own_selecti
     assert_aggregate_rules(&s);
 }
 
+/// The host of the task that hands over closes when its last turn ends, and the change of role
+/// holds the execution, so no host replaces it: that is the change's to take over, not an outage
+/// that pauses the task and refuses the next execution's admission.
+#[test]
+fn a_host_that_closes_while_the_task_hands_over_does_not_pause_it() {
+    let mut s = running(Some(true));
+    approve(&mut s);
+    must(&mut s, Actor::System, Command::RecordDecisionSettled { task_id: "t".into(), generation: 1, epoch: 7 });
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
+    begin(&mut s, "stage-1").unwrap();
+    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its new host stopped before it could take the task's next message".into(), quiet: false, signed_out: false, node: Some("a".into()) });
+    assert!(s.lifecycle_journal[&TaskId::from("t")].iter().all(|record| !matches!(record, LifecycleRecord::Paused { .. })), "the hand-over is not an outage the user has to answer");
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: true });
+    admit(&mut s, "b", 2);
+    assert_eq!(roles(&s), [Some(ExecutionRole::Author), Some(ExecutionRole::Implementer)]);
+    assert_aggregate_rules(&s);
+}
+
 #[test]
 fn a_change_of_role_that_keeps_failing_waits_for_the_user_who_can_try_again() {
     let mut s = running(Some(true));

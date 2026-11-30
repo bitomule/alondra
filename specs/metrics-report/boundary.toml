@@ -1,0 +1,12 @@
+id = "metrics-report"
+owns = [
+  "crates/view-model/src/metrics.rs",
+  "crates/views/src/metrics.rs",
+]
+depends_on = []
+
+[[suite]]
+id = "views"
+run = ["bazelisk", "test", "//crates/views:views_test"]
+tests = ["crates/views/src/metrics_report_tests.rs"]
+timeout_minutes = 60

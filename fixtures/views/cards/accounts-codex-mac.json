@@ -4,7 +4,7 @@
   "view": "accounts",
   "key": "accounts",
   "client": "mac",
-  "version": "va5f5b0c2edb6ad82",
+  "version": "v73db8559ec53876c",
   "cursor": "cursor-1",
   "title": "Accounts",
   "status": {
@@ -296,7 +296,7 @@
           "id": "codex-implementation",
           "icon": "machine",
           "title": "Codex · Implementation",
-          "subtitle": "Native default when advertised",
+          "subtitle": "Codex's default model",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -338,7 +338,7 @@
           "id": "codex-general",
           "icon": "machine",
           "title": "Codex · General work",
-          "subtitle": "Native default when advertised",
+          "subtitle": "Codex's default model",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -380,7 +380,7 @@
           "id": "codex-design",
           "icon": "machine",
           "title": "Codex · Design",
-          "subtitle": "Native default when advertised",
+          "subtitle": "Codex's default model",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -422,7 +422,7 @@
           "id": "codex-review",
           "icon": "machine",
           "title": "Codex · Review",
-          "subtitle": "Native default when advertised",
+          "subtitle": "Codex's default model",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -464,7 +464,7 @@
           "id": "codex-orchestrator",
           "icon": "machine",
           "title": "Codex · Orchestrator",
-          "subtitle": "Native default when advertised",
+          "subtitle": "Codex's default model",
           "depth": 0,
           "struck": false,
           "actions": [

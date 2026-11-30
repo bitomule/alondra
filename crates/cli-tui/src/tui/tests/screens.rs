@@ -930,7 +930,7 @@ fn m_opens_the_more_menu_with_its_own_numbering_and_escape_closes_it() {
     assert!(screen.contains(" 2  Open on GitHub"), "{screen}");
     assert!(!screen.contains(" m  More…"), "the menu replaces the buttons: {screen}");
     let footer = draw::footer_keys(&app);
-    assert_eq!(footer.iter().map(|(key, _)| key.as_str()).collect::<Vec<_>>(), ["1-2", "Esc"]);
+    assert_eq!(footer.iter().map(|(key, _)| key.as_str()).collect::<Vec<_>>(), ["1-2", "Esc/q"]);
     press(&mut app, KeyCode::Esc);
     assert!(app.card_menu.is_none());
     assert!(rendered(&mut app, 120, 46).contains(" m  More… (2)"));

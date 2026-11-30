@@ -615,7 +615,7 @@ pub async fn advance(domain:&Arc<dyn Runtime>,task:&TaskId)->Result<Phase,Domain
             Phase::Consumed=>{phase(&**domain,&change,Phase::Done,change.facts.clone())?;}
             Phase::Done|Phase::Aborted|Phase::StartRefused=>{domain.selection_changes().fences.lock_or_recover("the provider transition fences").remove(&plan.id);return Ok(change.phase)}
             Phase::Uncertain=>{
-                abort(&**domain,task,change.facts["reason"].as_str().unwrap_or("The move was left without an outcome"),false)?;
+                abort(&**domain,task,change.facts["reason"].as_str().unwrap_or("The move was left without an outcome"),false,false)?;
                 return Ok(Phase::Aborted)
             }
         }
@@ -644,7 +644,7 @@ pub async fn pass(domain:&Arc<dyn Runtime>){
     for change in pending.unwrap_or_default(){
         if let Err(error)=advance(domain,&change.plan.task).await{
             log!("selection change of {} could not finish: {}",change.plan.task,error.message);
-            if let Err(failed)=abort(&**domain,&change.plan.task,&error.message,REFUSED_STARTS.contains(&error.code.as_str())){log!("selection change of {} could not be aborted: {}",change.plan.task,failed.message);}
+            if let Err(failed)=abort(&**domain,&change.plan.task,&error.message,REFUSED_STARTS.contains(&error.code.as_str()),error.code=="conflict"){log!("selection change of {} could not be aborted: {}",change.plan.task,failed.message);}
         }
     }
     let refused=domain.store().lock_or_exit("the domain store").refused_moves();
@@ -666,8 +666,9 @@ pub(crate) fn release_finished_fences(domain:&dyn Runtime){
 }
 /// Ends a selection change that cannot finish: the task keeps the selection it had before, nothing
 /// stays pending, and a move says on the task why it did not happen. A change of role that is
-/// `refused` for good waits for the user at once.
-pub(crate) fn abort(domain:&dyn Runtime,task:&TaskId,reason:&str,refused:bool)->Result<(),DomainError>{
+/// `refused` for good waits for the user at once. A refusal of the task's own records (`own_records`)
+/// says nothing the user can act on, so its card words it itself.
+pub(crate) fn abort(domain:&dyn Runtime,task:&TaskId,reason:&str,refused:bool,own_records:bool)->Result<(),DomainError>{
     let Some(change)=current(domain,task)? else{return Ok(())};
     let plan=&change.plan;
     let reason:String=reason.chars().take(1900).collect();
@@ -681,7 +682,7 @@ pub(crate) fn abort(domain:&dyn Runtime,task:&TaskId,reason:&str,refused:bool)->
         if plan.kind==Kind::Stage{
             owner.stage_command(&Actor::System,&envelope(domain,&format!("{}-failed",plan.id),Command::StageHandoverFailed{task_id:task.clone(),transition:Some(plan.id.clone()),refused}),Attached::None)?;
             if let (Some(role),true)=(plan.role,owner.state().tasks.get(task).and_then(|held|held.stages.handover.as_ref()).is_some_and(|handover|handover.refused)){
-                owner.stage_command(&Actor::System,&envelope(domain,&format!("{}-start-problem",plan.id),Command::RaiseStartProblem{task_id:task.clone(),problem:StartProblem::StageStartRefused{role,error:reason.clone()}}),Attached::None)?;
+                owner.stage_command(&Actor::System,&envelope(domain,&format!("{}-start-problem",plan.id),Command::RaiseStartProblem{task_id:task.clone(),problem:StartProblem::StageStartRefused{role,error:if own_records{String::new()}else{reason.clone()}}}),Attached::None)?;
             }
         }
         owner.provider_transition_phase(&plan.id,change.phase,Phase::Aborted,json!({"previous_phase":change.phase,"reason":reason}))

@@ -1,0 +1,345 @@
+//! The delivery card, the views suite of the component `delivery-card`: the order of its
+//! sections, how each scenario reads folded and the line of files the specs ignore.
+use super::*;
+use alondra_domain_model::{
+    DeliveredCapture, DeliveredScenario, DeliveredSpec, DeliveredValidation, DeliveredVerdict, RoundItem, RoundState, ValidationKind, ValidationRound, ValidationState,
+    ValidationVerdict,
+};
+
+const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
+
+fn scenario(id: &str, states: &[(&str, &str)], judged: Option<&str>) -> DeliveredScenario {
+    DeliveredScenario {
+        id: format!("billing.refunds/{id}"),
+        title: format!("Scenario {id}"),
+        steps: vec!["Given a paid order of 30 EUR".into(), "When the order is refunded".into()],
+        states: states.iter().map(|(kind, state)| ((*kind).into(), (*state).into())).collect(),
+        tests: vec![],
+        judged: judged.map(Into::into),
+        verdicts: vec![],
+    }
+}
+
+fn validated(id: &str) -> DeliveredScenario {
+    scenario(id, &[("passes", "valid")], None)
+}
+
+fn not_validated(id: &str) -> DeliveredScenario {
+    scenario(id, &[("passes", "stale")], None)
+}
+
+fn by_judgment(id: &str) -> DeliveredScenario {
+    scenario(id, &[("judged", "valid")], Some("judged"))
+}
+
+/// Task t-1, whose final delivery i-3 says `body` and shows `scenarios` of one spec.
+fn delivered(body: &str, scenarios: Vec<DeliveredScenario>, ignored: u32, outside: Vec<String>) -> DomainState {
+    let mut state = fixture();
+    state.interactions.get_mut(&"i-3".into()).unwrap().body = body.into();
+    state.tasks.get_mut(&"t-1".into()).unwrap().validation.delivered.push(DeliveredValidation {
+        delivery: "i-3".into(),
+        head: HEAD.into(),
+        specs: vec![DeliveredSpec {
+            id: "billing.refunds".into(), path: "specs/billing/refunds.feature".into(), title: "Refunds return the money".into(), scenarios,
+            source: None, base: None, parts: Default::default(), base_parts: Default::default(), decisions: Default::default(),
+        }],
+        suites: vec![],
+        outside,
+        ignored,
+        sections: vec![],
+    });
+    state
+}
+
+fn card(state: &DomainState, client: Client, lang: Lang) -> View {
+    render(state, &LiveSnapshot::default(), client, lang, "card:i-3", "")
+}
+
+/// The card of the pull request the delivery presents, whose description on GitHub is `body`.
+fn pull_request_card(state: &DomainState, body: &str, client: Client, lang: Lang) -> View {
+    let mut live = LiveSnapshot::default();
+    live.pull_requests.push(LivePullRequest { id: "pr-1".into(), body: Some(body.into()), fetched: true, ..Default::default() });
+    render(state, &live, client, lang, "card:pr-1", "")
+}
+
+fn sheet(view: &View) -> &SpecSheet {
+    view.sections.iter().filter(|section| section.id == "specs").flat_map(|section| &section.items)
+        .find_map(|item| match item { Item::SpecSheet(sheet) => Some(&**sheet), _ => None }).expect("the specs section holds a sheet")
+}
+
+fn state_of(view: &View, id: &str) -> String {
+    let found = sheet(view).all_scenarios().find(|scenario| scenario.id == format!("billing.refunds/{id}")).expect("the scenario is drawn");
+    found.result.as_ref().expect("a delivered scenario has a result").state.text.clone()
+}
+
+fn order(view: &View) -> Vec<String> {
+    view.sections.iter().map(|section| section.id.clone()).collect()
+}
+
+fn position(sections: &[String], id: &str) -> usize {
+    sections.iter().position(|section| section == id).unwrap_or_else(|| panic!("no section {id}: {sections:?}"))
+}
+
+fn specs_items(view: &View) -> &[Item] {
+    &view.sections.iter().find(|section| section.id == "specs").expect("the specs section").items
+}
+
+fn last_line(view: &View) -> String {
+    match specs_items(view).last() {
+        Some(Item::Notice(notice)) => notice.text.clone(),
+        Some(Item::Markdown(markdown)) => markdown.text.clone(),
+        other => panic!("the specs section ends with text, not {other:?}"),
+    }
+}
+
+/// The approved plan of t-1 with one point its delivery marks done, which draws the section «plan».
+fn with_plan(state: &mut DomainState) {
+    state.checklists.insert("t-1".into(), alondra_domain_model::Checklist { plan: "i-1".into(), items: vec![alondra_domain_model::ChecklistItem { id: "1".into(), text: "Refund".into() }] });
+    state.checklist_marks.insert("i-3".into(), vec![alondra_domain_model::ChecklistMark { item: "1".into(),
+        evidence: vec![alondra_domain_model::Evidence { kind: alondra_domain_model::EvidenceKind::Scenario, value: "billing.refunds/s0".into(), detail: None }] }]);
+}
+
+// spec: delivery-card.order/summary-before-specs
+#[test]
+fn the_summary_of_a_delivery_comes_before_its_specs_and_its_specs_before_its_plan() {
+    let body = "## Qué cambia para ti\n\nPuedes reembolsar una parte de un pedido.";
+    let mut plain = delivered(body, (0..26).map(|n| validated(&format!("s{n}"))).collect(), 0, vec![]);
+    with_plan(&mut plain);
+    let view = card(&plain, Client::Tui, Lang::Es);
+    let sections = order(&view);
+    assert_eq!(&sections[..4], ["card", "content", "specs", "plan"], "{sections:?}");
+    let content = view.sections.iter().find(|section| section.id == "content").unwrap();
+    assert!(matches!(&content.items[..], [Item::Markdown(markdown)] if markdown.text.contains("Qué cambia para ti")), "{content:?}");
+
+    let mut open = delivered(body, (0..26).map(|n| validated(&format!("s{n}"))).collect(), 0, vec![]);
+    let mut with_pr = pr_fixture();
+    for review in ["i-5", "i-6"] {
+        with_pr.interactions.remove(&review.into());
+    }
+    with_pr.tasks = open.tasks;
+    with_plan(&mut with_pr);
+    let delivery = with_pr.interactions.get_mut(&"i-3".into()).unwrap();
+    delivery.body = body.into();
+    delivery.card.content = Some(alondra_domain_model::CardContent { kind: alondra_domain_model::ContentKind::Report, summary: None, body: body.into() });
+    for client in [Client::Ios, Client::Mac] {
+        let view = pull_request_card(&with_pr, body, client, Lang::Es);
+        let sections = order(&view);
+        assert!(position(&sections, "card") < position(&sections, "description"), "{client:?}: {sections:?}");
+        assert!(position(&sections, "description") < position(&sections, "specs"), "{client:?}: {sections:?}");
+        assert!(position(&sections, "specs") < position(&sections, "plan"), "{client:?}: {sections:?}");
+    }
+}
+
+// spec: delivery-card.scenario-state/every-scenario-folded
+#[test]
+fn every_scenario_of_a_delivery_is_drawn_folded_with_its_title_and_its_state() {
+    let scenarios = (0..26).map(|n| if n < 3 { not_validated(&format!("s{n}")) } else { validated(&format!("s{n}")) }).collect();
+    let view = card(&delivered("Summary", scenarios, 0, vec![]), Client::Ios, Lang::En);
+
+    let drawn: Vec<&SheetScenario> = sheet(&view).all_scenarios().collect();
+
+    assert_eq!(drawn.len(), 26);
+    for scenario in drawn {
+        assert!(scenario.collapsed, "{} is drawn open", scenario.id);
+        assert!(!scenario.title.is_empty());
+        assert!(scenario.result.as_ref().is_some_and(|result| !result.state.text.is_empty()), "{} shows no state", scenario.id);
+    }
+}
+
+// spec: delivery-card.scenario-state/state-words
+#[test]
+fn the_state_of_a_scenario_is_said_in_plain_words_in_each_language() {
+    let capture_not_kept = DeliveredScenario {
+        judged: Some("capture".into()),
+        verdicts: vec![DeliveredVerdict { kind: ValidationKind::Judged, verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None, evidence: vec![],
+            captures: vec![DeliveredCapture { path: "specs/billing/captures/a.png".into(), image: None }] }],
+        ..scenario("capture", &[("judged", "valid")], Some("capture"))
+    };
+    let scenarios = vec![validated("test"), by_judgment("judged"), not_validated("stale"), validated("running"), capture_not_kept];
+    let mut state = delivered("Summary", scenarios, 0, vec![]);
+    state.tasks.get_mut(&"t-1".into()).unwrap().validation.rounds.push(ValidationRound {
+        number: 1, head: HEAD.into(), implemented: HEAD.into(), scope: vec![], state: RoundState::Validating, generation: None, findings: None, retried: false,
+        items: vec![RoundItem { subject: "billing.refunds/running".into(), kind: ValidationKind::Adequate, inputs: "x".into(), state: ValidationState::Running, reason: None }],
+    });
+
+    for (lang, words) in [
+        (Lang::Es, ["Validado", "Por juicio", "Sin validar", "Validando ahora", "Evidencia no disponible"]),
+        (Lang::En, ["Validated", "By judgment", "Not validated", "Validating now", "Evidence not available"]),
+    ] {
+        let view = card(&state, Client::Tui, lang);
+        for (id, word) in ["test", "judged", "stale", "running", "capture"].into_iter().zip(words) {
+            assert_eq!(state_of(&view, id), word, "{lang:?} {id}");
+        }
+    }
+}
+
+// spec: delivery-card.scenario-state/not-validated-first
+#[test]
+fn what_is_not_validated_comes_first_then_what_rests_on_a_judgment() {
+    let state = delivered("Summary", vec![validated("a"), not_validated("b"), by_judgment("c"), not_validated("d")], 0, vec![]);
+
+    let view = card(&state, Client::Mac, Lang::En);
+
+    let ids: Vec<&str> = sheet(&view).all_scenarios().map(|scenario| scenario.id.rsplit('/').next().unwrap()).collect();
+    assert_eq!(ids, ["b", "d", "c", "a"]);
+}
+
+// spec: delivery-card.ignored-files/ignored-total
+#[test]
+fn the_specs_section_ends_with_one_grey_line_that_counts_the_files_the_specs_ignore() {
+    for (count, lang, line) in [
+        (530, Lang::Es, "Además, 530 archivos ignorados por las specs."),
+        (1, Lang::Es, "Además, 1 archivo ignorado por las specs."),
+        (530, Lang::En, "Also 530 files the specs ignore."),
+    ] {
+        let view = card(&delivered("Summary", vec![validated("a")], count, vec![]), Client::Tui, lang);
+
+        assert_eq!(last_line(&view), line);
+        let Some(Item::Notice(notice)) = specs_items(&view).last() else { panic!("the line is a notice") };
+        assert_eq!(notice.tone, Tone::Neutral);
+        assert!(!serde_json::to_string(&view).unwrap().contains(".musts"), "it names none of the files");
+    }
+}
+
+// spec: delivery-card.ignored-files/nothing-ignored
+#[test]
+fn a_delivery_that_changed_no_ignored_file_holds_no_line_about_them() {
+    for lang in [Lang::Es, Lang::En] {
+        let view = card(&delivered("Summary", vec![validated("a")], 0, vec![]), Client::Tui, lang);
+
+        let said = serde_json::to_string(specs_items(&view)).unwrap();
+        assert!(!said.contains("ignorados") && !said.contains("ignore"), "{said}");
+    }
+}
+
+// spec: delivery-card.ignored-files/older-delivery-kept
+#[test]
+fn a_delivery_recorded_with_files_outside_the_components_shows_them_as_it_recorded_them() {
+    let outside = (0..200).map(|n| format!("tools/file-{n:03}.py")).collect();
+    let view = card(&delivered("Summary", vec![validated("a")], 0, outside), Client::Tui, Lang::Es);
+
+    let said = specs_items(&view).iter().map(|item| match item {
+        Item::Notice(notice) => notice.text.clone(),
+        Item::Markdown(markdown) => markdown.text.clone(),
+        _ => String::new(),
+    }).collect::<Vec<_>>().join("\n");
+    assert!(said.contains("200 archivos cambiados fuera de los componentes de las specs de la tarea: ninguna spec dice qué hacen."), "{said}");
+    assert!(said.contains("tools/file-000.py") && said.contains("tools/file-019.py") && !said.contains("tools/file-020.py"), "{said}");
+    assert!(said.contains("y 180 más"), "{said}");
+    assert!(!said.contains("ignorados por las specs"), "{said}");
+}
+
+const BOUNDARY: &str = include_str!("../../../specs/delivery-card/boundary.toml");
+
+/// The Rust files the component owns, by their path in the repository.
+const RUST_OWNED: [(&str, &str); 3] = [
+    ("crates/views/src/card.rs", include_str!("card.rs")),
+    ("crates/views/src/spec_delivery.rs", include_str!("spec_delivery.rs")),
+    ("crates/cli-tui/src/tui/sheet.rs", include_str!("../../cli-tui/src/tui/sheet.rs")),
+];
+
+/// The quoted strings of the list `key = [ ... ]` of the boundary, before its first suite.
+fn listed(key: &str) -> Vec<&'static str> {
+    let header = BOUNDARY.split("[[suite]]").next().unwrap();
+    let after = header.split_once(&format!("{key} = [")).unwrap_or_else(|| panic!("the boundary has no {key}")).1;
+    after.split_once(']').unwrap().0.split('"').skip(1).step_by(2).collect()
+}
+
+// spec: delivery-card.boundary/draws-from-state-only
+#[test]
+fn the_cards_rust_code_never_reaches_the_disk_the_network_a_program_or_a_thread() {
+    let owned: Vec<&str> = listed("owns").into_iter().filter(|path| path.ends_with(".rs")).collect();
+    let searched: Vec<&str> = RUST_OWNED.iter().map(|(path, _)| *path).collect();
+    assert_eq!(searched, owned, "every Rust file the component owns is searched");
+    for (path, source) in RUST_OWNED {
+        for reached in ["std::fs", "std::process", "std::net", "std::thread"] {
+            assert!(!source.contains(reached), "{path} uses {reached}");
+        }
+    }
+}
+
+// spec: delivery-card.boundary/depends-only-on-task-flow
+#[test]
+fn the_only_component_the_card_depends_on_is_the_task_flow() {
+    assert_eq!(listed("depends_on"), ["task-flow"]);
+}
+
+const SUMMARY_ES: &str = "## Qué cambia para ti\n\nPuedes devolver una parte de un pedido y ver cuánto queda por devolver.";
+const SUMMARY_EN: &str = "## What changes for you\n\nYou can refund part of an order and see how much is left to refund.";
+
+/// The feature file of the delivery the captures show: twenty-six scenarios, two of them judged.
+fn refunds_feature(spanish: bool) -> String {
+    let title = if spanish { "Las devoluciones devuelven el dinero" } else { "Refunds return the money" };
+    let scenarios = (0..26).map(|n| {
+        let judged = if matches!(n, 3 | 4) { " @judged" } else { "" };
+        let name = scenario_title(n, spanish);
+        format!("\n  @id:s{n}{judged}\n  Scenario: {name}\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n")
+    }).collect::<String>();
+    format!("@spec:billing.refunds\nFeature: {title}\n{scenarios}")
+}
+
+fn scenario_title(n: usize, spanish: bool) -> String {
+    if spanish { format!("Regla de devolución {}", n + 1) } else { format!("Refund rule {}", n + 1) }
+}
+
+/// A final delivery without a pull request: its summary, twenty-six scenarios, three not validated and two by judgment, and 530 ignored files.
+fn captured_delivery(spanish: bool) -> DomainState {
+    let scenarios = (0..26).map(|n| {
+        let id = format!("s{n}");
+        let mut scenario = match n {
+            3 | 4 => by_judgment(&id),
+            7 | 12 | 20 => not_validated(&id),
+            _ => validated(&id),
+        };
+        scenario.title = scenario_title(n, spanish);
+        scenario
+    }).collect();
+    let body = if spanish { SUMMARY_ES } else { SUMMARY_EN };
+    let mut state = delivered(body, scenarios, 530, vec![]);
+    let spec = &mut state.tasks.get_mut(&"t-1".into()).unwrap().validation.delivered[0].specs[0];
+    spec.title = if spanish { "Las devoluciones devuelven el dinero".into() } else { "Refunds return the money".into() };
+    spec.source = Some(refunds_feature(spanish));
+    state.tasks.get_mut(&"t-1".into()).unwrap().title = if spanish { "Devoluciones parciales".into() } else { "Partial refunds".into() };
+    state.interactions.retain(|id, _| id.0 == "i-3");
+    let delivery = state.interactions.get_mut(&"i-3".into()).unwrap();
+    delivery.card = alondra_domain_model::CardSpec::delivery(body, &[], true);
+    delivery.card.title = Some(if spanish { "Devolver una parte de un pedido".into() } else { "Refund part of an order".into() });
+    delivery.card.need = "Review the result".into();
+    state
+}
+
+fn captured_view(key: &str, spanish: bool, client: Client) -> View {
+    let state = captured_delivery(spanish);
+    let live = LiveSnapshot::default();
+    let index = alondra_domain_model::ReadIndex::build(&state);
+    build(key, RenderContext {
+        domain: &state, index: &index, live: &live, client, lang: if spanish { Lang::Es } else { Lang::En },
+        transport: Transport::Loopback, cursor: "cursor-1", rendered_at: "2026-09-30T10:00:00Z",
+    }).unwrap()
+}
+
+// spec: delivery-card.order/summary-before-specs
+// spec: delivery-card.scenario-state/not-validated-first
+#[test]
+fn the_delivery_card_the_captures_show_matches_its_golden() {
+    macro_rules! golden {
+        ($name:literal) => {
+            ($name, include_str!(concat!("../../../fixtures/views/cards/", $name)))
+        };
+    }
+    for (spanish, client, (filename, expected)) in [
+        (false, Client::Ios, golden!("card-delivery-specs.json")),
+        (true, Client::Ios, golden!("card-delivery-specs-es.json")),
+        (false, Client::Mac, golden!("card-delivery-specs-mac.json")),
+        (true, Client::Mac, golden!("card-delivery-specs-es-mac.json")),
+        (false, Client::Tui, golden!("card-delivery-specs-tui.json")),
+        (true, Client::Tui, golden!("card-delivery-specs-es-tui.json")),
+    ] {
+        let view = captured_view("card:i-3", spanish, client);
+        assert_eq!(&order(&view)[..3], ["card", "content", "specs"], "{filename}");
+        assert_golden(filename, &view, expected);
+    }
+    for (spanish, (filename, expected)) in [(false, golden!("home-delivery-specs-tui.json")), (true, golden!("home-delivery-specs-es-tui.json"))] {
+        assert_golden(filename, &captured_view("home", spanish, Client::Tui), expected);
+    }
+}

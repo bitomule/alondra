@@ -4,7 +4,7 @@
   "view": "accounts",
   "key": "accounts",
   "client": "ios",
-  "version": "v81c8145c9cb5dcaf",
+  "version": "v88ff258c7d4b8876",
   "cursor": "cursor-1",
   "title": "Cuentas",
   "status": {
@@ -703,7 +703,7 @@
           "id": "antigravity-implementation",
           "icon": "machine",
           "title": "Antigravity · Implementación",
-          "subtitle": "Predeterminado nativo si se comunica",
+          "subtitle": "El modelo predeterminado de Antigravity",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -745,7 +745,7 @@
           "id": "antigravity-general",
           "icon": "machine",
           "title": "Antigravity · Trabajo general",
-          "subtitle": "Predeterminado nativo si se comunica",
+          "subtitle": "El modelo predeterminado de Antigravity",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -787,7 +787,7 @@
           "id": "antigravity-design",
           "icon": "machine",
           "title": "Antigravity · Diseño",
-          "subtitle": "Predeterminado nativo si se comunica",
+          "subtitle": "El modelo predeterminado de Antigravity",
           "depth": 0,
           "struck": false,
           "actions": [
@@ -829,7 +829,7 @@
           "id": "antigravity-review",
           "icon": "machine",
           "title": "Antigravity · Revisión",
-          "subtitle": "Predeterminado nativo si se comunica",
+          "subtitle": "El modelo predeterminado de Antigravity",
           "depth": 0,
           "struck": false,
           "actions": [

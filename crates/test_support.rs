@@ -12,6 +12,11 @@ pub struct Directory {
 }
 
 impl Directory {
+    /// Makes the folder `name` inside it, with the folders above it.
+    pub fn create_subdirectory(&self, name: &str) {
+        std::fs::create_dir_all(self.join(name)).expect("create fixture subdirectory");
+    }
+
     /// The spawning test owns cleanup while child processes retain this guard.
     pub fn for_process_fixture(path: &Path, token: &str) -> std::io::Result<Self> {
         use std::io::{Error, ErrorKind};

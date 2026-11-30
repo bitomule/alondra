@@ -54,4 +54,11 @@ filegroup(
     visibility = ["//crates/alondra:__pkg__", "//crates/cli-report:__pkg__", "//crates/alondrad:__pkg__"],
 )
 
+# What the component task-flow owns here, for the test that validates the repository's specs.
+filegroup(
+    name = "task_flow_files",
+    srcs = ["src/spec_reading.rs"],
+    visibility = ["//:__pkg__", "//crates/domain-rules:__pkg__"],
+)
+
 repo_tree()

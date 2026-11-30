@@ -39,7 +39,7 @@ pub enum Kind {
     /// it is.
     Head {
         glyph: &'static str,
-        right: String,
+        right: Vec<(String, Color)>,
     },
     /// A step in its lane: the lane's name in a column of `width`, the text beside it.
     Lane {
@@ -1402,13 +1402,20 @@ fn render_block(b: &Block, width: usize, table: &Table) -> Vec<Line<'static>> {
             let title = b.plain();
             let used = str_width(glyph) + 1 + str_width(&title);
             let mut out = wrap_text(b, Style::new().add_modifier(Modifier::BOLD), width, first, rest);
-            let side = str_width(right);
+            let mut words = vec![];
+            for (word, color) in right {
+                if !words.is_empty() {
+                    words.push(Span::styled(" · ", Style::new().fg(DIM)));
+                }
+                words.push(Span::styled(word.clone(), Style::new().fg(*color)));
+            }
+            let side = words.iter().map(|span| str_width(&span.content)).sum();
             match out.last_mut() {
                 Some(line) if out_fits(used, side, width) => {
                     line.spans.push(Span::raw(" ".repeat(width - used - side)));
-                    line.spans.push(Span::styled(right.clone(), Style::new().fg(DIM)));
+                    line.spans.extend(words);
                 }
-                _ if !right.is_empty() => out.extend(wrap(vec![Span::styled(right.clone(), Style::new().fg(DIM))], width, vec![Span::raw("  ")], vec![Span::raw("  ")])),
+                _ if !words.is_empty() => out.extend(wrap(words, width, vec![Span::raw("  ")], vec![Span::raw("  ")])),
                 _ => {}
             }
             out

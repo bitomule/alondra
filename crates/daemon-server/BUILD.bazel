@@ -203,4 +203,11 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
+# What the component task-flow owns here, for the test that validates the repository's specs.
+filegroup(
+    name = "task_flow_files",
+    srcs = ["src/validation_checks.rs"],
+    visibility = ["//:__pkg__", "//crates/domain-rules:__pkg__"],
+)
+
 repo_tree()

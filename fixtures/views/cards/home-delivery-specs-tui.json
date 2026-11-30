@@ -1,0 +1,186 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "home",
+  "key": "home",
+  "client": "tui",
+  "version": "v35ae6d0a8918f20d",
+  "cursor": "cursor-1",
+  "status": {
+    "version": "ve740a7d977bd0d28",
+    "summary": "1 to read · 0 tasks working",
+    "summary_parts": [
+      {
+        "id": "to_read",
+        "count": 1,
+        "one": "{count} to read",
+        "other": "{count} to read"
+      },
+      {
+        "id": "working",
+        "count": 0,
+        "one": "{count} task working",
+        "other": "{count} tasks working"
+      }
+    ],
+    "badge": 1,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Inbox",
+        "value": 1
+      },
+      {
+        "id": "tasks",
+        "label": "Tasks",
+        "value": 1
+      },
+      {
+        "id": "working",
+        "label": "working",
+        "value": 0
+      },
+      {
+        "id": "needs_you",
+        "label": "waiting for you",
+        "value": 0
+      },
+      {
+        "id": "queued",
+        "label": "queued",
+        "value": 0
+      },
+      {
+        "id": "paused",
+        "label": "paused",
+        "value": 0
+      },
+      {
+        "id": "other_waiting",
+        "label": "waiting",
+        "value": 1
+      }
+    ],
+    "gauges": [],
+    "orchestrator": {
+      "text": "idle",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "waiting",
+      "title": "Waiting for You",
+      "count": 1,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "card",
+          "id": "i-3",
+          "kind": "review",
+          "need": "Review the result",
+          "title_is_separate": true,
+          "why": "You can refund part of an order and see how much is left to refund.",
+          "meta": "Alondra",
+          "content_row": {
+            "kind": "report",
+            "icon": "notice",
+            "label": "Report",
+            "summary": "2 points"
+          },
+          "link": {
+            "kind": "view",
+            "key": "card:i-3"
+          },
+          "icon": "document",
+          "eyebrow": {
+            "text": "Review",
+            "tone": "accent"
+          },
+          "title": "Refund part of an order",
+          "subtitle": "You can refund part of an order and see how much is left to refund.",
+          "context": [
+            {
+              "icon": "task",
+              "text": "Partial refunds",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              },
+              "state": {
+                "text": "Waiting",
+                "tone": "neutral"
+              }
+            }
+          ],
+          "detail": "reference"
+        }
+      ]
+    },
+    {
+      "id": "detail",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "card",
+          "id": "i-3",
+          "kind": "review",
+          "need": "Review the result",
+          "title_is_separate": true,
+          "why": "You can refund part of an order and see how much is left to refund.",
+          "meta": "Alondra",
+          "content_row": {
+            "kind": "report",
+            "icon": "notice",
+            "label": "Report",
+            "summary": "2 points"
+          },
+          "reply": {
+            "id": "reply:i-3@1",
+            "label": "Reply",
+            "style": "secondary",
+            "role": "neutral",
+            "presentation": "button",
+            "input": {
+              "kind": "text",
+              "placeholder": "Reply to Partial refunds…",
+              "required": true,
+              "multiline": true
+            },
+            "attachments": true,
+            "enabled": true,
+            "stamp": "Sent",
+            "key": "r",
+            "resolves_card": false
+          },
+          "link": {
+            "kind": "view",
+            "key": "card:i-3"
+          },
+          "icon": "document",
+          "eyebrow": {
+            "text": "Review",
+            "tone": "accent"
+          },
+          "title": "Refund part of an order",
+          "subtitle": "You can refund part of an order and see how much is left to refund.",
+          "context": [
+            {
+              "icon": "task",
+              "text": "Partial refunds",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              },
+              "state": {
+                "text": "Waiting",
+                "tone": "neutral"
+              }
+            }
+          ],
+          "detail": "included"
+        }
+      ]
+    }
+  ]
+}

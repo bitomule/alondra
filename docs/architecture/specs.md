@@ -520,7 +520,9 @@ what it recorded; what it owed is `incomplete` and is owed again when the task g
 
 ### The gate
 
-A final delivery of a task in stages, or of a task without stages whose specs the user approved, is
+Every final delivery with a pull request in a project with specs is read on its commit for the files
+it changes that no spec covers (`files_without_spec`). A final delivery of a task in stages, or of a
+task without stages whose specs the user approved, is
 read on its commit before it reaches the user, within the time the delivery review gives git. A
 task without stages and without approved specs delivers as before, refused only by `specs_differ`
 when its branch changes a spec, boundary or decision. In a task without stages,
@@ -530,6 +532,7 @@ when its branch changes a spec, boundary or decision. In a task without stages,
 |---|---|
 | `validation_required` | the implementer delivers while the engine lists something |
 | `specs_differ` | a spec, boundary or decision differs from what the user approved |
+| `files_without_spec` | the pull request changes a file no component's boundary names and no `ignore` pattern of `alondra.toml` matches: any task of a project with specs, with or without stages |
 | `validation_pending` | `alondra spec validate` is not clean on the delivered commit |
 | `spec_change_open` | a change of the specs waits for its author or the user |
 | `ledger_unrecorded` | a ledger entry the branch changed has no record of the validator with its fingerprint and verdict |

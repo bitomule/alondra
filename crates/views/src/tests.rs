@@ -13,8 +13,14 @@ use crate::domain_fixtures::inbox_items;
 mod client_language_tests;
 #[path = "disk_gate_tests.rs"]
 mod disk_gate_tests;
+#[path = "metrics_report_tests.rs"]
+mod metrics_report_tests;
+#[path = "settings_screen_tests.rs"]
+mod settings_screen_tests;
 #[path = "merge_message_tests.rs"]
 mod merge_message_tests;
+#[path = "delivery_card_tests.rs"]
+mod delivery_card_tests;
 #[path = "spec_view_tests.rs"]
 mod spec_view_tests;
 #[path = "task_flow_tests.rs"]
@@ -2958,7 +2964,7 @@ fn a_final_delivery_shows_each_point_of_the_approved_plan_with_its_evidence() {
     assert_eq!(first.title, "Restore the native review layouts");
     assert_eq!(first.children[0].title, "Commit · 3f2a1c9");
     assert!(matches!(&first.children[0].link, Some(Link::Url { url }) if url.ends_with("/commit/3f2a1c9e5b7d4a1f8c6e2b9d0a7f5c3e1b8d6a4f")));
-    assert_eq!(view.sections.iter().position(|section| section.id == "plan"), Some(1), "the plan comes right after the card");
+    assert_eq!(view.sections.iter().position(|section| section.id == "plan"), Some(3), "the plan comes after the card, its summary and its specs");
     let without = render(&golden_fixture(), &live, Client::Tui, Lang::En, "card:hf-weekly-2026-09-30", "");
     assert!(without.sections.iter().all(|section| section.id != "plan"), "a delivery without an approved plan shows no plan");
 }

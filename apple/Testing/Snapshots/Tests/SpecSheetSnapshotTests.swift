@@ -63,6 +63,10 @@ final class SpecSheetSnapshotTests: XCTestCase {
         assertSpecs { SpecSheetView(sheet: SpecSheetFixtures.delivery(spanish: $0, evidenceAvailable: false)) }
     }
 
+    func test_deliveryFolded() {
+        assertSpecs { SpecSheetView(sheet: SpecSheetFixtures.deliveryFolded(spanish: $0)) }
+    }
+
     func test_validatingNow() {
         assertSpecs { SpecSheetView(sheet: SpecSheetFixtures.validating(spanish: $0)) }
     }

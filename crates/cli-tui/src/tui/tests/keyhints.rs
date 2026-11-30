@@ -8,7 +8,7 @@ use super::*;
 
 const QUESTION: &str = "a98d034b-249e-4487-a89b-57de38c26372";
 
-fn view(name: &str) -> ViewDocument {
+pub(super) fn view(name: &str) -> ViewDocument {
     thread_local! {
         static PARSED: std::cell::RefCell<std::collections::HashMap<String, ViewDocument>> = Default::default();
     }
@@ -16,11 +16,11 @@ fn view(name: &str) -> ViewDocument {
         .or_insert_with(|| serde_json::from_value(super::parity::view_fixture(name)).unwrap()).clone())
 }
 
-fn on(screen: Screen, home: &str) -> App {
+pub(super) fn on(screen: Screen, home: &str) -> App {
     app_on(screen, view(home))
 }
 
-fn card(app: &mut App, row: &str, name: &str) {
+pub(super) fn card(app: &mut App, row: &str, name: &str) {
     app.sel = Some(Key(row.into()));
     let document = view(name);
     app.on_msg(Msg::ViewCard { key: document.key.clone(), result: Ok(document) });
@@ -173,7 +173,7 @@ fn audit(state: &str, make: &dyn Fn() -> App, typing: bool) -> Vec<String> {
         }
     }
     app.help = true;
-    let help: String = draw::help_lines(&app).iter().map(|line| format!("{line}\n")).collect();
+    let help: String = draw::help_lines(&app, 94).iter().map(|line| format!("{line}\n")).collect();
     app.help = false;
     for binding in &table.0 {
         if !help.contains(&binding.label) {
@@ -219,7 +219,7 @@ fn readme(block_with: usize) -> App {
     reader_on(vec![Part::Text(README.into())], block_with)
 }
 
-fn reader_on_question(comment: bool) -> App {
+pub(super) fn reader_on_question(comment: bool) -> App {
     let mut app = on(Screen::Inbox, "home-tui.json");
     card(&mut app, QUESTION, "card-document-question-es-tui.json");
     app.open_reader();
@@ -235,7 +235,7 @@ fn reader_on_question(comment: bool) -> App {
     app
 }
 
-fn tasks() -> App {
+pub(super) fn tasks() -> App {
     let (domain, live) = busy();
     task_screen(&domain, &live, "r-3", "t-3")
 }

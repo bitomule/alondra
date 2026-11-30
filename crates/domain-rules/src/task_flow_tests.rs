@@ -83,7 +83,7 @@ fn record(verdict: ValidationVerdict) -> Command {
 fn reading(owed: Vec<ValidationItem>) -> Command {
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: HEAD.into(), worktree: true, specs: true, owed, problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
-        base: Some(BASE.into()), tip: None, pr_base: None, default_branch: Some("main".into()), spec_changes: vec![],
+        base: Some(BASE.into()), tip: None, pr_base: None, default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0,
     } }
 }
 fn present(id: &str) -> Command {
@@ -582,7 +582,7 @@ fn pr_reading(commit: &str, owed: Vec<ValidationItem>, changed: Vec<String>) -> 
     let ledger = round_items().into_iter().map(|item| LedgerEntry { subject: item.subject, kind: item.kind, inputs: item.inputs, verdict: ValidationVerdict::Met }).collect();
     Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: commit.into(), worktree: false, specs: true, owed, problems: vec![], ledger, stray: vec![], since: Some(C1.into()), changed,
-        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![],
+        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0,
     } }
 }
 /// The pull request received `head`.
@@ -849,7 +849,7 @@ fn the_refusal_of_a_validators_own_changes_names_the_exit() {
 
 const BOUNDARY: &str = include_str!("../../../specs/task-flow/boundary.toml");
 /// Each file the component owns, by its path in the repository.
-const OWNED: [(&str, &str); 8] = [
+const OWNED: [(&str, &str); 11] = [
     ("crates/domain-rules/src/rules/spec_rules.rs", include_str!("rules/spec_rules.rs")),
     ("crates/domain-rules/src/rules/validation_rules.rs", include_str!("rules/validation_rules.rs")),
     ("crates/domain-rules/src/rules/continuation_rules.rs", include_str!("rules/continuation_rules.rs")),
@@ -858,6 +858,9 @@ const OWNED: [(&str, &str); 8] = [
     ("crates/domain-model/src/delivery_validation.rs", include_str!("../../domain-model/src/delivery_validation.rs")),
     ("crates/domain-model/src/checks/open_pr.rs", include_str!("../../domain-model/src/checks/open_pr.rs")),
     ("crates/domain-model/src/checks/spec_rules.rs", include_str!("../../domain-model/src/checks/spec_rules.rs")),
+    ("crates/domain-model/src/validation.rs", include_str!("../../domain-model/src/validation.rs")),
+    ("crates/engine-ports/src/spec_reading.rs", include_str!("../../engine-ports/src/spec_reading.rs")),
+    ("crates/daemon-server/src/validation_checks.rs", include_str!("../../daemon-server/src/validation_checks.rs")),
 ];
 fn boundary() -> toml::Table {
     BOUNDARY.parse().expect("the boundary of task-flow reads")
@@ -883,4 +886,145 @@ fn the_rules_of_the_task_flow_never_reach_the_disk_the_network_a_program_or_a_th
 #[test]
 fn the_only_component_the_task_flow_depends_on_is_the_spec_engine() {
     assert_eq!(strings(&boundary(), "depends_on"), vec!["spec-engine".to_owned()]);
+}
+
+// ---- A delivery that changes a file no spec covers is not presented ----
+
+/// What Alondra read of the pull request's commit `commit`: `uncovered` are the files it changed
+/// that no spec covers, `count` how many there are in all.
+fn covering(commit: &str, specs: bool, uncovered: Vec<String>, count: u32, spec_changes: Vec<SpecFileChange>) -> Command {
+    Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
+        commit: commit.into(), worktree: false, specs, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
+        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes, uncovered, uncovered_count: count,
+    } }
+}
+fn present_pull_request(id: &str, pr: &str, head: &str) -> Command {
+    let targets = vec![DeliveryTarget::PullRequest { pr_id: pr.into(), head: head.into() }];
+    Command::PresentResult {
+        attachments: vec![], task_id: "t".into(), interaction_id: id.into(), body: "Refunds pay 40 EUR".into(),
+        card: CardSpec::delivery("Review the result", &targets, true), targets, is_final: true, nothing_to_review: false, checklist: vec![],
+    }
+}
+fn without_spec(paths: &[&str]) -> (Vec<String>, u32) {
+    (paths.iter().map(|path| (*path).to_owned()).collect(), paths.len() as u32)
+}
+fn files_without_spec(check: DeliveryCheck) -> (Vec<String>, u32) {
+    match check {
+        DeliveryCheck::FilesWithoutSpec { paths, total } => (paths, total),
+        other => panic!("the delivery is not held for files without a spec: {other:?}"),
+    }
+}
+fn is_presented(s: &DomainState, id: &str) -> bool {
+    the(s, "t").final_presentation == Some(id.into())
+}
+
+// spec: task-flow.uncovered-files/uncovered-refused
+#[test]
+fn a_delivery_that_changes_a_file_no_spec_covers_is_refused_naming_it_and_the_way_out() {
+    let mut s = with_pr();
+    let (paths, count) = without_spec(&["tools/report.py"]);
+    must(&mut s, Actor::System, covering(HEAD, true, paths, count, vec![]));
+
+    let refused = exec(&mut s, node("a"), present_pull_request("result-1", PR, HEAD)).unwrap_err();
+
+    assert_eq!(refused.code, "files_without_spec");
+    assert!(refused.message.contains("tools/report.py"), "{}", refused.message);
+    for way_out in ["boundary.toml", "`ignore`", "alondra.toml", "changes of specs the user approves"] {
+        assert!(refused.message.contains(way_out), "the refusal lacks «{way_out}»: {}", refused.message);
+    }
+    assert!(!is_presented(&s, "result-1"), "nothing is presented");
+}
+
+// spec: task-flow.uncovered-files/every-task-of-the-project
+#[test]
+fn every_kind_of_task_of_a_project_with_specs_is_held_for_a_file_no_spec_covers() {
+    let (paths, count) = without_spec(&["tools/report.py"]);
+
+    let mut staged = staged_validating();
+    must(&mut staged, Actor::System, covering(C1, true, paths.clone(), count, vec![]));
+    let staged_targets = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: C1.into() }];
+
+    let mut own_specs = approved();
+    must(&mut own_specs, node("a"), Command::RegisterPr {
+        task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+    });
+    must(&mut own_specs, Actor::System, covering(HEAD, true, paths.clone(), count, vec![]));
+
+    let mut no_specs = with_pr();
+    must(&mut no_specs, Actor::System, covering(HEAD, true, paths.clone(), count, vec![]));
+
+    let targets = vec![DeliveryTarget::PullRequest { pr_id: PR.into(), head: HEAD.into() }];
+    assert!(the(&own_specs, "t").validates_itself() && !the(&no_specs, "t").gated() && the(&staged, "t").stages.staged);
+    for (kind, check) in [
+        ("a task in stages", staged.delivery_check(&"t".into(), &staged_targets)),
+        ("a task without stages whose specs were approved", own_specs.delivery_check(&"t".into(), &targets)),
+        ("a task without stages and without specs", no_specs.delivery_check(&"t".into(), &targets)),
+    ] {
+        assert_eq!(files_without_spec(check), (paths.clone(), count), "{kind}");
+    }
+}
+
+// spec: task-flow.uncovered-files/covered-by-another-component
+#[test]
+fn a_delivery_whose_files_are_all_covered_is_presented() {
+    let mut s = with_pr();
+    must(&mut s, Actor::System, covering(HEAD, true, vec![], 0, vec![]));
+
+    must(&mut s, node("a"), present_pull_request("result-1", PR, HEAD));
+
+    assert!(is_presented(&s, "result-1"));
+}
+
+// spec: task-flow.uncovered-files/ignored-files-pass-and-count
+#[test]
+fn files_the_specs_ignore_never_hold_a_delivery() {
+    let mut s = with_pr();
+    must(&mut s, Actor::System, covering(HEAD, true, vec![], 0, vec![]));
+
+    must(&mut s, node("a"), present_pull_request("result-1", PR, HEAD));
+
+    assert!(is_presented(&s, "result-1"), "a reading counts no ignored file as uncovered");
+}
+
+// spec: task-flow.uncovered-files/ignoring-needs-approval
+#[test]
+fn adding_an_ignore_pattern_without_the_users_approval_is_refused_as_a_change_of_specs() {
+    let mut s = approved();
+    must(&mut s, node("a"), Command::RegisterPr {
+        task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+    });
+    must(&mut s, Actor::System, covering(HEAD, true, vec![], 0, vec![alondra_domain_model::SpecFileChange { path: "alondra.toml".into(), approved: false }]));
+
+    let refused = exec(&mut s, node("a"), present_pull_request("result-1", PR, HEAD)).unwrap_err();
+
+    assert_eq!(refused.code, "specs_differ");
+    assert!(refused.message.contains("alondra.toml"), "{}", refused.message);
+}
+
+// spec: task-flow.uncovered-files/project-without-specs
+#[test]
+fn a_project_without_specs_is_not_checked_for_files_without_a_spec() {
+    let mut s = with_pr();
+    must(&mut s, Actor::System, covering(HEAD, false, vec![], 0, vec![]));
+
+    must(&mut s, node("a"), present_pull_request("result-1", PR, HEAD));
+
+    assert!(is_presented(&s, "result-1"));
+}
+
+// spec: task-flow.uncovered-files/many-uncovered
+#[test]
+fn a_refusal_names_the_first_twenty_files_and_counts_the_rest() {
+    let all: Vec<String> = (0..45).map(|n| format!("tools/file-{n:02}.py")).collect();
+    let mut s = with_pr();
+    must(&mut s, Actor::System, covering(HEAD, true, all.clone(), 45, vec![]));
+
+    let refused = exec(&mut s, node("a"), present_pull_request("result-1", PR, HEAD)).unwrap_err();
+
+    assert_eq!(refused.code, "files_without_spec");
+    assert!(refused.message.contains(&all[..20].join(", ")), "{}", refused.message);
+    assert!(refused.message.contains("and 25 more") && !refused.message.contains("tools/file-20.py"), "{}", refused.message);
+    assert_eq!(the(&s, "t").validation.reading_of(HEAD, false).map(|reading| reading.uncovered_count), Some(45), "the reading keeps the count");
 }
