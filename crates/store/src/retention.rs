@@ -54,11 +54,15 @@ impl LifecycleTransaction<'_> {
             )?;
             let mut texts = ReleasedTexts::new();
             let mut texts_released = 0;
+            // Only the inputs of ended tasks are read, and the uncertain dispatches are listed
+            // once: a check per input through its task's dispatches walked every dispatch of an
+            // open task for each of its inputs, a minute under the writer for a task with tens of
+            // thousands of each.
             let mut statement = self.transaction.prepare(
                 "UPDATE lifecycle_inputs SET body=NULL WHERE rowid IN(
-                   SELECT i.rowid FROM lifecycle_inputs i JOIN tasks t ON t.id=i.task_id
-                   WHERE i.body IS NOT NULL AND t.state IN('done','cancelled')
-                   AND NOT EXISTS(SELECT 1 FROM lifecycle_dispatches d WHERE d.task_id=i.task_id AND d.input_id=i.input_id AND d.status='uncertain') LIMIT ?1)
+                   SELECT i.rowid FROM lifecycle_inputs i
+                   WHERE i.task_id IN(SELECT id FROM tasks WHERE state IN('done','cancelled')) AND i.body IS NOT NULL
+                   AND (i.task_id,i.input_id) NOT IN(SELECT task_id,input_id FROM lifecycle_dispatches WHERE status='uncertain') LIMIT ?1)
                  RETURNING task_id,input_id",
             )?;
             let mut rows = statement.query([limit])?;
