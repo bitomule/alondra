@@ -137,6 +137,7 @@ filegroup(
         "src/antigravity_accounts.rs",
         "src/provider_access.rs",
         "src/usage_hold_tests.rs",
+        "src/usage_pause.rs",
         "src/usage_probe.rs",
     ],
     visibility = ["//:__pkg__"],

@@ -198,6 +198,9 @@ filegroup(
 filegroup(
     name = "usage_hold_files",
     srcs = [
+        "src/status.rs",
+        "src/task_state.rs",
+        "src/tasks.rs",
         "src/usage_hold_tests.rs",
     ],
     visibility = ["//:__pkg__"],
