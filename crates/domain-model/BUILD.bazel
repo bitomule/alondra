@@ -111,6 +111,7 @@ filegroup(
         "src/checks/spec_rules.rs",
         "src/delivery_validation.rs",
         "src/stages.rs",
+        "src/validation.rs",
     ],
     visibility = ["//:__pkg__"],
 )
