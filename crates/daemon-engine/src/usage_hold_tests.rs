@@ -276,3 +276,12 @@ fn with_no_signed_in_subscription_account_the_notice_says_to_check_accounts() {
     assert_eq!(pause_notices(accounts, &[]),
         ["No hay ninguna cuenta de proveedor disponible: revisa Cuentas", "No provider account is available: check Accounts"]);
 }
+
+const BOUNDARY: &str = include_str!("../../../specs/usage-hold/boundary.toml");
+
+// spec: usage-hold.boundary/depends-on-no-component
+#[test]
+fn the_usage_hold_depends_on_no_other_component() {
+    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
+    assert_eq!(listed, ["[]"]);
+}

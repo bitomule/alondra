@@ -57,6 +57,7 @@ application_crate(
 ENGINE_TEST_SRCS = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"]
 
 ENGINE_TEST_COMPILE_DATA = [
+    "//:specs/usage-hold/boundary.toml",
     "//fixtures/client-v2",
     "//fixtures/accounts:recorded-rows.json",
     "//fixtures/domain-v2:acceptance.json",
