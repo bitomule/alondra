@@ -190,4 +190,14 @@ filegroup(
     visibility = ["//crates/alondra:__pkg__", "//crates/alondrad:__pkg__", "//crates/cli-report:__pkg__"],
 )
 
+# The suite of the component account-usage here, for the test that validates the repository's specs.
+filegroup(
+    name = "account_usage_files",
+    srcs = [
+        "src/views/usage_gauge.rs",
+        "src/views/usage_gauge_tests.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 repo_tree()

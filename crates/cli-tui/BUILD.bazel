@@ -74,6 +74,16 @@ filegroup(
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
 
+# The suite of the component account-usage here, for the test that validates the repository's specs.
+filegroup(
+    name = "account_usage_files",
+    srcs = [
+        "src/tui/usage_sheet.rs",
+        "src/tui/usage_sheet_tests.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 repo_tree()
 
 # Every edit of the rules recompiles this test crate: incremental, that takes 5-15 s instead of 15-37 s

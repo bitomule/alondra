@@ -2390,7 +2390,7 @@ where = "crates/daemon-server/src/service/relay.rs"
 decides = "pace"
 [[timer]]
 name = "STALE_READING_MS"
-where = "crates/daemon-server/src/views/live.rs"
+where = "crates/daemon-server/src/views/usage_gauge.rs"
 decides = "pace"
 [[timer]]
 name = "MAX_SKEW_MS"

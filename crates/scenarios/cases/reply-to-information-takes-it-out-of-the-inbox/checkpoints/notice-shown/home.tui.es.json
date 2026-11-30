@@ -169,24 +169,22 @@
     ],
     "gauges": [
       {
-        "detail": "Puedes seguir: Claude tiene margen",
         "id": "usage",
         "label": "Claude",
         "level": "calm",
+        "neutral": true,
         "parts": [
           {
-            "detail": "Aún sin medir",
             "group": "Claude",
             "label": "Default",
             "level": "calm",
-            "lines": [
-              "Aún sin medir"
-            ],
-            "text": "con margen",
-            "value": 1.0
+            "neutral": true,
+            "text": "sin medir",
+            "unmeasured": true,
+            "value": 0.0
           }
         ],
-        "text": "con margen",
+        "text": "sin medir",
         "value": 0.0
       },
       {

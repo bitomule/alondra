@@ -188,8 +188,14 @@ public struct Gauge: Codable, Equatable, Sendable {
     public let id: String; public let label: String; public let value: Double; public let text: String; public let detail: String?; public let level: Level
     /// What the reading is made of, listed when the gauge is opened: the Claude margin's accounts.
     public let parts: [GaugePart]?
+    /// The reading has no state to colour: it is drawn grey, whatever `level` says.
+    public let neutral: Bool?
 }
-public struct GaugePart: Codable, Equatable, Sendable { public let label: String; public let value: Double; public let text: String; public let detail: String?; public let level: Level }
+public struct GaugePart: Codable, Equatable, Sendable {
+    public let label: String; public let value: Double; public let text: String; public let detail: String?; public let level: Level
+    /// No figure stands behind `value`: only the bar's grey track is drawn.
+    public let unmeasured: Bool?
+}
 public struct Label: Codable, Equatable, Sendable {
     public let text: String; public let tone: Tone
     /// The span an app counts itself in place of `text`, which stays for apps that do not count.
