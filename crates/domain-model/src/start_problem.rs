@@ -82,12 +82,10 @@ pub fn card(title: &str, problem: &StartProblem, dependency: Option<&str>, lang:
     }
 }
 
-const LIFECYCLE_REFUSAL: &str = "The lifecycle of task ";
-
-/// What the card shows of a refused start: the refusal as it was worded, except one of the task's
-/// own records, which says nothing the user can act on.
+/// What the card shows of a refused start: the refusal as it was worded, or, when none was kept
+/// because the task's own records refused it, a sentence of the card's language.
 fn diagnosis(error: &str, lang: Lang) -> String {
-    if error.starts_with(LIFECYCLE_REFUSAL) {
+    if error.is_empty() {
         return t!(lang, "The task was in a state that did not allow this change. Nothing was lost: try again.",
             "La tarea estaba en un estado que no permitía este cambio. No se ha perdido nada: reinténtalo.").to_owned();
     }
@@ -173,9 +171,8 @@ mod tests {
     use crate::ExecutionRole;
 
     #[test]
-    fn a_refusal_of_the_tasks_own_records_reads_in_the_cards_language() {
-        let error = "The lifecycle of task t (InProgress) refuses Admitted { node: n }: InvalidState".to_owned();
-        let problem = StartProblem::StageStartRefused { role: ExecutionRole::Validator, error };
+    fn a_start_refused_by_the_tasks_own_records_reads_in_the_cards_language() {
+        let problem = StartProblem::StageStartRefused { role: ExecutionRole::Validator, error: String::new() };
         for (lang, expected) in [(Lang::Es, "La tarea estaba en un estado que no permitía este cambio"), (Lang::En, "The task was in a state that did not allow this change")] {
             let body = card("Tarea", &problem, None, lang).content.expect("the card explains it").body;
             assert!(body.starts_with(expected), "{body}");
