@@ -4,11 +4,11 @@
   "view": "card",
   "key": "card:request-done-r-accounts",
   "client": "ios",
-  "version": "vf1f0cd616ae4b695",
+  "version": "v9c7abbafbcd0419f",
   "cursor": "cursor-1",
   "title": "Done in part: 1 of 3 tasks was cancelled",
   "status": {
-    "version": "v007d7dc02654ca37",
+    "version": "v64ad5a612c7e927e",
     "summary": "3 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -47,11 +47,6 @@
         "value": 0
       },
       {
-        "id": "queued",
-        "label": "queued",
-        "value": 1
-      },
-      {
         "id": "paused",
         "label": "paused",
         "value": 0
@@ -59,7 +54,7 @@
       {
         "id": "other_waiting",
         "label": "waiting",
-        "value": 2
+        "value": 3
       }
     ],
     "gauges": [],

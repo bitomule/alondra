@@ -1,5 +1,6 @@
 mod agents;
 mod bindings;
+mod commands;
 mod crash_report;
 mod draw;
 mod dropped;
@@ -56,6 +57,15 @@ mod sheet_tests;
 #[cfg(test)]
 #[path = "tui/tests/shots.rs"]
 mod shots;
+#[cfg(test)]
+#[path = "tui/tests/task_screens.rs"]
+mod task_screens_tests;
+#[cfg(test)]
+#[path = "tui/tests/new_request_composer.rs"]
+mod new_request_composer_tests;
+#[cfg(test)]
+#[path = "tui/tests/commands.rs"]
+mod commands_tests;
 #[cfg(test)]
 mod views_tests;
 
@@ -2707,47 +2717,6 @@ impl App {
             _ => {
                 input.handle(k);
             }
-        }
-        Flow::Go
-    }
-
-    fn run_command(&mut self, line: &str) -> Flow {
-        match line {
-            "" => {}
-            "q" | "q!" => return self.press(leave::key()),
-            "qa" | "qa!" | "quit" | "wq" | "x" => return Flow::Quit,
-            "h" | "help" => {
-                self.help = true;
-                self.help_scroll = 0;
-            }
-            "inbox" | "i" => {
-                self.reader = None;
-                self.show(Screen::Inbox);
-            }
-            "tasks" | "t" => {
-                self.reader = None;
-                self.show(Screen::Tasks);
-            }
-            "settings" | "ajustes" | "mcp" => {
-                self.reader = None;
-                self.open_mcp_servers(line == "mcp");
-            }
-            "report" | "informe" => {
-                self.reader = None;
-                self.open_crash_report("other");
-            }
-            "metrics" | "métricas" | "metricas" => {
-                self.reader = None;
-                self.open_metrics();
-            }
-            n if n.parse::<usize>().is_ok_and(|n| n > 0) && self.reader.is_none() => {
-                let i = n.parse::<isize>().unwrap_or(1) - 1;
-                self.move_inbox(i);
-            }
-            other => self.fail(trf!(
-                "Not a command: {other}  (try :q, :help, :inbox, :tasks, :settings, :report, :<number>)",
-                "No es un comando: {other}  (prueba :q, :help, :inbox, :tasks, :ajustes, :informe, :<número>)"
-            )),
         }
         Flow::Go
     }

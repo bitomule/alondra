@@ -4,11 +4,11 @@
   "view": "tasks",
   "key": "tasks",
   "client": "ios",
-  "version": "vd9ad1094544129f6",
+  "version": "v8db0aad8298adf56",
   "cursor": "cursor-1",
   "title": "Tasks",
   "status": {
-    "version": "v046bce879451b2a9",
+    "version": "v7a40439d5dbec712",
     "summary": "2 questions · 3 to read · 2 tasks working",
     "summary_parts": [
       {
@@ -53,11 +53,6 @@
         "value": 1
       },
       {
-        "id": "queued",
-        "label": "queued",
-        "value": 1
-      },
-      {
         "id": "paused",
         "label": "paused",
         "value": 0
@@ -65,7 +60,7 @@
       {
         "id": "other_waiting",
         "label": "waiting",
-        "value": 2
+        "value": 3
       }
     ],
     "gauges": [
@@ -294,78 +289,12 @@
         },
         {
           "type": "row",
-          "id": "block:queued",
-          "icon": "task",
-          "title": "Queued",
-          "trailing": {
-            "kind": "text",
-            "text": "1"
-          },
-          "depth": 0,
-          "struck": false,
-          "children": [
-            {
-              "id": "t-paused-builder",
-              "link": {
-                "kind": "view",
-                "key": "task:t-paused-builder"
-              },
-              "icon": "task",
-              "title": "Fix the vanished session",
-              "subtitle": "Waiting",
-              "badges": [
-                {
-                  "text": "Waiting",
-                  "tone": "neutral"
-                },
-                {
-                  "text": "Demo Garden",
-                  "tone": "neutral"
-                }
-              ],
-              "trailing": {
-                "kind": "count",
-                "value": 0
-              },
-              "depth": 1,
-              "struck": false,
-              "children": [
-                {
-                  "id": "activity",
-                  "icon": "notice",
-                  "title": "The build queue is full · since 09:40",
-                  "depth": 0,
-                  "struck": false
-                }
-              ],
-              "actions": [
-                {
-                  "id": "resume:paused-builder@6",
-                  "label": "Resume",
-                  "style": "primary",
-                  "role": "advance",
-                  "description": "As soon as a slot is free",
-                  "presentation": "button",
-                  "input": {
-                    "kind": "none"
-                  },
-                  "attachments": false,
-                  "enabled": true,
-                  "stamp": "Resuming…",
-                  "resolves_card": false
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "type": "row",
           "id": "block:waiting",
           "icon": "task",
           "title": "Waiting",
           "trailing": {
             "kind": "text",
-            "text": "2"
+            "text": "3"
           },
           "depth": 0,
           "struck": false,
@@ -437,6 +366,58 @@
                   "title": "Starting",
                   "depth": 0,
                   "struck": false
+                }
+              ]
+            },
+            {
+              "id": "t-paused-builder",
+              "link": {
+                "kind": "view",
+                "key": "task:t-paused-builder"
+              },
+              "icon": "task",
+              "title": "Fix the vanished session",
+              "subtitle": "Waiting",
+              "badges": [
+                {
+                  "text": "Waiting",
+                  "tone": "neutral"
+                },
+                {
+                  "text": "Demo Garden",
+                  "tone": "neutral"
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "children": [
+                {
+                  "id": "activity",
+                  "icon": "notice",
+                  "title": "The build queue is full · since 09:40",
+                  "depth": 0,
+                  "struck": false
+                }
+              ],
+              "actions": [
+                {
+                  "id": "resume:paused-builder@6",
+                  "label": "Resume",
+                  "style": "primary",
+                  "role": "advance",
+                  "description": "As soon as a slot is free",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "stamp": "Resuming…",
+                  "resolves_card": false
                 }
               ]
             }

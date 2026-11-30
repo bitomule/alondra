@@ -167,6 +167,12 @@
       "id": "pull_requests",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Listo para merge",
+              "tone": "success"
+            }
+          ],
           "depth": 0,
           "icon": "pull_request",
           "id": "github.com/demo/app#7",
@@ -175,8 +181,7 @@
             "kind": "view"
           },
           "struck": false,
-          "subtitle": "github-port → main",
-          "title": "1 · Pull request 7",
+          "title": "PR #7 · Pull request 7",
           "type": "row"
         }
       ],
@@ -347,11 +352,6 @@
         "id": "needs_you",
         "label": "esperando por ti",
         "value": 1
-      },
-      {
-        "id": "queued",
-        "label": "en cola",
-        "value": 0
       },
       {
         "id": "paused",

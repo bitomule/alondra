@@ -4,11 +4,11 @@
   "view": "tasks",
   "key": "tasks",
   "client": "ios",
-  "version": "v24391056489d8bb4",
+  "version": "v5ea88f30ebbb2d23",
   "cursor": "cursor-1",
   "title": "Tareas",
   "status": {
-    "version": "vd9f3fad782e14a64",
+    "version": "v30b97ed61f37005f",
     "summary": "2 preguntas · 3 por leer · 2 tareas trabajando",
     "summary_parts": [
       {
@@ -53,11 +53,6 @@
         "value": 1
       },
       {
-        "id": "queued",
-        "label": "en cola",
-        "value": 3
-      },
-      {
         "id": "paused",
         "label": "en pausa",
         "value": 1
@@ -65,7 +60,7 @@
       {
         "id": "other_waiting",
         "label": "en espera",
-        "value": 2
+        "value": 5
       }
     ],
     "gauges": [
@@ -320,13 +315,62 @@
         },
         {
           "type": "row",
-          "id": "block:queued",
+          "id": "block:paused",
           "icon": "task",
-          "title": "En cola",
+          "title": "En pausa",
+          "trailing": {
+            "kind": "text",
+            "text": "1"
+          },
+          "depth": 0,
+          "struck": false,
+          "children": [
+            {
+              "id": "t-hf-share-hint",
+              "link": {
+                "kind": "view",
+                "key": "task:t-hf-share-hint"
+              },
+              "icon": "task",
+              "title": "Photos extension hint after the first blur",
+              "subtitle": "Pausada",
+              "badges": [
+                {
+                  "text": "Pausada",
+                  "tone": "neutral"
+                },
+                {
+                  "text": "BlurCamera",
+                  "tone": "neutral"
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "children": [
+                {
+                  "id": "activity",
+                  "icon": "notice",
+                  "title": "La pausaste · BlurCamera · weekly improvement",
+                  "depth": 0,
+                  "struck": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "row",
+          "id": "block:waiting",
+          "icon": "task",
+          "title": "En espera",
           "subtitle": "Los arranques nuevos esperan: el Mac va justo de memoria",
           "trailing": {
             "kind": "text",
-            "text": "3"
+            "text": "5"
           },
           "depth": 0,
           "struck": false,
@@ -383,135 +427,6 @@
               ]
             },
             {
-              "id": "t-hf-registry",
-              "link": {
-                "kind": "view",
-                "key": "task:t-hf-registry"
-              },
-              "icon": "task",
-              "title": "Link the website in app.json",
-              "subtitle": "En espera",
-              "badges": [
-                {
-                  "text": "En espera",
-                  "tone": "neutral"
-                },
-                {
-                  "text": "BlurCamera",
-                  "tone": "neutral"
-                }
-              ],
-              "trailing": {
-                "kind": "count",
-                "value": 0
-              },
-              "depth": 1,
-              "struck": false,
-              "children": [
-                {
-                  "id": "activity",
-                  "icon": "notice",
-                  "title": "Claude Code no confía en su carpeta · BlurCamera · weekly improvement",
-                  "depth": 0,
-                  "struck": false
-                }
-              ]
-            },
-            {
-              "id": "t-legacy-notes",
-              "link": {
-                "kind": "view",
-                "key": "task:t-legacy-notes"
-              },
-              "icon": "task",
-              "title": "Write the release notes",
-              "subtitle": "En espera",
-              "badges": [
-                {
-                  "text": "En espera",
-                  "tone": "neutral"
-                }
-              ],
-              "trailing": {
-                "kind": "count",
-                "value": 0
-              },
-              "depth": 1,
-              "struck": false,
-              "children": [
-                {
-                  "id": "activity",
-                  "icon": "notice",
-                  "title": "Reintento a las 10:15",
-                  "depth": 0,
-                  "struck": false
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "type": "row",
-          "id": "block:paused",
-          "icon": "task",
-          "title": "En pausa",
-          "trailing": {
-            "kind": "text",
-            "text": "1"
-          },
-          "depth": 0,
-          "struck": false,
-          "children": [
-            {
-              "id": "t-hf-share-hint",
-              "link": {
-                "kind": "view",
-                "key": "task:t-hf-share-hint"
-              },
-              "icon": "task",
-              "title": "Photos extension hint after the first blur",
-              "subtitle": "Pausada",
-              "badges": [
-                {
-                  "text": "Pausada",
-                  "tone": "neutral"
-                },
-                {
-                  "text": "BlurCamera",
-                  "tone": "neutral"
-                }
-              ],
-              "trailing": {
-                "kind": "count",
-                "value": 0
-              },
-              "depth": 1,
-              "struck": false,
-              "children": [
-                {
-                  "id": "activity",
-                  "icon": "notice",
-                  "title": "La pausaste · BlurCamera · weekly improvement",
-                  "depth": 0,
-                  "struck": false
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "type": "row",
-          "id": "block:waiting",
-          "icon": "task",
-          "title": "En espera",
-          "trailing": {
-            "kind": "text",
-            "text": "2"
-          },
-          "depth": 0,
-          "struck": false,
-          "children": [
-            {
               "id": "t-badge-decrement",
               "link": {
                 "kind": "view",
@@ -547,6 +462,41 @@
               ]
             },
             {
+              "id": "t-hf-registry",
+              "link": {
+                "kind": "view",
+                "key": "task:t-hf-registry"
+              },
+              "icon": "task",
+              "title": "Link the website in app.json",
+              "subtitle": "En espera",
+              "badges": [
+                {
+                  "text": "En espera",
+                  "tone": "neutral"
+                },
+                {
+                  "text": "BlurCamera",
+                  "tone": "neutral"
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "children": [
+                {
+                  "id": "activity",
+                  "icon": "notice",
+                  "title": "Claude Code no confía en su carpeta · BlurCamera · weekly improvement",
+                  "depth": 0,
+                  "struck": false
+                }
+              ]
+            },
+            {
               "id": "t-legacy-editor",
               "link": {
                 "kind": "view",
@@ -572,6 +522,37 @@
                   "id": "activity",
                   "icon": "notice",
                   "title": "Para revisar",
+                  "depth": 0,
+                  "struck": false
+                }
+              ]
+            },
+            {
+              "id": "t-legacy-notes",
+              "link": {
+                "kind": "view",
+                "key": "task:t-legacy-notes"
+              },
+              "icon": "task",
+              "title": "Write the release notes",
+              "subtitle": "En espera",
+              "badges": [
+                {
+                  "text": "En espera",
+                  "tone": "neutral"
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "children": [
+                {
+                  "id": "activity",
+                  "icon": "notice",
+                  "title": "Reintento a las 10:15",
                   "depth": 0,
                   "struck": false
                 }

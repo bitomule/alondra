@@ -4,10 +4,10 @@
   "view": "home",
   "key": "home",
   "client": "tui",
-  "version": "v35ae6d0a8918f20d",
+  "version": "v88a08e896e763948",
   "cursor": "cursor-1",
   "status": {
-    "version": "ve740a7d977bd0d28",
+    "version": "v7780f04c92dd9d5e",
     "summary": "1 to read · 0 tasks working",
     "summary_parts": [
       {
@@ -43,11 +43,6 @@
       {
         "id": "needs_you",
         "label": "waiting for you",
-        "value": 0
-      },
-      {
-        "id": "queued",
-        "label": "queued",
         "value": 0
       },
       {

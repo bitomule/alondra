@@ -4,11 +4,11 @@
   "view": "metrics",
   "key": "metrics?period=7d&compare=previous",
   "client": "ios",
-  "version": "v77fc3347f8016b4f",
+  "version": "v7096549e6bcd108d",
   "cursor": "metrics-cursor",
   "title": "Métricas",
   "status": {
-    "version": "v1d91f73a21efb865",
+    "version": "v624bb686ce9ed999",
     "summary": "0 tareas trabajando",
     "summary_parts": [
       {
@@ -38,11 +38,6 @@
       {
         "id": "needs_you",
         "label": "esperando por ti",
-        "value": 0
-      },
-      {
-        "id": "queued",
-        "label": "en cola",
         "value": 0
       },
       {

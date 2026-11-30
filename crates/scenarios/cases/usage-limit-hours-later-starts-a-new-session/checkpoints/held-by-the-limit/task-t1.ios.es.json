@@ -29,25 +29,6 @@
     },
     {
       "collapsed": false,
-      "id": "readings",
-      "items": [
-        {
-          "items": [
-            {
-              "label": "Modelo solicitado",
-              "value": "Claude · demo-model"
-            },
-            {
-              "label": "Modelo efectivo",
-              "value": "Claude · demo-model · high"
-            }
-          ],
-          "type": "facts"
-        }
-      ]
-    },
-    {
-      "collapsed": false,
       "id": "elapsed",
       "items": [
         {
@@ -143,8 +124,8 @@
               "value": "La revisas tú; al aceptarla, Alondra hace el merge"
             },
             {
-              "label": "Esfuerzo",
-              "value": "Automático"
+              "label": "Modelo",
+              "value": "demo-model · automático"
             }
           ],
           "type": "facts"
@@ -291,11 +272,6 @@
         "value": 0
       },
       {
-        "id": "queued",
-        "label": "en cola",
-        "value": 2
-      },
-      {
         "id": "paused",
         "label": "en pausa",
         "value": 0
@@ -303,7 +279,7 @@
       {
         "id": "other_waiting",
         "label": "en espera",
-        "value": 0
+        "value": 2
       }
     ],
     "gauges": [

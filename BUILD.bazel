@@ -87,6 +87,10 @@ filegroup(
         "//crates/views:settings_screen_files",
         "//crates/views:disk_gate_files",
         "//crates/views:task_flow_files",
+        "//crates/views:task_screens_files",
+        "//crates/cli-tui:new_request_composer_files",
+        "//crates/cli-tui:task_screens_files",
+        "//crates/cli-tui:tui_commands_files",
         "//crates/views:task_specs_screen_files",
         "//crates/domain-model:problem_cards_files",
         "//crates/domain-rules:problem_cards_files",
@@ -216,3 +220,13 @@ exports_files(
 )
 
 repo_tree()
+
+# The boundaries the TUI's and the task screens' tests read.
+exports_files(
+    [
+        "specs/new-request-composer/boundary.toml",
+        "specs/task-screens/boundary.toml",
+        "specs/tui-commands/boundary.toml",
+    ],
+    visibility = ["//crates/cli-tui:__pkg__", "//crates/views:__pkg__"],
+)
