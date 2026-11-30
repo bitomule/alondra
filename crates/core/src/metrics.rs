@@ -2,6 +2,7 @@
 //! turns its own reports into these; the daemon's store keeps them and folds each ended task.
 pub mod fold;
 pub mod report;
+pub mod sdd;
 pub mod steps;
 
 use serde::{Deserialize, Serialize};

@@ -1,5 +1,5 @@
 //! The command line: what `alondra` parses, and the commands this adapter runs.
-use crate::{account, cleanup, cli, client, commands, delivery, doctor, files, handover, help, metrics, node, ops, provider_accounts, report_wait, spec, state, update};
+use crate::{account, cleanup, cli, client, commands, delivery, doctor, files, handover, help, metrics, metrics_specs, node, ops, provider_accounts, report_wait, spec, state, update};
 use std::time::Duration;
 
 use anyhow::Result;
@@ -221,6 +221,8 @@ pub enum Cmd {
         project: Option<String>,
         #[arg(long, help = tr!("Only the tasks this model ended", "Solo las tareas que terminó este modelo"))]
         model: Option<String>,
+        #[command(subcommand)]
+        command: Option<MetricsCmd>,
     },
     #[command(about = tr!("Audit or safely rebuild the local event-derived state", "Audita o reconstruye de forma segura el estado local derivado de eventos"),
         after_help = examples(&["alondra state audit"]))]
@@ -419,6 +421,16 @@ pub enum AccountsCmd {
 }
 
 #[derive(Subcommand)]
+pub enum MetricsCmd {
+    #[command(about = tr!("What spec-driven tasks cost and how they went, by specs level and implementer model", "Cuánto costaron las tareas con specs y cómo fueron, por nivel de specs y modelo del implementador"),
+        after_help = examples(&["alondra metrics specs", "alondra metrics specs --period 90d --json"]))]
+    Specs {
+        #[arg(long, default_value = "30d", help = tr!("7d, 30d, 90d or all", "7d, 30d, 90d o all"))]
+        period: String,
+    },
+}
+
+#[derive(Subcommand)]
 pub enum FilesCmd {
     #[command(about = tr!("List what the retention rule would remove today; it removes nothing", "Lista lo que la regla de retención quitaría hoy; no quita nada"))]
     Sweep,
@@ -598,7 +610,8 @@ pub fn run(command: Cmd, json: bool, no_input: bool) -> Result<()> {
         Cmd::Handover { .. } => handover::run(json),
         Cmd::Files { command: FilesCmd::Sweep } => files::sweep(json),
         Cmd::Spec { command } => spec::run(command, json),
-        Cmd::Metrics { period, compare, project, model } => metrics::run(&metrics::Options {
+        Cmd::Metrics { command: Some(MetricsCmd::Specs { period }), .. } => metrics_specs::run(&period, json),
+        Cmd::Metrics { period, compare, project, model, command: None } => metrics::run(&metrics::Options {
             period: &period, compare: &compare, project: project.as_deref(), model: model.as_deref(),
         }, json),
         Cmd::State { command } => {

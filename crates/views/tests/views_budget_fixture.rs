@@ -418,7 +418,7 @@ fn metrics_inputs() -> MetricsInputs {
         }
     }
     let releases = (0..30).map(|n: i64| Release { version: format!("0.3.{n}"), first_seen_at: now - (30 - n) * 6 * DAY }).collect();
-    MetricsInputs { now, tasks, weeks, days, releases }
+    MetricsInputs { now, tasks, weeks, days, releases, sdd_records: vec![] }
 }
 
 /// The card of the tasks that wait for the MCP server: one for all of them.

@@ -12,6 +12,7 @@ SQL = [
     "//crates/domain-store-schema:schema.sql",
     "//crates/domain-store-schema:schedule_launch_transition.sql",
     "src/model_metrics.sql",
+    "src/sdd_record.sql",
 ]
 TEST_DATA = SQL + ["//fixtures/domain-v2:acceptance.json"]
 

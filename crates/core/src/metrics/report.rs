@@ -103,6 +103,9 @@ pub struct MetricsInputs {
     pub days: Vec<DayRow>,
     /// Oldest first.
     pub releases: Vec<Release>,
+    /// The record of every ended task, for `alondra metrics specs`.
+    #[serde(default)]
+    pub sdd_records: Vec<super::sdd::SddRecord>,
 }
 
 /// Additive totals of a set of ended tasks: what `metric_weeks` keeps of each week.

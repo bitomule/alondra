@@ -100,8 +100,9 @@ impl DomainStore {
         for task in &tasks {
             folded += usize::from(fold(&tx, task)?);
         }
+        let recorded = super::sdd_record::write_pending(&tx, limit)?;
         tx.commit()?;
-        if folded > 0 {
+        if folded + recorded > 0 {
             self.note_side_write();
         }
         Ok(folded)
@@ -356,6 +357,7 @@ fn fold(tx: &Transaction<'_>, task: &str) -> rusqlite::Result<bool> {
             flag(pr_merged), revision, provider, kind,
         ],
     )?;
+    super::sdd_record::write(tx, task)?;
     tx.execute("UPDATE usage_sessions SET folded=1 WHERE task_id=?1", [task])?;
     tx.execute("UPDATE session_steps SET folded=1 WHERE task_id=?1", [task])?;
     Ok(true)
