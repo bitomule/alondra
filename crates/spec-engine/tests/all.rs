@@ -1,6 +1,7 @@
 mod support;
 
 mod boundary;
+mod coverage;
 mod decisions;
 mod feature_format;
 mod fingerprints;

@@ -23,7 +23,7 @@ task = "t1"
 
 [[step.base]]
 path = "alondra.toml"
-text = "format = 1\n\n[specs]\nenabled = true\n"
+text = "format = 1\n\n[specs]\nenabled = true\nignore = [\"README.md\"]\n"
 
 [[step.base]]
 path = "specs/billing/boundary.toml"

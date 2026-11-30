@@ -59,13 +59,21 @@ filegroup(
         "//crates/core:account_usage_inputs",
         "//crates/view-model:account_usage_inputs",
         "//crates/daemon-server:account_usage_files",
+        "//apple/Design:delivery_card_files",
+        "//apple/Testing/Fixtures:delivery_card_files",
+        "//apple/Testing/MacSnapshots:delivery_card_files",
+        "//apple/Testing/Snapshots:delivery_card_files",
+        "//crates/cli-tui:delivery_card_files",
+        "//crates/daemon-server:task_flow_files",
         "//crates/domain-model:task_flow_files",
+        "//crates/engine-ports:task_flow_files",
         "//crates/engine-admission:disk_gate_files",
         "//crates/domain-rules:task_flow_files",
         "//crates/engine-kernel-api:stage_handover_files",
         "//crates/engine-sdk:stage_handover_files",
         "//crates/store:stage_handover_files",
         "//crates/views:account_usage_files",
+        "//crates/views:delivery_card_files",
         "//crates/cli-tui:settings_screen_files",
         "//crates/cli-tui:tui_help_gauges_files",
         "//crates/cli-tui:tui_quit_files",
@@ -94,6 +102,11 @@ exports_files(
 exports_files(
     ["docs/architecture/cards.md", "specs/task-flow/boundary.toml"],
     visibility = ["//crates/domain-rules:__pkg__"],
+)
+
+exports_files(
+    ["specs/delivery-card/boundary.toml"],
+    visibility = ["//crates/views:__pkg__"],
 )
 
 exports_files(
