@@ -3,7 +3,7 @@
 use alondra_core::Millis;
 use alondra_core::metrics::report::Tokens;
 use alondra_core::metrics::sdd::{ModelCost, SddRecord, SpecsLevel, StageEntry};
-use alondra_domain_model::{AmendmentState, ExecutionRole, Feedback, RoundState, TaskSpecs, TaskStages, TaskValidation, ValidationState};
+use alondra_domain_model::{AmendmentState, ExecutionRole, Feedback, RoundState, TaskSpecs, TaskStages, TaskValidation, TrialState, ValidationState};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::BTreeMap;
 
@@ -209,8 +209,30 @@ pub(super) fn build(task: &str, facts: &Facts) -> Option<SddRecord> {
         cost_micros: usage_costs,
         cost_by_model: by_model,
         stages: stage_entries(facts),
-        trial_arm: None,
+        trial_arm: facts.stages.as_ref().and_then(|stages| stages.trial_arm.as_ref()).map(|arm| arm.model.clone()),
     })
+}
+
+/// Keeps the domain's implementer trial when it changed.
+pub(super) fn write_trial(c: &Connection, before: Option<&TrialState>, after: Option<&TrialState>) -> anyhow::Result<()> {
+    if before == after {
+        return Ok(());
+    }
+    match after {
+        Some(trial) => c.execute("INSERT INTO implementer_trial(singleton,state) VALUES(1,?1) ON CONFLICT(singleton) DO UPDATE SET state=excluded.state",
+            params![serde_json::to_string(trial)?])?,
+        None => c.execute("DELETE FROM implementer_trial", [])?,
+    };
+    Ok(())
+}
+
+pub(super) fn read_trial(c: &Connection) -> anyhow::Result<Option<TrialState>> {
+    let stored: bool = c.query_row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='implementer_trial'", [], |r| r.get::<_, i64>(0))? == 1;
+    if !stored {
+        return Ok(None);
+    }
+    let state: Option<String> = c.query_row("SELECT state FROM implementer_trial WHERE singleton=1", [], |r| r.get(0)).optional()?;
+    Ok(state.map(|state| serde_json::from_str(&state)).transpose()?)
 }
 
 /// What the record states about spend once sessions it was counted from are gone: the figures
@@ -252,9 +274,9 @@ pub(super) fn write(c: &Connection, task: &str) -> rusqlite::Result<bool> {
     c.execute(
         &format!(
             "INSERT INTO sdd_records(task_id,outcome,specs,staged,created_at,first_delivery_at,done_at,validation_rounds,unmet_before_delivery,
-              amendments_requested,amendments_approved,delivery_rejections,reviewer_changes,reopened,cost_micros,cost_by_model,stages,folded_revision,costed_sessions)
-             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)
-             ON CONFLICT(task_id) DO UPDATE SET outcome=excluded.outcome,specs=excluded.specs,staged=excluded.staged,created_at=excluded.created_at,
+              amendments_requested,amendments_approved,delivery_rejections,reviewer_changes,reopened,cost_micros,cost_by_model,stages,folded_revision,costed_sessions,trial_arm)
+             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)
+             ON CONFLICT(task_id) DO UPDATE SET outcome=excluded.outcome,trial_arm=excluded.trial_arm,specs=excluded.specs,staged=excluded.staged,created_at=excluded.created_at,
               first_delivery_at=excluded.first_delivery_at,done_at=excluded.done_at,validation_rounds=excluded.validation_rounds,
               unmet_before_delivery=excluded.unmet_before_delivery,amendments_requested=excluded.amendments_requested,
               amendments_approved=excluded.amendments_approved,delivery_rejections=excluded.delivery_rejections,
@@ -264,7 +286,7 @@ pub(super) fn write(c: &Connection, task: &str) -> rusqlite::Result<bool> {
             task, record.outcome, record.specs.as_str(), record.staged, record.created_at, record.first_delivery_at, record.done_at,
             record.validation_rounds, record.unmet_before_delivery, record.amendments_requested, record.amendments_approved,
             record.delivery_rejections, record.reviewer_changes, record.reopened, record.cost_micros,
-            by_model.unwrap_or_default(), stages.unwrap_or_default(), facts.revision, sessions.unwrap_or_default(),
+            by_model.unwrap_or_default(), stages.unwrap_or_default(), facts.revision, sessions.unwrap_or_default(), record.trial_arm,
         ],
     )?;
     Ok(true)

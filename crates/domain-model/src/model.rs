@@ -1620,6 +1620,9 @@ pub struct DomainState {
     /// How nodes bring their PR's base into their branch, as the user set it in Settings.
     #[serde(default, skip_serializing_if = "BranchUpdate::is_default")]
     pub branch_update: BranchUpdate,
+    /// The implementer trial the options configured, with how many tasks it has taken.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub implementer_trial: Option<crate::TrialState>,
 }
 impl DomainState {
     pub fn new(epoch: impl Into<DataEpoch>) -> Self {
@@ -1664,6 +1667,7 @@ impl DomainState {
             account_usage: Vec::new(),
             merge_method: MergeMethod::default(),
             branch_update: BranchUpdate::default(),
+            implementer_trial: None,
         }
     }
     /// The orchestrator has neither defined it into Tasks nor closed it.
