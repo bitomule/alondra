@@ -85,6 +85,10 @@ public struct TaskDetail: Equatable, Sendable {
     public let options: Section<Fact>
     /// How the task goes in stages and the role, model and cost of each of its executions.
     public let stages: Section<Fact>
+    /// Where the task's specs stand.
+    public let specs: Section<Fact>
+    /// The button of that section, which opens the screen of the task's specs.
+    public let specsLink: WireAction?
     public let allowed: Section<Grant>
     public let actions: [WireAction]
 
@@ -169,6 +173,10 @@ public extension TaskDetail {
             documents: rows("documents"),
             options: Section(title: section("options")?.title, elements: factsOf("options")),
             stages: Section(title: section("stages")?.title, elements: factsOf("stages")),
+            specs: Section(title: section("specs")?.title, elements: factsOf("specs")),
+            specsLink: items("specs").lazy.compactMap { item -> WireAction? in
+                if case .actions(let bar) = item { bar.actions.first(where: \.enabled) } else { nil }
+            }.first,
             allowed: Section(title: section("allowed_in_task")?.title, elements: rowsOf("allowed_in_task").map { row in
                 Grant(id: row.id, command: row.title, detail: row.subtitle, revoke: row.actions.first { $0.command == "revoke_grant" && $0.enabled })
             }),

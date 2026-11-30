@@ -47,7 +47,12 @@ exports_files(
 # and the sources and tests of each component but the spec engine, which lists its own.
 filegroup(
     name = "spec_files",
-    srcs = glob(["specs/**", "docs/decisions/**", "docs/reference/**"]) + [
+    srcs = glob([
+        "specs/**",
+        "docs/decisions/**",
+        "docs/reference/**",
+        "docs/captures/task-specs-from-detail/*.png",
+    ]) + [
         "//apple/Testing/MacSnapshots:account_usage_captures",
         "//apple:account_usage_files",
         "//crates/cli-tui:account_usage_files",
@@ -63,6 +68,7 @@ filegroup(
         "//crates/views:account_usage_files",
         "//crates/views:disk_gate_files",
         "//crates/views:task_flow_files",
+        "//crates/views:task_specs_screen_files",
     ],
     visibility = ["//crates/spec-engine:__pkg__"],
 )
@@ -91,6 +97,11 @@ exports_files(
 
 exports_files(
     ["specs/account-usage/boundary.toml"],
+    visibility = ["//crates/views:__pkg__"],
+)
+
+exports_files(
+    ["specs/task-specs-screen/boundary.toml"],
     visibility = ["//crates/views:__pkg__"],
 )
 
