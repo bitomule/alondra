@@ -4,7 +4,7 @@
   "view": "tasks",
   "key": "tasks",
   "client": "ios",
-  "version": "vdb0e9abf9b9a22a6",
+  "version": "vaebaa5a0db56eb0b",
   "cursor": "cursor-1",
   "title": "Tasks",
   "status": {
@@ -305,7 +305,14 @@
     },
     {
       "id": "finished",
-      "title": "Completed",
+      "title": "Delivered",
+      "count": 0,
+      "collapsed": true,
+      "items": []
+    },
+    {
+      "id": "cancelled",
+      "title": "Cancelled",
       "count": 0,
       "collapsed": true,
       "items": []

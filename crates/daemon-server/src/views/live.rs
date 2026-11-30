@@ -612,7 +612,8 @@ async fn gather_inner(
     let (task_since, task_started, cancel_reasons) = if clock_only { (BTreeMap::new(), BTreeMap::new(), BTreeMap::new()) } else {
         let (times, started, reasons) = (read.task_state_times, read.task_started_times, read.cancel_reasons);
         let visible = || state.tasks.values().filter(|task| !task.archived);
-        let since = visible()
+        let searching = keys.iter().any(|key| key.starts_with("search?"));
+        let since = state.tasks.values().filter(|task| searching || !task.archived)
             .filter_map(|task| times.get(&task.id).map(|at| (task.id.0.clone(), timestamp(*at))))
             .collect();
         let started = visible().filter_map(|task| {
@@ -1001,6 +1002,7 @@ async fn gather_keyed(
     if let Some(query) = keys.iter().filter_map(|key| key.strip_prefix("search?q=")).next() {
         let query = url::form_urlencoded::parse(format!("q={query}").as_bytes())
             .find(|(name, _)| name == "q").map(|(_, value)| value.into_owned()).unwrap_or_default();
+        let query = query.trim();
         if query.chars().count() >= 3 {
             let path = format!("/agents/search?q={}", url::form_urlencoded::byte_serialize(query.as_bytes()).collect::<String>());
             let search_revision = search_source_revision(client, state);

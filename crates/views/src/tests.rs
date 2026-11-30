@@ -21,6 +21,8 @@ mod spec_view_tests;
 mod task_flow_tests;
 #[path = "account_usage_tests.rs"]
 mod account_usage_tests;
+#[path = "task_lists_tests.rs"]
+mod task_lists_tests;
 
 fn inbox_badge(state: &DomainState) -> u32 {
     super::inbox_badge(&alondra_domain_model::ReadIndex::build(state))
@@ -2464,7 +2466,7 @@ fn tasks_hide_zero_scheduled_count_and_clear_completed_until_completed_work_exis
     let mut state = fixture();
     state.revision = 5;
     let clear = |state: &DomainState, client: Client| render(state, &LiveSnapshot::default(), client, Lang::Es, "tasks", "")
-        .sections.into_iter().find(|section| section.id == "finished").unwrap()
+        .sections.into_iter().find(|section| section.id == "cancelled").unwrap()
         .actions.into_iter().find(|action| action.id.starts_with("clear_completed:view@"));
     let view = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, "tasks", "");
     let scheduled = view.sections.iter().find(|section| section.id == "scheduled").unwrap();
@@ -2474,8 +2476,8 @@ fn tasks_hide_zero_scheduled_count_and_clear_completed_until_completed_work_exis
     state.tasks.get_mut(&"t-1".into()).unwrap().state = TaskState::Cancelled;
     for client in [Client::Ios, Client::Mac, Client::Tui] {
         let view = render(&state, &LiveSnapshot::default(), client, Lang::Es, "tasks", "");
-        let finished = view.sections.iter().find(|section| section.id == "finished").unwrap();
-        assert_eq!(finished.title.as_deref(), Some("Completadas"), "{client:?}");
+        let finished = view.sections.iter().find(|section| section.id == "cancelled").unwrap();
+        assert_eq!(finished.title.as_deref(), Some("Canceladas"), "{client:?}");
         assert_eq!(finished.count, Some(1), "{client:?}: a cancelled task is completed work");
         let action = clear(&state, client).unwrap_or_else(|| panic!("{client:?}: {:?}", finished.actions));
         assert_eq!(action.label, "Limpiar completadas");
@@ -2484,14 +2486,14 @@ fn tasks_hide_zero_scheduled_count_and_clear_completed_until_completed_work_exis
         assert!(!view.sections.iter().any(|section| section.id == "archived" || section.id == "actions"), "{client:?}");
     }
     assert_eq!(render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, "tasks", "")
-        .sections.iter().find(|section| section.id == "finished").unwrap().title.as_deref(), Some("Completed"));
+        .sections.iter().find(|section| section.id == "cancelled").unwrap().title.as_deref(), Some("Cancelled"));
 
     state.tasks.get_mut(&"t-1".into()).unwrap().archived = true;
     let mut request = state.requests[&"r-1".into()].clone();
     (request.id, request.closed) = ("r-answered".into(), true);
     state.requests.insert(request.id.clone(), request);
-    let finished = |state: &DomainState| render(state, &LiveSnapshot::default(), Client::Ios, Lang::En, "tasks?section=finished&after=0", "")
-        .sections.into_iter().find(|section| section.id == "finished").unwrap();
+    let finished = |state: &DomainState| render(state, &LiveSnapshot::default(), Client::Ios, Lang::En, "tasks?section=cancelled&after=0", "")
+        .sections.into_iter().find(|section| section.id == "cancelled").unwrap();
     let rows: Vec<String> = finished(&state).items.iter().filter_map(|item| match item { Item::Row(row) => Some(row.id.clone()), _ => None }).collect();
     assert!(rows.iter().all(|id| id.contains("r-answered")) && !rows.is_empty(), "the cleared task is gone, the request answered without tasks stays: {rows:?}");
     assert!(clear(&state, Client::Ios).is_some(), "a request answered without tasks is still there to clear");
@@ -2619,8 +2621,8 @@ fn a_request_answered_without_tasks_leaves_the_list_and_one_closed_without_an_an
         assert!(rows_with_parents(&view).iter().all(|(_, row)| row.id != "r-1"), "{client:?}: its answer is on its card in the inbox");
     }
     state.requests.get_mut(&"r-1".into()).unwrap().answer = None;
-    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "tasks?section=finished&after=0", "");
-    let finished = view.sections.iter().find(|section| section.id == "finished").unwrap();
+    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "tasks?section=cancelled&after=0", "");
+    let finished = view.sections.iter().find(|section| section.id == "cancelled").unwrap();
     let Item::Row(row) = &finished.items[0] else { panic!("request row") };
     assert_eq!(row.subtitle.as_deref(), Some("Finished"));
 }
@@ -4704,21 +4706,25 @@ fn more_loads_the_next_finished_page() {
         let id = format!("r-{index:02}");
         let mut request = Request::new(id.clone().into(), format!("Request {index:02}"));
         request.closed = true;
+        request.withdrawn = true;
         state.requests.insert(id.into(), request);
     }
-    let live = LiveSnapshot::default();
+    let live = LiveSnapshot {
+        request_times: (0..25).map(|index| (format!("r-{index:02}"), format!("2026-10-01T09:{:02}:00", 59 - index))).collect(),
+        ..LiveSnapshot::default()
+    };
     let folded = render(&state, &live, Client::Ios, Lang::En, "tasks", "");
-    let finished = folded.sections.iter().find(|section| section.id == "finished").unwrap();
-    assert!(finished.items.is_empty(), "the list only says how many finished requests there are");
+    let finished = folded.sections.iter().find(|section| section.id == "cancelled").unwrap();
+    assert!(finished.items.is_empty(), "the list only says how many cancelled requests there are");
     let more = finished.more.as_ref().unwrap();
-    assert_eq!((more.key.as_str(), more.remaining, finished.count), ("tasks?section=finished&after=0", 25, Some(25)));
+    assert_eq!((more.key.as_str(), more.remaining, finished.count), ("tasks?section=cancelled&after=0", 25, Some(25)));
     let first = render(&state, &live, Client::Ios, Lang::En, &more.key, "");
-    let finished = first.sections.iter().find(|section| section.id == "finished").unwrap();
+    let finished = first.sections.iter().find(|section| section.id == "cancelled").unwrap();
     assert_eq!(finished.items.len(), 20);
     let more = finished.more.as_ref().unwrap();
-    assert_eq!((more.key.as_str(), more.remaining), ("tasks?section=finished&after=20", 5));
+    assert_eq!((more.key.as_str(), more.remaining), ("tasks?section=cancelled&after=20", 5));
     let second = render(&state, &live, Client::Ios, Lang::En, &more.key, "");
-    let finished = second.sections.iter().find(|section| section.id == "finished").unwrap();
+    let finished = second.sections.iter().find(|section| section.id == "cancelled").unwrap();
     let ids: Vec<&str> = finished.items.iter().filter_map(|item| {
         if let Item::Row(row) = item { Some(row.id.as_str()) } else { None }
     }).collect();

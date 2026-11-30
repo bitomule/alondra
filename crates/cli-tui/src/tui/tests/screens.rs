@@ -15,7 +15,7 @@ const WEEKLY: &str = "Parcel · mejora semanal";
 fn open_finished(app: &mut App, domain: &DomainState, live: &LiveSnapshot) {
     app.open_sections.insert("finished".into());
     app.on_msg(Msg::ViewSection {
-        section: "finished".into(),
+        section: "finished".into(), key: "tasks?section=finished&after=0".into(),
         result: Ok(build(domain, live, "tasks?section=finished&after=0")),
     });
 }
@@ -23,6 +23,11 @@ fn open_finished(app: &mut App, domain: &DomainState, live: &LiveSnapshot) {
 pub(super) fn task_screen(domain: &DomainState, live: &LiveSnapshot, request: &str, task: &str) -> App {
     let mut app = app_on(Screen::Tasks, build(domain, live, "tasks"));
     open_finished(&mut app, domain, live);
+    app.open_sections.insert("cancelled".into());
+    app.on_msg(Msg::ViewSection {
+        section: "cancelled".into(), key: "tasks?section=cancelled&after=0".into(),
+        result: Ok(build(domain, live, "tasks?section=cancelled&after=0")),
+    });
     let shown = app.shown_home().unwrap();
     let entries = view_render::entries(&shown, &app.open_sections, &app.open_rows);
     let row = entries.iter().find(|(_, _, link)| matches!(link,
@@ -66,7 +71,7 @@ pub(super) fn minutes_ago(minutes: i64) -> String {
     iso(alondra_core::now_millis() - minutes * 60_000)
 }
 
-fn task(id: &str, request: &str, agent: Option<&str>, title: &str, state: TaskState) -> Task {
+pub(super) fn task(id: &str, request: &str, agent: Option<&str>, title: &str, state: TaskState) -> Task {
     Task {
         id: id.into(),
         request_id: request.into(),
@@ -395,7 +400,7 @@ fn completed_starts_folded_and_enter_on_the_header_opens_and_folds_it() {
     let mut app = app_on(Screen::Tasks, build(&domain, &live, "tasks"));
     let folded = rendered(&mut app, 100, 30);
     dump("tasks (finished folded)", &folded);
-    assert!(folded.contains("▸ COMPLETADAS"), "{folded}");
+    assert!(folded.contains("▸ ENTREGADAS"), "{folded}");
     assert!(!folded.contains(WEEKLY), "{folded}");
     let finished = app.home_view.as_ref().unwrap().sections.iter().find(|section| section.id == "finished").unwrap();
     assert!(finished.items.is_empty(), "the list view only says how many finished requests there are");
@@ -404,16 +409,16 @@ fn completed_starts_folded_and_enter_on_the_header_opens_and_folds_it() {
     app.move_inbox(header as isize);
     press(&mut app, KeyCode::Enter);
     app.on_msg(Msg::ViewSection {
-        section: "finished".into(),
+        section: "finished".into(), key: "tasks?section=finished&after=0".into(),
         result: Ok(build(&domain, &live, "tasks?section=finished&after=0")),
     });
     let open = rendered(&mut app, 100, 30);
     dump("tasks (finished open)", &open);
-    assert!(open.contains("▾ COMPLETADAS") && open.contains(WEEKLY), "{open}");
+    assert!(open.contains("▾ ENTREGADAS") && open.contains(WEEKLY), "{open}");
 
     press(&mut app, KeyCode::Char('o'));
     let again = rendered(&mut app, 100, 30);
-    assert!(again.contains("▸ COMPLETADAS") && !again.contains(WEEKLY), "{again}");
+    assert!(again.contains("▸ ENTREGADAS") && !again.contains(WEEKLY), "{again}");
 }
 
 /// A task whose node kept stopping closes without a delivery: the terminal says so, with what
@@ -487,8 +492,8 @@ fn the_completed_header_offers_clear_completed_and_shift_a_empties_it_at_once() 
     open_finished(&mut app, &domain, &live);
     let before = rendered(&mut app, 100, 30);
     dump("tasks (completed, before clearing)", &before);
-    let header = lines_with(&before, "COMPLETADAS");
-    assert!(header.len() == 1 && header[0].contains(" A  Limpiar completadas │") && header[0].contains("COMPLETADAS 3"), "{before}");
+    let header = lines_with(&before, "ENTREGADAS");
+    assert!(header.len() == 1 && header[0].contains(" A  Limpiar completadas │") && header[0].contains("ENTREGADAS 3"), "{before}");
     assert!(before.contains(NIGHTLY), "{before}");
 
     app.on_key(KeyEvent::new(KeyCode::Char('A'), KeyModifiers::SHIFT));
@@ -498,7 +503,7 @@ fn the_completed_header_offers_clear_completed_and_shift_a_empties_it_at_once() 
     let cleared = rendered(&mut app, 100, 30);
     dump("tasks (completed, just cleared)", &cleared);
     assert!(!cleared.contains(NIGHTLY) && !cleared.contains("Limpiar completadas"), "{cleared}");
-    assert!(!cleared.contains("COMPLETADAS"), "an empty section is not drawn: {cleared}");
+    assert!(!cleared.contains("ENTREGADAS"), "an empty section is not drawn: {cleared}");
     app.on_key(KeyEvent::new(KeyCode::Char('A'), KeyModifiers::SHIFT));
     assert_eq!(app.posted.borrow().len(), 1, "an emptied section offers nothing to clear");
 
@@ -520,7 +525,7 @@ fn the_completed_header_offers_clear_completed_and_shift_a_empties_it_at_once() 
     app.on_msg(Msg::home(Ok(build(&cleared, &live, "tasks"))));
     let after = rendered(&mut app, 100, 30);
     dump("tasks (completed, cleared and confirmed)", &after);
-    assert!(!after.contains(NIGHTLY) && !after.contains("COMPLETADAS"), "the page opened before clearing does not stay: {after}");
+    assert!(!after.contains(NIGHTLY) && !after.contains("ENTREGADAS"), "the page opened before clearing does not stay: {after}");
 }
 
 /// `task` waits on a plan card that proposes one spec file, the state in which its screen offers the editor.

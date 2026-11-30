@@ -14,6 +14,9 @@ pub(crate) mod md;
 mod optimistic;
 mod restore;
 mod rules;
+mod failed_views;
+mod search;
+mod section_pages;
 mod sheet;
 mod mcp_servers;
 mod metrics;
@@ -45,6 +48,9 @@ mod sheet_tests;
 #[cfg(test)]
 #[path = "tui/tests/shots.rs"]
 mod shots;
+#[cfg(test)]
+#[path = "tui/tests/task_lists.rs"]
+mod task_lists_tests;
 #[cfg(test)]
 mod views_tests;
 
@@ -128,11 +134,15 @@ use crate::ops;
 use crate::runtime::{Activity, Runtime, TaskHistory};
 use dropped::{Chip, Upload};
 use input::TextInput;
+use failed_views::FailedViews;
+use section_pages::Loaded;
+pub use search::Search;
 use keys::{Cmd, Keymap};
 use md::Block;
 
 const SETTLE_MS: i64 = 700;
 const FLASH_MS: i64 = 4500;
+const ENDED_GROUPS: [&str; 2] = ["finished", "cancelled"];
 /// How long a notice that an answer did not arrive stays on screen.
 const NOTICE_MS: i64 = 12_000;
 const CLOCK_MS: i64 = 20_000;
@@ -559,36 +569,11 @@ impl Target {
     }
 }
 
-/// What the daemon found for a search nothing local matched.
-pub enum Remote {
-    Idle,
-    Pending,
-    Done {
-        query: String,
-        via: String,
-        sessions: Vec<String>,
-    },
-    Failed(String),
-}
-
-pub struct Search {
-    pub input: TextInput,
-    pub editing: bool,
-    pub typed_at: i64,
-    pub remote: Remote,
-}
-
 #[cfg(test)]
 impl Msg {
     /// The screen's view as the answer to the newest request.
     fn home(result: Result<ViewDocument, crate::client::availability::ViewFailure>) -> Msg {
         Msg::ViewHome(u64::MAX, result)
-    }
-}
-
-impl Search {
-    pub fn query(&self) -> String {
-        self.input.text().trim().to_lowercase()
     }
 }
 
@@ -599,6 +584,7 @@ enum Msg {
     /// The rows of a folded section, asked for when the user opened it.
     ViewSection {
         section: String,
+        key: String,
         result: Result<ViewDocument, String>,
     },
     ViewCard {
@@ -808,7 +794,13 @@ pub struct App {
     /// Views whose folded sections the user opened.
     pub open_folds: BTreeSet<String>,
     /// The rows of each opened section, fetched apart: the list view only says how many there are.
-    pub section_pages: BTreeMap<String, alondra_view_model::Section>,
+    pub(crate) section_pages: BTreeMap<String, Loaded>,
+    loading_pages: BTreeMap<String, section_pages::Load>,
+    refused: FailedViews,
+    /// The detail a search left on screen for a task the list does not show, until the cursor moves.
+    kept_detail: Option<String>,
+    #[cfg(test)]
+    asked_views: std::cell::RefCell<Vec<String>>,
     /// The selected task's controls as the daemon computed them, by the revision they were read at.
     pub task_actions: HashMap<TaskId, (Revision, Vec<AvailableAction>)>,
     task_actions_asked: HashSet<(TaskId, Revision)>,
@@ -1295,6 +1287,11 @@ impl App {
             open_checks: BTreeSet::new(),
             open_folds: BTreeSet::new(),
             section_pages: BTreeMap::new(),
+            loading_pages: BTreeMap::new(),
+            refused: FailedViews::default(),
+            kept_detail: None,
+            #[cfg(test)]
+            asked_views: Default::default(),
             task_actions: HashMap::new(),
             task_actions_asked: HashSet::new(),
             interactions: HashMap::new(),
@@ -1448,7 +1445,7 @@ impl App {
                 .is_some_and(|r| r.find.as_ref().is_some_and(|f| f.editing))
             || (self.screen == Screen::Tasks
                 && self.reader.is_none()
-                && self.search.as_ref().is_some_and(|s| s.editing))
+                && self.search.is_some())
     }
 
     fn load_selected_view(&mut self) {
@@ -1458,16 +1455,11 @@ impl App {
         if self.home_view.as_ref().is_some_and(|view| view.key == key)
             || self.card_view.as_ref().is_some_and(|view| view.key == key)
             || self.card_view_asked.as_deref() == Some(&key)
+            || self.refused.refused(&key)
         {
             return;
         }
-        self.card_view_asked = Some(key.clone());
-        self.spawn(move |tx, target| {
-            let result = Client::for_target(target, Duration::from_secs(25))
-                .views(&key, None)
-                .map_err(|e| format!("{e:#}"));
-            let _ = tx.send(Msg::ViewCard { key, result });
-        });
+        self.request_view(key);
     }
 
     /// The card the detail shows, when it is the selected one.
@@ -1478,7 +1470,7 @@ impl App {
     }
 
     fn selected_view_key(&self) -> Option<String> {
-        if let Some(key) = self.view_navigation.last() {
+        if let Some(key) = self.view_navigation.last().or(self.kept_detail.as_ref().filter(|_| self.screen == Screen::Tasks)) {
             return Some(key.clone());
         }
         if let (Some(selected), Some(view)) = (self.sel.as_ref(), self.shown_home()) {
@@ -1528,23 +1520,20 @@ impl App {
         });
     }
 
-    /// Asks for the rows of a folded section of the list on screen.
-    pub(super) fn load_section(&mut self, id: &str) {
-        let Some(key) = self.home_view.as_ref()
-            .and_then(|home| home.sections.iter().find(|section| section.id == id))
-            .filter(|section| section.collapsed && section.items.is_empty())
-            .and_then(|section| section.more.as_ref())
-            .map(|more| more.key.clone())
-        else {
-            self.section_pages.remove(id);
-            return;
-        };
-        let section = id.to_owned();
+    /// Notes a view this terminal asks the daemon for.
+    fn asked(&self, _key: &str) {
+        #[cfg(test)]
+        self.asked_views.borrow_mut().push(_key.to_owned());
+    }
+
+    fn request_view(&mut self, key: String) {
+        self.card_view_asked = Some(key.clone());
+        self.asked(&key);
         self.spawn(move |tx, target| {
             let result = Client::for_target(target, Duration::from_secs(25))
                 .views(&key, None)
                 .map_err(|e| format!("{e:#}"));
-            let _ = tx.send(Msg::ViewSection { section, result });
+            let _ = tx.send(Msg::ViewCard { key, result });
         });
     }
 
@@ -1969,6 +1958,7 @@ impl App {
             self.card_view_asked = None;
         }
         self.load_selected_view();
+        self.ask_search();
         self.sync_open_views();
     }
 
@@ -2003,15 +1993,7 @@ impl App {
                 self.offline = false;
                 self.reconcile();
             }
-            Msg::ViewSection { section, result } => match result {
-                Ok(page) => {
-                    if let Some(rows) = page.sections.into_iter().find(|part| part.id == section) {
-                        self.section_pages.insert(section, rows);
-                        self.reconcile();
-                    }
-                }
-                Err(error) => self.fail(error),
-            },
+            Msg::ViewSection { section, key, result } => self.page_arrived(section, key, result),
             Msg::ViewHome(ticket, Err(error)) => {
                 if ticket < self.home_ticket {
                     return;
@@ -2043,25 +2025,13 @@ impl App {
                 if metrics::reads(&key) {
                     self.metrics_loaded(&key, Ok(&view));
                 }
-                if view.view == alondra_view_model::SETTLED_VIEW {
+                if key.starts_with("search?") {
+                    self.search_answered(&key, Ok(view));
+                } else if view.view == alondra_view_model::SETTLED_VIEW {
                     if self.selected_view_key().as_deref() == Some(&key) {
                         self.close_settled_card(&key, view);
                     }
                 } else if self.selected_view_key().as_deref() == Some(&key) {
-                    if key.starts_with("search") {
-                        if let Some(search) = self.search.as_mut() {
-                            let query = search.query();
-                            let sessions = view_render::rows(&view)
-                                .into_iter()
-                                .map(|(row, _)| row.id.clone())
-                                .collect();
-                            search.remote = Remote::Done {
-                                query,
-                                via: "Views".into(),
-                                sessions,
-                            };
-                        }
-                    }
                     self.card_view_asked = None;
                     self.view_data_epoch = Some(view.data_epoch.clone());
                     self.card_view = Some(view);
@@ -2080,13 +2050,11 @@ impl App {
                 if metrics::reads(&key) {
                     self.metrics_loaded(&key, Err(&error));
                 }
-                if self.card_view_asked.as_deref() == Some(&key) {
-                    if key.starts_with("search") {
-                        if let Some(search) = self.search.as_mut() {
-                            search.remote = Remote::Failed(error.clone());
-                        }
-                    }
+                if key.starts_with("search?") {
+                    self.search_answered(&key, Err(error));
+                } else if self.card_view_asked.as_deref() == Some(&key) {
                     self.card_view_asked = None;
+                    self.refused.remember(&key);
                     self.fail(error);
                 }
             }
@@ -2099,6 +2067,9 @@ impl App {
                     self.card_view_asked = None;
                     self.screen_view_asked = None;
                     self.load_screen_view();
+                }
+                if self.offline {
+                    self.refused.ask_all_again();
                 }
                 self.connected = true;
                 self.offline = false;
@@ -2431,6 +2402,9 @@ impl App {
 
     /// The home view as the user sees it: cards whose action is in flight are not there.
     pub(super) fn shown_home(&self) -> Option<std::borrow::Cow<'_, ViewDocument>> {
+        if let Some(results) = self.search_list() {
+            return Some(std::borrow::Cow::Owned(results));
+        }
         let home = self.home_view.as_ref()?;
         let paged = |section: &alondra_view_model::Section| section.collapsed && section.items.is_empty()
             && self.open_sections.contains(&section.id) && self.section_pages.contains_key(&section.id);
@@ -2440,12 +2414,16 @@ impl App {
         }
         let mut shown = home.clone();
         view_render::lift_blocks(&mut shown.sections);
+        // Clearing ended work empties both of its groups, whichever header it was pressed from.
+        let cleared = ENDED_GROUPS.iter().any(|id| self.optimistic.hides(&Key(view_render::section_key(id))));
         for section in &mut shown.sections {
-            if paged(section) && let Some(page) = self.section_pages.get(&section.id) {
+            if paged(section) && let Some(Loaded { section: page, .. }) = self.section_pages.get(&section.id) {
                 section.items = page.items.clone();
                 section.more = page.more.clone();
             }
-            if self.optimistic.hides(&Key(view_render::section_key(&section.id))) {
+            if self.optimistic.hides(&Key(view_render::section_key(&section.id)))
+                || cleared && ENDED_GROUPS.contains(&section.id.as_str())
+            {
                 section.items.clear();
                 section.more = None;
                 section.actions.clear();
@@ -2512,36 +2490,8 @@ impl App {
             }
         } else if let Some(c) = self.composer.as_mut() {
             c.input.insert_str(s);
-        } else if let Some(search) = self.search.as_mut().filter(|s| s.editing) {
-            search.input.insert_str(&md::one_line(s));
-            search.typed_at = now_millis();
-            search.remote = Remote::Pending;
-            self.update_search_view();
-        }
-    }
-
-    fn update_search_view(&mut self) {
-        let Some(query) = self.search.as_ref().map(Search::query) else {
-            return;
-        };
-        self.agent_idx = 0;
-        self.agent_sel = None;
-        let key = if query.is_empty() {
-            "search".to_owned()
         } else {
-            format!(
-                "search?{}",
-                url::form_urlencoded::Serializer::new(String::new())
-                    .append_pair("q", &query)
-                    .finish()
-            )
-        };
-        if let Some(current) = self.view_navigation.last_mut() {
-            *current = key;
-            self.card_view = None;
-            self.card_view_asked = None;
-            self.load_selected_view();
-            self.sync_open_views();
+            self.type_in_search(|input| input.insert_str(&md::one_line(s)));
         }
     }
 
@@ -2601,7 +2551,7 @@ impl App {
         if self.screen == Screen::Tasks
             && self.reader.is_none()
             && !self.schedules_open
-            && self.search.as_ref().is_some_and(|s| s.editing)
+            && self.search.is_some()
         {
             self.search_key(k);
             return Flow::Go;
@@ -2623,6 +2573,8 @@ impl App {
 
     fn show(&mut self, screen: Screen) {
         self.screen = screen;
+        self.search = None;
+        self.kept_detail = None;
         self.card_menu = None;
         self.elicitation = None;
         self.view_navigation.clear();
@@ -3565,43 +3517,6 @@ impl App {
                 .and_then(|reply| comments_delivered(&reply, ok));
             let _ = tx.send(Msg::Posted { key: Some(key), result });
         });
-    }
-
-    pub fn search_key(&mut self, k: KeyEvent) {
-        let Some(s) = self.search.as_mut() else {
-            return;
-        };
-        match k.code {
-            KeyCode::Esc => {
-                self.search = None;
-                if self
-                    .view_navigation
-                    .last()
-                    .is_some_and(|key| key.starts_with("search"))
-                {
-                    self.view_navigation.pop();
-                    self.card_view = None;
-                    self.card_view_asked = None;
-                    self.load_selected_view();
-                    self.sync_open_views();
-                }
-            }
-            KeyCode::Enter | KeyCode::Down | KeyCode::Up | KeyCode::Tab => {
-                s.editing = false;
-                if s.query().is_empty() {
-                    self.search = None;
-                }
-            }
-            _ => {
-                let before = s.query();
-                s.input.handle(k);
-                if s.query() != before {
-                    s.typed_at = now_millis();
-                    s.remote = Remote::Pending;
-                    self.update_search_view();
-                }
-            }
-        }
     }
 
 }

@@ -45,6 +45,7 @@ incremental_rust_test(
         "//fixtures/views:metrics",
         "//fixtures/views:newer_daemon",
     ],
+    compile_data = ["//:specs/tui-task-lists/boundary.toml"],
     edition = "2024",
     version = VERSION,
     deps = ["//crates/domain-rules:domain_rules"] + all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_DEPS + [
@@ -70,6 +71,18 @@ filegroup(
     name = "sources",
     srcs = glob(["src/**/*.rs"]),
     visibility = ["//crates/alondra:__pkg__"],
+)
+
+# The component tui-task-lists and its suite, for the test that validates the repository's specs.
+filegroup(
+    name = "tui_task_lists_files",
+    srcs = [
+        "src/tui/failed_views.rs",
+        "src/tui/search.rs",
+        "src/tui/section_pages.rs",
+        "src/tui/tests/task_lists.rs",
+    ],
+    visibility = ["//:__pkg__"],
 )
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])

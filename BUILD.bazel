@@ -61,8 +61,10 @@ filegroup(
         "//crates/engine-sdk:stage_handover_files",
         "//crates/store:stage_handover_files",
         "//crates/views:account_usage_files",
+        "//crates/cli-tui:tui_task_lists_files",
         "//crates/views:disk_gate_files",
         "//crates/views:task_flow_files",
+        "//crates/views:task_lists_files",
     ],
     visibility = ["//crates/spec-engine:__pkg__"],
 )
@@ -92,6 +94,11 @@ exports_files(
 exports_files(
     ["specs/account-usage/boundary.toml"],
     visibility = ["//crates/views:__pkg__"],
+)
+
+exports_files(
+    ["specs/tui-task-lists/boundary.toml"],
+    visibility = ["//crates/cli-tui:__pkg__"],
 )
 
 exports_files(

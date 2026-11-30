@@ -17,6 +17,8 @@ mod merge_method;
 mod branch_update;
 pub mod metrics;
 mod misc;
+mod search;
+mod task_lists;
 mod pacing;
 mod provider_unavailable;
 pub mod pr_status;
@@ -108,7 +110,7 @@ pub fn build(key: &str, context: RenderContext<'_>) -> Result<View, BuildError> 
         Family::Document => details::document(tail(), &context)?,
         Family::PullRequest => details::pull_request(tail(), &context)?,
         Family::Sidebar => sidebar::build(&context)?,
-        Family::Tasks => tasks::list(key, &context)?,
+        Family::Tasks => task_lists::list(key, &context)?,
         Family::Task => tasks::detail(tail(), &context)?,
         Family::Request => tasks::request(tail(), &context)?,
         Family::Orchestrator => misc::orchestrator(key, &context),
@@ -116,7 +118,7 @@ pub fn build(key: &str, context: RenderContext<'_>) -> Result<View, BuildError> 
         Family::Schedule => schedules::editor(key, &context)?,
         Family::NewRequest => misc::new_request(key, &context)?,
         Family::IssuePicker => misc::issue_picker(key, &context)?,
-        Family::Search => misc::search(key, &context)?,
+        Family::Search => search::search(key, &context)?,
         Family::Machine => misc::machine(&context),
         Family::McpServers => mcp_servers::build(&context),
         Family::Accounts => accounts::list(&context),

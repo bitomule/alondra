@@ -68,6 +68,11 @@ public struct MacPresentationFeature: Sendable {
         public var undelivered: Set<String> = []
         /// Whether the sidebar leaves a row out: answered here and not yet given back by the daemon.
         public func hides(_ id: String) -> Bool { optimistic.hides(id, undelivered: undelivered) }
+        /// Whether a section of a view is left out; clearing ended work empties both of its groups, whichever header asked.
+        public func hidesSection(_ id: String) -> Bool {
+            let ended = ["finished", "cancelled"]
+            return ended.contains(id) ? ended.contains(where: hides) : hides(id)
+        }
         public var activeForm: AlondraContract.Form?
         public var pickerFieldID: String?
         public var pickerDocument: ViewDocument?

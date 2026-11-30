@@ -149,7 +149,7 @@ impl McpServers {
                 "The logs of this Mac with everything private left out; you see exactly what is sent before it leaves",
                 "Los logs de este Mac con todo lo privado fuera; antes de que salga ves exactamente lo que se envía"
             ).into()),
-            badges: vec![], trailing: None, depth: 0, struck: false, kind: None, children: vec![], folded: false, actions: vec![], account: None, model: None,
+            badges: vec![], trailing: None, depth: 0, struck: false, kind: None, children: vec![], folded: false, actions: vec![], account: None, model: None, listed_in: None,
         }
     }
 
@@ -182,7 +182,7 @@ impl McpServers {
         Row {
         account: None, model: None,
             id: SERVERS_ROW.into(), link: None, icon: Icon::Machine, title, subtitle: None, badges: vec![], trailing: None, depth: 0,
-            struck: false, kind: None, children: vec![], folded: false, actions: vec![],
+            struck: false, kind: None, children: vec![], folded: false, actions: vec![], listed_in: None,
         }
     }
 
@@ -191,7 +191,7 @@ impl McpServers {
             id: METRICS_ROW.into(), link: None, icon: Icon::History,
             title: tr!("Cost, tokens and how tasks went", "Coste, tokens y cómo fueron las tareas").to_owned(),
             subtitle: None, badges: vec![], trailing: None, depth: 0, struck: false, kind: None, children: vec![], folded: false, actions: vec![],
-            account: None, model: None,
+            account: None, model: None, listed_in: None,
         }
     }
 
