@@ -1679,7 +1679,7 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
 |---|---|
 | Out | no entry in `asking`/queue/`turn_waits` |
 | Waiting (start) | `asking[key]`, or a `launch_queue` row, or a pause that `returns()` |
-| Waiting (turn) | `waits_for_turn` in the domain + `turn_waits[task]` |
+| Waiting (turn) | `waits_for_turn` in the domain + `turn_waits[task]`; a task held on its host-lost card never waits for a turn (`DomainState::held_on_lost_host`, checked by `passes_gate_in`) |
 | Admitted (start/return) | `admitted` contains `(key, at)` and `now-at < IN_FLIGHT` |
 | Turn granted | `turns ∋ task` |
 | Turn taken | `taken[task] ⊇ slot_waiters` |
@@ -1801,6 +1801,16 @@ truth = ["memory", "sqlite:provider_execution_owners"]
 | Released (idle_release) | `lifecycle.host_released()` and the `Owner` finished |
 | Waiting for space | `waiting_for_space ∋ task` |
 | Lost | host-lost card in the domain + `host_losses_told` |
+
+- **Lost holds until the user answers**: a task held on its host-lost card (a `Pause` card of the user that offers
+  `RETAKE`) does not pass the gate (`node_machine.rs::passes_gate_in` → `held_on_lost_host`), so no input of it waits
+  for a slot and `go_on` never calls `take_if_unowned` for it. Before, its re-queued input took a slot at once, the
+  gate took the task over with a fresh host, and a successful launch closed the card as `retake` for the user: a
+  session that could not be resumed was retried several times a second, without end. Its ways out are the user's
+  answer (`retake_lost` → `retake_manually`) and a message of the user (`TellNode` settles the card first). A daemon
+  start may still take it over once (`take_all`). Test:
+  `sdk_owner::tests::a_task_on_the_lost_host_card_is_not_taken_over_by_the_gate_until_the_user_answers`; scenario
+  `restart-loses-a-host-and-a-retake-brings-it-back` (`retake-failed`).
 
 - **Lost for want of a sign-in** (Antigravity): when the host's last batch carries the `authentication_required`
   code of `alondra/accountBlocked`, or of `alondra/inputRefused` before `agy` took the input
@@ -7239,18 +7249,20 @@ truth = ["memory"]
 
 - **Kind**: explicit (struct with two maps). **Defined in**: `crates/cli-tui/src/tui/optimistic.rs:24-171`; used in `crates/cli-tui/src/tui.rs:1605-1654` (send), `2356-2442` (answer), `2444-2483` (timer), `2075` (reconcile).
 - **Source of truth**: TUI process memory, one per Mac tab (`App.optimistic`, `tui.rs:759`). Since G9 (issue #526) the automatic restart carries the `Sending` entries of every tab to the new process in `Restore::unconfirmed` (`MacAnswers` per Mac id), and `take_over` resumes them due at once. An entry whose request carries a secret (an account key, a secret card answer) is never written to the restore file: its card shows again in the new process unless the daemon applied it, and the file is a new `0600` file with a random name, created without following links (`restore.rs`). **Copies and derivatives**: the daemon keeps a receipt per `command_id` (UUID v4, `client.rs:783-789`).
-- **States** per command: `Sending{failures, retry_at: None}` (attempt in flight or just created), `Sending{retry_at: Some}` (waiting for retry), `Sending{overdue: true}` (30 s without confirmation; the card comes back), then removed. Per card: `Applied{version, epoch}` (hidden until a view with another version arrives).
+- **States** per command: `Sending{failures, retry_at: None}` (attempt in flight or just created), `Sending{retry_at: Some}` (waiting for retry), `Sending{overdue: true}` (30 s without confirmation; the card comes back unless `received`), `received` (the daemon answered `in_progress`: it holds the answer and still applies it; stored with a serde default), then removed. Per card: `Applied{version, epoch}` (hidden until a view with another version arrives).
 - **Events, guards, effects**:
 
 | From | Event [guard] | To / effect |
 |---|---|---|
 | none | `begin` (submit) [no equal action in flight] | Sending; card hidden; POST /actions |
 | Sending | equal submit [`same_action`: same action_id, option_id, input] | same command, `again`: began=now, overdue=false; the same request is resent |
-| Sending | response Unsent/Unanswered/Running | `failed`: retry_at = now + 1,2,4,8,15,15... s |
+| Sending | response Unsent/Unanswered | `failed`: retry_at = now + 1,2,4,8,15,15... s |
+| Sending | response Running (`in_progress`) | `running`: received=true, then as `failed` |
 | Sending (retry_at <= now) | tick | `due`: the same `command_id` is resent |
-| Sending | 30 s without confirmation | overdue=true; the card returns with a notice; keeps retrying without limit |
+| Sending | 30 s without confirmation [not received] | overdue=true; the card returns with a notice; keeps retrying without limit |
+| Sending | 30 s without confirmation [received] | overdue=true; the card stays out; a pending notice says the Mac received the answer and still applies it; keeps asking |
 | Sending | response Done/Started | removed; Applied{version = current home} |
-| Sending | response Refused/Failed/Unknown/Changed | removed; the card returns if it was not already back |
+| Sending | response Refused/Failed/Unknown/Changed | removed; the card returns if it was not already back (a received answer's card is still out, so it returns) |
 | Sending/Applied | view of another `data_epoch` | removed without notice |
 | Applied | view with a version different from the stored one | removed (the view wins) |
 
