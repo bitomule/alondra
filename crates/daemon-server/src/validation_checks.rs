@@ -10,9 +10,8 @@ use alondra_domain_model::DeliveredCapture;
 use alondra_engine_ports::kept_images::HomeImages;
 use alondra_domain_model::{
     Command, CommitReading, DeclaringTest, DeliveredScenario, DeliveredSection, DeliveredSpec, DeliveredSuite, DeliveredValidation, DeliveredVerdict, DomainError, DomainState,
-    DeliveryTarget, Interaction, InteractionId, InteractionPayload, RoundState, Task, TaskId, ValidationKind,
+    DeliveryTarget, Interaction, InteractionId, InteractionPayload, RoundState, SystemCard, Task, TaskId, ValidationKind,
 };
-use alondra_domain_model::open_pr_delivery::OPEN_PR_DELIVERY_PREFIX;
 use alondra_engine_ports::spec_worktrees::SpecWorktrees;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -246,14 +245,14 @@ fn without_evidence(state: &DomainState) -> impl Iterator<Item = (&Task, &Intera
         let delivery = state.interactions.get(task.final_presentation.as_ref()?)?;
         let missing = !delivery.withdrawn
             && matches!(delivery.payload, InteractionPayload::Delivery { is_final: true, .. })
-            && (!task.validation.rounds.is_empty() || presented_by_alondra(&delivery.id))
+            && (!task.validation.rounds.is_empty() || presented_by_alondra(delivery))
             && task.validation.delivered(&delivery.id).is_none();
         missing.then_some((task, delivery))
     })
 }
 
-fn presented_by_alondra(delivery: &InteractionId) -> bool {
-    delivery.0.starts_with(OPEN_PR_DELIVERY_PREFIX)
+fn presented_by_alondra(delivery: &Interaction) -> bool {
+    delivery.system_card == Some(SystemCard::OpenPrDelivery)
 }
 
 /// The evidence of a delivery already stored, read from the commit it delivered and compared with
@@ -279,7 +278,7 @@ fn recovered(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: &DomainSt
 /// The deliveries without their evidence a pass has to read: every one when Alondra starts,
 /// afterwards the ones Alondra presents itself, each once while it runs.
 fn due<'a>(state: &'a DomainState, starting: bool, tried: &'a BTreeSet<InteractionId>) -> impl Iterator<Item = (&'a Task, &'a Interaction)> {
-    without_evidence(state).filter(move |(_, delivery)| (starting || presented_by_alondra(&delivery.id)) && !tried.contains(&delivery.id))
+    without_evidence(state).filter(move |(_, delivery)| (starting || presented_by_alondra(delivery)) && !tried.contains(&delivery.id))
 }
 
 fn recover_pass(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: &DomainState, starting: bool, tried: &mut BTreeSet<InteractionId>) -> Vec<(TaskId, InteractionId, Result<Option<DeliveredValidation>, String>)> {
@@ -648,7 +647,8 @@ mod tests {
             assert_shows_what_was_validated(&shown_of(&repo, &state));
         }
 
-        let by_alondra = presented(&repo, implementer, &sha('3'), &format!("{OPEN_PR_DELIVERY_PREFIX}ana-app-1-7"));
+        let mut by_alondra = presented(&repo, implementer, &sha('3'), "alondra-delivers");
+        by_alondra.interactions.get_mut(&InteractionId("alondra-delivers".into())).unwrap().system_card = Some(SystemCard::OpenPrDelivery);
         let mut tried = BTreeSet::new();
         let kept = recover_pass(&repo, &NoImages, &by_alondra, false, &mut tried);
         assert_shows_what_was_validated(kept[0].2.as_ref().unwrap().as_ref().expect("Alondra's own delivery keeps it too"));
