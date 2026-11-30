@@ -85,7 +85,3 @@ pub async fn pr_sizes(domain: &dyn Runtime, gh: &dyn alondra_engine_ports::githu
         }
     }
 }
-
-#[cfg(test)]
-#[path = "metrics_capture_tests.rs"]
-mod tests;

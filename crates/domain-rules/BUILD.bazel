@@ -31,6 +31,7 @@ rules_crate(
         "//crates/engine-doubles:__pkg__",
         "//crates/engine-github:__pkg__",
         "//crates/engine-kernel:__pkg__",
+        "//crates/engine-kernel-api:__pkg__",
         "//crates/engine-orchestrator:__pkg__",
         "//crates/engine-sdk:__pkg__",
         "//crates/machine-model:__pkg__",

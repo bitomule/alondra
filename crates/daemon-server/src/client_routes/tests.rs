@@ -1065,7 +1065,7 @@ async fn a_task_waits_for_room_on_the_disk_and_starts_once_the_disk_has_it() {
     let fixture = Fixture::start().await;
     memory(&fixture, alondra_core::MemoryPressure::Normal, &[alondra_core::now_millis()]);
     seed_work(&fixture);
-    alondra_daemon_engine::domain_store::admit_through_sdk(&fixture.domain, &"task-1".into(), "agent-a");
+    alondra_engine_kernel::domain_store::admit_through_sdk(&fixture.domain, &"task-1".into(), "agent-a");
     let input = fixture.domain.state().unwrap().lifecycle_of(&"task-1".into()).unwrap().pending_inputs()[0].as_str().to_owned();
     fixture.command(Actor::System, "turn-1", Command::RecordRuntimeFacts { task_id: "task-1".into(), generation: 2, facts: vec![
         alondra_domain_model::RuntimeObservation::ResourceAvailable,

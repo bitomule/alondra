@@ -1,4 +1,4 @@
-use alondra_engine_kernel::sdk_backend::SdkOf as _;
+use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use crate::engine::OrchestratorOf as _;
 use crate::domain_store::batch_effects::BatchReport;
 use crate::orchestrator_process::{Output, Stream, bounded};
@@ -670,7 +670,7 @@ candidates=[{model="fixture-model",reasoning_effort="high"}]
         assert_eq!(runtime.conversation.as_ref().and_then(|conversation| conversation.last_words.as_deref()), Some("Normal Codex batch handled"), "the normal Handled path keeps its native result for the next conversation's handoff");
         assert_eq!(f.pending(), 0);
         assert_eq!(f.attempts(), ["handed"]);
-        assert!(f.domain().state().unwrap().requests[&"normal-codex-request".into()].closed);
+        assert!(f.domain().state().requests[&"normal-codex-request".into()].closed);
         let run = runtime.last_run_id.as_deref().unwrap();
         assert!(!std::fs::read_dir(&state_root).unwrap().any(|entry| entry.unwrap().file_name().to_string_lossy().starts_with("orchestrator-")),
             "the batch's folder goes once its host ended with everything it observed recorded");
@@ -701,8 +701,8 @@ candidates=[{model="fixture-model",reasoning_effort="high"}]
     async fn actual_native_request_rejections_park_the_executor_without_retry_or_account_rotation() {
         for mode in ["bad_request", "context_exceeded"] {
             let (f,trace)=on_codex(|_|BTreeMap::from([("ALONDRA_FAKE_MODE".into(),mode.into())]));
-            let accounts = f.domain().state().unwrap().accounts.clone();
-            let usage = f.domain().state().unwrap().account_usage.clone();
+            let accounts = f.domain().state().accounts.clone();
+            let usage = f.domain().state().account_usage.clone();
             f.tell("rejected-request", "Run this request only after correcting its native rejection");
             f.tick().await;
             let runtime = crate::domain_orchestrator::load(&f.executor.home).unwrap();
@@ -710,7 +710,7 @@ candidates=[{model="fixture-model",reasoning_effort="high"}]
             assert!(runtime.retry_at.is_none(), "a precise request rejection must never schedule another automatic attempt");
             assert!(runtime.active_run.is_some(), "the existing actionable interruption remains pending");
             assert!(runtime.batch_handoffs.is_empty(), "request rejection cannot trigger quota account rotation");
-            assert_eq!(f.domain().state().unwrap().accounts, accounts); assert_eq!(f.domain().state().unwrap().account_usage, usage);
+            assert_eq!(f.domain().state().accounts, accounts); assert_eq!(f.domain().state().account_usage, usage);
             let run = runtime.last_run_id.clone();
             f.tick().await;
             let after = crate::domain_orchestrator::load(&f.executor.home).unwrap(); assert_eq!(after.last_run_id, run); assert!(after.retry_at.is_none());
@@ -739,8 +739,8 @@ candidates=[{model="fixture-model",reasoning_effort="high"}]
                 assert!(runtime.failure.is_none(),"a refusal nobody recorded ran nothing, so restart recovery replays it and nobody is asked: {:?}",runtime.failure);
             } else if failed_write.is_some() { f.tick().await; }
             let runtime=crate::domain_orchestrator::load(&f.executor.home).unwrap();let run=runtime.last_run_id.as_deref().unwrap();if !cold_restart { assert!(!matches!(runtime.failure,Some(crate::domain_orchestrator::Failure::Denied|crate::domain_orchestrator::Failure::Interrupted)),"a policy denial before any call never asks the user: {:?} ({refuse_report} {failed_write:?})",runtime.failure);
-                assert!(!f.domain().state().unwrap().interactions.keys().any(|id|id.0.starts_with(alondra_domain_model::orchestrator_batch::BATCH_PROBLEM_PREFIX)),"nothing ran, so nobody is asked");
-                if failed_write.is_none() { assert_eq!(f.domain().state().unwrap().accounts.iter().find(|account|account.provider==Provider::Codex).map(|account|account.state),Some(AccountState::PolicyRefused),"the refused account takes no new work until it changes"); } }
+                assert!(!f.domain().state().interactions.keys().any(|id|id.0.starts_with(alondra_domain_model::orchestrator_batch::BATCH_PROBLEM_PREFIX)),"nothing ran, so nobody is asked");
+                if failed_write.is_none() { assert_eq!(f.domain().state().accounts.iter().find(|account|account.provider==Provider::Codex).map(|account|account.state),Some(AccountState::PolicyRefused),"the refused account takes no new work until it changes"); } }
             let reports:Vec<(u64,Vec<u8>,String)>={let conn=rusqlite::Connection::open(crate::domain_store::active_path(&f.executor.home)).unwrap();let mut query=conn.prepare("SELECT cursor,digest,report FROM orchestrator_batch_reports WHERE run=?1 ORDER BY cursor").unwrap();query.query_map([run],|row|Ok((u64::try_from(row.get::<_,i64>(0)?).unwrap(),row.get(1)?,row.get(2)?))).unwrap().map(|row|row.unwrap()).collect()};
             let directory=std::fs::read_dir(&state_root).unwrap().map(|entry|entry.unwrap().path()).find(|path|path.file_name().unwrap().to_string_lossy().starts_with("orchestrator-"));
             if !refuse_report {

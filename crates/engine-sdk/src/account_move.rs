@@ -1,8 +1,8 @@
 //! Reconciles historical account-move journals without selecting another account for a started
 //! node. Pre-admission moves are undone; an already committed destination is recovered only
 //! after positive evidence that its native execution started. The old journal format stays readable.
-use alondra_engine_kernel::sdk_backend::SdkOf as _;
-use alondra_engine_kernel::domain_runtime::RuntimeRecords as _;
+use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
+use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
 use alondra_daemon_engine_model::LaunchOptionsFile as _;
 use crate::sdk_owner::SdkOwners as _;
 use crate::engine::EngineOf as _;
@@ -37,7 +37,7 @@ fn enabled(_domain: &dyn Runtime) -> bool {
 }
 
 fn policy(domain: &dyn Runtime) -> Policy {
-    alondra_engine_kernel::accounts_file::config(domain.home()).map(|config| config.distribution.policy).unwrap_or_default()
+    alondra_engine_kernel_api::accounts_file::config(domain.home()).map(|config| config.distribution.policy).unwrap_or_default()
 }
 
 fn moves(domain: &dyn Runtime) -> Vec<AccountMove> {
@@ -98,7 +98,7 @@ fn plan(domain: &dyn Runtime, held: &ClaudeHeld, to: AccountId, now: Millis) -> 
     let node = state.tasks.get(&held.task).and_then(|task| task.agent_id.clone()).context("the task has no node")?;
     let lifecycle = state.lifecycle_of(&held.task).map_err(|error| anyhow::anyhow!(error.message))?;
     let stamp = lifecycle.execution().context("the task has no execution")?;
-    anyhow::ensure!(alondra_engine_kernel::accounts_file::share_sessions(domain, &held.account, &to),
+    anyhow::ensure!(alondra_engine_kernel_api::accounts_file::share_sessions(domain, &held.account, &to),
         "account {to} does not read the conversations of account {}, so the session would not resume there", held.account);
     let mut store = domain.store().lock_or_exit("the domain store");
     let metadata = store.conversation_metadata(&held.task, stamp.conversation().as_str())?.context("its Claude session is not known")?;
@@ -321,7 +321,7 @@ pub async fn run(domain: Arc<dyn Runtime>) {
 #[path = "account_move/tests.rs"]
 mod tests;
 
-alondra_engine_kernel::extension!(Moves);
+alondra_engine_kernel_api::extension!(Moves);
 
 pub trait MovesOf {
     fn moves(&self) -> &Moves;

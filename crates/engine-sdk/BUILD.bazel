@@ -59,7 +59,7 @@ application_crate(
     deps = all_crate_deps(normal = True) + WORKSPACE_DEPS + [
         "//crates/daemon-engine-model:daemon_engine_model",
         "//crates/daemon-support:daemon_support",
-        "//crates/engine-kernel:engine_kernel",
+        "//crates/engine-kernel-api:engine_kernel_api",
     ],
 )
 
@@ -75,11 +75,13 @@ TEST_HOOKS_DEPS = [
     "//crates/daemon-support:daemon_support",
     "//crates/engine-doubles:engine_doubles",
     "//crates/engine-kernel:engine_kernel",
+    "//crates/engine-kernel-api:engine_kernel_api",
 ]
 
 # The rest of the engine, for the tests that open it whole (the feature whole-engine).
 WHOLE_ENGINE_DEPS = [
     "//crates/daemon-engine:daemon_engine",
+    "//crates/host:host",
     "//crates/engine-admission:engine_admission",
     "//crates/engine-github:engine_github",
     "//crates/engine-mcp:engine_mcp",
@@ -149,7 +151,7 @@ incremental_rust_test(
 incremental_rust_test(
     name = "engine_sdk_engine_test",
     size = "large",
-    srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs", "//crates/daemon-engine:src/wiring/owner_fixtures.rs"],
+    srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs", "//crates/daemon-engine:fixtures"],
     compile_data = SDK_TEST_COMPILE_DATA,
     crate_features = ["whole-engine"],
     crate_name = "alondra_engine_sdk",
@@ -166,7 +168,7 @@ incremental_rust_test(
 incremental_rust_test(
     name = "engine_sdk_codex_test",
     size = "medium",
-    srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
+    srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs", "//crates/daemon-engine:fixtures"],
     compile_data = SDK_TEST_COMPILE_DATA,
     crate_features = [
         "codex",
@@ -190,7 +192,7 @@ incremental_rust_test(
 low_opt_rust_test(
     name = "engine_sdk_host_test",
     size = "large",
-    srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
+    srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs", "//crates/daemon-engine:fixtures"],
     compile_data = SDK_TEST_COMPILE_DATA,
     crate_features = [
         "real-hosts",

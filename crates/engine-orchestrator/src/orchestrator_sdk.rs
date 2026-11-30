@@ -131,7 +131,7 @@ fn stop(host: Box<dyn BatchHost>, directory: &Path, spent: Option<&Path>) {
 /// Writes conversation `session` of the orchestrator, which ran on `account`, condensed into its
 /// working directory `directory`, from Claude Code's transcript of it. `None` when the transcript
 /// cannot be found or read: the new conversation then goes on from the domain alone.
-pub(crate) fn keep_conversation(domain: &crate::domain_runtime::DomainRuntime, backend: &crate::sdk_backend::SdkBackend, home: &Path,
+pub(crate) fn keep_conversation(domain: &dyn alondra_engine_ports::Runtime, backend: &crate::sdk_backend::SdkBackend, home: &Path,
     account: &alondra_core::accounts::AccountId, directory: &Path, session: &str) -> Option<std::path::PathBuf> {
     let backend = backend.for_provider(alondra_core::accounts::Provider::Claude, home)
         .and_then(|backend| backend.for_account(home, account, &domain.engine().registered_accounts(home, alondra_core::accounts::Provider::Claude)))
@@ -156,7 +156,7 @@ pub(crate) fn remove_folder(state_directory: &Path) {
 
 /// Whether Claude Code still keeps a transcript of conversation `session` on `account`; `None`
 /// when that cannot be told.
-pub(crate) fn conversation_kept(domain: &crate::domain_runtime::DomainRuntime, backend: &crate::sdk_backend::SdkBackend, home: &Path,
+pub(crate) fn conversation_kept(domain: &dyn alondra_engine_ports::Runtime, backend: &crate::sdk_backend::SdkBackend, home: &Path,
     account: &alondra_core::accounts::AccountId, directory: &Path, session: &str) -> Option<bool> {
     let backend = backend.for_provider(alondra_core::accounts::Provider::Claude, home)
         .and_then(|backend| backend.for_account(home, account, &domain.engine().registered_accounts(home, alondra_core::accounts::Provider::Claude)))

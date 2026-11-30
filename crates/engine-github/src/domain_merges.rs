@@ -12,7 +12,7 @@ use alondra_core::clock;
 use alondra_core::clock::Instant;
 use crate::domain_github::{GhFailure, execute_system, pr_url};
 use crate::pr_identity::{identify, read_start};
-use crate::domain_runtime::DomainRuntime;
+use alondra_engine_ports::Runtime;
 use crate::domain_store::StoreError;
 use alondra_domain_model::{
     AuthorizationId, CardSpec, Command, DeliveryTarget, DomainError, DomainState, Feedback, FeedbackTarget, Instruction, InteractionId, InteractionPayload,
@@ -120,7 +120,7 @@ pub async fn draft_refusal(state: &DomainState, targets: &[DeliveryTarget], gith
     None
 }
 
-fn observe_status(domain: &DomainRuntime, pr_id: &PrId, status: &Status) -> Result<bool> {
+fn observe_status(domain: &dyn Runtime, pr_id: &PrId, status: &Status) -> Result<bool> {
     recorded(execute_system(domain, Command::ObservePrState { pr_id: pr_id.clone(),
         head: status.head.clone(), base: status.base.clone(), state: status.state,
         merged_head: (status.state == PrState::Merged).then(|| status.head.clone()) }))
@@ -191,9 +191,9 @@ impl Merger {
     }
 
     /// Merges what is due. `true` while something waits, so the caller looks again.
-    pub async fn merge_due(&mut self, domain: &DomainRuntime, github: &impl PrMerger) -> Result<bool> {
+    pub async fn merge_due(&mut self, domain: &dyn Runtime, github: &impl PrMerger) -> Result<bool> {
         let mut waiting = false;
-        let due = due(&*domain.state()?);
+        let due = due(&*domain.state());
         let open: BTreeSet<_> = due.iter().map(|item| item.pr.id.clone()).collect();
         self.forget_all_but(domain, &open);
         for item in due {
@@ -234,8 +234,8 @@ impl Merger {
         self.transient.values().filter(|retry| retry.at > now).map(|retry| retry.at - now).fold(self.poll, Duration::min)
     }
 
-    async fn retarget_stack(&mut self, domain: &DomainRuntime, github: &impl PrMerger, item: &Due, key: &ProviderPrKey, status: Status) -> Result<Option<Status>> {
-        let state = domain.state()?;
+    async fn retarget_stack(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, key: &ProviderPrKey, status: Status) -> Result<Option<Status>> {
+        let state = domain.state();
         let Some(stack) = state.tasks.get(&item.pr.task_id).and_then(|task| task.stack.as_ref()).cloned() else {
             return self.retarget_sibling(domain, github, item, key, status).await;
         };
@@ -262,7 +262,7 @@ impl Merger {
         };
         if !observe_status(domain, &item.pr.id, &current)? { return Ok(None); }
         if current.state != PrState::Open || current.head != item.head || current.base != status.base { return Ok(None); }
-        let state = domain.state()?;
+        let state = domain.state();
         if state.tasks.get(&item.pr.task_id).and_then(|task| task.stack.as_ref()) != Some(&stack)
             || !due(&state).iter().any(|now| now.pr.id == item.pr.id && now.head == item.head
                 && now.presentation == item.presentation && now.authorization == item.authorization)
@@ -275,8 +275,8 @@ impl Merger {
 
     /// A pull request opened on the branch of another pull request of its own task, with no stack declared:
     /// it waits until that one is merged, then moves onto the default branch before it merges.
-    async fn retarget_sibling(&mut self, domain: &DomainRuntime, github: &impl PrMerger, item: &Due, key: &ProviderPrKey, status: Status) -> Result<Option<Status>> {
-        let state = domain.state()?;
+    async fn retarget_sibling(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, key: &ProviderPrKey, status: Status) -> Result<Option<Status>> {
+        let state = domain.state();
         let siblings: Vec<_> = state.pull_requests.values().filter(|other| other.id != item.pr.id && other.task_id == item.pr.task_id
             && other.is_tracked() && other.same_repository_as(&item.pr)).cloned().collect();
         if siblings.is_empty() { return Ok(Some(status)); }
@@ -305,7 +305,7 @@ impl Merger {
         Ok(Some(status))
     }
 
-    async fn move_onto(&mut self, domain: &DomainRuntime, github: &impl PrMerger, item: &Due, key: &ProviderPrKey, default: &str) -> Result<Option<Status>> {
+    async fn move_onto(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, key: &ProviderPrKey, default: &str) -> Result<Option<Status>> {
         if let Err(error) = github.retarget(&item.pr, key, default).await {
             self.troubled(domain, &item.pr, &error);
             return Ok(None);
@@ -318,7 +318,7 @@ impl Merger {
         Ok((current.state == PrState::Open && current.head == item.head && current.base == default).then_some(current))
     }
 
-    async fn step(&mut self, domain: &DomainRuntime, github: &impl PrMerger, item: &Due) -> Result<Step> {
+    async fn step(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due) -> Result<Step> {
         let started = read_start();
         let status = match github.status(&item.pr).await {
             Ok(status) => {
@@ -382,13 +382,13 @@ impl Merger {
         }
         if status.merge_state == MergeState::Conflicting {
             self.clear_action(domain, pr);
-            let update = domain.state()?.branch_update;
+            let update = domain.state().branch_update;
             hand_back(domain, item, &format!("it has conflicts with {base}: {how}", base = status.base, how = update.summary(&status.base)))?;
             return Ok(Step::Settled);
         }
         let mut bypass = false;
         match &status.checks {
-            Checks::Failed(names) => match failing_checks(&*domain.state()?, item) {
+            Checks::Failed(names) => match failing_checks(&*domain.state(), item) {
                 FailingChecks::NotRequired => self.clear_action(domain, pr),
                 FailingChecks::BlockedByOthers => return Ok(Step::Wait),
                 FailingChecks::Required => {
@@ -438,7 +438,7 @@ impl Merger {
             Some(authorization) => authorization.clone(),
             None => {
                 crate::domain_verdicts::read(domain, github, pr).await?;
-                let revision = domain.state()?.revision;
+                let revision = domain.state().revision;
                 let authorization = AuthorizationId(format!("auto-{}-{}-{revision}", item.presentation, pr.id));
                 let authorize = Command::AuthorizeMerge { authorization_id: authorization.clone(), presentation_id: item.presentation.clone(),
                     pr_id: pr.id.clone(), expected_head: item.head.clone(), method: item.method, despite_pending_message: false };
@@ -448,7 +448,7 @@ impl Merger {
                 authorization
             }
         };
-        let state = domain.state()?;
+        let state = domain.state();
         let Some(attempt) = state.merge_authorizations.get(&authorization) else { return Ok(Step::Wait) };
         if attempt.attempt == MergeAttemptState::Unclaimed || attempt.claimed_by.is_some() {
             let claim = Command::ClaimMergeAuthorization { authorization_id: authorization.clone(),
@@ -457,7 +457,7 @@ impl Merger {
                 return Ok(Step::Wait);
             }
         }
-        if !still_due(&*domain.state()?, item, &authorization) {
+        if !still_due(&*domain.state(), item, &authorization) {
             return Ok(Step::Settled);
         }
         let marked = match github.is_draft(pr).await {
@@ -467,10 +467,10 @@ impl Merger {
         if let Err(failure) = marked {
             return self.not_ready(domain, item, &failure);
         }
-        if !still_due(&*domain.state()?, item, &authorization) {
+        if !still_due(&*domain.state(), item, &authorization) {
             return Ok(Step::Settled);
         }
-        if domain.state()?.tasks.get(&pr.task_id).is_some_and(|task| task.stack.is_some()) {
+        if domain.state().tasks.get(&pr.task_id).is_some_and(|task| task.stack.is_some()) {
             match github.status(pr).await {
                 Ok(current) if current == status => {}
                 Ok(current) if current.state == PrState::Merged => {
@@ -481,7 +481,7 @@ impl Merger {
                 Err(error) => { self.troubled(domain, pr, &error); return Ok(Step::Wait); }
             }
         }
-        if !still_due(&*domain.state()?, item, &authorization) { return Ok(Step::Settled); }
+        if !still_due(&*domain.state(), item, &authorization) { return Ok(Step::Settled); }
         let merged = if bypass {
             github.merge_bypassing(pr, key, &item.head, item.method).await
         } else {
@@ -509,9 +509,9 @@ impl Merger {
 
     /// The user authorized the merge and every required check still missing is one GitHub lets
     /// the signed-in account bypass. An auto-merge always waits for its checks.
-    async fn may_bypass(&self, domain: &DomainRuntime, github: &impl PrMerger, item: &Due, base: &str, missing: &[String]) -> Result<bool> {
+    async fn may_bypass(&self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, base: &str, missing: &[String]) -> Result<bool> {
         let by_user = match &item.authorization {
-            Some(authorization) => domain.state()?.merge_authorizations.get(authorization).is_some_and(|a| a.user_id != Feedback::ALONDRA),
+            Some(authorization) => domain.state().merge_authorizations.get(authorization).is_some_and(|a| a.user_id != Feedback::ALONDRA),
             None => false,
         };
         if !by_user || self.bypass_refused.contains(&item.pr.id) {
@@ -527,7 +527,7 @@ impl Merger {
     }
 
     /// `gh pr merge` failed: what GitHub says of the PR now decides, never what gh wrote.
-    async fn merge_failed(&mut self, domain: &DomainRuntime, github: &impl PrMerger, item: &Due, failure: &GhFailure) -> Result<Step> {
+    async fn merge_failed(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, failure: &GhFailure) -> Result<Step> {
         let pr = &item.pr;
         if failure.needs_setup() {
             self.merge_troubled(domain, pr, failure);
@@ -588,7 +588,7 @@ impl Merger {
         Ok(Step::Settled)
     }
 
-    fn not_ready(&mut self, domain: &DomainRuntime, item: &Due, failure: &GhFailure) -> Result<Step> {
+    fn not_ready(&mut self, domain: &dyn Runtime, item: &Due, failure: &GhFailure) -> Result<Step> {
         if failure.needs_setup() {
             self.merge_troubled(domain, &item.pr, failure);
             return Ok(Step::Wait);
@@ -605,7 +605,7 @@ impl Merger {
     }
 
     /// A failure GitHub may not repeat: tried again after a doubling wait, then handed back.
-    fn retry(&mut self, domain: &DomainRuntime, item: &Due, failure: &GhFailure) -> Result<Step> {
+    fn retry(&mut self, domain: &dyn Runtime, item: &Due, failure: &GhFailure) -> Result<Step> {
         let pr = &item.pr;
         let failures = self.transient.get(&pr.id).map_or(0, |retry| retry.failures) + 1;
         if failures < TRANSIENT_MERGE_TRIES {
@@ -621,7 +621,7 @@ impl Merger {
 
     /// After `gh pr merge`, only GitHub saying MERGED records the merge; otherwise the PR waits
     /// in GitHub's merge queue.
-    async fn confirm(&mut self, domain: &DomainRuntime, github: &impl PrMerger, pr: &PullRequest) -> Result<Step> {
+    async fn confirm(&mut self, domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest) -> Result<Step> {
         match github.status(pr).await {
             Ok(status) if status.state == PrState::Merged => {
                 record_merged(domain, pr, &status)?;
@@ -634,8 +634,8 @@ impl Merger {
         }
     }
 
-    fn failed(&mut self, domain: &DomainRuntime, item: &Due, reason: &str) -> Result<()> {
-        let state = domain.state()?;
+    fn failed(&mut self, domain: &dyn Runtime, item: &Due, reason: &str) -> Result<()> {
+        let state = domain.state();
         for authorization in state.merge_authorizations.values().filter(|a| a.pr_id == item.pr.id
             && matches!(a.attempt, MergeAttemptState::Claimed | MergeAttemptState::Uncertain))
         {
@@ -649,7 +649,7 @@ impl Merger {
     /// Reading the PR failed. Only `gh` that needs installing or a sign-in counts toward the card
     /// at once; anything else raises it once it has gone on for `give_up`. GitHub's spent API
     /// limit never does: it resets by itself.
-    fn troubled(&mut self, domain: &DomainRuntime, pr: &PullRequest, failure: &GhFailure) {
+    fn troubled(&mut self, domain: &dyn Runtime, pr: &PullRequest, failure: &GhFailure) {
         if failure.rate_limited() {
             log!("GitHub's API limit is spent: {} is read again later ({failure})", pr.id);
             return;
@@ -659,13 +659,13 @@ impl Merger {
     }
 
     /// Merging needs `gh` set up or access to the repository, which only the user can give.
-    fn merge_troubled(&mut self, domain: &DomainRuntime, pr: &PullRequest, failure: &GhFailure) {
+    fn merge_troubled(&mut self, domain: &dyn Runtime, pr: &PullRequest, failure: &GhFailure) {
         let trouble = self.merge_trouble.entry(pr.id.clone()).or_insert_with(|| Trouble { count: 0, since: clock::instant(), card: None });
         raise_trouble(domain, pr, failure, true, trouble, self.give_up);
     }
 
     /// Everything kept about a PR that is no longer due, with the cards raised for it.
-    fn forget(&mut self, domain: &DomainRuntime, pr: &PrId) {
+    fn forget(&mut self, domain: &dyn Runtime, pr: &PrId) {
         self.waited.remove(pr);
         self.pressed.remove(pr);
         self.transient.remove(pr);
@@ -678,7 +678,7 @@ impl Merger {
         }
     }
 
-    fn forget_all_but(&mut self, domain: &DomainRuntime, due: &BTreeSet<PrId>) {
+    fn forget_all_but(&mut self, domain: &dyn Runtime, due: &BTreeSet<PrId>) {
         let known: BTreeSet<PrId> = self.waited.keys().chain(self.pressed.keys()).chain(self.transient.keys()).chain(self.queued.iter())
             .chain(self.bypass_refused.iter()).chain(self.trouble.keys()).chain(self.merge_trouble.keys())
             .chain(self.action.keys()).chain(self.review.keys()).cloned().collect();
@@ -693,7 +693,7 @@ impl Merger {
     }
 }
 
-fn raise_trouble(domain: &DomainRuntime, pr: &PullRequest, failure: &GhFailure, counts: bool, trouble: &mut Trouble, give_up: Duration) {
+fn raise_trouble(domain: &dyn Runtime, pr: &PullRequest, failure: &GhFailure, counts: bool, trouble: &mut Trouble, give_up: Duration) {
     let reason = failure.to_string();
     log!("cannot merge {}: {reason}", pr.id);
     if counts {
@@ -718,13 +718,13 @@ fn raise_trouble(domain: &DomainRuntime, pr: &PullRequest, failure: &GhFailure, 
 }
 
 impl Merger {
-    fn recovered(&mut self, domain: &DomainRuntime, pr: &PullRequest) {
+    fn recovered(&mut self, domain: &dyn Runtime, pr: &PullRequest) {
         if let Some(Trouble { card: Some(card), .. }) = self.trouble.remove(&pr.id) {
             let _ = domain.withdraw_problem(&card);
         }
     }
 
-    fn ask_action(&mut self, domain: &DomainRuntime, pr: &PullRequest, names: &[String]) {
+    fn ask_action(&mut self, domain: &dyn Runtime, pr: &PullRequest, names: &[String]) {
         if self.action.contains_key(&pr.id) {
             return;
         }
@@ -741,7 +741,7 @@ impl Merger {
 
     /// GitHub holds the merge until someone approves the PR: the acceptance stands and the node
     /// has nothing to fix.
-    fn ask_review(&mut self, domain: &DomainRuntime, pr: &PullRequest) {
+    fn ask_review(&mut self, domain: &dyn Runtime, pr: &PullRequest) {
         if self.review.contains_key(&pr.id) {
             return;
         }
@@ -757,20 +757,20 @@ impl Merger {
         }
     }
 
-    fn clear_review(&mut self, domain: &DomainRuntime, pr: &PullRequest) {
+    fn clear_review(&mut self, domain: &dyn Runtime, pr: &PullRequest) {
         if let Some(card) = self.review.remove(&pr.id) {
             let _ = domain.withdraw_problem(&card);
         }
     }
 
-    fn clear_action(&mut self, domain: &DomainRuntime, pr: &PullRequest) {
+    fn clear_action(&mut self, domain: &dyn Runtime, pr: &PullRequest) {
         if let Some(card) = self.action.remove(&pr.id) {
             let _ = domain.withdraw_problem(&card);
         }
     }
 }
 
-fn record_merged(domain: &DomainRuntime, pr: &PullRequest, status: &Status) -> Result<()> {
+fn record_merged(domain: &dyn Runtime, pr: &PullRequest, status: &Status) -> Result<()> {
     log!("{} is merged at {}", pr_url(&pr.host, &pr.repository, pr.number), status.head);
     recorded(execute_system(domain, Command::ObservePrState {
         pr_id: pr.id.clone(), head: status.head.clone(), base: status.base.clone(),
@@ -790,7 +790,7 @@ fn recorded(result: Result<(), StoreError>) -> Result<bool> {
     }
 }
 
-fn hand_back(domain: &DomainRuntime, item: &Due, reason: &str) -> Result<()> {
+fn hand_back(domain: &dyn Runtime, item: &Due, reason: &str) -> Result<()> {
     log!("handing {} back to its node: {reason}", item.pr.id);
     let pr = &item.pr;
     let body = alondra_domain_model::merge_failed_text(pr.number, &pr_url(&pr.host, &pr.repository, pr.number), &pr.base, reason);
@@ -809,11 +809,11 @@ fn next_backoff(backoff: Duration) -> Duration {
     (backoff * 2).min(LAST_BACKOFF)
 }
 
-pub async fn run(domain: Arc<DomainRuntime>, github: Arc<impl PrMerger>, mut merger: Merger) {
+pub async fn run(domain: Arc<dyn Runtime>, github: Arc<impl PrMerger>, mut merger: Merger) {
     let mut changed = domain.subscribe();
     let mut backoff = FIRST_BACKOFF;
     loop {
-        let pause = match merger.merge_due(&domain, &*github).await {
+        let pause = match merger.merge_due(&*domain, &*github).await {
             Ok(waiting) => {
                 backoff = FIRST_BACKOFF;
                 waiting.then(|| merger.pause())

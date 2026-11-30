@@ -1,7 +1,7 @@
 //! What the orchestrator reads with the case of a stopped node: the task's mission, the node's
 //! last words and its worktree, read when the case reaches it.
 use crate::engine::OrchestratorOf as _;
-use crate::domain_runtime::DomainRuntime;
+use alondra_engine_ports::Runtime;
 use alondra_domain_model::{DomainState, Interaction, Scope, Task, WorktreeOrigin};
 use std::path::Path;
 
@@ -9,13 +9,13 @@ const MISSION_SHOWN: usize = 4_000;
 const WORDS_SHOWN: usize = 2_000;
 
 /// The case's context, or nothing for a message that is not a case.
-pub(crate) fn context(domain: &DomainRuntime, state: &DomainState, case: &Interaction) -> String {
+pub(crate) fn context(domain: &dyn Runtime, state: &DomainState, case: &Interaction) -> String {
     if !state.unsettled_stall(case) {
         return String::new();
     }
     let Scope::Task { task_id } = &case.scope else { return String::new() };
     let Some(task) = state.tasks.get(task_id) else { return String::new() };
-    let plan = domain.launch_plan(task_id).ok().flatten();
+    let plan = domain.launch_plan(task_id);
     let mission = plan.as_ref().and_then(|plan| plan.mission.clone())
         .or_else(|| state.requests.get(&task.request_id).map(|request| request.body.clone()))
         .unwrap_or_default();

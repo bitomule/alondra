@@ -6,12 +6,12 @@ use std::sync::atomic::Ordering;
 const STALLED_AFTER: Duration = Duration::from_secs(5 * 60);
 
 pub(crate) struct HostGuard {
-    domain: Arc<DomainRuntime>,
+    domain: Arc<dyn alondra_engine_ports::Runtime>,
     run: String,
 }
 impl HostGuard {
     pub(crate) fn attach(
-        domain: Arc<DomainRuntime>,
+        domain: Arc<dyn alondra_engine_ports::Runtime>,
         run: &str,
         stop: alondra_engine_ports::agent_host::HostStop,
     ) -> Result<Self> {

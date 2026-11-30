@@ -19,7 +19,11 @@ use std::time::Duration;
 
 #[path = "../../engine-sdk/src/engine_fixtures.rs"]
 mod engine_fixtures;
-use alondra_daemon_engine::test_support;
+#[path = "../../test_support.rs"]
+mod test_support;
+use alondrad::engine_opening;
+#[path = "../../daemon-engine/src/host_fixtures.rs"]
+mod host_fixtures;
 
 /// What the fixtures ask of the test crate that compiles them.
 mod engine_tests {
@@ -28,13 +32,13 @@ mod engine_tests {
 
     pub fn wired() {
         alondra_foundation::durability::relax();
-        alondra_daemon_engine::TEST_JOURNAL.get_or_init(|| &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules));
-        alondra_daemon_engine::wiring::open_with(crate::open_at);
+        alondra_engine_kernel::TEST_JOURNAL.get_or_init(|| &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules));
+        alondrad::engine_opening::open_with(crate::open_at);
     }
 }
 
 /// The engine the slice of this test opens: the daemon's, over the doubles of the Mac.
-fn open_at(home: &Path, database: &Path, files: &dyn alondra_engine_sdk::domain_store::JournalFiles) -> anyhow::Result<alondra_engine_sdk::domain_runtime::DomainRuntime> {
+fn open_at(home: &Path, database: &Path, files: &dyn alondra_engine_kernel::domain_store::JournalFiles) -> anyhow::Result<alondra_engine_kernel::domain_runtime::DomainRuntime> {
     let runtime = alondrad::wiring::open_at(home, database, files)?;
     alondra_engine_doubles::machine::wire(runtime.ports(), alondra_engine_ports::watcher::claude_home);
     alondra_agent_runtime::wire(runtime.ports(), Default::default());
@@ -241,8 +245,8 @@ impl Drop for RetainedNativeFixture {
 }
 
 fn prove_actual_daemon_adoption(mode: &str) {
-    alondra_daemon_engine::TEST_JOURNAL.get_or_init(|| &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules));
-    alondra_daemon_engine::wiring::open_with(open_at);
+    alondra_engine_kernel::TEST_JOURNAL.get_or_init(|| &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules));
+    alondrad::engine_opening::open_with(open_at);
     let (slice, driver, trace, profile) = daemon_fixture(mode);
     let mut retained = RetainedNativeFixture { slice, driver: Some(driver) };
     let slice = &retained.slice;

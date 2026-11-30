@@ -2,7 +2,9 @@
 //! ask of it (`OrchestratorEngine`, `AdmissionEngine`, `SdkEngine`) and the subsystems of the engine
 //! that hear of its commits. `alondrad` puts the whole engine together; the engine's own tests open
 //! a runtime with only its part.
-use crate::domain_runtime::{CommitObserver, DomainRuntime};
+use crate::domain_runtime::CommitObserver;
+#[cfg(test)]
+use crate::domain_runtime::DomainRuntime;
 use crate::domain_store::OutboxMessage;
 use crate::live::LiveOf as _;
 use crate::locks::Poisonable as _;
@@ -19,51 +21,37 @@ use alondra_domain_model::{AgentId, DomainError, DomainState, NodeEvent, StartFa
 use crate::contexts::ContextsOf as _;
 use std::collections::BTreeMap;
 use alondra_core::model_selection::{SelectionDecision, TaskSelection};
+#[cfg(test)]
 use alondra_engine_ports::journal::JournalFiles;
 use anyhow::Result;
 use std::path::Path;
 use std::sync::Arc;
 use tokio::sync::watch;
 
-/// The engine as its fixtures open it: as the test said on its thread with `open_with`, else, in the
-/// engine's own tests, the engine alone with the doubles of the ports it does not own.
+/// The engine as its own tests open it: as the test said on its thread with `open_with`, else the
+/// engine alone with the doubles of the ports it does not own.
+#[cfg(test)]
+pub use crate::thread_opening::{Opener, open_with};
+
+#[cfg(test)]
 pub fn open(home: &Path) -> Result<DomainRuntime> {
     open_at(home, &crate::domain_store::active_path(home))
 }
 
-/// `open` at `database`, on the journal the test set (`alondra_engine_kernel::TEST_JOURNAL`).
+#[cfg(test)]
 pub fn open_at(home: &Path, database: &Path) -> Result<DomainRuntime> {
-    #[cfg(test)]
-    {
-        alondra_foundation::durability::relax();
-        alondra_engine_kernel::TEST_JOURNAL.get_or_init(|| &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules));
-    }
+    alondra_foundation::durability::relax();
+    alondra_engine_kernel::TEST_JOURNAL.get_or_init(|| &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules));
     open_on(home, database, alondra_engine_kernel::test_journal())
 }
 
-/// `open_at` on `files`.
+#[cfg(test)]
 pub fn open_on(home: &Path, database: &Path, files: &dyn JournalFiles) -> Result<DomainRuntime> {
-    let open = TEST_OPEN.with(std::cell::Cell::get);
-    #[cfg(test)]
-    let open = open.or(Some(engine_alone as Opener));
-    let open = open.expect("a test that opens the engine's fixtures says how on its thread, with wiring::open_with");
-    open(home, database, files)
-}
-
-/// How a test opens a runtime at a home, its database and the journal it is kept in.
-pub type Opener = fn(&Path, &Path, &dyn JournalFiles) -> Result<DomainRuntime>;
-
-thread_local! {
-    static TEST_OPEN: std::cell::Cell<Option<Opener>> = const { std::cell::Cell::new(None) };
-}
-
-/// How the engine's fixtures open runtimes on this thread: a crate above the engine opens them with
-/// its observers and ports, as `alondrad` does when it puts the daemon together.
-pub fn open_with(open: Opener) {
-    TEST_OPEN.with(|current| current.set(Some(open)));
+    crate::thread_opening::opener().unwrap_or(engine_alone)(home, database, files)
 }
 
 /// The engine alone, with its own observers and the ports it gives the orchestrator and the gate.
+#[cfg(test)]
 pub fn open_engine_at(home: &Path, database: &Path, files: &dyn JournalFiles) -> Result<DomainRuntime> {
     let runtime = DomainRuntime::open_observed(home, database, files, Some(held_cards()), vec![
         Box::new(crate::gate::PauseResume),

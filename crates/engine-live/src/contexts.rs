@@ -211,7 +211,7 @@ impl Contexts {
     }
 }
 
-crate::extension!(Contexts, |runtime: &dyn alondra_engine_kernel::Runtime| Contexts::persisted_in(runtime.home()));
+crate::extension!(Contexts, |runtime: &dyn alondra_engine_kernel_api::Runtime| Contexts::persisted_in(runtime.home()));
 
 pub trait ContextsOf {
     fn contexts(&self) -> &Contexts;

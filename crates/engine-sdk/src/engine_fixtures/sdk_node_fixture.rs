@@ -1,6 +1,6 @@
 //! A node of the Agent SDK driven step by step, for the tests of pauses here and of what the
 //! screens show of it in `daemon-server`.
-use alondra_engine_sdk::domain_runtime::DomainRuntime;
+use alondra_engine_kernel::domain_runtime::DomainRuntime;
 use alondra_domain_model::{DomainState, TaskState};
 use alondra_core::Millis;
 use serde::{Deserialize, Serialize};
@@ -199,7 +199,7 @@ impl SdkNode {
 
     /// How many of the task's inputs the owner claimed to hand to its host.
     pub fn dispatched_inputs(&self) -> i64 {
-        rusqlite::Connection::open(alondra_engine_sdk::domain_store::active_path(&self.home)).unwrap()
+        rusqlite::Connection::open(alondra_engine_kernel::domain_store::active_path(&self.home)).unwrap()
             .query_row("SELECT count(*) FROM lifecycle_dispatches WHERE task_id=?1 AND kind='input' AND status NOT IN ('prepared','revoked')", [SDK_TASK], |row| row.get(0)).unwrap()
     }
 

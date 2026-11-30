@@ -2,21 +2,21 @@
 //! `AdmitExecution`, launches the host, sends each dispatch the store issued for its task,
 //! stages what the host observes and acknowledges it only once readers see the commit.
 //! Every step commits through `Runtime::own`; nothing here writes the store itself.
-use alondra_engine_kernel::sdk_backend::SdkOf as _;
-use alondra_engine_kernel::domain_runtime::RuntimeRecords as _;
+use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
+use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
 use alondra_daemon_engine_model::{LaunchOptionsFile as _, WrittenFailure as _};
 use alondra_engine_ports::gate::GateOf as _;
 use alondra_engine_ports::Runtime;
 use crate::engine::EngineOf as _;
 use alondra_engine_ports::sdk::{SessionStart, StartKind};
 use crate::account_move::MovesOf as _;
-use alondra_engine_kernel::bg_sessions::HandoversOf as _;
+use alondra_engine_kernel_api::bg_sessions::HandoversOf as _;
 use alondra_core::clock;
 use alondra_core::clock::Instant;
 use crate::locks::Poisonable as _;
-pub use alondra_engine_kernel::sdk_backend as backend;
+pub use alondra_engine_kernel_api::sdk_backend as backend;
 mod session_refresh;
-pub use alondra_engine_kernel::untaken;
+pub use alondra_engine_kernel_api::untaken;
 pub(crate) use alondra_daemon_engine_model::NativeAccountIdentity;
 use alondra_engine_ports::agent_workers::{AgentProvider, AgentWorker, Found, NativeLiveness, RecoveryRequest, Retained, WorkerConfiguration, WorkerProfile};
 use alondra_core::accounts::{AccountKey, Provider};
@@ -782,7 +782,7 @@ fn binding_for(rules: &dyn AgentProvider, backend: &SdkBackend, capabilities: BT
 }
 
 fn on_account_provider(domain: &dyn Runtime, started: &SdkBackend, provider: Provider, account: &alondra_core::accounts::AccountId) -> Result<SdkBackend, Failed> {
-    started.for_account_provider(domain.home(), provider, account, &alondra_engine_kernel::accounts_file::registered_provider(domain.home(), provider)).map_err(|error| Failed::new(format!("{error:#}")))
+    started.for_account_provider(domain.home(), provider, account, &alondra_engine_kernel_api::accounts_file::registered_provider(domain.home(), provider)).map_err(|error| Failed::new(format!("{error:#}")))
 }
 
 /// The adapter the root wired for `provider`.
@@ -3022,7 +3022,7 @@ pub struct Owners {
     pub driven_by_hand: Mutex<BTreeSet<AgentId>>,
 }
 
-alondra_engine_kernel::extension!(Owners);
+alondra_engine_kernel_api::extension!(Owners);
 
 pub trait SdkOwners {
     fn sdk_owners(&self) -> &Owners;

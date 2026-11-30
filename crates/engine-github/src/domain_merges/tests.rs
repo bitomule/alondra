@@ -1,3 +1,4 @@
+use crate::domain_runtime::DomainRuntime;
 use alondra_store_sqlite::AsSqlite as _;
 use super::*;
 use alondra_github_gh::GhCli;
@@ -125,11 +126,11 @@ fn problems(domain: &DomainRuntime) -> Vec<Interaction> {
 async fn an_accepted_delivery_is_merged_by_alondra_and_the_node_is_only_asked_to_clean_up() {
     let (_home, domain, github) = presented("accept", false);
     let mut merger = now();
-    assert!(!merger.merge_due(&domain, &github).await.unwrap());
+    assert!(!merger.merge_due(&*domain, &github).await.unwrap());
     assert!(github.merged.lock().unwrap().is_empty(), "nothing is merged before the user accepts");
     accept(&domain);
     assert_eq!(task(&domain), TaskState::WaitingDependency, "accepted, waiting for Alondra's merge");
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert_eq!(*github.merged.lock().unwrap(), vec![(7, HEAD.to_owned(), MergeMethod::Squash)]);
     let state = domain.state().unwrap();
     assert_eq!(state.pull_requests[&PrId::from("pr")].merged_head.as_deref(), Some(HEAD));
@@ -137,7 +138,7 @@ async fn an_accepted_delivery_is_merged_by_alondra_and_the_node_is_only_asked_to
     end_node(&domain);
     assert_eq!(task(&domain), TaskState::Done);
     assert_eq!(told(&domain), vec![cleanup_request("Task", &"t".into(), &[])]);
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert_eq!(github.merged.lock().unwrap().len(), 1, "a merged PR is not merged again");
 }
 
@@ -146,7 +147,7 @@ async fn the_users_merge_button_is_merged_with_the_method_they_chose() {
     let (_home, domain, github) = presented("authorize", false);
     command(&domain, user(), "authorize", Command::AuthorizeMerge { authorization_id: "auth".into(),
         presentation_id: "d".into(), pr_id: "pr".into(), expected_head: HEAD.into(), method: MergeMethod::Merge, despite_pending_message: false });
-    now().merge_due(&domain, &github).await.unwrap();
+    now().merge_due(&*domain, &github).await.unwrap();
     assert_eq!(*github.merged.lock().unwrap(), vec![(7, HEAD.to_owned(), MergeMethod::Merge)]);
     end_node(&domain);
     assert_eq!(task(&domain), TaskState::Done);
@@ -160,7 +161,7 @@ async fn a_message_right_after_the_merge_button_is_merged_and_the_task_stays_for
     command(&domain, user(), "authorize", Command::AuthorizeMerge { authorization_id: "auth".into(),
         presentation_id: "d".into(), pr_id: "pr".into(), expected_head: HEAD.into(), method: MergeMethod::Squash, despite_pending_message: false });
     command(&domain, Actor::System, "message", Command::TellNode { task_id: "t".into(), text: "Rename the button too".into(), from_user: true, answers: None });
-    now().merge_due(&domain, &github).await.unwrap();
+    now().merge_due(&*domain, &github).await.unwrap();
     assert_eq!(*github.merged.lock().unwrap(), vec![(7, HEAD.to_owned(), MergeMethod::Squash)], "the message does not take the merge back");
     let state = domain.state().unwrap();
     assert!(!state.tasks[&TaskId::from("t")].pending_user_inputs.is_empty(), "the message still waits for its answer");
@@ -172,7 +173,7 @@ async fn an_accepted_delivery_is_merged_with_the_method_set_in_settings() {
     let (_home, domain, github) = presented("accept-method", false);
     command(&domain, user(), "method", Command::SetMergeMethod { method: MergeMethod::Merge });
     accept(&domain);
-    now().merge_due(&domain, &github).await.unwrap();
+    now().merge_due(&*domain, &github).await.unwrap();
     assert_eq!(*github.merged.lock().unwrap(), vec![(7, HEAD.to_owned(), MergeMethod::Merge)]);
 }
 
@@ -181,7 +182,7 @@ async fn auto_merge_uses_the_method_set_in_settings_or_the_first_the_repository_
     for (preferred, merged) in [(MergeMethod::Merge, MergeMethod::Merge), (MergeMethod::Rebase, MergeMethod::Squash)] {
         let (_home, domain, github) = presented("auto-method", true);
         command(&domain, user(), "method", Command::SetMergeMethod { method: preferred });
-        now().merge_due(&domain, &github).await.unwrap();
+        now().merge_due(&*domain, &github).await.unwrap();
         assert_eq!(*github.merged.lock().unwrap(), vec![(7, HEAD.to_owned(), merged)], "preferred {preferred:?}, allowed squash and merge");
     }
 }
@@ -191,7 +192,7 @@ async fn auto_merge_claims_durably_and_merges_without_waiting_for_checks_nothing
     let (_home, domain, github) = presented("auto", true);
     github.open(7, HEAD, Checks::Pending);
     let mut merger = now();
-    assert!(!merger.merge_due(&domain, &github).await.unwrap(), "running checks hold nothing back");
+    assert!(!merger.merge_due(&*domain, &github).await.unwrap(), "running checks hold nothing back");
     assert_eq!(*github.merged.lock().unwrap(), vec![(7, HEAD.to_owned(), MergeMethod::Squash)]);
     let state = domain.state().unwrap();
     let authorization = state.merge_authorizations.values().next().unwrap();
@@ -216,7 +217,7 @@ async fn a_task_that_waited_on_another_to_start_has_its_accepted_pr_merged() {
     command(&domain, Actor::Orchestrator { generation: 0 }, "wait", Command::SetDependencies {
         task_id: "t".into(), dependencies: BTreeSet::from(["fix".into()]), stack: None, reason: None,});
     accept(&domain);
-    now().merge_due(&domain, &github).await.unwrap();
+    now().merge_due(&*domain, &github).await.unwrap();
     assert_eq!(*github.merged.lock().unwrap(), vec![(7, HEAD.to_owned(), MergeMethod::Squash)]);
     end_node(&domain);
     assert_eq!(task(&domain), TaskState::Done);
@@ -245,13 +246,13 @@ async fn an_auto_merge_waits_for_the_task_that_reviews_it_and_merges_once_it_app
         card: CardSpec::delivery("Review the result", &[], true),
     });
     let mut merger = now();
-    assert!(!merger.merge_due(&domain, &github).await.unwrap());
+    assert!(!merger.merge_due(&*domain, &github).await.unwrap());
     assert!(github.merged.lock().unwrap().is_empty(), "nothing is merged while its review is open");
     assert!(domain.state().unwrap().merge_authorizations.is_empty());
     command(&domain, reviewer(), "approve", Command::RecordVerdict {
         task_id: "review".into(), presentation_id: "rd".into(), verdict: Verdict::Approved { summary: "fine".into(), open_issues: false, serious_findings: 0 },
     });
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert_eq!(*github.merged.lock().unwrap(), vec![(7, HEAD.to_owned(), MergeMethod::Squash)], "approved: auto-merge goes ahead");
 }
 
@@ -259,7 +260,7 @@ async fn an_auto_merge_waits_for_the_task_that_reviews_it_and_merges_once_it_app
 async fn an_auto_merge_goes_through_the_claims_checks() {
     let (_home, domain, github) = presented("auto-base", true);
     github.statuses.lock().unwrap().insert(7, Ok(Status { state: PrState::Open, head: HEAD.into(), head_ref: String::new(), base: "develop".into(), checks: Checks::Passed, passed: BTreeSet::new(), merge_state: MergeState::Clean, review_required: false, identity: None }));
-    assert!(now().merge_due(&domain, &github).await.unwrap());
+    assert!(now().merge_due(&*domain, &github).await.unwrap());
     assert!(github.merged.lock().unwrap().is_empty(), "GitHub's base differs from the registered one: the claim refuses");
     assert_eq!(domain.state().unwrap().merge_authorizations.values().next().unwrap().attempt, MergeAttemptState::Unclaimed);
 }
@@ -272,7 +273,7 @@ async fn feedback_given_while_alondra_reads_github_stops_the_merge() {
     *github.on_read.lock().unwrap() = Some(Box::new(move || command(&racing, user(), "changes", Command::SubmitFeedback { merge_failure: None,
         attachments: vec![], presentation_id: "d".into(), targets: targets(), body: "One more fix".into(), instruction: Instruction::Changes,
     })));
-    now().merge_due(&domain, &github).await.unwrap();
+    now().merge_due(&*domain, &github).await.unwrap();
     assert!(github.merged.lock().unwrap().is_empty());
     assert_eq!(task(&domain), TaskState::Running);
 }
@@ -290,7 +291,7 @@ async fn an_open_reply_request_blocks_auto_merge_before_and_during_github_reads(
         } else {
             reply(&domain);
         }
-        now().merge_due(&domain, &github).await.unwrap();
+        now().merge_due(&*domain, &github).await.unwrap();
         assert!(github.merged.lock().unwrap().is_empty(), "an unanswered reply prevents an automatic merge");
         assert!(!accepted(&domain));
         assert!(!domain.state().unwrap().finished(&domain.state().unwrap().tasks[&TaskId::from("t")]));
@@ -303,12 +304,12 @@ async fn a_cancel_after_alondra_claimed_the_merge_stops_it() {
     github.merges.lock().unwrap().insert(7, Err("Required status check \"build\" is expected.".into()));
     accept(&domain);
     let mut merger = now();
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert_eq!(domain.state().unwrap().merge_authorizations.values().next().unwrap().attempt, MergeAttemptState::Claimed);
     github.merges.lock().unwrap().remove(&7);
     let racing = domain.clone();
     *github.on_read.lock().unwrap() = Some(Box::new(move || command(&racing, user(), "cancel", Command::CancelTask { task_id: "t".into(), reason: None })));
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert!(github.merged.lock().unwrap().is_empty(), "the delivery is read again right before merging");
 }
 
@@ -317,7 +318,7 @@ async fn a_cancel_after_alondra_claimed_the_merge_stops_it() {
 async fn no_required_checks_and_a_clean_pr_merge_at_once() {
     let (_home, domain, github) = presented("no-checks", true);
     github.open(7, HEAD, Checks::None);
-    assert!(!now().merge_due(&domain, &github).await.unwrap(), "nothing waits");
+    assert!(!now().merge_due(&*domain, &github).await.unwrap(), "nothing waits");
     assert_eq!(github.merged.lock().unwrap().len(), 1);
     assert!(!github.calls.lock().unwrap().iter().any(|call| call.starts_with("required")), "CLEAN needs no look at the rules");
 }
@@ -327,7 +328,7 @@ async fn pending_required_checks_that_have_not_reported_make_it_wait() {
     let (_home, domain, github) = presented("required-pending", true);
     github.open_blocked(7, HEAD, Checks::None);
     github.required.lock().unwrap().insert(7, Ok(vec!["build".into()]));
-    assert!(now().merge_due(&domain, &github).await.unwrap());
+    assert!(now().merge_due(&*domain, &github).await.unwrap());
     assert!(github.merged.lock().unwrap().is_empty());
     assert!(!github.calls.lock().unwrap().iter().any(|call| call.starts_with("merge")), "merge is not even tried");
 }
@@ -336,19 +337,19 @@ async fn pending_required_checks_that_have_not_reported_make_it_wait() {
 async fn a_running_check_nothing_requires_does_not_hold_the_merge_but_a_required_one_does() {
     let (_home, domain, github) = presented("running-required", true);
     github.open(7, HEAD, Checks::Pending);
-    assert!(!now().merge_due(&domain, &github).await.unwrap(), "a running check the repository does not require waits for nothing");
+    assert!(!now().merge_due(&*domain, &github).await.unwrap(), "a running check the repository does not require waits for nothing");
     assert_eq!(github.merged.lock().unwrap().len(), 1);
 
     let (_home, domain, github) = presented("running-required", true);
     github.open_blocked(7, HEAD, Checks::Pending);
     github.required.lock().unwrap().insert(7, Ok(vec!["build".into()]));
     let mut merger = now();
-    assert!(merger.merge_due(&domain, &github).await.unwrap(), "it waits for the check the repository requires");
+    assert!(merger.merge_due(&*domain, &github).await.unwrap(), "it waits for the check the repository requires");
     assert!(!github.calls.lock().unwrap().iter().any(|call| call.starts_with("merge")), "merge is not even tried");
     assert!(feedback(&domain).is_empty());
     github.open(7, HEAD, Checks::Passed);
     github.statuses.lock().unwrap().get_mut(&7).unwrap().as_mut().unwrap().passed.insert("build".into());
-    assert!(!merger.merge_due(&domain, &github).await.unwrap());
+    assert!(!merger.merge_due(&*domain, &github).await.unwrap());
     assert_eq!(github.merged.lock().unwrap().len(), 1);
 }
 
@@ -358,7 +359,7 @@ async fn blocked_without_required_checks_is_left_to_githubs_answer() {
     github.open_blocked(7, HEAD, Checks::None);
     github.merges.lock().unwrap().insert(7, Err("Pull request #7 is not mergeable: the base branch policy prohibits the merge. A review is required".into()));
     let mut merger = Merger::with(Duration::from_secs(3600), Duration::from_secs(3600));
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert!(github.calls.lock().unwrap().iter().any(|call| call == "merge 7"), "no required check holds it, so the merge is tried");
 }
 
@@ -367,7 +368,7 @@ async fn rules_github_does_not_answer_make_it_wait_instead_of_merging_blind() {
     let (_home, domain, github) = presented("rules-unreadable", true);
     github.open_blocked(7, HEAD, Checks::None);
     github.required.lock().unwrap().insert(7, Err("error connecting to api.github.com".into()));
-    assert!(now().merge_due(&domain, &github).await.unwrap());
+    assert!(now().merge_due(&*domain, &github).await.unwrap());
     assert!(github.merged.lock().unwrap().is_empty());
 }
 
@@ -404,12 +405,12 @@ async fn an_accepted_pr_is_not_closing_until_github_says_it_is_merged() {
     github.required.lock().unwrap().insert(7, Ok(vec!["build".into()]));
     accept(&domain);
     let mut merger = now();
-    assert!(merger.merge_due(&domain, &github).await.unwrap(), "the merge waits for the check the repository requires");
+    assert!(merger.merge_due(&*domain, &github).await.unwrap(), "the merge waits for the check the repository requires");
     assert_ne!(task(&domain), TaskState::Closing, "accepted is not merged");
     let state = domain.state().unwrap();
     assert_eq!(state.attention(&state.tasks[&TaskId::from("t")]), Attention::Wait(WaitReason::Merging { pr: 7 }));
     github.open(7, HEAD, Checks::Passed);
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert_eq!(task(&domain), TaskState::Closing, "GitHub confirmed the merge");
 }
 
@@ -422,11 +423,11 @@ async fn a_conflicting_pr_goes_back_to_its_node_to_resolve_conflicts_with_main()
         let (gh, log) = private_repo_pr(&home, merge_state, mergeable);
         accept(&domain);
         let mut merger = Merger::with(Duration::from_secs(3600), Duration::from_secs(3600));
-        assert!(!merger.merge_due(&domain, &gh).await.unwrap(), "nothing is left waiting ({merge_state}, {mergeable})");
+        assert!(!merger.merge_due(&*domain, &gh).await.unwrap(), "nothing is left waiting ({merge_state}, {mergeable})");
         assert_eq!(task(&domain), TaskState::Running, "the node resolves the conflicts");
         let feedback = feedback(&domain);
         assert!(feedback.len() == 1 && feedback[0].contains("conflicts with main: rebase its branch on main"), "{feedback:?}");
-        merger.merge_due(&domain, &gh).await.unwrap();
+        merger.merge_due(&*domain, &gh).await.unwrap();
         let calls = std::fs::read_to_string(&log).unwrap();
         assert!(!calls.contains("pr merge") && !calls.contains("protection"), "{calls}");
         assert_eq!(self::feedback(&domain).len(), 1, "handed back once");
@@ -452,7 +453,7 @@ async fn a_403_on_branch_protection_is_decided_by_the_merge_state_and_never_retr
     let (gh, log) = private_repo_pr(&home, "BLOCKED", "MERGEABLE");
     accept(&domain);
     let mut merger = Merger::with(Duration::from_secs(3600), Duration::from_secs(3600));
-    assert!(!merger.merge_due(&domain, &gh).await.unwrap(), "nothing is left waiting");
+    assert!(!merger.merge_due(&*domain, &gh).await.unwrap(), "nothing is left waiting");
     assert_eq!(domain.state().unwrap().pull_requests[&PrId::from("pr")].state, PrState::Merged);
     assert_eq!(task(&domain), TaskState::Closing);
     let calls = std::fs::read_to_string(&log).unwrap();
@@ -469,16 +470,16 @@ async fn pressing_merge_again_while_the_checks_wait_is_acted_on_at_once() {
     accept(&domain);
     assert_eq!(task(&domain), TaskState::WaitingDependency);
     let mut merger = Merger::with(Duration::from_secs(3600), Duration::from_secs(3600));
-    assert!(merger.merge_due(&domain, &github).await.unwrap(), "the required check is pending: Alondra waits");
+    assert!(merger.merge_due(&*domain, &github).await.unwrap(), "the required check is pending: Alondra waits");
     github.open(7, HEAD, Checks::Passed);
-    assert!(merger.merge_due(&domain, &github).await.unwrap(), "the same authorization waits out its poll");
+    assert!(merger.merge_due(&*domain, &github).await.unwrap(), "the same authorization waits out its poll");
     assert!(github.merged.lock().unwrap().is_empty());
     command(&domain, user(), "again", Command::AuthorizeMerge { authorization_id: "again".into(),
         presentation_id: "d".into(), pr_id: "pr".into(), expected_head: HEAD.into(), method: MergeMethod::Merge, despite_pending_message: false });
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert_eq!(*github.merged.lock().unwrap(), vec![(7, HEAD.to_owned(), MergeMethod::Merge)],
         "the new press merges with its method without waiting for the next poll");
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert_eq!(merger.tracked(), 0, "and nothing is left behind once it is merged");
 }
 
@@ -486,7 +487,7 @@ async fn pressing_merge_again_while_the_checks_wait_is_acted_on_at_once() {
 async fn a_restarted_merger_picks_up_an_authorization_it_never_saw() {
     let (_home, domain, github) = presented("restart", false);
     accept(&domain);
-    now().merge_due(&domain, &github).await.unwrap();
+    now().merge_due(&*domain, &github).await.unwrap();
     assert_eq!(github.merged.lock().unwrap().len(), 1, "a fresh merger needs nothing but the domain to merge what was authorized");
 }
 
@@ -498,12 +499,12 @@ async fn github_waiting_for_required_checks_keeps_the_acceptance() {
     github.merges.lock().unwrap().insert(7, Err("Pull request #7 is not mergeable: Required status check \"build\" is expected.".into()));
     accept(&domain);
     let mut merger = now();
-    assert!(merger.merge_due(&domain, &github).await.unwrap());
-    assert!(merger.merge_due(&domain, &github).await.unwrap());
+    assert!(merger.merge_due(&*domain, &github).await.unwrap());
+    assert!(merger.merge_due(&*domain, &github).await.unwrap());
     assert!(feedback(&domain).is_empty() && accepted(&domain));
     assert_eq!(task(&domain), TaskState::WaitingDependency);
     github.merges.lock().unwrap().remove(&7);
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     end_node(&domain);
     assert_eq!(task(&domain), TaskState::Done, "Alondra's own claim carries on after a restart-free wait");
 }
@@ -514,13 +515,13 @@ async fn a_merge_queue_is_waited_on_and_only_githubs_merged_counts() {
     github.queue.lock().unwrap().insert(7, true);
     accept(&domain);
     let mut merger = now();
-    assert!(merger.merge_due(&domain, &github).await.unwrap());
+    assert!(merger.merge_due(&*domain, &github).await.unwrap());
     assert_eq!(github.merged.lock().unwrap().len(), 1);
     assert_eq!(domain.state().unwrap().pull_requests[&PrId::from("pr")].state, PrState::Open, "queued is not merged");
-    assert!(merger.merge_due(&domain, &github).await.unwrap());
+    assert!(merger.merge_due(&*domain, &github).await.unwrap());
     assert_eq!(github.merged.lock().unwrap().len(), 1, "a queued PR is not merged again");
     github.statuses.lock().unwrap().get_mut(&7).unwrap().as_mut().unwrap().state = PrState::Merged;
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     end_node(&domain);
     assert_eq!(task(&domain), TaskState::Done);
 }
@@ -531,9 +532,9 @@ async fn a_pr_the_merge_queue_drops_goes_back_to_the_node() {
     github.queue.lock().unwrap().insert(7, true);
     accept(&domain);
     let mut merger = now();
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     github.queue.lock().unwrap().insert(7, false);
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert_eq!(task(&domain), TaskState::Running);
     assert!(feedback(&domain)[0].contains("GitHub's merge queue removed it"), "{:?}", feedback(&domain));
 }
@@ -544,9 +545,9 @@ async fn a_pr_the_queue_merges_while_alondra_checks_it_is_recorded_not_handed_ba
     github.queue.lock().unwrap().insert(7, true);
     accept(&domain);
     let mut merger = now();
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     github.merged_by_queue.lock().unwrap().insert(7);
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert!(feedback(&domain).is_empty(), "{:?}", feedback(&domain));
     end_node(&domain);
     assert_eq!(task(&domain), TaskState::Done);
@@ -560,18 +561,18 @@ async fn a_merge_refused_for_access_raises_one_card_while_reads_work_until_a_mer
     accept(&domain);
     let mut merger = now();
     for _ in 0..2 {
-        merger.merge_due(&domain, &github).await.unwrap();
+        merger.merge_due(&*domain, &github).await.unwrap();
     }
     assert!(problems(&domain).is_empty());
-    merger.merge_due(&domain, &github).await.unwrap();
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     let raised = problems(&domain);
     assert_eq!(raised.len(), 1, "the successful reads in between do not clear it");
     assert!(raised[0].card.effective_title().starts_with("Alondra can't merge PR #7: GraphQL: must have admin rights"), "{}", raised[0].card.effective_title());
     assert!(!raised[0].withdrawn);
     assert_eq!(task(&domain), TaskState::WaitingDependency, "not handed back: only the user can grant access");
     github.merges.lock().unwrap().remove(&7);
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert!(problems(&domain).iter().all(|card| card.withdrawn));
     end_node(&domain);
     assert_eq!(task(&domain), TaskState::Done);
@@ -582,10 +583,10 @@ async fn cards_and_state_go_once_the_pr_is_no_longer_due() {
     let (_home, domain, github) = presented("leaves", true);
     github.open(7, HEAD, Checks::ActionRequired(vec!["deploy".into()]));
     let mut merger = now();
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert_eq!(problems(&domain).iter().filter(|card| !card.withdrawn).count(), 1);
     command(&domain, user(), "cancel", Command::CancelTask { task_id: "t".into(), reason: None });
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert!(problems(&domain).iter().all(|card| card.withdrawn), "a cancelled task keeps no card");
     assert_eq!(merger.tracked(), 0);
 }
@@ -596,8 +597,8 @@ async fn failing_checks_go_back_once_and_cancelled_or_skipped_ones_do_not() {
     github.open(7, HEAD, Checks::Failed(vec!["lint".into()]));
     github.verdicts.lock().unwrap().insert(7, Ok(blocked(vec![MergeBlocker::RequiredCheckFailing { name: "lint".into() }])));
     let mut merger = now();
-    merger.merge_due(&domain, &github).await.unwrap();
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert!(github.merged.lock().unwrap().is_empty());
     assert_eq!(task(&domain), TaskState::Running);
     let feedback = feedback(&domain);
@@ -611,14 +612,14 @@ async fn checks_that_need_someone_on_github_raise_one_card_and_wait() {
     let (_home, domain, github) = presented("action", true);
     github.open(7, HEAD, Checks::ActionRequired(vec!["deploy".into()]));
     let mut merger = now();
-    assert!(merger.merge_due(&domain, &github).await.unwrap());
-    assert!(merger.merge_due(&domain, &github).await.unwrap());
+    assert!(merger.merge_due(&*domain, &github).await.unwrap());
+    assert!(merger.merge_due(&*domain, &github).await.unwrap());
     let raised = problems(&domain);
     assert_eq!(raised.len(), 1);
     assert_eq!(raised[0].card.effective_title(), "Act on the checks of PR #7 on GitHub");
     assert_eq!(task(&domain), TaskState::ForYourReview, "not handed back");
     github.open(7, HEAD, Checks::Passed);
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert!(problems(&domain).iter().all(|card| card.withdrawn));
     end_node(&domain);
     assert_eq!(task(&domain), TaskState::Done);
@@ -631,13 +632,13 @@ async fn a_merge_github_refuses_hands_the_task_back_with_the_reason() {
     github.refused_as.lock().unwrap().insert(7, MergeState::Conflicting);
     accept(&domain);
     let mut merger = now();
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert_eq!(task(&domain), TaskState::Running, "the node fixes it");
     assert_eq!(domain.state().unwrap().merge_authorizations.values().next().unwrap().attempt, MergeAttemptState::Failed);
     let feedback = feedback(&domain);
     assert!(feedback[0].contains("the merge commit cannot be cleanly created") && feedback[0].contains("present the result again"),
         "{feedback:?}");
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert_eq!(self::feedback(&domain).len(), 1, "a handed back delivery is not retried");
 }
 
@@ -647,9 +648,9 @@ async fn a_pr_github_says_is_already_merged_is_recorded_not_handed_back() {
     github.merges.lock().unwrap().insert(7, Err("Pull request owner/repo#7 was already merged".into()));
     accept(&domain);
     let mut merger = now();
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     github.statuses.lock().unwrap().get_mut(&7).unwrap().as_mut().unwrap().state = PrState::Merged;
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert!(feedback(&domain).is_empty());
     end_node(&domain);
     assert_eq!(task(&domain), TaskState::Done);
@@ -698,7 +699,7 @@ async fn a_merge_github_fails_on_its_side_is_retried_and_merged_without_the_node
     accept(&domain);
     let mut merger = now();
     for _ in 0..3 {
-        merger.merge_due(&domain, &gh).await.unwrap();
+        merger.merge_due(&*domain, &gh).await.unwrap();
     }
     assert_eq!(tries(&log), 3);
     assert!(feedback(&domain).is_empty(), "{:?}", feedback(&domain));
@@ -714,16 +715,16 @@ async fn a_merge_github_keeps_failing_on_its_side_goes_back_after_the_last_try()
     accept(&domain);
     let mut merger = now();
     for _ in 1..TRANSIENT_MERGE_TRIES {
-        assert!(merger.merge_due(&domain, &gh).await.unwrap());
+        assert!(merger.merge_due(&*domain, &gh).await.unwrap());
     }
     assert_eq!(task(&domain), TaskState::WaitingDependency, "still Alondra's to merge");
     assert!(feedback(&domain).is_empty());
-    merger.merge_due(&domain, &gh).await.unwrap();
+    merger.merge_due(&*domain, &gh).await.unwrap();
     assert_eq!(tries(&log), TRANSIENT_MERGE_TRIES as usize);
     assert_eq!(task(&domain), TaskState::Running);
     let feedback = feedback(&domain);
     assert!(feedback[0].contains("GitHub kept failing after 6 tries") && feedback[0].contains("Something went wrong"), "{feedback:?}");
-    merger.merge_due(&domain, &gh).await.unwrap();
+    merger.merge_due(&*domain, &gh).await.unwrap();
     assert_eq!(tries(&log), TRANSIENT_MERGE_TRIES as usize, "a handed back delivery is not retried");
 }
 
@@ -732,7 +733,7 @@ async fn a_merge_github_refuses_goes_back_at_once_with_its_reason() {
     let (home, domain, _) = presented("refused-at-once", false);
     let (gh, log) = refusing_gh(&home, u32::MAX, "Pull request owner/repo#7 is not mergeable: the merge commit cannot be cleanly created.", "DIRTY");
     accept(&domain);
-    now().merge_due(&domain, &gh).await.unwrap();
+    now().merge_due(&*domain, &gh).await.unwrap();
     assert_eq!(tries(&log), 1);
     assert_eq!(task(&domain), TaskState::Running);
     assert!(feedback(&domain)[0].contains("the merge commit cannot be cleanly created"), "{:?}", feedback(&domain));
@@ -744,9 +745,9 @@ async fn a_transient_merge_failure_waits_its_backoff_not_the_poll() {
     github.merges.lock().unwrap().insert(7, Err("HTTP 502: Bad Gateway (https://api.github.com/graphql)".into()));
     accept(&domain);
     let mut merger = Merger::with(Duration::from_secs(3600), Duration::from_secs(3600));
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert!(merger.pause() <= FIRST_MERGE_RETRY && merger.pause() > FIRST_MERGE_RETRY - Duration::from_secs(5), "{:?}", merger.pause());
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert_eq!(*github.calls.lock().unwrap(), ["merge 7"], "not tried again before its backoff");
 }
 
@@ -765,7 +766,7 @@ async fn a_rule_violation_that_mentions_permission_goes_back_to_the_node_without
     github.merges.lock().unwrap().insert(7,
         Err("GraphQL: Repository rule violations found\n\nyou need permission to bypass the required reviews (mergePullRequest)".into()));
     accept(&domain);
-    now().merge_due(&domain, &github).await.unwrap();
+    now().merge_due(&*domain, &github).await.unwrap();
     assert_eq!(task(&domain), TaskState::Running, "the node deals with the rule");
     assert!(feedback(&domain)[0].contains("Repository rule violations"), "{:?}", feedback(&domain));
     assert!(problems(&domain).is_empty(), "no card about gh's sign-in or access");
@@ -778,7 +779,7 @@ async fn a_pr_github_reports_merged_after_a_failed_merge_is_recorded_whatever_gh
     github.merges.lock().unwrap().insert(7, Err("unexpected wording from a newer gh".into()));
     github.merged_anyway.lock().unwrap().insert(7);
     accept(&domain);
-    now().merge_due(&domain, &github).await.unwrap();
+    now().merge_due(&*domain, &github).await.unwrap();
     assert!(feedback(&domain).is_empty(), "{:?}", feedback(&domain));
     assert_eq!(domain.state().unwrap().pull_requests[&PrId::from("pr")].state, PrState::Merged);
     end_node(&domain);
@@ -793,7 +794,7 @@ async fn a_merge_gh_cannot_run_for_raises_the_card_and_keeps_the_acceptance() {
         accept(&domain);
         let mut merger = now();
         for _ in 0..NON_TRANSIENT_FAILURES_BEFORE_CARD {
-            merger.merge_due(&domain, &github).await.unwrap();
+            merger.merge_due(&*domain, &github).await.unwrap();
         }
         assert_eq!(problems(&domain).len(), 1, "{failure:?}");
         assert_eq!(task(&domain), TaskState::WaitingDependency, "{failure:?}");
@@ -808,10 +809,10 @@ async fn a_merge_gh_did_not_finish_is_tried_again() {
     github.merges.lock().unwrap().insert(7, Err(GhFailure::TimedOut("gh pr did not finish within 120 s".into())));
     accept(&domain);
     let mut merger = now();
-    assert!(merger.merge_due(&domain, &github).await.unwrap());
+    assert!(merger.merge_due(&*domain, &github).await.unwrap());
     assert!(feedback(&domain).is_empty());
     github.merges.lock().unwrap().remove(&7);
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert_eq!(domain.state().unwrap().pull_requests[&PrId::from("pr")].state, PrState::Merged);
 }
 
@@ -852,11 +853,11 @@ async fn gh_that_cannot_work_raises_one_card_until_it_works_again() {
     github.statuses.lock().unwrap().insert(7, Err(GhFailure::Exit(Some(4), "To get started with GitHub CLI, please run:  gh auth login".into())));
     let mut merger = now();
     for _ in 0..2 {
-        merger.merge_due(&domain, &github).await.unwrap();
+        merger.merge_due(&*domain, &github).await.unwrap();
     }
     assert!(problems(&domain).is_empty());
     for _ in 0..3 {
-        merger.merge_due(&domain, &github).await.unwrap();
+        merger.merge_due(&*domain, &github).await.unwrap();
     }
     let raised = problems(&domain);
     assert_eq!(raised.len(), 1, "one card however long it fails");
@@ -864,7 +865,7 @@ async fn gh_that_cannot_work_raises_one_card_until_it_works_again() {
     assert_eq!(raised[0].scope, Scope::Task { task_id: "t".into() });
     assert_eq!(task(&domain), TaskState::WaitingDependency, "the acceptance stands");
     github.open(7, HEAD, Checks::Passed);
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert!(problems(&domain).iter().all(|card| card.withdrawn));
     end_node(&domain);
     assert_eq!(task(&domain), TaskState::Done);
@@ -876,7 +877,7 @@ async fn a_waiting_pr_is_read_from_github_at_most_once_per_poll() {
     github.open(7, HEAD, Checks::ActionRequired(vec!["deploy".into()]));
     let mut merger = Merger::with(Duration::from_secs(3600), Duration::from_secs(3600));
     for _ in 0..5 {
-        merger.merge_due(&domain, &github).await.unwrap();
+        merger.merge_due(&*domain, &github).await.unwrap();
     }
     assert_eq!(github.reads.load(std::sync::atomic::Ordering::SeqCst), 1);
 }
@@ -925,7 +926,7 @@ async fn when_github_cannot_say_if_the_pr_is_a_draft_the_delivery_is_accepted_an
     github.drafts.lock().unwrap().insert(7, Err("network down".into()));
     assert_eq!(draft_refusal(&domain.state().unwrap(), &targets(), &github).await, None);
     accept(&domain);
-    now().merge_due(&domain, &github).await.unwrap();
+    now().merge_due(&*domain, &github).await.unwrap();
     assert_eq!(*github.calls.lock().unwrap(), vec!["ready 7".to_owned(), "merge 7".to_owned()]);
 }
 
@@ -935,7 +936,7 @@ async fn when_marking_the_pr_ready_fails_nothing_is_merged_and_the_real_reason_i
     github.drafts.lock().unwrap().insert(7, Ok(true));
     github.readies.lock().unwrap().insert(7, Err("GraphQL: Pull request is in a state that cannot be marked ready".into()));
     accept(&domain);
-    now().merge_due(&domain, &github).await.unwrap();
+    now().merge_due(&*domain, &github).await.unwrap();
     assert!(github.merged.lock().unwrap().is_empty());
     assert!(feedback(&domain).iter().any(|body| body.contains("cannot be marked ready")), "{:?}", feedback(&domain));
 }
@@ -945,7 +946,7 @@ async fn a_pr_github_says_is_ready_is_merged_without_marking_it_ready() {
     let (_home, domain, github) = presented("merge-ready", false);
     github.drafts.lock().unwrap().insert(7, Ok(false));
     accept(&domain);
-    now().merge_due(&domain, &github).await.unwrap();
+    now().merge_due(&*domain, &github).await.unwrap();
     assert_eq!(*github.calls.lock().unwrap(), vec!["merge 7".to_owned()]);
 }
 
@@ -954,7 +955,7 @@ async fn a_draft_pr_is_marked_ready_before_it_is_merged() {
     let (_home, domain, github) = presented("merge-draft", false);
     github.drafts.lock().unwrap().insert(7, Ok(true));
     accept(&domain);
-    now().merge_due(&domain, &github).await.unwrap();
+    now().merge_due(&*domain, &github).await.unwrap();
     assert_eq!(*github.calls.lock().unwrap(), vec!["ready 7".to_owned(), "merge 7".to_owned()]);
 }
 
@@ -969,7 +970,7 @@ async fn work_after_the_merge_that_waits_on_another_tasks_pr_wakes_when_alondra_
     command(&domain, node("a"), "declare", Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("publish beta 59".into()), waits_for: vec![] });
     accept(&domain);
     let mut merger = now();
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert_eq!(task(&domain), TaskState::Running, "its PR merged and its work after the merge goes on");
 
     command(&domain, user(), "title", Command::TitleRequest { request_id: "r".into(), title: "Beta 59".into() });
@@ -997,7 +998,7 @@ async fn work_after_the_merge_that_waits_on_another_tasks_pr_wakes_when_alondra_
     assert_eq!(told(&domain).len(), before, "nothing landed yet");
     command(&domain, user(), "fix-accept", Command::AcceptDelivery { presentation_id: "fix-d".into(), targets: fix_targets });
     github.open(8, HEAD, Checks::Passed);
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert!(github.merged.lock().unwrap().iter().any(|(number, ..)| *number == 8));
 
     assert_eq!(task(&domain), TaskState::Running);
@@ -1058,7 +1059,7 @@ async fn an_approved_stack_is_retargeted_to_the_default_branch_before_merging() 
     for default in ["main", "develop"] {
         let (_home, domain, github) = stacked(default);
         let mut merger = now();
-        merger.merge_due(&domain, &github).await.unwrap();
+        merger.merge_due(&*domain, &github).await.unwrap();
         assert_eq!(*github.retargets.lock().unwrap(), vec![(8, default.into())]);
         assert_eq!(*github.merged.lock().unwrap(), vec![(8, "2".repeat(40), MergeMethod::Squash)]);
         assert_eq!(domain.state().unwrap().pull_requests[&PrId::from("pr-down")].base, default);
@@ -1078,7 +1079,7 @@ async fn a_stack_never_merges_a_changed_head_or_an_unverified_parent() {
         } else if let Some(Ok(parent)) = github.statuses.lock().unwrap().get_mut(&7) {
             parent.head = "3".repeat(40);
         }
-        now().merge_due(&domain, &github).await.unwrap();
+        now().merge_due(&*domain, &github).await.unwrap();
         assert!(github.merged.lock().unwrap().is_empty());
         if changed_child {
             assert!(!domain.state().unwrap().merge_authorizations[&AuthorizationId::from("auth-down")].valid);
@@ -1097,7 +1098,7 @@ async fn a_stack_base_changed_during_the_last_github_read_is_never_merged() {
     *github.on_draft.lock().unwrap() = Some(Box::new(move || {
         if let Some(Ok(status)) = changed.statuses.lock().unwrap().get_mut(&8) { status.base = "stale-feature".into(); }
     }));
-    now().merge_due(&domain, &github).await.unwrap();
+    now().merge_due(&*domain, &github).await.unwrap();
     assert_eq!(*github.retargets.lock().unwrap(), [(8, "develop".into())]);
     assert!(github.merged.lock().unwrap().is_empty());
 }
@@ -1114,7 +1115,7 @@ async fn a_stack_changed_while_reading_its_default_branch_is_not_retargeted() {
                 else { status.base = "another-feature".into(); }
             }
         }));
-        now().merge_due(&domain, &github).await.unwrap();
+        now().merge_due(&*domain, &github).await.unwrap();
         assert!(github.retargets.lock().unwrap().is_empty());
         assert!(github.merged.lock().unwrap().is_empty());
     }
@@ -1124,7 +1125,7 @@ async fn a_stack_changed_while_reading_its_default_branch_is_not_retargeted() {
 async fn a_stack_already_retargeted_on_github_is_observed_before_claiming() {
     let (_home, domain, github) = stacked("develop");
     if let Some(Ok(status)) = github.statuses.lock().unwrap().get_mut(&8) { status.base = "develop".into(); }
-    now().merge_due(&domain, &github).await.unwrap();
+    now().merge_due(&*domain, &github).await.unwrap();
     assert!(github.retargets.lock().unwrap().is_empty());
     assert_eq!(*github.merged.lock().unwrap(), [(8, "2".repeat(40), MergeMethod::Squash)]);
     assert_eq!(domain.state().unwrap().pull_requests[&PrId::from("pr-down")].base, "develop");
@@ -1135,7 +1136,7 @@ async fn a_claimed_stack_cannot_merge_after_readiness_is_revoked() {
     let (_home, domain, github) = stacked("develop");
     github.merges.lock().unwrap().insert(8, Err("HTTP 502: Bad Gateway".into()));
     let mut merger = now();
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     let state = domain.state().unwrap();
     let authorization = &state.merge_authorizations[&AuthorizationId::from("auth-down")];
     assert!(authorization.valid);
@@ -1147,7 +1148,7 @@ async fn a_claimed_stack_cannot_merge_after_readiness_is_revoked() {
             task_id: "t".into(), presentation_id: "d".into(), pr_id: "pr".into(), head: HEAD.into(), ready: false,
         });
     }));
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert!(!domain.state().unwrap().stack_readiness[&TaskId::from("t")].ready);
     assert!(github.merged.lock().unwrap().is_empty());
     assert_eq!(github.calls.lock().unwrap().iter().filter(|call| *call == "merge 8").count(), 1);
@@ -1163,14 +1164,14 @@ async fn a_claimed_stack_is_retargeted_again_if_its_base_changes_before_retry() 
     if let Some(Ok(status)) = github.statuses.lock().unwrap().get_mut(&8) { status.base = "main".into(); }
     github.merges.lock().unwrap().insert(8, Err("HTTP 502: Bad Gateway".into()));
     let mut merger = now();
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert_eq!(domain.state().unwrap().merge_authorizations[&AuthorizationId::from("auth-down")].attempt, MergeAttemptState::Claimed);
     command(&domain, Actor::System, "child-stale-base", Command::ObservePrState {
         pr_id: "pr-down".into(), head, base: "stale-feature".into(), state: PrState::Open, merged_head: None,
     });
     if let Some(Ok(status)) = github.statuses.lock().unwrap().get_mut(&8) { status.base = "stale-feature".into(); }
     github.merges.lock().unwrap().remove(&8);
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     let state = domain.state().unwrap();
     let merged = &state.pull_requests[&PrId::from("pr-down")];
     assert_eq!(merged.state, PrState::Merged);
@@ -1185,7 +1186,7 @@ async fn the_github_world_sees_the_stack_retargeted_before_it_merges() {
     world.open_pr_at(7, "parent-feature", "main", HEAD);
     world.merge_externally(7);
     world.open_pr_at(8, "child-feature", "parent-feature", &"2".repeat(40));
-    now().merge_due(&domain, &world).await.unwrap();
+    now().merge_due(&*domain, &world).await.unwrap();
     assert_eq!(world.gh_calls(), ["edit 8 --base main", "merge 8"]);
     assert_eq!(world.merged_into(8).as_deref(), Some("main"));
 }
@@ -1205,7 +1206,7 @@ async fn a_merge_the_user_authorized_goes_past_required_checks_they_may_bypass_w
     let (_home, domain, _) = presented("bypass", false);
     let world = bypass_world(Checks::Pending, &["CI"]);
     accept(&domain);
-    assert!(!now().merge_due(&domain, &world).await.unwrap(), "nothing is left waiting");
+    assert!(!now().merge_due(&*domain, &world).await.unwrap(), "nothing is left waiting");
     assert_eq!(world.gh_calls(), ["merge 7 --admin"]);
     assert_eq!(world.state_of(7), PrState::Merged);
     end_node(&domain);
@@ -1217,7 +1218,7 @@ async fn required_checks_that_have_not_started_are_bypassed_too() {
     let (_home, domain, _) = presented("bypass-none", false);
     let world = bypass_world(Checks::None, &["CI"]);
     accept(&domain);
-    now().merge_due(&domain, &world).await.unwrap();
+    now().merge_due(&*domain, &world).await.unwrap();
     assert_eq!(world.gh_calls(), ["merge 7 --admin"]);
 }
 
@@ -1226,10 +1227,10 @@ async fn an_auto_merge_waits_for_required_checks_even_when_they_could_be_bypasse
     let (_home, domain, _) = presented("bypass-auto", true);
     let world = bypass_world(Checks::Pending, &["CI"]);
     let mut merger = now();
-    assert!(merger.merge_due(&domain, &world).await.unwrap());
+    assert!(merger.merge_due(&*domain, &world).await.unwrap());
     assert!(world.gh_calls().is_empty(), "{:?}", world.gh_calls());
     world.set_checks(7, Checks::Passed);
-    merger.merge_due(&domain, &world).await.unwrap();
+    merger.merge_due(&*domain, &world).await.unwrap();
     assert_eq!(world.gh_calls(), ["merge 7"]);
 }
 
@@ -1239,11 +1240,11 @@ async fn required_checks_the_user_may_not_bypass_are_waited_for() {
     let world = bypass_world(Checks::Pending, &[]);
     accept(&domain);
     let mut merger = now();
-    assert!(merger.merge_due(&domain, &world).await.unwrap());
+    assert!(merger.merge_due(&*domain, &world).await.unwrap());
     assert!(world.gh_calls().is_empty(), "{:?}", world.gh_calls());
     assert!(feedback(&domain).is_empty() && accepted(&domain));
     world.set_checks(7, Checks::Passed);
-    merger.merge_due(&domain, &world).await.unwrap();
+    merger.merge_due(&*domain, &world).await.unwrap();
     assert_eq!(world.gh_calls(), ["merge 7"]);
 }
 
@@ -1253,7 +1254,7 @@ async fn conflicts_and_failing_checks_go_back_to_the_node_whatever_the_user_may_
     let world = bypass_world(Checks::Pending, &["CI"]);
     world.set_merge_state(7, MergeState::Conflicting);
     accept(&domain);
-    now().merge_due(&domain, &world).await.unwrap();
+    now().merge_due(&*domain, &world).await.unwrap();
     assert!(world.gh_calls().is_empty(), "{:?}", world.gh_calls());
     assert!(feedback(&domain).iter().any(|f| f.contains("conflicts with main")), "{:?}", feedback(&domain));
 
@@ -1261,7 +1262,7 @@ async fn conflicts_and_failing_checks_go_back_to_the_node_whatever_the_user_may_
     let world = bypass_world(Checks::Failed(vec!["CI".into()]), &["CI"]);
     accept(&domain);
     observe_verdict(&domain, "pr", HEAD, blocked(vec![MergeBlocker::RequiredCheckFailing { name: "CI".into() }]));
-    now().merge_due(&domain, &world).await.unwrap();
+    now().merge_due(&*domain, &world).await.unwrap();
     assert!(world.gh_calls().is_empty(), "{:?}", world.gh_calls());
     let feedback = feedback(&domain);
     assert!(feedback.len() == 1 && feedback[0].contains("its checks failed (CI)"), "{feedback:?}");
@@ -1276,15 +1277,15 @@ async fn a_bypass_github_refuses_waits_for_the_checks_instead_of_handing_back() 
     github.merges.lock().unwrap().insert(7, Err("Pull request #7 is not mergeable: Required status check \"build\" is expected.".into()));
     accept(&domain);
     let mut merger = now();
-    assert!(merger.merge_due(&domain, &github).await.unwrap());
-    assert!(merger.merge_due(&domain, &github).await.unwrap());
+    assert!(merger.merge_due(&*domain, &github).await.unwrap());
+    assert!(merger.merge_due(&*domain, &github).await.unwrap());
     let merges: Vec<String> = github.calls.lock().unwrap().iter().filter(|call| call.starts_with("merge")).cloned().collect();
     assert_eq!(merges, ["merge 7 --admin"], "a refused bypass is not tried again on every poll");
     assert!(feedback(&domain).is_empty() && accepted(&domain));
     github.merges.lock().unwrap().remove(&7);
     github.open(7, HEAD, Checks::Passed);
     github.statuses.lock().unwrap().get_mut(&7).unwrap().as_mut().unwrap().passed.insert("build".into());
-    assert!(!merger.merge_due(&domain, &github).await.unwrap());
+    assert!(!merger.merge_due(&*domain, &github).await.unwrap());
     assert_eq!(github.calls.lock().unwrap().last().map(String::as_str), Some("merge 7"));
 }
 
@@ -1311,11 +1312,11 @@ fn refused_with<T: std::fmt::Debug>(result: Result<T, StoreError>) -> String {
 async fn what_github_says_of_merging_is_recorded_and_decides_whether_the_delivery_can_be_accepted() {
     let (_home, domain, github) = presented("verdict", false);
     github.verdicts.lock().unwrap().insert(7, Ok(blocked(vec![MergeBlocker::ReviewRequired])));
-    crate::domain_verdicts::refresh(&domain, &github, true).await.unwrap();
+    crate::domain_verdicts::refresh(&*domain, &github, true).await.unwrap();
     assert_eq!(domain.state().unwrap().merge_verdicts[&PrId::from("pr")].verdict, blocked(vec![MergeBlocker::ReviewRequired]));
     assert_eq!(refused_with(try_accept(&domain)), "merge_blocked");
     github.verdicts.lock().unwrap().insert(7, Ok(MergeVerdict::mergeable()));
-    crate::domain_verdicts::refresh(&domain, &github, true).await.unwrap();
+    crate::domain_verdicts::refresh(&*domain, &github, true).await.unwrap();
     try_accept(&domain).unwrap();
 }
 
@@ -1324,7 +1325,7 @@ async fn a_merge_nobody_has_asked_github_about_is_unknown_and_stays_closed_while
     let (_home, domain, github) = presented_unread("verdict-unknown", false);
     assert_eq!(refused_with(try_accept(&domain)), "merge_unknown");
     github.verdicts.lock().unwrap().insert(7, Err("error connecting to api.github.com".into()));
-    crate::domain_verdicts::refresh(&domain, &github, false).await.unwrap();
+    crate::domain_verdicts::refresh(&*domain, &github, false).await.unwrap();
     assert_eq!(domain.state().unwrap().merge_verdicts[&PrId::from("pr")].verdict, MergeVerdict::Unknown);
     assert_eq!(refused_with(try_accept(&domain)), "merge_unknown");
 }
@@ -1347,7 +1348,7 @@ async fn a_merge_github_refuses_for_a_required_review_waits_and_keeps_the_accept
     github.merges.lock().unwrap().insert(7, Err("Pull request #7 is not mergeable: the base branch policy prohibits the merge. A review is required".into()));
     accept(&domain);
     github.verdicts.lock().unwrap().insert(7, Ok(blocked(vec![MergeBlocker::ReviewRequired])));
-    assert!(now().merge_due(&domain, &github).await.unwrap(), "it waits for the review");
+    assert!(now().merge_due(&*domain, &github).await.unwrap(), "it waits for the review");
     assert!(feedback(&domain).is_empty(), "the node is told nothing: only a person gives a review");
     assert!(accepted(&domain), "and the user's acceptance stands");
     assert_eq!(domain.state().unwrap().merge_verdicts[&PrId::from("pr")].verdict, blocked(vec![MergeBlocker::ReviewRequired]),
@@ -1360,7 +1361,7 @@ async fn a_failing_check_github_does_not_require_does_not_stop_the_merge() {
     github.open(7, HEAD, Checks::Failed(vec!["lint".into()]));
     observe_verdict(&domain, "pr", HEAD, MergeVerdict::Mergeable { notes: vec![MergeNote::CheckFailingNotRequired { name: "lint".into() }] });
     accept(&domain);
-    now().merge_due(&domain, &github).await.unwrap();
+    now().merge_due(&*domain, &github).await.unwrap();
     assert_eq!(*github.merged.lock().unwrap(), vec![(7, HEAD.to_owned(), MergeMethod::Squash)]);
     assert!(feedback(&domain).is_empty());
 }
@@ -1371,7 +1372,7 @@ async fn a_required_check_that_failed_still_goes_back_to_the_node() {
     github.open(7, HEAD, Checks::Failed(vec!["build".into()]));
     accept(&domain);
     observe_verdict(&domain, "pr", HEAD, blocked(vec![MergeBlocker::RequiredCheckFailing { name: "build".into() }]));
-    now().merge_due(&domain, &github).await.unwrap();
+    now().merge_due(&*domain, &github).await.unwrap();
     assert!(github.merged.lock().unwrap().is_empty());
     assert!(feedback(&domain).iter().any(|text| text.contains("its checks failed (build)")), "{:?}", feedback(&domain));
 }
@@ -1393,7 +1394,7 @@ async fn a_pr_closed_or_pushed_outside_alondra_is_recorded_and_read_once() {
         }
         let mut merger = Merger::with(Duration::from_secs(3600), Duration::from_secs(3600));
         for _ in 0..10 {
-            merger.merge_due(&domain, &github).await.unwrap();
+            merger.merge_due(&*domain, &github).await.unwrap();
         }
         assert_eq!(github.reads.load(std::sync::atomic::Ordering::SeqCst), 1, "{tag}");
         let state = domain.state().unwrap();
@@ -1414,7 +1415,7 @@ async fn a_merge_github_holds_for_a_required_review_waits_for_it_with_the_accept
     accept(&domain);
     let mut merger = now();
     for _ in 0..3 {
-        assert!(merger.merge_due(&domain, &github).await.unwrap(), "it waits");
+        assert!(merger.merge_due(&*domain, &github).await.unwrap(), "it waits");
     }
     assert!(feedback(&domain).is_empty() && accepted(&domain), "nothing goes back to the node: {:?}", feedback(&domain));
     let raised = problems(&domain);
@@ -1422,7 +1423,7 @@ async fn a_merge_github_holds_for_a_required_review_waits_for_it_with_the_accept
     assert_eq!(raised[0].card.effective_title(), "Get PR #7 approved on GitHub");
     github.merges.lock().unwrap().remove(&7);
     github.open(7, HEAD, Checks::None);
-    assert!(!merger.merge_due(&domain, &github).await.unwrap());
+    assert!(!merger.merge_due(&*domain, &github).await.unwrap());
     assert_eq!(github.merged.lock().unwrap().len(), 1, "approved, it merges");
     assert!(problems(&domain).iter().all(|card| card.withdrawn));
 }
@@ -1438,17 +1439,17 @@ async fn githubs_api_limit_never_raises_a_merge_card_or_hands_the_delivery_back(
     let mut merger = Merger::with(Duration::ZERO, Duration::ZERO);
     merger.first_retry = Duration::ZERO;
     for _ in 0..8 {
-        merger.merge_due(&domain, &github).await.unwrap();
+        merger.merge_due(&*domain, &github).await.unwrap();
     }
     assert!(problems(&domain).is_empty(), "reads");
     github.open(7, HEAD, Checks::Passed);
     github.merges.lock().unwrap().insert(7, Err(limit()));
     for _ in 0..8 {
-        merger.merge_due(&domain, &github).await.unwrap();
+        merger.merge_due(&*domain, &github).await.unwrap();
     }
     assert!(problems(&domain).is_empty(), "merges");
     assert!(feedback(&domain).is_empty() && accepted(&domain), "{:?}", feedback(&domain));
     github.merges.lock().unwrap().remove(&7);
-    merger.merge_due(&domain, &github).await.unwrap();
+    merger.merge_due(&*domain, &github).await.unwrap();
     assert_eq!(github.merged.lock().unwrap().len(), 1, "once the limit resets it merges");
 }

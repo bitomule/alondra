@@ -16,7 +16,7 @@ use alondra_engine_ports::accounts::Accounts;
 use sha2::{Digest, Sha256};
 
 use alondra_engine_ports::Runtime;
-use alondra_engine_kernel::sdk_backend::SdkOf as _;
+use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 
 const DAY: alondra_core::Millis = 24 * 60 * 60 * 1000;
 /// How long a check that found no sign-in, or could not tell, stands before the next one.
@@ -36,7 +36,7 @@ impl Antigravity {
         let (backend, _) = domain.sdk()?;
         let environment = backend.native_environment.clone();
         let path = environment.get("PATH").cloned().unwrap_or_default();
-        let user_home = environment.get("HOME").map(PathBuf::from).unwrap_or_else(|| alondra_engine_kernel::accounts_file::claude_user_home(domain));
+        let user_home = environment.get("HOME").map(PathBuf::from).unwrap_or_else(|| alondra_engine_kernel_api::accounts_file::claude_user_home(domain));
         Some(Self { accounts, executable: alondra_host::user::executable(&path, "agy"), environment, user_home })
     }
 

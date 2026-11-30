@@ -1,4 +1,5 @@
 use super::*;
+use crate::domain_runtime::RuntimeRecords as _;
 use alondra_core::clock::Instant;
 
 #[test]
@@ -45,7 +46,7 @@ fn diagnostic_chatter_and_unrelated_domain_activity_do_not_mask_a_stall() {
     let epoch = f.domain().read().state().data_epoch.clone();
     let (_, owner) = f
         .domain()
-        .store
+        .store()
         .lock()
         .unwrap()
         .claim_orchestrator_batch(&[], "chatter", "chatter-session", epoch)
@@ -103,6 +104,21 @@ fn diagnostic_chatter_and_unrelated_domain_activity_do_not_mask_a_stall() {
     assert!(f.cards(PROBLEM_PREFIX).is_empty() && f.cards(STUCK_PROBLEM_PREFIX).is_empty());
 }
 
+#[test]
+fn a_batch_report_through_a_runtime_that_is_not_the_kernels_counts_as_the_orchestrators_progress() {
+    use crate::domain_orchestrator::testing::fixture;
+    use crate::domain_store::batch_effects::BatchReport;
+    let f = fixture();
+    let epoch = f.domain().read().state().data_epoch.clone();
+    let (_, owner) = f.domain().store().lock().unwrap().claim_orchestrator_batch(&[], "forwarded", "forwarded-session", epoch).unwrap();
+    drop(owner);
+    let forwarded = alondra_engine_doubles::runtime::Forwarded(f.executor.domain.clone());
+    let progress = f.domain().orchestrator_progress();
+    forwarded.publish_batch_report("forwarded", 1, b"an answer", &BatchReport { kind: "assistant".into(), ..Default::default() }).unwrap();
+    assert_eq!(f.domain().orchestrator_progress(), progress + 1);
+    assert_eq!(forwarded.orchestrator_progress(), progress + 1);
+}
+
 /// Told when the batch of `run` starts waiting for its admitted operations.
 fn on_drain(f: &crate::domain_orchestrator::testing::Fixture, run: &str) -> tokio::sync::oneshot::Receiver<()> {
     let (sender, receiver) = tokio::sync::oneshot::channel();
@@ -154,7 +170,7 @@ fn legacy_run(f: &crate::domain_orchestrator::testing::Fixture) -> Run {
     let message = f.executor.pending().unwrap()[0].id;
     let epoch = f.domain().read().state().data_epoch.clone();
     let claim = {
-        let mut store = f.domain().store.lock().unwrap();
+        let mut store = f.domain().store().lock().unwrap();
         let claim = store.claim_message(message).unwrap().unwrap();
         store.bind_batch_effects("legacy-watchdog", &epoch).unwrap();
         claim

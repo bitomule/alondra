@@ -29,7 +29,7 @@ application_crate(
     deps = all_crate_deps(normal = True) + WORKSPACE_DEPS + [
         "//crates/daemon-engine-model:daemon_engine_model",
         "//crates/daemon-support:daemon_support",
-        "//crates/engine-kernel:engine_kernel",
+        "//crates/engine-kernel-api:engine_kernel_api",
     ],
 )
 
@@ -43,6 +43,7 @@ TEST_DEPS = [
     "//crates/engine-kernel:engine_kernel",
     "//crates/provider-claude:provider_claude",
     "//crates/provider-codex:provider_codex",
+    "//crates/engine-kernel-api:engine_kernel_api",
     "//crates/provider-contract:provider_contract",
     "//crates/store-sqlite:store_sqlite",
 ]

@@ -66,12 +66,10 @@ pub struct DomainRuntime {
     /// How many read indexes publication built: one per commit that changed the domain.
     pub index_builds: std::sync::atomic::AtomicU64,
 }
-pub use alondra_daemon_engine_model::retention::Retained;
+pub use alondra_engine_kernel_api::domain_runtime::{Retained, RuntimeRecords, observers, seals, worktree_roots};
 
 pub mod batch_operations;
 pub mod extensions;
-pub mod observers;
-pub mod seals;
 
 pub use extensions::{Extension, Slot};
 pub use observers::{Carried, CommitObserver};
@@ -215,6 +213,88 @@ impl alondra_engine_ports::Runtime for DomainRuntime {
 
     fn read_current_task_context(&self, bearer: &str, task: &TaskId, after: Option<&alondra_store::ContextRef>, limit: usize) -> std::result::Result<alondra_store::ContextPage, DomainError> {
         DomainRuntime::read_current_task_context(self, bearer, task, after, limit)
+    }
+
+    fn work(&self, lane: alondra_engine_ports::domain_api::Lane) -> &crate::blocking_work::BlockingWork {
+        use alondra_engine_ports::domain_api::Lane;
+        match lane {
+            Lane::Read => &self.read_work,
+            Lane::Producer => &self.producer_work,
+            Lane::External => &self.external_work,
+            Lane::Command => &self.command_work,
+        }
+    }
+
+    fn request_plan_mode(&self, bearer: &str, task: &TaskId, operation: &str) -> Result<CommandOutcome, StoreError> {
+        DomainRuntime::request_plan_mode(self, bearer, task, operation)
+    }
+
+    fn read_batch_outcomes(&self, bearer: &str, run: Option<&str>, list_runs: bool, after: &str, limit: usize) -> std::result::Result<serde_json::Value, DomainError> {
+        DomainRuntime::read_batch_outcomes(self, bearer, run, list_runs, after, limit)
+    }
+
+    fn metrics_inputs(&self, now: alondra_core::Millis) -> Result<alondra_core::metrics::report::MetricsInputs> {
+        DomainRuntime::metrics_inputs(self, now)
+    }
+
+    fn execute_bearer_answered(
+        &self,
+        bearer: &str,
+        envelope: &CommandEnvelope,
+        check: Box<dyn FnOnce(&DomainState) -> std::result::Result<(), DomainError> + '_>,
+    ) -> Result<(CommandOutcome, bool), StoreError> {
+        DomainRuntime::execute_bearer_answered(self, bearer, envelope, check)
+    }
+
+    fn stored_reads(&self) -> Arc<crate::stored_files::StoredReads> {
+        self.stored_reads.clone()
+    }
+
+    fn publish_batch_report(&self, run: &str, cursor: u64, evidence: &[u8], report: &crate::domain_store::batch_effects::BatchReport) -> Result<(), StoreError> {
+        DomainRuntime::publish_batch_report(self, run, cursor, evidence, report)
+    }
+
+    fn bind_orchestrator(&self, execution_id: &str) -> Result<Capability, StoreError> {
+        DomainRuntime::bind_orchestrator(self, execution_id)
+    }
+
+    fn bind_orchestrator_session(&self, session: &str) -> Result<(), StoreError> {
+        DomainRuntime::bind_orchestrator_session(self, session)
+    }
+
+    fn end_execution(&self, execution: &str) -> Vec<String> {
+        DomainRuntime::end_execution(self, execution)
+    }
+
+    fn announce_request_tasks(&self) -> Result<()> {
+        DomainRuntime::announce_request_tasks(self)
+    }
+
+    fn orchestrator_rests(&self) -> &std::sync::atomic::AtomicU64 {
+        &self.orchestrator_rests
+    }
+
+    fn note_orchestrator_progress(&self) {
+        DomainRuntime::note_orchestrator_progress(self)
+    }
+
+    fn orchestrator_progress(&self) -> u64 {
+        DomainRuntime::orchestrator_progress(self)
+    }
+
+    fn execute_tool_operation(self: Arc<Self>, bearer: String, identity: Option<String>, kind: &'static str, request: serde_json::Value, work: alondra_engine_ports::domain_api::ToolWork) -> alondra_engine_ports::domain_api::ToolWork {
+        Box::pin(async move { batch_operations::execute(self, &bearer, identity.as_deref(), kind, request, work).await })
+    }
+
+    fn drain_batch_operations<'a>(&'a self, run: &'a str) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), StoreError>> + Send + 'a>> {
+        Box::pin(DomainRuntime::drain_batch_operations(self, run))
+    }
+}
+
+impl DomainRuntime {
+    /// Only a daemon whose configuration names an SDK backend calls this, once.
+    pub fn enable_sdk(self: &Arc<Self>, backend: crate::sdk_backend::SdkBackend) {
+        alondra_engine_kernel_api::sdk_backend::enable(&(self.clone() as Arc<dyn alondra_engine_ports::Runtime>), backend);
     }
 }
 
@@ -1087,11 +1167,6 @@ fn command_kind(command: &Command) -> String {
     serde_json::to_value(command).ok().and_then(|value| value["kind"].as_str().map(str::to_owned)).unwrap_or_default()
 }
 
-/// Exhaustive scope resolution for delegated producers; unscoped commands are never admitted.
-/// Where a node's files may be read from besides Alondra's folder: the worktrees of the tasks.
-fn worktree_roots(state: &DomainState) -> Vec<std::path::PathBuf> {
-    state.tasks.values().flat_map(|task| task.worktrees.keys()).map(std::path::PathBuf::from).collect()
-}
 
 fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
     match command {
@@ -1609,125 +1684,3 @@ mod wait_review_tests;
 mod poison_tests;
 #[cfg(test)]
 mod journal_tests;
-
-/// What the engine records through any runtime's journal, and the system commands it carries out
-/// against the state it reads now.
-pub trait RuntimeRecords {
-    /// The worktree the task's node works in, kept for its next launch and recorded as the
-    /// task's own, which it ends only once that worktree is gone.
-    fn set_task_worktree(&self, task: &TaskId, dir: &str) -> Result<()>;
-    /// Carries out `command` as the system, against the state it reads now.
-    fn execute_system_command(&self, command: Command) -> Result<(), StoreError>;
-    fn record_spend(&self, spent: &crate::domain_store::metrics_fold::Spent<'_>) -> Result<()>;
-    fn prs_without_size(&self, now: alondra_core::Millis, limit: usize) -> Result<Vec<(String, String)>>;
-    fn record_pr_lines(&self, task_id: &str, lines: i64) -> Result<()>;
-    fn registrable_worktree(&self, path: &Path) -> std::result::Result<(), String>;
-    fn task_worktree(&self, task: &TaskId) -> Result<Option<String>>;
-    fn schedule_request_tools(&self, request_id: &RequestId) -> Result<Option<Vec<String>>>;
-    fn inherited_worktree(&self, agent: &str) -> Result<Option<String>>;
-    fn set_inherited_worktree(&self, agent: &str, dir: &str, from_agent: &str) -> Result<()>;
-    fn forget_inherited_worktree(&self, agent: &str) -> Result<()>;
-    fn record_model_decision(&self, decision: &crate::domain_store::model_metrics::Decision) -> Result<()>;
-    /// What the user chose when asking for the Request, if it was asked for with choices.
-    fn request_launch(&self, request_id: &RequestId) -> Result<Option<crate::domain_store::RequestLaunch>>;
-    /// The plan `task` starts with, or why the journal could not say.
-    fn stored_launch_plan(&self, task: &TaskId) -> Result<Option<LaunchPlan>>;
-    fn was_schedule_launch_failed(&self, request_id: &RequestId) -> Result<bool>;
-    fn record_session_start(&self, started: &alondra_engine_ports::journal::metrics::SessionStarted<'_>) -> Result<()>;
-    /// Gives every card whose attachments still sit in a worktree its own copy of them. A file
-    /// that is gone or no longer matches its digest stays as it was; the names come back.
-    fn keep_attachments(&self) -> Result<(usize, Vec<String>)>;
-}
-
-impl<R: alondra_engine_ports::Runtime + ?Sized> RuntimeRecords for R {
-    fn set_task_worktree(&self, task: &TaskId, dir: &str) -> Result<()> {
-        self.store().lock_or_exit("the domain store").set_task_worktree(task, dir, alondra_core::now_millis())?;
-        let command = Command::RecordTaskWorktree { task_id: task.clone(), path: dir.to_owned(), origin: WorktreeOrigin::Task, branch: None };
-        self.execute_system_command(command).map_err(|error| anyhow::anyhow!("{error}"))
-    }
-
-    fn execute_system_command(&self, command: Command) -> Result<(), StoreError> {
-        let state = alondra_engine_ports::Runtime::state(self);
-        let envelope = CommandEnvelope {
-            protocol_version: PROTOCOL_VERSION,
-            data_epoch: state.data_epoch.clone(),
-            command_id: format!("github-{}", alondra_foundation::random_hex(16)).into(),
-            expected_revision: state.revision,
-            command,
-        };
-        self.execute_as_system(envelope).map(drop)
-    }
-
-    fn record_spend(&self, spent: &crate::domain_store::metrics_fold::Spent<'_>) -> Result<()> {
-        self.store().lock_or_exit("the domain store").record_spend(spent)
-    }
-
-    fn prs_without_size(&self, now: alondra_core::Millis, limit: usize) -> Result<Vec<(String, String)>> {
-        self.store().lock_or_exit("the domain store").prs_without_size(now, limit)
-    }
-
-    fn record_pr_lines(&self, task_id: &str, lines: i64) -> Result<()> {
-        self.store().lock_or_exit("the domain store").record_pr_lines(task_id, lines)
-    }
-
-    fn registrable_worktree(&self, path: &Path) -> std::result::Result<(), String> {
-        let rules = self.store().lock_or_exit("the domain store").protected().clone();
-        rules.registrable(path)
-    }
-
-    fn task_worktree(&self, task: &TaskId) -> Result<Option<String>> {
-        self.store().lock_or_exit("the domain store").task_worktree(task)
-    }
-
-    fn schedule_request_tools(&self, request_id: &RequestId) -> Result<Option<Vec<String>>> {
-        self.store().lock_or_exit("the domain store").schedule_request_tools(request_id)
-    }
-
-    fn inherited_worktree(&self, agent: &str) -> Result<Option<String>> {
-        self.store().lock_or_exit("the domain store").inherited_worktree(agent)
-    }
-
-    fn set_inherited_worktree(&self, agent: &str, dir: &str, from_agent: &str) -> Result<()> {
-        self.store().lock_or_exit("the domain store").set_inherited_worktree(agent, dir, from_agent, alondra_core::now_millis())
-    }
-
-    fn forget_inherited_worktree(&self, agent: &str) -> Result<()> {
-        self.store().lock_or_exit("the domain store").forget_inherited_worktree(agent)
-    }
-
-    fn record_model_decision(&self, decision: &crate::domain_store::model_metrics::Decision) -> Result<()> {
-        self.store().lock_or_exit("the domain store").record_model_decision(decision)
-    }
-
-    fn request_launch(&self, request_id: &RequestId) -> Result<Option<crate::domain_store::RequestLaunch>> {
-        self.store().lock_or_exit("the domain store").request_launch(request_id)
-    }
-
-    fn stored_launch_plan(&self, task: &TaskId) -> Result<Option<LaunchPlan>> {
-        self.store().lock_or_exit("the domain store").launch_plan(task)
-    }
-
-    fn was_schedule_launch_failed(&self, request_id: &RequestId) -> Result<bool> {
-        self.store().lock_or_exit("the domain store").was_schedule_launch_failed(request_id)
-    }
-
-    fn record_session_start(&self, started: &alondra_engine_ports::journal::metrics::SessionStarted<'_>) -> Result<()> {
-        self.store().lock_or_exit("the domain store").record_session_start(started)
-    }
-
-    fn keep_attachments(&self) -> Result<(usize, Vec<String>)> {
-        let mut store = self.store().lock_or_exit("the domain store");
-        let roots = worktree_roots(&*store.load()?);
-        let (mut kept, mut lost) = (0, vec![]);
-        for (interaction, id, name, digest, reference) in store.attachments_kept_elsewhere()? {
-            match crate::domain_content::keep_attachment(self.home(), &reference, &digest, &roots) {
-                Ok(copy) => {
-                    store.keep_attachment_at(&interaction, &id, &copy)?;
-                    kept += 1;
-                }
-                Err(_) => lost.push(format!("{interaction}: {name}")),
-            }
-        }
-        Ok((kept, lost))
-    }
-}

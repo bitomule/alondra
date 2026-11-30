@@ -124,6 +124,60 @@ pub trait Runtime: Any + Send + Sync + AsRuntime {
     /// The public conversation of `task`, for its own node's bearer only.
     fn read_current_task_context(&self, bearer: &str, task: &TaskId, after: Option<&ContextRef>, limit: usize) -> Result<ContextPage, DomainError>;
 
+    /// The pool of the blocking work of `lane`.
+    fn work(&self, lane: crate::domain_api::Lane) -> &alondra_foundation::blocking_work::BlockingWork;
+
+    /// Turns on plan mode for the task of the node holding `bearer`.
+    fn request_plan_mode(&self, bearer: &str, task: &TaskId, operation: &str) -> Result<CommandOutcome, StoreError>;
+
+    /// What the orchestrator's batches produced, for the orchestrator's bearer only.
+    fn read_batch_outcomes(&self, bearer: &str, run: Option<&str>, list_runs: bool, after: &str, limit: usize) -> Result<serde_json::Value, DomainError>;
+
+    fn metrics_inputs(&self, now: alondra_core::Millis) -> anyhow::Result<alondra_core::metrics::report::MetricsInputs>;
+
+    /// Commits `envelope` as the holder of `bearer` once `check` accepts the state it commits on;
+    /// true when it was committed before.
+    fn execute_bearer_answered(
+        &self,
+        bearer: &str,
+        envelope: &CommandEnvelope,
+        check: Box<dyn FnOnce(&DomainState) -> Result<(), DomainError> + '_>,
+    ) -> Result<(CommandOutcome, bool), StoreError>;
+
+    /// The reads of stored files the runtime keeps, which attachments are served through.
+    fn stored_reads(&self) -> Arc<crate::stored_files::StoredReads>;
+
+    /// Records what an orchestrator batch reported at `cursor` and publishes the state it leaves.
+    fn publish_batch_report(&self, run: &str, cursor: u64, evidence: &[u8], report: &crate::journal::batch::BatchReport) -> Result<(), StoreError>;
+
+    /// Gives the orchestrator's batch `execution_id` its capability.
+    fn bind_orchestrator(&self, execution_id: &str) -> Result<Capability, StoreError>;
+
+    /// Binds the orchestrator's capability to its native `session`.
+    fn bind_orchestrator_session(&self, session: &str) -> Result<(), StoreError>;
+
+    /// Revokes what `execution` was given; the sessions it bound come back.
+    fn end_execution(&self, execution: &str) -> Vec<String>;
+
+    /// Tells each request the tasks the orchestrator created for it.
+    fn announce_request_tasks(&self) -> anyhow::Result<()>;
+
+    /// How many turns the orchestrator has ended, as its own record says.
+    fn orchestrator_rests(&self) -> &std::sync::atomic::AtomicU64;
+
+    /// Counts one more thing the orchestrator did, for the watchdog.
+    fn note_orchestrator_progress(&self);
+
+    /// What the orchestrator did so far, as `note_orchestrator_progress` counted it.
+    fn orchestrator_progress(&self) -> u64;
+
+    /// Waits until the operations the orchestrator's batch `run` admitted have finished.
+    /// Runs `work`, an operation of the orchestrator's tools, once for its `identity`: a repeated
+    /// call waits for the first one's recorded answer, and the answer is recorded before it returns.
+    fn execute_tool_operation(self: Arc<Self>, bearer: String, identity: Option<String>, kind: &'static str, request: serde_json::Value, work: crate::domain_api::ToolWork) -> crate::domain_api::ToolWork;
+
+    fn drain_batch_operations<'a>(&'a self, run: &'a str) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), StoreError>> + Send + 'a>>;
+
     /// A Problem authored by Alondra. `id` names it: raising it twice leaves the first. A newer
     /// Problem with the same `cause` in the same place replaces the open one.
     #[allow(clippy::too_many_arguments)]

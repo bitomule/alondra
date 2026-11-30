@@ -1,7 +1,7 @@
 //! What the daemon observes of each Claude session through its hooks and its node mod. The
 //! domain never records it: it is the live state a client shows next to the projection, kept in
 //! memory with the legacy reducer so a node keeps the shape every client already reads.
-use alondra_engine_kernel::domain_runtime::RuntimeRecords as _;
+use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
 use crate::locks::{Poisonable as _, AfterPanic as _};
 use alondra_core::{Event, HookEvent, Node, View, now_millis};
 use serde_json::Value;

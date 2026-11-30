@@ -3,7 +3,7 @@
 //! memory, for that one request, and is never written down or logged. Claude exchanges it and
 //! keeps the credential; Alondra records only that the sign-in is no longer open. The request
 //! itself goes through the `SignInReturns` port.
-use crate::domain_runtime::DomainRuntime;
+use alondra_engine_ports::Runtime;
 use alondra_domain_model::{Actor, Command, CommandEnvelope, PROTOCOL_VERSION, TaskId};
 
 #[derive(Debug, PartialEq, Eq)]
@@ -39,9 +39,9 @@ fn parse(address: &str) -> Result<Return, SignInError> {
 
 /// Hands `address`, where the browser came back to after the user signed in to `server` for the
 /// task's node, to Claude's listener; then the sign-in is no longer open.
-pub fn complete(domain: &DomainRuntime, task: &TaskId, server: &str, address: &str) -> Result<(), SignInError> {
+pub fn complete(domain: &dyn Runtime, task: &TaskId, server: &str, address: &str) -> Result<(), SignInError> {
     let back = parse(address)?;
-    let state = domain.state().map_err(|error| SignInError::Refused(error.to_string()))?;
+    let state = domain.state();
     let envelope = CommandEnvelope {
         protocol_version: PROTOCOL_VERSION,
         data_epoch: state.data_epoch.clone(),

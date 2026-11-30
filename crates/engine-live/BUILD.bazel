@@ -24,7 +24,7 @@ application_crate(
     version = VERSION,
     deps = all_crate_deps(normal = True) + WORKSPACE_DEPS + [
         "//crates/daemon-support:daemon_support",
-        "//crates/engine-kernel:engine_kernel",
+        "//crates/engine-kernel-api:engine_kernel_api",
     ],
 )
 
@@ -41,6 +41,7 @@ low_opt_rust_test(
     deps = all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_DEPS + [
         "//crates/daemon-support:daemon_support",
         "//crates/engine-kernel:engine_kernel",
+        "//crates/engine-kernel-api:engine_kernel_api",
     ],
 )
 

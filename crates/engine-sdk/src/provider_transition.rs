@@ -1,10 +1,10 @@
 //! A requested selection stays durable while its current execution drains, is fenced and hands off.
-use alondra_engine_kernel::sdk_backend::SdkOf as _;
+use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use alondra_daemon_engine_model::LaunchOptionsFile as _;
 use alondra_engine_ports::gate::GateOf as _;
 use crate::sdk_owner::SdkOwners as _;
 use crate::engine::EngineOf as _;
-use alondra_engine_kernel::domain_runtime::RuntimeRecords as _;
+use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
 use alondra_core::clock;
 use crate::locks::Poisonable as _;
 use alondra_engine_ports::Runtime;
@@ -193,7 +193,7 @@ fn drained(domain:&dyn Runtime,plan:&Plan)->Result<bool,DomainError>{
 }
 /// The task's canonical context, or why it cannot move: Alondra no longer has part of it.
 pub(crate) fn critical_context(state:&DomainState,task:&alondra_domain_model::Task)->Result<String,DomainError>{
-    let canonical=alondra_engine_kernel::launches::canonical_task_context(state,task);
+    let canonical=alondra_engine_kernel_api::launches::canonical_task_context(state,task);
     if !canonical.missing_sources.is_empty(){return Err(failure(format!("Critical task context is missing: {}",canonical.missing_sources.join(", "))))}
     Ok(canonical.text)
 }
@@ -221,7 +221,7 @@ fn refresh_handoff(state:&DomainState,plan:&Plan,canonical:&str,entries:&[Contex
         Ok(file.display().to_string())
     };
     let records_file=write("task-records.md",canonical)?;
-    let approved=alondra_engine_kernel::launches::approved_plan(state,task);
+    let approved=alondra_engine_kernel_api::launches::approved_plan(state,task);
     let plan_file=if approved.is_empty(){None}else{Some(write("approved-plan.md",&approved)?)};
     let parts=alondra_store::RefreshParts{
         worktree:plan.source.directory.clone(),
@@ -259,7 +259,7 @@ fn handoff(owner:&mut dyn OwnerJournal,plan:&Plan,home:&std::path::Path)->Result
 /// of the repository go to the task's folder in `home`, written again on every attempt, and the
 /// packet names them.
 fn stage_handoff(state:&DomainState,plan:&Plan,home:&std::path::Path)->Result<PreparedHandoff,StoreError>{
-    use alondra_engine_kernel::stage_packet::{self,StageFileBody};
+    use alondra_engine_kernel_api::stage_packet::{self,StageFileBody};
     let task=state.tasks.get(&plan.task).ok_or_else(||failure("Task missing"))?;
     let role=plan.role.ok_or_else(||failure("A change of role names the role it hands over to"))?;
     let missing=|missing:Vec<String>|failure(format!("Critical task context is missing: {}",missing.join(", ")));
@@ -690,7 +690,7 @@ pub(crate) fn abort(domain:&dyn Runtime,task:&TaskId,reason:&str,refused:bool)->
     Ok(())
 }
 
-alondra_engine_kernel::extension!(Transitions);
+alondra_engine_kernel_api::extension!(Transitions);
 
 pub trait TransitionsOf {
     fn selection_changes(&self) -> &Transitions;

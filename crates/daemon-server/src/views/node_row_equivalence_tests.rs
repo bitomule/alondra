@@ -177,7 +177,7 @@ fn indexed_node_rows_preserve_sdk_turn_and_pause_states() {
     let fixture = Fixture::new();
     fixture.agent("sdk-node", "SDK worker");
     fixture.task("current");
-    alondra_daemon_engine::domain_transport::fixtures::admitted_sdk_execution(&(fixture.client.domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), "current", "sdk-node", 0);
+    crate::transport_fixtures::admitted_sdk_execution(&(fixture.client.domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), "current", "sdk-node", 0);
     let state = fixture.client.domain.read().state().as_ref().clone();
     for row in fixture.equivalent(state, "sdk-node", &BTreeMap::new(), &None).into_iter().flatten() {
         assert_eq!(row.state_key.as_deref(), Some("busy"));

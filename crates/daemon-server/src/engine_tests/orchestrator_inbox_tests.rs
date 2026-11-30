@@ -24,7 +24,7 @@ mod cancelled_dependencies {
     /// The orchestrator ended a turn: what it still has to re-plan is handed to it again.
     fn rest(f: &Fixture) {
         f.domain.orchestrator_rests.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        alondra_engine_orchestrator::orchestrator_inbox::hand_replans(&f.domain);
+        alondra_engine_orchestrator::orchestrator_inbox::hand_replans(&*f.domain);
     }
 
     /// 20 October: a cancelled dependency put a card in front of the user at once. The task never
@@ -43,14 +43,14 @@ mod cancelled_dependencies {
         assert_eq!(launches(&f), 0);
         assert!(problem(&f, "f1").is_none(), "the orchestrator re-plans it first");
 
-        alondra_engine_orchestrator::orchestrator_inbox::hand_replans(&f.domain);
+        alondra_engine_orchestrator::orchestrator_inbox::hand_replans(&*f.domain);
         let notices = || told(&f).into_iter().filter(|id| id.starts_with("dependency-cancelled-f1--f0-")).collect::<Vec<_>>();
         assert_eq!(notices(), ["dependency-cancelled-f1--f0-0"]);
         let state = f.domain.state().unwrap();
         let notice = &state.interactions[&"dependency-cancelled-f1--f0-0".into()].body;
         assert!(notice.contains("“Task f1” (f1) waits for “Task f0” (f0), which was cancelled") && notice.contains("set_dependencies")
             && notice.contains("cancel_task") && notice.contains("yours to decide"), "{notice}");
-        alondra_engine_orchestrator::orchestrator_inbox::hand_replans(&f.domain);
+        alondra_engine_orchestrator::orchestrator_inbox::hand_replans(&*f.domain);
         assert_eq!(notices().len(), 1, "once per rest");
         for _ in 0..5 {
             rest(&f);
@@ -143,16 +143,16 @@ mod refused_plans {
         refuse_its_start(&f).await;
         let reminders = || f.domain.state().unwrap().interactions.values()
             .filter(|i| i.id.0.starts_with(alondra_domain_model::orchestrator_cards::PLAN_REFUSED_NOTICE_PREFIX)).count();
-        alondra_engine_orchestrator::orchestrator_inbox::hand_replans(&f.domain);
-        alondra_engine_orchestrator::orchestrator_inbox::hand_replans(&f.domain);
+        alondra_engine_orchestrator::orchestrator_inbox::hand_replans(&*f.domain);
+        alondra_engine_orchestrator::orchestrator_inbox::hand_replans(&*f.domain);
         assert_eq!(reminders(), 1, "once per rest");
         for _ in 0..3 {
             f.domain.orchestrator_rests.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            alondra_engine_orchestrator::orchestrator_inbox::hand_replans(&f.domain);
+            alondra_engine_orchestrator::orchestrator_inbox::hand_replans(&*f.domain);
         }
         assert_eq!(reminders(), alondra_engine_orchestrator::orchestrator_inbox::REPLAN_REMINDERS, "one per rest, up to the last reminder");
         for hour in 0..30 {
-            alondra_engine_orchestrator::orchestrator_inbox::settle_overdue(&f.domain, hour * 3_600_000);
+            alondra_engine_orchestrator::orchestrator_inbox::settle_overdue(&*f.domain, hour * 3_600_000);
         }
         let state = f.domain.state().unwrap();
         assert!(!state.tasks[&TaskId::from("t")].cancelled(), "no clock cancels it for the orchestrator");
@@ -240,7 +240,7 @@ mod held_plans {
     use alondra_domain_model::{PlanReviewOutcome, Recipient, TaskId};
     use alondra_domain_model::orchestrator_cards::PLAN_REVIEW_NOTICE_PREFIX;
     use alondra_daemon_engine::plan_reviews::held;
-    use alondra_daemon_engine::plan_reviews::fixtures::{plan, redraft, settle};
+    use crate::plan_review_fixtures::{plan, redraft, settle};
     use alondra_engine_kernel::domain_runtime::DomainRuntime;
 
     fn reminders(domain: &DomainRuntime) -> usize {
@@ -378,7 +378,7 @@ mod usage_hold {
         super::super::wired();
         let home = crate::test_support::Directory::new();
         std::fs::create_dir_all(&home).unwrap();
-        let domain = alondra_daemon_engine::wiring::open(&home).unwrap();
+        let domain = crate::engine_opening::open(&home).unwrap();
         let case = stalled(&domain);
         domain.live().usage_pause.exhaust(Some(2 * 60 * MINUTE), 0);
         for minutes in (0..=60).step_by(5) {

@@ -4,7 +4,7 @@ use alondra_core::Millis;
 use alondra_core::accounts::{AccountId, AccountKey, Provider};
 use alondra_domain_model::{AgentId, DomainError, DomainState};
 use alondra_core::model_selection::{SelectionDecision, TaskSelection};
-use alondra_engine_kernel::domain_store::OutboxMessage;
+use alondra_engine_kernel_api::domain_store::OutboxMessage;
 use alondra_engine_ports::orchestrator::{AccountWait, Exhausted, OrchestratorEngine};
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -92,7 +92,7 @@ impl Injected {
     }
 }
 
-alondra_engine_kernel::extension!(Orchestrator);
+alondra_engine_kernel_api::extension!(Orchestrator);
 
 pub trait OrchestratorOf {
     fn orchestrator(&self) -> &Orchestrator;

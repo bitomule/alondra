@@ -12,8 +12,8 @@ use alondra_domain_model::orchestrator_cards::STALL_NOTICE_PREFIX;
 const MINUTE: i64 = 60_000;
 const HOUR: i64 = 60 * MINUTE;
 
-fn system(domain: &DomainRuntime, command: Command) {
-    let state = domain.state().unwrap();
+fn system(domain: &dyn alondra_engine_ports::Runtime, command: Command) {
+    let state = domain.state();
     let shown = format!("{command:?}");
     domain.execute_as_system(CommandEnvelope {
         protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: format!("c-{}", state.revision).into(),
@@ -21,8 +21,8 @@ fn system(domain: &DomainRuntime, command: Command) {
     }).unwrap_or_else(|error| panic!("{shown} was refused: {error:?}"));
 }
 
-fn as_actor(domain: &DomainRuntime, actor: Actor, command: Command) {
-    let state = domain.state().unwrap();
+fn as_actor(domain: &dyn alondra_engine_ports::Runtime, actor: Actor, command: Command) {
+    let state = domain.state();
     domain.execute(&actor, &CommandEnvelope {
         protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: format!("c-{}", state.revision).into(),
         expected_revision: state.revision, command,
@@ -33,19 +33,19 @@ fn task() -> TaskId {
     "t".into()
 }
 
-fn open_case(domain: &DomainRuntime) -> Option<InteractionId> {
-    let state = domain.state().unwrap();
+fn open_case(domain: &dyn alondra_engine_ports::Runtime) -> Option<InteractionId> {
+    let state = domain.state();
     state.interactions.values().find(|i| is_stall_case(i) && state.open(i)).map(|i| i.id.clone())
 }
 
 /// The node of task `t` starts each turn with what it was told last and stops with nothing,
 /// until a case about it is open.
-fn stop_until_a_case(domain: &DomainRuntime) -> InteractionId {
+fn stop_until_a_case(domain: &dyn alondra_engine_ports::Runtime) -> InteractionId {
     for n in 0.. {
         if let Some(case) = open_case(domain) {
             return case;
         }
-        let state = domain.state().unwrap();
+        let state = domain.state();
         let turn = format!("turn-{}-{n}", state.revision);
         let input = state.lifecycle_of(&task()).unwrap().pending_inputs().first().map(|input| input.as_str().to_owned()).expect("something to start the turn with");
         system(domain, Command::RecordRuntimeFacts { task_id: task(), generation: 1, facts: vec![RuntimeObservation::TurnStarted { turn: turn.clone(), input }] });
@@ -55,7 +55,7 @@ fn stop_until_a_case(domain: &DomainRuntime) -> InteractionId {
 }
 
 /// Task `t`, whose node runs a turn through the SDK and stops until its first case is open.
-fn stalled(domain: &DomainRuntime) -> InteractionId {
+fn stalled(domain: &dyn alondra_engine_ports::Runtime) -> InteractionId {
     system(domain, Command::RegisterAgent { agent_id: "a".into(), name: "A".into(), at: 0 });
     as_actor(domain, Actor::User { user_id: "u".into() }, Command::CreateRequest {
         request_id: "r".into(), body: "Work".into(), auto_merge: false, maintenance: false, message: false,
@@ -64,18 +64,18 @@ fn stalled(domain: &DomainRuntime) -> InteractionId {
         plan_items: None, continues: None, task_id: task(), request_id: "r".into(), title: "Task".into(), agent_id: None, review_prs: false,
         dependencies: Default::default(), stack: None, launch: Some(LaunchPlan::new("node", "/tmp")),
     });
-    crate::domain_store::admit_through_sdk(domain, &task(), "a");
+    crate::domain_store::admit_through_sdk(crate::domain_runtime::DomainRuntime::of(domain), &task(), "a");
     system(domain, Command::RecordRuntimeFacts { task_id: task(), generation: 1, facts: vec![RuntimeObservation::ResourceAvailable] });
     stop_until_a_case(domain)
 }
 
-fn reminded(domain: &DomainRuntime, case: &InteractionId) -> bool {
-    domain.state().unwrap().interactions.contains_key(&InteractionId::from(format!("{STALL_NOTICE_PREFIX}{case}-1").as_str()))
+fn reminded(domain: &dyn alondra_engine_ports::Runtime, case: &InteractionId) -> bool {
+    domain.state().interactions.contains_key(&InteractionId::from(format!("{STALL_NOTICE_PREFIX}{case}-1").as_str()))
 }
 
 /// The node has `text` pending as the answer to `case`.
-fn instructed(domain: &DomainRuntime, case: &InteractionId, text: &str) -> bool {
-    let state = domain.state().unwrap();
+fn instructed(domain: &dyn alondra_engine_ports::Runtime, case: &InteractionId, text: &str) -> bool {
+    let state = domain.state();
     let answered = state.lifecycle_journal[&task()].iter().any(|record| matches!(record,
         LifecycleRecord::Answered { card, text: Some(said), .. } if card == case && said == text));
     answered && !state.lifecycle_of(&task()).unwrap().pending_inputs().is_empty()
@@ -83,9 +83,9 @@ fn instructed(domain: &DomainRuntime, case: &InteractionId, text: &str) -> bool 
 
 /// A batch of the orchestrator read every message waiting for it and ended with its result: what
 /// it owes is settled.
-fn turn_ends(domain: &DomainRuntime) {
+fn turn_ends(domain: &dyn alondra_engine_ports::Runtime) {
     {
-        let mut store = domain.store.lock().unwrap();
+        let mut store = domain.store().lock().unwrap();
         for message in store.pending_messages().unwrap().into_iter().filter(|message| message.recipient_kind == "orchestrator") {
             if let Some(claim) = store.claim_message(message.id).unwrap() {
                 store.finish_message(claim.attempt_id, claim.version, alondra_core::delivery::State::Handed, None).unwrap();
@@ -95,8 +95,8 @@ fn turn_ends(domain: &DomainRuntime) {
     crate::orchestrator_inbox::settle(domain);
 }
 
-fn user_cards(domain: &DomainRuntime) -> Vec<InteractionId> {
-    domain.state().unwrap().interactions.values().filter(|i| i.recipient == Recipient::User).map(|i| i.id.clone()).collect()
+fn user_cards(domain: &dyn alondra_engine_ports::Runtime) -> Vec<InteractionId> {
+    domain.state().interactions.values().filter(|i| i.recipient == Recipient::User).map(|i| i.id.clone()).collect()
 }
 
 /// What the orchestrator is told and what Alondra does at `at` on the clock.
@@ -125,7 +125,7 @@ fn free(f: &super::testing::Fixture) {
 #[tokio::test]
 async fn a_stall_case_waits_through_a_busy_orchestrator_and_is_settled_after_two_ended_turns() {
     let f = fixture();
-    let domain = &f.executor.domain;
+    let domain = &*f.executor.domain;
     let case = stalled(domain);
     for at in [0, 10 * MINUTE, 21 * MINUTE, HOUR, 24 * HOUR] {
         busy(&f, at);
@@ -138,7 +138,7 @@ async fn a_stall_case_waits_through_a_busy_orchestrator_and_is_settled_after_two
     assert!(reminded(domain, &case), "the turn that ended with the case unsettled is reminded at once");
     assert!(!instructed(domain, &case, UNSETTLED_INSTRUCT), "the reminder comes first");
     f.tick().await;
-    assert!(instructed(domain, &case, UNSETTLED_INSTRUCT), "the node has the default instruction: {:?}", domain.state().unwrap().lifecycle_journal[&task()].last());
+    assert!(instructed(domain, &case, UNSETTLED_INSTRUCT), "the node has the default instruction: {:?}", domain.state().lifecycle_journal[&task()].last());
     let about_the_stop: Vec<_> = user_cards(domain).into_iter().filter(|card| !card.0.starts_with("request-tasks-")).collect();
     assert!(about_the_stop.is_empty(), "no card asks the user about the stop: {about_the_stop:?}");
 }

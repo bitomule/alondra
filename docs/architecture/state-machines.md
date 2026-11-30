@@ -1650,7 +1650,7 @@ and the open-issues list.
 Paths that are about to change (the Bazel layers work (phase 4d-runtime)): `DomainRuntime::of`
 (`crates/engine-kernel/src/domain_runtime.rs`, used by `daemon-engine/src/wiring.rs`). Phase 5f replaced
 `crates/engine-sdk/src/sdk_owner/worker.rs` with the `AgentProvider` port (`crates/engine-ports/src/agent_workers.rs`)
-and made `crates/engine-kernel/src/sdk_backend.rs` ask versions through `AgentHost::run`; neither changes a state or
+and made `crates/engine-kernel-api/src/sdk_backend.rs` ask versions through `AgentHost::run`; neither changes a state or
 a transition. No finding below depends on them; the proposed tests use `Admission`, `Owners` and the test doubles,
 which do not move.
 
@@ -2059,8 +2059,8 @@ At `3fc0370ea` the `sdk_owner.rs` rows above read: `opening_deadline` `:1934`, `
 minutes before a resting task's prompt cache expired and was not listed here (M-ENGINE-25).
 
 Second-pass coverage A (M-ENGINE-11..17): `crates/engine-admission/src/machine_watch.rs` (code, 1-1068, and the tests
-that fix the design), `crates/engine-admission/src/disk_peaks.rs`, `crates/engine-kernel/src/launches.rs`,
-`crates/engine-kernel/src/bg_sessions.rs`. Followed only as far as needed to check guards:
+that fix the design), `crates/engine-admission/src/disk_peaks.rs`, `crates/engine-kernel-api/src/launches.rs`,
+`crates/engine-kernel-api/src/bg_sessions.rs`. Followed only as far as needed to check guards:
 `engine-admission/src/admission.rs` (`admit`, `snapshot_locked`, `working_tasks`, `reserving_tasks`,
 `hold_for_disk`), `engine-ports/src/disk.rs`, `system/src/disk.rs`, `engine-ports/src/machine.rs`, `engine-admission/src/swap_disk.rs`,
 `engine-sdk/src/bg_handover.rs`, `store-sqlite/src/handover.rs`, `engine-ports/src/journal/handover.rs`,
@@ -2577,11 +2577,11 @@ where = "crates/engine-github/src/open_pr_sweep.rs"
 decides = "pace"
 [[timer]]
 name = "EVERY"
-where = "crates/engine-kernel/src/bg_sessions.rs"
+where = "crates/engine-kernel-api/src/bg_sessions.rs"
 decides = "pace"
 [[timer]]
 name = "TURN_DEADLINE"
-where = "crates/engine-kernel/src/bg_sessions.rs"
+where = "crates/engine-kernel-api/src/bg_sessions.rs"
 decides = "state"
 machine = "M-LIFE-3"
 triggers = "interrupts a claude --bg node turn that did not end"
@@ -2595,7 +2595,7 @@ where = "crates/engine-kernel/src/retention.rs"
 decides = "pace"
 [[timer]]
 name = "VERSION_TIMEOUT"
-where = "crates/engine-kernel/src/sdk_backend.rs"
+where = "crates/engine-kernel-api/src/sdk_backend.rs"
 decides = "pace"
 [[timer]]
 name = "KEPT_MS"
@@ -3054,7 +3054,7 @@ What follows describes the machine as it was audited.
 
 ```toml state-machine
 id = "M-ENGINE-16"
-code = ["crates/engine-sdk/src/bg_handover.rs::advance", "crates/engine-kernel/src/bg_sessions.rs::Handovers"]
+code = ["crates/engine-sdk/src/bg_handover.rs::advance", "crates/engine-kernel-api/src/bg_sessions.rs::Handovers"]
 truth = ["sqlite:sdk_handover_steps"]
 states = "crates/engine-ports/src/journal/handover.rs::Step"
 variants = ["Planned", "BgStopped", "SdkAdmitted", "Done"]
@@ -3067,7 +3067,7 @@ terminals = ["Done"]
     (`store-sqlite/src/handover.rs:8-24`);
   - reader `handovers` (`:85-113`);
   - engine `bg_handover::advance` (`engine-sdk/src/bg_handover.rs:83-102`), serialized with `Handovers.moving`
-    (`engine-kernel/src/bg_sessions.rs:120-128`).
+    (`engine-kernel-api/src/bg_sessions.rs:120-128`).
 - **Source of truth / copies**: SQLite (`domain.db`). Derivatives:
   - `handover_of` and `successor` (`bg_sessions.rs:150-163`);
   - `sdk_handover::tell`/`follow`, which wait for `Done` to forward messages
@@ -3091,11 +3091,11 @@ terminals = ["Done"]
 
 ```toml state-machine
 id = "M-ENGINE-17"
-code = ["crates/engine-kernel/src/launches.rs::own_worktree"]
+code = ["crates/engine-kernel-api/src/launches.rs::own_worktree"]
 truth = ["sqlite:task_worktrees", "sqlite:inherited_worktrees"]
 ```
 
-- **Kind**: implicit. **Defined in**: `launches::own_worktree` (`engine-kernel/src/launches.rs:31-53`).
+- **Kind**: implicit. **Defined in**: `launches::own_worktree` (`engine-kernel-api/src/launches.rs:39-64`).
 - **Source of truth, in two places**:
   - a `task_worktree` row in the store (direct write);
   - `Task.worktrees` in the domain (`RecordTaskWorktree`), both in `DomainRuntime::set_task_worktree`
@@ -3187,7 +3187,7 @@ truth = ["sqlite:command_audit", "memory"]
 
 ```toml state-machine
 id = "M-ENGINE-19"
-code = ["crates/engine-kernel/src/domain_runtime/seals.rs::Seals"]
+code = ["crates/engine-kernel-api/src/domain_runtime/seals.rs::Seals"]
 truth = ["memory"]
 ```
 
@@ -3836,7 +3836,7 @@ restart (every published release restarts the daemon). · **Overlap**: none know
 
 #### F-ENGINE-8 · `own_worktree` does not delete the worktree of a task that ended while starting: the domain command rejects it before reaching that branch
 **Class**: CONFIRMED. The deterministic part is `own_worktree` on an already finished task. The precondition is that
-**Status**: FIXED in group G1 (PR #548). `own_worktree` reads whether the task ended after trying to record the worktree, and an ended task's worktree is released at once with `task_not_active` instead of `storage_unavailable` (`crates/engine-kernel/src/launches.rs`). Test: `a_worktree_made_for_a_task_cancelled_while_it_started_goes_at_once` (`//crates/engine-sdk:engine_sdk_engine_test`). Ablation: with `own_worktree` as on `main` it fails with `storage_unavailable` and the worktree stays; restored, it passes.
+**Status**: FIXED in group G1 (PR #548). `own_worktree` reads whether the task ended after trying to record the worktree, and an ended task's worktree is released at once with `task_not_active` instead of `storage_unavailable` (`crates/engine-kernel-api/src/launches.rs`). Test: `a_worktree_made_for_a_task_cancelled_while_it_started_goes_at_once` (`//crates/engine-sdk:engine_sdk_engine_test`). Ablation: with `own_worktree` as on `main` it fails with `storage_unavailable` and the worktree stays; restored, it passes.
 the task ends (for example the user cancels it) during `isolate` or `reopen`, which can take a while (git worktree,
 fetch). · **Severity**: S3: an orphan worktree on disk until the next daemon start, and a misleading error
 (`storage_unavailable`). · **Probability**: low. · **Overlap**: none. New evidence.
@@ -4416,7 +4416,7 @@ Inventory (helpers: `foundation/src/save.rs:9` `save::atomic` does fsync of the 
 | `admission.json` (`engine-admission/src/admission.rs:304-310`) | `save::atomic` | Partial (pauses in SQLite first) | `pauses.rs:111-133` prunes `owed/resumed` |
 | `sdk/<instance>/launch-options.json` (`daemon-engine-model/src/launch.rs:136`) | `save::atomic` | Partial (`selection`), JSON before the commit (`engine-sdk/src/provider_transition.rs:472-473`) | Not confirmed |
 | `domain-capabilities.json` (`engine-kernel/src/domain_runtime/capabilities.rs:93-127`) | atomic with folder fsync | Derived; pruned against SQLite on load | Yes; unreadable → **does not start** |
-| `options.toml` + `options.pending` (`engine-kernel/src/settings_projection.rs`) | two phases with a receipt in SQLite | Yes | Yes, `provider_settings::recover_store` |
+| `options.toml` + `options.pending` (`engine-kernel-api/src/settings_projection.rs`) | two phases with a receipt in SQLite | Yes | Yes, `provider_settings::recover_store` |
 | `options.toml` via `set_node_limit` (`engine-admission/src/admission.rs:1116`) | tmp+rename without fsync, without looking at `options.pending` | No | — |
 | `database-migration.json`, `service-recovery.json` | atomic with folder fsync | — | Yes |
 | `config.toml` | tmp+rename without fsync | No | unreadable → does not start |
@@ -4529,7 +4529,7 @@ readers = ["crates/alondrad/src/preflight.rs"]
 machine = "M-PROV-12"
 [[file]]
 name = "options.toml"
-writer = ["crates/engine-kernel/src/settings_projection.rs", "crates/engine-admission/src/admission.rs"]
+writer = ["crates/engine-kernel-api/src/settings_projection.rs", "crates/engine-admission/src/admission.rs"]
 readers = ["crates/core/src/options.rs", "crates/alondrad/src/preflight.rs"]
 machine = "M-PROV-12"
 [[file]]

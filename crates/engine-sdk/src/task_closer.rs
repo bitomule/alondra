@@ -5,14 +5,14 @@
 //! cancelled task's node has its turn cut. Work it declared after the merge holds the close until
 //! a fact ends it, never a clock. A close that keeps failing ends in a card the user answers.
 //! Nothing is closed while the node waits for the user.
-use alondra_engine_kernel::sdk_backend::SdkOf as _;
+use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use crate::blocking_work::blocking;
 use crate::sdk_owner::SdkOwners as _;
 use crate::engine::EngineOf as _;
 use alondra_core::clock;
 use alondra_domain_model::SystemCard;
 use crate::locks::Poisonable as _;
-use alondra_engine_kernel::domain_runtime::RuntimeRecords as _;
+use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
 use alondra_engine_ports::Runtime;
 use crate::domain_store::TaskClosing;
 use alondra_engine_ports::node_close::{CloseOutcome, Sessions};

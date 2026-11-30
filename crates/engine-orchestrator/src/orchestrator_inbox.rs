@@ -23,6 +23,7 @@
 //! orchestrator's own state instead: every time it rests (a turn ended, handled or failed, or it
 //! is idle) the open item is handed to it again, once per rest.
 use crate::engine::OrchestratorOf as _;
+#[cfg(test)]
 use crate::domain_runtime::DomainRuntime;
 use alondra_engine_ports::Runtime;
 use alondra_domain_model::obligation_policy::Millis;
@@ -156,9 +157,9 @@ pub fn only_replan_reminders<'a>(cards: impl IntoIterator<Item = Option<&'a Syst
 
 /// Hands the orchestrator what it has still to re-plan. Called each time it rests, whatever its
 /// last turn did, and whether or not other messages wait for it: it only adds a reminder.
-pub fn hand_replans(domain: &DomainRuntime) {
-    let Ok(state) = domain.state() else { return };
-    let rest = domain.orchestrator_rests.load(std::sync::atomic::Ordering::Relaxed);
+pub fn hand_replans(domain: &dyn Runtime) {
+    let state = domain.state();
+    let rest = domain.orchestrator_rests().load(std::sync::atomic::Ordering::Relaxed);
     for step in replans(&state, rest) {
         carry_out(domain, &state, &step);
     }
@@ -531,9 +532,9 @@ fn dependency_cancelled(state: &DomainState, problems: &StartProblems<'_>, task:
 }
 
 /// Carries the steps out; one that fails is tried again on the next pass.
-pub fn settle(domain: &DomainRuntime) {
-    let Ok(state) = domain.state() else { return };
-    let read = |interaction: &str| domain.store.lock().map_or(false, |store| store.orchestrator_notice_read(interaction).unwrap_or(false));
+pub fn settle(domain: &dyn Runtime) {
+    let state = domain.state();
+    let read = |interaction: &str| domain.store().lock().map_or(false, |store| store.orchestrator_notice_read(interaction).unwrap_or(false));
     for step in steps(&state, &read) {
         carry_out(domain, &state, &step);
     }
@@ -541,7 +542,7 @@ pub fn settle(domain: &DomainRuntime) {
 
 /// Steps the daemon's one clock at `now`, on every pass of the orchestrator, busy or failing:
 /// what Alondra owes the nodes. Nothing the orchestrator owes is on it.
-pub fn settle_overdue(domain: &DomainRuntime, now: Millis) {
+pub fn settle_overdue(domain: &dyn Runtime, now: Millis) {
     domain.engine().settle_overdue(now);
 }
 

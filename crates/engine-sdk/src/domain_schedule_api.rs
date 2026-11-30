@@ -119,8 +119,8 @@ impl ScheduleDraft {
     fn materialize(mut self, domain: &dyn Runtime, home: &Path, schedule_id: d::ScheduleId, revision: i64, verified_user: bool) -> Result<d::Schedule, String> {
         let file = alondra_daemon_engine_model::options::options_at(home).map_err(|error| error.to_string())?;
         let resolved = file.resolve(self.project.as_deref(), &self.options)?;
-        alondra_engine_kernel::launches::validate_request_selection(domain, &resolved).map_err(|error| error.message)?;
-        alondra_engine_kernel::launches::validate_native_requirements(resolved.selection.as_ref(), &self.disallowed_tools).map_err(|error| error.message)?;
+        alondra_engine_kernel_api::launches::validate_request_selection(domain, &resolved).map_err(|error| error.message)?;
+        alondra_engine_kernel_api::launches::validate_native_requirements(resolved.selection.as_ref(), &self.disallowed_tools).map_err(|error| error.message)?;
         let explicit_account = matches!(self.options.get("account"), Some(Choice::Value(account)) if account != "auto");
         let selected = explicit_account.then(|| resolved.account_key()).flatten();
         if let Some(account) = &selected { self.options.insert("account".into(), Choice::Value(account.wire_id())); }

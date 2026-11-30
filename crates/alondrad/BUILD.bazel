@@ -14,7 +14,7 @@ exports_files(["Info.plist"], visibility = ["//crates/daemon-server:__pkg__", "/
 # together with the engine and registers the screens. Only it links `views`.
 root_library(
     name = "alondrad_lib",
-    srcs = production_sources(exclude = ["src/main.rs", "src/production.rs"]),
+    srcs = production_sources(exclude = ["src/main.rs", "src/production.rs"]) + ["//crates/daemon-engine:src/opening.rs"],
     crate_name = "alondrad",
     crate_root = "src/lib.rs",
     version = VERSION,
@@ -28,6 +28,8 @@ root_library(
         "//crates/engine-admission:engine_admission",
         "//crates/engine-github:engine_github",
         "//crates/engine-mcp:engine_mcp",
+        "//crates/engine-kernel:engine_kernel",
+        "//crates/engine-kernel-api:engine_kernel_api",
         "//crates/engine-orchestrator:engine_orchestrator",
         "//crates/engine-ports:engine_ports",
         "//crates/engine-sdk:engine_sdk",
@@ -95,7 +97,7 @@ low_opt_rust_test(
 incremental_rust_test(
     name = "alondrad_test",
     size = "small",
-    srcs = glob(["src/**/*.rs"], exclude = ["src/main.rs", "src/production.rs"]) + ["//crates/engine-sdk:fixtures"],
+    srcs = glob(["src/**/*.rs"], exclude = ["src/main.rs", "src/production.rs"]) + ["//crates:test_support.rs", "//crates/daemon-engine:src/opening.rs", "//crates/daemon-engine:src/host_fixtures.rs", "//crates/engine-sdk:fixtures"],
     crate_name = "alondrad",
     crate_root = "src/lib.rs",
     # Bazel test-setup resolves a relative HOME to this test's TEST_TMPDIR.
@@ -113,11 +115,14 @@ incremental_rust_test(
         "//crates/engine-admission:engine_admission",
         "//crates/engine-github:engine_github",
         "//crates/engine-mcp:engine_mcp",
+        "//crates/engine-kernel:engine_kernel",
+        "//crates/engine-kernel-api:engine_kernel_api",
         "//crates/engine-orchestrator:engine_orchestrator",
         "//crates/engine-ports:engine_ports",
         "//crates/engine-sdk:engine_sdk",
         "//crates/engine-worktrees:engine_worktrees",
         "//crates/foundation:foundation",
+        "//crates/process-group:process_group",
         "//crates/provider-antigravity:provider_antigravity",
         "//crates/provider-claude:provider_claude",
         "//crates/provider-codex:provider_codex",
@@ -142,7 +147,7 @@ low_opt_rust_test(
     name = "lock_policy_test",
     size = "small",
     srcs = ["tests/lock_policy.rs"],
-    data = [":report_sources", "//crates/daemon-server:report_sources", "//crates/daemon-engine:report_sources", "//crates/daemon-engine-model:report_sources", "//crates/store-sqlite:report_sources", "//crates/engine-admission:report_sources", "//crates/engine-ports:report_sources", "//crates/engine-github:report_sources", "//crates/engine-live:report_sources", "//crates/engine-mcp:report_sources", "//crates/engine-worktrees:report_sources", "//crates/engine-kernel:report_sources", "//crates/engine-orchestrator:report_sources", "//crates/engine-sdk:report_sources", "//crates/daemon-support:report_sources", "//crates/system:report_sources", "//crates/foundation:report_sources"],
+    data = [":report_sources", "//crates/daemon-server:report_sources", "//crates/daemon-engine:report_sources", "//crates/daemon-engine-model:report_sources", "//crates/store-sqlite:report_sources", "//crates/engine-admission:report_sources", "//crates/engine-ports:report_sources", "//crates/engine-github:report_sources", "//crates/engine-live:report_sources", "//crates/engine-mcp:report_sources", "//crates/engine-worktrees:report_sources", "//crates/engine-kernel:report_sources", "//crates/engine-kernel-api:report_sources", "//crates/engine-orchestrator:report_sources", "//crates/engine-sdk:report_sources", "//crates/daemon-support:report_sources", "//crates/system:report_sources", "//crates/foundation:report_sources"],
     edition = "2024",
 )
 
@@ -177,7 +182,7 @@ low_opt_rust_test(
 low_opt_rust_test(
     name = "binary_smoke_test",
     size = "medium",
-    srcs = ["tests/binary_smoke.rs", "tests/binary_smoke/cli_journeys.rs"],
+    srcs = ["tests/binary_smoke.rs", "tests/binary_smoke/cli_journeys.rs", "//crates:test_support.rs"],
     crate_root = "tests/binary_smoke.rs",
     data = [
         ":alondrad",
@@ -201,6 +206,7 @@ low_opt_rust_test(
         "//crates/domain-model:domain_model",
         "//crates/engine-admission:engine_admission",
         "//crates/engine-doubles:engine_doubles",
+        "//crates/engine-kernel:engine_kernel",
         "//crates/engine-ports:engine_ports",
         "//crates/engine-sdk:engine_sdk",
         "//crates/foundation:foundation",
@@ -225,7 +231,7 @@ build_test(
 low_opt_rust_test(
     name = "codex_adoption_process_test",
     timeout = "moderate",
-    srcs = ["tests/codex_adoption.rs", "//crates/engine-sdk:fixtures"],
+    srcs = ["tests/codex_adoption.rs", "//crates:test_support.rs", "//crates/daemon-engine:src/host_fixtures.rs", "//crates/engine-sdk:fixtures"],
     crate_features = ["real-hosts"],
     crate_root = "tests/codex_adoption.rs",
     data = [
@@ -266,6 +272,7 @@ low_opt_rust_test(
         "//crates/daemon-support:daemon_support",
         "//crates/domain-model:domain_model",
         "//crates/engine-kernel:engine_kernel",
+        "//crates/engine-kernel-api:engine_kernel_api",
         "//crates/engine-ports:engine_ports",
         "//crates/engine-admission:engine_admission",
         "//crates/engine-doubles:engine_doubles",

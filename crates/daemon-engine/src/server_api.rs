@@ -264,9 +264,7 @@ impl ToolsApi for Api {
 
     fn tracked(&self, runtime: Arc<dyn Runtime>, bearer: String, identity: Option<String>, kind: &'static str, request: Value, work: ToolWork)
         -> Pending<'static, Result<Value, DomainError>> {
-        Box::pin(async move {
-            crate::domain_runtime::batch_operations::execute(runtime, &bearer, identity.as_deref(), kind, request, work).await
-        })
+        runtime.execute_tool_operation(bearer, identity, kind, request, work)
     }
 
     fn tasks_in_progress(&self, runtime: &dyn Runtime, machine: Value, usage: Value) -> Result<Value, DomainError> {

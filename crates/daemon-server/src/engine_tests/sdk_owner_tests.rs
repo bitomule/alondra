@@ -619,7 +619,7 @@ async fn accepted_then_conflicting(slice: &Slice, driver: &mut Driver) {
     if let Some(Ok(status)) = github.statuses.lock().unwrap().get_mut(&7) {
         status.merge_state = MergeState::Conflicting;
     }
-    Merger::with(std::time::Duration::ZERO, std::time::Duration::from_secs(3600)).merge_due(&slice.domain, &github).await.unwrap();
+    Merger::with(std::time::Duration::ZERO, std::time::Duration::from_secs(3600)).merge_due(&*slice.domain, &github).await.unwrap();
     assert_eq!(slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].state, TaskState::Running, "the task is its node's again");
 }
 

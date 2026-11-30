@@ -3,7 +3,7 @@
 //! the answer, and an answer it could not get stands as "unknown" until it can.
 use crate::domain_github::execute_system;
 use alondra_engine_ports::github::PrMerger;
-use crate::domain_runtime::DomainRuntime;
+use alondra_engine_ports::Runtime;
 use crate::domain_store::StoreError;
 use alondra_core::clock;
 use alondra_domain_model::{Command, DeliveryTarget, DomainState, InteractionPayload, MergeVerdict, PrState, PullRequest};
@@ -30,8 +30,7 @@ pub fn watched(state: &DomainState) -> Vec<PullRequest> {
 
 /// Records what GitHub says of merging `pr` at its head, unless the domain already holds it.
 pub fn record(domain: &dyn alondra_engine_ports::Runtime, pr: &PullRequest, verdict: MergeVerdict) -> Result<()> {
-    let domain = DomainRuntime::of(domain);
-    let state = domain.state()?;
+    let state = domain.state();
     let known = state.merge_verdicts.get(&pr.id).is_some_and(|observed| observed.head == pr.head && observed.verdict == verdict);
     if known {
         return Ok(());
@@ -47,7 +46,7 @@ pub fn record(domain: &dyn alondra_engine_ports::Runtime, pr: &PullRequest, verd
 }
 
 /// Asks GitHub about `pr` and records the answer; GitHub not answering records "unknown".
-pub async fn read(domain: &DomainRuntime, github: &impl PrMerger, pr: &PullRequest) -> Result<MergeVerdict> {
+pub async fn read(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest) -> Result<MergeVerdict> {
     let verdict = match github.verdict(pr).await {
         Ok(verdict) => verdict,
         Err(reason) => {
@@ -61,8 +60,8 @@ pub async fn read(domain: &DomainRuntime, github: &impl PrMerger, pr: &PullReque
 
 /// Reads the PRs of deliveries: every one when `all`, otherwise only those without an answer for
 /// their head, so a change elsewhere in the domain never costs a GitHub read of every PR.
-pub async fn refresh(domain: &DomainRuntime, github: &impl PrMerger, all: bool) -> Result<()> {
-    let state = domain.state()?;
+pub async fn refresh(domain: &dyn Runtime, github: &impl PrMerger, all: bool) -> Result<()> {
+    let state = domain.state();
     for pr in watched(&state) {
         let answered = state.merge_verdicts.get(&pr.id).is_some_and(|observed| observed.head == pr.head && observed.verdict != MergeVerdict::Unknown);
         if all || !answered {
@@ -72,11 +71,11 @@ pub async fn refresh(domain: &DomainRuntime, github: &impl PrMerger, all: bool) 
     Ok(())
 }
 
-pub async fn run(domain: Arc<DomainRuntime>, github: Arc<impl PrMerger>, every: Duration) {
+pub async fn run(domain: Arc<dyn Runtime>, github: Arc<impl PrMerger>, every: Duration) {
     let mut changed = domain.subscribe();
     let mut all = true;
     loop {
-        if let Err(error) = refresh(&domain, &*github, all).await {
+        if let Err(error) = refresh(&*domain, &*github, all).await {
             log!("reading what GitHub says of merging failed: {error:#}");
         }
         all = tokio::select! {
