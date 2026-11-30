@@ -76,6 +76,7 @@ filegroup(
         "//crates/views:task_flow_files",
         "//crates/views:task_specs_screen_files",
         "//crates/domain-model:problem_cards_files",
+        "//crates/domain-rules:problem_cards_files",
         "//crates/views:problem_cards_files",
     ],
     visibility = ["//crates/spec-engine:__pkg__"],

@@ -107,3 +107,10 @@ compiles_incrementally_test(
     size = "small",
     target_under_test = ":domain_rules_test",
 )
+
+# The suite of the component problem-cards here, for the test that validates the repository's specs.
+filegroup(
+    name = "problem_cards_files",
+    srcs = ["src/stage_tests.rs"],
+    visibility = ["//:__pkg__"],
+)
