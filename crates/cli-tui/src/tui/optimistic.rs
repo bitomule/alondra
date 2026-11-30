@@ -2,7 +2,9 @@
 //! it, for every action it sends: an answer takes its card out at once, a view rendered before the
 //! daemon confirmed it cannot bring the card back, and an answer the daemon has not confirmed
 //! within `CONFIRMATION_MS` is overdue: its card shows again, with a notice, while the answer goes
-//! on being delivered a growing wait apart. The same rules as the iPhone and Mac apps' `Optimistic`.
+//! on being delivered a growing wait apart. An answer the Mac said it holds and still applies is
+//! not lost: its card stays out, the notice says so, and the answer is asked about until the Mac
+//! says how it ended.
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -35,6 +37,9 @@ struct Sending {
     failures: usize,
     retry_at: Option<i64>,
     overdue: bool,
+    /// The Mac answered that it holds this answer and is still applying it.
+    #[serde(default)]
+    received: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -70,6 +75,8 @@ pub struct Overdue {
     pub command: String,
     pub target: Option<Key>,
     pub answer: Answer,
+    /// The Mac holds the answer and is still applying it: its card stays out.
+    pub received: bool,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -85,10 +92,11 @@ impl Optimistic {
         self.sending.is_empty() && self.applied.is_empty()
     }
 
-    /// Whether the card stays out: answered here, or with an answer on its way that is not overdue.
+    /// Whether the card stays out: answered here, with an answer on its way that is not overdue, or
+    /// with one the Mac holds and is still applying.
     pub fn hides(&self, key: &Key) -> bool {
         self.applied.contains_key(key)
-            || self.sending.values().any(|s| !s.overdue && s.target.as_ref() == Some(key))
+            || self.sending.values().any(|s| (!s.overdue || s.received) && s.target.as_ref() == Some(key))
     }
 
     /// Whether any answer is still on its way for the card, overdue or not.
@@ -120,7 +128,7 @@ impl Optimistic {
         if let Some(key) = &target {
             self.applied.remove(key);
         }
-        self.sending.insert(command, Sending { target, epoch, request, answer, began: now, failures: 0, retry_at: None, overdue: false });
+        self.sending.insert(command, Sending { target, epoch, request, answer, began: now, failures: 0, retry_at: None, overdue: false, received: false });
     }
 
     /// The user answered the same again: its card leaves again and it is tried at once, with a new
@@ -140,6 +148,14 @@ impl Optimistic {
         s.retry_at = Some(now + RETRY_MS[s.failures.min(RETRY_MS.len() - 1)]);
         s.failures += 1;
         true
+    }
+
+    /// The Mac holds the answer and is still applying it: it is asked again after a growing wait,
+    /// for how it ended. False when the command is no longer on its way.
+    pub fn running(&mut self, command: &str, now: i64) -> bool {
+        let Some(s) = self.sending.get_mut(command) else { return false };
+        s.received = true;
+        self.failed(command, now)
     }
 
     /// How many answers the daemon has not confirmed yet.
@@ -181,7 +197,7 @@ impl Optimistic {
             .filter(|(_, s)| !s.overdue && now - s.began >= CONFIRMATION_MS)
             .map(|(command, s)| {
                 s.overdue = true;
-                Overdue { command: command.clone(), target: s.target.clone(), answer: s.answer.clone() }
+                Overdue { command: command.clone(), target: s.target.clone(), answer: s.answer.clone(), received: s.received }
             })
             .collect()
     }
@@ -195,7 +211,8 @@ impl Optimistic {
         if applied && let Some(key) = &s.target {
             self.applied.insert(key.clone(), Applied { version: shown, epoch: s.epoch.clone(), asked_before });
         }
-        Some(Settled { target: s.target, was_overdue: s.overdue, comes_back: !applied && !s.overdue && !others })
+        let hidden = !s.overdue || s.received;
+        Some(Settled { target: s.target, was_overdue: s.overdue && !s.received, comes_back: !applied && hidden && !others })
     }
 
     /// Keeps a card out that the daemon already settled, until a view other than `shown`, asked
@@ -287,10 +304,30 @@ mod tests {
         let mut optimistic = sent("c1", "card");
         assert!(optimistic.expire(NOW + CONFIRMATION_MS - 1).is_empty());
         let overdue = optimistic.expire(NOW + CONFIRMATION_MS);
-        assert_eq!(overdue, [Overdue { command: "c1".into(), target: Some(Key("card".into())), answer: answer() }]);
+        assert_eq!(overdue, [Overdue { command: "c1".into(), target: Some(Key("card".into())), answer: answer(), received: false }]);
         assert!(!optimistic.hides(&Key("card".into())), "the card waits for the user again");
         assert!(optimistic.is_sending(&Key("card".into())), "the answer goes on being delivered");
         assert!(optimistic.expire(NOW + CONFIRMATION_MS + 5_000).is_empty(), "the notice is given once");
+    }
+
+    #[test]
+    fn an_answer_the_mac_holds_keeps_its_card_out_past_thirty_seconds_and_one_it_refuses_brings_it_back() {
+        let mut optimistic = sent("c1", "card");
+        assert!(optimistic.running("c1", NOW + 1_000));
+        let overdue = optimistic.expire(NOW + CONFIRMATION_MS);
+        assert_eq!(overdue, [Overdue { command: "c1".into(), target: Some(Key("card".into())), answer: answer(), received: true }]);
+        assert!(optimistic.hides(&Key("card".into())), "the Mac has the answer: the card stays out");
+        assert_eq!(optimistic.due(NOW + 2_000).len(), 1, "it is asked again for how it ended");
+        let settled = optimistic.settle("c1", false, None, 0).unwrap();
+        assert!(settled.comes_back && !settled.was_overdue, "refused, the card comes back");
+
+        let mut optimistic = sent("c1", "card");
+        optimistic.running("c1", NOW + 1_000);
+        optimistic.expire(NOW + CONFIRMATION_MS);
+        let settled = optimistic.settle("c1", true, Some("v1".into()), 0).unwrap();
+        assert!(!settled.comes_back && !settled.was_overdue);
+        assert!(optimistic.hides(&Key("card".into())));
+        assert_eq!(optimistic.unconfirmed_count(), 0);
     }
 
     #[test]
