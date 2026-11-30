@@ -31,10 +31,10 @@
             "tone": "critical"
           },
           "icon": "warning",
-          "id": "claude-outage-t1-24",
+          "id": "claude-outage-t1-31",
           "kind": "problem",
           "link": {
-            "key": "card:claude-outage-t1-24",
+            "key": "card:claude-outage-t1-31",
             "kind": "view"
           },
           "meta": "Alondra",
@@ -46,7 +46,7 @@
           "subtitle": "Claude Code dice: «API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)». Revisa la conexión a internet y el DNS de este Mac. Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas.",
           "timestamps": [
             {
-              "at": "2026-11-15T09:04:10.000+00:00",
+              "at": "2026-11-15T09:04:40.000+00:00",
               "format": "relative",
               "role": "created"
             }
@@ -68,7 +68,7 @@
             {
               "attachments": false,
               "enabled": true,
-              "id": "ans:claude-outage-t1-24@<revision>",
+              "id": "ans:claude-outage-t1-31@<revision>",
               "input": {
                 "kind": "none"
               },
@@ -102,10 +102,10 @@
             "tone": "critical"
           },
           "icon": "warning",
-          "id": "claude-outage-t1-24",
+          "id": "claude-outage-t1-31",
           "kind": "problem",
           "link": {
-            "key": "card:claude-outage-t1-24",
+            "key": "card:claude-outage-t1-31",
             "kind": "view"
           },
           "meta": "Alondra",
@@ -117,7 +117,7 @@
           "subtitle": "Claude Code dice: «API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)». Revisa la conexión a internet y el DNS de este Mac. Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas.",
           "timestamps": [
             {
-              "at": "2026-11-15T09:04:10.000+00:00",
+              "at": "2026-11-15T09:04:40.000+00:00",
               "format": "relative",
               "role": "created"
             }

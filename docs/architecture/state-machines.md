@@ -2005,6 +2005,9 @@ truth = ["memory"]
 - **States**: `exhausted`, `announced`, `resumed_at`, `strikes`, `by_margin` and `settled_cards`.
 - **Persistence and restart**: rebuilt with `usage_probe`. The gate's `Reason::Usage` pauses are only created for
   `--bg` nodes (`:428-445`); SDK nodes wait on `ClaudeHeld` cards of the domain, which belong to another audit (described as M-ENGINE-28 since #540).
+- **Jitter**: a pause the user did not choose resumes up to `JITTER_MAX_MS` (45 s) after its reset, at random
+  (`jitter`, `usage_pause.rs`). Under `bazel test` it is half that range, so a scenario that lets the reset pass
+  sees the same instants on every run. It only paces the resume; no state depends on it.
 
 ### M-ENGINE-10 · Closing a task's SDK node (implicit)
 

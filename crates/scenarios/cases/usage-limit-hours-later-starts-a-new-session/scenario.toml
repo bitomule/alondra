@@ -78,16 +78,18 @@ check = "view_shows"
 screen = "task:t1"
 text = "Claude limit"
 
+# The limit stands for hours, past the prompt cache: Alondra sends a task back every 10 minutes
+# while it stands, and each goes on at the first of those once it ends.
 [[step]]
 do = "advance"
-by = "30m"
+by = "3h"
 
 [[step]]
 do = "provider_up"
 
 [[step]]
 do = "advance"
-by = "3h"
+by = "30m"
 
 [[step]]
 do = "rest"
@@ -100,7 +102,7 @@ name = "a-new-session-goes-on"
 [[step.expect]]
 check = "hosts"
 task = "t1"
-started = 3
+started = 10
 running = 1
 sessions = 2
 
@@ -112,7 +114,7 @@ max = 20000
 [[step.expect]]
 check = "hosts"
 task = "t2"
-started = 3
+started = 10
 running = 1
 sessions = 2
 
@@ -152,7 +154,7 @@ name = "resting-in-the-last-minutes-of-its-cache"
 [[step.expect]]
 check = "hosts"
 task = "t1"
-started = 3
+started = 10
 running = 0
 sessions = 2
 
@@ -284,7 +286,7 @@ state = "running"
 [[step.expect]]
 check = "hosts"
 task = "t3"
-started = 4
+started = 11
 running = 1
 sessions = 2
 

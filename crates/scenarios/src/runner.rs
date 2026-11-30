@@ -1366,24 +1366,19 @@ impl Context<'_> {
         std::fs::rename(&next, &file).map_err(|e| Self::failed(index, e))
     }
 
-    /// Lets virtual time pass, with the daemon's loops running through it. The daemon was calm
-    /// before (every step ends settled, with no thread of it working), so when no timed wait
-    /// pending on the clock ends within the advance, the advance wakes nobody and needs no settle.
+    /// Lets virtual time pass, with the daemon's loops running through it, one pending deadline at a
+    /// time: each wait wakes at its own instant and the daemon settles before the next, so two loops
+    /// whose deadlines lie hours apart never meet in one instant, as in real time. The daemon was calm
+    /// before (every step ends settled, with no thread of it working), so a stretch in which no timed
+    /// wait ends wakes nobody and needs no settle.
     async fn pass(&mut self, by: Duration, index: usize) -> Result<(), ScenarioError> {
         self.spent += by;
         if self.spent > self.budget {
             return Err(ScenarioError::NoRest { at_step: index, spent_secs: self.spent.as_secs() });
         }
         let advancing = Instant::now();
-        let idle = alondra_core::clock::working() == 0 && !alondra_core::clock::deadline_within(by);
-        alondra_core::clock::advance(by).await;
-        for _ in 0..16 {
-            tokio::task::yield_now().await;
-        }
+        let idle = !advance_by_deadlines(by, async || self.settle().await).await?;
         self.outcome.timings.advanced(advancing, idle);
-        if !idle {
-            self.settle().await?;
-        }
         self.peer_failure()?;
         match self.claude.as_ref().and_then(ClaudeEdge::trouble) {
             Some(trouble) => Err(Self::failed(index, format!("the Claude host: {}", trouble.0))),
@@ -2010,4 +2005,30 @@ fn evidence_of(project: &alondra_domain_model::specs::engine::Project, tree: &dy
     pattern.into_iter().flat_map(|pattern| tree.paths().into_iter().filter(move |path| engine::matches(&pattern, path)))
         .filter_map(|path| tree.read(&path).map(|bytes| engine::Evidence { name: path, bytes }))
         .collect()
+}
+
+/// Moves the virtual clock forward by `by`, stopping at each deadline pending on it in turn, as the
+/// real time would: what wakes at one deadline acts, and `woken` lets it settle, before the next
+/// deadline comes, so a loop that waits again inside `by` wakes again inside it. `woken` runs after
+/// each stretch in which a timed wait ended or a thread worked; the result says whether it ran.
+pub async fn advance_by_deadlines<E>(by: Duration, mut woken: impl AsyncFnMut() -> Result<(), E>) -> Result<bool, E> {
+    let end = alondra_core::clock::instant() + by;
+    let mut any = false;
+    loop {
+        let left = end.saturating_duration_since(alondra_core::clock::instant());
+        let next = alondra_core::clock::next_deadline_within(left);
+        let step = next.unwrap_or(left);
+        let wakes = alondra_core::clock::working() != 0 || alondra_core::clock::deadline_within(step);
+        alondra_core::clock::advance(step).await;
+        for _ in 0..16 {
+            tokio::task::yield_now().await;
+        }
+        if wakes {
+            any = true;
+            woken().await?;
+        }
+        if next.is_none() {
+            return Ok(any);
+        }
+    }
 }
