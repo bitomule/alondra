@@ -309,7 +309,7 @@
               "link": {
                 "kind": "local",
                 "local": {
-                  "failure": "session-ended",
+                  "failure": "not-resumed",
                   "kind": "crash_report"
                 }
               },
