@@ -1,6 +1,9 @@
 //! The task screens, the views suite of the component `task-screens`: the list of tasks, the
 //! header's counts and the detail of one task.
 use super::*;
+use alondra_core::accounts::{AccountBilling, AccountId, AccountState, AccountStatus, Provider};
+use alondra_core::model_selection::{ModelKey, ModelProfile, ModelSelection, TaskSelection};
+use alondra_core::usage::{AccountUsage, Share, UsageWindow, WindowKind, WindowReading};
 use alondra_domain::{Capacity, LiveState};
 
 const CLIENTS: [Client; 3] = [Client::Tui, Client::Ios, Client::Mac];
@@ -395,6 +398,80 @@ fn a_task_that_has_not_run_shows_the_model_it_was_launched_with() {
     set_state(&mut state, "t-1", TaskState::NotStarted);
     state.tasks.get_mut(&"t-1".into()).unwrap().model = launched("sonnet");
     assert_eq!(model_lines(&detail(&state, &LiveSnapshot::default(), Client::Tui, Lang::Es), "Modelo"), ["Sonnet"]);
+}
+
+const CODEX_COULD_NOT: &str = "Codex cannot serve this Sonnet-level task: No enabled compatible account is signed in with available quota; open Accounts to connect or refresh it. Requested model on the first compatible account";
+
+fn account(provider: Provider, id: &str, name: &str, state: AccountState) -> AccountStatus {
+    AccountStatus { antigravity: None, provider, id: AccountId::parse(id).unwrap(), name: name.into(), state, native_identity: None,
+        email: None, plan: None, billing: AccountBilling::default(), sign_ins: 0, profile: None }
+}
+
+const CLAUDE_COULD_NOT: &str = "No Claude account has margin for this opus-level task: No enabled compatible account is signed in with available quota; open Accounts to connect or refresh it. Requested model on the first compatible account";
+
+/// Task t-1 running `model` on the first of `accounts`, with the router's `reason`.
+fn routed_with(reason: &str, model: &str, accounts: Vec<AccountStatus>) -> (DomainState, LiveSnapshot) {
+    let (mut state, mut live) = running_opus();
+    live.observed_at = Some(NOW);
+    live.nodes[0].model = Some(model.into());
+    let runs_on = &accounts[0];
+    let task = state.tasks.get_mut(&"t-1".into()).unwrap();
+    task.provider = runs_on.provider;
+    task.account = Some(runs_on.id.clone());
+    let mut selection = TaskSelection::automatic(ModelProfile::Implementation);
+    selection.effective = Some(ModelSelection { model: ModelKey { provider: runs_on.provider, model: model.into() },
+        reasoning_effort: None, catalog_revision: "catalog-one".into() });
+    selection.reason = Some(reason.into());
+    task.selection = Some(selection);
+    state.accounts = accounts;
+    (state, live)
+}
+
+fn on_claude_2() -> Vec<AccountStatus> {
+    vec![account(Provider::Claude, "claude-2", "Claude 2", AccountState::SignedIn),
+        account(Provider::Codex, "default", "default", AccountState::Disabled)]
+}
+
+fn full_week(id: &str) -> AccountUsage {
+    AccountUsage { provider: Provider::Claude, account: AccountId::parse(id).unwrap(), plan: None, day_start: None,
+        windows: vec![UsageWindow { measured_at: NOW, reading: WindowReading { kind: WindowKind::Weekly, used: Share::of(1.0),
+            resets_at: Some(NOW + 2 * 24 * 60 * 60 * 1000 + 60_000), exhausted: true } }] }
+}
+
+fn model_and_reason(view: &View, labels: [&str; 2]) -> Vec<(String, String)> {
+    section_facts(view, "options").into_iter().filter(|(name, _)| labels.contains(&name.as_str())).collect()
+}
+
+// spec: task-screens.model-line/requested-provider-could-not-take-it
+#[test]
+fn a_task_its_requested_provider_could_not_take_keeps_the_reason_beside_the_model_line() {
+    let codex_could_not = routed_with(CODEX_COULD_NOT, "claude-opus-5-5", on_claude_2());
+    let mut claude_could_not = routed_with(CLAUDE_COULD_NOT, "gpt-5.5-codex",
+        vec![account(Provider::Codex, "codex-1", "Codex 1", AccountState::SignedIn),
+            account(Provider::Claude, "default", "default", AccountState::SignedIn)]);
+    claude_could_not.0.account_usage = vec![full_week("default")];
+    for ((state, live), model, account, spanish, english) in [
+        (codex_could_not, "Opus", "Claude 2", "Codex desactivado", "Codex is disabled"),
+        (claude_could_not, "GPT-5.5 Codex", "Codex 1", "Claude sin margen, vuelve en 2 d", "Claude has no room, back in 2 d"),
+    ] {
+        let es = detail(&state, &live, Client::Tui, Lang::Es);
+        let en = detail(&state, &live, Client::Tui, Lang::En);
+        assert_eq!(model_and_reason(&es, ["Modelo", "Motivo"]),
+            [("Modelo".into(), format!("{model} · alto")), ("Motivo".into(), format!("{spanish}: va en {account}"))]);
+        assert_eq!(model_and_reason(&en, ["Model", "Reason"]),
+            [("Model".into(), format!("{model} · high")), ("Reason".into(), format!("{english}: running on {account}"))]);
+        let all: Vec<String> = facts(&es).into_iter().map(|(name, _)| name).collect();
+        assert!(["Modelo efectivo", "Modelo solicitado", "Modelo pendiente"].iter().all(|label| !all.iter().any(|name| name == label)), "{all:?}");
+    }
+}
+
+// spec: task-screens.model-line/no-reason-for-other-changes
+#[test]
+fn a_model_changed_for_any_other_reason_shows_no_reason_line() {
+    let (state, live) = routed_with("needs a stronger model", "claude-opus-5-5", on_claude_2());
+    let view = detail(&state, &live, Client::Tui, Lang::Es);
+    assert_eq!(model_lines(&view, "Modelo"), ["Opus · alto"]);
+    assert!(facts(&view).iter().all(|(name, _)| name != "Motivo" && name != "Modelo solicitado"), "{:?}", facts(&view));
 }
 
 fn paused_at(at: &str, reason: LivePauseReason) -> LivePaused {

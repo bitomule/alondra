@@ -4,7 +4,7 @@
   "view": "task",
   "key": "task:t-651c38484cd2f34e74d5107ba05f7f15",
   "client": "tui",
-  "version": "v69bb828c478a3d58",
+  "version": "vd29e1aadbb145cdd",
   "cursor": "cursor-1",
   "title": "Restore the native review experience",
   "status": {
@@ -465,6 +465,10 @@
             {
               "label": "Modelo",
               "value": "Sonnet"
+            },
+            {
+              "label": "Motivo",
+              "value": "Codex no estaba disponible para esta tarea: va en Trabajo"
             },
             {
               "label": "Cuenta de Claude",

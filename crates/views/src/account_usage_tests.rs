@@ -25,6 +25,13 @@ fn week(id: &str, used: f64, resets: bool) -> AccountUsage {
             resets_at: resets.then_some(NOW + 2 * DAY + 60_000), exhausted: used >= 1.0 } }] }
 }
 
+fn task_reading(view: &View, label: &str) -> Option<String> {
+    view.sections.iter().flat_map(|section| &section.items).find_map(|item| match item {
+        Item::Facts(facts) => facts.items.iter().find(|fact| fact.label == label).map(|fact| fact.value.clone()),
+        _ => None,
+    })
+}
+
 fn reason(codex_accounts: Vec<AccountStatus>, readings: Vec<AccountUsage>, lang: Lang) -> String {
     let (mut state, mut live) = advertised_model_controls_fixture();
     live.observed_at = Some(NOW);

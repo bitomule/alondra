@@ -1111,6 +1111,7 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
     }
     let running_model = live.and_then(|node| node.model.as_deref());
     task_options.extend(model_fact(task, running_model, context));
+    task_options.extend(unavailable_provider_fact(task, context));
     if let Some(account) = account_text(task, context) {
         let provider = super::accounts::provider_name(task.provider);
         task_options.push(Fact { kind: None, label: tf!(context.lang, "{provider} account", "Cuenta de {provider}", provider = provider), value: account, tone: None, link: None });
@@ -1385,20 +1386,26 @@ pub(super) fn without_launch_diagnostic(reason: &str) -> &str {
 
 const CODEX_UNAVAILABLE: &str = "Codex cannot serve this Sonnet-level task: No enabled compatible account is signed in with available quota; open Accounts to connect or refresh it. ";
 const CODEX_ROUTING: &str = "Provisional Sonnet-level routing to Codex. ";
+const CLAUDE_UNAVAILABLE: &str = "No Claude account has margin for this ";
 
-enum SystemSelection { AsRequested, Substituted, CodexUnavailable }
+enum SystemSelection { AsRequested, Substituted, Unavailable(alondra_core::accounts::Provider) }
+
+const AS_REQUESTED: [&str; 3] = ["Requested model on the first compatible account", "Task profile on the first compatible account", "Automatic account selection."];
+const SUBSTITUTED: &str = "Requested model unavailable; authorized model substitution";
 
 // Match complete system templates, never words inside an authored explanation.
 fn system_selection(reason: &str) -> Option<SystemSelection> {
-    match reason {
-        "Requested model on the first compatible account" | "Task profile on the first compatible account" | "Automatic account selection." => Some(SystemSelection::AsRequested),
-        "Requested model unavailable; authorized model substitution" => Some(SystemSelection::Substituted),
-        _ => {
-            if let Some(rest) = reason.strip_prefix(CODEX_ROUTING) { return system_selection(rest); }
-            let rest = reason.strip_prefix(CODEX_UNAVAILABLE)?;
-            system_selection(rest).map(|_| SystemSelection::CodexUnavailable)
-        }
+    use alondra_core::accounts::Provider;
+    if AS_REQUESTED.contains(&reason) { return Some(SystemSelection::AsRequested); }
+    if reason == SUBSTITUTED { return Some(SystemSelection::Substituted); }
+    if let Some(rest) = reason.strip_prefix(CODEX_ROUTING) { return system_selection(rest); }
+    if let Some(rest) = reason.strip_prefix(CODEX_UNAVAILABLE) {
+        return system_selection(rest).map(|_| SystemSelection::Unavailable(Provider::Codex));
     }
+    let (family, rest) = reason.strip_prefix(CLAUDE_UNAVAILABLE)?.split_once("-level task: ")?;
+    let routed = AS_REQUESTED.iter().chain([&SUBSTITUTED])
+        .any(|template| rest.strip_suffix(template).is_some_and(|error| error.ends_with(". ")));
+    (matches!(family, "opus" | "fable") && routed).then_some(SystemSelection::Unavailable(Provider::Claude))
 }
 
 /// One sentence, only when the task runs on something other than what was asked for. The full
@@ -1414,8 +1421,8 @@ fn selection_sentence(reason: &str, effective: Option<&str>, task: &TaskId, cont
             Some(place) => tf!(lang, "The requested model is unavailable: running on {place}", "El modelo solicitado no está disponible: va en {place}", place = place),
             None => t!(lang, "The requested model is unavailable", "El modelo solicitado no está disponible").into(),
         }),
-        SystemSelection::CodexUnavailable => {
-            let head = super::provider_unavailable::codex_head(context);
+        SystemSelection::Unavailable(provider) => {
+            let head = super::provider_unavailable::head_for(provider, context);
             Some(match running_on() {
                 Some(place) => tf!(lang, "{head}: running on {place}", "{head}: va en {place}", head = head, place = place),
                 None => head,
@@ -1445,11 +1452,28 @@ fn model_fact(task: &Task, running: Option<&str>, context: &RenderContext<'_>) -
     Some(Fact { kind: None, label: label.into(), value, tone: None, link: None })
 }
 
-/// A Claude model by its family, «Opus»; any other model's id is its name.
+/// Why the provider asked for could not take the task, the one reason the detail keeps beside the model.
+fn unavailable_provider_fact(task: &Task, context: &RenderContext<'_>) -> Option<Fact> {
+    let selection = context.index.task_selection(&task.id)?;
+    let reason = without_launch_diagnostic(selection.reason.as_deref()?);
+    if !matches!(system_selection(reason), Some(SystemSelection::Unavailable(_))) {
+        return None;
+    }
+    let effective = selection.effective.as_ref().map(|effective| effective.model.model.as_str());
+    let value = selection_sentence(reason, effective, &task.id, context)?;
+    Some(Fact { kind: None, label: t!(context.lang, "Reason", "Motivo").into(), value, tone: None, link: None })
+}
+
+/// A Claude model by its family, «Opus»; a GPT one as «GPT-5.5 Codex»; any other id is its name.
 fn model_name(model: &str) -> String {
     use alondra_core::model_label::{launched_model_label, model_family};
-    let claude = model.starts_with("claude-") || !model.contains(['-', '.']);
-    if claude { launched_model_label(&model_family(model)) } else { model.to_owned() }
+    if model.starts_with("claude-") || !model.contains(['-', '.']) {
+        return launched_model_label(&model_family(model));
+    }
+    let Some(rest) = model.strip_prefix("gpt-") else { return model.to_owned() };
+    let mut parts = rest.split('-');
+    let version = format!("GPT-{}", parts.next().unwrap_or_default());
+    parts.fold(version, |name, part| format!("{name} {}", launched_model_label(part)))
 }
 
 fn task_model_presentation(task: &TaskId, context: &RenderContext<'_>) -> Option<super::TaskModelPresentation> {

@@ -1,5 +1,5 @@
-//! Why a task runs elsewhere when Codex could not take it, said in the words of the usage screen
-//! from the Codex accounts as they are now (`specs/account-usage/`).
+//! Why a task runs elsewhere when a provider could not take it, said in the words of the usage
+//! screen from that provider's accounts as they are now (`specs/account-usage/`).
 
 use super::RenderContext;
 use crate::text::{Lang, tf};
@@ -7,8 +7,8 @@ use alondra_core::Millis;
 use alondra_core::accounts::{AccountStatus, Provider};
 use alondra_core::usage::{self, AccountStand, AccountUsage, Share};
 
-pub(super) fn codex_head(context: &RenderContext<'_>) -> String {
-    head(Provider::Codex, &context.index.accounts(), &context.index.account_usage(), context.live.observed_at, context.lang)
+pub(super) fn head_for(provider: Provider, context: &RenderContext<'_>) -> String {
+    head(provider, &context.index.accounts(), &context.index.account_usage(), context.live.observed_at, context.lang)
 }
 
 fn head(provider: Provider, accounts: &[AccountStatus], readings: &[AccountUsage], now: Option<Millis>, lang: Lang) -> String {
