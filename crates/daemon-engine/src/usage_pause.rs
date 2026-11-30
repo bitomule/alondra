@@ -414,7 +414,11 @@ async fn watch(domain: std::sync::Arc<dyn Runtime>, alerts: impl Alerts, jitter_
     }
 }
 
+/// Under test the jitter is half its range: a scenario then sees the same instants on every run.
 fn jitter(max_ms: u64) -> u64 {
+    if alondra_foundation::under_test() {
+        return max_ms / 2;
+    }
     u64::from_str_radix(&alondra_foundation::random_hex(4), 16).unwrap_or_default().checked_rem(max_ms).unwrap_or(0)
 }
 

@@ -29,3 +29,28 @@ fn a_checkpoint_waits_for_every_sample_that_started() {
     mac.1.publish();
     assert!(matches!(waiting.as_mut().poll(&mut context), Poll::Ready(())));
 }
+
+#[test]
+fn an_advance_wakes_a_loop_at_each_of_its_deadlines_as_real_time_does() {
+    use alondra_core::clock::{self, VirtualRuntime};
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    let runtime = VirtualRuntime::new(1_794_733_200_000).unwrap();
+    let woke = runtime.block_on(async {
+        let woke = Arc::new(Mutex::new(Vec::new()));
+        let start = clock::instant();
+        let record = woke.clone();
+        tokio::spawn(async move {
+            loop {
+                clock::sleep(Duration::from_secs(600)).await;
+                record.lock().unwrap().push((clock::instant() - start).as_secs());
+            }
+        });
+        tokio::task::yield_now().await;
+        let settled = alondra_scenarios::runner::advance_by_deadlines(Duration::from_secs(3600), async || Ok::<(), ()>(())).await;
+        assert_eq!(settled, Ok(true), "the loop's deadlines fell inside the advance");
+        woke.lock().unwrap().clone()
+    });
+    assert_eq!(woke, vec![600, 1200, 1800, 2400, 3000, 3600], "a loop that waits 10 minutes wakes six times in an hour, each at its own minute");
+}
