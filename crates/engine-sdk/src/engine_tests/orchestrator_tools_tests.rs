@@ -1,4 +1,5 @@
 //! The launch tools' tests (`domain_orchestrator_tools`), which start nodes through the SDK.
+use alondra_engine_live::node_reports::ReportsOf as _;
 use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 use alondra_store_sqlite::AsSqlite as _;
 use alondra_core::clock;
@@ -2006,11 +2007,11 @@ async fn a_started_legacy_background_node_cannot_be_stopped_to_select_another_ac
     command(&f.domain,Actor::System,Command::RecordAccounts{accounts,reserve:alondra_core::usage::default_reserve()});
     let choices=Choices{project:None,options:OptionsFile::parse("[[accounts.claude]]\nid=\"default\"\nname=\"Native default\"\n[[accounts.claude]]\nid=\"work\"\nname=\"Work\"\n[defaults]\naccount=\"claude/work\"\n").unwrap().resolve(None,&std::collections::BTreeMap::new()).unwrap(),issue:None,issue_text:None,attachments:vec![]};
     let original=f.task_node();let before=f.sdk().starts();
-    assert!(f.domain.live().mods.session("agent-b").is_some(), "the fixture has an actual connected mod session");
+    assert!(f.domain.reports().session("agent-b").is_some(), "the fixture has an actual connected mod session");
     let error=launch(&*f.domain,&f.home,launch_body(&f,json!({"replace":true,"model":"sonnet"})),|_|Some(choices)).await.unwrap_err();
     assert_eq!(error.code,"active_account_immutable");assert_eq!(f.task_node(),original);
     assert!(f.sessions.stopped.lock().unwrap().is_empty(),"wrong-account replacement is refused before stopping the legacy native session");
-    assert_eq!(f.sdk().starts(),before);assert!(f.domain.live().mods.session("agent-b").is_some());
+    assert_eq!(f.sdk().starts(),before);assert!(f.domain.reports().session("agent-b").is_some());
     assert!(!f.domain.live().is_closed("agent-b"));
     assert!(f.domain.state().unwrap().agents[&AgentId::from("agent-b")].phase.live());
     assert_eq!(f.domain.state().unwrap().tasks[&TaskId::from("t")].account_key().account,AccountId::default_account());

@@ -453,7 +453,7 @@ fn wake_legacy_nodes(domain: &dyn Runtime, require_capacity: bool) {
 
 fn legacy_wake_ready(state: &alondra_domain_model::DomainState, agent: &alondra_domain_model::AgentId, now: Millis, require_capacity: bool) -> bool {
     use alondra_core::accounts::{AccountKey, Provider};
-    if crate::sdk_live::runs_through_sdk(state, agent) { return false; }
+    if alondra_engine_ports::hosts::runs_through_sdk(state, agent) { return false; }
     let mut tasks = state.tasks.values().filter(|task| task.agent_id.as_ref() == Some(agent));
     let key = if let Some(task) = tasks.next() {
         let key = task.account_key();

@@ -43,7 +43,12 @@ pub use alondra_engine_kernel_api::{domain_runtime, domain_store};
 #[cfg(test)]
 pub use alondra_engine_kernel::{TEST_JOURNAL, domain_runtime, domain_store, retention};
 
-pub use alondra_engine_live::{antigravity_live, codex_live, contexts, node_reports, node_work, sdk_live};
+use alondra_engine_ports::node_reports;
+
+/// The live reports `engine-live` keeps, which the registry hands out.
+fn reports(runtime: &dyn alondra_engine_ports::Runtime) -> std::sync::Arc<dyn node_reports::LiveReports> {
+    node_reports::of(runtime.ports())
+}
 #[cfg(test)]
 use alondra_engine_github::domain_merges;
 #[cfg(test)]

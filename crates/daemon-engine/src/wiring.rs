@@ -18,7 +18,6 @@ use alondra_engine_ports::{Registry, Runtime};
 use alondra_core::Millis;
 use alondra_core::accounts::{AccountId, AccountKey, Provider};
 use alondra_domain_model::{AgentId, DomainError, DomainState, NodeEvent, StartFacts, TaskId};
-use crate::contexts::ContextsOf as _;
 use std::collections::BTreeMap;
 use alondra_core::model_selection::{SelectionDecision, TaskSelection};
 #[cfg(test)]
@@ -55,10 +54,11 @@ pub fn open_on(home: &Path, database: &Path, files: &dyn JournalFiles) -> Result
 pub fn open_engine_at(home: &Path, database: &Path, files: &dyn JournalFiles) -> Result<DomainRuntime> {
     let runtime = DomainRuntime::open_observed(home, database, files, Some(held_cards()), vec![
         Box::new(crate::gate::PauseResume),
-        Box::new(crate::sdk_live::EndedWaits),
+        Box::new(alondra_engine_live::sdk_live::EndedWaits),
         Box::new(crate::allow_always::ChosenAlways),
     ])?;
     wire(runtime.ports());
+    alondra_engine_live::wire(runtime.ports());
     Ok(runtime)
 }
 
@@ -164,15 +164,15 @@ impl OrchestratorEngine for Engine {
     }
 
     fn last_words(&self, runtime: &dyn Runtime, agent: &AgentId) -> Option<String> {
-        runtime.live().mods.session(&agent.0).and_then(|reported| reported.answer).map(|answer| answer.text)
+        crate::reports(runtime).session(runtime, &agent.0).and_then(|reported| reported.answer).map(|answer| answer.text)
     }
 }
 
 /// What the admission gate asks of the engine.
 impl AdmissionEngine for Engine {
     fn report(&self, runtime: &dyn Runtime, session: &str) -> Option<NodeReport> {
-        let reported = runtime.live().mods.session(session)?;
-        let running = reported.tool.map(|tool| crate::node_reports::short_label(tool.summary.as_deref().unwrap_or(&tool.name)));
+        let reported = crate::reports(runtime).session(runtime, session)?;
+        let running = reported.tool.map(|tool| alondra_engine_ports::node_reports::short_label(tool.summary.as_deref().unwrap_or(&tool.name)));
         Some(NodeReport { working_since: reported.working_since, peer_pid: reported.peer_pid, running })
     }
 
@@ -330,21 +330,18 @@ impl SdkEngine for Engine {
 
     fn feed(&self, runtime: &dyn Runtime, provider: Provider, agent: &AgentId, observation: &alondra_provider_contract::OrderedObservation) {
         let Some(message) = read(live_message(runtime.ports(), provider, observation)) else { return };
-        match provider {
-            Provider::Claude => crate::sdk_live::feed(runtime, &runtime.live().mods, agent, &message),
-            Provider::Codex => crate::codex_live::feed(runtime, &runtime.live().mods, agent, &message),
-            Provider::Antigravity => crate::antigravity_live::feed(&runtime.live().mods, agent, &message),
-        }
+        crate::reports(runtime).host_said(runtime, provider, agent, &message);
     }
 
     fn host_ended(&self, runtime: &dyn Runtime, agent: &AgentId) {
-        runtime.live().mods.sdk_ended(&agent.0, alondra_core::now_millis());
+        crate::reports(runtime).host_ended(runtime, agent);
     }
 
     fn restore_live_scope(&self, runtime: &dyn Runtime, provider: Provider, task: &TaskId, agent: &AgentId, checkpoint: &[u8]) {
         let Some(scope) = read(live_scope(runtime.ports(), provider, checkpoint)) else { return };
-        runtime.contexts().forget(task);
-        runtime.live().mods.restore_codex_scope(&agent.0, scope, alondra_core::now_millis());
+        let reports = crate::reports(runtime);
+        reports.forget_context(runtime, task);
+        reports.restore_scope(runtime, agent, scope);
     }
 
     fn note_output(&self, runtime: &dyn Runtime, task: &TaskId) {
@@ -352,26 +349,24 @@ impl SdkEngine for Engine {
     }
 
     fn context_launched(&self, runtime: &dyn Runtime, task: &TaskId, kind: StartKind) {
-        runtime.contexts().launched(task, kind);
+        crate::reports(runtime).context_launched(runtime, task, kind);
     }
 
     fn context_handed(&self, runtime: &dyn Runtime, task: &TaskId, at: Millis) {
-        runtime.contexts().handed(task, at);
+        crate::reports(runtime).context_handed(runtime, task, at);
     }
 
     fn context_observed(&self, runtime: &dyn Runtime, task: &TaskId, provider: Provider, observation: &alondra_provider_contract::OrderedObservation, at: Millis) -> Option<SessionStart> {
         let event = read(context_event(runtime.ports(), provider, observation))?;
-        let start = runtime.contexts().observed(task, event, at)?;
-        Some(SessionStart { kind: start.kind, requested_at: start.requested_at, since_previous: start.since_previous, tokens: start.tokens,
-            written_1h: start.cached.written_1h, written_5m: start.cached.written_5m, read: start.cached.read })
+        crate::reports(runtime).context_observed(runtime, task, event, at)
     }
 
     fn forget_context(&self, runtime: &dyn Runtime, task: &TaskId) {
-        runtime.contexts().forget(task);
+        crate::reports(runtime).forget_context(runtime, task);
     }
 
     fn last_request(&self, runtime: &dyn Runtime, task: &TaskId) -> Option<LastRequest> {
-        runtime.contexts().last_request(task)
+        crate::reports(runtime).last_request(runtime, task)
     }
 }
 

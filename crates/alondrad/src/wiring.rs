@@ -29,6 +29,7 @@ pub fn wire_engine(registry: &alondra_engine_ports::Registry) {
     alondra_engine_github::wire(registry);
     alondra_engine_mcp::wire(registry);
     alondra_engine_worktrees::wire(registry);
+    alondra_engine_live::wire(registry);
 }
 
 /// Every subsystem that hears of the runtime's commits, in the order they hear of each one. The
@@ -36,7 +37,7 @@ pub fn wire_engine(registry: &alondra_engine_ports::Registry) {
 pub fn observers() -> Vec<Box<dyn CommitObserver>> {
     vec![
         Box::new(alondra_daemon_engine::gate::PauseResume),
-        Box::new(alondra_daemon_engine::sdk_live::EndedWaits),
+        Box::new(alondra_engine_live::sdk_live::EndedWaits),
         Box::new(alondra_engine_sdk::task_closer::Unattended),
         Box::new(alondra_daemon_engine::allow_always::ChosenAlways),
         Box::new(alondra_engine_sdk::sdk_owner::Retakes),

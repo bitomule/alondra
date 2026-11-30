@@ -84,6 +84,7 @@ WHOLE_ENGINE_DEPS = [
     "//crates/host:host",
     "//crates/engine-admission:engine_admission",
     "//crates/engine-github:engine_github",
+    "//crates/engine-live:engine_live",
     "//crates/engine-mcp:engine_mcp",
     "//crates/engine-worktrees:engine_worktrees",
 ]

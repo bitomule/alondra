@@ -127,7 +127,7 @@ pub async fn deliver(domain: &dyn Runtime, home: &Path, user: &Actor, name: &str
     }
     let scheduled = as_user && message_task(&state, agent, body.task_id.as_ref())
         .is_some_and(|task| state.is_scheduled_task(&task.id));
-    if scheduled || crate::sdk_live::runs_through_sdk(&state, agent) {
+    if scheduled || alondra_engine_ports::hosts::runs_through_sdk(&state, agent) {
         return tell_through_sdk(domain, &state, home, user, name, agent, body, as_user);
     }
     let active_task = state.tasks.values().any(|task| task.agent_id.as_ref() == Some(agent) && !task.state.terminal() && !task.cancelled());
@@ -153,7 +153,7 @@ pub async fn deliver(domain: &dyn Runtime, home: &Path, user: &Actor, name: &str
         None => None,
     };
     let text = wording(&body, task, name, home)?;
-    if domain.live().mods.session(&agent.0).is_some_and(|reported| reported.halt().is_some())
+    if crate::reports(domain).session(domain, &agent.0).is_some_and(|reported| reported.halt().is_some())
         && !crate::domain_holds::waits_on_user(&state, &agent.0)
     {
         return Err(refused("session_stalled", format!("{name}'s turn stopped: the command it waited on or its session is gone, so a message would not reach it. Alondra restarts it; send again once it is back. Nothing was sent")));
@@ -397,6 +397,7 @@ fn mark_read(domain: &dyn Runtime, user: &Actor, interaction_id: InteractionId) 
 
 #[cfg(test)]
 mod tests {
+    use alondra_engine_live::node_reports::ReportsOf as _;
     use super::*;
     use crate::node_push::testing::Node;
     use std::sync::Arc;
@@ -722,8 +723,8 @@ mod tests {
         let quiet = deliver(&*domain, &fixture.0, &user(), "Ana", &"agent-a".into(), body(json!({"text": "quiet"})), false).await;
         assert!(quiet.is_ok(), "a quiet turn takes messages however long it has been quiet");
         domain.report(serde_json::from_value(json!({"session_id": "agent-a", "event": "tool.start", "tool": "Bash", "tool_use_id": "call"})).unwrap(), now + 1);
-        domain.live().mods.set_shell_alive("agent-a", Some(false), now + 2);
-        domain.live().mods.set_shell_alive("agent-a", Some(false), now + 3);
+        domain.reports().set_shell_alive("agent-a", Some(false), now + 2);
+        domain.reports().set_shell_alive("agent-a", Some(false), now + 3);
         let refused = deliver(&*domain, &fixture.0, &user(), "Ana", &"agent-a".into(), body(json!({"text": "hi"})), false).await.unwrap_err();
         assert_eq!(refused.code, "session_stalled");
         assert_eq!(node.texts(), ["quiet"], "nothing more was written down its connection");

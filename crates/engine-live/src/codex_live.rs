@@ -1,23 +1,11 @@
 use crate::contexts::ContextsOf as _;
-use crate::node_reports::{Answer, Report, Reported, short_label};
+use crate::node_reports::{Answer, Record as _, Report, Reported, short_label};
 use alondra_core::activity::Activity;
 use alondra_view_model::RunOutcome;
 use alondra_core::{BackgroundItem, BackgroundKind, Millis, ToolInFlight};
 use serde_json::Value;
-use std::collections::BTreeMap;
 
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Readings {
-    thread: Option<String>,
-    turn: Option<String>,
-    model:Option<String>,
-    model_turn:Option<String>,
-    rerouted_turn:Option<String>,
-    answer: String,
-    deltas: BTreeMap<String, String>,
-    calls: BTreeMap<String, ToolInFlight>,
-    since: Millis,
-}
+pub use alondra_engine_ports::node_reports::CodexReadings as Readings;
 fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> { value.get(key).and_then(Value::as_str) }
 fn clipped(text: &str) -> String { text.chars().take(8_000).collect() }
 

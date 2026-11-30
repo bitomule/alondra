@@ -50,7 +50,6 @@ application_crate(
     deps = all_crate_deps(normal = True) + WORKSPACE_DEPS + [
         "//crates/daemon-engine-model:daemon_engine_model",
         "//crates/daemon-support:daemon_support",
-        "//crates/engine-live:engine_live",
         "//crates/engine-kernel-api:engine_kernel_api",
     ],
 )

@@ -1,7 +1,7 @@
 //! The task list moves only when a task's state moves: what a node does inside its turn reaches its
 //! task's detail, never the list nor the changes feed of a client that has only the list open.
+use alondra_engine_live::node_reports::ReportsOf as _;
 use alondra_engine_sdk::sdk_owner::SdkOwners as _;
-use alondra_daemon_engine::live::LiveOf as _;
 use alondra_engine_sdk::sdk_owner::Driver;
 use crate::engine_tests::engine_fixtures::owner::*;
 use alondra_domain_model::*;
@@ -69,7 +69,7 @@ impl Turn {
     }
 
     fn observe(&self, message: &Value, at: Millis) {
-        self.slice.domain.live().mods.apply_sdk(&self.agent(), message, at);
+        self.slice.domain.reports().apply_sdk(&self.agent(), message, at);
     }
 
     /// `alondra report-wait` writes the file; the live sampler is what notices it.

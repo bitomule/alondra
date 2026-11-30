@@ -57,6 +57,8 @@ pub use alondra_engine_ports::disk;
 #[cfg(test)]
 pub use alondra_store_sqlite::domain_database_migration;
 #[cfg(test)]
+pub use alondra_engine_live::{node_reports, node_work, sdk_live};
+#[cfg(test)]
 pub use alondra_daemon_engine::{
     accounts,
     antigravity_accounts,
@@ -74,13 +76,10 @@ pub use alondra_daemon_engine::{
     machine,
     node_close,
     node_push,
-    node_reports,
-    node_work,
     obligation_watch,
     options,
     runtime_api,
     sdk_handover,
-    sdk_live,
     task_context,
     usage_pause,
     usage_probe,

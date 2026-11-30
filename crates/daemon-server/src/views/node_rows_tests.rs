@@ -1,7 +1,8 @@
+use alondra_engine_live::node_reports::ReportsOf as _;
 use alondra_store_sqlite::AsSqlite as _;
 use super::*;
 use alondra_daemon_engine::live::LiveOf as _;
-use alondra_daemon_engine::contexts::ContextsOf as _;
+use alondra_engine_live::contexts::ContextsOf as _;
 use crate::views::observation::{Serialization, Totals};
 use alondra_domain_model::{Actor, Agent, Command, CommandEnvelope, NodePhase, Task, PROTOCOL_VERSION};
 use serde_json::json;
@@ -39,10 +40,10 @@ impl Fixture {
             state.agents.insert(id.as_str().into(), Agent {
                 id: id.as_str().into(), name: format!("Historical node {index}"), phase: NodePhase::Closed, since: 0,
             });
-            domain.live().mods.apply(serde_json::from_value(json!({
+            domain.reports().apply(serde_json::from_value(json!({
                 "session_id": id, "event": "session.start", "version": "fixture"
             })).unwrap(), NOW - 10_000);
-            domain.live().mods.apply(serde_json::from_value(json!({
+            domain.reports().apply(serde_json::from_value(json!({
                 "session_id": id, "event": "session.end"
             })).unwrap(), NOW - 9_000);
         }
@@ -75,7 +76,7 @@ impl Fixture {
     }
 
     fn result(&self, id: &str, text: &str) {
-        self.client.domain.live().mods.apply_sdk(id, &json!({"type": "result", "result": text}), NOW - 1_000);
+        self.client.domain.reports().apply_sdk(id, &json!({"type": "result", "result": text}), NOW - 1_000);
     }
 }
 
@@ -213,7 +214,7 @@ fn a_gap_in_report_history_uses_full_rows_instead_of_losing_unread_changes() {
     let cache = Cache::default();
     fixture.gather(&cache, Lang::En);
     fixture.result("node-00007", "This unread report must survive a history gap.");
-    for peer in 1..=4097 { fixture.client.domain.live().mods.set_peer("node-00000", peer); }
+    for peer in 1..=4097 { fixture.client.domain.reports().set_peer("node-00000", peer); }
     let before = fixture.observation.totals();
     let changed = fixture.gather(&cache, Lang::En);
     assert_eq!(fixture.delta(&before, Metric::NodeFullBuilds), 1);

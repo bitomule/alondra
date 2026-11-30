@@ -34,6 +34,8 @@ pub mod machine;
 pub mod mcp;
 pub mod native_probe;
 pub mod node_close;
+pub mod node_reports;
+pub mod node_work;
 pub mod options;
 pub mod orchestrator;
 pub mod outbox;

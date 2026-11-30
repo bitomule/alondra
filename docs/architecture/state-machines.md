@@ -3277,15 +3277,16 @@ truth = ["derived"]
 
 ```toml state-machine
 id = "M-ENGINE-23"
-code = ["crates/engine-live/src/node_reports.rs::Reported", "crates/engine-live/src/node_reports.rs::Reports"]
+code = ["crates/engine-ports/src/node_reports.rs::Reported", "crates/engine-live/src/node_reports.rs::Reports"]
 truth = ["memory"]
 ```
 
-- **Kind**: implicit, composite. **Defined in**: `crates/engine-live/src/node_reports.rs:113-155` (state),
-  `:256-335` (`record`), `:374-477` (`apply_on`, `apply_sdk`, `apply_codex`, `sdk_ended`, `connect`, `disconnect`).
+- **Kind**: implicit, composite. **Defined in**: `crates/engine-ports/src/node_reports.rs` (state, read by the engine
+  through the port `LiveReports`), `crates/engine-live/src/node_reports.rs` (`record`), `:374-477` (`apply_on`, `apply_sdk`, `apply_codex`, `sdk_ended`, `connect`, `disconnect`).
 - **Source of truth**: memory only (`Mutex<HashMap<String, Reported>>`); the domain never records it (`:1-7`). Three
-  producers: the `claude --bg` mod (`node_event`, `node_connect`), the SDK host (`sdk_live::feed`, from
-  `daemon-engine/src/wiring.rs:340`) and Codex's (`codex_live::feed`, `:341`).
+  producers: the `claude --bg` mod (`node_event`, `node_connect`), the SDK host (`sdk_live::feed`) and Codex's
+  (`codex_live::feed`), both reached from `daemon-engine/src/wiring.rs` (`SdkEngine::feed`) through
+  `LiveReports::host_said` (`engine-live/src/port.rs`).
 - **Composite states** (bg): `known` (`started_at`) × `connection` (`connection: Option<u64>`) × `ended` × `in turn`
   (`working_since`/`tool`/`job`) × `background work` (`background`, `background_known`).
   - `connection_lost` = known ∧ ¬ended ∧ no connection (`:251-253`).
@@ -3310,11 +3311,11 @@ truth = ["memory"]
 
 ```toml state-machine
 id = "M-ENGINE-24"
-code = ["crates/engine-live/src/node_work.rs::NodeWork", "crates/engine-ports/src/live_view.rs::StepStatus"]
+code = ["crates/engine-ports/src/node_work.rs::NodeWork", "crates/engine-ports/src/live_view.rs::StepStatus"]
 truth = ["memory"]
 ```
 
-- **Kind**: implicit. **Defined in**: `engine-live/src/node_work.rs:91-271`.
+- **Kind**: implicit. **Defined in**: `engine-ports/src/node_work.rs`.
 - **States per subagent/workflow**: running (`end: None`) → finished (`Finished|Failed|Stopped`); never reopened
   (`agent_started` on a finished one only updates the description, `:112-129`). Limits: 5 finished, 20 running
   (`keep_recent`, the oldest is discarded).

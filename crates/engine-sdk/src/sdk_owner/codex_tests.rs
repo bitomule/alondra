@@ -1,5 +1,6 @@
 //! The owner's tests with Codex nodes, on the Codex host model or, with the feature real-hosts, the
 //! real Codex host and a fake native Codex.
+use alondra_engine_live::node_reports::ReportsOf as _;
 use crate::domain_runtime::DomainRuntime;
 #[cfg(not(feature = "real-hosts"))]
 use crate::live::LiveOf as _;
@@ -293,7 +294,7 @@ async fn codex_transition_model_is_pending_until_the_exact_native_configuration_
     assert_eq!(crate::provider_transition::advance(&(slice.domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>),&TASK.into()).await.unwrap(),crate::domain_store::provider_transition::Phase::Done);
     while Slice::lifecycle(&*slice.domain).is_pending(&alondra_foundation::InputId::new(&queued).unwrap()){changed.changed().await.unwrap();}
     while !*after_feed.borrow(){after_feed.changed().await.unwrap();}
-    assert_eq!(slice.domain.live().mods.session(&instance.0).unwrap().model.as_deref(),Some("fixture-second"),"the owner feed publishes the native accepted model before acknowledging its consumed input");
+    assert_eq!(slice.domain.reports().session(&instance.0).unwrap().model.as_deref(),Some("fixture-second"),"the owner feed publishes the native accepted model before acknowledging its consumed input");
     let task=slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].clone();assert_eq!(task.agent_id,Some(instance.clone()));assert!(task.pending_selection.is_none());assert_eq!(task.selection.as_ref().unwrap().effective,Some(target.clone()));
     assert_eq!(LaunchOptions::load(&slice.backend.state_root.join(&instance.0)).unwrap().selection.as_ref().unwrap().effective,Some(target));
     let native=transcript(&trace);assert_eq!(native.iter().filter(|message|message["method"]=="initialize").count(),1);let next=native.iter().find(|message|message["method"]=="turn/start" && message["params"]["input"][0]["text"]=="Use the configured model for this next input").unwrap();assert_eq!(next["params"]["model"],"fixture-second");assert!(native.iter().filter(|message|message["method"]=="turn/start").all(|message|message["params"]["threadId"]==next["params"]["threadId"]));slice.domain.stop_sdk_owners();

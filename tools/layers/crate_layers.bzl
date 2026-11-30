@@ -100,11 +100,7 @@ PRIVATE_TO = {
 # The dependencies that break the rule today, by dependent package. This list only shrinks: a
 # change that removes a dependency removes its entry, `crate_layers_test` fails on an entry no
 # dependency uses, and its ceiling drops with every entry removed.
-LAYER_EXCEPTIONS = {
-    "crates/daemon-engine": [
-        "crates/engine-live",
-    ],
-}
+LAYER_EXCEPTIONS = {}
 
 # The packages outside the root whose tests run a crate or a binary of the root: they rerun on
 # every edit of the daemon. Any other test that reaches the root, through `deps` or `data`, fails

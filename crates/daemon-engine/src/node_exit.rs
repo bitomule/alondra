@@ -14,7 +14,7 @@ pub(crate) fn session_ended(domain: &dyn Runtime, session: &str) -> bool {
 
 /// `session_ended` with Claude Code's home at `claude_home`.
 pub(crate) fn session_ended_in(domain: &dyn Runtime, claude_home: &std::path::Path, session: &str) -> bool {
-    let known = domain.live().mods.session(session).and_then(|reported| reported.job_dir);
+    let known = crate::reports(domain).session(domain, session).and_then(|reported| reported.job_dir);
     let Some(dir) = known.or_else(|| crate::job_state::locate(claude_home, session)) else { return false };
     !dir.exists() || crate::job_state::read_in(&dir, session).is_some_and(|job| job.phase == crate::job_state::Phase::Stopped)
 }
@@ -34,7 +34,7 @@ fn open_task(state: &alondra_domain_model::DomainState, session: &str) -> bool {
 /// A session whose replacement stopped short because it could not be stopped ends for that
 /// reason, and Alondra starts its tasks' next node by itself.
 pub fn user_closed(domain: &dyn Runtime, session: &str) -> anyhow::Result<()> {
-    let cwd = domain.live().mods.session(session).and_then(|reported| reported.cwd);
+    let cwd = crate::reports(domain).session(domain, session).and_then(|reported| reported.cwd);
     let Some(why) = domain.live().take_aborted_replace(session) else {
         take_out(domain, session, "node closed by the user", cwd, Relaunch::AskUser)?;
         return Ok(());

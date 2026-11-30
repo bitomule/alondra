@@ -574,6 +574,7 @@ fn remove_waiter(client: &crate::client_routes::Client, device: &str, generation
 #[cfg(test)]
 #[cfg(not(feature = "real-hosts"))]
 mod tests {
+    use alondra_engine_live::node_reports::ReportsOf as _;
     use crate::engine_tests::Kernel as _;
     use super::*;
     use alondra_domain_model::{
@@ -988,7 +989,7 @@ mod tests {
         let revisions = fixture.client.domain.subscribe();
         let mut snapshots = fixture.client.domain.subscribe_snapshots();
         let mut hooks = fixture.client.domain.live().changed.subscribe();
-        let mut reports = fixture.client.domain.live().mods.changed.subscribe();
+        let mut reports = fixture.client.domain.reports().changed.subscribe();
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         runtime.block_on(async {
             let mut last = None;
@@ -1037,7 +1038,7 @@ mod tests {
             let state = read.state();
             let mut domain_changes = fixture.client.domain.subscribe_snapshots();
             let mut hook_changes = fixture.client.domain.live().changed.subscribe();
-            let mut report_changes = fixture.client.domain.live().mods.changed.subscribe();
+            let mut report_changes = fixture.client.domain.reports().changed.subscribe();
             assert!(poll_sample(&mut domain_changes, &mut hook_changes, &mut report_changes).is_pending());
             let live = super::super::live::gather(&fixture.client, &read, Lang::En, &[key.clone()], false, false).await;
             let rendered = fixture.client.views.render(&key, &read, &live, Client::Ios, Lang::En, Transport::Loopback).unwrap();
@@ -1100,7 +1101,7 @@ mod tests {
         runtime.block_on(async {
             let mut domain_changes = fixture.client.domain.subscribe_snapshots();
             let mut hook_changes = fixture.client.domain.live().changed.subscribe();
-            let mut report_changes = fixture.client.domain.live().mods.changed.subscribe();
+            let mut report_changes = fixture.client.domain.reports().changed.subscribe();
             fixture.client.domain.live().observe(&serde_json::json!({"hook_event_name": "Stop"}));
             assert!(poll_sample(&mut domain_changes, &mut hook_changes, &mut report_changes).is_pending());
             fixture.client.domain.live().observe(&serde_json::json!({"session_id": "hook", "hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "echo hooked"}}));
@@ -1110,9 +1111,9 @@ mod tests {
             assert_eq!(poll_sample(&mut domain_changes, &mut hook_changes, &mut report_changes), std::task::Poll::Ready(Some(false)));
             let second = fixture.client.domain.connect_node(hello(), 1_700_000_000_001);
             assert_eq!(poll_sample(&mut domain_changes, &mut hook_changes, &mut report_changes), std::task::Poll::Ready(Some(false)));
-            assert!(!fixture.client.domain.live().mods.disconnect("connected", first));
+            assert!(!fixture.client.domain.reports().disconnect("connected", first));
             assert!(poll_sample(&mut domain_changes, &mut hook_changes, &mut report_changes).is_pending());
-            assert!(fixture.client.domain.live().mods.disconnect("connected", second));
+            assert!(fixture.client.domain.reports().disconnect("connected", second));
             assert_eq!(poll_sample(&mut domain_changes, &mut hook_changes, &mut report_changes), std::task::Poll::Ready(Some(false)));
         });
     }
@@ -1127,14 +1128,14 @@ mod tests {
         let weak = Arc::downgrade(&retired);
         let mut retired_domain = retired.domain.subscribe_snapshots();
         let mut retired_hooks = retired.domain.live().changed.subscribe();
-        let mut retired_reports = retired.domain.live().mods.changed.subscribe();
+        let mut retired_reports = retired.domain.reports().changed.subscribe();
         drop(retired);
         assert!(weak.upgrade().is_none());
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         runtime.block_on(async {
             let mut domain_changes = fixture.client.domain.subscribe_snapshots();
             let mut hook_changes = fixture.client.domain.live().changed.subscribe();
-            let mut report_changes = fixture.client.domain.live().mods.changed.subscribe();
+            let mut report_changes = fixture.client.domain.reports().changed.subscribe();
             fixture.client.domain.report(crate::node_reports::Envelope {
                 session_id: "replacement".into(),
                 report: crate::node_reports::Report::ToolEnd { tool_use_id: None },
@@ -1183,7 +1184,7 @@ mod tests {
         let agent = agent.as_str();
         let tool = |command: &str| serde_json::json!({"type": "assistant", "parent_tool_use_id": null, "message": {"role": "assistant",
             "content": [{"type": "tool_use", "id": format!("toolu-{}", command.len()), "name": "Bash", "input": {"command": command}}]}});
-        fixture.client.domain.live().mods.apply_sdk(agent, &tool("echo first"), alondra_core::now_millis());
+        fixture.client.domain.reports().apply_sdk(agent, &tool("echo first"), alondra_core::now_millis());
         let read = fixture.client.domain.read();
         let live = super::super::live::gather(&fixture.client, &read, Lang::En, &[key.clone()], false, false).await;
         let rendered = fixture.client.views.render(&key, &read, &live, Client::Ios, Lang::En, Transport::Loopback).unwrap();
@@ -1193,7 +1194,7 @@ mod tests {
         assert_eq!(unchanged["stale"], serde_json::json!([]), "{unchanged}");
         let mut last = None;
         sample_live(&fixture.client, &fixture.client.domain.read(), &mut last).await;
-        fixture.client.domain.live().mods.apply_sdk(agent, &tool("echo second, again"), alondra_core::now_millis());
+        fixture.client.domain.reports().apply_sdk(agent, &tool("echo second, again"), alondra_core::now_millis());
         assert!(sample_live(&fixture.client, &fixture.client.domain.read(), &mut last).await);
         let reply = response_json(handle(&fixture.client, "device-activity", &query(&first.cursor, 0, &open), Transport::Loopback).await).await;
         assert_eq!(reply["stale"], serde_json::json!([key]), "{reply}");
@@ -1388,7 +1389,7 @@ mod tests {
         let (_, second_key) = fixture.node_on_task("second-terminal");
         let tool = |command: &str| serde_json::json!({"type":"assistant", "parent_tool_use_id":null,
             "message":{"role":"assistant", "content":[{"type":"tool_use", "id":command, "name":"Bash", "input":{"command":command}}]}});
-        fixture.client.domain.live().mods.apply_sdk(&agent, &tool("first"), alondra_core::now_millis());
+        fixture.client.domain.reports().apply_sdk(&agent, &tool("first"), alondra_core::now_millis());
         let read = fixture.client.domain.read();
         let mut queries = Vec::new();
         for key in [&first_key, &second_key] {
@@ -1408,7 +1409,7 @@ mod tests {
         assert!(keys.contains(&first_key) && keys.contains(&second_key), "pending connections keep both screens sampled: {keys:?}");
         let mut last = None;
         sample_live(&fixture.client, &read, &mut last).await;
-        fixture.client.domain.live().mods.apply_sdk(&agent, &tool("second"), alondra_core::now_millis());
+        fixture.client.domain.reports().apply_sdk(&agent, &tool("second"), alondra_core::now_millis());
         assert!(sample_live(&fixture.client, &read, &mut last).await);
         let reply = response_json(first.await).await;
         assert_eq!(reply["superseded"], false);
