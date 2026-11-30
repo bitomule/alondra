@@ -15,6 +15,19 @@ final class ViewsUITests: XCTestCase {
         XCTAssertEqual(SidebarTint.task(try tone("your_turn")), .pink)
     }
 
+    @MainActor
+    func testANoticeButtonFollowsItsLinkAsAnyLinkedButtonDoes() throws {
+        let notice = try ContractCodec.decode(Notice.self, from: Data(#"{"text":"A change to these specs waits for you","tone":"your_turn","action":{"id":null,"label":"Open the card","style":"secondary","presentation":"button","options":[],"input":{"kind":"none"},"attachments":false,"enabled":true,"link":{"kind":"view","key":"card:i-1"}}}"#.utf8))
+        var followed: [AlondraContract.Link] = []
+        var presented: [AlondraContract.Action] = []
+        let renderer = ViewItemRenderer(item: .notice(notice), onAction: { presented.append($0) }, onLink: { followed.append($0) })
+
+        try renderer.noticeView(notice).perform(XCTUnwrap(notice.action))
+
+        XCTAssertEqual(followed, [.view(key: "card:i-1")])
+        XCTAssertEqual(presented, [])
+    }
+
     func testGoldenComponentDocumentsCanBeComposedBySharedRenderers() throws {
         let fixtureRoot = URL(fileURLWithPath: try XCTUnwrap(ProcessInfo.processInfo.environment["TEST_SRCDIR"]))
             .appendingPathComponent(ProcessInfo.processInfo.environment["TEST_WORKSPACE"] ?? "_main")

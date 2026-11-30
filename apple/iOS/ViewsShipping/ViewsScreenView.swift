@@ -125,7 +125,7 @@ struct ViewsScreenView: View {
                                 .padding(.horizontal, 4)
                                 .padding(.top, 4)
                         }
-                        ForEach(document.notices, id: \.text) { notice in NoticeView(notice: notice) }
+                        ForEach(document.notices, id: \.text) { notice in NoticeView(notice: notice, onAction: present, onLink: follow) }
                         ForEach(document.sections, id: \.id) { section in
                             sectionContent(section)
                         }
@@ -134,7 +134,7 @@ struct ViewsScreenView: View {
                                 .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                                 .background(.quaternary.opacity(0.35), in: .rect(cornerRadius: 12))
                         }
-                        if let empty = document.empty, store.key.rawValue != "schedules" { NoticeView(notice: empty) }
+                        if let empty = document.empty, store.key.rawValue != "schedules" { NoticeView(notice: empty, onAction: present, onLink: follow) }
                         if store.loading { ProgressView().frame(maxWidth: .infinity).padding() }
                         if let error = store.error {
                             ContentUnavailableView(error, systemImage: "exclamationmark.triangle")
