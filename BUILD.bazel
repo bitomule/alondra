@@ -56,8 +56,8 @@ filegroup(
         "docs/captures/tui-inline-images/*",
         "docs/on-your-mac.md",
     ]) + [
-        "//tools:tui-sandbox.sh",
-        "//tools/sandbox:tui_images_files",
+        "//tools:files",
+        "//tools/sandbox:files",
         "//apple/Testing/MacSnapshots:account_usage_captures",
         "//apple:account_usage_files",
         "//crates/cli-tui:account_usage_files",
