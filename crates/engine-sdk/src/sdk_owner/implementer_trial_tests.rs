@@ -80,3 +80,56 @@ async fn a_task_whose_arm_no_account_offers_passes_on_its_usual_model_and_keeps_
     assert_eq!((trial.taken, trial.next_arm()), (0, Some(&arm("model-a"))), "the next task gets the arm that was due");
     slice.domain.stop_sdk_owners();
 }
+
+/// Writes the options file of `slice`: Claude connected, and `trial` as its TOML section.
+fn options_with(slice: &Slice, trial: &str) {
+    let mut accounts = alondra_core::accounts::AccountsConfig::fresh();
+    accounts.connect(Provider::Claude);
+    std::fs::write(alondra_core::options::path_in(&slice._home), format!("{}\n{trial}", accounts.to_toml())).unwrap();
+}
+fn trial_section(tasks: u32, models: &[&str]) -> String {
+    let arms: String = models.iter().map(|model| format!("\n[[implementer_trial.arms]]\nprovider = \"claude\"\nmodel = \"{model}\"\nreasoning_effort = \"high\"\n")).collect();
+    format!("[implementer_trial]\ntasks = {tasks}\n{arms}")
+}
+fn trial_in_force(slice: &Slice) -> Option<(u32, Vec<String>, u32, bool)> {
+    let state = slice.domain.state().unwrap();
+    state.implementer_trial.as_ref().map(|trial| (trial.trial.tasks, trial.trial.arms.iter().map(|arm| arm.model.clone()).collect(), trial.taken, trial.configured))
+}
+fn check_options(slice: &Slice) {
+    alondra_daemon_engine::accounts::check_current(&*slice.domain, &slice._home);
+}
+
+// spec: sdd-record.implementer-trial/options-change
+// spec: sdd-record.implementer-trial/invalid-trial
+#[tokio::test]
+async fn the_trial_follows_the_options_file_and_an_invalid_one_leaves_it_as_it_was() {
+    let slice = Slice::new();
+    approved_with_full_specs(&slice, &[("model-a", &["high"]), ("model-b", &["high"]), ("model-c", &["high"])]);
+    assert!(request_stage(&slice.domain), "the approval owes the implementer");
+    handed_over_nth(&slice, 1).await;
+    let ab = vec!["model-a".to_owned(), "model-b".to_owned()];
+    options_with(&slice, &trial_section(40, &["model-a", "model-b"]));
+    check_options(&slice);
+    assert_eq!(trial_in_force(&slice), Some((40, ab.clone(), 1, true)), "the same trial in the options changes nothing");
+
+    options_with(&slice, &trial_section(60, &["model-a", "model-b"]));
+    check_options(&slice);
+    assert_eq!(trial_in_force(&slice), Some((60, ab.clone(), 1, true)), "a larger size keeps the count");
+
+    for wrong in [trial_section(60, &["model-a"]), trial_section(60, &["model-a", "model-a"]), trial_section(0, &["model-a", "model-b"]),
+        trial_section(60, &["model-a", "model-b"]).replacen("reasoning_effort = \"high\"\n", "", 1)] {
+        options_with(&slice, &wrong);
+        check_options(&slice);
+        assert_eq!(trial_in_force(&slice), Some((60, ab.clone(), 1, true)), "an invalid trial leaves the one in force: {wrong}");
+    }
+
+    options_with(&slice, &trial_section(60, &["model-a", "model-d"]));
+    check_options(&slice);
+    assert_eq!(trial_in_force(&slice), Some((60, vec!["model-a".to_owned(), "model-d".to_owned()], 0, true)), "other arms start a new trial");
+
+    options_with(&slice, "");
+    check_options(&slice);
+    assert_eq!(trial_in_force(&slice), Some((60, vec!["model-a".to_owned(), "model-d".to_owned()], 0, false)), "no trial in the options ends it");
+    assert_eq!(slice.domain.state().unwrap().implementer_trial.as_ref().unwrap().next_arm(), None);
+    slice.domain.stop_sdk_owners();
+}
