@@ -777,7 +777,7 @@ mod tests {
         let pr = PullRequest {
             id: id.clone(), task_id: "t".into(), host: "github.com".into(), repository: repository.into(), number, head: head.into(), base: "main".into(),
             state: alondra_domain_model::PrState::Open, merged_head: None, allowed_methods: vec![], review: None, aliases: Default::default(), address_read_at: 0,
-            identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None,
+            identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None,
         };
         let task = state.tasks.get_mut(&TaskId::from("t")).unwrap();
         if task.pr_id.is_none() { task.pr_id = Some(id.clone()) } else { task.later_prs.push(id.clone()) }
@@ -864,7 +864,7 @@ mod tests {
         state.pull_requests.insert(upstream_id.clone(), PullRequest {
             id: upstream_id.clone(), task_id: "up".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1, head: upstream.into(), base: "main".into(),
             state: alondra_domain_model::PrState::Open, merged_head: None, allowed_methods: vec![], review: None, aliases: Default::default(), address_read_at: 0,
-            identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None,
+            identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None,
         });
         let mut up = task(ExecutionRole::Implementer);
         up.id = "up".into();

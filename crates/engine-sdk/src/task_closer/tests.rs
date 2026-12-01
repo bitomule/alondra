@@ -604,7 +604,7 @@ async fn a_users_session_with_unproved_release_work_stays_available_after_merge(
     });
     command(&rig.domain, agent(), "register", Command::RegisterPr {
         task_id: "t".into(), pr_id: "release".into(), host: "github.com".into(), repository: "acme/tool".into(), number: 49,
-        head: "abcdef0".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: "abcdef0".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     rig.declare_post_merge_work(Some("Publish the release after merge"));
     let targets = vec![DeliveryTarget::PullRequest { pr_id: "release".into(), head: "abcdef0".into() }];
@@ -1226,7 +1226,7 @@ impl Rig {
         }).unwrap();
         command(&rig.domain, agent(), "register-pr", Command::RegisterPr {
             task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
-            head: "head1".into(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash],
+            head: "head1".into(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None,
         });
         if work.is_some() {
             rig.declare_post_merge_work(work);
@@ -1588,7 +1588,7 @@ async fn a_cancelled_task_with_an_open_pull_request_keeps_its_branch_when_its_wo
     let rig = Rig::new(thirty_minutes());
     command(&rig.domain, agent(), "register-pr", Command::RegisterPr {
         task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
-        head: "head1".into(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash],
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None,
     });
     let root = crate::test_support::Directory::new();
     let dir = alondra_engine_doubles::worktrees::testing::task_worktree(&root, "t");
@@ -1940,7 +1940,7 @@ async fn a_persisted_recovery_card_after_cleanup_is_retired_without_resuming_the
             alondra_domain_model::RuntimeObservation::TurnStarted { turn: "turn".into(), input }] });
     command(&domain, node.clone(), "register-pr", Command::RegisterPr { task_id: task_id.clone(), pr_id: "pr".into(),
         host: "github.com".into(), repository: "acme/widgets".into(), number: 7, head: "1".repeat(40), base: "main".into(),
-        allowed_methods: vec![alondra_domain_model::MergeMethod::Squash] });
+        allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None });
     let targets = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "1".repeat(40) }];
     command(&domain, node, "present", Command::PresentResult { task_id: task_id.clone(), interaction_id: "d".into(),
         body: "Done".into(), targets: targets.clone(), is_final: true, nothing_to_review: false,

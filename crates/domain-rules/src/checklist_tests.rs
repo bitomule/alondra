@@ -93,7 +93,7 @@ fn release_task() -> DomainState {
     ok(&mut s, agent(), Command::StartTask { task_id: "t".into() });
     ok(&mut s, agent(), Command::RegisterPr {
         task_id: "t".into(), pr_id: "release-pr".into(), host: "github.com".into(), repository: "acme/build-tool".into(), number: 49,
-        head: "abcdef0".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: "abcdef0".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     s
 }
@@ -189,7 +189,7 @@ fn ending_post_merge_on_a_card_cannot_block_the_delivery_of_remaining_proof() {
             approved(&mut state, "release-plan", RELEASE_PLAN);
             ok(&mut state, agent(), Command::RegisterPr {
                 task_id: "t".into(), pr_id: "release-pr".into(), host: "github.com".into(), repository: "acme/build-tool".into(), number: 49,
-                head: "abcdef0".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+                head: "abcdef0".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
             });
             ok(&mut state, agent(), Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("Publish after merge".into()), waits_for: vec![] });
             ok(&mut state, agent(), release_delivery());

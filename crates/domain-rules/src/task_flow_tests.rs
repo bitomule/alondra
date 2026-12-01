@@ -265,7 +265,7 @@ fn with_pr() -> DomainState {
     must(&mut s, Actor::System, Command::RecordTaskWorktree { task_id: "t".into(), path: WORKTREE.into(), origin: WorktreeOrigin::Task, branch: Some("worktree-t".into()) });
     must(&mut s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     s
 }
@@ -384,7 +384,7 @@ fn a_running_original_cannot_register_the_pull_request_again() {
     let mut s = continued();
     let refused = exec(&mut s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     }).unwrap_err();
     assert_eq!(refused.code, "pr_owned_by_other_task");
     assert_eq!(owner(&s), TaskId::from("t2"));
@@ -562,7 +562,7 @@ fn next_stage(s: &mut DomainState, agent: &str, generation: u64) {
 fn staged_validating() -> DomainState {
     let mut s = implementing();
     must(&mut s, node("b"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 1, head: C1.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash] });
+        number: 1, head: C1.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
     must(&mut s, node("b"), Command::ReadyForValidation { task_id: "t".into(), head: C1.into(), items: round_items(), scope: vec![] });
     next_stage(&mut s, "c", 3);
     s
@@ -853,7 +853,7 @@ fn the_refusal_of_a_validators_own_changes_names_the_exit() {
 
 const BOUNDARY: &str = include_str!("../../../specs/task-flow/boundary.toml");
 /// Each file the component owns, by its path in the repository.
-const OWNED: [(&str, &str); 12] = [
+const OWNED: [(&str, &str); 13] = [
     ("crates/domain-rules/src/rules/pr_identity.rs", include_str!("rules/pr_identity.rs")),
     ("crates/domain-rules/src/rules/spec_rules.rs", include_str!("rules/spec_rules.rs")),
     ("crates/domain-rules/src/rules/validation_rules.rs", include_str!("rules/validation_rules.rs")),
@@ -866,6 +866,7 @@ const OWNED: [(&str, &str); 12] = [
     ("crates/domain-model/src/validation.rs", include_str!("../../domain-model/src/validation.rs")),
     ("crates/engine-ports/src/spec_reading.rs", include_str!("../../engine-ports/src/spec_reading.rs")),
     ("crates/daemon-server/src/validation_checks.rs", include_str!("../../daemon-server/src/validation_checks.rs")),
+    ("crates/engine-github/src/pr_identity.rs", include_str!("../../engine-github/src/pr_identity.rs")),
 ];
 fn boundary() -> toml::Table {
     BOUNDARY.parse().expect("the boundary of task-flow reads")
@@ -952,7 +953,7 @@ fn every_kind_of_task_of_a_project_with_specs_is_held_for_a_file_no_spec_covers(
     let mut own_specs = approved();
     must(&mut own_specs, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     must(&mut own_specs, Actor::System, covering(HEAD, true, paths.clone(), count, vec![]));
 
@@ -998,7 +999,7 @@ fn adding_an_ignore_pattern_without_the_users_approval_is_refused_as_a_change_of
     let mut s = approved();
     must(&mut s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     must(&mut s, Actor::System, covering(HEAD, true, vec![], 0, vec![alondra_domain_model::SpecFileChange { path: "alondra.toml".into(), approved: false }]));
 

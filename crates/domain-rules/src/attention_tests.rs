@@ -291,7 +291,7 @@ fn every_state_of_the_fixtures_lists_only_cards_with_an_action_to_take() {
 fn register_pr(s: &mut DomainState, who: &str, task: &str) {
     ok(s, agent(who), Command::RegisterPr {
         task_id: task.into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 1, head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number: 1, head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
 }
 fn pr_target() -> Vec<DeliveryTarget> {
@@ -437,7 +437,7 @@ fn a_reviewer_cannot_hold_a_pull_request() {
     review_relation(&mut s);
     assert_eq!(refused(&mut s, agent("wb"), Command::RegisterPr {
         task_id: "b".into(), pr_id: "pr-b".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 2, head: "head2".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number: 2, head: "head2".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     }), "invalid_input");
     let mut s = pair();
     register_pr(&mut s, "wb", "b");

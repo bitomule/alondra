@@ -72,12 +72,12 @@ fn presented_unread(_tag: &str, auto_merge: bool) -> (Home, Arc<DomainRuntime>, 
     });
     command(&domain, Actor::Agent { agent_id: "a".into() }, "pr", Command::RegisterPr {
         task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 7, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash, MergeMethod::Merge],
+        number: 7, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash, MergeMethod::Merge], branch: None,
     });
     command(&domain, Actor::System, "checked", Command::ObservePrAddress { pr_id: "pr".into(),
         read: alondra_domain_model::PrRead::Address { repository: "owner/repo".into() }, read_started_at: 1_000,
         verdict: alondra_domain_model::PrAddressVerdict::Confirmed { key: fake_key(7), locator: alondra_domain_model::ProviderLocator("PR_7".into()),
-            current_repository: "owner/repo".into() } });
+            current_repository: "owner/repo".into(), branch: None } });
     command(&domain, Actor::Agent { agent_id: "a".into() }, "present", Command::PresentResult {
         checklist: Vec::new(),
         attachments: vec![], task_id: "t".into(), interaction_id: "d".into(), body: "Ready".into(),
@@ -441,7 +441,7 @@ async fn branch_protection_github_refuses_to_show_counts_as_no_required_checks()
     let (gh, _) = private_repo_gh(&home, "{}");
     let pr = PullRequest { id: "pr".into(), task_id: "t".into(), host: "github".into(), repository: "owner/repo".into(),
         number: 7, head: HEAD.into(), base: "main".into(), state: PrState::Open, merged_head: None,
-        allowed_methods: vec![MergeMethod::Squash], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None, };
+        allowed_methods: vec![MergeMethod::Squash], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None, };
     assert_eq!(gh.required_checks(&pr, "main").await, Ok(vec![]));
 }
 
@@ -837,7 +837,7 @@ async fn required_checks_are_read_from_githubs_http_status_and_its_rate_limit() 
     std::fs::create_dir(&home.0).unwrap();
     let pr = PullRequest { id: "pr".into(), task_id: "t".into(), host: "github".into(), repository: "owner/repo".into(),
         number: 7, head: HEAD.into(), base: "main".into(), state: PrState::Open, merged_head: None,
-        allowed_methods: vec![MergeMethod::Squash], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None, };
+        allowed_methods: vec![MergeMethod::Squash], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None, };
     let none = api_gh(&home, "HTTP/2.0 200 OK", "HTTP/2.0 404 Not Found\\r\\nX-Ratelimit-Remaining: 4999");
     assert_eq!(none.required_checks(&pr, "main").await, Ok(vec![]));
     let limited = api_gh(&home, "HTTP/2.0 200 OK", "HTTP/2.0 403 Forbidden\\r\\nX-Ratelimit-Remaining: 0");
@@ -982,7 +982,7 @@ async fn work_after_the_merge_that_waits_on_another_tasks_pr_wakes_when_alondra_
     });
     command(&domain, node("b"), "fix-pr", Command::RegisterPr {
         task_id: "fix".into(), pr_id: "fix-pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 8, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number: 8, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     command(&domain, node("a"), "wait", Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("publish beta 59".into()),
         waits_for: vec![WaitTarget::parse("owner/repo#8")] });
@@ -1030,7 +1030,7 @@ fn stacked(default: &str) -> (Home, Arc<DomainRuntime>, FakeGithub) {
     let head = "2".repeat(40);
     command(&domain, Actor::Agent { agent_id: "b".into() }, "pr-down", Command::RegisterPr {
         task_id: "down".into(), pr_id: "pr-down".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 8, head: head.clone(), base: "parent-feature".into(), allowed_methods: vec![MergeMethod::Squash],
+        number: 8, head: head.clone(), base: "parent-feature".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     command(&domain, Actor::Agent { agent_id: "b".into() }, "present-down", Command::PresentResult {
         checklist: vec![], attachments: vec![], task_id: "down".into(), interaction_id: "d-down".into(),

@@ -21,6 +21,10 @@ fn command(domain: &DomainRuntime, actor: Actor, id: &str, command: Command) {
 
 /// A task with PR #42 of `ana/lumo` registered at `head`, no read of GitHub yet.
 fn registered(tag: &str, head: &str) -> (Fixture, DomainRuntime, PrId) {
+    registered_from(tag, head, None)
+}
+
+fn registered_from(tag: &str, head: &str, branch: Option<&str>) -> (Fixture, DomainRuntime, PrId) {
     let (fixture, domain) = open(tag);
     command(&domain, Actor::System, "agent", Command::RegisterAgent { agent_id: "a".into(), name: "A".into(), at: 0 });
     command(&domain, Actor::User { user_id: "u".into() }, "request", Command::CreateRequest { request_id: "r".into(), body: "Work".into(),
@@ -31,7 +35,7 @@ fn registered(tag: &str, head: &str) -> (Fixture, DomainRuntime, PrId) {
     let pr_id = alondra_domain_model::hosted_pr_id("github.com", OLD, 42);
     command(&domain, Actor::Agent { agent_id: "a".into() }, "pr", Command::RegisterPr {
         task_id: "t".into(), pr_id: pr_id.clone(), host: "github.com".into(), repository: OLD.into(), number: 42,
-        head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: branch.map(str::to_owned),
     });
     (fixture, domain, pr_id)
 }
@@ -45,26 +49,34 @@ fn read(key: &str, repository: &str, head_ref: &str) -> ReadIdentity {
 }
 
 /// The rules that tell, from one answer of GitHub, whether it is the record's pull request.
+// spec: task-flow.pr-branch-advance/another-branch-is-a-reused-address
 #[test]
 fn the_adapter_decides_which_pull_request_an_answer_is() {
     let head = "1".repeat(40);
     let mut pr = PullRequest::registered("pr".into(), "t".into(), "github.com".into(), OLD.into(), 42, head.clone(), "main".into(),
         PrState::Open, None, vec![MergeMethod::Squash]);
     let branches: BTreeSet<String> = ["csv-export".to_owned()].into();
-    let confirmed = |key: &str, at: &str| PrAddressVerdict::Confirmed { key: ProviderPrKey(key.into()), locator: ProviderLocator(format!("node-{key}")),
-        current_repository: at.into() };
+    let confirmed = |key: &str, at: &str, branch: &str| PrAddressVerdict::Confirmed { key: ProviderPrKey(key.into()), locator: ProviderLocator(format!("node-{key}")),
+        current_repository: at.into(), branch: Some(branch.into()) };
     let other = "2".repeat(40);
     let cases = [
-        (read("1", NEW, "other"), other.as_str(), confirmed("1", NEW), "a redirect to another name is the same pull request"),
-        (read("1", OLD, "csv-export"), other.as_str(), confirmed("1", OLD), "the same address from the task's branch"),
-        (read("1", OLD, "other"), head.as_str(), confirmed("1", OLD), "the same address at the record's head"),
+        (read("1", NEW, "other"), other.as_str(), confirmed("1", NEW, "other"), "a redirect to another name is the same pull request"),
+        (read("1", OLD, "csv-export"), other.as_str(), confirmed("1", OLD, "csv-export"), "the same address from the task's branch"),
+        (read("1", OLD, "other"), head.as_str(), confirmed("1", OLD, "other"), "the same address at the record's head"),
         (read("1", OLD, "other"), other.as_str(), PrAddressVerdict::NamesAnotherPr, "the same address, another branch and head: a reused name"),
     ];
     for (answer, at, expected, why) in &cases {
         assert_eq!(verdict(&pr, &branches, OLD, Ok((Some(answer), at))), *expected, "{why}");
     }
+    let mut on_branch = pr.clone();
+    on_branch.branch = Some("csv-export".into());
+    let no_branches = BTreeSet::new();
+    assert_eq!(verdict(&on_branch, &no_branches, OLD, Ok((Some(&read("1", OLD, "csv-export")), &other))), confirmed("1", OLD, "csv-export"),
+        "a new head on the branch the record keeps is the same pull request");
+    assert_eq!(verdict(&on_branch, &no_branches, OLD, Ok((Some(&read("1", OLD, "unrelated")), &other))), PrAddressVerdict::NamesAnotherPr,
+        "another branch at the address is a reused name");
     pr.identity = PrIdentity::Verified { key: ProviderPrKey("1".into()), locator: ProviderLocator("node-1".into()) };
-    assert_eq!(verdict(&pr, &branches, OLD, Ok((Some(&read("1", NEW, "x")), &other))), confirmed("1", NEW), "a known key is all that counts");
+    assert_eq!(verdict(&pr, &branches, OLD, Ok((Some(&read("1", NEW, "x")), &other))), confirmed("1", NEW, "x"), "a known key is all that counts");
     assert_eq!(verdict(&pr, &branches, OLD, Ok((Some(&read("2", OLD, "csv-export")), &head))), PrAddressVerdict::NamesAnotherPr,
         "another key is another pull request, whatever its branch or head");
     assert_eq!(verdict(&pr, &branches, OLD, Ok((None, &head))), PrAddressVerdict::Unreachable, "an answer that names no pull request confirms nothing");
@@ -200,4 +212,41 @@ async fn a_gone_repository_is_read_once_an_hour_at_a_virtual_time() {
     alondra_core::clock::sleep(hour).await;
     reconcile(&domain, &world, &mut failures).await.unwrap();
     assert_eq!(world.observations().len(), read + 1, "one read an hour later, in case it came back");
+}
+
+/// The branch of a pull request that is not one of the task's worktrees' gets a new commit before
+/// Alondra ever read the record.
+// spec: task-flow.pr-branch-advance/advanced-branch-is-the-same-pull-request
+#[test]
+fn a_new_head_on_the_registered_branch_is_the_same_pull_request() {
+    alondra_core::clock::VirtualRuntime::new(1_000_000).unwrap().block_on(a_new_head_on_the_registered_branch_at_a_virtual_time());
+}
+
+async fn a_new_head_on_the_registered_branch_at_a_virtual_time() {
+    let world = GithubWorld::new();
+    world.set_repository(OLD);
+    let head = world.open_pr(42, "csv-export", "main");
+    let (_fixture, domain, pr) = registered_from("branch-advance", &head, Some("csv-export"));
+    world.push_commit(42);
+    reconcile(&domain, &world, &mut ObservationFailures::default()).await.unwrap();
+    let found = record(&domain, &pr);
+    assert_eq!(found.identity, PrIdentity::Verified { key: world.key_of(42), locator: ProviderLocator(format!("PR_node{}", world.key_of(42).0)) });
+    assert!(found.is_tracked(), "{found:?}");
+    assert_eq!(domain.state().unwrap().pull_requests.values().filter(|pr| pr.is_tracked()).count(), 1);
+}
+
+// spec: task-flow.pr-branch-advance/read-fills-the-missing-branch
+#[test]
+fn a_read_gives_a_record_its_branch() {
+    alondra_core::clock::VirtualRuntime::new(1_000_000).unwrap().block_on(a_read_gives_a_record_its_branch_at_a_virtual_time());
+}
+
+async fn a_read_gives_a_record_its_branch_at_a_virtual_time() {
+    let world = GithubWorld::new();
+    world.set_repository(OLD);
+    let head = world.open_pr(42, "csv-export", "main");
+    let (_fixture, domain, pr) = registered("branch-read", &head);
+    assert_eq!(record(&domain, &pr).branch, None);
+    reconcile(&domain, &world, &mut ObservationFailures::default()).await.unwrap();
+    assert_eq!(record(&domain, &pr).branch.as_deref(), Some("csv-export"));
 }

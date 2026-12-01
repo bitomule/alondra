@@ -75,6 +75,7 @@ filegroup(
         "//crates/store-sqlite:sdd_record_files",
         "//crates/daemon-server:task_flow_files",
         "//crates/domain-model:task_flow_files",
+        "//crates/engine-github:task_flow_files",
         "//crates/engine-ports:task_flow_files",
         "//crates/engine-admission:disk_gate_files",
         "//crates/domain-rules:task_flow_files",

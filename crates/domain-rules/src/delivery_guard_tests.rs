@@ -231,7 +231,7 @@ fn uncovered(s: &DomainState, delivery: &InteractionId, validator: bool) -> Opti
 fn with_pr() -> DomainState {
     let mut s = implementing();
     must(&mut s, node("b"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "ana/app".into(),
-        number: 1, head: HEADS[0].into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash] });
+        number: 1, head: HEADS[0].into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
     s
 }
 
@@ -340,7 +340,7 @@ fn a_held_commit_alondra_cannot_read_goes_back_to_the_implementer_instead_of_wai
 fn a_delivery_does_not_survive_its_pull_request_changing_base() {
     let mut s = implementing();
     must(&mut s, node("b"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "ana/app".into(),
-        number: 1, head: HEADS[0].into(), base: "side".into(), allowed_methods: vec![MergeMethod::Squash] });
+        number: 1, head: HEADS[0].into(), base: "side".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
     let reading = |pr_base: &str| CommitReading { commit: HEADS[0].into(), worktree: false, specs: false, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
         base: Some(HEADS[1].into()), tip: Some(HEADS[1].into()), pr_base: Some(pr_base.into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0 };
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: reading("side") });

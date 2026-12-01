@@ -69,7 +69,7 @@ fn play(s: &mut DomainState, play: &Play, n: usize) {
         }
         Play::RegisterPr(task) => exec(s, agent(*task), Command::RegisterPr {
             task_id: id(*task), pr_id: pr_of(*task), host: "github.com".into(), repository: "acme/app".into(),
-            number: *task as u64 + 1, head: format!("head-{task}"), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+            number: *task as u64 + 1, head: format!("head-{task}"), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
         }),
         Play::ObservePr(task, state) => exec(s, Actor::System, Command::ObservePrState {
             pr_id: pr_of(*task), head: format!("head-{task}"), base: "main".into(), state: *state,

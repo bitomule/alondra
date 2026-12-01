@@ -235,7 +235,7 @@ fn turn_ends(s: &mut DomainState) {
 fn register(s: &mut DomainState, repository: &str, number: u64, head: &str) {
     must(s, node(), Command::RegisterPr {
         task_id: TASK.into(), pr_id: hosted_pr_id("github.com", repository, number), host: "github.com".into(), repository: repository.into(),
-        number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
 }
 
@@ -511,7 +511,7 @@ fn a_noted_pr_is_read_once_and_a_pr_of_another_task_stays_there() {
     must(&mut s, Actor::Agent { agent_id: "b".into() }, Command::StartTask { task_id: "other".into() });
     let taken = exec(&mut s, Actor::Agent { agent_id: "b".into() }, Command::RegisterPr {
         task_id: "other".into(), pr_id: CLOUD.into(), host: "github.com".into(), repository: "acme/storefront".into(),
-        number: 6, head: CLOUD_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number: 6, head: CLOUD_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     }).unwrap_err();
     assert_eq!(taken.code, "pr_owned_by_other_task");
 }
@@ -527,7 +527,7 @@ fn the_node_can_register_a_pr_alondra_only_noted_and_a_closed_pr_is_not_correcte
     merged(&mut s, CLOUD, CLOUD_HEAD);
     let moved = Command::RegisterPr {
         task_id: TASK.into(), pr_id: CLOUD.into(), host: "github.com".into(), repository: "acme/storefront".into(),
-        number: 6, head: FIRST_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number: 6, head: FIRST_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     };
     assert_eq!(refusal(&mut s, moved), "pr_not_open");
 }
