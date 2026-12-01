@@ -126,18 +126,12 @@ fn repository_root(from: &Path) -> Result<PathBuf> {
     Ok(PathBuf::from(String::from_utf8(output.stdout)?.trim_end()).canonicalize()?)
 }
 
-/// A link is never a file the specs fingerprint, whatever it points at: a commit holds the link's
-/// text, and the daemon reads commits.
-fn is_regular_file(path: &Path) -> bool {
-    std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file())
-}
-
 fn listed(root: &Path) -> Result<Vec<String>> {
     let output = Command::new("git").arg("-C").arg(root).args(["ls-files", "-z", "--cached", "--others", "--exclude-standard"]).stderr(Stdio::null()).output()?;
     if !output.status.success() {
         bail!(tr!("git could not list the files of this repository", "git no pudo listar los archivos de este repositorio"));
     }
-    let mut paths: Vec<String> = String::from_utf8(output.stdout)?.split('\0').filter(|path| !path.is_empty() && is_regular_file(&root.join(path))).map(str::to_owned).collect();
+    let mut paths: Vec<String> = String::from_utf8(output.stdout)?.split('\0').filter(|path| !path.is_empty() && root.join(path).is_file()).map(str::to_owned).collect();
     paths.sort();
     paths.dedup();
     Ok(paths)
