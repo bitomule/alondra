@@ -4,11 +4,14 @@
 #[path = "../../test_support.rs"]
 mod test_support;
 
+mod batch;
 pub mod cli;
 mod diff;
 #[cfg(test)]
 mod diff_tests;
 mod images;
+#[cfg(test)]
+mod limit_tests;
 mod merges;
 pub mod prs;
 pub mod verdict;

@@ -1,22 +1,18 @@
 //! `gh` itself: running it, reading what it answers, and observing a pull request with it.
 use alondra_core::clock;
 use alondra_domain_model::{MergeMethod, ProviderLocator, ProviderPrKey};
-use alondra_engine_ports::github::{Closed, GhFailure, HttpAnswer, Located, Observed, PrObserver, ReadIdentity, address, identity, pr_facts, pr_url};
+use alondra_engine_ports::github::{Closed, GhFailure, HttpAnswer, Located, Observed, ObservedMany, PrObserver, ReadIdentity, address, identity, pr_facts, pr_url};
+use alondra_engine_ports::github_limit::{GithubCalls, GithubPause, RateLimit};
 use serde_json::Value;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// How long a delivery waits for GitHub to name one branch's open PR.
 const BRANCH_PR_LIMIT: Duration = Duration::from_secs(3);
 
-const OBSERVED_FIELDS: &str = "state,headRefOid,baseRefName,baseRefOid,mergeable,mergeStateStatus,statusCheckRollup,fullDatabaseId,id,url,headRefName";
-
-/// The fields of a PR that say which one it is, asked for in every read that already reads it.
-pub const IDENTITY_FIELDS: &str = "fullDatabaseId,id,url,headRefName";
-
 /// Finds a pull request by its node id, wherever its repository lives now.
 const RELOCATE_QUERY: &str = "query($id:ID!){node(id:$id){... on PullRequest{fullDatabaseId id url headRefName}}}";
-const ADDRESS_QUERY: &str = "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){id}}}";
 
 /// GitHub through the Mac's `gh`, and a signed image link through a request without credentials.
 #[derive(Clone)]
@@ -27,6 +23,10 @@ pub struct GhCli {
     /// the Mac's load decides how fast it starts.
     unbounded: bool,
     pub(crate) web: std::sync::OnceLock<reqwest::Client>,
+    /// Until when GitHub refuses this account's calls: shared by every `gh` of the daemon.
+    pause: Arc<GithubPause>,
+    /// Where each `gh` the daemon starts is counted, for the hourly line of the log.
+    calls: Option<&'static GithubCalls>,
 }
 
 impl Default for GhCli {
@@ -37,11 +37,15 @@ impl Default for GhCli {
 
 impl GhCli {
     pub fn new() -> Self {
-        Self::at("gh".into())
+        Self {
+            pause: alondra_engine_ports::github_limit::daemon_pause(),
+            calls: Some(alondra_engine_ports::github_limit::daemon_calls()),
+            ..Self::at("gh".into())
+        }
     }
-    /// A `gh` at `program`, as a test scripts it.
+    /// A `gh` at `program`, as a test scripts it, with a pause of its own.
     pub fn at(program: PathBuf) -> Self {
-        Self { program, branch_pr_limit: BRANCH_PR_LIMIT, unbounded: false, web: std::sync::OnceLock::new() }
+        Self { program, branch_pr_limit: BRANCH_PR_LIMIT, unbounded: false, web: std::sync::OnceLock::new(), pause: Default::default(), calls: None }
     }
     /// A `gh` no call gives up on: a test of what `gh` answers never races the time the Mac takes to
     /// start it. A test of the limits itself keeps the `gh` of [`GhCli::at`].
@@ -51,6 +55,20 @@ impl GhCli {
     }
     pub fn program(&self) -> &std::path::Path {
         &self.program
+    }
+    /// The limit GitHub holds every call back for, while it lasts.
+    pub fn paused(&self) -> Option<RateLimit> {
+        self.pause.current()
+    }
+
+    /// The pull requests `numbers` of one repository and its merge settings, in one GraphQL call.
+    pub async fn read_prs(&self, host: &str, repository: &str, numbers: &[u64]) -> Result<crate::batch::Batch, GhFailure> {
+        let (owner, name) = repository.split_once('/')
+            .ok_or_else(|| GhFailure::Unreadable(format!("{repository} is not owner/name")))?;
+        let host = alondra_domain_model::normalize_pr_host(host);
+        let (query, owner, name) = (format!("query={}", crate::batch::query(numbers)), format!("owner={owner}"), format!("name={name}"));
+        let answer = self.api(&["graphql", "--hostname", &host, "-f", &query, "-f", &owner, "-f", &name], Duration::from_secs(30)).await?;
+        crate::batch::read(&answer, numbers)
     }
 }
 
@@ -67,25 +85,27 @@ impl PrObserver for GhCli {
 
     fn observe<'a>(&'a self, host: &'a str, repository: &'a str, number: u64) -> Observed<'a> {
         Box::pin(async move {
-            let url = format!("https://{}/{repository}/pull/{number}", alondra_domain_model::normalize_pr_host(host));
-            let run = tokio::process::Command::new(&self.program)
-                .args(["pr", "view", &url, "--json", OBSERVED_FIELDS])
-                .kill_on_drop(true)
-                .output();
-            let output = match self.within(Duration::from_secs(30), run).await {
-                Ok(Ok(output)) if output.status.success() => output,
-                Ok(Ok(output)) => {
-                    let failure = GhFailure::Exit(output.status.code(), String::from_utf8_lossy(&output.stderr).trim().to_owned());
-                    return Err(self.view_failure(host, repository, number, failure).await);
-                }
-                Ok(Err(error)) => return Err(GhFailure::Launch(error.kind(), error.to_string())),
-                Err(_) => return Err(GhFailure::TimedOut("gh pr view did not finish within 30 s".into())),
-            };
-            let value: Value = serde_json::from_slice(&output.stdout).map_err(GhFailure::unreadable)?;
-            let mut facts = pr_facts(&value).map_err(GhFailure::Unreadable)?;
-            facts.allowed_methods = self.repository_methods(host, repository).await;
-            Ok(facts)
+            let read = self.observe_many(host, repository, std::slice::from_ref(&number)).await?;
+            read.into_iter().next().map(|(_, facts)| facts)
+                .unwrap_or_else(|| Err(GhFailure::Unreadable(format!("GitHub did not report {repository}#{number}"))))
         })
+    }
+    fn observe_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> ObservedMany<'a> {
+        Box::pin(async move {
+            let batch = self.read_prs(host, repository, numbers).await?;
+            let methods = parse_methods(&batch.repository);
+            Ok(batch.prs.into_iter().map(|(number, pr)| {
+                let facts = pr.and_then(|value| pr_facts(&value).map_err(GhFailure::Unreadable))
+                    .map(|mut facts| {
+                        facts.allowed_methods = methods.clone();
+                        facts
+                    });
+                (number, facts)
+            }).collect())
+        })
+    }
+    fn limited(&self) -> Option<RateLimit> {
+        self.paused()
     }
     /// `gh pr close` cannot check which pull request it closes, so the key is the one the
     /// observer read at this address just before, in the same round.
@@ -95,17 +115,6 @@ impl PrObserver for GhCli {
             self.run(&["pr", "close", &url, "--comment", comment], None, Duration::from_secs(30)).await.map(drop)
         })
     }
-    fn read_identity<'a>(&'a self, host: &'a str, repository: &'a str, number: u64) -> Located<'a> {
-        Box::pin(async move {
-            let url = pr_url(host, repository, number);
-            let out = match self.run(&["pr", "view", &url, "--json", IDENTITY_FIELDS], None, Duration::from_secs(30)).await {
-                Ok(out) => out,
-                Err(failure) => return Err(self.view_failure(host, repository, number, failure).await),
-            };
-            let value: Value = serde_json::from_slice(&out).map_err(GhFailure::unreadable)?;
-            identity(&value).ok_or_else(|| GhFailure::Unreadable("GitHub did not say which pull request it is".into()))
-        })
-    }
     fn relocate<'a>(&'a self, host: &'a str, locator: &'a ProviderLocator) -> Located<'a> {
         Box::pin(async move {
             let host = alondra_domain_model::normalize_pr_host(host);
@@ -113,16 +122,6 @@ impl PrObserver for GhCli {
             let answer = self.api(&["graphql", "--hostname", &host, "-f", &query, "-f", &id], Duration::from_secs(30)).await?;
             located(&answer)
         })
-    }
-}
-
-/// What a failed `gh pr view` is, given what GitHub's own lookup of the same address answered:
-/// its spent API limit, a pull request that is not there for certain, or the failure as it was.
-pub fn after_failed_view(failure: GhFailure, answer: Option<&HttpAnswer>) -> GhFailure {
-    match answer {
-        Some(answer) if limited(answer) => GhFailure::RateLimited(failure.to_string()),
-        Some(answer) => missing(answer).map_or(failure, GhFailure::NotFound),
-        None => failure,
     }
 }
 
@@ -138,12 +137,6 @@ pub fn missing(answer: &HttpAnswer) -> Option<String> {
     Some(found["message"].as_str().unwrap_or("GitHub has nothing at this address").to_owned())
 }
 
-/// GitHub's API limit is spent, as a GraphQL answer says it: by its status and headers, or by
-/// its error type.
-pub fn limited(answer: &HttpAnswer) -> bool {
-    answer.rate_limited() || answer.graphql_rate_limited()
-}
-
 /// What GitHub answered to `node(id:)`: the pull request it found, or for certain that none is
 /// there any more.
 pub fn located(answer: &HttpAnswer) -> Result<ReadIdentity, GhFailure> {
@@ -155,8 +148,6 @@ pub fn located(answer: &HttpAnswer) -> Result<ReadIdentity, GhFailure> {
     if node.is_null() {
         return Err(match missing(answer) {
             Some(message) => GhFailure::NotFound(message),
-            None if answer.graphql_rate_limited() =>
-                GhFailure::RateLimited(value["errors"][0]["message"].as_str().unwrap_or("GitHub's API rate limit is spent").to_owned()),
             None => GhFailure::Unreadable(value["errors"][0]["message"].as_str().unwrap_or("GitHub did not answer which pull request it is").to_owned()),
         });
     }
@@ -164,32 +155,40 @@ pub fn located(answer: &HttpAnswer) -> Result<ReadIdentity, GhFailure> {
 }
 
 impl GhCli {
-    /// The merge methods the repository settings allow, squash first; empty when GitHub does not answer.
-    async fn repository_methods(&self, host: &str, repository: &str) -> Vec<MergeMethod> {
-        let url = format!("https://{}/{repository}", alondra_domain_model::normalize_pr_host(host));
-        let args = ["repo", "view", url.as_str(), "--json", "mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed"];
-        let Ok(out) = self.run(&args, None, Duration::from_secs(30)).await else { return vec![] };
-        let Ok(value) = serde_json::from_slice::<Value>(&out) else { return vec![] };
-        parse_methods(&value)
-    }
-
     pub async fn run(&self, args: &[&str], dir: Option<&std::path::Path>, limit: Duration) -> Result<Vec<u8>, GhFailure> {
         let output = self.output(args, dir, limit).await?;
         if output.status.success() {
+            self.pause.answered();
             return Ok(output.stdout);
         }
-        Err(GhFailure::Exit(output.status.code(), String::from_utf8_lossy(&output.stderr).trim().to_owned()))
+        Err(self.failed(&output))
+    }
+
+    /// A `gh` that failed: GitHub's rate limit when its words say so, holding every call when it
+    /// gave a time; otherwise the exit as it was.
+    fn failed(&self, output: &std::process::Output) -> GhFailure {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+        match RateLimit::from_text(&stderr) {
+            Some(limit) => GhFailure::RateLimited(self.pause.refused(limit)),
+            None => GhFailure::Exit(output.status.code(), stderr),
+        }
     }
 
     /// One `gh api` call with `--include`: GitHub's HTTP status, headers and body, whatever the status.
-    /// A failure is only `gh` failing before GitHub answered.
+    /// A failure is `gh` failing before GitHub answered, or GitHub refusing it for a rate limit,
+    /// which holds every call until the time GitHub gave.
     pub async fn api(&self, args: &[&str], limit: Duration) -> Result<HttpAnswer, GhFailure> {
         let args: Vec<&str> = ["api", "--include"].into_iter().chain(args.iter().copied()).collect();
         let output = self.output(&args, None, limit).await?;
-        match HttpAnswer::parse(&output.stdout) {
-            Some(answer) => Ok(answer),
-            None if output.status.success() => Err(GhFailure::Unreadable("gh api answered without an HTTP status".into())),
-            None => Err(GhFailure::Exit(output.status.code(), String::from_utf8_lossy(&output.stderr).trim().to_owned())),
+        let Some(answer) = HttpAnswer::parse(&output.stdout) else {
+            return Err(if output.status.success() { GhFailure::Unreadable("gh api answered without an HTTP status".into()) } else { self.failed(&output) });
+        };
+        match answer.rate_limit() {
+            Some(limit) => Err(GhFailure::RateLimited(self.pause.refused(limit))),
+            None => {
+                self.pause.answered();
+                Ok(answer)
+            }
         }
     }
 
@@ -201,6 +200,12 @@ impl GhCli {
     }
 
     async fn output(&self, args: &[&str], dir: Option<&std::path::Path>, limit: Duration) -> Result<std::process::Output, GhFailure> {
+        if let Some(limit) = self.pause.current() {
+            return Err(GhFailure::RateLimited(limit));
+        }
+        if let Some(calls) = self.calls {
+            calls.count();
+        }
         let mut command = tokio::process::Command::new(&self.program);
         command.args(args).kill_on_drop(true);
         if let Some(dir) = dir {
@@ -216,33 +221,6 @@ impl GhCli {
     /// `close` after a read of the address answered with `expected`: the card's close.
     pub async fn close_checked(&self, host: &str, repository: &str, number: u64, expected: &ProviderPrKey, comment: &str) -> Result<(), GhFailure> {
         alondra_engine_ports::github::close_checked(self, host, repository, number, expected, comment).await
-    }
-
-    /// What a failed `gh pr view` means for the pull request: `gh` prints GitHub's answer only as
-    /// text, so the same lookup goes to GraphQL, whose `NOT_FOUND` says for certain nothing is
-    /// there and whose status, headers and error type say GitHub's API limit is spent. Anything
-    /// else keeps the failure as it was. One more call, only after a failed read.
-    async fn view_failure(&self, host: &str, repository: &str, number: u64, failure: GhFailure) -> GhFailure {
-        let GhFailure::Exit(..) = &failure else { return failure };
-        let answer = self.address_answer(host, repository, number).await;
-        after_failed_view(failure, answer.as_ref())
-    }
-
-    /// A failed read is GitHub's spent API limit when the same lookup through GraphQL says so;
-    /// otherwise the failure stays as it was.
-    pub(crate) async fn limit_failure(&self, host: &str, repository: &str, number: u64, failure: GhFailure) -> GhFailure {
-        let GhFailure::Exit(..) = &failure else { return failure };
-        match self.address_answer(host, repository, number).await {
-            Some(answer) if limited(&answer) => GhFailure::RateLimited(failure.to_string()),
-            _ => failure,
-        }
-    }
-
-    async fn address_answer(&self, host: &str, repository: &str, number: u64) -> Option<HttpAnswer> {
-        let (owner, name) = repository.split_once('/')?;
-        let host = alondra_domain_model::normalize_pr_host(host);
-        let (query, owner, name, number) = (format!("query={ADDRESS_QUERY}"), format!("owner={owner}"), format!("name={name}"), format!("number={number}"));
-        self.api(&["graphql", "--hostname", &host, "-f", &query, "-f", &owner, "-f", &name, "-F", &number], Duration::from_secs(30)).await.ok()
     }
 
     /// The open PR GitHub has for the branch checked out in `dir`, as host, `owner/repo` and number.

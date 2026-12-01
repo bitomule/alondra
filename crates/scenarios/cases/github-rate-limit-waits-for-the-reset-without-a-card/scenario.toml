@@ -1,3 +1,5 @@
+# spec: github-reads.no-card/merge-after-the-reset
+# spec: github-reads.status-line/line-on-every-app
 name = "GitHub's rate limit opens no card about an unreadable or unmergeable PR, and the PR merges once GitHub's reset comes"
 max_virtual = "2h"
 
@@ -35,6 +37,20 @@ do = "turn_end"
 task = "t1"
 
 [[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "before-the-limit"
+pushes = true
+
+[[step.expect]]
+check = "github_reads"
+min = 17
+max = 17
+
+[[step]]
 do = "github"
 event = "rate_limit"
 lasts = "40m"
@@ -56,6 +72,21 @@ max = "5m"
 do = "checkpoint"
 name = "during-the-limit"
 screens = ["home", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "GitHub limits reads until"
+
+[[step.expect]]
+check = "no_pushes"
+delivery = "alert"
+
+[[step.expect]]
+check = "github_reads"
+min = 17
+max = 17
 
 [[step.expect]]
 check = "view_shows"
@@ -81,6 +112,12 @@ max = "10m"
 do = "checkpoint"
 name = "after-the-reset"
 screens = ["home"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "GitHub limits reads"
+present = false
 
 [[step.expect]]
 check = "pr_merged_into"

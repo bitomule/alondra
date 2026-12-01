@@ -72,9 +72,30 @@ impl PrFacts {
 pub type Observed<'a> = Pin<Box<dyn Future<Output = Result<PrFacts, GhFailure>> + Send + 'a>>;
 pub type Closed<'a> = Pin<Box<dyn Future<Output = Result<(), GhFailure>> + Send + 'a>>;
 pub type Located<'a> = Pin<Box<dyn Future<Output = Result<ReadIdentity, GhFailure>> + Send + 'a>>;
+/// Each pull request asked for with what GitHub reported of it; the whole read fails only when
+/// GitHub refused it all, as for a rate limit.
+pub type ObservedMany<'a> = Pin<Box<dyn Future<Output = Result<Vec<(u64, Result<PrFacts, GhFailure>)>, GhFailure>> + Send + 'a>>;
 
 pub trait PrObserver: Send + Sync + 'static {
     fn observe<'a>(&'a self, host: &'a str, repository: &'a str, number: u64) -> Observed<'a>;
+    /// The pull requests `numbers` of one repository. An adapter reads them in one call; this one
+    /// reads them one by one and stops at a rate limit, which would refuse the rest too.
+    fn observe_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> ObservedMany<'a> {
+        Box::pin(async move {
+            let mut read = Vec::with_capacity(numbers.len());
+            for &number in numbers {
+                match self.observe(host, repository, number).await {
+                    Err(GhFailure::RateLimited(limit)) => return Err(GhFailure::RateLimited(limit)),
+                    facts => read.push((number, facts)),
+                }
+            }
+            Ok(read)
+        })
+    }
+    /// The rate limit GitHub holds every call for, while it lasts.
+    fn limited(&self) -> Option<crate::github_limit::RateLimit> {
+        None
+    }
     /// Closes the PR at this address on GitHub with `comment`, only while it is `expected`: the
     /// caller read that key there in this same round. An answer from another pull request is
     /// [`GhFailure::IdentityMismatch`] and closes nothing.
@@ -98,6 +119,26 @@ pub trait PrObserver: Send + Sync + 'static {
     }
 }
 
+/// The pull requests Alondra follows on GitHub: the registered, open ones of tasks still alive, and
+/// those of ended tasks Alondra still owes a close or a delivery. A task that ended owing nothing is
+/// no longer Alondra's business: its pull request is not read, even while it stays open on GitHub.
+pub fn followed(state: &alondra_domain_model::DomainState) -> Vec<alondra_domain_model::PullRequest> {
+    state.pull_requests.values()
+        .filter(|pr| pr.is_tracked() && pr.state == alondra_domain_model::PrState::Open)
+        .filter(|pr| state.tasks.get(&pr.task_id).is_some_and(|task| !task.over()) || owed(state, pr).is_some())
+        .cloned().collect()
+}
+
+/// What Alondra still does with `pr` because its task was closed while it was open.
+pub fn owed<'a>(state: &'a alondra_domain_model::DomainState, pr: &alondra_domain_model::PullRequest) -> Option<&'a alondra_domain_model::OpenPrPending> {
+    use alondra_domain_model::OpenPrPending;
+    let task = state.tasks.get(&pr.task_id)?;
+    task.open_pr.as_ref().filter(|pending| match pending {
+        OpenPrPending::Close { .. } => task.pr_ids().any(|id| *id == pr.id),
+        OpenPrPending::Deliver { .. } => state.open_pr_of(&task.id).is_some_and(|open| open.id == pr.id),
+    })
+}
+
 /// Closes the PR at this address with `comment` only after a read of it there answers with
 /// `expected`: a moved repository whose old name another one took never gets its pull request
 /// closed, even by an observer whose `close` cannot check the key. One more read, only when the
@@ -114,6 +155,12 @@ pub async fn close_checked(observer: &impl PrObserver, host: &str, repository: &
 impl PrObserver for Arc<dyn PrObserver> {
     fn observe<'a>(&'a self, host: &'a str, repository: &'a str, number: u64) -> Observed<'a> {
         (**self).observe(host, repository, number)
+    }
+    fn observe_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> ObservedMany<'a> {
+        (**self).observe_many(host, repository, numbers)
+    }
+    fn limited(&self) -> Option<crate::github_limit::RateLimit> {
+        (**self).limited()
     }
     fn close<'a>(&'a self, host: &'a str, repository: &'a str, number: u64, expected: &'a ProviderPrKey, comment: &'a str) -> Closed<'a> {
         (**self).close(host, repository, number, expected, comment)
@@ -132,6 +179,15 @@ impl PrObserver for Arc<dyn PrObserver> {
 impl<T: PrObserver> PrObserver for Arc<T> {
     fn observe<'a>(&'a self, host: &'a str, repository: &'a str, number: u64) -> Observed<'a> {
         (**self).observe(host, repository, number)
+    }
+    fn observe_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> ObservedMany<'a> {
+        (**self).observe_many(host, repository, numbers)
+    }
+    fn limited(&self) -> Option<crate::github_limit::RateLimit> {
+        (**self).limited()
+    }
+    fn default_branch_of<'a>(&'a self, host: &'a str, repository: &'a str) -> Pending<'a, String> {
+        (**self).default_branch_of(host, repository)
     }
     fn close<'a>(&'a self, host: &'a str, repository: &'a str, number: u64, expected: &'a ProviderPrKey, comment: &'a str) -> Closed<'a> {
         (**self).close(host, repository, number, expected, comment)
@@ -161,9 +217,9 @@ pub enum GhFailure {
     /// The address answered with another pull request than the one the action was for: nothing
     /// was done.
     IdentityMismatch(String),
-    /// GitHub's API limit for this account is spent: the same call works again once it resets,
-    /// with nothing for anyone to do.
-    RateLimited(String),
+    /// GitHub refused the call for one of its rate limits: the same call works again once GitHub
+    /// lets it through, with nothing for anyone to do.
+    RateLimited(crate::github_limit::RateLimit),
 }
 
 impl GhFailure {
@@ -188,6 +244,14 @@ impl GhFailure {
         matches!(self, Self::RateLimited(_))
     }
 
+    /// The limit GitHub refused this call for, if that was the reason.
+    pub fn limit(&self) -> Option<&crate::github_limit::RateLimit> {
+        match self {
+            Self::RateLimited(limit) => Some(limit),
+            _ => None,
+        }
+    }
+
     pub fn unreadable(error: impl std::fmt::Display) -> Self {
         Self::Unreadable(error.to_string())
     }
@@ -197,7 +261,8 @@ impl std::fmt::Display for GhFailure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Launch(_, text) | Self::TimedOut(text) | Self::Exit(_, text) | Self::Unreadable(text) | Self::NotFound(text)
-                | Self::IdentityMismatch(text) | Self::RateLimited(text) => f.write_str(text),
+                | Self::IdentityMismatch(text) => f.write_str(text),
+            Self::RateLimited(limit) => std::fmt::Display::fmt(limit, f),
             Self::Http(status, text) => write!(f, "{text} (HTTP {status})"),
         }
     }
@@ -241,25 +306,22 @@ impl HttpAnswer {
         (200..300).contains(&self.status)
     }
 
-    /// GitHub refused for its rate limit: a 429, or a 403 with no requests left or a wait to respect.
+    /// GitHub refused for one of its rate limits.
     pub fn rate_limited(&self) -> bool {
-        self.status == 429 || (self.status == 403
-            && (self.headers.get("x-ratelimit-remaining").is_some_and(|left| left == "0") || self.headers.contains_key("retry-after")))
+        self.rate_limit().is_some()
     }
 
-    /// GitHub's GraphQL API answers its spent limit with a 200 and an error of type `RATE_LIMITED`.
-    pub fn graphql_rate_limited(&self) -> bool {
-        self.success() && serde_json::from_slice::<Value>(&self.body).ok()
-            .and_then(|value| value["errors"].as_array().map(|errors| errors.iter().any(|error| error["type"].as_str() == Some("RATE_LIMITED"))))
-            .unwrap_or(false)
+    /// Which rate limit refused this answer, and when GitHub lets calls through again.
+    pub fn rate_limit(&self) -> Option<crate::github_limit::RateLimit> {
+        crate::github_limit::RateLimit::of(self)
     }
 
     /// The answer as a failure, with GitHub's `message` for showing.
     pub fn failure(&self) -> GhFailure {
         let message = serde_json::from_slice::<Value>(&self.body).ok()
             .and_then(|value| value["message"].as_str().map(str::to_owned)).unwrap_or_default();
-        if self.rate_limited() {
-            return GhFailure::RateLimited(format!("{message} (HTTP {})", self.status));
+        if let Some(limit) = self.rate_limit() {
+            return GhFailure::RateLimited(limit);
         }
         GhFailure::Http(self.status, message)
     }
@@ -473,6 +535,18 @@ pub trait Gh: Send + Sync {
 
     /// `gh pr view --json` of the PR at `url`, or nothing when GitHub does not answer.
     fn view<'a>(&'a self, url: &'a str) -> Read<'a, Option<Value>>;
+
+    /// [`Gh::view`] of the pull requests `numbers` of one repository. An adapter reads them in one
+    /// call; this one reads them one by one.
+    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> Read<'a, Vec<(u64, Option<Value>)>> {
+        Box::pin(async move {
+            let mut viewed = Vec::with_capacity(numbers.len());
+            for &number in numbers {
+                viewed.push((number, self.view(&pr_url(host, repository, number)).await));
+            }
+            viewed
+        })
+    }
 
     fn search_issues<'a>(&'a self, owners: &'a [String]) -> Read<'a, Result<Value, String>> {
         let _ = owners;

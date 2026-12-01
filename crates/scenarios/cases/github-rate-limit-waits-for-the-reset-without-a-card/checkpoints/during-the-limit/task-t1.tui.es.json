@@ -56,7 +56,7 @@
           "struck": false,
           "title": "Desde",
           "trailing": {
-            "at": "2026-11-15T09:00:10.000+00:00",
+            "at": "2026-11-15T09:00:43.000+00:00",
             "format": "relative",
             "kind": "time"
           },
@@ -108,6 +108,12 @@
       "id": "pull_requests",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Listo para merge",
+              "tone": "success"
+            }
+          ],
           "depth": 0,
           "icon": "pull_request",
           "id": "github.com/demo/app#7",
@@ -116,8 +122,7 @@
             "kind": "view"
           },
           "struck": false,
-          "subtitle": "csv-export → main",
-          "title": "1 · Pull request 7",
+          "title": "PR #7 · Pull request 7",
           "type": "row"
         }
       ],
@@ -257,7 +262,8 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
-      "provider_accounts"
+      "provider_accounts",
+      "spec_fields"
     ],
     "version": "<version>",
     "views_protocol": {
@@ -289,11 +295,6 @@
         "value": 0
       },
       {
-        "id": "queued",
-        "label": "en cola",
-        "value": 0
-      },
-      {
         "id": "paused",
         "label": "en pausa",
         "value": 0
@@ -312,19 +313,19 @@
         "level": "calm",
         "parts": [
           {
-            "detail": "Aún sin medir",
+            "detail": "Le queda el 90 % de la semana",
             "group": "Claude",
             "label": "Default",
             "level": "calm",
             "lines": [
-              "Aún sin medir"
+              "Le queda el 90 % de la semana"
             ],
             "text": "con margen",
-            "value": 1.0
+            "value": 0.9
           }
         ],
         "text": "con margen",
-        "value": 0.0
+        "value": 0.8
       },
       {
         "id": "memory",
@@ -348,6 +349,10 @@
         "value": 0.5
       }
     ],
+    "github_limit": {
+      "text": "GitHub limita las lecturas hasta las 09:40",
+      "tone": "warning"
+    },
     "orchestrator": {
       "text": "inactivo",
       "tone": "neutral"

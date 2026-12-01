@@ -56,6 +56,15 @@ impl Gh for GhCli {
         Box::pin(async move { self.json(&["pr", "view", url, "--json", FIELDS]).await.ok() })
     }
 
+    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> Read<'a, Vec<(u64, Option<Value>)>> {
+        Box::pin(async move {
+            match self.read_prs(host, repository, numbers).await {
+                Ok(batch) => batch.prs.into_iter().map(|(number, view)| (number, view.ok())).collect(),
+                Err(_) => numbers.iter().map(|number| (*number, None)).collect(),
+            }
+        })
+    }
+
     /// One search across every owner: a call per repo would cost one request each.
     fn search_issues<'a>(&'a self, owners: &'a [String]) -> Read<'a, Result<Value, String>> {
         Box::pin(async move {

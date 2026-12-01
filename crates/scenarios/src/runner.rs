@@ -747,6 +747,7 @@ impl Context<'_> {
                 GithubChange::ApproveReview { number } => self.github.set_verdict(*number, alondra_domain_model::MergeVerdict::mergeable()),
                 GithubChange::Conflict { number } => self.github.set_merge_state(*number, alondra_engine_ports::github::MergeState::Conflicting),
                 GithubChange::Resolve { number } => self.github.set_merge_state(*number, alondra_engine_ports::github::MergeState::Clean),
+                GithubChange::RateLimit { lasts } => self.github.rate_limit(parse_duration(lasts)?),
             },
             Step::Press { presentation, action, text, screen } => self.press(index, presentation, action, text.as_deref(), screen.as_deref().unwrap_or("home")).await?,
             Step::Answer { card, option, text } => self.answer(index, card, option, text.as_deref()).await?,
@@ -1851,6 +1852,12 @@ impl Context<'_> {
                 let actual = self.github.state_in(repository, *pr);
                 if actual != Some(*state) {
                     return Err(failed(format!("PR {pr} of {repository} {state:?}"), format!("{actual:?}")));
+                }
+            }
+            Expect::GithubReads { min, max } => {
+                let reads = self.github.pr_reads();
+                if !(*min..=*max).contains(&reads) {
+                    return Err(failed(format!("between {min} and {max} reads of pull requests"), reads.to_string()));
                 }
             }
             Expect::PrMergedInto { pr, branch } => {

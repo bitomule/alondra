@@ -1433,7 +1433,7 @@ async fn a_merge_github_holds_for_a_required_review_waits_for_it_with_the_accept
 /// hands the delivery back, however long it lasts.
 #[tokio::test]
 async fn githubs_api_limit_never_raises_a_merge_card_or_hands_the_delivery_back() {
-    let limit = || GhFailure::RateLimited("API rate limit exceeded for user ID 1.".into());
+    let limit = || GhFailure::RateLimited(alondra_engine_ports::github_limit::RateLimit::primary("API rate limit exceeded for user ID 1."));
     let (_home, domain, github) = presented("rate-limited", false);
     accept(&domain);
     github.statuses.lock().unwrap().insert(7, Err(limit()));
