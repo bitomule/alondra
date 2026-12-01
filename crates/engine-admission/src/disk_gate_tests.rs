@@ -256,6 +256,9 @@ fn memory_only_paces_starts_while_a_node_works() {
     assert_eq!(ask(&domain, "alpha", now), Ok(()));
     start(&domain, "alpha", now);
     crate::machine_watch::look(&*domain, short_of_memory(now + SAMPLE));
+    let snapshot = domain.admission().snapshot(&*domain, now + SAMPLE).unwrap();
+    assert_eq!(snapshot.working, 1, "alpha works");
+    assert!(matches!(snapshot.hold, Some(Hold::Memory { .. })), "memory holds the queue: {:?}", snapshot.hold);
     assert!(open_machine_cards(&domain).is_empty());
 }
 
