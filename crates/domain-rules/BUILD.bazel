@@ -48,7 +48,10 @@ filegroup(
     name = "task_flow_files",
     srcs = [
         "BUILD.bazel",
+        "src/pr_identity_tests.rs",
+        "src/rules.rs",
         "src/rules/continuation_rules.rs",
+        "src/rules/pr_identity.rs",
         "src/rules/spec_rules.rs",
         "src/rules/validation_rules.rs",
         "src/spec_tests.rs",
