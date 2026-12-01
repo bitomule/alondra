@@ -766,7 +766,7 @@
           "@@//crates/agent-application/Cargo.toml": "f5d4d38abc0b845ebca7e35604e97bfd27c649f978cc15f471434084376391b6",
           "@@//crates/agent-protocol/Cargo.toml": "125620e279bdef7b2ce0d2b3c57edcfd5296897a2ea47d3d4331f290adc3408b",
           "@@//crates/agent-runtime/Cargo.toml": "1a738fa9446cb8dd9f3be4fe19741a3ac04629759498108c72d319240e6c923c",
-          "@@//crates/alondra/Cargo.toml": "ac631215965a32d72442bd36c10d14270674b108bf65961b687a008e47be56ce",
+          "@@//crates/alondra/Cargo.toml": "9e2b0760af633efb9e94682fdd196c778f1f462eb7ee25ef6055819dc50f1bc1",
           "@@//crates/alondrad/Cargo.toml": "69c90bb47479363837d8c578e526438358d103f93882c5445437e5bd6cbff1bc",
           "@@//crates/cli-mcp/Cargo.toml": "dc1882380e85389abd457b9c0ca5ec3528a8ac77bfb3e36927f266a076405ec4",
           "@@//crates/cli-report/Cargo.toml": "b6f0a1af9788290ebab5ea9fb7ac3afdf480d2667d77eb434b0797c4cad1b8a7",

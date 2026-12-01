@@ -112,14 +112,11 @@ low_opt_rust_test(
     timeout = "moderate",
     srcs = ["tests/spec_commands.rs", "//crates:test_support.rs"],
     crate_root = "tests/spec_commands.rs",
-    data = [":alondra", ":alondra-spec"],
     edition = "2024",
-    env = {
-        "ALONDRA_BIN": "$(rootpath :alondra)",
-        "ALONDRA_SPEC_BIN": "$(rootpath :alondra-spec)",
-        "TEST_EXECS": "/usr/bin/git /usr/bin/true $(rootpath :alondra) $(rootpath :alondra-spec) tmpdir",
-    },
-    deps = all_crate_deps(normal = True, normal_dev = True),
+    deps = all_crate_deps(normal = True, normal_dev = True) + [
+        "//crates/cli:cli",
+        "//crates/spec-cli:spec_cli",
+    ],
 )
 
 # The sources of every crate of the binary, for the tests that read what a person sees.

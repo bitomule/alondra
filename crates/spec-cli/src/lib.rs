@@ -95,6 +95,12 @@ pub fn standalone() -> Result<()> {
     run(cli.command, cli.json)
 }
 
+/// What `alondra-spec <args>` prints and ends with in the checkout `root`, whose files are `paths`.
+pub fn standalone_in(args: impl IntoIterator<Item = std::ffi::OsString>, root: &Path, paths: Vec<String>, out: &mut dyn Write) -> Result<i32> {
+    let cli = Standalone::from_arg_matches(&standalone_command().try_get_matches_from(args)?)?;
+    run_in(root, paths, cli.command, cli.json, out)
+}
+
 fn standalone_command() -> clap::Command {
     translated(Standalone::command())
 }
@@ -148,7 +154,7 @@ fn listed(root: &Path) -> Result<Vec<String>> {
     Ok(paths)
 }
 
-pub(crate) fn run_in(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: &mut dyn Write) -> Result<i32> {
+pub fn run_in(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: &mut dyn Write) -> Result<i32> {
     let checkout = Checkout { root: root.canonicalize()?, paths };
     if let SpecCmd::Validate { junit } = &command {
         let report = validated(&checkout, junit.as_deref());

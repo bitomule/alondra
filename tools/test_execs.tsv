@@ -22,7 +22,6 @@ tmpdir	Fake `gh`, `claude`, `codex`, `brew` and daemons the tests write under th
 /usr/bin/xcrun	The test starts the real SourceKit-LSP through `xcrun`.
 path:claude	The node mod's tests run with the Claude Code on PATH (`claude plugin test`).
 //crates/alondra:alondra	CLI tests run the real `alondra` binary.
-//crates/alondra:alondra-spec	The spec commands test runs the binary of `alondra-spec` beside `alondra spec`.
 //crates/alondra:fake_daemon	A daemon double the doctor talks to.
 //crates/alondrad:alondrad	Tests run the real daemon binary.
 //crates/alondrad:alondrad-launcher	The launcher's tests run the launcher.

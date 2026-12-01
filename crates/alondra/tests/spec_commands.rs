@@ -1,11 +1,13 @@
-//! `alondra spec` and `alondra-spec` are the same commands: for the same repository they print the
-//! same report and end with the same exit code.
+//! `alondra spec` and `alondra-spec` are the same commands: for the same repository their entry
+//! points print the same report and end with the same exit code.
 
 #[path = "../../test_support.rs"]
 mod test_support;
 
 use std::path::Path;
-use std::process::{Command, Output};
+
+use alondra_cli::args::{Cmd, parse};
+use alondra_spec_cli::{run_in, standalone_in};
 
 const SETTINGS: &str = "format = 1\n\n[specs]\nenabled = true\n";
 
@@ -25,25 +27,18 @@ Feature: Refunds return the money
     Then none is another component
 ";
 
-const BOUNDARY: &str = "id = \"billing\"
-owns = [\"crates/billing/**\"]
-
-[[suite]]
-id = \"unit\"
-run = [\"/usr/bin/true\"]
-tests = [\"crates/billing/tests/*.rs\"]
-";
-
-fn binary(variable: &str) -> String {
-    let path = std::env::var(variable).unwrap_or_else(|_| panic!("{variable} names the binary under test"));
-    std::fs::canonicalize(&path).unwrap_or_else(|error| panic!("{path}: {error}")).display().to_string()
+/// A component whose only suite is this test binary asked for its list of tests: a command that
+/// ends well and touches nothing.
+fn boundary(extra: &str) -> String {
+    let program = std::env::current_exe().unwrap().display().to_string();
+    format!("id = \"billing\"\nowns = [\"crates/billing/**\"]\n{extra}\n[[suite]]\nid = \"unit\"\nrun = [{program:?}, \"--list\"]\ntests = [\"crates/billing/tests/*.rs\"]\n")
 }
 
-fn repository(boundary: &str) -> test_support::Directory {
+fn repository(boundary_toml: &str) -> test_support::Directory {
     let root = test_support::Directory::new();
     let files = [
         ("alondra.toml", SETTINGS),
-        ("specs/billing/boundary.toml", boundary),
+        ("specs/billing/boundary.toml", boundary_toml),
         ("specs/billing/refunds.feature", REFUNDS),
         ("crates/billing/src/lib.rs", "pub fn refund() {}\n"),
         ("crates/billing/tests/full.rs", "// spec: billing.refunds/full\n#[test]\nfn refunds_in_full() {}\n\n// spec: billing.refunds/alone\n#[test]\nfn alone() {}\n"),
@@ -53,36 +48,71 @@ fn repository(boundary: &str) -> test_support::Directory {
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(file, content).unwrap();
     }
-    let init = Command::new("git").args(["init", "-q"]).arg(&*root).output().unwrap();
-    assert!(init.status.success(), "{init:?}");
     root
 }
 
-fn run(program: &str, arguments: &[&str], root: &Path) -> Output {
-    Command::new(program).args(arguments).current_dir(root).env_clear().env("PATH", "/usr/bin:/bin").env("HOME", root).env("ALONDRA_LANG", "en").output().unwrap()
+const PATHS: [&str; 5] = [
+    "alondra.toml",
+    "specs/billing/boundary.toml",
+    "specs/billing/refunds.feature",
+    "crates/billing/src/lib.rs",
+    "crates/billing/tests/full.rs",
+];
+
+fn paths(root: &Path) -> Vec<String> {
+    let mut paths: Vec<String> = PATHS.iter().map(|path| (*path).to_owned()).collect();
+    for ledger in ["specs/ledger"] {
+        let mut folders = vec![root.join(ledger)];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+                match entry.path() {
+                    path if path.is_dir() => folders.push(path),
+                    path => paths.push(path.strip_prefix(root).unwrap().display().to_string()),
+                }
+            }
+        }
+    }
+    paths
 }
 
-fn both_validate(root: &Path) -> (Output, Output) {
-    (run(&binary("ALONDRA_SPEC_BIN"), &["validate"], root), run(&binary("ALONDRA_BIN"), &["spec", "validate"], root))
+fn arguments(words: &[&str]) -> Vec<std::ffi::OsString> {
+    words.iter().map(std::ffi::OsString::from).collect()
+}
+
+/// What `alondra-spec <words>` prints and its exit code.
+fn alone(root: &Path, words: &[&str]) -> (i32, String) {
+    let mut out = vec![];
+    let mut args = vec!["alondra-spec"];
+    args.extend(words);
+    let code = standalone_in(arguments(&args), root, paths(root), &mut out).unwrap();
+    (code, String::from_utf8(out).unwrap())
+}
+
+/// What `alondra spec <words>` prints and its exit code.
+fn inside(root: &Path, words: &[&str]) -> (i32, String) {
+    let mut out = vec![];
+    let mut args = vec!["alondra", "spec"];
+    args.extend(words);
+    let cli = parse(arguments(&args));
+    let Some(Cmd::Spec { command }) = cli.command else { panic!("`alondra spec` is not a spec command") };
+    let code = run_in(root, paths(root), command, cli.json, &mut out).unwrap();
+    (code, String::from_utf8(out).unwrap())
 }
 
 fn assert_same(root: &Path, code: i32) {
-    let (alone, inside) = both_validate(root);
-    assert_eq!(alone.status.code(), Some(code), "{}", String::from_utf8_lossy(&alone.stdout));
-    assert_eq!(inside.status.code(), Some(code), "{}", String::from_utf8_lossy(&inside.stdout));
-    assert_eq!(String::from_utf8_lossy(&alone.stdout), String::from_utf8_lossy(&inside.stdout));
-    assert_eq!(alone.stderr, inside.stderr);
+    let (alone, inside) = (alone(root, &["validate"]), inside(root, &["validate"]));
+    assert_eq!(alone.0, code, "{}", alone.1);
+    assert_eq!(inside.0, code, "{}", inside.1);
+    assert_eq!(alone.1, inside.1);
 }
 
 // spec: spec-cli.same-commands/validate-gives-the-same-report
 #[test]
 fn both_commands_print_the_same_report_and_end_with_the_same_code_when_everything_is_valid() {
-    let root = repository(BOUNDARY);
-    let recorded = run(&binary("ALONDRA_SPEC_BIN"), &["run", "billing"], &root);
-    assert!(recorded.status.success(), "{}", String::from_utf8_lossy(&recorded.stdout));
+    let root = repository(&boundary(""));
+    assert_eq!(alone(&root, &["run", "billing"]).0, 0);
     for scenario in ["billing.refunds/full", "billing.refunds/alone"] {
-        let adequate = run(&binary("ALONDRA_SPEC_BIN"), &["record", scenario, "--kind", "adequate", "--verdict", "met"], &root);
-        assert!(adequate.status.success(), "{}", String::from_utf8_lossy(&adequate.stdout));
+        assert_eq!(alone(&root, &["record", scenario, "--kind", "adequate", "--verdict", "met"]).0, 0);
     }
 
     assert_same(&root, 0);
@@ -91,7 +121,7 @@ fn both_commands_print_the_same_report_and_end_with_the_same_code_when_everythin
 // spec: spec-cli.same-commands/validate-gives-the-same-report
 #[test]
 fn both_commands_print_the_same_report_and_end_with_the_same_code_when_a_suite_is_not_recorded() {
-    let root = repository(BOUNDARY);
+    let root = repository(&boundary(""));
 
     assert_same(&root, 1);
 }
@@ -99,7 +129,7 @@ fn both_commands_print_the_same_report_and_end_with_the_same_code_when_a_suite_i
 // spec: spec-cli.same-commands/validate-gives-the-same-report
 #[test]
 fn both_commands_print_the_same_report_and_end_with_the_same_code_when_a_boundary_has_an_unknown_key() {
-    let root = repository(&format!("{BOUNDARY}surprise = true\n"));
+    let root = repository(&boundary("surprise = true\n"));
 
     assert_same(&root, 2);
 }

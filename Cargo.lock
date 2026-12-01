@@ -68,6 +68,7 @@ dependencies = [
  "alondra-cli-tui",
  "alondra-client-port",
  "alondra-client-transport",
+ "alondra-spec-cli",
  "anyhow",
  "libc",
  "p256 0.14.0",
