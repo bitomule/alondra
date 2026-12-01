@@ -91,6 +91,12 @@ fn names(bytes: Vec<u8>) -> Vec<String> {
     paths
 }
 
+/// A file the spec engine fingerprints is a regular file: a link is never one, whatever it points
+/// at, because a commit holds the link's text and not what it points at.
+fn is_regular_file(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file())
+}
+
 /// The files of a working tree that git lists. A path that leaves it through a link is not read.
 pub struct Checkout {
     root: PathBuf,
@@ -101,7 +107,7 @@ impl Checkout {
     pub fn of(root: &Path) -> Result<Self, String> {
         let root = root.canonicalize().map_err(|error| format!("{} cannot be read: {error}", root.display()))?;
         let listed = git(&root, &["ls-files", "-z", "--cached", "--others", "--exclude-standard"])?;
-        let paths = names(listed).into_iter().filter(|path| root.join(path).is_file()).collect();
+        let paths = names(listed).into_iter().filter(|path| is_regular_file(&root.join(path))).collect();
         Ok(Self { root, paths })
     }
 }
@@ -199,10 +205,10 @@ impl Commit {
         for entry in listed.split(|byte| *byte == 0).filter(|entry| !entry.is_empty()) {
             let entry = String::from_utf8_lossy(entry);
             let Some((meta, path)) = entry.split_once('\t') else { continue };
-            if let [_, "blob", object] = meta.split(' ').collect::<Vec<_>>()[..] {
+            if let ["100644" | "100755", "blob", object] = meta.split(' ').collect::<Vec<_>>()[..] {
                 blobs.insert(path.to_owned(), object.to_owned());
+                paths.push(path.to_owned());
             }
-            paths.push(path.to_owned());
         }
         paths.sort();
         paths.dedup();
@@ -566,6 +572,28 @@ mod tests {
         assert_eq!(found, [specs::SpecDrift { path: "specs/billing/boundary.toml".into(), approved: false }]);
         let approved: SpecFiles = [("specs/billing/boundary.toml".to_owned(), Some(BOUNDARY.replace("billing/**", "billing/src/**").into()))].into();
         assert_eq!(specs::drift(&head, &base, &approved).unwrap(), [], "the change the user approved, as approved");
+    }
+
+    #[test]
+    fn a_commit_lists_the_same_files_as_its_checkout_whatever_links_and_submodules_it_holds() {
+        let dir = Directory::new();
+        std::fs::create_dir_all(&*dir).unwrap();
+        let root = dir.canonicalize().unwrap();
+        run(&root, &["init", "-q", "-b", "main"]);
+        std::fs::create_dir_all(root.join("shared/bin")).unwrap();
+        std::fs::create_dir_all(root.join("plugin")).unwrap();
+        std::fs::write(root.join("shared/bin/tool"), "tool\n").unwrap();
+        std::fs::write(root.join("shared/notes.md"), "notes\n").unwrap();
+        std::os::unix::fs::symlink("../shared/bin", root.join("plugin/bin")).unwrap();
+        std::os::unix::fs::symlink("../shared/notes.md", root.join("plugin/notes.md")).unwrap();
+        run(&root, &["add", "-A"]);
+        run(&root, &["update-index", "--add", "--cacheinfo", "160000,1111111111111111111111111111111111111111,vendor/module"]);
+        run(&root, &["commit", "-q", "-m", "Start"]);
+        let checkout = Checkout::of(&root).unwrap();
+        let commit = Commit::of(&root, "HEAD").unwrap();
+        assert_eq!(commit.paths(), checkout.paths(), "the gate and `alondra spec validate` fingerprint the same files");
+        assert_eq!(commit.digest("plugin/bin"), None, "a link to a folder is no file");
+        assert_eq!(commit.digest("vendor/module"), None, "a submodule is no file");
     }
 
     #[test]
