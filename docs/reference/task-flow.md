@@ -126,6 +126,23 @@ decides, the agent is told and goes on, and the task's count of cases about a st
 again from zero. A card withdrawn without an answer ends the wait like any other question
 withdrawn unanswered: the turn counts as empty after all.
 
+## How the agent hears of a decision on its specs
+<!-- section: task-flow.approval-notice-overview explains: task-flow.approval-notice -->
+
+Whatever the user decides on a task's specs (a plan with specs, a change the agent asked for, a
+lasting decision of the author), the agent working on the task hears of it once. An approval that
+adds files is told when Alondra has written them into the worktree, in one message that carries the
+user's words, names the files and says to commit them exactly as they are. An agent told earlier
+would look for files that are not there yet: on 30 November one implementer found its approved
+scenario missing, could not get its work validated and asked for the same change again. A rejection,
+or anything that writes no file, is told at once.
+
+A change of role complicates when the message can go. If the change of role has not started, the
+new agent's packet says what the user decided, and no message is sent. Once it started, its packet
+may already be written, so the message goes to the new agent after its packet. While approved files
+are still owed, ready_for_validation and request_spec_change are refused with specs_unwritten: the
+agent ends its turn, Alondra writes the files and tells it to commit them.
+
 ## What the rules may reach
 <!-- section: task-flow.boundary-overview explains: task-flow.boundary, boundary:task-flow -->
 
