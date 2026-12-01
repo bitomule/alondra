@@ -50,6 +50,7 @@ filegroup(
         "src/rules/continuation_rules.rs",
         "src/rules/spec_rules.rs",
         "src/rules/validation_rules.rs",
+        "src/spec_tests.rs",
         "src/stage_rules.rs",
         "src/task_flow_tests.rs",
     ],
