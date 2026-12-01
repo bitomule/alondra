@@ -3,6 +3,7 @@ owns = [
   "crates/daemon-server/src/views/usage_gauge.rs",
   "crates/views/src/provider_unavailable.rs",
   "crates/views/src/accounts.rs",
+  "crates/views/src/misc.rs",
   "crates/cli-tui/src/tui/usage_sheet.rs",
   "apple/macOS/Workspace/MacGaugeParts.swift",
 ]
