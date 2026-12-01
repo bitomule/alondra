@@ -1137,25 +1137,28 @@ mod tests {
     }
 
     // spec: task-flow.round-readings/simultaneous-calls-share-a-reading
-    #[test]
-    fn two_records_that_need_the_rounds_commit_at_once_share_one_reading() {
-        let repo = Repo::new(base());
+    #[tokio::test(flavor = "multi_thread")]
+    async fn two_records_that_need_the_rounds_commit_at_once_share_one_reading() {
+        let repo = std::sync::Arc::new(Repo::new(base()));
         let head = implemented(&repo);
-        let state = validated(&repo, &head, false);
-        let readings = CommitReadings::default();
+        let state = std::sync::Arc::new(validated(&repo, &head, false));
+        let readings = std::sync::Arc::new(CommitReadings::default());
         let (entered, started) = std::sync::mpsc::channel();
         let (release, gate) = std::sync::mpsc::channel();
         *repo.entered.lock().unwrap() = Some(entered);
         *repo.gate.lock().unwrap() = Some(gate);
-        let (mut unit, mut part) = (record("billing/unit", ValidationKind::Suite), record("billing.partial/part", ValidationKind::Adequate));
-        std::thread::scope(|scope| {
-            let first = scope.spawn(|| stamp_with(&repo, &readings, &state, &mut unit, &Tips::new()));
-            started.recv().unwrap();
-            let second = scope.spawn(|| stamp_with(&repo, &readings, &state, &mut part, &Tips::new()));
-            release.send(()).unwrap();
-            first.join().unwrap().unwrap();
-            second.join().unwrap().unwrap();
-        });
+        let stamped = |subject: &'static str, kind: ValidationKind| {
+            let (repo, readings, state) = (repo.clone(), readings.clone(), state.clone());
+            alondra_core::clock::spawn_blocking(move || {
+                let mut command = record(subject, kind);
+                stamp_with(&*repo, &readings, &state, &mut command, &Tips::new()).map(|()| command)
+            })
+        };
+        let first = stamped("billing/unit", ValidationKind::Suite);
+        started.recv().unwrap();
+        let second = stamped("billing.partial/part", ValidationKind::Adequate);
+        release.send(()).unwrap();
+        let (unit, part) = (first.await.unwrap().unwrap(), second.await.unwrap().unwrap());
         assert!(!recorded_inputs(&unit).is_empty() && !recorded_inputs(&part).is_empty());
         assert_eq!(repo.reads(&head), 1, "the second record waited for the first one's reading");
     }
