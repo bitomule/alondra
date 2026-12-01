@@ -234,6 +234,7 @@ fn drafted() -> (DomainState, InteractionId, String) {
     (s, card, zero)
 }
 
+// spec: task-flow.orphaned-spec-change/a-live-card-still-blocks
 #[test]
 fn the_implementer_asks_for_a_change_the_author_drafts_it_and_the_user_approves_it() {
     let (mut s, card, zero) = drafted();
@@ -261,6 +262,7 @@ fn the_implementer_asks_for_a_change_the_author_drafts_it_and_the_user_approves_
     assert_aggregate_rules(&s);
 }
 
+// spec: task-flow.orphaned-spec-change/asking-again-drops-the-orphan
 #[test]
 fn a_change_whose_card_closed_unanswered_never_blocks_the_task_and_can_be_asked_again() {
     let (mut s, card, _) = drafted();

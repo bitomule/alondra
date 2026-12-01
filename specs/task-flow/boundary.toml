@@ -17,7 +17,7 @@ depends_on = ["spec-engine"]
 [[suite]]
 id = "rules"
 run = ["bazelisk", "test", "//crates/domain-rules:domain_rules_test"]
-tests = ["crates/domain-rules/src/task_flow_tests.rs"]
+tests = ["crates/domain-rules/src/task_flow_tests.rs", "crates/domain-rules/src/spec_tests.rs"]
 timeout_minutes = 60
 
 [[suite]]

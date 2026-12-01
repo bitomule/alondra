@@ -97,3 +97,12 @@ The component owns the domain's rules for stages, specs, validation and continua
 on the domain's state alone and read a worktree only through the spec engine and the domain's
 ports, the only component they depend on being the spec engine. Their tests are in one file per
 suite: the rules suite and the views suite.
+
+## A change of specs whose card closed unanswered
+<!-- section: task-flow.orphaned-spec-change-overview explains: task-flow.orphaned-spec-change -->
+
+A change of the specs waits for the user on its card, and while it waits the agent cannot ask for
+another one. If that card is closed without an answer, no one can decide the change, so it is
+not waiting for anything. When the agent asks for a change of the specs again, Alondra drops the
+orphaned change as rejected and opens the new request, which the author drafts as usual. A card
+that still waits for the user keeps blocking, so one change is settled at a time.
