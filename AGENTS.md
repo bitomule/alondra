@@ -49,6 +49,10 @@ or in the private repository that keeps it, never here.
 
 - Build with Bazel through the Makefile: `make build` (`bazelisk build //crates/... //apple:AlondraMac`).
   `.bazelversion` pins Bazel; Rust comes from `rules_rust`.
+- Never `cargo build`, `cargo run` or `cargo check`, in a worktree or in CI: every binary has a Bazel
+  target (`bazelisk build //crates/<crate>:<binary>`). A cargo `target/` in a worktree takes ~8 GB of
+  the Mac's internal disk outside Bazel's bounded caches. A plan that needs a binary names its Bazel
+  target.
 - Tests run **only through Bazel**, never `cargo test`, `swift test` or `xcodebuild`:
   - Rust: `make test` (`bazelisk test //crates/...`).
   - Apple: `bazelisk test --build_tests_only -- //apple/... -//apple/NativeHarness/...`.
