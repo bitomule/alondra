@@ -1108,8 +1108,9 @@ transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rej
   task name (M-GH-13). A copy removed by hand leaves its file in `unwritten` with the error logged.
 - **Delivery**: a final delivery is refused (`specs_differ`) when the branch holds a spec file
   changed from where it leaves its base without the user's approval, or an approved one otherwise
-  than approved; `spec_settings_unreadable` when the settings cannot be read
-  (`daemon-server/src/spec_checks.rs::delivery_refusal`).
+  than approved, where an approved reference page is compared by section against what it held
+  before the proposal (`domain-model/src/specs.rs::drift_by_section`); `spec_settings_unreadable`
+  when the settings cannot be read (`daemon-server/src/spec_checks.rs::delivery_refusal`).
 - **Persistence and restart**: the whole record is one JSON row of `task_specs`, written by the
   commit that changes it. A write cut by a restart is done again on the next pass: the files are
   written whole, and only their fingerprints clear them.
