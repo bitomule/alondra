@@ -820,8 +820,8 @@ pub mod tests {
         let program = fixture.0.join("gh");
         std::fs::write(&program, format!("#!/bin/sh\ncase \"$*\" in\n\
             *\"--json url,state\"*) printf '%s' '{{\"url\":\"https://github.com/owner/site/pull/6\",\"state\":\"OPEN\"}}' ;;\n\
-            *\"repo view\"*) printf '%s' '{{\"mergeCommitAllowed\":false,\"squashMergeAllowed\":true,\"rebaseMergeAllowed\":false}}' ;;\n\
-            *) printf '%s' '{{\"state\":\"OPEN\",\"headRefOid\":\"{HEAD}\",\"baseRefName\":\"main\"}}' ;;\nesac\n")).unwrap();
+            *graphql*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n%s' '{{\"data\":{{\"repository\":{{\"mergeCommitAllowed\":false,\"squashMergeAllowed\":true,\"rebaseMergeAllowed\":false,\"p6\":{{\"state\":\"OPEN\",\"headRefOid\":\"{HEAD}\",\"baseRefName\":\"main\"}},\"p7\":{{\"state\":\"OPEN\",\"headRefOid\":\"{HEAD}\",\"baseRefName\":\"main\"}}}}}}}}' ;;\n\
+            *) echo 'unexpected gh call' >&2; exit 1 ;;\nesac\n")).unwrap();
         std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         let gh = GhCli::at(program).without_limits();
 
@@ -836,7 +836,7 @@ pub mod tests {
         let (fixture, domain) = open("closed-before-result");
         authorized(&domain);
         let program = fixture.0.join("gh");
-        std::fs::write(&program, format!("#!/bin/sh\nprintf '%s' '{{\"fullDatabaseId\":\"7\",\"id\":\"PR_7\",\"url\":\"https://github.com/owner/repo/pull/7\",\"headRefName\":\"work\",\"state\":\"CLOSED\",\"headRefOid\":\"{HEAD}\",\"baseRefName\":\"main\"}}'\n")).unwrap();
+        std::fs::write(&program, format!("#!/bin/sh\nprintf 'HTTP/2.0 200 OK\\r\\n\\r\\n%s' '{{\"data\":{{\"repository\":{{\"squashMergeAllowed\":true,\"p7\":{{\"fullDatabaseId\":\"7\",\"id\":\"PR_7\",\"url\":\"https://github.com/owner/repo/pull/7\",\"headRefName\":\"work\",\"state\":\"CLOSED\",\"headRefOid\":\"{HEAD}\",\"baseRefName\":\"main\"}}}}}}}}'\n")).unwrap();
         std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         catch_up_task(&domain, &github(GhCli::at(program).without_limits()), &"t".into(), true).await.unwrap();
         assert_eq!(domain.state().unwrap().pull_requests[&"pr".into()].state, PrState::Closed);
