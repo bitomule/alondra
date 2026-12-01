@@ -1124,6 +1124,25 @@ fn sections_the_task_removed_or_added_are_held_as_approved_whatever_the_base_bra
     refused_naming(delivery(&[overview, invoices, credits, disputes]), &["billing.credits"]);
 }
 
+// spec: task-flow.approved-reference-sections/same-section-already-as-approved-on-main
+#[test]
+fn the_base_branch_already_holding_the_approved_section_does_not_refuse_the_delivery() {
+    let approved = page("Billing", NEW_OVERVIEW);
+    let s = page_approved(&approved, &page("Billing", BEFORE));
+    assert_eq!(delivered_tree(&s, repository(&approved), repository(&approved)), None);
+    refused_naming(delivered_tree(&s, repository(&page("Billing", BEFORE)), repository(&approved)),
+        &["billing.refunds-overview", "the section is not as approved"]);
+}
+
+// spec: task-flow.approved-reference-sections/removed-section-already-gone-on-main
+#[test]
+fn the_base_branch_no_longer_holding_a_section_the_task_removed_does_not_refuse_the_delivery() {
+    let without_credits = page("Billing", &BEFORE[..2]);
+    let s = page_approved(&without_credits, &page("Billing", BEFORE));
+    assert_eq!(delivered_tree(&s, repository(&without_credits), repository(&without_credits)), None);
+    refused_naming(delivered_tree(&s, repository(&page("Billing", BEFORE)), repository(&without_credits)), &["billing.credits"]);
+}
+
 // spec: task-flow.approved-reference-sections/same-section-changed-on-main
 #[test]
 fn the_base_branch_changing_the_approved_section_is_refused_asking_for_an_amendment() {

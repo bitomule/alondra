@@ -701,7 +701,8 @@ pub enum SectionReason {
     NotAsApproved,
     /// The branch holds the section unlike its base, and the task never approved a change to it.
     ChangedWithoutApproval,
-    /// The base branch changed the section after the task's approval was written over it.
+    /// The base branch changed the section to something else after the task's approval was written
+    /// over it.
     ChangedOnBase,
     /// The section is not where the approval put it, or where the base branch has it.
     Moved,
@@ -776,8 +777,10 @@ fn content_text(content: Option<&SpecContent>) -> Option<Option<String>> {
 
 /// The sections of the page `path` that `head` holds unlike they should be, given what the user
 /// approved, what the page held before the proposal and the base branch's page: the sections the
-/// task changed as approved, every other part as on `base`. `None` when the page cannot be
-/// compared by section, so it is compared whole.
+/// task changed as approved, every other part as on `base`. A base that already holds a changed
+/// section as approved is no clash. `None` when the page cannot be
+/// compared by section, so it is compared whole. A base that already holds a changed section as
+/// approved is no clash.
 fn section_drift(path: &str, head: &dyn Files, base: &dyn Files, approved: Option<&SpecContent>, before: Option<&SpecContent>) -> Option<Vec<SectionDrift>> {
     let read = |files: &dyn Files| files.read(path).map(|bytes| String::from_utf8(bytes).ok()).map_or(Some(None), |text| text.map(Some));
     let (now, current) = (read(head)?, read(base)?);
@@ -791,7 +794,7 @@ fn section_drift(path: &str, head: &dyn Files, base: &dyn Files, approved: Optio
     for key in keys {
         let held = part(&now, key);
         if task_changed(key) {
-            if part(&current, key) != part(&before, key) {
+            if part(&current, key) != part(&before, key) && part(&current, key) != part(&approved, key) {
                 found.push(drift(key, SectionReason::ChangedOnBase));
             } else if held != part(&approved, key) {
                 found.push(drift(key, SectionReason::NotAsApproved));
