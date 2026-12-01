@@ -223,6 +223,12 @@ pub enum Step {
     /// macOS can purge), and the nodes of `project` took these `peaks`, in GB: the gate reserves
     /// the disk for the nodes as on a Mac whose builds it measured.
     Disk { usable: f64, free: f64, project: String, peaks: Vec<f64> },
+    /// The volume mounted at `/Volumes/<name>`, other than the Mac's own disk, has `free` GB from
+    /// now on.
+    BuildDisk { name: String, free: f64 },
+    /// The node of `task` says it waits for the disk because it could not write `path`, as
+    /// `wait_for_machine` does.
+    WaitForDisk { task: String, path: String },
     /// The user writes to the node of `task` from the task's screen of the app.
     Tell { task: String, text: String },
     /// The node of `task` reads the oldest message the user wrote to it that it has not read, in

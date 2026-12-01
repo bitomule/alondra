@@ -69,6 +69,8 @@ filegroup(
     name = "disk_gate_files",
     srcs = [
         "src/admission.rs",
+        "src/build_volumes.rs",
+        "src/build_volumes_tests.rs",
         "src/disk_gate_tests.rs",
         "src/disk_peaks.rs",
         "src/machine_watch.rs",

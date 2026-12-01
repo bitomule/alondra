@@ -83,6 +83,7 @@ compiles_incrementally_test(
 filegroup(
     name = "disk_gate_files",
     srcs = [
+        "src/disk_tests.rs",
         "src/machine.rs",
     ],
     visibility = ["//:__pkg__"],
