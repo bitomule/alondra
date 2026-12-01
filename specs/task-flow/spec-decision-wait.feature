@@ -8,8 +8,9 @@ Feature: A decision on the specs the user has still to make is a wait for the us
   orchestrator, and nobody needs another card to record that wait. Neither the agent nor the
   orchestrator may add one: a blocking question or request of the agent to the user, and a
   problem the orchestrator raises about the task, are refused when they are sent, never
-  withdrawn later. When the user decides, the agent is told and goes on. Everything happens
-  on events: nothing is decided by time.
+  withdrawn later. Its open pull request is neither delivered nor sent back to the agent
+  meanwhile. When the user decides, the agent is told and goes on. Everything happens on
+  events: nothing is decided by time.
 
   @id:waits-for-the-user
   Scenario Outline: A turn that ends behind an open card on the specs waits for the user
@@ -62,6 +63,17 @@ Feature: A decision on the specs the user has still to make is a wait for the us
     When the orchestrator raises a problem about the task
     Then the problem is refused with "spec_decision_open" and nothing is sent to the user
     And no card about the task is withdrawn
+
+  @id:no-delivery-while-waiting
+  Scenario: The open pull request is neither delivered nor sent back while the change waits
+    Given a task without stages with its pull request #7 registered and not presented
+    And its branch holds the spec files of the change its agent drafted, which waits for the user on its card
+    When its agent presents the pull request
+    Then the delivery is refused with "spec_change_open", never with "specs_differ"
+    When the orchestrator closes the task
+    Then Alondra does not deliver the pull request and nothing reaches the user
+    And the agent is told nothing and no case about the task is opened for the orchestrator
+    And the task still waits for the user on that card
 
   @id:withdrawn-lapses
   Scenario: A card on the specs withdrawn unanswered ends the wait like any other
