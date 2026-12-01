@@ -1133,3 +1133,49 @@ fn the_base_branch_changing_the_approved_section_is_refused_asking_for_an_amendm
     refused_naming(delivered_tree(&s, repository(&approved), repository(&base)),
         &["billing.refunds-overview", "the base branch changed that section since it was approved", "a change of specs approves it again"]);
 }
+
+/// The user approves `text` for the page as a change of specs, drafted while the base branch held `base`.
+fn page_approved_again(s: &mut DomainState, id: &str, text: &str, base: &str) {
+    must(s, node("a"), Command::RequestSpecChange { task_id: "t".into(), reason: "The base branch changed the page".into() });
+    let entries = [(PAGE, Some(text))];
+    let check = specs::check(&repository(base), &changes(&entries), &specs::NoImages);
+    must(s, node("a"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: id.into(), files: vec![SpecFile::of(PAGE.into(), Some(text.into()))], check });
+    answer(s, InteractionId(format!("{AMENDMENT_PREFIX}t-{id}")), Hold::APPROVE, None).unwrap();
+}
+
+// spec: task-flow.approved-reference-sections/same-section-changed-on-main
+#[test]
+fn a_change_of_specs_approves_again_the_section_the_base_branch_changed() {
+    let mut s = page_approved(&page("Billing", NEW_OVERVIEW), &page("Billing", BEFORE));
+    let base = page("Billing", &[("billing.refunds-overview", "Changed on main."), ("billing.invoices", "Invoices changed on main."), ("billing.credits", "Credits.")]);
+    let merged = page("Billing", &[("billing.refunds-overview", "Both."), ("billing.invoices", "Invoices changed on main."), ("billing.credits", "Credits.")]);
+    page_approved_again(&mut s, "a1", &merged, &base);
+    assert_eq!(delivered_tree(&s, repository(&merged), repository(&base)), None);
+    let later = page("Billing", &[("billing.refunds-overview", "Changed on main."), ("billing.invoices", "Invoices changed again."), ("billing.credits", "Credits.")]);
+    let head = page("Billing", &[("billing.refunds-overview", "Both."), ("billing.invoices", "Invoices changed again."), ("billing.credits", "Credits.")]);
+    assert_eq!(delivered_tree(&s, repository(&head), repository(&later)), None, "the section taken from the base branch is not the task's");
+}
+
+// spec: task-flow.approved-reference-sections/removed-and-added-sections
+#[test]
+fn a_change_of_specs_keeps_what_earlier_approvals_changed() {
+    let first = page("Billing", &[("billing.refunds-overview", "New."), ("billing.invoices", "Invoices."), ("billing.disputes", "Disputes.")]);
+    let mut s = page_approved(&first, &page("Billing", BEFORE));
+    let second = page("Billing", &[("billing.refunds-overview", "New."), ("billing.invoices", "Invoices, reworded."), ("billing.disputes", "Disputes.")]);
+    let base = page("Billing", BEFORE);
+    page_approved_again(&mut s, "a1", &second, &base);
+    assert_eq!(delivered_tree(&s, repository(&second), repository(&base)), None);
+    refused_naming(delivered_tree(&s, repository(&base), repository(&base)),
+        &["billing.refunds-overview", "billing.invoices", "billing.credits", "billing.disputes"]);
+}
+
+// spec: task-flow.approved-reference-sections/other-section-from-main
+#[test]
+fn the_base_branch_adding_a_section_after_the_one_the_task_added_at_the_end_is_not_a_clash() {
+    let trimmed = |text: String| format!("{}\n", text.trim_end());
+    let before = trimmed(page("Billing", &[("billing.invoices", "Invoices.")]));
+    let s = page_approved(&trimmed(page("Billing", &[("billing.invoices", "Invoices."), ("billing.disputes", "Disputes.")])), &before);
+    let base = trimmed(page("Billing", &[("billing.invoices", "Invoices changed on main."), ("billing.credits", "Credits.")]));
+    let head = trimmed(page("Billing", &[("billing.invoices", "Invoices changed on main."), ("billing.disputes", "Disputes."), ("billing.credits", "Credits.")]));
+    assert_eq!(delivered_tree(&s, repository(&head), repository(&base)), None);
+}

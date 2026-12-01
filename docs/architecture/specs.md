@@ -468,7 +468,7 @@ writes it and marks every decision it supersedes as superseded by it.
 
 A final delivery is refused with `specs_differ` when the branch holds a spec file changed from
 where it leaves its base branch without the user's approval, or an approved one otherwise than
-approved (every file is compared by its bytes, so a mockup counts like a spec); an approved reference page is compared by section instead, using what it held before the proposal: the sections the task added, edited or removed must be as approved and every other part as on the base branch, and a section the base branch changed after the task approved it is refused, naming the page and the section; reference prose the task never proposed is reviewed with the delivery and the ledger is the validation's. It is
+approved (every file is compared by its bytes, so a mockup counts like a spec); an approved reference page is compared by section instead, using what it held before the proposal: the sections the task added, edited or removed must be as approved and every other part as on the base branch, and a section the base branch changed after the task approved it is refused, naming the page and the section (approving the page again with an amendment compares each section the task changes against what the base branch holds then, and its card shows that version where the base branch changed it); reference prose the task never proposed is reviewed with the delivery and the ledger is the validation's. It is
 refused with `spec_settings_unreadable` when the settings cannot be read: a broken `alondra.toml`
 never turns specs off.
 

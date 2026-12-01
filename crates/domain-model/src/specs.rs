@@ -280,7 +280,8 @@ pub struct ApprovedSpecs {
     pub level: SpecLevel,
     pub mode: SpecMode,
     pub files: SpecFiles,
-    /// What each approved file held in the worktree before.
+    /// What each approved file held in the worktree before; of a reference page approved again,
+    /// what each of its sections is compared against (see `approved_again`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub before: SpecFiles,
     #[serde(default)]
@@ -309,15 +310,64 @@ impl ApprovedSpecs {
             .map(|(path, text)| (path.clone(), text.clone())).collect()
     }
 
-    pub fn merge(&mut self, files: &SpecFiles, check: &SpecCheck) {
+    /// `base` is what the base branch held of each file when the change was read.
+    pub fn merge(&mut self, files: &SpecFiles, check: &SpecCheck, base: &SpecFiles) {
         self.parts.extend(check.parts.iter().map(|(path, part)| (path.clone(), part.clone())));
         let before = &check.before;
         for (path, text) in files {
-            self.before.entry(path.clone()).or_insert_with(|| before.get(path).cloned().flatten());
+            match self.approved_again(path, text.as_ref(), base) {
+                Some(again) => { self.before.insert(path.clone(), again.compared); }
+                None => { self.before.entry(path.clone()).or_insert_with(|| before.get(path).cloned().flatten()); }
+            }
             self.files.insert(path.clone(), text.clone());
             self.unwritten.insert(path.clone());
         }
     }
+
+    /// An approved reference page approved again as `text`, while the base branch holds `base`.
+    /// A section no approval ever changed, and this one leaves as it was, stays unchanged. Every
+    /// other one is approved over the base branch's version: that is what it is compared against
+    /// from now on, and what the user is shown it replaces when the base branch changed it.
+    pub fn approved_again(&self, path: &str, text: Option<&SpecContent>, base: &SpecFiles) -> Option<ApprovedAgain> {
+        if self.dirs.kind(path) != Some(SpecFileKind::Reference) {
+            return None;
+        }
+        let parts = |content: Option<&SpecContent>| content_text(content)?.map_or(Some(vec![]), |text| sections_of(&text));
+        let approved = parts(self.files.get(path)?.as_ref())?;
+        let earlier = parts(self.before.get(path)?.as_ref())?;
+        let current = parts(base.get(path)?.as_ref())?;
+        let next = parts(text)?;
+        let keys: BTreeSet<&String> = [&approved, &earlier, &current, &next].into_iter().flatten().map(|(key, _)| key).collect();
+        let (mut compared, mut shown) = (BTreeMap::new(), BTreeMap::new());
+        for key in keys {
+            let held = part(&approved, key);
+            let untouched = part(&next, key) == held && held == part(&earlier, key);
+            let moved_on = part(&current, key) != part(&earlier, key);
+            compared.insert(key, if untouched { held } else { part(&current, key) });
+            shown.insert(key, if !untouched && moved_on { part(&current, key) } else { held });
+        }
+        let page = |versions: &BTreeMap<&String, Option<&str>>, order: [&[(String, String)]; 3]| {
+            let mut keys: Vec<&String> = vec![];
+            for (key, _) in order.into_iter().flatten() {
+                if !keys.contains(&key) {
+                    keys.push(key);
+                }
+            }
+            let held: Vec<&str> = keys.iter().filter_map(|key| versions.get(*key).copied().flatten()).collect();
+            (!held.is_empty()).then(|| SpecContent::from(format!("{}\n", held.join("\n\n")).as_str()))
+        };
+        Some(ApprovedAgain {
+            compared: page(&compared, [&current, &earlier, &next]),
+            shown: page(&shown, [&approved, &current, &earlier]),
+        })
+    }
+}
+
+/// What a reference page approved again is compared against, and what its card shows it replaces.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ApprovedAgain {
+    pub compared: Option<SpecContent>,
+    pub shown: Option<SpecContent>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -431,7 +481,7 @@ impl TaskSpecs {
         let approved = self.approved.get_or_insert_with(|| ApprovedSpecs {
             card: card.clone(), revision, level, mode: check.mode, files: SpecFiles::new(), before: BTreeMap::new(), dirs: check.dirs.clone(), parts: BTreeMap::new(), unwritten: BTreeSet::new(),
         });
-        approved.merge(files, check);
+        approved.merge(files, check, &check.before);
     }
 
     pub fn answered(&mut self, answer: DecisionAnswer) {
@@ -700,8 +750,16 @@ fn sections_of(text: &str) -> Option<Vec<(String, String)>> {
         }
         parts.last_mut()?.1.push_str(line);
     }
+    for (_, text) in &mut parts {
+        text.truncate(text.trim_end().len());
+    }
+    parts.retain(|(key, text)| !key.is_empty() || !text.is_empty());
     let keys: BTreeSet<&String> = parts.iter().map(|(key, _)| key).collect();
     (keys.len() == parts.len()).then_some(parts)
+}
+
+fn part<'a>(parts: &'a [(String, String)], key: &str) -> Option<&'a str> {
+    parts.iter().find(|(name, _)| name == key).map(|(_, text)| text.as_str())
 }
 
 fn label(key: &str) -> String {
@@ -726,28 +784,27 @@ fn section_drift(path: &str, head: &dyn Files, base: &dyn Files, approved: Optio
     let (approved, before) = (content_text(approved)?, content_text(before)?);
     let parse = |text: &Option<String>| match text { Some(text) => sections_of(text), None => Some(vec![]) };
     let (now, current, approved, before) = (parse(&now)?, parse(&current)?, parse(&approved)?, parse(&before)?);
-    let find = |parts: &[(String, String)], key: &str| parts.iter().find(|(name, _)| name == key).map(|(_, text)| text.clone());
     let keys: BTreeSet<&String> = [&now, &current, &approved, &before].into_iter().flatten().map(|(key, _)| key).collect();
-    let task_changed = |key: &str| find(&approved, key) != find(&before, key);
+    let task_changed = |key: &str| part(&approved, key) != part(&before, key);
     let drift = |key: &str, reason| SectionDrift { path: path.to_owned(), section: label(key), reason };
     let mut found = vec![];
     for key in keys {
-        let held = find(&now, key);
+        let held = part(&now, key);
         if task_changed(key) {
-            if find(&current, key) != find(&before, key) {
+            if part(&current, key) != part(&before, key) {
                 found.push(drift(key, SectionReason::ChangedOnBase));
-            } else if held != find(&approved, key) {
+            } else if held != part(&approved, key) {
                 found.push(drift(key, SectionReason::NotAsApproved));
             }
-        } else if held != find(&current, key) {
+        } else if held != part(&current, key) {
             found.push(drift(key, SectionReason::ChangedWithoutApproval));
         }
     }
     if !found.is_empty() {
         return Some(found);
     }
-    let mut expected: Vec<String> = current.iter().map(|(key, _)| key.clone()).filter(|key| !task_changed(key) || find(&approved, key).is_some()).collect();
-    for (index, (key, _)) in approved.iter().enumerate().filter(|(_, (key, _))| find(&before, key).is_none() && find(&current, key).is_none()) {
+    let mut expected: Vec<String> = current.iter().map(|(key, _)| key.clone()).filter(|key| !task_changed(key) || part(&approved, key).is_some()).collect();
+    for (index, (key, _)) in approved.iter().enumerate().filter(|(_, (key, _))| part(&before, key).is_none() && part(&current, key).is_none()) {
         let after = approved[..index].iter().rev().find_map(|(name, _)| expected.iter().position(|kept| kept == name));
         expected.insert(after.map_or(0, |position| position + 1), key.clone());
     }

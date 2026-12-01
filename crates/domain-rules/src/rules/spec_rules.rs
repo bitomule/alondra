@@ -188,8 +188,10 @@ pub(crate) fn propose_amendment(domain: &mut DomainState, actor: &Actor, task_id
     }
     let files = proposal_files(SpecLevel::Light, files)?;
     check_refusal(check)?;
-    let before: SpecFiles = files.keys()
-        .map(|path| (path.clone(), approved.files.get(path).cloned().unwrap_or_else(|| check.before.get(path).cloned().flatten())))
+    let before: SpecFiles = files.iter()
+        .map(|(path, text)| (path.clone(), approved.approved_again(path, text.as_ref(), &check.before).map(|again| again.shown)
+            .or_else(|| approved.files.get(path).cloned())
+            .unwrap_or_else(|| check.before.get(path).cloned().flatten())))
         .collect();
     let card_id = InteractionId(format!("{AMENDMENT_PREFIX}{}-{}", task_id.0, requested.id));
     let files = specs::accepted(&files, &check.dirs);
@@ -269,10 +271,11 @@ pub(crate) fn settle_spec_card(domain: &mut DomainState, card: &InteractionId, o
             amendment.state = if approved { AmendmentState::Approved } else { AmendmentState::Rejected };
             amendment.words = words.clone();
             let (files, reason) = (amendment.files.clone(), amendment.reason.clone());
-            let check = SpecCheck { before: amendment.before.clone(), ..amendment.check.as_deref().cloned().unwrap_or_default() };
+            let read = amendment.check.as_deref().cloned().unwrap_or_default();
+            let (base, check) = (read.before.clone(), SpecCheck { before: amendment.before.clone(), ..read });
             if approved {
                 if let Some(specs) = task.specs.approved.as_mut() {
-                    specs.merge(&files, &check);
+                    specs.merge(&files, &check, &base);
                 }
                 format!("The user approved the change of the specs you asked for («{reason}»).{said}")
             } else {
