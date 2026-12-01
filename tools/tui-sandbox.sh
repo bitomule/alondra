@@ -37,9 +37,12 @@ trap '"$repo/tools/e2e-sandbox-stop.sh" "$dir" >&2' EXIT
 home=$(cd "$dir/mac-1" && pwd -P)
 port=$(sed -n 's/^export ALONDRA_PORT="\(.*\)"$/\1/p' "$home/env")
 mkdir -p "$dir/tui-home"
+# The terminal's own TERM and TMUX reach the TUI, which draws images by what they say; tmux must be
+# on PATH, because the TUI asks it to let the images through.
 cat >"$dir/tui" <<EOF
 #!/bin/sh
-exec env -i HOME="$dir/tui-home" PATH=/usr/bin:/bin LANG=en_US.UTF-8 TERM=xterm-256color \\
+exec env -i HOME="$dir/tui-home" PATH=/usr/bin:/bin:$(dirname "$(command -v tmux)") LANG=en_US.UTF-8 \\
+	TERM="\${TERM:-xterm-256color}" \${TMUX:+TMUX="\$TMUX"} \${TMUX_PANE:+TMUX_PANE="\$TMUX_PANE"} \\
 	ALONDRA_HOME="$home" ALONDRA_PORT="$port" ALONDRA_SANDBOX=1 ALONDRA_LANG="${TUI_LANG:-es}" \\
 	"$dir/bin/alondra" "\$@"
 EOF

@@ -1,0 +1,42 @@
+ SANDBOX · /private/tmp/asb.iz9ast/mac-1 · 127.0.0.1:48211
+ Alondra   Inbox 35  Tasks 22      6 working · 13 waiting for you · 3 waiting ● Claude: with room ▰▰▱▱ 40% ▰▰▰▰ 95% ▰▰▰▰ 30 GB free (15 GB purgeable)
+╭ ▤ review · Dark mode for the recipe list · Dark mode for the recipe list ──────────────────────────────────────────────────────────────────────────╮
+│   Dark mode for the recipe list                                                                          │ Comments 0                              │
+│                                                                                                          │ None yet.                               │
+│   Dark mode for the recipe list                                                                          │                                         │
+│                                                                                                          │ j/k     block                           │
+│   Dark mode for the recipe list                                                                          │ /       search                          │
+│                                                                                                          │ v       open                            │
+│   The recipe list now follows the system appearance.                                                     │ c       comment                         │
+│                                                                                                          │ Shift+C general comment                 │
+│ ▌ Language │ Light           │ Dark                                                                      │ s       send your comments              │
+│ ▌ ─────────┼─────────────────┼─────────────────                                                          │ 1-4     open an image                   │
+│ ▌ es       │ 📷 es-claro.png │ 📷 es-oscuro.png                                                          │ r       reply                           │
+│ ▌ en       │ 📷 en-claro.png │ 📷 en-oscuro.png                                                          │ Esc/q   back                            │
+│ ▌  1 📷 es-claro.png                                                                                     │                                         │
+│ ▌  2 📷 es-oscuro.png                                                                                    │                                         │
+│ ▌  3 📷 en-claro.png                                                                                     │                                         │
+│ ▌  4 📷 en-oscuro.png                                                                                    │                                         │
+│                                                                                                          │                                         │
+│   Both languages fit without cut text.                                                                   │                                         │
+│                                                                                                          │                                         │
+│   Kept in /private/tmp/asb.iz9ast/mac-1/files/results/t-screenshots/result-screenshots.md                │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── no comments ╯
+ j/k block   / search   v open   c comment   Shift+C general comment   s send your comments   1-4 open an image   r reply   Esc/q back   ? help

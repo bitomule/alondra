@@ -24,6 +24,14 @@ const SEL_BG: Color = Color::Indexed(236);
 const COMMENT: Color = Color::LightMagenta;
 
 pub fn draw(f: &mut Frame, app: &mut App) {
+    app.pictures.begin_frame(f.area().width);
+    draw_screen(f, app);
+    for route in app.pictures.take_wanted() {
+        app.fetch(&route);
+    }
+}
+
+fn draw_screen(f: &mut Frame, app: &mut App) {
     let banner_text = app.view_status.as_ref().and_then(|status| {
         status.usage_exhausted.as_ref().map(|usage| super::usage_banner::banner_text(usage, now_millis()))
             .or_else(|| status.session_wait.as_ref().map(|notice| notice.text.clone()))
@@ -67,7 +75,7 @@ pub fn draw(f: &mut Frame, app: &mut App) {
                 .chips
                 .iter()
                 .rev()
-                .find(|c| app.previews.contains_key(&c.seq))
+                .find(|c| app.pictures.has_preview(c.seq))
                 .map(|c| c.seq);
             let preview_h = if preview.is_some() { PREVIEW_ROWS } else { 0 };
             let h = (composer_height(&c.input, body.width)
@@ -78,10 +86,8 @@ pub fn draw(f: &mut Frame, app: &mut App) {
             let [main, comp] =
                 Layout::vertical([Constraint::Min(3), Constraint::Length(h)]).areas(body);
             let preview_area = draw_composer(f, app, comp, preview_h);
-            if let (Some(seq), Some(area)) = (preview, preview_area)
-                && let Some(state) = app.previews.get_mut(&seq)
-            {
-                f.render_stateful_widget(ratatui_image::StatefulImage::default(), area, state);
+            if let (Some(seq), Some(area)) = (preview, preview_area) {
+                app.pictures.draw_preview(f, seq, area);
             }
             main
         }
@@ -764,8 +770,10 @@ fn draw_views_card(f: &mut Frame, app: &mut App, area: Rect) {
         centered_lines(f, inner, vec![Line::from(message.fg(DIM))]);
         return;
     };
-    let mut lines = super::view_render::document_lines(document, inner.width as usize,
-        app.open_checks.contains(&document.key), app.open_folds.contains(&document.key));
+    let mut art = super::view_render::Art::new(&mut app.pictures);
+    let mut lines = super::view_render::document_lines_with(document, inner.width as usize,
+        app.open_checks.contains(&document.key), app.open_folds.contains(&document.key), Some(&mut art));
+    let mut places = art.places;
     let mut keys = Vec::new();
     if let Some(card) = super::view_render::typed_card(document) {
         keys = match (&app.card_menu, app.elicitation.as_ref().filter(|form| form.card == card.id)) {
@@ -792,7 +800,13 @@ fn draw_views_card(f: &mut Frame, app: &mut App, area: Rect) {
         Constraint::Length(if keys.is_empty() { 0 } else { keys_height + 1 }),
     ])
     .areas(inner);
-    app.detail_view.total = lines.len();
+    let (mut counted, mut rows) = (0, 0);
+    for place in &mut places {
+        rows += lines[counted..place.line].iter().map(|line| wrapped_rows(line, body.width)).sum::<usize>();
+        counted = place.line;
+        place.line = rows;
+    }
+    app.detail_view.total = rows + lines[counted..].len();
     app.detail_view.h = body.height as usize;
     f.render_widget(
         Paragraph::new(lines)
@@ -800,12 +814,25 @@ fn draw_views_card(f: &mut Frame, app: &mut App, area: Rect) {
             .scroll((app.detail_scroll as u16, 0)),
         body,
     );
+    app.pictures.draw(f, &places, app.detail_scroll, body);
     scrollbar(f, body, app.detail_view.total, app.detail_scroll);
     if !keys.is_empty() {
         let mut shown = vec![Line::default()];
         shown.extend(keys);
         f.render_widget(Paragraph::new(shown), keys_area);
     }
+}
+
+/// The rows `line` takes in a pane that wraps it.
+fn wrapped_rows(line: &Line<'static>, width: u16) -> usize {
+    use ratatui::widgets::Widget;
+    if line.width() <= usize::from(width) || width == 0 {
+        return 1;
+    }
+    let height = u16::try_from(line.width()).unwrap_or(u16::MAX).min(512);
+    let mut buffer = ratatui::buffer::Buffer::empty(Rect::new(0, 0, width, height));
+    Paragraph::new(line.clone()).wrap(Wrap { trim: false }).render(buffer.area, &mut buffer);
+    (0..height).rev().find(|&y| (0..width).any(|x| buffer[(x, y)].symbol() != " ")).map_or(1, |y| usize::from(y) + 1)
 }
 
 fn draw_rules(f: &mut Frame, app: &mut App, area: Rect) {
@@ -1100,7 +1127,9 @@ fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
         None => doc,
     };
     let width = doc.width.saturating_sub(4) as usize;
+    app.pictures.arrange(&mut r.blocks, width, super::pictures::Host::Reader { cursor: r.cursor });
     let rendered = md::render_linked(&r.blocks, width);
+    let places = md::places(&r.blocks, &rendered.ranges);
     let h = doc.height as usize;
     r.view_h = h;
     let total = rendered.lines.len();
@@ -1168,7 +1197,7 @@ fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
         );
     }
     md::hyperlinks(f.buffer_mut(), doc, &r.blocks, app.hyperlinks);
-    draw_reader_images(f, &r.blocks, &r.ranges, r.scroll, doc, width, &mut app.images);
+    app.pictures.draw(f, &places, r.scroll, Rect { x: doc.x + 3, width: width as u16, ..doc }.intersection(doc));
     if r.picking {
         if let Some(b) = r.blocks.get(r.cursor).filter(|b| b.targets.len() > 1) {
             draw_targets(f, doc, &b.targets);
@@ -1178,44 +1207,6 @@ fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
     if let Some(side) = side {
         let cursor = r.cursor;
         draw_comments(f, app, side, cursor);
-    }
-}
-
-/// Draws each image block wholly on screen in the rows its caption reserved. One cut by the
-/// scroll says where it is instead of drawing half of it.
-fn draw_reader_images(
-    f: &mut Frame,
-    blocks: &[md::Block],
-    ranges: &[(usize, usize)],
-    scroll: usize,
-    doc: Rect,
-    width: usize,
-    images: &mut HashMap<String, ratatui_image::protocol::StatefulProtocol>,
-) {
-    let h = doc.height as usize;
-    for (block, &(_, end)) in blocks.iter().zip(ranges) {
-        let md::Kind::Image { cols, rows } = block.kind else { continue };
-        let Some(state) = block.targets.first().and_then(|t| images.get_mut(&t.url)) else { continue };
-        let top = end - md::image_rows(cols, rows, width);
-        if end <= scroll || top >= scroll + h {
-            continue;
-        }
-        if top < scroll || end > scroll + h {
-            let y = doc.y + top.max(scroll).saturating_sub(scroll) as u16;
-            let line = Line::from(Span::styled(
-                tr!("   ↕ scroll to see the whole image", "   ↕ desplázate para ver la imagen entera"),
-                Style::new().fg(DIM),
-            ));
-            f.render_widget(Paragraph::new(line), Rect { y, height: 1, ..doc });
-            continue;
-        }
-        let area = Rect {
-            x: doc.x + 3,
-            y: doc.y + (top - scroll) as u16,
-            width: width as u16,
-            height: (end - top) as u16,
-        };
-        f.render_stateful_widget(ratatui_image::StatefulImage::default(), area, state);
     }
 }
 
