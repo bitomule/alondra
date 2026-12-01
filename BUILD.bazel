@@ -53,6 +53,7 @@ filegroup(
         "docs/reference/**",
         "docs/captures/task-specs-from-detail/*.png",
     ]) + [
+        "docs/architecture/specs.md",
         "//apple/Testing/MacSnapshots:account_usage_captures",
         "//apple:account_usage_files",
         "//crates/cli-tui:account_usage_files",
