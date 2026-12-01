@@ -43,6 +43,7 @@ final class MacSpecSheetSnapshotTests: XCTestCase {
                 window.contentView = hosting
                 hosting.frame = CGRect(origin: .zero, size: size)
                 hosting.layoutSubtreeIfNeeded()
+                XCTAssertTrue(settle(hosting), "The \(name) capture never stopped changing", file: file, line: line)
                 assertAppSnapshot(of: hosting as NSView, as: .image(perceptualPrecision: 0.98, size: size),
                                   named: spanish ? "\(name)_es" : name, file: file, testName: testName, line: line)
             }
@@ -119,8 +120,34 @@ final class MacSpecSheetSnapshotTests: XCTestCase {
         }
     }
 
+
+    private static let stepsEditorHeight: CGFloat = 1200
+
     func test_stepsEditor() {
-        assertSpecs(width: 600, height: 900) { _ in StepsEditorHost(text: SpecSheetFixtures.steps) }
+        assertSpecs(width: 600, height: Self.stepsEditorHeight) { _ in StepsEditorHost(text: SpecSheetFixtures.steps) }
+    }
+
+    func test_stepsEditorCaptureIsTheSettledDrawing() async throws {
+        let size = CGSize(width: 600, height: Self.stepsEditorHeight)
+        let hosting = NSHostingView(rootView: StepsEditorHost(text: SpecSheetFixtures.steps)
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Color(nsColor: .windowBackgroundColor)))
+        let window = snapshotWindow(size: size)
+        defer { window.close() }
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = hosting
+        hosting.frame = CGRect(origin: .zero, size: size)
+        func pixels() throws -> Data {
+            hosting.layoutSubtreeIfNeeded()
+            let representation = try XCTUnwrap(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
+            hosting.cacheDisplay(in: hosting.bounds, to: representation)
+            return Data(bytes: try XCTUnwrap(representation.bitmapData), count: representation.bytesPerRow * representation.pixelsHigh)
+        }
+        XCTAssertTrue(settle(hosting))
+        let captured = try pixels()
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertTrue(captured == (try pixels()), "The capture changed after it was taken")
     }
 
     func test_mermaidEditorWithItsPreview() {
