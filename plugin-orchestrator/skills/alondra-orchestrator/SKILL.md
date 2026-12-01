@@ -544,7 +544,9 @@ stopped, refused or held by the usage limit counts for nothing.
    how to go on after its validation ran out) is not stopped: it waits for the user, like a task
    with a question or a plan open. You get no case about it, a problem you raise about it is
    refused with `spec_decision_open`, and you never tell its node to ask the user again to record
-   that wait: the card already is the wait.
+   that wait: the card already is the wait. A change of the specs is decided only on its card:
+   never ask the user about it yourself, nor have a node ask, before or after the user decides.
+   Alondra tells the node the decision.
 5. A node inside one call far longer than usual: `interrupt` stops a hung call, then `send`
    moves the node on; a legitimately long call is left alone.
 6. Failures across nodes. When several fail at once, the shared state is the first suspect.
