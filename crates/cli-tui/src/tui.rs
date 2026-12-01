@@ -14,6 +14,7 @@ mod keys;
 mod leave;
 mod mcp_sign_in;
 pub(crate) mod md;
+mod pictures;
 mod optimistic;
 mod restore;
 mod rules;
@@ -63,6 +64,9 @@ mod task_screens_tests;
 #[cfg(test)]
 #[path = "tui/tests/new_request_composer.rs"]
 mod new_request_composer_tests;
+#[cfg(test)]
+#[path = "tui/tests/images.rs"]
+mod images_tests;
 #[cfg(test)]
 #[path = "tui/tests/commands.rs"]
 mod commands_tests;
@@ -791,14 +795,10 @@ pub struct App {
     /// Stored files by content route: text to read, an image to draw, or bytes to leave to the Mac.
     pub files: HashMap<String, Result<files::FileBody, String>>,
     loading: HashSet<String>,
-    /// How images are drawn in this terminal: Kitty graphics in Ghostty and Kitty, iTerm2 or sixel
-    /// where supported, colour half-blocks elsewhere. Found once, when the TUI starts.
-    pub picker: Option<ratatui_image::picker::Picker>,
+    /// The images of the cards on screen and the composer's previews.
+    pub pictures: pictures::Pictures,
     /// Whether the reader writes its links as terminal hyperlinks.
     pub hyperlinks: bool,
-    pub images: HashMap<String, ratatui_image::protocol::StatefulProtocol>,
-    /// The preview of each image attached in the composer, by chip.
-    pub previews: HashMap<u64, ratatui_image::protocol::StatefulProtocol>,
     /// What each thread of the selected agent does, as its own route last said.
     pub threads: Option<(AgentId, Vec<Activity>)>,
     threads_asked: Option<(AgentId, Revision, i64)>,
@@ -868,7 +868,7 @@ pub fn run() -> Result<()> {
         .map(|target| {
             let (tx, rx) = mpsc::sync_channel::<Msg>(64);
             let mut app = App::with_target(tx, target);
-            app.picker = Some(picker.clone());
+            app.pictures = pictures::Pictures::new(Some(picker.clone()));
             app.hyperlinks = std::env::var("TERM").map_or(true, |term| term != "dumb");
             app.start_view_feed();
             (app, rx)
@@ -1287,10 +1287,8 @@ impl App {
             daemon_identity: None,
             files: HashMap::new(),
             loading: HashSet::new(),
-            picker: cfg!(test).then(ratatui_image::picker::Picker::halfblocks),
+            pictures: pictures::Pictures::new(cfg!(test).then(ratatui_image::picker::Picker::halfblocks)),
             hyperlinks: false,
-            images: HashMap::new(),
-            previews: HashMap::new(),
             threads: None,
             threads_asked: None,
             histories: HashMap::new(),
@@ -1868,14 +1866,15 @@ impl App {
 
     /// Loads a stored file once, by its content route.
     fn fetch(&mut self, route: &str) {
-        if self.files.contains_key(route) || !self.loading.insert(route.to_string()) {
+        if self.files.contains_key(route) || self.pictures.has(route) || !self.loading.insert(route.to_string()) {
             return;
         }
         let route = route.to_string();
+        let load = self.pictures.loader();
         self.spawn(move |tx, target| {
             let result = Client::for_target(target, Duration::from_secs(30))
                 .content(&route)
-                .map(files::FileBody::classify)
+                .map(load)
                 .map_err(|e| format!("{e:#}"));
             let _ = tx.send(Msg::File { route, result });
         });
@@ -1911,7 +1910,7 @@ impl App {
             bytes,
             upload: Upload::Sending,
         };
-        let preview = self.picker.is_some() && chip.image();
+        let preview = self.pictures.graphics() && chip.image();
         c.chips.push(chip);
         self.spawn(move |tx, target| {
             if preview && let Ok(image) = image::open(&path) {
@@ -1958,7 +1957,7 @@ impl App {
             for r in self.reviews.values_mut() {
                 r.chips.retain(|c| c.seq != seq);
             }
-            self.previews.remove(&seq);
+            self.pictures.forget_preview(seq);
             self.fail(trf!(
                 "Could not attach {name}: {e}",
                 "No se pudo adjuntar {name}: {e}"
@@ -2221,11 +2220,15 @@ impl App {
             Msg::McpOpened { card, server, result } => self.mcp_opened(card, server, result),
             Msg::File { route, result } => {
                 self.loading.remove(&route);
-                if let (Ok(files::FileBody::Image(img)), Some(picker)) = (&result, &self.picker) {
-                    self.images
-                        .insert(route.clone(), picker.new_resize_protocol((**img).clone()));
+                match result {
+                    Ok(files::FileBody::Image { image, pixels }) => self.pictures.arrived(&route, image, pixels),
+                    result => {
+                        if let Err(error) = &result {
+                            self.pictures.failed(&route, error);
+                        }
+                        self.files.insert(route.clone(), result);
+                    }
                 }
-                self.files.insert(route.clone(), result);
                 if self.reader.as_ref().is_some_and(|r| {
                     r.parts.iter().any(|p| p.key().as_deref() == Some(route.as_str()))
                 }) {
@@ -2233,11 +2236,7 @@ impl App {
                 }
             }
             Msg::Uploaded { seq, result } => self.uploaded(seq, result),
-            Msg::Preview { seq, image } => {
-                if let Some(p) = self.picker.as_ref() {
-                    self.previews.insert(seq, p.new_resize_protocol(image));
-                }
-            }
+            Msg::Preview { seq, image } => self.pictures.add_preview(seq, image),
             Msg::FormView {
                 view,
                 project,
@@ -2860,7 +2859,7 @@ impl App {
             KeyCode::Enter => self.submit(),
             KeyCode::Backspace if c.input.text().is_empty() && !c.chips.is_empty() => {
                 if let Some(chip) = c.chips.pop() {
-                    self.previews.remove(&chip.seq);
+                    self.pictures.forget_preview(chip.seq);
                 }
             }
             _ => {
@@ -2903,7 +2902,7 @@ impl App {
         let attachments = dropped::stored(&c.chips);
         if !matches!(c.target, Target::Comment { .. } | Target::General { .. }) {
             for chip in &c.chips {
-                self.previews.remove(&chip.seq);
+                self.pictures.forget_preview(chip.seq);
             }
         }
         match c.target {
@@ -3013,7 +3012,7 @@ impl App {
             return;
         }
         for chip in &c.chips {
-            self.previews.remove(&chip.seq);
+            self.pictures.forget_preview(chip.seq);
         }
         self.submit_view_request(request, None);
     }
@@ -3193,7 +3192,6 @@ impl App {
         let Some(r) = self.reader.as_mut() else {
             return;
         };
-        let drawn = self.picker.as_ref().filter(|p| files::graphics(p.protocol_type()).is_some());
         let mut blocks = vec![];
         for part in &r.parts {
             match part {
@@ -3214,19 +3212,12 @@ impl App {
                         blocks.push(Block::para(&files::not_read(*kind, *size)).opening(opens));
                         continue;
                     }
+                    if *kind == Some(alondra_view_model::AttachmentKind::Image) || (self.pictures.has(route) && !self.files.contains_key(route)) {
+                        blocks.push(Block::attached_image(name, route, *size));
+                        continue;
+                    }
                     match self.files.get(route) {
                         Some(Ok(files::FileBody::Text(text))) => blocks.extend(md::parse(text)),
-                        Some(Ok(body @ files::FileBody::Image(img))) if drawn.is_some() && self.images.contains_key(route) => {
-                            let (font_w, font_h) = drawn.map_or((10, 20), |picker| {
-                                let font = picker.font_size();
-                                (font.width, font.height)
-                            });
-                            let cells = |px: u32, cell: u16| u16::try_from(px.div_ceil(u32::from(cell.max(1)))).unwrap_or(u16::MAX);
-                            blocks.push(
-                                Block::image(&files::not_text(body, *size), cells(img.width(), font_w), cells(img.height(), font_h))
-                                    .opening(opens),
-                            );
-                        }
                         Some(Ok(body)) => blocks.push(Block::para(&files::not_text(body, *size)).opening(opens)),
                         Some(Err(e)) => blocks.push(Block::para(&trf!(
                             "Could not load the file: {e}",

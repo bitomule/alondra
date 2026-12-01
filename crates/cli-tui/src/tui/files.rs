@@ -8,7 +8,8 @@ use alondra_view_model::{Attachment, AttachmentKind};
 #[derive(Clone)]
 pub enum FileBody {
     Text(String),
-    Image(Arc<image::DynamicImage>),
+    /// `pixels` is the file's own size, which a kept image may be smaller than.
+    Image { image: Arc<image::DynamicImage>, pixels: (u32, u32) },
     Binary { bytes: usize },
 }
 
@@ -17,7 +18,8 @@ impl FileBody {
         if let Ok(format) = image::guess_format(&bytes)
             && let Ok(img) = image::load_from_memory_with_format(&bytes, format)
         {
-            return FileBody::Image(Arc::new(img));
+            let pixels = (img.width(), img.height());
+            return FileBody::Image { image: Arc::new(img), pixels };
         }
         let size = bytes.len();
         match String::from_utf8(bytes) {
@@ -90,14 +92,7 @@ pub fn not_read(kind: Option<AttachmentKind>, bytes: Option<u64>) -> String {
 /// What stands in for a file that is not text: its kind, size, and the key that opens it.
 pub fn not_text(body: &FileBody, bytes: Option<u64>) -> String {
     match body {
-        FileBody::Image(img) => {
-            let (w, h) = (img.width(), img.height());
-            let size = bytes.map(|b| format!(" · {}", size(b as usize))).unwrap_or_default();
-            trf!(
-                "Image {w}×{h}{size} · v opens it in Preview",
-                "Imagen {w}×{h}{size} · v la abre en Vista Previa"
-            )
-        }
+        FileBody::Image { pixels, .. } => image_caption(*pixels, bytes),
         FileBody::Binary { bytes } => {
             let s = size(*bytes);
             trf!(
@@ -107,6 +102,15 @@ pub fn not_text(body: &FileBody, bytes: Option<u64>) -> String {
         }
         FileBody::Text(_) => String::new(),
     }
+}
+
+/// What an attached image says: its pixels, its size and the key that opens it.
+pub fn image_caption((w, h): (u32, u32), bytes: Option<u64>) -> String {
+    let size = bytes.map(|b| format!(" · {}", size(b as usize))).unwrap_or_default();
+    trf!(
+        "Image {w}×{h}{size} · v opens it in Preview",
+        "Imagen {w}×{h}{size} · v la abre en Vista Previa"
+    )
 }
 
 /// "12 KB", "3.4 MB".
@@ -166,7 +170,7 @@ mod tests {
         for (what, bytes, want) in cases {
             let got = match FileBody::classify(bytes) {
                 FileBody::Text(_) => "text",
-                FileBody::Image(_) => "image",
+                FileBody::Image { .. } => "image",
                 FileBody::Binary { .. } => "binary",
             };
             assert_eq!(got, want, "{what}");
