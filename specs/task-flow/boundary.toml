@@ -47,6 +47,9 @@ inputs = [
   "crates/engine-orchestrator/src/orchestrator_inbox.rs",
   "plugin/skills/alondra/SKILL.md",
   "plugin-orchestrator/skills/alondra-orchestrator/SKILL.md",
+  "crates/domain-rules/BUILD.bazel",
+  "crates/views/BUILD.bazel",
+  "crates/scenarios/BUILD.bazel",
 ]
 depends_on = ["spec-engine"]
 
