@@ -484,3 +484,27 @@ fn the_pr_identity_names_no_provider() {
         assert!(seen.iter().any(|name| name == field), "{field} is serialized");
     }
 }
+
+/// The node pushes new commits, a read at the old commit finds another branch and head and
+/// calls the address reused, and the node registers the same pull request again at its new
+/// head. The unreadable record is replaced: it never joins a delivery nor holds it back.
+// spec: task-flow.replaced-pr-record/old-record-leaves-the-task
+// spec: task-flow.replaced-pr-record/delivery-carries-only-the-new-record
+#[test]
+fn registering_a_pull_request_again_replaces_its_unresolvable_record() {
+    const NEWER_HEAD: &str = "3333333333333333333333333333333333333333";
+    let old = id(OLD, 42);
+    let mut s = unresolvable();
+    let outcome = register(&mut s, OLD, 42, NEWER_HEAD).unwrap();
+    let new = PrId::from(format!("{}~2", old.0));
+    assert_eq!(outcome.created_ids, vec![new.0.clone()]);
+    assert!(matches!(s.pull_requests[&old].tracking, PrTracking::Detached { .. }), "{:?}", s.pull_requests[&old].tracking);
+    no_remote_effects(&outcome, &s);
+    let task = &s.tasks[&TaskId::from(TASK)];
+    assert_eq!(s.open_prs(task).map(|pr| pr.id.clone()).collect::<Vec<_>>(), vec![new.clone()]);
+    let open: Vec<PrId> = s.open_prs(&s.tasks[&TaskId::from(TASK)]).map(|pr| pr.id.clone()).collect();
+    deliver(&mut s, &open);
+    let InteractionPayload::Delivery { targets, .. } = &s.interactions[&InteractionId::from("final")].payload else { panic!("a delivery") };
+    assert_eq!(targets, &vec![DeliveryTarget::PullRequest { pr_id: new.clone(), head: NEWER_HEAD.into() }]);
+    assert_eq!(cards(&s), vec![new]);
+}

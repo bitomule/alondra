@@ -1,6 +1,9 @@
 const ANY_SEGMENTS: &str = "**";
 
 pub(crate) fn matches(pattern: &str, path: &str) -> bool {
+    if !pattern.contains('*') {
+        return pattern == path;
+    }
     let pattern = collapsed(pattern);
     let path: Vec<&str> = path.split('/').collect();
     segments(&pattern, &path)
@@ -41,6 +44,9 @@ fn segments(pattern: &[&str], path: &[&str]) -> bool {
 }
 
 fn segment_matches(pattern: &str, segment: &str) -> bool {
+    if !pattern.contains('*') {
+        return pattern == segment;
+    }
     let pattern: Vec<char> = pattern.chars().collect();
     let segment: Vec<char> = segment.chars().collect();
     let width = segment.len() + 1;

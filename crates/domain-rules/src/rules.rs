@@ -3181,6 +3181,7 @@ pub(crate) fn apply(
                 ),
                 None => pr_id.clone(),
             };
+            replace_unresolvable_records(domain, task_id, host, repository, *number);
             adopt_pr(domain, PullRequest::registered(pr_id.clone(), task_id.clone(), host.clone(), repository.clone(), *number,
                 sha.clone(), base.clone(), PrState::Open, None, allowed_methods.clone()))?;
             created.push(pr_id.0.clone());

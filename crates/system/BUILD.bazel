@@ -71,6 +71,16 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
+filegroup(
+    name = "spec_reading_files",
+    srcs = [
+        "BUILD.bazel",
+        "src/spec_hashes_tests.rs",
+        "src/spec_worktree.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 repo_tree()
 
 # Every edit of the rules recompiles this test crate: incremental, that takes 5-15 s instead of 15-37 s

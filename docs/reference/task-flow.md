@@ -95,5 +95,5 @@ cannot be read, the daemon's log says why and the card keeps saying the evidence
 
 The component owns the domain's rules for stages, specs, validation and continuations. They decide
 on the domain's state alone and read a worktree only through the spec engine and the domain's
-ports, the only component they depend on being the spec engine. Their tests are in one file per
-suite: the rules suite and the views suite.
+ports, the only component they depend on being the spec engine. Their tests are the files each
+suite of the boundary lists: the rules, views and reading suites.
