@@ -1258,7 +1258,20 @@ transitions = ["Running -> Met", "Running -> Unmet", "Running -> Incomplete", "I
   fingerprint, and keeps the record; a validator that ends before it records leaves its
   `Running` items `Incomplete`, and the next validator of the round owes them again (`Running`).
   `Incomplete` never counts as passed or failed.
-- **Persistence and restart**: inside its round's row of `task_validations`.
+- **Concurrency**: a validator's `record_validation`, like `ready_for_validation`, is answered
+  within the delivery budget (`delivery_review.rs::DeliveryReviews::validate`): with its outcome,
+  or `validation_pending` while the work goes on without the call. The same call sent again by
+  the same sender with the same arguments joins the work under way, whatever its command id
+  (`domain_api.rs::validation_fingerprint`); a different record runs on its own. Alondra reads the
+  round's commit before the command enters the producer workers, so a slow git never holds back
+  other nodes' cards, and two calls that need the same commit share one reading
+  (`validation_checks.rs::CommitReadings`). A record that runs again after its outcome was handed
+  over replaces the record of the same subject, kind and fingerprint (`ValidationRecord`s are kept
+  once per fingerprint by `TaskValidation::push_record`).
+- **Persistence and restart**: inside its round's row of `task_validations`. The readings of the
+  last 8 commits a validation needed are an in-memory copy of git's objects, never a source of
+  truth: a commit never changes, a reading git could not finish is not kept, and a restart reads
+  the commit again. A call running when the daemon stops stored nothing; the node sends it again.
 
 ## Cards, plans, documents and requests (`CARDS`)
 

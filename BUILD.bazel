@@ -82,6 +82,8 @@ filegroup(
         "//crates/core:sdd_record_files",
         "//crates/domain-model:sdd_record_files",
         "//crates/store-sqlite:sdd_record_files",
+        "//crates/cli-mcp:node_calls_files",
+        "//crates/daemon-server:node_calls_files",
         "//crates/daemon-server:task_flow_files",
         "//crates/domain-model:task_flow_files",
         "//crates/engine-ports:task_flow_files",
@@ -264,4 +266,9 @@ exports_files(
         "specs/tui-commands/boundary.toml",
     ],
     visibility = ["//crates/cli-tui:__pkg__", "//crates/views:__pkg__"],
+)
+
+exports_files(
+    ["specs/node-calls/boundary.toml"],
+    visibility = ["//crates/daemon-server:__pkg__"],
 )

@@ -1154,6 +1154,15 @@ mod validation_calls {
         (answer.0, answer.1["code"].as_str().unwrap_or_default())
     }
 
+    const NODE_CALLS: &str = include_str!("../../../../specs/node-calls/boundary.toml");
+
+    // spec: node-calls.boundary/depends-only-on-task-flow
+    #[test]
+    fn the_only_component_the_calls_depend_on_is_the_task_flow() {
+        let listed: Vec<&str> = NODE_CALLS.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
+        assert_eq!(listed, [r#"["task-flow"]"#]);
+    }
+
     // spec: node-calls.validation-calls/slow-record-answers-pending
     #[tokio::test]
     async fn a_record_that_waits_on_git_is_answered_still_under_way_within_the_wait() {
