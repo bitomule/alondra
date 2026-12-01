@@ -1292,3 +1292,23 @@ fn a_task_that_already_holds_a_question_repeating_the_wait_waits_and_goes_on_onc
     goes_on(&s, "Shipping is never refunded");
     assert!(s.open(&s.interactions[&InteractionId::from("again")]), "nothing is withdrawn");
 }
+
+// spec: task-flow.spec-decision-wait/no-delivery-while-waiting
+#[test]
+fn while_a_change_of_the_specs_waits_its_open_pull_request_is_neither_delivered_nor_sent_back() {
+    let mut s = waiting();
+    must(&mut s, Actor::System, covering(HEAD, true, vec![], 0, vec![alondra_domain_model::SpecFileChange { path: REFUNDS_PATH.into(), approved: false }]));
+    let cards = s.interactions.len();
+
+    let refused = exec(&mut s, node("a"), present_pull_request("result-1", PR, HEAD)).unwrap_err();
+    assert_eq!(refused.code, "spec_change_open", "{}", refused.message);
+
+    let closed = exec(&mut s, orchestrator(), Command::CancelTask { task_id: "t".into(), reason: None });
+    assert!(closed.is_err(), "closing the task changes nothing while the change waits: {closed:?}");
+    assert_eq!(s.interactions.len(), cards, "nothing reaches the user");
+    assert!(lifecycle(&s).pending_inputs().is_empty(), "the agent is told nothing: {:?}", told(&s));
+    assert!(stall_cases(&s).is_empty(), "no case for the orchestrator");
+    assert_eq!(lifecycle(&s).awaits(), Some(&alondra_domain::Await::User(amendment_card())), "the task still waits for the user on the change's card");
+    assert_eq!(the(&s, "t").state, TaskState::NeedsYou);
+    assert_aggregate_rules(&s);
+}
