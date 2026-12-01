@@ -48,4 +48,11 @@ fn only_a_local_writable_volume_takes_builds() {
     for (read_only, local, watched) in [(false, true, true), (true, true, false), (false, false, false)] {
         assert_eq!(takes_builds(read_only, local), watched, "read-only {read_only}, local {local}");
     }
+    // The volume macOS keeps its system on is sealed read-only.
+    #[cfg(target_os = "macos")]
+    {
+        let system = Path::new("/System/Library");
+        assert!(space(system).is_some(), "it can be read");
+        assert_eq!(volume(system), None, "and no build can write to it");
+    }
 }

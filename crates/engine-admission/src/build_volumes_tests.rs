@@ -135,6 +135,18 @@ fn a_low_build_volume_holds_no_turn_of_a_node_at_work() {
     start(&domain, "echo", SAMPLE);
     read_the_mac(&domain, 2 * SAMPLE);
     assert_eq!(domain.admission().paused(&*domain, "agent-echo"), None);
+    wants_another_turn(&domain, "echo");
+    assert!(domain.state().unwrap().waits_for_turn(&"echo".into()), "its next turn waits for the gate");
+    assert!(domain.admission().may_take_turn(&*domain, &"echo".into(), 3 * SAMPLE), "the gate lets it take it");
+    assert_eq!(domain.admission().paused(&*domain, "agent-echo"), None);
+}
+
+/// The node of `id` ends its turn and is told something more, so its next turn asks the gate.
+fn wants_another_turn(domain: &DomainRuntime, id: &str) {
+    let turn = domain.state().unwrap().lifecycle_of(&id.into()).unwrap().turn().unwrap().as_str().to_owned();
+    run(domain, Actor::System, Command::RecordTurnBoundary { task_id: id.into(), generation: 1, turn, failure: None, failed: None });
+    crate::wiring::engine(domain).working(&format!("agent-{id}"), None);
+    run(domain, Actor::System, Command::TellNode { task_id: id.into(), text: "Go on".into(), from_user: false, answers: None });
 }
 
 // spec: disk-gate.build-volumes/recovery-needs-margin
