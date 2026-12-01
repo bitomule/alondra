@@ -128,7 +128,7 @@ dependencies = [
  "alondra-domain-rules",
  "alondra-e2e",
  "alondra-host",
- "alondra-spec-engine",
+ "alondra-spec-cli",
  "alondra-view-model",
  "alondra-views",
  "anyhow",
@@ -1005,6 +1005,18 @@ name = "alondra-scenarios-transcript"
 version = "0.3.79"
 dependencies = [
  "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "alondra-spec-cli"
+version = "0.3.78"
+dependencies = [
+ "alondra-spec-engine",
+ "anyhow",
+ "clap",
+ "libc",
  "serde_json",
  "tempfile",
 ]

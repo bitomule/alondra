@@ -162,7 +162,7 @@ fn waits_until_it_is_stopped() {
 fn a_command_is_stopped_at_its_time_limit() {
     let root = Directory::new();
     std::fs::create_dir_all(&*root).unwrap();
-    let waiting = [std::env::current_exe().unwrap().display().to_string(), "--ignored".to_owned(), "--exact".to_owned(), "spec::tests::waits_until_it_is_stopped".to_owned()];
+    let waiting = [std::env::current_exe().unwrap().display().to_string(), "--ignored".to_owned(), "--exact".to_owned(), "tests::waits_until_it_is_stopped".to_owned()];
 
     let outcome = execute(&root, &waiting, &Limits { time: Duration::from_millis(300), output: 1024 }, &mut vec![]);
 
@@ -170,7 +170,7 @@ fn a_command_is_stopped_at_its_time_limit() {
 }
 
 fn this_test(name: &str) -> Vec<String> {
-    vec![std::env::current_exe().unwrap().display().to_string(), "--ignored".to_owned(), "--exact".to_owned(), format!("spec::tests::{name}")]
+    vec![std::env::current_exe().unwrap().display().to_string(), "--ignored".to_owned(), "--exact".to_owned(), format!("tests::{name}")]
 }
 
 fn is_running(process: i32) -> bool {
@@ -225,7 +225,7 @@ fn output_within_the_limit_is_copied_whole() {
     execute(&root, &passing(), &Limits { time: Duration::from_secs(60), output: 1024 * 1024 }, &mut out);
 
     let out = String::from_utf8(out).unwrap();
-    assert!(out.contains("spec::tests::output_within_the_limit_is_copied_whole: test"), "{out}");
+    assert!(out.contains("tests::output_within_the_limit_is_copied_whole: test"), "{out}");
     assert!(out.trim_end().ends_with(" benchmarks"), "{out}");
 }
 

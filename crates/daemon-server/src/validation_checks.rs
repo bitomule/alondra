@@ -61,19 +61,21 @@ fn task_components(project: &engine::Project, task: &Task) -> BTreeSet<String> {
     named
 }
 
-/// The files of `changed` that belong to none of the task's components nor to the specs
-/// themselves.
+/// The files of `changed` that belong to none of the task's components nor to the specs themselves:
+/// those the spec engine classifies as another component's or as nobody's, and that no component of
+/// the task owns or names as an input.
 fn outside(project: &engine::Project, task: &Task, changed: &[String]) -> Vec<String> {
     let names = task_components(project, task);
-    let settings = project.settings();
-    let dirs: Vec<String> = [Some(&settings.specs.dir), settings.decisions.enabled.then_some(&settings.decisions.dir), settings.reference.enabled.then_some(&settings.reference.dir)]
-        .into_iter().flatten().map(|dir| format!("{}/", dir.trim_end_matches('/'))).collect();
-    changed.iter()
-        .filter(|path| path.as_str() != specs::SETTINGS_PATH && !dirs.iter().any(|dir| path.starts_with(dir.as_str())))
-        .filter(|path| !project.components().iter().filter(|c| names.contains(&c.id))
-            .any(|c| c.owns.iter().chain(&c.inputs).any(|pattern| engine::matches(pattern, path))))
-        .cloned()
-        .collect()
+    let named_by_the_task = |path: &str| {
+        project.components().iter().filter(|component| names.contains(&component.id))
+            .any(|component| component.owns.iter().chain(&component.inputs).any(|pattern| engine::matches(pattern, path)))
+    };
+    let classified_inside = |path: &str| match project.classify(path) {
+        engine::Coverage::Covered { component: None } => true,
+        engine::Coverage::Covered { component: Some(component) } => names.contains(&component),
+        _ => false,
+    };
+    changed.iter().filter(|path| !classified_inside(path) && !named_by_the_task(path)).cloned().collect()
 }
 
 /// Fills in a validation command what Alondra reads of the task's worktree, in place of whatever
@@ -791,6 +793,73 @@ mod tests {
 
     fn delivery() -> InteractionId {
         InteractionId("result-1".into())
+    }
+
+    const REST_BOUNDARY: &str = "id = \"legacy\"\nowns_rest = true\ndepends_on = []\n";
+    const REST_FEATURE: &str = "@spec:legacy.boundary\nFeature: The rest\n\n  @id:alone @boundary:dependencies\n  Scenario: The rest names no dependency\n    Given the boundary of legacy\n    When it is read\n    Then it names none\n";
+
+    /// A project whose component `billing` owns `crates/billing/**` and also names `billing_inputs`,
+    /// beside the component `legacy`, which owns the rest.
+    fn project_with_a_rest_owner(billing_inputs: &str) -> engine::Project {
+        let tree = Tree(BTreeMap::new())
+            .with("alondra.toml", SETTINGS)
+            .with("specs/billing/boundary.toml", &format!("id = \"billing\"\nowns = [\"crates/billing/**\"]\ninputs = [{billing_inputs}]\n"))
+            .with("specs/billing/partial.feature", FEATURE)
+            .with("specs/legacy/boundary.toml", REST_BOUNDARY)
+            .with("specs/legacy/boundary.feature", REST_FEATURE);
+        engine::load(&tree).expect("the specs load")
+    }
+
+    /// A task whose validation lists the suites `subjects`.
+    fn validating(subjects: &[&str]) -> Task {
+        let mut task = task(ExecutionRole::Validator);
+        let items = subjects.iter().map(|subject| RoundItem { subject: (*subject).into(), kind: ValidationKind::Suite, inputs: Default::default(), state: ValidationState::Met, reason: None }).collect();
+        task.validation.rounds.push(ValidationRound { number: 1, head: sha('1'), implemented: sha('1'), items, scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false });
+        task
+    }
+
+    fn changed(paths: &[&str]) -> Vec<String> {
+        paths.iter().map(|path| (*path).to_owned()).collect()
+    }
+
+    // spec: task-flow.files-outside-the-task/rest-file-inside-when-the-rest-is-the-tasks
+    #[test]
+    fn a_file_of_the_rest_is_inside_a_task_of_the_rest_owner() {
+        let project = project_with_a_rest_owner("");
+
+        let outside = outside(&project, &validating(&["legacy/all-tests"]), &changed(&["tools/report.py", "crates/billing/src/lib.rs"]));
+
+        assert_eq!(outside, ["crates/billing/src/lib.rs"]);
+    }
+
+    // spec: task-flow.files-outside-the-task/rest-file-outside-for-another-component
+    #[test]
+    fn a_file_of_the_rest_is_outside_a_task_of_another_component() {
+        let project = project_with_a_rest_owner("");
+
+        let outside = outside(&project, &validating(&["billing/unit"]), &changed(&["tools/report.py", "crates/billing/src/lib.rs"]));
+
+        assert_eq!(outside, ["tools/report.py"]);
+    }
+
+    // spec: task-flow.files-outside-the-task/input-of-the-task-is-inside
+    #[test]
+    fn a_file_a_component_of_the_task_names_as_an_input_is_inside() {
+        let project = project_with_a_rest_owner("\"Cargo.toml\"");
+
+        let outside = outside(&project, &validating(&["billing/unit"]), &changed(&["Cargo.toml"]));
+
+        assert!(outside.is_empty(), "{outside:?}");
+    }
+
+    // spec: task-flow.files-outside-the-task/spec-files-are-inside
+    #[test]
+    fn the_files_of_the_specs_are_inside_every_task() {
+        let project = project_with_a_rest_owner("");
+
+        let outside = outside(&project, &validating(&["billing/unit"]), &changed(&["specs/billing/refunds.feature", "specs/ledger/billing/suites/unit.toml", "alondra.toml"]));
+
+        assert!(outside.is_empty(), "{outside:?}");
     }
 
     #[test]

@@ -1,6 +1,17 @@
 //! `alondra spec`: what the specs of a repository need validated, and the commands that run a
 //! component's suites and record a verdict. It reads the files git lists and never talks to the
 //! service (`docs/architecture/specs.md`).
+#[macro_use]
+mod i18n;
+mod help;
+
+#[cfg(test)]
+#[path = "../../test_support.rs"]
+mod test_support;
+
+pub use i18n::{Lang, set_for_this_thread};
+pub use help::translated;
+
 use std::io::{Read, Write};
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
@@ -85,7 +96,7 @@ pub fn standalone() -> Result<()> {
 }
 
 fn standalone_command() -> clap::Command {
-    crate::help::translated(Standalone::command())
+    translated(Standalone::command())
 }
 
 pub fn run(command: SpecCmd, json: bool) -> Result<()> {
@@ -457,5 +468,4 @@ fn write_entry(root: &Path, entry: &Entry) -> Result<bool> {
 }
 
 #[cfg(test)]
-#[path = "spec_tests.rs"]
 mod tests;
