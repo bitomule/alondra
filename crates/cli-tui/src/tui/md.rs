@@ -965,12 +965,7 @@ fn grid(rows: &[Block]) -> Option<Block> {
     if targets.is_empty() {
         return None;
     }
-    // As text, each image's glyph counts in its column's width, so it stays beside the name.
-    let mut table = rows.to_vec();
-    for run in table.iter_mut().flat_map(|row| row.lines.iter_mut().flatten()) {
-        run.fmt.mark = false;
-    }
-    let grid = Grid { header: head.lines.iter().map(words).collect(), rows: grid_rows, table, tiles: Tiles::Written };
+    let grid = Grid { header: head.lines.iter().map(words).collect(), rows: grid_rows, table: rows.to_vec(), tiles: Tiles::Written };
     let mut block = Block::new(Kind::Grid(Box::new(grid)), head.depth);
     block.lines = lines;
     block.targets = targets;
@@ -1263,7 +1258,8 @@ fn table_at(blocks: &[Block], start: usize, width: usize) -> Table {
     let (mut natural, mut min) = (vec![0; columns], vec![0; columns]);
     for r in &rows {
         for (i, c) in r.lines.iter().enumerate() {
-            let text = plain(c);
+            // As drawn: the glyph of an image takes its column's width too.
+            let text: String = c.iter().filter(|run| !run.fmt.host).map(|run| run.text.as_str()).collect();
             let w = str_width(&text);
             let word = text
                 .split_whitespace()
@@ -2092,7 +2088,7 @@ mod tests {
         };
         assert_eq!(opened(&table), opened(&loose));
         assert_eq!(opened(&table), vec![Some(stored)]);
-        assert_eq!(rendered(&table, 80).join(" ").split("───────").last().map(str::trim), Some("📷 paywall"));
+        assert_eq!(rendered(&table, 80).join(" ").split('─').next_back().map(str::trim), Some("📷 paywall"));
     }
 
     #[test]

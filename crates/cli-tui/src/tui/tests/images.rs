@@ -280,7 +280,7 @@ fn a_table_that_also_holds_text_stays_a_table_of_text() {
     arrive(&mut app, 1, 200, 100);
     let buffer = frame(&mut app, 180, 50);
     let screen = text(&buffer);
-    assert!(screen.contains("es     │ ok") && screen.contains("en     │ 📷") && screen.contains("en.png"), "{screen}");
+    assert!(screen.contains("es     │ ok") && screen.contains("en     │ 📷 en.png"), "{screen}");
     assert!(drawn(&buffer).is_empty() && !buffer.content.iter().any(|cell| cell.symbol().contains("\u{1b}_G")), "{screen}");
 }
 
