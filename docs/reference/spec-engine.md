@@ -42,6 +42,13 @@ scenario says, is a judgment, and it is always labelled as one.
 Validating only compares and reports. It never runs a command and never starts an agent: it says
 what is missing, and whoever is in charge runs it and records the result.
 
+Most files a fingerprint covers are only hashed, never parsed: the sources a component owns and
+the captures a judged scenario points at. For those the engine asks its caller for the file's
+SHA-256 instead of its bytes, so a caller that already knows it (the service keeps it by git
+object) hands it over without reading the file again, and the fingerprint is the same either way.
+A pattern or a segment with no star is compared as a whole, not letter by letter, because a
+repository of thousands of files is matched against every pattern of every component.
+
 ## Settings, decisions and this reference
 <!-- section: spec-engine.documents explains: spec-engine.settings, spec-engine.decisions, spec-engine.reference, spec-engine.packet, decision:settings-in-one-committed-file, decision:three-levels-only-specs-rule -->
 

@@ -234,6 +234,7 @@ fn drafted() -> (DomainState, InteractionId, String) {
     (s, card, zero)
 }
 
+// spec: task-flow.orphaned-spec-change/a-live-card-still-blocks
 #[test]
 fn the_implementer_asks_for_a_change_the_author_drafts_it_and_the_user_approves_it() {
     let (mut s, card, zero) = drafted();
@@ -258,6 +259,21 @@ fn the_implementer_asks_for_a_change_the_author_drafts_it_and_the_user_approves_
     let record = written(&s);
     must(&mut s, Actor::System, record);
     assert!(told(&s).iter().any(|text| text.contains(PARTIAL_PATH) && text.contains("Commit them")), "then it is told to commit it");
+    assert_aggregate_rules(&s);
+}
+
+// spec: task-flow.orphaned-spec-change/asking-again-drops-the-orphan
+#[test]
+fn a_change_whose_card_closed_unanswered_never_blocks_the_task_and_can_be_asked_again() {
+    let (mut s, card, _) = drafted();
+    begin(&mut s, "stage-3").unwrap();
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 3, resumes: false, ended_work: vec![], by_alondra: true });
+    admit(&mut s, "d", 4);
+    s.retire(&card);
+    must(&mut s, node("d"), Command::RequestSpecChange { task_id: "t".into(), reason: "A refund of zero is still not covered".into() });
+    let specs = specs_of(&s);
+    assert_eq!(specs.amendment("a1").map(|a| a.state), Some(AmendmentState::Rejected), "the change nobody can decide is dropped");
+    assert_eq!(specs.amendment("a2").map(|a| a.state), Some(AmendmentState::Requested), "and the new request waits for a draft");
     assert_aggregate_rules(&s);
 }
 

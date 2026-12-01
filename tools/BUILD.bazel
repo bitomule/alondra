@@ -9,7 +9,7 @@ sh_test(
     name = "ci_test",
     size = "small",
     srcs = ["tests/test_ci.py"],
-    data = ["//:.bazelrc", "//.github/workflows:ci.yml", "//bazel/env:tools.bzl"],
+    data = ["//:.bazelrc", "//:MODULE.bazel", "//.github/workflows:ci.yml"],
 )
 
 sh_test(
@@ -417,10 +417,10 @@ exports_files(
 
 repo_tree()
 
-# Every test of the package that runs by default, so a test no MUSTS.yml check names cannot go unseen.
+# Every test of the repository that carries the tag manual, which `bazelisk test //...` leaves out.
 genquery(
-    name = "default_tests",
-    expression = 'let tools_tests = filter("^//tools[:/]", kind(".*_test rule", siblings(deps(//:tree)))) in $tools_tests except attr(tags, manual, $tools_tests)',
+    name = "manual_tests",
+    expression = 'attr(tags, manual, kind(".*_test rule", siblings(deps(//:tree))))',
     scope = ["//:tree"],
 )
 
@@ -428,13 +428,14 @@ sh_test(
     name = "tools_tests_checked_test",
     srcs = ["tests/test_tools_tests_checked.py"],
     data = [
-        ":default_tests",
-        "musts_scopes.py",
-        "//:MUSTS.yml",
+        ":manual_tests",
+        "tests/manual_tests.txt",
+        "//:alondra.toml",
+        "//:specs/legacy/boundary.toml",
     ],
     env = {
-        "DEFAULT_TESTS": "$(rootpath :default_tests)",
-        "MUSTS_MANIFEST": "$(rootpath //:MUSTS.yml)",
+        "MANUAL_TESTS": "$(rootpath :manual_tests)",
+        "MANUAL_TESTS_LIST": "$(rootpath tests/manual_tests.txt)",
     },
     size = "small",
 )

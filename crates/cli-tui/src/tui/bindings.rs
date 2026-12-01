@@ -359,10 +359,17 @@ impl App {
         if sends {
             t.add(vec![char('s')], "s", tr!("send your comments", "enviar tus comentarios"), Act::ReaderSend);
         }
+        let block = r.blocks.get(r.cursor);
+        let numbered = block.filter(|block| matches!(block.kind, super::md::Kind::Grid(_)) && !self.pictures.graphics())
+            .map_or(0, |block| block.targets.len().min(9));
+        if numbered > 0 {
+            let keys: Vec<KeyEvent> = (0..numbered).filter_map(digit).collect();
+            let hint = if numbered == 1 { "1".to_owned() } else { format!("1-{numbered}") };
+            t.add(keys, &hint, tr!("open an image", "abrir una imagen"), Act::ReaderPick);
+        }
         if let Some(view) = view {
             self.answer_bindings(t, view, true);
         }
-        let block = r.blocks.get(r.cursor);
         if block.is_some_and(|block| block.fold.is_some()) {
             t.add(vec![char('z')], "z", tr!("fold or unfold", "plegar o desplegar"), Act::ReaderFold);
         }

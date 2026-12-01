@@ -105,4 +105,4 @@ the worktree is gone; a task stored before this reads with none.
 The component owns the domain's rules for stages, specs, validation and continuations, and the
 specs a task keeps. They decide on the domain's state alone and read a worktree only through the
 spec engine and the domain's ports, the only component they depend on being the spec engine. Their
-tests are in one file per suite: the rules suite and the views suite.
+tests are the files each suite of the boundary lists: the rules, views and reading suites.
