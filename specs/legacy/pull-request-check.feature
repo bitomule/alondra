@@ -2,10 +2,11 @@
 @decision:ci-builds-the-spec-validator-from-the-pull-request
 Feature: A pull request is checked against its specs
   The check GitHub requires before a pull request merges into main is one job named "CI". It
-  compiles the spec validator "alondra-spec" with cargo from the tree of the pull request itself and
-  runs "alondra-spec validate", which runs no test and writes nothing: it ends with 0 only when every
-  suite and judgment the specs list is recorded as valid for that tree. Nothing of musts is
-  downloaded or run. The job holds no secret and can publish nothing.
+  compiles the spec validator "alondra-spec" with Bazel, through bazelisk and the "ci" configuration
+  that uses no remote cache, from the tree of the pull request itself, and runs "alondra-spec
+  validate", which runs no test and writes nothing: it ends with 0 only when every suite and
+  judgment the specs list is recorded as valid for that tree. Nothing of musts is downloaded or run.
+  The job holds no secret and can publish nothing.
 
   @id:one-job-named-ci
   Scenario: One job named CI
@@ -19,14 +20,15 @@ Feature: A pull request is checked against its specs
     Given the steps of the job "CI"
     When they are read in order
     Then the first checks out the pull request with "actions/checkout"
-    And a later step runs "cargo build --locked --release -p alondra-spec-cli --bin alondra-spec" in that checkout
-    And the last step runs the "alondra-spec" that build produced with the single argument "validate", so its exit code is the job's
+    And a later step runs "bazelisk build --config=ci //crates/alondra:alondra-spec" in that checkout
+    And the last step runs, in that checkout, the "alondra-spec" that build produced with the single argument "validate", so its exit code is the job's
 
   @id:pinned-rust
-  Scenario: The Rust toolchain is pinned
-    Given the job "CI"
-    When its Rust toolchain is read
-    Then the workflow installs one Rust version written as "<major>.<minor>.<patch>" with rustup before it builds
+  Scenario: The Rust toolchain is pinned by the repository's Bazel configuration
+    Given the workflow ".github/workflows/ci.yml"
+    When it is read
+    Then it contains neither "rustup" nor "cargo"
+    And the Rust version the build uses is the one the repository's Bazel configuration fixes
 
   @id:no-musts
   Scenario: Nothing of musts is left in the check
