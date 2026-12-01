@@ -16,6 +16,7 @@ owns = [
 ]
 inputs = [
   "crates/domain-model/src/lifecycle.rs",
+  "crates/domain-model/src/refusal.rs",
   "crates/domain-rules/src/rules.rs",
   "plugin/skills/alondra/SKILL.md",
   "plugin-orchestrator/skills/alondra-orchestrator/SKILL.md",
