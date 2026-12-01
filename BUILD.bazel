@@ -48,6 +48,7 @@ exports_files(
 filegroup(
     name = "spec_files",
     srcs = glob([
+        "BUILD.bazel",
         "specs/**",
         "docs/decisions/**",
         "docs/reference/**",
@@ -99,6 +100,7 @@ filegroup(
         "//crates/domain-model:problem_cards_files",
         "//crates/domain-rules:problem_cards_files",
         "//crates/views:problem_cards_files",
+        "//crates/system:spec_reading_files",
     ],
     visibility = ["//crates/spec-engine:__pkg__"],
 )

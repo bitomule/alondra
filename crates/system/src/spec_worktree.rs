@@ -162,6 +162,25 @@ fn keep(object: &str, bytes: &[u8]) {
     }
 }
 
+/// The most SHA-256 hashes kept for objects already hashed; past it the kept ones go.
+const KEPT_DIGESTS: usize = 100_000;
+
+/// The SHA-256 of each object hashed so far. An object's name is its content's hash, so the hash
+/// of its content never changes and is never asked of git again, while the content is not kept.
+static DIGESTS: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
+
+fn digested(object: &str) -> Option<String> {
+    DIGESTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(object).cloned()
+}
+
+fn remember(object: &str, digest: &str) {
+    let mut digests = DIGESTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if digests.len() >= KEPT_DIGESTS {
+        digests.clear();
+    }
+    digests.insert(object.to_owned(), digest.to_owned());
+}
+
 /// What a commit has read so far, and the one git that reads its files.
 #[derive(Default)]
 struct Reads {
@@ -196,6 +215,23 @@ impl Files for Commit {
         self.paths.clone()
     }
 
+    fn digest(&self, path: &str) -> Option<String> {
+        let object = self.blobs.get(path)?;
+        if let Some(digest) = digested(object) {
+            return Some(digest);
+        }
+        let bytes = {
+            let mut reads = self.read.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            match reads.files.get(path) {
+                Some(read) => read.clone(),
+                None => kept(object).or_else(|| reads.fetch(&self.root, object).flatten()),
+            }
+        }?;
+        let digest = specs::fingerprint_of(Some(&bytes)).trim_start_matches("sha256:").to_owned();
+        remember(object, &digest);
+        Some(digest)
+    }
+
     fn read(&self, path: &str) -> Option<Vec<u8>> {
         let object = self.blobs.get(path)?;
         let mut reads = self.read.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -206,33 +242,37 @@ impl Files for Commit {
             reads.files.insert(path.to_owned(), Some(bytes.clone()));
             return Some(bytes);
         }
-        if reads.stopped {
+        let bytes = reads.fetch(&self.root, object)?;
+        if let Some(bytes) = &bytes {
+            keep(object, bytes);
+        }
+        reads.files.insert(path.to_owned(), bytes.clone());
+        bytes
+    }
+}
+
+impl Reads {
+    /// The bytes git holds for `object`, `Some(None)` when it holds none, and `None` once git
+    /// cannot be started or does not answer in time: then no later file of the commit asks it.
+    fn fetch(&mut self, root: &Path, object: &str) -> Option<Option<Vec<u8>>> {
+        if self.stopped {
             return None;
         }
-        if reads.batch.is_none() {
-            match Batch::start(&self.root) {
-                Ok(batch) => reads.batch = Some(batch),
+        if self.batch.is_none() {
+            match Batch::start(root) {
+                Ok(batch) => self.batch = Some(batch),
                 Err(_) => {
-                    reads.stopped = true;
+                    self.stopped = true;
                     return None;
                 }
             }
         }
-        let read = reads.batch.as_mut().and_then(|batch| batch.object(object, CHECK_LIMIT));
-        match read {
-            Some(bytes) => {
-                if let Some(bytes) = &bytes {
-                    keep(object, bytes);
-                }
-                reads.files.insert(path.to_owned(), bytes.clone());
-                bytes
-            }
-            None => {
-                reads.batch = None;
-                reads.stopped = true;
-                None
-            }
+        let read = self.batch.as_mut().and_then(|batch| batch.object(object, CHECK_LIMIT));
+        if read.is_none() {
+            self.batch = None;
+            self.stopped = true;
         }
+        read
     }
 }
 
@@ -460,6 +500,10 @@ impl SpecWorktrees for GitSpecWorktrees {
 }
 
 #[cfg(test)]
+#[path = "spec_hashes_tests.rs"]
+mod hashes_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use alondra_domain_model::specs::SpecFiles;
@@ -486,13 +530,13 @@ mod tests {
 
     /// Every commit starts a detached `git maintenance` that repacks and deletes the loose objects
     /// and their emptied folders while the next `git add` writes them, so a fixture turns it off.
-    fn run(dir: &Path, args: &[&str]) {
+    pub(super) fn run(dir: &Path, args: &[&str]) {
         let output = Command::new("git").current_dir(dir).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1")
             .args(["-c", "user.name=Ana", "-c", "user.email=ana@example.com", "-c", "maintenance.auto=false"]).args(args).output().unwrap();
         assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
     }
 
-    const SETTINGS: &str = "format = 1\n\n[specs]\nenabled = true\n";
+    pub(super) const SETTINGS: &str = "format = 1\n\n[specs]\nenabled = true\n";
     const BOUNDARY: &str = "id = \"billing\"\nowns = [\"crates/billing/**\"]\n";
 
     #[test]
@@ -629,10 +673,10 @@ mod tests {
         assert_eq!(GitSpecWorktrees.merge_base(&root, &off, &on).unwrap(), on);
     }
 
-    const FEATURE: &str = "@spec:billing.partial\nFeature: Partial refunds\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n\n  @id:alone @boundary:dependencies\n  Scenario: Billing uses no other component\n    Given the billing crate\n    When its dependencies are listed\n    Then none is another component\n";
-    const TESTS: &str = "// spec: billing.partial/part\n#[test]\nfn part() {}\n\n// spec: billing.partial/alone\n#[test]\nfn alone() {}\n";
+    pub(super) const FEATURE: &str = "@spec:billing.partial\nFeature: Partial refunds\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n\n  @id:alone @boundary:dependencies\n  Scenario: Billing uses no other component\n    Given the billing crate\n    When its dependencies are listed\n    Then none is another component\n";
+    pub(super) const TESTS: &str = "// spec: billing.partial/part\n#[test]\nfn part() {}\n\n// spec: billing.partial/alone\n#[test]\nfn alone() {}\n";
 
-    fn started() -> usize {
+    pub(super) fn started() -> usize {
         STARTED.with(std::cell::Cell::get)
     }
 

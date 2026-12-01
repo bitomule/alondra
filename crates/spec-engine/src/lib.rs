@@ -27,6 +27,11 @@ use std::collections::BTreeMap;
 pub trait Files {
     fn paths(&self) -> Vec<String>;
     fn read(&self, path: &str) -> Option<Vec<u8>>;
+    /// The SHA-256 of a file the engine only fingerprints, in lowercase hexadecimal: a caller that
+    /// knows it already need not hand over the bytes.
+    fn digest(&self, path: &str) -> Option<String> {
+        self.read(path).map(|bytes| fingerprint::hex(&bytes))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
