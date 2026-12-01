@@ -85,6 +85,10 @@ filegroup(
     srcs = [
         "src/disk_tests.rs",
         "src/machine.rs",
+        "BUILD.bazel",
+        "src/disk.rs",
+        "src/lib.rs",
+        "src/rehearsal.rs",
     ],
     visibility = ["//:__pkg__"],
 )

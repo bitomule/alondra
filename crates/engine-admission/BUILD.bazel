@@ -68,12 +68,15 @@ exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
 filegroup(
     name = "disk_gate_files",
     srcs = [
+        "BUILD.bazel",
         "src/admission.rs",
         "src/build_volumes.rs",
         "src/build_volumes_tests.rs",
         "src/disk_gate_tests.rs",
         "src/disk_peaks.rs",
+        "src/lib.rs",
         "src/machine_watch.rs",
+        "src/pauses.rs",
     ],
     visibility = ["//:__pkg__"],
 )
