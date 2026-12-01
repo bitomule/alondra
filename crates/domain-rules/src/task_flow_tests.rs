@@ -302,11 +302,13 @@ fn a_change_approved_while_the_implementer_works_is_told_once_its_files_are_writ
     let (mut s, card) = drafted_change();
     handover_started(&mut s);
     admit(&mut s, "d", 4);
+    let before = told(&s).len();
     answer(&mut s, card, APPROVE, Some("Yes, refuse zero")).unwrap();
-    assert_eq!(told_with(&s, ZERO), Vec::<String>::new(), "nothing is told before the file is written");
+    assert_eq!(told(&s).len(), before, "nothing is told before the file is written");
     write_due(&mut s);
-    let said = told_with(&s, ZERO);
-    assert_eq!(said.len(), 1, "{said:?}");
+    let said = told(&s)[before..].to_vec();
+    assert_eq!(said.len(), 1, "one message: {said:?}");
+    assert!(said[0].contains(ZERO), "{}", said[0]);
     assert!(said[0].contains("Yes, refuse zero") && said[0].contains(PARTIAL_PATH) && said[0].contains("Commit them exactly as they are"), "{}", said[0]);
 }
 
@@ -315,10 +317,12 @@ fn a_change_approved_while_the_implementer_works_is_told_once_its_files_are_writ
 fn a_change_approved_once_its_change_of_role_started_reaches_the_new_implementer_once() {
     let (mut s, card) = drafted_change();
     handover_started(&mut s);
+    let before = told(&s).len();
     answer(&mut s, card, APPROVE, Some("Yes, refuse zero")).unwrap();
     write_due(&mut s);
-    let said = told_with(&s, ZERO);
-    assert_eq!(said.len(), 1, "{said:?}");
+    let said = told(&s)[before..].to_vec();
+    assert_eq!(said.len(), 1, "one message: {said:?}");
+    assert!(said[0].contains(ZERO), "{}", said[0]);
     assert!(said[0].contains(PARTIAL_PATH) && said[0].contains("Commit them exactly as they are"), "{}", said[0]);
     admit(&mut s, "d", 4);
     let input = s.lifecycle_journal[&TaskId::from("t")].iter().find_map(|record| match record {
@@ -333,10 +337,14 @@ fn a_change_approved_once_its_change_of_role_started_reaches_the_new_implementer
 #[test]
 fn a_change_approved_before_its_change_of_role_starts_is_told_by_the_packet_alone() {
     let (mut s, card) = drafted_change();
+    let before = told(&s).len();
     answer(&mut s, card, APPROVE, Some("Yes, refuse zero")).unwrap();
     write_due(&mut s);
-    assert_eq!(told_with(&s, ZERO), Vec::<String>::new(), "the packet of the new implementer says it");
-    assert_eq!(told_with(&s, "Commit them"), Vec::<String>::new());
+    assert_eq!(told(&s).len(), before, "no message: the packet of the new implementer says it");
+    let specs = the(&s, "t").specs;
+    let amendment = specs.amendment("a1").unwrap();
+    assert_eq!((amendment.state, amendment.words.as_deref()), (AmendmentState::Approved, Some("Yes, refuse zero")), "the packet reads it approved with the user's words");
+    assert!(amendment.files.contains_key(PARTIAL_PATH) && specs.approved.unwrap().unwritten.is_empty(), "and its file written");
 }
 
 // spec: task-flow.approval-notice/rejected-told-once
@@ -376,11 +384,13 @@ fn a_lasting_decision_accepted_once_a_change_of_role_started_reaches_the_new_imp
     must(&mut s, node("c"), Command::ProposeDecision { task_id: "t".into(), decision: fields, files, check });
     let card = the(&s, "t").specs.proposed_decisions[0].card.clone();
     handover_started(&mut s);
+    let before = told(&s).len();
     answer(&mut s, card, APPROVE, Some("Yes, keep them simple")).unwrap();
-    assert_eq!(told_with(&s, "Refunds stay simple"), Vec::<String>::new(), "nothing is told before the file is written");
+    assert_eq!(told(&s).len(), before, "nothing is told before the file is written");
     write_due(&mut s);
-    let said = told_with(&s, "Refunds stay simple");
-    assert_eq!(said.len(), 1, "{said:?}");
+    let said = told(&s)[before..].to_vec();
+    assert_eq!(said.len(), 1, "one message: {said:?}");
+    assert!(said[0].contains("Refunds stay simple"), "{}", said[0]);
     assert!(said[0].contains("Yes, keep them simple") && said[0].contains("docs/decisions/keep-refunds.md") && said[0].contains("Commit them exactly as they are"), "{}", said[0]);
 }
 
@@ -388,12 +398,14 @@ fn a_lasting_decision_accepted_once_a_change_of_role_started_reaches_the_new_imp
 #[test]
 fn a_plan_with_specs_approved_during_the_turn_of_a_task_without_stages_is_told_once_written() {
     let mut s = proposed();
+    let before = told(&s).len();
     answer(&mut s, plan_id(), Hold::APPROVE, None).unwrap();
     must(&mut s, Actor::System, Command::RecordDecisionSettled { task_id: "t".into(), generation: 1, epoch: 7 });
-    assert_eq!(told_with(&s, REFUNDS_PATH), Vec::<String>::new(), "nothing about the specs is told before they are written");
+    assert_eq!(told(&s).len(), before, "nothing is told before the specs are written");
     write_due(&mut s);
-    let said = told_with(&s, REFUNDS_PATH);
-    assert_eq!(said.len(), 1, "{said:?}");
+    let said = told(&s)[before..].to_vec();
+    assert_eq!(said.len(), 1, "one message: {said:?}");
+    assert!(said[0].contains(REFUNDS_PATH), "{}", said[0]);
     assert!(said[0].contains("Commit them exactly as they are"), "{}", said[0]);
 }
 

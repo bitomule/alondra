@@ -1498,6 +1498,22 @@ mod tests {
         assert_eq!(owed.refusal(Some(ExecutionRole::Implementer)).unwrap().code, "validation_required", "checking out main does not hide the pull request");
     }
 
+    // spec: task-flow.uncovered-files/ignoring-needs-approval
+    #[test]
+    fn a_branch_that_adds_an_ignore_pattern_is_refused_as_a_change_of_specs() {
+        let repo = Repo::new(base());
+        let ignoring = repo.tree(&sha('0')).with("alondra.toml", &format!("{SETTINGS}ignore = [\"tools/**\"]\n"))
+            .with("tools/release.py", "print(1)\n");
+        let head = repo.commit('1', ignoring);
+        repo.check_out(&sha('0'));
+        let state = with_pr(state_with(task(ExecutionRole::Implementer)), "ana/app", 1, &head);
+        let refused = check(&repo, state).unwrap();
+        assert_eq!(refused, DeliveryCheck::SpecsDiffer { unapproved: vec!["alondra.toml".into()], other: vec![] });
+        let refusal = refused.refusal(Some(ExecutionRole::Implementer)).unwrap();
+        assert_eq!(refusal.code, "specs_differ");
+        assert!(refusal.message.contains("alondra.toml"), "{}", refusal.message);
+    }
+
     #[test]
     fn a_branch_that_turns_specs_off_is_refused_on_its_pull_requests_commit() {
         let repo = Repo::new(base());
