@@ -12,12 +12,13 @@ fn reading_specs_depends_only_on_the_spec_engine() {
 }
 
 /// A repository whose last commit changes `moves.rs` and keeps `capture.png`, a file whose
-/// bytes name the repository's folder, so no other test reads the same git object.
+/// bytes name the repository's folder, so no other test reads the same git object, and larger
+/// than any file the service keeps the bytes of, as captures are.
 fn two_commits() -> (Directory, PathBuf, String, Vec<u8>) {
     let dir = Directory::new();
     std::fs::create_dir_all(&*dir).unwrap();
     let root = dir.canonicalize().unwrap();
-    let capture = format!("capture of {}\n", root.display()).into_bytes();
+    let capture = format!("capture of {}\n{}", root.display(), "x".repeat(2 * KEPT_FILE_BYTES)).into_bytes();
     run(&root, &["init", "-q", "-b", "main"]);
     std::fs::write(root.join("capture.png"), &capture).unwrap();
     std::fs::write(root.join("moves.rs"), "pub fn moves() {}\n").unwrap();
