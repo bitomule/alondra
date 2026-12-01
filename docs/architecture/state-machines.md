@@ -651,7 +651,7 @@ transitions = ["Unstarted -> InProgress", "Unstarted -> Finishing", "InProgress 
 | `Completed` / `Cancelled` | terminal | |
 
 - **Composite state**: `State × Execution (M-LIFE-2) × plan_reviews × post_merge × doubts/settled × empty_turns/woken`. The fields outside `state` (`plan_reviews`, `post_merge`, `doubts`, `settled`, `cancelled_through_generation`) survive `Reopen`.
-- **Events** (`Event`, `lifecycle.rs:513-712`): Admit, Runtime{stamp,cursor,fact}, Ask, Answer, Decide, MoveCard, KeepQuestion, PlanApproved, HostReleased, HostRetaken, BlockDelivery, DeliveryUnblocked, Present, Accept, MergeObserved, HandBack, WaitForDependencies, Tell, DependenciesResolved, DependenciesLanded, Pause, Resume, EndPause, RecoveryEnded, Finish, DrainObserved, PostMergeDeclared, PostMergeEnded, RetireReleasedExecution, ExecutionReleased, ExecutionLeftForReview, Reopen, HoldForPlanReview, PlanReviewSettled, DoubtHandoff, ResendUntaken, ResendDoubtful, SettleHandoff, Discard, AwaitEnded, Unfinished, RequestControl, Compact.
+- **Events** (`Event`, `lifecycle.rs:513-712`): Admit, Runtime{stamp,cursor,fact}, Ask, Answer, Decide, MoveCard, KeepQuestion, PlanApproved, HostReleased, HostRetaken, BlockDelivery, DeliveryUnblocked, Present, Accept, MergeObserved, HandBack, WaitForDependencies, Tell, DependenciesResolved, DependenciesLanded, Pause, Resume, EndPause, RecoveryEnded, Finish, WorkMerged, DrainObserved, PostMergeDeclared, PostMergeEnded, RetireReleasedExecution, ExecutionReleased, ExecutionLeftForReview, Reopen, HoldForPlanReview, PlanReviewSettled, DoubtHandoff, ResendUntaken, ResendDoubtful, SettleHandoff, Discard, AwaitEnded, Unfinished, RequestControl, Compact.
 - **Events produced by `domain-model`** (mapping `event()`, `domain-model/src/lifecycle.rs:616-803`): all except `Ask`, `PlanApproved`, `BlockDelivery`, `DeliveryUnblocked`, `MergeObserved`, `Accept{merge:Some}`, `DependenciesResolved`, `RetireReleasedExecution`, and the facts `ConnectionLost`, `ResourceReleased`, `Notification`, `EffectAccepted`, `EffectObserved` (checked with `rg`: 0 occurrences in `domain-model/src/{lifecycle.rs,rules.rs,rules/}`). These are aggregate branches that only its own tests exercise.
 - **`Compact` since #507** (at `3fc0370ea`): no command writes a new `Compacted` record any more
   (`Command::CompactConversation`, its guard and the idle-compaction loop were removed). The record and its event stay
@@ -678,6 +678,7 @@ transitions = ["Unstarted -> InProgress", "Unstarted -> Finishing", "InProgress 
 | Delivered{Review} | Accept{merge:None} | Delivered{Accepted} |
 | Delivered{Review} | HandBack | Executing/Waiting/Queued with stage ChangesRequested |
 | not terminal and not Finishing | Finish [Complete: gate Accepted, no cards except Recovery, no pending inputs] | Finishing{Cleanup + PostMerge + Execution + Work + Callback + Effects + Merge} |
+| not Finishing and not terminal | WorkMerged [no declared work after the merge; no turn starting or running unless a pause holds it] | Finishing{Complete}: as Finish, whatever the delivery gate, cards or inputs; `rules/merged_work.rs` decides when it may be recorded (M-LIFE-10) |
 | Finishing | DrainObserved [obligation present] | removes it; the last one → Completed/Cancelled (`cancelled_through_generation = generation`) |
 | Completed/Cancelled | Reopen | Queued{Implement} |
 | Completed/Cancelled | `AdoptOpenPr` (system) [its PR is open again, no live task has the branch, inherited by a continuation included, and no live task continues it] | Reopen and, in the same command, the PR is delivered again (`settle_open_pr`): Delivered{Review} for the user (`rules.rs:5474-5510`); a task in stages only when the delivery guard admits it, held or handed to a validator otherwise (M-LIFE-17) |
@@ -2064,7 +2065,9 @@ truth = ["sqlite:task_closings"]
   and `MAX_FAILURES` = 3, which ends in a card. An SDK node asked to clean up closes when it confirms, when the user
   ends its work after the merge, when its folder is gone, or when the turn the request started ends at rest
   (`wrap_up.cleanup_turn == Rested`, M-LIFE-10), or while a pause of Alondra's own holds the request from it
-  (`cleanup_held_by_alondra`): a fact, never the wait.
+  (`cleanup_held_by_alondra`): a fact, never the wait. The node of a task ended by its merged work
+  (`wrap_up.work_merged`) closes as a cancelled one's (`Due::Cancelled`): never asked to clean up or to settle
+  its worktrees; their unsaved work goes to the discard card.
 - **Re-checked after #505** (at `3fc0370ea`; `due()` `task_closer.rs:117`, `close_sdk_node` `:462-533`, `RETRY`
   `:32`, `MAX_FAILURES` `:34`): the states and the row are unchanged. The step "stop the host" (`close_sdk_host`,
   `:526`, through `Owner::close` → `Owner::end`) now waits for the input or control the owner is handing to the host
@@ -3898,7 +3901,7 @@ fetch). · **Severity**: S3: an orphan worktree on disk until the next daemon st
   4. `own_worktree` turns that error into `storage_unavailable` and returns with `?` (`launches.rs:41-42`). It never
      reads the state nor reaches `release_recorded_worktree` (`:43-52`). That branch is only reached if the task ends
      in the instant between the command commit and `domain.state()`.
-  5. The cancellation close (`release_cancelled`, `engine-worktrees/src/ended_worktrees.rs:66-71`) reads
+  5. The cancellation close (`release_cancelled`, `engine-worktrees/src/cancelled_worktrees.rs:66-71` then) reads
      `task_worktree` on cancel. If it ran before the direct write, it did not see it. The startup sweep (`sweep`,
      `:143-170`) picks it up on the next start, and only for `Cancelled` tasks.
 - **Minimal sequence**:
@@ -5198,13 +5201,16 @@ truth = ["sqlite:task_wrap_ups", "sqlite:task_closings"]
   (`rules.rs:5317-5344`); `RecordNodeEnd` (`rules.rs:5364-5420`, requires that no worktrees are left open for Closed/Gone).
 - **Closer** (`task_closings`, not domain state): `since`, `failures`, `last_error`, `next_attempt`,
   `attempted_cleaned_at`, `rm_started_at`, `ready_since`, `problem_id` (`store-sqlite/src/lib.rs:224-234`). A pass runs
-  every 30 s or on every commit (`task_closer.rs:55-108`). `Due::{Cleanup, Cancelled, Unattended}` (`:110-128`). Three
-  failures raise a `CloseProblem` card (Retry / Leave, which gives `KeptByUser`).
-- **Closing order**: check unsaved work (`leftovers`, except for cancelled tasks) -> close the node -> `release_all` and
+  every 30 s or on every commit (`task_closer.rs:55-108`). `Due::{Cleanup, Cancelled, Unattended}` (`:110-128`; `Cancelled` covers cancelled tasks and
+  tasks ended by their merged work). Three
+  failures raise a `CloseProblem` card (Retry / Leave, which releases the worktrees first and then records `KeptByUser` for the session).
+- **Closing order**: check unsaved work (`leftovers`, except for cancelled tasks and those ended by merged work, whose
+  unsaved work goes to the discard card) -> close the node -> `release_all` and
   the launch folder -> `RecordNodeEnd` -> delete the task scratch (`files/tasks/<id>`) -> forget the row. Before deleting,
   a copy of the state is used to test that the domain will accept the node end (`refused_end`, `:610-622`).
 - **Persistence and restart**: the `task_closings` row survives; `rm_started_at` marks a cut-short `claude rm`;
-  `claim_task_removal` prevents two closes at once.
+  `claim_task_removal` prevents two closes at once and holds
+  an accepted task with a pending user message; a cancelled task or one ended by merged work is claimed regardless.
 
 ### M-GH-12 · Work after the merge (`task_post_merge_work`, `task_post_merge_turns`, obligation `PostMerge`)
 
@@ -5292,7 +5298,7 @@ truth = ["derived"]
 
 #### F-GH-2 · An already-answered "delete unsaved changes?" card deletes the recreated worktree of a reopened task, on every closer pass
 **Class**: CONFIRMED · **Severity**: S1 · **Probability**: low · **Overlap**: none.
-**Status**: FIXED in group G1 (PR #548). `apply_answers` decides each worktree by the newest card that listed it, applies a «delete» answer only while the task is still `Cancelled` and the path's record is still `KeptByUser` (or the path has no record), and records `Removed`; a cancellation after a reopening asks again under a new card id; `in_use` counts the task itself while it has not ended (`crates/engine-worktrees/src/ended_worktrees.rs`, `task_worktrees.rs`). Test: `an_answered_delete_card_never_touches_the_worktree_of_the_task_reopened_after_it` (`//crates/engine-sdk:engine_sdk_engine_test`), which also cancels the reopened task again. Ablation: with the module and `in_use` as on `main` the test fails; restored, it passes.
+**Status**: FIXED in group G1 (PR #548). `settle` (then `apply_answers`) decides each worktree by the newest card that listed it, applies a «delete» answer only while the task is still `Cancelled` and the path's record is still `KeptByUser` (or the path has no record), and records `Removed`; a cancellation after a reopening asks again under a new card id; `in_use` counts the task itself while it has not ended (`crates/engine-worktrees/src/ended_worktrees.rs`, `task_worktrees.rs`). Test: `an_answered_delete_card_never_touches_the_worktree_of_the_task_reopened_after_it` (`//crates/engine-sdk:engine_sdk_engine_test`), which also cancels the reopened task again. Ablation: with the module and `in_use` as on `main` the test fails; restored, it passes.
 - **Invalid state/transition and broken invariant**: a live task whose worktree Alondra deletes without checking for unsaved
   work. It breaks "a worktree with unsaved work is not touched without the user's word" (`cancelled_worktrees.rs:1-4`):
   the user's word was about another life of the task.
@@ -5526,7 +5532,7 @@ GitHub read, for both cases). Ablation in the PR.
 
 #### F-GH-11 · The startup sweep deletes a folder another finished task kept with «Leave», and commits not pushed
 **Class**: CONFIRMED · **Severity**: S1 · **Probability**: low · **Overlap**: F-GH-3 (that fix read only the cancelled task's own record).
-**Status**: FIXED (review of PR #548). `sweep` skips a path that any task's record ended `KeptByUser` or `UsersOwn`, a path whose own record ended at all, and a path whose worktree holds commits no remote has (`settle_path` with `keep_unpushed`, through `Worktrees::unsaved`); such a folder is left as it is, with no card (`crates/engine-worktrees/src/ended_worktrees.rs`). The cancellation itself (`release_cancelled`) is unchanged. Tests: `the_startup_sweep_never_deletes_a_folder_a_finished_task_kept_with_commits_not_pushed`, `the_startup_sweep_leaves_a_cancelled_worktree_whose_commits_no_remote_has` (`//crates/engine-sdk:engine_sdk_engine_test`). Ablation: with the sweep as on `main` both fail (the folder is deleted); restored, both pass.
+**Status**: FIXED (review of PR #548). `sweep` skips a path that any task's record ended `KeptByUser` or `UsersOwn`, a path whose own record ended at all, and a path whose worktree holds commits no remote has (`settle_path` with `keep_unpushed`, through `Worktrees::unsaved`); such a folder is left as it is, with no card (`crates/engine-worktrees/src/ended_worktrees.rs`). The cancellation itself (`release_cancelled`) is unchanged. Tests: `the_startup_sweep_never_deletes_a_folder_a_finished_task_kept_with_commits_not_pushed`, `the_startup_sweep_leaves_a_cancelled_worktree_whose_commits_no_remote_has` (`//crates/engine-sdk:engine_sdk_engine_test`). Ablation: with the sweep as on `main` both fail (the folder is deleted); restored, both pass. Since the component `task-close`, `settle_path` and those two tests are gone: a worktree with commits no remote has goes to the discard card, and a path some record keeps for the user is never swept (`kept_by_user`).
 - **Evidence**: `release_cancelled` hands an unrecorded launch folder to the task working in it (`heir`) but records the end
   only for recorded paths, so the cancelled task T1 keeps a `task_worktrees` row P with no record. T2 then finishes, its
   close stops on commits not pushed and the user answers «Leave it open»: T2's record of P ends `KeptByUser`. At the next

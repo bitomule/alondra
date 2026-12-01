@@ -57,4 +57,14 @@ filegroup(
     visibility = ["//crates/alondra:__pkg__", "//crates/cli-report:__pkg__", "//crates/cli-report:__pkg__"],
 )
 
+# What the component task-close owns here, for the test that validates the repository's specs.
+filegroup(
+    name = "task_close_files",
+    srcs = [
+        "src/lifecycle.rs",
+        "src/lifecycle/commands.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 repo_tree()

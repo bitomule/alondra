@@ -220,4 +220,11 @@ low_opt_rust_test(
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
 
+# What the component task-close owns here, for the test that validates the repository's specs.
+filegroup(
+    name = "task_close_files",
+    srcs = glob(["cases/task-close-*/**"]),
+    visibility = ["//:__pkg__"],
+)
+
 repo_tree()

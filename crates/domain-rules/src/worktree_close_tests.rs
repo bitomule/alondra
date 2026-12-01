@@ -235,3 +235,24 @@ fn an_ended_task_records_how_a_worktree_it_never_recorded_ended() {
     let recorded = &s.tasks[&TASK.into()].worktrees[PATHS[1]];
     assert_eq!((recorded.origin, recorded.end), (WorktreeOrigin::Task, Some(WorktreeEnd::Removed)));
 }
+
+#[test]
+fn a_worktree_an_older_release_kept_with_the_session_can_end_as_the_users_own() {
+    let mut s = working();
+    let release = |s: &mut DomainState, end| exec(s, Actor::System, Command::ReleaseTaskWorktree { task_id: TASK.into(), path: PATHS[0].into(), end });
+    apply(&mut s, &mut Disk { dirty: BTreeSet::new() }, &Step::Cancel);
+    release(&mut s, WorktreeEnd::KeptByUser).unwrap();
+    must(&mut s, Actor::System, Command::RecordNodeEnd { task_id: TASK.into(), end: NodeEnd::KeptByUser, agent_id: Some(AGENT.into()) });
+    release(&mut s, WorktreeEnd::UsersOwn).unwrap();
+    assert_eq!(s.tasks[&TASK.into()].worktrees[PATHS[0]].end, Some(WorktreeEnd::UsersOwn));
+}
+
+#[test]
+fn a_worktree_the_user_kept_after_a_closed_node_stays_kept() {
+    let mut s = working();
+    let release = |s: &mut DomainState, end| exec(s, Actor::System, Command::ReleaseTaskWorktree { task_id: TASK.into(), path: PATHS[0].into(), end });
+    apply(&mut s, &mut Disk { dirty: BTreeSet::new() }, &Step::Cancel);
+    release(&mut s, WorktreeEnd::KeptByUser).unwrap();
+    must(&mut s, Actor::System, Command::RecordNodeEnd { task_id: TASK.into(), end: NodeEnd::Closed, agent_id: Some(AGENT.into()) });
+    assert_eq!(release(&mut s, WorktreeEnd::UsersOwn).unwrap_err().code, "conflict");
+}

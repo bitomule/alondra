@@ -244,6 +244,17 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
+# What the component task-close owns here, for the test that validates the repository's specs.
+filegroup(
+    name = "task_close_files",
+    srcs = [
+        "src/task_closer.rs",
+        "src/task_closer/task_close_tests.rs",
+        "src/task_closer/tests.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 repo_tree()
 
 # Every edit of the rules recompiles this test crate: incremental, that takes 5-15 s instead of 15-37 s

@@ -138,6 +138,18 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
+# What the component task-close owns here, for the test that validates the repository's specs.
+filegroup(
+    name = "task_close_files",
+    srcs = [
+        "src/checks.rs",
+        "src/close_problem.rs",
+        "src/discard_worktrees.rs",
+        "src/lifecycle.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 repo_tree()
 
 # What the component problem-cards owns and reads here, and its suite, for the test that validates

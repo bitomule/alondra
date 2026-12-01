@@ -61,4 +61,15 @@ filegroup(
     visibility = ["//:__pkg__", "//crates/domain-rules:__pkg__"],
 )
 
+# What the component task-close owns here, for the test that validates the repository's specs.
+filegroup(
+    name = "task_close_files",
+    srcs = [
+        "src/spec_worktrees.rs",
+        "src/task_worktrees.rs",
+        "src/worktrees.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 repo_tree()

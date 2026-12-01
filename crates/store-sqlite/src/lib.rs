@@ -184,10 +184,10 @@ const TASK_POST_MERGE_WORK: &str = "CREATE TABLE IF NOT EXISTS task_post_merge_w
 /// created on every open like task_relations.
 const TASK_POST_MERGE_TURNS: &str = "CREATE TABLE IF NOT EXISTS task_post_merge_turns(\
  task_id TEXT PRIMARY KEY REFERENCES task_post_merge_work(task_id));";
-/// How the node's turns went since Alondra asked it to clean up, kept beside the task's wrap-up;
-/// created on every open like task_relations.
 /// The pull requests whose merge ended a task, kept beside its wrap-up.
 const TASK_MERGED_ENDS: &str = "CREATE TABLE IF NOT EXISTS task_merged_ends(task_id TEXT PRIMARY KEY REFERENCES tasks(id), pull_requests TEXT NOT NULL);";
+/// How the node's turns went since Alondra asked it to clean up, kept beside the task's wrap-up;
+/// created on every open like task_relations.
 const TASK_CLEANUP_TURNS: &str = "CREATE TABLE IF NOT EXISTS task_cleanup_turns(\
  task_id TEXT PRIMARY KEY REFERENCES tasks(id),\
  turn TEXT NOT NULL CHECK(turn IN('began','rested')));";

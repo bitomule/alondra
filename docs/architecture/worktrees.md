@@ -90,9 +90,10 @@ not the worktrees. A task never reads as done while a worktree record is open. W
 cleans up after an accepted delivery, it is still first asked to settle its unsaved work itself.
 
 A close also finds the worktrees an agent made with `git worktree add`: Alondra lists, once each,
-the worktrees of every git checkout under the projects root, and takes the ones whose folder is
-named exactly after the task or that are on the head branch of one of its pull requests (the branch
-GitHub named when Alondra read the pull request). A main checkout, a locked worktree and a worktree
+the worktrees of every git checkout under the projects root and of the repository of every worktree
+the task recorded, also one outside that root, and takes the ones whose folder is named exactly
+after the task or that are on the head branch of one of its pull requests (the branch GitHub named
+when Alondra read the pull request). A main checkout, a locked worktree and a worktree
 of another live task are never taken.
 
 Each start of the daemon releases, with the same rules, what done and cancelled tasks still have on
