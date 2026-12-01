@@ -108,7 +108,19 @@ filegroup(
 
 filegroup(
     name = "tui_images_files",
-    srcs = ["src/tui/pictures.rs", "src/tui/tests/images.rs"],
+    srcs = [
+        "BUILD.bazel",
+        "src/tui.rs",
+        "src/tui/bindings.rs",
+        "src/tui/draw.rs",
+        "src/tui/files.rs",
+        "src/tui/md.rs",
+        "src/tui/md/corpus.rs",
+        "src/tui/pictures.rs",
+        "src/tui/tests/images.rs",
+        "src/tui/tests/screens.rs",
+        "src/tui/view_render.rs",
+    ],
     visibility = ["//:__pkg__"],
 )
 

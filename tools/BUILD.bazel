@@ -60,6 +60,11 @@ exports_files(
 )
 
 exports_files(
+    ["tui-sandbox.sh"],
+    visibility = ["//:__pkg__"],
+)
+
+exports_files(
     ["public_surface.py"],
     visibility = ["//crates/spec-engine:__pkg__"],
 )
