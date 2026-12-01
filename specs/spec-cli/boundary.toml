@@ -1,0 +1,12 @@
+id = "spec-cli"
+owns = ["crates/spec-cli/**"]
+depends_on = ["spec-engine"]
+
+[[suite]]
+id = "unit"
+run = ["bazelisk", "test", "//crates/spec-cli/...", "//crates/alondra:spec_commands_test"]
+tests = [
+  "crates/spec-cli/tests/**/*.rs",
+  "crates/alondra/tests/spec_commands.rs",
+]
+timeout_minutes = 60
