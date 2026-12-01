@@ -1027,6 +1027,14 @@ mod validation_calls {
             self.reads.lock().unwrap().get(commit).copied().unwrap_or(0)
         }
     }
+    /// Lets git go on when the test ends, failed or not, so no read is left waiting.
+    struct Released(Arc<SlowGit>);
+    impl Drop for Released {
+        fn drop(&mut self) {
+            self.0.hold(false);
+        }
+    }
+
     impl SpecWorktrees for SlowGit {
         fn own(&self, _: &alondra_domain_model::DomainState, _: &TaskId) -> Option<PathBuf> { Some(PathBuf::from("/worktree")) }
         fn repository(&self, _: &alondra_domain_model::DomainState, _: &TaskId) -> Option<PathBuf> { Some(PathBuf::from("/worktree")) }
@@ -1151,6 +1159,7 @@ mod validation_calls {
     async fn a_record_that_waits_on_git_is_answered_still_under_way_within_the_wait() {
         let mut fixture = Fixture::start().await;
         let git = Arc::new(SlowGit::default());
+        let _released = Released(git.clone());
         fixture.validating(git.clone()).await;
         git.hold(true);
         let record = fixture.record("billing/unit", "suite");
@@ -1170,6 +1179,7 @@ mod validation_calls {
     async fn a_record_whose_call_was_cut_is_recorded_once_and_sending_it_again_answers_its_outcome() {
         let mut fixture = Fixture::start().await;
         let git = Arc::new(SlowGit::default());
+        let _released = Released(git.clone());
         fixture.validating(git.clone()).await;
         fixture.answering_within(WAITS);
         git.hold(true);
@@ -1202,6 +1212,7 @@ mod validation_calls {
     async fn a_record_sent_again_while_it_waits_on_git_joins_it() {
         let mut fixture = Fixture::start().await;
         let git = Arc::new(SlowGit::default());
+        let _released = Released(git.clone());
         fixture.validating(git.clone()).await;
         let reads = git.reads(HEAD);
         git.hold(true);
@@ -1223,6 +1234,7 @@ mod validation_calls {
     async fn a_different_record_never_takes_the_outcome_of_another() {
         let mut fixture = Fixture::start().await;
         let git = Arc::new(SlowGit::default());
+        let _released = Released(git.clone());
         fixture.validating(git.clone()).await;
         git.hold(true);
         let unit = fixture.record("billing/unit", "suite");
@@ -1242,6 +1254,7 @@ mod validation_calls {
     async fn asking_for_validation_again_while_the_first_call_waits_on_git_joins_it() {
         let mut fixture = Fixture::start().await;
         let git = Arc::new(SlowGit::default());
+        let _released = Released(git.clone());
         fixture.approved(git.clone()).await;
         git.hold(true);
         let first = fixture.ready();
@@ -1261,6 +1274,7 @@ mod validation_calls {
     async fn records_waiting_on_git_do_not_hold_back_another_call() {
         let mut fixture = Fixture::start().await;
         let git = Arc::new(SlowGit::default());
+        let _released = Released(git.clone());
         fixture.validating(git.clone()).await;
         git.hold(true);
         let unit = fixture.record("billing/unit", "suite");
