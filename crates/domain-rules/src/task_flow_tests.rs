@@ -853,7 +853,7 @@ fn the_refusal_of_a_validators_own_changes_names_the_exit() {
 
 const BOUNDARY: &str = include_str!("../../../specs/task-flow/boundary.toml");
 /// Each file the component owns, by its path in the repository.
-const OWNED: [(&str, &str); 11] = [
+const OWNED: [(&str, &str); 12] = [
     ("crates/domain-rules/src/rules/spec_rules.rs", include_str!("rules/spec_rules.rs")),
     ("crates/domain-rules/src/rules/validation_rules.rs", include_str!("rules/validation_rules.rs")),
     ("crates/domain-rules/src/rules/continuation_rules.rs", include_str!("rules/continuation_rules.rs")),
@@ -863,6 +863,7 @@ const OWNED: [(&str, &str); 11] = [
     ("crates/domain-model/src/checks/open_pr.rs", include_str!("../../domain-model/src/checks/open_pr.rs")),
     ("crates/domain-model/src/checks/spec_rules.rs", include_str!("../../domain-model/src/checks/spec_rules.rs")),
     ("crates/domain-model/src/validation.rs", include_str!("../../domain-model/src/validation.rs")),
+    ("crates/domain-model/src/spec_evidence.rs", include_str!("../../domain-model/src/spec_evidence.rs")),
     ("crates/engine-ports/src/spec_reading.rs", include_str!("../../engine-ports/src/spec_reading.rs")),
     ("crates/daemon-server/src/validation_checks.rs", include_str!("../../daemon-server/src/validation_checks.rs")),
 ];
