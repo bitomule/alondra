@@ -644,27 +644,157 @@ pub struct SpecDrift {
     pub approved: bool,
 }
 
+/// Why a section of an approved reference page is not accepted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SectionReason {
+    /// The task changed the section and the branch does not hold it as approved.
+    NotAsApproved,
+    /// The branch holds the section unlike its base, and the task never approved a change to it.
+    ChangedWithoutApproval,
+    /// The base branch changed the section after the task's approval was written over it.
+    ChangedOnBase,
+    /// The section is not where the approval put it, or where the base branch has it.
+    Moved,
+}
+
+/// A section of an approved reference page the branch does not hold as it should.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SectionDrift {
+    pub path: String,
+    /// The section's id, or `the text before the first section`.
+    pub section: String,
+    pub reason: SectionReason,
+}
+
+impl SectionDrift {
+    /// What a refusal says about the section, naming its page.
+    pub fn described(&self) -> String {
+        let why = match self.reason {
+            SectionReason::NotAsApproved => "the section is not as approved",
+            SectionReason::ChangedWithoutApproval => "the section changed without approval",
+            SectionReason::ChangedOnBase => "the base branch changed that section since it was approved; a change of specs approves it again",
+            SectionReason::Moved => "the section is not where it should be",
+        };
+        format!("{}, section {} ({why})", self.path, self.section)
+    }
+}
+
+const PREAMBLE: &str = "the text before the first section";
+
+/// A reference page cut into the text before its first `## ` heading and one part per section,
+/// each by the id of its `<!-- section: <id> ... -->` comment (its heading when it has none), in
+/// order. `None` when two parts would share a key.
+fn sections_of(text: &str) -> Option<Vec<(String, String)>> {
+    let mut parts: Vec<(String, String)> = vec![(String::new(), String::new())];
+    let mut fenced = false;
+    for line in text.split_inclusive('\n') {
+        if line.trim_start().starts_with("```") {
+            fenced = !fenced;
+        }
+        if !fenced && line.starts_with("## ") {
+            parts.push((line.trim().to_owned(), String::new()));
+        } else if let Some(id) = line.trim().strip_prefix("<!-- section:").and_then(|rest| rest.split_whitespace().next()) {
+            if let Some(last) = parts.last_mut().filter(|(key, text)| key.starts_with("## ") && !text.contains("<!-- section:")) {
+                last.0 = id.to_owned();
+            }
+        }
+        parts.last_mut()?.1.push_str(line);
+    }
+    let keys: BTreeSet<&String> = parts.iter().map(|(key, _)| key).collect();
+    (keys.len() == parts.len()).then_some(parts)
+}
+
+fn label(key: &str) -> String {
+    if key.is_empty() { PREAMBLE.into() } else { key.trim_start_matches("## ").into() }
+}
+
+fn content_text(content: Option<&SpecContent>) -> Option<Option<String>> {
+    match content {
+        Some(SpecContent::Text(text)) => Some(Some(text.clone())),
+        None => Some(None),
+        Some(SpecContent::Mockup(_)) => None,
+    }
+}
+
+/// The sections of the page `path` that `head` holds unlike they should be, given what the user
+/// approved, what the page held before the proposal and the base branch's page: the sections the
+/// task changed as approved, every other part as on `base`. `None` when the page cannot be
+/// compared by section, so it is compared whole.
+fn section_drift(path: &str, head: &dyn Files, base: &dyn Files, approved: Option<&SpecContent>, before: Option<&SpecContent>) -> Option<Vec<SectionDrift>> {
+    let read = |files: &dyn Files| files.read(path).map(|bytes| String::from_utf8(bytes).ok()).map_or(Some(None), |text| text.map(Some));
+    let (now, current) = (read(head)?, read(base)?);
+    let (approved, before) = (content_text(approved)?, content_text(before)?);
+    let parse = |text: &Option<String>| match text { Some(text) => sections_of(text), None => Some(vec![]) };
+    let (now, current, approved, before) = (parse(&now)?, parse(&current)?, parse(&approved)?, parse(&before)?);
+    let find = |parts: &[(String, String)], key: &str| parts.iter().find(|(name, _)| name == key).map(|(_, text)| text.clone());
+    let keys: BTreeSet<&String> = [&now, &current, &approved, &before].into_iter().flatten().map(|(key, _)| key).collect();
+    let task_changed = |key: &str| find(&approved, key) != find(&before, key);
+    let drift = |key: &str, reason| SectionDrift { path: path.to_owned(), section: label(key), reason };
+    let mut found = vec![];
+    for key in keys {
+        let held = find(&now, key);
+        if task_changed(key) {
+            if find(&current, key) != find(&before, key) {
+                found.push(drift(key, SectionReason::ChangedOnBase));
+            } else if held != find(&approved, key) {
+                found.push(drift(key, SectionReason::NotAsApproved));
+            }
+        } else if held != find(&current, key) {
+            found.push(drift(key, SectionReason::ChangedWithoutApproval));
+        }
+    }
+    if !found.is_empty() {
+        return Some(found);
+    }
+    let mut expected: Vec<String> = current.iter().map(|(key, _)| key.clone()).filter(|key| !task_changed(key) || find(&approved, key).is_some()).collect();
+    for (index, (key, _)) in approved.iter().enumerate().filter(|(_, (key, _))| find(&before, key).is_none() && find(&current, key).is_none()) {
+        let after = approved[..index].iter().rev().find_map(|(name, _)| expected.iter().position(|kept| kept == name));
+        expected.insert(after.map_or(0, |position| position + 1), key.clone());
+    }
+    let order: Vec<String> = now.iter().map(|(key, _)| key.clone()).collect();
+    (order != expected).then(|| {
+        let misplaced = order.iter().zip(&expected).find(|(held, wanted)| held != wanted).map(|(held, _)| held).or(order.last()).cloned().unwrap_or_default();
+        vec![drift(&misplaced, SectionReason::Moved)]
+    }).or(Some(vec![]))
+}
+
 /// The spec files `head` changed from `base` without the user's approval, and the approved ones
 /// it does not hold as approved. Reference prose and the ledger are never compared: the first is
 /// reviewed with the delivery, the second is written by the validation. `Err` when the settings
 /// of `head` cannot be read.
 pub fn drift(head: &dyn Files, base: &dyn Files, allowed: &SpecFiles) -> Result<Vec<SpecDrift>, SpecProblem> {
+    drift_by_section(head, base, allowed, &SpecFiles::new()).map(|(files, _)| files)
+}
+
+/// `drift`, comparing an approved reference page by section when `before` says what it held
+/// before the proposal: the sections the task changed must be as approved and every other part as
+/// on `base`. The sections that are not are listed with their page.
+pub fn drift_by_section(head: &dyn Files, base: &dyn Files, allowed: &SpecFiles, before: &SpecFiles) -> Result<(Vec<SpecDrift>, Vec<SectionDrift>), SpecProblem> {
     let (head_mode, dirs) = mode(head)?;
     let base_dirs = mode(base).map(|(_, dirs)| dirs).unwrap_or_else(|_| dirs.clone());
     let base_mode = mode(base).map(|(mode, _)| mode).unwrap_or(SpecMode::Unreadable);
     if head_mode == SpecMode::Off && base_mode == SpecMode::Off && !allowed.contains_key(SETTINGS_PATH) {
-        return Ok(vec![]);
+        return Ok((vec![], vec![]));
     }
     let guarded = |path: &str| dirs.guarded(path) || base_dirs.guarded(path);
     let mut paths: BTreeSet<String> = head.paths().into_iter().chain(base.paths()).filter(|path| guarded(path)).collect();
     paths.extend(allowed.keys().cloned());
     let mut found = vec![];
+    let mut sections = vec![];
     for path in paths {
         let now = head.read(&path);
         match allowed.get(&path) {
             Some(approved) => {
-                if fingerprint_of(now.as_deref()) != fingerprint(approved.as_ref()) {
-                    found.push(SpecDrift { path, approved: true });
+                let by_section = (dirs.kind(&path) == Some(SpecFileKind::Reference)).then(|| before.get(&path)).flatten()
+                    .and_then(|earlier| section_drift(&path, head, base, approved.as_ref(), earlier.as_ref()));
+                match by_section {
+                    Some(drifted) if drifted.is_empty() => {}
+                    Some(drifted) => {
+                        found.push(SpecDrift { path, approved: true });
+                        sections.extend(drifted);
+                    }
+                    None if fingerprint_of(now.as_deref()) != fingerprint(approved.as_ref()) => found.push(SpecDrift { path, approved: true }),
+                    None => {}
                 }
             }
             None => {
@@ -674,7 +804,7 @@ pub fn drift(head: &dyn Files, base: &dyn Files, allowed: &SpecFiles) -> Result<
             }
         }
     }
-    Ok(found)
+    Ok((found, sections))
 }
 
 /// The value of `key` in the `+++` header of a decision, unquoted.

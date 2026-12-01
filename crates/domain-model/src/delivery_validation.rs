@@ -564,6 +564,17 @@ impl DomainState {
         }
         allowed
     }
+
+    /// What each file approved for `task` (and the task it is stacked on) held before the
+    /// proposal, as `allowed_specs` orders them.
+    pub fn allowed_before(&self, task: &Task) -> crate::SpecFiles {
+        let mut before = crate::SpecFiles::new();
+        let upstream = task.stack.as_ref().and_then(|stack| self.tasks.get(&stack.upstream_task));
+        for approved in upstream.into_iter().chain([task]).filter_map(|task| task.specs.approved.as_ref()) {
+            before.extend(approved.before.iter().map(|(path, content)| (path.clone(), content.clone())));
+        }
+        before
+    }
 }
 
 impl crate::TaskValidation {

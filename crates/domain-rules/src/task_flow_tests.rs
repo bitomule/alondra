@@ -1032,3 +1032,89 @@ fn a_refusal_names_the_first_twenty_files_and_counts_the_rest() {
     assert!(refused.message.contains("and 25 more") && !refused.message.contains("tools/file-20.py"), "{}", refused.message);
     assert_eq!(the(&s, "t").validation.reading_of(HEAD, false).map(|reading| reading.uncovered_count), Some(45), "the reading keeps the count");
 }
+
+// ---- An approved reference page is compared section by section ----
+
+const PAGE: &str = "docs/reference/billing.md";
+
+fn section(id: &str, words: &str) -> String {
+    format!("## {id}\n<!-- section: {id} explains: billing.refunds -->\n{words}\n\n")
+}
+fn page(title: &str, sections: &[(&str, &str)]) -> String {
+    format!("# {title}\n\n{}", sections.iter().map(|(id, words)| section(id, words)).collect::<String>())
+}
+fn repository(page: &str) -> Mem {
+    Mem::project().with(PAGE, page)
+}
+/// The delivery's findings: the files drifted, and each section drifted, described.
+fn compared(head: &Mem, base: &Mem, approved: &str, before: &str) -> (Vec<specs::SpecDrift>, Vec<String>) {
+    let allowed = changes(&[(PAGE, Some(approved))]);
+    let earlier = changes(&[(PAGE, Some(before))]);
+    let (files, sections) = specs::drift_by_section(head, base, &allowed, &earlier).unwrap();
+    (files, sections.iter().map(specs::SectionDrift::described).collect())
+}
+const BEFORE: &[(&str, &str)] = &[("billing.refunds-overview", "Old."), ("billing.invoices", "Invoices."), ("billing.credits", "Credits.")];
+
+// spec: task-flow.approved-reference-sections/other-section-from-main
+#[test]
+fn the_base_branch_changing_another_section_and_the_title_does_not_refuse_the_approved_page() {
+    let before = page("Billing", BEFORE);
+    let approved = page("Billing", &[("billing.refunds-overview", "New."), ("billing.invoices", "Invoices."), ("billing.credits", "Credits.")]);
+    let base = repository(&page("Billing page", &[("billing.refunds-overview", "Old."), ("billing.invoices", "Invoices changed on main."), ("billing.credits", "Credits.")]));
+    let head = repository(&page("Billing page", &[("billing.refunds-overview", "New."), ("billing.invoices", "Invoices changed on main."), ("billing.credits", "Credits.")]));
+    assert_eq!(compared(&head, &base, &approved, &before), (vec![], vec![]));
+}
+
+// spec: task-flow.approved-reference-sections/approved-section-not-as-approved
+#[test]
+fn a_section_the_task_changed_that_is_not_as_approved_is_named_with_its_page() {
+    let before = page("Billing", BEFORE);
+    let approved = page("Billing", &[("billing.refunds-overview", "New."), ("billing.invoices", "Invoices."), ("billing.credits", "Credits.")]);
+    let head = repository(&page("Billing", &[("billing.refunds-overview", "New.\nOne more line."), ("billing.invoices", "Invoices."), ("billing.credits", "Credits.")]));
+    let (files, sections) = compared(&head, &repository(&before), &approved, &before);
+    assert_eq!(files, [specs::SpecDrift { path: PAGE.into(), approved: true }]);
+    assert_eq!(sections.len(), 1, "{sections:?}");
+    assert!(sections[0].contains(PAGE) && sections[0].contains("billing.refunds-overview"), "{sections:?}");
+}
+
+// spec: task-flow.approved-reference-sections/unapproved-change-elsewhere-on-the-page
+#[test]
+fn a_section_the_task_changed_without_proposing_it_is_named_with_its_page() {
+    let before = page("Billing", BEFORE);
+    let approved = page("Billing", &[("billing.refunds-overview", "New."), ("billing.invoices", "Invoices."), ("billing.credits", "Credits.")]);
+    let head = repository(&page("Billing", &[("billing.refunds-overview", "New."), ("billing.invoices", "Sneaked in."), ("billing.credits", "Credits.")]));
+    let (files, sections) = compared(&head, &repository(&before), &approved, &before);
+    assert_eq!(files, [specs::SpecDrift { path: PAGE.into(), approved: true }]);
+    assert_eq!(sections.len(), 1, "{sections:?}");
+    assert!(sections[0].contains(PAGE) && sections[0].contains("billing.invoices"), "{sections:?}");
+}
+
+// spec: task-flow.approved-reference-sections/removed-and-added-sections
+#[test]
+fn sections_the_task_removed_or_added_are_held_as_approved_whatever_the_base_branch_changed_elsewhere() {
+    let before = page("Billing", BEFORE);
+    let approved = page("Billing", &[("billing.refunds-overview", "Old."), ("billing.invoices", "Invoices."), ("billing.disputes", "Disputes.")]);
+    let base = repository(&page("Billing", &[("billing.refunds-overview", "Old."), ("billing.invoices", "Invoices changed on main."), ("billing.credits", "Credits.")]));
+    let head = repository(&page("Billing", &[("billing.refunds-overview", "Old."), ("billing.invoices", "Invoices changed on main."), ("billing.disputes", "Disputes.")]));
+    assert_eq!(compared(&head, &base, &approved, &before), (vec![], vec![]));
+    let misplaced = repository(&page("Billing", &[("billing.disputes", "Disputes."), ("billing.refunds-overview", "Old."), ("billing.invoices", "Invoices changed on main.")]));
+    let (files, sections) = compared(&misplaced, &base, &approved, &before);
+    assert_eq!((files.len(), sections.len()), (1, 1), "an added section goes where it was approved: {sections:?}");
+    let kept = repository(&page("Billing", &[("billing.refunds-overview", "Old."), ("billing.invoices", "Invoices changed on main."), ("billing.credits", "Credits."), ("billing.disputes", "Disputes.")]));
+    assert_eq!(compared(&kept, &base, &approved, &before).1.len(), 1, "a removed section must be gone");
+}
+
+// spec: task-flow.approved-reference-sections/same-section-changed-on-main
+#[test]
+fn the_base_branch_changing_the_approved_section_is_refused_asking_for_an_amendment() {
+    let before = page("Billing", BEFORE);
+    let approved = page("Billing", &[("billing.refunds-overview", "New."), ("billing.invoices", "Invoices."), ("billing.credits", "Credits.")]);
+    let base = repository(&page("Billing", &[("billing.refunds-overview", "Changed on main."), ("billing.invoices", "Invoices."), ("billing.credits", "Credits.")]));
+    let head = repository(&approved);
+    let (files, sections) = compared(&head, &base, &approved, &before);
+    assert_eq!(files, [specs::SpecDrift { path: PAGE.into(), approved: true }]);
+    assert_eq!(sections.len(), 1, "{sections:?}");
+    for wanted in [PAGE, "billing.refunds-overview", "the base branch changed that section since it was approved", "a change of specs approves it again"] {
+        assert!(sections[0].contains(wanted), "the refusal says «{wanted}»: {sections:?}");
+    }
+}

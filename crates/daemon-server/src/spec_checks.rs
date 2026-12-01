@@ -118,6 +118,7 @@ pub(crate) fn delivery_refusal(domain: &dyn Runtime, state: &DomainState, task_i
     let port = domain.ports().spec_worktrees()?;
     let task = state.tasks.get(task_id)?;
     let allowed = state.allowed_specs(task);
+    let before = state.allowed_before(task);
     let mut unapproved = vec![];
     let mut other = vec![];
     for root in port.all(state, task_id) {
@@ -130,13 +131,19 @@ pub(crate) fn delivery_refusal(domain: &dyn Runtime, state: &DomainState, task_i
             Err(_) if allowed.is_empty() && matches!(specs::mode(&*head), Ok((SpecMode::Off, _))) => continue,
             Err(error) => return Some(unreadable(error)),
         };
-        match specs::drift(&*head, &*base, &allowed) {
+        match specs::drift_by_section(&*head, &*base, &allowed, &before) {
             Err(problem) => return Some(DomainError::new("spec_settings_unreadable", format!(
                 "Nothing was presented: the project's alondra.toml cannot be read ({}). Fix it and present the result again: a broken settings file never turns specs off.",
                 problem.located()))),
-            Ok(found) => for drift in found {
-                if drift.approved { other.push(drift.path) } else { unapproved.push(drift.path) }
-            },
+            Ok((found, sections)) => {
+                for drift in found {
+                    if sections.iter().any(|section| section.path == drift.path) {
+                        continue;
+                    }
+                    if drift.approved { other.push(drift.path) } else { unapproved.push(drift.path) }
+                }
+                other.extend(sections.iter().map(specs::SectionDrift::described));
+            }
         }
     }
     if unapproved.is_empty() && other.is_empty() {
