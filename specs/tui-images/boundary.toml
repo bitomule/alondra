@@ -2,6 +2,22 @@ id = "tui-images"
 owns = [
   "crates/cli-tui/src/tui/pictures.rs",
 ]
+inputs = [
+  "crates/cli-tui/BUILD.bazel",
+  "crates/cli-tui/src/tui.rs",
+  "crates/cli-tui/src/tui/bindings.rs",
+  "crates/cli-tui/src/tui/draw.rs",
+  "crates/cli-tui/src/tui/files.rs",
+  "crates/cli-tui/src/tui/md.rs",
+  "crates/cli-tui/src/tui/md/corpus.rs",
+  "crates/cli-tui/src/tui/view_render.rs",
+  "crates/cli-tui/src/tui/tests/screens.rs",
+  "tools/sandbox/src/journey/seed.rs",
+  "tools/tui-sandbox.sh",
+  "docs/on-your-mac.md",
+  "docs/captures/tui-inline-images/*",
+]
+fixtures = ["tools/sandbox/fixtures/screens/*.png"]
 depends_on = []
 
 [[suite]]
