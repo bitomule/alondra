@@ -82,6 +82,14 @@ Feature: A fingerprint says exactly what a validation looked at
     Then the judgment fingerprint of that scenario changes
     And editing an owned source file leaves it the same
 
+  @id:fingerprinted-files-are-hashed-not-read
+  Scenario: A caller that hands the hash of the files the engine only fingerprints
+    Given a component that owns "crates/billing/src/lib.rs" and a judged scenario tagged "@evidence:shots/*.png"
+    And a caller that hands the SHA-256 of any file it is asked for
+    When the engine reads the project
+    Then it asks for the hash of "crates/billing/src/lib.rs" and of each capture, never for their bytes
+    And every fingerprint is the one it gives when it reads the bytes of every file
+
   @id:judgment-without-evidence-follows-the-component
   Scenario Outline: A judged scenario with no pattern of committed evidence
     Given a scenario tagged "<tag>" in a component that owns "crates/billing/**"

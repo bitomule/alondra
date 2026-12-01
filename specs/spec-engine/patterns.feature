@@ -51,6 +51,12 @@ Feature: Path patterns choose files inside the repository
     When it is matched against "Cargo.toml" and against "crates/billing/Cargo.toml"
     Then only the first matches
 
+  @id:literal-pattern-is-compared-whole
+  Scenario: A pattern or a segment with no star is compared as a whole
+    Given a path of 20 segments of 1000 letters "a", that path as a pattern, and that pattern after "**/"
+    When each pattern is matched 100 times against the path
+    Then both match every time, all within one second
+
   @id:matching-is-case-sensitive
   Scenario: Upper and lower case are different
     Given the pattern "docs/*.md"

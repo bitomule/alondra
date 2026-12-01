@@ -1,3 +1,3 @@
 fn main() -> anyhow::Result<()> {
-    alondra_cli::spec::standalone()
+    alondra_spec_cli::standalone()
 }

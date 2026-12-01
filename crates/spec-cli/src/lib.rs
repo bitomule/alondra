@@ -1,6 +1,17 @@
 //! `alondra spec`: what the specs of a repository need validated, and the commands that run a
 //! component's suites and record a verdict. It reads the files git lists and never talks to the
 //! service (`docs/architecture/specs.md`).
+#[macro_use]
+mod i18n;
+mod help;
+
+#[cfg(test)]
+#[path = "../../test_support.rs"]
+mod test_support;
+
+pub use i18n::{Lang, set_for_this_thread};
+pub use help::translated;
+
 use std::io::{Read, Write};
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
@@ -84,8 +95,14 @@ pub fn standalone() -> Result<()> {
     run(cli.command, cli.json)
 }
 
+/// What `alondra-spec <args>` prints and ends with in the checkout `root`, whose files are `paths`.
+pub fn standalone_in(args: impl IntoIterator<Item = std::ffi::OsString>, root: &Path, paths: Vec<String>, out: &mut dyn Write) -> Result<i32> {
+    let cli = Standalone::from_arg_matches(&standalone_command().try_get_matches_from(args)?)?;
+    run_in(root, paths, cli.command, cli.json, out)
+}
+
 fn standalone_command() -> clap::Command {
-    crate::help::translated(Standalone::command())
+    translated(Standalone::command())
 }
 
 pub fn run(command: SpecCmd, json: bool) -> Result<()> {
@@ -137,7 +154,7 @@ fn listed(root: &Path) -> Result<Vec<String>> {
     Ok(paths)
 }
 
-pub(crate) fn run_in(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: &mut dyn Write) -> Result<i32> {
+pub fn run_in(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: &mut dyn Write) -> Result<i32> {
     let checkout = Checkout { root: root.canonicalize()?, paths };
     if let SpecCmd::Validate { junit } = &command {
         let report = validated(&checkout, junit.as_deref());
@@ -457,5 +474,4 @@ fn write_entry(root: &Path, entry: &Entry) -> Result<bool> {
 }
 
 #[cfg(test)]
-#[path = "spec_tests.rs"]
 mod tests;

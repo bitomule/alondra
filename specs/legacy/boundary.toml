@@ -1,0 +1,12 @@
+id = "legacy"
+owns_rest = true
+depends_on = []
+
+[[suite]]
+id = "all-tests"
+run = ["bazelisk", "test", "//..."]
+tests = [
+  "tools/tests/test_tools_tests_checked.py",
+  "tools/tests/test_ci.py",
+]
+timeout_minutes = 240

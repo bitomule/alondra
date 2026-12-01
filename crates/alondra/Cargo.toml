@@ -12,6 +12,7 @@ alondra-cli-report.workspace = true
 alondra-cli-tui.workspace = true
 alondra-client-port.workspace = true
 alondra-client-transport.workspace = true
+alondra-spec-cli.workspace = true
 anyhow.workspace = true
 
 [dev-dependencies]
