@@ -19,7 +19,7 @@
     "CI": {
       "name": "CI",
       "runs-on": "ubuntu-24.04",
-      "timeout-minutes": 30,
+      "timeout-minutes": 60,
       "steps": [
         {
           "uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
@@ -28,16 +28,12 @@
           }
         },
         {
-          "name": "Install the pinned Rust toolchain",
-          "run": "rustup toolchain install 1.98.1 --profile minimal --no-self-update\nrustup default 1.98.1"
-        },
-        {
           "name": "Build the spec validator from this pull request",
-          "run": "cargo build --locked --release -p alondra-spec-cli --bin alondra-spec"
+          "run": "bazelisk build --config=ci //crates/alondra:alondra-spec"
         },
         {
           "name": "Require every suite and judgment to be validated for this tree",
-          "run": "target/release/alondra-spec validate"
+          "run": ".bazel-links/bazel-bin/crates/alondra/alondra-spec validate"
         }
       ]
     }

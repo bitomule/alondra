@@ -16,6 +16,7 @@ checks:
     paths:
       - "MUSTS.yml"
       - "docs/on-your-mac.md"
+      - "crates/spec-cli/src/**"
       - ".bazelrc"
       - "bazel/rules/rust.bzl"
       - "Makefile"

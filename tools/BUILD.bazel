@@ -9,7 +9,7 @@ sh_test(
     name = "ci_test",
     size = "small",
     srcs = ["tests/test_ci.py"],
-    data = ["//:.bazelrc", "//.github/workflows:ci.yml"],
+    data = ["//:.bazelrc", "//:MODULE.bazel", "//.github/workflows:ci.yml"],
 )
 
 sh_test(

@@ -3,10 +3,12 @@
 import json
 import os
 from pathlib import Path
+import re
 import unittest
 
 ROOT = Path(os.environ["TEST_SRCDIR"]) / os.environ["TEST_WORKSPACE"]
-BUILD = "cargo build --locked --release -p alondra-spec-cli --bin alondra-spec"
+BUILD = "bazelisk build --config=ci //crates/alondra:alondra-spec"
+VALIDATE = ".bazel-links/bazel-bin/crates/alondra/alondra-spec validate"
 
 
 def workflow_text():
@@ -37,19 +39,25 @@ class WorkflowContract(unittest.TestCase):
         for node in [ci_job(), *steps]:
             self.assertNotIn("if", node)
             self.assertNotIn("continue-on-error", node)
+        for step in steps:
+            self.assertNotIn("working-directory", step)
+        self.assertNotIn("defaults", ci_job())
+        self.assertNotIn("defaults", json.loads(workflow_text()))
         builds = [index for index, step in enumerate(steps) if step.get("run") == BUILD]
         self.assertEqual(len(builds), 1)
         self.assertGreater(builds[0], 0)
-        self.assertEqual(steps[-1]["run"], "target/release/alondra-spec validate")
+        self.assertEqual(steps[-1]["run"], VALIDATE)
+        self.assertIn("common --symlink_prefix=.bazel-links/bazel-", (ROOT / ".bazelrc").read_text().splitlines())
         self.assertGreater(len(steps) - 1, builds[0])
 
     # spec: legacy.pull-request-check/pinned-rust
-    def test_one_rust_version_is_installed_with_rustup_before_building(self):
-        steps = ci_job()["steps"]
-        install = next(index for index, step in enumerate(steps) if "rustup toolchain install" in step.get("run", ""))
-        build = next(index for index, step in enumerate(steps) if step.get("run") == BUILD)
-        self.assertLess(install, build)
-        self.assertRegex(steps[install]["run"], r"rustup toolchain install \d+\.\d+\.\d+( |$)")
+    def test_the_rust_version_comes_from_the_bazel_configuration_and_not_from_the_workflow(self):
+        text = workflow_text()
+        self.assertNotIn("rustup", text)
+        self.assertNotIn("cargo", text)
+        toolchains = re.findall(r"^rust\.toolchain\(\n(.*?)^\)", (ROOT / "MODULE.bazel").read_text(), re.M | re.S)
+        self.assertEqual(len(toolchains), 1)
+        self.assertRegex(toolchains[0], r'(?m)^    versions = \["\d+\.\d+\.\d+"\],$')
 
     # spec: legacy.pull-request-check/no-musts
     def test_nothing_of_musts_is_left_in_the_workflow(self):
