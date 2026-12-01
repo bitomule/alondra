@@ -492,7 +492,8 @@ the engine and opens a round with every item that is not `valid`, each with its 
 the files the branch changed outside the task's components. It is refused with
 `nothing_to_validate` when nothing is listed (the implementer then delivers as usual),
 `uncommitted_work` while the worktree holds changes no commit has, `specs_uncovered` while a
-scenario has no test and is no judgment, and `spec_change_pending` while a change of the specs waits.
+scenario has no test and is no judgment, and `spec_change_pending` while a change of the specs waits. A proposed change whose card was
+closed without an answer waits for no one: asking for a change again drops it as rejected and opens a new request.
 
 ### The validator
 
