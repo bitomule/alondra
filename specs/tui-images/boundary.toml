@@ -1,0 +1,11 @@
+id = "tui-images"
+owns = [
+  "crates/cli-tui/src/tui/pictures.rs",
+]
+depends_on = []
+
+[[suite]]
+id = "tui"
+run = ["bazelisk", "test", "//crates/cli-tui:cli_tui_test"]
+tests = ["crates/cli-tui/src/tui/tests/images.rs"]
+timeout_minutes = 60
