@@ -97,3 +97,25 @@ The component owns the domain's rules for stages, specs, validation and continua
 on the domain's state alone and read a worktree only through the spec engine and the domain's
 ports, the only component they depend on being the spec engine. Their tests are in one file per
 suite: the rules suite and the views suite.
+
+## When the default branch changes an approved reference page
+<!-- section: task-flow.approved-reference-sections-overview explains: task-flow.approved-reference-sections, decision:an-approved-reference-page-is-compared-by-section -->
+
+A reference page holds the prose of many specs, one section each. A task that approves its
+section approves that section only: the rest of the page is whatever the default branch holds.
+So when the default branch changes another section of the same page and the task rebases onto
+it, the delivery is accepted with the page as the default branch has it now plus the task's
+approved sections, and nobody has to approve the default branch's text again.
+
+Alondra knows which sections the task changed because it keeps, with every approved file, what
+the file held before the proposal. The sections the task added or edited must be exactly as
+approved and the ones it removed must be gone; the other sections, the text before the first
+section and their order must be exactly as on the base branch. Any other difference is a change
+nobody approved, and the delivery is refused naming the page and the section. If the default
+branch changed the very section the task approved, the approved text was written over a version
+that is gone: the delivery is refused naming that section, and a change of the specs lets the
+user approve it again with the default branch's change in view.
+
+Only reference pages are compared this way. Feature files, boundaries, decisions and settings are
+still compared whole, and a reference page the task never proposed is still reviewed with the
+delivery rather than compared.

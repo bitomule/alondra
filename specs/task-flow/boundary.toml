@@ -12,6 +12,10 @@ owns = [
   "crates/engine-ports/src/spec_reading.rs",
   "crates/daemon-server/src/validation_checks.rs",
 ]
+inputs = [
+  "crates/domain-model/src/specs.rs",
+  "crates/daemon-server/src/spec_checks.rs",
+]
 depends_on = ["spec-engine"]
 
 [[suite]]
