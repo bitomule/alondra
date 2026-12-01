@@ -37,13 +37,13 @@ See [doctor](../crates/cli/src/doctor/system.rs), [uploads](../crates/engine-por
 [language](../crates/client-port/src/i18n.rs), [the daemon's and the node's language](../crates/core/src/user_language.rs) and [backend configuration](../crates/engine-kernel-api/src/sdk_backend.rs).
 
 Building from source additionally runs Bazel and its downloaded Rust, Swift and Node toolchains,
-and the two programs `bazel/env/tools.bzl` pins: `simpool` and `musts`, downloaded over HTTPS from
-their GitHub releases, checked against a SHA-256 and kept in Bazel's output base. The snapshot tests
+and the program `bazel/env/tools.bzl` pins, `simpool`, downloaded over HTTPS from
+its GitHub release, checked against a SHA-256 and kept in Bazel's output base. The snapshot tests
 run that `simpool` to lease iOS simulators from the pool in `~/Library/Developer/SimPool`. The
 TriageTouch UI test instead creates one simulator of its own per run with `simctl` (a name unique to
 the run, under `~/Library/Developer/CoreSimulator`) and deletes it when the run ends. The first
-Bazel command also writes two launcher scripts, `musts` and `simpool`, into `~/.local/bin` (never over
-a file it did not write) so both work in any shell; see [bazel/env/README.md](../bazel/env/README.md).
+Bazel command also writes a launcher script, `simpool`, into `~/.local/bin` (never over
+a file it did not write) so it works in any shell; see [bazel/env/README.md](../bazel/env/README.md).
 Rustc and clippy keep about 7 GB of incremental state for this repository's libraries and binaries in
 `rustc-incremental*` inside Bazel's output base, which `bazelisk clean --expunge` deletes; a release
 compiles from scratch. `make install` copies the three executables into `~/.local/bin` unless overridden; it is distinct
@@ -309,11 +309,11 @@ Give an agent a checkout of the release you intend to install and this prompt:
 > listener and outbound connection, permission request and environment handoff. Distinguish
 > defaults from opt-in features and Alondra's own operations from provider/agent/MCP behavior.
 > Report omissions or contradictions with repository paths and line numbers, the affected data
-> and who can receive it. Check README and INSTALL agree. Check the `mac-inventory-review`
-> paths in MUSTS.yml cover every source of these effects, including any new source files.
+> and who can receive it. Check README and INSTALL agree. Check the inputs of the
+> `mac-inventory` component (`specs/mac-inventory/boundary.toml`) cover every source of these effects, including any new source files.
 > State what you could not verify; do not infer safety from tests passing or from this document.
 
-For contributors, `mac-inventory-review` in [MUSTS.yml](../MUSTS.yml) requires a source review
-when installation/runtime paths change. Update this inventory for changed effects; when the
+For contributors, the `mac-inventory` component ([its specs](../specs/mac-inventory/inventory.feature))
+requires a source review when installation/runtime paths change. Update this inventory for changed effects; when the
 inventory remains accurate, record why with source references. A separate Bazel policy test
 checks that the review cannot disappear or lose coverage of the installation/runtime surfaces.

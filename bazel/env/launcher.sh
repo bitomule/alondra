@@ -1,6 +1,6 @@
 #!/bin/bash
 # alondra-bazel-env-launcher
-# Installed into ~/.local/bin as musts and simpool by tools/bazel. Runs the tool pinned by the repo
+# Installed into ~/.local/bin as simpool by tools/bazel. Runs the tool pinned by the repo
 # you are in, from its bazel/env/.bazel_env, and the next one on PATH outside such a repo.
 set -euo pipefail
 

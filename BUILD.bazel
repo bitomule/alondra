@@ -33,14 +33,6 @@ exports_files(
 )
 
 exports_files(
-    [
-        ".mustsignore",
-        "MUSTS.yml",
-    ],
-    visibility = ["//tools:__pkg__"],
-)
-
-exports_files(
     ["alondra.toml", "specs/spec-engine/surface.txt"],
     visibility = ["//crates/spec-engine:__pkg__", "//tools:__pkg__"],
 )
