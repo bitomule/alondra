@@ -23,6 +23,10 @@ mod model;
 mod api_failure;
 mod provider_access;
 mod problem_card;
+pub mod delivery_captures;
+#[cfg(test)]
+#[path = "delivery_captures_tests.rs"]
+mod delivery_captures_tests;
 #[cfg(test)]
 #[path = "problem_card_tests.rs"]
 mod problem_card_tests;

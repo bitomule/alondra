@@ -343,3 +343,35 @@ fn the_delivery_card_the_captures_show_matches_its_golden() {
         assert_golden(filename, &captured_view("home", spanish, Client::Tui), expected);
     }
 }
+
+fn attached(name: &str) -> alondra_domain_model::AttachmentRef {
+    alondra_domain_model::AttachmentRef { id: name.into(), name: name.into(), content_digest: "0".repeat(64), content_reference: format!("files/{name}"), bytes: 1024 }
+}
+
+fn drawn_captures(view: &View) -> Vec<String> {
+    view.sections.iter().flat_map(|section| &section.items)
+        .filter_map(|item| match item { Item::Card(card) => Some(card), _ => None })
+        .flat_map(|card| card.attachments.iter().map(|attachment| format!("{}:{:?}", attachment.name, attachment.kind)))
+        .collect()
+}
+
+// spec: delivery-card.captures/shows-without-provider
+#[test]
+fn the_card_of_a_delivery_draws_its_captures_from_its_own_copies_in_the_order_recorded() {
+    let mut state = pr_fixture();
+    let names: Vec<String> = (0..39).rev().map(|n| format!("shot-{n:02}.png")).collect();
+    state.interactions.get_mut(&"i-3".into()).unwrap().attachments = names.iter().map(|name| attached(name)).collect();
+    let expected: Vec<String> = names.iter().map(|name| format!("{name}:Image")).collect();
+    for client in [Client::Ios, Client::Mac, Client::Tui] {
+        let view = render(&state, &LiveSnapshot::default(), client, Lang::En, "card:pr-1", "");
+        assert_eq!(drawn_captures(&view), expected, "{client:?}: the provider answered nothing");
+    }
+}
+
+// spec: delivery-card.captures/older-delivery-unchanged
+#[test]
+fn a_delivery_recorded_without_attachments_draws_no_capture() {
+    let state = pr_fixture();
+    let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:pr-1", "");
+    assert_eq!(drawn_captures(&view), Vec::<String>::new());
+}

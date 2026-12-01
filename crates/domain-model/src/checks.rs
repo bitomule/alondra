@@ -2334,8 +2334,12 @@ impl AttachmentRef {
         validate_attachments(attachments)
     }
 }
+/// A final delivery attaches up to 100 captures of 10 MB, and room for other files.
+const MOST_ATTACHMENTS: usize = 128;
+const MOST_ATTACHMENT_TOTAL_BYTES: u64 = 1024 * 1024 * 1024;
+
 pub fn validate_attachments(attachments: &[AttachmentRef]) -> Result<()> {
-    if attachments.len() > 32 {
+    if attachments.len() > MOST_ATTACHMENTS {
         return fail("payload_too_large", "Too many attachments");
     }
     let mut seen = BTreeSet::new();
@@ -2355,7 +2359,7 @@ pub fn validate_attachments(attachments: &[AttachmentRef]) -> Result<()> {
         bytes = bytes
             .checked_add(attachment.bytes)
             .ok_or_else(|| DomainError::new("payload_too_large", "Attachment size overflow"))?;
-        if attachment.bytes > MAX_ATTACHMENT_BYTES || bytes > 128 * 1024 * 1024 {
+        if attachment.bytes > MAX_ATTACHMENT_BYTES || bytes > MOST_ATTACHMENT_TOTAL_BYTES {
             return fail("payload_too_large", "Attachment content exceeds limits");
         }
     }

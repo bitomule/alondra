@@ -511,11 +511,23 @@ card) is a delivery guarantee Alondra handles; this section is about their conte
   `targets` takes every open PR of your task. Leave `head` out and Alondra uses the commit each PR
   is at, or give that full commit sha. A PR you opened after an earlier delivery goes in a new
   final result the same way. The user reviews each PR on its own card, with its title, its
-  description and captures from GitHub, its diff and its own merge, so write each PR's description
+  description, the captures you attached, its diff and its own merge, so write each PR's description
   for that PR alone, and never ask about merging, to authorize a merge, or to merge one by hand.
   When a PR is merged or closed without merging Alondra tells you how many are left, and once none
   is open, with at least one merged, it asks you to clean up; a PR someone merged or closed on
   GitHub counts the same, and Alondra sees it by itself. Never merge a PR yourself.
+- Captures of a PR never go in the repository, only the evidence of a spec does. Keep them in a
+  folder git ignores (`.scratch/captures/`) and upload them as attachments of the PR, with GitHub's
+  `gh pr create` or `gh pr edit` and `--attach`, or with the provider's own upload: a link to the
+  repository or to the branch does not show in a private repository. Write each file's name as the
+  image's alt text, and attach the same files to your final result with `present_result`: Alondra
+  reads the description once, refuses the delivery when an uploaded image has no attached file of
+  that name, when a capture is a file of the repository, when a file is not a PNG or JPEG of at most
+  10 MB, or when there are more than 100, and lists every problem at once. Where the provider has no
+  attachments, the description lists the captures' names and says they are seen in Alondra. Before
+  you deliver, check the description as the provider renders it (for GitHub, `gh api
+  repos/OWNER/REPO/pulls/N -H 'Accept: application/vnd.github.html+json'`): each capture must be an
+  upload that loads as an image.
 - A result refused with `pr_missing` or `pr_needs_final` has an open PR left out: send it again as
   above. `pr_being_read` means Alondra is still reading a PR of your task from GitHub: send the
   same result again in a moment.
