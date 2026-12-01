@@ -1,5 +1,4 @@
 # spec: github-reads.no-card/merge-after-the-reset
-# spec: github-reads.status-line/line-on-every-app
 name = "GitHub's rate limit opens no card about an unreadable or unmergeable PR, and the PR merges once GitHub's reset comes"
 max_virtual = "2h"
 
