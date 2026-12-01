@@ -13,6 +13,7 @@ mod parts;
 mod patterns;
 mod reference;
 mod reserved;
+mod rest_owner;
 mod run_plan;
 mod scenario_ids;
 mod settings;

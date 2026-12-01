@@ -6,6 +6,7 @@ use sha2::{Digest, Sha256};
 use crate::feature::{write, write_scenario, write_steps};
 use crate::part;
 use crate::pattern::matches;
+use crate::project::dependencies;
 use crate::{Component, Kind, LoadedSpec, PartKind, Project, Scenario, Section, Suite};
 
 const PREFIX: &str = "sha256:";
@@ -84,14 +85,14 @@ fn component_fingerprint(
     stack.push(id.to_string());
     let mut lines = Lines::new("component");
     for path in &project.listed {
-        if component.owns.iter().chain(component.inputs.iter()).any(|pattern| matches(pattern, path)) {
+        let of_the_rest = component.owns_rest && project.rest.contains(path);
+        if of_the_rest || component.owns.iter().chain(component.inputs.iter()).any(|pattern| matches(pattern, path)) {
             lines.push(&["file", path.as_str(), hash(project, path)]);
         }
     }
-    let dependencies: BTreeSet<&String> = component.depends_on.iter().collect();
-    for dependency in dependencies {
+    for dependency in dependencies(component, &project.components) {
         let fingerprint = component_fingerprint(project, dependency, memo, stack);
-        lines.push(&["depends", dependency.as_str(), fingerprint.as_str()]);
+        lines.push(&["depends", dependency, fingerprint.as_str()]);
     }
     stack.pop();
     let fingerprint = lines.finish();
