@@ -417,3 +417,12 @@ fn at_most_32_images_are_kept_and_the_one_drawn_longest_ago_gives_way() {
     frame(&mut app, 180, 50);
     assert!(app.loading.contains(&route(1)), "showing it again fetches it again");
 }
+
+const TUI_IMAGES_BOUNDARY: &str = include_str!("../../../../../specs/tui-images/boundary.toml");
+
+// spec: tui-images.boundary/depends-on-no-component
+#[test]
+fn image_drawing_depends_on_no_other_component() {
+    let listed: Vec<&str> = TUI_IMAGES_BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
+    assert_eq!(listed, ["[]"], "image drawing");
+}
