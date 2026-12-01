@@ -401,9 +401,14 @@ async fn ended(domain: &DomainRuntime, github: &Counting, ended: TaskState) {
             reconcile(domain, github, &mut ObservationFailures::default()).await.unwrap();
         }
         _ => {
-            live_task(domain, "t", "a");
+            registered(domain);
             note_opened(domain, 6);
             command(domain, Actor::User { user_id: "u".into() }, "cancel", Command::CancelTask { task_id: "t".into(), reason: None });
+            github.github.set(7, Ok(facts(HEAD, PrState::Open)));
+            reconcile(domain, github, &mut ObservationFailures::default()).await.unwrap();
+            assert_eq!(*github.github.1.lock().unwrap(), vec![(7, "Cancelled in Alondra: Task".to_owned())], "Alondra closed the PR it owed a close");
+            command(domain, Actor::System, "reopened", Command::ObservePrState { pr_id: "pr".into(),
+                head: HEAD.into(), base: "main".into(), state: PrState::Open, merged_head: None });
         }
     }
     command(domain, Actor::System, "node-end", Command::RecordNodeEnd { task_id: "t".into(), end: NodeEnd::Closed, agent_id: None });
@@ -418,6 +423,9 @@ fn a_pull_request_of_an_ended_task_is_not_read_for_an_hour() {
             ended(&domain, &github, end).await;
             let task = domain.state().unwrap().tasks[&"t".into()].clone();
             assert_eq!((task.state, task.open_pr), (end, None), "the task ended owing its pull requests nothing");
+            if end == TaskState::Cancelled {
+                assert_eq!(domain.state().unwrap().pull_requests[&"pr".into()].state, PrState::Open, "its registered PR was reopened on GitHub");
+            }
             github.github.set(6, Ok(PrFacts { allowed_methods: vec![MergeMethod::Squash], ..facts(HEAD, PrState::Open) }));
             github.github.set(7, Ok(facts(HEAD, PrState::Open)));
             github.read.lock().unwrap().clear();
@@ -557,9 +565,11 @@ fn the_pr_watcher_reads_again_at_the_reset_github_gave_not_at_its_next_round() {
 
 const BOUNDARY: &str = include_str!("../../../specs/github-reads/boundary.toml");
 
-// spec: github-reads.boundary/depends-on-no-component
+// spec: github-reads.boundary/depends-only-on-task-flow
 #[test]
-fn github_reads_depend_on_no_other_component() {
+fn github_reads_depend_only_on_the_task_flows_spec_reading() {
     let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[]"]);
+    assert_eq!(listed, [r#"["task-flow"]"#]);
+    assert!(include_str!("domain_github.rs").contains("alondra_engine_ports::spec_reading::read_held"),
+        "the PR watcher hands a held delivery's GitHub base to the task flow's spec reading");
 }

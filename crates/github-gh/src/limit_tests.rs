@@ -1,7 +1,7 @@
 use crate::cli::GhCli;
 use alondra_core::clock::{self, VirtualRuntime};
 use alondra_engine_ports::github::{GhFailure, HttpAnswer, PrObserver};
-use alondra_engine_ports::github_limit::{GithubPause, LimitKind, RateLimit};
+use alondra_engine_ports::github_limit::{LimitKind, RateLimit};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -99,9 +99,13 @@ fn a_rest_403_with_no_requests_left_holds_every_call_until_its_reset() {
         let spent = answer(403, &headers, r#"{"message":"API rate limit exceeded for user ID 1."}"#);
         let limit = spent.rate_limit().expect("a spent budget is a limit");
         assert_eq!(limit.kind, LimitKind::Primary);
-        let pause = GithubPause::default();
-        assert_eq!(held_seconds(&pause.refused(limit)), 300);
-        assert_eq!(pause.current().as_ref().map(held_seconds), Some(300));
+
+        let gh = ScriptedGh::new(&http("403 Forbidden", &headers, r#"{"message":"API rate limit exceeded for user ID 1."}"#), "");
+        let cli = GhCli::at(gh.program()).without_limits();
+        assert!(cli.observe("github.com", "owner/site", 7).await.unwrap_err().rate_limited());
+        assert_eq!(cli.paused().as_ref().map(held_seconds), Some(300));
+        assert!(cli.observe("github.com", "owner/site", 7).await.unwrap_err().rate_limited());
+        assert_eq!(gh.calls(), 1, "no gh runs while the reset has not come");
     });
 }
 
@@ -113,9 +117,13 @@ fn a_secondary_limit_waits_the_seconds_of_its_retry_after() {
         let burst = answer(403, &headers, r#"{"message":"You have exceeded a secondary rate limit"}"#);
         let limit = burst.rate_limit().expect("a secondary limit");
         assert_eq!(limit.kind, LimitKind::Secondary);
-        let pause = GithubPause::default();
-        pause.refused(limit);
-        assert_eq!(pause.current().as_ref().map(held_seconds), Some(30));
+
+        let gh = ScriptedGh::new(&http("403 Forbidden", &headers, r#"{"message":"You have exceeded a secondary rate limit"}"#), "");
+        let cli = GhCli::at(gh.program()).without_limits();
+        assert_eq!(cli.observe("github.com", "owner/site", 7).await.unwrap_err().limit().map(|limit| limit.kind), Some(LimitKind::Secondary));
+        assert_eq!(cli.paused().as_ref().map(held_seconds), Some(30));
+        assert!(cli.observe("github.com", "owner/site", 7).await.unwrap_err().rate_limited());
+        assert_eq!(gh.calls(), 1, "no gh runs during the seconds of its Retry-After");
     });
 }
 
