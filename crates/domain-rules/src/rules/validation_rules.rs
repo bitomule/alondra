@@ -63,6 +63,7 @@ pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task
         return refuse("spec_change_pending", "task_id",
             "A change of the specs waits for the user: the work is validated against the specs the user decides, so carry on with what does not depend on it and say it is ready once it is settled");
     }
+    super::spec_rules::unwritten_refusal(domain, task_id)?;
     if task.validation.exhausted.is_some() {
         return refuse("validation_exhausted", "task_id", "The user decides how this task goes on after its last round of validation failed: wait for that answer");
     }

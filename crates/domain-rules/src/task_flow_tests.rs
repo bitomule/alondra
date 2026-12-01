@@ -5,7 +5,7 @@ use super::lifecycle_tests::{assert_aggregate_rules, exec, last, must, node, sdk
 use super::spec_tests::{admit, answer, begin, implementing, told, PARTIAL_PATH};
 use super::specs_tests::{changes, Mem, REFUNDS, REFUNDS_PATH, SETTINGS};
 use super::*;
-use crate::spec_card::AMENDMENT_PREFIX;
+use crate::spec_card::{AMENDMENT_PREFIX, APPROVE, REJECT};
 use crate::specs;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -255,6 +255,160 @@ fn a_task_stored_before_this_change_reads_as_a_task_without_stages() {
     let read: Task = serde_json::from_value(stored).expect("a task stored by 0.3.72 still reads");
     assert!(!read.stages.staged && read.specs.draft.is_none() && read.specs.approved.is_none() && read.validation.rounds.is_empty());
     assert!(!read.validates_itself() && !read.gated());
+}
+
+// ---- The agent working on a task hears of each decision on its specs once ----
+
+const ZERO: &str = "A refund of zero is not covered";
+
+/// The approved partial refunds of `implementing` with the scenario a refund of zero adds.
+fn with_zero(s: &DomainState) -> (String, SpecCheck) {
+    let approved = crate::specs_tests::text(&the(s, "t").specs.approved.expect("approved").files, PARTIAL_PATH).unwrap().to_owned();
+    let zero = format!("{approved}\n  @id:zero\n  Scenario: Nothing to refund\n    Given a paid order of 30 EUR\n    When 0 EUR are refunded\n    Then the refund is refused\n");
+    let check = specs::check(&Mem::project().with(PARTIAL_PATH, &approved), &changes(&[(PARTIAL_PATH, Some(&zero))]), &specs::NoImages);
+    (zero, check)
+}
+/// `implementing`, whose implementer `b` asked for a change its new author `c` drafted; the change
+/// of role back to the implementer is owed and has not started. The change's card.
+fn drafted_change() -> (DomainState, InteractionId) {
+    let mut s = implementing();
+    must(&mut s, node("b"), Command::RequestSpecChange { task_id: "t".into(), reason: ZERO.into() });
+    begin(&mut s, "stage-2").unwrap();
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 2, resumes: false, ended_work: vec![], by_alondra: true });
+    admit(&mut s, "c", 3);
+    let (zero, check) = with_zero(&s);
+    must(&mut s, node("c"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: "a1".into(), files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(zero.as_str().into()))], check });
+    (s, InteractionId(format!("{AMENDMENT_PREFIX}t-a1")))
+}
+/// The change of role back to the implementer starts: the author's execution ends, and the new
+/// implementer's packet may already be written.
+fn handover_started(s: &mut DomainState) {
+    begin(s, "stage-3").unwrap();
+    must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 3, resumes: false, ended_work: vec![], by_alondra: true });
+}
+fn write_due(s: &mut DomainState) {
+    let due = the(s, "t").specs.due();
+    assert!(!due.is_empty(), "approved files are owed");
+    must(s, Actor::System, Command::RecordSpecsWritten { task_id: "t".into(), written: due.iter().map(|(path, text)| (path.clone(), specs::fingerprint(text.as_ref()))).collect() });
+}
+/// The messages queued for the task that hold `text`.
+fn told_with(s: &DomainState, text: &str) -> Vec<String> {
+    told(s).into_iter().filter(|said| said.contains(text)).collect()
+}
+
+// spec: task-flow.approval-notice/approved-told-after-write
+#[test]
+fn a_change_approved_while_the_implementer_works_is_told_once_its_files_are_written() {
+    let (mut s, card) = drafted_change();
+    handover_started(&mut s);
+    admit(&mut s, "d", 4);
+    answer(&mut s, card, APPROVE, Some("Yes, refuse zero")).unwrap();
+    assert_eq!(told_with(&s, ZERO), Vec::<String>::new(), "nothing is told before the file is written");
+    write_due(&mut s);
+    let said = told_with(&s, ZERO);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains("Yes, refuse zero") && said[0].contains(PARTIAL_PATH) && said[0].contains("Commit them exactly as they are"), "{}", said[0]);
+}
+
+// spec: task-flow.approval-notice/approved-after-handover-started
+#[test]
+fn a_change_approved_once_its_change_of_role_started_reaches_the_new_implementer_once() {
+    let (mut s, card) = drafted_change();
+    handover_started(&mut s);
+    answer(&mut s, card, APPROVE, Some("Yes, refuse zero")).unwrap();
+    write_due(&mut s);
+    let said = told_with(&s, ZERO);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains(PARTIAL_PATH) && said[0].contains("Commit them exactly as they are"), "{}", said[0]);
+    admit(&mut s, "d", 4);
+    let input = s.lifecycle_journal[&TaskId::from("t")].iter().find_map(|record| match record {
+        LifecycleRecord::Told { input, text: Some(text), .. } if text.contains(ZERO) => Some(input.clone()),
+        _ => None,
+    }).unwrap();
+    let lifecycle = s.lifecycle_of(&"t".into()).unwrap();
+    assert!(lifecycle.pending_inputs().iter().any(|pending| pending.as_str() == input), "the message waits for the new implementer: {:?}", lifecycle.pending_inputs());
+}
+
+// spec: task-flow.approval-notice/approved-before-handover-started
+#[test]
+fn a_change_approved_before_its_change_of_role_starts_is_told_by_the_packet_alone() {
+    let (mut s, card) = drafted_change();
+    answer(&mut s, card, APPROVE, Some("Yes, refuse zero")).unwrap();
+    write_due(&mut s);
+    assert_eq!(told_with(&s, ZERO), Vec::<String>::new(), "the packet of the new implementer says it");
+    assert_eq!(told_with(&s, "Commit them"), Vec::<String>::new());
+}
+
+// spec: task-flow.approval-notice/rejected-told-once
+#[test]
+fn a_change_rejected_while_the_implementer_works_is_told_once_with_the_users_words() {
+    let (mut s, card) = drafted_change();
+    handover_started(&mut s);
+    admit(&mut s, "d", 4);
+    answer(&mut s, card, REJECT, Some("Zero never happens")).unwrap();
+    let said = told_with(&s, "Zero never happens");
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains("not made"), "{}", said[0]);
+    assert!(the(&s, "t").specs.due().is_empty(), "nothing is owed to the worktree");
+}
+
+// spec: task-flow.approval-notice/rejected-after-handover-started
+#[test]
+fn a_change_rejected_once_its_change_of_role_started_reaches_the_new_implementer_once() {
+    let (mut s, card) = drafted_change();
+    handover_started(&mut s);
+    answer(&mut s, card, REJECT, Some("Zero never happens")).unwrap();
+    assert_eq!(told_with(&s, "Zero never happens").len(), 1, "{:?}", told(&s));
+    let (mut before, card) = drafted_change();
+    answer(&mut before, card, REJECT, Some("Zero never happens")).unwrap();
+    assert_eq!(told_with(&before, "Zero never happens"), Vec::<String>::new(), "before the change of role starts, its packet says it");
+}
+
+// spec: task-flow.approval-notice/decision-after-handover-started
+#[test]
+fn a_lasting_decision_accepted_once_a_change_of_role_started_reaches_the_new_implementer_once() {
+    let (mut s, _) = drafted_change();
+    let base = Mem::project();
+    let fields = DecisionFields { id: "keep-refunds".into(), title: "Refunds stay simple".into(), context: "c".into(), decision: "d".into(), consequences: "e".into(), confirmation: "f".into(), supersedes: vec![] };
+    let dirs = specs::check(&base, &SpecFiles::new(), &specs::NoImages).dirs;
+    let files = specs::decision_files(&fields, "2026-12-01", &dirs, &base).unwrap();
+    let check = specs::check(&base, &files, &specs::NoImages);
+    must(&mut s, node("c"), Command::ProposeDecision { task_id: "t".into(), decision: fields, files, check });
+    let card = the(&s, "t").specs.proposed_decisions[0].card.clone();
+    handover_started(&mut s);
+    answer(&mut s, card, APPROVE, Some("Yes, keep them simple")).unwrap();
+    assert_eq!(told_with(&s, "Refunds stay simple"), Vec::<String>::new(), "nothing is told before the file is written");
+    write_due(&mut s);
+    let said = told_with(&s, "Refunds stay simple");
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains("Yes, keep them simple") && said[0].contains("docs/decisions/keep-refunds.md") && said[0].contains("Commit them exactly as they are"), "{}", said[0]);
+}
+
+// spec: task-flow.approval-notice/plan-approved-during-turn
+#[test]
+fn a_plan_with_specs_approved_during_the_turn_of_a_task_without_stages_is_told_once_written() {
+    let mut s = proposed();
+    answer(&mut s, plan_id(), Hold::APPROVE, None).unwrap();
+    must(&mut s, Actor::System, Command::RecordDecisionSettled { task_id: "t".into(), generation: 1, epoch: 7 });
+    assert_eq!(told_with(&s, REFUNDS_PATH), Vec::<String>::new(), "nothing about the specs is told before they are written");
+    write_due(&mut s);
+    let said = told_with(&s, REFUNDS_PATH);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains("Commit them exactly as they are"), "{}", said[0]);
+}
+
+// spec: task-flow.approval-notice/refused-while-unwritten
+#[test]
+fn validation_and_a_new_change_wait_until_the_approved_files_are_written() {
+    let mut s = proposed();
+    answer(&mut s, plan_id(), Hold::APPROVE, None).unwrap();
+    for command in [ready(), Command::RequestSpecChange { task_id: "t".into(), reason: "Refunds also return the shipping".into() }] {
+        let refused = exec(&mut s, node("a"), command).unwrap_err();
+        assert_eq!(refused.code, "specs_unwritten");
+        assert!(refused.message.contains(REFUNDS_PATH) && refused.message.contains("End your turn") && refused.message.contains("commit them"), "{}", refused.message);
+    }
+    write_due(&mut s);
+    must(&mut s, node("a"), ready());
 }
 
 // ---- A task that continues another takes over its work ----

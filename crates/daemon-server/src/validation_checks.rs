@@ -153,6 +153,9 @@ pub(crate) fn stamp_with(port: &dyn SpecWorktrees, readings: &CommitReadings, st
             scope.clear();
             let Some(root) = port.own(state, task_id) else { return Ok(()) };
             let Some(task) = state.tasks.get(task_id) else { return Ok(()) };
+            if let Some(message) = state.unwritten_specs(task_id) {
+                return Err(DomainError::new("specs_unwritten", message));
+            }
             let left = port.uncommitted(&root).map_err(unreadable)?;
             if !left.is_empty() {
                 return Err(DomainError::new("uncommitted_work", format!(
@@ -999,6 +1002,22 @@ mod tests {
         let listed: Vec<(&str, ValidationKind)> = items.iter().map(|item| (item.subject.as_str(), item.kind)).collect();
         assert_eq!(listed, [("billing.partial/alone", ValidationKind::Adequate), ("billing.partial/part", ValidationKind::Adequate), ("billing/unit", ValidationKind::Suite)]);
         assert!(items.iter().all(|item| Some(item.inputs.clone()) == project.fingerprint(&item.subject, item.kind.engine())));
+    }
+
+    // spec: task-flow.approval-notice/refused-while-unwritten
+    #[test]
+    fn ready_for_validation_waits_until_the_approved_files_are_written() {
+        let repo = Repo::new(base());
+        implemented(&repo);
+        let mut task = task(ExecutionRole::Implementer);
+        let files = SpecFiles::from([("specs/billing/partial.feature".to_owned(), Some(FEATURE.into()))]);
+        task.specs.approve(&InteractionId("spec-amendment-t-a1".into()), 1, alondra_domain_model::SpecLevel::Light, &files, &alondra_domain_model::SpecCheck { mode: alondra_domain_model::SpecMode::Committed, ..Default::default() });
+        assert!(!task.specs.due().is_empty(), "the approved file is owed to the worktree");
+        let state = state_with(task);
+        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
+        let refused = stamp_with(&repo, &state, &mut command, &Tips::new()).unwrap_err();
+        assert_eq!(refused.code, "specs_unwritten");
+        assert!(refused.message.contains("specs/billing/partial.feature") && refused.message.contains("End your turn"), "{}", refused.message);
     }
 
     /// A round 1 on the implemented commit that ended blocked with its judgments recorded but not

@@ -280,6 +280,7 @@ fn a_change_whose_card_closed_unanswered_never_blocks_the_task_and_can_be_asked_
 #[test]
 fn a_rejected_change_leaves_the_approved_specs_and_the_agent_hears_the_users_words() {
     let (mut s, card, _) = drafted();
+    begin(&mut s, "stage-3").unwrap();
     answer(&mut s, card, REJECT, Some("Zero never happens")).unwrap();
     let specs = specs_of(&s);
     assert_eq!(specs.amendment("a1").unwrap().state, AmendmentState::Rejected);
