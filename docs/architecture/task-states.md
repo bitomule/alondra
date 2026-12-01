@@ -76,7 +76,9 @@ which pull requests ended it, and a node it has is closed without being asked to
 
 It does not end when a turn runs (the node only gets the merged notice), when it declared work
 after the merge, or while a message of the user's has no delivery yet. With points of its approved
-plan unproven, the user gets one card: close the task, or resume it with the merged notice. A task
+plan unproven, the user gets one card: close the task, or resume it with the merged notice. That
+card is withdrawn once the task works again, has another pull request open or the user writes to it,
+and the user is asked again once it is parked like that again. A task
 with no pull request never ends this way. How its worktrees are released is in
 [Worktree storage](worktrees.md#closing-and-cleanup).
 

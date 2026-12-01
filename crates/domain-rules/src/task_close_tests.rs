@@ -219,6 +219,39 @@ fn the_answer_to_the_unproven_card_closes_or_resumes() {
     }
 }
 
+fn open_unproven(s: &DomainState) -> Vec<InteractionId> {
+    unproven_cards(s).into_iter().filter(|i| !i.withdrawn).map(|i| i.id.clone()).collect()
+}
+
+#[test]
+fn the_unproven_card_leaves_while_the_task_works_again_and_is_asked_again_once_parked() {
+    let mut s = unproven();
+    let first = open_unproven(&s);
+    let pause = s.held_pause(&"t".into()).expect("paused by the user");
+    must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: pause, option_id: "resume".into(), inputs: Default::default() });
+    register(&mut s, "next", "example/repo", 8);
+    assert!(open_unproven(&s).is_empty(), "another pull request is open");
+    assert!(exec(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: first[0].clone(), option_id: MERGED_CLOSE.into(), inputs: Default::default() }).is_err());
+    assert!(!ended_by_merge(&s));
+    self::pause(&mut s, PauseReason::ByUser);
+    observe(&mut s, "next", PrState::Merged);
+    let again = open_unproven(&s);
+    assert_eq!(again.len(), 1);
+    assert_ne!(again, first);
+    assert_aggregate_rules(&s);
+}
+
+#[test]
+fn the_unproven_card_leaves_when_the_user_writes_to_the_task() {
+    let mut s = unproven();
+    crate::rules::awaits_answer_to_user(&mut s, &"t".into(), "message".into());
+    must(&mut s, Actor::System, Command::ReviewWaits);
+    assert!(open_unproven(&s).is_empty());
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().pending_user_inputs.clear();
+    must(&mut s, Actor::System, Command::ReviewWaits);
+    assert_eq!(open_unproven(&s).len(), 1, "parked and merged again");
+}
+
 // spec: task-close.merged-work/stored-task-ends-at-start
 #[test]
 fn a_stored_task_ends_when_the_daemon_starts() {

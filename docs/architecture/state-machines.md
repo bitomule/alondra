@@ -838,7 +838,9 @@ truth = ["sqlite:task_wrap_ups", "sqlite:task_cleanup_turns", "sqlite:task_merge
   open PR is merged or closed, one at least merged, records the lifecycle's `WorkMerged` and ends `Completing`. Only
   `ObservePrState` and `ReviewWaits` (the daemon's start) ask, so no time decides it. It does not end with declared work
   after the merge or a user message unanswered; with unproven checklist points the system card `MergedUnproven` asks
-  once (its id is per task), answered «close» (ends) or «resume» (ends the pause, tells the node). A node of such a task
+  once, answered «close» (ends) or «resume» (ends the pause, tells the node). After every command the unanswered card is
+  withdrawn once what it says stops being true (a turn runs, another PR is open, a user message waits, the task ends), and
+  asked again under a new id once the task is parked like that again (`keep_merged_question_current`). A node of such a task
   is closed like a cancelled one's (`Due::Cancelled`): never asked to clean up. A second observation finds the task
   ending and does nothing; `Reopen` resets the field with the wrap-up. `RecordNodeEnd` with `KeptByUser`/`UsersOwn`
   no longer marks worktrees: the closer releases them first, and `Cleanup` is not drained while a record is open.

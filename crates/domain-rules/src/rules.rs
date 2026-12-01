@@ -1156,14 +1156,6 @@ pub(crate) fn retire_cards_of_ended_tasks(domain: &mut DomainState, effects: &mu
     for notice in stale_notices {
         domain.retire(&notice);
     }
-    let moot: Vec<InteractionId> = domain.interactions.values()
-        .filter(|i| i.system_card == Some(SystemCard::MergedUnproven) && !i.withdrawn && matches!(i.payload, InteractionPayload::Question { answer: None, .. }))
-        .filter(|i| matches!(&i.scope, Scope::Task { task_id } if domain.tasks.get(task_id).is_some_and(|t| t.state.terminal() || t.ending.is_some())))
-        .map(|i| i.id.clone())
-        .collect();
-    for card in moot {
-        domain.retire(&card);
-    }
     for (task_id, question) in left {
         domain.retire(&question);
         let q = &domain.interactions[&question];
@@ -1379,6 +1371,7 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
     if cancel_orphan_reviewers(&mut next, &mut effects, &mut lifecycles)? {
         next.derive_states();
     }
+    keep_merged_question_current(&mut next, &mut effects, &mut created, &mut lifecycles)?;
     retire_cards_of_ended_tasks(&mut next, &mut effects)?;
     reconcile_snoozed_cards(&mut next, domain, &mut effects);
     forget_what_ended_tasks_allowed(&mut next);

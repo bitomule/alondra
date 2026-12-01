@@ -36,6 +36,50 @@ pub(crate) fn review_merged_work(domain: &mut DomainState, task: &TaskId, effect
     raise_merged_unproven(domain, id, task, &card, effects, created)
 }
 
+/// The card about the unproven points of a merged task stands only while what it says is true: it
+/// leaves once the task goes back to work, has another pull request open or the user writes to it,
+/// and the user is asked again once the task is parked like that again.
+pub(crate) fn keep_merged_question_current(domain: &mut DomainState, effects: &mut Vec<DomainEffect>, created: &mut Vec<String>, lifecycles: &mut Lifecycles) -> Result<()> {
+    let mut newest: BTreeMap<TaskId, (u64, InteractionId)> = BTreeMap::new();
+    for i in domain.interactions.values().filter(|i| i.system_card == Some(SystemCard::MergedUnproven)) {
+        let Scope::Task { task_id } = &i.scope else { continue };
+        if newest.get(task_id).is_none_or(|(order, _)| *order < i.order) {
+            newest.insert(task_id.clone(), (i.order, i.id.clone()));
+        }
+    }
+    for (task, (_, card)) in newest {
+        let i = &domain.interactions[&card];
+        if !matches!(i.payload, InteractionPayload::Question { answer: None, .. }) {
+            continue;
+        }
+        let withdrawn = i.withdrawn;
+        let merged = merged_work(domain, &task, lifecycles)?;
+        let Some(pull_requests) = merged else {
+            if !withdrawn {
+                domain.retire(&card);
+            }
+            continue;
+        };
+        if !withdrawn {
+            continue;
+        }
+        // An input still on its way to the node starts a turn: the task is not parked yet.
+        let lifecycle = domain.lifecycle(lifecycles, &task)?;
+        if !lifecycle.held_by_pause() && !lifecycle.pending_inputs().is_empty() {
+            continue;
+        }
+        let t = &domain.tasks[&task];
+        let points: Vec<String> = domain.unproved_checklist(t).into_iter().map(|item| item.id.to_string()).collect();
+        if points.is_empty() {
+            continue;
+        }
+        let id = InteractionId(format!("{MERGED_UNPROVEN_PREFIX}{task}-{}", domain.revision + 1));
+        let card = MergedUnproven { title: t.title.clone(), pull_requests, points };
+        raise_merged_unproven(domain, id, &task, &card, effects, created)?;
+    }
+    Ok(())
+}
+
 fn raise_merged_unproven(domain: &mut DomainState, id: InteractionId, task: &TaskId, card: &MergedUnproven, effects: &mut Vec<DomainEffect>, created: &mut Vec<String>) -> Result<()> {
     let (need, why) = card.text(alondra_core::text::Lang::En);
     let mut spec = CardSpec::new(CardKind::Problem, need).why(why);
