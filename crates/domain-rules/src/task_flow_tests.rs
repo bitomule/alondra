@@ -869,12 +869,13 @@ fn the_refusal_of_a_validators_own_changes_names_the_exit() {
 // ---- What the rules may reach ----
 
 const BOUNDARY: &str = include_str!("../../../specs/task-flow/boundary.toml");
-/// Each file the component owns, by its path in the repository.
-const OWNED: [(&str, &str); 11] = [
+/// Each Rust file the component owns, by its path in the repository.
+const OWNED: [(&str, &str); 13] = [
     ("crates/domain-rules/src/rules/spec_rules.rs", include_str!("rules/spec_rules.rs")),
     ("crates/domain-rules/src/rules/validation_rules.rs", include_str!("rules/validation_rules.rs")),
     ("crates/domain-rules/src/rules/continuation_rules.rs", include_str!("rules/continuation_rules.rs")),
     ("crates/domain-rules/src/stage_rules.rs", include_str!("stage_rules.rs")),
+    ("crates/domain-rules/src/validation_tests.rs", include_str!("validation_tests.rs")),
     ("crates/domain-model/src/stages.rs", include_str!("../../domain-model/src/stages.rs")),
     ("crates/domain-model/src/delivery_validation.rs", include_str!("../../domain-model/src/delivery_validation.rs")),
     ("crates/domain-model/src/checks/open_pr.rs", include_str!("../../domain-model/src/checks/open_pr.rs")),
@@ -882,6 +883,7 @@ const OWNED: [(&str, &str); 11] = [
     ("crates/domain-model/src/validation.rs", include_str!("../../domain-model/src/validation.rs")),
     ("crates/engine-ports/src/spec_reading.rs", include_str!("../../engine-ports/src/spec_reading.rs")),
     ("crates/daemon-server/src/validation_checks.rs", include_str!("../../daemon-server/src/validation_checks.rs")),
+    ("crates/views/src/spec_view_tests.rs", include_str!("../../views/src/spec_view_tests.rs")),
 ];
 fn boundary() -> toml::Table {
     BOUNDARY.parse().expect("the boundary of task-flow reads")
@@ -893,7 +895,7 @@ fn strings(table: &toml::Table, key: &str) -> Vec<String> {
 // spec: task-flow.boundary/rules-reach-nothing-outside
 #[test]
 fn the_rules_of_the_task_flow_never_reach_the_disk_the_network_a_program_or_a_thread() {
-    let owns: BTreeSet<String> = strings(&boundary(), "owns").into_iter().collect();
+    let owns: BTreeSet<String> = strings(&boundary(), "owns").into_iter().filter(|path| path.ends_with(".rs")).collect();
     let scanned: BTreeSet<String> = OWNED.iter().map(|(path, _)| (*path).to_owned()).collect();
     assert_eq!(scanned, owns, "every file the component owns is searched");
     for (path, source) in OWNED {
