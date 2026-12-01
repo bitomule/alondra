@@ -111,6 +111,7 @@ TRIAGE_SUITE = "TriageSnapshotTests"
             "//apple/Testing/Samples:all",
             "//fixtures/views:all",
             "//fixtures/views:cards",
+            "//fixtures/views:delivery_captures",
             "//fixtures/views:metrics",
             "//fixtures/views:newer_daemon",
         ],

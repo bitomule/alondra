@@ -375,3 +375,61 @@ fn a_delivery_recorded_without_attachments_draws_no_capture() {
     let view = render(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, "card:pr-1", "");
     assert_eq!(drawn_captures(&view), Vec::<String>::new());
 }
+
+/// The light and dark screens, in Spanish and English, the captures in every client show (`fixtures/views/delivery-captures`).
+const CAPTURES: [(&str, &str, u64); 8] = [
+    ("home-en-light.png", "426e02a54ca3c8de13ac026941e31bb64e3e93bd85ac11c5822ada32c8aaaccb", 19432),
+    ("home-en-dark.png", "d20745c06bfce301310486fd8d878528f553ed6a8917125d95439cb498f05d87", 18818),
+    ("home-es-light.png", "c5fe040491a25d7b3ba1bc2865096c4ad90a86d6c12bf1b1d4112018e577194c", 21956),
+    ("home-es-dark.png", "32ec5f64d91d0d5fd6f5c11147100c3abe2b5b6451c88039425115768dde5c06", 21148),
+    ("settings-en-light.png", "1058dec2ed1b2d030f772aa1dff45d95df3a5acd3aa157c6a1f72cfadd3d1bb2", 22445),
+    ("settings-en-dark.png", "f31fde4c0ab586d5112e6570a9b8d97dd07ac182c1897ae1ea6140dea547df23", 21699),
+    ("settings-es-light.png", "094741134869ca06e7f1387a5f02045db207af1d8745d2559b0035ed21ddfbe2", 23698),
+    ("settings-es-dark.png", "d8daec49fc6b3460a6311e081ead4063e9d646561970275421a2c99c1fb37e68", 23061),
+];
+
+/// A final delivery whose pull request is open, with the eight captures it attached.
+fn delivery_with_captures(spanish: bool) -> DomainState {
+    let body = if spanish {
+        "## Qué cambia para ti\n\nLa despensa y los ajustes tienen modo oscuro, en español y en inglés."
+    } else {
+        "## What changes for you\n\nThe pantry and the settings have a dark mode, in Spanish and English."
+    };
+    let mut state = pr_fixture();
+    for review in ["i-5", "i-6"] {
+        state.interactions.remove(&review.into());
+    }
+    state.tasks.get_mut(&"t-1".into()).unwrap().title = if spanish { "Modo oscuro de la despensa".into() } else { "Dark mode for the pantry".into() };
+    let delivery = state.interactions.get_mut(&"i-3".into()).unwrap();
+    delivery.body = body.into();
+    delivery.card.content = Some(alondra_domain_model::CardContent { kind: alondra_domain_model::ContentKind::Report, summary: None, body: body.into() });
+    delivery.attachments = CAPTURES.iter().map(|(name, digest, bytes)| alondra_domain_model::AttachmentRef {
+        id: (*name).into(), name: (*name).into(), content_digest: (*digest).into(), content_reference: format!("files/{digest}.png"), bytes: *bytes,
+    }).collect();
+    state
+}
+
+// spec: delivery-card.captures/captures-in-every-client
+#[test]
+fn the_card_of_a_delivery_with_captures_the_clients_draw_matches_its_golden() {
+    macro_rules! golden {
+        ($name:literal) => {
+            ($name, include_str!(concat!("../../../fixtures/views/cards/", $name)))
+        };
+    }
+    for (spanish, client, (filename, expected)) in [
+        (false, Client::Ios, golden!("card-pr-captures.json")),
+        (true, Client::Ios, golden!("card-pr-captures-es.json")),
+        (false, Client::Mac, golden!("card-pr-captures-mac.json")),
+        (true, Client::Mac, golden!("card-pr-captures-es-mac.json")),
+        (false, Client::Tui, golden!("card-pr-captures-tui.json")),
+        (true, Client::Tui, golden!("card-pr-captures-es-tui.json")),
+    ] {
+        let lang = if spanish { Lang::Es } else { Lang::En };
+        let body = if spanish { "Modo oscuro en la despensa y los ajustes." } else { "Dark mode in the pantry and the settings." };
+        let view = pull_request_card(&delivery_with_captures(spanish), body, client, lang);
+        let names: Vec<String> = CAPTURES.iter().map(|(name, _, _)| format!("{name}:Image")).collect();
+        assert_eq!(drawn_captures(&view), names, "{filename}");
+        assert_golden(filename, &view, expected);
+    }
+}

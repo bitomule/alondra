@@ -7,7 +7,7 @@ fn fixtures_dir() -> std::path::PathBuf {
     views_fixtures("cards")
 }
 
-fn views_fixtures(folder: &str) -> std::path::PathBuf {
+pub(in crate::tui) fn views_fixtures(folder: &str) -> std::path::PathBuf {
     match std::env::var("RUNFILES_DIR").or_else(|_| std::env::var("TEST_SRCDIR")) {
         Ok(root) => std::path::PathBuf::from(root)
             .join(std::env::var("TEST_WORKSPACE").unwrap_or_else(|_| "_main".into()))
