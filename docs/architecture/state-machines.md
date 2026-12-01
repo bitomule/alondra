@@ -1096,18 +1096,24 @@ transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rej
 | `draft`, plan card open | `ReviseSpecs` [the user, `expected` is the draft's revision, the reading is clean] | `draft` replaced, `edited`; a decision taken out is answered `Rejected` |
 | any | `RecordSpecSettings` [system] | `settings` set or cleared |
 | `draft` | the user approves the plan [`settings` none, the draft reads clean] | `approved` = the draft with its decisions accepted, `unwritten` = its paths in a committed project; each decision answered `Accepted` with the user's words; `draft` none |
-| `unwritten` not empty | `RecordSpecsWritten` [system] | each path whose written fingerprint is that of the approved content leaves `unwritten`; the working execution is told to commit them unless a change of role is owed |
-| `approved`, role `Implementer`, no amendment `Requested`, no handover | `RequestSpecChange` | amendment `Requested`; handover to `Author` (`SpecChangeRequested`) |
+| `unwritten` not empty | `RecordSpecsWritten` [system] | each path whose written fingerprint is that of the approved content leaves `unwritten`; the working execution is told once what the user approved (the last approved change of each path and each decision accepted on its own card, with the user's words) and to commit the files, unless a change of role is owed and not started (its packet says it); once it started, the message waits for the new execution after its packet |
+| `approved`, role `Implementer`, no amendment `Requested`, no handover, `unwritten` empty | `RequestSpecChange` | amendment `Requested`; handover to `Author` (`SpecChangeRequested`). With `unwritten` not empty it is refused `specs_unwritten`, as `ReadyForValidation` is (also when the daemon stamps it): the agent ends its turn and the write tells it |
 | amendment `Requested`, role `Author` | `ProposeAmendment` [clean reading] | `Proposed`, its `system:spec_change` card raised; handover to `Implementer` (`AmendmentProposed`) |
-| amendment `Proposed` | the user answers its card `approve` / `reject` | `Approved` (merged into `approved`, its paths `unwritten`) / `Rejected` (the working execution told, with the user's words) |
+| amendment `Proposed` | the user answers its card `approve` / `reject` | `Approved` (merged into `approved`, its paths `unwritten`; told by `RecordSpecsWritten`) / `Rejected` (the working execution told once, with the user's words, unless a change of role is owed and not started) |
 | any | `ProposeDecision` [the author or a task without stages, decisions on, clean reading] | `proposed_decisions` + its card |
 | a proposed decision | the user answers its card | `Accepted` (its file and every superseded one joins `approved`) or `Rejected`, with the user's words |
 
 - **Engine**: `provider_transition::pass` first records what each concerned task's `alondra.toml`
   says (`spec_writes::note_settings`), then writes every owed file into the worktree of each task
-  no agent works in (`spec_writes::write_due`: no execution, or one with no turn, no own work and
-  no decision it waits on). A change of role never starts while files are owed
-  (`specs_unwritten`), so a new implementer always starts from the approved files.
+  no agent works in (`spec_writes::write_due`: no execution, or one with no turn, no own work, no
+  decision it waits on and no input already handed to its host, `source_inputs_unoffered`). While
+  files are owed and the agent rests between turns, its SDK owner hands it nothing
+  (`spec_writes::holds_inputs`), so a message queued at the turn's end (the reminder that it ended
+  empty) never overtakes the write; a write that failed releases the hold until one succeeds (an
+  in-memory set by home and task, empty again after a restart, when the next pass writes or fails
+  again). A change of role never starts while files are owed (`specs_unwritten`), so a new
+  implementer always starts from the approved files, and its packet says where every change of
+  the specs stands (`stage_packet::spec_packet`).
 - **Mockups**: a file of a proposal holds text or a kept mockup (`SpecContent`). Alondra keeps the
   bytes in `files/images/<sha256>` before the command that records them (`spec_checks::keep_mockups`,
   from a worktree file for an agent, from an upload for the user's edit) and what an agent says of a

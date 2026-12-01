@@ -163,3 +163,12 @@ fn a_failed_write_lets_the_reminder_through() {
     assert_eq!(failure_line(&TASK.into(), &error), format!("the approved specs of {TASK} could not be written: {FULL_DISK}"));
     driver.stop().unwrap();
 }
+
+const BOUNDARY: &str = include_str!("../../../specs/spec-writes/boundary.toml");
+
+// spec: spec-writes.boundary/depends-only-on-task-flow
+#[test]
+fn the_only_component_the_spec_writer_depends_on_is_the_task_flow() {
+    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
+    assert_eq!(listed, ["[\"task-flow\"]"]);
+}

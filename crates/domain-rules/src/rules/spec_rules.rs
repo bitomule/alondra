@@ -115,7 +115,7 @@ pub(crate) fn record_specs_written(domain: &mut DomainState, actor: &Actor, task
     }
     let text = format!(
         "{}Alondra wrote into your worktree the spec changes the user approved: {}. Commit them exactly as they are, in a commit of their own; never edit them.",
-        approvals(task, &done), done.join(", "));
+        approvals(domain, &domain.tasks[task_id], &done), done.join(", "));
     tell(domain, task_id, text, lifecycles)
 }
 /// Whether a change of role that has not started yet owes the task: the packet of its new
@@ -128,7 +128,7 @@ fn said(words: Option<&str>) -> String {
 }
 /// What the user approved that the files of `done` carry: the last approved change of each, and
 /// the lasting decisions accepted on cards of their own.
-fn approvals(task: &Task, done: &[String]) -> String {
+fn approvals(domain: &DomainState, task: &Task, done: &[String]) -> String {
     let mut changes: Vec<&SpecAmendment> = vec![];
     for path in done {
         let last = task.specs.amendments.iter().rev().find(|a| a.state == AmendmentState::Approved && a.files.contains_key(path));
@@ -142,7 +142,8 @@ fn approvals(task: &Task, done: &[String]) -> String {
     let Some(approved) = task.specs.approved.as_ref() else { return out.concat() };
     let written: SpecFiles = approved.files.iter().filter(|(path, _)| done.contains(path)).map(|(path, content)| (path.clone(), content.clone())).collect();
     for (_, fields) in specs::draft_decisions(&written, &approved.dirs) {
-        let answer = task.specs.decisions.iter().rev().find(|d| d.id == fields.id && d.verdict == DecisionVerdict::Accepted && d.card.0.starts_with(DECISION_PREFIX));
+        let own_card = |card: &InteractionId| domain.interactions.get(card).is_some_and(|i| i.system_card == Some(SystemCard::SpecChange));
+        let answer = task.specs.decisions.iter().rev().find(|d| d.id == fields.id && d.verdict == DecisionVerdict::Accepted && own_card(&d.card));
         if let Some(answer) = answer {
             out.push(format!("The user accepted the decision «{}».{} ", fields.title, said(answer.words.as_deref())));
         }
