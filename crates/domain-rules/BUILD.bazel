@@ -47,6 +47,7 @@ rules_crate(
 filegroup(
     name = "task_flow_files",
     srcs = [
+        "BUILD.bazel",
         "src/rules/continuation_rules.rs",
         "src/rules/spec_rules.rs",
         "src/rules/validation_rules.rs",
