@@ -502,6 +502,9 @@ fn registering_a_pull_request_again_replaces_its_unresolvable_record() {
     no_remote_effects(&outcome, &s);
     let task = &s.tasks[&TaskId::from(TASK)];
     assert_eq!(s.open_prs(task).map(|pr| pr.id.clone()).collect::<Vec<_>>(), vec![new.clone()]);
-    deliver(&mut s, &[new.clone()]);
+    let open: Vec<PrId> = s.open_prs(&s.tasks[&TaskId::from(TASK)]).map(|pr| pr.id.clone()).collect();
+    deliver(&mut s, &open);
+    let InteractionPayload::Delivery { targets, .. } = &s.interactions[&InteractionId::from("final")].payload else { panic!("a delivery") };
+    assert_eq!(targets, &vec![DeliveryTarget::PullRequest { pr_id: new.clone(), head: NEWER_HEAD.into() }]);
     assert_eq!(cards(&s), vec![new]);
 }
