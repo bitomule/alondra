@@ -571,6 +571,11 @@ fn rollup(checks: &Checks) -> Vec<Value> {
 }
 
 impl Gh for GithubWorld {
+    fn pr_graphql<'a>(&'a self, _host: &'a str, owner: &'a str, name: &'a str, number: u64, _query: &'a str) -> Read<'a, Result<Vec<u8>, GhFailure>> {
+        let found = self.world().lookup(&format!("{owner}/{name}"), number)
+            .map(|(_, pr)| json!({"data": {"repository": {"pullRequest": {"body": pr.body}}}}).to_string().into_bytes());
+        Box::pin(async { found })
+    }
     fn view<'a>(&'a self, url: &'a str) -> Read<'a, Option<Value>> {
         Box::pin(async move { self.viewed(url) })
     }
