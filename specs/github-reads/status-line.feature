@@ -1,10 +1,10 @@
 @spec:github-reads.status-line
 @decision:a-github-limit-waits-for-its-reset
-Feature: While GitHub limits reads the apps show one quiet line
+Feature: While GitHub limits reads the terminal shows one quiet line
   While GitHub holds the daemon's calls, pull requests do not update and merges wait. The home
-  header of the iPhone, the Mac and the terminal says so in one line with the time the calls
-  resume, in the reader's language, and the line goes away by itself at that time. It is not a
-  card and sends no notification.
+  header of the terminal says so in one line with the time the calls resume, in the reader's
+  language, and the line goes away by itself at that time. It is not a card and sends no
+  notification. The iPhone and Mac apps get the same line in a later change.
 
   @id:line-during-the-limit
   Scenario: The header says until when GitHub limits reads
@@ -20,8 +20,8 @@ Feature: While GitHub limits reads the apps show one quiet line
     When the clock reaches 16:20 and GitHub answers the next read
     Then the header no longer mentions GitHub
 
-  @id:line-on-every-app @judged:capture @evidence:crates/scenarios/cases/github-rate-limit-waits-for-the-reset-without-a-card/checkpoints/**
-  Scenario: The line reads well on the iPhone, the Mac and the terminal
-    Given the checkpoints of the scenario where GitHub limits reads for 40 minutes
-    When a person reads the home header of each app in Spanish and in English
+  @id:line-reads-well-in-the-terminal @judged:capture @evidence:docs/captures/github-reads/*.png
+  Scenario: The line reads well in the terminal
+    Given captures of the terminal's home screen, in Spanish and in English, while GitHub limits reads and tasks wait in the queue
+    When a person reads its header
     Then the line is one short line, legible, and does not push the queue out of view

@@ -4,7 +4,9 @@ Feature: Following pull requests costs a few GitHub calls an hour
   The account's GraphQL budget, 5000 points an hour, is shared with every node's "gh". The
   daemon follows only the pull requests of tasks that are still alive, and of tasks closed while
   Alondra still owes their pull request a close or a delivery. A task that ended is no longer
-  Alondra's business: its pull request is not read again, even while it stays open on GitHub.
+  Alondra's business: the PR watcher does not read its pull request again, even while it stays
+  open on GitHub. Only the hourly open-PR sweep still looks at it, to close the pull request of a
+  cancelled task or hand a reopened one to the user, as it did before.
   All the pull requests the daemon follows in one repository are read together, with the
   repository's merge settings, in one call. Every hour the daemon writes what it spent.
 
@@ -25,7 +27,7 @@ Feature: Following pull requests costs a few GitHub calls an hour
   Scenario Outline: A pull request of an ended task is not read
     Given a pull request still open on GitHub whose task <ended>
     When the PR watcher reads for one hour
-    Then that pull request is never read
+    Then the PR watcher never reads that pull request
 
     Examples:
       | ended                                               |
