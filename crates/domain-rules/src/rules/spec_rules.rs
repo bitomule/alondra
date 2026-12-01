@@ -142,13 +142,24 @@ pub(crate) fn request_spec_change(domain: &mut DomainState, actor: &Actor, task_
     if task.stages.role() != Some(ExecutionRole::Implementer) && !itself {
         return refuse("specs_need_stages", "task_id", "Only the implementer of a task in stages, or the agent of a task without them, asks for a change of its specs");
     }
-    if task.specs.amendments.iter().any(|a| matches!(a.state, AmendmentState::Requested | AmendmentState::Proposed)) || task.stages.handover.is_some() {
+    let orphans = orphaned_proposals(domain, task_id);
+    let task = domain.tasks.get(task_id).expect("assigned");
+    let waiting = task.specs.amendments.iter().any(|a| match a.state {
+        AmendmentState::Requested => true,
+        AmendmentState::Proposed => !orphans.contains(&a.id),
+        _ => false,
+    });
+    if waiting || task.stages.handover.is_some() {
         return refuse("spec_change_pending", "task_id",
             "A change of the specs is already on its way: the author drafts it or the user decides on it. Carry on with what does not depend on it, and ask again once it is settled");
     }
+    let task = domain.tasks.get_mut(task_id).expect("assigned");
+    for amendment in task.specs.amendments.iter_mut().filter(|a| orphans.contains(&a.id)) {
+        amendment.state = AmendmentState::Rejected;
+        amendment.words = Some("The card of this change was closed without an answer: it was dropped and asked for again".into());
+    }
     let next = task.specs.amendments.iter().filter_map(|a| a.id.strip_prefix('a')?.parse::<u64>().ok()).max().unwrap_or(0) + 1;
     let id = format!("a{next}");
-    let task = domain.tasks.get_mut(task_id).expect("assigned");
     task.specs.amended(SpecAmendment { id: id.clone(), reason: reason.trim().to_owned(), state: AmendmentState::Requested, files: SpecFiles::new(), before: BTreeMap::new(), check: None, card: None, words: None });
     if itself {
         let text = format!(
@@ -158,6 +169,16 @@ pub(crate) fn request_spec_change(domain: &mut DomainState, actor: &Actor, task_
     task.stages.handover = Some(StageHandover { to: ExecutionRole::Author, cause: HandoverCause::SpecChangeRequested { amendment: id }, transition: None, attempts: 0, refused: false });
     let input = domain.next_input(task_id);
     domain.decide(lifecycles, task_id, LifecycleRecord::Told { input, text: Some(stage_input(ExecutionRole::Author)), answers: None })
+}
+/// Proposed changes of the task whose card is gone or closed without the user's answer: nobody
+/// can decide them any more, so they must not block the task.
+fn orphaned_proposals(domain: &DomainState, task_id: &TaskId) -> Vec<String> {
+    let Some(task) = domain.tasks.get(task_id) else { return Vec::new() };
+    task.specs.amendments.iter()
+        .filter(|a| a.state == AmendmentState::Proposed)
+        .filter(|a| !a.card.as_ref().and_then(|card| domain.interactions.get(card)).is_some_and(|card| domain.open(card)))
+        .map(|a| a.id.clone())
+        .collect()
 }
 /// The author drafted the change the implementer asked for: the user gets a card with what
 /// each file held and what it would hold, and the implementer carries on meanwhile.
