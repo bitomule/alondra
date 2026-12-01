@@ -53,6 +53,9 @@ filegroup(
         "docs/decisions/**",
         "docs/reference/**",
         "docs/captures/task-specs-from-detail/*.png",
+        "docs/architecture/specs.md",
+        "docs/architecture/state-machines.md",
+        "plugin/skills/spec-validation/SKILL.md",
     ]) + [
         "//apple/Testing/MacSnapshots:account_usage_captures",
         "//apple:account_usage_files",
@@ -74,6 +77,7 @@ filegroup(
         "//crates/engine-ports:task_flow_files",
         "//crates/engine-admission:disk_gate_files",
         "//crates/domain-rules:task_flow_files",
+        "//crates/scenarios:task_flow_files",
         "//crates/engine-kernel-api:stage_handover_files",
         "//crates/engine-sdk:stage_handover_files",
         "//crates/store:stage_handover_files",
