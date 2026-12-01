@@ -25,9 +25,17 @@ Feature: A decision on the specs the user has still to make is a wait for the us
       | card                                                            | agent                                       |
       | the change of the specs its agent drafted with "propose_amendment" | the agent of a task without stages          |
       | the change of the specs its author drafted                      | the implementer of a task in stages         |
-      | the change of the specs it drafted                              | the author of a task in stages              |
       | the decision it proposed with "propose_decision"               | the agent of a task without stages          |
       | the card asking how to go on after its validation ran out       | the agent of a task without stages          |
+
+  @id:author-hands-over
+  Scenario: The author that drafted the change hands the task over without being woken
+    Given a task in stages whose implementer asked for a change of the specs
+    And whose author drafted it with "propose_amendment", so the change's card waits for the user
+    When the author's turn ends with nothing of its own running
+    Then the author is not woken and the only input waiting is the one for the implementer that takes over
+    And no case about the task is opened for the orchestrator
+    And the task reads as waiting for the user while the handover closes the author's host
 
   @id:decided-goes-on
   Scenario Outline: The user's decision reaches the agent and it goes on
