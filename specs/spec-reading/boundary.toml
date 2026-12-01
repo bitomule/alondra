@@ -1,5 +1,6 @@
 id = "spec-reading"
 owns = ["crates/system/src/spec_worktree.rs"]
+inputs = ["BUILD.bazel", "crates/system/BUILD.bazel"]
 depends_on = ["spec-engine"]
 
 [[suite]]
