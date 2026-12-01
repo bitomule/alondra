@@ -1,0 +1,24 @@
+id = "delivery-captures"
+owns = [
+  "crates/domain-model/src/delivery_captures.rs",
+  "crates/domain-model/src/delivery_captures_tests.rs",
+  "crates/daemon-server/src/delivery_captures.rs",
+]
+inputs = [
+  "crates/daemon-server/src/domain_api.rs",
+  "crates/domain-model/src/checks.rs",
+  "plugin/skills/alondra/SKILL.md",
+]
+depends_on = []
+
+[[suite]]
+id = "rules"
+run = ["bazelisk", "test", "//crates/domain-model:domain_model_test"]
+tests = ["crates/domain-model/src/delivery_captures_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "gate"
+run = ["bazelisk", "test", "//crates/daemon-server:daemon_server_test"]
+tests = ["crates/daemon-server/src/delivery_captures.rs"]
+timeout_minutes = 60
