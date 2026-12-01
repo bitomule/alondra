@@ -3525,9 +3525,9 @@ mod card_tool_tests {
 
         let answer = submit(&crate::test_client(base), &"a".repeat(64), "record_validation", &suite_met());
 
-        assert_eq!(commands(&daemon.join().unwrap()), 3, "the same record was sent three times");
-        let told = validation_answer("record_validation", answer.unwrap());
+        let told = validation_answer("record_validation", answer.expect("sent until it was recorded"));
         assert!(told.starts_with("Recorded at the fingerprint Alondra read of the commit you validate"), "{told}");
+        assert_eq!(commands(&daemon.join().unwrap()), 3, "the same record was sent three times");
     }
 
     // spec: node-calls.resends/lost-answer-is-sent-again
@@ -3540,9 +3540,9 @@ mod card_tool_tests {
 
         let answer = submit(&crate::test_client(base), &"a".repeat(64), "ready_for_validation", &json!({"task_id":"t-1"}));
 
-        assert_eq!(commands(&daemon.join().unwrap()), 2, "sent twice");
-        let told = validation_answer("ready_for_validation", answer.unwrap());
+        let told = validation_answer("ready_for_validation", answer.expect("sent again after the lost answer"));
         assert!(told.starts_with("Round 1 of validation opened on the commit."), "the agent hears the second send's answer: {told}");
+        assert_eq!(commands(&daemon.join().unwrap()), 2, "sent twice");
     }
 
     // spec: node-calls.resends/three-sends-without-a-sure-answer
@@ -3555,11 +3555,11 @@ mod card_tool_tests {
 
         let error = submit(&crate::test_client(base), &"a".repeat(64), "record_validation", &suite_met()).unwrap_err();
 
-        assert_eq!(commands(&daemon.join().unwrap()), 3);
         let told = explain(&error);
         assert!(told.starts_with("Alondra may not have recorded this record_validation yet"), "{told}");
         assert!(told.contains("Send the same record_validation again with the same arguments") && told.contains("never records it twice"), "{told}");
         assert!(!told.contains("unconfirmed") && !told.contains("durable outcome"), "{told}");
+        assert_eq!(commands(&daemon.join().unwrap()), 3);
     }
 
     // spec: node-calls.resends/refusal-is-not-sent-again

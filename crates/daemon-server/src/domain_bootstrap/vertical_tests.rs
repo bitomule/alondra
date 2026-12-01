@@ -1120,6 +1120,12 @@ mod validation_calls {
                 .map(|round| (round.head.clone(), round.state == alondra_domain_model::RoundState::Validating)).collect()
         }
 
+        /// Sends `envelope` as the node's MCP server does, which stops waiting after NODE_WAITS.
+        async fn send(&self, envelope: &Value) -> (StatusCode, Value) {
+            let node = reqwest::Client::builder().timeout(NODE_WAITS).build().unwrap();
+            self.post_with(&node, &self.agent, envelope).await.unwrap_or_else(|error| panic!("no answer within the node's wait: {error}"))
+        }
+
         async fn until(&self, what: &str, done: impl Fn(&Self) -> bool) {
             tokio::time::timeout(WAITS, async {
                 while !done(self) {
@@ -1149,7 +1155,7 @@ mod validation_calls {
         git.hold(true);
         let record = fixture.record("billing/unit", "suite");
 
-        let answer = fixture.post(&fixture.agent, &record).await;
+        let answer = fixture.send(&record).await;
 
         assert_eq!(code(&answer), (StatusCode::CONFLICT, "validation_pending"), "{}", answer.1);
         let said = answer.1["message"].as_str().unwrap();
@@ -1200,7 +1206,7 @@ mod validation_calls {
         let reads = git.reads(HEAD);
         git.hold(true);
         let first = fixture.record("billing/unit", "suite");
-        assert_eq!(code(&fixture.post(&fixture.agent, &first).await), (StatusCode::CONFLICT, "validation_pending"));
+        assert_eq!(code(&fixture.send(&first).await), (StatusCode::CONFLICT, "validation_pending"));
         let again = fixture.record("billing/unit", "suite");
         fixture.answering_within(WAITS);
 
@@ -1222,8 +1228,8 @@ mod validation_calls {
         let unit = fixture.record("billing/unit", "suite");
         let part = fixture.record("billing.partial/part", "adequate");
 
-        assert_eq!(code(&fixture.post(&fixture.agent, &unit).await), (StatusCode::CONFLICT, "validation_pending"));
-        assert_eq!(code(&fixture.post(&fixture.agent, &part).await), (StatusCode::CONFLICT, "validation_pending"));
+        assert_eq!(code(&fixture.send(&unit).await), (StatusCode::CONFLICT, "validation_pending"));
+        assert_eq!(code(&fixture.send(&part).await), (StatusCode::CONFLICT, "validation_pending"));
         git.hold(false);
 
         fixture.until("both records are stored", |fixture| fixture.records("billing/unit", ValidationKind::Suite).len() == 1
@@ -1239,7 +1245,7 @@ mod validation_calls {
         fixture.approved(git.clone()).await;
         git.hold(true);
         let first = fixture.ready();
-        assert_eq!(code(&fixture.post(&fixture.agent, &first).await), (StatusCode::CONFLICT, "validation_pending"));
+        assert_eq!(code(&fixture.send(&first).await), (StatusCode::CONFLICT, "validation_pending"));
         let again = fixture.ready();
         fixture.answering_within(WAITS);
 
@@ -1259,8 +1265,8 @@ mod validation_calls {
         git.hold(true);
         let unit = fixture.record("billing/unit", "suite");
         let part = fixture.record("billing.partial/part", "adequate");
-        assert_eq!(code(&fixture.post(&fixture.agent, &unit).await), (StatusCode::CONFLICT, "validation_pending"));
-        assert_eq!(code(&fixture.post(&fixture.agent, &part).await), (StatusCode::CONFLICT, "validation_pending"));
+        assert_eq!(code(&fixture.send(&unit).await), (StatusCode::CONFLICT, "validation_pending"));
+        assert_eq!(code(&fixture.send(&part).await), (StatusCode::CONFLICT, "validation_pending"));
         let mut ask = fixture.envelope(json!({"kind":"ask_question", "interaction_id":"vt-question", "scope":{"kind":"task","task_id":TASK},
             "recipient":{"kind":"user"}, "body":"Round refunds down or up?", "blocking":false,
             "options":[{"id":"down","label":"Round down"},{"id":"up","label":"Round up"}]}));
