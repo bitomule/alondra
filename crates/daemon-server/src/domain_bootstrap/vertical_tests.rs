@@ -185,6 +185,8 @@ impl Fixture {
             "present_result" => ("POST", format!("/tasks/{}/results", task.unwrap())),
             "complete_task" => ("POST", format!("/tasks/{}/completion", task.unwrap())),
             "ask_question" => ("POST", "/questions".to_owned()),
+            "ready_for_validation" => ("POST", format!("/tasks/{}/validation-ready", task.unwrap())),
+            "record_validation" => ("POST", format!("/tasks/{}/validations", task.unwrap())),
             "answer_question" => ("POST", format!("/interactions/{}/answers", interaction.unwrap())),
             "accept_delivery" => ("POST", format!("/interactions/{}/acceptance", interaction.unwrap())),
             "create_document" => ("POST", format!("/tasks/{}/documents", task.unwrap())),
@@ -973,4 +975,304 @@ async fn http_a_final_delivery_with_thousands_of_checklist_lines_and_a_huge_pr_i
     assert_eq!(status, StatusCode::OK, "{answer}");
     assert_eq!(fixture.deliveries("pr-task"), 1);
     fixture.finish().await;
+}
+
+mod validation_calls {
+    use super::*;
+    use alondra_domain_model::specs::{self, Files, SpecFile, SpecFiles, SpecLevel};
+    use alondra_domain_model::{CardKind, CardSpec, ContentKind, Hold, InteractionId, TaskId, ValidationKind};
+    use alondra_engine_ports::spec_worktrees::{FileBytes, SpecSource, SpecWorktrees};
+    use std::collections::BTreeMap;
+    use std::path::{Path, PathBuf};
+    use std::sync::{Arc, Condvar, Mutex};
+
+    const SETTINGS: &str = "format = 1\n\n[specs]\nenabled = true\n";
+    const BOUNDARY: &str = "id = \"billing\"\nowns = [\"crates/billing/**\"]\n\n[[suite]]\nid = \"unit\"\nrun = [\"true\"]\ntests = [\"crates/billing/tests/*.rs\"]\n";
+    const FEATURE: &str = "@spec:billing.partial\nFeature: Partial refunds\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n\n  @id:alone @boundary:dependencies\n  Scenario: Billing uses no other component\n    Given the billing crate\n    When its dependencies are listed\n    Then none is another component\n";
+    const TESTS: &str = "// spec: billing.partial/part\n#[test]\nfn part() { assert_eq!(refund(30, 10), 10); }\n\n// spec: billing.partial/alone\n#[test]\nfn alone() { assert!(dependencies().is_empty()); }\n";
+    const TASK: &str = "vt";
+    const BASE: &str = "0000000000000000000000000000000000000000";
+    const HEAD: &str = "1111111111111111111111111111111111111111";
+    const WAITS: std::time::Duration = std::time::Duration::from_secs(60);
+
+    #[derive(Clone)]
+    struct Tree(BTreeMap<String, Vec<u8>>);
+    impl Files for Tree {
+        fn paths(&self) -> Vec<String> { self.0.keys().cloned().collect() }
+        fn read(&self, path: &str) -> Option<Vec<u8>> { self.0.get(path).cloned() }
+    }
+    fn tree(code: &str) -> Tree {
+        Tree([("alondra.toml", SETTINGS), ("specs/billing/boundary.toml", BOUNDARY), ("specs/billing/partial.feature", FEATURE),
+            ("crates/billing/tests/refunds.rs", TESTS), ("crates/billing/src/lib.rs", code)]
+            .into_iter().map(|(path, text)| (path.to_owned(), text.as_bytes().to_vec())).collect())
+    }
+
+    /// The task's repository in git: its base and the commit it validates, with git held up while
+    /// `slow` is set, and the number of times each commit's files were read.
+    #[derive(Default)]
+    struct SlowGit {
+        slow: (Mutex<bool>, Condvar),
+        reads: Mutex<BTreeMap<String, usize>>,
+    }
+    impl SlowGit {
+        fn hold(&self, slow: bool) {
+            *self.slow.0.lock().unwrap() = slow;
+            self.slow.1.notify_all();
+        }
+        fn git(&self) {
+            let held = self.slow.0.lock().unwrap();
+            drop(self.slow.1.wait_while(held, |slow| *slow).unwrap());
+        }
+        fn reads(&self, commit: &str) -> usize {
+            self.reads.lock().unwrap().get(commit).copied().unwrap_or(0)
+        }
+    }
+    impl SpecWorktrees for SlowGit {
+        fn own(&self, _: &alondra_domain_model::DomainState, _: &TaskId) -> Option<PathBuf> { Some(PathBuf::from("/worktree")) }
+        fn repository(&self, _: &alondra_domain_model::DomainState, _: &TaskId) -> Option<PathBuf> { Some(PathBuf::from("/worktree")) }
+        fn all(&self, _: &alondra_domain_model::DomainState, _: &TaskId) -> Vec<PathBuf> { vec![PathBuf::from("/worktree")] }
+        fn head(&self, root: &Path) -> Result<SpecSource, String> { self.commit(root, HEAD) }
+        fn base(&self, root: &Path) -> Result<SpecSource, String> { self.commit(root, BASE) }
+        fn head_commit(&self, _: &Path) -> Result<String, String> { self.git(); Ok(HEAD.into()) }
+        fn commit(&self, _: &Path, commit: &str) -> Result<SpecSource, String> {
+            self.git();
+            *self.reads.lock().unwrap().entry(commit.to_owned()).or_default() += 1;
+            let code = if commit == HEAD { "pub fn refund(paid: u32, part: u32) -> u32 { part.min(paid) }\n" } else { "pub fn refund() {}\n" };
+            Ok(Box::new(tree(code)))
+        }
+        fn base_commit(&self, _: &Path, _: &str) -> Result<String, String> { self.git(); Ok(BASE.into()) }
+        fn merge_base(&self, _: &Path, _: &str, _: &str) -> Result<String, String> { self.git(); Ok(BASE.into()) }
+        fn changed(&self, _: &Path, _: &str, _: &str) -> Result<Vec<String>, String> { self.git(); Ok(vec!["crates/billing/src/lib.rs".into()]) }
+        fn uncommitted(&self, _: &Path) -> Result<Vec<String>, String> { self.git(); Ok(vec![]) }
+        fn settings(&self, _: &Path) -> Result<Option<Vec<u8>>, String> { Ok(Some(SETTINGS.as_bytes().to_vec())) }
+        fn file(&self, _: &Path, path: &str, _: usize) -> Result<Vec<u8>, String> { Err(format!("{path} is not read here")) }
+        fn write(&self, _: &Path, _: &FileBytes) -> Result<BTreeMap<String, String>, String> { Ok(BTreeMap::new()) }
+    }
+
+    impl Fixture {
+        fn run_as(&mut self, actor: Actor, command: Command) {
+            self.next_id += 1;
+            let state = self.domain.state().unwrap();
+            let envelope = CommandEnvelope { protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(),
+                command_id: format!("vertical-{}", self.next_id).into(), expected_revision: state.revision, command };
+            let kind = serde_json::to_value(&envelope.command).unwrap()["kind"].clone();
+            self.domain.execute(&actor, &envelope, None, || Ok(())).unwrap_or_else(|error| panic!("{kind}: {error:?}"));
+        }
+
+        /// Task `vt` without stages, at work on agent-a, whose plan and specs the user approved,
+        /// in a repository whose git is `git`.
+        async fn approved(&mut self, git: Arc<SlowGit>) {
+            self.domain.ports().provide::<dyn SpecWorktrees>(git);
+            self.answering_within(ANSWER_WITHIN);
+            self.producer(true, json!({"kind":"create_request", "request_id":"request-vt", "body":"Refund part of an order"})).await;
+            let cwd = self.home.to_str().unwrap().to_owned();
+            self.producer(true, json!({"kind":"create_task", "task_id":TASK, "request_id":"request-vt", "title":"Refund part of an order",
+                "agent_id":"agent-a", "review_prs":false, "dependencies":[], "stack":null,
+                "launch":{"name":"app/vt", "cwd":cwd, "model":"sonnet", "reason":"clear change"}})).await;
+            self.run_as(Actor::System, Command::RecordTaskStages { task_id: TASK.into(), staged: false, reason: "Simple work".into(), selections: BTreeMap::new() });
+            let (path, text) = ("specs/billing/partial.feature", FEATURE.replace("receives 10 EUR", "receives exactly 10 EUR"));
+            let changes: SpecFiles = [(path.to_owned(), Some(text.as_str().into()))].into_iter().collect();
+            let check = specs::check(&tree("pub fn refund() {}\n"), &changes, &specs::NoImages);
+            self.run_as(Actor::Agent { agent_id: "agent-a".into() }, Command::ProposeSpecs { task_id: TASK.into(), level: SpecLevel::Light,
+                files: vec![SpecFile::of(path.into(), Some(text.as_str().into()))], check });
+            let body = "- [ ] Refund part of an order (billing.partial/part)\n";
+            let card = CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, body);
+            self.run_as(Actor::System, Command::HoldHook { interaction_id: "vt-plan".into(), task_id: TASK.into(), agent_id: "agent-a".into(), hold: Hold::Plan,
+                body: body.into(), options: Hold::Plan.options_offering(false), card });
+            self.run_as(Actor::User { user_id: "fixture-user".into() }, Command::AnswerQuestion { attachments: vec![],
+                interaction_id: "vt-plan".into(), option_id: Hold::APPROVE.into(), inputs: Default::default() });
+            let due = self.domain.state().unwrap().tasks[&TaskId::from(TASK)].specs.due();
+            self.run_as(Actor::System, Command::RecordSpecsWritten { task_id: TASK.into(),
+                written: due.iter().map(|(path, text)| (path.clone(), specs::fingerprint(text.as_ref()))).collect() });
+        }
+
+        /// `approved`, with its round of validation open on HEAD.
+        async fn validating(&mut self, git: Arc<SlowGit>) {
+            self.approved(git).await;
+            let ready = self.ready();
+            let (status, body) = self.post(&self.agent, &ready).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_eq!(self.rounds(), [(HEAD.to_owned(), true)]);
+        }
+
+        fn ready(&mut self) -> Value {
+            let mut envelope = self.envelope(json!({"kind":"ready_for_validation", "task_id":TASK}));
+            envelope["expected_revision"] = json!(0);
+            envelope
+        }
+
+        /// What the MCP server sends for a record: a new command id on every send.
+        fn record(&mut self, subject: &str, check: &str) -> Value {
+            let mut envelope = self.envelope(json!({"kind":"record_validation", "task_id":TASK, "subject":subject, "check":check, "verdict":"met",
+                "reasoning":"The test checks the refunded amount", "nearest_wrong":"Refunding the whole order"}));
+            envelope["expected_revision"] = json!(0);
+            envelope
+        }
+
+        fn records(&self, subject: &str, kind: ValidationKind) -> Vec<alondra_domain_model::ValidationRecord> {
+            let state = self.domain.state().unwrap();
+            state.tasks[&TaskId::from(TASK)].validation.records.iter().filter(|record| record.subject == subject && record.kind == kind).cloned().collect()
+        }
+
+        fn rounds(&self) -> Vec<(String, bool)> {
+            let state = self.domain.state().unwrap();
+            state.tasks[&TaskId::from(TASK)].validation.rounds.iter()
+                .map(|round| (round.head.clone(), round.state == alondra_domain_model::RoundState::Validating)).collect()
+        }
+
+        async fn until(&self, what: &str, done: impl Fn(&Self) -> bool) {
+            tokio::time::timeout(WAITS, async {
+                while !done(self) {
+                    tokio::time::sleep(ANSWER_WITHIN).await;
+                }
+            }).await.unwrap_or_else(|_| panic!("{what}"));
+        }
+    }
+
+    /// Lets git go on once the call sent with it has had time to join the work under way; it gets
+    /// the same outcome when it joins after the work ended.
+    async fn release(git: &SlowGit) {
+        tokio::time::sleep(ANSWER_WITHIN).await;
+        git.hold(false);
+    }
+
+    fn code(answer: &(StatusCode, Value)) -> (StatusCode, &str) {
+        (answer.0, answer.1["code"].as_str().unwrap_or_default())
+    }
+
+    // spec: node-calls.validation-calls/slow-record-answers-pending
+    #[tokio::test]
+    async fn a_record_that_waits_on_git_is_answered_still_under_way_within_the_wait() {
+        let mut fixture = Fixture::start().await;
+        let git = Arc::new(SlowGit::default());
+        fixture.validating(git.clone()).await;
+        git.hold(true);
+        let record = fixture.record("billing/unit", "suite");
+
+        let answer = fixture.post(&fixture.agent, &record).await;
+
+        assert_eq!(code(&answer), (StatusCode::CONFLICT, "validation_pending"), "{}", answer.1);
+        let said = answer.1["message"].as_str().unwrap();
+        assert!(said.starts_with("Nothing is recorded yet") && said.contains("Send the same call again") && said.contains("joins the reading under way"), "{said}");
+        assert!(fixture.records("billing/unit", ValidationKind::Suite).is_empty());
+        git.hold(false);
+        fixture.finish().await;
+    }
+
+    // spec: node-calls.validation-calls/cut-record-is-recorded-once
+    #[tokio::test]
+    async fn a_record_whose_call_was_cut_is_recorded_once_and_sending_it_again_answers_its_outcome() {
+        let mut fixture = Fixture::start().await;
+        let git = Arc::new(SlowGit::default());
+        fixture.validating(git.clone()).await;
+        fixture.answering_within(WAITS);
+        git.hold(true);
+        let impatient = reqwest::Client::builder().timeout(ANSWER_WITHIN).build().unwrap();
+        let first = fixture.record("billing/unit", "suite");
+
+        let cut = fixture.post_with(&impatient, &fixture.agent, &first).await;
+        assert!(cut.as_ref().is_err_and(reqwest::Error::is_timeout), "the node stopped waiting: {cut:?}");
+        git.hold(false);
+        fixture.until("the cut record is stored", |fixture| !fixture.records("billing/unit", ValidationKind::Suite).is_empty()).await;
+
+        let [recorded] = fixture.records("billing/unit", ValidationKind::Suite).try_into().unwrap();
+        let round = fixture.domain.state().unwrap().tasks[&TaskId::from(TASK)].validation.rounds[0].clone();
+        let listed = round.items.iter().find(|item| item.subject == "billing/unit").unwrap();
+        assert_eq!((recorded.verdict, recorded.inputs.as_str()), (alondra_domain_model::ValidationVerdict::Met, listed.inputs.as_str()), "met, at the fingerprint Alondra read of HEAD");
+        let revision = fixture.domain.state().unwrap().revision;
+        let again = fixture.record("billing/unit", "suite");
+        assert_ne!(again["command_id"], first["command_id"]);
+
+        let answer = fixture.post(&fixture.agent, &again).await;
+
+        assert_eq!(answer.0, StatusCode::OK, "{}", answer.1);
+        assert_eq!(fixture.domain.state().unwrap().revision, revision, "the second send got the first one's outcome and stored nothing");
+        assert_eq!(fixture.records("billing/unit", ValidationKind::Suite).len(), 1);
+        fixture.finish().await;
+    }
+
+    // spec: node-calls.validation-calls/resend-joins-the-reading
+    #[tokio::test]
+    async fn a_record_sent_again_while_it_waits_on_git_joins_it() {
+        let mut fixture = Fixture::start().await;
+        let git = Arc::new(SlowGit::default());
+        fixture.validating(git.clone()).await;
+        let reads = git.reads(HEAD);
+        git.hold(true);
+        let first = fixture.record("billing/unit", "suite");
+        assert_eq!(code(&fixture.post(&fixture.agent, &first).await), (StatusCode::CONFLICT, "validation_pending"));
+        let again = fixture.record("billing/unit", "suite");
+        fixture.answering_within(WAITS);
+
+        let (second, ()) = tokio::join!(fixture.post(&fixture.agent, &again), release(&git));
+
+        assert_eq!(second.0, StatusCode::OK, "{}", second.1);
+        assert_eq!(fixture.records("billing/unit", ValidationKind::Suite).len(), 1);
+        assert_eq!(git.reads(HEAD), reads, "the round's commit was read once, before either send");
+        fixture.finish().await;
+    }
+
+    // spec: node-calls.validation-calls/another-record-runs-on-its-own
+    #[tokio::test]
+    async fn a_different_record_never_takes_the_outcome_of_another() {
+        let mut fixture = Fixture::start().await;
+        let git = Arc::new(SlowGit::default());
+        fixture.validating(git.clone()).await;
+        git.hold(true);
+        let unit = fixture.record("billing/unit", "suite");
+        let part = fixture.record("billing.partial/part", "adequate");
+
+        assert_eq!(code(&fixture.post(&fixture.agent, &unit).await), (StatusCode::CONFLICT, "validation_pending"));
+        assert_eq!(code(&fixture.post(&fixture.agent, &part).await), (StatusCode::CONFLICT, "validation_pending"));
+        git.hold(false);
+
+        fixture.until("both records are stored", |fixture| fixture.records("billing/unit", ValidationKind::Suite).len() == 1
+            && fixture.records("billing.partial/part", ValidationKind::Adequate).len() == 1).await;
+        fixture.finish().await;
+    }
+
+    // spec: node-calls.validation-calls/ready-sent-again-joins
+    #[tokio::test]
+    async fn asking_for_validation_again_while_the_first_call_waits_on_git_joins_it() {
+        let mut fixture = Fixture::start().await;
+        let git = Arc::new(SlowGit::default());
+        fixture.approved(git.clone()).await;
+        git.hold(true);
+        let first = fixture.ready();
+        assert_eq!(code(&fixture.post(&fixture.agent, &first).await), (StatusCode::CONFLICT, "validation_pending"));
+        let again = fixture.ready();
+        fixture.answering_within(WAITS);
+
+        let ((status, body), ()) = tokio::join!(fixture.post(&fixture.agent, &again), release(&git));
+
+        assert_eq!(status, StatusCode::OK, "the second call gets the first one's outcome, not validation_open: {body}");
+        assert_eq!(fixture.rounds(), [(HEAD.to_owned(), true)], "one round, open on HEAD");
+        fixture.finish().await;
+    }
+
+    // spec: node-calls.validation-calls/reading-holds-back-no-other-call
+    #[tokio::test]
+    async fn records_waiting_on_git_do_not_hold_back_another_call() {
+        let mut fixture = Fixture::start().await;
+        let git = Arc::new(SlowGit::default());
+        fixture.validating(git.clone()).await;
+        git.hold(true);
+        let unit = fixture.record("billing/unit", "suite");
+        let part = fixture.record("billing.partial/part", "adequate");
+        assert_eq!(code(&fixture.post(&fixture.agent, &unit).await), (StatusCode::CONFLICT, "validation_pending"));
+        assert_eq!(code(&fixture.post(&fixture.agent, &part).await), (StatusCode::CONFLICT, "validation_pending"));
+        let mut ask = fixture.envelope(json!({"kind":"ask_question", "interaction_id":"vt-question", "scope":{"kind":"task","task_id":TASK},
+            "recipient":{"kind":"user"}, "body":"Round refunds down or up?", "blocking":false,
+            "options":[{"id":"down","label":"Round down"},{"id":"up","label":"Round up"}]}));
+        ask["expected_revision"] = json!(0);
+
+        let asked = tokio::time::timeout(WAITS, fixture.post(&fixture.agent, &ask)).await.expect("the question is not held back by the readings");
+
+        assert_eq!(asked.0, StatusCode::OK, "{}", asked.1);
+        assert!(fixture.domain.state().unwrap().interactions.contains_key(&InteractionId::from("vt-question")));
+        assert!(fixture.records("billing/unit", ValidationKind::Suite).is_empty() && fixture.records("billing.partial/part", ValidationKind::Adequate).is_empty(),
+            "both records still wait on git");
+        git.hold(false);
+        fixture.finish().await;
+    }
 }
