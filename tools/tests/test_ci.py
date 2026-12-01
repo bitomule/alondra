@@ -33,6 +33,10 @@ class WorkflowContract(unittest.TestCase):
     def test_the_validator_is_built_from_the_checked_out_tree_and_run_last(self):
         steps = ci_job()["steps"]
         self.assertEqual(steps[0]["uses"].split("@")[0], "actions/checkout")
+        self.assertEqual(steps[0]["with"], {"persist-credentials": False})
+        for node in [ci_job(), *steps]:
+            self.assertNotIn("if", node)
+            self.assertNotIn("continue-on-error", node)
         builds = [index for index, step in enumerate(steps) if step.get("run") == BUILD]
         self.assertEqual(len(builds), 1)
         self.assertGreater(builds[0], 0)

@@ -795,71 +795,94 @@ mod tests {
         InteractionId("result-1".into())
     }
 
-    const REST_BOUNDARY: &str = "id = \"legacy\"\nowns_rest = true\ndepends_on = []\n";
+    const REST_BOUNDARY: &str = "id = \"legacy\"\nowns_rest = true\ndepends_on = []\n\n[[suite]]\nid = \"all-tests\"\nrun = [\"true\"]\ntests = [\"tools/tests/*.py\"]\n";
     const REST_FEATURE: &str = "@spec:legacy.boundary\nFeature: The rest\n\n  @id:alone @boundary:dependencies\n  Scenario: The rest names no dependency\n    Given the boundary of legacy\n    When it is read\n    Then it names none\n";
+    const REST_TESTS: &str = "# spec: legacy.boundary/alone\ndef test_alone():\n    pass\n";
 
-    /// A project whose component `billing` owns `crates/billing/**` and also names `billing_inputs`,
-    /// beside the component `legacy`, which owns the rest.
-    fn project_with_a_rest_owner(billing_inputs: &str) -> engine::Project {
-        let tree = Tree(BTreeMap::new())
-            .with("alondra.toml", SETTINGS)
-            .with("specs/billing/boundary.toml", &format!("id = \"billing\"\nowns = [\"crates/billing/**\"]\ninputs = [{billing_inputs}]\n"))
-            .with("specs/billing/partial.feature", FEATURE)
+    /// A repository whose component `billing` owns `crates/billing/**` and also names
+    /// `billing_inputs`, beside the component `legacy`, which owns the rest.
+    fn with_a_rest_owner(billing_inputs: &str) -> Repo {
+        Repo::new(base()
+            .with("specs/billing/boundary.toml", &BOUNDARY.replace("\n\n[[suite]]", &format!("\ninputs = [{billing_inputs}]\n\n[[suite]]")))
             .with("specs/legacy/boundary.toml", REST_BOUNDARY)
-            .with("specs/legacy/boundary.feature", REST_FEATURE);
-        engine::load(&tree).expect("the specs load")
+            .with("specs/legacy/boundary.feature", REST_FEATURE)
+            .with("tools/tests/test_rest.py", REST_TESTS))
     }
 
     /// A task whose validation lists the suites `subjects`.
     fn validating(subjects: &[&str]) -> Task {
-        let mut task = task(ExecutionRole::Validator);
+        let mut task = task(ExecutionRole::Implementer);
         let items = subjects.iter().map(|subject| RoundItem { subject: (*subject).into(), kind: ValidationKind::Suite, inputs: Default::default(), state: ValidationState::Met, reason: None }).collect();
-        task.validation.rounds.push(ValidationRound { number: 1, head: sha('1'), implemented: sha('1'), items, scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false });
+        task.validation.rounds.push(ValidationRound { number: 1, head: sha('0'), implemented: sha('0'), items, scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false });
         task
     }
 
-    fn changed(paths: &[&str]) -> Vec<String> {
-        paths.iter().map(|path| (*path).to_owned()).collect()
+    /// What the validator is told when `task` is handed over with a branch that changed `paths`.
+    fn told_outside(repo: &Repo, task: Task, paths: &[(&str, String)]) -> Vec<String> {
+        let tree = paths.iter().fold(repo.tree(&sha('0')), |tree, (path, text)| tree.with(path, text));
+        repo.commit('1', tree);
+        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec!["an agent's guess".into()] };
+        stamp_with(repo, &state_with(task), &mut command, &Tips::new()).expect("the work is handed over");
+        let Command::ReadyForValidation { scope, .. } = command else { unreachable!() };
+        scope
+    }
+
+    fn edited(paths: &[&'static str]) -> Vec<(&'static str, String)> {
+        paths.iter().map(|path| (*path, "# changed\n".to_owned())).collect()
     }
 
     // spec: task-flow.files-outside-the-task/rest-file-inside-when-the-rest-is-the-tasks
     #[test]
     fn a_file_of_the_rest_is_inside_a_task_of_the_rest_owner() {
-        let project = project_with_a_rest_owner("");
+        let repo = with_a_rest_owner("");
 
-        let outside = outside(&project, &validating(&["legacy/all-tests"]), &changed(&["tools/report.py", "crates/billing/src/lib.rs"]));
+        let told = told_outside(&repo, validating(&["legacy/all-tests"]), &edited(&["tools/report.py", "crates/billing/src/lib.rs"]));
 
-        assert_eq!(outside, ["crates/billing/src/lib.rs"]);
+        assert_eq!(told, ["crates/billing/src/lib.rs"]);
     }
 
     // spec: task-flow.files-outside-the-task/rest-file-outside-for-another-component
     #[test]
     fn a_file_of_the_rest_is_outside_a_task_of_another_component() {
-        let project = project_with_a_rest_owner("");
+        let repo = with_a_rest_owner("");
+        let mut task = validating(&["billing/unit"]);
+        task.specs.approved = Some(serde_json::from_value(serde_json::json!({
+            "card": "plan", "revision": 0, "level": "full", "mode": "committed", "files": { "specs/billing/partial.feature": null },
+        })).expect("approved specs as they are stored"));
 
-        let outside = outside(&project, &validating(&["billing/unit"]), &changed(&["tools/report.py", "crates/billing/src/lib.rs"]));
+        let told = told_outside(&repo, task, &edited(&["tools/report.py", "crates/billing/src/lib.rs"]));
 
-        assert_eq!(outside, ["tools/report.py"]);
+        assert_eq!(told, ["tools/report.py"]);
     }
 
     // spec: task-flow.files-outside-the-task/input-of-the-task-is-inside
     #[test]
     fn a_file_a_component_of_the_task_names_as_an_input_is_inside() {
-        let project = project_with_a_rest_owner("\"Cargo.toml\"");
+        let named = with_a_rest_owner("\"Cargo.toml\"");
+        let unnamed = with_a_rest_owner("");
 
-        let outside = outside(&project, &validating(&["billing/unit"]), &changed(&["Cargo.toml"]));
-
-        assert!(outside.is_empty(), "{outside:?}");
+        assert_eq!(told_outside(&named, validating(&["billing/unit"]), &edited(&["Cargo.toml"])), Vec::<String>::new());
+        assert_eq!(told_outside(&unnamed, validating(&["billing/unit"]), &edited(&["Cargo.toml"])), ["Cargo.toml"], "only naming it puts it inside");
     }
 
     // spec: task-flow.files-outside-the-task/spec-files-are-inside
     #[test]
     fn the_files_of_the_specs_are_inside_every_task() {
-        let project = project_with_a_rest_owner("");
+        let repo = with_a_rest_owner("");
+        let refunds = FEATURE.replace("billing.partial", "billing.refunds");
+        let tests = format!("{TESTS}\n// spec: billing.refunds/part\n#[test]\nfn refunds_part() {{}}\n\n// spec: billing.refunds/alone\n#[test]\nfn refunds_alone() {{}}\n");
+        let entry = engine::load(&repo.tree(&sha('0'))).unwrap().suite_passed("billing", "unit").unwrap();
+        assert_eq!(entry.path, "specs/ledger/billing/suites/unit.toml");
+        let specs_changed = [("specs/billing/refunds.feature", refunds), (
+            "specs/ledger/billing/suites/unit.toml", String::from_utf8(entry.bytes).unwrap()),
+            ("alondra.toml", format!("{SETTINGS}# changed\n"))];
+        let marked = ("crates/billing/tests/refunds.rs", tests);
 
-        let outside = outside(&project, &validating(&["billing/unit"]), &changed(&["specs/billing/refunds.feature", "specs/ledger/billing/suites/unit.toml", "alondra.toml"]));
+        let told = told_outside(&repo, validating(&["billing/unit"]), &[&specs_changed[..], &[marked.clone()]].concat());
+        assert_eq!(told, Vec::<String>::new());
 
-        assert!(outside.is_empty(), "{outside:?}");
+        let told = told_outside(&repo, validating(&["billing/unit"]), &[&specs_changed[..], &[marked], &edited(&["tools/report.py"])].concat());
+        assert_eq!(told, ["tools/report.py"], "the list is filled by the same hand-over");
     }
 
     #[test]
