@@ -4,6 +4,7 @@ owns = [
   "crates/domain-rules/src/rules/validation_rules.rs",
   "crates/domain-rules/src/rules/continuation_rules.rs",
   "crates/domain-rules/src/stage_rules.rs",
+  "crates/domain-rules/src/validation_tests.rs",
   "crates/domain-model/src/stages.rs",
   "crates/domain-model/src/delivery_validation.rs",
   "crates/domain-model/src/validation.rs",
@@ -11,6 +12,12 @@ owns = [
   "crates/domain-model/src/checks/spec_rules.rs",
   "crates/engine-ports/src/spec_reading.rs",
   "crates/daemon-server/src/validation_checks.rs",
+  "crates/views/src/spec_view_tests.rs",
+  "crates/scenarios/cases/a-validator-takes-what-it-could-not-run-to-the-implementer/scenario.toml",
+  "crates/scenarios/cases/seconds.tsv",
+  "docs/architecture/specs.md",
+  "docs/architecture/state-machines.md",
+  "plugin/skills/spec-validation/SKILL.md",
 ]
 depends_on = ["spec-engine"]
 
