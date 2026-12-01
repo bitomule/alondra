@@ -3,6 +3,18 @@ owns = [
   "crates/engine-admission/src/disk_peaks.rs",
   "crates/engine-admission/src/machine_watch.rs",
   "crates/engine-admission/src/admission.rs",
+  "crates/core/src/machine_incident.rs",
+  "crates/system/src/machine.rs",
+]
+inputs = [
+  "crates/core/src/model.rs",
+  "crates/engine-doubles/src/machine.rs",
+  "crates/engine-ports/src/machine_tests.rs",
+  "crates/scenarios/src/runner.rs",
+  "crates/daemon-server/src/domain_bootstrap.rs",
+  "crates/daemon-server/src/views/live.rs",
+  "crates/views/src/client_language_tests.rs",
+  "crates/views/src/tests.rs",
 ]
 depends_on = []
 
