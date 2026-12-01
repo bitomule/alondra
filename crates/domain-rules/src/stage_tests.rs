@@ -178,6 +178,9 @@ fn trying_again_on_the_one_card_makes_the_next_agent_start_due_once_more() {
     assert_eq!(stages(&s).handover.as_ref().map(|handover| (handover.attempts, handover.refused)), Some((0, false)), "its tries count again from none");
     assert!(s.open(&s.interactions[&stopped]), "the stopped session's card still waits for its host");
     assert!(s.open_start_problem(&"t".into()).is_none(), "the card that said why it cannot start is answered");
+    must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: stopped.clone(), option_id: RETAKE.into(), inputs: BTreeMap::new() });
+    assert!(matches!(s.lifecycle_journal[&TaskId::from("t")].last(), Some(LifecycleRecord::Resumed { card, .. }) if *card == stopped), "its host runs the task again");
+    assert!(!s.open(&s.interactions[&stopped]), "the card about the stopped session closed with it");
     assert_aggregate_rules(&s);
 }
 
