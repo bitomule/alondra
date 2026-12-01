@@ -1012,7 +1012,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-spec-cli"
-version = "0.3.78"
+version = "0.3.79"
 dependencies = [
  "alondra-spec-engine",
  "anyhow",
