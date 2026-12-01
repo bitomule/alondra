@@ -1,6 +1,8 @@
 load("//bazel/rules:tree.bzl", "repo_tree")
 exports_files(["Cargo.toml", "Cargo.lock", "clippy.toml"])
 
+exports_files(["MODULE.bazel"], visibility = ["//tools:__pkg__"])
+
 exports_files(["LICENSE.md", "THIRD_PARTY_NOTICES.md", "version.bzl"], visibility = ["//deploy/brew:__pkg__"])
 
 # What `//tools:licenses_test` reads: the license, its notices and the lockfiles they come from.
@@ -40,7 +42,12 @@ exports_files(
 
 exports_files(
     ["alondra.toml", "specs/spec-engine/surface.txt"],
-    visibility = ["//crates/spec-engine:__pkg__"],
+    visibility = ["//crates/spec-engine:__pkg__", "//tools:__pkg__"],
+)
+
+exports_files(
+    ["specs/legacy/boundary.toml"],
+    visibility = ["//tools:__pkg__"],
 )
 
 # What `alondra.toml` names: the specs with their ledger, the decisions and the reference prose,
@@ -69,6 +76,8 @@ filegroup(
         "//apple/Testing/MacSnapshots:delivery_card_files",
         "//apple/Testing/Snapshots:delivery_card_files",
         "//crates/cli-tui:delivery_card_files",
+        "//crates/alondra:spec_cli_files",
+        "//crates/spec-cli:spec_cli_files",
         "//crates/cli:sdd_record_files",
         "//crates/core:sdd_record_files",
         "//crates/domain-model:sdd_record_files",
