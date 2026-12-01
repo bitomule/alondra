@@ -7,6 +7,7 @@ owns = [
   "crates/domain-model/src/stages.rs",
   "crates/domain-model/src/delivery_validation.rs",
   "crates/domain-model/src/validation.rs",
+  "crates/domain-model/src/spec_evidence.rs",
   "crates/domain-model/src/checks/open_pr.rs",
   "crates/domain-model/src/checks/spec_rules.rs",
   "crates/engine-ports/src/spec_reading.rs",
