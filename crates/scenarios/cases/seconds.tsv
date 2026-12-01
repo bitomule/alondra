@@ -44,3 +44,4 @@ usage-limit-closes-merged-delivery	1.50
 usage-limit-hours-later-starts-a-new-session	3.05
 user-message-survives-a-restart	1.62
 written-answer-waiting-for-a-slot-reads-as-the-answer	0.48
+a-validator-takes-what-it-could-not-run-to-the-implementer	3.0

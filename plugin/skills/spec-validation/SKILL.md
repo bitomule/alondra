@@ -99,8 +99,8 @@ mark and weighs your verdicts by it.
   one you recorded, and only the ledgers changed since the commit you validated.
 - **Something unmet**: record it first, as `unmet` with your reasoning, like every other check; then
   `end_validation` with `findings` (what failed, why, and where), and end your turn. The work goes back to the implementer; after the third round in a row the user decides.
-- **Something could not run**: `end_validation` with why; a new validator tries once more, then the
-  user decides.
+- **Something could not run**: `end_validation` with why; a new validator tries once more, then an
+  implementer takes the work with your why, so say exactly what has to change for it to run.
 - **Everything met, but something outside the specs blocks the delivery**: the pull request
   conflicts with its base, or the repository's own checks are not clean on the commit you received.
   You judge the code against its specs and nothing else: never rebase, resolve conflicts or commit

@@ -767,7 +767,7 @@ mod tests {
                     reasoning: Some("Checked".into()), nearest_wrong: None, output: None, evidence: vec![], revision: 1 });
             }
         }
-        task.validation.rounds.push(ValidationRound { number: 1, head: head.into(), implemented: head.into(), items, scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false });
+        task.validation.rounds.push(ValidationRound { number: 1, head: head.into(), implemented: head.into(), items, scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false, returned: false });
         state_with(task)
     }
 
@@ -926,7 +926,7 @@ mod tests {
         let task = state.tasks.get_mut(&TaskId::from("t")).unwrap();
         task.validation.rounds.push(ValidationRound { number: 2, head: written.clone(), implemented: written.clone(),
             items: items.iter().map(|item| RoundItem { subject: item.subject.clone(), kind: item.kind, inputs: item.inputs.clone(), state: ValidationState::Running, reason: None }).collect(),
-            scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false });
+            scope: vec![], state: RoundState::Validating, generation: Some(3), findings: None, retried: false, returned: false });
         let mut record = record_suite("an agent's guess");
         stamp_with(&repo, &state, &mut record, &Tips::new()).unwrap();
         let Command::RecordValidation { inputs, listed, .. } = &record else { unreachable!() };

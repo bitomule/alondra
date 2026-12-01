@@ -86,7 +86,7 @@ pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task
         state: RoundState::Requested,
         generation: None,
         findings: None,
-        retried: false,
+        retried: false, returned: false,
     };
     let generation = itself.then(|| task.stages.runs.last().map(|run| run.generation)).flatten();
     let round = if itself { ValidationRound { state: RoundState::Validating, generation: generation.or(Some(0)), ..round } } else { round };
@@ -170,7 +170,9 @@ pub(crate) fn end_validation(domain: &mut DomainState, actor: &Actor, task_id: &
     let owed = round.owed().count() > 0;
     let moved = round.head != round.implemented;
     let (number, retried) = (round.number, round.retried);
+    let returned_before = domain.tasks[task_id].validation.rounds.iter().any(|round| round.returned);
     let task = domain.tasks.get_mut(task_id).expect("assigned");
+    let itself = task.validates_itself();
     let round = task.validation.current_mut().expect("open above");
     round.findings = Some(findings.clone());
     if !unmet && !owed && !moved {
@@ -209,7 +211,17 @@ pub(crate) fn end_validation(domain: &mut DomainState, actor: &Actor, task_id: &
             item.state = ValidationState::Incomplete;
             item.reason = Some(findings.clone());
         }
-        if retried {
+        if retried && !returned_before {
+            round.returned = true;
+            round.state = RoundState::Blocked;
+            if itself {
+                let text = format!(
+                    "Two validators could not run all of your round, and they said why: {findings}. Fix what keeps it from running, commit and push, then call ready_for_validation: \
+                     it lists what your new commit still needs validated.");
+                return tell(domain, task_id, text, lifecycles);
+            }
+            task.stages.handover = Some(handover(ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: number }));
+        } else if retried {
             let card_id = InteractionId(format!("{VALIDATION_PREFIX}{}-{number}-stuck", task_id.0));
             if domain.interactions.contains_key(&card_id) {
                 return refuse("validation_stuck", "task_id", "The user already decides how this task goes on: end your turn");
@@ -217,14 +229,15 @@ pub(crate) fn end_validation(domain: &mut DomainState, actor: &Actor, task_id: &
             domain.tasks.get_mut(task_id).expect("assigned").validation.exhausted = Some(card_id.clone());
             let body = SpecCard::ValidationStuck { task: task_id.0.clone(), round: number };
             return raise_spec_card(domain, &card_id, task_id, &body, effects, created);
+        } else {
+            round.retried = true;
+            if itself {
+                let text = format!(
+                    "Your round of validation ended without running all of it: {findings}. Fix what kept it from running, commit, and call ready_for_validation again.");
+                return tell(domain, task_id, text, lifecycles);
+            }
+            task.stages.handover = Some(handover(ExecutionRole::Validator, HandoverCause::ValidatorRetry { round: number }));
         }
-        round.retried = true;
-        if task.validates_itself() {
-            let text = format!(
-                "Your round of validation ended without running all of it: {findings}. Fix what kept it from running, commit, and call ready_for_validation again.");
-            return tell(domain, task_id, text, lifecycles);
-        }
-        task.stages.handover = Some(handover(ExecutionRole::Validator, HandoverCause::ValidatorRetry { round: number }));
     }
     let to = domain.tasks[task_id].stages.handover.as_ref().expect("set above").to;
     let input = domain.next_input(task_id);

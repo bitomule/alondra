@@ -169,8 +169,11 @@ pub fn validation_packet(state: &DomainState, task: &Task, role: ExecutionRole) 
         }
         ExecutionRole::Implementer if round.state == RoundState::Blocked => {
             let findings = round.findings.as_deref().unwrap_or_default();
+            let not_met = alondra_domain_model::spec_card::failing(&task.validation, round.number, Lang::En);
+            let recorded = if round.returned { format!("What round {} validated", round.number) } else { format!("Every validation of round {} is met and", round.number) };
+            let not_run = if round.returned { format!("Two validators could not run all of round {n}; what they left unrun stays owed:\n\n{not_met}\n\n", n = round.number) } else { String::new() };
             format!("## The validator could not deliver validated work (round {n})\n\n\
-                Every validation of round {n} is met and stays recorded at its fingerprint. Its validator said this keeps the work from being delivered:\n\n{findings}\n\n\
+                {recorded} stays recorded at its fingerprint. Its validator said this keeps the work from being delivered:\n\n{findings}\n\n{not_run}\
                 Resolve what blocks the delivery, commit and push, then run alondra spec validate. When it lists something, call ready_for_validation: a new validator checks only that. \
                 When it lists nothing, deliver with present_result yourself.", n = round.number)
         }

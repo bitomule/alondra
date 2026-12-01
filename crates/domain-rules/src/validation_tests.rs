@@ -167,7 +167,7 @@ fn after_three_failed_rounds_the_user_may_change_the_specs_instead() {
 }
 
 #[test]
-fn what_could_not_run_goes_to_one_new_validator_then_to_the_user() {
+fn what_could_not_run_goes_to_one_new_validator_then_to_an_implementer() {
     let mut s = validating();
     must(&mut s, node("c"), record("billing/unit", ValidationKind::Suite, ValidationVerdict::Incomplete));
     must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is not installed".into() });
@@ -179,7 +179,20 @@ fn what_could_not_run_goes_to_one_new_validator_then_to_the_user() {
     let round = validation(&s).current().unwrap();
     assert_eq!((round.state, round.generation), (RoundState::Validating, Some(4)));
     assert!(round.items.iter().all(|item| item.state == ValidationState::Running), "what could not run is owed again");
-    must(&mut s, node("d"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is still missing".into() });
+    must(&mut s, node("d"), Command::EndValidation { task_id: "t".into(), findings: "the done-check glob misses the captures".into() });
+    assert_eq!(validation(&s).exhausted, None, "the user is not asked: an implementer can fix what blocks the run");
+    let back = handover(&s).unwrap();
+    assert_eq!((back.to, back.cause.clone()), (ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: 1 }));
+    assert_eq!((validation(&s).current().unwrap().state, validation(&s).failed), (RoundState::Blocked, 0));
+    assert_aggregate_rules(&s);
+}
+
+#[test]
+fn what_could_not_run_after_an_implementer_took_it_back_asks_the_user() {
+    let mut s = validating();
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.current_mut().unwrap().retried = true;
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.current_mut().unwrap().returned = true;
+    must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is still missing".into() });
     let card = validation(&s).exhausted.clone().expect("the stuck task asks the user");
     assert_eq!(SpecCard::from_body(&s.interactions[&card].body), Some(SpecCard::ValidationStuck { task: "t".into(), round: 1 }));
     answer(&mut s, card, VALIDATE_AGAIN, None).unwrap();

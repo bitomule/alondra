@@ -232,6 +232,10 @@ pub struct ValidationRound {
     /// A validator already ended before finishing it once: the next end is the stuck task's path.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub retried: bool,
+    /// The second validator could not run it either, and the work went back to an implementer
+    /// instead of to the user: the task does that once.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub returned: bool,
 }
 
 impl ValidationRound {
