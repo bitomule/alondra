@@ -488,6 +488,8 @@ fn the_pr_identity_names_no_provider() {
 /// The node pushes new commits, a read at the old commit finds another branch and head and
 /// calls the address reused, and the node registers the same pull request again at its new
 /// head. The unreadable record is replaced: it never joins a delivery nor holds it back.
+// spec: task-flow.replaced-pr-record/old-record-leaves-the-task
+// spec: task-flow.replaced-pr-record/delivery-carries-only-the-new-record
 #[test]
 fn registering_a_pull_request_again_replaces_its_unresolvable_record() {
     const NEWER_HEAD: &str = "3333333333333333333333333333333333333333";
