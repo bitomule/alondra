@@ -1,0 +1,10 @@
+id = "spec-reading"
+owns = ["crates/system/src/spec_worktree.rs"]
+inputs = ["BUILD.bazel", "crates/system/BUILD.bazel"]
+depends_on = ["spec-engine"]
+
+[[suite]]
+id = "unit"
+run = ["bazelisk", "test", "//crates/system:system_test"]
+tests = ["crates/system/src/spec_hashes_tests.rs"]
+timeout_minutes = 60
