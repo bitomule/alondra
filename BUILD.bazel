@@ -97,6 +97,8 @@ filegroup(
         "//crates/engine-sdk:stage_handover_files",
         "//crates/store:stage_handover_files",
         "//crates/views:account_usage_files",
+        "//crates/daemon-engine:account_usage_files",
+        "//crates/engine-sdk:account_usage_files",
         "//crates/daemon-engine:usage_hold_files",
         "//crates/domain-model:usage_hold_files",
         "//crates/domain-rules:usage_hold_files",

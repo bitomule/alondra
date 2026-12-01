@@ -48,7 +48,7 @@ exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
 # An input of the component account-usage, for the test that validates the repository's specs.
 filegroup(
     name = "account_usage_inputs",
-    srcs = ["src/components.rs"],
+    srcs = ["src/accounts.rs", "src/components.rs"],
     visibility = ["//:__pkg__"],
 )
 
