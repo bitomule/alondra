@@ -253,7 +253,7 @@ filegroup(
 # What the component delivery-card owns here, for the test that validates the repository's specs.
 filegroup(
     name = "delivery_card_files",
-    srcs = ["src/card.rs", "src/delivery_card_tests.rs", "src/spec_delivery.rs"],
+    srcs = ["src/card.rs", "src/delivery_card_tests.rs", "src/spec_delivery.rs", "src/spec_sheet.rs"],
     visibility = ["//:__pkg__"],
 )
 
