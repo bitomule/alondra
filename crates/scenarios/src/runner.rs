@@ -795,6 +795,13 @@ impl Context<'_> {
                 self.node_command(index, task, &format!("/tasks/{task}/spec-changes"), None, Command::RequestSpecChange { task_id: task.clone().into(), reason: reason.clone() }).await?;
                 self.settle().await?;
             }
+            Step::ProposeAmendment { task, amendment, files } => {
+                let files = files.iter().map(|file| alondra_domain_model::SpecFile { path: file.path.clone(), text: file.text.clone(), source: file.source.clone(), mockup: None }).collect();
+                self.node_command(index, task, &format!("/tasks/{task}/spec-amendments"), None, Command::ProposeAmendment {
+                    task_id: task.clone().into(), amendment_id: amendment.clone(), files, check: Default::default(),
+                }).await?;
+                self.settle().await?;
+            }
             Step::ReadyForValidation { task, refused } => {
                 self.node_command(index, task, &format!("/tasks/{task}/validation-ready"), refused.as_deref(), Command::ReadyForValidation {
                     task_id: task.clone().into(), head: String::new(), items: vec![], scope: vec![],
@@ -875,8 +882,11 @@ impl Context<'_> {
                 self.pass(Duration::from_secs(20), index).await?;
             }
             Step::Tell { task, text } => self.tell(index, task, text).await?,
-            Step::ReadMessage { task } => {
-                let text = self.message_waiting(index, task)?;
+            Step::ReadMessage { task, text } => {
+                let text = match text {
+                    Some(text) => text.clone(),
+                    None => self.message_waiting(index, task)?,
+                };
                 self.edge(index)?.read(task, &text).map_err(|why| Self::failed(index, why))?;
                 self.settle().await?;
             }
@@ -1800,6 +1810,13 @@ impl Context<'_> {
                         format!("{started} hosts started for {task}, {running} running, {sessions} sessions"),
                         format!("{} started, {alive} running, {} sessions", hosts.len(), held.len()),
                     ));
+                }
+            }
+            Expect::TurnRunning { task, running } => {
+                let edge = self.claude.as_ref().ok_or_else(|| ScenarioError::Invalid("a case with Codex or Antigravity nodes plays no Claude host".into()))?;
+                let actual = edge.turn_running(task);
+                if actual != *running {
+                    return Err(failed(format!("the node of {task} {} a turn running", if *running { "has" } else { "has no" }), format!("it {} one", if actual { "has" } else { "has no" })));
                 }
             }
             Expect::CacheWritten { task, max } => {

@@ -52,14 +52,18 @@ fn plan_id() -> InteractionId {
 }
 /// `unstaged`, whose agent proposed the refunds it wrote and presented its plan.
 fn proposed() -> DomainState {
-    let mut s = unstaged();
+    proposed_from(unstaged())
+}
+fn proposed_from(mut s: DomainState) -> DomainState {
     must(&mut s, node("a"), proposal(&refunds()));
     must(&mut s, Actor::System, plan_card());
     s
 }
 /// `proposed`, with the plan approved and its specs written into the worktree.
 fn approved() -> DomainState {
-    let mut s = proposed();
+    approved_from(proposed())
+}
+fn approved_from(mut s: DomainState) -> DomainState {
     answer(&mut s, plan_id(), Hold::APPROVE, None).unwrap();
     must(&mut s, Actor::System, Command::RecordDecisionSettled { task_id: "t".into(), generation: 1, epoch: 7 });
     let due = the(&s, "t").specs.due();
@@ -241,6 +245,122 @@ fn a_change_to_the_approved_specs_of_a_task_without_stages_is_drafted_by_its_own
     let card = InteractionId(format!("{AMENDMENT_PREFIX}t-a1"));
     assert!(s.interactions.get(&card).is_some_and(|card| s.open(card)), "the user decides it on the change's card");
     assert_eq!((the(&s, "t").stages.handover, runs(&s)), (None, 1));
+}
+
+// ---- A change of the specs that waits for the user counts as a wait ----
+
+fn lifecycle_of(s: &DomainState) -> alondra_domain::TaskLifecycle {
+    replay(&"t".into(), &s.lifecycle_journal[&TaskId::from("t")]).unwrap()
+}
+/// The agent of `unstaged` at work in its first turn.
+fn working() -> DomainState {
+    let mut s = unstaged();
+    let LifecycleRecord::Planned { input } = s.lifecycle_journal[&TaskId::from("t")][0].clone() else { panic!("planned first") };
+    must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![
+        RuntimeObservation::ResourceAvailable,
+        RuntimeObservation::TurnStarted { turn: "turn-1".into(), input },
+    ] });
+    s
+}
+/// What Alondra told the agent during its turn, read by the agent in that same turn.
+fn reads_what_it_was_told(s: &mut DomainState) {
+    let facts: Vec<RuntimeObservation> = lifecycle_of(s).pending_inputs().into_iter().map(|input| RuntimeObservation::InputConsumed { input: input.as_str().into() }).collect();
+    if facts.is_empty() {
+        return;
+    }
+    must(s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts });
+}
+fn asks_for_a_change(s: &mut DomainState) {
+    must(s, node("a"), Command::RequestSpecChange { task_id: "t".into(), reason: "A full refund also returns the shipping".into() });
+    reads_what_it_was_told(s);
+}
+fn drafts_the_change(s: &mut DomainState) -> InteractionId {
+    let text = refunds().replace("receives 40 EUR", "receives 45 EUR");
+    let entries = [(REFUNDS_PATH, Some(text.as_str()))];
+    let check = specs::check(&Mem::project(), &changes(&entries), &specs::NoImages);
+    must(s, node("a"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: "a1".into(), files: vec![SpecFile::of(REFUNDS_PATH.into(), Some(text.as_str().into()))], check });
+    reads_what_it_was_told(s);
+    InteractionId(format!("{AMENDMENT_PREFIX}t-a1"))
+}
+/// An agent at work whose change of its approved specs, drafted by itself, waits for the user's
+/// decision, and the card of that change.
+fn waiting_for_the_user_to_decide() -> (DomainState, InteractionId) {
+    let mut s = approved_from(proposed_from(working()));
+    reads_what_it_was_told(&mut s);
+    asks_for_a_change(&mut s);
+    let card = drafts_the_change(&mut s);
+    (s, card)
+}
+fn end_turn(s: &mut DomainState) -> CommandOutcome {
+    must(s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None })
+}
+fn no_case_for_the_orchestrator(s: &DomainState) {
+    assert!(!s.interactions.values().any(is_stall_case), "no case for the orchestrator");
+}
+
+// spec: task-flow.spec-change-wait/turn-end-waits-for-the-decision
+#[test]
+fn a_turn_that_ends_while_the_user_decides_a_change_of_its_specs_is_not_empty() {
+    let (mut s, card) = waiting_for_the_user_to_decide();
+    let outcome = end_turn(&mut s);
+    assert!(matches!(super::lifecycle_tests::last(&s, "t"), LifecycleRecord::TurnEnded { wake: None, awaits: Some(TurnAwait::User { card: waited }), .. } if waited == card),
+        "the turn ends waiting on the change's card: {:?}", super::lifecycle_tests::last(&s, "t"));
+    assert_eq!(lifecycle_of(&s).awaits(), Some(&alondra_domain::Await::User(card.clone())));
+    assert!(!outcome.effects.iter().any(|e| matches!(e, DomainEffect::NotifyAgent { .. } | DomainEffect::NotifyOrchestrator { .. })), "nobody is told of a stop");
+    no_case_for_the_orchestrator(&s);
+    assert!(s.open(&s.interactions[&card]), "the user still decides it");
+    super::lifecycle_tests::assert_aggregate_rules(&s);
+}
+
+// spec: task-flow.spec-change-wait/turn-end-waits-for-the-decision
+#[test]
+fn a_node_that_ends_its_turn_again_while_the_change_waits_is_never_a_case() {
+    let (mut s, _) = waiting_for_the_user_to_decide();
+    end_turn(&mut s);
+    for n in 2..=alondra_domain::EMPTY_TURN_WAKES + 1 {
+        let turn = format!("turn-{n}");
+        let input = s.next_input(&"t".into());
+        must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: "Still there?".into(), from_user: false, answers: None });
+        must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![RuntimeObservation::TurnStarted { turn: turn.clone(), input }] });
+        reads_what_it_was_told(&mut s);
+        must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn, failure: None, failed: None });
+        assert!(lifecycle_of(&s).awaits().is_some(), "turn {n} waits too");
+    }
+    no_case_for_the_orchestrator(&s);
+}
+
+// spec: task-flow.spec-change-wait/undrafted-change-is-no-wait
+#[test]
+fn a_turn_that_ends_before_the_change_is_drafted_is_still_empty() {
+    let mut s = approved_from(proposed_from(working()));
+    reads_what_it_was_told(&mut s);
+    asks_for_a_change(&mut s);
+    end_turn(&mut s);
+    assert!(matches!(super::lifecycle_tests::last(&s, "t"), LifecycleRecord::TurnEnded { wake: Some(_), awaits: None, .. }), "{:?}", super::lifecycle_tests::last(&s, "t"));
+}
+
+// spec: task-flow.spec-change-wait/decision-reaches-the-agent
+#[test]
+fn the_decision_on_the_change_reaches_the_agent_that_waited() {
+    for (option, said) in [(crate::spec_card::REJECT, "kept the approved specs"), (crate::spec_card::APPROVE, "the user approved")] {
+        let (mut s, card) = waiting_for_the_user_to_decide();
+        end_turn(&mut s);
+        answer(&mut s, card.clone(), option, Some("Because of the shipping")).unwrap();
+        if option == crate::spec_card::APPROVE {
+            let due = the(&s, "t").specs.due();
+            must(&mut s, Actor::System, Command::RecordSpecsWritten { task_id: "t".into(), written: due.iter().map(|(path, text)| (path.clone(), specs::fingerprint(text.as_ref()))).collect() });
+        }
+        let said_to_it = told(&s);
+        assert!(said_to_it.iter().any(|text| text.contains(said)), "{option}: {said_to_it:?}");
+        if option == crate::spec_card::REJECT {
+            assert!(said_to_it.iter().any(|text| text.contains("Because of the shipping")), "what the user wrote reaches the agent: {said_to_it:?}");
+        }
+        let lifecycle = lifecycle_of(&s);
+        assert_eq!(lifecycle.awaits(), None, "the decision ends the wait");
+        assert_eq!(lifecycle.activity(), alondra_domain::ActivityView::Starting, "{option}: its next turn starts with the decision");
+        no_case_for_the_orchestrator(&s);
+        super::lifecycle_tests::assert_aggregate_rules(&s);
+    }
 }
 
 // spec: task-flow.specs-without-stages/old-tasks-still-read

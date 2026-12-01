@@ -1763,14 +1763,28 @@ impl DomainState {
         Ok(())
     }
 
+    /// The card of a change of the task's approved specs, drafted for the node, that still waits for
+    /// the user's decision. The node asked for the change, so the decision it waits on is as much
+    /// its wait as an answer to a question of its own.
+    fn spec_change_waiting(&self, task: &TaskId) -> Option<&InteractionId> {
+        self.tasks.get(task)?.specs.amendments.iter()
+            .filter(|amendment| amendment.state == crate::specs::AmendmentState::Proposed)
+            .filter_map(|amendment| amendment.card.as_ref())
+            .find(|card| self.interactions.get(*card).is_some_and(|i| !i.withdrawn && self.open(i)))
+    }
+
     /// What the node of `task` waits for as its turn ends, as Alondra recorded it: its question or
-    /// request to the user still open, a pause that holds it (`wait_for_machine`), its question or
-    /// message to the orchestrator still open, or the tasks its task depends on that are not done.
+    /// request to the user still open, a change of its approved specs waiting for the user's
+    /// decision, a pause that holds it (`wait_for_machine`), its question or message to the
+    /// orchestrator still open, or the tasks its task depends on that are not done.
     /// A suggestion is no wait: the node goes on without its answer. The input that ends the wait
     /// reaches the node and moves the task on.
     fn turn_await(&self, task: &TaskId) -> Option<TurnAwait> {
         let node = self.tasks.get(task)?.agent_id.clone()?;
         if let Some(card) = self.node_waits_on(task, &node, &Recipient::User, self.revision) {
+            return Some(TurnAwait::User { card: card.clone() });
+        }
+        if let Some(card) = self.spec_change_waiting(task) {
             return Some(TurnAwait::User { card: card.clone() });
         }
         if let Some(card) = self.node_waits_on(task, &node, &Recipient::Orchestrator, self.revision) {

@@ -572,6 +572,11 @@ impl ClaudeModel {
         self.hosts_of(task).into_iter().rev().find(|host| host.alive())
     }
 
+    /// Whether the node of `task` has a turn running on its host now.
+    pub fn turn_running(&self, task: &str) -> bool {
+        self.running(task).is_some_and(|host| lock(&host.state).turn.is_some())
+    }
+
     /// Whether the daemon is attached to every host that runs and has acknowledged what each said.
     pub fn committed(&self) -> bool {
         self.0.starting.load(Ordering::SeqCst) == 0 && self.0.probing.load(Ordering::SeqCst) == 0 && lock(&self.0.hosts).iter().all(|host| host.settled())

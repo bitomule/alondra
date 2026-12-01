@@ -22,6 +22,19 @@ records each result with record_validation and delivers only when everything is 
 the same gate as a task in stages. What it finds unmet comes back to itself. The delivery card
 says that the agent that did the work validated it; a task in stages says a separate agent did.
 
+## When a change of the specs waits for the user
+<!-- section: task-flow.spec-change-wait-overview explains: task-flow.spec-change-wait -->
+
+When the work needs the approved specs changed, the agent asks with request_spec_change, the
+change is drafted and the user decides it on its own card. Meanwhile the agent may have nothing
+else to do, and while that card is open every way of delivering or asking again is refused. That
+is a wait, as an open question or a task it depends on is: when the agent's turn ends, Alondra
+does not wake it with what it did not do, and no case reaches the orchestrator. The task shows the
+user's card and nothing else. Once the user decides, to approve the change or to keep the specs as
+they are, the agent is told that decision, with what the user wrote, and goes on. A change nobody
+has drafted yet is not a wait: the agent owes the draft, so a turn that ends before it is empty as
+before.
+
 ## When a validator cannot deliver validated work
 <!-- section: task-flow.blocked-delivery-overview explains: task-flow.blocked-delivery, decision:a-validator-judges-only-the-code-against-its-specs -->
 

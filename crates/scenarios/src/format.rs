@@ -226,8 +226,10 @@ pub enum Step {
     /// The user writes to the node of `task` from the task's screen of the app.
     Tell { task: String, text: String },
     /// The node of `task` reads the oldest message the user wrote to it that it has not read, in
-    /// the turn it has running: the input that message became must still be waiting.
-    ReadMessage { task: String },
+    /// the turn it has running: the input that message became must still be waiting. With `text`,
+    /// it reads instead the message Alondra queued for it that holds that text, as when a tool it
+    /// called answers with what the daemon tells it meanwhile.
+    ReadMessage { task: String, #[serde(default)] text: Option<String> },
     /// The node of `task` says it cleaned up after its task, as `cleanup_done` does.
     CleanupDone { task: String },
     /// The node of `task` ended and Alondra recorded it.
@@ -278,6 +280,9 @@ pub enum Step {
     EditSpec { task: String, item: String, fields: serde_json::Map<String, serde_json::Value> },
     /// The node of `task` asks for a change of its approved specs, as `request_spec_change` does.
     RequestSpecChange { task: String, reason: String },
+    /// The node of `task` drafts the change `amendment` it asked for, as `propose_amendment` does:
+    /// the user decides it on its own card.
+    ProposeAmendment { task: String, amendment: String, files: Vec<ProposedFile> },
     /// The implementer of `task` says its work is ready to validate, as `ready_for_validation`
     /// does; with `refused` the daemon must turn it down with that code.
     ReadyForValidation { task: String, #[serde(default)] refused: Option<String> },
@@ -396,6 +401,9 @@ pub enum Expect {
     /// How many SDK hosts the daemon started for `task`, how many of them run now, and how many
     /// Claude sessions they held between them.
     Hosts { task: String, started: usize, running: usize, sessions: usize },
+    /// Whether the node of `task` has a turn running now: it has none while it waits, and has one
+    /// once Alondra woke it or told it something.
+    TurnRunning { task: String, running: bool },
     /// The first request of the last host started for `task` wrote at most `max` tokens to the
     /// prompt cache.
     CacheWritten { task: String, max: u64 },
