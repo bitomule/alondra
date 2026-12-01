@@ -377,3 +377,16 @@ pub(crate) fn known_pr<'a>(domain: &'a DomainState, host: &str, repository: &str
     domain.pull_requests.values().find(|p| p.is_tracked() && !p.identity.is_unresolvable()
         && if by_alias { p.answers_to(host, repository, number) } else { p.lives_at(host, repository, number) })
 }
+/// The task registers the pull request at an address again, and its earlier record there is one
+/// Alondra could not check: the new record stands for it, so the old one leaves the task's
+/// pull requests and no delivery carries or waits for it.
+pub(crate) fn replace_unresolvable_records(domain: &mut DomainState, task_id: &TaskId, host: &str, repository: &str, number: u64) {
+    for earlier in domain.pull_requests.values_mut() {
+        if let PrIdentity::Unresolvable { since, .. } = earlier.identity
+            && earlier.task_id == *task_id && earlier.is_tracked() && earlier.answers_to(host, repository, number)
+        {
+            earlier.tracking = PrTracking::Detached { at: since };
+        }
+    }
+    domain.invalidate(task_id);
+}
