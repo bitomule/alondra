@@ -40,7 +40,8 @@ input, fixture, test or data still belongs to the rest. With a rest owner no fil
 
 The rest owner depends on every other component. Its suites go stale when a file it owns changes
 and when a file any other component owns changes, because the code in the rest usually uses every
-other part; a change to a file of the rest leaves the suites of the other components as they were.
+other part; a change to a file of the rest that no other component names as an input or as a test of
+its suites leaves their suites as they were.
 No component may depend on the rest owner, which would be a cycle, and a project has at most one:
 a second is refused with `duplicate_rest_owner`. A rest owner regenerates only what its own `owns`
 patterns cover, so it can set `owns_rest` and no `owns` at all.
