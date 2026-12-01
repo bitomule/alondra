@@ -166,6 +166,7 @@ filegroup(
 filegroup(
     name = "task_flow_files",
     srcs = [
+        "BUILD.bazel",
         "src/spec_view_tests.rs",
         "src/task_flow_tests.rs",
     ],
