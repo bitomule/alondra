@@ -214,6 +214,7 @@ filegroup(
     srcs = [
         "src/account_usage_tests.rs",
         "src/accounts.rs",
+        "src/misc.rs",
         "src/provider_unavailable.rs",
     ],
     visibility = ["//:__pkg__"],
