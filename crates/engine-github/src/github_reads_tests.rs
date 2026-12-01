@@ -238,3 +238,12 @@ fn every_hour_the_log_says_what_github_cost() {
         "GitHub calls in the last hour: 62 (PR watcher 60, merger 2); 25 pull requests followed, 2.5 calls per pull request");
     assert_eq!(crate::github_calls::hourly_line(&Default::default(), 0), "GitHub calls in the last hour: 0; 0 pull requests followed");
 }
+
+const BOUNDARY: &str = include_str!("../../../specs/github-reads/boundary.toml");
+
+// spec: github-reads.boundary/depends-on-no-component
+#[test]
+fn github_reads_depend_on_no_other_component() {
+    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
+    assert_eq!(listed, ["[]"]);
+}
