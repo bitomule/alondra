@@ -94,6 +94,7 @@ rust_inputs_test(
 filegroup(
     name = "task_flow_files",
     srcs = [
+        "BUILD.bazel",
         "cases/a-validator-takes-what-it-could-not-run-to-the-implementer/scenario.toml",
         "cases/seconds.tsv",
     ],
