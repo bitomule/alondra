@@ -10,4 +10,4 @@ The spec commands live in a crate of their own that uses no crate of the workspa
 spec engine. `alondra spec` and the binary `alondra-spec` both run it, so for the same repository
 they print the same report and end with the same exit code: 0 when everything is valid, 1 when
 something is left to validate, 2 when the specs cannot be read. A continuous integration run builds
-`alondra-spec` with cargo in a few minutes, without the rest of Alondra.
+`alondra-spec` with Bazel in a few minutes, without the rest of Alondra.

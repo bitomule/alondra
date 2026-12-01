@@ -25,7 +25,8 @@ pull request that tags it.
 <!-- section: legacy.pull-request-check-overview explains: legacy.pull-request-check, decision:ci-builds-the-spec-validator-from-the-pull-request -->
 
 GitHub requires one job, `CI`, before a pull request merges into main. It builds `alondra-spec` with
-cargo from the pull request's own tree, at a pinned Rust version, and runs `alondra-spec validate`.
+bazelisk and the `ci` configuration from the pull request's own tree, at the Rust version the
+repository's Bazel configuration pins, and runs `alondra-spec validate`.
 That command runs no test and writes nothing: it passes only when every suite and judgment the specs
 list is recorded as valid for the tree. Nothing of musts is downloaded or run. The job reads the
 repository and nothing else: no secret, no publication.
