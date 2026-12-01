@@ -8,9 +8,12 @@ Feature: An approved reference page is compared section by section
   the task changed (sections added, edited or removed) must be exactly as approved; every
   other part of the page (the other sections, the text before the first section, and their
   order) must be exactly as on the base branch. Anything else is a change nobody approved.
-  If the default branch changed the very section the task approved, the approved text was
-  written over a version that is gone, so the delivery is refused and the section needs an
-  amendment the user approves.
+  If the base branch already holds a section the task changed exactly as approved (or no
+  longer holds one the task removed), as after the task's first pull request with the page
+  merges or the task below a stacked task merges, that is no clash and the delivery is
+  accepted. If the default branch changed the very section the task approved to something
+  other than what was approved, the approved text was written over a version that is gone,
+  so the delivery is refused and the section needs an amendment the user approves.
 
   @id:other-section-from-main
   Scenario: The base branch changed another section of the approved page
@@ -40,10 +43,24 @@ Feature: An approved reference page is compared section by section
     When the task's final delivery holds that page as the base branch has it without "billing.credits" and with "billing.disputes" where it was approved
     Then the delivery is not refused with "specs_differ"
 
+  @id:same-section-already-as-approved-on-main
+  Scenario: The base branch already holds the section the task approved, exactly as approved
+    Given a task whose approved specs change the section "billing.refunds-overview" of "docs/reference/billing.md"
+    And the base branch has since come to hold "billing.refunds-overview" exactly as approved
+    When the task's final delivery holds "billing.refunds-overview" as approved
+    Then the delivery is not refused with "specs_differ"
+
+  @id:removed-section-already-gone-on-main
+  Scenario: The base branch no longer holds a section the task removed
+    Given a task whose approved specs remove the section "billing.credits" of "docs/reference/billing.md"
+    And the base branch has since stopped holding "billing.credits" too
+    When the task's final delivery holds that page as the base branch has it
+    Then the delivery is not refused with "specs_differ"
+
   @id:same-section-changed-on-main
   Scenario: The base branch changed the section the task approved
     Given a task whose approved specs change the section "billing.refunds-overview" of "docs/reference/billing.md"
-    And the base branch has since changed "billing.refunds-overview" too
+    And the base branch has since changed "billing.refunds-overview" to text other than what was approved
     When the task's final delivery holds "billing.refunds-overview" as approved
     Then the delivery is refused with "specs_differ"
     And the refusal names "docs/reference/billing.md" and the section "billing.refunds-overview"

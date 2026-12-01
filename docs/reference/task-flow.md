@@ -111,10 +111,17 @@ Alondra knows which sections the task changed because it keeps, with every appro
 the file held before the proposal. The sections the task added or edited must be exactly as
 approved and the ones it removed must be gone; the other sections, the text before the first
 section and their order must be exactly as on the base branch. Any other difference is a change
-nobody approved, and the delivery is refused naming the page and the section. If the default
-branch changed the very section the task approved, the approved text was written over a version
-that is gone: the delivery is refused naming that section, and a change of the specs lets the
-user approve it again with the default branch's change in view.
+nobody approved, and the delivery is refused naming the page and the section.
+
+When the base branch already holds a section the task changed exactly as approved, or no longer
+holds one the task removed, that is no clash and the delivery is accepted. It happens once the
+task's first pull request with the page merges, or when the task below a stacked task merges.
+Only when the default branch changed the very section the task approved to something other than
+what was approved is the approved text written over a version that is gone: the delivery is
+refused naming that section, and a change of the specs lets the user approve it again with the
+default branch's change in view. Approving the page again compares each section the task changes
+with what the base branch holds at that moment, and the card shows that version in the sections
+the base branch changed.
 
 Only reference pages are compared this way. Feature files, boundaries, decisions and settings are
 still compared whole, and a reference page the task never proposed is still reviewed with the
