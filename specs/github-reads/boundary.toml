@@ -16,6 +16,7 @@ owns = [
   "crates/engine-github/src/domain_merges/tests.rs",
   "crates/engine-github/BUILD.bazel",
   "crates/daemon-server/src/client_routes/pr_details.rs",
+  "crates/daemon-server/src/client_routes.rs",
   "crates/daemon-server/src/views/live.rs",
   "crates/daemon-server/src/views/components.rs",
   "crates/daemon-server/src/views/feed.rs",
@@ -23,6 +24,7 @@ owns = [
   "crates/view-model/src/live.rs",
   "crates/views/src/tests.rs",
   "crates/cli-tui/src/tui/draw.rs",
+  "crates/cli-tui/src/tui/tests/shots.rs",
   "crates/alondrad/src/assemble.rs",
   "crates/scenarios/src/format.rs",
   "crates/scenarios/src/runner.rs",
@@ -32,6 +34,7 @@ owns = [
   "tools/prose_decisions_allowlist.tsv",
   "docs/on-your-mac.md",
   "docs/architecture/state-machines.md",
+  "docs/captures/github-reads/*",
   "BUILD.bazel",
 ]
 inputs = [
@@ -42,7 +45,7 @@ inputs = [
   "apple/iOS/UI/Sources/Triage/TriageView.swift",
   "apple/macOS/Workspace/DeliveryBanner.swift",
 ]
-depends_on = []
+depends_on = ["task-flow"]
 
 [[suite]]
 id = "adapter"
