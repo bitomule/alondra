@@ -1148,7 +1148,7 @@ fn an_implementer_that_ends_its_turn_while_the_change_its_author_drafted_waits_f
     waits_for(&s, &ended, &amendment_card());
 }
 
-// spec: task-flow.spec-decision-wait/waits-for-the-user
+// spec: task-flow.spec-decision-wait/author-hands-over
 #[test]
 fn the_author_that_ends_its_turn_after_drafting_the_change_hands_the_task_over_without_being_woken() {
     let mut s = asked_for_a_change();
@@ -1158,7 +1158,13 @@ fn the_author_that_ends_its_turn_after_drafting_the_change_hands_the_task_over_w
     assert!(matches!(last(&s, "t"), LifecycleRecord::TurnEnded { wake: None, .. }), "{:?}", last(&s, "t"));
     assert!(stall_cases(&s).is_empty() && !ended.effects.iter().any(|e| matches!(e, DomainEffect::NotifyOrchestrator { .. })), "no case for the orchestrator");
     assert!(told(&s).last().is_some_and(|text| *text == stage_input(ExecutionRole::Implementer)), "only the implementer's input waits, never a reminder: {:?}", told(&s));
+    assert_eq!(lifecycle(&s).pending_inputs().len(), 1, "nothing else waits for the author");
+    assert_eq!(lifecycle(&s).awaits(), None, "the implementer's input waits for the next stage, so the author's turn records no wait of its own");
+    assert_eq!(s.open_spec_decision(&"t".into()), Some(&amendment_card()), "the change's card is what the task waits for");
+    assert_eq!(the(&s, "t").state, TaskState::NeedsYou, "the task reads as waiting for the user");
     begin(&mut s, "stage-3").unwrap();
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 3, resumes: false, ended_work: vec![], by_alondra: true });
+    assert_eq!(the(&s, "t").state, TaskState::NeedsYou, "the handover closes the author's host and the task still waits for the user");
     assert_aggregate_rules(&s);
 }
 
