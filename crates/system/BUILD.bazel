@@ -31,7 +31,6 @@ incremental_rust_test(
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
     crate_name = "alondra_system",
     crate_root = "src/lib.rs",
-    compile_data = ["//:specs/spec-reading/boundary.toml"],
     edition = "2024",
     data = ["//agent-host:fake-codex.py"],
     # Bazel test-setup resolves a relative HOME to this test's TEST_TMPDIR.

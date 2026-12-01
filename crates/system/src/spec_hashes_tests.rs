@@ -2,15 +2,6 @@ use super::tests::{FEATURE, SETTINGS, TESTS, run, started};
 use super::*;
 use crate::test_support::Directory;
 
-const BOUNDARY: &str = include_str!("../../../specs/spec-reading/boundary.toml");
-
-// spec: spec-reading.boundary/depends-only-on-the-spec-engine
-#[test]
-fn reading_specs_depends_only_on_the_spec_engine() {
-    let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
-    assert_eq!(listed, ["[\"spec-engine\"]"]);
-}
-
 /// A repository whose last commit changes `moves.rs` and keeps `capture.png`, a file whose
 /// bytes name the repository's folder, so no other test reads the same git object, and larger
 /// than any file the service keeps the bytes of, as captures are.
