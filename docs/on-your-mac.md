@@ -83,7 +83,7 @@ The CLI's service login also uses a user-wide
 home even when HOME is overridden. See [account login](../crates/cli/src/account.rs).
 
 The daemon also reads macOS process and resource information: process ancestry/liveness through
-libproc/sysctl, memory pressure and swap counters, and free space of the startup disk, and once at
+libproc/sysctl, memory pressure and swap counters, the memory the kernel keeps wired, the name and memory size of the running processes that do not descend from the daemon (read at each sample, kept in memory and shown only on the card that asks you to free memory when it holds the queue with no node working), and free space of the startup disk, and once at
 each launch of the folder the task's worktree goes in. It keeps admission/incident measurements under Alondra's home and raises
 its own open-file soft limit when needed. These probes do not require walking the disk's files.
 See [the process table and its signals](../crates/system/src/lib.rs),

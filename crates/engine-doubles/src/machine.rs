@@ -55,6 +55,7 @@ impl MachineProbe for CalmMac {
             disk_available: 512 * GIB,
             disk_purgeable: 0,
             unreliable: false,
+            memory_holders: None,
         }
     }
 
