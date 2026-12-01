@@ -1,5 +1,6 @@
 id = "task-flow"
 owns = [
+  "crates/domain-rules/BUILD.bazel",
   "crates/domain-rules/src/rules/spec_rules.rs",
   "crates/domain-rules/src/rules/validation_rules.rs",
   "crates/domain-rules/src/rules/continuation_rules.rs",
