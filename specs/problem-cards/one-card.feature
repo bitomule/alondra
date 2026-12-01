@@ -18,9 +18,15 @@ Feature: One breakdown of a task leaves one card
     When its host ends
     Then the user still sees exactly one problem card, the one about the validator
 
-  @id:answer-covers-both @judged
-  Scenario: Answering the one card moves the task on
-    Given a task whose session stopped and whose validator did not start, shown as one card
+  @id:answer-covers-both
+  Scenario: Answering the one card makes the next agent start again
+    Given a task whose session stopped and whose next agent, its implementer or its validator, did not start, shown as one card
     When the user presses "Try again"
-    Then Alondra starts the validator once more
-    And when a host runs the task, the folded card about the session closes by itself
+    Then Alondra tries to start that agent once more, its tries counted from none
+    And the card about the stopped session is the only one left for the task
+
+  @id:folded-card-closes-with-a-host @judged
+  Scenario: A host that runs the task closes the card about the stopped session
+    Given a task whose card about the stopped session came back after the user pressed "Try again"
+    When a host runs the task again
+    Then the card about the stopped session closes by itself
