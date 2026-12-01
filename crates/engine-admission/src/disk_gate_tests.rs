@@ -190,6 +190,94 @@ fn the_gates_log_line_names_every_task_that_holds_the_disk() {
     assert_eq!(line, "the admission gate holds 1 waiting (next echo, Normal): the disk has no room for one more build: 12.0 GB free of 18.0 GB needed, reserved by alpha 4.00 GB, beta 3.00 GB, gamma 2.00 GB, delta 1.00 GB");
 }
 
+fn open_machine_cards(domain: &DomainRuntime) -> Vec<alondra_core::machine_incident::MachineCard> {
+    domain.state().unwrap().interactions.values()
+        .filter(|card| card.system_card == Some(alondra_domain_model::SystemCard::Machine) && !card.withdrawn
+            && matches!(card.payload, alondra_domain_model::InteractionPayload::Question { answer: None, .. }))
+        .filter_map(|card| alondra_core::machine_incident::MachineCard::from_body(&card.body)).collect()
+}
+
+/// The Mac with 22% memory free, the system holding 8.5 GB, swap 8.6 GB and one program 2.1 GB.
+fn short_of_memory(at: Millis) -> Machine {
+    Machine { at, memory_total: 16 << 30, memory_available: 3 << 30, memory_free_percent: Some(22), cpus: 11,
+        compressor: Some(alondra_core::MemoryCompressor { swap_used: 8_600_000_000, swap_total: Some(10 * GB), ..Default::default() }),
+        memory_holders: Some(alondra_core::MemoryHolders { wired: 8_500_000_000, others: vec![("Browser".into(), 2_100_000_000)] }), ..Machine::default() }
+}
+
+fn memory_world() -> (Home, Arc<DomainRuntime>) {
+    let (home, domain) = world();
+    create(&domain, "echo", "Echo", "p3");
+    enqueue(&domain, "echo", alondra_core::now_millis());
+    (home, domain)
+}
+
+// spec: disk-gate.memory-hold/card-names-who-holds-memory
+#[test]
+fn memory_that_holds_the_queue_with_no_node_working_puts_a_card_in_front_of_the_user() {
+    let (_home, domain) = memory_world();
+    crate::machine_watch::look(&*domain, short_of_memory(alondra_core::now_millis()));
+    let cards = open_machine_cards(&domain);
+    assert_eq!(cards.len(), 1, "{cards:?}");
+    let (need, why) = cards[0].text(alondra_view_model::Lang::En);
+    assert_eq!(need, "Free memory or restart the Mac: the queue cannot start");
+    assert!(why.starts_with("Memory held by: system 8.5 GB, swap 8.6 GB, Browser 2.1 GB."), "{why}");
+    assert!(why.contains("Restart the Mac or close those programs"), "{why}");
+}
+
+// spec: disk-gate.memory-hold/one-card-while-held
+#[test]
+fn a_queue_that_stays_held_keeps_one_card() {
+    let (_home, domain) = memory_world();
+    for step in 0..3 {
+        crate::machine_watch::look(&*domain, short_of_memory(alondra_core::now_millis() + step * SAMPLE));
+    }
+    assert_eq!(open_machine_cards(&domain).len(), 1);
+}
+
+// spec: disk-gate.memory-hold/card-closes-when-admitting
+#[test]
+fn the_card_closes_when_memory_has_room_again() {
+    let (_home, domain) = memory_world();
+    crate::machine_watch::look(&*domain, short_of_memory(alondra_core::now_millis()));
+    assert_eq!(open_machine_cards(&domain).len(), 1);
+    let roomy = Machine { at: alondra_core::now_millis() + 5 * SAMPLE, memory_total: 16 << 30, memory_available: 12 << 30, memory_free_percent: Some(75), cpus: 11, ..Machine::default() };
+    for step in 0..40 {
+        crate::machine_watch::look(&*domain, Machine { at: roomy.at + step * SAMPLE, ..roomy.clone() });
+    }
+    assert!(open_machine_cards(&domain).is_empty());
+}
+
+// spec: disk-gate.memory-hold/no-card-while-a-node-works
+#[test]
+fn memory_only_paces_starts_while_a_node_works() {
+    let (_home, domain) = memory_world();
+    create(&domain, "alpha", "Alpha", "p1");
+    let now = alondra_core::now_millis();
+    assert_eq!(ask(&domain, "alpha", now), Ok(()));
+    start(&domain, "alpha", now);
+    crate::machine_watch::look(&*domain, short_of_memory(now + SAMPLE));
+    assert!(open_machine_cards(&domain).is_empty());
+}
+
+// spec: disk-gate.memory-hold/next-is-not-blocked-by-dependencies
+#[test]
+fn a_task_that_waits_for_another_is_never_the_next_to_start() {
+    let (_home, domain) = world();
+    create(&domain, "beta", "Beta", "p1");
+    let mut launch = alondra_domain_model::LaunchPlan::new("node", "/tmp");
+    launch.project = Some("p1".into());
+    run(&domain, Actor::Orchestrator { generation: 0 }, Command::CreateTask { priority: Default::default(), plan_items: None, continues: None,
+        task_id: "alpha".into(), request_id: "r".into(), title: "Alpha".into(), agent_id: None, review_prs: false,
+        dependencies: ["beta".into()].into(), stack: None, launch: Some(launch) });
+    let now = alondra_core::now_millis();
+    enqueue(&domain, "alpha", now);
+    create(&domain, "echo", "Echo", "p3");
+    enqueue(&domain, "echo", now + 1);
+    let snapshot = domain.admission().snapshot(&*domain, now + 2).unwrap();
+    let queued: Vec<&Key> = snapshot.queue.iter().map(|waiting| &waiting.key).collect();
+    assert!(queued.contains(&&key("echo")) && !queued.contains(&&key("alpha")), "{queued:?}");
+}
+
 const BOUNDARY: &str = include_str!("../../../specs/disk-gate/boundary.toml");
 
 // spec: disk-gate.boundary/depends-on-no-component
