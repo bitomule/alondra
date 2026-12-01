@@ -1,3 +1,7 @@
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
+
 use alondra_spec_engine::matches;
 
 fn answers(pattern: &str, rows: &[(&str, bool)]) {
@@ -42,6 +46,21 @@ fn a_trailing_double_star_matches_everything_below_the_folder() {
 #[test]
 fn a_pattern_without_stars_matches_only_that_path() {
     answers("Cargo.toml", &[("Cargo.toml", true), ("crates/billing/Cargo.toml", false)]);
+}
+
+// spec: spec-engine.patterns/literal-pattern-is-compared-whole
+#[test]
+fn a_pattern_or_segment_without_stars_is_compared_whole() {
+    let path = vec!["a".repeat(1000); 20].join("/");
+    let below = format!("**/{path}");
+    let (sender, receiver) = mpsc::channel();
+    let matched = path.clone();
+    thread::spawn(move || {
+        let all = (0..100).all(|_| matches(&matched, &matched) && matches(&below, &matched));
+        let _ = sender.send(all);
+    });
+    let answered = receiver.recv_timeout(Duration::from_secs(1)).expect("matching took more than one second");
+    assert!(answered, "both patterns match {} letters of path", path.len());
 }
 
 // spec: spec-engine.patterns/matching-is-case-sensitive

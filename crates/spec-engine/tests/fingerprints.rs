@@ -1,4 +1,8 @@
-use alondra_spec_engine::Kind;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+
+use alondra_spec_engine::{Files, Kind, load};
+use sha2::{Digest, Sha256};
 
 use crate::support::{
     BOUNDARY_PATH, REFUNDS_PATH, Tree, add_component, add_contract_suite, billing, boundary_keys, fingerprints, is_fingerprint,
@@ -231,5 +235,54 @@ fn every_fingerprint_is_sha256_and_64_lowercase_hex_digits() {
     for ((subject, kind), fingerprint) in &found {
         let fingerprint = fingerprint.as_deref().unwrap_or_else(|| panic!("no {kind:?} fingerprint for {subject}"));
         assert!(is_fingerprint(fingerprint), "{subject} {kind:?}: {fingerprint}");
+    }
+}
+
+/// A tree whose caller knows the SHA-256 of every file and hands it instead of the bytes.
+struct Hashing {
+    tree: Tree,
+    hashes: BTreeMap<String, String>,
+    hashed: RefCell<BTreeSet<String>>,
+}
+
+impl Hashing {
+    fn new(tree: &Tree) -> Hashing {
+        let copy = tree.clone();
+        let hashes = copy
+            .paths()
+            .into_iter()
+            .filter_map(|path| copy.read(&path).map(|bytes| (path, format!("{:x}", Sha256::digest(bytes)))))
+            .collect();
+        Hashing { tree: tree.clone(), hashes, hashed: RefCell::default() }
+    }
+}
+
+impl Files for Hashing {
+    fn paths(&self) -> Vec<String> {
+        self.tree.paths()
+    }
+
+    fn read(&self, path: &str) -> Option<Vec<u8>> {
+        self.tree.read(path)
+    }
+
+    fn digest(&self, path: &str) -> Option<String> {
+        self.hashed.borrow_mut().insert(path.to_string());
+        self.hashes.get(path).cloned()
+    }
+}
+
+// spec: spec-engine.fingerprints/fingerprinted-files-are-hashed-not-read
+#[test]
+fn a_file_the_engine_only_fingerprints_is_hashed_by_its_caller_and_never_read() {
+    let tree = rich();
+    let hashing = Hashing::new(&tree);
+
+    let loaded = load(&hashing).unwrap_or_else(|problems| panic!("the project does not load: {problems:#?}"));
+
+    assert_eq!(fingerprints(&loaded), fingerprints(&project(&tree)));
+    for path in [LIB, "shots/receipt.png", "shots/refund.png"] {
+        assert!(!hashing.tree.was_read(path), "{path} was read");
+        assert!(hashing.hashed.borrow().contains(path), "{path} was not hashed");
     }
 }

@@ -19,6 +19,7 @@ const MARKDOWN_EXTENSION: &str = ".md";
 struct Source<'a> {
     files: &'a dyn Files,
     cache: BTreeMap<String, Option<Vec<u8>>>,
+    digests: BTreeMap<String, String>,
 }
 
 impl Source<'_> {
@@ -31,11 +32,18 @@ impl Source<'_> {
         bytes
     }
 
+    fn fingerprinted(&mut self, path: &str) {
+        if !self.cache.contains_key(path)
+            && !self.digests.contains_key(path)
+            && let Some(digest) = self.files.digest(path)
+        {
+            self.digests.insert(path.to_string(), digest);
+        }
+    }
+
     fn hashes(&self) -> BTreeMap<String, String> {
-        self.cache
-            .iter()
-            .filter_map(|(path, bytes)| bytes.as_ref().map(|bytes| (path.clone(), fingerprint::hex(bytes))))
-            .collect()
+        let read = self.cache.iter().filter_map(|(path, bytes)| bytes.as_ref().map(|bytes| (path.clone(), fingerprint::hex(bytes))));
+        self.digests.clone().into_iter().chain(read).collect()
     }
 }
 
@@ -112,7 +120,7 @@ fn scenario_component<'a>(specs: &'a [LoadedSpec], subject: &str) -> Option<&'a 
 }
 
 pub(crate) fn load(files: &dyn Files) -> Result<Project, Vec<Problem>> {
-    let mut source = Source { files, cache: BTreeMap::new() };
+    let mut source = Source { files, cache: BTreeMap::new(), digests: BTreeMap::new() };
     let mut listed = files.paths();
     listed.sort();
     listed.dedup();
@@ -636,7 +644,7 @@ fn read_evidence(source: &mut Source<'_>, specs: &[LoadedSpec], listed: &[String
         .collect();
     for path in listed {
         if patterns.iter().any(|pattern| matches(pattern, path)) {
-            source.read(path);
+            source.fingerprinted(path);
         }
     }
 }
@@ -648,7 +656,7 @@ fn read_component_files(source: &mut Source<'_>, components: &[Component], rest:
                 .iter()
                 .any(|component| component.owns.iter().chain(component.inputs.iter()).any(|pattern| matches(pattern, path)));
         if owned {
-            source.read(path);
+            source.fingerprinted(path);
         }
     }
 }
