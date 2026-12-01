@@ -15,6 +15,12 @@ owns = [
 inputs = [
   "crates/domain-model/src/specs.rs",
   "crates/daemon-server/src/spec_checks.rs",
+  "crates/domain-model/src/lib.rs",
+  "crates/domain-model/BUILD.bazel",
+  "crates/daemon-server/BUILD.bazel",
+  "docs/architecture/specs.md",
+  "docs/architecture/state-machines.md",
+  "tools/prose_decisions_allowlist.tsv",
 ]
 depends_on = ["spec-engine"]
 
