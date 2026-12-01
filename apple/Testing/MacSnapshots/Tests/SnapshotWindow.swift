@@ -22,30 +22,6 @@ func snapshotWindow(size: CGSize, styleMask: NSWindow.StyleMask = [.borderless])
     return window
 }
 
-/// Native controls (a menu picker's arrows) redraw in the turns of the run loop after the window
-/// is set up, so a capture taken at once can differ in a few pixels from one taken a moment later,
-/// and how many turns it takes depends on how busy the Mac is. The run loop turns until the view
-/// draws the same pixels several times in a row, so the capture is the settled drawing.
-@MainActor
-func settle(_ view: NSView, stableTurns: Int = 5, limit: Int = 500) -> Bool {
-    func pixels() -> Data? {
-        view.layoutSubtreeIfNeeded()
-        guard let representation = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
-        view.cacheDisplay(in: view.bounds, to: representation)
-        return representation.bitmapData.map { Data(bytes: $0, count: representation.bytesPerRow * representation.pixelsHigh) }
-    }
-    var previous = pixels()
-    var stable = 0
-    for _ in 0..<limit {
-        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
-        let current = pixels()
-        stable = current == previous ? stable + 1 : 0
-        previous = current
-        if stable >= stableTurns { return true }
-    }
-    return false
-}
-
 @MainActor
 final class SnapshotWindowTests: XCTestCase {
     func testTheWindowStaysOffEveryScreenSoThePointerCannotHoverIt() {
