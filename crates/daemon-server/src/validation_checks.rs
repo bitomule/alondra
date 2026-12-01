@@ -1134,6 +1134,18 @@ mod tests {
     }
 
     #[test]
+    fn a_refusal_for_a_stale_suite_says_the_fingerprint_the_ledger_expected_and_the_one_found() {
+        let repo = Repo::new(ledger_for(&Repo::new(base()), &sha('0')));
+        let expected = engine::load(&repo.tree(&sha('0'))).unwrap().recorded("billing/unit", engine::Kind::Suite).unwrap().inputs;
+        let changed = repo.tree(&sha('0')).with("crates/billing/src/lib.rs", "pub fn refund() { /* changed */ }\n");
+        repo.commit('1', changed);
+        let found = engine::load(&repo.tree(&sha('1'))).unwrap().fingerprint("billing/unit", engine::Kind::Suite).unwrap();
+        let refusal = check(&repo, state_with(task(ExecutionRole::Implementer))).unwrap().refusal(Some(ExecutionRole::Implementer)).unwrap();
+        let line = format!("billing/unit (suite): the ledger expects {expected}, the commit has {found}");
+        assert!(refusal.message.contains(&line), "{}", refusal.message);
+    }
+
+    #[test]
     fn a_project_without_specs_is_never_gated() {
         let repo = Repo::new(Tree(BTreeMap::new()).with("src/lib.rs", "fn main() {}\n"));
         assert_eq!(check(&repo, state_with(task(ExecutionRole::Implementer))), Ok(DeliveryCheck::NotGated));
