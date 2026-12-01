@@ -18,6 +18,9 @@ owns = [
   "docs/architecture/specs.md",
   "docs/architecture/state-machines.md",
   "plugin/skills/spec-validation/SKILL.md",
+  "crates/domain-rules/BUILD.bazel",
+  "crates/views/BUILD.bazel",
+  "crates/scenarios/BUILD.bazel",
 ]
 depends_on = ["spec-engine"]
 
