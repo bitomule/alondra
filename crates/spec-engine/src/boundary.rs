@@ -14,7 +14,9 @@ const SUITE_TABLE: &str = "suite";
 #[serde(deny_unknown_fields)]
 struct RawBoundary {
     id: String,
-    owns: Vec<String>,
+    owns: Option<Vec<String>>,
+    #[serde(default)]
+    owns_rest: bool,
     #[serde(default)]
     regenerates: Vec<String>,
     #[serde(default)]
@@ -63,6 +65,9 @@ pub(crate) fn read(path: &str, folder: &str, bytes: &[u8], ledger_dir: &str) -> 
         }
     };
     let mut problems = Vec::new();
+    if raw.owns.is_none() && !raw.owns_rest {
+        problems.push(problem(Code::InvalidBoundary, path, 0, "the boundary needs \"owns\" or \"owns_rest = true\""));
+    }
     if raw.id != folder {
         problems.push(problem(
             Code::ComponentIdMismatch,
@@ -85,7 +90,8 @@ pub(crate) fn read(path: &str, folder: &str, bytes: &[u8], ledger_dir: &str) -> 
     let component = Component {
         id: folder.to_string(),
         path: path.to_string(),
-        owns: raw.owns,
+        owns: raw.owns.unwrap_or_default(),
+        owns_rest: raw.owns_rest,
         regenerates: raw.regenerates,
         inputs: raw.inputs,
         depends_on: raw.depends_on,
