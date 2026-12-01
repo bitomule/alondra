@@ -9,9 +9,13 @@ fn refused(s: &mut DomainState, task: &str, turn: &str, resets_at: Option<u64>) 
 }
 
 fn three_held() -> DomainState {
+    held_in_order([("t1", "a"), ("t2", "b"), ("t3", "c")])
+}
+
+fn held_in_order(refusals: [(&str, &str); 3]) -> DomainState {
     let mut s = world();
     must(&mut s, Actor::System, Command::RegisterAgent { agent_id: "c".into(), name: "c".into(), at: 0 });
-    for (task, node) in [("t1", "a"), ("t2", "b"), ("t3", "c")] {
+    for (task, node) in refusals {
         sdk_turn_on_provider(&mut s, Provider::Claude, task, node, "turn-1", None);
         refused(&mut s, task, "turn-1", None);
     }
@@ -35,6 +39,17 @@ fn a_probe_sends_the_oldest_on_and_the_providers_answer_sends_the_rest() {
     assert_eq!(s.probing().len(), 1, "the account's wait is being probed");
     must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t1".into(), generation: 1, facts: vec![RuntimeObservation::ModelAnswered] });
     assert_eq!(waiting(&s), Vec::<String>::new());
+    assert_aggregate_rules(&s);
+}
+
+// spec: usage-hold.resume-on-margin/oldest-goes-first
+#[test]
+fn the_oldest_refusal_goes_on_first_whatever_the_order_of_the_task_ids() {
+    let mut s = held_in_order([("t3", "c"), ("t1", "a"), ("t2", "b")]);
+    probe(&mut s);
+    assert_eq!(waiting(&s), ["t1", "t2"], "t3 was refused first");
+    must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t3".into(), generation: 1, facts: vec![RuntimeObservation::ModelAnswered] });
+    assert_eq!(waiting(&s), Vec::<String>::new(), "its answer lets the rest go on");
     assert_aggregate_rules(&s);
 }
 
