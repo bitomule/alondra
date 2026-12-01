@@ -62,6 +62,7 @@ filegroup(
 filegroup(
     name = "spec_reading_files",
     srcs = [
+        "BUILD.bazel",
         "src/spec_hashes_tests.rs",
         "src/spec_worktree.rs",
     ],

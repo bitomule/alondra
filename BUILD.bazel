@@ -48,6 +48,7 @@ exports_files(
 filegroup(
     name = "spec_files",
     srcs = glob([
+        "BUILD.bazel",
         "specs/**",
         "docs/decisions/**",
         "docs/reference/**",
