@@ -5,6 +5,7 @@
 //! request for it), the lifecycle records the delivery only when [`DomainState::delivery_check`]
 //! says every delivered commit is read and covered by what a validator recorded, each at the
 //! fingerprint Alondra read.
+use crate::specs::{drift_by_section, Files, SectionDrift};
 use crate::validation::{RoundState, ValidationItem, ValidationKind, ValidationState, ValidationVerdict, MAX_ROUND_ITEMS, MAX_SCOPE_FILES};
 use crate::{AmendmentState, DeliveryTarget, DomainError, DomainState, ExecutionRole, Task, TaskId};
 use serde::{Deserialize, Serialize};
@@ -157,6 +158,44 @@ pub fn specs_differ_text(unapproved: &[String], other: &[String], staged: bool) 
         "In a project with specs only the user changes them, turning them off included. To keep these changes, propose each file as your branch holds it with propose_specs and present a plan: the user approves them on the plan's card and you go on in this same task, then validate your work against them. Otherwise commit each file as it was on the base branch, or as Alondra wrote it when the user approved it."
     };
     format!("Nothing was presented: on the delivered commit {}. {way_out}", parts.join("; "))
+}
+
+/// A worktree of a task as its delivery reads it: the files of its head and those where it leaves
+/// its base branch.
+pub type DeliveredTree = (Box<dyn Files + Send + Sync>, Box<dyn Files + Send + Sync>);
+
+impl DomainState {
+    /// Why the final delivery of `task` cannot be taken for the spec files of `trees`, if it
+    /// cannot: a tree cannot be read, its settings cannot, or it changed a spec, boundary or
+    /// decision the user never approved, or holds an approved one otherwise than approved.
+    pub fn specs_delivery_refusal(&self, task: &Task, trees: impl IntoIterator<Item = Result<DeliveredTree, DomainError>>) -> Option<DomainError> {
+        let allowed = self.allowed_specs(task);
+        let before = self.allowed_before(task);
+        let mut unapproved = vec![];
+        let mut other = vec![];
+        for tree in trees {
+            let (head, base) = match tree {
+                Ok(tree) => tree,
+                Err(refusal) => return Some(refusal),
+            };
+            match drift_by_section(&*head, &*base, &allowed, &before) {
+                Err(problem) => return Some(DomainError::new("spec_settings_unreadable", format!(
+                    "Nothing was presented: the project's alondra.toml cannot be read ({}). Fix it and present the result again: a broken settings file never turns specs off.",
+                    problem.located()))),
+                Ok((found, sections)) => {
+                    for drift in found {
+                        if sections.iter().any(|section| section.path == drift.path) {
+                            continue;
+                        }
+                        if drift.approved { other.push(drift.path) } else { unapproved.push(drift.path) }
+                    }
+                    other.extend(sections.iter().map(SectionDrift::described));
+                }
+            }
+        }
+        (!unapproved.is_empty() || !other.is_empty())
+            .then(|| DomainError::new("specs_differ", specs_differ_text(&unapproved, &other, task.stages.staged)))
+    }
 }
 
 /// What a delivery that changes files no spec covers is told.

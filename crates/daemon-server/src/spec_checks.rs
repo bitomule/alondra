@@ -117,37 +117,17 @@ pub(crate) fn stamp(domain: &dyn Runtime, command: &mut Command) -> Result<(), D
 pub(crate) fn delivery_refusal(domain: &dyn Runtime, state: &DomainState, task_id: &TaskId) -> Option<DomainError> {
     let port = domain.ports().spec_worktrees()?;
     let task = state.tasks.get(task_id)?;
-    let allowed = state.allowed_specs(task);
-    let before = state.allowed_before(task);
-    let mut unapproved = vec![];
-    let mut other = vec![];
-    for root in port.all(state, task_id) {
+    let nothing_approved = state.allowed_specs(task).is_empty();
+    let trees = port.all(state, task_id).into_iter().filter_map(|root| {
         let head = match port.head(&root) {
             Ok(head) => head,
-            Err(error) => return Some(unreadable(error)),
+            Err(error) => return Some(Err(unreadable(error))),
         };
-        let base = match port.base(&root) {
-            Ok(base) => base,
-            Err(_) if allowed.is_empty() && matches!(specs::mode(&*head), Ok((SpecMode::Off, _))) => continue,
-            Err(error) => return Some(unreadable(error)),
-        };
-        match specs::drift_by_section(&*head, &*base, &allowed, &before) {
-            Err(problem) => return Some(DomainError::new("spec_settings_unreadable", format!(
-                "Nothing was presented: the project's alondra.toml cannot be read ({}). Fix it and present the result again: a broken settings file never turns specs off.",
-                problem.located()))),
-            Ok((found, sections)) => {
-                for drift in found {
-                    if sections.iter().any(|section| section.path == drift.path) {
-                        continue;
-                    }
-                    if drift.approved { other.push(drift.path) } else { unapproved.push(drift.path) }
-                }
-                other.extend(sections.iter().map(specs::SectionDrift::described));
-            }
+        match port.base(&root) {
+            Ok(base) => Some(Ok((head, base))),
+            Err(_) if nothing_approved && matches!(specs::mode(&*head), Ok((SpecMode::Off, _))) => None,
+            Err(error) => Some(Err(unreadable(error))),
         }
-    }
-    if unapproved.is_empty() && other.is_empty() {
-        return None;
-    }
-    Some(DomainError::new("specs_differ", alondra_domain_model::specs_differ_text(&unapproved, &other, task.stages.staged)))
+    });
+    state.specs_delivery_refusal(task, trees)
 }

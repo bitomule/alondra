@@ -1046,75 +1046,90 @@ fn page(title: &str, sections: &[(&str, &str)]) -> String {
 fn repository(page: &str) -> Mem {
     Mem::project().with(PAGE, page)
 }
-/// The delivery's findings: the files drifted, and each section drifted, described.
-fn compared(head: &Mem, base: &Mem, approved: &str, before: &str) -> (Vec<specs::SpecDrift>, Vec<String>) {
-    let allowed = changes(&[(PAGE, Some(approved))]);
-    let earlier = changes(&[(PAGE, Some(before))]);
-    let (files, sections) = specs::drift_by_section(head, base, &allowed, &earlier).unwrap();
-    (files, sections.iter().map(specs::SectionDrift::described).collect())
+/// `unstaged`, whose user approved `approved` over a repository whose page held `before`.
+fn page_approved(approved: &str, before: &str) -> DomainState {
+    let mut s = unstaged();
+    let entries = [(PAGE, Some(approved))];
+    let check = specs::check(&repository(before), &changes(&entries), &specs::NoImages);
+    must(&mut s, node("a"), Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files: vec![SpecFile::of(PAGE.into(), Some(approved.into()))], check });
+    must(&mut s, Actor::System, plan_card());
+    answer(&mut s, plan_id(), Hold::APPROVE, None).unwrap();
+    s
+}
+/// What the delivery of `t` is told when its worktree holds `head` and leaves its base at `base`.
+fn delivered_tree(s: &DomainState, head: Mem, base: Mem) -> Option<DomainError> {
+    let tree: alondra_domain_model::DeliveredTree = (Box::new(head), Box::new(base));
+    s.specs_delivery_refusal(&the(s, "t"), [Ok(tree)])
+}
+fn refused_naming(refusal: Option<DomainError>, wanted: &[&str]) {
+    let refused = refusal.expect("the delivery is refused");
+    assert_eq!(refused.code, "specs_differ");
+    for wanted in [PAGE].iter().chain(wanted) {
+        assert!(refused.message.contains(wanted), "the refusal says «{wanted}»: {}", refused.message);
+    }
 }
 const BEFORE: &[(&str, &str)] = &[("billing.refunds-overview", "Old."), ("billing.invoices", "Invoices."), ("billing.credits", "Credits.")];
+const NEW_OVERVIEW: &[(&str, &str)] = &[("billing.refunds-overview", "New."), ("billing.invoices", "Invoices."), ("billing.credits", "Credits.")];
 
 // spec: task-flow.approved-reference-sections/other-section-from-main
 #[test]
 fn the_base_branch_changing_another_section_and_the_title_does_not_refuse_the_approved_page() {
-    let before = page("Billing", BEFORE);
-    let approved = page("Billing", &[("billing.refunds-overview", "New."), ("billing.invoices", "Invoices."), ("billing.credits", "Credits.")]);
-    let base = repository(&page("Billing page", &[("billing.refunds-overview", "Old."), ("billing.invoices", "Invoices changed on main."), ("billing.credits", "Credits.")]));
-    let head = repository(&page("Billing page", &[("billing.refunds-overview", "New."), ("billing.invoices", "Invoices changed on main."), ("billing.credits", "Credits.")]));
-    assert_eq!(compared(&head, &base, &approved, &before), (vec![], vec![]));
+    let s = page_approved(&page("Billing", NEW_OVERVIEW), &page("Billing", BEFORE));
+    let base = page("Billing page", &[("billing.refunds-overview", "Old."), ("billing.invoices", "Invoices changed on main."), ("billing.credits", "Credits.")]);
+    let head = page("Billing page", &[("billing.refunds-overview", "New."), ("billing.invoices", "Invoices changed on main."), ("billing.credits", "Credits.")]);
+    assert_eq!(delivered_tree(&s, repository(&head), repository(&base)), None);
+}
+
+// spec: task-flow.approved-reference-sections/other-section-from-main
+#[test]
+fn a_task_stacked_on_the_one_that_approved_a_section_is_compared_by_section_too() {
+    let mut s = page_approved(&page("Billing", NEW_OVERVIEW), &page("Billing", BEFORE));
+    task(&mut s, "upper", None);
+    s.tasks.get_mut(&TaskId::from("upper")).unwrap().stack = Some(StackDependency { upstream_task: "t".into(), presentation_id: "result-t".into(), pr_id: PR.into(), head: HEAD.into() });
+    let base = page("Billing page", BEFORE);
+    let head = page("Billing page", NEW_OVERVIEW);
+    let tree: alondra_domain_model::DeliveredTree = (Box::new(repository(&head)), Box::new(repository(&base)));
+    assert_eq!(s.specs_delivery_refusal(&the(&s, "upper"), [Ok(tree)]), None);
 }
 
 // spec: task-flow.approved-reference-sections/approved-section-not-as-approved
 #[test]
 fn a_section_the_task_changed_that_is_not_as_approved_is_named_with_its_page() {
     let before = page("Billing", BEFORE);
-    let approved = page("Billing", &[("billing.refunds-overview", "New."), ("billing.invoices", "Invoices."), ("billing.credits", "Credits.")]);
-    let head = repository(&page("Billing", &[("billing.refunds-overview", "New.\nOne more line."), ("billing.invoices", "Invoices."), ("billing.credits", "Credits.")]));
-    let (files, sections) = compared(&head, &repository(&before), &approved, &before);
-    assert_eq!(files, [specs::SpecDrift { path: PAGE.into(), approved: true }]);
-    assert_eq!(sections.len(), 1, "{sections:?}");
-    assert!(sections[0].contains(PAGE) && sections[0].contains("billing.refunds-overview"), "{sections:?}");
+    let s = page_approved(&page("Billing", NEW_OVERVIEW), &before);
+    let head = page("Billing", &[("billing.refunds-overview", "New.\nOne more line."), ("billing.invoices", "Invoices."), ("billing.credits", "Credits.")]);
+    refused_naming(delivered_tree(&s, repository(&head), repository(&before)), &["billing.refunds-overview", "the section is not as approved"]);
 }
 
 // spec: task-flow.approved-reference-sections/unapproved-change-elsewhere-on-the-page
 #[test]
 fn a_section_the_task_changed_without_proposing_it_is_named_with_its_page() {
     let before = page("Billing", BEFORE);
-    let approved = page("Billing", &[("billing.refunds-overview", "New."), ("billing.invoices", "Invoices."), ("billing.credits", "Credits.")]);
-    let head = repository(&page("Billing", &[("billing.refunds-overview", "New."), ("billing.invoices", "Sneaked in."), ("billing.credits", "Credits.")]));
-    let (files, sections) = compared(&head, &repository(&before), &approved, &before);
-    assert_eq!(files, [specs::SpecDrift { path: PAGE.into(), approved: true }]);
-    assert_eq!(sections.len(), 1, "{sections:?}");
-    assert!(sections[0].contains(PAGE) && sections[0].contains("billing.invoices"), "{sections:?}");
+    let s = page_approved(&page("Billing", NEW_OVERVIEW), &before);
+    let head = page("Billing", &[("billing.refunds-overview", "New."), ("billing.invoices", "Sneaked in."), ("billing.credits", "Credits.")]);
+    refused_naming(delivered_tree(&s, repository(&head), repository(&before)), &["billing.invoices", "changed without approval"]);
 }
 
 // spec: task-flow.approved-reference-sections/removed-and-added-sections
 #[test]
 fn sections_the_task_removed_or_added_are_held_as_approved_whatever_the_base_branch_changed_elsewhere() {
-    let before = page("Billing", BEFORE);
     let approved = page("Billing", &[("billing.refunds-overview", "Old."), ("billing.invoices", "Invoices."), ("billing.disputes", "Disputes.")]);
-    let base = repository(&page("Billing", &[("billing.refunds-overview", "Old."), ("billing.invoices", "Invoices changed on main."), ("billing.credits", "Credits.")]));
-    let head = repository(&page("Billing", &[("billing.refunds-overview", "Old."), ("billing.invoices", "Invoices changed on main."), ("billing.disputes", "Disputes.")]));
-    assert_eq!(compared(&head, &base, &approved, &before), (vec![], vec![]));
-    let misplaced = repository(&page("Billing", &[("billing.disputes", "Disputes."), ("billing.refunds-overview", "Old."), ("billing.invoices", "Invoices changed on main.")]));
-    let (files, sections) = compared(&misplaced, &base, &approved, &before);
-    assert_eq!((files.len(), sections.len()), (1, 1), "an added section goes where it was approved: {sections:?}");
-    let kept = repository(&page("Billing", &[("billing.refunds-overview", "Old."), ("billing.invoices", "Invoices changed on main."), ("billing.credits", "Credits."), ("billing.disputes", "Disputes.")]));
-    assert_eq!(compared(&kept, &base, &approved, &before).1.len(), 1, "a removed section must be gone");
+    let s = page_approved(&approved, &page("Billing", BEFORE));
+    let base = page("Billing", &[("billing.refunds-overview", "Old."), ("billing.invoices", "Invoices changed on main."), ("billing.credits", "Credits.")]);
+    let delivery = |sections: &[(&str, &str)]| delivered_tree(&s, repository(&page("Billing", sections)), repository(&base));
+    let (overview, invoices) = (("billing.refunds-overview", "Old."), ("billing.invoices", "Invoices changed on main."));
+    let (credits, disputes) = (("billing.credits", "Credits."), ("billing.disputes", "Disputes."));
+    assert_eq!(delivery(&[overview, invoices, disputes]), None);
+    refused_naming(delivery(&[disputes, overview, invoices]), &["the section is not where it should be"]);
+    refused_naming(delivery(&[overview, invoices, credits, disputes]), &["billing.credits"]);
 }
 
 // spec: task-flow.approved-reference-sections/same-section-changed-on-main
 #[test]
 fn the_base_branch_changing_the_approved_section_is_refused_asking_for_an_amendment() {
-    let before = page("Billing", BEFORE);
-    let approved = page("Billing", &[("billing.refunds-overview", "New."), ("billing.invoices", "Invoices."), ("billing.credits", "Credits.")]);
-    let base = repository(&page("Billing", &[("billing.refunds-overview", "Changed on main."), ("billing.invoices", "Invoices."), ("billing.credits", "Credits.")]));
-    let head = repository(&approved);
-    let (files, sections) = compared(&head, &base, &approved, &before);
-    assert_eq!(files, [specs::SpecDrift { path: PAGE.into(), approved: true }]);
-    assert_eq!(sections.len(), 1, "{sections:?}");
-    for wanted in [PAGE, "billing.refunds-overview", "the base branch changed that section since it was approved", "a change of specs approves it again"] {
-        assert!(sections[0].contains(wanted), "the refusal says «{wanted}»: {sections:?}");
-    }
+    let approved = page("Billing", NEW_OVERVIEW);
+    let s = page_approved(&approved, &page("Billing", BEFORE));
+    let base = page("Billing", &[("billing.refunds-overview", "Changed on main."), ("billing.invoices", "Invoices."), ("billing.credits", "Credits.")]);
+    refused_naming(delivered_tree(&s, repository(&approved), repository(&base)),
+        &["billing.refunds-overview", "the base branch changed that section since it was approved", "a change of specs approves it again"]);
 }

@@ -1110,7 +1110,8 @@ transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rej
   changed from where it leaves its base without the user's approval, or an approved one otherwise
   than approved, where an approved reference page is compared by section against what it held
   before the proposal (`domain-model/src/specs.rs::drift_by_section`); `spec_settings_unreadable`
-  when the settings cannot be read (`daemon-server/src/spec_checks.rs::delivery_refusal`).
+  when the settings cannot be read. `daemon-server/src/spec_checks.rs::delivery_refusal` reads each
+  worktree and `domain-model/src/delivery_validation.rs::specs_delivery_refusal` decides.
 - **Persistence and restart**: the whole record is one JSON row of `task_specs`, written by the
   commit that changes it. A write cut by a restart is done again on the next pass: the files are
   written whole, and only their fingerprints clear them.
