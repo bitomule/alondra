@@ -86,3 +86,4 @@ Feature: A decision on the specs the user has still to make is a wait for the us
     When they say what to do about a task whose decision on the specs waits for the user
     Then they say the open card already is the wait
     And neither tells an agent to ask the user again about it, nor the orchestrator to raise a problem or open a case about it
+    And both say a change of the specs is decided only on its card: neither the node nor the orchestrator asks the user about it any other way, before or after the user decides, and Alondra tells the agent the decision
