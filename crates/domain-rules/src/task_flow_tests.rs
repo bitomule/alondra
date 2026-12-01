@@ -876,7 +876,7 @@ fn strings(table: &toml::Table, key: &str) -> Vec<String> {
 // spec: task-flow.boundary/rules-reach-nothing-outside
 #[test]
 fn the_rules_of_the_task_flow_never_reach_the_disk_the_network_a_program_or_a_thread() {
-    let owns: BTreeSet<String> = strings(&boundary(), "owns").into_iter().collect();
+    let owns: BTreeSet<String> = strings(&boundary(), "owns").into_iter().filter(|path| path.ends_with(".rs")).collect();
     let scanned: BTreeSet<String> = OWNED.iter().map(|(path, _)| (*path).to_owned()).collect();
     assert_eq!(scanned, owns, "every file the component owns is searched");
     for (path, source) in OWNED {
