@@ -1,38 +1,73 @@
 //! The engine suite of the component `github-reads`: what the PR watcher reads, how often, and
 //! what it does while GitHub's rate limits refuse it.
-use crate::domain_github::tests::{HEAD, authorized, cancelled_with_its_pr_open, command, facts, open, registered};
-use crate::domain_github::{FakeObserver, ObservationFailures, Observed, PrObserver, reconcile, watched};
-use alondra_engine_ports::github::ObservedMany;
+use crate::domain_github::tests::{HEAD, authorized, cancelled_with_its_pr_open, command, facts, open, registered, verified};
+use crate::domain_github::{FakeObserver, ObservationFailures, Observed, PrObserver, reconcile, run};
+use crate::domain_merges::{FakeGithub, Merger};
 use crate::domain_runtime::DomainRuntime;
 use alondra_core::clock::{self, VirtualRuntime};
 use alondra_domain_model::*;
-use alondra_engine_ports::github::{Closed, GhFailure};
-use alondra_engine_ports::github_limit::{Origin, RateLimit};
-use std::sync::Mutex;
+use alondra_engine_ports::github::{Checks, Closed, GhFailure, ObservedMany, Pending, PrFacts, PrMerger, Status, ViaGh};
+use alondra_engine_ports::github_limit::{GithubCalls, Origin, RateLimit, counted_as};
+use alondra_github_gh::GhCli;
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+/// Tue, 01 Dec 2026 15:18:11 GMT.
 const EPOCH: i64 = 1_796_138_291_000;
+const PRIMARY: &str = "API rate limit already exceeded for user ID 1.";
 
-/// The fake GitHub, counting each call that reads pull requests, refusing every call while a limit holds.
+/// The call GitHub refuses first, which starts its limit.
+#[derive(Clone, Copy, PartialEq)]
+enum Trip {
+    AnyCall,
+    Merge,
+}
+
+/// The fake GitHub, counting each call that reads pull requests and refusing every call while a
+/// limit holds. A limit starts when GitHub refuses a call, as it does on the Mac.
 struct Counting {
     github: FakeObserver,
+    merger: FakeGithub,
     reads: AtomicU64,
     read: Mutex<Vec<u64>>,
+    refused: Mutex<Vec<&'static str>>,
     limit: Mutex<Option<RateLimit>>,
+    trip: Mutex<Option<(Trip, Duration)>>,
 }
 
 impl Counting {
     fn new() -> Self {
-        Self { github: FakeObserver::new(), reads: AtomicU64::new(0), read: Mutex::default(), limit: Mutex::default() }
+        Self { github: FakeObserver::new(), merger: FakeGithub::new(), reads: AtomicU64::new(0), read: Mutex::default(),
+            refused: Mutex::default(), limit: Mutex::default(), trip: Mutex::default() }
     }
 
-    fn limit_for(&self, lasts: Duration) {
-        *self.limit.lock().unwrap() = Some(RateLimit { resumes: Some(clock::now_millis() + lasts.as_millis() as i64), ..RateLimit::primary("API rate limit already exceeded for user ID 1.") });
+    /// The next `call` GitHub gets is refused for its primary limit, which lasts `lasts` from then.
+    fn trip(&self, call: Trip, lasts: Duration) {
+        *self.trip.lock().unwrap() = Some((call, lasts));
     }
 
-    fn refusal(&self) -> Option<GhFailure> {
-        self.limited().map(GhFailure::RateLimited)
+    fn refusal(&self, call: &'static str) -> Option<GhFailure> {
+        let mut trip = self.trip.lock().unwrap();
+        if let Some((first, lasts)) = *trip && (first == Trip::AnyCall || call == "merge") {
+            *trip = None;
+            *self.limit.lock().unwrap() = Some(RateLimit { resumes: Some(clock::now_millis() + lasts.as_millis() as i64), ..RateLimit::primary(PRIMARY) });
+        }
+        drop(trip);
+        let refusal = self.limited().map(GhFailure::RateLimited);
+        if refusal.is_some() {
+            self.refused.lock().unwrap().push(call);
+        }
+        refusal
+    }
+
+    fn gate<'a, T: Send + 'a>(&'a self, call: &'static str, answer: impl FnOnce() -> Pending<'a, T>) -> Pending<'a, T> {
+        match self.refusal(call) {
+            Some(refusal) => Box::pin(async move { Err(refusal) }),
+            None => answer(),
+        }
     }
 
     fn reads(&self) -> u64 {
@@ -44,15 +79,12 @@ impl PrObserver for Counting {
     fn observe<'a>(&'a self, host: &'a str, repository: &'a str, number: u64) -> Observed<'a> {
         self.reads.fetch_add(1, Ordering::Relaxed);
         self.read.lock().unwrap().push(number);
-        match self.refusal() {
-            Some(refusal) => Box::pin(async move { Err(refusal) }),
-            None => self.github.observe(host, repository, number),
-        }
+        self.gate("read", || self.github.observe(host, repository, number))
     }
     fn observe_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> ObservedMany<'a> {
         self.reads.fetch_add(1, Ordering::Relaxed);
         self.read.lock().unwrap().extend(numbers);
-        let refusal = self.refusal();
+        let refusal = self.refusal("read");
         Box::pin(async move {
             if let Some(refusal) = refusal {
                 return Err(refusal);
@@ -68,25 +100,136 @@ impl PrObserver for Counting {
         self.limit.lock().unwrap().clone().filter(|limit| limit.left().is_some())
     }
     fn close<'a>(&'a self, host: &'a str, repository: &'a str, number: u64, expected: &'a ProviderPrKey, comment: &'a str) -> Closed<'a> {
-        match self.refusal() {
-            Some(refusal) => Box::pin(async move { Err(refusal) }),
-            None => self.github.close(host, repository, number, expected, comment),
-        }
+        self.gate("close", || self.github.close(host, repository, number, expected, comment))
     }
+}
+
+impl PrMerger for Counting {
+    fn status<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Status> { self.gate("status", || self.merger.status(pr)) }
+    fn default_branch<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, String> { self.gate("default branch", || self.merger.default_branch(pr)) }
+    fn retarget<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, base: &'a str) -> Pending<'a, ()> {
+        self.gate("retarget", || self.merger.retarget(pr, expected, base))
+    }
+    fn merge<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, head: &'a str, method: MergeMethod) -> Pending<'a, ()> {
+        self.gate("merge", || self.merger.merge(pr, expected, head, method))
+    }
+    fn merge_bypassing<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, head: &'a str, method: MergeMethod) -> Pending<'a, ()> {
+        self.gate("merge", || self.merger.merge_bypassing(pr, expected, head, method))
+    }
+    fn in_queue<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> { self.gate("queue", || self.merger.in_queue(pr)) }
+    fn is_draft<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> { self.gate("draft", || self.merger.is_draft(pr)) }
+    fn ready<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey) -> Pending<'a, ()> { self.gate("ready", || self.merger.ready(pr, expected)) }
+    fn required_checks<'a>(&'a self, pr: &'a PullRequest, base: &'a str) -> Pending<'a, Vec<String>> {
+        self.gate("required checks", || self.merger.required_checks(pr, base))
+    }
+    fn bypassable_checks<'a>(&'a self, pr: &'a PullRequest, base: &'a str) -> Pending<'a, Vec<String>> {
+        self.gate("bypassable checks", || self.merger.bypassable_checks(pr, base))
+    }
+    fn can_merge<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> { self.gate("access", || self.merger.can_merge(pr)) }
+    fn verdict<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, MergeVerdict> { self.gate("verdict", || self.merger.verdict(pr)) }
+}
+
+/// `gh` pull requests and details for the apps, each call counted: a repository's pull requests
+/// read together cost one call, as the Mac's `gh` reads them.
+#[derive(Default)]
+struct CountingViews(AtomicU64);
+
+impl alondra_engine_ports::github::Gh for CountingViews {
+    fn view<'a>(&'a self, _: &'a str) -> alondra_engine_ports::github::Read<'a, Option<Value>> {
+        self.0.fetch_add(1, Ordering::Relaxed);
+        Box::pin(async { Some(json!({})) })
+    }
+    fn view_many<'a>(&'a self, _: &'a str, _: &'a str, numbers: &'a [u64]) -> alondra_engine_ports::github::Read<'a, Vec<(u64, Option<Value>)>> {
+        self.0.fetch_add(1, Ordering::Relaxed);
+        Box::pin(async move { numbers.iter().map(|number| (*number, Some(json!({})))).collect() })
+    }
+}
+
+/// A `gh` in `directory` that logs every call to `calls`, prints `answer` for `gh api` and fails
+/// any other command printing `stderr`, or succeeds when `stderr` is empty.
+fn scripted_gh(directory: &Path, answer: &str, stderr: &str) -> PathBuf {
+    std::fs::create_dir_all(directory).unwrap();
+    std::fs::write(directory.join("answer"), answer).unwrap();
+    std::fs::write(directory.join("stderr"), stderr).unwrap();
+    let file = |name: &str| directory.join(name).display().to_string();
+    let other = if stderr.is_empty() { "exit 0".to_owned() } else { format!("cat {} >&2; exit 1", file("stderr")) };
+    let program = directory.join("gh");
+    std::fs::write(&program, format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> {}\ncase \"$1\" in api) cat {};; *) {other};; esac\n",
+        file("calls"), file("answer"))).unwrap();
+    std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
+    program
+}
+
+fn calls_of(directory: &Path, command: &str) -> usize {
+    std::fs::read_to_string(directory.join("calls")).unwrap_or_default().lines().filter(|call| call.starts_with(command)).count()
+}
+
+fn pr_id(number: u64) -> PrId {
+    if number == 7 { "pr".into() } else { format!("pr-{number}").into() }
+}
+
+/// PR `number` confirmed as the fake GitHub's pull request of that number, at `repository`.
+fn verified_at(domain: &DomainRuntime, repository: &str, number: u64) {
+    let read = crate::domain_github::fake_identity(repository, number);
+    command(domain, Actor::System, &format!("verify-{number}"), Command::ObservePrAddress {
+        pr_id: pr_id(number), read: PrRead::Address { repository: repository.into() }, read_started_at: crate::pr_identity::read_start(),
+        verdict: PrAddressVerdict::Confirmed { key: read.key, locator: read.locator, current_repository: read.repository },
+    });
 }
 
 /// Registers more pull requests of task `t`, each `(repository, number)`.
 fn more_prs(domain: &DomainRuntime, prs: &[(&str, u64)]) {
+    prs_of(domain, "t", "a", prs);
+}
+
+fn prs_of(domain: &DomainRuntime, task: &str, agent: &str, prs: &[(&str, u64)]) {
     for (repository, number) in prs {
-        command(domain, Actor::Agent { agent_id: "a".into() }, &format!("pr-{repository}-{number}"), Command::RegisterPr {
-            task_id: "t".into(), pr_id: format!("pr-{number}").into(), host: "github.com".into(), repository: (*repository).into(),
+        command(domain, Actor::Agent { agent_id: agent.into() }, &format!("pr-{repository}-{number}"), Command::RegisterPr {
+            task_id: task.into(), pr_id: format!("pr-{number}").into(), host: "github.com".into(), repository: (*repository).into(),
             number: *number, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
         });
     }
 }
 
+/// A live task `task` of its own request, worked on by the node `agent`.
+fn live_task(domain: &DomainRuntime, task: &str, agent: &str) {
+    command(domain, Actor::System, &format!("agent-{agent}"), Command::RegisterAgent { agent_id: agent.into(), name: agent.to_uppercase(), at: 0 });
+    command(domain, Actor::User { user_id: "u".into() }, &format!("request-{task}"), Command::CreateRequest {
+        request_id: format!("request-{task}").into(), body: "Work".into(), auto_merge: false, maintenance: false, message: false });
+    command(domain, Actor::Orchestrator { generation: 0 }, &format!("task-{task}"), Command::CreateTask { priority: Default::default(), plan_items: None, continues: None,
+        task_id: task.into(), request_id: format!("request-{task}").into(), title: "Task".into(), agent_id: Some(agent.into()),
+        review_prs: true, dependencies: Default::default(), stack: None, launch: Some(LaunchPlan::new("node", "/tmp")),
+    });
+}
+
+/// Lets every task the virtual clock woke run before the test looks.
+async fn settle() {
+    for _ in 0..10 {
+        tokio::task::yield_now().await;
+    }
+}
+
+/// Moves the virtual clock through `duration` a second at a time, so each timer inside it fires
+/// on its own second and every loop runs as it would in that time.
+async fn pass(duration: Duration) {
+    let mut left = duration;
+    while !left.is_zero() {
+        let step = left.min(Duration::from_secs(1));
+        clock::advance(step).await;
+        settle().await;
+        left -= step;
+    }
+}
+
 fn problems(domain: &DomainRuntime) -> Vec<Interaction> {
     domain.state().unwrap().interactions.values().filter(|card| card.card.kind == CardKind::Problem && !card.withdrawn).cloned().collect()
+}
+
+fn feedback(domain: &DomainRuntime) -> Vec<String> {
+    match &domain.state().unwrap().interactions[&InteractionId::from("d")].payload {
+        InteractionPayload::Delivery { feedback, .. } => feedback.iter().map(|feedback| feedback.body.clone()).collect(),
+        _ => vec![],
+    }
 }
 
 // spec: github-reads.no-card/no-card-while-limited
@@ -95,28 +238,54 @@ fn forty_minutes_of_spent_budget_open_no_card_hand_nothing_back_and_count_no_fai
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
         let (_fixture, domain) = open("limited-forty-minutes");
         authorized(&domain);
-        more_prs(&domain, &[("owner/repo", 8), ("owner/repo", 9), ("owner/repo", 10), ("owner/repo", 11), ("owner/repo", 12), ("owner/repo", 13)]);
-        let observer = Counting::new();
+        live_task(&domain, "u", "b");
+        prs_of(&domain, "u", "b", &[("owner/repo", 8), ("owner/repo", 9), ("owner/repo", 10), ("owner/repo", 11), ("owner/repo", 12), ("owner/repo", 13)]);
+        let github = Counting::new();
         for number in 7..=13 {
-            observer.github.set(number, Err(GhFailure::Unreadable("must not be read".into())));
+            github.github.set(number, Ok(facts(HEAD, PrState::Open)));
         }
+        github.merger.open(7, HEAD, Checks::Passed);
+        github.trip(Trip::AnyCall, Duration::from_secs(40 * 60));
         let before = domain.state().unwrap().tasks[&"t".into()].state;
-        observer.limit_for(Duration::from_secs(40 * 60));
-        let mut failures = ObservationFailures::default();
+        let (mut failures, mut merger) = (ObservationFailures::default(), Merger::default());
         for _ in 0..40 {
-            reconcile(&domain, &observer, &mut failures).await.unwrap();
+            reconcile(&domain, &github, &mut failures).await.unwrap();
+            merger.merge_due(&domain, &github).await.unwrap();
             clock::advance(Duration::from_secs(60)).await;
         }
+        let refused = github.refused.lock().unwrap().clone();
+        assert!(refused.contains(&"read") && refused.contains(&"status"), "GitHub refused the PR watcher and the merger: {refused:?}");
         assert_eq!(problems(&domain), vec![], "no card about reading, merging or closing a pull request");
-        assert_eq!(domain.state().unwrap().tasks[&"t".into()].state, before, "no delivery goes back to its node");
-        assert_eq!(observer.reads(), 0, "no read while the limit holds, so none counts as failed");
+        assert_eq!((domain.state().unwrap().tasks[&"t".into()].state, feedback(&domain)), (before, vec![]), "no delivery goes back to its node");
         for number in 7..=13 {
-            observer.github.set(number, Err(GhFailure::Exit(Some(1), "HTTP 502".into())));
+            assert_eq!(failures.counted(&pr_id(number)), (0, 0), "no failed read or close of #{number}");
         }
-        for _ in 0..4 {
-            reconcile(&domain, &observer, &mut failures).await.unwrap();
+        assert_eq!(merger.spent(&pr_id(7)), (0, 0), "nor a failed merge or read of the presented one");
+        assert!(github.merger.merged.lock().unwrap().is_empty());
+    });
+}
+
+// spec: github-reads.no-card/merge-after-the-reset
+#[test]
+fn a_merge_refused_for_the_limit_spends_none_of_its_tries_and_merges_after_the_reset() {
+    VirtualRuntime::new(EPOCH).unwrap().block_on(async {
+        let (_fixture, domain) = open("merge-after-the-reset");
+        authorized(&domain);
+        let github = Counting::new();
+        github.merger.open(7, HEAD, Checks::Passed);
+        github.trip(Trip::Merge, Duration::from_secs(40 * 60));
+        let mut merger = Merger::default();
+        for _ in 0..40 {
+            merger.merge_due(&domain, &github).await.unwrap();
+            assert_eq!(merger.spent(&pr_id(7)), (0, 0), "the limit spends none of the merge's tries");
+            clock::advance(Duration::from_secs(60)).await;
         }
-        assert_eq!(problems(&domain), vec![], "four real failures after the limit are still under five: the limit counted none");
+        assert_eq!(github.refused.lock().unwrap().first(), Some(&"merge"), "the merge itself was the call GitHub refused");
+        assert!(github.merger.merged.lock().unwrap().is_empty(), "nothing merges while GitHub refuses");
+        merger.merge_due(&domain, &github).await.unwrap();
+        assert_eq!(*github.merger.merged.lock().unwrap(), vec![(7, HEAD.to_owned(), MergeMethod::Squash)]);
+        assert_eq!(domain.state().unwrap().pull_requests[&pr_id(7)].state, PrState::Merged, "merged into its base");
+        assert_eq!((merger.spent(&pr_id(7)), feedback(&domain)), ((0, 0), vec![]));
     });
 }
 
@@ -156,59 +325,108 @@ async fn a_card_raised_before_a_restart_closes_on_the_first_good_read() {
 
 // spec: github-reads.budget/one-call-per-repository
 #[tokio::test]
-async fn one_round_costs_one_call_per_repository() {
+async fn one_round_costs_one_call_per_repository_and_records_each_pull_request_as_github_reported_it() {
     let (_fixture, domain) = open("one-call-per-repository");
     registered(&domain);
     let site: Vec<(&str, u64)> = (8..=31).map(|number| ("owner/repo", number)).collect();
     more_prs(&domain, &site);
-    more_prs(&domain, &[("owner/app", 41), ("owner/app", 42), ("owner/app", 43)]);
+    let app = [("owner/app", 41), ("owner/app", 42), ("owner/app", 43)];
+    more_prs(&domain, &app);
+    for (repository, number) in site.iter().chain(&app).copied().chain([("owner/repo", 7)]) {
+        verified_at(&domain, repository, number);
+    }
+    let methods = |number: u64| if number > 40 { vec![MergeMethod::Merge] } else { vec![MergeMethod::Squash, MergeMethod::Rebase] };
     let observer = Counting::new();
     for number in (7..=31).chain(41..=43) {
-        observer.github.set(number, Ok(alondra_engine_ports::github::PrFacts { allowed_methods: vec![MergeMethod::Squash, MergeMethod::Rebase], ..facts(HEAD, PrState::Open) }));
+        observer.github.set(number, Ok(PrFacts { allowed_methods: methods(number), ..facts(&format!("{number:040x}"), PrState::Open) }));
     }
     reconcile(&domain, &observer, &mut ObservationFailures::default()).await.unwrap();
     assert_eq!(observer.reads(), 2, "one call for owner/repo and one for owner/app");
     let state = domain.state().unwrap();
     assert_eq!(state.pull_requests.len(), 28);
-    assert!(state.pull_requests.values().all(|pr| pr.allowed_methods == [MergeMethod::Squash, MergeMethod::Rebase]), "each recorded with its repository's merge methods");
+    for number in (7..=31).chain(41..=43) {
+        let pr = &state.pull_requests[&pr_id(number)];
+        assert_eq!((pr.head.clone(), pr.state, pr.allowed_methods.clone()), (format!("{number:040x}"), PrState::Open, methods(number)),
+            "#{number} recorded as GitHub reported it, with its repository's merge methods");
+    }
 }
 
 // spec: github-reads.budget/an-hour-of-following
 #[test]
-fn an_hour_of_following_25_pull_requests_leaves_the_details_room_within_120_calls() {
+fn an_hour_of_following_25_pull_requests_with_the_apps_showing_their_details_stays_within_120_calls() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
         let (_fixture, domain) = open("an-hour");
         registered(&domain);
         let site: Vec<(&str, u64)> = (8..=31).map(|number| ("owner/repo", number)).collect();
         more_prs(&domain, &site);
-        let observer = std::sync::Arc::new(Counting::new());
+        let observer = Arc::new(Counting::new());
         for number in 7..=31 {
             observer.github.set(number, Ok(facts(HEAD, PrState::Open)));
         }
-        let domain = std::sync::Arc::new(domain);
-        let watcher = tokio::spawn(crate::domain_github::run(domain.clone(), observer.clone(), Duration::from_secs(60)));
-        clock::advance(Duration::from_secs(3600) - Duration::from_millis(1)).await;
+        let domain = Arc::new(domain);
+        let watcher = tokio::spawn(run(domain.clone(), observer.clone(), Duration::from_secs(60)));
+        let views = Arc::new(CountingViews::default());
+        let details = tokio::spawn({
+            let (domain, source) = (domain.clone(), ViaGh(views.clone()));
+            async move {
+                loop {
+                    alondra_engine_ports::github::refresh_details(&domain.state().unwrap(), &source, |_| (), |_, (), _| ()).await;
+                    clock::sleep(alondra_engine_ports::github::DETAILS_INTERVAL).await;
+                }
+            }
+        });
+        settle().await;
+        pass(Duration::from_secs(3600) - Duration::from_millis(1)).await;
         watcher.abort();
-        let watcher_calls = observer.reads();
-        assert!(watcher_calls <= 60, "the PR watcher made {watcher_calls} calls in an hour");
-        let details_calls = 60;
-        assert!(watcher_calls + details_calls <= 120, "with the details of the apps, one call a minute for the repository");
+        details.abort();
+        let (watcher_calls, details_calls) = (observer.reads(), views.0.load(Ordering::Relaxed));
+        assert!(details_calls > 0 && details_calls <= 60, "the details of the apps made {details_calls} calls in an hour");
+        assert!(watcher_calls + details_calls <= 120, "the PR watcher made {watcher_calls} calls and the details {details_calls}");
     });
 }
 
+fn note_opened(domain: &DomainRuntime, number: u64) {
+    command(domain, Actor::System, &format!("opened-{number}"), Command::NotePrOpened {
+        task_id: "t".into(), host: "github.com".into(), repository: "owner/site".into(), number,
+    });
+}
+
+/// Task `t`, which a node saw open PR #6 of owner/site, ended as `ended` through the domain.
+async fn ended(domain: &DomainRuntime, github: &Counting, ended: TaskState) {
+    match ended {
+        TaskState::Done => {
+            authorized(domain);
+            note_opened(domain, 6);
+            github.github.set(7, Ok(facts(HEAD, PrState::Merged)));
+            reconcile(domain, github, &mut ObservationFailures::default()).await.unwrap();
+        }
+        _ => {
+            live_task(domain, "t", "a");
+            note_opened(domain, 6);
+            command(domain, Actor::User { user_id: "u".into() }, "cancel", Command::CancelTask { task_id: "t".into(), reason: None });
+        }
+    }
+    command(domain, Actor::System, "node-end", Command::RecordNodeEnd { task_id: "t".into(), end: NodeEnd::Closed, agent_id: None });
+}
 // spec: github-reads.budget/ended-task-not-read
-#[tokio::test]
-async fn a_pull_request_of_an_ended_task_is_not_read() {
-    let (_fixture, domain) = open("ended-task");
-    registered(&domain);
-    let live = domain.state().unwrap().as_ref().clone();
-    assert_eq!(watched(&live).len(), 1, "the pull request of a live task is followed");
-    for ended in [TaskState::Done, TaskState::Cancelled] {
-        let mut state = live.clone();
-        let task = state.tasks.get_mut(&"t".into()).unwrap();
-        task.state = ended;
-        task.open_pr = None;
-        assert_eq!(watched(&state), vec![], "a task {ended:?} that owes its pull request nothing");
+#[test]
+fn a_pull_request_of_an_ended_task_is_not_read_for_an_hour() {
+    for end in [TaskState::Done, TaskState::Cancelled] {
+        VirtualRuntime::new(EPOCH).unwrap().block_on(async {
+            let (_fixture, domain) = open("ended-task");
+            let github = Arc::new(Counting::new());
+            ended(&domain, &github, end).await;
+            let task = domain.state().unwrap().tasks[&"t".into()].clone();
+            assert_eq!((task.state, task.open_pr), (end, None), "the task ended owing its pull requests nothing");
+            github.github.set(6, Ok(PrFacts { allowed_methods: vec![MergeMethod::Squash], ..facts(HEAD, PrState::Open) }));
+            github.github.set(7, Ok(facts(HEAD, PrState::Open)));
+            github.read.lock().unwrap().clear();
+            let watcher = tokio::spawn(run(Arc::new(domain), github.clone(), Duration::from_secs(60)));
+            settle().await;
+            pass(Duration::from_secs(3600)).await;
+            watcher.abort();
+            assert_eq!(*github.read.lock().unwrap(), Vec::<u64>::new(), "no pull request of the task {end:?} is read");
+        });
     }
 }
 
@@ -232,11 +450,109 @@ async fn a_pull_request_alondra_still_has_to_close_is_read_until_it_is_closed() 
 
 // spec: github-reads.budget/hourly-line
 #[test]
-fn every_hour_the_log_says_what_github_cost() {
-    let calls = [(Origin::Watcher, 60), (Origin::Merger, 2)].into();
-    assert_eq!(crate::github_calls::hourly_line(&calls, 25),
-        "GitHub calls in the last hour: 62 (PR watcher 60, merger 2); 25 pull requests followed, 2.5 calls per pull request");
+fn every_hour_the_log_says_what_github_cost_by_part_of_the_daemon() {
     assert_eq!(crate::github_calls::hourly_line(&Default::default(), 0), "GitHub calls in the last hour: 0; 0 pull requests followed");
+    VirtualRuntime::new(EPOCH).unwrap().block_on(async {
+        let (_fixture, domain) = open("hourly-line");
+        registered(&domain);
+        let site: Vec<(&str, u64)> = (8..=31).map(|number| ("owner/repo", number)).collect();
+        more_prs(&domain, &site);
+        let directory = crate::test_support::Directory::new();
+        let calls: &'static GithubCalls = Box::leak(Box::default());
+        let gh = GhCli::at(scripted_gh(&directory, "HTTP/2.0 200 OK\r\n\r\n{\"data\":{\"repository\":{}}}", "")).without_limits().counted_in(calls);
+        for _ in 0..60 {
+            let _ = counted_as(Origin::Watcher, gh.observe_many("github.com", "owner/repo", &[7, 8])).await;
+        }
+        for _ in 0..2 {
+            counted_as(Origin::Merger, gh.run(&["pr", "view", "https://github.com/owner/repo/pull/7"], None, Duration::from_secs(30))).await.unwrap();
+        }
+        assert_eq!(calls_of(&directory, ""), 62);
+        let lines = Arc::new(Mutex::new(Vec::new()));
+        let writer = tokio::spawn(crate::github_calls::write_hourly(Arc::new(domain), calls, {
+            let lines = lines.clone();
+            move |line| lines.lock().unwrap().push(line)
+        }));
+        settle().await;
+        pass(Duration::from_secs(3600) - Duration::from_millis(1)).await;
+        assert_eq!(*lines.lock().unwrap(), Vec::<String>::new(), "nothing before the hour ends");
+        clock::advance(Duration::from_millis(1)).await;
+        settle().await;
+        writer.abort();
+        assert_eq!(*lines.lock().unwrap(),
+            ["GitHub calls in the last hour: 62 (PR watcher 60, merger 2); 25 pull requests followed, 2.5 calls per pull request"]);
+    });
+}
+
+// spec: github-reads.rate-limit/refused-only-in-words
+#[test]
+fn a_close_gh_refuses_only_in_words_counts_no_failure_of_the_pull_request() {
+    VirtualRuntime::new(EPOCH).unwrap().block_on(async {
+        let (_fixture, domain) = open("close-refused-in-words");
+        cancelled_with_its_pr_open(&domain);
+        let open = json!({"data": {"repository": {"squashMergeAllowed": true, "p7": {"state": "OPEN", "headRefOid": HEAD, "baseRefName": "main",
+            "fullDatabaseId": "7", "id": "PR_7", "url": "https://github.com/owner/repo/pull/7", "headRefName": "work"}}}});
+        let directory = crate::test_support::Directory::new();
+        let gh = GhCli::at(scripted_gh(&directory, &format!("HTTP/2.0 200 OK\r\n\r\n{open}"), &format!("GraphQL: {PRIMARY}"))).without_limits();
+        let mut failures = ObservationFailures::default();
+        for _ in 0..40 {
+            reconcile(&domain, &gh, &mut failures).await.unwrap();
+            clock::advance(Duration::from_secs(60)).await;
+        }
+        assert!(calls_of(&directory, "pr close") >= 5, "gh refused the close in words round after round");
+        assert_eq!(failures.counted(&pr_id(7)), (0, 0), "no failed read or close of the pull request");
+        assert_eq!(problems(&domain), vec![], "no card to close it by hand");
+        assert_eq!(domain.state().unwrap().pull_requests[&pr_id(7)].state, PrState::Open);
+    });
+}
+
+// spec: github-reads.budget/missing-pr-in-a-batch
+#[tokio::test]
+async fn a_pull_request_github_no_longer_has_is_recorded_missing_and_the_others_as_github_reported_them() {
+    let (_fixture, domain) = open("missing-in-a-batch");
+    registered(&domain);
+    more_prs(&domain, &[("owner/repo", 8), ("owner/repo", 9)]);
+    verified(&domain, 7);
+    verified(&domain, 8);
+    let (seven, eight) = (format!("{:040x}", 7), format!("{:040x}", 8));
+    let pr = |number: u64, state: &str, head: &str| json!({"state": state, "headRefOid": head, "baseRefName": "main", "fullDatabaseId": number.to_string(),
+        "id": format!("PR_{number}"), "url": format!("https://github.com/owner/repo/pull/{number}"), "headRefName": format!("branch-{number}")});
+    let answer = json!({
+        "data": {"repository": {"mergeCommitAllowed": true, "squashMergeAllowed": false, "rebaseMergeAllowed": false,
+            "p7": pr(7, "OPEN", &seven), "p8": pr(8, "CLOSED", &eight), "p9": null}},
+        "errors": [{"type": "NOT_FOUND", "path": ["repository", "p9"], "message": "Could not resolve to a PullRequest with the number of 9."}]});
+    let directory = crate::test_support::Directory::new();
+    let gh = GhCli::at(scripted_gh(&directory, &format!("HTTP/2.0 200 OK\r\n\r\n{answer}"), "")).without_limits();
+    reconcile(&domain, &gh, &mut ObservationFailures::default()).await.unwrap();
+    assert_eq!(calls_of(&directory, "api"), 1, "one call for the repository");
+    let state = domain.state().unwrap();
+    let recorded = |number| {
+        let pr = &state.pull_requests[&pr_id(number)];
+        (pr.state, pr.head.clone(), pr.missing.as_ref().map(|missing| missing.strikes))
+    };
+    assert_eq!(recorded(7), (PrState::Open, seven, None), "7 as GitHub reported it");
+    assert_eq!(state.pull_requests[&pr_id(7)].allowed_methods, [MergeMethod::Merge]);
+    assert_eq!(recorded(8), (PrState::Closed, eight, None), "8 as GitHub reported it");
+    assert_eq!(recorded(9), (PrState::Open, HEAD.to_owned(), Some(1)), "9 recorded as missing");
+}
+
+// spec: github-reads.rate-limit/no-call-while-held
+#[test]
+fn the_pr_watcher_reads_again_at_the_reset_github_gave_not_at_its_next_round() {
+    VirtualRuntime::new(EPOCH).unwrap().block_on(async {
+        let (_fixture, domain) = open("reads-at-the-reset");
+        registered(&domain);
+        let github = Arc::new(Counting::new());
+        github.github.set(7, Ok(facts(HEAD, PrState::Open)));
+        github.trip(Trip::AnyCall, Duration::from_secs(126));
+        let watcher = tokio::spawn(run(Arc::new(domain), github.clone(), Duration::from_secs(60)));
+        settle().await;
+        assert_eq!(github.refused.lock().unwrap().len(), 1, "GitHub refused the first read at 15:18:11");
+        pass(Duration::from_millis(125_999)).await;
+        assert_eq!(github.reads(), 1, "refused at 15:18:11, no read before 15:20:17");
+        pass(Duration::from_millis(500)).await;
+        assert_eq!(github.reads(), 2, "read again at 15:20:17, not at the next minute");
+        watcher.abort();
+    });
 }
 
 const BOUNDARY: &str = include_str!("../../../specs/github-reads/boundary.toml");

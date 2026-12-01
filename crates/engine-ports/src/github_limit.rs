@@ -179,6 +179,12 @@ fn http_date(text: &str) -> Option<std::time::SystemTime> {
     Some(std::time::UNIX_EPOCH + Duration::from_secs(u64::try_from(seconds).ok()?))
 }
 
+/// The time on the Mac's clock the calls resume at, for the line the apps show while `limit`, a
+/// limit that still holds the calls, lasts.
+pub fn resumes_at(limit: Option<RateLimit>, now: Millis, spanish: bool) -> Option<String> {
+    Some(crate::usage::clock_text(limit?.resumes?, now, spanish))
+}
+
 /// The daemon runs every `gh` with the Mac's one account, so its calls share one pause.
 static DAEMON_PAUSE: LazyLock<Arc<GithubPause>> = LazyLock::new(Default::default);
 

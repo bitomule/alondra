@@ -123,17 +123,25 @@ fn a_secondary_limit_waits_the_seconds_of_its_retry_after() {
 #[test]
 fn a_secondary_limit_without_a_time_doubles_while_it_repeats_and_starts_again_after_an_answer() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
-        let pause = GithubPause::default();
-        let burst = || RateLimit::from_text("You have exceeded a secondary rate limit").unwrap();
+        let burst = http("403 Forbidden", &[("X-Ratelimit-Remaining", "4200".into())], r#"{"message":"You have exceeded a secondary rate limit"}"#);
+        let gh = ScriptedGh::new(&burst, "");
+        let cli = GhCli::at(gh.program()).without_limits();
         let mut held = Vec::new();
         for _ in 0..6 {
-            held.push(held_seconds(&pause.refused(burst())) / 60);
-            clock::advance(pause.current().unwrap().left().unwrap()).await;
-            assert!(pause.current().is_none(), "the calls go again at the time it held them until");
+            let refused = cli.observe("github.com", "owner/site", 7).await.unwrap_err();
+            assert_eq!(refused.limit().map(|limit| limit.kind), Some(LimitKind::Secondary));
+            let limit = cli.paused().expect("every call held");
+            held.push(held_seconds(&limit) / 60);
+            clock::advance(limit.left().unwrap()).await;
+            assert!(cli.paused().is_none(), "the calls go again at the time it held them until");
         }
         assert_eq!(held, [1, 2, 4, 8, 16, 16]);
-        pause.answered();
-        assert_eq!(held_seconds(&pause.refused(burst())), 60);
+        gh.answer_with(&http("200 OK", &[("X-Ratelimit-Remaining", "4999".into())], FOUND));
+        assert!(cli.observe("github.com", "owner/site", 7).await.is_ok(), "GitHub answers one call");
+        gh.answer_with(&burst);
+        assert!(cli.observe("github.com", "owner/site", 7).await.unwrap_err().rate_limited());
+        assert_eq!(cli.paused().as_ref().map(held_seconds), Some(60), "the next secondary limit without a time holds them for a minute");
+        assert_eq!(gh.calls(), 8);
     });
 }
 

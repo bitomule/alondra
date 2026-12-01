@@ -23,12 +23,17 @@ pub fn hourly_line(calls: &BTreeMap<Origin, u64>, followed: usize) -> String {
 
 /// Writes the hour's line to the daemon log every hour, until the daemon stops.
 pub async fn run(domain: Arc<dyn Runtime>, calls: &'static GithubCalls) {
+    write_hourly(domain, calls, |line| log!("{line}")).await;
+}
+
+/// Gives `write` the line of each hour that ends.
+pub async fn write_hourly(domain: Arc<dyn Runtime>, calls: &GithubCalls, write: impl Fn(String)) {
     let mut hour = clock::interval(HOUR);
     hour.set_missed_tick_behavior(clock::MissedTickBehavior::Delay);
     hour.tick().await;
     loop {
         hour.tick().await;
         let followed = alondra_engine_ports::github::followed(&domain.state()).len();
-        log!("{}", hourly_line(&calls.take(), followed));
+        write(hourly_line(&calls.take(), followed));
     }
 }

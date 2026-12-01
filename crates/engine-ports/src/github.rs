@@ -588,6 +588,87 @@ impl<T: Gh> Gh for Arc<T> {
     fn branch_pr<'a>(&'a self, dir: &'a Path) -> Read<'a, Option<(String, String, u64)>> { (**self).branch_pr(dir) }
 }
 
+pub type Viewed<'a> = Read<'a, Option<Value>>;
+pub type ViewedMany<'a> = Read<'a, Vec<(u64, Option<Value>)>>;
+
+/// `gh pr view --json`, behind a pointer so a test can answer for GitHub.
+pub trait PrView: Send + Sync + 'static {
+    fn view<'a>(&'a self, url: &'a str) -> Viewed<'a>;
+    /// Whether [`PrView::view_many`] reads a repository's pull requests in one call: otherwise each
+    /// is read on its own, and one slow read never holds the others back.
+    fn batches(&self) -> bool {
+        false
+    }
+    /// The views of the pull requests `numbers` of one repository, read together when GitHub can.
+    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> ViewedMany<'a> {
+        Box::pin(async move {
+            let mut viewed = Vec::with_capacity(numbers.len());
+            for &number in numbers {
+                viewed.push((number, self.view(&pr_url(host, repository, number)).await));
+            }
+            viewed
+        })
+    }
+}
+
+/// Any `Gh` as the view of pull requests: the registered GitHub, or a scenario's whole GitHub.
+pub struct ViaGh<G: ?Sized>(pub Arc<G>);
+
+impl<G: Gh + Send + Sync + ?Sized + 'static> PrView for ViaGh<G> {
+    fn view<'a>(&'a self, url: &'a str) -> Viewed<'a> {
+        self.0.view(url)
+    }
+    fn batches(&self) -> bool {
+        true
+    }
+    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> ViewedMany<'a> {
+        self.0.view_many(host, repository, numbers)
+    }
+}
+
+/// How often the details the apps show of the pull requests Alondra follows are read again.
+pub const DETAILS_INTERVAL: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// One refresh of the details the apps show: every pull request Alondra follows, read with the
+/// others of its repository in one call when `source` reads them together, otherwise on its own,
+/// two reads at a time. `begin` runs before each read, `complete` with each answer GitHub gave.
+pub async fn refresh_details<T: Send>(
+    state: &alondra_domain_model::DomainState, source: &dyn PrView,
+    begin: impl Fn(&PullRequest) -> T + Sync, complete: impl Fn(&PullRequest, T, Value) + Sync,
+) {
+    use alondra_foundation::locks::Poisonable as _;
+    let followed = followed(state);
+    let units: Vec<Vec<PullRequest>> = if source.batches() {
+        let mut repositories: BTreeMap<(String, String), Vec<PullRequest>> = BTreeMap::new();
+        for pr in followed {
+            repositories.entry((pr.host.clone(), pr.repository.clone())).or_default().push(pr);
+        }
+        repositories.into_values().collect()
+    } else {
+        followed.into_iter().map(|pr| vec![pr]).collect()
+    };
+    let pending = std::sync::Mutex::new(units.into_iter());
+    let read = || async {
+        loop {
+            let Some(prs) = pending.lock_or_recover("the pull request refresh").next() else { break };
+            let requests: Vec<T> = prs.iter().map(&begin).collect();
+            let mut viewed: BTreeMap<u64, Option<Value>> = match &prs[..] {
+                [pr] => [(pr.number, source.view(&pr_url(&pr.host, &pr.repository, pr.number)).await)].into(),
+                _ => {
+                    let numbers: Vec<u64> = prs.iter().map(|pr| pr.number).collect();
+                    source.view_many(&prs[0].host, &prs[0].repository, &numbers).await.into_iter().collect()
+                }
+            };
+            for (pr, request) in prs.iter().zip(requests) {
+                if let Some(Some(view)) = viewed.remove(&pr.number) {
+                    complete(pr, request, view);
+                }
+            }
+        }
+    };
+    tokio::join!(read(), read());
+}
+
 #[cfg(test)]
 #[path = "github_tests.rs"]
 mod tests;

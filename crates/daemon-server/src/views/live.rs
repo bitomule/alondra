@@ -692,8 +692,7 @@ async fn gather_inner(
         }),
         waits_for_session,
         waits_for_room,
-        github_limited_until: client.github_port().observer.limited().and_then(|limit| limit.resumes)
-            .map(|resumes| alondra_engine_ports::usage::clock_text(resumes, now, lang == Lang::Es)),
+        github_limited_until: alondra_engine_ports::github_limit::resumes_at(client.github_port().observer.limited(), now, lang == Lang::Es),
         launch_refusals,
         start_waits,
         pacing: client.api.admission.pacing(&*client.domain, now),

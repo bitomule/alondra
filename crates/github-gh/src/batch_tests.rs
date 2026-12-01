@@ -54,8 +54,9 @@ fn a_repository_github_has_nothing_for_makes_each_of_its_pull_requests_missing_a
 }
 
 // spec: github-reads.budget/one-call-per-repository
+// spec: github-reads.budget/an-hour-of-following
 #[tokio::test]
-async fn the_pull_requests_of_one_repository_cost_one_call_with_its_merge_methods() {
+async fn the_pull_requests_of_one_repository_cost_one_call_with_its_merge_methods_and_their_details_one_more() {
     let directory = crate::test_support::Directory::new();
     std::fs::create_dir_all(&*directory).unwrap();
     let repository = |name: &str, numbers: &[u64]| {
@@ -79,7 +80,9 @@ async fn the_pull_requests_of_one_repository_cost_one_call_with_its_merge_method
     assert_eq!(read_site.len() + read_app.len(), 28);
     assert!(read_site.iter().all(|(_, facts)| facts.as_ref().unwrap().allowed_methods == [MergeMethod::Squash]));
     assert!(read_app.iter().all(|(_, facts)| facts.as_ref().unwrap().allowed_methods == [MergeMethod::Squash, MergeMethod::Merge]));
+    let details = alondra_engine_ports::github::Gh::view_many(&gh, "github.com", "owner/site", &site).await;
+    assert_eq!(details.iter().filter(|(_, view)| view.as_ref().is_some_and(|view| view["headRefName"].is_string())).count(), 25);
     let calls = std::fs::read_to_string(directory.join("calls")).unwrap();
-    assert_eq!(calls.lines().count(), 2, "{calls}");
+    assert_eq!(calls.lines().count(), 3, "the details of 25 pull requests are one more call: {calls}");
     assert!(calls.lines().all(|call| call.starts_with("api --include graphql --hostname github.com -f query=")), "{calls}");
 }

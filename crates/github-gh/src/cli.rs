@@ -53,6 +53,11 @@ impl GhCli {
         self.unbounded = true;
         self
     }
+    /// Counts each `gh` it starts in `calls`, as the daemon's `gh` counts them for the hourly line.
+    pub fn counted_in(mut self, calls: &'static GithubCalls) -> Self {
+        self.calls = Some(calls);
+        self
+    }
     pub fn program(&self) -> &std::path::Path {
         &self.program
     }

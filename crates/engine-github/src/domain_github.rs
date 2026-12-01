@@ -71,20 +71,29 @@ async fn read_of(observer: &impl PrObserver, reads: &Reads, pr: &PullRequest) ->
 
 /// What the watcher waits on: the open PRs and the ones a node was seen opening.
 fn awaited(state: &DomainState) -> BTreeSet<PrId> {
-    let opened = state.tasks.values().flat_map(|task| &task.opened_prs).map(|pr| hosted_pr_id(&pr.host, &pr.repository, pr.number));
+    let opened = noted(state).map(|(_, pr)| hosted_pr_id(&pr.host, &pr.repository, pr.number));
     watched(state).into_iter().map(|pr| pr.id).chain(opened).collect()
 }
 
 fn reading_prs(state: &DomainState) -> BTreeSet<(TaskId, OpenedPr)> {
-    state.tasks.values().flat_map(|task| task.opened_prs.iter().cloned().map(|pr| (task.id.clone(), pr))).collect()
+    noted(state).map(|(task, pr)| (task.clone(), pr.clone())).collect()
 }
 
-/// Reads from GitHub each PR a node was seen opening, of `task` or of every task, and makes it its
-/// task's. One GitHub cannot report stays noted: its delivery waits, and the next round tries again.
+/// The PRs nodes were seen opening that Alondra still reads: those of tasks that have not ended,
+/// and of ended tasks Alondra still owes a close or a delivery. A task that ended owing nothing is
+/// no longer Alondra's business.
+fn noted(state: &DomainState) -> impl Iterator<Item = (&TaskId, &OpenedPr)> {
+    state.tasks.values().filter(|task| !task.state.terminal() || task.open_pr.is_some())
+        .flat_map(|task| task.opened_prs.iter().map(move |pr| (&task.id, pr)))
+}
+
+/// Reads from GitHub each PR a node was seen opening that Alondra still reads, of `task` or of every
+/// task, and makes it its task's. One GitHub cannot report stays noted: its delivery waits, and the
+/// next round tries again.
 pub async fn read_opened(domain: &dyn Runtime, observer: &impl PrObserver, task: Option<&TaskId>) -> Result<()> {
     let state = domain.state();
-    let opened: Vec<(TaskId, OpenedPr)> = state.tasks.values().filter(|t| task.is_none_or(|task| *task == t.id))
-        .flat_map(|t| t.opened_prs.iter().map(|pr| (t.id.clone(), pr.clone()))).collect();
+    let opened: Vec<(TaskId, OpenedPr)> = noted(&state).filter(|(id, _)| task.is_none_or(|task| task == *id))
+        .map(|(id, pr)| (id.clone(), pr.clone())).collect();
     for (task_id, pr) in opened {
         let started = read_start();
         let facts = match observer.observe(&pr.host, &pr.repository, pr.number).await {
@@ -356,6 +365,12 @@ struct CloseFailure {
 }
 
 impl ObservationFailures {
+    /// The failed reads and the failed closes counted for `pr` in a row.
+    #[cfg(test)]
+    pub(crate) fn counted(&self, pr: &PrId) -> (u32, u32) {
+        (self.0.get(pr).copied().unwrap_or(0), self.1.get(pr).map_or(0, |close| close.count))
+    }
+
     /// A record that joined another or that the user removed is never read again: what its reads
     /// and closes failed is forgotten, with the problems they raised.
     fn forget_untracked(&mut self, domain: &dyn Runtime, state: &DomainState) {
