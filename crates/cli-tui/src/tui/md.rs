@@ -26,11 +26,14 @@ pub enum Kind {
     },
     Rule,
     Label,
-    /// An image the terminal draws under its caption, `cols`×`rows` cells at its own size.
+    /// A stored image, drawn where it is written; `attached` marks a file attached to the card,
+    /// with its size, drawn under a caption.
     Image {
-        cols: u16,
-        rows: u16,
+        shown: Shown,
+        attached: Option<Option<u64>>,
     },
+    /// A table of stored images: captions over the columns, a label beside each row.
+    Grid(Box<Grid>),
     /// The top edge of a sheet, its title in it and what it is on the right, or its bottom edge.
     Frame {
         right: Option<String>,
@@ -50,6 +53,58 @@ pub enum Kind {
     Toned(Color),
     /// Mermaid text, drawn.
     Diagram,
+}
+
+/// How an image shows, as `pictures` decided for the pane it is in.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Shown {
+    /// As its words.
+    Written,
+    /// Drawn in `cols`×`rows` cells.
+    Sized { cols: u16, rows: u16 },
+    /// A line standing in its place.
+    Note(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Grid {
+    pub header: Vec<String>,
+    pub rows: Vec<GridRow>,
+    /// The table's own rows, for a place that shows it as text.
+    table: Vec<Block>,
+    pub tiles: Tiles,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct GridRow {
+    pub label: String,
+    /// The block's target each cell after the label draws, none for an empty cell.
+    pub cells: Vec<Option<usize>>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Tiles {
+    Written,
+    /// As text, with its images numbered under it.
+    Listed,
+    Drawn { label: u16, column: u16, cells: Vec<Vec<Option<Shown>>> },
+}
+
+pub const GRID_GAP: usize = 2;
+
+/// An image reserved in rendered text: where its rows start and what it draws.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Place {
+    pub line: usize,
+    pub indent: u16,
+    pub x: u16,
+    pub cols: u16,
+    pub rows: u16,
+    pub route: String,
+}
+
+pub fn text(text: &str) -> Text {
+    vec![Run { text: text.to_string(), fmt: Fmt::default() }]
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
@@ -196,8 +251,14 @@ impl Block {
         Block::plain_text(Kind::Para, text)
     }
 
-    pub fn image(caption: &str, cols: u16, rows: u16) -> Self {
-        Block::plain_text(Kind::Image { cols, rows }, caption)
+    /// An image attached to a card, of `size` bytes.
+    pub fn attached_image(name: &str, route: &str, size: Option<u64>) -> Self {
+        let kind = Kind::Image { shown: Shown::Written, attached: Some(size) };
+        Block::plain_text(kind, &format!("📷 {name}")).opening(Target {
+            kind: TargetKind::Stored,
+            url: route.to_string(),
+            label: name.to_string(),
+        })
     }
 
     pub fn plain(&self) -> String {
@@ -763,7 +824,186 @@ pub fn parse(text: &str) -> Vec<Block> {
         b.event(event);
     }
     b.flush();
-    b.out
+    pictured(grids(b.out))
+}
+
+/// The target a stretch of runs belongs to when it is a stored image.
+fn stored_at(block: &Block, run: &Run) -> Option<u8> {
+    let href = run.fmt.href?;
+    let target = block.targets.get(usize::from(href))?;
+    (target.kind == TargetKind::Image && target.stored().is_some()).then_some(href)
+}
+
+fn image_block(source: &Block, href: u8, runs: &[Run], depth: usize) -> Block {
+    let mut target = source.targets[usize::from(href)].clone();
+    let alt = one_line(&runs.iter().filter(|r| !r.fmt.mark).map(|r| r.text.as_str()).collect::<String>());
+    if !alt.is_empty() {
+        target.label = alt;
+    }
+    let mut block = Block::new(Kind::Image { shown: Shown::Written, attached: None }, depth);
+    block.lines = vec![runs.to_vec()];
+    block.targets = vec![target];
+    block
+}
+
+/// The text of a block around its images, keeping only the targets it still opens.
+fn text_block(source: &Block, lines: Vec<Text>) -> Block {
+    let mut block = Block { lines, targets: vec![], ..source.clone() };
+    let mut kept: Vec<u8> = vec![];
+    for run in block.lines.iter_mut().flatten() {
+        let Some(href) = run.fmt.href else { continue };
+        let at = kept.iter().position(|k| *k == href).unwrap_or_else(|| {
+            kept.push(href);
+            block.targets.push(source.targets[usize::from(href)].clone());
+            kept.len() - 1
+        });
+        run.fmt.href = u8::try_from(at).ok();
+    }
+    block
+}
+
+/// Each stored image of a paragraph, item or quote becomes a block of its own where it is written.
+fn pictured(blocks: Vec<Block>) -> Vec<Block> {
+    let mut out = vec![];
+    for block in blocks {
+        let splits = matches!(block.kind, Kind::Para | Kind::Item(_) | Kind::Quote)
+            && block.lines.iter().flatten().any(|run| stored_at(&block, run).is_some());
+        if !splits {
+            out.push(block);
+            continue;
+        }
+        let is_item = matches!(block.kind, Kind::Item(_));
+        let depth = block.depth + usize::from(is_item);
+        let mut written: Vec<Text> = vec![];
+        let mut marker_shown = false;
+        let mut rest = block.clone();
+        if is_item {
+            rest.depth = block.depth;
+        }
+        let flush = |written: &mut Vec<Text>, marker_shown: &mut bool, out: &mut Vec<Block>, force: bool| {
+            let lines = std::mem::take(written);
+            let blank_text = lines.iter().all(|line| blank(line));
+            if blank_text && !(force && !*marker_shown) {
+                return;
+            }
+            let mut text = text_block(&block, lines);
+            if *marker_shown && matches!(text.kind, Kind::Item(_)) {
+                text.kind = Kind::Para;
+                text.depth = depth;
+            }
+            *marker_shown = true;
+            out.push(text);
+        };
+        for line in &block.lines {
+            written.push(vec![]);
+            let mut at = 0;
+            while at < line.len() {
+                let image = stored_at(&block, &line[at]);
+                let end = at + line[at..].iter().take_while(|run| stored_at(&block, run) == image).count();
+                match image {
+                    Some(href) => {
+                        flush(&mut written, &mut marker_shown, &mut out, is_item);
+                        marker_shown = true;
+                        out.push(image_block(&block, href, &line[at..end], depth));
+                        written.push(vec![]);
+                    }
+                    None => {
+                        if let Some(current) = written.last_mut() {
+                            current.extend_from_slice(&line[at..end]);
+                        }
+                    }
+                }
+                at = end;
+            }
+        }
+        flush(&mut written, &mut marker_shown, &mut out, false);
+    }
+    out
+}
+
+/// The one stored image a table cell holds, `Ok(None)` for an empty one, `Err` for anything else.
+fn cell_image(row: &Block, cell: &[Run]) -> Result<Option<Target>, ()> {
+    let runs: Vec<&Run> = cell.iter().filter(|run| !run.text.trim().is_empty()).collect();
+    let Some(first) = runs.first() else { return Ok(None) };
+    let href = stored_at(row, first).ok_or(())?;
+    if runs.iter().any(|run| run.fmt.href != Some(href)) || runs.iter().filter(|run| run.fmt.mark && run.text.starts_with('📷')).count() != 1 {
+        return Err(());
+    }
+    let mut target = row.targets[usize::from(href)].clone();
+    let alt = one_line(&runs.iter().filter(|r| !r.fmt.mark).map(|r| r.text.as_str()).collect::<String>());
+    if !alt.is_empty() {
+        target.label = alt;
+    }
+    Ok(Some(target))
+}
+
+fn grid(rows: &[Block]) -> Option<Block> {
+    let (head, body) = rows.split_first()?;
+    let columns = head.lines.len();
+    if columns < 2 || body.is_empty() {
+        return None;
+    }
+    let words = |cell: &Text| one_line(&plain(cell));
+    let mut targets: Vec<Target> = vec![];
+    let mut grid_rows = vec![];
+    let mut lines = vec![text(&head.lines.iter().map(words).collect::<Vec<_>>().join(" | "))];
+    for row in body {
+        let label = row.lines.first().map(words).unwrap_or_default();
+        let mut cells = vec![];
+        let mut said = vec![label.clone()];
+        for column in 1..columns {
+            let image = row.lines.get(column).map_or(Ok(None), |cell| cell_image(row, cell)).ok()?;
+            said.push(image.as_ref().map(|t| t.label.clone()).unwrap_or_default());
+            cells.push(image.map(|target| {
+                targets.push(target);
+                targets.len() - 1
+            }));
+        }
+        lines.push(text(&said.join(" | ")));
+        grid_rows.push(GridRow { label, cells });
+    }
+    if targets.is_empty() {
+        return None;
+    }
+    // As text, each image's glyph counts in its column's width, so it stays beside the name.
+    let mut table = rows.to_vec();
+    for run in table.iter_mut().flat_map(|row| row.lines.iter_mut().flatten()) {
+        run.fmt.mark = false;
+    }
+    let grid = Grid { header: head.lines.iter().map(words).collect(), rows: grid_rows, table, tiles: Tiles::Written };
+    let mut block = Block::new(Kind::Grid(Box::new(grid)), head.depth);
+    block.lines = lines;
+    block.targets = targets;
+    Some(block)
+}
+
+/// Turns each table of nothing but stored images after its first column into a grid.
+fn grids(blocks: Vec<Block>) -> Vec<Block> {
+    let mut out = vec![];
+    let mut table: Vec<Block> = vec![];
+    let close = |table: &mut Vec<Block>, out: &mut Vec<Block>| match grid(table) {
+        Some(grid) => {
+            table.clear();
+            out.push(grid);
+        }
+        None => out.append(table),
+    };
+    for block in blocks {
+        match block.kind {
+            Kind::Row { header, .. } => {
+                if header {
+                    close(&mut table, &mut out);
+                }
+                table.push(block);
+            }
+            _ => {
+                close(&mut table, &mut out);
+                out.push(block);
+            }
+        }
+    }
+    close(&mut table, &mut out);
+    out
 }
 
 fn style(fmt: Fmt, base: Style) -> Style {
@@ -987,6 +1227,9 @@ fn joins_previous(prev: &Kind, cur: &Kind) -> bool {
     let sheet = |kind: &Kind| matches!(kind, Kind::Frame { .. } | Kind::Head { .. } | Kind::Lane { .. } | Kind::Toned(_) | Kind::Diagram);
     let inside = |kind: &Kind| sheet(kind) || matches!(kind, Kind::Row { .. } | Kind::Code(_) | Kind::Para | Kind::Quote);
     if (sheet(prev) && inside(cur)) || (sheet(cur) && inside(prev)) {
+        return true;
+    }
+    if matches!(prev, Kind::Image { shown: Shown::Sized { .. }, .. }) {
         return true;
     }
     matches!(
@@ -1442,11 +1685,19 @@ fn render_block(b: &Block, width: usize, table: &Table) -> Vec<Line<'static>> {
             out
         }
         Kind::Rule => vec![Line::styled("─".repeat(width), Style::new().fg(DIM))],
-        Kind::Image { cols, rows } => {
-            let mut out = wrap_text(b, Style::new().fg(DIM), width, vec![], vec![]);
-            out.extend(std::iter::repeat_n(Line::default(), image_rows(*cols, *rows, width)));
-            out
-        }
+        Kind::Image { shown, attached } => match shown {
+            Shown::Written => wrap_text(b, Style::new(), width, vec![], vec![]),
+            Shown::Note(note) => wrap(vec![Span::styled(note.clone(), Style::new().fg(DIM))], width, vec![], vec![]),
+            Shown::Sized { rows, .. } => {
+                let mut out = match attached {
+                    Some(_) => wrap_text(b, Style::new().fg(DIM), width, vec![], vec![]),
+                    None => vec![],
+                };
+                out.extend(std::iter::repeat_n(Line::default(), usize::from(*rows)));
+                out
+            }
+        },
+        Kind::Grid(grid) => grid_lines(grid, &b.targets, width),
         Kind::Label => {
             let text = b.plain();
             let head = format!("── {} ", truncate(&text, width.saturating_sub(4)));
@@ -1457,6 +1708,89 @@ fn render_block(b: &Block, width: usize, table: &Table) -> Vec<Line<'static>> {
             )]
         }
     }
+}
+
+/// The lines each row of a drawn grid takes: its tallest image, or one line.
+fn row_height(cells: &[Option<Shown>]) -> usize {
+    cells.iter().map(|cell| match cell {
+        Some(Shown::Sized { rows, .. }) => usize::from(*rows),
+        _ => 1,
+    }).max().unwrap_or(1)
+}
+
+fn grid_lines(grid: &Grid, targets: &[Target], width: usize) -> Vec<Line<'static>> {
+    let Tiles::Drawn { label, column, cells } = &grid.tiles else {
+        let mut out = render(&grid.table, width).lines;
+        if grid.tiles == Tiles::Listed {
+            out.extend(targets.iter().take(9).enumerate().map(|(i, target)| {
+                Line::from(vec![
+                    Span::styled(format!(" {} ", i + 1), Style::new().fg(ACCENT).add_modifier(Modifier::BOLD)),
+                    Span::raw(truncate(&format!("📷 {}", one_line(&target.label)), width.saturating_sub(3))),
+                ])
+            }));
+        }
+        return out;
+    };
+    let (label, column) = (usize::from(*label), usize::from(*column));
+    let beside = |first: &str, texts: Vec<String>, first_style: Style, style: Style| {
+        let mut spans = vec![Span::styled(padded(first, label), first_style)];
+        for text in texts {
+            spans.push(Span::raw(" ".repeat(GRID_GAP)));
+            spans.push(Span::styled(padded(&text, column), style));
+        }
+        Line::from(spans)
+    };
+    let bold = Style::new().add_modifier(Modifier::BOLD);
+    let first = grid.header.first().map(String::as_str).unwrap_or_default();
+    let mut out = vec![beside(first, grid.header.iter().skip(1).cloned().collect(), bold, bold)];
+    for (index, (row, cells)) in grid.rows.iter().zip(cells).enumerate() {
+        if index > 0 {
+            out.push(Line::default());
+        }
+        let notes = cells.iter().map(|cell| match cell {
+            Some(Shown::Note(note)) => note.clone(),
+            _ => String::new(),
+        }).collect();
+        out.push(beside(&row.label, notes, Style::new(), Style::new().fg(DIM)));
+        out.extend(std::iter::repeat_n(Line::default(), row_height(cells) - 1));
+    }
+    out
+}
+
+fn padded(text: &str, width: usize) -> String {
+    let text = truncate(text, width);
+    let gap = width.saturating_sub(str_width(&text));
+    format!("{text}{}", " ".repeat(gap))
+}
+
+/// Where the images of rendered `blocks` go, in rows of `ranges`.
+pub fn places(blocks: &[Block], ranges: &[(usize, usize)]) -> Vec<Place> {
+    let mut out = vec![];
+    for (block, &(start, end)) in blocks.iter().zip(ranges) {
+        let indent = if matches!(block.kind, Kind::Item(_)) { 0 } else { 2 * block.depth };
+        let indent = indent as u16;
+        match &block.kind {
+            Kind::Image { shown: Shown::Sized { cols, rows }, .. } => {
+                let Some(target) = block.targets.first() else { continue };
+                out.push(Place { line: end - usize::from(*rows), indent, x: indent, cols: *cols, rows: *rows, route: target.url.clone() });
+            }
+            Kind::Grid(grid) => {
+                let Tiles::Drawn { label, column, cells } = &grid.tiles else { continue };
+                let mut line = start + 1;
+                for (row, shown) in grid.rows.iter().zip(cells) {
+                    for (i, (cell, shown)) in row.cells.iter().zip(shown).enumerate() {
+                        if let (Some(target), Some(Shown::Sized { cols, rows })) = (cell.and_then(|t| block.targets.get(t)), shown) {
+                            let x = indent + label + (i as u16) * (column + GRID_GAP as u16) + GRID_GAP as u16;
+                            out.push(Place { line, indent, x, cols: *cols, rows: *rows, route: target.url.clone() });
+                        }
+                    }
+                    line += row_height(shown) + 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
 fn out_fits(used: usize, side: usize, width: usize) -> bool {
