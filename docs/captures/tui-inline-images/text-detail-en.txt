@@ -1,0 +1,42 @@
+ SANDBOX · /private/tmp/asb.iz9ast/mac-1 · 127.0.0.1:48211
+ Alondra   Inbox 35  Tasks 22      6 working · 13 waiting for you · 3 waiting ● Claude: with room ▰▰▱▱ 40% ▰▰▰▰ 95% ▰▰▰▰ 30 GB free (15 GB purgeable)
+╭ Inbox ───────────────────────────────────────────────╮╭ review ────────────────────────────────────────────────────────────────────────────────────╮
+│ WAITING FOR YOU 13                                  ┃││Dark mode for the recipe list                                                               │
+│ ? Pick the name of the new flag                     ┃││Review the result                                                                           │
+│   Choose a name for the CLI flag · alondra · 8 min …┃││Dark mode for the recipe list · alondra · 8 min ago                                         │
+│ ? Onboarding screen                                 ┃││The recipe list now follows the system appearance.                                          │
+│   Redesign the onboarding screen · alondra · 8 min …┃││                                                                                            │
+│ ? Whole-library indexing                            ┃││Language │ Light           │ Dark                                                           │
+│   Research how other apps index a library · alondra…┃││─────────┼─────────────────┼─────────────────                                               │
+│ ◎ Plan: two design skills                           ┃││es       │ 📷 es-claro.png │ 📷 es-oscuro.png                                               │
+│   Create two design skills · alondra · 8 min ago    ┃││en       │ 📷 en-claro.png │ 📷 en-oscuro.png                                               │
+│ ◎ Review the phone menu fix                         ┃││                                                                                            │
+│   Ready to merge · Fix the phone menu on the site ·…┃││Both languages fit without cut text.                                                        │
+│ ◎ Review greeting.txt                               ┃││Kept in /private/tmp/asb.iz9ast/mac-1/files/results/t-screenshots/result-screenshots.md     │
+│   Ready to merge · Add a greeting file · alondra · …┃││                                                                                            │
+│ ◎ Review onboarding.txt                             ┃││Context                                                                                     │
+│   Checks failing · Add the onboarding screen · alon…┃││Task: Dark mode for the recipe list                                                         │
+│ ◎ Review avatars.txt                                ┃││                                                                                            │
+│   Checks running · Cache the avatars · alondra · 8 …┃││                                                                                            │
+│ ◎ Review config.txt                                  ││                                                                                            │
+│   Ready to merge · Document the config file · alond… ││                                                                                            │
+│ ◎ Review PR #49 of “Validate the ignored parent      ││                                                                                            │
+│   folder”                                            ││                                                                                            │
+│   Checks failing · Alondra · alondra · 8 min ago     ││                                                                                            │
+│ ◎ Review PR #50 of “Trim the release notes”          ││                                                                                            │
+│   Ready to merge · Alondra · alondra · 8 min ago     ││                                                                                            │
+│▌◎ Dark mode for the recipe list                      ││                                                                                            │
+│▌  Dark mode for the recipe list · alondra · 8 min a… ││                                                                                            │
+│ ✎ Stripe test key                                    ││                                                                                            │
+│   Run the payments test against Stripe · alondra · … ││                                                                                            │
+│                                                      ││                                                                                            │
+│ TO READ 22                                           ││                                                                                            │
+│ · I created the task “Write the release notes”       ││                                                                                            │
+│   Write the release notes · 8 min ago                ││                                                                                            │
+│ · I created the task “Announce the release on the    ││                                                                                            │
+│   blog”                                              ││                                                                                            │
+│   Announce the release on the blog · 8 min ago       ││                                                                                            │
+│ · I created the task “Choose a name for the CLI      ││ 1  Mark as done                                                                            │
+│   flag”                                              ││ r  Request changes                                                                         │
+╰──────────────────────────────────────────────────────╯╰────────────────────────────────────────────────────────────────────────────────────────────╯
+ j/k move   1 Mark as done   r reply   l detail   ⏎/o open   , settings   Tab tasks   n new   q quit   u usage   ? help

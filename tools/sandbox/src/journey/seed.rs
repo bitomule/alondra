@@ -45,6 +45,29 @@ fn attachments(sandbox: &Sandbox) -> Result<serde_json::Value> {
     Ok(registered.into())
 }
 
+/// The body of a delivery whose screenshots table the apps and the TUI draw: an invented recipe
+/// app, light and dark in two languages, each image stored in Mac 1's files folder by its digest.
+fn screenshots(sandbox: &Sandbox) -> Result<String> {
+    let files: [(&str, &[u8]); 4] = [
+        ("es-claro.png", include_bytes!("../../fixtures/screens/recipes-es-light.png")),
+        ("es-oscuro.png", include_bytes!("../../fixtures/screens/recipes-es-dark.png")),
+        ("en-claro.png", include_bytes!("../../fixtures/screens/recipes-en-light.png")),
+        ("en-oscuro.png", include_bytes!("../../fixtures/screens/recipes-en-dark.png")),
+    ];
+    let images = sandbox.mac(1)?.mac.home.join("files/images");
+    std::fs::create_dir_all(&images)?;
+    let mut cells = Vec::new();
+    for (name, bytes) in files {
+        let digest = crate::sandbox::hex(ring::digest::digest(&ring::digest::SHA256, bytes).as_ref());
+        std::fs::write(images.join(format!("{digest}.png")), bytes)?;
+        cells.push(format!("![{name}](/files?path=files/images/{digest}.png)"));
+    }
+    Ok(format!(
+        "The recipe list now follows the system appearance.\n\n| Language | Light | Dark |\n|---|---|---|\n| es | {} | {} |\n| en | {} | {} |\n\nBoth languages fit without cut text.",
+        cells[0], cells[1], cells[2], cells[3]
+    ))
+}
+
 pub(super) fn outcome_card(report: &mut Report, user: &User, id: &str, what: &str) -> Result<()> {
     wait(report, what, || {
         let (card, seen) = card_in_inbox(user, id)?;
@@ -234,6 +257,18 @@ pub fn run(sandbox: &Sandbox) -> Result<()> {
             })?;
         }
 
+        request(report, &fakes, &user, &task_script("req-screenshots", "t-screenshots", "Dark mode for the recipe list"), "Dark mode for the recipe list")?;
+        let styling = launched(report, &fakes, "t-screenshots")?;
+        state(report, &user, "t-screenshots", WORKING)?;
+        let delivery = Step::Call { tool: "present_result".into(), arguments: serde_json::json!({
+            "task_id": "t-screenshots", "interaction_id": "result-screenshots", "language": crate::sandbox::card_language(),
+            "title": "Dark mode for the recipe list", "need": "Review the result",
+            "targets": [{"kind": "text", "text": "Dark mode screenshots"}], "is_final": true,
+            "content": {"kind": "report", "body": screenshots(sandbox)?},
+        }) };
+        act(report, &fakes, &styling, "the node delivers a table of screenshots", &[delivery])?;
+        outcome_card(report, &user, "result-screenshots", "the delivery with screenshots is ready to review")?;
+
         let mut done = task_script("req-done", "t-done", "Fix the typo in the README");
         done.summary = Some("The README spells the install command right again: PR #42 merged.".into());
         request(report, &fakes, &user, &done, "Fix the typo in the README")?;
@@ -302,6 +337,6 @@ pub fn run(sandbox: &Sandbox) -> Result<()> {
     if summary.contains("❌") {
         bail!("seeding failed:\n{summary}");
     }
-    println!("Seeded: working, one waiting for it, question, a card with an image and a video, research with documents, secret, reviews (checks passed, failing, running, no CI, conflicts), open PRs Alondra delivered when their tasks were closed (failing checks, green, and one handed back to resolve its conflicts), finished, after-merge and interrupted tasks on Mac 1, an answered request, a review on Mac 2, a pairing request on Mac 1.");
+    println!("Seeded: working, one waiting for it, question, a card with an image and a video, research with documents, a delivery with a table of screenshots, secret, reviews (checks passed, failing, running, no CI, conflicts), open PRs Alondra delivered when their tasks were closed (failing checks, green, and one handed back to resolve its conflicts), finished, after-merge and interrupted tasks on Mac 1, an answered request, a review on Mac 2, a pairing request on Mac 1.");
     Ok(())
 }
