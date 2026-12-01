@@ -1,0 +1,56 @@
+id = "github-reads"
+owns = [
+  "crates/engine-ports/src/github_limit.rs",
+  "crates/github-gh/src/cli.rs",
+  "crates/github-gh/src/batch.rs",
+  "crates/engine-github/src/domain_github.rs",
+  "crates/engine-github/src/github_calls.rs",
+]
+inputs = [
+  "crates/engine-ports/src/github.rs",
+  "crates/engine-ports/src/lib.rs",
+  "crates/github-gh/src/lib.rs",
+  "crates/github-gh/src/prs.rs",
+  "crates/github-gh/src/merges.rs",
+  "crates/engine-github/src/lib.rs",
+  "crates/engine-github/src/domain_merges.rs",
+  "crates/engine-github/src/domain_verdicts.rs",
+  "crates/engine-github/src/open_pr_sweep.rs",
+  "crates/engine-github/src/github_world.rs",
+  "crates/daemon-server/src/client_routes/pr_details.rs",
+  "crates/daemon-server/src/views/live.rs",
+  "crates/view-model/src/components.rs",
+  "crates/view-model/src/live.rs",
+  "crates/views/src/status.rs",
+  "crates/cli-tui/src/tui/draw.rs",
+  "crates/alondrad/src/assemble.rs",
+  "crates/scenarios/src/format.rs",
+  "crates/scenarios/src/runner.rs",
+  "apple/iOS/UI/Sources/Triage/TriageView.swift",
+  "apple/macOS/Workspace/DeliveryBanner.swift",
+]
+depends_on = []
+
+[[suite]]
+id = "adapter"
+run = ["bazelisk", "test", "//crates/github-gh:github_gh_test"]
+tests = ["crates/github-gh/src/limit_tests.rs", "crates/github-gh/src/batch_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "engine"
+run = ["bazelisk", "test", "//crates/engine-github:engine_github_test"]
+tests = ["crates/engine-github/src/github_reads_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "views"
+run = ["bazelisk", "test", "//crates/views:views_test"]
+tests = ["crates/views/src/github_limit_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "scenarios"
+run = ["bazelisk", "test", "//crates/scenarios:scenarios_test"]
+tests = ["crates/scenarios/cases/github-rate-limit-waits-for-the-reset-without-a-card/scenario.toml"]
+timeout_minutes = 60
