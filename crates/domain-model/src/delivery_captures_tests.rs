@@ -130,3 +130,11 @@ fn a_final_delivery_may_carry_a_hundred_captures_of_ten_megabytes() {
     let hundred: Vec<_> = (0..MOST_CAPTURES).map(stored).collect();
     assert!(crate::AttachmentRef::validate_list(&hundred).is_ok());
 }
+
+const BOUNDARY: &str = include_str!("../../../specs/delivery-captures/boundary.toml");
+
+// spec: delivery-captures.boundary/depends-on-no-component
+#[test]
+fn the_captures_check_depends_on_no_component() {
+    assert!(BOUNDARY.contains("depends_on = []"), "{BOUNDARY}");
+}

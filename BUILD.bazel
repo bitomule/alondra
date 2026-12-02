@@ -133,6 +133,11 @@ exports_files(
 )
 
 exports_files(
+    ["specs/delivery-captures/boundary.toml"],
+    visibility = ["//crates/domain-model:__pkg__"],
+)
+
+exports_files(
     ["specs/stage-handover/boundary.toml"],
     visibility = ["//crates/engine-kernel-api:__pkg__"],
 )
