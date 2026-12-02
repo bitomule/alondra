@@ -1113,6 +1113,7 @@ mod tests {
         assert!(listed(&repo, &targeting_upstream, &Tips::new()).is_empty(), "its pull request targets the upstream's branch: before GitHub reports that branch's tip, it compares with the upstream's head");
     }
 
+    // spec: task-flow.blocked-delivery/base-missing-is-refused
     #[test]
     fn a_tip_of_the_base_the_worktree_lacks_is_refused_instead_of_listing_the_whole_ledger() {
         let repo = Repo::new(base());
