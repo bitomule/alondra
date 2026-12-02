@@ -866,6 +866,10 @@ impl Context<'_> {
                 self.edge(index)?.end_turn(task, None).map_err(|why| Self::failed(index, why))?;
                 self.settle().await?;
             }
+            Step::Background { task, command } => {
+                self.edge(index)?.leave_running(task, command).map_err(|why| Self::failed(index, why))?;
+                self.settle().await?;
+            }
             Step::LostResponse { task } => {
                 self.edge(index)?.lose_response(task).map_err(|why| Self::failed(index, why))?;
                 self.settle().await?;

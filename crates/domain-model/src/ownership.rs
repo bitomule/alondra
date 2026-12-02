@@ -352,6 +352,13 @@ impl DomainState {
         if asks_the_orchestrator {
             return Some(alondra_domain::Obligation { party: alondra_domain::Party::Alondra, owed: alondra_domain::Owed::Answer, ..obligation });
         }
+        let works_on_what_was_sent_back = lifecycle.phase() == alondra_domain::TaskPhase::Delivered
+            && (obligation.party, obligation.owed) == (alondra_domain::Party::User, alondra_domain::Owed::User)
+            && self.task_handed_back(task).is_some()
+            && lifecycle.working_on_reply() == Some(alondra_domain::Worker::OwnWork);
+        if works_on_what_was_sent_back {
+            return Some(alondra_domain::Obligation { party: alondra_domain::Party::Provider, owed: alondra_domain::Owed::OwnWork, ..obligation });
+        }
         let replans = self.tasks.get(task).is_some_and(|t| !t.over() && !t.archived && !t.started && t.agent_id.is_none()
             && matches!(t.state, TaskState::NotStarted | TaskState::WaitingDependency) && needs_replan(t));
         Some(if replans { alondra_domain::Obligation { party: alondra_domain::Party::Alondra, owed: alondra_domain::Owed::Replan, ..obligation } } else { obligation })
