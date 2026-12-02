@@ -1,0 +1,10 @@
+stateDiagram-v2
+  [*] --> Waiting: c on a node or a passage
+  Waiting --> Waiting: edited, removed, or another client adds one
+  Waiting --> Orphaned: a new proposal drops its element
+  Waiting --> Sent: s, or Send them instead of approving
+  Orphaned --> Sent: s
+  Waiting --> Dropped: Approve and drop them, or the task ends
+  Orphaned --> Dropped: Approve and drop them, or the task ends
+  Sent --> [*]
+  Dropped --> [*]
