@@ -28,6 +28,7 @@ mod open_pr;
 mod branch_refresh_rules;
 mod plan_review;
 mod pr_identity;
+mod requested_changes;
 mod scheduled_launch;
 mod snooze;
 mod spec_rules;
@@ -36,7 +37,7 @@ mod validation_rules;
 mod stage_rules;
 mod stall;
 
-pub(crate) use self::{account_login::*, account_settings::*, provider_access::*, compaction::*, continuation_rules::*, decisions::*, effect::*, mcp::*, mcp_wait::*, node_machine::*, open_pr::*, plan_review::*, pr_identity::*, scheduled_launch::*, snooze::*, spec_rules::*, stage_rules::*, stall::*, validation_rules::*};
+pub(crate) use self::{account_login::*, account_settings::*, provider_access::*, compaction::*, continuation_rules::*, decisions::*, effect::*, mcp::*, mcp_wait::*, node_machine::*, open_pr::*, plan_review::*, pr_identity::*, requested_changes::*, scheduled_launch::*, snooze::*, spec_rules::*, stage_rules::*, stall::*, validation_rules::*};
 
 type Result<T, E = DomainError> = std::result::Result<T, E>;
 
@@ -1374,6 +1375,7 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
     retire_cards_of_ended_tasks(&mut next, &mut effects)?;
     reconcile_snoozed_cards(&mut next, domain, &mut effects);
     forget_what_ended_tasks_allowed(&mut next);
+    drop_requested_changes_of_ended_tasks(&mut next);
     reopen_requests_with_open_tasks(&mut next);
     close_finished_messages(&mut next);
     close_delivered_plans(&mut next, domain, &mut created, &mut effects)?;
@@ -2822,6 +2824,7 @@ pub(crate) fn apply(
             {
                 plan_waits(domain, task_id)?;
                 plan_specs_refusal(domain, task_id)?;
+                plan_requested_changes_refusal(domain, task_id)?;
             }
             let a = Answer {
                 attachments: attachments.clone(),
@@ -4064,6 +4067,21 @@ pub(crate) fn apply(
         }
         Command::ReviseSpecs { task_id, expected, level, files, check } => {
             revise_specs(domain, actor, task_id, *expected, *level, files, check)?;
+        }
+        Command::AskRequestedChange { task_id, change_id, element, title, text, at } => {
+            ask_requested_change(domain, actor, task_id, change_id, element, title, text, *at)?;
+        }
+        Command::EditRequestedChange { task_id, change_id, text } => {
+            edit_requested_change(domain, actor, task_id, change_id, text)?;
+        }
+        Command::RemoveRequestedChange { task_id, change_id } => {
+            remove_requested_change(domain, actor, task_id, change_id)?;
+        }
+        Command::SendRequestedChanges { task_id, change_ids } => {
+            send_requested_changes(domain, actor, task_id, change_ids, effects, created, lifecycles)?;
+        }
+        Command::ApproveDroppingRequestedChanges { interaction_id } => {
+            approve_dropping_requested_changes(domain, actor, interaction_id, effects, created, lifecycles)?;
         }
         Command::RecordSpecSettings { task_id, problem } => {
             record_spec_settings(domain, actor, task_id, problem.as_ref())?;

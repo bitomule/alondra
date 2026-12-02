@@ -466,6 +466,9 @@ pub struct TaskSpecs {
     /// not: nothing about the task's specs is approved or delivered until they can.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settings: Option<SpecProblem>,
+    /// What the user asked the agent to change on its plan or delivery, waiting to be sent.
+    #[serde(default, skip_serializing_if = "crate::requested_changes::RequestedChanges::is_empty")]
+    pub requested: crate::requested_changes::RequestedChanges,
 }
 
 impl TaskSpecs {
@@ -1238,6 +1241,26 @@ pub fn part_of(draft: &SpecDraft, path: &str, scenario: Option<&str>, kind: engi
         engine::PartKind::Mockup => mockups,
     };
     cited.into_iter().find(|file| handle(file) == h)
+}
+
+/// The specs, scenarios and decisions a proposal holds, as the map names them:
+/// `spec:<spec>`, `scenario:<spec>/<scenario>` and `decision:<id>`.
+pub fn draft_elements(draft: &SpecDraft) -> std::collections::BTreeSet<String> {
+    let mut found = std::collections::BTreeSet::new();
+    for (path, content) in &draft.files {
+        let Some(text) = content.as_ref().and_then(SpecContent::text) else { continue };
+        match draft.check.dirs.kind(path) {
+            Some(SpecFileKind::Decision) => {
+                found.insert(format!("decision:{}", decision_fields(text).id));
+            }
+            _ => {
+                let Ok(spec) = engine::read_spec(path, text.as_bytes()) else { continue };
+                found.extend(spec.scenarios.iter().map(|scenario| format!("scenario:{}/{}", spec.id, scenario.id)));
+                found.insert(format!("spec:{}", spec.id));
+            }
+        }
+    }
+    found
 }
 
 /// The path and identifier of the scenario of `draft` with handle `h`.

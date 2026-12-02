@@ -13,45 +13,45 @@ const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
 const BASE: &str = "1111111111111111111111111111111111111111";
 const PR: &str = "github.com/example/repo#7";
 const WORKTREE: &str = "/repo/.claude/worktrees/t";
-const FULL: &str = "billing.refunds/full";
+pub(super) const FULL: &str = "billing.refunds/full";
 
 fn orchestrator() -> Actor {
     Actor::Orchestrator { generation: 0 }
 }
-fn the(s: &DomainState, id: &str) -> Task {
+pub(super) fn the(s: &DomainState, id: &str) -> Task {
     s.tasks[&TaskId::from(id)].clone()
 }
 
 // ---- A task without stages proposes and validates its own specs ----
 
 /// What the agent writes of refunds: a full refund now pays 40 EUR.
-fn refunds() -> String {
+pub(super) fn refunds() -> String {
     REFUNDS.replace("receives 30 EUR", "receives 40 EUR")
 }
 /// Task `t` without stages, its first agent `a` at work.
-fn unstaged() -> DomainState {
+pub(super) fn unstaged() -> DomainState {
     let mut s = world();
     task(&mut s, "t", None);
     must(&mut s, Actor::System, Command::RecordTaskStages { task_id: "t".into(), staged: false, reason: "Simple work".into(), selections: BTreeMap::new() });
     admit(&mut s, "a", 1);
     s
 }
-fn proposal(text: &str) -> Command {
+pub(super) fn proposal(text: &str) -> Command {
     let entries = [(REFUNDS_PATH, Some(text))];
     let check = specs::check(&Mem::project(), &changes(&entries), &specs::NoImages);
     Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files: vec![SpecFile::of(REFUNDS_PATH.into(), Some(text.into()))], check }
 }
-fn plan_card() -> Command {
+pub(super) fn plan_card() -> Command {
     let body = "# Refunds pay 40 EUR\n\n- [ ] Pay 40 EUR on a full refund (billing.refunds/full)\n";
     let card = CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, body);
     Command::RecordDecisionRequest { task_id: "t".into(), generation: 1, epoch: 7, hold: Hold::Plan, tool: Some("plan".into()), input: serde_json::json!({}), mcp_server: None,
         prompt: DecisionPrompt::Card { body: body.into(), options: Hold::Plan.options_offering(false), card } }
 }
-fn plan_id() -> InteractionId {
+pub(super) fn plan_id() -> InteractionId {
     decision_card_id(&"t".into(), 1, 7)
 }
 /// `unstaged`, whose agent proposed the refunds it wrote and presented its plan.
-fn proposed() -> DomainState {
+pub(super) fn proposed() -> DomainState {
     let mut s = unstaged();
     must(&mut s, node("a"), proposal(&refunds()));
     must(&mut s, Actor::System, plan_card());

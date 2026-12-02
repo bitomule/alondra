@@ -112,6 +112,7 @@ filegroup(
         "src/checks/spec_rules.rs",
         "src/checks/stall.rs",
         "src/delivery_validation.rs",
+        "src/requested_changes.rs",
         "src/specs.rs",
         "src/lifecycle.rs",
         "src/ownership.rs",

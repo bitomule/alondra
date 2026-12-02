@@ -37,6 +37,7 @@ pub(crate) fn propose_specs(domain: &mut DomainState, actor: &Actor, task_id: &T
     let specs = &mut domain.tasks.get_mut(task_id).expect("assigned").specs;
     specs.settings = None;
     specs.draft = Some(SpecDraft { level, files, check: check.clone(), revision, edited: false });
+    mark_orphans_of_the_proposal(domain, task_id);
     Ok(())
 }
 /// The user edits the proposal on the plan's card: `expected` is the revision of the proposal
@@ -65,6 +66,7 @@ pub(crate) fn revise_specs(domain: &mut DomainState, actor: &Actor, task_id: &Ta
     }
     specs.settings = None;
     specs.draft = Some(SpecDraft { level, files, check: check.clone(), revision, edited: true });
+    mark_orphans_of_the_proposal(domain, task_id);
     Ok(())
 }
 /// What Alondra last read of the settings of the task's worktree.

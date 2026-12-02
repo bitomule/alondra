@@ -1255,6 +1255,10 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::StageHandoverFailed { task_id, .. }
         | Command::ProposeSpecs { task_id, .. }
         | Command::ReviseSpecs { task_id, .. }
+        | Command::AskRequestedChange { task_id, .. }
+        | Command::EditRequestedChange { task_id, .. }
+        | Command::RemoveRequestedChange { task_id, .. }
+        | Command::SendRequestedChanges { task_id, .. }
         | Command::RecordSpecSettings { task_id, .. }
         | Command::RecordSpecsWritten { task_id, .. }
         | Command::RequestSpecChange { task_id, .. }
@@ -1283,6 +1287,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::Withdraw { interaction_id }
         | Command::RequestClarification { interaction_id, .. }
         | Command::AnswerQuestion { interaction_id, .. }
+        | Command::ApproveDroppingRequestedChanges { interaction_id }
         | Command::SettleSuggestion { interaction_id, .. }
         | Command::ReopenAnswer { interaction_id }
         | Command::LinkInteractionSubject { interaction_id, .. } => {

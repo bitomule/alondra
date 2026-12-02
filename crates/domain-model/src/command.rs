@@ -926,6 +926,36 @@ pub enum Command {
         #[serde(default)]
         check: crate::SpecCheck,
     },
+    /// The user asks the agent for a change on an element of the waiting plan or delivery; it
+    /// waits until the user sends every one together.
+    AskRequestedChange {
+        task_id: TaskId,
+        change_id: String,
+        element: String,
+        title: String,
+        text: String,
+        /// When it was asked for, in milliseconds since the Unix epoch.
+        at: u64,
+    },
+    EditRequestedChange {
+        task_id: TaskId,
+        change_id: String,
+        text: String,
+    },
+    RemoveRequestedChange {
+        task_id: TaskId,
+        change_id: String,
+    },
+    /// The user sends the waiting changes together as the card's request for changes. A sending
+    /// of changes the task no longer holds is refused: it was already made.
+    SendRequestedChanges {
+        task_id: TaskId,
+        change_ids: Vec<String>,
+    },
+    /// The user approves the waiting plan and drops the changes they had not sent.
+    ApproveDroppingRequestedChanges {
+        interaction_id: InteractionId,
+    },
     /// What Alondra last read of the settings of the task's worktree: why they cannot be read, or
     /// nothing when they can.
     RecordSpecSettings {
