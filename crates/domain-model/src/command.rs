@@ -162,6 +162,10 @@ pub enum Command {
         agent_id: AgentId,
         text: String,
     },
+    /// Whether the Mac's disk has less room than one more build needs, as the daemon measured it.
+    RecordDiskRoom {
+        short: bool,
+    },
     AdvanceOrchestratorGeneration {
         generation: u64,
     },
@@ -512,6 +516,20 @@ pub enum Command {
         pr_id: PrId,
         head: String,
         verdict: crate::MergeVerdict,
+    },
+    /// Alondra is about to push `to_head` to the branch of `pr_id`, which is at `from_head`.
+    RecordBranchRefresh {
+        pr_id: PrId,
+        from_head: String,
+        to_head: String,
+    },
+    /// What the pushed update left to decide was decided.
+    SettleBranchRefresh {
+        pr_id: PrId,
+    },
+    /// The planned update was never pushed.
+    DropBranchRefresh {
+        pr_id: PrId,
     },
     ObservePrMergeMethods {
         pr_id: PrId,

@@ -108,6 +108,7 @@ filegroup(
         "//crates/domain-rules:task_flow_files",
         "//crates/engine-kernel-api:stage_handover_files",
         "//crates/engine-sdk:stage_handover_files",
+        "//crates/engine-sdk:task_flow_files",
         "//crates/store:stage_handover_files",
         "//crates/views:account_usage_files",
         "//crates/daemon-engine:account_usage_files",
@@ -146,6 +147,8 @@ filegroup(
         "//crates/domain-model:branch_update_files",
         "//crates/engine-github:branch_update_files",
         "//crates/scenarios:branch_update_files",
+        "//crates/domain-rules:branch_update_files",
+        "//crates/store-sqlite:branch_update_files",
     ],
     visibility = ["//crates/spec-engine:__pkg__"],
 )

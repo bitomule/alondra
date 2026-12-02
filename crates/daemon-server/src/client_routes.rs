@@ -404,7 +404,8 @@ impl Client {
             let state = self.domain.state();
             self.details.refresh(&state, &*source).await;
             self.bring_pr_images(&state).await;
-            pr_details::hand_back_conflicts(&*self.domain, &self.details, &alondra_core::config::user_name());
+            let taken = self.bring_delivered_up_to_date().await;
+            pr_details::hand_back_conflicts_except(&*self.domain, &self.details, &alondra_core::config::user_name(), &taken);
             alondra_core::clock::sleep(DETAILS_INTERVAL).await;
         }
     }

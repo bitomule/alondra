@@ -30,6 +30,9 @@ fn unwired(home: &std::path::Path) -> anyhow::Result<domain_runtime::DomainRunti
 }
 
 pub mod api;
+pub mod branch_refresh_flow;
+#[cfg(test)]
+mod branch_refresh_flow_tests;
 pub mod domain_github;
 pub mod domain_merges;
 pub mod domain_verdicts;

@@ -1,0 +1,161 @@
+name = "a node that kept stopping with its pull request registered and not presented is told so, the orchestrator cannot close it and instructs it instead, and the pull request it then presents closes its planned task once merged, when the node's turn after the cleanup request ends at rest, across a restart of the daemon, and the task waiting on it starts"
+fixes = "#695"
+max_virtual = "2h"
+
+[[step]]
+do = "request"
+text = "Move the GitHub client behind a port"
+task = "t1"
+title = "Move the GitHub client behind a port"
+
+[[step]]
+do = "task"
+id = "t2"
+title = "Use the GitHub port in the engine"
+after = ["t1"]
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "plan"
+task = "t1"
+request = "plan"
+plan = "# Move the GitHub client behind a port\n\n- [ ] Move the GitHub client behind a port, with its adapter"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "plan-asked"
+screens = ["home"]
+
+[[step]]
+do = "press"
+presentation = "decision-t1-1-6"
+action = "accept"
+screen = "home"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "github-port"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 7
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "settle_stall"
+task = "t1"
+close = "The GitHub port and its adapter are in pull request #7"
+refused = "stall_never_closes"
+
+[[step]]
+do = "settle_stall"
+task = "t1"
+text = "Present pull request demo/app#7 with present_result"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d1"
+prs = [7]
+body = "The GitHub client is behind a port, with its adapter."
+links = ["https://github.com/demo/app/pull/7"]
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "presented-after-the-instruction"
+screens = ["home", "task:t1"]
+
+[[step]]
+do = "press"
+presentation = "d1"
+action = "merge"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "merged"
+screens = ["task:t1"]
+
+[[step.expect]]
+check = "pr_merged_into"
+pr = 7
+branch = "main"
+
+[[step]]
+do = "restart"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "closed"
+screens = ["tasks"]
+
+[[step.expect]]
+check = "task_state"
+task = "t1"
+state = "done"
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "Starting · since"

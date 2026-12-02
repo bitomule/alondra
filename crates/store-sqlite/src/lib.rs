@@ -73,6 +73,7 @@ const TASK_MODELS: &str = "CREATE TABLE IF NOT EXISTS task_models(task_id TEXT P
 /// sign-in; created on every open like task_models.
 const TASK_ACCOUNTS: &str = "CREATE TABLE IF NOT EXISTS task_accounts(task_id TEXT PRIMARY KEY REFERENCES tasks(id), account TEXT NOT NULL CHECK(length(account)>0));";
 /// What GitHub last said of merging each PR, for the head it names; created on every open like task_models.
+const BRANCH_REFRESHES: &str = "CREATE TABLE IF NOT EXISTS branch_refreshes(pr_id TEXT PRIMARY KEY, from_head TEXT NOT NULL CHECK(length(from_head)>0), to_head TEXT NOT NULL CHECK(length(to_head)>0), state TEXT NOT NULL CHECK(state IN ('planned','pushed','settled','dropped')));";
 const MERGE_VERDICTS: &str = "CREATE TABLE IF NOT EXISTS merge_verdicts(pr_id TEXT PRIMARY KEY, head TEXT NOT NULL CHECK(length(head)>0), verdict TEXT NOT NULL CHECK(json_valid(verdict)));";
 const TASK_USER_INPUTS: &str = "CREATE TABLE IF NOT EXISTS task_user_inputs(task_id TEXT PRIMARY KEY REFERENCES tasks(id), inputs TEXT NOT NULL CHECK(json_valid(inputs)));";
 /// The project each Task belongs to, set when it was created; created on every open like task_models.
@@ -114,6 +115,7 @@ CREATE TABLE IF NOT EXISTS account_usage(provider TEXT NOT NULL, account TEXT NO
 CREATE TABLE IF NOT EXISTS account_distribution(singleton INTEGER PRIMARY KEY CHECK(singleton=1), policy TEXT NOT NULL CHECK(policy IN('margin','chain')), move_when_exhausted INTEGER NOT NULL CHECK(move_when_exhausted IN(0,1)));";
 /// How this Mac merges PRs, as the user set it in Settings; no row is the default, squash.
 const MERGE_METHOD: &str = "CREATE TABLE IF NOT EXISTS merge_method(singleton INTEGER PRIMARY KEY CHECK(singleton=1), method TEXT NOT NULL CHECK(method IN('squash','merge','rebase')));";
+const DISK_ROOM: &str = "CREATE TABLE IF NOT EXISTS disk_room(singleton INTEGER PRIMARY KEY CHECK(singleton=1), short INTEGER NOT NULL CHECK(short IN(0,1)));";
 /// How nodes bring their PR's base into their branch, as the user set it in Settings; no row is the default, rebase.
 const BRANCH_UPDATE: &str = "CREATE TABLE IF NOT EXISTS branch_update(singleton INTEGER PRIMARY KEY CHECK(singleton=1), method TEXT NOT NULL CHECK(method IN('rebase','merge')));";
 /// What each node said last as a turn of it ended; created on every open like task_models.
@@ -699,6 +701,7 @@ impl DomainStore {
         tx.execute_batch(TASK_CREATIONS)?;
         tx.execute_batch(TASK_USER_INPUTS)?;
         tx.execute_batch(MERGE_VERDICTS)?;
+        tx.execute_batch(BRANCH_REFRESHES)?;
         tx.execute_batch(NODE_LAST_WORDS)?;
         tx.execute_batch(STOPPED_NODES)?;
         tx.execute_batch(MODEL_METRICS)?;
@@ -748,6 +751,7 @@ impl DomainStore {
         tx.execute_batch(ACCOUNTS)?;
         tx.execute_batch(MERGE_METHOD)?;
         tx.execute_batch(BRANCH_UPDATE)?;
+        tx.execute_batch(DISK_ROOM)?;
         tx.execute_batch(LAUNCH_QUEUE)?;
         tx.execute_batch(TASK_CLOSINGS)?;
         tx.execute_batch(POST_MERGE_CHECKS)?;
@@ -1971,6 +1975,8 @@ mod tests;
 mod write_cost_tests;
 #[cfg(test)]
 mod pr_identity_tests;
+#[cfg(test)]
+mod branch_refresh_tests;
 pub mod retention_fixtures;
 #[path = "load_bench.rs"]
 pub mod load_bench;

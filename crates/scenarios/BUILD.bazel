@@ -129,7 +129,7 @@ rust_link_test(
 sh_test(
     name = "scenarios_test",
     size = "medium",
-    shard_count = 16,
+    shard_count = 21,
     srcs = ["run_scenarios.sh"],
     data = [":host_relay", ":scenarios_runner"] + glob(["cases/**"]),
     env = {"HOME": ".", "TEST_EXECS": "own-sandbox", "TZ": "UTC"} | RELAY_ENV,
@@ -241,6 +241,10 @@ filegroup(
         "cases/a-presented-pull-request-whose-only-conflicts-are-ledgers-is-brought-up-to-date/scenario.toml",
         "cases/a-presented-pull-request-whose-ledger-expired-lists-it-again/scenario.toml",
         "cases/a-presented-pull-request-with-a-real-conflict-is-refused-as-before/scenario.toml",
+        "cases/an-accepted-pull-request-whose-only-conflicts-are-ledgers-is-merged-without-the-node/scenario.toml",
+        "cases/an-accepted-pull-request-whose-ledger-expired-goes-back-naming-it/scenario.toml",
+        "cases/an-accepted-pull-request-with-a-real-conflict-goes-back-as-before/scenario.toml",
+        "cases/a-delivered-pull-request-awaiting-review-is-brought-up-to-date/scenario.toml",
     ],
     visibility = ["//:__pkg__"],
 )
