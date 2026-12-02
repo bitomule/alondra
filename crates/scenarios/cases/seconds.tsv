@@ -35,6 +35,7 @@ recreated-repository-pr-keeps-its-own-card	1.72
 reply-after-login-expired-on-integrated-delivery	0.52
 reply-to-information-takes-it-out-of-the-inbox	0.23
 report-held-by-a-changed-repository-asks-where-it-goes	0.30
+requesting-changes-on-a-delivery-takes-the-task-out-of-review	2.19
 restart-loses-a-host-and-a-retake-brings-it-back	1.98
 restart-mid-turn-keeps-the-work	1.61
 spec-diagrams-and-mockups-are-approved-written-and-validated	5.32

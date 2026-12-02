@@ -105,6 +105,8 @@ filegroup(
         "//crates/scenarios:disk_gate_files",
         "//crates/daemon-server:disk_gate_files",
         "//crates/domain-rules:task_flow_files",
+        "//crates/provider-claude:task_flow_files",
+        "//crates/scenarios:task_flow_files",
         "//crates/engine-kernel-api:stage_handover_files",
         "//crates/engine-sdk:stage_handover_files",
         "//crates/engine-sdk:task_flow_files",
