@@ -2303,7 +2303,7 @@ impl DomainState {
             .ok_or_else(|| DomainError::new("conflict", format!("Task {task} has no execution to lose")))?;
         self.sdk_execution(task, generation, lifecycles)?;
         self.validator_lost(task);
-        if self.tasks.get(task).is_some_and(|task| task.pending_selection.is_some()) {
+        if self.tasks.get(task).is_some_and(|task| task.pending_selection.is_some() || task.stages.handover.as_ref().is_some_and(|handover| !handover.refused)) {
             return Ok(());
         }
         let cards: Vec<(InteractionId, WaitReason)> = self.lifecycle(lifecycles, task)?.cards().into_iter().map(|(card, reason)| (card.clone(), reason)).collect();
