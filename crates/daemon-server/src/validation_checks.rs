@@ -1118,6 +1118,22 @@ mod tests {
         assert_eq!(check(&repo, state), Ok(DeliveryCheck::NotGated));
     }
 
+    // spec: task-flow.specs-without-stages/unvalidated-legacy-refused
+    #[test]
+    fn a_pull_request_commit_alondra_cannot_read_refuses_a_task_that_already_reads_as_a_project_with_specs() {
+        let (repo, mut state) = changing(base(), &[file("crates/billing/src/lib.rs")], false);
+        let task_id = TaskId::from("t");
+        let tips: BTreeMap<_, _> = state.open_prs(&state.tasks[&task_id]).map(|pr| (pr.id.clone(), github_base(&pr.base, sha('0')))).collect();
+        assert_eq!(spec_reading::read_delivery(&repo, &state, &task_id, &tips).map(|readings| readings.len()), Ok(1), "its pull request's commit is read");
+        let task = state.tasks.get_mut(&task_id).unwrap();
+        task.validation.push_reading(alondra_domain_model::CommitReading { commit: sha('1'), worktree: false, specs: true, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0 });
+        let pr = state.pull_requests.values_mut().next().unwrap();
+        pr.head = sha('9');
+
+        let refused = spec_reading::read_delivery(&repo, &state, &task_id, &tips).unwrap_err();
+        assert!(refused.contains("cannot be read"), "{refused}");
+    }
+
     // spec: task-flow.uncovered-files/many-uncovered
     #[test]
     fn many_uncovered_files_are_kept_by_count_and_named_twenty_at_a_time() {

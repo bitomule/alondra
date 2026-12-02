@@ -175,7 +175,7 @@ pub struct GitHubBase {
 
 pub fn read_delivery(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId, tips: &BTreeMap<PrId, GitHubBase>) -> Result<Vec<CommitReading>, String> {
     let Some(task) = state.tasks.get(task_id) else { return Ok(vec![]) };
-    let gated = task.gated();
+    let gated = task.gated() || task.validates_itself();
     let Some(root) = port.own(state, task_id) else {
         return if !gated || state.open_prs(task).next().is_none() { Ok(vec![]) } else { Err("the task's worktree is gone, so its pull request cannot be read".into()) };
     };
