@@ -1199,6 +1199,8 @@ fn the_base_branch_adding_a_section_after_the_one_the_task_added_at_the_end_is_n
     let base = trimmed(page("Billing", &[("billing.invoices", "Invoices changed on main."), ("billing.credits", "Credits.")]));
     let head = trimmed(page("Billing", &[("billing.invoices", "Invoices changed on main."), ("billing.disputes", "Disputes."), ("billing.credits", "Credits.")]));
     assert_eq!(delivered_tree(&s, repository(&head), repository(&base)), None);
+}
+
 // ---- A decision on the specs the user has still to make is a wait for the user ----
 
 fn lifecycle(s: &DomainState) -> std::sync::Arc<alondra_domain::TaskLifecycle> {
