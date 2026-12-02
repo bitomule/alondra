@@ -394,8 +394,8 @@ fn a_task_without_stages_that_waits_for_the_users_decision_on_its_specs_is_not_t
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading });
     let told_before = super::spec_tests::told(&s).len();
     for _ in 0..3 {
-        let refused = exec(&mut s, Actor::Orchestrator { generation: 0 }, Command::CancelTask { task_id: "t".into(), reason: None }).expect_err("alondra delivers nothing while the user decides");
-        assert!(refused.to_string().contains("no_effect"), "{refused}");
+        deliver_for_the_node(&mut s);
+        assert!(task(&s).final_presentation.is_none(), "alondra delivers nothing while the user decides");
     }
     assert_eq!(super::spec_tests::told(&s).len(), told_before, "the node is not woken while the user's decision is open");
     assert!(task(&s).open_pr.is_none(), "nothing is retried while the user decides");
