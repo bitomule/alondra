@@ -84,6 +84,9 @@ compiles_incrementally_test(
 filegroup(
     name = "branch_update_files",
     srcs = [
+        "src/branch_refresh_flow.rs",
+        "src/branch_refresh_flow_tests.rs",
+        "src/domain_merges.rs",
         "src/github_world.rs",
     ],
     visibility = ["//:__pkg__"],

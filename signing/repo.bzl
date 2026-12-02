@@ -1,3 +1,5 @@
+load("//signing:profiles.bzl", "signing_build_file", "signing_source")
+
 def _signing_dir(rctx):
     configured = rctx.getenv("ALONDRA_SIGNING_DIR")
     if configured:
@@ -30,11 +32,13 @@ def _alondra_signing_impl(rctx):
             if entry.basename.endswith((".mobileprovision", ".provisionprofile")):
                 profiles.append(entry.basename)
                 rctx.symlink(entry, entry.basename)
-    source = rctx.read(local if local.exists else example)
-    if not [line for line in source.splitlines() if line.startswith("TEAM_ID")]:
-        source += "\n" + _team_id_line(rctx, profiles, directory) + "\n"
+    source = signing_source(
+        rctx.read(local if local.exists else example),
+        profiles,
+        lambda: _team_id_line(rctx, profiles, directory),
+    )
     rctx.file("signing.bzl", source)
-    rctx.file("BUILD.bazel", "exports_files([\"signing.bzl\"] + {})\n".format(repr(profiles)))
+    rctx.file("BUILD.bazel", signing_build_file(profiles))
 
 alondra_signing = repository_rule(
     implementation = _alondra_signing_impl,
