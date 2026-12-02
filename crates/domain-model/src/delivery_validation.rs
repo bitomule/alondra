@@ -109,7 +109,7 @@ impl Task {
     /// validates it, with the same round as a task in stages, when the user approved its specs or
     /// when Alondra read a commit of it that the spec engine reads as a project with specs.
     pub fn validates_itself(&self) -> bool {
-        !self.stages.staged && (self.specs.approved.is_some() || self.reads_as_project_with_specs())
+        !self.stages.staged && (self.specs.approved.is_some() || !self.validation.rounds.is_empty() || self.reads_as_project_with_specs())
     }
 
     fn reads_as_project_with_specs(&self) -> bool {

@@ -271,6 +271,15 @@ fn a_task_without_approved_specs_validates_what_the_engine_lists_itself() {
     assert_eq!(the(&s, "t").stages.handover, None);
 }
 
+// spec: task-flow.specs-without-stages/validates-without-approved-specs
+#[test]
+fn a_task_without_approved_specs_keeps_validating_itself_when_its_readings_are_gone() {
+    let mut s = unstaged_with_pr(true, vec![item(LEGACY, ValidationKind::Adequate)]);
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![item(LEGACY, ValidationKind::Adequate)], scope: vec![] });
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.readings.clear();
+    assert!(the(&s, "t").validates_itself() && !the(&s, "t").gated(), "its own round keeps it validating itself");
+}
+
 // spec: task-flow.specs-without-stages/no-specs-delivered-as-before
 #[test]
 fn a_task_without_approved_specs_whose_pull_request_commit_lists_nothing_delivers_as_before() {
