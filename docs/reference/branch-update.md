@@ -10,7 +10,7 @@ Some files are records derived from the rest of the repository, like the spec le
 ## What a node sees when it presents
 <!-- section: branch-update.presented-pr-overview explains: branch-update.presented-pr -->
 
-A node that presents a pull request whose only conflicts with its base are derived files gets its branch brought up to date instead of a conflict to resolve. The presentation is refused once with `pr_branch_updated`, naming the new head, and the node presents again at that head. If an entry taken from the base no longer holds there, the presentation is refused with `validation_required` naming it, as for any delivery. A conflict in any other file is refused with `pr_conflicts`, as before.
+A node that presents a pull request whose only conflicts with its base are derived files gets its branch brought up to date instead of a conflict to resolve. The presentation is refused once with `pr_branch_updated`, naming the new head, and the node presents again at that head. If an entry taken from the base no longer holds there, the presentation is refused naming it to validate again, as for any delivery. A conflict in any other file is refused with `pr_conflicts`, as before.
 
 ## What counts as changed after validation
 <!-- section: task-flow.changes-from-the-base-overview explains: task-flow.changes-from-the-base -->

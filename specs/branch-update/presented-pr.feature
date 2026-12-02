@@ -34,7 +34,7 @@ Feature: A presented pull request whose only conflicts are derived files is brou
     Given pull request 7 was brought up to date with "main" at a new head
     And the ledger entry taken from "main" for the suite "billing/unit" holds a fingerprint other than that of the suite's inputs on that head
     When the node presents pull request 7 at that head as its final result
-    Then the presentation is refused with "validation_required" naming exactly the suite "billing/unit"
+    Then the presentation is refused with "validation_pending" naming exactly the suite "billing/unit"
 
   @id:real-conflict-refused-as-before
   Scenario: A conflict in a file that is not derived is refused as before
