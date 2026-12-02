@@ -84,12 +84,21 @@ home even when HOME is overridden. See [account login](../crates/cli/src/account
 
 The daemon also reads macOS process and resource information: process ancestry/liveness through
 libproc/sysctl, memory pressure and swap counters, the memory the kernel keeps wired, the name and memory size of the running processes that do not descend from the daemon (read at each sample, kept in memory and shown only on the card that asks you to free memory when it holds the queue with no node working), and free space of the startup disk, and once at
-each launch of the folder the task's worktree goes in. It keeps admission/incident measurements under Alondra's home and raises
+each launch of the folder the task's worktree goes in. To know whether a disk builds write to is
+full, once between two samples of the Mac it reads the volume (mount point, whether it is local and
+writable, and its free space) of each queued or open task's project checkout, of the worktrees of
+that project's open tasks, of the chosen worktrees folder and of each path a node named in
+`wait_for_machine`, and of where links lead: it lists the entries at the root of those checkouts and
+worktrees and one level inside their hidden folders other than `.git` (at most 1024 of each folder)
+and follows the links among them that point to a folder. It reads no file's contents there, writes
+and deletes nothing, and keeps only the named paths, in `machine-incident.json`, while their task is
+open. It keeps admission/incident measurements under Alondra's home and raises
 its own open-file soft limit when needed. These probes do not require walking the disk's files.
 See [the process table and its signals](../crates/system/src/lib.rs),
 [what a paused node still runs](../crates/engine-admission/src/process_watch.rs),
 [machine measurements](../crates/system/src/machine.rs),
 [disk measurements](../crates/system/src/disk.rs),
+[the disks builds write to](../crates/engine-admission/src/build_volumes.rs),
 [incident records](../crates/engine-admission/src/machine_watch.rs) and
 [file limit](../crates/daemon-server/src/open_files.rs).
 

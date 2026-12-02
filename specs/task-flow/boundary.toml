@@ -24,6 +24,10 @@ inputs = [
   "docs/architecture/specs.md",
   "docs/architecture/state-machines.md",
   "tools/prose_decisions_allowlist.tsv",
+  "crates/domain-model/src/lifecycle.rs",
+  "crates/domain-model/src/refusal.rs",
+  "plugin/skills/alondra/SKILL.md",
+  "plugin-orchestrator/skills/alondra-orchestrator/SKILL.md",
 ]
 depends_on = ["spec-engine"]
 

@@ -324,6 +324,26 @@ pub(crate) fn settle_spec_card(domain: &mut DomainState, card: &InteractionId, o
     }
     tell(domain, &task_id, text, lifecycles)
 }
+/// While a card on the task's specs waits for the user, the task already waits for them: a
+/// blocking card of its agent to the user is refused when it is sent, never withdrawn later.
+pub(crate) fn refuse_blocking_during_spec_decision(domain: &DomainState, actor: &Actor, scope: &Scope, recipient: &Recipient, blocking: bool) -> Result<()> {
+    let (Actor::Agent { .. }, Scope::Task { task_id }, Recipient::User, true) = (actor, scope, recipient, blocking) else { return Ok(()) };
+    match domain.open_spec_decision(task_id) {
+        Some(card) => refuse("spec_decision_open", "blocking", &format!(
+            "Your task already waits for the user's decision on its specs, on card {card}: that card is the wait, so ask nothing about it and end your turn. To ask the user about something else, send it with blocking false.")),
+        None => Ok(()),
+    }
+}
+/// A task whose card on its specs waits for the user is not stopped: the orchestrator raises no
+/// problem about it.
+pub(crate) fn refuse_problem_during_spec_decision(domain: &DomainState, actor: &Actor, scope: &Scope) -> Result<()> {
+    let (Actor::Orchestrator { .. }, Scope::Task { task_id }) = (actor, scope) else { return Ok(()) };
+    match domain.open_spec_decision(task_id) {
+        Some(card) => refuse("spec_decision_open", "scope", &format!(
+            "Task {task_id} waits for the user's decision on its specs, on card {card}: it is not stopped and the user decides there. Raise no problem about it: Alondra tells its node once the user decides.")),
+        None => Ok(()),
+    }
+}
 pub(crate) fn refusal(code: &str, field: &str, message: &str) -> DomainError {
     refuse::<()>(code, field, message).expect_err("a refusal is an error")
 }

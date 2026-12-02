@@ -1188,7 +1188,12 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
 - **Delivery guard**: the lifecycle records a delivery of a task in stages (`Presented`, M-LIFE-1)
   only through `DomainState::decide`, which asks `delivery_check` first: the one guard, whoever
   delivers. The commits it checks are the heads of the delivery's pull requests, or, without one,
-  the worktree's last reading. In order: `validation_unread` (a commit without a reading);
+  the worktree's last reading. In order: `spec_change_open` (a decision about the specs waits: a
+  requested or proposed change of them, or the card that asks the user how the task goes on once
+  its validation could not succeed, `validation.exhausted`; nothing is read, delivered or sent back
+  to anyone until it is decided, so an unread commit or a commit Alondra could not read does not
+  wake the node while the decision waits);
+  `validation_unread` (a commit without a reading);
   `validation_unread` also for a pull request's reading without `tip` or read for a base branch
   other than the pull request's current one; `pr_base_unexpected` (a pull request of a task in
   stages targets neither the default branch nor the branch of the task it is stacked on, also
@@ -1199,8 +1204,7 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   commit holds spec files otherwise than its base or the user approved them, turning specs off
   included); `files_without_spec` (a delivered commit changes files no boundary names and no `ignore`
   pattern matches, in every task of a project with specs); then for each commit of a project with specs, `validation_required` (implementer) or `validation_pending`
-  (validator) when the engine lists anything there, `spec_change_open` (a change of the specs
-  waits), `ledger_unrecorded` for a ledger entry no validator recorded with that fingerprint and
+  (validator) when the engine lists anything there, `ledger_unrecorded` for a ledger entry no validator recorded with that fingerprint and
   verdict, neither for the delivering task nor for a task it continues along its chain of
   continuations (`DomainState::validation_record`, which stops at a missing or already seen task),
   and, for a validator, `changed_after_validation` when anything but the ledger changed
@@ -1258,7 +1262,20 @@ transitions = ["Running -> Met", "Running -> Unmet", "Running -> Incomplete", "I
   fingerprint, and keeps the record; a validator that ends before it records leaves its
   `Running` items `Incomplete`, and the next validator of the round owes them again (`Running`).
   `Incomplete` never counts as passed or failed.
-- **Persistence and restart**: inside its round's row of `task_validations`.
+- **Concurrency**: a validator's `record_validation`, like `ready_for_validation`, is answered
+  within the delivery budget (`delivery_review.rs::DeliveryReviews::validate`): with its outcome,
+  or `validation_pending` while the work goes on without the call. The same call sent again by
+  the same sender with the same arguments joins the work under way, whatever its command id
+  (`domain_api.rs::validation_fingerprint`); a different record runs on its own. Alondra reads the
+  round's commit before the command enters the producer workers, so a slow git never holds back
+  other nodes' cards, and two calls that need the same commit share one reading
+  (`validation_checks.rs::CommitReadings`). A record that runs again after its outcome was handed
+  over replaces the record of the same subject, kind and fingerprint (`ValidationRecord`s are kept
+  once per fingerprint by `TaskValidation::push_record`).
+- **Persistence and restart**: inside its round's row of `task_validations`. The readings of the
+  last 8 commits a validation needed are an in-memory copy of git's objects, never a source of
+  truth: a commit never changes, a reading git could not finish is not kept, and a restart reads
+  the commit again. A call running when the daemon stops stored nothing; the node sends it again.
 
 ## Cards, plans, documents and requests (`CARDS`)
 
@@ -2939,6 +2956,7 @@ truth = ["memory", "file:machine-incident.json"]
 
 ### M-ENGINE-12 · Waits declared for the machine (implicit, between the watch and the gate)
 
+
 ```toml state-machine
 id = "M-ENGINE-12"
 code = ["crates/engine-admission/src/machine_watch.rs::Declared", "crates/engine-admission/src/machine_watch.rs::waiters"]
@@ -2953,6 +2971,9 @@ truth = ["file:machine-incident.json", "file:admission.json"]
   copies of the same wait).
 - **States**: declared, or forgotten. It is forgotten in `waiters` (`:882-904`) when the node has a later turn or
   `is_closed`, and in `Action::Release` (`:940-944`).
+- **Named paths**: a wait for the disk may name the path that could not be written. It is recorded before the wait
+  (`name_full_path`, `admission.rs`), so the gate never lets the node back before it watches that path's volume; see
+  M-ENGINE-30.
 - **Notes**:
   - a session the engine no longer knows (no `turn` and no `is_closed`, for example after a restart) stays in
     `declared` forever. Harmless: it only supplies the names for a card that no longer exists;
@@ -4244,6 +4265,44 @@ Minor notes without finding status:
   file retention (#503).
 - `raise_capacity_card` checks and creates outside the `authority` lock (`:558-575`), and its id carries
   `now_millis`. Two starts that fail for capacity at the same time can leave two cards (S3, very rare since #364).
+
+### M-ENGINE-30 · Build volumes that hold a start (implicit, derived)
+
+```toml state-machine
+id = "M-ENGINE-30"
+code = ["crates/engine-admission/src/build_volumes.rs::Named", "crates/engine-admission/src/build_volumes.rs::Checkouts", "crates/engine-admission/src/build_volumes.rs::Readings", "crates/engine-admission/src/admission.rs::volume_held_last"]
+truth = ["memory", "file:machine-incident.json"]
+```
+
+- **Kind**: implicit. Whether a start is held by a volume other than the Mac's own is derived at each gate snapshot
+  (`volume_held_last`) from the domain's open tasks, their launch plans and worktrees, the chosen worktrees folder, the
+  named paths and the disks as read since the last sample. No incident, card or timer of its own.
+- **Source of truth**:
+  - `Named` (task → at most 8 paths its node named), **saved** in `machine-incident.json`; the only fact kept. An
+    older daemon's file has no such field and reads as none;
+  - `Checkouts` (launch folder of each open task, a copy of its stored launch plan) and `Readings.volumes` / `links`:
+    caches in memory, read again after each new sample;
+  - `Readings.low` (volumes that were low, for the margin to recover): memory only.
+- **States of a queued start**: free, or held by one volume (the one with least free). A held one goes behind every
+  free one (`Hold::BuildDisk`), keeping its order among the held.
+- **Transitions**:
+
+| From | Event [guard] | To / effect |
+|---|---|---|
+| free | a watched volume is under 5 GB usable or 2 GB free | held |
+| held | the volume has 7 GB usable and 3 GB free, or cannot be read, or is read-only or on the network | free |
+| held | no folder, link or named path of the task leads to it any more | free |
+| any | its task is over | gone from the queue; its named paths are forgotten at the next sample (`forget_named`) |
+
+- **No state without a way out**: the row names the disk and how it was reached, so the user frees space there,
+  deletes the link or unmounts it; an unreadable volume never holds. Nodes at work are never held by it.
+- **Old facts**: naming the same path again moves it to the end of the list and holds nothing twice.
+- **Persistence and restart**: the named paths survive; the margin does not, so after a restart a volume holds only
+  while under the low line, as the Mac's own disk does.
+- **Concurrency**: the launch plans are read with the live read connection before the gate is locked
+  (`learn_checkouts`, called by `queued_launches`). `Checkouts` and `Readings` have their own leaf mutexes; `Named`
+  is under the `Mutex<Record>`. `Readings` is emptied by each new sample (`sample`) and by a newly named path.
+- **Time**: decides nothing; every change follows a sample, a named path or a domain fact.
 
 ## Persistence, journals, deferred effects and restarts (`STORE`)
 

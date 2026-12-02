@@ -181,6 +181,12 @@ impl Disk for Disks {
     fn space(&self, path: &Path) -> Option<Space> {
         disk::space(path)
     }
+    fn volume(&self, path: &Path) -> Option<alondra_engine_ports::disk::Volume> {
+        disk::volume(path)
+    }
+    fn links(&self, folder: &Path) -> Vec<PathBuf> {
+        disk::links(folder)
+    }
 }
 
 pub struct GitWorktrees {

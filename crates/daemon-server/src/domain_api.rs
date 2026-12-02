@@ -880,6 +880,17 @@ async fn execute_command<H: DomainHost>(
             }
             return answered(delivered);
         }
+        if let Some(call) = validation_call(&principal, &envelope.command) {
+            let fingerprint = validation_fingerprint(&token, &envelope.command);
+            let reviews = host.clone();
+            let started = clock::instant();
+            let answer = reviews.delivery_reviews().validate(fingerprint, move || producer_command(host, principal, token, envelope)).await;
+            match &answer {
+                Ok(_) => log!("{call}: answered stored after {} ms", alondra_core::clock::since(started).as_millis()),
+                Err(error) => log!("{call}: answered {} after {} ms", error.code, alondra_core::clock::since(started).as_millis()),
+            }
+            return answered(answer);
+        }
         return answered(producer_command(host, principal, token, envelope).await);
     }
     if headers.contains_key("x-alondra-session")
@@ -898,7 +909,7 @@ async fn execute_command<H: DomainHost>(
     let mut envelope = envelope;
     work.run(move || {
         if let Err(refusal) = crate::spec_checks::stamp(host.domain(), &mut envelope.command)
-            .and_then(|()| crate::validation_checks::stamp(host.domain(), &mut envelope.command, &Default::default())) {
+            .and_then(|()| crate::validation_checks::stamp(host.domain(), host.delivery_reviews().readings(), &mut envelope.command, &Default::default())) {
             return domain_error(refusal);
         }
         let home = host.home().to_owned();
@@ -929,6 +940,27 @@ fn final_delivery_stored(domain: &dyn Runtime, interaction: &InteractionId) -> b
     domain.state().interactions.contains_key(interaction)
 }
 
+/// How the daemon's log names a node's validation call, `None` for any other call.
+fn validation_call(principal: &Principal, command: &Command) -> Option<String> {
+    match (principal, command) {
+        (Principal::Agent { .. }, Command::ReadyForValidation { task_id, .. }) => Some(format!("ready_for_validation of {task_id}")),
+        (Principal::Agent { .. }, Command::RecordValidation { task_id, subject, check, .. }) =>
+            Some(format!("record_validation of {task_id} ({} {})", subject.trim(), check.as_str())),
+        _ => None,
+    }
+}
+
+/// Who sent a validation call and what it asks, without the command id each send carries: the
+/// same call sent again joins the one under way.
+fn validation_fingerprint(token: &str, command: &Command) -> String {
+    use sha2::{Digest, Sha256};
+    let mut digest = Sha256::new();
+    digest.update(token.as_bytes());
+    digest.update([0]);
+    digest.update(serde_json::to_vec(command).unwrap_or_default());
+    digest.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 /// Who sent a final delivery and what it holds: a call sent again only joins the delivery its
 /// own session started with the same command.
 fn delivery_fingerprint(token: &str, envelope: &CommandEnvelope) -> String {
@@ -954,7 +986,7 @@ impl Steps {
         let delivery = match (principal, command) {
             (Principal::Agent { .. }, Command::PresentResult { interaction_id, task_id, is_final: true, .. }) =>
                 Some(format!("present_result {interaction_id} of {task_id}")),
-            _ => None,
+            _ => validation_call(principal, command),
         };
         if let Some(delivery) = &delivery {
             log!("{delivery}: checking");
@@ -1099,13 +1131,19 @@ async fn checked_producer_command<H: DomainHost>(
             steps.step("reading the base branches of the task's pull requests on GitHub", async { Ok::<_, DomainError>(client.base_heads(task_id).await) }).await?,
         _ => Default::default(),
     };
-    let work = host.api().runtime.work(host.domain(), Lane::Producer).clone();
     let mut envelope = envelope;
+    if matches!(envelope.command, Command::ReadyForValidation { .. } | Command::RecordValidation { .. }) {
+        let (reading, mut command) = (host.clone(), envelope.command.clone());
+        let stamped = steps.step("reading the task's commit with git", alondra_core::clock::spawn_blocking(move || {
+            crate::validation_checks::stamp(reading.domain(), reading.delivery_reviews().readings(), &mut command, &tips).map(|()| command)
+        })).await.unwrap_or_else(|_| Err(storage()))?;
+        envelope.command = stamped;
+    }
+    let work = host.api().runtime.work(host.domain(), Lane::Producer).clone();
     steps.step("storing it", work.run(move || {
         check_launch_plan(host.domain(), host.home(), &envelope.command)?;
         host.api().tools.stamp_project(host.domain(), host.home(), &mut envelope.command);
         crate::spec_checks::stamp(host.domain(), &mut envelope.command)?;
-        crate::validation_checks::stamp(host.domain(), &mut envelope.command, &tips)?;
         let kept = crate::result_files::keep(host.home(), &mut envelope.command)?;
         let executed = host.api().runtime.execute_bearer_answered(host.domain(), &token, &envelope, Box::new(|state| {
             reviewed.as_ref().map_or(Ok(()), |reviewed| reviewed.verify(state))
@@ -1166,7 +1204,7 @@ pub(crate) fn encrypted_command_runtime(
             );
         }
     };
-    if let Err(refusal) = crate::spec_checks::stamp(domain, &mut envelope.command).and_then(|()| crate::validation_checks::stamp(domain, &mut envelope.command, &Default::default())) {
+    if let Err(refusal) = crate::spec_checks::stamp(domain, &mut envelope.command).and_then(|()| crate::validation_checks::stamp(domain, &Default::default(), &mut envelope.command, &Default::default())) {
         return Ok(json!({"status":422,"body":refusal}));
     }
     let result = domain.execute(

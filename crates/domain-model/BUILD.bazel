@@ -113,6 +113,8 @@ filegroup(
         "src/delivery_validation.rs",
         "src/lib.rs",
         "src/specs.rs",
+        "src/lifecycle.rs",
+        "src/refusal.rs",
         "src/stages.rs",
         "src/validation.rs",
     ],
@@ -150,6 +152,15 @@ filegroup(
         "src/problem_card.rs",
         "src/problem_card_tests.rs",
         "src/start_problem.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+# What the component disk-gate reads here, for the test that validates the repository's specs.
+filegroup(
+    name = "disk_gate_files",
+    srcs = [
+        "src/node_machine.rs",
     ],
     visibility = ["//:__pkg__"],
 )

@@ -90,6 +90,33 @@ Alondra reads the delivered commit again when it starts, from the task's worktre
 gone, from the project's repository, and joins it with the validations it saved. When the commit
 cannot be read, the daemon's log says why and the card keeps saying the evidence is not available.
 
+## How a round reads its commits
+<!-- section: task-flow.round-readings-overview explains: task-flow.round-readings -->
+
+Each validation recorded in a round needs the fingerprint of its subject on the round's commit and
+what the spec engine lists there against the branch's base. Alondra computes both itself from
+git's objects, never from what the agent sends. A commit never changes, so Alondra reads each one
+once and reuses that reading for every call that needs it: a round of any number of judgments
+reads its commit once and its base once. Two calls that need the same commit at the same time share
+one reading. A reading git could not finish is not kept, so the next call tries again. Alondra
+keeps the readings of the last 8 commits it read.
+
+## Waiting for a decision on the specs
+<!-- section: task-flow.spec-decision-wait-overview explains: task-flow.spec-decision-wait, decision:a-spec-decision-is-a-wait-for-the-user -->
+
+A change of a task's approved specs, a decision proposed for them, and the question of how to go
+on after a validation could not succeed reach the user on a card of Alondra's own. While such a
+card waits for an answer, the task waits for the user, as it does for a question of its agent or
+its plan. An agent that ends its turn then is not woken, the orchestrator gets no case about it,
+and the agent's host may close while its session waits.
+
+The card already is the wait, so nothing else records it. A blocking question or request of the
+agent to the user is refused with spec_decision_open, and so is a problem the orchestrator raises
+about the task. An agent that needs to ask something else asks without blocking. When the user
+decides, the agent is told and goes on, and the task's count of cases about a stopped node starts
+again from zero. A card withdrawn without an answer ends the wait like any other question
+withdrawn unanswered: the turn counts as empty after all.
+
 ## What the rules may reach
 <!-- section: task-flow.boundary-overview explains: task-flow.boundary, boundary:task-flow -->
 
