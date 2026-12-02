@@ -806,6 +806,27 @@ mod tests {
         assert_eq!(state.tasks[&TaskId::from("t")].final_presentation.as_ref(), Some(&delivery()), "the delivery stays as it was presented");
     }
 
+    // spec: task-flow.specs-without-stages/refusal-names-the-way-out
+    #[test]
+    fn the_delivery_of_a_task_without_stages_that_changed_a_spec_is_refused_with_the_way_out() {
+        const REFUNDS: &str = "specs/billing/refunds.feature";
+        let repo = Repo::new(base());
+        repo.commit('1', repo.tree(&sha('0')).with(REFUNDS, &FEATURE.replace("billing.partial", "billing.refunds")));
+        let mut unstaged = task(ExecutionRole::Implementer);
+        unstaged.stages = Default::default();
+        assert!(unstaged.specs.approved.is_none() && !unstaged.stages.staged);
+
+        let refused = crate::spec_checks::delivery_refusal_with(&repo, &state_with(unstaged), &"t".into()).expect("refused");
+        assert_eq!(refused.code, "specs_differ");
+        for wanted in [REFUNDS, "propose_specs", "present a plan"] {
+            assert!(refused.message.contains(wanted), "the refusal says «{wanted}»: {}", refused.message);
+        }
+
+        let staged = crate::spec_checks::delivery_refusal_with(&repo, &state_with(task(ExecutionRole::Implementer)), &"t".into()).expect("refused");
+        assert_eq!(staged.code, "specs_differ");
+        assert!(!staged.message.contains("propose_specs"), "an implementer of a staged task asks for a change instead: {}", staged.message);
+    }
+
     #[test]
     fn a_task_that_never_had_a_round_and_touches_no_scenario_keeps_nothing() {
         let repo = Repo::new(Tree(BTreeMap::new()).with("alondra.toml", SETTINGS).with("src/lib.rs", "x\n"));

@@ -221,8 +221,9 @@ fn the_delivery_of_a_task_without_stages_waits_for_its_own_validation() {
 #[test]
 fn a_task_without_stages_and_without_approved_specs_delivers_as_before() {
     let mut s = unstaged();
-    must(&mut s, Actor::System, reading(vec![]));
-    must(&mut s, node("a"), present("result-1"));
+    must(&mut s, Actor::System, reading(vec![item(FULL, ValidationKind::Adequate)]));
+    let presented = exec(&mut s, node("a"), present("result-1"));
+    assert!(presented.is_ok(), "presented although the engine lists something, never refused with validation_required: {:?}", presented.err());
     assert_eq!(the(&s, "t").final_presentation, Some("result-1".into()));
     assert!(the(&s, "t").validation.rounds.is_empty(), "no validation round");
 }
