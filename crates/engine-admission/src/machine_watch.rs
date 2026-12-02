@@ -4,7 +4,6 @@
 use crate::engine::EngineOf as _;
 use crate::AdmissionOf as _;
 use alondra_domain_model::SystemCard;
-#[cfg(test)]
 use alondra_core::machine_incident::MACHINE_FIXED_LABEL;
 use crate::locks::Poisonable as _;
 use alondra_core::machine_incident::{ MACHINE_FIXED_OPTION, MACHINE_PREFIX, MachineCard, MachineCause, MachineResource};
@@ -16,7 +15,6 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// One machine incident is open at a time, so its card has one cause.
-#[cfg(test)]
 const MACHINE_CAUSE: &str = "machine";
 use std::sync::{Arc, Mutex};
 
@@ -67,6 +65,9 @@ struct Record {
     node_cost: crate::node_cost::NodeCost,
     #[serde(skip)]
     nodes_failed: bool,
+    /// The card that says memory holds a queue no node works on; an earlier daemon's is withdrawn as a stray.
+    #[serde(skip)]
+    memory_card: Option<String>,
     /// What a node of each project takes on the disk at its peak.
     #[serde(default)]
     peaks: crate::disk_peaks::Estimates,
@@ -189,6 +190,9 @@ fn card_for(cause: MachineCause, machine: &Machine, waiting: &[Waiter]) -> Machi
         resource: (cause == MachineCause::Declared).then(|| waiting.first().and_then(|waiter| waiter.resource)).flatten(),
         minutes: None,
         still: false,
+        wired: 0,
+        swap: 0,
+        others: vec![],
     }
 }
 
@@ -300,6 +304,14 @@ impl MachineWatch {
 
     pub fn poison(&self) {
         crate::locks::poison(&self.record);
+    }
+
+    fn memory_card(&self) -> Option<String> {
+        self.record().memory_card.clone()
+    }
+
+    fn set_memory_card(&self, card: Option<String>) {
+        self.record().memory_card = card;
     }
 
     /// From now on keeps the thread that takes each sample.
@@ -636,6 +648,87 @@ fn fixed(domain: &dyn Runtime, incident: Option<&Incident>) -> bool {
         Some(InteractionPayload::Question { answer: Some(answer), .. }) if answer.option_id == MACHINE_FIXED_OPTION)
 }
 
+/// What to do with the card that asks the user to free memory.
+#[derive(Debug, PartialEq)]
+pub(crate) enum MemoryStep {
+    Raise { still: bool },
+    Withdraw,
+    Forget,
+    Nothing,
+}
+
+/// Whether the card the watch raised is still open, was answered, or there is none.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum MemoryCard {
+    None,
+    Open,
+    Answered,
+}
+
+/// Memory holding a queue no node works on opens one card; the gate admitting again closes it. The
+/// user's answer closes it too, and a queue still held then gets a new card saying so.
+pub(crate) fn memory_step(held: bool, card: MemoryCard) -> MemoryStep {
+    match (held, card) {
+        (true, MemoryCard::None) => MemoryStep::Raise { still: false },
+        (true, MemoryCard::Answered) => MemoryStep::Raise { still: true },
+        (false, MemoryCard::Open) => MemoryStep::Withdraw,
+        (false, MemoryCard::Answered) => MemoryStep::Forget,
+        _ => MemoryStep::Nothing,
+    }
+}
+
+fn memory_card_state(domain: &dyn Runtime, id: Option<&String>) -> MemoryCard {
+    use alondra_domain_model::{InteractionId, InteractionPayload};
+    let Some(id) = id else { return MemoryCard::None };
+    match domain.state().interactions.get(&InteractionId(id.clone())).map(|card| (&card.payload, card.withdrawn)) {
+        Some((InteractionPayload::Question { answer: Some(_), .. }, _)) => MemoryCard::Answered,
+        Some((InteractionPayload::Question { answer: None, .. }, false)) => MemoryCard::Open,
+        _ => MemoryCard::None,
+    }
+}
+
+fn raise_memory_card(domain: &dyn Runtime, machine: &Machine, still: bool, now: Millis) -> Option<String> {
+    let holders = machine.memory_holders.clone().unwrap_or_default();
+    let card = MachineCard {
+        cause: MachineCause::MemoryHeld,
+        still,
+        wired: holders.wired,
+        swap: machine.compressor.map_or(0, |compressor| compressor.swap_used),
+        others: holders.others,
+        ..card_for(MachineCause::MemoryHeld, machine, &[])
+    };
+    let (need, why) = card.text(Lang::En);
+    let id = format!("{MACHINE_PREFIX}memory-{now}");
+    let option = alondra_domain_model::QuestionOption { id: MACHINE_FIXED_OPTION.into(), label: MACHINE_FIXED_LABEL.into(), description: None };
+    match domain.raise_worded_problem(&id, Some(SystemCard::Machine), MACHINE_CAUSE, need, why, card.to_body(), vec![option], None) {
+        Ok(_) => Some(id),
+        Err(error) => {
+            log!("could not put the memory card in front of the user: {error:?}");
+            None
+        }
+    }
+}
+
+/// Puts the card in front of the user while memory holds a queue no node of Alondra works on, and
+/// takes it away when the gate starts work again. Driven by what the gate measures, never by a timer.
+fn reconcile_memory_card(domain: &dyn Runtime, machine: &Machine, now: Millis) {
+    let watch = domain.machine_watch();
+    let held = domain.admission().memory_holds_idle_queue(domain, now);
+    let id = watch.memory_card();
+    let state = memory_card_state(domain, id.as_ref());
+    match memory_step(held, state) {
+        MemoryStep::Raise { still } => watch.set_memory_card(raise_memory_card(domain, machine, still, now)),
+        MemoryStep::Withdraw => {
+            if let Some(id) = id {
+                let _ = domain.withdraw_problem(&alondra_domain_model::InteractionId(id));
+            }
+            watch.set_memory_card(None);
+        }
+        MemoryStep::Forget => watch.set_memory_card(None),
+        MemoryStep::Nothing => {}
+    }
+}
+
 /// Carries out one step's actions.
 async fn act(domain: &std::sync::Arc<dyn Runtime>, _alerts: &impl Alerts, actions: Vec<Action>) {
     for action in actions {
@@ -722,6 +815,7 @@ pub fn look(domain: &dyn Runtime, machine: Machine) -> Vec<Action> {
     }
     domain.admission().poke();
     domain.machine_watch().sampled.notify_one();
+    reconcile_memory_card(domain, &machine, now_millis());
     actions
 }
 
@@ -767,7 +861,7 @@ mod tests {
 
     fn machine(disk_free: u64, memory_free: u32) -> Machine {
         Machine { at: 0, memory_total: 16 * GB, memory_available: 8 * GB, memory_free_percent: Some(memory_free), memory_pressure: None, compressor: None, load: [1.0; 3], cpus: 8,
-            cpu_usage: 10.0, disk_total: 500 * GB, disk_available: disk_free, disk_purgeable: 0, unreliable: false }
+            cpu_usage: 10.0, disk_total: 500 * GB, disk_available: disk_free, disk_purgeable: 0, unreliable: false, memory_holders: None }
     }
 
     fn purging(free: u64, purgeable: u64) -> Machine {

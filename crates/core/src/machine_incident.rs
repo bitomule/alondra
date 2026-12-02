@@ -18,6 +18,8 @@ pub enum MachineCause {
     Disk,
     /// Only in records from before memory stopped raising cards; read to retire them.
     Memory,
+    /// Memory keeps the gate from starting anything while no node of Alondra works.
+    MemoryHeld,
     Load,
     /// A node said it waits for the machine and no gauge shows why.
     Declared,
@@ -57,6 +59,15 @@ pub struct MachineCard {
     /// `disk_free` is the space free right now.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub purgeable: u64,
+    /// What the system keeps wired, when memory holds the queue with no node working.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub wired: u64,
+    /// What swap holds, on that same card.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub swap: u64,
+    /// The largest programs outside Alondra, on that same card.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub others: Vec<(String, u64)>,
 }
 
 fn is_zero(bytes: &u64) -> bool {
@@ -96,8 +107,27 @@ impl MachineCard {
         names
     }
 
+    fn memory_held_text(&self, lang: Lang) -> (String, String) {
+        let need = if self.still {
+            t!(lang, "Still no room: free memory or restart the Mac", "Sigue sin sitio: libera memoria o reinicia el Mac")
+        } else {
+            t!(lang, "Free memory or restart the Mac: the queue cannot start", "Libera memoria o reinicia el Mac: la cola no puede arrancar")
+        };
+        let system = tf!(lang, "system {size}", "sistema {size}", size = bytes_text(self.wired, lang));
+        let swap = tf!(lang, "swap {size}", "swap {size}", size = bytes_text(self.swap, lang));
+        let holders: Vec<String> = [(self.wired > 0).then_some(system), (self.swap > 0).then_some(swap)].into_iter().flatten()
+            .chain(self.others.iter().map(|(name, bytes)| format!("{name} {}", bytes_text(*bytes, lang)))).collect();
+        let who = if holders.is_empty() { String::new() } else { tf!(lang, "Memory held by: {holders}. ", "Ocupan la memoria: {holders}. ", holders = holders.join(", ")) };
+        let advice = t!(lang, "No node of Alondra is working, so waiting will not free it. Restart the Mac or close those programs; Alondra carries on by itself once there is room.",
+            "Ningún nodo de Alondra trabaja, así que esperar no la libera. Reinicia el Mac o cierra esos programas; Alondra sigue sola en cuanto haya sitio.");
+        (need.into(), format!("{who}{advice}").chars().take(240).collect())
+    }
+
     /// The card's `need` and `why`.
     pub fn text(&self, lang: Lang) -> (String, String) {
+        if self.cause == MachineCause::MemoryHeld {
+            return self.memory_held_text(lang);
+        }
         let free = bytes_text(self.disk_free, lang);
         let purgeable = bytes_text(self.purgeable, lang);
         let unpurged = self.purgeable > 0;
@@ -108,7 +138,7 @@ impl MachineCard {
             MachineCause::Disk if self.still => tf!(lang, "Still: {free} free left", "Sigue: quedan {free} libres"),
             MachineCause::Disk if self.nodes.is_empty() => tf!(lang, "Free up disk space: only {free} left", "Libera espacio en disco: solo quedan {free}"),
             MachineCause::Disk => tf!(lang, "Free up disk space: {free} left", "Libera espacio en disco: quedan {free}"),
-            MachineCause::Memory => t!(lang, "Memory was at its limit", "La memoria estuvo al límite").into(),
+            MachineCause::Memory | MachineCause::MemoryHeld => t!(lang, "Memory was at its limit", "La memoria estuvo al límite").into(),
             MachineCause::Load => t!(lang, "Lighten the Mac's load: the CPU is at its limit", "Alivia la carga del Mac: la CPU está al límite").into(),
             MachineCause::Declared => t!(lang, "Check the Mac: nodes are waiting for the machine", "Revisa el Mac: hay nodos esperando a la máquina").into(),
         };
@@ -122,7 +152,7 @@ impl MachineCard {
                 "Solo {free} libres: macOS aún no ha liberado {purgeable} de instantáneas y cachés. Alondra no lanzará nodos nuevos hasta que haya espacio."),
             MachineCause::Disk => tf!(lang, "Disk nearly full ({free} free). Alondra starts no new node until there is space.",
                 "Disco casi lleno ({free} libres). Alondra no lanzará nodos nuevos hasta que haya espacio."),
-            MachineCause::Memory => String::new(),
+            MachineCause::Memory | MachineCause::MemoryHeld => String::new(),
             MachineCause::Load => t!(lang, "CPU at its limit.", "CPU al límite.").into(),
             MachineCause::Declared => match &self.reason {
                 Some(reason) => tf!(lang, "A node says: {reason}.", "Un nodo dice: {reason}.", reason = reason.trim_end_matches('.')),
@@ -140,7 +170,7 @@ mod tests {
     use super::*;
 
     fn card(cause: MachineCause, nodes: &[&str]) -> MachineCard {
-        MachineCard { cause, disk_free: 0, nodes: nodes.iter().map(|n| n.to_string()).collect(), reason: None, resource: None, minutes: None, still: false, purgeable: 0 }
+        MachineCard { cause, disk_free: 0, nodes: nodes.iter().map(|n| n.to_string()).collect(), reason: None, resource: None, minutes: None, still: false, purgeable: 0, wired: 0, swap: 0, others: vec![] }
     }
 
     #[test]
@@ -180,6 +210,23 @@ mod tests {
             "Solo 1,2 GB libres: macOS aún no ha liberado 14,3 GB de instantáneas y cachés. Alondra no lanzará nodos nuevos hasta que haya espacio. Aún no se ha parado ningún nodo; a partir de aquí empiezan a fallar. Continúan solos cuando se recupere.".into()));
         let still = MachineCard { still: true, ..unpurged };
         assert_eq!(still.text(Lang::Es).0, "Sigue: 1,2 GB libres ahora mismo");
+    }
+
+    #[test]
+    fn memory_that_holds_the_queue_with_no_node_working_names_who_holds_it() {
+        let held = MachineCard { wired: 8_500_000_000, swap: 8_600_000_000, others: vec![("Browser".into(), 2_100_000_000)], ..card(MachineCause::MemoryHeld, &[]) };
+        assert_eq!(MachineCard::from_body(&held.to_body()), Some(held.clone()));
+        assert_eq!(held.text(Lang::En), ("Free memory or restart the Mac: the queue cannot start".into(),
+            "Memory held by: system 8.5 GB, swap 8.6 GB, Browser 2.1 GB. No node of Alondra is working, so waiting will not free it. Restart the Mac or close those programs; Alondra carries on by itself once there is room.".into()));
+        assert_eq!(held.text(Lang::Es).0, "Libera memoria o reinicia el Mac: la cola no puede arrancar");
+        assert_eq!(MachineCard { still: true, ..held }.text(Lang::Es).0, "Sigue sin sitio: libera memoria o reinicia el Mac");
+    }
+
+    #[test]
+    fn a_card_from_before_the_memory_fields_still_reads() {
+        let old = MachineCard::from_body(r#"{"cause":"memory_held","disk_free":0}"#).unwrap();
+        assert_eq!((old.wired, old.swap, old.others.len()), (0, 0, 0));
+        assert!(old.text(Lang::En).1.starts_with("No node of Alondra"));
     }
 
     #[test]

@@ -78,3 +78,12 @@ compiles_incrementally_test(
     size = "small",
     target_under_test = ":system_test",
 )
+
+# What the component disk-gate reads here, for the test that validates the repository's specs.
+filegroup(
+    name = "disk_gate_files",
+    srcs = [
+        "src/machine.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
