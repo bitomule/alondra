@@ -189,14 +189,14 @@ fn an_outage_card_names_its_cause_and_quotes_claude_code() {
     let offline = "API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)";
     let (title, why) = card(Some("connection_failed"), Some(offline), Lang::Es);
     assert_eq!(title, "Este Mac no llega a la API de Claude: una tarea espera");
-    assert_eq!(why, format!("Claude Code dice: «{offline}». Revisa la conexión a internet y el DNS de este Mac. Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas."));
+    assert_eq!(why, format!("Claude dice: «{offline}». Revisa la conexión a internet y el DNS de este Mac. Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas."));
     let (title, why) = card(Some("connection_failed"), Some(offline), Lang::En);
     assert_eq!(title, "This Mac cannot reach Claude's API: a task waits");
-    assert!(why.starts_with(&format!("Claude Code says: “{offline}”. Check this Mac's internet connection and DNS.")), "{why}");
+    assert!(why.starts_with(&format!("Claude says: “{offline}”. Check this Mac's internet connection and DNS.")), "{why}");
     let overloaded = "API Error: 529 Overloaded";
     let (title, why) = card(Some("overloaded"), Some(overloaded), Lang::Es);
     assert_eq!(title, "La API de Claude falla: una tarea espera");
-    assert_eq!(why, format!("Claude Code dice: «{overloaded}». Volvió a fallar cuando Alondra lo reintentó. Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas."));
+    assert_eq!(why, format!("Claude dice: «{overloaded}». Volvió a fallar cuando Alondra lo reintentó. Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas."));
     let (title, why) = card(None, None, Lang::Es);
     assert_eq!((title.as_str(), why.as_str()), ("La API de Claude falla: una tarea espera",
         "Volvió a fallar cuando Alondra lo reintentó. Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas."), "a card stored before Claude Code's words were kept");

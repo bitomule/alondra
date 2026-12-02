@@ -544,11 +544,9 @@ pub(super) fn enrich_model_fields(fields: &mut Vec<Field>, context: &RenderConte
             Some(super::accounts::provider_name(account.provider).into()), reason,
             Some(super::Condition { field: "model".into(), equals: None, any_of: compatible }));
         if paid { choice.description = Some(t!(lang, "Selecting this account authorizes paid usage for this work", "Seleccionar esta cuenta autoriza el uso de pago para este trabajo").into()); }
-        if account.provider == alondra_core::accounts::Provider::Codex {
-            let measured = context.index.account_usage().iter().find(|usage| usage.provider == account.provider && usage.account == account.id);
-            if let Some(quota) = super::accounts::usage_line(account, measured, context) {
-                choice.description = Some(match choice.description { Some(about) => format!("{about} · {quota}"), None => quota });
-            }
+        let measured = context.index.account_usage().iter().find(|usage| usage.provider == account.provider && usage.account == account.id);
+        if let Some(quota) = super::accounts::usage_line(account, measured, context) {
+            choice.description = Some(match choice.description { Some(about) => format!("{about} · {quota}"), None => quota });
         }
         accounts.push(choice);
     }
