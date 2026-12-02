@@ -1015,7 +1015,7 @@ mod tests {
         assert!(!task.specs.due().is_empty(), "the approved file is owed to the worktree");
         let state = state_with(task);
         let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
-        let refused = stamp_with(&repo, &state, &mut command, &Tips::new()).unwrap_err();
+        let refused = stamp_with(&repo, &CommitReadings::default(), &state, &mut command, &Tips::new()).unwrap_err();
         assert_eq!(refused.code, "specs_unwritten");
         assert!(refused.message.contains("specs/billing/partial.feature") && refused.message.contains("End your turn"), "{}", refused.message);
     }
