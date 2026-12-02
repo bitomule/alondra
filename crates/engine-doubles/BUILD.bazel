@@ -51,6 +51,9 @@ filegroup(
     name = "disk_gate_files",
     srcs = [
         "src/machine.rs",
+        "BUILD.bazel",
+        "src/contract.rs",
+        "src/disk.rs",
     ],
     visibility = ["//:__pkg__"],
 )

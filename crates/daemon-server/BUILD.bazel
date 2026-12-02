@@ -33,6 +33,7 @@ adapter_in_crate(
 
 # What every test target compiles besides the sources: the fixtures the server's tests read.
 TEST_COMPILE_DATA = [
+    "//:specs/node-calls/boundary.toml",
     "//crates/core:fixtures/ctrl_trivial_2.jsonl",
     "//crates/core:fixtures/quill.jsonl",
     "//crates/domain-rules:src/tests.rs",
@@ -205,6 +206,17 @@ filegroup(
 
 # What the component task-flow owns here, for the test that validates the repository's specs.
 filegroup(
+    name = "node_calls_files",
+    srcs = [
+        "src/delivery_review.rs",
+        "src/delivery_review/tests.rs",
+        "src/domain_api.rs",
+        "src/domain_bootstrap/vertical_tests.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+filegroup(
     name = "task_flow_files",
     srcs = ["src/validation_checks.rs"],
     visibility = ["//:__pkg__", "//crates/domain-rules:__pkg__"],
@@ -216,6 +228,7 @@ repo_tree()
 filegroup(
     name = "disk_gate_files",
     srcs = [
+        "BUILD.bazel",
         "src/domain_bootstrap.rs",
         "src/views/live.rs",
     ],

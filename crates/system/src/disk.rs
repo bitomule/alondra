@@ -4,6 +4,8 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
+use alondra_engine_ports::disk::Volume;
+use std::path::PathBuf;
 pub use alondra_engine_ports::disk::{io_no_space, low_lines, recovered_lines, Lines, Room, Space, BOOT_DATA, LOW_DISK_BYTES};
 
 /// The space the files under `path` take on disk, links not followed and a file with several
@@ -37,6 +39,48 @@ pub fn space(path: &Path) -> Option<Space> {
     Some(with_usable(free_space(path)?, platform::usable(path)))
 }
 
+/// How many entries of one folder are looked at for links.
+const ENTRIES_READ: usize = 1024;
+
+pub fn volume(path: &Path) -> Option<Volume> {
+    let existing = path.ancestors().find(|folder| folder.exists())?;
+    let mounted = platform::mounted(existing)?;
+    if !takes_builds(mounted.read_only, mounted.local) {
+        return None;
+    }
+    Some(Volume { mount: mounted.at, space: space(existing)? })
+}
+
+/// How a volume is mounted.
+struct Mounted {
+    at: PathBuf,
+    read_only: bool,
+    local: bool,
+}
+
+/// Whether a build can write to a volume: one on this Mac that is not read-only.
+fn takes_builds(read_only: bool, local: bool) -> bool {
+    local && !read_only
+}
+
+pub fn links(folder: &Path) -> Vec<PathBuf> {
+    let mut found = vec![];
+    for (path, kind) in entries(folder) {
+        if kind.is_symlink() {
+            found.extend(path.is_dir().then_some(path));
+        } else if kind.is_dir() && path.file_name().is_some_and(|name| name.as_bytes().starts_with(b".") && name != ".git") {
+            found.extend(entries(&path).filter(|(path, kind)| kind.is_symlink() && path.is_dir()).map(|(path, _)| path));
+        }
+    }
+    found.sort();
+    found
+}
+
+fn entries(folder: &Path) -> impl Iterator<Item = (PathBuf, std::fs::FileType)> {
+    std::fs::read_dir(folder).into_iter().flatten().take(ENTRIES_READ).flatten()
+        .filter_map(|entry| Some((entry.path(), entry.file_type().ok()?)))
+}
+
 /// macOS measures "available for important usage" on the whole APFS container, ignoring a
 /// volume's quota, so on a volume with a quota it can exceed the volume's own size. Purgeable
 /// space is only what still fits in the volume.
@@ -59,7 +103,26 @@ fn free_space(path: &Path) -> Option<Space> {
 #[cfg(target_os = "macos")]
 mod platform {
     use objc2_foundation::{NSNumber, NSString, NSURL, NSURLVolumeAvailableCapacityForImportantUsageKey};
+    use std::os::unix::ffi::{OsStrExt, OsStringExt};
     use std::path::Path;
+
+    pub(super) fn mounted(path: &Path) -> Option<super::Mounted> {
+        let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+        let mut stats = std::mem::MaybeUninit::<libc::statfs>::uninit();
+        // SAFETY: the path is NUL-terminated and `stats` has room for what is written.
+        if unsafe { libc::statfs(path.as_ptr(), stats.as_mut_ptr()) } != 0 {
+            return None;
+        }
+        // SAFETY: statfs filled it.
+        let stats = unsafe { stats.assume_init() };
+        // SAFETY: macOS NUL-terminates the mount point.
+        let at = unsafe { std::ffi::CStr::from_ptr(stats.f_mntonname.as_ptr()) };
+        Some(super::Mounted {
+            at: std::ffi::OsString::from_vec(at.to_bytes().to_vec()).into(),
+            read_only: stats.f_flags & libc::MNT_RDONLY as u32 != 0,
+            local: stats.f_flags & libc::MNT_LOCAL as u32 != 0,
+        })
+    }
 
     /// macOS's "available for important usage": free space plus what it can purge by itself.
     pub fn usable(path: &Path) -> Option<u64> {
@@ -73,10 +136,32 @@ mod platform {
 
 #[cfg(not(target_os = "macos"))]
 mod platform {
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::MetadataExt;
+
+    pub(super) fn mounted(path: &std::path::Path) -> Option<super::Mounted> {
+        let path = path.canonicalize().ok()?;
+        let device = std::fs::metadata(&path).ok()?.dev();
+        let at = path.ancestors().take_while(|folder| std::fs::metadata(folder).is_ok_and(|meta| meta.dev() == device)).last()?;
+        let name = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+        let mut stats = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+        // SAFETY: the path is NUL-terminated and `stats` has room for what is written.
+        if unsafe { libc::statvfs(name.as_ptr(), stats.as_mut_ptr()) } != 0 {
+            return None;
+        }
+        // SAFETY: statvfs filled it.
+        let read_only = unsafe { stats.assume_init() }.f_flag & libc::ST_RDONLY != 0;
+        Some(super::Mounted { at: at.to_path_buf(), read_only, local: true })
+    }
+
     pub fn usable(_path: &std::path::Path) -> Option<u64> {
         None
     }
 }
+
+#[cfg(test)]
+#[path = "disk_tests.rs"]
+mod disk_tests;
 
 #[cfg(test)]
 mod tests {
