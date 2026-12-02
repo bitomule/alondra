@@ -234,6 +234,16 @@ filegroup(
 )
 
 filegroup(
+    name = "task_flow_files",
+    srcs = [
+        "src/format.rs",
+        "src/runner.rs",
+        "cases/requesting-changes-on-a-delivery-takes-the-task-out-of-review/scenario.toml",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+filegroup(
     name = "branch_update_files",
     srcs = [
         "src/format.rs",
