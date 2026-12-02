@@ -9,6 +9,7 @@ use alondra_domain_model::{
 use alondra_core::pr::Check;
 use alondra_view_model::{LiveCheck, LivePullRequest};
 use alondra_view_model::pr_images::{PrImage, Shown};
+use alondra_engine_ports::branch_refresh::{Planned, RefreshRequest};
 use alondra_engine_ports::github::GitHubImages;
 use crate::views::observation::{Observation as ViewObservation, Metric};
 use serde::Serialize;
@@ -442,6 +443,9 @@ impl super::Client {
                 continue;
             }
             if self.merge_state(pr, head, PRESENT_ATTEMPTS, PRESENT_PAUSE).await == Merge::Conflicts {
+                if let Some(updated) = self.bring_up_to_date(&state, task_id, pr).await {
+                    return Err(updated);
+                }
                 return Err(conflicts_refusal(&state, task_id, pr));
             }
             let missing = self.missing_images(pr).await;
@@ -455,6 +459,76 @@ impl super::Client {
             }
         }
         Ok(())
+    }
+
+    /// A conflicting PR whose only files in conflict are derived is brought up to date with its
+    /// base in the task's own worktree, and the node is told the head to present again: `None` when
+    /// that cannot be done, and the conflict is the node's to resolve.
+    async fn bring_up_to_date(&self, state: &alondra_domain_model::DomainState, task_id: &alondra_domain_model::TaskId, pr: &PullRequest) -> Option<DomainError> {
+        let refresher = self.domain.ports().branch_refresher()?;
+        let worktree = self.domain.ports().spec_worktrees()?.own(state, task_id)?;
+        let url = alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number);
+        let facts = self.pr_view().view(&url).await.and_then(|answer| alondra_engine_ports::github::pr_facts(&answer).ok())?;
+        let head_ref = facts.identity.map(|identity| identity.head_ref).filter(|head_ref| !head_ref.is_empty())?;
+        let request = RefreshRequest { worktree, base: pr.base.clone(), head_ref, head: pr.head.clone(), method: state.branch_update };
+        let work = alondra_core::clock::spawn_blocking(move || match refresher.plan(&request) {
+            Planned::Ready(refresh) => refresher.publish(&request, &refresh).map(|()| refresh),
+            Planned::NotDerived { conflicted } => Err(format!("files that are not derived conflict: {}", conflicted.join(", "))),
+            Planned::Unavailable(reason) => Err(reason),
+        });
+        match alondra_core::clock::timeout(REFRESH_LIMIT, work).await {
+            Ok(Ok(Ok(refresh))) => {
+                log!("brought {} up to date with {} at {}, taking {} derived files from it", pr.id, pr.base, refresh.new_head, refresh.taken.len());
+                Some(alondra_domain_model::presentation_brought_up_to_date(&url, &pr.base, &refresh.new_head, &refresh.taken))
+            }
+            Ok(Ok(Err(reason))) => {
+                log!("did not bring {} up to date with {}: {reason}", pr.id, pr.base);
+                None
+            }
+            Ok(Err(_)) | Err(_) => {
+                log!("bringing {} up to date with {} did not finish", pr.id, pr.base);
+                None
+            }
+        }
+    }
+
+    /// A delivered pull request the user has not accepted that conflicts with its base only in derived
+    /// files is brought up to date, and one Alondra already updated is settled. The pull requests it
+    /// took in hand, or is waiting on GitHub for, are returned: their conflict is not the node's.
+    pub(crate) async fn bring_delivered_up_to_date(&self) -> std::collections::BTreeSet<alondra_domain_model::PrId> {
+        use alondra_engine_ports::branch_refresh::Outcome;
+        use alondra_engine_ports::github::PrMerger as _;
+        let mut taken = std::collections::BTreeSet::new();
+        let Some(updates) = self.domain.ports().delivered_updates() else { return taken };
+        let state = self.domain.state();
+        let github = self.pr_merger();
+        for pr in state.pull_requests.values().filter(|pr| pr.state == PrState::Open) {
+            let live = state.live_refresh(&pr.id).is_some();
+            let conflicting = self.details.get(&pr.id.0).is_some_and(|details| details.conflicts && details.matches_revision(&pr.head, &pr.base));
+            if !live && !conflicting {
+                continue;
+            }
+            let Some(presentation) = crate::views::actions::pr_presentation(&state, pr) else { continue };
+            let InteractionPayload::Delivery { acceptance, .. } = &presentation.payload else { continue };
+            if acceptance.as_ref().is_some_and(|acceptance| acceptance.valid) || state.handed_back(presentation).is_some() || conflicts_sent(&state, pr) {
+                continue;
+            }
+            let Ok(status) = github.status(pr).await else { continue };
+            match updates.bring_up_to_date(&*self.domain, pr, &status).await {
+                Ok(Outcome::Declined(reason)) => log!("{} is not brought up to date with {}: {reason}", pr.id, pr.base),
+                Ok(Outcome::Pending | Outcome::Current { .. }) => {
+                    taken.insert(pr.id.clone());
+                }
+                Ok(Outcome::Expired { head, what }) => {
+                    taken.insert(pr.id.clone());
+                    if let Err(error) = updates.hand_back_expired(&*self.domain, &pr.id, &head, &what) {
+                        log!("could not hand {} back to its node: {error:#}", pr.id);
+                    }
+                }
+                Err(error) => log!("could not bring {} up to date: {error:#}", pr.id),
+            }
+        }
+        taken
     }
 
     /// A node presenting a result is judged on every PR of its task, the ones it just opened too.
@@ -524,6 +598,7 @@ impl super::Client {
 }
 
 const PRESENT_ATTEMPTS: usize = 3;
+const REFRESH_LIMIT: Duration = Duration::from_secs(300);
 const PRESENT_PAUSE: Duration = Duration::from_secs(2);
 const HEAD_ATTEMPTS: usize = 3;
 const HEAD_PAUSE: Duration = if cfg!(test) { Duration::ZERO } else { Duration::from_secs(2) };
@@ -550,8 +625,14 @@ fn missing_images_text(pr: &PullRequest, missing: &[PrImage]) -> String {
 /// Resolve conflicts, once per head and without a card: the user only hears of it if the Agent
 /// asks.
 pub(crate) fn hand_back_conflicts(domain: &dyn alondra_engine_ports::Runtime, details: &PrDetails, name: &str) {
+    hand_back_conflicts_except(domain, details, name, &std::collections::BTreeSet::new());
+}
+
+/// `hand_back_conflicts` for every conflicting pull request but `except`, which Alondra is bringing
+/// up to date itself.
+pub(crate) fn hand_back_conflicts_except(domain: &dyn alondra_engine_ports::Runtime, details: &PrDetails, name: &str, except: &std::collections::BTreeSet<alondra_domain_model::PrId>) {
     let state = domain.state();
-    for pr_id in state.pull_requests.keys() {
+    for pr_id in state.pull_requests.keys().filter(|pr_id| !except.contains(*pr_id)) {
         let state = domain.state();
         let Some(pr) = state.pull_requests.get(pr_id) else { continue };
         if !details.get(&pr.id.0).is_some_and(|details| details.conflicts && details.matches_revision(&pr.head, &pr.base)) || conflicts_sent(&state, pr) {

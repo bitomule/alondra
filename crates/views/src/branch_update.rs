@@ -44,8 +44,7 @@ pub(super) fn settings_row(context: &RenderContext<'_>) -> Option<Item> {
         description: Some(setting_description(update, lang).into()),
         style: Style::Secondary,
         input: Input::None,
-        key: None,
-    }).collect();
+        key: None, link: None }).collect();
     let mut row = common::row("branch_update", "machine", Icon::Branch, action.label.clone(),
         Some(tf!(lang, "{update} · when the PR has conflicts", "{update} · cuando la PR tiene conflictos", update = setting_label(current))));
     row.link = None;

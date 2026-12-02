@@ -189,6 +189,15 @@ pub fn presentation_conflicts(state: &DomainState, task_id: &TaskId, url: &str, 
         with present_result and its new head. If you cannot resolve them, ask the user.", how = state.branch_update.instruction(base)))
 }
 
+/// Why the presentation is refused once Alondra brought the conflicting pull request `url` up to
+/// date with `base` at `head`, taking `base`'s version of the derived files `taken`.
+pub fn presentation_brought_up_to_date(url: &str, base: &str, head: &str, taken: &[String]) -> DomainError {
+    DomainError::new("pr_branch_updated", format!("{url} conflicted with {base} only in derived files ({}), so Alondra brought its branch up to date \
+        with {base} itself and took {base}'s version of them: the branch and your worktree are now at {head}. Nothing was presented and there is \
+        nothing to resolve: present the PR again with present_result and head {head}. If an entry taken from {base} no longer holds there, the \
+        presentation lists it to validate again.", listed(taken)))
+}
+
 fn validator_conflicts_text(url: &str, base: &str) -> String {
     format!("The pull request {url} conflicts with its base branch {base}, so nothing was presented. A validator never resolves conflicts and never rebases: \
         every validation you recorded stays recorded at its fingerprint. End your round with end_validation, saying in your findings what blocks the delivery \
@@ -420,13 +429,9 @@ impl DomainState {
             return check;
         }
         let readings: Vec<&CommitReading> = read.into_iter().filter(|reading| reading.specs).collect();
-        let spec_change_open = task.specs.amendments.iter().any(|a| matches!(a.state, AmendmentState::Requested | AmendmentState::Proposed));
         for reading in &readings {
             if !reading.owed.is_empty() || !reading.problems.is_empty() {
                 return DeliveryCheck::Listed { commit: reading.commit.clone(), items: reading.owed.clone(), problems: reading.problems.clone() };
-            }
-            if spec_change_open {
-                return DeliveryCheck::SpecChangeOpen;
             }
             let items = self.unrecorded(task_id, &reading.ledger);
             if !items.is_empty() || !reading.stray.is_empty() {
@@ -440,9 +445,6 @@ impl DomainState {
                     return DeliveryCheck::ChangedAfterValidation { since: round.implemented.clone(), paths: reading.changed.clone() };
                 }
             }
-        }
-        if spec_change_open {
-            return DeliveryCheck::SpecChangeOpen;
         }
         if let Some(round) = task.validation.open_round() {
             if !validator {
@@ -463,10 +465,18 @@ impl DomainState {
         DeliveryCheck::Validated
     }
 
+    /// Whether the user chose to review `delivery` of `task_id` as it is, without its validation.
+    pub fn waived(&self, task_id: &TaskId, delivery: &crate::InteractionId) -> bool {
+        self.tasks.get(task_id).is_some_and(|task| task.validation.waived.contains(delivery))
+    }
+
     /// The guard of the lifecycle's delivery: the delivery `delivery` of `task_id` is recorded
     /// only when its validation admits it.
     pub fn delivery_admitted(&self, task_id: &TaskId, delivery: &crate::InteractionId) -> Result<(), DomainError> {
         let Some(crate::InteractionPayload::Delivery { targets, .. }) = self.interactions.get(delivery).map(|i| &i.payload) else { return Ok(()) };
+        if self.waived(task_id, delivery) {
+            return Ok(());
+        }
         let who = self.tasks.get(task_id).map(Deliverer::of).unwrap_or_default();
         match self.delivery_check(task_id, targets).refusal_to(who) {
             Some(error) => Err(error),
@@ -491,7 +501,7 @@ impl DomainState {
         let next = match &check {
             DeliveryCheck::NotGated | DeliveryCheck::Validated => return Ok(()),
             DeliveryCheck::Unread(_) => {
-                task.open_pr = Some(OpenPrPending::Deliver { result });
+                task.open_pr = Some(OpenPrPending::Deliver { result, unvalidated: false });
                 return Ok(());
             }
             DeliveryCheck::SpecChangeOpen => return Ok(()),

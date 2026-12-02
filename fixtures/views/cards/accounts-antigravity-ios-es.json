@@ -4,7 +4,7 @@
   "view": "accounts",
   "key": "accounts",
   "client": "ios",
-  "version": "vb8ad2e38c2af2cfb",
+  "version": "v78bed687d2c22231",
   "cursor": "cursor-1",
   "title": "Cuentas",
   "status": {
@@ -92,6 +92,7 @@
         {
           "type": "row",
           "account": {
+            "usage_summary": "Cuota desconocida",
             "key": {
               "provider": "antigravity",
               "account": "studio"
@@ -119,7 +120,7 @@
           "id": "antigravity-studio",
           "icon": "machine",
           "title": "Studio",
-          "subtitle": "Antigravity · Clave de API de Gemini · Clave puesta\nse paga por uso",
+          "subtitle": "Antigravity · Clave de API de Gemini · Clave puesta\nCuota desconocida · se paga por uso",
           "badges": [
             {
               "text": "Con sesión",
@@ -248,6 +249,7 @@
         {
           "type": "row",
           "account": {
+            "usage_summary": "Cuota desconocida",
             "key": {
               "provider": "antigravity",
               "account": "fresh"
@@ -276,7 +278,7 @@
           "id": "antigravity-fresh",
           "icon": "machine",
           "title": "Fresh",
-          "subtitle": "Antigravity · Clave de API de Gemini · Sin clave\nse paga por uso",
+          "subtitle": "Antigravity · Clave de API de Gemini · Sin clave\nCuota desconocida · se paga por uso",
           "badges": [
             {
               "text": "Sin sesión",
@@ -398,6 +400,7 @@
         {
           "type": "row",
           "account": {
+            "usage_summary": "Cuota desconocida",
             "key": {
               "provider": "antigravity",
               "account": "lab"
@@ -426,7 +429,7 @@
           "id": "antigravity-lab",
           "icon": "machine",
           "title": "Lab",
-          "subtitle": "Antigravity · Proyecto de Google Cloud · Sin clave\nse paga por uso",
+          "subtitle": "Antigravity · Proyecto de Google Cloud · Sin clave\nCuota desconocida · se paga por uso",
           "badges": [
             {
               "text": "Sin sesión",

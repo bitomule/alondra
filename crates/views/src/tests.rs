@@ -33,6 +33,8 @@ mod account_usage_tests;
 mod task_screens_tests;
 #[path = "task_specs_screen_tests.rs"]
 mod task_specs_screen_tests;
+#[path = "spec_map_tests.rs"]
+mod spec_map_tests;
 #[path = "usage_hold_tests.rs"]
 mod usage_hold_tests;
 
@@ -8843,12 +8845,12 @@ fn the_accounts_screen_shows_each_account_and_offers_only_what_its_rules_allow()
     let labels = |row: &Row| row.actions.iter().map(|action| action.label.clone()).collect::<Vec<_>>();
 
     let default = row("Default");
-    assert_eq!(default.subtitle.as_deref(), Some("Claude · someone@example.org · max · weight 5, by plan\n5 h 12 % · week 34 %"));
+    assert_eq!(default.subtitle.as_deref(), Some("Claude · someone@example.org · max · weight 5, by plan\n5 h 12 % · week 34 % · Reading age unknown"));
     assert_eq!(default.badges[0].text, "Signed in");
     assert_eq!(labels(&default), ["Weight", "Move down", "Turn off", "Rename", "Refresh models"], "the Mac's own sign-in is never removed, and it is first");
 
     let work = row("Work");
-    assert_eq!(work.subtitle.as_deref(), Some("Claude · someone@work.example · max_20x · weight 8, set by you\n5 h 61 % · week 48 % · 1 node"));
+    assert_eq!(work.subtitle.as_deref(), Some("Claude · someone@work.example · max_20x · weight 8, set by you\n5 h 61 % · week 48 % · Reading age unknown · 1 node"));
     assert_eq!(labels(&work), ["Weight", "Move up", "Move down", "Turn off", "Rename", "Refresh models", "Remove"]);
     let remove = work.actions.iter().find(|action| action.label == "Remove").unwrap();
     assert!(!remove.enabled, "a node runs on it");
@@ -9830,6 +9832,8 @@ fn codex_hold_cards_use_qualified_account_names_and_native_sign_in_guidance() {
     ].map(|(provider, name)| AccountStatus { antigravity: None, provider, id: AccountId::parse("work").unwrap(), name: name.into(), state: AccountState::SignedOut,
         native_identity: None, email: None, plan: None, billing: AccountBilling::default(), sign_ins: 0,
         profile: Some(if provider == Provider::Codex { "~/.alondra/provider-accounts/codex/work" } else { "~/.alondra/accounts/work" }.into()) }).to_vec();
+    state.accounts.push(AccountStatus { antigravity: None, provider: Provider::Codex, id: AccountId::default_account(), name: "Codex personal".into(), state: AccountState::SignedIn,
+        native_identity: None, email: None, plan: None, billing: AccountBilling::default(), sign_ins: 0, profile: None });
     let mut interaction = state.interactions[&"i-1".into()].clone();
     state.interactions.clear();
     interaction.id = "claude-signed-out-t-1".into();
@@ -11016,10 +11020,10 @@ fn antigravity_accounts_show_their_access_key_and_sign_in_and_never_the_key() {
         let reason = |row: &Row| row.account.as_ref().and_then(|account| account.reason.clone()).unwrap_or_default();
         let es = lang == Lang::Es;
         let default = row("default");
-        assert_eq!(default.subtitle.as_deref(), Some(if es { "Antigravity · Cuenta de Google\ngemini-4-neon-high 40 %" } else { "Antigravity · Google account\ngemini-4-neon-high 40 %" }));
+        assert_eq!(default.subtitle.as_deref(), Some(if es { "Antigravity · Cuenta de Google\ngemini-4-neon-high 40 % · Antigüedad de lectura desconocida" } else { "Antigravity · Google account\ngemini-4-neon-high 40 % · Reading age unknown" }));
         assert!(!labels(&default).iter().any(|label| label.contains("key") || label.contains("clave")), "a Google account takes no key");
         let studio = row("studio");
-        assert_eq!(studio.subtitle.as_deref(), Some(if es { "Antigravity · Clave de API de Gemini · Clave puesta\nse paga por uso" } else { "Antigravity · Gemini API key · Key set\nbilled per use" }));
+        assert_eq!(studio.subtitle.as_deref(), Some(if es { "Antigravity · Clave de API de Gemini · Clave puesta\nCuota desconocida · se paga por uso" } else { "Antigravity · Gemini API key · Key set\nQuota unknown · billed per use" }));
         let key = studio.actions.iter().find(|action| action.label == if es { "Cambiar clave" } else { "Replace key" }).unwrap();
         assert!(matches!(key.input, Input::Text { secret: true, .. }), "the key is typed in a secret field");
         assert!(key.id.starts_with("account_credential:studio@") && key.id.ends_with("~antigravity"), "{}", key.id);

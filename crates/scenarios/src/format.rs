@@ -157,7 +157,13 @@ pub enum Step {
         /// Point 1 of the approved plan, marked done with each of these scenarios as its evidence.
         #[serde(default)] scenarios: Vec<String>,
         /// Point 1 of the approved plan, marked done with each of these links as its evidence.
-        #[serde(default)] links: Vec<String> },
+        #[serde(default)] links: Vec<String>,
+        /// Texts the refusal says.
+        #[serde(default)] says: Vec<String>,
+        /// Texts the refusal does not say.
+        #[serde(default)] omits: Vec<String>,
+        /// A PR whose commit on GitHub now the refusal names.
+        #[serde(default)] naming_head: Option<u64> },
     /// The node of `task` asks the user `body` on the card `id`, to answer in writing, and waits
     /// on it: the turn that ends next ends on that question.
     Ask { task: String, id: String, title: String, body: String },
@@ -258,9 +264,10 @@ pub enum Step {
     /// `card` scoped to that task. With `refused`, the daemon must turn it down with that code, and
     /// nothing is shown.
     OrchestratorAction { task: String, card: String, title: String, #[serde(default)] refused: Option<String> },
-    /// The orchestrator closes the case of the stopped node of `task` with `result`, as
-    /// `settle_stall` does with `close`.
-    SettleStall { task: String, result: String },
+    /// The orchestrator settles the case of the stopped node of `task`, as `settle_stall` does:
+    /// with `text`, the instruction the node gets; with `close`, the close an older version
+    /// offered. With `refused`, the daemon must turn it down with that code.
+    SettleStall { task: String, #[serde(default)] text: Option<String>, #[serde(default)] close: Option<String>, #[serde(default)] refused: Option<String> },
     /// The user writes `text` in the reply field of the card `card` of the home, as the app does.
     Reply { card: String, text: String },
     /// Files of the daemon's home are written as another process of the Mac writes them, each
@@ -273,6 +280,13 @@ pub enum Step {
     /// branches from it.
     Worktree { task: String, #[serde(default)] files: Vec<String>, #[serde(default)] outside_link: Option<String>, #[serde(default)] from: Option<String>,
         #[serde(default)] base: Vec<HomeFile>,
+        /// `main` also holds the ledger entries the spec engine owes for `base`, as a validated
+        /// `main` does.
+        #[serde(default)] ledger: bool,
+        /// The repository has a remote `origin`, a bare repository its `main` is pushed to: the
+        /// PRs' branches are its branches, a `push` pushes there, and GitHub says whether a PR
+        /// conflicts as git merges its branch into its base there.
+        #[serde(default)] origin: bool,
         /// Files written into the worktree that no commit holds, such as the image a mockup is
         /// proposed from.
         #[serde(default)] images: Vec<ProposedFile> },
@@ -301,6 +315,11 @@ pub enum Step {
     /// The node of `task` pushes the commit its worktree is on to PR `number`: the PR's head on
     /// GitHub becomes that commit.
     Push { task: String, number: u64 },
+    /// Someone else commits `files` on `main` of the remote of the repository of `task`, with
+    /// `message`, and with the ledger entries `ledger` says: `owed`, those the spec engine owes on
+    /// `main` after `files`; `task`, those the worktree of `task` holds that `main` does not, each
+    /// written as `main` writes it, with a line of its own on top.
+    OriginCommit { task: String, #[serde(default)] files: Vec<ProposedFile>, message: String, #[serde(default)] ledger: Option<MainLedger> },
     /// The worktree of `task` moves to the revision `to` without moving any PR.
     Checkout { task: String, to: String },
     /// The node of `task` asks permission to run `command` in Bash from `cwd`, a folder of the
@@ -314,6 +333,14 @@ pub enum Step {
     /// The daemon runs until nothing changes for a while.
     Rest { max: String },
     Checkpoint(Checkpoint),
+}
+
+/// The ledger entries a commit on the remote's `main` holds besides its files.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum MainLedger {
+    Owed,
+    Task,
 }
 
 #[derive(Debug, Deserialize)]
@@ -400,11 +427,17 @@ pub enum Expect {
     /// The file `path` of the worktree of `task` holds `text`, or, without `text`, does not exist.
     WorktreeFile { task: String, path: String, #[serde(default)] text: Option<String>, #[serde(default)] png: Option<[u32; 2]> },
     /// How many SDK hosts the daemon started for `task`, how many of them run now, and how many
-    /// Claude sessions they held between them.
-    Hosts { task: String, started: usize, running: usize, sessions: usize },
+    /// Claude sessions they held between them. Without `started`, any number of starts holds.
+    Hosts { task: String, #[serde(default)] started: Option<usize>, running: usize, sessions: usize },
     /// The first request of the last host started for `task` wrote at most `max` tokens to the
     /// prompt cache.
     CacheWritten { task: String, max: u64 },
+    /// PR `pr`'s branch on the remote and the worktree of `task` are at the same commit: with
+    /// `moved`, a commit other than the one the node last pushed, which holds the remote's `main`;
+    /// without, that one.
+    PrHead { pr: u64, task: String, moved: bool },
+    /// The user has no open card about `task`: none of the task, none about one of its PRs.
+    NoCards { task: String },
 }
 
 impl Expect {

@@ -25,6 +25,7 @@ mod mcp_wait;
 #[path = "node_machine.rs"]
 mod node_machine;
 mod open_pr;
+mod branch_refresh_rules;
 mod plan_review;
 mod pr_identity;
 mod scheduled_launch;
@@ -961,7 +962,7 @@ pub(crate) fn settle_post_merge_problem(domain: &mut DomainState, card: &Interac
 }
 /// What the user chose on a start problem card that the domain does itself: cancel the task, or
 /// let it start without the cancelled task it waited for. "Try again" is the daemon's to do.
-pub(crate) fn settle_start_problem(domain: &mut DomainState, actor: &Actor, card: &InteractionId, option: &str, effects: &mut Vec<DomainEffect>, created: &mut Vec<String>, lifecycles: &mut Lifecycles) -> Result<()> {
+pub(crate) fn settle_start_problem(domain: &mut DomainState, actor: &Actor, card: &InteractionId, option: &str, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
     let Some(i) = domain.interactions.get(card).filter(|i| i.system_card == Some(SystemCard::StartProblem) && i.author == Author::System) else { return Ok(()) };
     let Scope::Task { task_id } = i.scope.clone() else { return Ok(()) };
     let Ok(problem) = serde_json::from_str::<StartProblem>(&i.body) else { return Ok(()) };
@@ -969,7 +970,7 @@ pub(crate) fn settle_start_problem(domain: &mut DomainState, actor: &Actor, card
         return Ok(());
     }
     match (option, problem) {
-        (START_CANCEL, _) => domain.close_task(actor, &task_id, None, effects, created, lifecycles)?,
+        (START_CANCEL, _) => domain.close_task(actor, &task_id, effects, lifecycles)?,
         (START_RETRY, StartProblem::StageStartRefused { .. }) => retry_stage_handover(domain, &task_id),
         (START_WITHOUT, StartProblem::DependencyCancelled { dependency }) => {
             domain.invalidate(&task_id);
@@ -1869,6 +1870,9 @@ pub(crate) fn apply(
             domain.model_profiles.clone_from(profiles);
             domain.model_profiles_version.clone_from(version);
         }
+        Command::RecordImplementerTrial { trial } => {
+            record_implementer_trial(domain, actor, trial.as_ref())?;
+        }
         Command::SetModelProfile { provider, profile, policy, expected_config_version } => {
             domain.model_profile_guard(actor, *provider, *profile, policy, expected_config_version)?;
             domain.model_profiles.entry(*provider).or_default().insert(*profile, policy.clone());
@@ -2003,6 +2007,13 @@ pub(crate) fn apply(
                 return fail("not_found", "Agent missing");
             }
             domain.last_words.insert(agent_id.clone(), clip(text.trim(), LAST_WORDS_MAX));
+        }
+        Command::RecordDiskRoom { short } => {
+            system(actor)?;
+            domain.disk_short = *short;
+            if !*short {
+                domain.resume_waiting_for_disk(lifecycles)?;
+            }
         }
         Command::AdvanceOrchestratorGeneration { generation } => {
             system(actor)?;
@@ -2464,6 +2475,7 @@ pub(crate) fn apply(
             card,
         } => {
             validate_options(options)?;
+            refuse_blocking_during_spec_decision(domain, actor, scope, recipient, *blocking)?;
             let payload = if matches!(c, Command::AskQuestion { .. }) {
                 InteractionPayload::Question {
                     options: options.clone(),
@@ -2506,6 +2518,7 @@ pub(crate) fn apply(
             }
         }
         Command::AskQuestions { interaction_id, scope, recipient, blocking, why, questions, language } => {
+            refuse_blocking_during_spec_decision(domain, actor, scope, recipient, *blocking)?;
             for (card_id, mut card, options) in group_cards(interaction_id, why, questions)? {
                 card.language = *language;
                 validate_options(&options)?;
@@ -2701,6 +2714,7 @@ pub(crate) fn apply(
             if !matches!(actor, Actor::System | Actor::Orchestrator { .. }) {
                 return refuse("forbidden", "card.kind", "Only Alondra and the orchestrator raise a problem: describe it with ask instead");
             }
+            refuse_problem_during_spec_decision(domain, actor, scope)?;
             validate_options(options)?;
             domain.insert_interaction(
                 actor,
@@ -2841,11 +2855,11 @@ pub(crate) fn apply(
                 && !decide_sdk_card(domain, interaction_id, lifecycles)?
                 && !domain.settle_host_lost(interaction_id, option_id, written.as_deref(), lifecycles)?
             {
-                domain.answer_lifecycle_card(actor, interaction_id, option_id, written.as_deref(), effects, created, lifecycles)?;
+                domain.answer_lifecycle_card(actor, interaction_id, option_id, written.as_deref(), effects, lifecycles)?;
             }
-            settle_start_problem(domain, actor, interaction_id, option_id, effects, created, lifecycles)?;
+            settle_start_problem(domain, actor, interaction_id, option_id, effects, lifecycles)?;
             settle_spec_card(domain, interaction_id, option_id, written.as_deref(), lifecycles)?;
-            settle_validation_card(domain, actor, interaction_id, option_id, written.as_deref(), effects, created, lifecycles)?;
+            settle_validation_card(domain, actor, interaction_id, option_id, written.as_deref(), effects, lifecycles)?;
             settle_post_merge_problem(domain, interaction_id, option_id, lifecycles)?;
             settle_plan_review_problem(domain, interaction_id, option_id, lifecycles)?;
             if matches!(actor, Actor::User { .. }) {
@@ -2877,7 +2891,7 @@ pub(crate) fn apply(
             settle_plan_review(domain, actor, review_id, task_id, outcome, effects, created, lifecycles)?;
         }
         Command::SettleStall { case_id, task_id, outcome } => {
-            settle_stall(domain, actor, case_id, task_id, outcome, effects, created, lifecycles)?;
+            settle_stall(domain, actor, case_id, task_id, outcome, effects, lifecycles)?;
         }
         Command::CreateDocument {
             task_id,
@@ -3553,6 +3567,7 @@ pub(crate) fn apply(
             };
             domain.stack_ready_for_merge(&a.pr_id)?;
             if let Some(InteractionPayload::Delivery { targets, .. }) = domain.interactions.get(&a.presentation_id).map(|i| &i.payload)
+                && !domain.waived(&a.task_id, &a.presentation_id)
                 && let Some(refusal) = domain.delivery_check(&a.task_id, targets).refusal(None)
             {
                 return Err(refusal);
@@ -3617,7 +3632,9 @@ pub(crate) fn apply(
             let newly_closed = p.state == PrState::Open && *state == PrState::Closed;
             let number = p.number;
             let staged = domain.tasks.get(&task).is_some_and(Task::gated);
-            if p.head != *sha || (staged && p.base != *base) {
+            let (changed, base_moved) = (p.head != *sha, staged && p.base != *base);
+            let announced = branch_refresh_rules::observed(domain, pr_id, sha, *state);
+            if (changed && !announced) || base_moved {
                 domain.invalidate(&task);
             }
             let p = domain.pull_requests.get_mut(pr_id).unwrap();
@@ -3665,6 +3682,18 @@ pub(crate) fn apply(
                 return fail("stale_head", "The verdict is about another head");
             }
             domain.merge_verdicts.insert(pr_id.clone(), ObservedVerdict { head: sha.clone(), verdict: verdict.clone() });
+        }
+        Command::RecordBranchRefresh { pr_id, from_head, to_head } => {
+            system(actor)?;
+            branch_refresh_rules::record(domain, pr_id, from_head, to_head)?;
+        }
+        Command::SettleBranchRefresh { pr_id } => {
+            system(actor)?;
+            branch_refresh_rules::settle(domain, pr_id)?;
+        }
+        Command::DropBranchRefresh { pr_id } => {
+            system(actor)?;
+            branch_refresh_rules::drop_planned(domain, pr_id)?;
         }
         Command::ObservePrMergeMethods {
             pr_id,
@@ -3749,7 +3778,7 @@ pub(crate) fn apply(
         }
         Command::CancelTask { task_id, .. } => {
             domain.cancel_guard(actor, task_id)?;
-            domain.close_task(actor, task_id, None, effects, created, lifecycles)?;
+            domain.close_task(actor, task_id, effects, lifecycles)?;
         }
         Command::SettleOpenPr { task_id, status } => {
             settle_open_pr(domain, actor, task_id, status, None, effects, created, lifecycles)?;
@@ -3792,7 +3821,7 @@ pub(crate) fn apply(
             t.stall_closing = None;
             t.wrap_up = WrapUp::default();
             t.final_presentation = None;
-            t.open_pr = Some(OpenPrPending::Deliver { result });
+            t.open_pr = Some(OpenPrPending::Deliver { result, unvalidated: false });
             domain.decide(lifecycles, task_id, LifecycleRecord::Reopened { input: domain.next_input(task_id) })?;
             settle_open_pr(domain, actor, task_id, status, Some(pr_id), effects, created, lifecycles)?;
         }
@@ -4024,8 +4053,8 @@ pub(crate) fn apply(
         Command::RecordTaskStages { task_id, staged, reason, selections } => {
             record_task_stages(domain, actor, task_id, *staged, reason, selections)?;
         }
-        Command::BeginStageHandover { task_id, expected_selection, transition, pending } => {
-            begin_stage_handover(domain, actor, task_id, expected_selection, transition, pending)?;
+        Command::BeginStageHandover { task_id, expected_selection, transition, pending, trial_arm } => {
+            begin_stage_handover(domain, actor, task_id, expected_selection, transition, pending, trial_arm.as_ref())?;
         }
         Command::StageHandoverFailed { task_id, transition, refused } => {
             stage_handover_failed(domain, actor, task_id, transition.as_deref(), *refused)?;

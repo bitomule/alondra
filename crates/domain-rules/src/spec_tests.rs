@@ -66,7 +66,7 @@ fn pending() -> PendingTaskSelection {
 }
 pub(super) fn begin(s: &mut DomainState, transition: &str) -> Result<CommandOutcome, DomainError> {
     let expected_selection = s.task_selection_stamp(&"t".into()).unwrap();
-    exec(s, Actor::System, Command::BeginStageHandover { task_id: "t".into(), expected_selection, transition: transition.into(), pending: pending() })
+    exec(s, Actor::System, Command::BeginStageHandover { task_id: "t".into(), expected_selection, transition: transition.into(), pending: pending(), trial_arm: None })
 }
 fn written(s: &DomainState) -> Command {
     let due = specs_of(s).due();

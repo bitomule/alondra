@@ -1,0 +1,321 @@
+//! Brings a task's branch up to date with its base with git's own merge machinery when every file
+//! in conflict is derived. The update is built in git's objects with a private index; no reference
+//! moves and no file of the worktree changes until it is pushed with a lease on the head read.
+use alondra_domain_model::specs::{self, Files, SpecMode, SETTINGS_PATH};
+use alondra_domain_model::BranchUpdate;
+use alondra_engine_ports::spec_worktrees::SpecWorktrees as _;
+use alondra_engine_ports::branch_refresh::{
+    BranchRefresher, Planned, Refresh, RefreshRequest, BRANCH_MOVED, DERIVED_ATTRIBUTE, DIRTY_WORKTREE, WORKTREE_ELSEWHERE,
+};
+use std::collections::BTreeSet;
+use std::io::Read;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::time::Duration;
+
+pub struct GitBranchRefresher;
+
+const REMOTE: &str = "origin";
+const LOCAL_LIMIT: Duration = Duration::from_secs(60);
+const NETWORK_LIMIT: Duration = Duration::from_secs(120);
+
+impl BranchRefresher for GitBranchRefresher {
+    fn plan(&self, request: &RefreshRequest) -> Planned {
+        match plan(request) {
+            Ok(planned) => planned,
+            Err(reason) => Planned::Unavailable(reason),
+        }
+    }
+
+    fn publish(&self, request: &RefreshRequest, refresh: &Refresh) -> Result<(), String> {
+        let root = request.worktree.as_path();
+        at_head(root, &request.head)?;
+        let lease = format!("--force-with-lease=refs/heads/{}:{}", request.head_ref, request.head);
+        let target = format!("{}:refs/heads/{}", refresh.new_head, request.head_ref);
+        let pushed = run_git(root, &["push", "--quiet", "--no-verify", &lease, REMOTE, &target], &[], NETWORK_LIMIT)?;
+        if !pushed.success {
+            return Err(match remote_head(root, &request.head_ref) {
+                Ok(Some(now)) if now != request.head => BRANCH_MOVED.to_owned(),
+                _ => failure("push", &pushed),
+            });
+        }
+        git(root, &["reset", "--quiet", "--keep", &refresh.new_head]).map(|_| ())
+    }
+
+    fn expired(&self, worktree: &Path, commit: &str) -> Result<Vec<String>, String> {
+        let files = crate::spec_worktree::GitSpecWorktrees.commit(worktree, commit)?;
+        match specs::mode(&*files) {
+            Ok((SpecMode::Off, _)) => return Ok(vec![]),
+            Ok(_) => {}
+            Err(problem) => return Err(problem.located()),
+        }
+        let project = specs::engine::load(&*files).map_err(|problems| {
+            problems.iter().take(10).map(|p| format!("{}:{}: {}", p.path, p.line, p.message)).collect::<Vec<_>>().join("; ")
+        })?;
+        let mut subjects: Vec<String> = project.report(None).items.iter()
+            .filter(|item| item.state != specs::engine::State::Valid)
+            .map(|item| item.subject.clone()).collect();
+        subjects.dedup();
+        Ok(subjects)
+    }
+}
+
+fn plan(request: &RefreshRequest) -> Result<Planned, String> {
+    let root = request.worktree.as_path();
+    if let Err(reason) = at_head(root, &request.head) {
+        return Ok(Planned::Unavailable(reason));
+    }
+    let tracking = format!("refs/remotes/{REMOTE}/{}", request.base);
+    let fetched = run_git(root, &["fetch", "--quiet", "--no-tags", REMOTE, &format!("+refs/heads/{}:{tracking}", request.base)], &[], NETWORK_LIMIT)?;
+    if !fetched.success {
+        return Err(failure("fetch", &fetched));
+    }
+    let base_tip = sha(root, &tracking)?;
+    if ancestor(root, &base_tip, &request.head)? {
+        return Ok(Planned::Unavailable(format!("the branch already holds {}", request.base)));
+    }
+    let derived = Derived::at(root, &base_tip)?;
+    let mut taken = BTreeSet::new();
+    let new_head = match request.method {
+        BranchUpdate::Merge => {
+            let merged = merge(root, None, &request.head, &base_tip)?;
+            let tree = match resolve(root, &merged, &base_tip, &derived, &mut taken)? {
+                Ok(tree) => tree,
+                Err(conflicted) => return Ok(Planned::NotDerived { conflicted }),
+            };
+            let message = format!("Merge {} into {}", request.base, request.head_ref);
+            line(&git(root, &["commit-tree", &tree, "-p", &request.head, "-p", &base_tip, "-m", &message])?)
+        }
+        BranchUpdate::Rebase => {
+            let mut onto = base_tip.clone();
+            let commits = git(root, &["rev-list", "--reverse", "--topo-order", "--no-merges", &format!("{base_tip}..{}", request.head)])?;
+            for commit in String::from_utf8_lossy(&commits).lines().filter(|line| !line.is_empty()) {
+                let parent = format!("{commit}^");
+                let merged = merge(root, Some(&parent), &onto, commit)?;
+                let tree = match resolve(root, &merged, &onto, &derived, &mut taken)? {
+                    Ok(tree) => tree,
+                    Err(conflicted) => return Ok(Planned::NotDerived { conflicted }),
+                };
+                if tree == line(&git(root, &["rev-parse", &format!("{onto}^{{tree}}")])?) {
+                    continue;
+                }
+                onto = replay(root, commit, &tree, &onto)?;
+            }
+            onto
+        }
+    };
+    Ok(Planned::Ready(Refresh { new_head, base_tip, taken: taken.into_iter().collect() }))
+}
+
+/// The worktree is clean and checked out at `head`.
+fn at_head(root: &Path, head: &str) -> Result<(), String> {
+    let status = git(root, &["status", "--porcelain=v1", "-z", "--untracked-files=all"])?;
+    if !status.is_empty() {
+        return Err(DIRTY_WORKTREE.to_owned());
+    }
+    if sha(root, "HEAD")? != head {
+        return Err(WORKTREE_ELSEWHERE.to_owned());
+    }
+    Ok(())
+}
+
+/// What git's merge of `ours` and `theirs` (from `base`, or their best common ancestor) gives: a
+/// tree, and the paths it left in conflict.
+struct Merged {
+    tree: String,
+    conflicted: Vec<String>,
+}
+
+fn merge(root: &Path, base: Option<&str>, ours: &str, theirs: &str) -> Result<Merged, String> {
+    let merge_base = base.map(|base| format!("--merge-base={base}"));
+    let mut args = vec!["merge-tree", "--write-tree", "-z", "--name-only", "--no-messages"];
+    args.extend(merge_base.as_deref());
+    args.extend([ours, theirs]);
+    let run = run_git(root, &args, &[], LOCAL_LIMIT)?;
+    if !matches!(run.code, Some(0 | 1)) {
+        return Err(failure("merge-tree", &run));
+    }
+    let mut fields = run.stdout.split(|byte| *byte == 0).filter(|field| !field.is_empty()).map(|field| String::from_utf8_lossy(field).into_owned());
+    let tree = fields.next().ok_or("git merge-tree wrote no tree")?;
+    let conflicted: BTreeSet<String> = fields.collect();
+    Ok(Merged { tree, conflicted: conflicted.into_iter().collect() })
+}
+
+/// The merged tree with every conflicted path as `side` has it, or the paths in conflict that are
+/// not derived.
+fn resolve(root: &Path, merged: &Merged, side: &str, derived: &Derived, taken: &mut BTreeSet<String>) -> Result<Result<String, Vec<String>>, String> {
+    if merged.conflicted.is_empty() {
+        return Ok(Ok(merged.tree.clone()));
+    }
+    let marked = derived.attributed(root, &merged.conflicted)?;
+    let foreign: Vec<String> = merged.conflicted.iter().filter(|path| !derived.ledger(path) && !marked.contains(*path)).cloned().collect();
+    if !foreign.is_empty() {
+        return Ok(Err(foreign));
+    }
+    let index = line(&git(root, &["rev-parse", "--path-format=absolute", "--git-path", "alondra-refresh-index"])?);
+    let _ = std::fs::remove_file(&index);
+    let result = rewrite(root, &index, merged, side);
+    let _ = std::fs::remove_file(&index);
+    taken.extend(merged.conflicted.iter().cloned());
+    result.map(Ok)
+}
+
+fn rewrite(root: &Path, index: &str, merged: &Merged, side: &str) -> Result<String, String> {
+    let env = [("GIT_INDEX_FILE", index)];
+    with_env(root, &["read-tree", &merged.tree], &env)?;
+    for path in &merged.conflicted {
+        let entry = git(root, &["ls-tree", "-z", side, "--", path])?;
+        let entry = String::from_utf8_lossy(&entry);
+        match entry.split_once('\t').map(|(meta, _)| meta.split(' ').collect::<Vec<_>>()) {
+            Some(meta) if meta.len() == 3 => {
+                let info = format!("{},{},{path}", meta[0], meta[2]);
+                with_env(root, &["update-index", "--add", "--cacheinfo", &info], &env)?;
+            }
+            _ => {
+                with_env(root, &["update-index", "--force-remove", "--", path], &env)?;
+            }
+        }
+    }
+    Ok(line(&with_env(root, &["write-tree"], &env)?))
+}
+
+/// `commit` again with `tree` on top of `parent`, with its author, date and message.
+fn replay(root: &Path, commit: &str, tree: &str, parent: &str) -> Result<String, String> {
+    let shown = git(root, &["show", "-s", "--format=%an%x00%ae%x00%ad%x00%B", "--date=raw", commit])?;
+    let shown = String::from_utf8_lossy(&shown);
+    let mut parts = shown.splitn(4, '\0');
+    let (name, email, date, message) = (parts.next().unwrap_or_default(), parts.next().unwrap_or_default(), parts.next().unwrap_or_default(), parts.next().unwrap_or_default());
+    let env = [("GIT_AUTHOR_NAME", name), ("GIT_AUTHOR_EMAIL", email), ("GIT_AUTHOR_DATE", date)];
+    let message = message.trim_end();
+    Ok(line(&with_env(root, &["commit-tree", tree, "-p", parent, "-m", message], &env)?))
+}
+
+/// Which paths are derived, as the base commit says: the spec ledger of its project, and what its
+/// `.gitattributes` marks with the attribute. Only the base's files count.
+struct Derived {
+    base: String,
+    ledger: Option<String>,
+}
+
+impl Derived {
+    fn at(root: &Path, base: &str) -> Result<Self, String> {
+        let settings = run_git(root, &["show", &format!("{base}:{SETTINGS_PATH}")], &[], LOCAL_LIMIT)?;
+        let files = Settings(settings.success.then_some(settings.stdout));
+        let ledger = match specs::mode(&files) {
+            Ok((SpecMode::Off, _)) | Err(_) => None,
+            Ok((_, dirs)) => Some(format!("{}/ledger/", dirs.specs.trim_end_matches('/'))),
+        };
+        Ok(Self { base: base.to_owned(), ledger })
+    }
+
+    fn ledger(&self, path: &str) -> bool {
+        self.ledger.as_deref().is_some_and(|ledger| path.starts_with(ledger))
+    }
+
+    fn attributed(&self, root: &Path, paths: &[String]) -> Result<BTreeSet<String>, String> {
+        let mut args = vec!["-c", "core.attributesFile=/dev/null", "check-attr", "-z", "--source", &self.base, DERIVED_ATTRIBUTE, "--"];
+        args.extend(paths.iter().map(String::as_str));
+        let listed = with_env(root, &args, &[("GIT_ATTR_NOSYSTEM", "1")])?;
+        let fields: Vec<String> = listed.split(|byte| *byte == 0).map(|field| String::from_utf8_lossy(field).into_owned()).collect();
+        Ok(fields.chunks(3).filter(|entry| entry.len() == 3 && matches!(entry[2].as_str(), "set" | "true")).map(|entry| entry[0].clone()).collect())
+    }
+}
+
+/// The settings file of a commit, the only file the spec ledger's folder is read from.
+struct Settings(Option<Vec<u8>>);
+
+impl Files for Settings {
+    fn paths(&self) -> Vec<String> {
+        self.0.iter().map(|_| SETTINGS_PATH.to_owned()).collect()
+    }
+
+    fn read(&self, path: &str) -> Option<Vec<u8>> {
+        (path == SETTINGS_PATH).then(|| self.0.clone()).flatten()
+    }
+}
+
+fn ancestor(root: &Path, ancestor: &str, of: &str) -> Result<bool, String> {
+    let run = run_git(root, &["merge-base", "--is-ancestor", ancestor, of], &[], LOCAL_LIMIT)?;
+    match run.code {
+        Some(0) => Ok(true),
+        Some(1) => Ok(false),
+        _ => Err(failure("merge-base", &run)),
+    }
+}
+
+fn remote_head(root: &Path, branch: &str) -> Result<Option<String>, String> {
+    let listed = git_within(root, &["ls-remote", REMOTE, &format!("refs/heads/{branch}")], NETWORK_LIMIT)?;
+    Ok(String::from_utf8_lossy(&listed).split_whitespace().next().map(str::to_owned))
+}
+
+fn sha(root: &Path, revision: &str) -> Result<String, String> {
+    Ok(line(&git(root, &["rev-parse", "--verify", "--quiet", &format!("{revision}^{{commit}}")])?))
+}
+
+fn line(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).trim().to_owned()
+}
+
+fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
+    with_env(root, args, &[])
+}
+
+fn with_env(root: &Path, args: &[&str], env: &[(&str, &str)]) -> Result<Vec<u8>, String> {
+    let run = run_git(root, args, env, LOCAL_LIMIT)?;
+    if run.success { Ok(run.stdout) } else { Err(failure(args.first().unwrap_or(&""), &run)) }
+}
+
+fn git_within(root: &Path, args: &[&str], limit: Duration) -> Result<Vec<u8>, String> {
+    let run = run_git(root, args, &[], limit)?;
+    if run.success { Ok(run.stdout) } else { Err(failure(args.first().unwrap_or(&""), &run)) }
+}
+
+/// How a git command ended: whether it succeeded, its exit code, and what it printed.
+struct GitRun {
+    success: bool,
+    code: Option<i32>,
+    stdout: Vec<u8>,
+    stderr: Vec<u8>,
+}
+
+/// Runs git at `dir` with `envs` added and replacement objects, grafts and the cached commit graph
+/// ignored, killed when it has not finished within `limit`; a command that ran and failed is a
+/// `GitRun`, not an error.
+fn run_git(dir: &Path, args: &[&str], envs: &[(&str, &str)], limit: Duration) -> Result<GitRun, String> {
+    let mut child = Command::new("git").arg("-C").arg(dir).args(["-c", "core.commitGraph=false"]).args(args)
+        .env("GIT_NO_REPLACE_OBJECTS", "1").env("GIT_GRAFT_FILE", "/dev/null").envs(envs.iter().copied())
+        .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
+        .map_err(|error| format!("git could not run: {error}"))?;
+    let drain = |pipe: Option<Box<dyn Read + Send>>| std::thread::spawn(move || {
+        let mut bytes = vec![];
+        if let Some(mut pipe) = pipe {
+            let _ = pipe.read_to_end(&mut bytes);
+        }
+        bytes
+    });
+    let stdout = drain(child.stdout.take().map(|pipe| Box::new(pipe) as Box<dyn Read + Send>));
+    let stderr = drain(child.stderr.take().map(|pipe| Box::new(pipe) as Box<dyn Read + Send>));
+    // The child stays unreaped until `wait` returns, so its pid cannot name another process when
+    // the deadline kills it.
+    let pid = child.id() as libc::pid_t;
+    let (exited, exit) = mpsc::channel();
+    std::thread::spawn(move || exited.send(child.wait()));
+    let status = match exit.recv_timeout(limit) {
+        Ok(status) => status.map_err(|error| format!("git could not run: {error}"))?,
+        Err(_) => {
+            unsafe { libc::kill(pid, libc::SIGKILL) };
+            let _ = exit.recv();
+            return Err(format!("git {} did not finish within {} seconds", args.first().unwrap_or(&""), limit.as_secs()));
+        }
+    };
+    Ok(GitRun { success: status.success(), code: status.code(), stdout: stdout.join().unwrap_or_default(), stderr: stderr.join().unwrap_or_default() })
+}
+
+fn failure(command: &str, run: &GitRun) -> String {
+    format!("git {command} failed: {}", String::from_utf8_lossy(&run.stderr).trim())
+}
+
+#[cfg(test)]
+#[path = "branch_refresh_tests.rs"]
+mod branch_refresh_tests;

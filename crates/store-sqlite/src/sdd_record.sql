@@ -25,3 +25,9 @@ CREATE TABLE IF NOT EXISTS sdd_records (
  folded_revision INTEGER NOT NULL
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS sdd_records_done ON sdd_records(done_at);
+-- The implementer trial the options configured and how many tasks it has taken: one row, written
+-- whenever the domain's trial changes.
+CREATE TABLE IF NOT EXISTS implementer_trial (
+ singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+ state TEXT NOT NULL CHECK(json_valid(state))
+);

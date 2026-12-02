@@ -4,7 +4,7 @@
   "view": "accounts",
   "key": "accounts",
   "client": "ios",
-  "version": "v55d7ca5b637c6f16",
+  "version": "v369c579794a44167",
   "cursor": "cursor-1",
   "title": "Accounts",
   "status": {
@@ -92,6 +92,7 @@
         {
           "type": "row",
           "account": {
+            "usage_summary": "5 h 12 % · week 34 % · Reading age unknown",
             "key": {
               "provider": "claude",
               "account": "default"
@@ -130,7 +131,7 @@
           "id": "claude-default",
           "icon": "machine",
           "title": "Default",
-          "subtitle": "Claude · someone@example.org · max · weight 5, by plan\n5 h 12 % · week 34 %",
+          "subtitle": "Claude · someone@example.org · max · weight 5, by plan\n5 h 12 % · week 34 % · Reading age unknown",
           "badges": [
             {
               "text": "Signed in",
@@ -273,6 +274,7 @@
         {
           "type": "row",
           "account": {
+            "usage_summary": "5 h 61 % · week 48 % · Reading age unknown",
             "key": {
               "provider": "claude",
               "account": "work"
@@ -311,7 +313,7 @@
           "id": "claude-work",
           "icon": "machine",
           "title": "Work",
-          "subtitle": "Claude · someone@work.example · max_20x · weight 8, set by you\n5 h 61 % · week 48 % · 1 node",
+          "subtitle": "Claude · someone@work.example · max_20x · weight 8, set by you\n5 h 61 % · week 48 % · Reading age unknown · 1 node",
           "badges": [
             {
               "text": "Signed in",
@@ -489,6 +491,7 @@
         {
           "type": "row",
           "account": {
+            "usage_summary": "Quota unknown",
             "key": {
               "provider": "claude",
               "account": "personal"
@@ -509,7 +512,7 @@
           "id": "claude-personal",
           "icon": "machine",
           "title": "Personal",
-          "subtitle": "Claude · weight 5, by plan",
+          "subtitle": "Claude · weight 5, by plan\nQuota unknown",
           "badges": [
             {
               "text": "Signed out",
@@ -684,6 +687,7 @@
         {
           "type": "row",
           "account": {
+            "usage_summary": "Quota unknown",
             "key": {
               "provider": "claude",
               "account": "old"
@@ -704,7 +708,7 @@
           "id": "claude-old",
           "icon": "machine",
           "title": "Old",
-          "subtitle": "Claude · weight 5, by plan",
+          "subtitle": "Claude · weight 5, by plan\nQuota unknown",
           "badges": [
             {
               "text": "Off",

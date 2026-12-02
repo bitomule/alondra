@@ -252,6 +252,8 @@ struct Context<'a> {
     leaks: Arc<Mutex<Vec<String>>>,
     phone: Phone,
     heads: BTreeMap<u64, String>,
+    /// What the daemon said when it last refused a command of a node.
+    refusal: Option<String>,
     /// The capability the daemon issued to each task's node, by task.
     capabilities: BTreeMap<String, String>,
     /// The inputs the user's messages became, by task, in the order the user wrote them.
@@ -259,6 +261,8 @@ struct Context<'a> {
     request: Option<String>,
     /// The worktree each task has on disk, by task.
     worktrees: BTreeMap<String, PathBuf>,
+    /// The bare repository the repository of each task pushes to, by task, when it has one.
+    origins: BTreeMap<String, PathBuf>,
     commands: u64,
     spent: Duration,
     budget: Duration,
@@ -362,10 +366,12 @@ async fn execute(
         leaks,
         phone,
         heads: BTreeMap::new(),
+        refusal: None,
         capabilities: BTreeMap::new(),
         told: BTreeMap::new(),
         request: None,
         worktrees: BTreeMap::new(),
+        origins: BTreeMap::new(),
         commands: 0,
         spent: Duration::ZERO,
         budget,
@@ -663,10 +669,11 @@ impl Context<'_> {
                     allowed_methods: vec![MergeMethod::Squash, MergeMethod::Merge],
                 }).await?;
             }
-            Step::Present { task, id, prs, text, body, refused, scenarios, links } => {
+            Step::Present { task, id, prs, text, body, refused, scenarios, links, says, omits, naming_head } => {
                 let mut targets = Vec::new();
                 for number in prs {
-                    targets.push(DeliveryTarget::PullRequest { pr_id: self.pr_id(*number), head: self.head(index, *number)? });
+                    let head = if self.origins.contains_key(task) { self.github.head_of(*number) } else { self.head(index, *number)? };
+                    targets.push(DeliveryTarget::PullRequest { pr_id: self.pr_id(*number), head });
                 }
                 targets.extend(text.iter().map(|text| DeliveryTarget::Text { text: text.clone() }));
                 let evidence: Vec<alondra_domain_model::Evidence> = scenarios.iter()
@@ -683,6 +690,16 @@ impl Context<'_> {
                     nothing_to_review: false,
                     card: CardSpec::delivery("Review the result", &[], true),
                 }).await?;
+                let said = std::mem::take(&mut self.refusal).unwrap_or_default();
+                let named = naming_head.map(|number| self.github.head_of(number));
+                for wanted in says.iter().chain(&named) {
+                    if !said.contains(wanted.as_str()) {
+                        return Err(Self::failed(index, format!("the refusal does not say {wanted:?}: {said}")));
+                    }
+                }
+                if let Some(unwanted) = omits.iter().find(|unwanted| said.contains(unwanted.as_str())) {
+                    return Err(Self::failed(index, format!("the refusal says {unwanted:?}: {said}")));
+                }
             }
             Step::Ask { task, id, title, body } => {
                 self.node_command(index, task, "/questions", None, Command::AskQuestion {
@@ -750,16 +767,19 @@ impl Context<'_> {
                 })?;
                 self.settle().await?;
             }
-            Step::SettleStall { task, result } => {
+            Step::SettleStall { task, text, close, refused } => {
                 let state = self.daemon().domain.state().map_err(|e| Self::failed(index, e))?;
                 let task_id = alondra_domain_model::TaskId::from(task.as_str());
                 let case_id = state.interactions.values()
                     .find(|i| alondra_domain_model::is_stall_case(i) && state.open(i) && i.scope == (Scope::Task { task_id: task_id.clone() }))
                     .map(|i| i.id.clone())
                     .ok_or_else(|| Self::failed(index, format!("no open case about the stopped node of {task}")))?;
-                self.command(index, orchestrator(), Command::SettleStall {
-                    case_id, task_id, outcome: alondra_domain_model::StallOutcome::Close { result: result.clone() },
-                })?;
+                let outcome = match (text, close) {
+                    (Some(text), None) => alondra_domain_model::StallOutcome::Instruct { text: text.clone() },
+                    (None, Some(result)) => alondra_domain_model::StallOutcome::Close { result: result.clone() },
+                    _ => return Err(Self::failed(index, "settle_stall takes either text or close")),
+                };
+                self.refusable(index, orchestrator(), refused.as_deref(), Command::SettleStall { case_id, task_id, outcome })?;
                 self.settle().await?;
             }
             Step::Reply { card, text } => {
@@ -780,8 +800,8 @@ impl Context<'_> {
                 })?;
                 self.worktrees.insert(task.clone(), path);
             }
-            Step::Worktree { task, files, outside_link, from: None, base, images } => {
-                self.worktree(index, task, files, outside_link.as_deref(), base)?;
+            Step::Worktree { task, files, outside_link, from: None, base, images, ledger, origin } => {
+                self.worktree(index, task, files, outside_link.as_deref(), base, *ledger, *origin)?;
                 self.write_files(index, task, images)?;
             }
             Step::ProposeSpecs { task, level, files, refused } => {
@@ -822,10 +842,15 @@ impl Context<'_> {
             Step::SpecLedger { task, message } => self.spec_ledger(index, task, message)?,
             Step::Commit { task, files, message } => self.commit(index, task, files, message)?,
             Step::Push { task, number } => {
+                if self.origins.contains_key(task) {
+                    let branch = format!("HEAD:refs/heads/{}", self.github.head_ref_of(*number));
+                    self.git_output(index, task, &["push", "-q", "-f", "origin", &branch])?;
+                }
                 let head = self.git_output(index, task, &["rev-parse", "HEAD"])?;
                 self.github.set_head(*number, head.trim());
                 self.heads.insert(*number, head.trim().to_owned());
             }
+            Step::OriginCommit { task, files, message, ledger } => self.origin_commit(index, task, files, message, *ledger)?,
             Step::Checkout { task, to } => {
                 self.git_output(index, task, &["checkout", "-q", "--detach", to])?;
             }
@@ -1141,7 +1166,8 @@ impl Context<'_> {
 
     /// Makes the worktree of `task` as Alondra does, a linked worktree of a repository of its own,
     /// and records it as the task's.
-    fn worktree(&mut self, index: usize, task: &str, files: &[String], outside_link: Option<&str>, base: &[crate::format::HomeFile]) -> Result<(), ScenarioError> {
+    #[allow(clippy::too_many_arguments)]
+    fn worktree(&mut self, index: usize, task: &str, files: &[String], outside_link: Option<&str>, base: &[crate::format::HomeFile], ledger: bool, origin: bool) -> Result<(), ScenarioError> {
         let failed = |why: &dyn std::fmt::Display| Self::failed(index, why);
         let place = self.config.home.parent().ok_or_else(|| failed(&"the home has no folder"))?.join("repos").join(task);
         let top = place.join(".claude").join("worktrees").join(task);
@@ -1160,12 +1186,30 @@ impl Context<'_> {
             let path = place.join(&file.path);
             std::fs::create_dir_all(path.parent().unwrap_or(&place)).and_then(|()| std::fs::write(&path, &file.text)).map_err(|e| failed(&e))?;
         }
+        if ledger {
+            for file in owed_ledger(&place).map_err(|e| failed(&e))? {
+                let path = place.join(&file.path);
+                std::fs::create_dir_all(path.parent().unwrap_or(&place)).and_then(|()| std::fs::write(&path, file.bytes().unwrap_or_default())).map_err(|e| failed(&e))?;
+            }
+        }
         if !base.is_empty() {
             git(&place, &["add", "-A"])?;
         }
         git(&place, &["commit", "-q", "--allow-empty", "-m", "Start"])?;
         let start = std::process::Command::new("git").current_dir(&place).args(["rev-parse", "HEAD"]).output().map_err(|e| failed(&e))?;
         self.github.set_branch("main", String::from_utf8_lossy(&start.stdout).trim());
+        if origin {
+            let bare = self.config.home.parent().ok_or_else(|| failed(&"the home has no folder"))?.join("remotes").join(format!("{task}.git"));
+            std::fs::create_dir_all(&bare).map_err(|e| failed(&e))?;
+            git(&bare, &["init", "-q", "--bare", "-b", "main"])?;
+            let bare = bare.canonicalize().map_err(|e| failed(&e))?;
+            git(&place, &["remote", "add", "origin", &bare.display().to_string()])?;
+            git(&place, &["config", "user.name", "Ana"])?;
+            git(&place, &["config", "user.email", "ana@example.com"])?;
+            git(&place, &["push", "-q", "-u", "origin", "main"])?;
+            self.github.follow(&bare);
+            self.origins.insert(task.to_owned(), bare);
+        }
         git(&place, &["worktree", "add", "-q", "-b", &branch, &top.display().to_string()])?;
         for file in files {
             let path = top.join(file);
@@ -1187,21 +1231,62 @@ impl Context<'_> {
     /// The node of `task` writes the ledger entries the spec engine owes in its worktree, met, and
     /// commits them.
     fn spec_ledger(&mut self, index: usize, task: &str, message: &str) -> Result<(), ScenarioError> {
-        use alondra_domain_model::specs::engine;
-        let failed = |why: &dyn std::fmt::Display| Self::failed(index, why);
-        let top = self.worktrees.get(task).cloned().ok_or_else(|| failed(&format!("task {task} has no worktree")))?;
-        let tree = WorkingTree::of(&top).map_err(|e| failed(&e))?;
-        let project = engine::load(&tree).map_err(|problems| failed(&format!("{problems:?}")))?;
-        let mut files = vec![];
-        for item in project.report(None).items.iter().filter(|item| item.state != engine::State::Valid) {
-            let entry = match item.kind {
-                engine::Kind::Suite => project.suite_passed(&item.component, item.subject.rsplit('/').next().unwrap_or_default()),
-                engine::Kind::Passes => continue,
-                kind => project.verdict(&item.subject, kind, engine::Verdict::Met, &evidence_of(&project, &tree, &item.subject, kind)),
-            }.map_err(|problem| failed(&problem.message))?;
-            files.push(crate::format::ProposedFile { path: entry.path, text: Some(String::from_utf8_lossy(&entry.bytes).into_owned()), source: None, png: None });
-        }
+        let top = self.worktrees.get(task).cloned().ok_or_else(|| Self::failed(index, format!("task {task} has no worktree")))?;
+        let files = owed_ledger(&top).map_err(|e| Self::failed(index, e))?;
         self.commit(index, task, &files, message)
+    }
+
+    /// Someone else commits `files` on `main` of the remote of the repository of `task`, from a
+    /// clone of their own, with the ledger entries `ledger` says.
+    fn origin_commit(&mut self, index: usize, task: &str, files: &[crate::format::ProposedFile], message: &str, ledger: Option<crate::format::MainLedger>) -> Result<(), ScenarioError> {
+        use crate::format::MainLedger;
+        let failed = |why: &dyn std::fmt::Display| Self::failed(index, why);
+        let origin = self.origins.get(task).cloned().ok_or_else(|| failed(&format!("the repository of task {task} has no remote")))?;
+        let clone = tempfile::Builder::new().prefix("main-").tempdir_in(self.config.home.parent().ok_or_else(|| failed(&"the home has no folder"))?).map_err(|e| failed(&e))?;
+        let top = clone.path().join("main");
+        let git = |args: &[&str]| -> Result<(), ScenarioError> {
+            let output = std::process::Command::new("git").current_dir(clone.path()).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1")
+                .args(["-c", "user.name=Ana", "-c", "user.email=ana@example.com", "-C"]).arg(&top).args(args).output().map_err(|e| failed(&e))?;
+            if !output.status.success() {
+                return Err(failed(&format!("git {args:?}: {}", String::from_utf8_lossy(&output.stderr))));
+            }
+            Ok(())
+        };
+        let cloned = std::process::Command::new("git").current_dir(clone.path()).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1")
+            .args(["clone", "-q", "-b", "main"]).arg(&origin).arg(&top).output().map_err(|e| failed(&e))?;
+        if !cloned.status.success() {
+            return Err(failed(&format!("git clone: {}", String::from_utf8_lossy(&cloned.stderr))));
+        }
+        let write = |file: &crate::format::ProposedFile| -> Result<(), ScenarioError> {
+            let path = top.join(&file.path);
+            match file.bytes() {
+                Some(bytes) => std::fs::create_dir_all(path.parent().unwrap_or(&top)).and_then(|()| std::fs::write(&path, bytes)).map_err(|e| failed(&e)),
+                None => std::fs::remove_file(&path).map_err(|e| failed(&e)),
+            }
+        };
+        for file in files {
+            write(file)?;
+        }
+        let entries = match ledger {
+            None => Vec::new(),
+            Some(MainLedger::Owed) => owed_ledger(&top).map_err(|e| failed(&e))?,
+            Some(MainLedger::Task) => {
+                let worktree = self.worktrees.get(task).ok_or_else(|| failed(&format!("task {task} has no worktree")))?;
+                let (theirs, ours) = (WorkingTree::of(worktree).map_err(|e| failed(&e))?, WorkingTree::of(&top).map_err(|e| failed(&e))?);
+                let project = alondra_domain_model::specs::engine::load(&theirs).map_err(|problems| failed(&format!("{problems:?}")))?;
+                let dir = format!("{}/ledger/", project.settings().specs.dir.trim_end_matches('/'));
+                theirs.0.iter().filter(|(path, bytes)| path.starts_with(&dir) && ours.0.get(*path) != Some(*bytes))
+                    .map(|(path, bytes)| crate::format::ProposedFile {
+                        path: path.clone(), text: Some(format!("# Recorded on main\n{}", String::from_utf8_lossy(bytes))), source: None, png: None,
+                    }).collect()
+            }
+        };
+        for file in &entries {
+            write(file)?;
+        }
+        git(&["add", "-A"])?;
+        git(&["commit", "-q", "--allow-empty", "-m", message])?;
+        git(&["push", "-q", "origin", "main"])
     }
 
     fn git_output(&self, index: usize, task: &str, args: &[&str]) -> Result<String, ScenarioError> {
@@ -1567,6 +1652,7 @@ impl Context<'_> {
         let addr = std::net::SocketAddr::new(self.config.listen, self.config.port);
         let response = crate::http::node_post(addr, &capability, path, &body).await.map_err(|e| Self::failed(index, e))?;
         let code = (response.status >= 300).then(|| response.json()["code"].as_str().unwrap_or_default().to_owned());
+        self.refusal = code.is_some().then(|| response.json()["message"].as_str().unwrap_or_default().to_owned());
         match (refused, code) {
             (None, None) => Ok(()),
             (Some(wanted), Some(code)) if wanted == code => Ok(()),
@@ -1811,7 +1897,8 @@ impl Context<'_> {
                 let hosts = edge.hosts_of(task);
                 let alive = hosts.iter().filter(|host| host.alive()).count();
                 let held: BTreeSet<&str> = hosts.iter().map(|host| host.session.as_str()).collect();
-                if (hosts.len(), alive, held.len()) != (*started, *running, *sessions) {
+                if (started.unwrap_or(hosts.len()), alive, held.len()) != (hosts.len(), *running, *sessions) {
+                    let started = started.map_or_else(|| "any number of".to_owned(), |started| started.to_string());
                     return Err(failed(
                         format!("{started} hosts started for {task}, {running} running, {sessions} sessions"),
                         format!("{} started, {alive} running, {} sessions", hosts.len(), held.len()),
@@ -1845,6 +1932,37 @@ impl Context<'_> {
                 let actual = domain_state.pull_requests.get(&self.pr_id(*pr)).map(|pr| pr.task_id.0.clone());
                 if actual.as_deref() != Some(task.as_str()) {
                     return Err(failed(format!("pull request {pr} belongs to {task}"), format!("{actual:?}")));
+                }
+            }
+            Expect::PrHead { pr, task, moved } => {
+                let origin = self.origins.get(task).ok_or_else(|| ScenarioError::Invalid(format!("the repository of task {task} has no remote")))?;
+                let git = |args: &[&str]| -> Result<(bool, String), ScenarioError> {
+                    let output = std::process::Command::new("git").arg("-C").arg(origin).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1")
+                        .args(args).output().map_err(|e| ScenarioError::Invalid(e.to_string()))?;
+                    Ok((output.status.success(), String::from_utf8_lossy(&output.stdout).trim().to_owned()))
+                };
+                let remote = git(&["rev-parse", &format!("refs/heads/{}", self.github.head_ref_of(*pr))])?.1;
+                let worktree = self.git_output(0, task, &["rev-parse", "HEAD"]).map(|head| head.trim().to_owned()).unwrap_or_default();
+                let pushed = self.heads.get(pr).cloned().unwrap_or_default();
+                let holds_main = git(&["merge-base", "--is-ancestor", "main", &remote])?.0;
+                let actual = format!("remote {remote}, worktree {worktree}, pushed {pushed}, holds main {holds_main}");
+                let wanted = remote == worktree && (remote != pushed) == *moved && (!*moved || holds_main);
+                if !wanted {
+                    let expected = if *moved { "a new head that holds main" } else { "the head the node pushed" };
+                    return Err(failed(format!("PR {pr} and the worktree of {task} at {expected}"), actual));
+                }
+            }
+            Expect::NoCards { task } => {
+                let state = self.daemon().domain.state().map_err(|e| ScenarioError::Invalid(e.to_string()))?;
+                let task_id = alondra_domain_model::TaskId::from(task.as_str());
+                let about: Vec<String> = state.interactions.values()
+                    .filter(|card| state.open(card) && matches!(card.recipient, alondra_domain_model::Recipient::User))
+                    .filter(|card| matches!(&card.scope, alondra_domain_model::Scope::Task { task_id: of } if *of == task_id)
+                        || matches!(&card.subject, Some(alondra_domain_model::InteractionSubject::PullRequest { pr_id })
+                            if state.pull_requests.get(pr_id).is_some_and(|pr| pr.task_id == task_id)))
+                    .map(|card| card.id.0.clone()).collect();
+                if !about.is_empty() {
+                    return Err(failed(format!("no open card of the user about {task}"), format!("{about:?}")));
                 }
             }
             Expect::TaskState { task, state } => {
@@ -1974,6 +2092,24 @@ fn find_message(view: &Value, task: &str) -> Option<Value> {
             })
         })
         .cloned()
+}
+
+/// The ledger entries, met, that the spec engine owes for the files under `top`, as
+/// `alondra spec run` and `alondra spec record` write them.
+fn owed_ledger(top: &Path) -> Result<Vec<crate::format::ProposedFile>, String> {
+    use alondra_domain_model::specs::engine;
+    let tree = WorkingTree::of(top).map_err(|e| e.to_string())?;
+    let project = engine::load(&tree).map_err(|problems| format!("{problems:?}"))?;
+    let mut files = vec![];
+    for item in project.report(None).items.iter().filter(|item| item.state != engine::State::Valid) {
+        let entry = match item.kind {
+            engine::Kind::Suite => project.suite_passed(&item.component, item.subject.rsplit('/').next().unwrap_or_default()),
+            engine::Kind::Passes => continue,
+            kind => project.verdict(&item.subject, kind, engine::Verdict::Met, &evidence_of(&project, &tree, &item.subject, kind)),
+        }.map_err(|problem| problem.message)?;
+        files.push(crate::format::ProposedFile { path: entry.path, text: Some(String::from_utf8_lossy(&entry.bytes).into_owned()), source: None, png: None });
+    }
+    Ok(files)
 }
 
 /// The files of a worktree as a commit of the whole tree would hold them, without git's own folder.
