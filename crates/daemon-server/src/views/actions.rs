@@ -362,7 +362,7 @@ fn is_external(verb: Verb) -> bool {
         Verb::OrchRetry | Verb::OrchAck | Verb::OrchStop | Verb::SchedRun | Verb::SchedToggle |
         Verb::SchedDelete | Verb::SchedSave | Verb::NewRequest | Verb::NewRequestSelection | Verb::ScheduleSelection | Verb::CloseUnmerged | Verb::Pause | Verb::Resume | Verb::SetLimit | Verb::RemoveRule |
         Verb::McpSignOut | Verb::McpCheck | Verb::McpRemove | Verb::AccountEnable | Verb::AccountDisable | Verb::AccountRemove | Verb::AccountUp
-        | Verb::AccountDown | Verb::AccountWeight | Verb::AccountPolicy | Verb::AccountMoves | Verb::AccountRename | Verb::AccountOrder | Verb::AccountCheck | Verb::AccountModels | Verb::AccountLogin | Verb::AccountLoginCancel | Verb::ProviderConnect | Verb::AccountAdd | Verb::AccountCredential | Verb::ModelProfile | Verb::TaskSelection | Verb::MoveTask | Verb::SpecEdit)
+        | Verb::AccountDown | Verb::AccountWeight | Verb::AccountPolicy | Verb::AccountMoves | Verb::AccountRename | Verb::AccountOrder | Verb::AccountCheck | Verb::AccountModels | Verb::AccountLogin | Verb::AccountLoginCancel | Verb::ProviderConnect | Verb::AccountAdd | Verb::AccountCredential | Verb::ModelProfile | Verb::TaskSelection | Verb::MoveTask | Verb::SpecEdit | Verb::RequestedChange)
 }
 
 pub(crate) async fn execute_action(
@@ -497,6 +497,7 @@ async fn execute_external(
         Verb::ModelProfile => "Model profile saved",
         Verb::TaskSelection => "Selection change requested",
         Verb::SpecEdit => "Specs updated",
+        Verb::RequestedChange => "Request saved",
         Verb::MoveTask => "Moving",
         Verb::ProviderConnect => "Connected",
         Verb::AccountAdd => "Added",
@@ -793,6 +794,7 @@ async fn execute_external(
             }
         }
         Verb::SpecEdit => crate::views::spec_actions::execute(domain, &state, action, request, &user_id, lang, &authorize),
+        Verb::RequestedChange => crate::views::spec_actions::requested_change(domain, &state, action, &request, &user_id, lang, &authorize),
         Verb::TaskSelection => {
             let task_id = TaskId(action.subject.clone());
             let Some(task) = state.tasks.get(&task_id) else { return Ok(no_longer_available(lang, "This task is no longer listed")); };
@@ -1671,6 +1673,14 @@ fn map_action(
         Verb::Accept => {
             let interaction = state.interactions.get(&InteractionId(action.subject.clone()))?;
             if held_plan(state, interaction) && matches!(interaction.payload, InteractionPayload::Question { answer: None, .. }) {
+                match (request.option_id.as_deref(), &interaction.scope) {
+                    (Some("drop"), _) => return Some((Command::ApproveDroppingRequestedChanges { interaction_id: interaction.id.clone() }, stamp("Approved", "Aprobado"))),
+                    (Some("send"), alondra_domain_model::Scope::Task { task_id }) => {
+                        let change_ids = state.tasks.get(task_id)?.specs.requested.iter().map(|change| change.id.clone()).collect();
+                        return Some((Command::SendRequestedChanges { task_id: task_id.clone(), change_ids }, stamp("Changes requested", "Cambios solicitados")));
+                    }
+                    _ => {}
+                }
                 return Some((Command::AnswerQuestion { interaction_id: interaction.id.clone(), option_id: Hold::APPROVE.into(),
                     inputs: Default::default(), attachments: vec![] }, stamp("Approved", "Aprobado")));
             }

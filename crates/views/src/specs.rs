@@ -9,6 +9,7 @@ use super::{
     spec_sheet::{decision_sheet, spec_sheet, Editing, Source, Version},
     text::{t, tf},
     spec_map::{self, Edit, Origin},
+    spec_requests::Requests,
     Action, ActionOption, ActionBar, BuildError, Confirm, Field, FieldKind, Form, Icon, Input, Item, Lang, Markdown, Notice, Only, Presentation, RenderContext, Section, SheetPartKind, SpecSheet, Style, Tab, Tone, View,
 };
 use alondra_domain_model::specs::{self, AmendmentState, ApprovedSpecs, SpecContent, SpecDirs, SpecDraft, SpecFileKind, SpecFiles, SpecLevel, SpecMode};
@@ -541,6 +542,7 @@ pub(super) fn draft_map(task: &Task, draft: &SpecDraft, editable: bool, context:
         kept: &draft.check.kept,
         delivered: None,
         edit: editable.then(|| Edit { task, draft, editor: format!("{EDITOR}:{}", task.id) }),
+        requests: editable.then_some(Requests { task }),
     };
     spec_map::build(origin, context)
 }
@@ -553,22 +555,22 @@ fn unreadable_map(task: &Task, context: &RenderContext<'_>) -> crate::SpecMap {
     let kept = BTreeMap::new();
     let mut changes = Changes::new(&none, &none, &parts, &dirs, &BTreeMap::new());
     changes.step_marks = true;
-    spec_map::build(Origin { stage: waiting_stage(task, context), level: None, warning: blocked_warning(task, context), changes, kept: &kept, delivered: None, edit: None }, context)
+    spec_map::build(Origin { stage: waiting_stage(task, context), level: None, warning: blocked_warning(task, context), changes, kept: &kept, delivered: None, edit: None, requests: None }, context)
 }
 
 fn approved_map(task: &Task, approved: &ApprovedSpecs, context: &RenderContext<'_>) -> crate::SpecMap {
     let mut changes = Changes::new(&approved.files, &approved.before, &approved.parts, &approved.dirs, &BTreeMap::new());
     changes.step_marks = true;
     let stage = t!(context.lang, "Plan approved", "Plan aprobado").into();
-    spec_map::build(Origin { stage, level: Some(approved.level), warning: None, changes, kept: &approved.kept, delivered: None, edit: None }, context)
+    spec_map::build(Origin { stage, level: Some(approved.level), warning: None, changes, kept: &approved.kept, delivered: None, edit: None, requests: None }, context)
 }
 
 /// The map of a final delivery: the approved specs with the state each scenario was validated in.
-pub(super) fn delivery_map(task: &Task, approved: &ApprovedSpecs, delivered: &alondra_domain_model::DeliveredValidation, context: &RenderContext<'_>) -> crate::SpecMap {
+pub(super) fn delivery_map(task: &Task, approved: &ApprovedSpecs, delivered: &alondra_domain_model::DeliveredValidation, waiting: bool, context: &RenderContext<'_>) -> crate::SpecMap {
     let mut changes = Changes::new(&approved.files, &approved.before, &approved.parts, &approved.dirs, &BTreeMap::new());
     changes.step_marks = true;
     let stage = t!(context.lang, "Delivered", "Entregada").into();
-    spec_map::build(Origin { stage, level: None, warning: None, changes, kept: &approved.kept, delivered: Some((delivered, task)), edit: None }, context)
+    spec_map::build(Origin { stage, level: None, warning: None, changes, kept: &approved.kept, delivered: Some((delivered, task)), edit: None, requests: waiting.then_some(Requests { task }) }, context)
 }
 
 /// The map of a change to the approved specs, marked against what is approved.
@@ -586,7 +588,7 @@ fn change_map(task: &Task, card: &SpecCard, context: &RenderContext<'_>) -> Opti
     let titles = amendment.check.as_deref().map(|check| check.decisions.clone()).unwrap_or_default();
     let mut changes = Changes::new(&amendment.files, &amendment.before, parts, dirs, &titles);
     changes.step_marks = true;
-    Some(spec_map::build(Origin { stage, level: None, warning: None, changes, kept, delivered: None, edit: None }, context))
+    Some(spec_map::build(Origin { stage, level: None, warning: None, changes, kept, delivered: None, edit: None, requests: None }, context))
 }
 
 static EMPTY_KEPT: BTreeMap<String, specs::KeptComponent> = BTreeMap::new();
@@ -598,7 +600,8 @@ pub(super) fn tabs(interaction: &Interaction, context: &RenderContext<'_>, secti
     let found = plan_card_map(interaction, context).map(|map| (map, "plan", t!(lang, "Plan", "Plan")))
         .or_else(|| super::spec_delivery::delivery_task_of(interaction, context).and_then(|(task, delivered)| {
             let approved = task.specs.approved.as_ref()?;
-            Some((delivery_map(task, approved, delivered, context), "result", t!(lang, "Result", "Resultado")))
+            let waiting = !interaction.withdrawn && matches!(&interaction.payload, InteractionPayload::Delivery { acceptance, .. } if !acceptance.as_ref().is_some_and(|acceptance| acceptance.valid));
+            Some((delivery_map(task, approved, delivered, waiting, context), "result", t!(lang, "Result", "Resultado")))
         }))
         .or_else(|| {
             let card = change_card(interaction)?;

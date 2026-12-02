@@ -10,6 +10,7 @@ use super::{
     specs::Changes,
     text::{t, tf},
     Action, ActionOption, Confirm, DecisionSheet, Icon, Lang, Link, MapBlock, MapFact, MapKind, MapLane, MapLine, MapMark, MapNode, MapStep, Presentation, RenderContext,
+    spec_requests::Requests,
     SheetChange, SheetMark, SheetPart, SheetPartKind, SheetReference, SheetScenario, SpecMap, SpecSheet, Style, Tone,
 };
 use alondra_domain_model::specs::{self, KeptComponent, SpecContent, SpecFileKind};
@@ -30,6 +31,8 @@ pub(super) struct Origin<'a> {
     pub delivered: Option<(&'a DeliveredValidation, &'a Task)>,
     /// What lets the user edit the specs from the map.
     pub edit: Option<Edit<'a>>,
+    /// The changes the user asks of the agent on the map, while its card waits.
+    pub requests: Option<Requests<'a>>,
 }
 
 pub(super) struct Edit<'a> {
@@ -303,7 +306,12 @@ impl Builder<'_, '_> {
                 self.reference_node(section, &touched);
             }
         }
-        SpecMap { stage, summary, nodes: std::mem::take(&mut self.nodes), selected: "summary".into() }
+        let mut summary = summary;
+        let mut actions = vec![];
+        if let Some(requests) = self.origin.requests.take() {
+            requests.decorate(&mut summary, &mut self.nodes, &mut actions, lang);
+        }
+        SpecMap { stage, summary, nodes: std::mem::take(&mut self.nodes), selected: "summary".into(), actions }
     }
 
     fn summary_line(&self, touched: &[Touched], decisions: &[(String, DecisionSheet)], components: &BTreeSet<String>) -> String {

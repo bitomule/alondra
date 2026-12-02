@@ -3,7 +3,7 @@
 
 use super::{
     CardAction,
-    Action, Attachment, AttachmentKind, BlockChip, BuildError, Card, Check, CheckState,
+    Action, ActionOption, Presentation, Attachment, AttachmentKind, BlockChip, BuildError, Card, Check, CheckState,
     Checks, Client, CommentSpec, ContentRow, ContextLine, Detail, Fact, Facts, Icon, Input, Item,
     Label, Lang, Link, LocalLink, Markdown, Notice, RenderContext, Role, Row, SETTLED_VIEW, Settled, Stamp, Style,
     TimeFormat, Tone, VIEWS_PROTOCOL, View,
@@ -768,15 +768,17 @@ pub(super) fn from_item(item: &InboxItem, context: &RenderContext<'_>, included:
 
 /// How a card's button reads is settled here, once, for every client: red only when its style is
 /// destructive, and words under it only for «Allow always» and «Allow in this task», which say
-/// exactly what stops asking, and for a merge whose repository does not allow the method set in Settings.
+/// exactly what stops asking, for the menu that asks before approving with requested changes not sent, and for a merge whose repository does not allow the method set in Settings.
 fn painted(mut action: Action, authorization: bool) -> Action {
     action.role = Some(match (action.style, action.role) {
         (Style::Destructive, _) => Role::Risk,
         (_, Some(Role::Advance)) | (Style::Primary, _) => Role::Advance,
         _ => Role::Neutral,
     });
-    let merge = ActionId::parse(&action.id).is_ok_and(|id| id.verb == Verb::Merge);
-    if !merge && !(authorization && action.option_id.as_deref().is_some_and(|id| id == Hold::ALWAYS || id == Hold::FOR_TASK)) {
+    let verb = ActionId::parse(&action.id).ok().map(|id| id.verb);
+    let merge = verb == Some(Verb::Merge);
+    let asks_before_approving = verb == Some(Verb::Accept) && action.presentation == Presentation::Menu;
+    if !merge && !asks_before_approving && !(authorization && action.option_id.as_deref().is_some_and(|id| id == Hold::ALWAYS || id == Hold::FOR_TASK)) {
         action.description = None;
     }
     action
@@ -1804,11 +1806,34 @@ fn plan_actions(interaction: &Interaction, available: Option<&AvailableAction>, 
             approve.enabled = false;
             approve.disabled_reason = Some(block);
         }
+        unsent_changes_menu(&mut approve, interaction, context);
         out.push(approve);
     }
     out.extend(request_changes(Verb::Changes, &interaction.id.0, interaction.revision, None, true, available, context));
     out.extend(super::specs::edit_link(interaction, context));
     out
+}
+
+/// Approving a plan whose task holds changes the user asked for and did not send asks first: send
+/// them instead, or approve and drop them.
+fn unsent_changes_menu(approve: &mut Action, interaction: &Interaction, context: &RenderContext<'_>) {
+    let lang = context.lang;
+    let Scope::Task { task_id } = &interaction.scope else { return };
+    let unsent = context.domain.tasks.get(task_id).map_or(0, |task| task.specs.requested.len());
+    if unsent == 0 {
+        return;
+    }
+    let option = |id: &str, label: &str, style: Style| ActionOption { id: id.into(), label: label.into(), description: None, style, input: Input::None, key: None, link: None };
+    approve.presentation = Presentation::Menu;
+    approve.description = Some(if unsent == 1 {
+        t!(lang, "You have 1 requested change not sent", "Tienes 1 cambio pedido sin enviar").into()
+    } else {
+        tf!(lang, "You have {unsent} requested changes not sent", "Tienes {unsent} cambios pedidos sin enviar")
+    });
+    approve.options = vec![
+        option("send", t!(lang, "Send them instead of approving", "Enviarlos en vez de aprobar"), Style::Primary),
+        option("drop", t!(lang, "Approve and drop them", "Aprobar y descartarlos"), Style::Destructive),
+    ];
 }
 
 fn is_document_review(interaction: &Interaction) -> bool {

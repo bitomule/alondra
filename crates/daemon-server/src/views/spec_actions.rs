@@ -191,3 +191,54 @@ pub(crate) fn execute(
         Err(alondra_engine_ports::journal::StoreError::Storage(error)) => Err(error.into()),
     }
 }
+
+/// The identifier a requested change takes from the request that asks for it, so asking twice with
+/// the same request keeps one.
+fn change_id(request: &ActionRequest) -> String {
+    let tail: String = request.command_id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').take(60).collect();
+    format!("rc-{tail}")
+}
+
+/// What the user does with the changes they ask of the agent on the map: ask for one, edit or
+/// remove one, or send them all.
+pub(crate) fn requested_change(
+    domain: &dyn alondra_engine_ports::Runtime, state: &DomainState, action: &ActionId, request: &ActionRequest, user_id: &str, lang: Lang,
+    authorize: &(dyn Fn() -> anyhow::Result<()> + Sync),
+) -> anyhow::Result<Value> {
+    use alondra_domain_model::requested_changes::{PASSAGE_CHARS, PASSAGE_PREFIX};
+    let task_id = TaskId(action.subject.clone());
+    let Some(task) = state.tasks.get(&task_id) else {
+        return Ok(rejected(lang, "text", "this task is no longer listed"));
+    };
+    let text = request.input.text.clone().unwrap_or_default();
+    let extra = action.extra.as_deref().unwrap_or_default();
+    let command = match extra.split_once('-').map_or((extra, ""), |(op, id)| (op, id)) {
+        ("ask", _) => {
+            let element = field(request, "element");
+            let element: String = if element.starts_with(PASSAGE_PREFIX) { element.chars().take(PASSAGE_PREFIX.len() + PASSAGE_CHARS).collect() } else { element.to_owned() };
+            let title: String = field(request, "title").chars().take(PASSAGE_CHARS).collect();
+            Command::AskRequestedChange { task_id: task_id.clone(), change_id: change_id(request), element, title, text, at: alondra_core::now_millis().max(0) as u64 }
+        }
+        ("edit", id) => Command::EditRequestedChange { task_id: task_id.clone(), change_id: id.to_owned(), text },
+        ("rm", id) => Command::RemoveRequestedChange { task_id: task_id.clone(), change_id: id.to_owned() },
+        ("send", _) => Command::SendRequestedChanges { task_id: task_id.clone(), change_ids: task.specs.requested.iter().map(|change| change.id.clone()).collect() },
+        _ => return Ok(rejected(lang, "text", "this action is not known: update the app")),
+    };
+    let envelope = CommandEnvelope {
+        protocol_version: 2, data_epoch: DataEpoch(request.data_epoch.clone()), command_id: request.command_id.clone().into(), expected_revision: state.revision, command,
+    };
+    let actor = Actor::User { user_id: user_id.to_owned() };
+    match domain.execute(&actor, &envelope, None, || authorize().map_err(|_| DomainError::new("forbidden", "device approval was revoked").into())) {
+        Ok(outcome) => {
+            let stamp = match (extra.split_once('-').map_or(extra, |(op, _)| op), lang) {
+                ("send", Lang::Es) => "Cambios enviados",
+                ("send", _) => "Changes sent",
+                (_, Lang::Es) => "Petición guardada",
+                (_, _) => "Request saved",
+            };
+            Ok(json!({"protocol":alondra_view_model::VIEWS_PROTOCOL,"outcome":"applied","stamp":stamp,"revision":outcome.revision}))
+        }
+        Err(alondra_engine_ports::journal::StoreError::Domain(error)) => Ok(json!({"protocol":alondra_view_model::VIEWS_PROTOCOL,"outcome":"rejected","field":"text","message":error.message})),
+        Err(alondra_engine_ports::journal::StoreError::Storage(error)) => Err(error.into()),
+    }
+}
