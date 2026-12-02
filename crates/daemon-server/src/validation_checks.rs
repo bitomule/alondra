@@ -1212,22 +1212,24 @@ mod tests {
         let (release, gate) = std::sync::mpsc::channel();
         *repo.entered.lock().unwrap() = Some(entered);
         *repo.gate.lock().unwrap() = Some(gate);
-        let about_to_read = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stamped = |subject: &'static str, kind: ValidationKind| {
-            let (repo, readings, state, about_to_read) = (repo.clone(), readings.clone(), state.clone(), about_to_read.clone());
+            let (repo, readings, state) = (repo.clone(), readings.clone(), state.clone());
             alondra_core::clock::spawn_blocking(move || {
-                about_to_read.store(true, std::sync::atomic::Ordering::SeqCst);
                 let mut command = record(subject, kind);
                 stamp_with(&*repo, &readings, &state, &mut command, &Tips::new()).map(|()| command)
             })
         };
         let first = stamped("billing/unit", ValidationKind::Suite);
         started.recv().unwrap();
-        about_to_read.store(false, std::sync::atomic::Ordering::SeqCst);
         let second = stamped("billing.partial/part", ValidationKind::Adequate);
-        while !about_to_read.load(std::sync::atomic::Ordering::SeqCst) {
+        let holders = || readings.0.lock().unwrap().iter().find(|(sha, _)| *sha == head).map_or(0, |(_, slot)| Arc::strong_count(slot));
+        for _ in 0..1_000_000 {
+            if holders() >= 3 {
+                break;
+            }
             tokio::task::yield_now().await;
         }
+        assert_eq!(holders(), 3, "the second call holds the reading the first is still making");
         release.send(()).unwrap();
         let (unit, part) = (first.await.unwrap().unwrap(), second.await.unwrap().unwrap());
         assert!(!recorded_inputs(&unit).is_empty() && !recorded_inputs(&part).is_empty());

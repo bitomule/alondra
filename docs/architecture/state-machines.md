@@ -5117,7 +5117,7 @@ terminals = ["Merged"]
 ```
 
 - **Kind**: explicit (enum `PrState {Open, Closed, Merged}`) plus the fields `head`, `base`, `merged_head`,
-  `allowed_methods`, `review`. **Defined in**: `crates/domain-model/src/model.rs:517-625`. Transitions in
+  `allowed_methods`, `review`, `branch` (the head branch of the pull request: the node's hint, then the one GitHub's first good read names). **Defined in**: `crates/domain-model/src/model.rs:517-625`. Transitions in
   `rules.rs:5095-5180` (`ObservePrState`), `rules.rs:4597-4727` (`RegisterPr`, including the move between tasks) and
   `rules.rs:4728-4760` (`NotePrOpened`/`RecordOpenedPr`).
 - **Source of truth**: GitHub. **Copies and derivatives**: `DomainState.pull_requests` (table `pull_requests`; owners in
@@ -5138,7 +5138,9 @@ terminals = ["Merged"]
 | Open/Closed | `ObservePrState` Merged [exact `merged_head`] | Merged; Claimed/Uncertain authorizations at the same head become Confirmed; notice to the node |
 | Closed | `ObservePrState` Open | Open (a closed PR can be reopened) |
 | (none) or Open, branch not yet read | `RegisterPr` with a `branch` | the record keeps that non-empty branch as a hint (`PullRequest.branch`, column `pull_requests.branch`, never empty); registering again without one keeps it |
-| Open/Closed | `ObservePrAddress` confirmed by a read that names a head branch [first read of the record, or no branch yet] | `branch` becomes the branch the read names, replacing the node's hint; later reads leave it. `verdict()` (`engine-github/src/pr_identity.rs`) counts a read whose head branch equals it as the same PR, so a PR that got a new head is not a reused address |
+| tracked record | `ObservePrAddress` confirmed by a read that names a head branch [first read of the record, or no branch yet] | `branch` becomes the branch the read names, replacing the node's hint; later reads leave it |
+| tracked record | `verdict()` of a read (`engine-github/src/pr_identity.rs`) | the same PR when the key matches (a record with a known key is judged by key only); without a key, when the repository differs, the branch is one of the task's worktree branches, the record's `branch` equals the read's head branch, or the head matches: a PR that got a new head is not a reused address |
+| Unresolvable or Detached record at the address | `RegisterPr` of the same pull request | the old record leaves the task (Detached, with `Relocate` when it has a locator); the new record takes the id with the suffix `~2` (`replace_unresolvable_records`) and is the only one a delivery carries |
 | Open | `ObserveMergeVerdict` (system) [same head] | Open; the merge verdict for that head replaces the previous one |
 | Closed/Merged, or Open at another head | `ObserveMergeVerdict` | **rejected** `stale_head` |
 | Merged | `ObservePrState` not Merged, or different head | **rejected** `invalid_input` ("Confirmed merge cannot be undone") |
