@@ -1124,6 +1124,7 @@ mod tests {
         let refused = stamp_with(&repo, &CommitReadings::default(), &state, &mut command, &Tips::from([(id, github_base("main", sha('9')))])).unwrap_err();
         assert_eq!(refused.code, "base_missing");
         assert!(refused.message.contains("git fetch origin main"), "{}", refused.message);
+        assert!(refused.message.contains("rebase"), "{}", refused.message);
     }
 
     #[test]
