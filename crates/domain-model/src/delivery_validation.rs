@@ -183,6 +183,15 @@ pub fn presentation_conflicts(state: &DomainState, task_id: &TaskId, url: &str, 
         with present_result and its new head. If you cannot resolve them, ask the user.", how = state.branch_update.instruction(base)))
 }
 
+/// Why the presentation is refused once Alondra brought the conflicting pull request `url` up to
+/// date with `base` at `head`, taking `base`'s version of the derived files `taken`.
+pub fn presentation_brought_up_to_date(url: &str, base: &str, head: &str, taken: &[String]) -> DomainError {
+    DomainError::new("pr_branch_updated", format!("{url} conflicted with {base} only in derived files ({}), so Alondra brought its branch up to date \
+        with {base} itself and took {base}'s version of them: the branch and your worktree are now at {head}. Nothing was presented and there is \
+        nothing to resolve: present the PR again with present_result and head {head}. If an entry taken from {base} no longer holds there, the \
+        presentation lists it to validate again.", listed(taken)))
+}
+
 fn validator_conflicts_text(url: &str, base: &str) -> String {
     format!("The pull request {url} conflicts with its base branch {base}, so nothing was presented. A validator never resolves conflicts and never rebases: \
         every validation you recorded stays recorded at its fingerprint. End your round with end_validation, saying in your findings what blocks the delivery \
