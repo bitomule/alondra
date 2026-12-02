@@ -1197,8 +1197,10 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   commit holds spec files otherwise than its base or the user approved them, turning specs off
   included); `files_without_spec` (a delivered commit changes files no boundary names and no `ignore`
   pattern matches, in every task of a project with specs); then for each commit of a project with specs, `validation_required` (implementer) or `validation_pending`
-  (validator) when the engine lists anything there, `spec_change_open` (a change of the specs
-  waits), `ledger_unrecorded` for a ledger entry no validator recorded with that fingerprint and
+  (validator) when the engine lists anything there, `spec_change_open` (a decision about the specs
+  waits: a requested or proposed change of them, or the card that asks the user how the task goes on
+  once its validation could not succeed, `validation.exhausted`; for a task with specs it is asked first of all
+  these, so an unread commit or a commit Alondra could not read does not wake the node while the decision waits), `ledger_unrecorded` for a ledger entry no validator recorded with that fingerprint and
   verdict, neither for the delivering task nor for a task it continues along its chain of
   continuations (`DomainState::validation_record`, which stops at a missing or already seen task),
   and, for a validator, `changed_after_validation` when anything but the ledger changed
