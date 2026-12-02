@@ -113,9 +113,10 @@ pub fn unreadable(commit: &str, why: &str) -> CommitReading {
 pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &str, github: Option<&GitHubBase>, allowed: &SpecFiles) -> Result<CommitReading, String> {
     let mut reading = empty(commit, github.is_none());
     let files = port.commit(root, commit)?;
+    let mut tip = None;
     let base_commit = match github {
         Some(github) => {
-            port.commit(root, &github.tip)?;
+            tip = Some(port.commit(root, &github.tip)?);
             reading.tip = Some(github.tip.clone());
             reading.pr_base = Some(github.branch.clone());
             reading.default_branch = Some(github.default_branch.clone());
@@ -154,9 +155,26 @@ pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &
     reading.stray = stray_ledger(&project, &report, &branch);
     if let Some(round) = task.validation.current() {
         reading.since = Some(round.implemented.clone());
-        reading.changed = outside_ledgers(port.changed(root, &round.implemented, commit)?, &[ledger.clone(), DONE_CHECK_LEDGER.to_owned()]).into_iter().take(MAX_SCOPE_FILES).collect();
+        let changed = outside_ledgers(port.changed(root, &round.implemented, commit)?, &[ledger.clone(), DONE_CHECK_LEDGER.to_owned()]);
+        let changed = match (github, &tip) {
+            (Some(github), Some(tip)) => not_from_base(port, root, &round.implemented, (&github.tip, &**tip), &*files, changed)?,
+            _ => changed,
+        };
+        reading.changed = changed.into_iter().take(MAX_SCOPE_FILES).collect();
     }
     Ok(reading)
+}
+
+/// The paths of `changed` that did not come from the base: a path came from it when the commit the
+/// implementer handed over had it as at its fork from the base, and `files` has it as the base's
+/// tip `tip` has it.
+fn not_from_base(port: &dyn SpecWorktrees, root: &Path, implemented: &str, (tip, base): (&str, &dyn Files), files: &dyn Files, changed: Vec<String>) -> Result<Vec<String>, String> {
+    if changed.is_empty() {
+        return Ok(changed);
+    }
+    let fork = port.merge_base(root, implemented, tip)?;
+    let (handed, forked) = (port.commit(root, implemented)?, port.commit(root, &fork)?);
+    Ok(changed.into_iter().filter(|path| handed.digest(path) != forked.digest(path) || files.digest(path) != base.digest(path)).collect())
 }
 
 /// What Alondra reads before a delivery of `task_id` in stages: the commit each of its open pull

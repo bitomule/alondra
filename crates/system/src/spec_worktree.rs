@@ -45,16 +45,39 @@ thread_local! {
 
 /// Starts git at `dir` with what is read coming from git's objects alone.
 fn start_git(dir: &Path, args: &[&str], stdin: Stdio) -> Result<Child, String> {
+    start_git_with(dir, args, &[], stdin)
+}
+
+fn start_git_with(dir: &Path, args: &[&str], envs: &[(&str, &str)], stdin: Stdio) -> Result<Child, String> {
     #[cfg(test)]
     STARTED.with(|started| started.set(started.get() + 1));
     Command::new("git").arg("-C").arg(dir).args(["-c", "core.commitGraph=false"]).args(args)
         .env("GIT_NO_REPLACE_OBJECTS", "1").env("GIT_GRAFT_FILE", "/dev/null")
+        .envs(envs.iter().copied())
         .stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()
         .map_err(|error| format!("git could not run: {error}"))
 }
 
 fn git_within(dir: &Path, args: &[&str], limit: Duration) -> Result<Vec<u8>, String> {
-    let mut child = start_git(dir, args, Stdio::null())?;
+    let run = run_git(dir, args, &[], limit)?;
+    if !run.success {
+        return Err(format!("git {} failed: {}", args.first().unwrap_or(&""), String::from_utf8_lossy(&run.stderr).trim()));
+    }
+    Ok(run.stdout)
+}
+
+/// How a git command ended: whether it succeeded, its exit code, and what it printed.
+pub(crate) struct GitRun {
+    pub(crate) success: bool,
+    pub(crate) code: Option<i32>,
+    pub(crate) stdout: Vec<u8>,
+    pub(crate) stderr: Vec<u8>,
+}
+
+/// Runs git at `dir` with `envs` added, killed when it has not finished within `limit`; a command
+/// that ran and failed is a `GitRun`, not an error.
+pub(crate) fn run_git(dir: &Path, args: &[&str], envs: &[(&str, &str)], limit: Duration) -> Result<GitRun, String> {
+    let mut child = start_git_with(dir, args, envs, Stdio::null())?;
     let drain = |pipe: Option<Box<dyn Read + Send>>| std::thread::spawn(move || {
         let mut bytes = vec![];
         if let Some(mut pipe) = pipe {
@@ -78,10 +101,7 @@ fn git_within(dir: &Path, args: &[&str], limit: Duration) -> Result<Vec<u8>, Str
         }
     };
     let (stdout, stderr) = (stdout.join().unwrap_or_default(), stderr.join().unwrap_or_default());
-    if !status.success() {
-        return Err(format!("git {} failed: {}", args.first().unwrap_or(&""), String::from_utf8_lossy(&stderr).trim()));
-    }
-    Ok(stdout)
+    Ok(GitRun { success: status.success(), code: status.code(), stdout, stderr })
 }
 
 fn names(bytes: Vec<u8>) -> Vec<String> {

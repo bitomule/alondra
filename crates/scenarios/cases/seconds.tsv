@@ -3,6 +3,9 @@ a-continuation-delivers-what-its-original-validated	5.88
 a-continuation-takes-the-open-pull-request-and-the-original-never-comes-back	1.62
 a-delivery-is-checked-on-its-pull-requests-commit-not-the-worktree	5.63
 a-full-build-disk-holds-its-project-and-says-which	2.50
+a-presented-pull-request-whose-ledger-expired-lists-it-again	3.87
+a-presented-pull-request-whose-only-conflicts-are-ledgers-is-brought-up-to-date	5.01
+a-presented-pull-request-with-a-real-conflict-is-refused-as-before	4.06
 a-task-without-stages-proposes-its-specs-on-its-plan-and-validates-them-itself	4.40
 a-validator-hands-a-conflicting-pull-request-to-the-implementer	5.88
 an-implementer-who-writes-the-ledger-by-hand-cannot-deliver	6.34

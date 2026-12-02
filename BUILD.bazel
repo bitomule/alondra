@@ -187,6 +187,11 @@ exports_files(
 )
 
 exports_files(
+    ["specs/branch-update/boundary.toml"],
+    visibility = ["//crates/system:__pkg__"],
+)
+
+exports_files(
     ["specs/metrics-report/boundary.toml", "specs/settings-screen/boundary.toml"],
     visibility = ["//crates/views:__pkg__"],
 )
