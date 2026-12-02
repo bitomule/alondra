@@ -565,7 +565,7 @@ fn the_property_harness_reaches_the_beta_go_rest() {
 }
 
 #[test]
-fn a_stopped_node_can_close_with_an_explanation_for_the_unanswered_message() {
+fn a_stopped_node_with_a_message_unanswered_is_never_closed_and_keeps_the_message() {
     for outcome in [StallOutcome::Close { result: "The node could not finish the report".into() }, StallOutcome::Unsettled] {
         let mut s = world();
         sdk_turn(&mut s, "t", "a");
@@ -584,13 +584,14 @@ fn a_stopped_node_can_close_with_an_explanation_for_the_unanswered_message() {
         end_empty(&mut s, "turn-3");
         let case = open_case(&s).unwrap();
         let actor = if outcome == StallOutcome::Unsettled { Actor::System } else { orchestrator() };
-        must(&mut s, actor, Command::SettleStall { case_id: case, task_id: "t".into(), outcome: outcome.clone() });
+        let settled = exec(&mut s, actor, Command::SettleStall { case_id: case, task_id: "t".into(), outcome: outcome.clone() });
+        if matches!(outcome, StallOutcome::Close { .. }) {
+            assert_eq!(settled.unwrap_err().code, "stall_never_closes");
+        } else {
+            settled.unwrap();
+        }
         let task = &s.tasks[&TaskId::from("t")];
-        assert!(task.cancelled() && task.pending_user_inputs.is_empty());
-        assert_eq!(task.stall_closing, Some(match outcome {
-            StallOutcome::Close { result } => StallClosing::Settled { result },
-            _ => StallClosing::Unsettled,
-        }));
+        assert!(!task.over() && !task.pending_user_inputs.is_empty() && task.stall_closing.is_none());
         assert_aggregate_rules(&s);
     }
 }

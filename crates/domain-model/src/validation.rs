@@ -387,6 +387,9 @@ pub struct TaskValidation {
     /// What Alondra read of the commits the task delivers or is about to deliver.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub readings: Vec<crate::delivery_validation::CommitReading>,
+    /// The deliveries the user chose to review as they are, without their validation.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waived: Vec<InteractionId>,
 }
 
 fn is_zero_count(count: &u32) -> bool {

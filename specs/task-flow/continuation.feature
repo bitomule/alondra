@@ -58,6 +58,13 @@ Feature: A task that continues another takes over its work
       | the orchestrator launching a node       |
       | the user asking for changes on its card |
 
+  @id:no-change-of-role-while-continued
+  Scenario: A staged original never changes role while it is continued
+    Given task "t-b" continues the staged task "t-a", which owes a change of role to a new validator
+    When Alondra looks for the changes of role it owes
+    Then Alondra starts no change of role for "t-a"
+    And starting one for "t-a" is refused with "task_continued" naming "t-b"
+
   @id:running-original-cannot-take-it-back
   Scenario: A running original cannot take the pull request back
     Given task "t-b" continues task "t-a" and holds "example/repo#7" while "t-a" still runs
@@ -78,6 +85,15 @@ Feature: A task that continues another takes over its work
     When the orchestrator or the user cancels "t-a"
     Then "example/repo#7" is open and belongs to "t-b"
     And "t-a" is cancelled with no card raised for it
+
+  @id:pr-registered-after-continuation-moves-on-cancel
+  Scenario: A pull request the original registered after it was continued moves on cancel
+    Given task "t-b" continues task "t-a"
+    And "t-a" registered its pull request "example/repo#9" after "t-b" was created
+    When the orchestrator cancels "t-a"
+    Then "t-a" is cancelled with no card raised for it
+    And "example/repo#9" is open and belongs to "t-b"
+    And the agent of "t-b" registering "example/repo#9" is accepted
 
   @id:validated-work-is-delivered
   Scenario: Work the original validated is delivered by the task that continues it
