@@ -161,3 +161,11 @@ filegroup(
     ],
     visibility = ["//:__pkg__"],
 )
+
+filegroup(
+    name = "branch_update_files",
+    srcs = [
+        "src/delivery_validation.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
