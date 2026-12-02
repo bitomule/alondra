@@ -1,6 +1,7 @@
 use crate::domain_runtime::DomainRuntime;
 use alondra_store_sqlite::AsSqlite as _;
 use super::*;
+use crate::domain_store::StoreError;
 use alondra_github_gh::GhCli;
 use alondra_domain_model::*;
 use std::collections::BTreeSet;

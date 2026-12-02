@@ -5,7 +5,8 @@
 //! expired goes back to the node as exactly that list. Whatever cannot be done leaves the pull
 //! request as it was, for the caller to hand back as it always did.
 use crate::domain_github::execute_system;
-use crate::domain_merges::{Status, observe_status, recorded};
+use alondra_engine_ports::github::Status;
+use crate::domain_store::StoreError;
 use alondra_core::clock;
 use alondra_domain_model::{BranchRefreshState, Command, DeliveryTarget, DomainState, Instruction, MergeFailure, PrId, PrState, PullRequest};
 use crate::domain_github::pr_url;
@@ -163,5 +164,23 @@ impl DeliveredUpdates for Updates {
 
     fn hand_back_expired(&self, domain: &dyn Runtime, pr_id: &PrId, head: &str, what: &str) -> Result<()> {
         hand_back_expired(domain, pr_id, head, what)
+    }
+}
+
+pub(crate) fn observe_status(domain: &dyn Runtime, pr_id: &PrId, status: &Status) -> Result<bool> {
+    recorded(execute_system(domain, Command::ObservePrState { pr_id: pr_id.clone(),
+        head: status.head.clone(), base: status.base.clone(), state: status.state,
+        merged_head: (status.state == PrState::Merged).then(|| status.head.clone()) }))
+}
+
+/// `false` when the domain refused the command, which is logged.
+pub(crate) fn recorded(result: Result<(), StoreError>) -> Result<bool> {
+    match result {
+        Ok(()) => Ok(true),
+        Err(StoreError::Domain(error)) => {
+            log!("merge step refused: {error}");
+            Ok(false)
+        }
+        Err(StoreError::Storage(error)) => Err(error),
     }
 }

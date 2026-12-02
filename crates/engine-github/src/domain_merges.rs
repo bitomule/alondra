@@ -10,12 +10,11 @@ use alondra_engine_ports::Runtime as _;
 use alondra_daemon_support::locks::Poisonable as _;
 use alondra_core::clock;
 use alondra_core::clock::Instant;
-use crate::branch_refresh_flow::{bring_up_to_date, hand_back_expired};
+use crate::branch_refresh_flow::{bring_up_to_date, hand_back_expired, observe_status, recorded};
 use alondra_engine_ports::branch_refresh::Outcome;
 use crate::domain_github::{GhFailure, execute_system, pr_url};
 use crate::pr_identity::{identify, read_start};
 use alondra_engine_ports::Runtime;
-use crate::domain_store::StoreError;
 use alondra_domain_model::{
     AuthorizationId, CardSpec, Command, DeliveryTarget, DomainError, DomainState, Feedback, FeedbackTarget, Instruction, InteractionId, InteractionPayload,
     MergeAttemptState, MergeBlocker, MergeMethod, MergeVerdict, PrId, PrState, ProviderPrKey, PullRequest, Scope, clip,
@@ -120,12 +119,6 @@ pub async fn draft_refusal(state: &DomainState, targets: &[DeliveryTarget], gith
         }
     }
     None
-}
-
-pub(crate) fn observe_status(domain: &dyn Runtime, pr_id: &PrId, status: &Status) -> Result<bool> {
-    recorded(execute_system(domain, Command::ObservePrState { pr_id: pr_id.clone(),
-        head: status.head.clone(), base: status.base.clone(), state: status.state,
-        merged_head: (status.state == PrState::Merged).then(|| status.head.clone()) }))
 }
 
 enum Step {
@@ -806,18 +799,6 @@ fn record_merged(domain: &dyn Runtime, pr: &PullRequest, status: &Status) -> Res
         pr_id: pr.id.clone(), head: status.head.clone(), base: status.base.clone(),
         state: PrState::Merged, merged_head: Some(status.head.clone()),
     })).map(|_| ())
-}
-
-/// `false` when the domain refused the command, which is logged.
-pub(crate) fn recorded(result: Result<(), StoreError>) -> Result<bool> {
-    match result {
-        Ok(()) => Ok(true),
-        Err(StoreError::Domain(error)) => {
-            log!("merge step refused: {error}");
-            Ok(false)
-        }
-        Err(StoreError::Storage(error)) => Err(error),
-    }
 }
 
 fn hand_back(domain: &dyn Runtime, item: &Due, reason: &str) -> Result<()> {
