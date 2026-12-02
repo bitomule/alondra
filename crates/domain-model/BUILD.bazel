@@ -39,7 +39,6 @@ low_opt_rust_test(
     srcs = glob(["src/**/*.rs"]),
     crate_name = "alondra_domain_model",
     crate_root = "src/lib.rs",
-    compile_data = ["//:specs/delivery-captures/boundary.toml"],
     deps = DOMAIN_MODEL_DEPS + all_crate_deps(normal_dev = True),
     edition = "2024",
     version = "0.1.0",
@@ -96,6 +95,7 @@ filegroup(
         "src/checks/plan_review.rs",
         "src/checks/pr_identity.rs",
         "src/checks/spec_rules.rs",
+        "src/checks/stall.rs",
         "src/pr_identity.rs",
         "src/stage_rules.rs",
         "src/stages.rs",
@@ -110,7 +110,11 @@ filegroup(
     srcs = [
         "src/checks/open_pr.rs",
         "src/checks/spec_rules.rs",
+        "src/checks/stall.rs",
         "src/delivery_validation.rs",
+        "src/specs.rs",
+        "src/lifecycle.rs",
+        "src/refusal.rs",
         "src/stages.rs",
         "src/validation.rs",
     ],
@@ -130,6 +134,11 @@ filegroup(
 filegroup(
     name = "sdd_record_files",
     srcs = [
+        "src/command.rs",
+        "src/implementer_trial.rs",
+        "src/lib.rs",
+        "src/model.rs",
+        "src/refusal.rs",
         "src/specs.rs",
         "src/stages.rs",
         "src/validation.rs",
@@ -148,6 +157,26 @@ filegroup(
         "src/problem_card.rs",
         "src/problem_card_tests.rs",
         "src/start_problem.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+# What the component disk-gate reads here, for the test that validates the repository's specs.
+filegroup(
+    name = "disk_gate_files",
+    srcs = [
+        "src/node_machine.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+filegroup(
+    name = "branch_update_files",
+    srcs = [
+        "src/branch_refreshes.rs",
+        "src/command.rs",
+        "src/delivery_validation.rs",
+        "src/model.rs",
     ],
     visibility = ["//:__pkg__"],
 )

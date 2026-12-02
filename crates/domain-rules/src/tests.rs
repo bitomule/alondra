@@ -3286,9 +3286,14 @@ fn variant_index(c: &Command) -> usize {
         Command::EndValidation { .. } => 155,
         Command::RecordDeliveredValidation { .. } => 156,
         Command::RecordCommitReading { .. } => 157,
+        Command::RecordImplementerTrial { .. } => 158,
+        Command::RecordDiskRoom { .. } => 159,
+        Command::RecordBranchRefresh { .. } => 160,
+        Command::SettleBranchRefresh { .. } => 161,
+        Command::DropBranchRefresh { .. } => 162,
     }
 }
-const COMMAND_KINDS: usize = 158;
+const COMMAND_KINDS: usize = 163;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3332,6 +3337,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::RegisterAgent { agent_id: ids.agent.into(), name: "Ghost".into(), at: 0 }, true),
         (Command::MoveNode { agent_id: ids.agent.into(), event: NodeEvent::Resumed}, false),
         (Command::RecordLastWords { agent_id: ids.agent.into(), text: "Done for now".into() }, false),
+        (Command::RecordDiskRoom { short: true }, true),
         (Command::AdvanceOrchestratorGeneration { generation: 1 }, true),
         (Command::BindOrchestratorSession { session_id: ids.agent.into() }, true),
         (Command::CreateTask { priority: Default::default(), plan_items: None, continues: None, task_id: "fresh-task".into(), request_id: ids.request.into(),
@@ -3418,6 +3424,9 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::SetRelations { task_id: ids.task.into(), delivered_dependencies: BTreeSet::new(), blocks: BTreeSet::new() }, false),
         (Command::RecordVerdict { task_id: ids.task.into(), presentation_id: ids.interaction.into(), verdict: Verdict::Approved { summary: "ok".into(), open_issues: false, serious_findings: 0 } }, false),
         (Command::ObservePrMergeMethods { pr_id: ids.pr.into(), allowed_methods: vec![MergeMethod::Squash] }, false),
+        (Command::RecordBranchRefresh { pr_id: ids.pr.into(), from_head: "a".repeat(40), to_head: "b".repeat(40) }, false),
+        (Command::SettleBranchRefresh { pr_id: ids.pr.into() }, false),
+        (Command::DropBranchRefresh { pr_id: ids.pr.into() }, false),
         (Command::ObserveMergeVerdict { pr_id: ids.pr.into(), head: "a".repeat(40), verdict: crate::MergeVerdict::mergeable() }, false),
         (Command::ObservePrAddress { pr_id: ids.pr.into(), read: PrRead::Locator, read_started_at: 1, verdict: PrAddressVerdict::NotFound }, false),
         (Command::DetachPr { pr_id: ids.pr.into(), at: 1 }, false),
@@ -3442,7 +3451,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::BeginStageHandover { task_id: ids.task.into(), expected_selection: "fixture".into(), transition: "stage".into(), pending: alondra_core::model_selection::PendingTaskSelection {
             account: alondra_core::accounts::AccountKey::native(alondra_core::accounts::Provider::Claude),
             model: alondra_core::model_selection::ModelSelection { model: alondra_core::model_selection::ModelKey { provider: alondra_core::accounts::Provider::Claude, model: "fixture".into() }, reasoning_effort: None, catalog_revision: "fixture".into() }, reason: "The implementer takes it over".into(),
-        } }, false),
+        }, trial_arm: None }, false),
         (Command::StageHandoverFailed { task_id: ids.task.into(), transition: Some("stage".into()), refused: false }, false),
         (Command::DeclarePostMergeWork { task_id: ids.task.into(), reason: Some("release.sh".into()), waits_for: vec![] }, false),
         (Command::RecordTaskCleanup { task_id: ids.task.into() }, false),
@@ -3510,6 +3519,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         } }, false),
         (Command::RecordTaskSelection { task_id: ids.task.into(), selection: alondra_core::model_selection::TaskSelection::automatic(alondra_core::model_selection::ModelProfile::Implementation), pending: None }, false),
         (Command::RecordModelProfiles { profiles: Default::default(), version: "fixture".into() }, true),
+        (Command::RecordImplementerTrial { trial: None }, true),
         (Command::SetModelProfile { provider: alondra_core::accounts::Provider::Codex, profile: alondra_core::model_selection::ModelProfile::Orchestrator,
             policy: alondra_core::model_selection::RoleModelPolicy::NativeDefault, expected_config_version: "fixture".into() }, false),
         (Command::ReplaceAccountConfiguration { accounts: alondra_core::accounts::AccountsConfig::fresh().to_toml(), expected_config_version: "fixture".into() }, false),

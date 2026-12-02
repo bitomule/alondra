@@ -41,6 +41,8 @@ mod decision_tests;
 #[cfg(test)]
 mod invariants_tests;
 #[cfg(test)]
+mod implementer_trial_tests;
+#[cfg(test)]
 mod journal_tests;
 #[cfg(test)]
 mod lifecycle_cache_tests;
@@ -92,6 +94,8 @@ mod sdk_node_tests;
 mod settled_delivery_tests;
 #[cfg(test)]
 pub(crate) mod several_prs_tests;
+#[cfg(test)]
+mod branch_refresh_tests;
 #[cfg(test)]
 mod situation_tests;
 #[cfg(test)]

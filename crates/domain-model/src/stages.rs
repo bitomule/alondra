@@ -243,6 +243,9 @@ pub struct TaskStages {
     pub approvals: Vec<PlanApproval>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub runs: Vec<TaskRun>,
+    /// The arm of the implementer trial the task took, whose model its implementers run on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trial_arm: Option<alondra_core::model_selection::TrialArm>,
 }
 
 impl TaskStages {

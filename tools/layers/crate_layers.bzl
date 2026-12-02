@@ -71,6 +71,7 @@ CRATE_LAYERS = {
     "crates/views": APPLICATION,
     "crates/github-gh": ADAPTER_OUT,
     "crates/cli": ADAPTER_IN,
+    "crates/spec-cli": FOUNDATION,
     "crates/cli-mcp": ADAPTER_IN,
     "crates/cli-report": ADAPTER_IN,
     "crates/cli-tui": ADAPTER_IN,

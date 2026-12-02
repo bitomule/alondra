@@ -1,14 +1,29 @@
 id = "sdd-record"
 owns = [
   "crates/store-sqlite/src/sdd_record.rs",
+  "crates/store-sqlite/src/sdd_record.sql",
   "crates/core/src/metrics/sdd.rs",
   "crates/cli/src/metrics_specs.rs",
+  "crates/domain-model/src/implementer_trial.rs",
 ]
 inputs = [
   "crates/domain-model/src/specs.rs",
   "crates/domain-model/src/stages.rs",
   "crates/domain-model/src/validation.rs",
   "crates/store-sqlite/src/model_metrics.sql",
+  "crates/core/src/model_selection.rs",
+  "crates/core/src/options.rs",
+  "crates/domain-model/src/command.rs",
+  "crates/domain-model/src/lib.rs",
+  "crates/domain-model/src/model.rs",
+  "crates/domain-model/src/refusal.rs",
+  "crates/domain-rules/src/lib.rs",
+  "crates/domain-rules/src/rules.rs",
+  "crates/domain-rules/src/tests.rs",
+  "crates/domain-rules/src/spec_tests.rs",
+  "crates/engine-kernel/src/domain_runtime.rs",
+  "crates/engine-sdk/src/provider_transition.rs",
+  "crates/store-sqlite/src/repository.rs",
 ]
 depends_on = []
 
@@ -28,4 +43,16 @@ timeout_minutes = 60
 id = "cli"
 run = ["bazelisk", "test", "//crates/cli:cli_test"]
 tests = ["crates/cli/src/metrics_specs_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "rules"
+run = ["bazelisk", "test", "//crates/domain-rules:domain_rules_test"]
+tests = ["crates/domain-rules/src/implementer_trial_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "sdk"
+run = ["bazelisk", "test", "//crates/engine-sdk:engine_sdk_engine_test"]
+tests = ["crates/engine-sdk/src/sdk_owner/implementer_trial_tests.rs"]
 timeout_minutes = 60

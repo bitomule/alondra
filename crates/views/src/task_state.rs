@@ -253,7 +253,7 @@ fn waiting(task: &Task, waits: WaitsFor, context: &RenderContext<'_>) -> Present
         WaitsFor::Slot => {
             let (fact, place) = slot_fact(task, context);
             queue = place;
-            if place.is_some() && !matches!(common::gate_queued(task, context).map(|queued| &queued.hold), Some(LiveHold::Disk { .. })) {
+            if place.is_some() && !matches!(common::gate_queued(task, context).map(|queued| &queued.hold), Some(LiveHold::Disk { .. } | LiveHold::BuildDisk { .. })) {
                 listed = Some(t!(lang, "Starts when there is room", "Arranca cuando haya sitio").into());
             }
             fact
@@ -265,7 +265,7 @@ fn waiting(task: &Task, waits: WaitsFor, context: &RenderContext<'_>) -> Present
                     queue = Some(queued.position);
                     queue_fact(task, queued, lang)
                 }
-                (_, Some((free, needed, holders))) => common::disk_room_fact(free, needed, holders, lang),
+                (_, Some(held)) => held,
                 _ => disk(),
             }
         }
@@ -393,8 +393,8 @@ fn queue_fact(task: &Task, queued: &super::LiveQueued, lang: super::Lang) -> Str
     match &queued.hold {
         LiveHold::Next if queued.position == 1 => t!(lang, "Starts within a minute", "Arranca en menos de un minuto").into(),
         LiveHold::Slots { working, limit } => tf!(lang, "{place} of {of} · {working} of {limit} slots taken", "{place} de {of} · {working} de {limit} huecos ocupados"),
-        LiveHold::Disk { free, needed, holders } => {
-            let room = common::disk_room_fact(*free, *needed, holders, lang);
+        disk @ (LiveHold::Disk { .. } | LiveHold::BuildDisk { .. }) => {
+            let room = common::disk_fact(disk, lang).unwrap_or_default();
             tf!(lang, "{place} of {of} · {room}", "{place} de {of} · {room}")
         }
         LiveHold::Memory { .. } => with_priority(task, tf!(lang, "{place} of {of} · the Mac is short of memory", "{place} de {of} · el Mac va justo de memoria"), lang),
@@ -662,7 +662,7 @@ pub(super) fn start_hold(listed: &[&Task], context: &RenderContext<'_>) -> Optio
             "Los arranques nuevos esperan: el Mac va justo de memoria").into()),
         LiveHold::Cpu { .. } => Some(t!(lang, "New starts wait: the Mac is very busy",
             "Los arranques nuevos esperan: el Mac está muy cargado").into()),
-        LiveHold::Slots { .. } | LiveHold::Next | LiveHold::Disk { .. } => None,
+        LiveHold::Slots { .. } | LiveHold::Next | LiveHold::Disk { .. } | LiveHold::BuildDisk { .. } => None,
     }
 }
 

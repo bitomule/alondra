@@ -112,3 +112,11 @@ Feature: A validator hands back validated work it cannot deliver
     When the agent presents its result at "c2"
     Then it is refused with "ledger_unrecorded" naming "billing/unit (suite)"
     And the refusal tells the agent to call "ready_for_validation", which lists that entry to validate and record, without removing it from the ledger
+
+  @id:base-missing-is-refused
+  Scenario: Asking for validation on a base the worktree lacks is refused
+    Given a task whose pull request targets "main", where GitHub reports a tip of "main" that its worktree does not hold and cannot fetch
+    When the agent calls "ready_for_validation"
+    Then the call is refused with "base_missing"
+    And the refusal tells the agent to run "git fetch origin main" and rebase
+    And no round opens listing every ledger entry as changed by the branch

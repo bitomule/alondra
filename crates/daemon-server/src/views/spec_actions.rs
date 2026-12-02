@@ -119,7 +119,7 @@ fn edit_of(home: &Path, state: &DomainState, task: &TaskId, action: &ActionId, r
             let path = file(h)?;
             SpecEdit::PutSpec { path: Some(path), component: String::new(), id: field(request, "id").to_owned(), title: field(request, "title").to_owned(), explanation: raw(request, "explanation").to_owned() }
         }
-        ("rmspec", h) => SpecEdit::RemoveSpec { path: file(h)? },
+        ("rmsc" | "rmspec" | "rmdec", _) => specs::removal(draft, extra).ok_or_else(unknown)?,
         ("sc", rest) => {
             let (path, old) = match rest.strip_prefix("new-") {
                 Some(spec) => (file(spec)?, None),
@@ -131,13 +131,8 @@ fn edit_of(home: &Path, state: &DomainState, task: &TaskId, action: &ActionId, r
             SpecEdit::PutScenario { path, scenario: old, id: field(request, "id").to_owned(), title: field(request, "title").to_owned(),
                 steps: raw(request, "steps").to_owned(), judged: request.input.fields.get("judged").and_then(Value::as_bool).unwrap_or(false) }
         }
-        ("rmsc", h) => {
-            let (path, scenario) = scenario(h)?;
-            SpecEdit::RemoveScenario { path, scenario }
-        }
         ("dec", "new") => SpecEdit::PutDecision { path: None, fields: decision(), date: today },
         ("dec", h) => SpecEdit::PutDecision { path: Some(file(h)?), fields: decision(), date: today },
-        ("rmdec", h) => SpecEdit::RemoveDecision { path: file(h)? },
         _ => return Err(SpecEditError { field: "path".into(), message: "This edit is not known: update the app".into() }),
     })
 }

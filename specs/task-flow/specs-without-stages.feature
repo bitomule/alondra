@@ -90,11 +90,36 @@ Feature: A task without stages proposes and validates its own specs
     And in Spanish it says "Validado por otro agente"
 
   @id:no-specs-delivered-as-before
-  Scenario: A task without stages that changes no spec is delivered as before
+  Scenario: A task without stages that changes no spec is delivered as before when its commit is clean
     Given a task without stages in a project with specs whose branch changes no spec, boundary or decision
     And the task has no approved specs
+    And the engine lists nothing as not validated on the delivered commit
     When its agent presents its final result
     Then the result is presented with no validation round
+
+  @id:unvalidated-legacy-refused
+  Scenario: A task without approved specs is not delivered while the engine lists scenarios as not validated
+    Given a task without stages in a project with specs whose branch changes no spec, boundary or decision
+    And the task has no approved specs
+    And the engine lists "legacy/owned-file" as not validated on the commit of its pull request
+    When its agent presents its final result
+    Then the result is refused with "validation_required"
+    And the refusal names "legacy/owned-file" and tells the agent to call "ready_for_validation" and validate it itself
+    And the task has no final presentation
+
+  @id:validates-without-approved-specs
+  Scenario: A task without approved specs validates what the engine lists
+    Given a task without stages in a project with specs whose delivery was refused with "validation_required"
+    And the task has no approved specs
+    When its agent calls "ready_for_validation"
+    Then a validation round opens on that commit with that agent as its validator
+
+  @id:project-without-specs-unchanged
+  Scenario: A project without specs delivers as before
+    Given a task without stages in a project whose "alondra.toml" leaves specs off
+    When its agent presents its final result with a pull request
+    Then the result is presented with no validation round
+    And no reading of the commit lists anything as not validated
 
   @id:change-drafted-by-itself
   Scenario: A change to approved specs is drafted by the same agent

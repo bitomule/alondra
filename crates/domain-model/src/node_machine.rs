@@ -75,7 +75,7 @@ fn go_on_after(kind: NodePauseKind, host_ended: bool) -> String {
 fn go_on_text(kind: NodePauseKind) -> &'static str {
     match kind {
         NodePauseKind::Disk => "Alondra held your next turn while the disk was nearly full. There is room again: carry on with your task.",
-        NodePauseKind::Machine => "Alondra paused you while the Mac lacked room. The Mac is fine again: carry on with your task and run again what was cut.",
+        NodePauseKind::Machine => "Alondra paused you while the Mac lacked room. The memory and the disks Alondra watches for your task have room again: carry on with your task and run again what was cut. If a write still fails because a disk is full, call wait_for_machine with resource disk and the path that could not be written.",
         NodePauseKind::Usage => "Your usage limit has reset. Carry on with what you were doing.",
         NodePauseKind::User => "You were resumed. Carry on with your task and run again what was cut.",
     }

@@ -1,0 +1,25 @@
+id = "state-machines"
+owns = [
+  "docs/architecture/state-machines.md",
+  "docs/architecture/state-machines-review.md",
+]
+inputs = [
+  "crates/domain/src/**",
+  "crates/domain-model/src/**",
+  "crates/domain-store-schema/**",
+  "crates/core/src/tasks.rs",
+  "crates/core/src/states.rs",
+  "crates/engine-*/src/**",
+  "crates/daemon-*/src/**",
+  "crates/alondrad/src/**",
+  "crates/store/src/**",
+  "crates/store-sqlite/src/**",
+  "crates/agent-*/src/**",
+  "crates/provider-claude/src/**",
+  "crates/provider-codex/src/**",
+  "crates/host/src/**",
+  "crates/relay/src/**",
+  "crates/relay/migrations/**",
+  "agent-host/*.ts",
+]
+depends_on = []

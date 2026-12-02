@@ -8,7 +8,8 @@ use super::{
     common,
     spec_sheet::{decision_sheet, spec_sheet, Editing, Source, Version},
     text::{t, tf},
-    Action, ActionOption, ActionBar, BuildError, Confirm, Field, FieldKind, Form, Icon, Input, Item, Lang, Markdown, Notice, Presentation, RenderContext, Section, SheetPartKind, SpecSheet, Style, Tone, View,
+    spec_map::{self, Edit, Origin},
+    Action, ActionOption, ActionBar, BuildError, Confirm, Field, FieldKind, Form, Icon, Input, Item, Lang, Markdown, Notice, Only, Presentation, RenderContext, Section, SheetPartKind, SpecSheet, Style, Tab, Tone, View,
 };
 use alondra_domain_model::specs::{self, AmendmentState, ApprovedSpecs, SpecContent, SpecDirs, SpecDraft, SpecFileKind, SpecFiles, SpecLevel, SpecMode};
 use std::collections::{BTreeMap, BTreeSet};
@@ -131,6 +132,8 @@ pub(super) struct Changes<'a> {
     pub dirs: &'a SpecDirs,
     /// The title of each decision the specs may cite, by identifier.
     pub titles: BTreeMap<String, String>,
+    /// Mark the steps a changed scenario adds and removes.
+    pub step_marks: bool,
 }
 
 impl<'a> Changes<'a> {
@@ -141,7 +144,7 @@ impl<'a> Changes<'a> {
     pub(super) fn new(files: &'a SpecFiles, before: &'a SpecFiles, parts: &'a BTreeMap<String, SpecContent>, dirs: &'a SpecDirs, cited: &BTreeMap<String, String>) -> Self {
         let mut titles = cited.clone();
         titles.extend(specs::draft_decisions(files, dirs).into_iter().map(|(_, fields)| (fields.id, fields.title)));
-        Self { files, before, parts, dirs, titles }
+        Self { files, before, parts, dirs, titles, step_marks: false }
     }
 
     fn after_part(&self, path: &str) -> Option<SpecContent> {
@@ -168,6 +171,7 @@ impl<'a> Changes<'a> {
             after: text(self.files).map(|text| Version { text, parts: &after }),
             before: text(self.before).map(|text| Version { text, parts: &before }),
             titles: &self.titles,
+            step_marks: self.step_marks,
         }, editing, lang)
     }
 
@@ -299,7 +303,7 @@ fn edit_action(task: &TaskId, draft: &SpecDraft, extra: &str, label: &str, style
     Some(action)
 }
 
-fn removal(task: &TaskId, draft: &SpecDraft, extra: &str, what: &str, context: &RenderContext<'_>) -> Option<Action> {
+pub(super) fn removal(task: &TaskId, draft: &SpecDraft, extra: &str, what: &str, context: &RenderContext<'_>) -> Option<Action> {
     let mut action = edit_action(task, draft, extra, t!(context.lang, "Remove", "Quitar"), Style::Destructive)?;
     action.confirm = Some(Confirm {
         title: tf!(context.lang, "Remove {what} from the plan?", "¿Quitar {what} del plan?"),
@@ -377,7 +381,8 @@ fn approved_view(task: &Task, approved: &ApprovedSpecs, context: &RenderContext<
         sections.push(common::section("pending", None, waiting));
     }
     let changes = Changes::new(&approved.files, &approved.before, &approved.parts, &approved.dirs, &BTreeMap::new());
-    sections.push(common::section("specs", Some("Specs".into()), changes.items(None, context.lang)));
+    sections.push(common::section("specs", Some("Specs".into()), changes.items(None, context.lang)).only(Only::NoSpecMap));
+    sections.push(map_section(approved_map(task, approved, context)));
     common::view(EDITOR, &format!("{EDITOR}:{}", task.id), Some(screen_title(task, context)), context, sections)
 }
 
@@ -399,8 +404,7 @@ fn editor(id: &str, context: &RenderContext<'_>) -> Result<View, BuildError> {
         level.presentation = Presentation::Menu;
         level.key = Some("Shift+N".into());
         level.options = SpecLevel::ALL.into_iter().filter(|option| *option != draft.level).map(|option| ActionOption {
-            id: option.as_str().into(), label: level_text(option, context).into(), description: None, style: Style::Plain, input: Input::None, key: None,
-        }).collect();
+            id: option.as_str().into(), label: level_text(option, context).into(), description: None, style: Style::Plain, input: Input::None, key: None, link: None }).collect();
         bar.push(guarded(level, &closed));
     }
     let dirs = &draft.check.dirs;
@@ -412,7 +416,7 @@ fn editor(id: &str, context: &RenderContext<'_>) -> Result<View, BuildError> {
     let mut links: Vec<super::Fact> = vec![];
     let mut removals: Vec<ActionOption> = vec![];
     let link = |label: String, value: String, to: String| super::Fact { kind: None, label, value, tone: None, link: Some(super::Link::View { key: to }) };
-    let remove = |id: String, label: String| ActionOption { id, label, description: None, style: Style::Destructive, input: Input::None, key: None };
+    let remove = |id: String, label: String| ActionOption { id, label, description: None, style: Style::Destructive, input: Input::None, key: None, link: None };
     for (path, content) in &draft.files {
         let h = handle(path);
         let text = content.as_ref().and_then(SpecContent::text);
@@ -500,7 +504,131 @@ fn editor(id: &str, context: &RenderContext<'_>) -> Result<View, BuildError> {
     if !others.is_empty() {
         sections.push(common::section("files", Some(t!(lang, "Other files", "Otros archivos").into()), others));
     }
+    sections.iter_mut().for_each(|section| section.only = Some(Only::NoSpecMap));
+    if let Some(reason) = &closed {
+        sections.push(common::section("closed", None, vec![notice(reason.clone(), Tone::Info)]).only(Only::SpecMap));
+    }
+    sections.push(map_section(draft_map(task, draft, closed.is_none(), context)));
     Ok(common::view(EDITOR, &key, Some(screen_title(task, context)), context, sections))
+}
+
+fn map_section(map: crate::SpecMap) -> Section {
+    common::section("spec_map", None, vec![spec_map::item(map)]).only(Only::SpecMap)
+}
+
+fn blocked_warning(task: &Task, context: &RenderContext<'_>) -> Option<String> {
+    approval_block(task, context).map(|block| tf!(context.lang, "Fix this before approving the plan. {block}", "Corrige esto antes de aprobar el plan. {block}"))
+}
+
+fn waiting_stage(task: &Task, context: &RenderContext<'_>) -> String {
+    let stage = t!(context.lang, "Plan waiting for approval", "Plan por aprobar");
+    match approval_block(task, context) {
+        Some(_) => format!("{stage} · {}", t!(context.lang, "cannot be approved yet", "aún no se puede aprobar")),
+        None => stage.into(),
+    }
+}
+
+/// The map of the proposal of a plan that waits, with the actions that edit it while `editable`.
+pub(super) fn draft_map(task: &Task, draft: &SpecDraft, editable: bool, context: &RenderContext<'_>) -> crate::SpecMap {
+    let mut changes = Changes::of_draft(draft);
+    changes.step_marks = true;
+    let blocked = approval_block(task, context).is_some();
+    let origin = Origin {
+        stage: waiting_stage(task, context),
+        level: (!blocked).then_some(draft.level),
+        warning: blocked_warning(task, context),
+        changes,
+        kept: &draft.check.kept,
+        delivered: None,
+        edit: editable.then(|| Edit { task, draft, editor: format!("{EDITOR}:{}", task.id) }),
+    };
+    spec_map::build(origin, context)
+}
+
+/// The map of a plan whose specs cannot be read at all: only its summary, saying why.
+fn unreadable_map(task: &Task, context: &RenderContext<'_>) -> crate::SpecMap {
+    let none = SpecFiles::new();
+    let parts = BTreeMap::new();
+    let dirs = SpecDirs::default();
+    let kept = BTreeMap::new();
+    let mut changes = Changes::new(&none, &none, &parts, &dirs, &BTreeMap::new());
+    changes.step_marks = true;
+    spec_map::build(Origin { stage: waiting_stage(task, context), level: None, warning: blocked_warning(task, context), changes, kept: &kept, delivered: None, edit: None }, context)
+}
+
+fn approved_map(task: &Task, approved: &ApprovedSpecs, context: &RenderContext<'_>) -> crate::SpecMap {
+    let mut changes = Changes::new(&approved.files, &approved.before, &approved.parts, &approved.dirs, &BTreeMap::new());
+    changes.step_marks = true;
+    let stage = t!(context.lang, "Plan approved", "Plan aprobado").into();
+    spec_map::build(Origin { stage, level: Some(approved.level), warning: None, changes, kept: &approved.kept, delivered: None, edit: None }, context)
+}
+
+/// The map of a final delivery: the approved specs with the state each scenario was validated in.
+pub(super) fn delivery_map(task: &Task, approved: &ApprovedSpecs, delivered: &alondra_domain_model::DeliveredValidation, context: &RenderContext<'_>) -> crate::SpecMap {
+    let mut changes = Changes::new(&approved.files, &approved.before, &approved.parts, &approved.dirs, &BTreeMap::new());
+    changes.step_marks = true;
+    let stage = t!(context.lang, "Delivered", "Entregada").into();
+    spec_map::build(Origin { stage, level: None, warning: None, changes, kept: &approved.kept, delivered: Some((delivered, task)), edit: None }, context)
+}
+
+/// The map of a change to the approved specs, marked against what is approved.
+fn change_map(task: &Task, card: &SpecCard, context: &RenderContext<'_>) -> Option<crate::SpecMap> {
+    let none = BTreeMap::new();
+    let approved = task.specs.approved.as_ref();
+    let approved_dirs = approved.map(|approved| approved.dirs.clone()).unwrap_or_default();
+    let stage = t!(context.lang, "Change waiting for approval", "Cambio por aprobar").into();
+    let SpecCard::Amendment { id, .. } = card else { return None };
+    let amendment = task.specs.amendment(id)?;
+    let (parts, dirs, kept) = match amendment.check.as_deref() {
+        Some(check) => (&check.parts, &check.dirs, &check.kept),
+        None => (&none, &approved_dirs, approved.map_or(&EMPTY_KEPT, |approved| &approved.kept)),
+    };
+    let titles = amendment.check.as_deref().map(|check| check.decisions.clone()).unwrap_or_default();
+    let mut changes = Changes::new(&amendment.files, &amendment.before, parts, dirs, &titles);
+    changes.step_marks = true;
+    Some(spec_map::build(Origin { stage, level: None, warning: None, changes, kept, delivered: None, edit: None }, context))
+}
+
+static EMPTY_KEPT: BTreeMap<String, specs::KeptComponent> = BTreeMap::new();
+
+/// The map of the specs the card shows and the tab that holds the card's own text, when the card
+/// is about specs a client that draws the map shows as one.
+pub(super) fn tabs(interaction: &Interaction, context: &RenderContext<'_>, sections: &mut Vec<Section>) -> Vec<Tab> {
+    let lang = context.lang;
+    let found = plan_card_map(interaction, context).map(|map| (map, "plan", t!(lang, "Plan", "Plan")))
+        .or_else(|| super::spec_delivery::delivery_task_of(interaction, context).and_then(|(task, delivered)| {
+            let approved = task.specs.approved.as_ref()?;
+            Some((delivery_map(task, approved, delivered, context), "result", t!(lang, "Result", "Resultado")))
+        }))
+        .or_else(|| {
+            let card = change_card(interaction)?;
+            let Scope::Task { task_id } = &interaction.scope else { return None };
+            let task = context.domain.tasks.get(task_id)?;
+            Some((change_map(task, &card, context)?, "change", t!(lang, "Change", "Cambio")))
+        });
+    let Some((map, other, other_title)) = found else { return vec![] };
+    for section in sections.iter_mut().filter(|section| section.id == "specs") {
+        section.only = Some(Only::NoSpecMap);
+    }
+    for section in sections.iter_mut().filter(|section| section.id != "card") {
+        section.tab = Some(other.into());
+    }
+    let mut specs = map_section(map);
+    specs.tab = Some("specs".into());
+    sections.insert(1.min(sections.len()), specs);
+    vec![Tab { id: "specs".into(), title: "Specs".into() }, Tab { id: other.into(), title: other_title.into() }]
+}
+
+fn plan_card_map(interaction: &Interaction, context: &RenderContext<'_>) -> Option<crate::SpecMap> {
+    let task = plan_task(interaction, context)?;
+    match task.specs.draft.as_ref() {
+        Some(draft) if !draft.files.is_empty() => {
+            let open = matches!(interaction.payload, InteractionPayload::Question { answer: None, .. });
+            Some(draft_map(task, draft, open, context))
+        }
+        Some(_) => None,
+        None => task.specs.settings.is_some().then(|| unreadable_map(task, context)),
+    }
 }
 
 /// The form of a diagram or a mockup: `<kind>:<target>:<part>`, where `new` adds one.

@@ -292,7 +292,7 @@ pub(crate) fn request_stage(domain:&Arc<dyn Runtime>,task:&TaskId)->Result<bool,
     let Some(held)=initial.tasks.get(task) else{return Ok(false)};
     let Some(handover)=held.stages.handover.clone().filter(StageHandover::due) else{return Ok(false)};
     if !held.specs.due().is_empty(){return Ok(false)}
-    if held.state.terminal() || held.ending.is_some() || held.pending_selection.is_some() || current(&**domain,task)?.is_some(){return Ok(false)}
+    if held.state.terminal() || held.ending.is_some() || held.pending_selection.is_some() || initial.live_continuation(task).is_some() || current(&**domain,task)?.is_some(){return Ok(false)}
     let Some(execution)=initial.lifecycle_of(task)?.execution().cloned() else{
         if !starts_elsewhere(&**domain,task){refuse_stage_without_execution(&**domain,task,&handover)?;}
         return Ok(false)
@@ -302,12 +302,18 @@ pub(crate) fn request_stage(domain:&Arc<dyn Runtime>,task:&TaskId)->Result<bool,
     let selected=backend.for_provider(held.provider,domain.home()).map_err(failure)?;
     let host_directory=selected.state_root.join(execution.instance().as_str());
     let denied=alondra_daemon_engine_model::LaunchOptions::load(&host_directory).map(|options|options.disallowed_tools).map_err(failure)?;
-    let decision=domain.engine().select_account(domain.home(),&intent,&denied,alondra_core::now_millis())?;
+    let now=alondra_core::now_millis();
+    let trial=initial.trial_arm_due(held).and_then(|arm|domain.engine().select_account(domain.home(),&arm.selection(&intent),&denied,now).ok().map(|decision|(decision,arm)));
+    let (decision,trial_arm)=match trial{
+        Some((decision,arm))=>(decision,Some(arm)),
+        None=>(domain.engine().select_account(domain.home(),&intent,&denied,now)?,None),
+    };
     let id=format!("stage-{}",alondra_foundation::random_hex(16));
-    let reason=format!("The {} takes the task over. {}",handover.to.as_str(),decision.reason).chars().take(1900).collect::<String>();
+    let arm_reason=trial_arm.as_ref().map(|arm|format!(" It runs the implementer trial's arm {} at effort {}.",arm.model,arm.reasoning_effort)).unwrap_or_default();
+    let reason=format!("The {} takes the task over. {}{arm_reason}",handover.to.as_str(),decision.reason).chars().take(1900).collect::<String>();
     let pending=PendingTaskSelection{account:decision.account.clone(),model:decision.selection.clone(),reason:reason.clone()};
     let expected_selection=initial.task_selection_stamp(task).unwrap_or_default();
-    let command=envelope(&**domain,&format!("{id}-begin"),Command::BeginStageHandover{task_id:task.clone(),expected_selection:expected_selection.clone(),transition:id.clone(),pending});
+    let command=envelope(&**domain,&format!("{id}-begin"),Command::BeginStageHandover{task_id:task.clone(),expected_selection:expected_selection.clone(),transition:id.clone(),pending,trial_arm});
     domain.own(scope(&**domain)?,|owner|{
         if owner.state().lifecycle_of(task)?.execution()!=Some(&execution){return Err(DomainError::new("stale_execution","The task's execution changed; the change of role waits for the next look").into())}
         let source=owner.selection_source(task,host_directory)?;
@@ -520,6 +526,24 @@ fn ensure_fence(domain:&dyn Runtime,plan:&Plan)->Result<(),DomainError>{
     Ok(())
 }
 
+/// Ends a change of a task that is ending: the context it prepared is released and no agent
+/// starts. The task's cancel already dropped the change of role it carried.
+fn abort_for_ended_task(domain:&dyn Runtime,change:&Transition)->Result<(),DomainError>{
+    let plan=&change.plan;
+    domain.own(scope(domain)?,|owner|{
+        owner.release_context(&plan.id,&plan.task)?;
+        owner.provider_transition_phase(&plan.id,change.phase,Phase::Aborted,json!({"previous_phase":change.phase,"task_ended":true}))
+    }).map_err(store_failure)?;
+    domain.selection_changes().fences.lock_or_recover("the provider transition fences").remove(&plan.id);
+    Ok(())
+}
+/// Whether the task is ending or ended, so no change may start a new agent for it.
+fn task_ending(domain:&dyn Runtime,task:&TaskId)->Result<bool,DomainError>{
+    let read=domain.read();
+    let ended=matches!(read.state().lifecycle_of(task)?.phase(),alondra_domain::TaskPhase::Finishing|alondra_domain::TaskPhase::Completed|alondra_domain::TaskPhase::Cancelled);
+    Ok(ended || read.state().tasks.get(task).is_none_or(|held|held.ending.is_some() || held.state.terminal()))
+}
+
 pub async fn advance(domain:&Arc<dyn Runtime>,task:&TaskId)->Result<Phase,DomainError>{
     let _advance=domain.selection_changes().advancing.lock().await;
     loop{
@@ -529,8 +553,8 @@ pub async fn advance(domain:&Arc<dyn Runtime>,task:&TaskId)->Result<Phase,Domain
         if plan.kind==Kind::Model && plan.target_account!=plan.source.account{return Err(failure("The account and provider of this native session cannot change; create a new node"))}
         if plan.kind==Kind::Model && matches!(change.phase,Phase::SourceFenced|Phase::ContextReady|Phase::TargetAdmitted|Phase::Consumed){return Err(failure("Session transfer is disabled; the node keeps its original account and native history"))}
 
-        if matches!(change.phase,Phase::Requested|Phase::Draining) && matches!(domain.read().state().lifecycle_of(task)?.phase(),alondra_domain::TaskPhase::Finishing|alondra_domain::TaskPhase::Completed|alondra_domain::TaskPhase::Cancelled){
-            phase(&**domain,&change,Phase::Aborted,json!({"task_ended":true}))?;
+        if (matches!(change.phase,Phase::Requested|Phase::Draining) || (plan.kind==Kind::Stage && matches!(change.phase,Phase::SourceFenced|Phase::ContextReady))) && task_ending(&**domain,task)?{
+            abort_for_ended_task(&**domain,&change)?;
             return Ok(Phase::Aborted)
         }
         match change.phase{
@@ -600,6 +624,10 @@ pub async fn advance(domain:&Arc<dyn Runtime>,task:&TaskId)->Result<Phase,Domain
                     MoveStart::Defer=>{defer(&**domain,&change)?;return Ok(Phase::Done)}
                     MoveStart::Start=>{
                         if plan.kind==Kind::Stage && !domain.gate().may_take_turn(task,alondra_core::now_millis()){return Ok(Phase::ContextReady)}
+                        if plan.kind==Kind::Stage && task_ending(&**domain,task)?{
+                            abort_for_ended_task(&**domain,&change)?;
+                            return Ok(Phase::Aborted)
+                        }
                         start_target(domain,plan,serde_json::from_value(change.facts.clone()).map_err(failure)?)?;
                         if plan.kind==Kind::Stage{record_stage_launch(&**domain,plan);}
                         return Ok(Phase::TargetAdmitted)
@@ -636,7 +664,10 @@ pub async fn pass(domain:&Arc<dyn Runtime>){
     release_finished_fences(&**domain);
     crate::spec_writes::note_settings(&**domain);
     crate::spec_writes::write_due(&**domain);
-    let owed:Vec<TaskId>=domain.read().state().tasks.values().filter(|task|task.stages.handover.as_ref().is_some_and(StageHandover::due) && task.specs.due().is_empty()).map(|task|task.id.clone()).collect();
+    let owed:Vec<TaskId>={
+        let read=domain.read();
+        read.state().tasks.values().filter(|task|task.stages.handover.as_ref().is_some_and(StageHandover::due) && task.specs.due().is_empty() && read.state().live_continuation(&task.id).is_none()).map(|task|task.id.clone()).collect()
+    };
     for task in owed{
         if let Err(error)=request_stage(domain,&task){log!("the change of role of {task} could not start: {}",error.message);}
     }

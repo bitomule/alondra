@@ -232,9 +232,11 @@ fn a_delivery_recorded_with_files_outside_the_components_shows_them_as_it_record
 const BOUNDARY: &str = include_str!("../../../specs/delivery-card/boundary.toml");
 
 /// The Rust files the component owns, by their path in the repository.
-const RUST_OWNED: [(&str, &str); 3] = [
+const RUST_OWNED: [(&str, &str); 5] = [
     ("crates/views/src/card.rs", include_str!("card.rs")),
     ("crates/views/src/spec_delivery.rs", include_str!("spec_delivery.rs")),
+    ("crates/views/src/spec_sheet.rs", include_str!("spec_sheet.rs")),
+    ("crates/view-model/src/spec_sheet.rs", include_str!("../../view-model/src/spec_sheet.rs")),
     ("crates/cli-tui/src/tui/sheet.rs", include_str!("../../cli-tui/src/tui/sheet.rs")),
 ];
 
