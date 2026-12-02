@@ -1148,6 +1148,40 @@ pub mod tests {
         assert_eq!(card.readiness, alondra_domain_model::open_pr_delivery::PrReadiness::Unconfirmed);
     }
 
+    /// A worktree that only says it exists: a reading that went further would reach a method that panics.
+    struct OnlyAWorktree;
+    impl alondra_engine_ports::spec_worktrees::SpecWorktrees for OnlyAWorktree {
+        fn own(&self, _: &DomainState, _: &TaskId) -> Option<std::path::PathBuf> { Some("/worktree".into()) }
+        fn repository(&self, _: &DomainState, _: &TaskId) -> Option<std::path::PathBuf> { unimplemented!() }
+        fn all(&self, _: &DomainState, _: &TaskId) -> Vec<std::path::PathBuf> { unimplemented!() }
+        fn head(&self, _: &std::path::Path) -> Result<alondra_engine_ports::spec_worktrees::SpecSource, String> { unimplemented!() }
+        fn base(&self, _: &std::path::Path) -> Result<alondra_engine_ports::spec_worktrees::SpecSource, String> { unimplemented!() }
+        fn head_commit(&self, _: &std::path::Path) -> Result<String, String> { unimplemented!() }
+        fn commit(&self, _: &std::path::Path, _: &str) -> Result<alondra_engine_ports::spec_worktrees::SpecSource, String> { unimplemented!() }
+        fn base_commit(&self, _: &std::path::Path, _: &str) -> Result<String, String> { unimplemented!() }
+        fn merge_base(&self, _: &std::path::Path, _: &str, _: &str) -> Result<String, String> { unimplemented!() }
+        fn changed(&self, _: &std::path::Path, _: &str, _: &str) -> Result<Vec<String>, String> { unimplemented!() }
+        fn uncommitted(&self, _: &std::path::Path) -> Result<Vec<String>, String> { unimplemented!() }
+        fn settings(&self, _: &std::path::Path) -> Result<Option<Vec<u8>>, String> { unimplemented!() }
+        fn file(&self, _: &std::path::Path, _: &str, _: usize) -> Result<Vec<u8>, String> { unimplemented!() }
+        fn write(&self, _: &std::path::Path, _: &alondra_engine_ports::spec_worktrees::FileBytes) -> Result<std::collections::BTreeMap<String, String>, String> { unimplemented!() }
+    }
+
+    #[tokio::test]
+    async fn a_held_delivery_whose_pull_request_github_cannot_report_records_no_reading_to_retry_later() {
+        let (fixture, domain) = open("held-read-github-down");
+        drop(domain);
+        let domain = held_by_an_older_build(&fixture);
+        domain.ports().provide::<dyn alondra_engine_ports::spec_worktrees::SpecWorktrees>(Arc::new(OnlyAWorktree));
+        let no_base_commit = PrFacts { base_head: None, ..facts(HEAD, PrState::Open) };
+        let observer = FakeObserver::new();
+        for answer in [Err("API rate limit already exceeded".into()), Ok(no_base_commit)] {
+            observer.set(7, answer);
+            read_held(&domain, &observer).await.unwrap();
+            assert!(domain.state().unwrap().tasks[&"t".into()].validation.readings.is_empty(), "a read GitHub failed is not a reading of the commit");
+        }
+    }
+
     #[tokio::test]
     async fn the_open_pr_of_a_task_the_orchestrator_cancelled_reaches_the_user_without_waiting_for_its_checks() {
         let (fixture, domain) = open("open-pr-deliver");

@@ -1199,7 +1199,9 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   included, refuses a node's delivery (`worktree_unreadable`, saying that a task in stages delivers
   pull requests of its own repository only), and for a
   held delivery is recorded as a reading whose problem says why, a task without a worktree left
-  included. No remote the agent can change decides what is read.
+  included. A pull request GitHub does not answer for (a failed read, a rate limit, no base commit
+  reported) is not read: no reading is recorded and the next GitHub round reads it again, so the
+  node is never sent to revalidate for a read that failed outside the commit. No remote the agent can change decides what is read.
 - **Delivery guard**: the lifecycle records a delivery of a task in stages (`Presented`, M-LIFE-1)
   only through `DomainState::decide`, which asks `delivery_check` first: the one guard, whoever
   delivers. The commits it checks are the heads of the delivery's pull requests, or, without one,
@@ -2346,6 +2348,18 @@ decides = "pace"
 [[timer]]
 name = "PRESENT_PAUSE"
 where = "crates/daemon-server/src/client_routes/pr_details.rs"
+decides = "pace"
+[[timer]]
+name = "REFRESH_LIMIT"
+where = "crates/daemon-server/src/client_routes/pr_details.rs"
+decides = "pace"
+[[timer]]
+name = "LOCAL_LIMIT"
+where = "crates/system/src/branch_refresh.rs"
+decides = "pace"
+[[timer]]
+name = "NETWORK_LIMIT"
+where = "crates/system/src/branch_refresh.rs"
 decides = "pace"
 [[timer]]
 name = "BUILD"

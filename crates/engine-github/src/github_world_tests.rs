@@ -234,3 +234,48 @@ async fn a_change_for_another_key_changes_nothing() {
     world.merge(&at_new, &stale, &head, MergeMethod::Squash).await.unwrap();
     assert_eq!(world.state_in("lumo-org/lumo", 42), Some(PrState::Merged));
 }
+
+/// Runs git in `dir` with nothing of the Mac's own configuration, as Ana.
+fn git(dir: &std::path::Path, args: &[&str]) -> String {
+    let output = std::process::Command::new("git").current_dir(dir).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1")
+        .args(["-c", "user.name=Ana", "-c", "user.email=ana@example.com"]).args(args).output().unwrap();
+    assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
+    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
+fn commit_file(dir: &std::path::Path, path: &str, text: &str) -> String {
+    std::fs::write(dir.join(path), text).unwrap();
+    git(dir, &["add", "-A"]);
+    git(dir, &["commit", "-q", "-m", path]);
+    git(dir, &["rev-parse", "HEAD"])
+}
+
+#[tokio::test]
+async fn a_followed_remote_gives_the_heads_and_whether_they_conflict_until_a_test_pins_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (origin, work) = (dir.path().join("origin.git"), dir.path().join("work"));
+    std::fs::create_dir_all(&work).unwrap();
+    git(dir.path(), &["init", "-q", "--bare", "-b", "main", &origin.display().to_string()]);
+    git(&work, &["init", "-q", "-b", "main"]);
+    git(&work, &["remote", "add", "origin", &origin.display().to_string()]);
+    let start = commit_file(&work, "lib.rs", "one\n");
+    git(&work, &["push", "-q", "origin", "main"]);
+    let world = GithubWorld::new();
+    world.follow(&origin);
+    world.open_pr(7, "refunds", "main");
+    git(&work, &["checkout", "-q", "-b", "refunds"]);
+    let head = commit_file(&work, "lib.rs", "two\n");
+    git(&work, &["push", "-q", "origin", "refunds"]);
+    let facts = world.observe("github.com", "owner/repo", 7).await.unwrap();
+    assert_eq!((facts.head.as_str(), facts.base_head.as_deref(), facts.mergeable), (head.as_str(), Some(start.as_str()), PrMergeable::Clean));
+
+    git(&work, &["checkout", "-q", "main"]);
+    let moved = commit_file(&work, "lib.rs", "three\n");
+    git(&work, &["push", "-q", "origin", "main"]);
+    let view = parse(&world.viewed("https://github.com/owner/repo/pull/7").unwrap()).unwrap();
+    assert_eq!((view.base_head.as_deref(), view.mergeable), (Some(moved.as_str()), PrMergeable::Conflicting));
+    assert_eq!(view.identity.map(|identity| identity.head_ref), Some("refunds".to_owned()));
+
+    world.set_merge_state(7, MergeState::Clean);
+    assert_eq!(world.observe("github.com", "owner/repo", 7).await.unwrap().mergeable, PrMergeable::Clean, "a pinned state outlasts the remote");
+}
