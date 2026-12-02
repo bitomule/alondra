@@ -1,9 +1,9 @@
 [workspace]
 resolver = "3"
-members = ["crates/agent-protocol", "crates/foundation", "crates/spec-engine", "crates/daemon-support", "crates/system", "crates/daemon-engine", "crates/daemon-engine-model", "crates/store-sqlite", "crates/engine-kernel", "crates/engine-ports", "crates/engine-doubles", "crates/engine-github", "crates/github-gh", "crates/engine-live", "crates/engine-mcp", "crates/engine-worktrees", "crates/engine-orchestrator", "crates/engine-admission", "crates/engine-sdk", "crates/domain", "crates/store", "crates/provider-contract", "crates/agent-application", "crates/process-group", "crates/host", "crates/agent-runtime", "crates/provider-antigravity", "crates/provider-claude", "crates/provider-codex", "crates/provider-host", "crates/provider-conformance", "crates/core", "crates/domain-model", "crates/domain-rules", "crates/view-model", "crates/views", "crates/alondrad", "crates/alondra", "crates/e2e", "crates/relay", "crates/scenarios-transcript", "crates/scenarios", "crates/daemon-server", "crates/client-port", "crates/client-transport", "crates/cli", "crates/cli-tui", "crates/cli-mcp", "crates/cli-report", "crates/engine-kernel-api"]
+members = ["crates/agent-protocol", "crates/foundation", "crates/spec-engine", "crates/spec-cli", "crates/daemon-support", "crates/system", "crates/daemon-engine", "crates/daemon-engine-model", "crates/store-sqlite", "crates/engine-kernel", "crates/engine-ports", "crates/engine-doubles", "crates/engine-github", "crates/github-gh", "crates/engine-live", "crates/engine-mcp", "crates/engine-worktrees", "crates/engine-orchestrator", "crates/engine-admission", "crates/engine-sdk", "crates/domain", "crates/store", "crates/provider-contract", "crates/agent-application", "crates/process-group", "crates/host", "crates/agent-runtime", "crates/provider-antigravity", "crates/provider-claude", "crates/provider-codex", "crates/provider-host", "crates/provider-conformance", "crates/core", "crates/domain-model", "crates/domain-rules", "crates/view-model", "crates/views", "crates/alondrad", "crates/alondra", "crates/e2e", "crates/relay", "crates/scenarios-transcript", "crates/scenarios", "crates/daemon-server", "crates/client-port", "crates/client-transport", "crates/cli", "crates/cli-tui", "crates/cli-mcp", "crates/cli-report", "crates/engine-kernel-api"]
 
 [workspace.package]
-version = "0.3.79"
+version = "0.3.80"
 edition = "2024"
 license = "Elastic-2.0"
 publish = false
@@ -12,6 +12,7 @@ publish = false
 alondra-agent-protocol = { path = "crates/agent-protocol" }
 alondra-foundation = { path = "crates/foundation" }
 alondra-spec-engine = { path = "crates/spec-engine" }
+alondra-spec-cli = { path = "crates/spec-cli" }
 alondra-domain = { path = "crates/domain" }
 alondra-store = { path = "crates/store" }
 alondra-provider-contract = { path = "crates/provider-contract" }

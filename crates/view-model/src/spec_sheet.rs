@@ -17,7 +17,7 @@ pub enum SheetChange {
     Unchanged,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SheetMark {
     pub change: SheetChange,
     pub label: String,
@@ -94,6 +94,9 @@ pub struct SheetPart {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SheetStep {
     pub text: String,
+    /// Against the scenario as the project had it: a step the change adds or removes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<SheetMark>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub table: Vec<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

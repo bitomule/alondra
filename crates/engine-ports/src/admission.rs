@@ -41,6 +41,8 @@ pub enum Hold {
     Spacing { until: Millis },
     /// No room on the Mac's disk for one more build, with what each other reservation holds.
     Disk { free: u64, needed: u64, holders: Vec<DiskHolder> },
+    /// A volume other than the Mac's own that the start writes to is full, by name and the way to it.
+    BuildDisk { free: u64, needed: u64, name: String, via: String },
 }
 
 /// What one reservation holds of the disk: a task's, or a scheduled run's that has no task.

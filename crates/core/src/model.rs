@@ -697,6 +697,16 @@ pub struct Machine {
     #[serde(default)]
     pub disk_purgeable: u64,
     pub unreliable: bool,
+    /// Who holds the memory, read for the card that asks the user to free it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory_holders: Option<MemoryHolders>,
+}
+
+/// What the system keeps wired and the largest programs outside Alondra, by bytes.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
+pub struct MemoryHolders {
+    pub wired: u64,
+    pub others: Vec<(String, u64)>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]

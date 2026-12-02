@@ -132,7 +132,7 @@ fn the_screens_show_one_sign_in_card_and_name_the_wait_of_the_other_task() {
     };
     let home = render("home");
     assert!(home.contains("\"id\":\"waiting\",\"title\":\"Te espera\",\"count\":1,"), "one card in Waiting for You: {home}");
-    assert!(home.contains("La sesión de Claude Code caducó y esperan 2 tareas."), "{home}");
+    assert!(home.contains("La sesión de Claude caducó y esperan 2 tareas."), "{home}");
     let other = render("task:u");
     assert!(other.contains("Te necesita") && other.contains("Espera a que inicies sesión en Claude"), "{other}");
 }

@@ -1024,7 +1024,8 @@ truth = ["sqlite:task_stages"]
   hand holds in every role, the role's profile fills the rest) × `handover: Option<StageHandover{to,
   cause, transition, attempts, refused}>` × `approvals` (every plan the user approved: card,
   revision, generation, role; at most 32) × `runs` (every execution: generation, agent, role,
-  provider, account, model; at most 64).
+  provider, account, model; at most 64) × `trial_arm` (the arm of the implementer trial the task
+  took, M-LIFE-19; set once, never cleared).
 - **Moves**:
 
 | From | Event [guard] | Result |
@@ -1034,14 +1035,17 @@ truth = ["sqlite:task_stages"]
 | role `Author`, no handover | the user approves a plan (`AnswerQuestion` with `approve` on a `Hold::Plan` card) | approval recorded; `handover = Implementer`; the input the implementer starts from is queued (`Told`), so the author's turn ends on it; the author's decision is `HandedOver` (Claude is denied with `HANDED_OVER_PLAN`, Codex settles without a new turn) |
 | any other role, or no stages | the same approval | approval recorded only; the decision is `Allow` |
 | handover due (`transition = None`, not `refused`) | `BeginStageHandover` [system, stamp matches, no pending selection, the role's selection allows the target] | `selection` = the role's, `pending_selection` = target, `transition` set |
+| the same | `BeginStageHandover` with `trial_arm` [the arm is `trial_arm_due` now, else `stale_trial`; the target runs the arm's model and effort] | as above; a task without `trial_arm` takes it and the trial's `taken + 1`; a task that already holds it (a return to the implementer) keeps it and counts nothing |
 | handover with `transition` | `StageHandoverFailed` naming it | `transition = None`, `attempts + 1`; `refused` once `attempts = 3`, or at once when the start is refused for good (`REFUSED_STARTS`) |
 | handover due, the task has no execution, no deferred or refused move and no open start problem | `StageHandoverFailed` with no `transition` and `refused`, with its `StageStartRefused` start problem | `attempts + 1`, `refused` |
 | handover `refused` | the user answers `retry` on its `StageStartRefused` start problem | `attempts = 0`, `refused = false` |
 | a stopped-session card (`SystemCard::HostLost`, answered by `RETAKE`) is open | an open start problem on the same task | no transition: the card is folded away from Waiting for You (`folded_into_start_problem`, through `grouped_away`) so the user sees one problem card; the task's lifecycle still holds it, `close_host_lost_card` closes it when a host runs the task, and it shows again once no start problem is open |
 
 - **Engine**: `provider_transition::pass` starts every due handover (`request_stage`: account and
-  model through `select_account` with the role's selection) as a `Kind::Stage` selection change
-  (M-ENGINE-7). While the task owes a role its current execution does not play
+  model through `select_account` with the role's selection; with the due trial arm's model and
+  effort instead when `trial_arm_due` names one and an account can run it, else the role's
+  selection and no arm) as a `Kind::Stage` selection change (M-ENGINE-7). A `stale_trial`
+  refusal is only logged: the handover stays due and the next pass picks the arm again. While the task owes a role its current execution does not play
   (`owes_role_change`), no input reaches that execution and nothing relaunches or retakes it. A
   handover to a new validator (`ValidatorRetry`) is owed by the validator that works too
   (`StageHandover::owed_by`).
@@ -1079,7 +1083,11 @@ transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rej
   revision, level, mode, files, before, dirs, parts, unwritten}>` × `amendments` (each with its
   `AmendmentState` and Alondra's reading of it, `check`) × `proposed_decisions` (lasting decisions waiting on their own card) ×
   `decisions` (the user's answer on each decision, with their words) × `settings: Option<SpecProblem>`
-  (why the worktree's `alondra.toml` cannot be read, when Alondra last found it could not).
+  (why the worktree's `alondra.toml` cannot be read, when Alondra last found it could not). Each
+  reading (`draft.check`, an amendment's `check`) also holds `kept`: per component the changed specs
+  touch, its boundary and up to `MAX_KEPT_SPECS` of its other specs; approving copies it to
+  `approved.kept`, a later reading replacing a component's entry, so no screen reads the worktree
+  for them.
 - **Moves**:
 
 | From | Event [guard] | Result |
@@ -1182,11 +1190,18 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   included, refuses a node's delivery (`worktree_unreadable`, saying that a task in stages delivers
   pull requests of its own repository only), and for a
   held delivery is recorded as a reading whose problem says why, a task without a worktree left
-  included. No remote the agent can change decides what is read.
+  included. A pull request GitHub does not answer for (a failed read, a rate limit, no base commit
+  reported) is not read: no reading is recorded and the next GitHub round reads it again, so the
+  node is never sent to revalidate for a read that failed outside the commit. No remote the agent can change decides what is read.
 - **Delivery guard**: the lifecycle records a delivery of a task in stages (`Presented`, M-LIFE-1)
   only through `DomainState::decide`, which asks `delivery_check` first: the one guard, whoever
   delivers. The commits it checks are the heads of the delivery's pull requests, or, without one,
-  the worktree's last reading. In order: `validation_unread` (a commit without a reading);
+  the worktree's last reading. In order: `spec_change_open` (a decision about the specs waits: a
+  requested or proposed change of them, or the card that asks the user how the task goes on once
+  its validation could not succeed, `validation.exhausted`; nothing is read, delivered or sent back
+  to anyone until it is decided, so an unread commit or a commit Alondra could not read does not
+  wake the node while the decision waits);
+  `validation_unread` (a commit without a reading);
   `validation_unread` also for a pull request's reading without `tip` or read for a base branch
   other than the pull request's current one; `pr_base_unexpected` (a pull request of a task in
   stages targets neither the default branch nor the branch of the task it is stacked on, also
@@ -1197,8 +1212,7 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   commit holds spec files otherwise than its base or the user approved them, turning specs off
   included); `files_without_spec` (a delivered commit changes files no boundary names and no `ignore`
   pattern matches, in every task of a project with specs); then for each commit of a project with specs, `validation_required` (implementer) or `validation_pending`
-  (validator) when the engine lists anything there, `spec_change_open` (a change of the specs
-  waits), `ledger_unrecorded` for a ledger entry no validator recorded with that fingerprint and
+  (validator) when the engine lists anything there, `ledger_unrecorded` for a ledger entry no validator recorded with that fingerprint and
   verdict, neither for the delivering task nor for a task it continues along its chain of
   continuations (`DomainState::validation_record`, which stops at a missing or already seen task),
   and, for a validator, `changed_after_validation` when anything but the ledger changed
@@ -1256,7 +1270,58 @@ transitions = ["Running -> Met", "Running -> Unmet", "Running -> Incomplete", "I
   fingerprint, and keeps the record; a validator that ends before it records leaves its
   `Running` items `Incomplete`, and the next validator of the round owes them again (`Running`).
   `Incomplete` never counts as passed or failed.
-- **Persistence and restart**: inside its round's row of `task_validations`.
+- **Concurrency**: a validator's `record_validation`, like `ready_for_validation`, is answered
+  within the delivery budget (`delivery_review.rs::DeliveryReviews::validate`): with its outcome,
+  or `validation_pending` while the work goes on without the call. The same call sent again by
+  the same sender with the same arguments joins the work under way, whatever its command id
+  (`domain_api.rs::validation_fingerprint`); a different record runs on its own. Alondra reads the
+  round's commit before the command enters the producer workers, so a slow git never holds back
+  other nodes' cards, and two calls that need the same commit share one reading
+  (`validation_checks.rs::CommitReadings`). A record that runs again after its outcome was handed
+  over replaces the record of the same subject, kind and fingerprint (`ValidationRecord`s are kept
+  once per fingerprint by `TaskValidation::push_record`).
+- **Persistence and restart**: inside its round's row of `task_validations`. The readings of the
+  last 8 commits a validation needed are an in-memory copy of git's objects, never a source of
+  truth: a commit never changes, a reading git could not finish is not kept, and a restart reads
+  the commit again. A call running when the daemon stops stored nothing; the node sends it again.
+
+### M-LIFE-19 · Implementer trial (`TrialState`)
+
+```toml state-machine
+id = "M-LIFE-19"
+code = ["crates/domain-model/src/implementer_trial.rs::TrialState", "crates/domain-rules/src/stage_rules.rs::record_implementer_trial", "crates/domain-rules/src/stage_rules.rs::begin_stage_handover", "crates/daemon-engine/src/accounts.rs::check_current"]
+truth = ["file:options.toml", "sqlite:implementer_trial"]
+```
+
+- **Kind**: explicit, product. The user configures an implementer trial in `options.toml`
+  (`implementer_trial`: how many tasks, and two or more arms of provider, model and effort); the
+  domain keeps it with how many tasks it has taken, and hands the arms out in turn to the tasks
+  that enter it (`DomainState::trial_arm_due`: in stages, plan approved with light or full specs,
+  implementer model not chosen by hand, on the arm's provider).
+- **Components**: `trial` × `taken` × `configured`. The options are the truth of the arms and the
+  size; the domain is the truth of `taken`. The arm a task took lives in its `TaskStages`
+  (M-LIFE-15).
+- **Moves**:
+
+| From | Event [guard] | Result |
+|---|---|---|
+| none | `RecordImplementerTrial` with a trial [system, valid] | `taken = 0`, `configured` |
+| any | `RecordImplementerTrial` with the same arms | the new size; `taken` kept; `configured` |
+| any | `RecordImplementerTrial` with other arms | a new trial, `taken = 0` |
+| any | `RecordImplementerTrial` with none | `configured = false`, `taken` kept: no task enters it |
+| `configured`, `taken < tasks` | `BeginStageHandover` with the due arm, for a task without one (M-LIFE-15) | `taken + 1` |
+| `taken ≥ tasks` or not `configured` | — | `next_arm` is none: tasks run on their role's selection |
+
+- **Engine**: `check_current` compares the configured trial with the options on every check of
+  the options file and records a change; `request_stage` asks for the due arm (M-LIFE-15).
+- **Persistence and restart**: one row of `implementer_trial` (JSON), written by the commit that
+  changes the domain's trial and read with the domain; the count survives a restart.
+- **Review** (`state-machines-review.md`): one truth per fact (options: arms and size; domain:
+  `taken`); every move above is one of `configure` and `BeginStageHandover`; a full or removed
+  trial only stops handing out arms, every task still runs; a handover's arm is checked against
+  the due arm inside the command (`stale_trial`), and a return to the implementer keeps its arm
+  without counting again; persisted as above; the count changes only inside the owner's commit;
+  no timer decides anything.
 
 ## Cards, plans, documents and requests (`CARDS`)
 
@@ -2308,6 +2373,18 @@ name = "PRESENT_PAUSE"
 where = "crates/daemon-server/src/client_routes/pr_details.rs"
 decides = "pace"
 [[timer]]
+name = "REFRESH_LIMIT"
+where = "crates/daemon-server/src/client_routes/pr_details.rs"
+decides = "pace"
+[[timer]]
+name = "LOCAL_LIMIT"
+where = "crates/system/src/branch_refresh.rs"
+decides = "pace"
+[[timer]]
+name = "NETWORK_LIMIT"
+where = "crates/system/src/branch_refresh.rs"
+decides = "pace"
+[[timer]]
 name = "BUILD"
 where = "crates/daemon-server/src/client_routes/reports.rs"
 decides = "pace"
@@ -2937,6 +3014,7 @@ truth = ["memory", "file:machine-incident.json"]
 
 ### M-ENGINE-12 · Waits declared for the machine (implicit, between the watch and the gate)
 
+
 ```toml state-machine
 id = "M-ENGINE-12"
 code = ["crates/engine-admission/src/machine_watch.rs::Declared", "crates/engine-admission/src/machine_watch.rs::waiters"]
@@ -2951,6 +3029,9 @@ truth = ["file:machine-incident.json", "file:admission.json"]
   copies of the same wait).
 - **States**: declared, or forgotten. It is forgotten in `waiters` (`:882-904`) when the node has a later turn or
   `is_closed`, and in `Action::Release` (`:940-944`).
+- **Named paths**: a wait for the disk may name the path that could not be written. It is recorded before the wait
+  (`name_full_path`, `admission.rs`), so the gate never lets the node back before it watches that path's volume; see
+  M-ENGINE-30.
 - **Notes**:
   - a session the engine no longer knows (no `turn` and no `is_closed`, for example after a restart) stays in
     `declared` forever. Harmless: it only supplies the names for a card that no longer exists;
@@ -3491,6 +3572,43 @@ At `68770a298`; this machine was outside the audited scope (M-ENGINE-9 pointed a
   Assumed, not checked (it depends on Claude Code): that Claude Code never writes a root assistant message without
   `error` after a real, final API error of the same turn; if it did, that outage would read as a completed turn and
   open no hold.
+
+### M-ENGINE-29 · Card for a queue that memory holds with no node working (`memory_card`, implicit, memory only)
+
+```toml state-machine
+id = "M-ENGINE-29"
+code = ["crates/engine-admission/src/machine_watch.rs::memory_step", "crates/engine-admission/src/machine_watch.rs::reconcile_memory_card", "crates/engine-admission/src/admission.rs::memory_holds_idle_queue"]
+truth = ["derived"]
+```
+
+- **Kind**: implicit. **Defined in**: `Record.memory_card: Option<String>` (`machine_watch.rs:70`, never saved), the pure
+  decision `memory_step(held, card)` (`:670`) over `MemoryCard { None, Open, Answered }` (`:662`), read from the domain by
+  `memory_card_state` (`:680`), raised by `raise_memory_card` (`:690`) and driven by `reconcile_memory_card` (`:714`) at the end
+  of `look`, after the sample was announced.
+- **Source of truth**: the gate and the domain. `held` is `Admission::memory_holds_idle_queue` (`admission.rs:580`): the gate's
+  hold is memory (not an unmeasured Mac), no node works and none is starting. The card itself is a domain interaction; `memory_card`
+  only remembers its id and is derived: a restart loses it and `withdraw_strays` (`:632`) withdraws any machine card left open.
+- **States**: no card; open card; answered card.
+- **Transitions**:
+
+| From | Event [guard] | To / effect |
+|---|---|---|
+| no card | held | open card (`still = false`) |
+| answered card | held | new open card (`still = true`) |
+| open card | not held (the gate admits, a node works or the queue is empty) | withdrawn, no card |
+| answered card | not held | no card |
+| open card | held | stays; no second card |
+
+- **Rejected**: a failed raise leaves no card and the next look tries again. Nothing is applied twice: the card id carries the
+  time it opened and an answer to a card that was withdrawn finds `MemoryCard::None`.
+- **Terminals**: none; the next hold opens a new card.
+- **Invariants**: at most one memory card is open; no card while a node works or starts (memory then only paces starts); no
+  timer decides anything: the card follows what the gate measures at each look.
+- **Persistence and restart**: nothing persists. After a restart the stray card is withdrawn and, if memory still holds an idle
+  queue, the first look opens a new one.
+- **Concurrency**: `look` runs in `spawn_blocking` from the watch loop. `reconcile_memory_card` reads the gate's snapshot (which
+  reads the store) after `sampled.notify_one()`, so a held view cannot stop the samples
+  (`runtime_progress_a_held_view_and_hook_recording_do_not_stop_guards_or_machine_samples`). It is the only writer of `memory_card`.
 
 ### Findings
 
@@ -4206,6 +4324,44 @@ Minor notes without finding status:
 - `raise_capacity_card` checks and creates outside the `authority` lock (`:558-575`), and its id carries
   `now_millis`. Two starts that fail for capacity at the same time can leave two cards (S3, very rare since #364).
 
+### M-ENGINE-30 · Build volumes that hold a start (implicit, derived)
+
+```toml state-machine
+id = "M-ENGINE-30"
+code = ["crates/engine-admission/src/build_volumes.rs::Named", "crates/engine-admission/src/build_volumes.rs::Checkouts", "crates/engine-admission/src/build_volumes.rs::Readings", "crates/engine-admission/src/admission.rs::volume_held_last"]
+truth = ["memory", "file:machine-incident.json"]
+```
+
+- **Kind**: implicit. Whether a start is held by a volume other than the Mac's own is derived at each gate snapshot
+  (`volume_held_last`) from the domain's open tasks, their launch plans and worktrees, the chosen worktrees folder, the
+  named paths and the disks as read since the last sample. No incident, card or timer of its own.
+- **Source of truth**:
+  - `Named` (task → at most 8 paths its node named), **saved** in `machine-incident.json`; the only fact kept. An
+    older daemon's file has no such field and reads as none;
+  - `Checkouts` (launch folder of each open task, a copy of its stored launch plan) and `Readings.volumes` / `links`:
+    caches in memory, read again after each new sample;
+  - `Readings.low` (volumes that were low, for the margin to recover): memory only.
+- **States of a queued start**: free, or held by one volume (the one with least free). A held one goes behind every
+  free one (`Hold::BuildDisk`), keeping its order among the held.
+- **Transitions**:
+
+| From | Event [guard] | To / effect |
+|---|---|---|
+| free | a watched volume is under 5 GB usable or 2 GB free | held |
+| held | the volume has 7 GB usable and 3 GB free, or cannot be read, or is read-only or on the network | free |
+| held | no folder, link or named path of the task leads to it any more | free |
+| any | its task is over | gone from the queue; its named paths are forgotten at the next sample (`forget_named`) |
+
+- **No state without a way out**: the row names the disk and how it was reached, so the user frees space there,
+  deletes the link or unmounts it; an unreadable volume never holds. Nodes at work are never held by it.
+- **Old facts**: naming the same path again moves it to the end of the list and holds nothing twice.
+- **Persistence and restart**: the named paths survive; the margin does not, so after a restart a volume holds only
+  while under the low line, as the Mac's own disk does.
+- **Concurrency**: the launch plans are read with the live read connection before the gate is locked
+  (`learn_checkouts`, called by `queued_launches`). `Checkouts` and `Readings` have their own leaf mutexes; `Named`
+  is under the `Mutex<Record>`. `Readings` is emptied by each new sample (`sample`) and by a newly named path.
+- **Time**: decides nothing; every change follows a sample, a named path or a domain fact.
+
 ## Persistence, journals, deferred effects and restarts (`STORE`)
 
 Scope: `crates/store`, `crates/store-sqlite`, `crates/domain-store-schema`, the outbox and its consumers,
@@ -4650,7 +4806,8 @@ inputs of finished tasks except `uncertain` dispatches). Each pass in its own tr
 row per ended task and is derived, never domain state. It is written by `fold` (a task whose history or spend moved on)
 and by `write_pending` (an ended task with no row, or whose last history revision is newer than the row's
 `folded_revision`), so a restart repeats the write harmlessly (one row per task, an upsert) and a reopened task is
-rewritten when it ends again. The costs of a row stay when the sessions they came from have been pruned. Nothing
+rewritten when it ends again. A row names the model of the implementer trial arm its task took (`trial_arm`, from
+`TaskStages.trial_arm`, M-LIFE-19), none outside the trial. The costs of a row stay when the sessions they came from have been pruned. Nothing
 decides by time: the fold of the 7-day samples above runs first, and the row keeps what it read.
 
 ### M-STORE-14 · Relaxed durability (`alondra_foundation::durability`, PR #493)

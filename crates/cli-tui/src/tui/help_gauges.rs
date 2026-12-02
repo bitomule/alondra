@@ -20,8 +20,8 @@ fn meaning(id: &str) -> Option<&'static str> {
             "CPU del Mac en uso; en rojo si la carga es tan alta que las lecturas no son fiables"
         )),
         "disk" => Some(tr!(
-            "free space on the Mac's disk; red when it is nearly full",
-            "espacio libre en el disco del Mac; en rojo si casi está lleno"
+            "free space on the Mac's disk, or on a full disk builds write to; red when nearly full",
+            "espacio libre en el disco del Mac, o en uno de compilación lleno; en rojo si casi lo está"
         )),
         _ => None,
     }

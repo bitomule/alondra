@@ -51,7 +51,7 @@ fn pending() -> PendingTaskSelection {
 }
 fn begin(s: &mut DomainState, transition: &str) -> Result<CommandOutcome, DomainError> {
     let expected_selection = s.task_selection_stamp(&"t".into()).unwrap();
-    exec(s, Actor::System, Command::BeginStageHandover { task_id: "t".into(), expected_selection, transition: transition.into(), pending: pending() })
+    exec(s, Actor::System, Command::BeginStageHandover { task_id: "t".into(), expected_selection, transition: transition.into(), pending: pending(), trial_arm: None })
 }
 fn stages(s: &DomainState) -> &TaskStages {
     &s.tasks[&TaskId::from("t")].stages
@@ -143,7 +143,7 @@ fn a_change_of_role_that_keeps_failing_waits_for_the_user_who_can_try_again() {
     for attempt in 1..=MAX_STAGE_ATTEMPTS {
         let id = format!("stage-{attempt}");
         let expected_selection = s.task_selection_stamp(&"t".into()).unwrap();
-        must(&mut s, Actor::System, Command::BeginStageHandover { task_id: "t".into(), expected_selection, transition: id.clone(), pending: pending() });
+        must(&mut s, Actor::System, Command::BeginStageHandover { task_id: "t".into(), expected_selection, transition: id.clone(), pending: pending(), trial_arm: None });
         must(&mut s, Actor::System, Command::AbortTaskSelection { task_id: "t".into(), selection: None, refused: None });
         must(&mut s, Actor::System, Command::StageHandoverFailed { task_id: "t".into(), transition: Some(id), refused: false });
     }

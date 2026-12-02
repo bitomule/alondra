@@ -43,7 +43,7 @@
             "text": "Bloquea a Add the CSV export",
             "tone": "warning"
           },
-          "subtitle": "Claude Code dice: «API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)». Revisa la conexión a internet y el DNS de este Mac. Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas.",
+          "subtitle": "Claude dice: «API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)». Revisa la conexión a internet y el DNS de este Mac. Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas.",
           "timestamps": [
             {
               "at": "2026-11-15T09:04:40.000+00:00",
@@ -54,7 +54,7 @@
           "title": "Este Mac no llega a la API de Claude: una tarea espera",
           "title_is_separate": true,
           "type": "card",
-          "why": "Claude Code dice: «API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)». Revisa la conexión a internet y el DNS de este Mac. Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas."
+          "why": "Claude dice: «API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)». Revisa la conexión a internet y el DNS de este Mac. Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas."
         }
       ],
       "title": "Te espera"
@@ -114,7 +114,7 @@
             "text": "Bloquea a Add the CSV export",
             "tone": "warning"
           },
-          "subtitle": "Claude Code dice: «API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)». Revisa la conexión a internet y el DNS de este Mac. Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas.",
+          "subtitle": "Claude dice: «API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)». Revisa la conexión a internet y el DNS de este Mac. Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas.",
           "timestamps": [
             {
               "at": "2026-11-15T09:04:40.000+00:00",
@@ -125,7 +125,7 @@
           "title": "Este Mac no llega a la API de Claude: una tarea espera",
           "title_is_separate": true,
           "type": "card",
-          "why": "Claude Code dice: «API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)». Revisa la conexión a internet y el DNS de este Mac. Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas."
+          "why": "Claude dice: «API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)». Revisa la conexión a internet y el DNS de este Mac. Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas."
         }
       ]
     }
@@ -135,7 +135,8 @@
       "account_presentation",
       "model_selection",
       "provider_accounts",
-      "spec_fields"
+      "spec_fields",
+      "spec_map"
     ],
     "version": "<version>",
     "views_protocol": {

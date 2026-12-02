@@ -161,7 +161,7 @@ fn automatic_opus_fable_and_risky_sonnet_stay_on_claude_while_claude_has_margin(
         assert_eq!(account.provider, Provider::Claude);
     }
 }
-fn opus_and_fable_world() -> Fixture {
+pub(super) fn opus_and_fable_world() -> Fixture {
     use alondra_core::accounts::Provider;
     let f = bare_world(); connect_claude_and_codex(&f);
     for mut catalog in f.domain.state().unwrap().model_catalogs.clone() {
@@ -174,7 +174,7 @@ fn opus_and_fable_world() -> Fixture {
     f
 }
 
-fn exhaust_claude(f: &Fixture) {
+pub(super) fn exhaust_claude(f: &Fixture) {
     use alondra_core::usage::{UsageReading, WindowKind, WindowReading};
     let now = alondra_core::now_millis();
     command(&f.domain, Actor::System, Command::RecordAccountUsage {

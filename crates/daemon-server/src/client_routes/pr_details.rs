@@ -9,6 +9,7 @@ use alondra_domain_model::{
 use alondra_core::pr::Check;
 use alondra_view_model::{LiveCheck, LivePullRequest};
 use alondra_view_model::pr_images::{PrImage, Shown};
+use alondra_engine_ports::branch_refresh::{Planned, RefreshRequest};
 use alondra_engine_ports::github::GitHubImages;
 use crate::views::observation::{Observation as ViewObservation, Metric};
 use serde::Serialize;
@@ -442,6 +443,9 @@ impl super::Client {
                 continue;
             }
             if self.merge_state(pr, head, PRESENT_ATTEMPTS, PRESENT_PAUSE).await == Merge::Conflicts {
+                if let Some(updated) = self.bring_up_to_date(&state, task_id, pr).await {
+                    return Err(updated);
+                }
                 return Err(conflicts_refusal(&state, task_id, pr));
             }
             let missing = self.missing_images(pr).await;
@@ -455,6 +459,37 @@ impl super::Client {
             }
         }
         Ok(())
+    }
+
+    /// A conflicting PR whose only files in conflict are derived is brought up to date with its
+    /// base in the task's own worktree, and the node is told the head to present again: `None` when
+    /// that cannot be done, and the conflict is the node's to resolve.
+    async fn bring_up_to_date(&self, state: &alondra_domain_model::DomainState, task_id: &alondra_domain_model::TaskId, pr: &PullRequest) -> Option<DomainError> {
+        let refresher = self.domain.ports().branch_refresher()?;
+        let worktree = self.domain.ports().spec_worktrees()?.own(state, task_id)?;
+        let url = alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number);
+        let facts = self.pr_view().view(&url).await.and_then(|answer| alondra_engine_ports::github::pr_facts(&answer).ok())?;
+        let head_ref = facts.identity.map(|identity| identity.head_ref).filter(|head_ref| !head_ref.is_empty())?;
+        let request = RefreshRequest { worktree, base: pr.base.clone(), head_ref, head: pr.head.clone(), method: state.branch_update };
+        let work = alondra_core::clock::spawn_blocking(move || match refresher.plan(&request) {
+            Planned::Ready(refresh) => refresher.publish(&request, &refresh).map(|()| refresh),
+            Planned::NotDerived { conflicted } => Err(format!("files that are not derived conflict: {}", conflicted.join(", "))),
+            Planned::Unavailable(reason) => Err(reason),
+        });
+        match alondra_core::clock::timeout(REFRESH_LIMIT, work).await {
+            Ok(Ok(Ok(refresh))) => {
+                log!("brought {} up to date with {} at {}, taking {} derived files from it", pr.id, pr.base, refresh.new_head, refresh.taken.len());
+                Some(alondra_domain_model::presentation_brought_up_to_date(&url, &pr.base, &refresh.new_head, &refresh.taken))
+            }
+            Ok(Ok(Err(reason))) => {
+                log!("did not bring {} up to date with {}: {reason}", pr.id, pr.base);
+                None
+            }
+            Ok(Err(_)) | Err(_) => {
+                log!("bringing {} up to date with {} did not finish", pr.id, pr.base);
+                None
+            }
+        }
     }
 
     /// A node presenting a result is judged on every PR of its task, the ones it just opened too.
@@ -524,6 +559,7 @@ impl super::Client {
 }
 
 const PRESENT_ATTEMPTS: usize = 3;
+const REFRESH_LIMIT: Duration = Duration::from_secs(300);
 const PRESENT_PAUSE: Duration = Duration::from_secs(2);
 const HEAD_ATTEMPTS: usize = 3;
 const HEAD_PAUSE: Duration = if cfg!(test) { Duration::ZERO } else { Duration::from_secs(2) };

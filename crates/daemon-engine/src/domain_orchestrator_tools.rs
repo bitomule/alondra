@@ -346,11 +346,13 @@ pub fn native_launch(domain: &dyn Runtime, home: &Path, task: &alondra_domain_mo
     let select = |selection: &TaskSelection, provider| crate::accounts::select_for_node_with_tools(domain, home, selection,
         active.as_ref(), provider, &denied_tools, alondra_core::now_millis());
     let codex = || { let mut codex = initial.clone(); codex.requested = None; codex.requested_reasoning_effort = None; codex.effective = None; codex };
+    let mut unavailable = None;
     let mut decision = if provisional {
         match select(&codex(), Some(Provider::Codex)) {
             Ok(mut decision) => { decision.reason = format!("Provisional Sonnet-level routing to Codex. {}", decision.reason); Ok(decision) }
             Err(error) if matches!(error.code.as_str(), "account_unavailable" | "model_unavailable") => {
                 select(&initial, Some(Provider::Claude)).map(|mut decision| {
+                    unavailable = Some(Provider::Codex);
                     decision.reason = format!("Codex cannot serve this Sonnet-level task: {}. {}", error.message, decision.reason); decision
                 })
             }
@@ -359,7 +361,10 @@ pub fn native_launch(domain: &dyn Runtime, home: &Path, task: &alondra_domain_mo
     } else if automatic && matches!(family.as_deref(), Some("opus" | "fable")) {
         match select(&initial, Some(Provider::Claude)) {
             Err(claude) if claude.code == "account_unavailable" => select(&codex(), Some(Provider::Codex))
-                .map(|mut decision| { decision.reason = format!("No Claude account has margin for this {}-level task: {}. {}", family.as_deref().unwrap_or_default(), claude.message, decision.reason); decision })
+                .map(|mut decision| {
+                    unavailable = Some(Provider::Claude);
+                    decision.reason = format!("No Claude account has margin for this {}-level task: {}. {}", family.as_deref().unwrap_or_default(), claude.message, decision.reason); decision
+                })
                 .map_err(|_| claude),
             result => result,
         }
@@ -384,6 +389,7 @@ pub fn native_launch(domain: &dyn Runtime, home: &Path, task: &alondra_domain_mo
     if reselecting { intent.account = Some(decision.account.clone()); }
     intent.effective = Some(decision.selection.clone());
     intent.reason = Some(decision.reason.clone());
+    intent.unavailable_provider = unavailable;
     let read = domain.read();
     let snapshot = read.state();
     decision.reason.push_str(&format!(" Quota: {}", alondra_view_model::accounts::decision_quota_summary(&snapshot.accounts, &snapshot.account_usage, Some(alondra_core::now_millis()), alondra_view_model::Lang::En)));
@@ -512,6 +518,7 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
         let mut selection = moved.tasks[&task.id].selection.clone().expect("a move records its selection");
         selection.effective = selected.effective.clone();
         selection.reason = selected.reason.clone();
+        selection.unavailable_provider = selected.unavailable_provider;
         resolved.selection = Some(selection);
     }
     let provider = native.as_ref().map_or(alondra_core::accounts::Provider::Claude, |(_, account, _)| account.provider);

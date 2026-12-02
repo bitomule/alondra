@@ -36,6 +36,7 @@ WORKSPACE_MEMBERS = [
     "domain-model",
     "domain-rules",
     "spec-engine",
+    "spec-cli",
     "engine-admission",
     "engine-github",
     "engine-live",

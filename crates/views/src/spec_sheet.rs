@@ -26,6 +26,8 @@ pub(super) struct Source<'a> {
     pub before: Option<Version<'a>>,
     /// The title of each decision it may cite, by identifier.
     pub titles: &'a std::collections::BTreeMap<String, String>,
+    /// Mark the steps a changed scenario adds and removes.
+    pub step_marks: bool,
 }
 
 /// Where the screens that edit a sheet are; `None` where nothing is edited.
@@ -75,6 +77,15 @@ pub(super) fn mark(change: SheetChange, lang: Lang, feminine: bool) -> SheetMark
     SheetMark { change, label: label.into() }
 }
 
+fn step_mark(change: SheetChange, lang: Lang) -> SheetMark {
+    let label = match change {
+        SheetChange::New => t!(lang, "added", "añadido"),
+        SheetChange::Removed => t!(lang, "removed", "quitado"),
+        _ => return mark(change, lang, false),
+    };
+    SheetMark { change, label: label.into() }
+}
+
 fn lane_label(kind: SheetLaneKind, lang: Lang) -> &'static str {
     match kind {
         SheetLaneKind::Given => t!(lang, "Given", "Partiendo de"),
@@ -85,15 +96,47 @@ fn lane_label(kind: SheetLaneKind, lang: Lang) -> &'static str {
 
 /// The steps in their lanes: `And` and `But` join the lane before them.
 pub(super) fn lanes(steps: &[engine::Step], lang: Lang) -> Vec<SheetLane> {
+    marked_lanes(&steps.iter().map(|step| (step, None)).collect::<Vec<_>>(), lang)
+}
+
+/// The steps a scenario has now with those it had before: the ones that stay, the ones it adds and
+/// the ones it removes, in the order they read.
+fn step_changes<'a>(now: &'a [engine::Step], was: &'a [engine::Step]) -> Vec<(&'a engine::Step, Option<SheetChange>)> {
+    let same = |a: &engine::Step, b: &engine::Step| a.keyword == b.keyword && a.text == b.text && a.table == b.table && a.doc == b.doc;
+    let mut common = vec![vec![0usize; was.len() + 1]; now.len() + 1];
+    for i in (0..now.len()).rev() {
+        for j in (0..was.len()).rev() {
+            common[i][j] = if same(&now[i], &was[j]) { common[i + 1][j + 1] + 1 } else { common[i + 1][j].max(common[i][j + 1]) };
+        }
+    }
+    let (mut i, mut j) = (0, 0);
+    let mut out = vec![];
+    while i < now.len() || j < was.len() {
+        if i < now.len() && j < was.len() && same(&now[i], &was[j]) {
+            out.push((&now[i], None));
+            i += 1;
+            j += 1;
+        } else if j < was.len() && (i == now.len() || common[i][j + 1] >= common[i + 1][j]) {
+            out.push((&was[j], Some(SheetChange::Removed)));
+            j += 1;
+        } else {
+            out.push((&now[i], Some(SheetChange::New)));
+            i += 1;
+        }
+    }
+    out
+}
+
+fn marked_lanes(steps: &[(&engine::Step, Option<SheetChange>)], lang: Lang) -> Vec<SheetLane> {
     let mut lanes: Vec<SheetLane> = vec![];
-    for step in steps {
+    for (step, change) in steps {
         let kind = match step.keyword {
             engine::Keyword::Given => Some(SheetLaneKind::Given),
             engine::Keyword::When => Some(SheetLaneKind::When),
             engine::Keyword::Then => Some(SheetLaneKind::Then),
             engine::Keyword::And | engine::Keyword::But => None,
         };
-        let drawn = SheetStep { text: step.text.clone(), table: step.table.clone(), doc: step.doc.clone() };
+        let drawn = SheetStep { text: step.text.clone(), mark: change.map(|change| step_mark(change, lang)), table: step.table.clone(), doc: step.doc.clone() };
         match lanes.last_mut() {
             Some(lane) if kind.is_none_or(|kind| kind == lane.kind) => lane.steps.push(drawn),
             _ => {
@@ -248,7 +291,10 @@ impl Drawing<'_, '_> {
             kind: kind_label(scenario, self.lang),
             mark: change.map(|change| mark(change, self.lang, false)),
             collapsed: false,
-            lanes: lanes(&scenario.steps, self.lang),
+            lanes: match was.filter(|_| self.source.step_marks && change == Some(SheetChange::Changed)) {
+                Some(was) => marked_lanes(&step_changes(&scenario.steps, &was.steps), self.lang),
+                None => lanes(&scenario.steps, self.lang),
+            },
             examples: (!scenario.examples.is_empty()).then(|| SheetTable { label: t!(self.lang, "Examples", "Ejemplos").into(), rows: scenario.examples.clone() }),
             parts: self.parts(&owner, now_parts, was_parts, change == Some(SheetChange::Changed) || removed),
             result: None,

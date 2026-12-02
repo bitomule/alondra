@@ -28,7 +28,7 @@ pub(crate) fn resume_text(paused: &Paused, now: Millis) -> String {
     let cut = paused.cut.as_ref().map(|cut| format!(", in the middle of `{cut}`")).unwrap_or_default();
     match &paused.reason {
         Reason::Memory => format!("Alondra stopped you at {at} because the Mac ran out of memory{cut}. The Mac has room again: carry on with your task and run again what was cut."),
-        Reason::Declared { .. } => format!("You waited for the machine since {at}. The Mac is fine again: carry on with your task; if it still cannot go on, call wait_for_machine again with the reason."),
+        Reason::Declared { .. } => format!("You waited for the machine since {at}. The memory and the disks Alondra watches for your task have room: carry on with your task; if it still cannot go on, call wait_for_machine again with the reason, and for a full disk with resource disk and the path that could not be written."),
         Reason::Usage => "Your usage limit has reset. Carry on with what you were doing.".into(),
         Reason::Disk => format!("Alondra held your next turn at {at} while the disk was nearly full. There is room again: carry on with your task."),
         Reason::ApiError(retry) => alondra_engine_ports::api::resume_text(&retry.error, retry.detail.as_deref()),
