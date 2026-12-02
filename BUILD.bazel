@@ -62,6 +62,7 @@ filegroup(
         "docs/captures/task-specs-from-detail/*.png",
         "docs/captures/tui-inline-images/*",
         "docs/on-your-mac.md",
+        ".gitattributes",
     ]) + [
         "//tools:files",
         "//tools/sandbox:files",
@@ -130,6 +131,13 @@ filegroup(
         "//crates/domain-rules:problem_cards_files",
         "//crates/views:problem_cards_files",
         "//crates/system:spec_reading_files",
+        "//crates/system:branch_update_files",
+        "//crates/engine-ports:branch_update_files",
+        "//crates/engine-doubles:branch_update_files",
+        "//crates/daemon-server:branch_update_files",
+        "//crates/domain-model:branch_update_files",
+        "//crates/engine-github:branch_update_files",
+        "//crates/scenarios:branch_update_files",
     ],
     visibility = ["//crates/spec-engine:__pkg__"],
 )
