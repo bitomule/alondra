@@ -48,7 +48,7 @@ pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task
     let itself = task.validates_itself();
     if task.stages.role() != Some(ExecutionRole::Implementer) && !itself {
         return refuse("validation_needs_stages", "task_id",
-            "Only the implementer of a task in stages, or the agent of a task whose specs the user approved, asks for validation. Deliver with present_result as usual");
+            "Only the implementer of a task in stages, or the agent of a task in a project with specs, asks for validation. Deliver with present_result as usual");
     }
     if itself && task.validation.current().is_some_and(|round| round.state == RoundState::Validating) {
         return refuse("validation_open", "task_id",

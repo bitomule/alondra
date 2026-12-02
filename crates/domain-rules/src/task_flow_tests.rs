@@ -226,6 +226,69 @@ fn a_task_without_stages_and_without_approved_specs_delivers_as_before() {
     assert!(the(&s, "t").validation.rounds.is_empty(), "no validation round");
 }
 
+const LEGACY: &str = "legacy/owned-file";
+
+/// `unstaged`, whose agent opened pull request `pr` at `HEAD`, which Alondra read as a commit
+/// of a project that uses specs (or does not, when `specs` is false) with `owed` listed on it.
+fn unstaged_with_pr(specs: bool, owed: Vec<ValidationItem>) -> DomainState {
+    let mut s = unstaged();
+    must(&mut s, node("a"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
+        number: 1, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash] });
+    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
+        commit: HEAD.into(), worktree: false, specs, owed, problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
+        base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0,
+    } });
+    s
+}
+
+fn present_unstaged_pr(id: &str) -> Command {
+    match present_pr(id, HEAD) {
+        Command::PresentResult { task_id, interaction_id, body, card, targets, is_final, nothing_to_review, attachments, .. } =>
+            Command::PresentResult { task_id, interaction_id, body, card, targets, is_final, nothing_to_review, attachments, checklist: vec![] },
+        other => other,
+    }
+}
+
+// spec: task-flow.specs-without-stages/unvalidated-legacy-refused
+#[test]
+fn a_task_without_approved_specs_is_not_delivered_while_its_commit_lists_scenarios_as_not_validated() {
+    let mut s = unstaged_with_pr(true, vec![item(LEGACY, ValidationKind::Adequate)]);
+    let refused = exec(&mut s, node("a"), present_unstaged_pr("result-1")).unwrap_err();
+    assert_eq!(refused.code, "validation_required");
+    assert!(refused.message.contains(LEGACY) && refused.message.contains("ready_for_validation") && refused.message.contains("yourself"), "{}", refused.message);
+    assert_eq!(the(&s, "t").final_presentation, None);
+    assert!(the(&s, "t").specs.approved.is_none());
+}
+
+// spec: task-flow.specs-without-stages/validates-without-approved-specs
+#[test]
+fn a_task_without_approved_specs_validates_what_the_engine_lists_itself() {
+    let mut s = unstaged_with_pr(true, vec![item(LEGACY, ValidationKind::Adequate)]);
+    exec(&mut s, node("a"), present_unstaged_pr("result-1")).unwrap_err();
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![item(LEGACY, ValidationKind::Adequate)], scope: vec![] });
+    let round = the(&s, "t").validation.current().cloned().expect("a round");
+    assert_eq!((round.head.as_str(), round.state), (HEAD, RoundState::Validating), "the same agent validates it");
+    assert_eq!(the(&s, "t").stages.handover, None);
+}
+
+// spec: task-flow.specs-without-stages/no-specs-delivered-as-before
+#[test]
+fn a_task_without_approved_specs_whose_pull_request_commit_lists_nothing_delivers_as_before() {
+    let mut s = unstaged_with_pr(true, vec![]);
+    must(&mut s, node("a"), present_unstaged_pr("result-1"));
+    assert_eq!(the(&s, "t").final_presentation, Some("result-1".into()));
+    assert!(the(&s, "t").validation.rounds.is_empty(), "no validation round");
+}
+
+// spec: task-flow.specs-without-stages/project-without-specs-unchanged
+#[test]
+fn a_project_without_specs_delivers_its_pull_request_as_before() {
+    let mut s = unstaged_with_pr(false, vec![item(LEGACY, ValidationKind::Adequate)]);
+    must(&mut s, node("a"), present_unstaged_pr("result-1"));
+    assert_eq!(the(&s, "t").final_presentation, Some("result-1".into()));
+    assert!(the(&s, "t").validation.rounds.is_empty(), "no validation round");
+}
+
 // spec: task-flow.specs-without-stages/change-drafted-by-itself
 #[test]
 fn a_change_to_the_approved_specs_of_a_task_without_stages_is_drafted_by_its_own_agent() {
