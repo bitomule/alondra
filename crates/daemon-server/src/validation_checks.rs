@@ -1226,7 +1226,7 @@ mod tests {
         about_to_read.store(false, std::sync::atomic::Ordering::SeqCst);
         let second = stamped("billing.partial/part", ValidationKind::Adequate);
         while !about_to_read.load(std::sync::atomic::Ordering::SeqCst) {
-            std::thread::yield_now();
+            tokio::task::yield_now().await;
         }
         release.send(()).unwrap();
         let (unit, part) = (first.await.unwrap().unwrap(), second.await.unwrap().unwrap());
