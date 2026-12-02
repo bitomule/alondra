@@ -867,6 +867,16 @@ fn call_orchestrator(client: &Client, name: &str, args: &Value) -> Result<String
     }
 }
 
+const HANDED_OVER: &str = "Noted. End your turn now: the next agent of this task takes it over from what Alondra writes for it.";
+
+/// What the agent reads when Alondra accepted its validation call, given what Alondra answered.
+fn validation_answer(name: &str, answer: String) -> String {
+    match name {
+        "record_validation" => "Recorded at the fingerprint Alondra read of the commit you validate. Record the rest; once every validation is met, commit only the ledger, push and deliver with present_result.".to_owned(),
+        _ => format!("{answer}\n\n{HANDED_OVER}"),
+    }
+}
+
 fn execute_tool(client: &Client, name: &str, args: &Value) -> Result<String> {
     let waiting;
     let client = match call_timeout(name) {
@@ -927,14 +937,11 @@ fn execute_tool(client: &Client, name: &str, args: &Value) -> Result<String> {
             submit(client, &domain_bearer()?, name, args)?;
             "The decision waits for the user on its own card. Carry on; Alondra tells you what the user decided.".to_owned()
         }
-        "request_spec_change" | "propose_amendment" | "ready_for_validation" | "end_validation" => {
+        "request_spec_change" | "propose_amendment" | "end_validation" => {
             submit(client, &domain_bearer()?, name, args)?;
-            "Noted. End your turn now: the next agent of this task takes it over from what Alondra writes for it.".to_owned()
+            HANDED_OVER.to_owned()
         }
-        "record_validation" => {
-            submit(client, &domain_bearer()?, name, args)?;
-            "Recorded at the fingerprint Alondra read of the commit you validate. Record the rest; once every validation is met, commit only the ledger, push and deliver with present_result.".to_owned()
-        }
+        "ready_for_validation" | "record_validation" => validation_answer(name, submit(client, &domain_bearer()?, name, args)?),
         "wait_for_mcp" => {
             submit(client, &domain_bearer()?, name, args)?;
             let server = args.get("server").and_then(Value::as_str).unwrap_or("the server");
@@ -1124,6 +1131,30 @@ impl std::fmt::Display for Unconfirmed {
 
 impl std::error::Error for Unconfirmed {}
 
+/// The validation calls Alondra joins when the same node sends them again with the same
+/// arguments, so sending one again never records it twice.
+const VALIDATION_CALLS: [&str; 2] = ["ready_for_validation", "record_validation"];
+
+/// A validation call that every send left without a sure answer: lost, or still under way.
+#[derive(Debug)]
+struct ValidationUnsure {
+    tool: String,
+    sends: usize,
+}
+
+impl std::fmt::Display for ValidationUnsure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Alondra may not have recorded this {} yet: after {} sends it was still reading the task's commit with git, or its answer did not arrive. Send the same {} again with the same arguments: it joins the work under way, answers with its outcome, and never records it twice.", self.tool, self.sends, self.tool)
+    }
+}
+
+impl std::error::Error for ValidationUnsure {}
+
+/// Whether Alondra answered that the validation call is still under way.
+fn validation_pending(error: &anyhow::Error) -> bool {
+    error.downcast_ref::<crate::client::Refused>().is_some_and(|crate::client::Refused(refused)| refused.code == "validation_pending")
+}
+
 /// Whether the call left without an answer that says what became of it: a refusal is an answer.
 fn answer_lost(error: &anyhow::Error) -> bool {
     error.downcast_ref::<crate::client::Refused>().is_none()
@@ -1133,7 +1164,8 @@ fn answer_lost(error: &anyhow::Error) -> bool {
 
 fn send_command(client: &Client, bearer: &str, name: &str, args: &Value) -> Result<String> {
     let card = stable_card(name, args);
-    let sends = if card.is_some() { CARD_SENDS } else { 1 };
+    let validation = VALIDATION_CALLS.contains(&name);
+    let sends = if card.is_some() || validation { CARD_SENDS } else { 1 };
     let call = format!("{name} {}", card.unwrap_or("-"));
     let mut send = 1;
     loop {
@@ -1147,17 +1179,22 @@ fn send_command(client: &Client, bearer: &str, name: &str, args: &Value) -> Resu
             Err(error) => error,
         };
         let lost = answer_lost(&error);
-        calls_log::line(&format!("{call}: {} after {} ms: {error:#}", if lost { "no answer" } else { "refused" }, started.elapsed().as_millis()));
-        if !lost {
+        let pending = validation && validation_pending(&error);
+        let heard = if lost { "no answer" } else if pending { "still under way" } else { "refused" };
+        calls_log::line(&format!("{call}: {heard} after {} ms: {error:#}", started.elapsed().as_millis()));
+        if !lost && !pending {
             return Err(error);
         }
         if send == sends {
             return Err(match card {
                 Some(_) => error.context(Unconfirmed { tool: name.to_owned(), sends }),
+                None if validation => error.context(ValidationUnsure { tool: name.to_owned(), sends }),
                 None => error,
             });
         }
-        std::thread::sleep(CARD_RESEND_PAUSE);
+        if lost {
+            std::thread::sleep(CARD_RESEND_PAUSE);
+        }
         send += 1;
     }
 }
@@ -1242,6 +1279,9 @@ fn explain(error: &anyhow::Error) -> String {
     }
     if let Some(unconfirmed) = error.downcast_ref::<Unconfirmed>() {
         return unconfirmed.to_string();
+    }
+    if let Some(unsure) = error.downcast_ref::<ValidationUnsure>() {
+        return unsure.to_string();
     }
     if let Some(crate::client::Refused(refused)) = error.downcast_ref() {
         let guidance = match refused.code.as_str() {
@@ -3392,6 +3432,7 @@ mod card_tool_tests {
     /// What the daemon does with each connection, in order.
     enum Daemon {
         Answers(&'static str),
+        Refuses(&'static str),
         CutsTheConnection,
     }
 
@@ -3422,6 +3463,10 @@ mod card_tool_tests {
                 match step {
                     Daemon::Answers(json) => {
                         let reply = format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{json}", json.len());
+                        stream.write_all(reply.as_bytes()).unwrap();
+                    }
+                    Daemon::Refuses(json) => {
+                        let reply = format!("HTTP/1.1 409 Conflict\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{json}", json.len());
                         stream.write_all(reply.as_bytes()).unwrap();
                     }
                     Daemon::CutsTheConnection => drop(stream),
@@ -3456,6 +3501,79 @@ mod card_tool_tests {
         assert!(lines[0].ends_with("ask card-1: sent (1 of 3)"), "{log}");
         assert!(lines[1].contains("ask card-1: no answer after ") && lines[2].ends_with("ask card-1: sent (2 of 3)")
             && lines[3].contains("ask card-1: answered in "), "{log}");
+    }
+
+    const EPOCH: &str = r#"{"data_epoch":"epoch"}"#;
+    const PENDING: &str = r#"{"code":"validation_pending","message":"Nothing is recorded yet: Alondra is still reading the task's commit with git."}"#;
+
+    fn suite_met() -> Value {
+        json!({"task_id":"t-1","subject":"billing/unit","check":"suite","verdict":"met"})
+    }
+
+    /// How many commands the daemon received: every send asks for the epoch first.
+    fn commands(bodies: &[String]) -> usize {
+        bodies.iter().filter(|body| !body.is_empty()).count()
+    }
+
+    // spec: node-calls.resends/pending-is-sent-again
+    #[test]
+    fn a_validation_answered_still_under_way_is_sent_again_until_it_is_recorded() {
+        let (base, daemon) = scripted_daemon(vec![
+            Daemon::Answers(EPOCH), Daemon::Refuses(PENDING), Daemon::Answers(EPOCH), Daemon::Refuses(PENDING),
+            Daemon::Answers(EPOCH), Daemon::Answers(r#"{"effect":["Validation recorded."]}"#),
+        ]);
+
+        let answer = submit(&crate::test_client(base), &"a".repeat(64), "record_validation", &suite_met());
+
+        let told = validation_answer("record_validation", answer.expect("sent until it was recorded"));
+        assert!(told.starts_with("Recorded at the fingerprint Alondra read of the commit you validate"), "{told}");
+        assert_eq!(commands(&daemon.join().unwrap()), 3, "the same record was sent three times");
+    }
+
+    // spec: node-calls.resends/lost-answer-is-sent-again
+    #[test]
+    fn a_validation_whose_answer_is_lost_is_sent_again() {
+        let (base, daemon) = scripted_daemon(vec![
+            Daemon::Answers(EPOCH), Daemon::CutsTheConnection,
+            Daemon::Answers(EPOCH), Daemon::Answers(r#"{"effect":["Round 1 of validation opened on the commit."]}"#),
+        ]);
+
+        let answer = submit(&crate::test_client(base), &"a".repeat(64), "ready_for_validation", &json!({"task_id":"t-1"}));
+
+        let told = validation_answer("ready_for_validation", answer.expect("sent again after the lost answer"));
+        assert!(told.starts_with("Round 1 of validation opened on the commit."), "the agent hears the second send's answer: {told}");
+        assert_eq!(commands(&daemon.join().unwrap()), 2, "sent twice");
+    }
+
+    // spec: node-calls.resends/three-sends-without-a-sure-answer
+    #[test]
+    fn a_validation_without_a_sure_answer_after_three_sends_says_sending_it_again_is_safe() {
+        let (base, daemon) = scripted_daemon(vec![
+            Daemon::Answers(EPOCH), Daemon::CutsTheConnection, Daemon::Answers(EPOCH), Daemon::Refuses(PENDING),
+            Daemon::Answers(EPOCH), Daemon::CutsTheConnection,
+        ]);
+
+        let error = submit(&crate::test_client(base), &"a".repeat(64), "record_validation", &suite_met()).unwrap_err();
+
+        let told = explain(&error);
+        assert!(told.starts_with("Alondra may not have recorded this record_validation yet"), "{told}");
+        assert!(told.contains("Send the same record_validation again with the same arguments") && told.contains("never records it twice"), "{told}");
+        assert!(!told.contains("unconfirmed") && !told.contains("durable outcome"), "{told}");
+        assert_eq!(commands(&daemon.join().unwrap()), 3);
+    }
+
+    // spec: node-calls.resends/refusal-is-not-sent-again
+    #[test]
+    fn a_refused_validation_is_sent_once() {
+        let (base, daemon) = scripted_daemon(vec![
+            Daemon::Answers(EPOCH), Daemon::Refuses(r#"{"code":"unknown_subject","message":"The spec engine has no suite validation of billing/unit"}"#),
+        ]);
+
+        let error = submit(&crate::test_client(base), &"a".repeat(64), "record_validation", &suite_met()).unwrap_err();
+
+        assert_eq!(commands(&daemon.join().unwrap()), 1);
+        let told = explain(&error);
+        assert!(told.starts_with("Alondra refused it [unknown_subject]"), "{told}");
     }
 
     #[test]
