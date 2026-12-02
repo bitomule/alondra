@@ -235,7 +235,7 @@ const LEGACY: &str = "legacy/owned-file";
 fn unstaged_with_pr(specs: bool, owed: Vec<ValidationItem>) -> DomainState {
     let mut s = unstaged();
     must(&mut s, node("a"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 1, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash] });
+        number: 1, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: HEAD.into(), worktree: false, specs, owed, problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
         base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0,
@@ -945,7 +945,7 @@ fn staged_with_pr() -> DomainState {
     must(&mut s, Actor::System, Command::RecordTaskWorktree { task_id: "t".into(), path: WORKTREE.into(), origin: WorktreeOrigin::Task, branch: Some("worktree-t".into()) });
     must(&mut s, node("b"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: PR_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: PR_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     s
 }
@@ -1343,7 +1343,7 @@ fn a_pull_request_the_original_registered_after_it_was_continued_moves_on_cancel
         const LATE: &str = "github.com/example/repo#9";
         must(&mut s, node("a"), Command::RegisterPr {
             task_id: "t".into(), pr_id: LATE.into(), host: "github.com".into(), repository: "example/repo".into(), number: 9,
-            head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+            head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
         });
         assert_eq!(s.pull_requests[&PrId::from(LATE)].task_id, TaskId::from("t"));
         let cards = user_cards(&s);
@@ -1362,7 +1362,7 @@ fn a_pull_request_the_original_registered_after_it_was_continued_moves_on_cancel
         });
         let registered = exec(&mut s, node("d"), Command::RegisterPr {
             task_id: "t2".into(), pr_id: LATE.into(), host: "github.com".into(), repository: "example/repo".into(), number: 9,
-            head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+            head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
         });
         assert!(registered.as_ref().is_ok() || registered.as_ref().is_err_and(|error| error.code == "no_effect"),
             "{canceller:?}: the agent of t2 registering it is accepted: it is already t2's: {registered:?}");
