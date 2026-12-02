@@ -254,7 +254,16 @@ pub enum LiveHold {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         holders: Vec<LiveDiskHolder>,
     },
+    /// A volume other than the Mac's own that the task writes to is full: what is free and needed
+    /// there, in bytes, its name and the folder, link or path Alondra reached it through.
+    BuildDisk {
+        free: u64,
+        needed: u64,
+        name: String,
+        via: String,
+    },
 }
+
 
 /// A reservation of the disk that holds a start: a task's, or a scheduled run's that has no task.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -203,6 +203,10 @@ filegroup(
     srcs = [
         "src/client_language_tests.rs",
         "src/disk_gate_tests.rs",
+        "BUILD.bazel",
+        "src/common.rs",
+        "src/lib.rs",
+        "src/task_state.rs",
         "src/tests.rs",
     ],
     visibility = ["//:__pkg__"],

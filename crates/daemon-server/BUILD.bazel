@@ -216,6 +216,7 @@ repo_tree()
 filegroup(
     name = "disk_gate_files",
     srcs = [
+        "BUILD.bazel",
         "src/domain_bootstrap.rs",
         "src/views/live.rs",
     ],

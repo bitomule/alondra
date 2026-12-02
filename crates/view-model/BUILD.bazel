@@ -68,3 +68,12 @@ filegroup(
 )
 
 repo_tree()
+
+# What the component disk-gate reads here, for the test that validates the repository's specs.
+filegroup(
+    name = "disk_gate_files",
+    srcs = [
+        "src/live.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)

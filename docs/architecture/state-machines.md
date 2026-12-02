@@ -2939,6 +2939,7 @@ truth = ["memory", "file:machine-incident.json"]
 
 ### M-ENGINE-12 · Waits declared for the machine (implicit, between the watch and the gate)
 
+
 ```toml state-machine
 id = "M-ENGINE-12"
 code = ["crates/engine-admission/src/machine_watch.rs::Declared", "crates/engine-admission/src/machine_watch.rs::waiters"]
@@ -2953,6 +2954,9 @@ truth = ["file:machine-incident.json", "file:admission.json"]
   copies of the same wait).
 - **States**: declared, or forgotten. It is forgotten in `waiters` (`:882-904`) when the node has a later turn or
   `is_closed`, and in `Action::Release` (`:940-944`).
+- **Named paths**: a wait for the disk may name the path that could not be written. It is recorded before the wait
+  (`name_full_path`, `admission.rs`), so the gate never lets the node back before it watches that path's volume; see
+  M-ENGINE-30.
 - **Notes**:
   - a session the engine no longer knows (no `turn` and no `is_closed`, for example after a restart) stays in
     `declared` forever. Harmless: it only supplies the names for a card that no longer exists;
@@ -4244,6 +4248,44 @@ Minor notes without finding status:
   file retention (#503).
 - `raise_capacity_card` checks and creates outside the `authority` lock (`:558-575`), and its id carries
   `now_millis`. Two starts that fail for capacity at the same time can leave two cards (S3, very rare since #364).
+
+### M-ENGINE-30 · Build volumes that hold a start (implicit, derived)
+
+```toml state-machine
+id = "M-ENGINE-30"
+code = ["crates/engine-admission/src/build_volumes.rs::Named", "crates/engine-admission/src/build_volumes.rs::Checkouts", "crates/engine-admission/src/build_volumes.rs::Readings", "crates/engine-admission/src/admission.rs::volume_held_last"]
+truth = ["memory", "file:machine-incident.json"]
+```
+
+- **Kind**: implicit. Whether a start is held by a volume other than the Mac's own is derived at each gate snapshot
+  (`volume_held_last`) from the domain's open tasks, their launch plans and worktrees, the chosen worktrees folder, the
+  named paths and the disks as read since the last sample. No incident, card or timer of its own.
+- **Source of truth**:
+  - `Named` (task → at most 8 paths its node named), **saved** in `machine-incident.json`; the only fact kept. An
+    older daemon's file has no such field and reads as none;
+  - `Checkouts` (launch folder of each open task, a copy of its stored launch plan) and `Readings.volumes` / `links`:
+    caches in memory, read again after each new sample;
+  - `Readings.low` (volumes that were low, for the margin to recover): memory only.
+- **States of a queued start**: free, or held by one volume (the one with least free). A held one goes behind every
+  free one (`Hold::BuildDisk`), keeping its order among the held.
+- **Transitions**:
+
+| From | Event [guard] | To / effect |
+|---|---|---|
+| free | a watched volume is under 5 GB usable or 2 GB free | held |
+| held | the volume has 7 GB usable and 3 GB free, or cannot be read, or is read-only or on the network | free |
+| held | no folder, link or named path of the task leads to it any more | free |
+| any | its task is over | gone from the queue; its named paths are forgotten at the next sample (`forget_named`) |
+
+- **No state without a way out**: the row names the disk and how it was reached, so the user frees space there,
+  deletes the link or unmounts it; an unreadable volume never holds. Nodes at work are never held by it.
+- **Old facts**: naming the same path again moves it to the end of the list and holds nothing twice.
+- **Persistence and restart**: the named paths survive; the margin does not, so after a restart a volume holds only
+  while under the low line, as the Mac's own disk does.
+- **Concurrency**: the launch plans are read with the live read connection before the gate is locked
+  (`learn_checkouts`, called by `queued_launches`). `Checkouts` and `Readings` have their own leaf mutexes; `Named`
+  is under the `Mutex<Record>`. `Readings` is emptied by each new sample (`sample`) and by a newly named path.
+- **Time**: decides nothing; every change follows a sample, a named path or a domain fact.
 
 ## Persistence, journals, deferred effects and restarts (`STORE`)
 

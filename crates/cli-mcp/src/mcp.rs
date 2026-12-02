@@ -68,7 +68,7 @@ fn tools(role: Role, user: &str) -> Value {
     list.push(json!({"name": "open_cards", "description": format!("The cards {whose} still has open in front of {user} or the orchestrator: id, kind, title, need, the slot it holds, whether it blocks and whether a Claude Code hook holds it. Read them before sending a card about something you already asked: send the new one with replaces set to the old card's id, or withdraw it. A new plan, final result or problem with the same cause replaces the open one in its slot by itself."),
         "inputSchema": {"type": "object", "properties": {"task_id": {"type": "string", "description": task_help}}, "required": if role == Role::Node { json!(["task_id"]) } else { json!([]) }, "additionalProperties": false}}));
     if role == Role::Node {
-        list.push(json!({"name": "wait_for_machine", "description": "Declare that you are stopped waiting for the Mac's resources (memory, a full disk, the CPU), also when something you ran died for lack of memory. Not for your turn in a build queue: waiting there is normal; build_queue is for a queue that is stuck. Never for the subscription's usage (weekly or 5-hour limits, tokens): there is no resource for it, because Alondra paces usage itself, so keep working. When a turn ends on a usage limit, never wait for it with sleep, cron or a background loop either: end your turn, and Alondra wakes you when Claude answers again. End your turn after it: Alondra tells you to carry on when the Mac has room for you.", "inputSchema": {"type": "object", "properties": {"resource": {"type": "string", "enum": ["memory", "disk", "cpu", "build_queue"], "description": "The resource of the Mac you wait for."}, "reason": {"type": "string", "description": "What you wait for, in a few words in the user's language; the user reads it on your row."}}, "required": ["resource", "reason"]}}));
+        list.push(json!({"name": "wait_for_machine", "description": "Declare that you are stopped waiting for the Mac's resources (memory, a full disk, the CPU), also when something you ran died for lack of memory. Not for your turn in a build queue: waiting there is normal; build_queue is for a queue that is stuck. Never for the subscription's usage (weekly or 5-hour limits, tokens): there is no resource for it, because Alondra paces usage itself, so keep working. When a turn ends on a usage limit, never wait for it with sleep, cron or a background loop either: end your turn, and Alondra wakes you when Claude answers again. End your turn after it: Alondra tells you to carry on when the Mac has room for you. When a write failed because a disk is full, pass resource disk and path, the full path that could not be written, whichever disk it is on: Alondra watches that disk until it has room and your task is open.", "inputSchema": {"type": "object", "properties": {"resource": {"type": "string", "enum": ["memory", "disk", "cpu", "build_queue"], "description": "The resource of the Mac you wait for."}, "path": {"type": "string", "description": "Only with resource disk: the absolute path of the file or folder that could not be written for lack of space."}, "reason": {"type": "string", "description": "What you wait for, in a few words in the user's language; the user reads it on your row."}}, "required": ["resource", "reason"]}}));
     } else {
         list.push(
         json!({"name": "schedule_create", "description": format!("Create a durable scheduled Alondra task for {user}. Use this instead of CronCreate for work that should continue beyond this Claude session. Times use the Mac's local timezone. Ask only if the mission, project or time cannot be inferred from the conversation."), "inputSchema": {"type": "object", "properties": {
@@ -1005,10 +1005,11 @@ fn execute_tool(client: &Client, name: &str, args: &Value) -> Result<String> {
             let reason = args.get("reason").and_then(Value::as_str).unwrap_or("");
             let resource: alondra_core::machine_incident::MachineResource = serde_json::from_value(args.get("resource").cloned().unwrap_or(Value::Null))
                 .map_err(|_| anyhow::anyhow!("invalid_input: resource must be one of memory, disk, cpu or build_queue. Call wait_for_machine again with it"))?;
+            let path = waiting_path(args, resource)?;
             client.domain_post(
                 "/agents/waiting-machine",
                 &bearer,
-                &json!({"resource": resource, "reason": reason}),
+                &json!({"resource": resource, "reason": reason, "path": path}),
             )?;
             "Noted: you are waiting for the machine. End your turn now; Alondra tells you to carry on when the Mac has room for you.".to_string()
         }
@@ -1688,6 +1689,15 @@ fn validate_domain_bearer(bearer: &str) -> Result<()> {
     Ok(())
 }
 
+/// The path `wait_for_machine` names, which goes only with a full disk and must be absolute.
+fn waiting_path(args: &Value, resource: alondra_core::machine_incident::MachineResource) -> Result<Option<String>> {
+    let Some(path) = args.get("path").and_then(Value::as_str) else { return Ok(None) };
+    if resource != alondra_core::machine_incident::MachineResource::Disk || !std::path::Path::new(path).is_absolute() {
+        anyhow::bail!("invalid_input: path must be an absolute path, sent only with resource disk. Call wait_for_machine again with it");
+    }
+    Ok(Some(path.to_owned()))
+}
+
 fn flag(args: &Value, key: &str) -> bool {
     match args.get(key) {
         Some(Value::Bool(b)) => *b,
@@ -2153,6 +2163,12 @@ mod tests {
     fn the_node_leaves_a_usage_limit_to_alondra_instead_of_waiting_it_out() {
         assert!(instructions(Role::Node, "Ana").contains("Never wait out a usage limit yourself: end your turn."));
         let catalog = tools(Role::Node, "Ana");
+        let disk = alondra_core::machine_incident::MachineResource::Disk;
+        assert_eq!(super::waiting_path(&json!({"path": "/Volumes/Build/out/server.pid"}), disk).unwrap().as_deref(), Some("/Volumes/Build/out/server.pid"));
+        for (args, resource) in [(json!({"path": "out/server.pid"}), disk), (json!({"path": "/out"}), alondra_core::machine_incident::MachineResource::Memory)] {
+            let refused = super::waiting_path(&args, resource).unwrap_err().to_string();
+            assert!(refused.starts_with("invalid_input: path must be an absolute path"), "{refused}");
+        }
         let wait = catalog.as_array().unwrap().iter().find(|t| t["name"] == "wait_for_machine").unwrap();
         assert!(wait["description"].as_str().unwrap().contains("never wait for it with sleep, cron or a background loop either: end your turn, and Alondra wakes you when Claude answers again"));
         assert_eq!(wait["inputSchema"]["required"], json!(["resource", "reason"]));

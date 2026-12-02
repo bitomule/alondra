@@ -409,7 +409,9 @@ Pick the tool by what you need:
   explanation in its `why` or `content`, or `withdraw` it.
 - There is no tool to authorize anything. Permission prompts reach the user from Claude Code.
 - `wait_for_machine`: you are stopped by the Mac's memory, a full disk or the CPU; say which
-  with `resource` (`memory`, `disk`, `cpu`, or `build_queue` for a queue that is stuck). The
+  with `resource` (`memory`, `disk`, `cpu`, or `build_queue` for a queue that is stuck). When a
+  write failed because a disk is full, pass `disk` and `path`, the absolute path that could not
+  be written, whichever disk it is on: Alondra brings you back only once that disk has room. The
   subscription's usage (weekly or 5-hour limits, tokens, a usage warning) is never a reason to
   wait or stop, and no `resource` names it: Alondra paces usage itself and the user decides
   whether to keep going, so keep working. If something you

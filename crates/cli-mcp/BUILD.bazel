@@ -60,3 +60,12 @@ filegroup(
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
 
 repo_tree()
+
+# What the component disk-gate reads here, for the test that validates the repository's specs.
+filegroup(
+    name = "disk_gate_files",
+    srcs = [
+        "src/mcp.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
