@@ -2464,6 +2464,7 @@ pub(crate) fn apply(
             card,
         } => {
             validate_options(options)?;
+            refuse_blocking_during_spec_decision(domain, actor, scope, recipient, *blocking)?;
             let payload = if matches!(c, Command::AskQuestion { .. }) {
                 InteractionPayload::Question {
                     options: options.clone(),
@@ -2506,6 +2507,7 @@ pub(crate) fn apply(
             }
         }
         Command::AskQuestions { interaction_id, scope, recipient, blocking, why, questions, language } => {
+            refuse_blocking_during_spec_decision(domain, actor, scope, recipient, *blocking)?;
             for (card_id, mut card, options) in group_cards(interaction_id, why, questions)? {
                 card.language = *language;
                 validate_options(&options)?;
@@ -2701,6 +2703,7 @@ pub(crate) fn apply(
             if !matches!(actor, Actor::System | Actor::Orchestrator { .. }) {
                 return refuse("forbidden", "card.kind", "Only Alondra and the orchestrator raise a problem: describe it with ask instead");
             }
+            refuse_problem_during_spec_decision(domain, actor, scope)?;
             validate_options(options)?;
             domain.insert_interaction(
                 actor,

@@ -65,6 +65,7 @@ filegroup(
     ]) + [
         "//tools:files",
         "//tools/sandbox:files",
+        "plugin-orchestrator/skills/alondra-orchestrator/SKILL.md",
         "//apple/Testing/MacSnapshots:account_usage_captures",
         "//apple:account_usage_files",
         "//crates/cli-tui:account_usage_files",
@@ -82,11 +83,17 @@ filegroup(
         "//crates/core:sdd_record_files",
         "//crates/domain-model:sdd_record_files",
         "//crates/store-sqlite:sdd_record_files",
+        "//crates/cli-mcp:node_calls_files",
+        "//crates/daemon-server:node_calls_files",
         "//crates/daemon-server:task_flow_files",
         "//crates/domain-model:task_flow_files",
         "//crates/engine-ports:task_flow_files",
         "//crates/engine-admission:disk_gate_files",
         "//crates/core:disk_gate_files",
+        "//crates/view-model:disk_gate_files",
+        "//crates/domain-model:disk_gate_files",
+        "//crates/cli-mcp:disk_gate_files",
+        "plugin/skills/alondra/SKILL.md",
         "//crates/system:disk_gate_files",
         "//crates/engine-doubles:disk_gate_files",
         "//crates/engine-ports:disk_gate_files",
@@ -262,4 +269,9 @@ exports_files(
         "specs/tui-commands/boundary.toml",
     ],
     visibility = ["//crates/cli-tui:__pkg__", "//crates/views:__pkg__"],
+)
+
+exports_files(
+    ["specs/node-calls/boundary.toml"],
+    visibility = ["//crates/daemon-server:__pkg__"],
 )
