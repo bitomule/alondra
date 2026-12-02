@@ -138,7 +138,6 @@ fn a_host_that_closes_while_the_task_hands_over_does_not_pause_it() {
 
 /// No account has room, so the change of role is due but cannot begin: the closed host is the
 /// task waiting for the account, not an outage that asks the user.
-// spec: usage-hold.role-change/host-closing-while-no-account-has-room-raises-no-card
 #[test]
 fn a_host_that_closes_while_the_change_of_role_waits_for_an_account_raises_no_card() {
     let mut s = running(Some(true));
