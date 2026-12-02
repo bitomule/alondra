@@ -10,10 +10,11 @@ use alondra_engine_ports::Runtime as _;
 use alondra_daemon_support::locks::Poisonable as _;
 use alondra_core::clock;
 use alondra_core::clock::Instant;
+use crate::branch_refresh_flow::{bring_up_to_date, hand_back_expired, observe_status, recorded};
+use alondra_engine_ports::branch_refresh::Outcome;
 use crate::domain_github::{GhFailure, execute_system, pr_url};
 use crate::pr_identity::{identify, read_start};
 use alondra_engine_ports::Runtime;
-use crate::domain_store::StoreError;
 use alondra_domain_model::{
     AuthorizationId, CardSpec, Command, DeliveryTarget, DomainError, DomainState, Feedback, FeedbackTarget, Instruction, InteractionId, InteractionPayload,
     MergeAttemptState, MergeBlocker, MergeMethod, MergeVerdict, PrId, PrState, ProviderPrKey, PullRequest, Scope, clip,
@@ -118,12 +119,6 @@ pub async fn draft_refusal(state: &DomainState, targets: &[DeliveryTarget], gith
         }
     }
     None
-}
-
-fn observe_status(domain: &dyn Runtime, pr_id: &PrId, status: &Status) -> Result<bool> {
-    recorded(execute_system(domain, Command::ObservePrState { pr_id: pr_id.clone(),
-        head: status.head.clone(), base: status.base.clone(), state: status.state,
-        merged_head: (status.state == PrState::Merged).then(|| status.head.clone()) }))
 }
 
 enum Step {
@@ -380,6 +375,9 @@ impl Merger {
                 }
             };
         }
+        if let Some(step) = self.brought_up_to_date(domain, github, item, &status).await? {
+            return Ok(step);
+        }
         if status.merge_state == MergeState::Conflicting {
             self.clear_action(domain, pr);
             let update = domain.state().branch_update;
@@ -527,6 +525,31 @@ impl Merger {
     }
 
     /// `gh pr merge` failed: what GitHub says of the PR now decides, never what gh wrote.
+    /// A pull request that conflicts only in derived files is brought up to date by Alondra itself,
+    /// and one it already updated is settled: `None` when nothing was done and the step goes on.
+    async fn brought_up_to_date(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, status: &Status) -> Result<Option<Step>> {
+        let live = domain.state().live_refresh(&item.pr.id).is_some();
+        if !live && status.merge_state != MergeState::Conflicting {
+            return Ok(None);
+        }
+        match bring_up_to_date(domain, github, &item.pr, status).await? {
+            Outcome::Declined(reason) => {
+                log!("{} is not brought up to date with {}: {reason}", item.pr.id, status.base);
+                Ok(None)
+            }
+            Outcome::Pending => Ok(Some(Step::Wait)),
+            Outcome::Current { head } => {
+                log!("{} was brought up to date with {} at {head} and nothing expired there", item.pr.id, status.base);
+                Ok(Some(Step::Retry))
+            }
+            Outcome::Expired { head, what } => {
+                self.clear_action(domain, &item.pr);
+                hand_back_expired(domain, &item.pr.id, &head, &what)?;
+                Ok(Some(Step::Settled))
+            }
+        }
+    }
+
     async fn merge_failed(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, failure: &GhFailure) -> Result<Step> {
         let pr = &item.pr;
         if failure.needs_setup() {
@@ -778,22 +801,15 @@ fn record_merged(domain: &dyn Runtime, pr: &PullRequest, status: &Status) -> Res
     })).map(|_| ())
 }
 
-/// `false` when the domain refused the command, which is logged.
-fn recorded(result: Result<(), StoreError>) -> Result<bool> {
-    match result {
-        Ok(()) => Ok(true),
-        Err(StoreError::Domain(error)) => {
-            log!("merge step refused: {error}");
-            Ok(false)
-        }
-        Err(StoreError::Storage(error)) => Err(error),
-    }
-}
-
 fn hand_back(domain: &dyn Runtime, item: &Due, reason: &str) -> Result<()> {
-    log!("handing {} back to its node: {reason}", item.pr.id);
     let pr = &item.pr;
     let body = alondra_domain_model::merge_failed_text(pr.number, &pr_url(&pr.host, &pr.repository, pr.number), &pr.base, reason);
+    submit_hand_back(domain, item, body, reason)
+}
+
+fn submit_hand_back(domain: &dyn Runtime, item: &Due, body: String, reason: &str) -> Result<()> {
+    log!("handing {} back to its node: {reason}", item.pr.id);
+    let pr = &item.pr;
     recorded(execute_system(domain, Command::SubmitFeedback {
         attachments: vec![], presentation_id: item.presentation.clone(),
         targets: vec![DeliveryTarget::PullRequest { pr_id: pr.id.clone(), head: item.head.clone() }],
@@ -1024,4 +1040,4 @@ impl PrMerger for FakeGithub {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

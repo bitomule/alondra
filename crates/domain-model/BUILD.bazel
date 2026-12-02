@@ -174,7 +174,10 @@ filegroup(
 filegroup(
     name = "branch_update_files",
     srcs = [
+        "src/branch_refreshes.rs",
+        "src/command.rs",
         "src/delivery_validation.rs",
+        "src/model.rs",
     ],
     visibility = ["//:__pkg__"],
 )
