@@ -1083,7 +1083,11 @@ transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rej
   revision, level, mode, files, before, dirs, parts, unwritten}>` × `amendments` (each with its
   `AmendmentState` and Alondra's reading of it, `check`) × `proposed_decisions` (lasting decisions waiting on their own card) ×
   `decisions` (the user's answer on each decision, with their words) × `settings: Option<SpecProblem>`
-  (why the worktree's `alondra.toml` cannot be read, when Alondra last found it could not).
+  (why the worktree's `alondra.toml` cannot be read, when Alondra last found it could not). Each
+  reading (`draft.check`, an amendment's `check`) also holds `kept`: per component the changed specs
+  touch, its boundary and up to `MAX_KEPT_SPECS` of its other specs; approving copies it to
+  `approved.kept`, a later reading replacing a component's entry, so no screen reads the worktree
+  for them.
 - **Moves**:
 
 | From | Event [guard] | Result |

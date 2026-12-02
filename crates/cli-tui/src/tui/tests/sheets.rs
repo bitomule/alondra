@@ -138,7 +138,7 @@ fn a_button_of_the_reader_that_opens_a_screen_leaves_the_reader_for_it() {
     edit.on_client().id = String::new();
     edit.on_client().link = Some(views::Link::View { key: "task_specs:t-1".into() });
     card.actions = vec![edit];
-    view.sections.insert(0, views::Section { id: "card".into(), title: None, count: None, collapsed: false, items: vec![views::Item::Card(card.clone())], card_ids: vec![], card_waits: vec![], more: None, style: None, actions: vec![] });
+    view.sections.insert(0, views::Section { id: "card".into(), title: None, count: None, collapsed: false, items: vec![views::Item::Card(card.clone())], card_ids: vec![], card_waits: vec![], more: None, style: None, actions: vec![], tab: None, only: None });
     app.open_reader();
     press(&mut app, '1');
     assert!(app.reader.is_none(), "the editor the button opens is on screen, not under the document it left");
@@ -156,7 +156,7 @@ fn specs_menu(key: &str, label: &str) -> views::Action {
     action.enabled = true;
     let (style, input) = (action.style.clone(), action.input.clone());
     action.options = ["a", "b"]
-        .map(|id| views::ActionOption { id: id.into(), label: id.into(), description: None, style: style.clone(), input: input.clone(), key: None })
+        .map(|id| views::ActionOption { id: id.into(), label: id.into(), description: None, style: style.clone(), input: input.clone(), key: None, link: None })
         .to_vec();
     action
 }
@@ -169,7 +169,7 @@ fn the_specs_screen_shows_a_menu_folded_under_its_own_key() {
     let mut view: views::View = serde_json::from_value(view).unwrap();
     let level = specs_menu("Shift+N", "Cambiar el nivel");
     let remove = specs_menu("x", "Quitar del plan");
-    view.sections = vec![views::Section { id: "actions".into(), title: None, count: None, collapsed: false, items: vec![views::Item::Actions(views::ActionBar { actions: vec![level, remove] })], card_ids: vec![], card_waits: vec![], more: None, style: None, actions: vec![] }];
+    view.sections = vec![views::Section { id: "actions".into(), title: None, count: None, collapsed: false, items: vec![views::Item::Actions(views::ActionBar { actions: vec![level, remove] })], card_ids: vec![], card_waits: vec![], more: None, style: None, actions: vec![], tab: None, only: None }];
     let mut app = card_screen(view, crate::i18n::Lang::Es);
     app.focus = Pane::Detail;
     let keys = super::draw::footer_keys(&app);
