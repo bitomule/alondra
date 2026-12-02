@@ -54,7 +54,6 @@ filegroup(
         "docs/captures/task-specs-from-detail/*.png",
         "docs/captures/tui-inline-images/*",
         "docs/on-your-mac.md",
-        ".gitattributes",
     ]) + [
         "//tools:files",
         "//tools/sandbox:files",
