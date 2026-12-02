@@ -90,6 +90,7 @@ filegroup(
         "//crates/view-model:disk_gate_files",
         "//crates/domain-model:disk_gate_files",
         "//crates/cli-mcp:disk_gate_files",
+        "plugin/skills/alondra/SKILL.md",
         "//crates/system:disk_gate_files",
         "//crates/engine-doubles:disk_gate_files",
         "//crates/engine-ports:disk_gate_files",
