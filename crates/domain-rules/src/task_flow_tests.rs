@@ -1054,7 +1054,6 @@ fn billing_project() -> Mem {
         .with("specs/payments/boundary.toml", "id = \"payments\"\nowns = [\"src/payments/**\"]\n")
         .with("specs/payments/balances.feature", &feature("payments.balances", "Balances", 1))
 }
-const PARTIAL_PATH: &str = "specs/billing/partial.feature";
 
 // spec: task-flow.kept-components/kept-when-proposed
 #[test]
@@ -1132,6 +1131,8 @@ fn a_component_keeps_at_most_fifty_of_its_other_specs() {
     let ids: Vec<String> = billing.specs.iter().map(|spec| spec.id.clone()).collect();
     let first: Vec<String> = (0..50).map(|n| format!("billing.more{n:02}")).collect();
     assert_eq!(ids, first, "the first 50 in the order of their identifiers");
+}
+
 // ---- A decision on the specs the user has still to make is a wait for the user ----
 
 fn lifecycle(s: &DomainState) -> std::sync::Arc<alondra_domain::TaskLifecycle> {
