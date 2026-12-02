@@ -40,7 +40,7 @@ pub(super) fn build(key: &str, context: &RenderContext<'_>) -> Result<View, Buil
                     items: vec![],
                     card_ids,
                     card_waits,
-                    more: None, style: None, actions: vec![],
+                    more: None, style: None, actions: vec![], tab: None, only: None,
                 }],
                 (count == 0).then(|| Notice {
                     text: t!(
@@ -68,7 +68,7 @@ pub(super) fn build(key: &str, context: &RenderContext<'_>) -> Result<View, Buil
                 items,
                 card_ids: vec![],
                 card_waits: vec![],
-                more: None, style: None, actions: vec![],
+                more: None, style: None, actions: vec![], tab: None, only: None,
             };
             let mut sections = vec![
                 section("waiting", t!(context.lang, "Waiting for You", "Te espera"), waiting),
@@ -88,7 +88,7 @@ pub(super) fn build(key: &str, context: &RenderContext<'_>) -> Result<View, Buil
                     items: vec![Item::Card(detail)],
                     card_ids: vec![],
                     card_waits: vec![],
-                    more: None, style: None, actions: vec![],
+                    more: None, style: None, actions: vec![], tab: None, only: None,
                 });
             }
             (
@@ -123,6 +123,7 @@ pub(super) fn build(key: &str, context: &RenderContext<'_>) -> Result<View, Buil
         service: None,
         account_configuration: None,
         first_cards,
+        tabs: vec![],
         summary: None,
     })
 }

@@ -1629,6 +1629,9 @@ pub struct DomainState {
     /// it: a turn that ends empty then pauses its node until there is room.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub disk_short: bool,
+    /// The implementer trial the options configured, with how many tasks it has taken.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub implementer_trial: Option<crate::TrialState>,
 }
 impl DomainState {
     pub fn new(epoch: impl Into<DataEpoch>) -> Self {
@@ -1674,6 +1677,7 @@ impl DomainState {
             merge_method: MergeMethod::default(),
             branch_update: BranchUpdate::default(),
             disk_short: false,
+            implementer_trial: None,
         }
     }
     /// The orchestrator has neither defined it into Tasks nor closed it.

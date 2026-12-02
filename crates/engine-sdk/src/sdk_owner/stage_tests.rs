@@ -774,3 +774,5 @@ async fn a_cancel_before_a_restart_still_aborts_the_change_of_role_once_alondra_
     assert_eq!(admissions(&domain), 1, "no agent is admitted after the restart");
     domain.stop_sdk_owners();
 }
+#[path = "implementer_trial_tests.rs"]
+mod implementer_trial_tests;

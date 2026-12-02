@@ -342,3 +342,45 @@ fn a_task_reopened_after_some_of_its_usage_was_pruned_does_not_keep_a_partial_co
     let record = db.record("t");
     assert_eq!((record.cost_micros, record.stages[0].cost_micros), (None, None));
 }
+
+// spec: sdd-record.implementer-trial/alternates
+// spec: sdd-record.implementer-trial/returns-keep-the-model
+#[test]
+fn the_record_names_the_model_of_the_trial_arm_the_task_took() {
+    let db = Db::new();
+    for (id, model) in [("t1", Some("model-a")), ("t2", Some("model-b")), ("out", None)] {
+        db.done(id);
+        db.approved(id, "full");
+        let mut stages = json!({"staged": true, "runs": [{"generation": 1, "agent": format!("{id}-i"), "role": "implementer", "model": {"model": model.unwrap_or("model-c"), "chosen_by": "orchestrator"}}]});
+        if let Some(model) = model {
+            stages["trial_arm"] = json!({"provider": "claude", "model": model, "reasoning_effort": "high"});
+        }
+        db.0.execute("INSERT OR REPLACE INTO task_stages VALUES(?1,?2)", params![id, stages.to_string()]).unwrap();
+    }
+    assert_eq!(db.record("t1").trial_arm.as_deref(), Some("model-a"));
+    assert_eq!(db.record("t2").trial_arm.as_deref(), Some("model-b"));
+    assert_eq!(db.record("out").trial_arm, None);
+}
+
+// spec: sdd-record.implementer-trial/kept-across-restarts
+#[test]
+fn the_trial_and_its_count_survive_a_restart() {
+    use crate::testing::{Fixture, execute};
+    use alondra_core::accounts::Provider;
+    use alondra_core::model_selection::{ImplementerTrial, TrialArm};
+    let arm = |model: &str| TrialArm { provider: Provider::Claude, model: model.into(), reasoning_effort: "high".into() };
+    let trial = ImplementerTrial { tasks: 40, arms: vec![arm("model-a"), arm("model-b")] };
+    let fixture = Fixture::new();
+    let mut store = crate::DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    assert_eq!(store.load().unwrap().implementer_trial, None, "a database without a trial has none");
+    execute(&mut store, &alondra_domain_model::Actor::System, "trial", alondra_domain_model::Command::RecordImplementerTrial { trial: Some(trial.clone()) });
+    let mut written = store.load().unwrap().implementer_trial.clone().unwrap();
+    written.taken = 7;
+    let c = Connection::open(fixture.path()).unwrap();
+    write_trial(&c, None, Some(&written)).unwrap();
+    drop((store, c));
+    let reopened = crate::DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap().load().unwrap();
+    let kept = reopened.implementer_trial.clone().expect("the trial is read back");
+    assert_eq!((&kept.trial, kept.taken, kept.configured), (&trial, 7, true));
+    assert_eq!(kept.next_arm().map(|arm| arm.model.as_str()), Some("model-b"));
+}

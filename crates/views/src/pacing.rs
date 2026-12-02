@@ -8,7 +8,7 @@ use super::{
 use alondra_domain_model::{AgentId, Task, TaskPriority};
 
 fn option(id: String, label: String, description: Option<String>) -> ActionOption {
-    ActionOption { id, label, description, style: Style::Secondary, input: Input::None, key: None }
+    ActionOption { id, label, description, style: Style::Secondary, input: Input::None, key: None, link: None }
 }
 
 /// "Limit: automatic (6)" or "Limit: 4, set by you": where the number comes from.

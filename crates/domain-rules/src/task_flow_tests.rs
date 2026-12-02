@@ -1302,8 +1302,9 @@ fn a_staged_original_never_changes_role_while_a_task_continues_it() {
 
 const BOUNDARY: &str = include_str!("../../../specs/task-flow/boundary.toml");
 /// Each file the component owns, by its path in the repository.
-const OWNED: [(&str, &str); 15] = [
+const OWNED: [(&str, &str); 16] = [
     ("crates/domain-rules/src/rules/pr_identity.rs", include_str!("rules/pr_identity.rs")),
+    ("crates/domain-model/src/specs.rs", include_str!("../../domain-model/src/specs.rs")),
     ("crates/domain-rules/src/rules/spec_rules.rs", include_str!("rules/spec_rules.rs")),
     ("crates/domain-rules/src/rules/validation_rules.rs", include_str!("rules/validation_rules.rs")),
     ("crates/domain-rules/src/rules/continuation_rules.rs", include_str!("rules/continuation_rules.rs")),
@@ -1484,6 +1485,103 @@ fn a_refusal_names_the_first_twenty_files_and_counts_the_rest() {
     assert!(refused.message.contains(&all[..20].join(", ")), "{}", refused.message);
     assert!(refused.message.contains("and 25 more") && !refused.message.contains("tools/file-20.py"), "{}", refused.message);
     assert_eq!(the(&s, "t").validation.reading_of(HEAD, false).map(|reading| reading.uncovered_count), Some(45), "the reading keeps the count");
+}
+
+// ---- A task keeps the components its specs touch ----
+
+fn feature(id: &str, title: &str, scenarios: usize) -> String {
+    let mut text = format!("@spec:{id}\nFeature: {title}\n");
+    for n in 0..scenarios {
+        let promise = if n == 0 && id == "payments.balances" { " @boundary:dependencies" } else { "" };
+        text.push_str(&format!("\n  @id:s{n}{promise}\n  Scenario: Step {n}\n    Given a thing\n    When it happens\n    Then it is done\n"));
+    }
+    text
+}
+fn billing_project() -> Mem {
+    Mem::project()
+        .with("specs/billing/boundary.toml", "id = \"billing\"\nowns = [\"src/billing/**\"]\ndepends_on = [\"payments\"]\n")
+        .with("specs/billing/receipts.feature", &feature("billing.receipts", "Refund receipts", 4))
+        .with("specs/billing/reports.feature", &feature("billing.reports", "Refund reports", 2))
+        .with("specs/payments/boundary.toml", "id = \"payments\"\nowns = [\"src/payments/**\"]\n")
+        .with("specs/payments/balances.feature", &feature("payments.balances", "Balances", 1))
+}
+
+// spec: task-flow.kept-components/kept-when-proposed
+#[test]
+fn proposing_specs_keeps_each_component_they_touch() {
+    let partial = feature("billing.partial", "Partial refunds", 3);
+    let check = specs::check(&billing_project(), &changes(&[(PARTIAL_PATH, Some(&partial)), (REFUNDS_PATH, Some(&refunds()))]), &specs::NoImages);
+    assert!(check.clean(), "{}", check.summary());
+    let billing = &check.kept["billing"];
+    assert!(billing.boundary.contains("src/billing/**") && billing.boundary.contains("depends_on = [\"payments\"]"), "{}", billing.boundary);
+    let others: Vec<(&str, &str, usize)> = billing.specs.iter().map(|spec| (spec.id.as_str(), spec.title.as_str(), spec.scenarios)).collect();
+    assert_eq!(others, [("billing.receipts", "Refund receipts", 4), ("billing.reports", "Refund reports", 2)]);
+    assert!(!check.kept.contains_key("payments"));
+}
+
+// spec: task-flow.kept-components/kept-boundary-is-the-proposed-one
+#[test]
+fn a_proposal_that_changes_a_boundary_keeps_the_boundary_it_proposes() {
+    let boundary = "id = \"billing\"\nowns = [\"src/billing/**\"]\nregenerates = [\"src/billing/gen/**\"]\ndepends_on = [\"payments\"]\n";
+    let check = specs::check(&billing_project(), &changes(&[("specs/billing/boundary.toml", Some(boundary))]), &specs::NoImages);
+    assert!(check.clean(), "{}", check.summary());
+    assert!(check.kept["billing"].boundary.contains("src/billing/gen/**"));
+}
+
+// spec: task-flow.kept-components/edit-keeps-the-new-component
+#[test]
+fn an_edit_that_touches_another_component_keeps_it_too() {
+    let partial = feature("billing.partial", "Partial refunds", 3);
+    let proposed = changes(&[(PARTIAL_PATH, Some(&partial))]);
+    assert!(!specs::check(&billing_project(), &proposed, &specs::NoImages).kept.contains_key("payments"));
+    let mut edited = proposed;
+    edited.insert("specs/payments/holds.feature".into(), Some(specs::SpecContent::Text(feature("payments.holds", "Holds", 1))));
+    let check = specs::check(&billing_project(), &edited, &specs::NoImages);
+    assert!(check.kept.contains_key("billing") && check.kept["payments"].specs.iter().any(|spec| spec.id == "payments.balances"));
+}
+
+// spec: task-flow.kept-components/approval-keeps-them
+#[test]
+fn approving_keeps_the_components_with_the_approved_specs() {
+    let mut s = unstaged();
+    let entries = [(REFUNDS_PATH, Some(refunds()))];
+    let files = entries.iter().map(|(path, text)| SpecFile::of((*path).into(), text.clone().map(specs::SpecContent::Text))).collect();
+    let check = specs::check(&billing_project(), &changes(&[(REFUNDS_PATH, Some(&refunds()))]), &specs::NoImages);
+    must(&mut s, node("a"), Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files, check });
+    must(&mut s, Actor::System, plan_card());
+    answer(&mut s, plan_id(), Hold::APPROVE, None).unwrap();
+    let approved = the(&s, "t").specs.approved.expect("approved");
+    assert!(approved.kept["billing"].boundary.contains("src/billing/**"));
+    assert_eq!(approved.kept["billing"].specs.len(), 2);
+}
+
+// spec: task-flow.kept-components/older-task-reads
+#[test]
+fn a_task_stored_before_components_were_kept_reads_as_it_was() {
+    let mut approved = approved().tasks[&TaskId::from("t")].specs.approved.clone().expect("approved");
+    approved.kept.clear();
+    let stored = serde_json::to_value(&approved).unwrap();
+    assert!(stored.get("kept").is_none(), "an approved task without kept components stores no field");
+    let read: specs::ApprovedSpecs = serde_json::from_value(stored).unwrap();
+    assert_eq!(read, approved);
+    assert!(read.kept.is_empty());
+}
+
+// spec: task-flow.kept-components/at-most-fifty
+#[test]
+fn a_component_keeps_at_most_fifty_of_its_other_specs() {
+    let mut project = billing_project();
+    for n in 0..67 {
+        project = project.with(&format!("specs/billing/more{n:02}.feature"), &feature(&format!("billing.more{n:02}"), &format!("More {n}"), 1));
+    }
+    let partial = feature("billing.partial", "Partial refunds", 1);
+    let check = specs::check(&project, &changes(&[(PARTIAL_PATH, Some(&partial))]), &specs::NoImages);
+    let billing = &check.kept["billing"];
+    assert_eq!(billing.specs.len(), 50);
+    assert_eq!(billing.more, 20, "70 other specs: 67 added here and the 3 the project already had, 50 kept");
+    let ids: Vec<String> = billing.specs.iter().map(|spec| spec.id.clone()).collect();
+    let first: Vec<String> = (0..50).map(|n| format!("billing.more{n:02}")).collect();
+    assert_eq!(ids, first, "the first 50 in the order of their identifiers");
 }
 
 // ---- A decision on the specs the user has still to make is a wait for the user ----

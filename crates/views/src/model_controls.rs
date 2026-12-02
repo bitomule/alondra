@@ -53,10 +53,10 @@ fn profile_actions(provider: Provider, profile: ModelProfile, slug: &str, contex
     if let Some(mut model) = common::action(Verb::ModelProfile, &subject, 0, t!(context.lang, "Choose model", "Elegir modelo"), Style::Secondary) {
         model.id = ActionId::new(Verb::ModelProfile, &subject, 0, (!version.is_empty()).then(|| version.into())).expect("profile identity is valid").to_string();
         model.presentation = super::Presentation::Menu;
-        if has_default(&catalogs) { model.options.push(super::ActionOption { id: "auto".into(), label: provider_default(provider, context), description: None, style: Style::Plain, input: super::Input::None, key: None }); }
+        if has_default(&catalogs) { model.options.push(super::ActionOption { id: "auto".into(), label: provider_default(provider, context), description: None, style: Style::Plain, input: super::Input::None, key: None, link: None }); }
         for catalog in &catalogs { for item in catalog.models.iter().filter(|item| !item.hidden) {
             let id = format!("model:{}", ModelKey { provider, model: item.model.clone() }.wire_id());
-            if !model.options.iter().any(|option| option.id == id) { model.options.push(super::ActionOption { id, label: item.display_name.clone(), description: Some(item.model.clone()), style: Style::Plain, input: super::Input::None, key: None }); }
+            if !model.options.iter().any(|option| option.id == id) { model.options.push(super::ActionOption { id, label: item.display_name.clone(), description: Some(item.model.clone()), style: Style::Plain, input: super::Input::None, key: None, link: None }); }
         } }
         model.enabled = !model.options.is_empty() && !version.is_empty();
         if !model.enabled { model.disabled_reason = Some(t!(context.lang, "Refresh models for this provider first", "Actualiza primero los modelos de este proveedor").into()); }
@@ -65,9 +65,9 @@ fn profile_actions(provider: Provider, profile: ModelProfile, slug: &str, contex
     if let Some(RoleModelPolicy::OrderedCandidates { candidates }) = policy && let Some(candidate) = candidates.first()
         && let Some(mut effort) = common::action(Verb::ModelProfile, &subject, 0, t!(context.lang, "Reasoning effort", "Esfuerzo de razonamiento"), Style::Secondary) {
         effort.id = ActionId::new(Verb::ModelProfile, &subject, 0, (!version.is_empty()).then(|| version.into())).expect("profile identity is valid").to_string(); effort.presentation = super::Presentation::Menu;
-        effort.options.push(super::ActionOption { id: "effort:auto".into(), label: effort_default(context), description: None, style: Style::Plain, input: super::Input::None, key: None });
+        effort.options.push(super::ActionOption { id: "effort:auto".into(), label: effort_default(context), description: None, style: Style::Plain, input: super::Input::None, key: None, link: None });
         for native in catalogs.iter().flat_map(|catalog| &catalog.models).filter(|item| item.model == candidate.model).flat_map(|item| &item.reasoning_efforts) {
-            let id = format!("effort:{native}"); if !effort.options.iter().any(|option| option.id == id) { effort.options.push(super::ActionOption { id, label: common::effort_label(native, context.lang).unwrap_or(native).into(), description: None, style: Style::Plain, input: super::Input::None, key: None }); }
+            let id = format!("effort:{native}"); if !effort.options.iter().any(|option| option.id == id) { effort.options.push(super::ActionOption { id, label: common::effort_label(native, context.lang).unwrap_or(native).into(), description: None, style: Style::Plain, input: super::Input::None, key: None, link: None }); }
         }
         effort.enabled = !version.is_empty(); actions.push(effort);
     }

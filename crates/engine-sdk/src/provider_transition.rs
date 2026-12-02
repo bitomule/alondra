@@ -302,12 +302,18 @@ pub(crate) fn request_stage(domain:&Arc<dyn Runtime>,task:&TaskId)->Result<bool,
     let selected=backend.for_provider(held.provider,domain.home()).map_err(failure)?;
     let host_directory=selected.state_root.join(execution.instance().as_str());
     let denied=alondra_daemon_engine_model::LaunchOptions::load(&host_directory).map(|options|options.disallowed_tools).map_err(failure)?;
-    let decision=domain.engine().select_account(domain.home(),&intent,&denied,alondra_core::now_millis())?;
+    let now=alondra_core::now_millis();
+    let trial=initial.trial_arm_due(held).and_then(|arm|domain.engine().select_account(domain.home(),&arm.selection(&intent),&denied,now).ok().map(|decision|(decision,arm)));
+    let (decision,trial_arm)=match trial{
+        Some((decision,arm))=>(decision,Some(arm)),
+        None=>(domain.engine().select_account(domain.home(),&intent,&denied,now)?,None),
+    };
     let id=format!("stage-{}",alondra_foundation::random_hex(16));
-    let reason=format!("The {} takes the task over. {}",handover.to.as_str(),decision.reason).chars().take(1900).collect::<String>();
+    let arm_reason=trial_arm.as_ref().map(|arm|format!(" It runs the implementer trial's arm {} at effort {}.",arm.model,arm.reasoning_effort)).unwrap_or_default();
+    let reason=format!("The {} takes the task over. {}{arm_reason}",handover.to.as_str(),decision.reason).chars().take(1900).collect::<String>();
     let pending=PendingTaskSelection{account:decision.account.clone(),model:decision.selection.clone(),reason:reason.clone()};
     let expected_selection=initial.task_selection_stamp(task).unwrap_or_default();
-    let command=envelope(&**domain,&format!("{id}-begin"),Command::BeginStageHandover{task_id:task.clone(),expected_selection:expected_selection.clone(),transition:id.clone(),pending});
+    let command=envelope(&**domain,&format!("{id}-begin"),Command::BeginStageHandover{task_id:task.clone(),expected_selection:expected_selection.clone(),transition:id.clone(),pending,trial_arm});
     domain.own(scope(&**domain)?,|owner|{
         if owner.state().lifecycle_of(task)?.execution()!=Some(&execution){return Err(DomainError::new("stale_execution","The task's execution changed; the change of role waits for the next look").into())}
         let source=owner.selection_source(task,host_directory)?;

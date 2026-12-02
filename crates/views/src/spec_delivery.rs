@@ -60,6 +60,12 @@ fn delivery_task<'a>(interaction: &Interaction, context: &'a RenderContext<'_>) 
     context.domain.tasks.get(task_id)
 }
 
+/// The task of a final delivery and what its validation delivered, when it delivered one.
+pub(super) fn delivery_task_of<'a>(interaction: &Interaction, context: &'a RenderContext<'_>) -> Option<(&'a Task, &'a DeliveredValidation)> {
+    let task = delivery_task(interaction, context)?;
+    Some((task, task.validation.delivered(&interaction.id)?))
+}
+
 /// Whether every validation of a scenario is valid on the delivered commit.
 fn all_valid(scenario: &DeliveredScenario) -> bool {
     scenario.states.iter().all(|(_, state)| state == "valid")
@@ -188,7 +194,7 @@ fn plain_scenario(scenario: &DeliveredScenario, context: &RenderContext<'_>) -> 
     }
 }
 
-fn delivered_sheet(spec: &DeliveredSpec, delivered: &DeliveredValidation, task: &Task, context: &RenderContext<'_>) -> SpecSheet {
+pub(super) fn delivered_sheet(spec: &DeliveredSpec, delivered: &DeliveredValidation, task: &Task, step_marks: bool, context: &RenderContext<'_>) -> SpecSheet {
     let lang = context.lang;
     let after = |path: &str| spec.parts.get(path).cloned();
     let before = |path: &str| spec.base_parts.get(path).cloned();
@@ -197,6 +203,7 @@ fn delivered_sheet(spec: &DeliveredSpec, delivered: &DeliveredValidation, task: 
         after: Some(Version { text: source, parts: &after }),
         before: spec.base.as_deref().map(|text| Version { text, parts: &before }),
         titles: &spec.decisions,
+        step_marks,
     }, None, lang).ok());
     let mut sheet = built.unwrap_or_else(|| SpecSheet {
         id: format!("spec:{}", spec.id),
@@ -275,7 +282,7 @@ fn delivered_items(delivered: &DeliveredValidation, task: &Task, context: &Rende
             "**{valid} de {scenarios} escenarios validados** en el commit `{head}`. Un juicio es el veredicto de un validador, nunca un hecho que mostró un test.",
             head = &delivered.head[..delivered.head.len().min(7)])));
     }
-    items.extend(delivered.specs.iter().map(|spec| Item::SpecSheet(Box::new(delivered_sheet(spec, delivered, task, context)))));
+    items.extend(delivered.specs.iter().map(|spec| Item::SpecSheet(Box::new(delivered_sheet(spec, delivered, task, false, context)))));
     if !delivered.suites.is_empty() {
         let suites = delivered.suites.iter().map(|suite| {
             let result = suite.verdict.map(|v| verdict_word(v, context)).unwrap_or_else(|| state_word(&suite.state, context));

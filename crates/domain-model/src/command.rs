@@ -841,6 +841,10 @@ pub enum Command {
         profiles: alondra_core::model_selection::ModelProfiles,
         version: String,
     },
+    /// The implementer trial the options configure now; none when they configure none.
+    RecordImplementerTrial {
+        trial: Option<alondra_core::model_selection::ImplementerTrial>,
+    },
     SetModelProfile {
         provider: alondra_core::accounts::Provider,
         profile: alondra_core::model_selection::ModelProfile,
@@ -884,6 +888,9 @@ pub enum Command {
         expected_selection: String,
         transition: String,
         pending: alondra_core::model_selection::PendingTaskSelection,
+        /// The arm of the implementer trial `pending` runs, when the task takes one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        trial_arm: Option<alondra_core::model_selection::TrialArm>,
     },
     /// The author proposes the specs that go with its plan. Alondra fills `check` with what the
     /// engine reads of the task's worktree with them; whatever the agent sends there is replaced.

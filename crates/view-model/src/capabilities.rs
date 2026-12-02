@@ -8,7 +8,7 @@ pub struct ClientCapabilities(u8);
 pub struct InvalidCapabilities;
 
 impl ClientCapabilities {
-    pub const SUPPORTED: [&'static str; 4] = ["account_presentation", "model_selection", "provider_accounts", "spec_fields"];
+    pub const SUPPORTED: [&'static str; 5] = ["account_presentation", "model_selection", "provider_accounts", "spec_fields", "spec_map"];
 
     pub fn parse(value: &str) -> Result<Self, InvalidCapabilities> {
         if value.len() > 256 { return Err(InvalidCapabilities); }
@@ -48,6 +48,16 @@ impl ClientCapabilities {
     }
 
     pub fn adapt_view(self, view: &mut View, lang: Lang) {
+        let draws_map = self.contains("spec_map");
+        view.sections.retain_mut(|section| match section.only.take() {
+            Some(crate::Only::SpecMap) => draws_map,
+            Some(crate::Only::NoSpecMap) => !draws_map,
+            None => true,
+        });
+        if !draws_map {
+            view.tabs.clear();
+            view.sections.iter_mut().for_each(|section| section.tab = None);
+        }
         for section in &mut view.sections {
             for action in &mut section.actions { self.adapt_action(action, lang); }
             for item in &mut section.items { self.adapt_item(item, lang); }
@@ -128,6 +138,7 @@ impl ClientCapabilities {
                 if let Some(action) = &mut card.reply { self.adapt_action(action.on_client(), lang); }
             }
             Item::SpecSheet(sheet) => for action in &mut sheet.actions { self.adapt_action(action, lang); },
+            Item::SpecMap(map) => for node in &mut map.nodes { for action in &mut node.actions { self.adapt_action(action, lang); } },
             _ => {}
         }
     }

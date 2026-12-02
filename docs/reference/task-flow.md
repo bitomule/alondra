@@ -92,6 +92,15 @@ Alondra reads the delivered commit again when it starts, from the task's worktre
 gone, from the project's repository, and joins it with the validations it saved. When the commit
 cannot be read, the daemon's log says why and the card keeps saying the evidence is not available.
 
+## The components a task keeps
+<!-- section: task-flow.kept-components-overview explains: task-flow.kept-components, decision:a-task-keeps-the-components-its-specs-touch -->
+
+Each time a task's specs are proposed, edited or changed, Alondra keeps with them, for each
+component they touch, its boundary and the title and number of scenarios of up to 50 of its other
+specs, read from the worktree with the change over it. Approving keeps them with the approved
+specs. The screens of the task's specs draw the components from there, so they still draw after
+the worktree is gone; a task stored before this reads with none.
+
 ## How a round reads its commits
 <!-- section: task-flow.round-readings-overview explains: task-flow.round-readings -->
 
@@ -170,8 +179,9 @@ turn running is refused because there is nothing to interrupt.
 <!-- section: task-flow.boundary-overview explains: task-flow.boundary, boundary:task-flow -->
 
 The component owns the domain's rules for stages, specs, validation, continuations, the close of
-a task's pull request and the settlement of stalled nodes. They decide on the domain's state alone
-and read a worktree only through the spec engine and the domain's ports, the only component they
-depend on being the spec engine. Their tests are the files each suite of the boundary lists: the
-rules, views and reading suites, the stalls suite of the rules, the stages and disk pauses suites of
-the Agent SDK's owner, and the orchestrator tools suite of the whole engine.
+a task's pull request and the settlement of stalled nodes, and the specs a task keeps. They decide
+on the domain's state alone and read a worktree only through the spec engine and the domain's
+ports, the only component they depend on being the spec engine. Their tests are the files each
+suite of the boundary lists: the rules, views and reading suites, the stalls suite of the rules,
+the stages and disk pauses suites of the Agent SDK's owner, and the orchestrator tools suite of the
+whole engine.
