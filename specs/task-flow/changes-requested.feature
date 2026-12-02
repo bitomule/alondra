@@ -24,7 +24,7 @@ Feature: A delivery the user sent back for changes no longer waits for the user
     And its node took the request in a turn, started a command in the background and ended the turn
     When the command is still running
     Then the task's state is "running"
-    And the orchestrator's overview gives the task the activity "working"
+    And the orchestrator's overview gives the task the activity "own_work"
     And the task list of the app counts the task among those that work and among none of those that wait
     And the detail of the task says "Making changes"
     And no screen says the result waits for the user's review
