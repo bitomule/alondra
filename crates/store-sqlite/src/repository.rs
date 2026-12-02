@@ -741,6 +741,7 @@ fn ensure_nothing_removed(before: &DomainState, after: &DomainState) -> Result<(
     kept("merge authorization", &before.merge_authorizations, &after.merge_authorizations)?;
     kept("stack readiness", &before.stack_readiness, &after.stack_readiness)?;
     kept("merge verdict", &before.merge_verdicts, &after.merge_verdicts)?;
+    kept("branch refresh", &before.branch_refreshes, &after.branch_refreshes)?;
     kept("hook hold", &before.holds, &after.holds)?;
     for (source, checklist) in before.checklists.iter().filter(|(id, _)| !after.checklists.contains_key(*id)) {
         let mut recipients = after.tasks.values().filter(|task|
@@ -1029,6 +1030,12 @@ pub(super) fn save_changes(
                 params![pr.0, observed.head, serde_json::to_string(&observed.verdict)?])?;
         }
     }
+    for (pr, refresh) in &after.branch_refreshes {
+        if before.branch_refreshes.get(pr) != Some(refresh) {
+            exec(c, "INSERT INTO branch_refreshes(pr_id,from_head,to_head,state) VALUES(?1,?2,?3,?4) ON CONFLICT(pr_id) DO UPDATE SET from_head=excluded.from_head, to_head=excluded.to_head, state=excluded.state",
+                params![pr.0, refresh.from_head, refresh.to_head, refresh.state.as_str()])?;
+        }
+    }
     for (t, prior) in &tasks {
         save_task_stack(c, t, *prior)?;
     }
@@ -1086,6 +1093,9 @@ pub(super) fn save_changes(
     if before.branch_update != after.branch_update {
         exec(c, "INSERT INTO branch_update(singleton,method) VALUES(1,?1) ON CONFLICT(singleton) DO UPDATE SET method=excluded.method",
             params![after.branch_update.id()])?;
+    }
+    if before.disk_short != after.disk_short {
+        exec(c, "INSERT INTO disk_room(singleton,short) VALUES(1,?1) ON CONFLICT(singleton) DO UPDATE SET short=excluded.short", params![after.disk_short])?;
     }
     crate::sdd_record::write_trial(c, before.implementer_trial.as_ref(), after.implementer_trial.as_ref())?;
     if before.account_usage != after.account_usage {
@@ -1503,6 +1513,15 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
     }
     drop(stored);
     drop(verdicts);
+    let mut refreshes = c.prepare("SELECT pr_id, from_head, to_head, state FROM branch_refreshes")?;
+    let mut stored = refreshes.query([])?;
+    while let Some(row) = stored.next()? {
+        let (pr, text): (String, String) = (row.get(0)?, row.get(3)?);
+        let refresh_state = alondra_domain_model::BranchRefreshState::parse(&text).ok_or_else(|| anyhow::anyhow!("branch refresh of {pr} is {text}"))?;
+        state.branch_refreshes.insert(pr.clone().into(), alondra_domain_model::BranchRefresh { pr_id: pr.into(), from_head: row.get(1)?, to_head: row.get(2)?, state: refresh_state });
+    }
+    drop(stored);
+    drop(refreshes);
     let mut models = c.prepare("SELECT task_id, model, chosen_by FROM task_models")?;
     let mut stored = models.query([])?;
     while let Some(row) = stored.next()? {
@@ -1745,6 +1764,10 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
     let stored: bool = c.query_row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='branch_update'", [], |r| r.get::<_, i64>(0))? == 1;
     if stored && let Some(method) = c.query_row("SELECT method FROM branch_update WHERE singleton=1", [], |r| r.get::<_, String>(0)).optional()? {
         state.branch_update = alondra_domain_model::BranchUpdate::parse(&method).with_context(|| format!("an unknown branch update {method:?}"))?;
+    }
+    let stored: bool = c.query_row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='disk_room'", [], |r| r.get::<_, i64>(0))? == 1;
+    if stored {
+        state.disk_short = c.query_row("SELECT short FROM disk_room WHERE singleton=1", [], |r| r.get::<_, bool>(0)).optional()?.unwrap_or(false);
     }
     state.implementer_trial = crate::sdd_record::read_trial(c)?;
     let mut usage = c.prepare("SELECT usage FROM account_usage ORDER BY rowid")?;

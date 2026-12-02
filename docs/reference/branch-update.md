@@ -12,6 +12,16 @@ Some files are records derived from the rest of the repository, like the spec le
 
 A node that presents a pull request whose only conflicts with its base are derived files gets its branch brought up to date instead of a conflict to resolve. The presentation is refused once with `pr_branch_updated`, naming the new head, and the node presents again at that head. If an entry taken from the base no longer holds there, the presentation is refused naming it to validate again, as for any delivery. A conflict in any other file is refused with `pr_conflicts`, as before.
 
+## A pull request already in your hands
+<!-- section: branch-update.delivered-pr-overview explains: branch-update.delivered-pr, decision:a-branch-update-is-recorded-before-it-is-pushed -->
+
+When a pull request you already have, or have accepted, conflicts with its base only in derived files, Alondra brings it up to date as it does when a node presents it. If you had accepted it and nothing the branch recorded expired, it is merged at its new head without asking you again and without waking the node. If something expired, the node is told only the entries to validate again. If any other file conflicts, if the pull request is stacked on another or targets a branch other than the repository's default, the node gets the conflict as before.
+
+## How an update is remembered
+<!-- section: branch-update.refresh-record-overview explains: branch-update.refresh-record -->
+
+Before pushing, Alondra records the update of the pull request (from the head it holds to the head it will push). When GitHub reports the new head, the delivery, your acceptance and the authorization to merge move to it instead of being taken away; a head nobody announced still takes them away. The record is planned, pushed, then settled or dropped, one per pull request, and survives a restart: after one, Alondra reads GitHub and either carries on from the pushed head or drops what was never pushed.
+
 ## What counts as changed after validation
 <!-- section: task-flow.changes-from-the-base-overview explains: task-flow.changes-from-the-base -->
 

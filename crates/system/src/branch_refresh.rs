@@ -3,6 +3,7 @@
 //! moves and no file of the worktree changes until it is pushed with a lease on the head read.
 use alondra_domain_model::specs::{self, Files, SpecMode, SETTINGS_PATH};
 use alondra_domain_model::BranchUpdate;
+use alondra_engine_ports::spec_worktrees::SpecWorktrees as _;
 use alondra_engine_ports::branch_refresh::{
     BranchRefresher, Planned, Refresh, RefreshRequest, BRANCH_MOVED, DERIVED_ATTRIBUTE, DIRTY_WORKTREE, WORKTREE_ELSEWHERE,
 };
@@ -40,6 +41,23 @@ impl BranchRefresher for GitBranchRefresher {
             });
         }
         git(root, &["reset", "--quiet", "--keep", &refresh.new_head]).map(|_| ())
+    }
+
+    fn expired(&self, worktree: &Path, commit: &str) -> Result<Vec<String>, String> {
+        let files = crate::spec_worktree::GitSpecWorktrees.commit(worktree, commit)?;
+        match specs::mode(&*files) {
+            Ok((SpecMode::Off, _)) => return Ok(vec![]),
+            Ok(_) => {}
+            Err(problem) => return Err(problem.located()),
+        }
+        let project = specs::engine::load(&*files).map_err(|problems| {
+            problems.iter().take(10).map(|p| format!("{}:{}: {}", p.path, p.line, p.message)).collect::<Vec<_>>().join("; ")
+        })?;
+        let mut subjects: Vec<String> = project.report(None).items.iter()
+            .filter(|item| item.state != specs::engine::State::Valid)
+            .map(|item| item.subject.clone()).collect();
+        subjects.dedup();
+        Ok(subjects)
     }
 }
 
