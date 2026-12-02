@@ -201,13 +201,15 @@ pub fn read_delivery(port: &dyn SpecWorktrees, state: &DomainState, task_id: &Ta
 
 /// What Alondra reads for a delivery it holds for `task_id`: each commit of its open pull requests
 /// it has not read yet, against the commit GitHub reports its base branch at, or why it cannot.
+/// A pull request GitHub did not answer for (`tips` has none) is not read: that says nothing about
+/// the commit, so nothing is recorded and the next round reads it again.
 pub fn read_held(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId, tips: &BTreeMap<PrId, GitHubBase>) -> Vec<CommitReading> {
     let Some(task) = state.tasks.get(task_id) else { return vec![] };
     let root = port.own(state, task_id);
     let allowed = state.allowed_specs(task);
-    state.open_prs(task).filter(|pr| task.validation.reading_of(&pr.head, false).is_none()).map(|pr| {
-        let Some(root) = &root else { return unreadable(&pr.head, "the task has no worktree left to read it in") };
-        let Some(tip) = tips.get(&pr.id) else { return unreadable(&pr.head, "GitHub did not report the base branch of its pull request") };
-        read_commit(port, root, task, &pr.head, Some(tip), &allowed).unwrap_or_else(|why| unreadable(&pr.head, &why))
+    state.open_prs(task).filter(|pr| task.validation.reading_of(&pr.head, false).is_none()).filter_map(|pr| {
+        let tip = tips.get(&pr.id)?;
+        let Some(root) = &root else { return Some(unreadable(&pr.head, "the task has no worktree left to read it in")) };
+        Some(read_commit(port, root, task, &pr.head, Some(tip), &allowed).unwrap_or_else(|why| unreadable(&pr.head, &why)))
     }).collect()
 }
