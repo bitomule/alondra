@@ -64,7 +64,7 @@
                 "text": "Blocks Add the CSV export",
                 "tone": "warning"
               },
-              "subtitle": "Claude Code's sign-in expired and a task waits. Open Terminal on the Mac, run claude and sign in with /login, then press I signed in.",
+              "subtitle": "The Claude sign-in expired and a task waits. Open Terminal on the Mac, run claude and sign in with /login, then press I signed in.",
               "timestamps": [
                 {
                   "at": "2026-11-15T09:01:10.000+00:00",
@@ -75,7 +75,7 @@
               "title": "Sign in to Claude outside Alondra",
               "title_is_separate": true,
               "type": "card",
-              "why": "Claude Code's sign-in expired and a task waits. Open Terminal on the Mac, run claude and sign in with /login, then press I signed in."
+              "why": "The Claude sign-in expired and a task waits. Open Terminal on the Mac, run claude and sign in with /login, then press I signed in."
             }
           ]
         },
@@ -242,7 +242,8 @@
       "account_presentation",
       "model_selection",
       "provider_accounts",
-      "spec_fields"
+      "spec_fields",
+      "spec_map"
     ],
     "version": "<version>",
     "views_protocol": {

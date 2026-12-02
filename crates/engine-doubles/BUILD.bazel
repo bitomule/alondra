@@ -57,3 +57,11 @@ filegroup(
     ],
     visibility = ["//:__pkg__"],
 )
+
+filegroup(
+    name = "branch_update_files",
+    srcs = [
+        "src/branch_refresh.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)

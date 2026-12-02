@@ -210,6 +210,62 @@ pub struct SpecCheck {
     /// The title of each decision the changed specs cite, by identifier.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub decisions: BTreeMap<String, String>,
+    /// Each component the changed specs touch, by identifier, as the worktree holds it with the
+    /// change over it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub kept: BTreeMap<String, KeptComponent>,
+}
+
+/// The most other specs of one component a task keeps.
+pub const MAX_KEPT_SPECS: usize = 50;
+
+/// A component a task's specs touch: its boundary and what its other specs are.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeptComponent {
+    /// The path of its boundary file.
+    pub path: String,
+    /// What its boundary file holds.
+    pub boundary: String,
+    /// The first specs of the component the change does not touch, by identifier.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub specs: Vec<KeptSpec>,
+    /// How many more specs the component has that are not kept.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub more: usize,
+}
+
+fn is_zero(value: &usize) -> bool { *value == 0 }
+
+/// A spec of a touched component that the change leaves as it is.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeptSpec {
+    pub id: String,
+    pub path: String,
+    pub title: String,
+    pub scenarios: usize,
+}
+
+fn parent(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
+
+fn kept_components(project: &engine::Project, read: &dyn Files, changes: &SpecFiles, dirs: &SpecDirs) -> BTreeMap<String, KeptComponent> {
+    let touched: BTreeSet<&str> = changes.keys()
+        .filter(|path| matches!(dirs.kind(path), Some(SpecFileKind::Spec | SpecFileKind::Boundary)))
+        .map(|path| parent(path)).collect();
+    let mut kept = BTreeMap::new();
+    for component in project.components().iter().filter(|component| touched.contains(parent(&component.path))) {
+        let boundary = read.read(&component.path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).unwrap_or_default();
+        let mut others: Vec<KeptSpec> = project.specs().iter()
+            .filter(|loaded| loaded.component == component.id && !changes.contains_key(&loaded.path))
+            .map(|loaded| KeptSpec { id: loaded.spec.id.clone(), path: loaded.path.clone(), title: loaded.spec.title.clone(), scenarios: loaded.spec.scenarios.len() })
+            .collect();
+        others.sort_by(|a, b| a.id.cmp(&b.id));
+        let more = others.len().saturating_sub(MAX_KEPT_SPECS);
+        others.truncate(MAX_KEPT_SPECS);
+        kept.insert(component.id.clone(), KeptComponent { path: component.path.clone(), boundary, specs: others, more });
+    }
+    kept
 }
 
 impl SpecCheck {
@@ -292,6 +348,9 @@ pub struct ApprovedSpecs {
     /// The approved files Alondra has still to write into the worktree.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub unwritten: BTreeSet<String>,
+    /// The components the approved specs touch, as they were kept when approved.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub kept: BTreeMap<String, KeptComponent>,
 }
 
 impl ApprovedSpecs {
@@ -313,6 +372,7 @@ impl ApprovedSpecs {
     /// `base` is what the base branch held of each file when the change was read.
     pub fn merge(&mut self, files: &SpecFiles, check: &SpecCheck, base: &SpecFiles) {
         self.parts.extend(check.parts.iter().map(|(path, part)| (path.clone(), part.clone())));
+        self.kept.extend(check.kept.iter().map(|(id, kept)| (id.clone(), kept.clone())));
         let before = &check.before;
         for (path, text) in files {
             match self.approved_again(path, text.as_ref(), base) {
@@ -479,7 +539,7 @@ impl TaskSpecs {
 
     pub fn approve(&mut self, card: &InteractionId, revision: Revision, level: SpecLevel, files: &SpecFiles, check: &SpecCheck) {
         let approved = self.approved.get_or_insert_with(|| ApprovedSpecs {
-            card: card.clone(), revision, level, mode: check.mode, files: SpecFiles::new(), before: BTreeMap::new(), dirs: check.dirs.clone(), parts: BTreeMap::new(), unwritten: BTreeSet::new(),
+            card: card.clone(), revision, level, mode: check.mode, files: SpecFiles::new(), before: BTreeMap::new(), dirs: check.dirs.clone(), parts: BTreeMap::new(), unwritten: BTreeSet::new(), kept: BTreeMap::new(),
         });
         approved.merge(files, check, &check.before);
     }
@@ -663,14 +723,16 @@ pub fn check(base: &dyn Files, changes: &SpecFiles, images: &dyn KeptImages) -> 
     }).collect();
     let promoted = accepted(changes, &dirs);
     let read = Overlay { base, changes: &promoted, images };
-    if let Err(found) = engine::load(&read) {
-        problems.extend(found.iter().map(SpecProblem::from_engine));
+    let mut kept = BTreeMap::new();
+    match engine::load(&read) {
+        Ok(project) => kept = kept_components(&project, &read, changes, &dirs),
+        Err(found) => problems.extend(found.iter().map(SpecProblem::from_engine)),
     }
     problems.sort_by(|a, b| (&a.path, a.line, &a.code).cmp(&(&b.path, b.line, &b.code)));
     problems.dedup();
     let (parts, shared) = crate::spec_parts::cited_parts(&read, base, changes, &dirs, images);
     let decisions = crate::spec_parts::decision_titles(&read, changes.keys().filter(|path| dirs.kind(path) == Some(SpecFileKind::Spec)).map(String::as_str), &dirs);
-    SpecCheck { mode, problems, before, dirs, parts, shared, decisions }
+    SpecCheck { mode, problems, before, dirs, parts, shared, decisions, kept }
 }
 
 /// Why the settings file `bytes` (`None` when there is none) cannot be read, if it cannot.
@@ -1321,6 +1383,19 @@ pub fn date_of(millis: i64) -> String {
 /// The short name an edit screen gives a file or a scenario of a proposal.
 pub fn handle(text: &str) -> String {
     fingerprint_of(Some(text.as_bytes())).chars().skip("sha256:".len()).take(12).collect()
+}
+
+/// The edit that takes out of `draft` what the extra of an action names: `rmsc-<handle>`,
+/// `rmspec-<handle>` or `rmdec-<handle>`.
+pub fn removal(draft: &SpecDraft, extra: &str) -> Option<SpecEdit> {
+    let (op, h) = extra.split_once('-')?;
+    let file = || file_of(draft, h).map(str::to_owned);
+    match op {
+        "rmsc" => scenario_of(draft, h).map(|(path, scenario)| SpecEdit::RemoveScenario { path, scenario }),
+        "rmspec" => file().map(|path| SpecEdit::RemoveSpec { path }),
+        "rmdec" => file().map(|path| SpecEdit::RemoveDecision { path }),
+        _ => None,
+    }
 }
 
 pub fn scenario_handle(path: &str, id: &str) -> String {

@@ -259,7 +259,8 @@
       "account_presentation",
       "model_selection",
       "provider_accounts",
-      "spec_fields"
+      "spec_fields",
+      "spec_map"
     ],
     "version": "<version>",
     "views_protocol": {

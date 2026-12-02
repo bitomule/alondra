@@ -4,7 +4,7 @@
   "view": "task",
   "key": "task:t-651c38484cd2f34e74d5107ba05f7f15",
   "client": "tui",
-  "version": "v3ddd58b408d22d49",
+  "version": "ve08f02e48e193906",
   "cursor": "cursor-1",
   "title": "Restore the native review experience",
   "status": {
@@ -125,11 +125,11 @@
             },
             {
               "label": "1. Autor",
-              "value": "Opus · 3,12 $"
+              "value": "Opus · Claude · 3,12 $"
             },
             {
               "label": "2. Implementador",
-              "value": "Sonnet · 0,95 $"
+              "value": "Sonnet · Claude · 0,95 $"
             }
           ]
         }

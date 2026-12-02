@@ -4,7 +4,7 @@
   "view": "task_specs",
   "key": "task_specs:t-1",
   "client": "ios",
-  "version": "va8aec32c075aed95",
+  "version": "v259c2bfc9efa4dcb",
   "cursor": "cursor-1",
   "title": "Specs of “Build a feature”",
   "status": {
@@ -151,7 +151,8 @@
             }
           ]
         }
-      ]
+      ],
+      "only": "no_spec_map"
     },
     {
       "id": "documents",
@@ -219,7 +220,8 @@
             }
           ]
         }
-      ]
+      ],
+      "only": "no_spec_map"
     },
     {
       "id": "specs",
@@ -353,7 +355,467 @@
             }
           ]
         }
-      ]
+      ],
+      "only": "no_spec_map"
+    },
+    {
+      "id": "spec_map",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "spec_map",
+          "stage": "Plan waiting for approval · Light",
+          "summary": "1 component · 1 spec · 1 scenario: 1 new",
+          "nodes": [
+            {
+              "id": "summary",
+              "kind": "summary",
+              "title": "Summary",
+              "open": true,
+              "blocks": [
+                {
+                  "type": "facts",
+                  "items": [
+                    {
+                      "label": "Level",
+                      "value": "Light: up to 5 scenarios and low risk"
+                    }
+                  ]
+                },
+                {
+                  "type": "lines",
+                  "label": "Components it touches",
+                  "lines": [
+                    {
+                      "text": "billing",
+                      "detail": "its only spec changes",
+                      "node": "component:billing"
+                    }
+                  ]
+                }
+              ],
+              "actions": [
+                {
+                  "id": "spec_edit:t-1@7~level",
+                  "label": "Change the level",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "menu",
+                  "options": [
+                    {
+                      "id": "none",
+                      "label": "None",
+                      "description": "No new specs: the change does not alter behaviour",
+                      "style": "plain",
+                      "input": {
+                        "kind": "none"
+                      }
+                    },
+                    {
+                      "id": "light",
+                      "label": "Light",
+                      "description": "Current · Light: up to 5 scenarios and low risk",
+                      "style": "plain",
+                      "input": {
+                        "kind": "none"
+                      }
+                    },
+                    {
+                      "id": "full",
+                      "label": "Full",
+                      "description": "Full: a new boundary, or a risk of concurrency, security or stored data",
+                      "style": "plain",
+                      "input": {
+                        "kind": "none"
+                      }
+                    }
+                  ],
+                  "input": {
+                    "kind": "none"
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "N",
+                  "resolves_card": false
+                }
+              ]
+            },
+            {
+              "id": "components",
+              "kind": "group",
+              "title": "Components",
+              "open": true,
+              "actions": [
+                {
+                  "id": "",
+                  "label": "Add",
+                  "style": "plain",
+                  "role": "neutral",
+                  "presentation": "menu",
+                  "options": [
+                    {
+                      "id": "choice-0",
+                      "label": "A spec in a new component",
+                      "style": "plain",
+                      "input": {
+                        "kind": "none"
+                      },
+                      "link": {
+                        "kind": "view",
+                        "key": "task_specs:t-1:spec:new"
+                      }
+                    }
+                  ],
+                  "input": {
+                    "kind": "none"
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "a",
+                  "resolves_card": false
+                }
+              ]
+            },
+            {
+              "id": "component:billing",
+              "parent": "components",
+              "kind": "component",
+              "title": "billing",
+              "note": "1 of 1 specs",
+              "open": true,
+              "blocks": [
+                {
+                  "type": "notice",
+                  "text": "This task did not keep this component's boundary",
+                  "tone": "info"
+                },
+                {
+                  "type": "lines",
+                  "label": "Specs",
+                  "lines": [
+                    {
+                      "text": "Partial refunds",
+                      "detail": "1 scenario",
+                      "mark": {
+                        "change": "new",
+                        "symbol": "+",
+                        "word": "new"
+                      },
+                      "node": "spec:billing.partial"
+                    }
+                  ]
+                }
+              ],
+              "actions": [
+                {
+                  "id": "",
+                  "label": "Add",
+                  "style": "plain",
+                  "role": "neutral",
+                  "presentation": "menu",
+                  "options": [
+                    {
+                      "id": "choice-0",
+                      "label": "A spec",
+                      "style": "plain",
+                      "input": {
+                        "kind": "none"
+                      },
+                      "link": {
+                        "kind": "view",
+                        "key": "task_specs:t-1:spec:new"
+                      }
+                    }
+                  ],
+                  "input": {
+                    "kind": "none"
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "a",
+                  "resolves_card": false
+                }
+              ]
+            },
+            {
+              "id": "spec:billing.partial",
+              "parent": "component:billing",
+              "kind": "spec",
+              "title": "Partial refunds",
+              "mark": {
+                "change": "new",
+                "symbol": "+",
+                "word": "new"
+              },
+              "note": "1 scenario",
+              "open": false,
+              "blocks": [
+                {
+                  "type": "facts",
+                  "items": [
+                    {
+                      "label": "Spec",
+                      "value": "billing.partial"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "text": "Any amount up to what is left of the order comes back."
+                },
+                {
+                  "type": "lines",
+                  "label": "Scenarios",
+                  "lines": [
+                    {
+                      "text": "Part of an order",
+                      "detail": "test",
+                      "mark": {
+                        "change": "new",
+                        "symbol": "+",
+                        "word": "new"
+                      },
+                      "node": "scenario:billing.partial/part"
+                    }
+                  ]
+                }
+              ],
+              "actions": [
+                {
+                  "id": "",
+                  "label": "Edit",
+                  "style": "plain",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "e",
+                  "link": {
+                    "kind": "view",
+                    "key": "task_specs:t-1:spec:afcb018f02d8"
+                  },
+                  "resolves_card": false
+                },
+                {
+                  "id": "",
+                  "label": "Add",
+                  "style": "plain",
+                  "role": "neutral",
+                  "presentation": "menu",
+                  "options": [
+                    {
+                      "id": "choice-0",
+                      "label": "A scenario",
+                      "style": "plain",
+                      "input": {
+                        "kind": "none"
+                      },
+                      "link": {
+                        "kind": "view",
+                        "key": "task_specs:t-1:scenario:new-afcb018f02d8"
+                      }
+                    },
+                    {
+                      "id": "choice-1",
+                      "label": "A diagram",
+                      "style": "plain",
+                      "input": {
+                        "kind": "none"
+                      },
+                      "link": {
+                        "kind": "view",
+                        "key": "task_specs:t-1:part:diagram:safcb018f02d8:new"
+                      }
+                    },
+                    {
+                      "id": "choice-2",
+                      "label": "A mockup",
+                      "style": "plain",
+                      "input": {
+                        "kind": "none"
+                      },
+                      "link": {
+                        "kind": "view",
+                        "key": "task_specs:t-1:part:mockup:safcb018f02d8:new"
+                      }
+                    }
+                  ],
+                  "input": {
+                    "kind": "none"
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "a",
+                  "resolves_card": false
+                },
+                {
+                  "id": "spec_edit:t-1@7~rmspec-afcb018f02d8",
+                  "label": "Take out of the plan",
+                  "style": "destructive",
+                  "role": "risk",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "attachments": false,
+                  "confirm": {
+                    "title": "Take “Partial refunds” out of the plan?",
+                    "message": "It leaves the specs you approve with this plan. You can add it again while the plan waits.",
+                    "button": "Take out"
+                  },
+                  "enabled": true,
+                  "key": "x",
+                  "resolves_card": false
+                }
+              ]
+            },
+            {
+              "id": "scenario:billing.partial/part",
+              "parent": "spec:billing.partial",
+              "kind": "scenario",
+              "title": "Part of an order",
+              "mark": {
+                "change": "new",
+                "symbol": "+",
+                "word": "new"
+              },
+              "open": false,
+              "blocks": [
+                {
+                  "type": "facts",
+                  "items": [
+                    {
+                      "label": "Kind",
+                      "value": "test"
+                    },
+                    {
+                      "label": "In the spec",
+                      "value": "Partial refunds",
+                      "node": "spec:billing.partial"
+                    }
+                  ]
+                },
+                {
+                  "type": "steps",
+                  "lanes": [
+                    {
+                      "kind": "given",
+                      "label": "Given",
+                      "steps": [
+                        {
+                          "text": "a paid order of 30 EUR"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "when",
+                      "label": "When",
+                      "steps": [
+                        {
+                          "text": "10 EUR are refunded"
+                        }
+                      ]
+                    },
+                    {
+                      "kind": "then",
+                      "label": "Then",
+                      "steps": [
+                        {
+                          "text": "the customer receives 10 EUR"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "actions": [
+                {
+                  "id": "",
+                  "label": "Edit",
+                  "style": "plain",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "e",
+                  "link": {
+                    "kind": "view",
+                    "key": "task_specs:t-1:scenario:2fa414cb7ac4"
+                  },
+                  "resolves_card": false
+                },
+                {
+                  "id": "",
+                  "label": "Add",
+                  "style": "plain",
+                  "role": "neutral",
+                  "presentation": "menu",
+                  "options": [
+                    {
+                      "id": "choice-0",
+                      "label": "A diagram",
+                      "style": "plain",
+                      "input": {
+                        "kind": "none"
+                      },
+                      "link": {
+                        "kind": "view",
+                        "key": "task_specs:t-1:part:diagram:c2fa414cb7ac4:new"
+                      }
+                    },
+                    {
+                      "id": "choice-1",
+                      "label": "A mockup",
+                      "style": "plain",
+                      "input": {
+                        "kind": "none"
+                      },
+                      "link": {
+                        "kind": "view",
+                        "key": "task_specs:t-1:part:mockup:c2fa414cb7ac4:new"
+                      }
+                    }
+                  ],
+                  "input": {
+                    "kind": "none"
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "key": "a",
+                  "resolves_card": false
+                },
+                {
+                  "id": "spec_edit:t-1@7~rmsc-2fa414cb7ac4",
+                  "label": "Take out of the plan",
+                  "style": "destructive",
+                  "role": "risk",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "attachments": false,
+                  "confirm": {
+                    "title": "Take “Part of an order” out of the plan?",
+                    "message": "It leaves the specs you approve with this plan. You can add it again while the plan waits.",
+                    "button": "Take out"
+                  },
+                  "enabled": true,
+                  "key": "x",
+                  "resolves_card": false
+                }
+              ]
+            }
+          ],
+          "selected": "summary"
+        }
+      ],
+      "only": "spec_map"
     }
   ]
 }

@@ -46,3 +46,8 @@ to the phone reads «Sin margen de uso: sigue cuando una cuenta tenga margen». 
 room on any account lets new work start; a task already held keeps waiting for its own account.
 With no signed-in account at all (signed out, turned off or pay per use) the texts still say to
 check Accounts, and a known reset time is still shown as the hour the limit ends.
+
+## The card of a provider hold
+<!-- section: usage-hold.hold-card-overview explains: usage-hold.hold-card, decision:a-screen-treats-every-provider-alike -->
+
+When tasks wait because their provider's session ended, its service fails or its usage limit is reached, the card says it in one wording for every provider and only the name changes. It counts the tasks that wait on the same hold, names the account when the Mac has more than one of that provider, and for a failing service quotes what the provider said.

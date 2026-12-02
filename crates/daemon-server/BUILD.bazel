@@ -238,3 +238,11 @@ filegroup(
     ],
     visibility = ["//:__pkg__"],
 )
+
+filegroup(
+    name = "branch_update_files",
+    srcs = [
+        "src/client_routes/pr_details.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)

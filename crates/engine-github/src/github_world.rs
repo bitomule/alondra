@@ -26,6 +26,8 @@ struct Pr {
     draft: bool,
     checks: Checks,
     merge_state: MergeState,
+    /// A test said whether the PR conflicts: the remote's branches no longer decide it.
+    merge_pinned: bool,
     title: String,
     body: String,
     required: Vec<String>,
@@ -63,9 +65,41 @@ struct World {
     merges: Vec<(u64, String, MergeMethod)>,
     retargets: Vec<(u64, String)>,
     closes: Vec<(u64, String)>,
+    /// The bare repository whose branches are the pull requests' heads and bases, when a test
+    /// pushes real commits to it.
+    origin: Option<std::path::PathBuf>,
+    /// Whether the base tip and head commit merge without conflicts, as git computed it once, or
+    /// none when git could not tell.
+    merges_cleanly: BTreeMap<(String, String), Option<bool>>,
 }
 
 impl World {
+    /// Every pull request's head and base as the remote's branches hold them, and whether they
+    /// conflict there, unless a test pinned that.
+    fn follow_origin(&mut self) {
+        let Some(origin) = self.origin.clone() else { return };
+        let mut bases = BTreeSet::new();
+        for pr in self.prs.values_mut() {
+            if let Some(tip) = branch_tip(&origin, &pr.head_ref) {
+                pr.head = tip;
+            }
+            bases.insert(pr.base.clone());
+        }
+        for base in bases {
+            if let Some(tip) = branch_tip(&origin, &base) {
+                self.branches.insert(base, tip);
+            }
+        }
+        let World { prs, branches, merges_cleanly, .. } = self;
+        for pr in prs.values_mut().filter(|pr| !pr.merge_pinned && pr.state == PrState::Open) {
+            let Some(base_tip) = branches.get(&pr.base) else { continue };
+            let clean = *merges_cleanly.entry((base_tip.clone(), pr.head.clone())).or_insert_with(|| merge_tree(&origin, base_tip, &pr.head));
+            if let Some(clean) = clean {
+                pr.merge_state = if clean { MergeState::Clean } else { MergeState::Conflicting };
+            }
+        }
+    }
+
     /// The repository a name leads to now, after GitHub's redirects, unless it is gone.
     fn resolve(&self, repository: &str) -> Option<String> {
         let mut current = normalize_pr_repository(repository);
@@ -115,6 +149,32 @@ impl World {
     }
 }
 
+/// The commit branch `name` of the bare repository at `origin` is at: its loose reference, or the
+/// line of `packed-refs` that names it.
+fn branch_tip(origin: &std::path::Path, name: &str) -> Option<String> {
+    let reference = format!("refs/heads/{name}");
+    let tip = match std::fs::read_to_string(origin.join(&reference)) {
+        Ok(loose) => loose.trim().to_owned(),
+        Err(_) => std::fs::read_to_string(origin.join("packed-refs")).ok()?.lines()
+            .find_map(|line| line.strip_suffix(reference.as_str()).map(|sha| sha.trim().to_owned()))?,
+    };
+    (tip.len() == 40 && tip.bytes().all(|byte| byte.is_ascii_hexdigit())).then_some(tip)
+}
+
+/// Whether `head` merges into `base` without conflicts, as git's merge in the bare repository at
+/// `origin` says: none when git could not tell.
+fn merge_tree(origin: &std::path::Path, base: &str, head: &str) -> Option<bool> {
+    let status = std::process::Command::new("git").arg("-C").arg(origin)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1")
+        .args(["merge-tree", "--write-tree", "--quiet", base, head])
+        .stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().ok()?;
+    match status.code() {
+        Some(0) => Some(true),
+        Some(1) => Some(false),
+        _ => None,
+    }
+}
+
 fn offline() -> GhFailure {
     GhFailure::Exit(Some(1), "error connecting to api.github.com".into())
 }
@@ -148,11 +208,32 @@ impl GithubWorld {
             merges: Vec::new(),
             retargets: Vec::new(),
             closes: Vec::new(),
+            origin: None,
+            merges_cleanly: BTreeMap::new(),
         }))
     }
 
     fn world(&self) -> std::sync::MutexGuard<'_, World> {
-        self.0.lock_or_recover("a test's fixture")
+        let mut world = self.0.lock_or_recover("a test's fixture");
+        world.follow_origin();
+        world
+    }
+
+    /// The bare repository `origin` is the remote the pull requests' branches live on: a PR's
+    /// head is its branch's tip there once pushed, its base's tip is the base branch's, and
+    /// whether it conflicts is git's own merge of the two, until a test says otherwise.
+    pub fn follow(&self, origin: &std::path::Path) {
+        self.world().origin = Some(origin.to_path_buf());
+    }
+
+    /// The commit PR `number` is at on GitHub now.
+    pub fn head_of(&self, number: u64) -> String {
+        self.change(number, |pr| pr.head.clone())
+    }
+
+    /// The branch PR `number` merges from.
+    pub fn head_ref_of(&self, number: u64) -> String {
+        self.change(number, |pr| pr.head_ref.clone())
     }
 
     /// PR `number` of the world's repository, as it is now.
@@ -200,7 +281,7 @@ impl GithubWorld {
         world.prs.insert((repository, number), Pr {
             locator: format!("PR_node{key}"), key,
             head_ref: head_ref.into(), head: head.to_owned(), base: base.into(), state: PrState::Open, merged_into: None,
-            draft: false, checks: Checks::Passed, merge_state: MergeState::Clean, title: format!("Pull request {number}"),
+            draft: false, checks: Checks::Passed, merge_state: MergeState::Clean, merge_pinned: false, title: format!("Pull request {number}"),
             body: String::new(), required: Vec::new(), bypassable: Vec::new(), verdict: MergeVerdict::mergeable(), merge_failure: None, no_access: false,
             methods: vec![MergeMethod::Squash, MergeMethod::Merge, MergeMethod::Rebase],
         });
@@ -274,7 +355,10 @@ impl GithubWorld {
         self.change(number, |pr| pr.checks = checks);
     }
     pub fn set_merge_state(&self, number: u64, state: MergeState) {
-        self.change(number, |pr| pr.merge_state = state);
+        self.change(number, |pr| {
+            pr.merge_state = state;
+            pr.merge_pinned = true;
+        });
     }
     /// What GitHub says of merging the PR: a PR is mergeable until a scenario says otherwise.
     pub fn set_verdict(&self, number: u64, verdict: MergeVerdict) {

@@ -134,6 +134,11 @@ filegroup(
 filegroup(
     name = "sdd_record_files",
     srcs = [
+        "src/command.rs",
+        "src/implementer_trial.rs",
+        "src/lib.rs",
+        "src/model.rs",
+        "src/refusal.rs",
         "src/specs.rs",
         "src/stages.rs",
         "src/validation.rs",
@@ -161,6 +166,14 @@ filegroup(
     name = "disk_gate_files",
     srcs = [
         "src/node_machine.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+filegroup(
+    name = "branch_update_files",
+    srcs = [
+        "src/delivery_validation.rs",
     ],
     visibility = ["//:__pkg__"],
 )
