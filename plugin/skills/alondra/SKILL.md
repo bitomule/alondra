@@ -354,7 +354,12 @@ Pick the tool by what you need:
 - Do not end your turn while your task is open with no result, no question, no work of your own
   running and nothing you wait on through an Alondra tool: Alondra wakes you once with the reason,
   and if your next turn ends the same way, the orchestrator decides how your task goes on: it
-  tells you what to do, or closes the task.
+  tells you what to do, or closes the task. A card on your task's specs that waits for the user
+  (the change you drafted with `propose_amendment`, a decision you proposed) already is that wait:
+  end your turn and ask nothing about it. While it is open a blocking question or request to the
+  user is refused with `spec_decision_open`; ask anything else without blocking. A change of the
+  specs is decided only on its card: never ask the user about it with a question of your own,
+  before or after they decide. Alondra tells you their decision.
 - `create_document` / `revise_document`: a file the user reviews. Copy it into Alondra's files
   folder (`files/` in Alondra's home, `$ALONDRA_HOME`) and pass that path with its
   SHA256; each revision is reviewed as it is. Creating it shows the user nothing by itself.
