@@ -7,6 +7,7 @@ a-presented-pull-request-whose-ledger-expired-lists-it-again	3.87
 a-presented-pull-request-whose-only-conflicts-are-ledgers-is-brought-up-to-date	5.01
 a-presented-pull-request-with-a-real-conflict-is-refused-as-before	4.06
 a-stopped-node-told-of-its-unpresented-pr-presents-it-and-the-merge-closes-its-task	2.92
+a-task-without-approved-specs-is-not-delivered-while-its-commit-lists-scenarios-as-not-validated	3.65
 a-task-without-stages-proposes-its-specs-on-its-plan-and-validates-them-itself	4.40
 a-validator-hands-a-conflicting-pull-request-to-the-implementer	5.88
 an-implementer-who-writes-the-ledger-by-hand-cannot-deliver	6.34

@@ -105,15 +105,21 @@ impl CommitReading {
 }
 
 impl Task {
-    /// A task without stages whose specs the user approved: the agent that does its work validates
-    /// it against them, with the same round and the same gate as a task in stages.
+    /// A task without stages that works in a project with specs: the agent that does its work
+    /// validates it, with the same round as a task in stages, when the user approved its specs or
+    /// when Alondra read a commit of it that the spec engine reads as a project with specs.
     pub fn validates_itself(&self) -> bool {
-        !self.stages.staged && self.specs.approved.is_some()
+        !self.stages.staged && (self.specs.approved.is_some() || !self.validation.rounds.is_empty() || self.reads_as_project_with_specs())
     }
 
-    /// Whether its deliveries pass the guard of its validation.
+    fn reads_as_project_with_specs(&self) -> bool {
+        self.validation.readings.iter().any(|reading| reading.specs && !reading.worktree)
+    }
+
+    /// Whether its deliveries pass the whole guard of its validation: a task in stages, or a task
+    /// without stages whose specs the user approved.
     pub fn gated(&self) -> bool {
-        self.stages.staged || self.validates_itself()
+        self.stages.staged || self.specs.approved.is_some()
     }
 }
 
@@ -358,11 +364,27 @@ impl DomainState {
         })
     }
 
+    /// What the spec engine lists as not validated on a pull request's commit of a task that is not
+    /// gated, in a project with specs: what the repository's own check of specs would refuse.
+    fn not_validated(task: &Task, targets: &[DeliveryTarget]) -> Option<DeliveryCheck> {
+        targets.iter().find_map(|target| {
+            let DeliveryTarget::PullRequest { head, .. } = target else { return None };
+            let Some(reading) = task.validation.reading_of(head, false) else {
+                return task.validates_itself().then(|| DeliveryCheck::Unread(vec![head.clone()]));
+            };
+            if !reading.specs {
+                return None;
+            }
+            (!reading.owed.is_empty() || !reading.problems.is_empty())
+                .then(|| DeliveryCheck::Listed { commit: reading.commit.clone(), items: reading.owed.clone(), problems: reading.problems.clone() })
+        })
+    }
+
     /// Where a delivery of `task_id` carrying `targets` stands against its validation.
     pub fn delivery_check(&self, task_id: &TaskId, targets: &[DeliveryTarget]) -> DeliveryCheck {
         let Some(task) = self.tasks.get(task_id) else { return DeliveryCheck::NotGated };
         if !task.gated() {
-            return Self::files_without_spec(task, targets).unwrap_or(DeliveryCheck::NotGated);
+            return Self::files_without_spec(task, targets).or_else(|| Self::not_validated(task, targets)).unwrap_or(DeliveryCheck::NotGated);
         }
         if task.validation.exhausted.is_some() || task.specs.amendments.iter().any(|a| matches!(a.state, AmendmentState::Requested | AmendmentState::Proposed)) {
             return DeliveryCheck::SpecChangeOpen;
