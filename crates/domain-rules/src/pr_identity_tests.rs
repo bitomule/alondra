@@ -529,6 +529,8 @@ fn a_branch_a_node_registers_is_kept_until_a_read_says_otherwise() {
     assert_eq!(s.pull_requests[&id(OLD, 42)].branch.as_deref(), Some("csv-export"));
     register_from(&mut s, SITE_HEAD, None).expect("a new head corrects the record");
     assert_eq!(s.pull_requests[&id(OLD, 42)].branch.as_deref(), Some("csv-export"), "registering without a branch keeps it");
+    must(&mut s, Actor::System, observe(&id(OLD, 42), OLD, 1_000, confirmed_on("renamed")));
+    assert_eq!(s.pull_requests[&id(OLD, 42)].branch.as_deref(), Some("renamed"), "the first good read replaces the hint");
 }
 
 // spec: task-flow.pr-branch-advance/read-fills-the-missing-branch

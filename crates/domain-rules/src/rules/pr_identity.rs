@@ -30,10 +30,13 @@ pub(crate) fn observe_pr_address(domain: &mut DomainState, pr_id: &PrId, read: &
                 PrIdentity::Unresolvable { key: None, reason: UnresolvableReason::AddressReused, since, .. } if *since > read_started_at => Some(*since),
                 _ => None,
             };
+            let first_read = pr.identity.is_unverified();
             confirm(domain, pr_id, read, read_started_at, key, locator, current_repository);
             let pr = domain.pull_requests.get_mut(pr_id).unwrap();
-            if pr.branch.is_none() {
-                pr.branch = branch.clone().filter(|branch| !branch.is_empty());
+            if first_read || pr.branch.is_none() {
+                if let Some(read_branch) = branch.clone().filter(|branch| !branch.is_empty()) {
+                    pr.branch = Some(read_branch);
+                }
             }
             if let Some(since) = newer_miss {
                 effects.push(DomainEffect::Relocate { pr_id: pr_id.clone(), locator: domain.pull_requests[pr_id].identity.locator().cloned().unwrap() });
