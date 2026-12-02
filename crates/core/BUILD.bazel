@@ -65,6 +65,8 @@ filegroup(
 filegroup(
     name = "sdd_record_files",
     srcs = [
+        "src/model_selection.rs",
+        "src/options.rs",
         "src/metrics/sdd.rs",
         "src/metrics/sdd_tests.rs",
     ],

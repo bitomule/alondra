@@ -1869,6 +1869,9 @@ pub(crate) fn apply(
             domain.model_profiles.clone_from(profiles);
             domain.model_profiles_version.clone_from(version);
         }
+        Command::RecordImplementerTrial { trial } => {
+            record_implementer_trial(domain, actor, trial.as_ref())?;
+        }
         Command::SetModelProfile { provider, profile, policy, expected_config_version } => {
             domain.model_profile_guard(actor, *provider, *profile, policy, expected_config_version)?;
             domain.model_profiles.entry(*provider).or_default().insert(*profile, policy.clone());
@@ -4027,8 +4030,8 @@ pub(crate) fn apply(
         Command::RecordTaskStages { task_id, staged, reason, selections } => {
             record_task_stages(domain, actor, task_id, *staged, reason, selections)?;
         }
-        Command::BeginStageHandover { task_id, expected_selection, transition, pending } => {
-            begin_stage_handover(domain, actor, task_id, expected_selection, transition, pending)?;
+        Command::BeginStageHandover { task_id, expected_selection, transition, pending, trial_arm } => {
+            begin_stage_handover(domain, actor, task_id, expected_selection, transition, pending, trial_arm.as_ref())?;
         }
         Command::StageHandoverFailed { task_id, transition, refused } => {
             stage_handover_failed(domain, actor, task_id, transition.as_deref(), *refused)?;

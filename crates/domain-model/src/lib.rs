@@ -47,6 +47,8 @@ pub mod checks;
 mod schedule;
 mod situation;
 mod stages;
+pub mod implementer_trial;
+pub use implementer_trial::TrialState;
 pub mod specs;
 mod spec_parts;
 pub mod spec_card;

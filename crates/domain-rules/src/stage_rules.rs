@@ -1,6 +1,6 @@
 use super::*;
 use alondra_domain_model::{stage_input, ExecutionRole, HandoverCause, PlanApproval, RoleTool, StageHandover, TaskRun, MAX_STAGE_ATTEMPTS};
-use alondra_core::model_selection::{PendingTaskSelection, TaskSelection};
+use alondra_core::model_selection::{ImplementerTrial, PendingTaskSelection, TaskSelection, TrialArm};
 
 pub(crate) fn record_task_stages(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, staged: bool, reason: &str, selections: &BTreeMap<ExecutionRole, TaskSelection>) -> Result<()> {
     system(actor)?;
@@ -66,7 +66,7 @@ pub(crate) fn hands_over(domain: &DomainState, task_id: &TaskId, card: &Interact
         .is_some_and(|handover| handover.cause == HandoverCause::PlanApproved { card: card.clone() })
 }
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn begin_stage_handover(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, expected_selection: &str, transition: &str, pending: &PendingTaskSelection) -> Result<()> {
+pub(crate) fn begin_stage_handover(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, expected_selection: &str, transition: &str, pending: &PendingTaskSelection, trial_arm: Option<&TrialArm>) -> Result<()> {
     system(actor)?;
     domain.not_ending(task_id)?;
     nonempty(transition)?;
@@ -89,11 +89,39 @@ pub(crate) fn begin_stage_handover(domain: &mut DomainState, actor: &Actor, task
     if pending.account.provider != pending.model.model.provider || !selection.allows(&pending.account, &pending.model.model) {
         return fail("invalid_input", "The account and model the next role starts on are not the ones its selection allows");
     }
+    let enters_trial = match trial_arm {
+        None => false,
+        Some(arm) => {
+            if domain.trial_arm_due(task).as_ref() != Some(arm) {
+                return fail("stale_trial", "The implementer trial's due arm changed; pick the arm again");
+            }
+            if !arm.runs(&pending.model) {
+                return fail("invalid_input", "The implementer of a trial arm runs on that arm's model and effort");
+            }
+            task.stages.trial_arm.is_none()
+        }
+    };
+    if enters_trial {
+        domain.implementer_trial.as_mut().expect("a due arm comes from the trial").taken += 1;
+    }
     let task = domain.tasks.get_mut(task_id).expect("checked above");
+    if enters_trial {
+        task.stages.trial_arm = trial_arm.cloned();
+    }
     task.selection = Some(selection);
     task.pending_selection = Some(pending.clone());
     task.move_refused = None;
     task.stages.handover.as_mut().expect("checked above").transition = Some(transition.to_owned());
+    Ok(())
+}
+/// The options configure `trial`, or none: the domain's trial follows them, keeping its count
+/// while its arms stay the same.
+pub(crate) fn record_implementer_trial(domain: &mut DomainState, actor: &Actor, trial: Option<&ImplementerTrial>) -> Result<()> {
+    system(actor)?;
+    if let Some(trial) = trial {
+        trial.validate().map_err(|why| DomainError::new("invalid_input", why))?;
+    }
+    domain.implementer_trial = alondra_domain_model::TrialState::configure(domain.implementer_trial.as_ref(), trial);
     Ok(())
 }
 pub(crate) fn stage_handover_failed(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, transition: Option<&str>, refused: bool) -> Result<()> {

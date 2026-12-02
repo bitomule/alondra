@@ -1024,7 +1024,8 @@ truth = ["sqlite:task_stages"]
   hand holds in every role, the role's profile fills the rest) × `handover: Option<StageHandover{to,
   cause, transition, attempts, refused}>` × `approvals` (every plan the user approved: card,
   revision, generation, role; at most 32) × `runs` (every execution: generation, agent, role,
-  provider, account, model; at most 64).
+  provider, account, model; at most 64) × `trial_arm` (the arm of the implementer trial the task
+  took, M-LIFE-19; set once, never cleared).
 - **Moves**:
 
 | From | Event [guard] | Result |
@@ -1034,14 +1035,17 @@ truth = ["sqlite:task_stages"]
 | role `Author`, no handover | the user approves a plan (`AnswerQuestion` with `approve` on a `Hold::Plan` card) | approval recorded; `handover = Implementer`; the input the implementer starts from is queued (`Told`), so the author's turn ends on it; the author's decision is `HandedOver` (Claude is denied with `HANDED_OVER_PLAN`, Codex settles without a new turn) |
 | any other role, or no stages | the same approval | approval recorded only; the decision is `Allow` |
 | handover due (`transition = None`, not `refused`) | `BeginStageHandover` [system, stamp matches, no pending selection, the role's selection allows the target] | `selection` = the role's, `pending_selection` = target, `transition` set |
+| the same | `BeginStageHandover` with `trial_arm` [the arm is `trial_arm_due` now, else `stale_trial`; the target runs the arm's model and effort] | as above; a task without `trial_arm` takes it and the trial's `taken + 1`; a task that already holds it (a return to the implementer) keeps it and counts nothing |
 | handover with `transition` | `StageHandoverFailed` naming it | `transition = None`, `attempts + 1`; `refused` once `attempts = 3`, or at once when the start is refused for good (`REFUSED_STARTS`) |
 | handover due, the task has no execution, no deferred or refused move and no open start problem | `StageHandoverFailed` with no `transition` and `refused`, with its `StageStartRefused` start problem | `attempts + 1`, `refused` |
 | handover `refused` | the user answers `retry` on its `StageStartRefused` start problem | `attempts = 0`, `refused = false` |
 | a stopped-session card (`SystemCard::HostLost`, answered by `RETAKE`) is open | an open start problem on the same task | no transition: the card is folded away from Waiting for You (`folded_into_start_problem`, through `grouped_away`) so the user sees one problem card; the task's lifecycle still holds it, `close_host_lost_card` closes it when a host runs the task, and it shows again once no start problem is open |
 
 - **Engine**: `provider_transition::pass` starts every due handover (`request_stage`: account and
-  model through `select_account` with the role's selection) as a `Kind::Stage` selection change
-  (M-ENGINE-7). While the task owes a role its current execution does not play
+  model through `select_account` with the role's selection; with the due trial arm's model and
+  effort instead when `trial_arm_due` names one and an account can run it, else the role's
+  selection and no arm) as a `Kind::Stage` selection change (M-ENGINE-7). A `stale_trial`
+  refusal is only logged: the handover stays due and the next pass picks the arm again. While the task owes a role its current execution does not play
   (`owes_role_change`), no input reaches that execution and nothing relaunches or retakes it. A
   handover to a new validator (`ValidatorRetry`) is owed by the validator that works too
   (`StageHandover::owed_by`).
@@ -1276,6 +1280,44 @@ transitions = ["Running -> Met", "Running -> Unmet", "Running -> Incomplete", "I
   last 8 commits a validation needed are an in-memory copy of git's objects, never a source of
   truth: a commit never changes, a reading git could not finish is not kept, and a restart reads
   the commit again. A call running when the daemon stops stored nothing; the node sends it again.
+
+### M-LIFE-19 · Implementer trial (`TrialState`)
+
+```toml state-machine
+id = "M-LIFE-19"
+code = ["crates/domain-model/src/implementer_trial.rs::TrialState", "crates/domain-rules/src/stage_rules.rs::record_implementer_trial", "crates/domain-rules/src/stage_rules.rs::begin_stage_handover", "crates/daemon-engine/src/accounts.rs::check_current"]
+truth = ["file:options.toml", "sqlite:implementer_trial"]
+```
+
+- **Kind**: explicit, product. The user configures an implementer trial in `options.toml`
+  (`implementer_trial`: how many tasks, and two or more arms of provider, model and effort); the
+  domain keeps it with how many tasks it has taken, and hands the arms out in turn to the tasks
+  that enter it (`DomainState::trial_arm_due`: in stages, plan approved with light or full specs,
+  implementer model not chosen by hand, on the arm's provider).
+- **Components**: `trial` × `taken` × `configured`. The options are the truth of the arms and the
+  size; the domain is the truth of `taken`. The arm a task took lives in its `TaskStages`
+  (M-LIFE-15).
+- **Moves**:
+
+| From | Event [guard] | Result |
+|---|---|---|
+| none | `RecordImplementerTrial` with a trial [system, valid] | `taken = 0`, `configured` |
+| any | `RecordImplementerTrial` with the same arms | the new size; `taken` kept; `configured` |
+| any | `RecordImplementerTrial` with other arms | a new trial, `taken = 0` |
+| any | `RecordImplementerTrial` with none | `configured = false`, `taken` kept: no task enters it |
+| `configured`, `taken < tasks` | `BeginStageHandover` with the due arm, for a task without one (M-LIFE-15) | `taken + 1` |
+| `taken ≥ tasks` or not `configured` | — | `next_arm` is none: tasks run on their role's selection |
+
+- **Engine**: `check_current` compares the configured trial with the options on every check of
+  the options file and records a change; `request_stage` asks for the due arm (M-LIFE-15).
+- **Persistence and restart**: one row of `implementer_trial` (JSON), written by the commit that
+  changes the domain's trial and read with the domain; the count survives a restart.
+- **Review** (`state-machines-review.md`): one truth per fact (options: arms and size; domain:
+  `taken`); every move above is one of `configure` and `BeginStageHandover`; a full or removed
+  trial only stops handing out arms, every task still runs; a handover's arm is checked against
+  the due arm inside the command (`stale_trial`), and a return to the implementer keeps its arm
+  without counting again; persisted as above; the count changes only inside the owner's commit;
+  no timer decides anything.
 
 ## Cards, plans, documents and requests (`CARDS`)
 
@@ -4760,7 +4802,8 @@ inputs of finished tasks except `uncertain` dispatches). Each pass in its own tr
 row per ended task and is derived, never domain state. It is written by `fold` (a task whose history or spend moved on)
 and by `write_pending` (an ended task with no row, or whose last history revision is newer than the row's
 `folded_revision`), so a restart repeats the write harmlessly (one row per task, an upsert) and a reopened task is
-rewritten when it ends again. The costs of a row stay when the sessions they came from have been pruned. Nothing
+rewritten when it ends again. A row names the model of the implementer trial arm its task took (`trial_arm`, from
+`TaskStages.trial_arm`, M-LIFE-19), none outside the trial. The costs of a row stay when the sessions they came from have been pruned. Nothing
 decides by time: the fold of the 7-day samples above runs first, and the row keeps what it read.
 
 ### M-STORE-14 · Relaxed durability (`alondra_foundation::durability`, PR #493)
