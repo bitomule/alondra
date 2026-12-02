@@ -1249,7 +1249,7 @@ pub mod tests {
         let observer = FakeObserver::new();
         for answer in [Err("API rate limit already exceeded".into()), Ok(no_base_commit)] {
             observer.set(7, answer);
-            read_held(&domain, &observer).await.unwrap();
+            read_held(&domain, &observer, &Reads::new()).await.unwrap();
             assert!(domain.state().unwrap().tasks[&"t".into()].validation.readings.is_empty(), "a read GitHub failed is not a reading of the commit");
         }
     }
