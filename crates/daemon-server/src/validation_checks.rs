@@ -1212,16 +1212,22 @@ mod tests {
         let (release, gate) = std::sync::mpsc::channel();
         *repo.entered.lock().unwrap() = Some(entered);
         *repo.gate.lock().unwrap() = Some(gate);
+        let about_to_read = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let stamped = |subject: &'static str, kind: ValidationKind| {
-            let (repo, readings, state) = (repo.clone(), readings.clone(), state.clone());
+            let (repo, readings, state, about_to_read) = (repo.clone(), readings.clone(), state.clone(), about_to_read.clone());
             alondra_core::clock::spawn_blocking(move || {
+                about_to_read.store(true, std::sync::atomic::Ordering::SeqCst);
                 let mut command = record(subject, kind);
                 stamp_with(&*repo, &readings, &state, &mut command, &Tips::new()).map(|()| command)
             })
         };
         let first = stamped("billing/unit", ValidationKind::Suite);
         started.recv().unwrap();
+        about_to_read.store(false, std::sync::atomic::Ordering::SeqCst);
         let second = stamped("billing.partial/part", ValidationKind::Adequate);
+        while !about_to_read.load(std::sync::atomic::Ordering::SeqCst) {
+            std::thread::yield_now();
+        }
         release.send(()).unwrap();
         let (unit, part) = (first.await.unwrap().unwrap(), second.await.unwrap().unwrap());
         assert!(!recorded_inputs(&unit).is_empty() && !recorded_inputs(&part).is_empty());
