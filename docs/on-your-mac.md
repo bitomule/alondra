@@ -44,6 +44,8 @@ TriageTouch UI test instead creates one simulator of its own per run with `simct
 the run, under `~/Library/Developer/CoreSimulator`) and deletes it when the run ends. The first
 Bazel command also writes a launcher script, `simpool`, into `~/.local/bin` (never over
 a file it did not write) so it works in any shell; see [bazel/env/README.md](../bazel/env/README.md).
+Each `bazelisk test` writes its build events to `.bazel-bep.json` at the root of the checkout
+([.bazelrc](../.bazelrc)), replacing the previous run's; git ignores it.
 Rustc and clippy keep about 7 GB of incremental state for this repository's libraries and binaries in
 `rustc-incremental*` inside Bazel's output base, which `bazelisk clean --expunge` deletes; a release
 compiles from scratch. `make install` copies the three executables into `~/.local/bin` unless overridden; it is distinct
