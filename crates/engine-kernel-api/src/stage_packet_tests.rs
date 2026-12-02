@@ -225,6 +225,30 @@ fn the_packet_says_where_every_change_of_the_specs_stands() {
     }
 }
 
+// spec: task-flow.approval-notice/approved-before-handover-started
+#[test]
+fn a_change_approved_before_its_change_of_role_starts_is_told_by_the_new_implementers_packet() {
+    let mut s = authoring("t-refund", "Let customers get part of an order refunded");
+    propose(&mut s, "t-refund", SpecMode::Committed, &[(PARTIAL_PATH, PARTIAL)]);
+    approve(&mut s, "t-refund", PLAN);
+    written(&mut s, "t-refund");
+    hand_over(&mut s, "t-refund", "i2", 2);
+    must(&mut s, node("i2"), Command::RequestSpecChange { task_id: "t-refund".into(), reason: "A refund of zero is not covered".into() });
+    hand_over(&mut s, "t-refund", "a3", 3);
+    let zero = format!("{PARTIAL}\n  @id:zero\n  Scenario: Nothing to refund\n    Given a paid order of 30 EUR\n    When 0 EUR are refunded\n    Then the refund is refused\n");
+    must(&mut s, node("a3"), Command::ProposeAmendment { task_id: "t-refund".into(), amendment_id: "a1".into(),
+        files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(zero.as_str().into()))], check: SpecCheck { mode: SpecMode::Committed, ..Default::default() } });
+    assert!(s.tasks[&task_id("t-refund")].stages.handover.as_ref().is_some_and(|handover| handover.to == ExecutionRole::Implementer && handover.transition.is_none()),
+        "the change of role to the implementer has not started");
+    let inputs = BTreeMap::from([(ANSWER_TEXT.to_owned(), InputValue::Text("Yes, refuse zero".into()))]);
+    must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: InteractionId("spec-amendment-t-refund-a1".into()), option_id: "approve".into(), inputs });
+    written(&mut s, "t-refund");
+    hand_over(&mut s, "t-refund", "i4", 4);
+    let packet = packet(&s, "t-refund", ExecutionRole::Implementer);
+    let approved = packet.lines().find(|line| line.starts_with("- a1 ")).unwrap_or_else(|| panic!("no line for a1: {packet}"));
+    assert!(approved.contains("approved") && approved.contains("Yes, refuse zero") && approved.contains("Its files are in the worktree") && approved.contains(PARTIAL_PATH), "{approved}");
+}
+
 // spec: stage-handover.packet/failed-validations-whole
 #[test]
 fn every_failed_validation_reaches_the_implementer_whole() {

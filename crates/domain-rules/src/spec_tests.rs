@@ -274,6 +274,12 @@ fn a_change_whose_card_closed_unanswered_never_blocks_the_task_and_can_be_asked_
     let specs = specs_of(&s);
     assert_eq!(specs.amendment("a1").map(|a| a.state), Some(AmendmentState::Rejected), "the change nobody can decide is dropped");
     assert_eq!(specs.amendment("a2").map(|a| a.state), Some(AmendmentState::Requested), "and the new request waits for a draft");
+    let handover = s.tasks[&TaskId::from("t")].stages.handover.clone().expect("the task changes role to draft it");
+    assert_eq!((handover.to, handover.cause), (ExecutionRole::Author, HandoverCause::SpecChangeRequested { amendment: "a2".into() }), "the author drafts the new request");
+    begin(&mut s, "stage-4").unwrap();
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 4, resumes: false, ended_work: vec![], by_alondra: true });
+    admit(&mut s, "e", 5);
+    assert_eq!(s.tasks[&TaskId::from("t")].stages.role(), Some(ExecutionRole::Author), "the next agent is its author");
     assert_aggregate_rules(&s);
 }
 
