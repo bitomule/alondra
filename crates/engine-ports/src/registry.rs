@@ -58,6 +58,10 @@ impl Registry {
 
     /// Brings a task's branch up to date with its base when only derived files conflict; absent
     /// where nothing does.
+    pub fn delivered_updates(&self) -> Option<Arc<dyn crate::branch_refresh::DeliveredUpdates>> {
+        self.port::<dyn crate::branch_refresh::DeliveredUpdates>()
+    }
+
     pub fn branch_refresher(&self) -> Option<Arc<dyn crate::branch_refresh::BranchRefresher>> {
         self.port::<dyn crate::branch_refresh::BranchRefresher>()
     }

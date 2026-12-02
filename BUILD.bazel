@@ -138,6 +138,8 @@ filegroup(
         "//crates/domain-model:branch_update_files",
         "//crates/engine-github:branch_update_files",
         "//crates/scenarios:branch_update_files",
+        "//crates/domain-rules:branch_update_files",
+        "//crates/store-sqlite:branch_update_files",
     ],
     visibility = ["//crates/spec-engine:__pkg__"],
 )

@@ -737,6 +737,7 @@ fn ensure_nothing_removed(before: &DomainState, after: &DomainState) -> Result<(
     kept("merge authorization", &before.merge_authorizations, &after.merge_authorizations)?;
     kept("stack readiness", &before.stack_readiness, &after.stack_readiness)?;
     kept("merge verdict", &before.merge_verdicts, &after.merge_verdicts)?;
+    kept("branch refresh", &before.branch_refreshes, &after.branch_refreshes)?;
     kept("hook hold", &before.holds, &after.holds)?;
     for (source, checklist) in before.checklists.iter().filter(|(id, _)| !after.checklists.contains_key(*id)) {
         let mut recipients = after.tasks.values().filter(|task|
@@ -1023,6 +1024,12 @@ pub(super) fn save_changes(
         if before.merge_verdicts.get(pr) != Some(observed) {
             exec(c, "INSERT INTO merge_verdicts(pr_id,head,verdict) VALUES(?1,?2,?3) ON CONFLICT(pr_id) DO UPDATE SET head=excluded.head, verdict=excluded.verdict",
                 params![pr.0, observed.head, serde_json::to_string(&observed.verdict)?])?;
+        }
+    }
+    for (pr, refresh) in &after.branch_refreshes {
+        if before.branch_refreshes.get(pr) != Some(refresh) {
+            exec(c, "INSERT INTO branch_refreshes(pr_id,from_head,to_head,state) VALUES(?1,?2,?3,?4) ON CONFLICT(pr_id) DO UPDATE SET from_head=excluded.from_head, to_head=excluded.to_head, state=excluded.state",
+                params![pr.0, refresh.from_head, refresh.to_head, refresh.state.as_str()])?;
         }
     }
     for (t, prior) in &tasks {
@@ -1498,6 +1505,15 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
     }
     drop(stored);
     drop(verdicts);
+    let mut refreshes = c.prepare("SELECT pr_id, from_head, to_head, state FROM branch_refreshes")?;
+    let mut stored = refreshes.query([])?;
+    while let Some(row) = stored.next()? {
+        let (pr, text): (String, String) = (row.get(0)?, row.get(3)?);
+        let refresh_state = alondra_domain_model::BranchRefreshState::parse(&text).ok_or_else(|| anyhow::anyhow!("branch refresh of {pr} is {text}"))?;
+        state.branch_refreshes.insert(pr.clone().into(), alondra_domain_model::BranchRefresh { pr_id: pr.into(), from_head: row.get(1)?, to_head: row.get(2)?, state: refresh_state });
+    }
+    drop(stored);
+    drop(refreshes);
     let mut models = c.prepare("SELECT task_id, model, chosen_by FROM task_models")?;
     let mut stored = models.query([])?;
     while let Some(row) = stored.next()? {

@@ -78,6 +78,17 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
+# What the component branch-update reads and tests here, for the test that validates the repository's specs.
+filegroup(
+    name = "branch_update_files",
+    srcs = [
+        "src/branch_refresh_tests.rs",
+        "src/lib.rs",
+        "src/repository.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 repo_tree()
 
 # Every edit of the rules recompiles this test crate: incremental, that takes 5-15 s instead of 15-37 s

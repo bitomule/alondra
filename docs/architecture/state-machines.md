@@ -2485,6 +2485,10 @@ decides = "state"
 machine = "M-GH-13"
 triggers = "deletes stored card files after the card and task ended"
 [[timer]]
+name = "LIMIT"
+where = "crates/engine-github/src/branch_refresh_flow.rs"
+decides = "pace"
+[[timer]]
 name = "AFTER_START"
 where = "crates/engine-ports/src/local_network.rs"
 decides = "pace"
@@ -5342,6 +5346,31 @@ truth = ["derived"]
 - **Source of ownership** (as audited; see F-GH-6): `References::of` scanned only `state.interactions` and `document_revisions`
   (`files_retention.rs:205-220`). It does not look at requests, task entries or the PR image cache. See F-GH-6.
 - There is no lock with whoever writes in those folders; it decides from a state snapshot and mtime.
+
+### M-GH-14 · Update of a delivered pull request's branch (`branch_refreshes`, `branch_refresh_flow.rs`)
+
+```toml state-machine
+id = "M-GH-14"
+code = ["crates/domain-model/src/branch_refreshes.rs::BranchRefreshState", "crates/domain-rules/src/rules/branch_refresh_rules.rs::observed", "crates/engine-github/src/branch_refresh_flow.rs::bring_up_to_date"]
+truth = ["sqlite:branch_refreshes"]
+states = "crates/domain-model/src/branch_refreshes.rs::BranchRefreshState"
+variants = ["Planned", "Pushed", "Settled", "Dropped"]
+terminals = ["Settled", "Dropped"]
+initial = ["Planned"]
+transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "Pushed -> Dropped"]
+```
+
+- **Kind**: explicit, one record per pull request (`DomainState.branch_refreshes`, table `branch_refreshes`: `pr_id`, `from_head`,
+  `to_head`, `state`). Only one record per pull request is live (`Planned` or `Pushed`); a new one replaces a terminal one.
+- **Transitions**: `RecordBranchRefresh` writes `Planned` before anything is pushed. `ObservePrState` reporting `to_head`
+  moves the delivery, the authorization to merge and the review decisions to it and makes the record `Pushed`; any other
+  head, or a closed or merged pull request, makes it `Dropped`. `SettleBranchRefresh` ends a `Pushed` record once what the
+  new head left expired is known. `DropBranchRefresh` ends a `Planned` one whose push failed.
+- **Flow** (`bring_up_to_date`): only for a pull request that is not stacked and targets the default branch; plan, record,
+  push with a lease, read GitHub, settle. Nothing expired lets the merge go on; something expired goes back to the node with
+  that list; a conflict that is not derived is handed back as before.
+- **Persistence and restart**: the record survives. A `Planned` record is resolved by reading GitHub: the head is `to_head`
+  (pushed before the stop) or it is not (dropped, and a new attempt may follow). A `Pushed` one is settled. Nothing decides by time.
 
 ### Findings
 
