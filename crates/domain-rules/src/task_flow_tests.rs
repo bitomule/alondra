@@ -1531,13 +1531,24 @@ fn a_proposal_that_changes_a_boundary_keeps_the_boundary_it_proposes() {
 // spec: task-flow.kept-components/edit-keeps-the-new-component
 #[test]
 fn an_edit_that_touches_another_component_keeps_it_too() {
+    let mut s = unstaged();
     let partial = feature("billing.partial", "Partial refunds", 3);
     let proposed = changes(&[(PARTIAL_PATH, Some(&partial))]);
-    assert!(!specs::check(&billing_project(), &proposed, &specs::NoImages).kept.contains_key("payments"));
+    let check = specs::check(&billing_project(), &proposed, &specs::NoImages);
+    must(&mut s, node("a"), Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(partial.clone().into()))], check });
+    must(&mut s, Actor::System, plan_card());
+    let draft = the(&s, "t").specs.draft.clone().expect("a draft waits for approval");
+    assert!(draft.check.kept.contains_key("billing") && !draft.check.kept.contains_key("payments"));
+    let holds = feature("payments.holds", "Holds", 1);
     let mut edited = proposed;
-    edited.insert("specs/payments/holds.feature".into(), Some(specs::SpecContent::Text(feature("payments.holds", "Holds", 1))));
+    edited.insert("specs/payments/holds.feature".into(), Some(specs::SpecContent::Text(holds.clone())));
+    let files = vec![SpecFile::of(PARTIAL_PATH.into(), Some(partial.into())), SpecFile::of("specs/payments/holds.feature".into(), Some(holds.into()))];
     let check = specs::check(&billing_project(), &edited, &specs::NoImages);
-    assert!(check.kept.contains_key("billing") && check.kept["payments"].specs.iter().any(|spec| spec.id == "payments.balances"));
+    must(&mut s, user(), Command::ReviseSpecs { task_id: "t".into(), expected: draft.revision, level: SpecLevel::Light, files, check });
+    let draft = the(&s, "t").specs.draft.clone().expect("the edited draft");
+    assert!(draft.edited);
+    assert!(draft.check.kept.contains_key("billing"), "the component the proposal touched stays kept");
+    assert!(draft.check.kept["payments"].specs.iter().any(|spec| spec.id == "payments.balances"), "the edit keeps the component it touches, read from the worktree");
 }
 
 // spec: task-flow.kept-components/approval-keeps-them

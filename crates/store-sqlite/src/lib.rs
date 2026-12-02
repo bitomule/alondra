@@ -114,8 +114,8 @@ CREATE TABLE IF NOT EXISTS account_usage(provider TEXT NOT NULL, account TEXT NO
 CREATE TABLE IF NOT EXISTS account_distribution(singleton INTEGER PRIMARY KEY CHECK(singleton=1), policy TEXT NOT NULL CHECK(policy IN('margin','chain')), move_when_exhausted INTEGER NOT NULL CHECK(move_when_exhausted IN(0,1)));";
 /// How this Mac merges PRs, as the user set it in Settings; no row is the default, squash.
 const MERGE_METHOD: &str = "CREATE TABLE IF NOT EXISTS merge_method(singleton INTEGER PRIMARY KEY CHECK(singleton=1), method TEXT NOT NULL CHECK(method IN('squash','merge','rebase')));";
-/// How nodes bring their PR's base into their branch, as the user set it in Settings; no row is the default, rebase.
 const DISK_ROOM: &str = "CREATE TABLE IF NOT EXISTS disk_room(singleton INTEGER PRIMARY KEY CHECK(singleton=1), short INTEGER NOT NULL CHECK(short IN(0,1)));";
+/// How nodes bring their PR's base into their branch, as the user set it in Settings; no row is the default, rebase.
 const BRANCH_UPDATE: &str = "CREATE TABLE IF NOT EXISTS branch_update(singleton INTEGER PRIMARY KEY CHECK(singleton=1), method TEXT NOT NULL CHECK(method IN('rebase','merge')));";
 /// What each node said last as a turn of it ended; created on every open like task_models.
 const NODE_LAST_WORDS: &str = "CREATE TABLE IF NOT EXISTS node_last_words(agent_id TEXT PRIMARY KEY REFERENCES agents(id), text TEXT NOT NULL);";
