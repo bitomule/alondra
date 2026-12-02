@@ -854,7 +854,7 @@ fn the_refusal_of_a_validators_own_changes_names_the_exit() {
 
 const BOUNDARY: &str = include_str!("../../../specs/task-flow/boundary.toml");
 /// Each file the component owns, by its path in the repository.
-const OWNED: [(&str, &str); 13] = [
+const OWNED: [(&str, &str); 14] = [
     ("crates/domain-rules/src/rules/pr_identity.rs", include_str!("rules/pr_identity.rs")),
     ("crates/domain-model/src/specs.rs", include_str!("../../domain-model/src/specs.rs")),
     ("crates/domain-rules/src/rules/spec_rules.rs", include_str!("rules/spec_rules.rs")),
@@ -1181,7 +1181,7 @@ fn turn(s: &mut DomainState, generation: u64, name: &str) -> CommandOutcome {
 fn register_pr(s: &mut DomainState, agent: &str) {
     must(s, node(agent), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
 }
 fn amendment_card() -> InteractionId {
