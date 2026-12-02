@@ -19,6 +19,8 @@ mod optimistic;
 mod restore;
 mod rules;
 mod sheet;
+mod spec_editor;
+mod spec_map;
 mod mcp_servers;
 mod metrics;
 mod tasks;
@@ -70,6 +72,14 @@ mod images_tests;
 #[cfg(test)]
 #[path = "tui/tests/commands.rs"]
 mod commands_tests;
+
+#[cfg(test)]
+#[path = "tui/tests/spec_map.rs"]
+mod spec_map_tests;
+
+#[cfg(test)]
+#[path = "tui/tests/shell.rs"]
+mod shell_tests;
 #[cfg(test)]
 mod views_tests;
 
@@ -88,6 +98,8 @@ pub struct Acting {
 #[derive(Debug)]
 enum ViewActionReply {
     Outcome(Outcome),
+    /// Refused, naming the field the message is about.
+    Field { outcome: Outcome, field: String },
 }
 
 fn view_action_result(value: serde_json::Value) -> std::result::Result<ViewActionReply, Delivery> {
@@ -108,15 +120,21 @@ fn view_action_result(value: serde_json::Value) -> std::result::Result<ViewActio
             body: None,
             next: None,
         },
-        Some("rejected" | "no_longer_available") => Outcome {
-            kind: OutcomeKind::Refused,
-            title: message(tr!(
-                "Action could not be completed",
-                "No se pudo completar la acción"
-            )),
-            body: None,
-            next: None,
-        },
+        Some("rejected" | "no_longer_available") => {
+            let outcome = Outcome {
+                kind: OutcomeKind::Refused,
+                title: message(tr!(
+                    "Action could not be completed",
+                    "No se pudo completar la acción"
+                )),
+                body: None,
+                next: None,
+            };
+            return Ok(match value["field"].as_str() {
+                Some(field) => ViewActionReply::Field { outcome, field: field.to_owned() },
+                None => ViewActionReply::Outcome(outcome),
+            });
+        }
         _ => {
             return Err(Delivery::Answered(None));
         }
@@ -235,6 +253,7 @@ enum ModalThen {
         label: String,
     },
     Quit,
+    DiscardEditor,
 }
 
 /// A device asking to use Alondra on this Mac, as `/devices/pending` lists it.
@@ -536,6 +555,9 @@ pub enum Target {
         /// A secret: drawn hidden, and never kept for the next process.
         #[serde(default)]
         secret: bool,
+        /// What the action is about besides the words, sent with them as its fields.
+        #[serde(default)]
+        fields: std::collections::BTreeMap<String, String>,
     },
     /// A message to an agent or the orchestrator; the text is filled in when it is sent.
     Message {
@@ -782,6 +804,8 @@ pub struct App {
     pub search: Option<Search>,
     pub composer: Option<Composer>,
     pub reader: Option<Reader>,
+    /// A card with tabs open: its tabs, and the map of its specs when the tab on screen holds it.
+    pub shell: Option<spec_map::Shell>,
     pub reviews: HashMap<Key, Review>,
     chip_seq: u64,
     /// What alondrad knows about the Mac and its sessions beyond the domain.
@@ -1279,6 +1303,7 @@ impl App {
             search: None,
             composer: None,
             reader: None,
+            shell: None,
             reviews: HashMap::new(),
             chip_seq: 0,
             runtime: None,
@@ -1704,6 +1729,7 @@ impl App {
                 self.run_view_action_confirmed(&action, option, &selected, epoch);
             }
             ModalThen::Quit => self.pending_flow = Some(Flow::QuitNow),
+            ModalThen::DiscardEditor => self.close_editor(),
             ModalThen::Changed {
                 request,
                 action_id,
@@ -2051,6 +2077,9 @@ impl App {
                 key,
                 result: Ok(view),
             } => {
+                if self.editor_view_arrived(&key, &view) {
+                    return;
+                }
                 if self.rules_read(&key) {
                     self.rules_loaded(Ok(&view));
                 }
@@ -2088,6 +2117,7 @@ impl App {
                     self.card_view_asked = None;
                     self.view_data_epoch = Some(view.data_epoch.clone());
                     self.card_view = Some(view);
+                    self.shell_view_arrived();
                 }
             }
             Msg::ViewCard {
@@ -2205,7 +2235,7 @@ impl App {
                     if let Some(k) = key {
                         self.reviews.remove(&k);
                         if self.reader.as_ref().is_some_and(|reader| reader.key == k) {
-                            self.reader = None;
+                            self.close_reading();
                         }
                     }
                     self.flash(text);
@@ -2296,8 +2326,13 @@ impl App {
 
     fn view_action_done(&mut self, request: Value, result: Result<ViewActionReply, Delivery>) {
         let command = request["command_id"].as_str().unwrap_or_default();
+        let mut refused_field = None;
         let outcome = match result {
             Ok(ViewActionReply::Outcome(outcome)) => outcome,
+            Ok(ViewActionReply::Field { outcome, field }) => {
+                refused_field = Some(field);
+                outcome
+            }
             Err(Delivery::Unsent | Delivery::Unanswered) => {
                 self.optimistic.failed(command, now_millis());
                 return;
@@ -2325,6 +2360,7 @@ impl App {
             None => outcome.title.clone(),
         };
         self.account_order_answered(command, applied);
+        self.save_answered(command, applied, refused_field.as_deref(), &text);
         self.rule_answered(command, applied);
         self.setting_answered(request["action_id"].as_str().unwrap_or_default(), applied);
         match outcome.kind {
@@ -2460,7 +2496,7 @@ impl App {
             .or_else(|| self.review_agents.remove(&key))
             .unwrap_or_default();
         if self.reader.as_ref().is_some_and(|reader| reader.key == key) {
-            self.reader = None;
+            self.close_reading();
         }
         self.review_sent = Some(key);
         let sent = if agent.is_empty() {
@@ -2652,6 +2688,14 @@ impl App {
             .is_some_and(|r| r.find.as_ref().is_some_and(|f| f.editing))
         {
             self.find_key(k);
+            return Flow::Go;
+        }
+        if self.shell.as_ref().is_some_and(|shell| shell.editor.as_ref().is_some_and(|editor| editor.typing.is_some())) {
+            self.editor_type_key(k);
+            return Flow::Go;
+        }
+        if self.shell.as_ref().is_some_and(|shell| shell.map.find.as_ref().is_some_and(|find| find.editing)) {
+            self.map_find_key(k);
             return Flow::Go;
         }
         if self.screen == Screen::Tasks
@@ -2914,6 +2958,7 @@ impl App {
                 acting,
                 review,
                 secret,
+                fields,
                 ..
             } => {
                 if secret {
@@ -2922,6 +2967,9 @@ impl App {
                 let mut input = json!({});
                 if !text.trim().is_empty() {
                     input["text"] = Value::String(text);
+                }
+                if !fields.is_empty() {
+                    input["fields"] = json!(fields);
                 }
                 if allow_attachments && !attachments.is_empty() {
                     let ids = attachments
@@ -3017,7 +3065,12 @@ impl App {
         self.submit_view_request(request, None);
     }
 
-    /// Opens the reader on what is selected.
+    pub(super) fn close_reading(&mut self) {
+        self.reader = None;
+        self.shell = None;
+    }
+
+    /// Opens the reader on what is selected, or the tabs of a card that has them.
     fn open_reader(&mut self) {
         if let Some(view) = self
             .card_view
@@ -3025,11 +3078,63 @@ impl App {
             .filter(|view| self.selected_view_key().as_deref() == Some(view.key.as_str()))
             .cloned()
         {
+            if view.tabs.is_empty() {
+                self.read_card_view(view, None);
+            } else {
+                self.open_shell(view);
+            }
+            return;
+        }
+        self.open_reader_of_detail();
+    }
+
+    pub(super) fn open_shell(&mut self, view: ViewDocument) {
+        let first = view.tabs.first().map(|tab| tab.id.clone());
+        let map = spec_map::map_of(&view, first.as_deref()).map(spec_map::MapState::new);
+        let on_map = map.is_some();
+        self.shell = Some(spec_map::Shell { key: view.key.clone(), tab: 0, map: map.unwrap_or_default(), reader_cursor: 0, editor: None, saving: None });
+        self.reader = None;
+        if !on_map {
+            self.read_card_view(view, first.as_deref());
+        }
+    }
+
+    /// Tab and Shift+Tab: the next tab of the card on screen, or the one before.
+    pub(super) fn switch_tab(&mut self, forward: bool) {
+        let Some(view) = self.card_view.clone().filter(|view| self.shell.as_ref().is_some_and(|shell| shell.key == view.key)) else { return };
+        let count = view.tabs.len();
+        let Some(shell) = self.shell.as_mut().filter(|_| count > 1) else { return };
+        if let Some(reader) = &self.reader {
+            shell.reader_cursor = reader.cursor;
+        }
+        shell.tab = (shell.tab + if forward { 1 } else { count - 1 }) % count;
+        let tab = view.tabs[shell.tab].id.clone();
+        let cursor = shell.reader_cursor;
+        match spec_map::map_of(&view, Some(&tab)) {
+            Some(map) => {
+                self.reader = None;
+                if let Some(shell) = self.shell.as_mut() {
+                    shell.map.settle(map);
+                }
+            }
+            None => {
+                self.read_card_view(view, Some(&tab));
+                if let Some(reader) = self.reader.as_mut() {
+                    reader.cursor = cursor.min(reader.blocks.len().saturating_sub(1));
+                    reader.settle_cursor();
+                }
+            }
+        }
+    }
+
+    fn read_card_view(&mut self, view: ViewDocument, tab: Option<&str>) {
+        {
             let title = view.title.clone().unwrap_or_else(|| view.key.clone());
             let mut text = format!("# {title}");
             let mut parts = Vec::new();
             let mut read = Vec::new();
-            for section in &view.sections {
+            let on_tab = |section: &&alondra_view_model::Section| tab.is_none() || section.tab.is_none() || section.tab.as_deref() == tab;
+            for section in view.sections.iter().filter(on_tab) {
                 for item in &section.items {
                     match item {
                         alondra_view_model::Item::Markdown(markdown) => {
@@ -3082,6 +3187,7 @@ impl App {
             let first_card = view
                 .sections
                 .iter()
+                .filter(on_tab)
                 .flat_map(|section| section.items.iter())
                 .find_map(|item| match item {
                     alondra_view_model::Item::Card(card) => Some(card),
@@ -3125,8 +3231,10 @@ impl App {
                 folds: BTreeSet::new(),
             });
             self.rebuild_reader();
-            return;
         }
+    }
+
+    fn open_reader_of_detail(&mut self) {
         if let Some(card) = self
             .card_view
             .as_ref()
@@ -3295,7 +3403,7 @@ impl App {
         let screens = self.view_navigation.len();
         let _ = self.view_action_key(k);
         if self.view_navigation.len() > screens {
-            self.reader = None;
+            self.close_reading();
         }
         if has_review
             && let Some(review) = self.reviews.get(&key)
@@ -3408,6 +3516,9 @@ impl App {
     }
 
     fn comment_block(&mut self) {
+        if self.request_change_on_passage() {
+            return;
+        }
         let Some(r) = self.reader.as_ref() else {
             return;
         };
@@ -3508,6 +3619,7 @@ impl App {
                     acting: Some(acting),
                     review: Some(key.clone()),
                     secret: false,
+                    fields: Default::default(),
                 },
                 &text,
             );

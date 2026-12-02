@@ -97,6 +97,12 @@ pub struct ViewsFeed {
     pub service: Option<alondra_view_model::Service>,
 }
 
+/// What a terminal announces to a daemon: the capabilities it draws among those the daemon offers.
+pub fn announced_capabilities(service: Option<&alondra_view_model::Service>) -> alondra_view_model::ClientCapabilities {
+    let supported = service.map(|service| service.capabilities.iter().filter(|cap| matches!(cap.as_str(), "provider_accounts" | "model_selection" | "account_presentation" | "spec_fields" | "spec_map")).cloned().collect::<Vec<_>>().join(",")).unwrap_or_default();
+    alondra_view_model::ClientCapabilities::parse(&supported).unwrap_or_default()
+}
+
 impl Client {
     /// A client of this Mac's daemon over `local`, as the transport builds one.
     pub fn over(local: Arc<dyn Local>, timeout: Duration) -> Self {
@@ -240,8 +246,7 @@ impl Client {
     }
 
     fn observe_capabilities(&self, service: Option<&alondra_view_model::Service>) -> bool {
-        let supported = service.map(|service| service.capabilities.iter().filter(|cap| matches!(cap.as_str(), "provider_accounts" | "model_selection" | "account_presentation" | "spec_fields")).cloned().collect::<Vec<_>>().join(",")).unwrap_or_default();
-        let next = alondra_view_model::ClientCapabilities::parse(&supported).unwrap_or_default();
+        let next = announced_capabilities(service);
         let mut capabilities = self.capabilities.lock().unwrap_or_else(|poison| poison.into_inner());
         if *capabilities == next { return false; }
         *capabilities = next;

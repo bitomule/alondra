@@ -3973,6 +3973,41 @@ for line in sys.stdin:
         assert!(matches!(&domain.state().interactions[&"result".into()].payload, InteractionPayload::Delivery { acceptance: None, .. }));
     }
 
+    async fn requested(home: &ActionHome, domain: &dyn alondra_engine_ports::Runtime, client: &crate::client_routes::Client, command_id: &str, extra: &str, fields: Value, text: &str) -> Value {
+        let action = ActionId::new(Verb::RequestedChange, "task", domain.state().revision, Some(extra.into())).unwrap();
+        let mut request = action_request(domain, command_id, "es", action.to_string(), None, fields);
+        request.input.text = Some(text.into());
+        execute_action(domain, client, &home.0, "test-device", request, None, || Ok(())).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_requested_change_is_asked_edited_and_removed_from_its_action_and_an_unknown_one_is_refused() {
+        let (home, domain, client) = action_home();
+        presented_plan(&*domain);
+        let held = |domain: &dyn alondra_engine_ports::Runtime| domain.state().tasks[&"task".into()].specs.requested.0.clone();
+        let element = json!({"element": "scenario:billing.refunds/full", "title": "Full refund"});
+
+        let reply = requested(&home, &*domain, &client, FIRST, "ask", element.clone(), "What if a partial refund already exists?").await;
+        assert_eq!((reply["outcome"].as_str(), reply["stamp"].as_str()), (Some("applied"), Some("Petición guardada")), "{reply}");
+        let changes = held(&*domain);
+        assert_eq!(changes.len(), 1, "{changes:?}");
+        assert_eq!((changes[0].element.as_str(), changes[0].title.as_str(), changes[0].text.as_str()), ("scenario:billing.refunds/full", "Full refund", "What if a partial refund already exists?"));
+
+        requested(&home, &*domain, &client, FIRST, "ask", element, "What if a partial refund already exists?").await;
+        assert_eq!(held(&*domain).len(), 1, "asking twice with the same request keeps one");
+
+        let edited = requested(&home, &*domain, &client, SECOND, &format!("edit-{}", changes[0].id), json!({}), "Say what happens to the second refund").await;
+        assert_eq!(edited["outcome"], "applied", "{edited}");
+        assert_eq!(held(&*domain)[0].text, "Say what happens to the second refund");
+
+        let unknown = requested(&home, &*domain, &client, "9b2e4f6a-1c3d-4e5f-8a7b-6c5d4e3f2a1b", "bogus", json!({}), "x").await;
+        assert_eq!((unknown["outcome"].as_str(), unknown["field"].as_str()), (Some("rejected"), Some("text")), "{unknown}");
+
+        let removed = requested(&home, &*domain, &client, "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f", &format!("rm-{}", changes[0].id), json!({}), "").await;
+        assert_eq!(removed["outcome"], "applied", "{removed}");
+        assert!(held(&*domain).is_empty());
+    }
+
     #[tokio::test]
     async fn changes_on_a_pr_apply_to_its_current_delivery_after_three_redeliveries() {
         let (home, domain, client) = action_home();

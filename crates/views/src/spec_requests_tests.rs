@@ -52,14 +52,29 @@ fn every_node_of_a_waiting_card_can_carry_a_requested_change() {
 // spec: task-specs-screen.requested-changes/none-once-answered
 #[test]
 fn an_answered_cards_map_carries_no_requested_change() {
-    let mut state = planned();
-    state.holds.clear();
+    let mut answered_plan = holding(planned(), three());
+    match &mut answered_plan.interactions.get_mut(&"i-1".into()).unwrap().payload {
+        InteractionPayload::Question { answer, .. } => *answer = Some(alondra_domain_model::Answer { attachments: vec![], option_id: "approve".into(), inputs: Default::default(), responder: "u".into(), at_revision: 9, decision: None }),
+        other => panic!("the plan is a question: {other:?}"),
+    }
+    let mut accepted_delivery = holding(delivery(), three());
+    match &mut accepted_delivery.interactions.get_mut(&"i-3".into()).unwrap().payload {
+        InteractionPayload::Delivery { acceptance, .. } => *acceptance = Some(alondra_domain_model::Acceptance { user_id: "u".into(), at_revision: 1, valid: true }),
+        other => panic!("the delivery is a delivery: {other:?}"),
+    }
+    for (state, key) in [(answered_plan, "card:i-1"), (accepted_delivery, "card:i-3")] {
+        let view = with_map(&state, Lang::En, key);
+        let maps = view.sections.iter().flat_map(|section| &section.items).filter(|item| matches!(item, Item::SpecMap(_))).count();
+        assert_eq!(maps, 0, "{key}: an answered card has no map to ask changes on");
+    }
+    let mut approved = holding(planned(), three());
+    approved.holds.clear();
     let (files, check) = super::spec_map_tests::proposal();
-    let task = state.tasks.get_mut(&"t-1".into()).unwrap();
+    let task = approved.tasks.get_mut(&"t-1".into()).unwrap();
     task.specs.draft = None;
     task.specs.approve(&"i-1".into(), 8, SpecLevel::Light, &files, &check);
-    let map = the_map(&with_map(&state, Lang::En, "task_specs:t-1"));
-    assert!(map.nodes.iter().all(|node| requested_action(&node.actions, "ask").is_none()), "no node asks");
+    let map = the_map(&with_map(&approved, Lang::En, "task_specs:t-1"));
+    assert!(map.nodes.iter().all(|node| requested_action(&node.actions, "ask").is_none() && requested_blocks(node).is_empty()), "the approved specs ask nothing");
     assert!(map.actions.is_empty());
 }
 

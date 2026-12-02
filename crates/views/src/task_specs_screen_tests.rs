@@ -5,10 +5,13 @@ use alondra_domain_model::specs::SpecDirs;
 use alondra_domain_model::{AmendmentState, Hold, InteractionId, SpecAmendment, SpecCheck, SpecDraft, SpecFiles, SpecLevel, SpecMode, TaskState};
 
 const BOUNDARY: &str = include_str!("../../../specs/task-specs-screen/boundary.toml");
-const OWNED: [(&str, &str); 3] = [
+const OWNED: [(&str, &str); 6] = [
     ("crates/views/src/specs.rs", include_str!("specs.rs")),
     ("crates/views/src/spec_map.rs", include_str!("spec_map.rs")),
+    ("crates/views/src/spec_requests.rs", include_str!("spec_requests.rs")),
     ("crates/view-model/src/spec_map.rs", include_str!("../../view-model/src/spec_map.rs")),
+    ("crates/cli-tui/src/tui/spec_map.rs", include_str!("../../cli-tui/src/tui/spec_map.rs")),
+    ("crates/cli-tui/src/tui/spec_editor.rs", include_str!("../../cli-tui/src/tui/spec_editor.rs")),
 ];
 
 const PARTIAL_PATH: &str = "specs/billing/partial.feature";
@@ -175,8 +178,8 @@ fn the_screens_never_reach_the_disk_the_network_a_program_or_a_thread() {
 
 // spec: task-specs-screen.boundary/depends-only-on-spec-engine
 #[test]
-fn the_only_component_the_screens_depend_on_is_the_spec_engine() {
-    assert_eq!(strings(&boundary(), "depends_on"), vec!["spec-engine".to_owned()]);
+fn the_only_components_the_screens_depend_on_are_the_spec_engine_and_the_images() {
+    assert_eq!(strings(&boundary(), "depends_on"), vec!["spec-engine".to_owned(), "tui-images".to_owned()]);
 }
 
 // ---- The map: editing it and the cards that open on it ----

@@ -37,7 +37,7 @@ incremental_rust_test(
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
     crate_name = "alondra_cli_tui",
     crate_root = "src/lib.rs",
-    compile_data = ["//:specs/new-request-composer/boundary.toml", "//:specs/tui-commands/boundary.toml", "//:specs/tui-help-gauges/boundary.toml", "//:specs/tui-images/boundary.toml", "//:specs/tui-quit/boundary.toml"],
+    compile_data = ["//:specs/new-request-composer/boundary.toml", "//:specs/tui-commands/boundary.toml", "//:specs/tui-help-gauges/boundary.toml", "//:specs/tui-images/boundary.toml", "//:specs/tui-quit/boundary.toml", "//:specs/tui-shell/boundary.toml"],
     data = [
         "//fixtures/client-v2",
         "//fixtures/markdown",
@@ -90,6 +90,20 @@ filegroup(
     name = "delivery_card_files",
     srcs = ["src/tui/sheet.rs", "src/tui/tests/sheets.rs"],
     visibility = ["//:__pkg__", "//crates/views:__pkg__"],
+)
+
+# What the components task-specs-screen and tui-shell own here and their TUI suites, for the test that
+# validates the repository's specs.
+filegroup(
+    name = "task_specs_screen_files",
+    srcs = ["src/tui/spec_map.rs", "src/tui/spec_editor.rs", "src/tui/tests/spec_map.rs"],
+    visibility = ["//:__pkg__", "//crates/views:__pkg__"],
+)
+
+filegroup(
+    name = "tui_shell_files",
+    srcs = ["src/tui.rs", "src/tui/bindings.rs", "src/tui/draw.rs", "src/tui/inbox.rs", "src/tui/view_render.rs", "src/tui/tests/shell.rs"],
+    visibility = ["//:__pkg__"],
 )
 
 # What the components settings-screen, tui-help-gauges, tui-images and tui-quit own here and their TUI suites,
