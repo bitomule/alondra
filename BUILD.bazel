@@ -65,7 +65,6 @@ filegroup(
     ]) + [
         "//tools:files",
         "//tools/sandbox:files",
-        "plugin/skills/alondra/SKILL.md",
         "plugin-orchestrator/skills/alondra-orchestrator/SKILL.md",
         "//apple/Testing/MacSnapshots:account_usage_captures",
         "//apple:account_usage_files",
