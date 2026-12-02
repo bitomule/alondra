@@ -4,6 +4,7 @@ owns = [
   "crates/views/src/task_state.rs",
   "crates/views/src/task_node.rs",
   "crates/views/src/status.rs",
+  "crates/views/src/common.rs",
 ]
 depends_on = []
 
@@ -17,4 +18,10 @@ timeout_minutes = 60
 id = "tui"
 run = ["bazelisk", "test", "//crates/cli-tui:cli_tui_test"]
 tests = ["crates/cli-tui/src/tui/tests/task_screens.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "cli"
+run = ["bazelisk", "test", "//crates/alondra:cli_api_test"]
+tests = ["crates/alondra/tests/cli_api.rs"]
 timeout_minutes = 60

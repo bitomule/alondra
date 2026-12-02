@@ -130,6 +130,7 @@ filegroup(
         "//crates/views:task_screens_files",
         "//crates/cli-tui:new_request_composer_files",
         "//crates/cli-tui:task_screens_files",
+        "//crates/alondra:task_screens_files",
         "//crates/cli-tui:tui_commands_files",
         "//crates/views:task_specs_screen_files",
         "//crates/domain-model:problem_cards_files",
