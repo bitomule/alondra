@@ -216,6 +216,15 @@ pub fn presentation_conflicts(state: &DomainState, task_id: &TaskId, url: &str, 
         with present_result and its new head. If you cannot resolve them, ask the user.", how = state.branch_update.instruction(base)))
 }
 
+/// Why the presentation is refused once Alondra brought the conflicting pull request `url` up to
+/// date with `base` at `head`, taking `base`'s version of the derived files `taken`.
+pub fn presentation_brought_up_to_date(url: &str, base: &str, head: &str, taken: &[String]) -> DomainError {
+    DomainError::new("pr_branch_updated", format!("{url} conflicted with {base} only in derived files ({}), so Alondra brought its branch up to date \
+        with {base} itself and took {base}'s version of them: the branch and your worktree are now at {head}. Nothing was presented and there is \
+        nothing to resolve: present the PR again with present_result and head {head}. If an entry taken from {base} no longer holds there, the \
+        presentation lists it to validate again.", listed(taken)))
+}
+
 fn validator_conflicts_text(url: &str, base: &str) -> String {
     format!("The pull request {url} conflicts with its base branch {base}, so nothing was presented. A validator never resolves conflicts and never rebases: \
         every validation you recorded stays recorded at its fingerprint. End your round with end_validation, saying in your findings what blocks the delivery \
@@ -242,7 +251,8 @@ pub enum DeliveryCheck {
     SpecsDiffer { unapproved: Vec<String>, other: Vec<String> },
     /// A delivered commit changes files no spec covers.
     FilesWithoutSpec { paths: Vec<String>, total: u32 },
-    /// A change of the specs still waits for its author or the user.
+    /// A decision about the specs still waits for its author or the user: a change of them, or how the
+    /// task goes on once its validation could not succeed. Nothing is delivered or told to the node until then.
     SpecChangeOpen,
     /// A validator checks the work now, and someone else delivers it.
     RoundOpen,
@@ -297,7 +307,7 @@ impl DeliveryCheck {
             Self::SpecsDiffer { unapproved, other } => ("specs_differ", specs_differ_text(unapproved, other, who.staged)),
             Self::FilesWithoutSpec { paths, total } => ("files_without_spec", files_without_spec_text(paths, *total)),
             Self::SpecChangeOpen => ("spec_change_open",
-                "Nothing was presented: a change of the specs still waits for its author or the user. The work is delivered once it is settled.".to_owned()),
+                "Nothing was presented: a decision about the specs still waits for its author or the user. The work is delivered once it is settled.".to_owned()),
             Self::RoundOpen => ("validation_open", "A validator checks this work now: end your turn, it delivers once every check passes".to_owned()),
             Self::Unmet(items) => ("validation_unmet", format!(
                 "These validations of the round are not met: {}. Send the work back with end_validation and your findings instead of delivering it", listed(items))),
@@ -387,6 +397,9 @@ impl DomainState {
         if !task.gated() {
             return Self::files_without_spec(task, targets).unwrap_or(DeliveryCheck::NotGated);
         }
+        if task.validation.exhausted.is_some() || task.specs.amendments.iter().any(|a| matches!(a.state, AmendmentState::Requested | AmendmentState::Proposed)) {
+            return DeliveryCheck::SpecChangeOpen;
+        }
         let validator = Deliverer::of(task).validates();
         let commits = delivered_commits(task, targets);
         let unread: Vec<String> = commits.iter().filter(|(commit, pr)| task.validation.reading_of(commit, pr.is_none()).is_none()).map(|(commit, _)| commit.clone()).collect();
@@ -427,13 +440,9 @@ impl DomainState {
             return check;
         }
         let readings: Vec<&CommitReading> = read.into_iter().filter(|reading| reading.specs).collect();
-        let spec_change_open = task.specs.amendments.iter().any(|a| matches!(a.state, AmendmentState::Requested | AmendmentState::Proposed));
         for reading in &readings {
             if !reading.owed.is_empty() || !reading.problems.is_empty() {
                 return DeliveryCheck::Listed { commit: reading.commit.clone(), items: reading.owed.clone(), problems: reading.problems.clone() };
-            }
-            if spec_change_open {
-                return DeliveryCheck::SpecChangeOpen;
             }
             let items = self.unrecorded(task_id, &reading.ledger);
             if !items.is_empty() || !reading.stray.is_empty() {
@@ -447,9 +456,6 @@ impl DomainState {
                     return DeliveryCheck::ChangedAfterValidation { since: round.implemented.clone(), paths: reading.changed.clone() };
                 }
             }
-        }
-        if spec_change_open {
-            return DeliveryCheck::SpecChangeOpen;
         }
         if let Some(round) = task.validation.open_round() {
             if !validator {

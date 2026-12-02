@@ -98,3 +98,10 @@ compiles_incrementally_test(
     size = "small",
     target_under_test = ":engine_kernel_test",
 )
+
+# What the component sdd-record reads here, for the test that validates the repository's specs.
+filegroup(
+    name = "sdd_record_files",
+    srcs = ["src/domain_runtime.rs"],
+    visibility = ["//:__pkg__"],
+)

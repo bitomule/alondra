@@ -1,8 +1,8 @@
 //! The task flow, the rules suite of the component `task-flow`: a task without stages proposes and
 //! validates its own specs, a task that continues another takes over its work, and what the
 //! component's rules may reach.
-use super::lifecycle_tests::{exec, must, node, sdk_turn, task, user, world};
-use super::spec_tests::{admit, answer, begin, implementing, told};
+use super::lifecycle_tests::{assert_aggregate_rules, exec, last, must, node, sdk_turn, task, user, world};
+use super::spec_tests::{admit, answer, begin, implementing, told, PARTIAL_PATH};
 use super::specs_tests::{changes, Mem, REFUNDS, REFUNDS_PATH, SETTINGS};
 use super::*;
 use crate::spec_card::AMENDMENT_PREFIX;
@@ -171,6 +171,7 @@ fn approving_the_plan_of_a_task_without_stages_keeps_its_agent_and_tells_it_to_c
     assert_eq!(approved.files.keys().cloned().collect::<Vec<_>>(), vec![REFUNDS_PATH.to_owned()], "exactly the proposed files");
     assert_eq!(the(&s, "t").stages.handover, None, "no other agent takes the task");
     must(&mut s, Actor::System, Command::RecordDecisionSettled { task_id: "t".into(), generation: 1, epoch: 7 });
+    assert!(!told(&s).iter().any(|text| text.contains("Commit them")), "nothing to commit before Alondra writes the specs: {:?}", told(&s));
     let due = the(&s, "t").specs.due();
     must(&mut s, Actor::System, Command::RecordSpecsWritten { task_id: "t".into(), written: due.iter().map(|(path, text)| (path.clone(), specs::fingerprint(text.as_ref()))).collect() });
     let said = told(&s);
@@ -1196,4 +1197,285 @@ fn an_image_the_user_approved_is_compared_with_what_was_approved() {
     let (head, base, mut allowed) = approved_evidence("captures/*.png");
     allowed.extend(changes(&[(CAPTURE_PNG, Some("approved"))]));
     assert_eq!(held_back(&head.with(CAPTURE_PNG, "other"), &base, &allowed), [CAPTURE_PNG]);
+}
+
+// ---- A decision on the specs the user has still to make is a wait for the user ----
+
+fn lifecycle(s: &DomainState) -> std::sync::Arc<alondra_domain::TaskLifecycle> {
+    s.lifecycle_of(&"t".into()).unwrap()
+}
+/// Execution `generation` starts `turn` with every input waiting for its node.
+fn start_turn(s: &mut DomainState, generation: u64, turn: &str) {
+    let mut inputs = lifecycle(s).pending_inputs().iter().map(|input| input.as_str().to_owned()).collect::<Vec<_>>().into_iter();
+    let first = inputs.next().expect("an input starts the turn");
+    let mut facts = vec![RuntimeObservation::TurnStarted { turn: turn.into(), input: first }];
+    facts.extend(inputs.map(|input| RuntimeObservation::InputConsumed { input }));
+    must(s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation, facts });
+}
+fn end_turn(s: &mut DomainState, generation: u64, turn: &str) -> CommandOutcome {
+    must(s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation, turn: turn.into(), failure: None, failed: None })
+}
+/// Execution `generation` takes every input waiting for its node in `turn`, and the turn ends with
+/// nothing of its own running.
+fn turn(s: &mut DomainState, generation: u64, name: &str) -> CommandOutcome {
+    start_turn(s, generation, name);
+    end_turn(s, generation, name)
+}
+fn register_pr(s: &mut DomainState, agent: &str) {
+    must(s, node(agent), Command::RegisterPr {
+        task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+    });
+}
+fn amendment_card() -> InteractionId {
+    InteractionId(format!("{AMENDMENT_PREFIX}t-a1"))
+}
+/// `approved`, whose agent registered its pull request and drafted a change of its specs: the
+/// change's card waits for the user.
+fn amending() -> DomainState {
+    let mut s = approved();
+    register_pr(&mut s, "a");
+    amend(&mut s);
+    s
+}
+fn amend(s: &mut DomainState) {
+    must(s, node("a"), Command::RequestSpecChange { task_id: "t".into(), reason: "A full refund also returns the shipping".into() });
+    let text = refunds().replace("receives 40 EUR", "receives 45 EUR");
+    let check = specs::check(&Mem::project(), &changes(&[(REFUNDS_PATH, Some(text.as_str()))]), &specs::NoImages);
+    must(s, node("a"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: "a1".into(), files: vec![SpecFile::of(REFUNDS_PATH.into(), Some(text.as_str().into()))], check });
+}
+/// `amending`, whose agent's turn ended waiting for the change's card.
+fn waiting() -> DomainState {
+    let mut s = amending();
+    turn(&mut s, 1, "turn-1");
+    s
+}
+/// `implementing`, whose implementer `b` asked for a change of the specs and whose new author `c`
+/// is at work on it.
+fn asked_for_a_change() -> DomainState {
+    let mut s = implementing();
+    register_pr(&mut s, "b");
+    must(&mut s, node("b"), Command::RequestSpecChange { task_id: "t".into(), reason: "A refund of zero is not covered".into() });
+    begin(&mut s, "stage-2").unwrap();
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 2, resumes: false, ended_work: vec![], by_alondra: true });
+    admit(&mut s, "c", 3);
+    s
+}
+/// The author `c` drafts the change: its card waits for the user.
+fn draft(s: &mut DomainState) {
+    let approved = crate::specs_tests::text(&the(s, "t").specs.approved.unwrap().files, PARTIAL_PATH).unwrap().to_owned();
+    let zero = format!("{approved}\n  @id:zero\n  Scenario: Nothing to refund\n    Given a paid order of 30 EUR\n    When 0 EUR are refunded\n    Then the refund is refused\n");
+    let check = specs::check(&Mem::project().with(PARTIAL_PATH, &approved), &changes(&[(PARTIAL_PATH, Some(&zero))]), &specs::NoImages);
+    must(s, node("c"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: "a1".into(), files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(zero.as_str().into()))], check });
+}
+fn stall_cases(s: &DomainState) -> Vec<InteractionId> {
+    s.interactions.values().filter(|i| is_stall_case(i)).map(|i| i.id.clone()).collect()
+}
+/// The turn that just ended waits for the user's answer on `card`: nobody wakes the node or tells
+/// it anything, no case goes to the orchestrator, the task reads as waiting for the user, and its
+/// host may close while the session waits.
+fn waits_for(s: &DomainState, ended: &CommandOutcome, card: &InteractionId) {
+    assert_eq!(lifecycle(s).awaits(), Some(&alondra_domain::Await::User(card.clone())), "{:?}", last(s, "t"));
+    assert!(matches!(last(s, "t"), LifecycleRecord::TurnEnded { wake: None, awaits: Some(_), .. }), "nobody wakes the node: {:?}", last(s, "t"));
+    assert!(lifecycle(s).pending_inputs().is_empty(), "the node is told nothing");
+    assert!(stall_cases(s).is_empty(), "no case for the orchestrator");
+    assert!(!ended.effects.iter().any(|e| matches!(e, DomainEffect::NotifyOrchestrator { .. } | DomainEffect::NotifyAgent { .. })), "{:?}", ended.effects);
+    assert_eq!(s.live_state(&"t".into()), alondra_domain::Several::new([card.clone()]).map(alondra_domain::LiveState::WaitingUser));
+    assert_eq!(the(s, "t").state, TaskState::NeedsYou, "the task reads as waiting for the user");
+    assert!(s.host_releasable(&"t".into()), "the host may close while the session waits");
+    assert_aggregate_rules(s);
+}
+/// What the node was told reaches it: the wait is over and its next turn starts with it.
+fn goes_on(s: &DomainState, says: &str) {
+    assert!(told(s).last().is_some_and(|text| text.contains(says)), "{:?}", told(s));
+    assert_eq!(lifecycle(s).awaits(), None, "what the node is told ends the wait");
+    assert_eq!(lifecycle(s).activity(), alondra_domain::ActivityView::Starting);
+    assert_aggregate_rules(s);
+}
+
+// spec: task-flow.spec-decision-wait/waits-for-the-user
+#[test]
+fn the_agent_of_a_task_without_stages_that_ends_its_turn_after_drafting_a_change_of_its_specs_waits_for_the_user() {
+    let mut s = amending();
+    let ended = turn(&mut s, 1, "turn-1");
+    waits_for(&s, &ended, &amendment_card());
+}
+
+// spec: task-flow.spec-decision-wait/waits-for-the-user
+#[test]
+fn an_implementer_that_ends_its_turn_while_the_change_its_author_drafted_waits_for_the_user_waits_for_it() {
+    let mut s = asked_for_a_change();
+    draft(&mut s);
+    begin(&mut s, "stage-3").unwrap();
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 3, resumes: false, ended_work: vec![], by_alondra: true });
+    admit(&mut s, "d", 4);
+    let ended = turn(&mut s, 4, "turn-1");
+    waits_for(&s, &ended, &amendment_card());
+}
+
+// spec: task-flow.spec-decision-wait/author-hands-over
+#[test]
+fn the_author_that_ends_its_turn_after_drafting_the_change_hands_the_task_over_without_being_woken() {
+    let mut s = asked_for_a_change();
+    start_turn(&mut s, 3, "turn-1");
+    draft(&mut s);
+    let ended = end_turn(&mut s, 3, "turn-1");
+    assert!(matches!(last(&s, "t"), LifecycleRecord::TurnEnded { wake: None, .. }), "{:?}", last(&s, "t"));
+    assert!(stall_cases(&s).is_empty() && !ended.effects.iter().any(|e| matches!(e, DomainEffect::NotifyOrchestrator { .. })), "no case for the orchestrator");
+    assert!(told(&s).last().is_some_and(|text| *text == stage_input(ExecutionRole::Implementer)), "only the implementer's input waits, never a reminder: {:?}", told(&s));
+    assert_eq!(lifecycle(&s).pending_inputs().len(), 1, "nothing else waits for the author");
+    assert_eq!(lifecycle(&s).awaits(), None, "the implementer's input waits for the next stage, so the author's turn records no wait of its own");
+    assert_eq!(s.open_spec_decision(&"t".into()), Some(&amendment_card()), "the change's card is what the task waits for");
+    assert_eq!(the(&s, "t").state, TaskState::NeedsYou, "the task reads as waiting for the user");
+    begin(&mut s, "stage-3").unwrap();
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 3, resumes: false, ended_work: vec![], by_alondra: true });
+    assert_eq!(the(&s, "t").state, TaskState::NeedsYou, "the handover closes the author's host and the task still waits for the user");
+    assert_aggregate_rules(&s);
+}
+
+// spec: task-flow.spec-decision-wait/waits-for-the-user
+#[test]
+fn the_agent_that_ends_its_turn_after_proposing_a_decision_waits_for_the_user() {
+    let mut s = approved();
+    register_pr(&mut s, "a");
+    let base = Mem::project();
+    let fields = DecisionFields { id: "refunds-in-euros".into(), title: "Refunds are paid in euros".into(), context: "c".into(), decision: "d".into(), consequences: "e".into(), confirmation: "f".into(), supersedes: vec![] };
+    let dirs = specs::check(&base, &SpecFiles::new(), &specs::NoImages).dirs;
+    let files = specs::decision_files(&fields, "2026-12-01", &dirs, &base).unwrap();
+    let check = specs::check(&base, &files, &specs::NoImages);
+    must(&mut s, node("a"), Command::ProposeDecision { task_id: "t".into(), decision: fields, files, check });
+    let card = the(&s, "t").specs.proposed_decisions[0].card.clone();
+    let ended = turn(&mut s, 1, "turn-1");
+    waits_for(&s, &ended, &card);
+}
+
+// spec: task-flow.spec-decision-wait/waits-for-the-user
+#[test]
+fn the_agent_that_ends_its_turn_after_its_validation_ran_out_waits_for_the_user() {
+    let mut s = approved();
+    register_pr(&mut s, "a");
+    for _ in 0..crate::validation::MAX_VALIDATION_ROUNDS {
+        must(&mut s, node("a"), ready());
+        must(&mut s, node("a"), record(ValidationVerdict::Unmet));
+        must(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "A full refund still pays 30 EUR".into() });
+    }
+    let card = the(&s, "t").validation.exhausted.clone().expect("the user decides how the task goes on");
+    let ended = turn(&mut s, 1, "turn-1");
+    waits_for(&s, &ended, &card);
+}
+
+// spec: task-flow.spec-decision-wait/decided-goes-on
+#[test]
+fn the_rejection_reaches_the_agent_and_it_goes_on_with_its_margin_back() {
+    let mut s = waiting();
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().stalls = 2;
+    answer(&mut s, amendment_card(), crate::spec_card::REJECT, Some("Shipping is never refunded")).unwrap();
+    goes_on(&s, "Shipping is never refunded");
+    assert!(told(&s).last().unwrap().contains("not made"), "{:?}", told(&s));
+    assert_eq!(the(&s, "t").stalls, 0);
+}
+
+// spec: task-flow.spec-decision-wait/decided-goes-on
+#[test]
+fn the_approval_reaches_the_agent_once_its_files_are_written_and_it_goes_on_with_its_margin_back() {
+    let mut s = waiting();
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().stalls = 2;
+    let before = told(&s).len();
+    answer(&mut s, amendment_card(), crate::spec_card::APPROVE, None).unwrap();
+    assert_eq!(the(&s, "t").stalls, 0);
+    assert!(!told(&s)[before..].iter().any(|text| text.contains("Commit them")), "nothing to commit before Alondra writes the files: {:?}", told(&s));
+    let due = the(&s, "t").specs.due();
+    must(&mut s, Actor::System, Command::RecordSpecsWritten { task_id: "t".into(), written: due.iter().map(|(path, text)| (path.clone(), specs::fingerprint(text.as_ref()))).collect() });
+    goes_on(&s, "Commit them");
+}
+
+fn blocking_question(id: &str, blocking: bool) -> Command {
+    Command::AskQuestion {
+        attachments: vec![], interaction_id: id.into(), scope: Scope::Task { task_id: "t".into() }, recipient: Recipient::User,
+        body: "The task waits for your decision on its specs".into(), blocking,
+        options: vec![QuestionOption { id: "ok".into(), label: "Understood".into(), description: None }, QuestionOption { id: "close".into(), label: "Close the task".into(), description: None }],
+        card: CardSpec::new(CardKind::Decide, "Decide on the change of the specs").why("The task waits for it"),
+    }
+}
+fn problem(id: &str) -> Command {
+    Command::RaiseProblem {
+        attachments: vec![], interaction_id: id.into(), scope: Scope::Task { task_id: "t".into() }, body: "The task may end up closed".into(),
+        options: vec![QuestionOption { id: "close".into(), label: "Close the task".into(), description: None }],
+        card: CardSpec::new(CardKind::Problem, "The task may end up closed").why("It stopped three times"),
+    }
+}
+
+// spec: task-flow.spec-decision-wait/refused-at-origin
+#[test]
+fn while_a_change_of_the_specs_waits_no_second_card_is_sent_for_that_wait() {
+    let mut s = amending();
+    let cards = s.interactions.len();
+    let refused = exec(&mut s, node("a"), blocking_question("again", true)).unwrap_err();
+    assert_eq!(refused.code, "spec_decision_open");
+    assert!(refused.message.contains("already waits for the user's decision on its specs") && refused.message.contains("blocking false"), "{}", refused.message);
+    let action = Command::RequestAction {
+        attachments: vec![], interaction_id: "do".into(), scope: Scope::Task { task_id: "t".into() }, recipient: Recipient::User,
+        body: "Approve the change".into(), blocking: true, options: vec![QuestionOption { id: "done".into(), label: "Done".into(), description: None }],
+        card: CardSpec { verify: Some("The card is answered".into()), ..CardSpec::new(CardKind::Do, "Approve the change of the specs").why("The task waits for it") },
+    };
+    assert_eq!(exec(&mut s, node("a"), action).unwrap_err().code, "spec_decision_open");
+    let refused = exec(&mut s, orchestrator(), problem("closing")).unwrap_err();
+    assert_eq!(refused.code, "spec_decision_open");
+    assert!(refused.message.contains("not stopped"), "{}", refused.message);
+    assert_eq!(s.interactions.len(), cards, "nothing reaches the user");
+    must(&mut s, node("a"), blocking_question("other", false));
+    assert!(s.open(&s.interactions[&InteractionId::from("other")]), "a question that does not block reaches the user as usual");
+    assert!(s.interactions.values().all(|i| !i.withdrawn), "no card about the task is withdrawn");
+    answer(&mut s, amendment_card(), crate::spec_card::REJECT, None).unwrap();
+    must(&mut s, node("a"), blocking_question("after", true));
+    must(&mut s, orchestrator(), problem("later"));
+}
+
+// spec: task-flow.spec-decision-wait/withdrawn-lapses
+#[test]
+fn a_card_on_the_specs_withdrawn_unanswered_wakes_the_agent_as_an_empty_turn() {
+    let mut s = waiting();
+    s.retire(&amendment_card());
+    must(&mut s, Actor::System, Command::RecordSpecSettings { task_id: "t".into(), problem: None });
+    let LifecycleRecord::AwaitEnded { wake: Some(_), text: Some(text), stalled: true, .. } = last(&s, "t") else { panic!("the agent is woken: {:?}", last(&s, "t")) };
+    assert_eq!(text, EmptyTurn::UnpresentedPr { number: 7 }.wake_text());
+    assert_eq!(lifecycle(&s).awaits(), None);
+}
+
+// spec: task-flow.spec-decision-wait/stored-duplicate
+#[test]
+fn a_task_that_already_holds_a_question_repeating_the_wait_waits_and_goes_on_once_the_user_decides() {
+    let mut s = approved();
+    register_pr(&mut s, "a");
+    must(&mut s, node("a"), blocking_question("again", true));
+    amend(&mut s);
+    let card = amendment_card();
+    let ended = turn(&mut s, 1, "turn-1");
+    assert!(matches!(last(&s, "t"), LifecycleRecord::TurnEnded { wake: None, awaits: Some(_), .. }), "{:?}", last(&s, "t"));
+    assert!(stall_cases(&s).is_empty() && !ended.effects.iter().any(|e| matches!(e, DomainEffect::NotifyOrchestrator { .. })));
+    assert_eq!(the(&s, "t").state, TaskState::NeedsYou);
+    assert!(s.open(&s.interactions[&card]) && s.open(&s.interactions[&InteractionId::from("again")]), "both stay open");
+    answer(&mut s, card, crate::spec_card::REJECT, Some("Shipping is never refunded")).unwrap();
+    goes_on(&s, "Shipping is never refunded");
+    assert!(s.open(&s.interactions[&InteractionId::from("again")]), "nothing is withdrawn");
+}
+
+// spec: task-flow.spec-decision-wait/no-delivery-while-waiting
+#[test]
+fn while_a_change_of_the_specs_waits_its_open_pull_request_is_neither_delivered_nor_sent_back() {
+    let mut s = waiting();
+    must(&mut s, Actor::System, covering(HEAD, true, vec![], 0, vec![alondra_domain_model::SpecFileChange { path: REFUNDS_PATH.into(), approved: false }]));
+    let cards = s.interactions.len();
+
+    let refused = exec(&mut s, node("a"), present_pull_request("result-1", PR, HEAD)).unwrap_err();
+    assert_eq!(refused.code, "spec_change_open", "{}", refused.message);
+
+    let closed = exec(&mut s, orchestrator(), Command::CancelTask { task_id: "t".into(), reason: None });
+    assert!(closed.is_err(), "closing the task changes nothing while the change waits: {closed:?}");
+    assert_eq!(s.interactions.len(), cards, "nothing reaches the user");
+    assert!(lifecycle(&s).pending_inputs().is_empty(), "the agent is told nothing: {:?}", told(&s));
+    assert!(stall_cases(&s).is_empty(), "no case for the orchestrator");
+    assert_eq!(lifecycle(&s).awaits(), Some(&alondra_domain::Await::User(amendment_card())), "the task still waits for the user on the change's card");
+    assert_eq!(the(&s, "t").state, TaskState::NeedsYou);
+    assert_aggregate_rules(&s);
 }

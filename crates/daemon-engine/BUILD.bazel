@@ -129,6 +129,13 @@ filegroup(
     visibility = ["//crates/alondra:__pkg__", "//crates/cli-report:__pkg__", "//crates/alondrad:__pkg__", "//crates/daemon-server:__pkg__"],
 )
 
+# An input of the component account-usage, for the test that validates the repository's specs.
+filegroup(
+    name = "account_usage_files",
+    srcs = ["src/domain_orchestrator_tools.rs"],
+    visibility = ["//:__pkg__"],
+)
+
 # What the component usage-hold owns, reads and tests here, for the test that validates the repository's specs.
 filegroup(
     name = "usage_hold_files",

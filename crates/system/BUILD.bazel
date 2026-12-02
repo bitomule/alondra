@@ -32,6 +32,7 @@ incremental_rust_test(
     crate_name = "alondra_system",
     crate_root = "src/lib.rs",
     edition = "2024",
+    compile_data = ["//:specs/branch-update/boundary.toml"],
     data = ["//agent-host:fake-codex.py"],
     # Bazel test-setup resolves a relative HOME to this test's TEST_TMPDIR.
     env = {"HOME": ".", "FIXTURE_CODEX_NATIVE": "$(rootpath //agent-host:fake-codex.py)", "TEST_EXECS": "/bin/df /bin/mv /bin/sh /usr/bin/git /usr/bin/id /usr/bin/python3 /usr/sbin/diskutil tmpdir"},
@@ -83,7 +84,23 @@ compiles_incrementally_test(
 filegroup(
     name = "disk_gate_files",
     srcs = [
+        "src/disk_tests.rs",
         "src/machine.rs",
+        "BUILD.bazel",
+        "src/disk.rs",
+        "src/lib.rs",
+        "src/rehearsal.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+filegroup(
+    name = "branch_update_files",
+    srcs = [
+        "src/branch_refresh.rs",
+        "src/branch_refresh_tests.rs",
+        "src/lib.rs",
+        "src/spec_worktree.rs",
     ],
     visibility = ["//:__pkg__"],
 )

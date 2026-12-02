@@ -8,6 +8,7 @@ owns = [
   "crates/views/src/tasks.rs",
 ]
 inputs = [
+  "crates/views/src/card.rs",
   "crates/domain-model/src/provider_access.rs",
   "crates/core/src/usage.rs",
   "crates/daemon-engine/src/accounts.rs",

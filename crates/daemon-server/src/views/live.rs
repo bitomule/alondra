@@ -502,10 +502,7 @@ async fn gather_inner(
 ) -> Snapshot {
     let state = snapshot.state();
     client.view_observation.add(if clock_only { Metric::GatherSampler } else { Metric::GatherShared }, 1);
-    let (exhausted, waits_for_session, waits_for_room) = match client.api.live.usage(&*client.domain) {
-        Some(standing) if standing.no_session => (None, true, standing.no_usage),
-        standing => (standing, false, false),
-    };
+    let (exhausted, waits_for_session, waits_for_room) = alondra_engine_ports::orchestrator::Exhausted::header_reading(client.api.live.usage(&*client.domain));
     let waiting = waiting_to_start(client, state);
     let read = Stored::read(client, state, &waiting, keys, clock_only);
     let (launches, refusals, retries) = (read.launches, read.refusals, read.retries);
@@ -607,6 +604,13 @@ async fn gather_inner(
         ))
     } else { vec![] };
     drop(published);
+    let mut gauges = gauges;
+    if let Some(bar) = client.api.admission.low_disk_bar(&*client.domain, lang) {
+        match gauges.iter_mut().find(|gauge| gauge.id == bar.id) {
+            Some(own) => *own = bar,
+            None => gauges.push(bar),
+        }
+    }
     let request_times = if clock_only { BTreeMap::new() } else { read.request_times
         .into_iter()
         .map(|(id, at)| (id.0, timestamp(at)))

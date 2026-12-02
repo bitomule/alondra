@@ -8,7 +8,7 @@
 //! A new node starts only with room for its build on top of what the nodes at work may still take
 //! (`disk_peaks`), above the low line, so the builds never take the disk under it. Under the floor
 //! (`under_floor`), lower than the low line, the estimates fell short: the nodes' next turns wait.
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 /// Where a Mac keeps its writable data; `/` on any other system.
@@ -101,10 +101,30 @@ pub fn io_no_space(error: &std::io::Error) -> bool {
 }
 
 
+/// A volume builds can write to: where it is mounted and its space.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Volume {
+    pub mount: PathBuf,
+    pub space: Space,
+}
+
+impl Volume {
+    /// What the user calls it: the last folder of where it is mounted.
+    pub fn name(&self) -> String {
+        self.mount.file_name().unwrap_or(self.mount.as_os_str()).to_string_lossy().into_owned()
+    }
+}
+
 /// The Mac's disk, as the engine reads it.
 pub trait Disk: Send + Sync {
     /// The space of the volume `path` is on.
     fn space(&self, path: &Path) -> Option<Space>;
+    /// The volume `path` is on, following links, or of its nearest folder that exists when it does
+    /// not; none when it cannot be read or cannot take a build: read-only or on the network.
+    fn volume(&self, path: &Path) -> Option<Volume>;
+    /// The links of `folder` that lead to a folder: at its root and one level inside its hidden
+    /// folders other than `.git`.
+    fn links(&self, folder: &Path) -> Vec<PathBuf>;
 }
 
 #[cfg(test)]

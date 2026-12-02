@@ -5,27 +5,62 @@ owns = [
   "crates/engine-admission/src/admission.rs",
   "crates/core/src/machine_incident.rs",
   "crates/system/src/machine.rs",
+  "crates/engine-admission/src/build_volumes.rs",
 ]
 inputs = [
+  "BUILD.bazel",
+  "crates/cli-mcp/src/mcp.rs",
   "crates/core/src/model.rs",
-  "crates/engine-doubles/src/machine.rs",
-  "crates/engine-ports/src/machine_tests.rs",
-  "crates/scenarios/src/runner.rs",
+  "crates/daemon-server/BUILD.bazel",
   "crates/daemon-server/src/domain_bootstrap.rs",
   "crates/daemon-server/src/views/live.rs",
+  "crates/domain-model/src/node_machine.rs",
+  "crates/engine-admission/BUILD.bazel",
+  "crates/engine-admission/src/lib.rs",
+  "crates/engine-admission/src/pauses.rs",
+  "crates/engine-doubles/BUILD.bazel",
+  "crates/engine-doubles/src/contract.rs",
+  "crates/engine-doubles/src/disk.rs",
+  "crates/engine-doubles/src/machine.rs",
+  "crates/engine-ports/BUILD.bazel",
+  "crates/engine-ports/src/admission.rs",
+  "crates/engine-ports/src/disk.rs",
+  "crates/engine-ports/src/domain_api.rs",
+  "crates/engine-ports/src/machine_tests.rs",
+  "crates/scenarios/BUILD.bazel",
+  "crates/scenarios/cases/a-full-build-disk-holds-its-project-and-says-which/**",
+  "crates/scenarios/src/format.rs",
+  "crates/scenarios/src/runner.rs",
+  "crates/system/BUILD.bazel",
+  "crates/system/src/disk.rs",
+  "crates/system/src/lib.rs",
+  "crates/system/src/rehearsal.rs",
+  "crates/view-model/src/live.rs",
+  "crates/views/BUILD.bazel",
   "crates/views/src/client_language_tests.rs",
+  "crates/views/src/common.rs",
+  "crates/views/src/disk_bar.rs",
+  "crates/views/src/lib.rs",
+  "crates/views/src/task_state.rs",
   "crates/views/src/tests.rs",
+  "plugin/skills/alondra/SKILL.md",
 ]
 depends_on = []
 
 [[suite]]
 id = "admission"
 run = ["bazelisk", "test", "//crates/engine-admission:engine_admission_test"]
-tests = ["crates/engine-admission/src/disk_gate_tests.rs"]
+tests = ["crates/engine-admission/src/disk_gate_tests.rs", "crates/engine-admission/src/build_volumes_tests.rs"]
 timeout_minutes = 60
 
 [[suite]]
 id = "views"
 run = ["bazelisk", "test", "//crates/views:views_test"]
 tests = ["crates/views/src/disk_gate_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "disks"
+run = ["bazelisk", "test", "//crates/system:system_test"]
+tests = ["crates/system/src/disk_tests.rs"]
 timeout_minutes = 60

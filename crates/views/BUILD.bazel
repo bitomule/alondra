@@ -203,6 +203,10 @@ filegroup(
     srcs = [
         "src/client_language_tests.rs",
         "src/disk_gate_tests.rs",
+        "BUILD.bazel",
+        "src/common.rs",
+        "src/lib.rs",
+        "src/task_state.rs",
         "src/tests.rs",
     ],
     visibility = ["//:__pkg__"],
@@ -213,6 +217,8 @@ filegroup(
     name = "account_usage_files",
     srcs = [
         "src/account_usage_tests.rs",
+        "src/accounts.rs",
+        "src/misc.rs",
         "src/provider_unavailable.rs",
     ],
     visibility = ["//:__pkg__"],
@@ -238,6 +244,7 @@ filegroup(
 filegroup(
     name = "usage_hold_files",
     srcs = [
+        "src/card.rs",
         "src/status.rs",
         "src/task_state.rs",
         "src/tasks.rs",

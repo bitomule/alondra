@@ -68,6 +68,19 @@ filegroup(
     name = "disk_gate_files",
     srcs = [
         "src/machine_tests.rs",
+        "BUILD.bazel",
+        "src/admission.rs",
+        "src/disk.rs",
+        "src/domain_api.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+filegroup(
+    name = "branch_update_files",
+    srcs = [
+        "src/branch_refresh.rs",
+        "src/registry.rs",
     ],
     visibility = ["//:__pkg__"],
 )

@@ -4,7 +4,7 @@
   "view": "accounts",
   "key": "accounts",
   "client": "mac",
-  "version": "vbfa76336596f7059",
+  "version": "vd6a9cbe086869286",
   "cursor": "cursor-1",
   "title": "Cuentas",
   "status": {
@@ -92,6 +92,7 @@
         {
           "type": "row",
           "account": {
+            "usage_summary": "5 h 12 % · semana 34 % · Antigüedad de lectura desconocida",
             "key": {
               "provider": "claude",
               "account": "default"
@@ -130,7 +131,7 @@
           "id": "claude-default",
           "icon": "machine",
           "title": "Principal",
-          "subtitle": "Claude · someone@example.org · max · peso 5, por plan\n5 h 12 % · semana 34 %",
+          "subtitle": "Claude · someone@example.org · max · peso 5, por plan\n5 h 12 % · semana 34 % · Antigüedad de lectura desconocida",
           "badges": [
             {
               "text": "Con sesión",
@@ -273,6 +274,7 @@
         {
           "type": "row",
           "account": {
+            "usage_summary": "5 h 61 % · semana 48 % · Antigüedad de lectura desconocida",
             "key": {
               "provider": "claude",
               "account": "work"
@@ -311,7 +313,7 @@
           "id": "claude-work",
           "icon": "machine",
           "title": "Work",
-          "subtitle": "Claude · someone@work.example · max_20x · peso 8, fijado por ti\n5 h 61 % · semana 48 % · 1 nodo",
+          "subtitle": "Claude · someone@work.example · max_20x · peso 8, fijado por ti\n5 h 61 % · semana 48 % · Antigüedad de lectura desconocida · 1 nodo",
           "badges": [
             {
               "text": "Con sesión",
@@ -489,6 +491,7 @@
         {
           "type": "row",
           "account": {
+            "usage_summary": "Cuota desconocida",
             "key": {
               "provider": "claude",
               "account": "personal"
@@ -509,7 +512,7 @@
           "id": "claude-personal",
           "icon": "machine",
           "title": "Personal",
-          "subtitle": "Claude · peso 5, por plan",
+          "subtitle": "Claude · peso 5, por plan\nCuota desconocida",
           "badges": [
             {
               "text": "Sin sesión",
@@ -684,6 +687,7 @@
         {
           "type": "row",
           "account": {
+            "usage_summary": "Cuota desconocida",
             "key": {
               "provider": "claude",
               "account": "old"
@@ -704,7 +708,7 @@
           "id": "claude-old",
           "icon": "machine",
           "title": "Old",
-          "subtitle": "Claude · peso 5, por plan",
+          "subtitle": "Claude · peso 5, por plan\nCuota desconocida",
           "badges": [
             {
               "text": "Desactivada",

@@ -61,6 +61,20 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
+# What the component sdd-record reads here and its rules suite, for the test that validates the
+# repository's specs.
+filegroup(
+    name = "sdd_record_files",
+    srcs = [
+        "src/implementer_trial_tests.rs",
+        "src/lib.rs",
+        "src/rules.rs",
+        "src/spec_tests.rs",
+        "src/tests.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 # What the component usage-hold owns and tests here, for the test that validates the repository's specs.
 filegroup(
     name = "usage_hold_files",

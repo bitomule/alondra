@@ -43,7 +43,7 @@
             "text": "Blocks Add the CSV export",
             "tone": "warning"
           },
-          "subtitle": "Claude Code says: “API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}”. It failed again when Alondra retried it. Alondra tries one task again every 2 minutes; when Claude answers, every waiting task goes on.",
+          "subtitle": "Claude says: “API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}”. It failed again when Alondra retried it. Alondra tries one task again every 2 minutes; when Claude answers, every waiting task goes on.",
           "timestamps": [
             {
               "at": "2026-11-15T09:03:13.000+00:00",
@@ -54,7 +54,7 @@
           "title": "Claude's API is failing: 2 tasks wait",
           "title_is_separate": true,
           "type": "card",
-          "why": "Claude Code says: “API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}”. It failed again when Alondra retried it. Alondra tries one task again every 2 minutes; when Claude answers, every waiting task goes on."
+          "why": "Claude says: “API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}”. It failed again when Alondra retried it. Alondra tries one task again every 2 minutes; when Claude answers, every waiting task goes on."
         }
       ],
       "title": "Waiting for You"
@@ -114,7 +114,7 @@
             "text": "Blocks Add the CSV export",
             "tone": "warning"
           },
-          "subtitle": "Claude Code says: “API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}”. It failed again when Alondra retried it. Alondra tries one task again every 2 minutes; when Claude answers, every waiting task goes on.",
+          "subtitle": "Claude says: “API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}”. It failed again when Alondra retried it. Alondra tries one task again every 2 minutes; when Claude answers, every waiting task goes on.",
           "timestamps": [
             {
               "at": "2026-11-15T09:03:13.000+00:00",
@@ -125,7 +125,7 @@
           "title": "Claude's API is failing: 2 tasks wait",
           "title_is_separate": true,
           "type": "card",
-          "why": "Claude Code says: “API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}”. It failed again when Alondra retried it. Alondra tries one task again every 2 minutes; when Claude answers, every waiting task goes on."
+          "why": "Claude says: “API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}”. It failed again when Alondra retried it. Alondra tries one task again every 2 minutes; when Claude answers, every waiting task goes on."
         }
       ]
     }

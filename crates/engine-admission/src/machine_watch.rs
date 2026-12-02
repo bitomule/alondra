@@ -68,6 +68,8 @@ struct Record {
     /// The card that says memory holds a queue no node works on; an earlier daemon's is withdrawn as a stray.
     #[serde(skip)]
     memory_card: Option<String>,
+    #[serde(default, skip_serializing_if = "crate::build_volumes::Named::is_empty")]
+    named: crate::build_volumes::Named,
     /// What a node of each project takes on the disk at its peak.
     #[serde(default)]
     peaks: crate::disk_peaks::Estimates,
@@ -267,6 +269,8 @@ pub struct MachineWatch {
     save_failures: crate::save::Failures,
     changed: tokio::sync::Notify,
     disk: Arc<dyn Disk>,
+    readings: Mutex<crate::build_volumes::Readings>,
+    checkouts: Mutex<crate::build_volumes::Checkouts>,
 }
 
 /// A watch saved nowhere, over the doubled disks of a test.
@@ -281,7 +285,7 @@ impl MachineWatch {
     fn reading(disk: Arc<dyn Disk>) -> Self {
         Self { launch_space: Mutex::default(), launches_on_measured_disk: Default::default(), record: Mutex::default(), file: None,
             save_failures: crate::save::Failures::default(), changed: tokio::sync::Notify::new(), sampled: tokio::sync::Notify::new(),
-            sample_threads: Mutex::new(None), disk,
+            sample_threads: Mutex::new(None), disk, readings: Mutex::default(), checkouts: Mutex::default(),
         }
     }
 
@@ -335,6 +339,78 @@ impl MachineWatch {
         self.save_failures.record(file, written);
     }
 
+    /// A holder that panics leaves only readings, taken again after the next sample.
+    fn readings(&self) -> std::sync::MutexGuard<'_, crate::build_volumes::Readings> {
+        self.readings.lock_or_recover("the disk readings")
+    }
+
+    /// A holder that panics leaves whole entries, read again after the next sample.
+    fn checkouts(&self) -> std::sync::MutexGuard<'_, crate::build_volumes::Checkouts> {
+        self.checkouts.lock_or_recover("the tasks' checkouts")
+    }
+
+    /// Reads the folders the open tasks are launched from, from the store: never under the gate's lock.
+    pub(crate) fn learn_checkouts(&self, domain: &dyn Runtime, state: &alondra_domain_model::DomainState) {
+        let stale = self.checkouts().stale(state);
+        if stale.is_empty() {
+            return;
+        }
+        let folders: Vec<(TaskId, Option<PathBuf>)> = {
+            let store = domain.live_read();
+            stale.into_iter().map(|task| {
+                let folder = store.launch_plan(&task).ok().flatten().map(|plan| PathBuf::from(plan.cwd));
+                (task, folder)
+            }).collect()
+        };
+        let mut checkouts = self.checkouts();
+        for (task, folder) in folders {
+            checkouts.learned(task, folder);
+        }
+    }
+
+    pub(crate) fn writers<'a>(&self, state: &'a alondra_domain_model::DomainState) -> crate::build_volumes::Writers<'a> {
+        crate::build_volumes::Writers::of(state, self.checkouts().folders())
+    }
+
+    /// The node of `task` found no room to write `path`.
+    pub(crate) fn name_path(&self, task: TaskId, path: PathBuf) {
+        let mut record = self.record();
+        record.named.add(task, path);
+        self.save(&record);
+        drop(record);
+        self.readings().forget();
+    }
+
+    fn forget_named(&self, over: &dyn Fn(&TaskId) -> bool) {
+        let mut record = self.record();
+        if record.named.forget(over) {
+            self.save(&record);
+        }
+    }
+
+    /// For each of `tasks`, the low volumes besides the Mac's own that it writes to, the one with
+    /// least free first.
+    pub(crate) fn low_volumes<'a>(&self, writers: &crate::build_volumes::Writers<'_>, tasks: impl Iterator<Item = &'a TaskId>, worktrees_root: Option<&Path>) -> Vec<(&'a TaskId, Vec<crate::build_volumes::LowVolume>)> {
+        let named = self.record().named.clone();
+        // The open tasks of a project write to the same places, but for the paths their nodes named.
+        let mut seen: BTreeMap<(&str, &[PathBuf]), Vec<crate::build_volumes::LowVolume>> = BTreeMap::new();
+        let mut readings = self.readings();
+        tasks.map(|task| {
+            let mut read = || readings.low(&*self.disk, &writers.places(task, worktrees_root, &named));
+            let low = match writers.project_of_open(task) {
+                Some(project) => seen.entry((project, named.of(task))).or_insert_with(read).clone(),
+                None => read(),
+            };
+            (task, low)
+        }).collect()
+    }
+
+    /// The low volume the folder a launch works in, or a link of it, leads to.
+    fn low_volume_of(&self, folder: &Path) -> Option<crate::build_volumes::LowVolume> {
+        let places = crate::build_volumes::Places { searched: vec![folder.to_path_buf()], plain: vec![] };
+        self.readings().low(&*self.disk, &places).into_iter().next()
+    }
+
     /// A node said it waits for the machine; the watcher looks at once.
     pub fn declare(&self, session: &str, resource: Option<MachineResource>, reason: &str, turn: u64, now: Millis) {
         let mut record = self.record();
@@ -360,6 +436,8 @@ impl MachineWatch {
             return None;
         }
         record.sampled_at = machine.at;
+        self.readings().forget();
+        self.checkouts().outdate();
         record.swap.sample(machine.compressor, now);
         let disk = disk_space(machine);
         if valid_disk(disk) { record.disk = Some(disk); }
@@ -554,6 +632,11 @@ impl MachineWatch {
     /// task's folder is on is low right now. That folder's disk is read once, at the launch; only
     /// the Mac's own disk is watched.
     pub(crate) fn refuse_launch(&self, cwd: &Path) -> Option<String> {
+        if !self.disk_low() && let Some(low) = self.low_volume_of(cwd) {
+            self.changed.notify_one();
+            return Some(format!("The disk “{}” is nearly full ({} free, reached through {}): Alondra starts no node that writes there until there is space again",
+                low.name, alondra_core::machine_incident::bytes_text(low.space.shown_free(), Lang::En), low.via_text()));
+        }
         let space = self.space_where_it_works(cwd);
         let low_here = space.is_some_and(|space| space.low(false));
         if !self.disk_low() && !low_here {
@@ -763,6 +846,8 @@ pub fn pace(domain: &dyn Runtime, machine: &Machine) -> bool {
         Ok(footprints) => watch.measure_node_memory(now_millis(), footprints),
         Err(error) => watch.nodes_unavailable(&error),
     }
+    let state = domain.state();
+    watch.forget_named(&|task| state.tasks.get(task).is_none_or(|task| task.over()));
     let mac = watch.mac();
     let working = crate::admission::working_projects(domain, &domain.state());
     let usable = disk_space(machine).usable();

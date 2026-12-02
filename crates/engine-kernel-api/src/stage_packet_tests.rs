@@ -83,7 +83,7 @@ fn hand_over(s: &mut DomainState, task: &str, agent: &str, generation: u64) {
     let pending = PendingTaskSelection { account: AccountKey::native(Provider::Claude),
         model: ModelSelection { model: ModelKey { provider: Provider::Claude, model: "sonnet".into() }, reasoning_effort: None, catalog_revision: "catalog".into() },
         reason: "The next role takes the task over".into() };
-    must(s, Actor::System, Command::BeginStageHandover { task_id: task.into(), expected_selection, transition: format!("stage-{generation}"), pending });
+    must(s, Actor::System, Command::BeginStageHandover { task_id: task.into(), expected_selection, transition: format!("stage-{generation}"), pending, trial_arm: None });
     must(s, Actor::System, Command::RecordHostEnded { task_id: task.into(), generation: generation - 1, resumes: false, ended_work: vec![], by_alondra: true });
     admit(s, task, agent, generation);
 }
