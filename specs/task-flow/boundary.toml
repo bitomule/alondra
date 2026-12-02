@@ -1,7 +1,5 @@
 id = "task-flow"
 owns = [
-  "crates/domain-rules/BUILD.bazel",
-  "crates/domain-rules/src/rules/pr_identity.rs",
   "crates/domain-rules/src/rules/spec_rules.rs",
   "crates/domain-rules/src/rules/validation_rules.rs",
   "crates/domain-rules/src/rules/continuation_rules.rs",
@@ -15,19 +13,12 @@ owns = [
   "crates/engine-ports/src/spec_reading.rs",
   "crates/daemon-server/src/validation_checks.rs",
 ]
-inputs = [
-  "crates/domain-model/src/lifecycle.rs",
-  "crates/domain-model/src/refusal.rs",
-  "crates/domain-rules/src/rules.rs",
-  "plugin/skills/alondra/SKILL.md",
-  "plugin-orchestrator/skills/alondra-orchestrator/SKILL.md",
-]
 depends_on = ["spec-engine"]
 
 [[suite]]
 id = "rules"
 run = ["bazelisk", "test", "//crates/domain-rules:domain_rules_test"]
-tests = ["crates/domain-rules/src/task_flow_tests.rs", "crates/domain-rules/src/spec_tests.rs", "crates/domain-rules/src/pr_identity_tests.rs"]
+tests = ["crates/domain-rules/src/task_flow_tests.rs"]
 timeout_minutes = 60
 
 [[suite]]
