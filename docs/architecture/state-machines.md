@@ -2956,7 +2956,7 @@ truth = ["file:machine-incident.json", "file:admission.json"]
   `is_closed`, and in `Action::Release` (`:940-944`).
 - **Named paths**: a wait for the disk may name the path that could not be written. It is recorded before the wait
   (`name_full_path`, `admission.rs`), so the gate never lets the node back before it watches that path's volume; see
-  M-ENGINE-29.
+  M-ENGINE-30.
 - **Notes**:
   - a session the engine no longer knows (no `turn` and no `is_closed`, for example after a restart) stays in
     `declared` forever. Harmless: it only supplies the names for a card that no longer exists;
@@ -4249,10 +4249,10 @@ Minor notes without finding status:
 - `raise_capacity_card` checks and creates outside the `authority` lock (`:558-575`), and its id carries
   `now_millis`. Two starts that fail for capacity at the same time can leave two cards (S3, very rare since #364).
 
-### M-ENGINE-29 · Build volumes that hold a start (implicit, derived)
+### M-ENGINE-30 · Build volumes that hold a start (implicit, derived)
 
 ```toml state-machine
-id = "M-ENGINE-29"
+id = "M-ENGINE-30"
 code = ["crates/engine-admission/src/build_volumes.rs::Named", "crates/engine-admission/src/build_volumes.rs::Checkouts", "crates/engine-admission/src/build_volumes.rs::Readings", "crates/engine-admission/src/admission.rs::volume_held_last"]
 truth = ["memory", "file:machine-incident.json"]
 ```
