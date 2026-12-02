@@ -280,6 +280,16 @@ fn a_task_without_approved_specs_keeps_validating_itself_when_its_readings_are_g
     assert!(the(&s, "t").validates_itself() && !the(&s, "t").gated(), "its own round keeps it validating itself");
 }
 
+// spec: task-flow.specs-without-stages/unvalidated-legacy-refused
+#[test]
+fn a_task_without_approved_specs_is_not_delivered_on_a_commit_alondra_has_not_read() {
+    let mut s = unstaged_with_pr(true, vec![]);
+    let pushed = "89abcdef0123456789abcdef0123456789abcdef";
+    must(&mut s, Actor::System, Command::ObservePrState { pr_id: "pr".into(), head: pushed.into(), base: "main".into(), state: PrState::Open, merged_head: None });
+    let targets = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: pushed.into() }];
+    assert_eq!(s.delivery_check(&"t".into(), &targets), DeliveryCheck::Unread(vec![pushed.into()]), "a commit of a project with specs is read before it is delivered");
+}
+
 // spec: task-flow.specs-without-stages/no-specs-delivered-as-before
 #[test]
 fn a_task_without_approved_specs_whose_pull_request_commit_lists_nothing_delivers_as_before() {

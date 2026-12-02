@@ -360,7 +360,12 @@ impl DomainState {
     fn not_validated(task: &Task, targets: &[DeliveryTarget]) -> Option<DeliveryCheck> {
         targets.iter().find_map(|target| {
             let DeliveryTarget::PullRequest { head, .. } = target else { return None };
-            let reading = task.validation.reading_of(head, false).filter(|reading| reading.specs)?;
+            let Some(reading) = task.validation.reading_of(head, false) else {
+                return task.validates_itself().then(|| DeliveryCheck::Unread(vec![head.clone()]));
+            };
+            if !reading.specs {
+                return None;
+            }
             (!reading.owed.is_empty() || !reading.problems.is_empty())
                 .then(|| DeliveryCheck::Listed { commit: reading.commit.clone(), items: reading.owed.clone(), problems: reading.problems.clone() })
         })

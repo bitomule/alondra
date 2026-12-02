@@ -1182,11 +1182,11 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   included, refuses a node's delivery (`worktree_unreadable`, saying that a task in stages delivers
   pull requests of its own repository only), and for a
   held delivery is recorded as a reading whose problem says why, a task without a worktree left
-  included. No remote the agent can change decides what is read.
+  included. For a task that is not gated (no stages, no approved specs) only its pull requests' commits are read, and one Alondra cannot read is skipped. No remote the agent can change decides what is read.
 - **Delivery guard**: the lifecycle records a delivery of a task in stages (`Presented`, M-LIFE-1)
   only through `DomainState::decide`, which asks `delivery_check` first: the one guard, whoever
   delivers. The commits it checks are the heads of the delivery's pull requests, or, without one,
-  the worktree's last reading. In order: `validation_unread` (a commit without a reading);
+  the worktree's last reading. In order: `validation_unread` (a commit without a reading, also for a task that is not gated once its readings or a round show it works in a project with specs: Alondra reads the commit before it delivers it);
   `validation_unread` also for a pull request's reading without `tip` or read for a base branch
   other than the pull request's current one; `pr_base_unexpected` (a pull request of a task in
   stages targets neither the default branch nor the branch of the task it is stacked on, also
@@ -1217,7 +1217,7 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   (`close_task`, `settle_open_pr`, `AdoptOpenPr`) never delivers what the guard refuses
   (`hold_unvalidated_delivery`): an unread commit holds the delivery (`OpenPrPending::Deliver`) until
   the GitHub loop reads it and settles it again; what no validator checked opens a round for a
-  validator; code after `implemented`, spec files changed without approval, a commit already on
+  validator (a task without stages is told the refusal instead, and no round or handover follows); code after `implemented`, spec files changed without approval, a commit already on
   its base and a commit Alondra could not read go back to the implementer; an open round goes to a new validator; an open change of the specs already waits for its author or the user. No timer
   decides any of it. `specs_differ` comes first, from M-LIFE-16.
 - **Delivery evidence** (`delivered`, what the delivery's card shows of its specs): derived from
