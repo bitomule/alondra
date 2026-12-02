@@ -168,3 +168,10 @@ filegroup(
 )
 
 repo_tree()
+
+# What the component task-flow reads here, for the test that validates the repository's specs.
+filegroup(
+    name = "task_flow_files",
+    srcs = ["model/fake_claude_host.rs"],
+    visibility = ["//:__pkg__"],
+)

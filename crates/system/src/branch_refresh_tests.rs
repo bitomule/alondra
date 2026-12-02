@@ -282,6 +282,22 @@ fn a_remote_branch_that_moved_meanwhile_is_never_overwritten() {
     assert_eq!(fixture.worktree_head(), old);
 }
 
+const BOUNDARY_TOML: &str = "id = \"billing\"\nowns = [\"crates/billing/**\"]\n\n[[suite]]\nid = \"unit\"\nrun = [\"true\"]\ntests = [\"crates/billing/tests/*.rs\"]\n";
+const FEATURE: &str = "@spec:billing.partial\nFeature: Partial refunds\n  Any amount up to what is left of the order comes back.\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n\n  @id:alone @boundary:dependencies\n  Scenario: Billing uses no other component\n    Given the billing crate\n    When its dependencies are listed\n    Then none is another component\n";
+const TESTS: &str = "// spec: billing.partial/part\n#[test]\nfn part() {}\n\n// spec: billing.partial/alone\n#[test]\nfn alone() {}\n";
+
+#[test]
+fn what_the_spec_engine_lists_at_a_commit_is_what_expired_there() {
+    let fixture = Fixture::new(&[("specs/billing/boundary.toml", Some(BOUNDARY_TOML)), ("specs/billing/partial.feature", Some(FEATURE)), ("crates/billing/tests/refunds.rs", Some(TESTS))]);
+    let head = fixture.worktree_head();
+    let listed = GitBranchRefresher.expired(&fixture.task, &head).expect("the commit is read");
+    assert!(listed.contains(&"billing/unit".to_owned()), "{listed:?}");
+    let off = Fixture::new(&[]);
+    change(&off.task, &[("alondra.toml", Some("format = 1\n"))]);
+    let head = off.on_task("Specs off", &[]);
+    assert_eq!(GitBranchRefresher.expired(&off.task, &head), Ok(vec![]));
+}
+
 const BOUNDARY: &str = include_str!("../../../specs/branch-update/boundary.toml");
 
 // spec: branch-update.boundary/depends-only-on-spec-engine

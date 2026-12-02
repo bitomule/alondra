@@ -671,11 +671,10 @@ fn orchestrator_domain_tools(user: &str) -> Vec<Value> {
         ),
         (
             "settle_stall",
-            "Settle the case of a node that stopped with nothing explaining its next step (no result, no question, no work of its own): the message about it gives its case_id, the task, its mission, the node's last words and its worktree. It is never a question for the user. instruct: text is one concrete next step the node gets, and it goes on with its task; close: the task ends without a delivery, and result says what got done and what did not (the user reads it on the task). After three instructions since the task last moved on, close is the only outcome.",
-            json!({"case_id":{"type":"string"},"task_id":{"type":"string"},"outcome":{"type":"object","required":["kind"],"properties":{
-                "kind":{"type":"string","enum":["instruct","close"]},
-                "text":{"type":"string","description":"instruct: required, the instruction the node gets"},
-                "result":{"type":"string","description":"close: required, in the user's language: what got done and what did not"}}}}),
+            "Settle the case of a node that stopped with nothing explaining its next step (no result, no question, no work of its own): the message about it gives its case_id, the task, its mission, the node's last words and its worktree. It is never a question for the user. instruct: text is one concrete next step the node gets, and it goes on with its task. A stop never closes a task: close is refused with stall_never_closes, and a task is cancelled on purpose with cancel_task. If the node stops again after three instructions since the task last moved on, its task waits for the user.",
+            json!({"case_id":{"type":"string"},"task_id":{"type":"string"},"outcome":{"type":"object","required":["kind","text"],"properties":{
+                "kind":{"type":"string","enum":["instruct"]},
+                "text":{"type":"string","description":"the instruction the node gets"}}}}),
             vec!["case_id", "task_id", "outcome"],
         ),
         (

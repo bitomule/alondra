@@ -375,6 +375,7 @@ fn send_to_a_task_with_no_node_submits_the_task_action_and_prints_its_receipt() 
     assert_eq!(submitted[0]["input"]["fields"]["from_cli"], true);
 }
 
+// spec: task-screens.task-worktrees/status-json-carries-them
 #[cfg(target_os = "macos")]
 #[test]
 fn status_json_lists_each_card_once_and_keeps_grouped_task_ids() {
@@ -426,6 +427,7 @@ fn status_json_lists_each_card_once_and_keeps_grouped_task_ids() {
                 } else {
                     let mut first = task("t-first");
                     first["children"] = json!([waits("t-first")]);
+                    first["worktrees"] = json!(["/work/first", "/work/first-subagent"]);
                     let mut third = task("t-third");
                     third["children"] = json!([task("t-fourth")]);
                     vec![json!({"id":"active","collapsed":false,"items":[{"type":"row","id":"block:in-progress",
@@ -471,6 +473,8 @@ fn status_json_lists_each_card_once_and_keeps_grouped_task_ids() {
             assert_eq!(blocks[0]["id"], "block:in-progress");
             let first = blocks[0]["tasks"].as_array().unwrap();
             assert_eq!(first.iter().map(|task| task["task_id"].as_str().unwrap()).collect::<Vec<_>>(), ["t-first", "t-second"]);
+            assert_eq!(first[0]["worktrees"], json!(["/work/first", "/work/first-subagent"]));
+            assert!(first[1].get("worktrees").is_none(), "a task without worktrees omits the field");
             assert_eq!(first[1]["title"], "t-second");
             assert_eq!(first[1]["badges"][0]["text"], "Working");
             let single = blocks[1]["tasks"].as_array().unwrap();

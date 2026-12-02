@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import unittest
 
-SIGNING_FILES = {"BUILD.bazel", "repo.bzl", "signing.example.bzl"}
+SIGNING_FILES = {"BUILD.bazel", "profiles.bzl", "profiles_test.bzl", "repo.bzl", "signing.example.bzl"}
 
 
 def runfile(*parts):

@@ -3,15 +3,24 @@ owns = [
   "crates/system/src/branch_refresh.rs",
   "crates/engine-ports/src/branch_refresh.rs",
   "crates/engine-doubles/src/branch_refresh.rs",
+  "crates/domain-model/src/branch_refreshes.rs",
+  "crates/domain-rules/src/rules/branch_refresh_rules.rs",
+  "crates/engine-github/src/branch_refresh_flow.rs",
 ]
 inputs = [
   ".gitattributes",
   "crates/daemon-server/src/client_routes/pr_details.rs",
   "crates/domain-model/src/delivery_validation.rs",
+  "crates/domain-model/src/command.rs",
+  "crates/domain-model/src/model.rs",
+  "crates/domain-rules/src/rules.rs",
+  "crates/engine-github/src/domain_merges.rs",
   "crates/engine-github/src/github_world.rs",
   "crates/engine-ports/src/registry.rs",
   "crates/scenarios/src/format.rs",
   "crates/scenarios/src/runner.rs",
+  "crates/store-sqlite/src/lib.rs",
+  "crates/store-sqlite/src/repository.rs",
   "crates/system/src/lib.rs",
   "crates/system/src/spec_worktree.rs",
 ]
@@ -30,5 +39,27 @@ tests = [
   "crates/scenarios/cases/a-presented-pull-request-whose-only-conflicts-are-ledgers-is-brought-up-to-date/scenario.toml",
   "crates/scenarios/cases/a-presented-pull-request-whose-ledger-expired-lists-it-again/scenario.toml",
   "crates/scenarios/cases/a-presented-pull-request-with-a-real-conflict-is-refused-as-before/scenario.toml",
+  "crates/scenarios/cases/an-accepted-pull-request-whose-only-conflicts-are-ledgers-is-merged-without-the-node/scenario.toml",
+  "crates/scenarios/cases/an-accepted-pull-request-whose-ledger-expired-goes-back-naming-it/scenario.toml",
+  "crates/scenarios/cases/an-accepted-pull-request-with-a-real-conflict-goes-back-as-before/scenario.toml",
+  "crates/scenarios/cases/a-delivered-pull-request-awaiting-review-is-brought-up-to-date/scenario.toml",
 ]
+timeout_minutes = 60
+
+[[suite]]
+id = "rules"
+run = ["bazelisk", "test", "//crates/domain-rules:domain_rules_test"]
+tests = ["crates/domain-rules/src/branch_refresh_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "store"
+run = ["bazelisk", "test", "//crates/store-sqlite:store_sqlite_test"]
+tests = ["crates/store-sqlite/src/branch_refresh_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "flow"
+run = ["bazelisk", "test", "//crates/engine-github:engine_github_test"]
+tests = ["crates/engine-github/src/branch_refresh_flow_tests.rs"]
 timeout_minutes = 60

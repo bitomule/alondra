@@ -115,7 +115,11 @@ pub(crate) fn stamp(domain: &dyn Runtime, command: &mut Command) -> Result<(), D
 /// user never approved, or holds an approved one otherwise than approved. A worktree git cannot
 /// read is refused too, unless what it committed shows a project without specs.
 pub(crate) fn delivery_refusal(domain: &dyn Runtime, state: &DomainState, task_id: &TaskId) -> Option<DomainError> {
-    let port = domain.ports().spec_worktrees()?;
+    delivery_refusal_with(&*domain.ports().spec_worktrees()?, state, task_id)
+}
+
+/// `delivery_refusal`, reading the task's worktrees through `port`.
+pub(crate) fn delivery_refusal_with(port: &dyn alondra_engine_ports::spec_worktrees::SpecWorktrees, state: &DomainState, task_id: &TaskId) -> Option<DomainError> {
     let task = state.tasks.get(task_id)?;
     let nothing_approved = state.allowed_specs(task).is_empty();
     let trees = port.all(state, task_id).into_iter().filter_map(|root| {
