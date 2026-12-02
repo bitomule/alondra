@@ -2423,7 +2423,7 @@ where = "crates/daemon-server/src/claude_check.rs"
 decides = "pace"
 [[timer]]
 name = "DETAILS_INTERVAL"
-where = "crates/daemon-server/src/client_routes.rs"
+where = "crates/engine-ports/src/github.rs"
 decides = "pace"
 [[timer]]
 name = "CLEAN_CACHE_MILLIS"
