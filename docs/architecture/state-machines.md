@@ -2327,6 +2327,18 @@ name = "PRESENT_PAUSE"
 where = "crates/daemon-server/src/client_routes/pr_details.rs"
 decides = "pace"
 [[timer]]
+name = "REFRESH_LIMIT"
+where = "crates/daemon-server/src/client_routes/pr_details.rs"
+decides = "pace"
+[[timer]]
+name = "LOCAL_LIMIT"
+where = "crates/system/src/branch_refresh.rs"
+decides = "pace"
+[[timer]]
+name = "NETWORK_LIMIT"
+where = "crates/system/src/branch_refresh.rs"
+decides = "pace"
+[[timer]]
 name = "BUILD"
 where = "crates/daemon-server/src/client_routes/reports.rs"
 decides = "pace"
