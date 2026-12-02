@@ -41,5 +41,6 @@ run = ["bazelisk", "test", "//crates/scenarios:scenarios_test"]
 tests = [
   "crates/scenarios/cases/new-session-that-hit-the-limit-goes-on-itself/scenario.toml",
   "crates/scenarios/cases/usage-limit-hours-later-starts-a-new-session/scenario.toml",
+  "crates/scenarios/cases/role-change-waits-for-the-account-limit-reset/scenario.toml",
 ]
 timeout_minutes = 60
