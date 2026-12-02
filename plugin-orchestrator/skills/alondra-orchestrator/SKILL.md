@@ -529,7 +529,8 @@ stopped, refused or held by the usage limit counts for nothing.
    uncommitted files, last commits). Settle every case with `settle_stall` and one outcome:
    - `instruct`: `text` is one concrete next step, written from what the case shows: present the
      PR it registered and never presented, commit and push what it left uncommitted, ask the
-     user with `ask` the decision it is stuck on, or carry on with the next point of its plan.
+     user with `ask` a decision it is stuck on that no open card asks yet, or carry on with the
+     next point of its plan.
      Never just "go on": the node already ignored that once.
    - `close`: the task ends without a delivery, and `result`, in the user's language, says what
      got done and what did not (the commits, the open PR, what is missing). The user reads it on
@@ -539,6 +540,13 @@ stopped, refused or held by the usage limit counts for nothing.
    you once; when the next batch ends with it unsettled, Alondra settles it itself: the node is
    told to go on while it has cases left, and after three the task closes. Never ask the user
    about a stopped node.
+   A task whose card on its specs waits for the user (a change of its specs, a decision on them,
+   how to go on after its validation ran out) is not stopped: it waits for the user, like a task
+   with a question or a plan open. You get no case about it, a problem you raise about it is
+   refused with `spec_decision_open`, and you never tell its node to ask the user again to record
+   that wait: the card already is the wait. A change of the specs is decided only on its card:
+   never ask the user about it yourself, nor have a node ask, before or after the user decides.
+   Alondra tells the node the decision.
 5. A node inside one call far longer than usual: `interrupt` stops a hung call, then `send`
    moves the node on; a legitimately long call is left alone.
 6. Failures across nodes. When several fail at once, the shared state is the first suspect.

@@ -93,19 +93,28 @@ pub(super) fn gate_queued<'a>(task: &alondra_domain_model::Task, context: &'a Re
     context.live.pacing.as_ref()?.queued.iter().find(|queued| queued.task_id == task.id.0)
 }
 
-/// The free space, what one more build needs and who reserves the rest, when the gate holds the
-/// task's start or its node's return for room on the disk: the task then reads
-/// `WaitingCapacity(Disk)`, whatever its lifecycle says.
-pub(super) fn held_for_disk<'a>(task: &alondra_domain_model::Task, context: &'a RenderContext<'_>) -> Option<(u64, u64, &'a [alondra_view_model::LiveDiskHolder])> {
-    match &gate_queued(task, context)?.hold {
-        super::LiveHold::Disk { free, needed, holders } => Some((*free, *needed, holders.as_slice())),
+/// What the disk's wait says, when the gate holds the task's start or its node's return for room on
+/// a disk: the task then reads `WaitingCapacity(Disk)`, whatever its lifecycle says.
+pub(super) fn held_for_disk(task: &alondra_domain_model::Task, context: &RenderContext<'_>) -> Option<String> {
+    disk_fact(&gate_queued(task, context)?.hold, context.lang)
+}
+
+/// The wait of a hold by a disk: the Mac's own or a volume builds write to.
+pub(super) fn disk_fact(hold: &super::LiveHold, lang: super::Lang) -> Option<String> {
+    match hold {
+        super::LiveHold::Disk { free, needed, holders } => Some(disk_room_fact(*free, *needed, holders, lang)),
+        super::LiveHold::BuildDisk { free, needed, name, via } => {
+            let (free, needed) = (alondra_core::machine_incident::bytes_text(*free, lang), alondra_core::machine_incident::bytes_text(*needed, lang));
+            Some(super::text::tf!(lang, "Disk “{name}” · {free} free of {needed} needed · reached through {via}",
+                "Disco «{name}» · {free} libres de {needed} necesarios · se llega por {via}"))
+        }
         _ => None,
     }
 }
 
 /// «Disk · 3.5 GB free of 13.0 GB needed · reserved by “A” 4.0 GB, “B” 3.0 GB, “C” 2.0 GB and 1
 /// more»: the three reservations that hold most, by title.
-pub(super) fn disk_room_fact(free: u64, needed: u64, holders: &[alondra_view_model::LiveDiskHolder], lang: super::Lang) -> String {
+fn disk_room_fact(free: u64, needed: u64, holders: &[alondra_view_model::LiveDiskHolder], lang: super::Lang) -> String {
     use alondra_core::machine_incident::bytes_text;
     let (free, needed) = (bytes_text(free, lang), bytes_text(needed, lang));
     let room = super::text::tf!(lang, "Disk · {free} free of {needed} needed", "Disco · {free} libres de {needed} necesarios");

@@ -226,7 +226,9 @@ repo_tree()
 filegroup(
     name = "disk_gate_files",
     srcs = [
+        "BUILD.bazel",
+        "src/format.rs",
         "src/runner.rs",
-    ],
+    ] + glob(["cases/a-full-build-disk-holds-its-project-and-says-which/**"]),
     visibility = ["//:__pkg__"],
 )
