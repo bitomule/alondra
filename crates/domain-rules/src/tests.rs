@@ -3287,9 +3287,10 @@ fn variant_index(c: &Command) -> usize {
         Command::RecordDeliveredValidation { .. } => 156,
         Command::RecordCommitReading { .. } => 157,
         Command::RecordImplementerTrial { .. } => 158,
+        Command::RecordDiskRoom { .. } => 159,
     }
 }
-const COMMAND_KINDS: usize = 159;
+const COMMAND_KINDS: usize = 160;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3333,6 +3334,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::RegisterAgent { agent_id: ids.agent.into(), name: "Ghost".into(), at: 0 }, true),
         (Command::MoveNode { agent_id: ids.agent.into(), event: NodeEvent::Resumed}, false),
         (Command::RecordLastWords { agent_id: ids.agent.into(), text: "Done for now".into() }, false),
+        (Command::RecordDiskRoom { short: true }, true),
         (Command::AdvanceOrchestratorGeneration { generation: 1 }, true),
         (Command::BindOrchestratorSession { session_id: ids.agent.into() }, true),
         (Command::CreateTask { priority: Default::default(), plan_items: None, continues: None, task_id: "fresh-task".into(), request_id: ids.request.into(),

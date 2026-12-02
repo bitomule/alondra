@@ -738,13 +738,30 @@ variants = ["Running", "InterruptAccepted", "ForceRequested"]
 
 ```toml state-machine
 id = "M-LIFE-4"
-code = ["crates/domain/src/lifecycle.rs::wake_with", "crates/domain/src/lifecycle.rs::rest_wakes"]
-truth = ["derived"]
+code = ["crates/domain/src/lifecycle.rs::wake_with", "crates/domain/src/lifecycle.rs::rest_wakes", "crates/domain-model/src/checks/stall.rs::stops_for_the_user", "crates/domain-model/src/lifecycle.rs::resume_waiting_for_disk"]
+truth = ["derived", "sqlite:task_stalls", "sqlite:disk_room"]
 ```
 
 - **Kind**: implicit. **Defined in**: `empty_turns: u8`, `woken: Option<InputId>` (`lifecycle.rs:1191-1194`); rises in `wake_with`, resets in `rest_wakes` except for the `keeps_wake` events (`lifecycle.rs:1707-1735`). Limit `EMPTY_TURN_WAKES = 3`.
 - Decides whether an empty turn end wakes the node or opens the orchestrator case (`hands_back_an_empty_turn`, `lifecycle.rs:1230-1242`; `domain-model/src/lifecycle.rs:1598-1645`).
 - **Source of truth**: the aggregate alone (rule 4 of the doc holds for the count).
+- **What the wake says** comes from the task's state alone, never from what the node wrote (`EmptyTurn`,
+  `domain-model/src/lifecycle.rs::empty_turn`): a validator with no result of its open round is told to record them
+  (`UnrecordedValidation`), a node with a registered PR it never presented is told to present it (`UnpresentedPr`).
+- **Cases and the limit** (`Task.stalls`, table `task_stalls`): each stop after the wakes opens a case the
+  orchestrator settles only with an instruction; `close` is refused with `stall_never_closes` (decision
+  `a-stopped-node-is-never-closed`) and a case Alondra leaves unsettled tells the node to go on, or leaves a delivery
+  with the user. Once `stalls` reaches `STALL_ATTEMPTS` and no delivery waits (`stops_for_the_user`), the next stop is
+  recorded with its card owned by the user, not the orchestrator, and that card (`SystemCard::TurnEnded`, id
+  `stalled-…`, `is_stopped_card`) offers `go-on`, `review-as-is` (a PR not delivered reaches the user unvalidated,
+  `OpenPrPending::Deliver{unvalidated}` and `TaskValidation.waived`) and `cancel`. The node rests on it, so its host
+  is releasable; nothing is cancelled, closed or delivered until the user answers, and the answer resets `stalls`.
+- **Disk** (`DomainState.disk_short`, table `disk_room`): the machine watch records whether the disk has room for one
+  more build (`RecordDiskRoom`, `engine-admission/src/machine_watch.rs::record_build_room`) when that changes or while
+  a node waits for it. A turn that ends empty while it is short awaits the machine (`TurnAwait::Machine`) instead of
+  waking the node or opening a case, so neither counter moves; `RecordDiskRoom{short: false}` tells each such node
+  `DISK_ROOM_AGAIN` (`resume_waiting_for_disk`) and the same execution goes on. The fact survives a restart, and the
+  watch records it again on its first sample with room while a node waits, so no wait is left with nothing to end it.
 
 ### M-LIFE-5 · Obligation (`obligation()`)
 
@@ -1040,6 +1057,8 @@ truth = ["sqlite:task_stages"]
 | handover with `transition` | `StageHandoverFailed` naming it | `transition = None`, `attempts + 1`; `refused` once `attempts = 3`, or at once when the start is refused for good (`REFUSED_STARTS`) |
 | handover due, the task has no execution, no deferred or refused move and no open start problem | `StageHandoverFailed` with no `transition` and `refused`, with its `StageStartRefused` start problem | `attempts + 1`, `refused` |
 | handover `refused` | the user answers `retry` on its `StageStartRefused` start problem | `attempts = 0`, `refused = false` |
+| any handover | the task is cancelled (`DomainState::cancel`) | `handover = None`; a handover whose `transition` had started also drops the task's `pending_selection` |
+| handover due, the task continued by a live task (`DomainState::not_continued`) | `BeginStageHandover` | refused with `task_continued`: no new agent takes a task whose work its continuation holds |
 | a stopped-session card (`SystemCard::HostLost`, answered by `RETAKE`) is open | an open start problem on the same task | no transition: the card is folded away from Waiting for You (`folded_into_start_problem`, through `grouped_away`) so the user sees one problem card; the task's lifecycle still holds it, `close_host_lost_card` closes it when a host runs the task, and it shows again once no start problem is open |
 
 - **Engine**: `provider_transition::pass` starts every due handover (`request_stage`: account and
@@ -1222,7 +1241,7 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   (its items). A node's `PresentResult` is refused with that code: the refusals about commits come
   before its other checks, the ones about the round after its checklist, and `decide` asks the
   same guard again before it records the delivery. Alondra delivering the open pull request for the node
-  (`close_task`, `settle_open_pr`, `AdoptOpenPr`) never delivers what the guard refuses
+  (`settle_open_pr`, `AdoptOpenPr`) never delivers what the guard refuses
   (`hold_unvalidated_delivery`): an unread commit holds the delivery (`OpenPrPending::Deliver`) until
   the GitHub loop reads it and settles it again; what no validator checked opens a round for a
   validator; code after `implemented`, spec files changed without approval, a commit already on
@@ -2064,6 +2083,12 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   next turn a slot (`may_take_turn`: slots and memory), else it waits there and looks again on the
   next pass. Its abort records `StageHandoverFailed` and, after the third or at once when the
   start is refused for good (`REFUSED_STARTS`), raises `StageStartRefused` for the user.
+  A change whose task is ending or ended (`task_ending`: its lifecycle `Finishing`, `Completed` or `Cancelled`, or
+  the task with an `ending` or terminal) goes to `Aborted` at `Requested` or `Draining`, and a `Kind::Stage` one also
+  at `SourceFenced`, `ContextReady` and right before it starts its target: `abort_for_ended_task` releases the context
+  it prepared and its fence, records no `StageHandoverFailed` and starts no agent (the cancel already dropped the
+  task's `handover`). `pass` and `request_stage` request no change of role for a task another task continues
+  (`live_continuation`).
 - **Concurrency**: the `advancing` mutex serializes its own steps. It does **not** exclude retakes that were
   already running (F-ENGINE-12).
 
@@ -5202,8 +5227,10 @@ variants = ["Deliver", "Close"]
   `Close{comment}`); rules in `rules/open_pr.rs`. Effectors in `domain_github.rs:117-201` (`reconcile`, `deliver_held`,
   `settle_status`) and their in-memory bookkeeping `ObservationFailures` (failed reads, rejected closes with doubled
   wait, cards).
-- **States**: None -> `Close` (user cancellation with an open PR, `close_task`) / `Deliver` (closed by the orchestrator or
-  Alondra, or `AdoptOpenPr`). `Close` -> None when the PR stops being open (`ObservePrState`, `rules.rs:5138-5142`),
+- **States**: None -> `Close` (any cancellation of a task with an open PR it has not delivered, by the user, the
+  orchestrator or Alondra, `close_task`; decision `a-cancelled-task-closes-its-open-pull-request`) / `Deliver`
+  (`AdoptOpenPr`, an unread delivery held by `hold_unvalidated_delivery`, or the user's `review-as-is` on a stopped
+  task, `Deliver{unvalidated: true}`). A PR the task delivered stays with the user: only the user's cancel ends it. `Close` -> None when the PR stops being open (`ObservePrState`, `rules.rs:5138-5142`),
   when another task takes the PR (`RegisterPr`, `rules.rs:4664`) or on reopen (`ReopenTask`, `rules.rs:5300`).
   `Deliver` -> None with `SettleOpenPr` (Closed: `cancel`; Open/Merged: `OpenPrDelivery` delivery card).
 - **Effects**: `observer.close(...)` (comment plus close on GitHub) from `reconcile` when the PR is still Open and the
@@ -5890,8 +5917,9 @@ truth = ["derived"]
     and in an idle `tick` with nothing pending, no usage pause, an account to select and `last_error` None
     (`:491-497`). Never from a clock: `settle_overdue` now only steps what Alondra owes the nodes (`:428-430`).
   - **Domain side**: `SettleSuggestion` accepts a discard from System (`domain-model/src/rules.rs:897-906`,
-    responder `alondra`); `SettleStall(Unsettled)` of a task with an open PR and an unanswered user message now
-    delivers the PR with `UNSETTLED_UNANSWERED` instead of being refused (`rules/stall.rs:182-187`).
+    responder `alondra`); `SettleStall(Unsettled)` never cancels or delivers: a node not delivered is told
+    `UNSETTLED_INSTRUCT`, a delivery stays with the user (`rules/stall.rs::settle_stall`). Past the limit no case opens:
+    the task waits for the user (M-LIFE-4).
   - **Consequence**: with no handled turn, nothing the orchestrator owes moves (see F-ORCH-3 and F-ORCH-1).
 
 ### M-ORCH-6 · `Answer` deadline (what the orchestrator owes a task) — removed by #516

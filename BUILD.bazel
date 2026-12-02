@@ -109,6 +109,7 @@ filegroup(
         "//crates/scenarios:task_flow_files",
         "//crates/engine-kernel-api:stage_handover_files",
         "//crates/engine-sdk:stage_handover_files",
+        "//crates/engine-sdk:task_flow_files",
         "//crates/store:stage_handover_files",
         "//crates/views:account_usage_files",
         "//crates/daemon-engine:account_usage_files",

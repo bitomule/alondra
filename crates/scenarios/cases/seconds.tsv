@@ -6,6 +6,7 @@ a-full-build-disk-holds-its-project-and-says-which	2.50
 a-presented-pull-request-whose-ledger-expired-lists-it-again	3.87
 a-presented-pull-request-whose-only-conflicts-are-ledgers-is-brought-up-to-date	5.01
 a-presented-pull-request-with-a-real-conflict-is-refused-as-before	4.06
+a-stopped-node-told-of-its-unpresented-pr-presents-it-and-the-merge-closes-its-task	2.92
 a-task-without-stages-proposes-its-specs-on-its-plan-and-validates-them-itself	4.40
 a-validator-hands-a-conflicting-pull-request-to-the-implementer	5.88
 an-implementer-who-writes-the-ledger-by-hand-cannot-deliver	6.34
@@ -13,6 +14,7 @@ answer-waiting-for-a-slot-reaches-the-node-after-a-restart	1.76
 answering-one-pr-card-keeps-the-other	0.77
 antigravity-signed-out-holds-its-task	0.68
 antigravity-turn-cut-and-resumed	1.04
+cancelling-a-staged-task-in-validation-ends-it	3.61
 claude-api-errors-raise-a-card-only-when-they-persist	1.09
 codex-turn-cut-and-resumed	0.98
 disk-wait-names-the-holders-and-frees-a-cancelled-task	2.80
@@ -21,7 +23,6 @@ integrated-delivery-presented-again-is-a-report	2.62
 login-expired-holds-only-its-account	1.22
 manually-opened-pr-is-never-adopted	0.89
 merge-waits-for-the-review-github-requires	0.57
-merged-pr-alondra-delivered-closes-its-planned-task	1.86
 new-session-that-hit-the-limit-goes-on-itself	2.47
 one-task-refused-while-others-work-asks-after-the-probe	0.55
 orchestrator-leaves-a-task-question-to-its-node	0.29

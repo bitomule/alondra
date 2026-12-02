@@ -267,9 +267,10 @@ pub enum Step {
     /// `card` scoped to that task. With `refused`, the daemon must turn it down with that code, and
     /// nothing is shown.
     OrchestratorAction { task: String, card: String, title: String, #[serde(default)] refused: Option<String> },
-    /// The orchestrator closes the case of the stopped node of `task` with `result`, as
-    /// `settle_stall` does with `close`.
-    SettleStall { task: String, result: String },
+    /// The orchestrator settles the case of the stopped node of `task`, as `settle_stall` does:
+    /// with `text`, the instruction the node gets; with `close`, the close an older version
+    /// offered. With `refused`, the daemon must turn it down with that code.
+    SettleStall { task: String, #[serde(default)] text: Option<String>, #[serde(default)] close: Option<String>, #[serde(default)] refused: Option<String> },
     /// The user writes `text` in the reply field of the card `card` of the home, as the app does.
     Reply { card: String, text: String },
     /// Files of the daemon's home are written as another process of the Mac writes them, each
@@ -429,8 +430,8 @@ pub enum Expect {
     /// The file `path` of the worktree of `task` holds `text`, or, without `text`, does not exist.
     WorktreeFile { task: String, path: String, #[serde(default)] text: Option<String>, #[serde(default)] png: Option<[u32; 2]> },
     /// How many SDK hosts the daemon started for `task`, how many of them run now, and how many
-    /// Claude sessions they held between them.
-    Hosts { task: String, started: usize, running: usize, sessions: usize },
+    /// Claude sessions they held between them. Without `started`, any number of starts holds.
+    Hosts { task: String, #[serde(default)] started: Option<usize>, running: usize, sessions: usize },
     /// The first request of the last host started for `task` wrote at most `max` tokens to the
     /// prompt cache.
     CacheWritten { task: String, max: u64 },
