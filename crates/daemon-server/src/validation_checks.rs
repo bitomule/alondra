@@ -1215,10 +1215,12 @@ mod tests {
         for commit in &commits {
             readings.read(&repo, Path::new("/worktree"), commit).unwrap();
         }
+        for commit in &commits[1..] {
+            readings.read(&repo, Path::new("/worktree"), commit).unwrap();
+            assert_eq!(repo.reads(commit), 1, "{commit} is one of the last eight and is still kept");
+        }
         readings.read(&repo, Path::new("/worktree"), &commits[0]).unwrap();
         assert_eq!(repo.reads(&commits[0]), 2, "the first of nine was no longer kept");
-        readings.read(&repo, Path::new("/worktree"), &commits[8]).unwrap();
-        assert_eq!(repo.reads(&commits[8]), 1, "the last one still is");
     }
 
     /// What the domain's guard says of a final delivery of the task after Alondra read it as the

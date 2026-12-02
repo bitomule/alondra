@@ -1112,6 +1112,27 @@ fn an_edit_that_touches_another_component_keeps_it_too() {
     assert!(check.kept.contains_key("billing") && check.kept["payments"].specs.iter().any(|spec| spec.id == "payments.balances"));
 }
 
+// spec: task-flow.kept-components/edit-keeps-the-new-component
+#[test]
+fn what_the_user_edits_on_the_card_is_the_check_the_approval_keeps() {
+    let mut s = unstaged();
+    let partial = feature("billing.partial", "Partial refunds", 3);
+    let proposed = changes(&[(PARTIAL_PATH, Some(&partial))]);
+    let files = proposed.iter().map(|(path, content)| SpecFile::of(path.clone(), content.clone())).collect();
+    must(&mut s, node("a"), Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files, check: specs::check(&billing_project(), &proposed, &specs::NoImages) });
+    must(&mut s, Actor::System, plan_card());
+    let draft = the(&s, "t").specs.draft.expect("proposed");
+    assert!(!draft.check.kept.contains_key("payments"));
+    let mut edited = proposed;
+    edited.insert("specs/payments/holds.feature".into(), Some(specs::SpecContent::Text(feature("payments.holds", "Holds", 1))));
+    let files = edited.iter().map(|(path, content)| SpecFile::of(path.clone(), content.clone())).collect();
+    let check = specs::check(&billing_project(), &edited, &specs::NoImages);
+    must(&mut s, Actor::User { user_id: "u".into() }, Command::ReviseSpecs { task_id: "t".into(), expected: draft.revision, level: SpecLevel::Light, files, check });
+    answer(&mut s, plan_id(), Hold::APPROVE, None).unwrap();
+    let approved = the(&s, "t").specs.approved.expect("approved");
+    assert!(approved.kept.contains_key("billing") && approved.kept["payments"].specs.iter().any(|spec| spec.id == "payments.balances"));
+}
+
 // spec: task-flow.kept-components/approval-keeps-them
 #[test]
 fn approving_keeps_the_components_with_the_approved_specs() {
