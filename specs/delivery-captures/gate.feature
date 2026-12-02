@@ -1,0 +1,109 @@
+@spec:delivery-captures.gate
+@decision:pr-captures-are-uploads
+Feature: A delivery attaches every capture its pull request shows
+  The captures of a pull request never go in the repository: the node uploads them as
+  attachments of the pull request on the provider and attaches the same files to its final
+  delivery. When a final delivery with an open pull request arrives, Alondra reads the
+  pull request's description once and checks it image by image. An uploaded image names
+  its file in its alt text, and the delivery must attach a file of that name. An image that
+  is a file of the repository is refused, except the evidence of a spec. Any other image,
+  such as a badge, is not a capture and is left alone. A refused delivery creates no card
+  and the node gets every problem at once, each with what to do.
+
+  @id:uploads-attached
+  Scenario: Every uploaded image is attached
+    Given an open pull request whose description shows 39 uploaded images whose alt texts are "home-en-light.png" to "settings-es-dark.png"
+    And a final delivery of that pull request that attaches 39 PNG files with those names
+    When the delivery arrives
+    Then it is accepted
+    And its card holds the 39 captures in the order the description shows them
+
+  @id:upload-not-attached
+  Scenario: An uploaded image the delivery does not attach
+    Given an open pull request whose description shows an uploaded image with the alt text "home-en-dark.png"
+    And a final delivery of that pull request that attaches no file named "home-en-dark.png"
+    When the delivery arrives
+    Then it is refused with "The pull request shows home-en-dark.png but the delivery does not attach it: attach the same file to the final result."
+    And no card is created
+
+  @id:upload-without-name
+  Scenario: An uploaded image with no file name
+    Given an open pull request whose third image is an upload with an empty alt text
+    When a final delivery of that pull request arrives
+    Then it is refused with "Image 3 of the pull request has no file name: write the file's name as its alt text."
+
+  @id:repository-file-refused
+  Scenario Outline: A capture linked from the repository
+    Given an open pull request of "ana/app" whose description shows the image "<link>"
+    When a final delivery of that pull request arrives
+    Then it is refused with "Captures do not go in the repository: docs/captures/a.png is a file of the repository. Upload it as an attachment of the pull request, attach it to the final result and remove it from the commit."
+
+    Examples:
+      | link                                                                                   |
+      | docs/captures/a.png                                                                    |
+      | https://github.com/ana/app/raw/feature/docs/captures/a.png                             |
+      | https://github.com/ana/app/raw/8733a0a1a6c6abebd78c7097ea7598920ce2542d/docs/captures/a.png |
+      | https://github.com/ana/app/blob/feature/docs/captures/a.png?raw=true                   |
+      | https://raw.githubusercontent.com/ana/app/feature/docs/captures/a.png                  |
+
+  @id:spec-evidence-allowed
+  Scenario: The evidence of a spec may stay in the repository
+    Given a spec with "@evidence:specs/billing/captures/*.png"
+    And an open pull request whose description shows "specs/billing/captures/refund-en.png" from the repository
+    When a final delivery of that pull request arrives
+    Then it is accepted
+
+  @id:other-images-ignored
+  Scenario: An image from elsewhere is not a capture
+    Given an open pull request whose description shows "https://img.shields.io/badge/build-passing-green.svg"
+    When a final delivery of that pull request arrives with no attachments
+    Then it is accepted
+    And its card holds no capture
+
+  @id:not-an-image
+  Scenario: An attached capture that is not an image
+    Given an open pull request whose description shows an upload with the alt text "home.png"
+    And a final delivery that attaches "home.png" whose content is text
+    When the delivery arrives
+    Then it is refused with "home.png is not a PNG or JPEG image."
+
+  @id:too-large
+  Scenario: A capture over 10 MB
+    Given an open pull request whose description shows an upload with the alt text "home.png"
+    And a final delivery that attaches a PNG "home.png" of 10,485,761 bytes
+    When the delivery arrives
+    Then it is refused with "home.png is larger than 10 MB."
+
+  @id:at-most-100
+  Scenario Outline: At most 100 captures
+    Given an open pull request whose description shows <count> uploaded images
+    And a final delivery that attaches the <count> PNG files they name
+    When the delivery arrives
+    Then <outcome>
+
+    Examples:
+      | count | outcome                                                                  |
+      | 100   | it is accepted with 100 captures                                         |
+      | 101   | it is refused with "The delivery has 101 captures; at most 100." |
+
+  @id:provider-without-uploads
+  Scenario: A provider without attachments
+    Given an open pull request whose description lists the names "home-en-light.png" to "home-es-dark.png" and shows no image
+    And a final delivery that attaches those 4 PNG files
+    When the delivery arrives
+    Then it is accepted
+    And its card holds the 4 captures in the order they are attached
+
+  @id:description-unreadable
+  Scenario: The provider cannot be reached
+    Given an open pull request whose provider does not answer
+    When a final delivery of that pull request arrives
+    Then it is refused with "The pull request's description could not be read: deliver again in a moment."
+    And no card is created
+
+  @id:reads-once
+  Scenario: The description is read once per delivery
+    Given an open pull request whose description shows 39 uploaded images, all attached
+    When a final delivery of that pull request arrives and its card is drawn 10 times
+    Then the provider was asked for the description exactly once
+    And for no image

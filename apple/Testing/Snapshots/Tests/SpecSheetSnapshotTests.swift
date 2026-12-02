@@ -1,6 +1,7 @@
 import AlondraContract
 import AlondraDesign
 import AlondraFeatures
+import AlondraiOSUI
 import ComposableArchitecture
 import SnapshotTesting
 import SwiftUI
@@ -136,6 +137,44 @@ final class SpecSheetSnapshotTests: XCTestCase {
         assertSpecs { _ in ActionInputView(store: store, form: form) }
     }
 
+    /// The card of a final delivery whose pull request is open, with its eight captures of light and
+    /// dark screens in Spanish and English already downloaded: each drawn whole, with its file name.
+    // spec: delivery-card.captures/captures-in-every-client
+    func test_deliveryCaptures() throws {
+        ScreenStores.pinTime()
+        for (language, name) in [(SnapshotLanguage.english, "card-pr-captures"), (.spanish, "card-pr-captures-es")] {
+            let document = try Fixtures.document(name)
+            let files = try capturesDownloaded(document)
+            for variant in [SnapshotVariant.light, .dark] {
+                let traits = UITraitCollection(traitsFrom: [UITraitCollection(userInterfaceStyle: variant.style), UITraitCollection(displayScale: 1)])
+                let view = screen(variant, language: language) {
+                    ScreenFrame(height: 1400) { CardDetailView(store: ScreenStores.cardDetail(document)) }
+                        .environment(\.cardAttachmentFiles, files)
+                }
+                let strategy = Snapshotting<UIImage, UIImage>.image(precision: 1, perceptualPrecision: 0.98, scale: 1)
+                    .pullback { (view: AnyView) in MainActor.assumeIsolated { drawInKeyWindow(view, size: nil, traits: traits, placed: untilTheImagesDraw) } }
+                assertAppSnapshot(of: view, as: strategy.asRecorded, named: language == .english ? variant.suffix : "\(variant.suffix)_es")
+            }
+        }
+    }
+
+    /// The captures as the app keeps them once downloaded: one file per digest in a folder the test removes.
+    private func capturesDownloaded(_ document: ViewDocument) throws -> CardAttachmentFiles {
+        let source = try Fixtures.directory().deletingLastPathComponent().appendingPathComponent("delivery-captures")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("delivery-captures-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let attachments = document.sections.flatMap(\.items).flatMap { item -> [Attachment] in
+            if case .card(let card) = item { card.attachments } else { [] }
+        }
+        XCTAssertEqual(attachments.count, 8)
+        for attachment in attachments {
+            let digest = try XCTUnwrap(attachment.digest)
+            try FileManager.default.copyItem(at: source.appendingPathComponent(attachment.name), to: folder.appendingPathComponent("\(digest).png"))
+        }
+        return CardAttachmentFiles(directory: folder, download: { _, _, _ in XCTFail("a capture already downloaded was asked again") }, isGone: { _ in false })
+    }
+
     private static let submit = #"{"id":"spec_edit:t-1@7~sc-c1","label":"Save the scenario","style":"primary","role":"advance","presentation":"button","input":{"kind":"none"},"attachments":false,"enabled":true}"#
     private static let form = #"{"id":"task_specs-scenario","fields":[{"id":"title","label":"Title","kind":{"kind":"text"},"value":"Part of an order","required":true,"reload_on_change":false},{"id":"steps","label":"Steps","kind":{"kind":"steps","placeholder":"Given …"},"value":"Given a paid order of 30 EUR\nSomething odd\nThen 20 EUR are left","required":true,"reload_on_change":false}],"submit":"# + submit + #"}"#
 }
@@ -148,4 +187,21 @@ private struct StepsEditorHost: View {
 private struct MermaidEditorHost: View {
     @State var code: String
     var body: some View { MermaidEditorView(code: $code) }
+}
+
+/// Each image tile decodes its picture after it appears: the run loop turns until the screen draws
+/// the same pixels for half a second, so the capture holds the pictures and not their spinners.
+@MainActor
+private func untilTheImagesDraw() {
+    guard let view = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).flatMap(\.windows)
+        .first(where: \.isKeyWindow)?.rootViewController?.view else { return }
+    let renderer = UIGraphicsImageRenderer(bounds: view.bounds)
+    var previous: Data?
+    var stable = 0
+    for _ in 0..<500 where stable < 25 {
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+        let current = renderer.pngData { _ in view.drawHierarchy(in: view.bounds, afterScreenUpdates: true) }
+        stable = current == previous ? stable + 1 : 0
+        previous = current
+    }
 }

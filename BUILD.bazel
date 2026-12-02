@@ -142,6 +142,8 @@ filegroup(
         "//crates/view-model:view_protocol_files",
         "//crates/view-model:task_specs_screen_files",
         "//crates/system:spec_reading_files",
+        "//crates/domain-model:delivery_captures_files",
+        "//crates/daemon-server:delivery_captures_files",
         "//crates/system:branch_update_files",
         "//crates/engine-ports:branch_update_files",
         "//crates/engine-doubles:branch_update_files",
@@ -175,6 +177,11 @@ exports_files(
 exports_files(
     ["specs/delivery-card/boundary.toml"],
     visibility = ["//crates/views:__pkg__"],
+)
+
+exports_files(
+    ["specs/delivery-captures/boundary.toml"],
+    visibility = ["//crates/domain-model:__pkg__"],
 )
 
 exports_files(

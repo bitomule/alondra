@@ -49,6 +49,14 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 
+# The eight captures of light and dark screens, in Spanish and English, a final delivery attaches
+# in `cards/card-pr-captures*.json`.
+filegroup(
+    name = "delivery_captures",
+    srcs = glob(["delivery-captures/*.png"], allow_empty = True),
+    visibility = ["//visibility:public"],
+)
+
 # Every kind of view key the daemon serves: the daemon's and the Apple apps' tests read it.
 filegroup(
     name = "routes",

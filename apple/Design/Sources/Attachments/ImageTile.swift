@@ -1,7 +1,8 @@
 import AlondraContract
 import SwiftUI
 
-/// A card's image drawn in the card: it downloads as soon as it shows, and a tap opens it full screen.
+/// A card's image drawn whole in the card with its file name below: it downloads as soon as it shows,
+/// and a tap opens it full screen.
 struct ImageTile: View {
     let attachment: Attachment
     let files: CardAttachmentFiles
@@ -10,15 +11,22 @@ struct ImageTile: View {
     @State private var thumbnail: CGImage?
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            tile
+            Text(attachment.name).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+        }
+    }
+
+    private var tile: some View {
         let phase = files.phase(attachment)
-        ZStack {
+        return ZStack {
             Palette.dusk
             switch phase {
             case .ready(let file):
                 if let thumbnail {
                     Button { open(file) } label: {
-                        Image(decorative: thumbnail, scale: 1).resizable().scaledToFill()
-                            .frame(maxWidth: .infinity, minHeight: height, maxHeight: height).clipped()
+                        Image(decorative: thumbnail, scale: 1).resizable().scaledToFit()
+                            .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(Text("Image, \(attachment.name), \(attachment.sizeText)"))
@@ -32,7 +40,6 @@ struct ImageTile: View {
             case .failed(let failure):
                 VStack(spacing: 8) {
                     Image(systemName: "photo").font(.title2).foregroundStyle(.secondary)
-                    Text(attachment.name).font(.footnote.weight(.medium)).lineLimit(1).truncationMode(.middle)
                     AttachmentFailureNote(failure: failure) { files.load(attachment) }
                         .font(.caption).foregroundStyle(Palette.rose).multilineTextAlignment(.center)
                 }

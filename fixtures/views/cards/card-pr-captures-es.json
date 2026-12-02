@@ -1,0 +1,256 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "card",
+  "key": "card:pr-1",
+  "client": "ios",
+  "version": "v991429eac4d669c7",
+  "cursor": "cursor-1",
+  "title": "Qué cambia para ti",
+  "status": {
+    "version": "v2fad3c220736e106",
+    "summary": "2 preguntas · 2 por leer · 0 tareas trabajando",
+    "summary_parts": [
+      {
+        "id": "questions",
+        "count": 2,
+        "one": "{count} pregunta",
+        "other": "{count} preguntas"
+      },
+      {
+        "id": "to_read",
+        "count": 2,
+        "one": "{count} por leer",
+        "other": "{count} por leer"
+      },
+      {
+        "id": "working",
+        "count": 0,
+        "one": "{count} tarea trabajando",
+        "other": "{count} tareas trabajando"
+      }
+    ],
+    "badge": 3,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Bandeja",
+        "value": 4
+      },
+      {
+        "id": "tasks",
+        "label": "Tareas",
+        "value": 1
+      },
+      {
+        "id": "working",
+        "label": "trabajando",
+        "value": 0
+      },
+      {
+        "id": "needs_you",
+        "label": "esperando por ti",
+        "value": 1
+      },
+      {
+        "id": "paused",
+        "label": "en pausa",
+        "value": 0
+      },
+      {
+        "id": "other_waiting",
+        "label": "en espera",
+        "value": 0
+      }
+    ],
+    "gauges": [],
+    "orchestrator": {
+      "text": "inactivo",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "card",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "card",
+          "id": "i-3",
+          "kind": "review",
+          "need": "Revisa el resultado",
+          "title_is_separate": true,
+          "why": "La despensa y los ajustes tienen modo oscuro, en español y en inglés.",
+          "meta": "example/repo · → main",
+          "reply": {
+            "id": "reply:i-3@1",
+            "label": "Responder",
+            "style": "secondary",
+            "role": "neutral",
+            "presentation": "button",
+            "input": {
+              "kind": "text",
+              "placeholder": "Responder a Modo oscuro de la despensa…",
+              "required": true,
+              "multiline": true
+            },
+            "attachments": true,
+            "enabled": true,
+            "stamp": "Enviado",
+            "resolves_card": false
+          },
+          "link": {
+            "kind": "view",
+            "key": "card:i-3"
+          },
+          "icon": "pull_request",
+          "eyebrow": {
+            "text": "Revisar · PR #12",
+            "tone": "accent"
+          },
+          "title": "Qué cambia para ti",
+          "subtitle": "La despensa y los ajustes tienen modo oscuro, en español y en inglés.",
+          "context": [
+            {
+              "icon": "task",
+              "text": "Modo oscuro de la despensa",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              },
+              "state": {
+                "text": "Te necesita",
+                "tone": "warning"
+              }
+            }
+          ],
+          "state": {
+            "text": "Listo para merge",
+            "tone": "success"
+          },
+          "detail": "included",
+          "attachments": [
+            {
+              "id": "home-en-light.png",
+              "name": "home-en-light.png",
+              "kind": "image",
+              "size": 19432,
+              "digest": "426e02a54ca3c8de13ac026941e31bb64e3e93bd85ac11c5822ada32c8aaaccb",
+              "fetch": "/interactions/i-3/attachments/home-en-light.png/content"
+            },
+            {
+              "id": "home-en-dark.png",
+              "name": "home-en-dark.png",
+              "kind": "image",
+              "size": 18818,
+              "digest": "d20745c06bfce301310486fd8d878528f553ed6a8917125d95439cb498f05d87",
+              "fetch": "/interactions/i-3/attachments/home-en-dark.png/content"
+            },
+            {
+              "id": "home-es-light.png",
+              "name": "home-es-light.png",
+              "kind": "image",
+              "size": 21956,
+              "digest": "c5fe040491a25d7b3ba1bc2865096c4ad90a86d6c12bf1b1d4112018e577194c",
+              "fetch": "/interactions/i-3/attachments/home-es-light.png/content"
+            },
+            {
+              "id": "home-es-dark.png",
+              "name": "home-es-dark.png",
+              "kind": "image",
+              "size": 21148,
+              "digest": "32ec5f64d91d0d5fd6f5c11147100c3abe2b5b6451c88039425115768dde5c06",
+              "fetch": "/interactions/i-3/attachments/home-es-dark.png/content"
+            },
+            {
+              "id": "settings-en-light.png",
+              "name": "settings-en-light.png",
+              "kind": "image",
+              "size": 22445,
+              "digest": "1058dec2ed1b2d030f772aa1dff45d95df3a5acd3aa157c6a1f72cfadd3d1bb2",
+              "fetch": "/interactions/i-3/attachments/settings-en-light.png/content"
+            },
+            {
+              "id": "settings-en-dark.png",
+              "name": "settings-en-dark.png",
+              "kind": "image",
+              "size": 21699,
+              "digest": "f31fde4c0ab586d5112e6570a9b8d97dd07ac182c1897ae1ea6140dea547df23",
+              "fetch": "/interactions/i-3/attachments/settings-en-dark.png/content"
+            },
+            {
+              "id": "settings-es-light.png",
+              "name": "settings-es-light.png",
+              "kind": "image",
+              "size": 23698,
+              "digest": "094741134869ca06e7f1387a5f02045db207af1d8745d2559b0035ed21ddfbe2",
+              "fetch": "/interactions/i-3/attachments/settings-es-light.png/content"
+            },
+            {
+              "id": "settings-es-dark.png",
+              "name": "settings-es-dark.png",
+              "kind": "image",
+              "size": 23061,
+              "digest": "d8daec49fc6b3460a6311e081ead4063e9d646561970275421a2c99c1fb37e68",
+              "fetch": "/interactions/i-3/attachments/settings-es-dark.png/content"
+            }
+          ],
+          "actions": [
+            {
+              "id": "close_unmerged:i-3@1",
+              "label": "Cerrar sin hacer merge",
+              "style": "destructive",
+              "role": "risk",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "confirm": {
+                "title": "¿Cerrar la PR #12 sin hacer merge?",
+                "message": "Alondra cierra la PR en GitHub y cancela esta tarea. No se hace merge de nada.",
+                "button": "Cerrar la PR"
+              },
+              "enabled": true,
+              "stamp": "Cerrando…",
+              "resolves_card": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "description",
+      "title": "Descripción",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "Modo oscuro en la despensa y los ajustes.",
+          "truncated": false,
+          "commentable": false
+        }
+      ]
+    },
+    {
+      "id": "context",
+      "title": "Contexto",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "Tarea",
+              "value": "Modo oscuro de la despensa",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

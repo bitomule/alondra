@@ -138,6 +138,12 @@ impl GitHubImages for Offline {
 }
 
 impl Gh for Offline {
+    /// The one read that answers: a delivery's pull request shows no capture, so the tests of other
+    /// behaviours are not stopped at the delivery gate for captures.
+    fn pr_graphql<'a>(&'a self, _: &'a str, _: &'a str, _: &'a str, _: u64, _: &'a str) -> Read<'a, Result<Vec<u8>, GhFailure>> {
+        Box::pin(async { Ok(br#"{"data":{"repository":{"pullRequest":{"body":""}}}}"#.to_vec()) })
+    }
+
     fn view<'a>(&'a self, _: &'a str) -> Read<'a, Option<serde_json::Value>> {
         Box::pin(async { None })
     }

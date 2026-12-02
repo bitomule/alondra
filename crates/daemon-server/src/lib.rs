@@ -114,6 +114,7 @@ pub mod reachability;
 pub mod device_expiry;
 pub mod notices;
 pub mod public_content;
+pub(crate) mod delivery_captures;
 pub mod push_gate;
 pub mod push_transport;
 pub mod activity_push;

@@ -1,0 +1,258 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "card",
+  "key": "card:pr-1",
+  "client": "tui",
+  "version": "vdaa3db606e24216b",
+  "cursor": "cursor-1",
+  "title": "What changes for you",
+  "status": {
+    "version": "v01ecf70c671cfc74",
+    "summary": "2 questions · 2 to read · 0 tasks working",
+    "summary_parts": [
+      {
+        "id": "questions",
+        "count": 2,
+        "one": "{count} question",
+        "other": "{count} questions"
+      },
+      {
+        "id": "to_read",
+        "count": 2,
+        "one": "{count} to read",
+        "other": "{count} to read"
+      },
+      {
+        "id": "working",
+        "count": 0,
+        "one": "{count} task working",
+        "other": "{count} tasks working"
+      }
+    ],
+    "badge": 3,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Inbox",
+        "value": 4
+      },
+      {
+        "id": "tasks",
+        "label": "Tasks",
+        "value": 1
+      },
+      {
+        "id": "working",
+        "label": "working",
+        "value": 0
+      },
+      {
+        "id": "needs_you",
+        "label": "waiting for you",
+        "value": 1
+      },
+      {
+        "id": "paused",
+        "label": "paused",
+        "value": 0
+      },
+      {
+        "id": "other_waiting",
+        "label": "waiting",
+        "value": 0
+      }
+    ],
+    "gauges": [],
+    "orchestrator": {
+      "text": "idle",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "card",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "card",
+          "id": "i-3",
+          "kind": "review",
+          "need": "Review the result",
+          "title_is_separate": true,
+          "why": "The pantry and the settings have a dark mode, in Spanish and English.",
+          "meta": "example/repo · → main",
+          "reply": {
+            "id": "reply:i-3@1",
+            "label": "Reply",
+            "style": "secondary",
+            "role": "neutral",
+            "presentation": "button",
+            "input": {
+              "kind": "text",
+              "placeholder": "Reply to Dark mode for the pantry…",
+              "required": true,
+              "multiline": true
+            },
+            "attachments": true,
+            "enabled": true,
+            "stamp": "Sent",
+            "key": "r",
+            "resolves_card": false
+          },
+          "link": {
+            "kind": "view",
+            "key": "card:i-3"
+          },
+          "icon": "pull_request",
+          "eyebrow": {
+            "text": "Review · PR #12",
+            "tone": "accent"
+          },
+          "title": "What changes for you",
+          "subtitle": "The pantry and the settings have a dark mode, in Spanish and English.",
+          "context": [
+            {
+              "icon": "task",
+              "text": "Dark mode for the pantry",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              },
+              "state": {
+                "text": "Needs you",
+                "tone": "warning"
+              }
+            }
+          ],
+          "state": {
+            "text": "Ready to merge",
+            "tone": "success"
+          },
+          "detail": "included",
+          "attachments": [
+            {
+              "id": "home-en-light.png",
+              "name": "home-en-light.png",
+              "kind": "image",
+              "size": 19432,
+              "digest": "426e02a54ca3c8de13ac026941e31bb64e3e93bd85ac11c5822ada32c8aaaccb",
+              "fetch": "/interactions/i-3/attachments/home-en-light.png/content"
+            },
+            {
+              "id": "home-en-dark.png",
+              "name": "home-en-dark.png",
+              "kind": "image",
+              "size": 18818,
+              "digest": "d20745c06bfce301310486fd8d878528f553ed6a8917125d95439cb498f05d87",
+              "fetch": "/interactions/i-3/attachments/home-en-dark.png/content"
+            },
+            {
+              "id": "home-es-light.png",
+              "name": "home-es-light.png",
+              "kind": "image",
+              "size": 21956,
+              "digest": "c5fe040491a25d7b3ba1bc2865096c4ad90a86d6c12bf1b1d4112018e577194c",
+              "fetch": "/interactions/i-3/attachments/home-es-light.png/content"
+            },
+            {
+              "id": "home-es-dark.png",
+              "name": "home-es-dark.png",
+              "kind": "image",
+              "size": 21148,
+              "digest": "32ec5f64d91d0d5fd6f5c11147100c3abe2b5b6451c88039425115768dde5c06",
+              "fetch": "/interactions/i-3/attachments/home-es-dark.png/content"
+            },
+            {
+              "id": "settings-en-light.png",
+              "name": "settings-en-light.png",
+              "kind": "image",
+              "size": 22445,
+              "digest": "1058dec2ed1b2d030f772aa1dff45d95df3a5acd3aa157c6a1f72cfadd3d1bb2",
+              "fetch": "/interactions/i-3/attachments/settings-en-light.png/content"
+            },
+            {
+              "id": "settings-en-dark.png",
+              "name": "settings-en-dark.png",
+              "kind": "image",
+              "size": 21699,
+              "digest": "f31fde4c0ab586d5112e6570a9b8d97dd07ac182c1897ae1ea6140dea547df23",
+              "fetch": "/interactions/i-3/attachments/settings-en-dark.png/content"
+            },
+            {
+              "id": "settings-es-light.png",
+              "name": "settings-es-light.png",
+              "kind": "image",
+              "size": 23698,
+              "digest": "094741134869ca06e7f1387a5f02045db207af1d8745d2559b0035ed21ddfbe2",
+              "fetch": "/interactions/i-3/attachments/settings-es-light.png/content"
+            },
+            {
+              "id": "settings-es-dark.png",
+              "name": "settings-es-dark.png",
+              "kind": "image",
+              "size": 23061,
+              "digest": "d8daec49fc6b3460a6311e081ead4063e9d646561970275421a2c99c1fb37e68",
+              "fetch": "/interactions/i-3/attachments/settings-es-dark.png/content"
+            }
+          ],
+          "actions": [
+            {
+              "id": "close_unmerged:i-3@1",
+              "label": "Close without merging",
+              "style": "destructive",
+              "role": "risk",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "confirm": {
+                "title": "Close PR #12 without merging?",
+                "message": "Alondra closes the PR on GitHub and cancels this task. Nothing is merged.",
+                "button": "Close PR"
+              },
+              "enabled": true,
+              "stamp": "Closing…",
+              "key": "k",
+              "resolves_card": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "description",
+      "title": "Description",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "Dark mode in the pantry and the settings.",
+          "truncated": false,
+          "commentable": false
+        }
+      ]
+    },
+    {
+      "id": "context",
+      "title": "Context",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "Task",
+              "value": "Dark mode for the pantry",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

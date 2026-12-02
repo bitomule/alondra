@@ -262,18 +262,28 @@ fn light_page(app: &mut App) -> String {
     themed_page(app, LIGHT, HEIGHT)
 }
 
-fn themed_page(app: &mut App, (background, foreground): (&str, &str), height: u16) -> String {
+fn themed_page(app: &mut App, theme: (&str, &str), height: u16) -> String {
     let backend = ratatui::backend::TestBackend::new(WIDTH, height);
     let mut terminal = ratatui::Terminal::new(backend).unwrap();
     terminal.draw(|frame| draw::draw(frame, app)).unwrap();
-    let buffer = terminal.backend().buffer();
+    buffer_page(terminal.backend().buffer(), theme, "")
+}
+
+fn buffer_page(buffer: &ratatui::buffer::Buffer, (background, foreground): (&str, &str), overlay: &str) -> String {
     let mut rows = String::new();
     for y in 0..buffer.area.height {
         let mut run: Option<(String, String)> = None;
-        for x in 0..buffer.area.width {
+        let mut x = 0;
+        while x < buffer.area.width {
             let cell = &buffer[(x, y)];
             let style = css(cell.fg, cell.bg, cell.modifier);
-            let symbol = escape(cell.symbol());
+            let wide = super::md::str_width(cell.symbol()) == 2;
+            x += if wide { 2 } else { 1 };
+            let symbol = if wide {
+                format!("<span style=\"display:inline-block;width:2ch\">{}</span>", escape(cell.symbol()))
+            } else {
+                escape(cell.symbol())
+            };
             match &mut run {
                 Some((current, text)) if *current == style => text.push_str(&symbol),
                 _ => {
@@ -291,13 +301,93 @@ fn themed_page(app: &mut App, (background, foreground): (&str, &str), height: u1
     }
     format!(
         "<!doctype html><meta charset=\"utf-8\"><style>body{{margin:0;background:{background}}}\
-         pre{{margin:0;padding:12px;font:15px/1.25 Menlo,monospace;color:{foreground};background:{background}}}</style>\
-         <pre>{rows}</pre>"
+         pre{{position:relative;margin:0;padding:12px;font:15px/1.25 Menlo,monospace;color:{foreground};background:{background}}}\
+         img{{position:absolute;object-fit:contain;object-position:left top}}</style>\
+         <pre>{rows}{overlay}</pre>"
     )
 }
 
+/// A cell the TUI fills with Kitty graphics holds the protocol's placeholder, which the terminal draws over with the image.
+const KITTY_PLACEHOLDER: char = '\u{10EEEE}';
+
 fn escape(symbol: &str) -> String {
+    if symbol.contains(KITTY_PLACEHOLDER) {
+        return " ".into();
+    }
     symbol.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
+/// The rectangles of cells the TUI gave to Kitty graphics, top to bottom.
+fn image_cells(buffer: &ratatui::buffer::Buffer) -> Vec<ratatui::layout::Rect> {
+    let shows = |x: u16, y: u16| buffer[(x, y)].symbol().contains(KITTY_PLACEHOLDER);
+    let mut out: Vec<ratatui::layout::Rect> = vec![];
+    for y in 0..buffer.area.height {
+        let mut x = 0;
+        while x < buffer.area.width {
+            if !shows(x, y) {
+                x += 1;
+                continue;
+            }
+            let start = x;
+            while x < buffer.area.width && shows(x, y) {
+                x += 1;
+            }
+            match out.iter_mut().find(|r| r.x == start && r.width == x - start && r.bottom() == y) {
+                Some(rect) => rect.height += 1,
+                None => out.push(ratatui::layout::Rect::new(start, y, x - start, 1)),
+            }
+        }
+    }
+    out
+}
+
+/// Rows enough for the reader to show a delivery's eight captures, each up to 20 rows, one under the other.
+const READER_TALL: u16 = 200;
+
+/// The card of a final delivery whose pull request is open, opened in the reader of a terminal with the Kitty
+/// protocol, with its eight captures downloaded: each capture is drawn on the cells the TUI gave it, as the
+/// terminal draws Kitty graphics, and the page beside it holds the image files.
+fn delivery_captures_pages(lang: crate::i18n::Lang, out: &std::path::Path) -> [(&'static str, String); 2] {
+    let suffix = if lang == crate::i18n::Lang::Es { "-es" } else { "" };
+    let view: alondra_views::View = serde_json::from_value(view_fixture(&format!("card-pr-captures{suffix}-tui.json"))).unwrap();
+    let attachments: Vec<(String, String)> = view.sections.iter().flat_map(|section| &section.items)
+        .filter_map(|item| match item { alondra_views::Item::Card(card) => Some(card), _ => None })
+        .flat_map(|card| card.attachments.iter().map(|attachment| (attachment.name.clone(), attachment.fetch.clone())))
+        .collect();
+    let mut app = super::screens::card_screen(view, lang);
+    app.pictures.picker.as_mut().unwrap().set_protocol_type(ratatui_image::picker::ProtocolType::Kitty);
+    app.open_reader();
+    let backend = ratatui::backend::TestBackend::new(WIDTH, READER_TALL);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal.draw(|frame| draw::draw(frame, &mut app)).unwrap();
+    let source = super::parity::views_fixtures("delivery-captures");
+    for (name, route) in &attachments {
+        let load = app.pictures.loader();
+        app.on_msg(Msg::File { route: route.clone(), result: Ok(load(std::fs::read(source.join(name)).unwrap())) });
+        std::fs::copy(source.join(name), out.join(name)).unwrap();
+    }
+    terminal.draw(|frame| draw::draw(frame, &mut app)).unwrap();
+    let buffer = terminal.backend().buffer().clone();
+    let cells = image_cells(&buffer);
+    assert_eq!(cells.len(), attachments.len(), "every capture is drawn whole in the reader");
+    let overlay: String = cells.iter().zip(&attachments).map(|(rect, (name, _))| format!(
+        "<img src=\"{name}\" style=\"left:calc(12px + {}ch);top:calc(12px + {}em);width:{}ch;height:{}em\">",
+        rect.x, f32::from(rect.y) * 1.25, rect.width, f32::from(rect.height) * 1.25,
+    )).collect();
+    [("dark", buffer_page(&buffer, DARK, &overlay)), ("light", buffer_page(&buffer, LIGHT, &overlay))]
+}
+
+#[test]
+#[ignore = "writes the review pictures: make tui-shots"]
+fn tui_shots_delivery_captures() {
+    let out = std::path::PathBuf::from(
+        std::env::var("TEST_UNDECLARED_OUTPUTS_DIR").expect("run through Bazel: make tui-shots"),
+    );
+    for (lang, name) in [(crate::i18n::Lang::Es, "es"), (crate::i18n::Lang::En, "en")] {
+        for (theme, html) in delivery_captures_pages(lang, &out) {
+            std::fs::write(out.join(format!("delivery-captures-tui-{name}-{theme}.html")), html).unwrap();
+        }
+    }
 }
 
 fn css(fg: Color, bg: Color, modifier: Modifier) -> String {

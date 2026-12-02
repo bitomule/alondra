@@ -40,6 +40,7 @@ swift_test(
         "//apple:macOS/Resources/Localizable.xcstrings",
         "//apple/Design:Resources/AlondraDesign.xcstrings",
         "//fixtures/views:cards",
+        "//fixtures/views:delivery_captures",
         "//fixtures/views:metrics",
         "//fixtures/views:newer_daemon",
         "//fixtures/views:pr_images",

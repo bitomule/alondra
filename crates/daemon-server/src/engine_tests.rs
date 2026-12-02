@@ -9,6 +9,8 @@ mod admission_tests;
 #[cfg(not(feature = "real-hosts"))]
 mod approval_revocation_tests;
 #[cfg(not(feature = "real-hosts"))]
+mod delivery_captures_arrival_tests;
+#[cfg(not(feature = "real-hosts"))]
 mod domain_github_tests;
 #[cfg(not(feature = "real-hosts"))]
 mod domain_orchestrator_tools_tests;

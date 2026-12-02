@@ -39,6 +39,7 @@ low_opt_rust_test(
     srcs = glob(["src/**/*.rs"]),
     crate_name = "alondra_domain_model",
     crate_root = "src/lib.rs",
+    compile_data = ["//:specs/delivery-captures/boundary.toml"],
     deps = DOMAIN_MODEL_DEPS + all_crate_deps(normal_dev = True),
     edition = "2024",
     version = "0.1.0",
@@ -178,6 +179,17 @@ filegroup(
         "src/command.rs",
         "src/delivery_validation.rs",
         "src/model.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+# What the component delivery-captures owns or reads here, for the test that validates the repository's specs.
+filegroup(
+    name = "delivery_captures_files",
+    srcs = [
+        "src/checks.rs",
+        "src/delivery_captures.rs",
+        "src/delivery_captures_tests.rs",
     ],
     visibility = ["//:__pkg__"],
 )
