@@ -197,3 +197,9 @@ filegroup(
 )
 
 repo_tree()
+
+filegroup(
+    name = "task_screens_files",
+    srcs = ["tests/cli_api.rs"],
+    visibility = ["//:__pkg__"],
+)

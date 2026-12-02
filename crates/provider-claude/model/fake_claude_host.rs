@@ -768,6 +768,24 @@ impl ClaudeModel {
         Ok(())
     }
 
+    /// Claude starts `command` in the background in the turn of `task` that runs and goes on with
+    /// the turn, so that ending it leaves the command running: it never ends by itself.
+    pub fn leave_running(&self, task: &str, command: &str) -> Result<(), String> {
+        let host = self.running(task).ok_or_else(|| format!("no host of {task} runs"))?;
+        let mut state = lock(&host.state);
+        let Some(taken) = state.turn.clone() else { return Err(format!("the node of {task} has no turn running")) };
+        let (call, id) = (format!("toolu_{}", self.uuid().replace('-', "")), format!("b{}", self.uuid().replace('-', "")));
+        let input = taken.last().cloned().unwrap_or_default();
+        self.consume(&host, &mut state, &input, &taken, json!({"type": "tool_use", "id": call, "name": "Bash", "input": {"command": command, "run_in_background": true}}));
+        let started = self.uuid();
+        self.emit(&host, &mut state, "task", json!({"type": "system", "subtype": "task_started", "task_id": id, "tool_use_id": call, "description": command,
+            "task_type": "local_bash", "is_backgrounded": true, "uuid": started, "session_id": host.session.to_lowercase()}));
+        let listed = self.uuid();
+        self.emit(&host, &mut state, "task", json!({"type": "system", "subtype": "background_tasks_changed", "tasks": [{"task_id": id}], "uuid": listed,
+            "session_id": host.session.to_lowercase()}));
+        Ok(())
+    }
+
     /// Claude Code loses the response it was reading in `task`'s turn, as when the Mac sleeps
     /// mid-response: it writes the synthetic API error message it writes then, and goes on with the
     /// same turn, which a later `end_turn` ends.

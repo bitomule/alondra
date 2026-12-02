@@ -594,6 +594,84 @@ fn the_task_screens_depend_on_no_other_component() {
     assert_eq!(listed, ["[]"]);
 }
 
+fn open_worktree(state: &mut DomainState, task: &str, path: &str, origin: alondra_domain_model::WorktreeOrigin) {
+    state.tasks.get_mut(&task.into()).unwrap().worktrees.insert(path.into(), alondra_domain_model::TaskWorktree {
+        origin, branch: None, discard: false, end: None,
+    });
+}
+
+fn worktrees_of(state: &DomainState, live: &LiveSnapshot, client: Client, task: &str) -> Vec<String> {
+    fn find(rows: &[Row], task: &str) -> Option<Vec<String>> {
+        rows.iter().find_map(|row| if row.id == task { Some(row.worktrees.clone()) } else { find(&row.children, task) })
+    }
+    find(&active_blocks(state, live, client, Lang::En), task).unwrap_or_else(|| panic!("{task} is in the active list"))
+}
+
+// spec: task-screens.task-worktrees/every-origin
+#[test]
+fn a_live_task_lists_its_worktrees_whatever_made_them() {
+    use alondra_domain_model::WorktreeOrigin::{Entered, Inherited, Subagent, Task};
+    let mut state = quiet();
+    for (path, origin) in [("/w/task", Task), ("/w/inherited", Inherited), ("/w/subagent", Subagent), ("/w/entered", Entered)] {
+        open_worktree(&mut state, "t-1", path, origin);
+    }
+    for client in CLIENTS {
+        assert_eq!(worktrees_of(&state, &LiveSnapshot::default(), client, "t-1"),
+            ["/w/entered", "/w/inherited", "/w/subagent", "/w/task"], "{client:?}");
+    }
+}
+
+// spec: task-screens.task-worktrees/paused-or-waiting-task
+#[test]
+fn a_paused_task_and_a_waiting_task_still_list_their_worktrees() {
+    use alondra_domain_model::WorktreeOrigin::Task;
+    let mut state = quiet();
+    add_task(&mut state, "t-after", "Wait for the parser", TaskState::WaitingDependency);
+    state.tasks.get_mut(&"t-after".into()).unwrap().dependencies = ["t-1".into()].into();
+    open_worktree(&mut state, "t-1", "/w/paused", Task);
+    open_worktree(&mut state, "t-after", "/w/waiting", Task);
+    let live = pacing_live(vec![], vec![paused_at("2026-11-30T09:00:00.000+00:00", LivePauseReason::User)], None);
+    assert_eq!(worktrees_of(&state, &live, Client::Tui, "t-1"), ["/w/paused"]);
+    assert_eq!(worktrees_of(&state, &live, Client::Tui, "t-after"), ["/w/waiting"]);
+}
+
+// spec: task-screens.task-worktrees/ended-worktree-not-listed
+#[test]
+fn a_worktree_that_has_ended_is_not_listed() {
+    use alondra_domain_model::{WorktreeEnd, WorktreeOrigin::{Subagent, Task}};
+    let mut state = quiet();
+    open_worktree(&mut state, "t-1", "/w/open", Task);
+    open_worktree(&mut state, "t-1", "/w/removed", Subagent);
+    state.tasks.get_mut(&"t-1".into()).unwrap().worktrees.get_mut("/w/removed").unwrap().end = Some(WorktreeEnd::Removed);
+    assert_eq!(worktrees_of(&state, &LiveSnapshot::default(), Client::Tui, "t-1"), ["/w/open"]);
+}
+
+// spec: task-screens.task-worktrees/ended-task-lists-none
+#[test]
+fn a_task_that_has_ended_lists_no_worktree() {
+    use alondra_domain_model::WorktreeOrigin::Task;
+    let mut state = quiet();
+    add_task(&mut state, "t-live", "Still working", TaskState::Running);
+    open_worktree(&mut state, "t-1", "/w/left", Task);
+    for ended in [TaskState::Done, TaskState::Cancelled] {
+        set_state(&mut state, "t-1", ended);
+        let view = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, "tasks?section=finished&after=0", "");
+        let json = serde_json::to_string(&view).unwrap();
+        assert!(!json.contains("/w/left") && !json.contains("worktrees"), "{ended:?}: {json}");
+    }
+}
+
+// spec: task-screens.task-worktrees/status-json-carries-them
+#[test]
+fn the_row_a_status_json_task_entry_is_made_of_carries_the_worktrees() {
+    use alondra_domain_model::WorktreeOrigin::Task;
+    let mut state = quiet();
+    open_worktree(&mut state, "t-1", "/w/task", Task);
+    let blocks = active_blocks(&state, &LiveSnapshot::default(), Client::Tui, Lang::En);
+    let row = blocks.iter().flat_map(|block| &block.children).chain(&blocks).find(|row| row.id == "t-1").expect("t-1 row");
+    assert_eq!(serde_json::to_value(row).unwrap()["worktrees"], serde_json::json!(["/w/task"]));
+}
+
 /// The first task, in stages, whose only execution ran on `provider` with `account` if given, a named account
 /// when it has one.
 fn one_run(provider: Provider, named_account: Option<(&str, &str)>) -> DomainState {

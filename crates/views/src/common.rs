@@ -68,6 +68,7 @@ pub(super) fn row(
         children: vec![],
         folded: false,
         actions: vec![],
+        worktrees: vec![],
     }
 }
 
