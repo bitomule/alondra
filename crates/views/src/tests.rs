@@ -3672,7 +3672,7 @@ fn a_machine_card_offers_its_fix_and_no_reply_to_the_orchestrator_on_any_client(
     use alondra_domain_model::CardKind;
     use alondra_core::machine_incident::{MACHINE_FIXED_LABEL, MACHINE_FIXED_OPTION, MachineCard, MachineCause};
     let mut state = fixture();
-    let disk = MachineCard { cause: MachineCause::Disk, disk_free: 3_000_000_000, nodes: vec![], reason: None, resource: None, minutes: None, still: false, purgeable: 0 };
+    let disk = MachineCard { cause: MachineCause::Disk, disk_free: 3_000_000_000, nodes: vec![], reason: None, resource: None, minutes: None, still: false, purgeable: 0, wired: 0, swap: 0, others: vec![] };
     let (need, why) = disk.text(Lang::En);
     state.interactions.insert("machine-1000".into(), Interaction { system_card: Some(alondra_domain_model::SystemCard::Machine),
         attachments: vec![], id: "machine-1000".into(), scope: Scope::Orchestrator { request_id: None },

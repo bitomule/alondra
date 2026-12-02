@@ -29,6 +29,7 @@ impl MachineProbe for Held {
             disk_available: 1 << 39,
             disk_purgeable: 0,
             unreliable: false,
+            memory_holders: None,
         }
     }
 

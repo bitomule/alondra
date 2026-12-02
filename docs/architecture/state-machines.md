@@ -3497,6 +3497,43 @@ At `68770a298`; this machine was outside the audited scope (M-ENGINE-9 pointed a
   `error` after a real, final API error of the same turn; if it did, that outage would read as a completed turn and
   open no hold.
 
+### M-ENGINE-29 · Card for a queue that memory holds with no node working (`memory_card`, implicit, memory only)
+
+```toml state-machine
+id = "M-ENGINE-29"
+code = ["crates/engine-admission/src/machine_watch.rs::memory_step", "crates/engine-admission/src/machine_watch.rs::reconcile_memory_card", "crates/engine-admission/src/admission.rs::memory_holds_idle_queue"]
+truth = ["derived"]
+```
+
+- **Kind**: implicit. **Defined in**: `Record.memory_card: Option<String>` (`machine_watch.rs:70`, never saved), the pure
+  decision `memory_step(held, card)` (`:670`) over `MemoryCard { None, Open, Answered }` (`:662`), read from the domain by
+  `memory_card_state` (`:680`), raised by `raise_memory_card` (`:690`) and driven by `reconcile_memory_card` (`:714`) at the end
+  of `look`, after the sample was announced.
+- **Source of truth**: the gate and the domain. `held` is `Admission::memory_holds_idle_queue` (`admission.rs:580`): the gate's
+  hold is memory (not an unmeasured Mac), no node works and none is starting. The card itself is a domain interaction; `memory_card`
+  only remembers its id and is derived: a restart loses it and `withdraw_strays` (`:632`) withdraws any machine card left open.
+- **States**: no card; open card; answered card.
+- **Transitions**:
+
+| From | Event [guard] | To / effect |
+|---|---|---|
+| no card | held | open card (`still = false`) |
+| answered card | held | new open card (`still = true`) |
+| open card | not held (the gate admits, a node works or the queue is empty) | withdrawn, no card |
+| answered card | not held | no card |
+| open card | held | stays; no second card |
+
+- **Rejected**: a failed raise leaves no card and the next look tries again. Nothing is applied twice: the card id carries the
+  time it opened and an answer to a card that was withdrawn finds `MemoryCard::None`.
+- **Terminals**: none; the next hold opens a new card.
+- **Invariants**: at most one memory card is open; no card while a node works or starts (memory then only paces starts); no
+  timer decides anything: the card follows what the gate measures at each look.
+- **Persistence and restart**: nothing persists. After a restart the stray card is withdrawn and, if memory still holds an idle
+  queue, the first look opens a new one.
+- **Concurrency**: `look` runs in `spawn_blocking` from the watch loop. `reconcile_memory_card` reads the gate's snapshot (which
+  reads the store) after `sampled.notify_one()`, so a held view cannot stop the samples
+  (`runtime_progress_a_held_view_and_hook_recording_do_not_stop_guards_or_machine_samples`). It is the only writer of `memory_card`.
+
 ### Findings
 
 #### F-ENGINE-1 · The slot of an admitted start expires after 3 min even if the node does not exist yet: the gate admits above the limit
