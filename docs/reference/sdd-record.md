@@ -8,7 +8,7 @@ disagrees with one, the spec wins.
 <!-- section: sdd-record.boundary-overview explains: sdd-record.boundary -->
 
 The record only keeps and compares what Alondra already stored about tasks. It takes no part in
-running a task.
+running a task, except the trial that picks the implementer's model for the tasks in it.
 
 ## One record per ended task
 <!-- section: sdd-record.task-record-overview explains: sdd-record.task-record, decision:sdd-records-are-kept-forever -->
@@ -40,3 +40,33 @@ to delivery, the average validation rounds, unmet validations caught, spec chang
 deliveries, the share of tasks with rework (reopened or fixed later) and the share that were clean
 (none of that and never sent back). A task with unknown cost stays out of the cost figures only. A
 group with fewer than 20 tasks says it is not enough to compare.
+
+## The trial of implementer models
+<!-- section: sdd-record.implementer-trial-overview explains: sdd-record.implementer-trial, decision:implementer-trial-alternates-configured-models -->
+
+The options file can configure one implementer trial: two or more arms in order, each a provider,
+a model and a reasoning effort, and how many tasks it takes.
+
+```toml
+[implementer_trial]
+tasks = 40
+
+[[implementer_trial.arms]]
+provider = "claude"
+model = "opus"
+reasoning_effort = "high"
+
+[[implementer_trial.arms]]
+provider = "claude"
+model = "sonnet"
+reasoning_effort = "high"
+```
+
+While it has room, each task in stages whose plan was approved with light or full specs takes the
+next arm in turn when it passes to its implementer, and keeps that arm's model and effort when it
+returns to its implementer after a failed validation. Alondra keeps the count of the trial in its
+domain. A task the due arm cannot run (no account offers that model at that effort, another
+provider, or a model the user chose by hand) goes on with its usual model, stays out of the trial
+and leaves its turn to the next task. The record names each task's arm by its model in
+"trial_arm", so `alondra metrics specs` compares the models. Changing only `tasks` keeps the count,
+changing the arms starts a new trial, and removing the section ends it.

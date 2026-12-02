@@ -669,3 +669,6 @@ async fn trying_again_a_handover_refused_for_its_size_starts_the_implementer() {
     assert!(implementer_prompt(&slice).contains("You are the implementer of this task"));
     slice.domain.stop_sdk_owners();
 }
+
+#[path = "implementer_trial_tests.rs"]
+mod implementer_trial_tests;

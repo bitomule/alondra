@@ -579,11 +579,13 @@ mod tests {
         /// Told when the next read starts, which then waits for the gate.
         entered: Mutex<Option<std::sync::mpsc::Sender<()>>>,
         gate: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
+        /// The best common ancestor of a commit and a base's tip, where the history is not linear.
+        forks: Mutex<BTreeMap<(String, String), String>>,
     }
     impl Repo {
         fn new(base: Tree) -> Repo {
             Repo { commits: Mutex::new(BTreeMap::from([(sha('0'), base)])), head: Mutex::new(sha('0')), dirty: Mutex::new(vec![]), gone: Mutex::new(false), no_base: Mutex::new(false), own_base: Mutex::new(false),
-                reads: Mutex::default(), failing: Mutex::default(), entered: Mutex::default(), gate: Mutex::default() }
+                reads: Mutex::default(), failing: Mutex::default(), entered: Mutex::default(), gate: Mutex::default(), forks: Mutex::default() }
         }
         fn reads(&self, commit: &str) -> usize {
             self.reads.lock().unwrap().get(commit).copied().unwrap_or(0)
@@ -628,8 +630,9 @@ mod tests {
             if *self.no_base.lock().unwrap() { return Err("the repository has no default branch to compare with".into()) }
             Ok(if *self.own_base.lock().unwrap() { commit.to_owned() } else { sha('0') })
         }
-        fn merge_base(&self, _: &Path, _: &str, tip: &str) -> Result<String, String> {
-            if tip == sha('0') { Ok(sha('0')) }
+        fn merge_base(&self, _: &Path, commit: &str, tip: &str) -> Result<String, String> {
+            if let Some(fork) = self.forks.lock().unwrap().get(&(commit.to_owned(), tip.to_owned())) { Ok(fork.clone()) }
+            else if tip == sha('0') { Ok(sha('0')) }
             else if self.commits.lock().unwrap().contains_key(tip) { Ok(tip.to_owned()) }
             else { Err(format!("no common history with {tip}")) }
         }
@@ -1541,6 +1544,53 @@ mod tests {
         state.tasks.get_mut(&TaskId::from("t")).unwrap().validation.rounds[0].implemented = handed_over.clone();
         repo.commit('4', ledger_for(&repo, &own_code));
         assert_eq!(check(&repo, state), Ok(DeliveryCheck::ChangedAfterValidation { since: handed_over, paths: vec!["crates/billing/src/lib.rs".into()] }));
+    }
+
+    const CATALOG: &str = "crates/catalog/src/lib.rs";
+
+    /// The commit `c1` the implementer handed over, forked from `main` at the base commit, and the
+    /// commit `b2` main moved to, which changed only the catalog.
+    fn base_moved_on(repo: &Repo) -> (String, String) {
+        let handed_over = implemented(repo);
+        let moved = repo.commit('5', repo.tree(&sha('0')).with(CATALOG, "pub fn list() {}\n"));
+        repo.forks.lock().unwrap().insert((handed_over.clone(), moved.clone()), sha('0'));
+        (handed_over, moved)
+    }
+
+    /// What Alondra reads as changed after validation on `commit`, against main at `tip`, for the
+    /// round that validated `handed_over`.
+    fn changed_after_validation(repo: &Repo, handed_over: &str, commit: &str, tip: &str) -> Vec<String> {
+        let state = validated(repo, handed_over, true);
+        let task = &state.tasks[&TaskId::from("t")];
+        let reading = spec_reading::read_commit(repo, Path::new("/worktree"), task, commit, Some(&github_base("main", tip.to_owned())), &state.allowed_specs(task)).unwrap();
+        reading.changed
+    }
+
+    // spec: task-flow.changes-from-the-base/base-files-do-not-count
+    #[test]
+    fn a_file_brought_in_from_the_base_does_not_count_as_changed_after_validation() {
+        let repo = Repo::new(base());
+        let (handed_over, moved) = base_moved_on(&repo);
+        let merged = repo.commit('6', repo.tree(&handed_over).with(CATALOG, "pub fn list() {}\n"));
+        assert_eq!(changed_after_validation(&repo, &handed_over, &merged, &moved), Vec::<String>::new());
+    }
+
+    // spec: task-flow.changes-from-the-base/own-changes-still-count
+    #[test]
+    fn a_base_file_the_task_then_changes_still_counts_as_changed_after_validation() {
+        let repo = Repo::new(base());
+        let (handed_over, moved) = base_moved_on(&repo);
+        let merged = repo.commit('6', repo.tree(&handed_over).with(CATALOG, "pub fn list() { sorted() }\n"));
+        assert_eq!(changed_after_validation(&repo, &handed_over, &merged, &moved), [CATALOG]);
+    }
+
+    // spec: task-flow.changes-from-the-base/reverting-to-the-base-still-counts
+    #[test]
+    fn a_task_file_set_back_to_the_bases_text_still_counts_as_changed_after_validation() {
+        let repo = Repo::new(base());
+        let (handed_over, moved) = base_moved_on(&repo);
+        let merged = repo.commit('6', repo.tree(&moved));
+        assert_eq!(changed_after_validation(&repo, &handed_over, &merged, &moved), ["crates/billing/src/lib.rs"]);
     }
 
     #[test]
