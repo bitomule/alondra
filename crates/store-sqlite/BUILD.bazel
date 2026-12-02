@@ -71,6 +71,8 @@ filegroup(
 filegroup(
     name = "sdd_record_files",
     srcs = [
+        "src/repository.rs",
+        "src/sdd_record.sql",
         "src/model_metrics.sql",
         "src/sdd_record.rs",
         "src/sdd_record_tests.rs",

@@ -738,13 +738,30 @@ variants = ["Running", "InterruptAccepted", "ForceRequested"]
 
 ```toml state-machine
 id = "M-LIFE-4"
-code = ["crates/domain/src/lifecycle.rs::wake_with", "crates/domain/src/lifecycle.rs::rest_wakes"]
-truth = ["derived"]
+code = ["crates/domain/src/lifecycle.rs::wake_with", "crates/domain/src/lifecycle.rs::rest_wakes", "crates/domain-model/src/checks/stall.rs::stops_for_the_user", "crates/domain-model/src/lifecycle.rs::resume_waiting_for_disk"]
+truth = ["derived", "sqlite:task_stalls", "sqlite:disk_room"]
 ```
 
 - **Kind**: implicit. **Defined in**: `empty_turns: u8`, `woken: Option<InputId>` (`lifecycle.rs:1191-1194`); rises in `wake_with`, resets in `rest_wakes` except for the `keeps_wake` events (`lifecycle.rs:1707-1735`). Limit `EMPTY_TURN_WAKES = 3`.
 - Decides whether an empty turn end wakes the node or opens the orchestrator case (`hands_back_an_empty_turn`, `lifecycle.rs:1230-1242`; `domain-model/src/lifecycle.rs:1598-1645`).
 - **Source of truth**: the aggregate alone (rule 4 of the doc holds for the count).
+- **What the wake says** comes from the task's state alone, never from what the node wrote (`EmptyTurn`,
+  `domain-model/src/lifecycle.rs::empty_turn`): a validator with no result of its open round is told to record them
+  (`UnrecordedValidation`), a node with a registered PR it never presented is told to present it (`UnpresentedPr`).
+- **Cases and the limit** (`Task.stalls`, table `task_stalls`): each stop after the wakes opens a case the
+  orchestrator settles only with an instruction; `close` is refused with `stall_never_closes` (decision
+  `a-stopped-node-is-never-closed`) and a case Alondra leaves unsettled tells the node to go on, or leaves a delivery
+  with the user. Once `stalls` reaches `STALL_ATTEMPTS` and no delivery waits (`stops_for_the_user`), the next stop is
+  recorded with its card owned by the user, not the orchestrator, and that card (`SystemCard::TurnEnded`, id
+  `stalled-…`, `is_stopped_card`) offers `go-on`, `review-as-is` (a PR not delivered reaches the user unvalidated,
+  `OpenPrPending::Deliver{unvalidated}` and `TaskValidation.waived`) and `cancel`. The node rests on it, so its host
+  is releasable; nothing is cancelled, closed or delivered until the user answers, and the answer resets `stalls`.
+- **Disk** (`DomainState.disk_short`, table `disk_room`): the machine watch records whether the disk has room for one
+  more build (`RecordDiskRoom`, `engine-admission/src/machine_watch.rs::record_build_room`) when that changes or while
+  a node waits for it. A turn that ends empty while it is short awaits the machine (`TurnAwait::Machine`) instead of
+  waking the node or opening a case, so neither counter moves; `RecordDiskRoom{short: false}` tells each such node
+  `DISK_ROOM_AGAIN` (`resume_waiting_for_disk`) and the same execution goes on. The fact survives a restart, and the
+  watch records it again on its first sample with room while a node waits, so no wait is left with nothing to end it.
 
 ### M-LIFE-5 · Obligation (`obligation()`)
 
@@ -1024,7 +1041,8 @@ truth = ["sqlite:task_stages"]
   hand holds in every role, the role's profile fills the rest) × `handover: Option<StageHandover{to,
   cause, transition, attempts, refused}>` × `approvals` (every plan the user approved: card,
   revision, generation, role; at most 32) × `runs` (every execution: generation, agent, role,
-  provider, account, model; at most 64).
+  provider, account, model; at most 64) × `trial_arm` (the arm of the implementer trial the task
+  took, M-LIFE-19; set once, never cleared).
 - **Moves**:
 
 | From | Event [guard] | Result |
@@ -1034,14 +1052,19 @@ truth = ["sqlite:task_stages"]
 | role `Author`, no handover | the user approves a plan (`AnswerQuestion` with `approve` on a `Hold::Plan` card) | approval recorded; `handover = Implementer`; the input the implementer starts from is queued (`Told`), so the author's turn ends on it; the author's decision is `HandedOver` (Claude is denied with `HANDED_OVER_PLAN`, Codex settles without a new turn) |
 | any other role, or no stages | the same approval | approval recorded only; the decision is `Allow` |
 | handover due (`transition = None`, not `refused`) | `BeginStageHandover` [system, stamp matches, no pending selection, the role's selection allows the target] | `selection` = the role's, `pending_selection` = target, `transition` set |
+| the same | `BeginStageHandover` with `trial_arm` [the arm is `trial_arm_due` now, else `stale_trial`; the target runs the arm's model and effort] | as above; a task without `trial_arm` takes it and the trial's `taken + 1`; a task that already holds it (a return to the implementer) keeps it and counts nothing |
 | handover with `transition` | `StageHandoverFailed` naming it | `transition = None`, `attempts + 1`; `refused` once `attempts = 3`, or at once when the start is refused for good (`REFUSED_STARTS`) |
 | handover due, the task has no execution, no deferred or refused move and no open start problem | `StageHandoverFailed` with no `transition` and `refused`, with its `StageStartRefused` start problem | `attempts + 1`, `refused` |
 | handover `refused` | the user answers `retry` on its `StageStartRefused` start problem | `attempts = 0`, `refused = false` |
+| any handover | the task is cancelled (`DomainState::cancel`) | `handover = None`; a handover whose `transition` had started also drops the task's `pending_selection` |
+| handover due, the task continued by a live task (`DomainState::not_continued`) | `BeginStageHandover` | refused with `task_continued`: no new agent takes a task whose work its continuation holds |
 | a stopped-session card (`SystemCard::HostLost`, answered by `RETAKE`) is open | an open start problem on the same task | no transition: the card is folded away from Waiting for You (`folded_into_start_problem`, through `grouped_away`) so the user sees one problem card; the task's lifecycle still holds it, `close_host_lost_card` closes it when a host runs the task, and it shows again once no start problem is open |
 
 - **Engine**: `provider_transition::pass` starts every due handover (`request_stage`: account and
-  model through `select_account` with the role's selection) as a `Kind::Stage` selection change
-  (M-ENGINE-7). While the task owes a role its current execution does not play
+  model through `select_account` with the role's selection; with the due trial arm's model and
+  effort instead when `trial_arm_due` names one and an account can run it, else the role's
+  selection and no arm) as a `Kind::Stage` selection change (M-ENGINE-7). A `stale_trial`
+  refusal is only logged: the handover stays due and the next pass picks the arm again. While the task owes a role its current execution does not play
   (`owes_role_change`), no input reaches that execution and nothing relaunches or retakes it. A
   handover to a new validator (`ValidatorRetry`) is owed by the validator that works too
   (`StageHandover::owed_by`).
@@ -1079,7 +1102,11 @@ transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rej
   revision, level, mode, files, before, dirs, parts, unwritten}>` × `amendments` (each with its
   `AmendmentState` and Alondra's reading of it, `check`) × `proposed_decisions` (lasting decisions waiting on their own card) ×
   `decisions` (the user's answer on each decision, with their words) × `settings: Option<SpecProblem>`
-  (why the worktree's `alondra.toml` cannot be read, when Alondra last found it could not).
+  (why the worktree's `alondra.toml` cannot be read, when Alondra last found it could not). Each
+  reading (`draft.check`, an amendment's `check`) also holds `kept`: per component the changed specs
+  touch, its boundary and up to `MAX_KEPT_SPECS` of its other specs; approving copies it to
+  `approved.kept`, a later reading replacing a component's entry, so no screen reads the worktree
+  for them.
 - **Moves**:
 
 | From | Event [guard] | Result |
@@ -1213,7 +1240,7 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   (its items). A node's `PresentResult` is refused with that code: the refusals about commits come
   before its other checks, the ones about the round after its checklist, and `decide` asks the
   same guard again before it records the delivery. Alondra delivering the open pull request for the node
-  (`close_task`, `settle_open_pr`, `AdoptOpenPr`) never delivers what the guard refuses
+  (`settle_open_pr`, `AdoptOpenPr`) never delivers what the guard refuses
   (`hold_unvalidated_delivery`): an unread commit holds the delivery (`OpenPrPending::Deliver`) until
   the GitHub loop reads it and settles it again; what no validator checked opens a round for a
   validator; code after `implemented`, spec files changed without approval, a commit already on
@@ -1276,6 +1303,44 @@ transitions = ["Running -> Met", "Running -> Unmet", "Running -> Incomplete", "I
   last 8 commits a validation needed are an in-memory copy of git's objects, never a source of
   truth: a commit never changes, a reading git could not finish is not kept, and a restart reads
   the commit again. A call running when the daemon stops stored nothing; the node sends it again.
+
+### M-LIFE-19 · Implementer trial (`TrialState`)
+
+```toml state-machine
+id = "M-LIFE-19"
+code = ["crates/domain-model/src/implementer_trial.rs::TrialState", "crates/domain-rules/src/stage_rules.rs::record_implementer_trial", "crates/domain-rules/src/stage_rules.rs::begin_stage_handover", "crates/daemon-engine/src/accounts.rs::check_current"]
+truth = ["file:options.toml", "sqlite:implementer_trial"]
+```
+
+- **Kind**: explicit, product. The user configures an implementer trial in `options.toml`
+  (`implementer_trial`: how many tasks, and two or more arms of provider, model and effort); the
+  domain keeps it with how many tasks it has taken, and hands the arms out in turn to the tasks
+  that enter it (`DomainState::trial_arm_due`: in stages, plan approved with light or full specs,
+  implementer model not chosen by hand, on the arm's provider).
+- **Components**: `trial` × `taken` × `configured`. The options are the truth of the arms and the
+  size; the domain is the truth of `taken`. The arm a task took lives in its `TaskStages`
+  (M-LIFE-15).
+- **Moves**:
+
+| From | Event [guard] | Result |
+|---|---|---|
+| none | `RecordImplementerTrial` with a trial [system, valid] | `taken = 0`, `configured` |
+| any | `RecordImplementerTrial` with the same arms | the new size; `taken` kept; `configured` |
+| any | `RecordImplementerTrial` with other arms | a new trial, `taken = 0` |
+| any | `RecordImplementerTrial` with none | `configured = false`, `taken` kept: no task enters it |
+| `configured`, `taken < tasks` | `BeginStageHandover` with the due arm, for a task without one (M-LIFE-15) | `taken + 1` |
+| `taken ≥ tasks` or not `configured` | — | `next_arm` is none: tasks run on their role's selection |
+
+- **Engine**: `check_current` compares the configured trial with the options on every check of
+  the options file and records a change; `request_stage` asks for the due arm (M-LIFE-15).
+- **Persistence and restart**: one row of `implementer_trial` (JSON), written by the commit that
+  changes the domain's trial and read with the domain; the count survives a restart.
+- **Review** (`state-machines-review.md`): one truth per fact (options: arms and size; domain:
+  `taken`); every move above is one of `configure` and `BeginStageHandover`; a full or removed
+  trial only stops handing out arms, every task still runs; a handover's arm is checked against
+  the due arm inside the command (`stale_trial`), and a return to the implementer keeps its arm
+  without counting again; persisted as above; the count changes only inside the owner's commit;
+  no timer decides anything.
 
 ## Cards, plans, documents and requests (`CARDS`)
 
@@ -2017,6 +2082,12 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   next turn a slot (`may_take_turn`: slots and memory), else it waits there and looks again on the
   next pass. Its abort records `StageHandoverFailed` and, after the third or at once when the
   start is refused for good (`REFUSED_STARTS`), raises `StageStartRefused` for the user.
+  A change whose task is ending or ended (`task_ending`: its lifecycle `Finishing`, `Completed` or `Cancelled`, or
+  the task with an `ending` or terminal) goes to `Aborted` at `Requested` or `Draining`, and a `Kind::Stage` one also
+  at `SourceFenced`, `ContextReady` and right before it starts its target: `abort_for_ended_task` releases the context
+  it prepared and its fence, records no `StageHandoverFailed` and starts no agent (the cancel already dropped the
+  task's `handover`). `pass` and `request_stage` request no change of role for a task another task continues
+  (`live_continuation`).
 - **Concurrency**: the `advancing` mutex serializes its own steps. It does **not** exclude retakes that were
   already running (F-ENGINE-12).
 
@@ -4764,7 +4835,8 @@ inputs of finished tasks except `uncertain` dispatches). Each pass in its own tr
 row per ended task and is derived, never domain state. It is written by `fold` (a task whose history or spend moved on)
 and by `write_pending` (an ended task with no row, or whose last history revision is newer than the row's
 `folded_revision`), so a restart repeats the write harmlessly (one row per task, an upsert) and a reopened task is
-rewritten when it ends again. The costs of a row stay when the sessions they came from have been pruned. Nothing
+rewritten when it ends again. A row names the model of the implementer trial arm its task took (`trial_arm`, from
+`TaskStages.trial_arm`, M-LIFE-19), none outside the trial. The costs of a row stay when the sessions they came from have been pruned. Nothing
 decides by time: the fold of the 7-day samples above runs first, and the row keeps what it read.
 
 ### M-STORE-14 · Relaxed durability (`alondra_foundation::durability`, PR #493)
@@ -5158,8 +5230,10 @@ variants = ["Deliver", "Close"]
   `Close{comment}`); rules in `rules/open_pr.rs`. Effectors in `domain_github.rs:117-201` (`reconcile`, `deliver_held`,
   `settle_status`) and their in-memory bookkeeping `ObservationFailures` (failed reads, rejected closes with doubled
   wait, cards).
-- **States**: None -> `Close` (user cancellation with an open PR, `close_task`) / `Deliver` (closed by the orchestrator or
-  Alondra, or `AdoptOpenPr`). `Close` -> None when the PR stops being open (`ObservePrState`, `rules.rs:5138-5142`),
+- **States**: None -> `Close` (any cancellation of a task with an open PR it has not delivered, by the user, the
+  orchestrator or Alondra, `close_task`; decision `a-cancelled-task-closes-its-open-pull-request`) / `Deliver`
+  (`AdoptOpenPr`, an unread delivery held by `hold_unvalidated_delivery`, or the user's `review-as-is` on a stopped
+  task, `Deliver{unvalidated: true}`). A PR the task delivered stays with the user: only the user's cancel ends it. `Close` -> None when the PR stops being open (`ObservePrState`, `rules.rs:5138-5142`),
   when another task takes the PR (`RegisterPr`, `rules.rs:4664`) or on reopen (`ReopenTask`, `rules.rs:5300`).
   `Deliver` -> None with `SettleOpenPr` (Closed: `cancel`; Open/Merged: `OpenPrDelivery` delivery card).
 - **Effects**: `observer.close(...)` (comment plus close on GitHub) from `reconcile` when the PR is still Open and the
@@ -5871,8 +5945,9 @@ truth = ["derived"]
     and in an idle `tick` with nothing pending, no usage pause, an account to select and `last_error` None
     (`:491-497`). Never from a clock: `settle_overdue` now only steps what Alondra owes the nodes (`:428-430`).
   - **Domain side**: `SettleSuggestion` accepts a discard from System (`domain-model/src/rules.rs:897-906`,
-    responder `alondra`); `SettleStall(Unsettled)` of a task with an open PR and an unanswered user message now
-    delivers the PR with `UNSETTLED_UNANSWERED` instead of being refused (`rules/stall.rs:182-187`).
+    responder `alondra`); `SettleStall(Unsettled)` never cancels or delivers: a node not delivered is told
+    `UNSETTLED_INSTRUCT`, a delivery stays with the user (`rules/stall.rs::settle_stall`). Past the limit no case opens:
+    the task waits for the user (M-LIFE-4).
   - **Consequence**: with no handled turn, nothing the orchestrator owes moves (see F-ORCH-3 and F-ORCH-1).
 
 ### M-ORCH-6 · `Answer` deadline (what the orchestrator owes a task) — removed by #516

@@ -1,8 +1,8 @@
-//! A task never ends with its pull request open and nobody to answer for it. When the user cancels
-//! it, Alondra closes the PR on GitHub with the reason. When the orchestrator or Alondra closes it,
-//! the close itself delivers the PR to the user, who merges or closes it: nothing waits for GitHub.
-//! A close an older build left waiting is settled on what GitHub reports: a merged PR finishes the
-//! task, a closed one lets it be cancelled, and an open one reaches the user as a delivery.
+//! A task never ends with its pull request open and nobody to answer for it. Whoever cancels it,
+//! Alondra closes the PR on GitHub with the reason, unless the task already delivered it to the
+//! user. A close an older build left waiting is settled on what GitHub reports: a merged PR
+//! finishes the task, a closed one lets it be cancelled, and an open one reaches the user as a
+//! delivery.
 use super::*;
 
 /// A cancelled task whose PR Alondra still holds open, with no one closing it, ends up as if
@@ -52,7 +52,7 @@ pub(crate) fn settle_open_pr(domain: &mut DomainState, actor: &Actor, task: &Tas
     system(actor)?;
     head(&status.head)?;
     nonempty(&status.base)?;
-    let Some(OpenPrPending::Deliver { result }) = domain.task(task)?.open_pr.clone() else {
+    let Some(OpenPrPending::Deliver { result, unvalidated }) = domain.task(task)?.open_pr.clone() else {
         return refuse("open_pr_settled", "task_id", &format!("Task {task} has no open pull request left to deliver"));
     };
     let pr = selected.and_then(|id| domain.pull_requests.get(id))
@@ -70,5 +70,5 @@ pub(crate) fn settle_open_pr(domain: &mut DomainState, actor: &Actor, task: &Tas
         }
         return domain.cancel(task, effects, lifecycles);
     }
-    domain.deliver_open_pr(task, &pr, status, result, created, lifecycles)
+    domain.deliver_open_pr(task, &pr, status, result, unvalidated, created, lifecycles)
 }
