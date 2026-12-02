@@ -74,7 +74,7 @@ filegroup(
 # What the component task-flow owns here, for the test that validates the repository's specs.
 filegroup(
     name = "task_flow_files",
-    srcs = ["src/pr_identity.rs"],
+    srcs = ["src/pr_identity.rs", "src/pr_identity_tests.rs"],
     visibility = ["//:__pkg__", "//crates/domain-rules:__pkg__"],
 )
 
