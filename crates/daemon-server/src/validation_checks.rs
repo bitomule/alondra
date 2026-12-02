@@ -1722,3 +1722,118 @@ mod tests {
         assert_eq!(check(&repo, state_with(task(ExecutionRole::Implementer))), Ok(DeliveryCheck::NotGated), "no worktree and no pull request deliver no commit");
     }
 }
+
+/// The packet a new implementer starts from, after the task's own commands: the rules decide what
+/// the task holds and the packet says it.
+#[cfg(test)]
+mod approval_packet {
+    use alondra_core::accounts::{AccountKey, Provider};
+    use alondra_core::model_selection::{ModelKey, ModelProfile, ModelSelection, PendingTaskSelection, TaskSelection};
+    use alondra_domain_model::*;
+    use alondra_domain_rules::Apply as _;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    const TASK: &str = "t-refund";
+    const WORKTREE: &str = "/Users/ana/work/refunds";
+    const PARTIAL_PATH: &str = "specs/billing/partial.feature";
+    const PARTIAL: &str = "@spec:billing.partial\nFeature: Partial refunds\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n";
+
+    fn must(s: &mut DomainState, actor: Actor, command: Command) {
+        let shown = format!("{command:?}");
+        s.seed_mergeable_for(&command);
+        let envelope = CommandEnvelope { protocol_version: PROTOCOL_VERSION, data_epoch: s.data_epoch.clone(), command_id: format!("c-{}", s.revision).into(),
+            expected_revision: s.revision, command };
+        if let Err(error) = s.execute(&actor, &envelope) {
+            panic!("{shown} was refused: {error}");
+        }
+    }
+
+    fn node(agent: &str) -> Actor {
+        Actor::Agent { agent_id: agent.into() }
+    }
+
+    fn user() -> Actor {
+        Actor::User { user_id: "u".into() }
+    }
+
+    fn admit(s: &mut DomainState, agent: &str, generation: u64) {
+        must(s, Actor::System, Command::RegisterAgent { agent_id: agent.into(), name: agent.into(), at: 0 });
+        must(s, Actor::System, Command::AdmitExecution { provider: Default::default(), task_id: TASK.into(), agent_id: agent.into(),
+            conversation: format!("conversation-{generation}"), instance: format!("instance-{generation}"), host: "sdk-host".into(),
+            model: None, account: None, leaves_limit: None });
+        if generation > 1 {
+            let selection = s.tasks[&TaskId::from(TASK)].selection.clone();
+            must(s, Actor::System, Command::AbortTaskSelection { task_id: TASK.into(), selection, refused: None });
+        }
+    }
+
+    fn hand_over(s: &mut DomainState, agent: &str, generation: u64) {
+        let expected_selection = s.task_selection_stamp(&TaskId::from(TASK)).unwrap();
+        let pending = PendingTaskSelection { account: AccountKey::native(Provider::Claude),
+            model: ModelSelection { model: ModelKey { provider: Provider::Claude, model: "sonnet".into() }, reasoning_effort: None, catalog_revision: "catalog".into() },
+            reason: "The next role takes the task over".into() };
+        must(s, Actor::System, Command::BeginStageHandover { task_id: TASK.into(), expected_selection, transition: format!("stage-{generation}"), pending, trial_arm: None });
+        must(s, Actor::System, Command::RecordHostEnded { task_id: TASK.into(), generation: generation - 1, resumes: false, ended_work: vec![], by_alondra: true });
+        admit(s, agent, generation);
+    }
+
+    fn written(s: &mut DomainState) {
+        let due = s.tasks[&TaskId::from(TASK)].specs.due();
+        let written = due.iter().map(|(path, content)| (path.clone(), specs::fingerprint(content.as_ref()))).collect();
+        must(s, Actor::System, Command::RecordSpecsWritten { task_id: TASK.into(), written });
+    }
+
+    fn told(s: &DomainState) -> usize {
+        s.lifecycle_journal.get(&TaskId::from(TASK)).map_or(0, |journal| journal.iter().filter(|record| matches!(record, LifecycleRecord::Told { .. })).count())
+    }
+
+    /// A task in stages whose implementer `i2` works on the plan and specs the user approved.
+    fn implementing() -> DomainState {
+        let mut s = DomainState::new("epoch");
+        must(&mut s, user(), Command::CreateRequest { request_id: "r".into(), body: "Let customers get part of an order refunded".into(), auto_merge: false, maintenance: false, message: false });
+        must(&mut s, Actor::Orchestrator { generation: 0 }, Command::TitleRequest { request_id: "r".into(), title: "Refunds".into() });
+        must(&mut s, Actor::Orchestrator { generation: 0 }, Command::CreateTask { priority: Default::default(), task_id: TASK.into(), request_id: "r".into(),
+            title: "Refund part of an order".into(), agent_id: None, review_prs: false, dependencies: BTreeSet::new(), stack: None,
+            launch: Some(LaunchPlan::new("node", WORKTREE)), plan_items: None, continues: None });
+        must(&mut s, Actor::System, Command::RecordTaskStages { task_id: TASK.into(), staged: true, reason: "Large".into(),
+            selections: TaskStages::role_selections(&TaskSelection::automatic(ModelProfile::Implementation)) });
+        admit(&mut s, "a", 1);
+        must(&mut s, node("a"), Command::ProposeSpecs { task_id: TASK.into(), level: SpecLevel::Light, files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(PARTIAL.into()))],
+            check: SpecCheck { mode: SpecMode::Committed, ..Default::default() } });
+        let plan = "# Refund part of an order\n\n- [ ] Refund any amount up to what is left";
+        let card = CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, plan);
+        must(&mut s, Actor::System, Command::RecordDecisionRequest { task_id: TASK.into(), generation: 1, epoch: 7, hold: Hold::Plan, tool: Some("plan".into()), input: serde_json::json!({}),
+            mcp_server: None, prompt: DecisionPrompt::Card { body: plan.into(), options: Hold::Plan.options_offering(false), card } });
+        must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: decision_card_id(&TaskId::from(TASK), 1, 7), option_id: Hold::APPROVE.into(), inputs: BTreeMap::new() });
+        must(&mut s, Actor::System, Command::RecordDecisionSettled { task_id: TASK.into(), generation: 1, epoch: 7 });
+        written(&mut s);
+        hand_over(&mut s, "i2", 2);
+        s
+    }
+
+    // spec: task-flow.approval-notice/approved-before-handover-started
+    #[test]
+    fn a_change_approved_before_its_change_of_role_starts_is_told_by_the_new_implementers_packet() {
+        let mut s = implementing();
+        must(&mut s, node("i2"), Command::RequestSpecChange { task_id: TASK.into(), reason: "A refund of zero is not covered".into() });
+        hand_over(&mut s, "a3", 3);
+        let zero = format!("{PARTIAL}\n  @id:zero\n  Scenario: Nothing to refund\n    Given a paid order of 30 EUR\n    When 0 EUR are refunded\n    Then the refund is refused\n");
+        must(&mut s, node("a3"), Command::ProposeAmendment { task_id: TASK.into(), amendment_id: "a1".into(),
+            files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(zero.as_str().into()))], check: SpecCheck { mode: SpecMode::Committed, ..Default::default() } });
+        assert!(s.tasks[&TaskId::from(TASK)].stages.handover.as_ref().is_some_and(|handover| handover.to == ExecutionRole::Implementer && handover.transition.is_none()),
+            "the change of role to the implementer has not started");
+        let before = told(&s);
+
+        let inputs = BTreeMap::from([(ANSWER_TEXT.to_owned(), InputValue::Text("Yes, refuse zero".into()))]);
+        must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: InteractionId(format!("spec-amendment-{TASK}-a1")), option_id: "approve".into(), inputs });
+        written(&mut s);
+
+        assert_eq!(told(&s), before, "no message about the change is queued: the packet says it");
+        hand_over(&mut s, "i4", 4);
+        let task = &s.tasks[&TaskId::from(TASK)];
+        let packet = alondra_engine_kernel_api::stage_packet::stage_packet(&s, task, ExecutionRole::Implementer, WORKTREE, Some("refunds"), "/Users/ana/.alondra/files/tasks/t-refund").unwrap();
+        let approved = packet.lines().find(|line| line.starts_with("- a1 ")).unwrap_or_else(|| panic!("no line for a1: {packet}"));
+        assert!(approved.contains("approved") && approved.contains("Yes, refuse zero") && approved.contains("Its files are in the worktree") && approved.contains(PARTIAL_PATH), "{approved}");
+        assert_eq!(told(&s), before, "nor once the new implementer started");
+    }
+}
