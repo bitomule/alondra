@@ -90,6 +90,21 @@ fn the_implementer_hands_its_ready_work_to_a_new_validator_that_owes_every_liste
 }
 
 #[test]
+fn a_round_of_more_than_five_hundred_checks_is_validated_and_every_record_is_kept() {
+    let round: Vec<ValidationItem> = (0..564).map(|n| item(&format!("billing/suite-{n}"), ValidationKind::Suite)).collect();
+    let mut s = implementing();
+    must(&mut s, node("b"), ready(round.clone()));
+    hand_over(&mut s, "c", 3);
+    for item in &round {
+        must(&mut s, node("c"), record(&item.subject, ValidationKind::Suite, ValidationVerdict::Met));
+    }
+    assert_eq!(validation(&s).records.len(), 564, "no record of the round was dropped to make room");
+    assert!(round.iter().all(|item| validation(&s).records.iter().any(|record| record.subject == item.subject)));
+    let too_many: Vec<ValidationItem> = (0..1025).map(|n| item(&format!("billing/suite-{n}"), ValidationKind::Suite)).collect();
+    assert_eq!(exec(&mut implementing(), node("b"), ready(too_many)).unwrap_err().code, "invalid_input");
+}
+
+#[test]
 fn only_the_validator_records_a_validation_and_each_judgment_carries_its_reasoning() {
     let mut s = implementing();
     let by_implementer = exec(&mut s, node("b"), record("billing/unit", ValidationKind::Suite, ValidationVerdict::Met)).unwrap_err();
