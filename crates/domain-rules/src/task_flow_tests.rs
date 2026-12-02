@@ -171,6 +171,7 @@ fn approving_the_plan_of_a_task_without_stages_keeps_its_agent_and_tells_it_to_c
     assert_eq!(approved.files.keys().cloned().collect::<Vec<_>>(), vec![REFUNDS_PATH.to_owned()], "exactly the proposed files");
     assert_eq!(the(&s, "t").stages.handover, None, "no other agent takes the task");
     must(&mut s, Actor::System, Command::RecordDecisionSettled { task_id: "t".into(), generation: 1, epoch: 7 });
+    assert!(!told(&s).iter().any(|text| text.contains("Commit them")), "nothing to commit before Alondra writes the specs: {:?}", told(&s));
     let due = the(&s, "t").specs.due();
     must(&mut s, Actor::System, Command::RecordSpecsWritten { task_id: "t".into(), written: due.iter().map(|(path, text)| (path.clone(), specs::fingerprint(text.as_ref()))).collect() });
     let said = told(&s);
@@ -1215,8 +1216,10 @@ fn the_rejection_reaches_the_agent_and_it_goes_on_with_its_margin_back() {
 fn the_approval_reaches_the_agent_once_its_files_are_written_and_it_goes_on_with_its_margin_back() {
     let mut s = waiting();
     s.tasks.get_mut(&TaskId::from("t")).unwrap().stalls = 2;
+    let before = told(&s).len();
     answer(&mut s, amendment_card(), crate::spec_card::APPROVE, None).unwrap();
     assert_eq!(the(&s, "t").stalls, 0);
+    assert!(!told(&s)[before..].iter().any(|text| text.contains("Commit them")), "nothing to commit before Alondra writes the files: {:?}", told(&s));
     let due = the(&s, "t").specs.due();
     must(&mut s, Actor::System, Command::RecordSpecsWritten { task_id: "t".into(), written: due.iter().map(|(path, text)| (path.clone(), specs::fingerprint(text.as_ref()))).collect() });
     goes_on(&s, "Commit them");
