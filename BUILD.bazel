@@ -55,6 +55,7 @@ filegroup(
         "docs/captures/task-specs-from-detail/*.png",
         "docs/captures/tui-inline-images/*",
         "docs/on-your-mac.md",
+        "plugin/skills/alondra/SKILL.md",
     ]) + [
         "//tools:files",
         "//tools/sandbox:files",
@@ -106,6 +107,8 @@ filegroup(
         "//crates/domain-rules:problem_cards_files",
         "//crates/views:problem_cards_files",
         "//crates/system:spec_reading_files",
+        "//crates/domain-model:delivery_captures_files",
+        "//crates/daemon-server:delivery_captures_files",
     ],
     visibility = ["//crates/spec-engine:__pkg__"],
 )

@@ -211,3 +211,14 @@ filegroup(
 )
 
 repo_tree()
+
+# What the component delivery-captures owns or reads here, for the test that validates the repository's specs.
+filegroup(
+    name = "delivery_captures_files",
+    srcs = [
+        "src/delivery_captures.rs",
+        "src/domain_api.rs",
+        "src/engine_tests/delivery_captures_arrival_tests.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)

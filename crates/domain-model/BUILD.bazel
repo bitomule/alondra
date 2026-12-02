@@ -151,3 +151,14 @@ filegroup(
     ],
     visibility = ["//:__pkg__"],
 )
+
+# What the component delivery-captures owns or reads here, for the test that validates the repository's specs.
+filegroup(
+    name = "delivery_captures_files",
+    srcs = [
+        "src/checks.rs",
+        "src/delivery_captures.rs",
+        "src/delivery_captures_tests.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
