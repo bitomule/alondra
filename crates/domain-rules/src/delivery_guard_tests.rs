@@ -382,3 +382,21 @@ fn a_reading_made_for_another_base_branch_does_not_cover_the_pull_request() {
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading { pr_base: Some("main".into()), ..reading } });
     exec(&mut s, actor, delivery("r2")).expect("read against main, delivered to main");
 }
+
+#[test]
+fn a_task_without_stages_that_waits_for_the_users_decision_on_its_specs_is_not_told_about_its_unread_pull_request() {
+    let mut s = with_pr();
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().stages.staged = false;
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.exhausted = Some("spec-validation-t-1".into());
+    let reading = CommitReading { commit: HEADS[0].into(), worktree: false, specs: true, owed: vec![],
+        problems: vec!["GitHub did not report the base branch of its pull request".into()],
+        ledger: vec![], stray: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0 };
+    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading });
+    let told_before = super::spec_tests::told(&s).len();
+    for _ in 0..3 {
+        let refused = exec(&mut s, Actor::Orchestrator { generation: 0 }, Command::CancelTask { task_id: "t".into(), reason: None }).expect_err("alondra delivers nothing while the user decides");
+        assert!(refused.to_string().contains("no_effect"), "{refused}");
+    }
+    assert_eq!(super::spec_tests::told(&s).len(), told_before, "the node is not woken while the user's decision is open");
+    assert!(task(&s).open_pr.is_none(), "nothing is retried while the user decides");
+}

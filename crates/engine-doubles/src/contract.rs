@@ -19,13 +19,16 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-/// A missing path has no space; a real folder has sane space.
+/// A missing path has no space; a real folder has sane space, and a path that does not exist yet
+/// is on the volume of the folder it would be in.
 pub fn disk(disk: &dyn Disk) {
     let scratch = Directory::new();
     std::fs::create_dir_all(&scratch).unwrap();
     assert_eq!(disk.space(&scratch.join("missing")), None, "a missing path has no space");
     let space = disk.space(&scratch).expect("a real folder is on a volume");
     assert!(space.total > 0 && space.free <= space.total && space.usable() >= space.free, "{space:?}");
+    let volume = disk.volume(&scratch).expect("a real folder is on a volume that takes builds");
+    assert_eq!(disk.volume(&scratch.join("missing/file")).map(|missing| missing.mount), Some(volume.mount));
 }
 
 /// A sample of the Mac holds gauges that fit together: memory within what it has, the own disk's

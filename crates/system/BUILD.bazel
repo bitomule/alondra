@@ -59,6 +59,16 @@ filegroup(
     visibility = ["//crates/alondra:__pkg__", "//crates/alondrad:__pkg__", "//crates/cli-report:__pkg__"],
 )
 
+filegroup(
+    name = "spec_reading_files",
+    srcs = [
+        "BUILD.bazel",
+        "src/spec_hashes_tests.rs",
+        "src/spec_worktree.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 repo_tree()
 
 # Every edit of the rules recompiles this test crate: incremental, that takes 5-15 s instead of 15-37 s
@@ -67,4 +77,18 @@ compiles_incrementally_test(
     name = "system_test_compiles_incrementally_test",
     size = "small",
     target_under_test = ":system_test",
+)
+
+# What the component disk-gate reads here, for the test that validates the repository's specs.
+filegroup(
+    name = "disk_gate_files",
+    srcs = [
+        "src/disk_tests.rs",
+        "src/machine.rs",
+        "BUILD.bazel",
+        "src/disk.rs",
+        "src/lib.rs",
+        "src/rehearsal.rs",
+    ],
+    visibility = ["//:__pkg__"],
 )

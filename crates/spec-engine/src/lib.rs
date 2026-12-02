@@ -27,6 +27,11 @@ use std::collections::BTreeMap;
 pub trait Files {
     fn paths(&self) -> Vec<String>;
     fn read(&self, path: &str) -> Option<Vec<u8>>;
+    /// The SHA-256 of a file the engine only fingerprints, in lowercase hexadecimal: a caller that
+    /// knows it already need not hand over the bytes.
+    fn digest(&self, path: &str) -> Option<String> {
+        self.read(path).map(|bytes| fingerprint::hex(&bytes))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,6 +50,7 @@ pub enum Code {
     DecisionIdMismatch,
     DecisionNotAccepted,
     DependencyCycle,
+    DuplicateRestOwner,
     DuplicateScenarioId,
     DuplicateSectionId,
     DuplicateSpecId,
@@ -98,6 +104,7 @@ impl Code {
             Code::DecisionIdMismatch => "decision_id_mismatch",
             Code::DecisionNotAccepted => "decision_not_accepted",
             Code::DependencyCycle => "dependency_cycle",
+            Code::DuplicateRestOwner => "duplicate_rest_owner",
             Code::DuplicateScenarioId => "duplicate_scenario_id",
             Code::DuplicateSectionId => "duplicate_section_id",
             Code::DuplicateSpecId => "duplicate_spec_id",
@@ -354,6 +361,9 @@ pub struct Component {
     /// The path of its boundary file.
     pub path: String,
     pub owns: Vec<String>,
+    /// Whether it also owns every listed file no other component owns, outside the files of the
+    /// specs and the ignored ones.
+    pub owns_rest: bool,
     pub regenerates: Vec<String>,
     pub inputs: Vec<String>,
     pub depends_on: Vec<String>,
@@ -375,7 +385,7 @@ pub struct Suite {
 /// What the specs say of a path a branch changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Coverage {
-    /// A component's boundary names it, or it is one of the files of the specs themselves, which
+    /// A component's boundary names it, a component owns the rest it is part of, or it is one of the files of the specs themselves, which
     /// no component owns.
     Covered { component: Option<String> },
     /// No boundary names it and an ignore pattern of the settings matches it.
@@ -628,6 +638,7 @@ pub struct Project {
     sections: Vec<Section>,
     markers: Vec<Marker>,
     parts: BTreeMap<String, Part>,
+    rest: std::collections::BTreeSet<String>,
     listed: Vec<String>,
     hashes: BTreeMap<String, String>,
     component_fingerprints: BTreeMap<String, String>,

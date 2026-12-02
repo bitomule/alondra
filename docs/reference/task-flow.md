@@ -92,6 +92,17 @@ Alondra reads the delivered commit again when it starts, from the task's worktre
 gone, from the project's repository, and joins it with the validations it saved. When the commit
 cannot be read, the daemon's log says why and the card keeps saying the evidence is not available.
 
+## How a round reads its commits
+<!-- section: task-flow.round-readings-overview explains: task-flow.round-readings -->
+
+Each validation recorded in a round needs the fingerprint of its subject on the round's commit and
+what the spec engine lists there against the branch's base. Alondra computes both itself from
+git's objects, never from what the agent sends. A commit never changes, so Alondra reads each one
+once and reuses that reading for every call that needs it: a round of any number of judgments
+reads its commit once and its base once. Two calls that need the same commit at the same time share
+one reading. A reading git could not finish is not kept, so the next call tries again. Alondra
+keeps the readings of the last 8 commits it read.
+
 ## Cancelling a task
 <!-- section: task-flow.cancel-overview explains: task-flow.cancel, decision:a-cancelled-task-closes-its-open-pull-request -->
 
@@ -145,6 +156,6 @@ turn running is refused because there is nothing to interrupt.
 The component owns the domain's rules for stages, specs, validation, continuations, the close of
 a task's pull request and the settlement of stalled nodes. They decide on the domain's state alone
 and read a worktree only through the spec engine and the domain's ports, the only component they
-depend on being the spec engine. Their tests are in one file per suite: the rules suite, the views
-suite, the stalls suite of the rules, the stages and disk pauses suites of the Agent SDK's owner,
-and the orchestrator tools suite of the whole engine.
+depend on being the spec engine. Their tests are the files each suite of the boundary lists: the
+rules, views and reading suites, the stalls suite of the rules, the stages and disk pauses suites of
+the Agent SDK's owner, and the orchestrator tools suite of the whole engine.

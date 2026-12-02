@@ -19,6 +19,7 @@ const MARKDOWN_EXTENSION: &str = ".md";
 struct Source<'a> {
     files: &'a dyn Files,
     cache: BTreeMap<String, Option<Vec<u8>>>,
+    digests: BTreeMap<String, String>,
 }
 
 impl Source<'_> {
@@ -31,11 +32,18 @@ impl Source<'_> {
         bytes
     }
 
+    fn fingerprinted(&mut self, path: &str) {
+        if !self.cache.contains_key(path)
+            && !self.digests.contains_key(path)
+            && let Some(digest) = self.files.digest(path)
+        {
+            self.digests.insert(path.to_string(), digest);
+        }
+    }
+
     fn hashes(&self) -> BTreeMap<String, String> {
-        self.cache
-            .iter()
-            .filter_map(|(path, bytes)| bytes.as_ref().map(|bytes| (path.clone(), fingerprint::hex(bytes))))
-            .collect()
+        let read = self.cache.iter().filter_map(|(path, bytes)| bytes.as_ref().map(|bytes| (path.clone(), fingerprint::hex(bytes))));
+        self.digests.clone().into_iter().chain(read).collect()
     }
 }
 
@@ -83,6 +91,7 @@ impl Project {
             sections: Vec::new(),
             markers: Vec::new(),
             parts: BTreeMap::new(),
+            rest: BTreeSet::new(),
             listed: Vec::new(),
             hashes: BTreeMap::new(),
             component_fingerprints: BTreeMap::new(),
@@ -111,7 +120,7 @@ fn scenario_component<'a>(specs: &'a [LoadedSpec], subject: &str) -> Option<&'a 
 }
 
 pub(crate) fn load(files: &dyn Files) -> Result<Project, Vec<Problem>> {
-    let mut source = Source { files, cache: BTreeMap::new() };
+    let mut source = Source { files, cache: BTreeMap::new(), digests: BTreeMap::new() };
     let mut listed = files.paths();
     listed.sort();
     listed.dedup();
@@ -166,7 +175,8 @@ pub(crate) fn load(files: &dyn Files) -> Result<Project, Vec<Problem>> {
         problems.extend(part::uncited(&settings.specs.dir, &read_in_full, &specs, &parts, &refused, &listed));
     }
     read_evidence(&mut source, &specs, &listed);
-    read_component_files(&mut source, &components, &listed);
+    let rest = rest_of(&settings, &components, &listed);
+    read_component_files(&mut source, &components, &rest, &listed);
 
     let mut project = Project {
         settings,
@@ -176,6 +186,7 @@ pub(crate) fn load(files: &dyn Files) -> Result<Project, Vec<Problem>> {
         sections,
         markers: found_markers,
         parts,
+        rest,
         listed,
         hashes: source.hashes(),
         component_fingerprints: BTreeMap::new(),
@@ -233,14 +244,28 @@ fn read_components(
             }
         }
     }
+    for extra in components.iter().filter(|component| component.owns_rest).skip(1) {
+        problems.push(problem(
+            Code::DuplicateRestOwner,
+            &extra.path,
+            texts.get(&extra.id).map_or(0, |text| key_line(text, "owns_rest")),
+            "another component already owns the rest, and a project has at most one",
+        ));
+    }
     check_cycles(&components, &depends_line, problems);
     components
+}
+
+/// The components `component` depends on: those it declares and, for the rest owner, every other.
+pub(crate) fn dependencies<'a>(component: &'a Component, components: &'a [Component]) -> BTreeSet<&'a str> {
+    let others = components.iter().filter(|other| component.owns_rest && other.id != component.id);
+    component.depends_on.iter().map(String::as_str).chain(others.map(|other| other.id.as_str())).collect()
 }
 
 fn check_cycles(components: &[Component], depends_line: &dyn Fn(&str) -> usize, problems: &mut Vec<Problem>) {
     let graph: BTreeMap<&str, Vec<&str>> = components
         .iter()
-        .map(|component| (component.id.as_str(), component.depends_on.iter().map(String::as_str).collect()))
+        .map(|component| (component.id.as_str(), dependencies(component, components).into_iter().collect()))
         .collect();
     let reach: BTreeMap<&str, BTreeSet<&str>> = graph.keys().map(|id| (*id, reachable(id, &graph))).collect();
     for component in components {
@@ -619,18 +644,19 @@ fn read_evidence(source: &mut Source<'_>, specs: &[LoadedSpec], listed: &[String
         .collect();
     for path in listed {
         if patterns.iter().any(|pattern| matches(pattern, path)) {
-            source.read(path);
+            source.fingerprinted(path);
         }
     }
 }
 
-fn read_component_files(source: &mut Source<'_>, components: &[Component], listed: &[String]) {
+fn read_component_files(source: &mut Source<'_>, components: &[Component], rest: &BTreeSet<String>, listed: &[String]) {
     for path in listed {
-        let owned = components
-            .iter()
-            .any(|component| component.owns.iter().chain(component.inputs.iter()).any(|pattern| matches(pattern, path)));
+        let owned = rest.contains(path)
+            || components
+                .iter()
+                .any(|component| component.owns.iter().chain(component.inputs.iter()).any(|pattern| matches(pattern, path)));
         if owned {
-            source.read(path);
+            source.fingerprinted(path);
         }
     }
 }
@@ -667,10 +693,44 @@ fn read_ledger(source: &mut Source<'_>, project: &mut Project, paths: &[String],
     project.leftover = leftover;
 }
 
+fn is_spec_file(configured: &Settings, path: &str) -> bool {
+    let folders = [
+        Some(&configured.specs.dir),
+        configured.decisions.enabled.then_some(&configured.decisions.dir),
+        configured.reference.enabled.then_some(&configured.reference.dir),
+    ];
+    let in_folder = |dir: &String| path.strip_prefix(dir.as_str()).is_some_and(|rest| rest.starts_with('/'));
+    path == settings::PATH || folders.into_iter().flatten().any(in_folder)
+}
+
+fn is_ignored(configured: &Settings, path: &str) -> bool {
+    configured.specs.ignore.iter().any(|pattern| matches(pattern, path))
+}
+
+fn is_rest(configured: &Settings, components: &[Component], path: &str) -> bool {
+    let owned_elsewhere = || {
+        components.iter().filter(|component| !component.owns_rest).any(|component| component.owns.iter().any(|pattern| matches(pattern, path)))
+    };
+    !is_spec_file(configured, path) && !is_ignored(configured, path) && !owned_elsewhere()
+}
+
+/// The listed files the rest owner has beyond its own patterns; none without a rest owner.
+fn rest_of(configured: &Settings, components: &[Component], listed: &[String]) -> BTreeSet<String> {
+    if !components.iter().any(|component| component.owns_rest) {
+        return BTreeSet::new();
+    }
+    listed.iter().filter(|path| is_rest(configured, components, path)).cloned().collect()
+}
+
 pub(crate) fn classify(project: &Project, path: &str) -> Coverage {
     let configured = &project.settings;
     if path == settings::PATH {
         return Coverage::Covered { component: None };
+    }
+    if let Some(owner) = project.components.iter().find(|component| component.owns_rest) {
+        if is_rest(configured, &project.components, path) {
+            return Coverage::Covered { component: Some(owner.id.clone()) };
+        }
     }
     let names = |component: &Component| {
         let patterns = component.owns.iter().chain(&component.inputs).chain(&component.data).chain(&component.fixtures);
@@ -680,16 +740,10 @@ pub(crate) fn classify(project: &Project, path: &str) -> Coverage {
     if let Some(component) = project.components.iter().find(|component| names(component)) {
         return Coverage::Covered { component: Some(component.id.clone()) };
     }
-    let folders = [
-        Some(&configured.specs.dir),
-        configured.decisions.enabled.then_some(&configured.decisions.dir),
-        configured.reference.enabled.then_some(&configured.reference.dir),
-    ];
-    let in_folder = |dir: &String| path.strip_prefix(dir.as_str()).is_some_and(|rest| rest.starts_with('/'));
-    if folders.into_iter().flatten().any(in_folder) {
+    if is_spec_file(configured, path) {
         return Coverage::Covered { component: None };
     }
-    if configured.specs.ignore.iter().any(|pattern| matches(pattern, path)) {
+    if is_ignored(configured, path) {
         return Coverage::Ignored;
     }
     Coverage::Uncovered

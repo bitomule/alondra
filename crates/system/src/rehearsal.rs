@@ -3,9 +3,9 @@
 //! memory or load: with `ALONDRA_REHEARSAL_MAC=1` the `Disk` and `MachineProbe` ports answer with a
 //! Mac that always has room, and the gate itself stays the one production runs.
 use alondra_core::{Machine, MemoryPressure, now_millis};
-use alondra_engine_ports::disk::{Disk, Space};
+use alondra_engine_ports::disk::{Disk, Space, Volume};
 use alondra_engine_ports::machine::MachineProbe;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const GB: u64 = 1_000_000_000;
 pub const ROOM: Space = Space { free: 400 * GB, purgeable: 0, total: 500 * GB };
@@ -21,6 +21,12 @@ pub struct RoomyDisk;
 impl Disk for RoomyDisk {
     fn space(&self, path: &Path) -> Option<Space> {
         path.exists().then_some(ROOM)
+    }
+    fn volume(&self, _: &Path) -> Option<Volume> {
+        None
+    }
+    fn links(&self, _: &Path) -> Vec<PathBuf> {
+        vec![]
     }
 }
 

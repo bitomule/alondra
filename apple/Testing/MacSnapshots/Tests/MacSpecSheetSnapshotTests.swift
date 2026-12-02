@@ -7,6 +7,30 @@ import SnapshotTesting
 import SwiftUI
 import XCTest
 
+/// Native controls (a menu picker's arrows) redraw in the turns of the run loop after the window
+/// is set up, so a capture taken at once can differ in a few pixels from one taken a moment later,
+/// and how many turns it takes depends on how busy the Mac is. The run loop turns until the view
+/// draws the same pixels several times in a row, so the capture is the settled drawing.
+@MainActor
+func settle(_ view: NSView, stableTurns: Int = 5, limit: Int = 500) -> Bool {
+    func pixels() -> Data? {
+        view.layoutSubtreeIfNeeded()
+        guard let representation = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: representation)
+        return representation.bitmapData.map { Data(bytes: $0, count: representation.bytesPerRow * representation.pixelsHigh) }
+    }
+    var previous = pixels()
+    var stable = 0
+    for _ in 0..<limit {
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+        let current = pixels()
+        stable = current == previous ? stable + 1 : 0
+        previous = current
+        if stable >= stableTurns { return true }
+    }
+    return false
+}
+
 /// The specs of a plan in the Mac window: wide, where the steps and the mockup of a scenario sit side
 /// by side, and narrow; the plan, a change, a delivery, a decision and every state a screen of specs
 /// can be in, each in light and dark and in English and Spanish.
@@ -43,6 +67,7 @@ final class MacSpecSheetSnapshotTests: XCTestCase {
                 window.contentView = hosting
                 hosting.frame = CGRect(origin: .zero, size: size)
                 hosting.layoutSubtreeIfNeeded()
+                XCTAssertTrue(settle(hosting), "The \(name) capture never stopped changing", file: file, line: line)
                 assertAppSnapshot(of: hosting as NSView, as: .image(perceptualPrecision: 0.98, size: size),
                                   named: spanish ? "\(name)_es" : name, file: file, testName: testName, line: line)
             }
@@ -119,8 +144,34 @@ final class MacSpecSheetSnapshotTests: XCTestCase {
         }
     }
 
+
+    private static let stepsEditorHeight: CGFloat = 1200
+
     func test_stepsEditor() {
-        assertSpecs(width: 600, height: 900) { _ in StepsEditorHost(text: SpecSheetFixtures.steps) }
+        assertSpecs(width: 600, height: Self.stepsEditorHeight) { _ in StepsEditorHost(text: SpecSheetFixtures.steps) }
+    }
+
+    func test_stepsEditorCaptureIsTheSettledDrawing() async throws {
+        let size = CGSize(width: 600, height: Self.stepsEditorHeight)
+        let hosting = NSHostingView(rootView: StepsEditorHost(text: SpecSheetFixtures.steps)
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Color(nsColor: .windowBackgroundColor)))
+        let window = snapshotWindow(size: size)
+        defer { window.close() }
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = hosting
+        hosting.frame = CGRect(origin: .zero, size: size)
+        func pixels() throws -> Data {
+            hosting.layoutSubtreeIfNeeded()
+            let representation = try XCTUnwrap(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
+            hosting.cacheDisplay(in: hosting.bounds, to: representation)
+            return Data(bytes: try XCTUnwrap(representation.bitmapData), count: representation.bytesPerRow * representation.pixelsHigh)
+        }
+        XCTAssertTrue(settle(hosting))
+        let captured = try pixels()
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertTrue(captured == (try pixels()), "The capture changed after it was taken")
     }
 
     func test_mermaidEditorWithItsPreview() {

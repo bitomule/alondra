@@ -91,6 +91,12 @@ fn names(bytes: Vec<u8>) -> Vec<String> {
     paths
 }
 
+/// A file the spec engine fingerprints is a regular file: a link is never one, whatever it points
+/// at, because a commit holds the link's text and not what it points at.
+fn is_regular_file(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file())
+}
+
 /// The files of a working tree that git lists. A path that leaves it through a link is not read.
 pub struct Checkout {
     root: PathBuf,
@@ -101,7 +107,7 @@ impl Checkout {
     pub fn of(root: &Path) -> Result<Self, String> {
         let root = root.canonicalize().map_err(|error| format!("{} cannot be read: {error}", root.display()))?;
         let listed = git(&root, &["ls-files", "-z", "--cached", "--others", "--exclude-standard"])?;
-        let paths = names(listed).into_iter().filter(|path| root.join(path).is_file()).collect();
+        let paths = names(listed).into_iter().filter(|path| is_regular_file(&root.join(path))).collect();
         Ok(Self { root, paths })
     }
 }
@@ -162,6 +168,25 @@ fn keep(object: &str, bytes: &[u8]) {
     }
 }
 
+/// The most SHA-256 hashes kept for objects already hashed; past it the kept ones go.
+const KEPT_DIGESTS: usize = 100_000;
+
+/// The SHA-256 of each object hashed so far. An object's name is its content's hash, so the hash
+/// of its content never changes and is never asked of git again, while the content is not kept.
+static DIGESTS: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
+
+fn digested(object: &str) -> Option<String> {
+    DIGESTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(object).cloned()
+}
+
+fn remember(object: &str, digest: &str) {
+    let mut digests = DIGESTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if digests.len() >= KEPT_DIGESTS {
+        digests.clear();
+    }
+    digests.insert(object.to_owned(), digest.to_owned());
+}
+
 /// What a commit has read so far, and the one git that reads its files.
 #[derive(Default)]
 struct Reads {
@@ -180,10 +205,10 @@ impl Commit {
         for entry in listed.split(|byte| *byte == 0).filter(|entry| !entry.is_empty()) {
             let entry = String::from_utf8_lossy(entry);
             let Some((meta, path)) = entry.split_once('\t') else { continue };
-            if let [_, "blob", object] = meta.split(' ').collect::<Vec<_>>()[..] {
+            if let ["100644" | "100755", "blob", object] = meta.split(' ').collect::<Vec<_>>()[..] {
                 blobs.insert(path.to_owned(), object.to_owned());
+                paths.push(path.to_owned());
             }
-            paths.push(path.to_owned());
         }
         paths.sort();
         paths.dedup();
@@ -196,6 +221,23 @@ impl Files for Commit {
         self.paths.clone()
     }
 
+    fn digest(&self, path: &str) -> Option<String> {
+        let object = self.blobs.get(path)?;
+        if let Some(digest) = digested(object) {
+            return Some(digest);
+        }
+        let bytes = {
+            let mut reads = self.read.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            match reads.files.get(path) {
+                Some(read) => read.clone(),
+                None => kept(object).or_else(|| reads.fetch(&self.root, object).flatten()),
+            }
+        }?;
+        let digest = specs::fingerprint_of(Some(&bytes)).trim_start_matches("sha256:").to_owned();
+        remember(object, &digest);
+        Some(digest)
+    }
+
     fn read(&self, path: &str) -> Option<Vec<u8>> {
         let object = self.blobs.get(path)?;
         let mut reads = self.read.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -206,33 +248,37 @@ impl Files for Commit {
             reads.files.insert(path.to_owned(), Some(bytes.clone()));
             return Some(bytes);
         }
-        if reads.stopped {
+        let bytes = reads.fetch(&self.root, object)?;
+        if let Some(bytes) = &bytes {
+            keep(object, bytes);
+        }
+        reads.files.insert(path.to_owned(), bytes.clone());
+        bytes
+    }
+}
+
+impl Reads {
+    /// The bytes git holds for `object`, `Some(None)` when it holds none, and `None` once git
+    /// cannot be started or does not answer in time: then no later file of the commit asks it.
+    fn fetch(&mut self, root: &Path, object: &str) -> Option<Option<Vec<u8>>> {
+        if self.stopped {
             return None;
         }
-        if reads.batch.is_none() {
-            match Batch::start(&self.root) {
-                Ok(batch) => reads.batch = Some(batch),
+        if self.batch.is_none() {
+            match Batch::start(root) {
+                Ok(batch) => self.batch = Some(batch),
                 Err(_) => {
-                    reads.stopped = true;
+                    self.stopped = true;
                     return None;
                 }
             }
         }
-        let read = reads.batch.as_mut().and_then(|batch| batch.object(object, CHECK_LIMIT));
-        match read {
-            Some(bytes) => {
-                if let Some(bytes) = &bytes {
-                    keep(object, bytes);
-                }
-                reads.files.insert(path.to_owned(), bytes.clone());
-                bytes
-            }
-            None => {
-                reads.batch = None;
-                reads.stopped = true;
-                None
-            }
+        let read = self.batch.as_mut().and_then(|batch| batch.object(object, CHECK_LIMIT));
+        if read.is_none() {
+            self.batch = None;
+            self.stopped = true;
         }
+        read
     }
 }
 
@@ -460,6 +506,10 @@ impl SpecWorktrees for GitSpecWorktrees {
 }
 
 #[cfg(test)]
+#[path = "spec_hashes_tests.rs"]
+mod hashes_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use alondra_domain_model::specs::SpecFiles;
@@ -486,13 +536,13 @@ mod tests {
 
     /// Every commit starts a detached `git maintenance` that repacks and deletes the loose objects
     /// and their emptied folders while the next `git add` writes them, so a fixture turns it off.
-    fn run(dir: &Path, args: &[&str]) {
+    pub(super) fn run(dir: &Path, args: &[&str]) {
         let output = Command::new("git").current_dir(dir).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1")
             .args(["-c", "user.name=Ana", "-c", "user.email=ana@example.com", "-c", "maintenance.auto=false"]).args(args).output().unwrap();
         assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
     }
 
-    const SETTINGS: &str = "format = 1\n\n[specs]\nenabled = true\n";
+    pub(super) const SETTINGS: &str = "format = 1\n\n[specs]\nenabled = true\n";
     const BOUNDARY: &str = "id = \"billing\"\nowns = [\"crates/billing/**\"]\n";
 
     #[test]
@@ -522,6 +572,28 @@ mod tests {
         assert_eq!(found, [specs::SpecDrift { path: "specs/billing/boundary.toml".into(), approved: false }]);
         let approved: SpecFiles = [("specs/billing/boundary.toml".to_owned(), Some(BOUNDARY.replace("billing/**", "billing/src/**").into()))].into();
         assert_eq!(specs::drift(&head, &base, &approved).unwrap(), [], "the change the user approved, as approved");
+    }
+
+    #[test]
+    fn a_commit_lists_the_same_files_as_its_checkout_whatever_links_and_submodules_it_holds() {
+        let dir = Directory::new();
+        std::fs::create_dir_all(&*dir).unwrap();
+        let root = dir.canonicalize().unwrap();
+        run(&root, &["init", "-q", "-b", "main"]);
+        std::fs::create_dir_all(root.join("shared/bin")).unwrap();
+        std::fs::create_dir_all(root.join("plugin")).unwrap();
+        std::fs::write(root.join("shared/bin/tool"), "tool\n").unwrap();
+        std::fs::write(root.join("shared/notes.md"), "notes\n").unwrap();
+        std::os::unix::fs::symlink("../shared/bin", root.join("plugin/bin")).unwrap();
+        std::os::unix::fs::symlink("../shared/notes.md", root.join("plugin/notes.md")).unwrap();
+        run(&root, &["add", "-A"]);
+        run(&root, &["update-index", "--add", "--cacheinfo", "160000,1111111111111111111111111111111111111111,vendor/module"]);
+        run(&root, &["commit", "-q", "-m", "Start"]);
+        let checkout = Checkout::of(&root).unwrap();
+        let commit = Commit::of(&root, "HEAD").unwrap();
+        assert_eq!(commit.paths(), checkout.paths(), "the gate and `alondra spec validate` fingerprint the same files");
+        assert_eq!(commit.digest("plugin/bin"), None, "a link to a folder is no file");
+        assert_eq!(commit.digest("vendor/module"), None, "a submodule is no file");
     }
 
     #[test]
@@ -629,10 +701,10 @@ mod tests {
         assert_eq!(GitSpecWorktrees.merge_base(&root, &off, &on).unwrap(), on);
     }
 
-    const FEATURE: &str = "@spec:billing.partial\nFeature: Partial refunds\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n\n  @id:alone @boundary:dependencies\n  Scenario: Billing uses no other component\n    Given the billing crate\n    When its dependencies are listed\n    Then none is another component\n";
-    const TESTS: &str = "// spec: billing.partial/part\n#[test]\nfn part() {}\n\n// spec: billing.partial/alone\n#[test]\nfn alone() {}\n";
+    pub(super) const FEATURE: &str = "@spec:billing.partial\nFeature: Partial refunds\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n\n  @id:alone @boundary:dependencies\n  Scenario: Billing uses no other component\n    Given the billing crate\n    When its dependencies are listed\n    Then none is another component\n";
+    pub(super) const TESTS: &str = "// spec: billing.partial/part\n#[test]\nfn part() {}\n\n// spec: billing.partial/alone\n#[test]\nfn alone() {}\n";
 
-    fn started() -> usize {
+    pub(super) fn started() -> usize {
         STARTED.with(std::cell::Cell::get)
     }
 

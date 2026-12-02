@@ -32,6 +32,15 @@ pub fn owed_items(project: &engine::Project, report: &engine::Report) -> Vec<Val
         .collect()
 }
 
+/// For each item the engine lists whose ledger entry exists, the fingerprint the ledger expected
+/// and the one Alondra found in the commit, so a refusal says what differs.
+pub fn fingerprint_notes(project: &engine::Project, items: &[ValidationItem]) -> Vec<String> {
+    items.iter().filter_map(|item| {
+        let recorded = project.recorded(&item.subject, item.kind.engine())?;
+        (recorded.inputs != item.inputs).then(|| format!("{} ({}): the ledger expects {}, the commit has {}", item.subject, item.kind.as_str(), recorded.inputs, item.inputs))
+    }).collect()
+}
+
 /// The ledger entries of `project` that differ from those of `before`, its base: what the branch
 /// recorded, which a delivery needs a validator to have recorded in Alondra.
 pub fn branch_ledger(project: &engine::Project, report: &engine::Report, before: Option<&engine::Project>) -> Vec<LedgerEntry> {
@@ -131,6 +140,7 @@ pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &
     };
     let report = project.report(None);
     reading.owed = owed_items(&project, &report).into_iter().take(MAX_ROUND_ITEMS).collect();
+    reading.problems.extend(fingerprint_notes(&project, &reading.owed));
     reading.problems.extend(report.problems.iter().map(|p| format!("{}:{}: {}", p.path, p.line, p.message)));
     reading.problems.truncate(MAX_READING_PROBLEMS);
     let before = load(&*base).ok().flatten();

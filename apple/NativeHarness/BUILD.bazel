@@ -21,6 +21,7 @@ swift_library(
     copts = STRICT_SWIFT_CONCURRENCY_COPTS,
     testonly = True,
     srcs = ["iOS/Main.swift"],
+    tags = ["manual"],
     deps = [":AlondraNativeScenarios"],
 )
 

@@ -118,6 +118,7 @@ impl MachineProbe for CalmMac {
             disk_available,
             disk_purgeable,
             unreliable: false,
+            memory_holders: None,
         }
     }
 
@@ -876,6 +877,21 @@ impl Context<'_> {
                 self.mac.set_disk(bytes(*usable), bytes(*free));
                 self.daemon().measure_disk_peaks(project, &peaks.iter().map(|peak| bytes(*peak)).collect::<Vec<_>>(), bytes(*usable));
                 self.pass(Duration::from_secs(20), index).await?;
+            }
+            Step::BuildDisk { name, free } => {
+                let free = (free * 1e9).round() as u64;
+                crate::engine::disks(&self.config.home).set_volume(format!("/Volumes/{name}"), alondra_engine_ports::disk::Space { free, purgeable: 0, total: 1 << 40 });
+                self.pass(Duration::from_secs(20), index).await?;
+            }
+            Step::WaitForDisk { task, path } => {
+                let capability = self.capability(index, task)?;
+                let body = json!({"resource": "disk", "reason": "the build disk is full", "path": path});
+                let addr = std::net::SocketAddr::new(self.config.listen, self.config.port);
+                let response = crate::http::node_post(addr, &capability, "/agents/waiting-machine", &body).await.map_err(|e| Self::failed(index, e))?;
+                if response.status >= 300 {
+                    return Err(ScenarioError::ActionRefused { action: "wait_for_machine".into(), code: response.status, body: response.body });
+                }
+                self.settle().await?;
             }
             Step::Tell { task, text } => self.tell(index, task, text).await?,
             Step::ReadMessage { task } => {

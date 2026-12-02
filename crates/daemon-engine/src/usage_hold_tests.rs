@@ -59,6 +59,22 @@ impl World {
         self.schedule.due(&facts, now).0.into_iter().map(|(provider, _, account)| (provider, account.map(|account| account.to_string()).unwrap_or_default())).collect()
     }
 
+    /// Like `look`, and the oldest task each account sent on is no longer held, as its probe goes on.
+    fn look_and_send(&mut self, now: Millis) -> Vec<(Provider, String)> {
+        let sent = self.look(now);
+        for (provider, account) in &sent {
+            let oldest = self.held.iter().position(|held| held.provider == *provider && held.account.to_string() == *account);
+            if let Some(at) = oldest {
+                self.held.remove(at);
+            }
+        }
+        sent
+    }
+
+    fn waits_on_usage_of(&self, task: &str, provider: Provider, account: &str) -> bool {
+        self.held.iter().any(|held| held.task == TaskId::from(task) && held.provider == provider && held.hold == ProviderHold::Usage && held.account.to_string() == account)
+    }
+
     /// Looks every minute from `from` to `to`, and returns when the daemon sent a task on.
     fn watch(&mut self, from: Millis, to: Millis) -> Vec<Millis> {
         (0..=(to - from) / MINUTE).map(|minute| from + minute * MINUTE).filter(|now| !self.look(*now).is_empty()).collect()
@@ -79,9 +95,11 @@ fn no_host_starts_while_the_limit_stands() {
         for quarter in 1..=24 {
             let now = at(10, 15 * quarter);
             world.reading(provider, "default", now, 1.0);
-            assert!(world.look(now).is_empty(), "{provider:?} at quarter {quarter}");
+            assert!(world.look_and_send(now).is_empty(), "{provider:?} at quarter {quarter}");
+            assert!(world.waits_on_usage_of("t", provider, "default"), "{provider:?}: the task still waits on its account's limit at quarter {quarter}");
         }
         assert!(world.watch(at(10, 0), at(16, 0)).is_empty(), "no clock sends it back");
+        assert!(world.waits_on_usage_of("t", provider, "default"), "{provider:?}: the task still waits after the 6 hours");
         let facts = Facts { held: &world.held, state: &world.state, refused: &world.refused };
         assert_eq!(world.schedule.due(&facts, at(16, 0)).1, None, "no time wakes the schedule");
     }
@@ -194,15 +212,58 @@ fn the_same_room_reported_twice_sends_the_task_on_once() {
     assert!(world.look(at(10, 40)).is_empty());
 }
 
+/// A runtime on a stored domain whose task is held on the default Claude account for its usage limit,
+/// with no reset time, and the fixture of its database.
+fn held_task_of_an_earlier_daemon() -> (alondra_store_sqlite::testing::Fixture, crate::domain_runtime::DomainRuntime) {
+    use crate::wiring::owner_fixtures::*;
+    use alondra_provider_contract::{ApiFailure, Capability, Observation, ProviderBinding, TurnDisposition, TurnOutcome};
+    use alondra_foundation::TurnId;
+    let native = ProviderBinding::new("composite-binding".into(), "claude-agent-sdk".into(), "fixture-instance".into(), "fixture-config".into(), 1, 1,
+        std::collections::BTreeSet::from([Capability::OfferInput]), "default".into(), 1).unwrap();
+    let (fixture, store, execution) = running_with(&native);
+    let runtime = runtime(&fixture, store);
+    let input = runtime.read().state().lifecycle_of(&task()).unwrap().pending_inputs()[0].clone();
+    let turn = TurnId::new("limit-turn").unwrap();
+    let observe = |cursor: u64, facts: Vec<Observation>| {
+        let state = runtime.read().state().clone();
+        runtime.own(scope_of(&state), |owner| owner.stage_observation(&native, 1, &batch(&execution, cursor), &Normalizer::Facts(facts), no_home(), false)).unwrap();
+    };
+    observe(1, vec![Observation::Available, Observation::TurnStarted { input, turn: turn.clone() }]);
+    let refusal = ApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: None, ..Default::default() };
+    observe(2, vec![Observation::TurnEnded { turn, outcome: TurnOutcome::ApiFailed(refusal), disposition: TurnDisposition::Reusable }]);
+    assert!(runtime.read().state().claude_held().iter().any(|held| held.hold == ProviderHold::Usage), "the limit holds the task");
+    (fixture, runtime)
+}
+
+fn record_reading(runtime: &crate::domain_runtime::DomainRuntime, id: &str, measured: Millis, used: f64) {
+    let window = WindowReading { kind: WindowKind::Session, used: Share::of(used), resets_at: None, exhausted: used >= 1.0 };
+    let state = runtime.read().state().clone();
+    runtime.execute_as_system(crate::wiring::owner_fixtures::envelope(&state, id, alondra_domain_model::Command::RecordAccountUsage { provider: Provider::Claude,
+        account: AccountId::default_account(), reading: UsageReading { plan: None, complete: false, windows: vec![window] }, at: measured, day: "2026-11-30".into() })).unwrap();
+}
+
 // spec: usage-hold.resume-on-margin/restart-keeps-waiting-for-a-reading
 #[test]
 fn after_a_restart_the_stored_hold_goes_on_with_the_first_reading_with_room() {
-    let mut world = World::new();
-    world.hold("t", Provider::Claude, "default", at(10, 0), None);
-    world.schedule = Schedule::default();
-    assert!(world.watch(at(10, 0), at(10, 59)).is_empty());
-    world.reading(Provider::Claude, "default", at(11, 0), 0.2);
-    assert_eq!(world.look(at(11, 0)), sent(Provider::Claude));
+    let (fixture, earlier) = held_task_of_an_earlier_daemon();
+    let runtime = crate::wiring::owner_fixtures::runtime_reopened(&fixture, earlier);
+    let mut schedule = Schedule::default();
+    let mut look = |at: Millis| {
+        let read = runtime.read();
+        let held = read.state().claude_held();
+        let refused = refusals(&runtime, read.state(), &held);
+        let due = schedule.due(&Facts { held: &held, state: read.state(), refused: &refused }, at).0;
+        (due, refused.values().copied().max())
+    };
+    let refused = look(0).1.expect("the refusal's time is read back from the stored commit");
+    let now = alondra_core::now_millis();
+    assert!((now - 10 * MINUTE..=now).contains(&refused), "the time read back is the one the refusal was committed at: {refused} against {now}");
+    assert!(look(refused + 59 * MINUTE).0.is_empty(), "nothing starts between the refusal and the first reading after the restart");
+    record_reading(&runtime, "before", refused - 5 * MINUTE, 0.2);
+    assert!(look(refused + 59 * MINUTE).0.is_empty(), "a reading measured before the stored refusal is no room");
+    record_reading(&runtime, "after", refused + 60 * MINUTE, 0.2);
+    assert_eq!(look(refused + 60 * MINUTE).0, [(Provider::Claude, ProviderHold::Usage, Some(AccountId::default_account()))]);
+    assert!(look(refused + 61 * MINUTE).0.is_empty(), "once");
 }
 
 #[test]

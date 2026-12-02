@@ -1,0 +1,42 @@
+ SANDBOX · /private/tmp/asb.iz9ast/mac-1 · 127.0.0.1:48211
+ Alondra   Bandeja 35  Tareas 22                                                6 trabajando · 13 esperando por ti · 3 en espera ● Claude: con margen
+╭ ▤ revisar · Dark mode for the recipe list · Dark mode for the recipe list ─────────────────────────────────────────────────────────────────────────╮
+│   Dark mode for the recipe list                                                                          │ Comentarios 0                           │
+│                                                                                                          │ Todavía ninguno.                        │
+│   Dark mode for the recipe list                                                                          │                                         │
+│                                                                                                          │ j/k     bloque                          │
+│   Dark mode for the recipe list                                                                          │ /       buscar                          │
+│                                                                                                          │ v       abrir                           │
+│   The recipe list now follows the system appearance.                                                     │ c       comentar                        │
+│                                                                                                          │ Shift+C comentario general              │
+│ ▌ Language │ Light           │ Dark                                                                      │ s       enviar tus comentarios          │
+│ ▌ ─────────┼─────────────────┼─────────────────                                                          │ 1-4     abrir una imagen                │
+│ ▌ es       │ 📷 es-claro.png │ 📷 es-oscuro.png                                                          │ r       responder                       │
+│ ▌ en       │ 📷 en-claro.png │ 📷 en-oscuro.png                                                          │ Esc/q   volver                          │
+│ ▌  1 📷 es-claro.png                                                                                     │                                         │
+│ ▌  2 📷 es-oscuro.png                                                                                    │                                         │
+│ ▌  3 📷 en-claro.png                                                                                     │                                         │
+│ ▌  4 📷 en-oscuro.png                                                                                    │                                         │
+│                                                                                                          │                                         │
+│   Both languages fit without cut text.                                                                   │                                         │
+│                                                                                                          │                                         │
+│   Guardado en /private/tmp/asb.iz9ast/mac-1/files/results/t-screenshots/result-screenshots.md            │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+│                                                                                                          │                                         │
+╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── sin comentarios ╯
+ j/k bloque   / buscar   v abrir   c comentar   Shift+C comentario general   s enviar tus comentarios   1-4 abrir una imagen   r responder
+ Esc/q volver   ? ayuda

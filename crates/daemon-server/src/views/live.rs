@@ -607,6 +607,13 @@ async fn gather_inner(
         ))
     } else { vec![] };
     drop(published);
+    let mut gauges = gauges;
+    if let Some(bar) = client.api.admission.low_disk_bar(&*client.domain, lang) {
+        match gauges.iter_mut().find(|gauge| gauge.id == bar.id) {
+            Some(own) => *own = bar,
+            None => gauges.push(bar),
+        }
+    }
     let request_times = if clock_only { BTreeMap::new() } else { read.request_times
         .into_iter()
         .map(|(id, at)| (id.0, timestamp(at)))
@@ -2507,7 +2514,7 @@ mod tests {
     fn a_minute_of_ram_and_cpu_wiggle_keeps_the_published_set() {
         let machine = |memory_free: u32, cpu: f32| alondra_core::Machine { at: 0, memory_total: 100,
             memory_available: 50, memory_free_percent: Some(memory_free), memory_pressure: None, compressor: None, load: [0.0; 3], cpus: 8,
-            cpu_usage: cpu, disk_total: 1_000, disk_available: 120, disk_purgeable: 0, unreliable: false };
+            cpu_usage: cpu, disk_total: 1_000, disk_available: 120, disk_purgeable: 0, unreliable: false, memory_holders: None };
         let usage = |today: f64| vec![provider(Provider::Claude, vec![line("Principal", AccountStand::CanWork, Some(30.0), None, Some((today, 15.0)))])];
         let sample = |m: &alondra_core::Machine, u: &[ProviderUsage]| (gauges(m, u, Lang::En, NOW), gauges(m, u, Lang::Es, NOW));
         let start = alondra_core::clock::instant();
@@ -2526,7 +2533,7 @@ mod tests {
     fn machine_gauges_measure_cpu_after_memory_like_the_header_did() {
         let mut machine = alondra_core::Machine { at: 0, memory_total: 100, memory_available: 50,
             memory_free_percent: Some(50), memory_pressure: None, compressor: None, load: [0.0; 3], cpus: 8, cpu_usage: 34.4,
-            disk_total: 100, disk_available: 50, disk_purgeable: 0, unreliable: false };
+            disk_total: 100, disk_available: 50, disk_purgeable: 0, unreliable: false, memory_holders: None };
         let english = gauges(&machine, &[], Lang::En, 0);
         assert_eq!(english.iter().map(|gauge| gauge.id.as_str()).collect::<Vec<_>>(), ["memory", "cpu", "disk"]);
         let cpu = &english[1];

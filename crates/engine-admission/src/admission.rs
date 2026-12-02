@@ -190,7 +190,7 @@ impl Cause {
             Hold::Spacing { .. } => None,
             Hold::Slots { .. } => Some(Self::Slots),
             Hold::Memory { .. } => Some(Self::Memory),
-            Hold::Disk { .. } => Some(Self::Disk),
+            Hold::Disk { .. } | Hold::BuildDisk { .. } => Some(Self::Disk),
         }
     }
 }
@@ -249,6 +249,9 @@ pub struct Snapshot {
     pub disk_needed: u64,
     /// What each other reservation holds of the disk, most first.
     pub disk_holders: Vec<alondra_engine_ports::admission::DiskHolder>,
+    /// The starts held by a low volume besides the Mac's own that they write to, behind the rest
+    /// of the queue.
+    volume_holds: BTreeMap<Key, Hold>,
     disk_detail: Option<String>,
 }
 
@@ -545,6 +548,9 @@ impl Admission {
         let snapshot = snapshot_locked(domain, &state, &inner, queued, now);
         let head = snapshot.next_start().filter(|head| head.key == key);
         let Some(head) = head else {
+            if let Some(hold) = snapshot.volume_holds.get(&key).filter(|_| snapshot.disk.is_none()) {
+                return Err(hold.clone());
+            }
             return Err(snapshot.hold.unwrap_or(Hold::Slots { working: snapshot.working, limit: snapshot.limit }));
         };
         hold_of(&inner, head, &snapshot, now)?;
@@ -575,21 +581,31 @@ impl Admission {
         Some(snapshot_locked(domain, &state, &inner, queued, now))
     }
 
+    /// Whether memory keeps the gate from starting the queue while no node of Alondra works or is
+    /// starting: waiting cannot free what other programs or the system hold.
+    pub(crate) fn memory_holds_idle_queue(&self, domain: &dyn Runtime, now: Millis) -> bool {
+        self.snapshot(domain, now).is_some_and(|snapshot| snapshot.working == 0 && snapshot.in_flight == 0
+            && matches!(&snapshot.hold, Some(Hold::Memory { why, .. }) if !matches!(why, NoRoom::Unmeasured)))
+    }
+
     /// What the views draw: the working count, the limit, the Mac and every queued task's place.
     pub fn live(&self, domain: &dyn Runtime, now: Millis) -> Option<LivePacing> {
         let snapshot = self.snapshot(domain, now)?;
         let state = domain.state();
         let pauses = self.pauses(domain);
-        let held = |session: &String| pauses.paused.get(session).is_some_and(|paused| paused.reason != Reason::Disk) && !pauses.resumed.contains_key(session);
+        // A node a full build volume keeps from coming back waits in the queue, where its disk is named.
+        let held = |session: &String| pauses.paused.get(session).is_some_and(|paused| paused.reason != Reason::Disk) && !pauses.resumed.contains_key(session)
+            && !snapshot.volume_holds.contains_key(&Key::Resume(session.clone()));
         let is_paused = |waiting: &Waiting| matches!(&waiting.key, Key::Resume(session) if held(session));
         let starts: Vec<&Waiting> = snapshot.queue.iter().filter(|waiting| !is_paused(waiting)).collect();
         let total = starts.len();
         let hold = snapshot.hold.as_ref().map(|hold| live_hold(&state, hold));
         let queued = starts.iter().enumerate().filter_map(|(index, waiting)| {
             let task = task_of(&state, &waiting.key)?;
+            let own = snapshot.volume_holds.get(&waiting.key).filter(|_| snapshot.disk.is_none()).map(|hold| live_hold(&state, hold));
             let hold = match waiting.key {
                 Key::Turn(_) => LiveHold::Slots { working: snapshot.working, limit: snapshot.limit },
-                _ => hold.clone().unwrap_or(LiveHold::Next),
+                _ => own.or_else(|| hold.clone()).unwrap_or(LiveHold::Next),
             };
             let pausable = match &waiting.key {
                 Key::Resume(session) => pauses.paused.get(session).is_some_and(|paused| paused.reason == Reason::ByUser),
@@ -676,6 +692,9 @@ fn disk_returns_first(queue: Vec<Waiting>, pauses: &Pauses) -> Vec<Waiting> {
 fn hold_of(inner: &Inner, head: &Waiting, snapshot: &Snapshot, now: Millis) -> Result<(), Hold> {
     if let Some(room) = &snapshot.disk {
         return Err(Hold::Disk { free: room.free, needed: room.needed, holders: snapshot.disk_holders.clone() });
+    }
+    if let Some(hold) = snapshot.volume_holds.get(&head.key) {
+        return Err(hold.clone());
     }
     if inner.ignores_mac {
         return decide_pacing(snapshot.working, snapshot.limit, false, inner.saved.last_admission, inner.tuning.spacing, now);
@@ -981,6 +1000,7 @@ fn live_hold(state: &DomainState, hold: &Hold) -> LiveHold {
         Hold::Slots { working, limit } => LiveHold::Slots { working: *working, limit: *limit },
         Hold::Memory { free, .. } => LiveHold::Memory { free: *free },
         Hold::Spacing { .. } => LiveHold::Next,
+        Hold::BuildDisk { free, needed, name, via } => LiveHold::BuildDisk { free: *free, needed: *needed, name: name.clone(), via: via.clone() },
         Hold::Disk { free, needed, holders } => LiveHold::Disk { free: *free, needed: *needed, holders: holders.iter().map(|holder| {
             let task = task_of(state, &holder.key);
             let title = task.as_ref().and_then(|task| state.tasks.get(task)).map(|task| task.title.clone());
@@ -1018,6 +1038,8 @@ pub(crate) fn hold_line(state: &DomainState, queued: usize, head: &str, priority
             why
         }
         Hold::Memory { why, free } => format!("memory has no room for one more node: {why} ({} free)", free.map_or_else(|| "unknown".into(), |free| format!("{free}%"))),
+        Hold::BuildDisk { free, needed, name, via } => format!("the disk “{name}” has no room for one more build: {} free of {} needed, reached through {via}",
+            bytes_text(*free, Lang::En), bytes_text(*needed, Lang::En)),
         Hold::Disk { free, needed, holders } => {
             let mut why = format!("the disk has no room for one more build: {} free of {} needed", bytes_text(*free, Lang::En), bytes_text(*needed, Lang::En));
             if !holders.is_empty() {
@@ -1126,9 +1148,15 @@ pub fn hold_for_disk(domain: &dyn Runtime, now: Millis) {
     }
 }
 
+/// A task whose dependencies are not done cannot start, so it is never the next of the queue.
+fn waits_for_dependencies(state: &DomainState, task: &TaskId) -> bool {
+    state.tasks.get(task).is_some_and(|task| !state.unmet_dependency_ids(task).is_empty())
+}
+
 /// The queued launches whose turn may come: one whose start failed waits out its retry or the
 /// user's answer to its card where it is, keeping its place without holding back the rest.
 fn queued_launches(domain: &dyn Runtime, state: &DomainState, now: Millis) -> Vec<Waiting> {
+    domain.machine_watch().learn_checkouts(domain, state);
     let store = domain.live_read();
     let rows = store.launch_queue().unwrap_or_default();
     if rows.is_empty() {
@@ -1141,7 +1169,7 @@ fn queued_launches(domain: &dyn Runtime, state: &DomainState, now: Millis) -> Ve
     drop(store);
     rows.into_iter()
         .filter(|row| !blocked.contains(&row.task_id) && retries.get(&row.task_id).is_none_or(|(_, at)| *at <= now)
-            && !state.plan_review_pending(&row.task_id) && !paused_in_queue(state, &row.task_id))
+            && !state.plan_review_pending(&row.task_id) && !paused_in_queue(state, &row.task_id) && !waits_for_dependencies(state, &row.task_id))
         .map(|row| Waiting {
         priority: priority_of(state, Some(&row.task_id)),
         key: Key::Task(row.task_id),
@@ -1221,7 +1249,7 @@ fn snapshot_locked(domain: &dyn Runtime, state: &DomainState, inner: &Inner, que
     let admitted = inner.admitted.iter().filter(|(_, at)| now - at < IN_FLIGHT).count();
     let working_tasks: BTreeSet<TaskId> = busy.iter().cloned().chain(in_flight.into_iter().flatten()).chain(turning.into_iter().cloned()).collect();
     let mut all: BTreeMap<Key, Waiting> = inner.asking.iter()
-        .filter(|(key, _)| still_waits(state, key) && !matches!(key, Key::Task(task) if paused_in_queue(state, task)))
+        .filter(|(key, _)| still_waits(state, key) && !matches!(key, Key::Task(task) if paused_in_queue(state, task) || waits_for_dependencies(state, task)))
         .map(|(key, waiting)| {
             let priority = match key {
                 Key::Task(task) => priority_of(state, Some(task)),
@@ -1255,6 +1283,7 @@ fn snapshot_locked(domain: &dyn Runtime, state: &DomainState, inner: &Inner, que
         all.insert(key.clone(), Waiting { key, priority: priority_of(state, Some(task)), resuming: true, since });
     }
     let queue = disk_returns_first(ordered(all.into_values().collect()), &inner.saved.pauses);
+    let (queue, volume_holds) = volume_held_last(domain, state, queue);
     let mut mac = domain.machine_watch().mac();
     let mut observed = BTreeSet::new();
     mac.observed_in_flight = inner.admitted.iter()
@@ -1275,9 +1304,51 @@ fn snapshot_locked(domain: &dyn Runtime, state: &DomainState, inner: &Inner, que
     let reservation_head = queue.first().map(|head| task_of(state, &head.key).map(Key::Task).unwrap_or_else(|| head.key.clone()));
     let disk = domain.machine_watch().disk_decision(&reserving, project, reservation_head.as_ref(), &|task| releases_disk(state, task), now);
     let mut snapshot = Snapshot { queue, working, working_tasks, limit, setting, limits, mac, in_flight: admitted, hold: None,
-        disk: disk.room, disk_needed: disk.needed, disk_holders: disk.holders, disk_detail: disk.detail };
+        disk: disk.room, disk_needed: disk.needed, disk_holders: disk.holders, volume_holds, disk_detail: disk.detail };
     snapshot.hold = snapshot.next_start().and_then(|head| hold_of(inner, head, &snapshot, now).err());
     snapshot
+}
+
+/// The queue with the starts that write to a low volume behind the rest, each with what holds it:
+/// only they wait for that volume.
+fn volume_held_last(domain: &dyn Runtime, state: &DomainState, queue: Vec<Waiting>) -> (Vec<Waiting>, BTreeMap<Key, Hold>) {
+    let tasks: Vec<(Key, TaskId)> = queue.iter().filter(|waiting| !matches!(waiting.key, Key::Turn(_)))
+        .filter_map(|waiting| Some((waiting.key.clone(), task_of(state, &waiting.key)?))).collect();
+    if tasks.is_empty() {
+        return (queue, BTreeMap::new());
+    }
+    let writers = domain.machine_watch().writers(state);
+    let low = domain.machine_watch().low_volumes(&writers, tasks.iter().map(|(_, task)| task), worktrees_root(domain).as_deref());
+    let holds: BTreeMap<Key, Hold> = tasks.iter().zip(low).filter_map(|((key, _), (_, low))| {
+        let low = low.into_iter().next()?;
+        let hold = Hold::BuildDisk { free: low.space.shown_free(), needed: low.needed(), via: low.via_text(), name: low.name };
+        Some((key.clone(), hold))
+    }).collect();
+    let (held, mut free): (Vec<Waiting>, Vec<Waiting>) = queue.into_iter().partition(|waiting| holds.contains_key(&waiting.key));
+    free.extend(held);
+    (free, holds)
+}
+
+fn worktrees_root(domain: &dyn Runtime) -> Option<std::path::PathBuf> {
+    alondra_daemon_engine_model::options::options_at(domain.home()).unwrap_or_default().worktrees_root.map(|root| root.path)
+}
+
+/// The node of `session` found no room to write `path`.
+pub(crate) fn name_full_path(domain: &dyn Runtime, session: &str, path: std::path::PathBuf) {
+    if let Some(task) = open_task_of(&domain.state(), session) {
+        domain.machine_watch().name_path(task, path);
+    }
+}
+
+/// The low volumes besides the Mac's own that open tasks write to, each once.
+pub(crate) fn low_disks(domain: &dyn Runtime) -> Vec<crate::build_volumes::LowVolume> {
+    let state = domain.state();
+    domain.machine_watch().learn_checkouts(domain, &state);
+    let writers = domain.machine_watch().writers(&state);
+    let open = state.tasks.iter().filter(|(_, task)| !task.over()).map(|(id, _)| id);
+    let found: BTreeMap<_, _> = domain.machine_watch().low_volumes(&writers, open, worktrees_root(domain).as_deref())
+        .into_iter().flat_map(|(_, low)| low).map(|low| (low.mount.clone(), low)).collect();
+    found.into_values().collect()
 }
 
 /// A task that reserves nothing on the disk any more: cancelled, done, ending, closing or gone.
@@ -1393,6 +1464,8 @@ pub(crate) fn queued_text(domain: &dyn Runtime, task: &TaskId, now: Millis) -> S
         LiveHold::Memory { free: None } => "the Mac is short of memory".into(),
         LiveHold::Cpu { load, cpus } => format!("the Mac is very busy (load {load} on {cpus} cores)"),
         LiveHold::Next => "it starts within a minute".into(),
+        LiveHold::BuildDisk { free, needed, name, via } => format!("the disk “{name}” has no room for one more build ({} free of {} needed, reached through {via})",
+            bytes_text(*free, Lang::En), bytes_text(*needed, Lang::En)),
         LiveHold::Disk { free, needed, holders } => {
             let held = holders.iter().map(|holder| match &holder.title {
                 Some(title) => format!("“{title}” {}", bytes_text(holder.bytes, Lang::En)),
@@ -1533,6 +1606,10 @@ fn refused(domain: &dyn Runtime, task: &TaskId, error: &alondra_domain_model::Do
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+#[path = "build_volumes_tests.rs"]
+mod build_volumes_tests;
+
 #[cfg(test)]
 #[path = "disk_gate_tests.rs"]
 mod disk_gate_tests;

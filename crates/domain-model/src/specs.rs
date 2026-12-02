@@ -550,6 +550,13 @@ impl Files for Overlay<'_> {
             None => self.base.read(path),
         }
     }
+
+    fn digest(&self, path: &str) -> Option<String> {
+        match self.changes.get(path) {
+            Some(_) => self.read(path).map(|bytes| format!("{:x}", Sha256::digest(bytes))),
+            None => self.base.digest(path),
+        }
+    }
 }
 
 fn text_of(files: &dyn Files, path: &str) -> Option<String> {

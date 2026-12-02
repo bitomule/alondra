@@ -209,7 +209,8 @@ pub enum DeliveryCheck {
     SpecsDiffer { unapproved: Vec<String>, other: Vec<String> },
     /// A delivered commit changes files no spec covers.
     FilesWithoutSpec { paths: Vec<String>, total: u32 },
-    /// A change of the specs still waits for its author or the user.
+    /// A decision about the specs still waits for its author or the user: a change of them, or how the
+    /// task goes on once its validation could not succeed. Nothing is delivered or told to the node until then.
     SpecChangeOpen,
     /// A validator checks the work now, and someone else delivers it.
     RoundOpen,
@@ -264,7 +265,7 @@ impl DeliveryCheck {
             Self::SpecsDiffer { unapproved, other } => ("specs_differ", specs_differ_text(unapproved, other, who.staged)),
             Self::FilesWithoutSpec { paths, total } => ("files_without_spec", files_without_spec_text(paths, *total)),
             Self::SpecChangeOpen => ("spec_change_open",
-                "Nothing was presented: a change of the specs still waits for its author or the user. The work is delivered once it is settled.".to_owned()),
+                "Nothing was presented: a decision about the specs still waits for its author or the user. The work is delivered once it is settled.".to_owned()),
             Self::RoundOpen => ("validation_open", "A validator checks this work now: end your turn, it delivers once every check passes".to_owned()),
             Self::Unmet(items) => ("validation_unmet", format!(
                 "These validations of the round are not met: {}. Send the work back with end_validation and your findings instead of delivering it", listed(items))),
@@ -353,6 +354,9 @@ impl DomainState {
         let Some(task) = self.tasks.get(task_id) else { return DeliveryCheck::NotGated };
         if !task.gated() {
             return Self::files_without_spec(task, targets).unwrap_or(DeliveryCheck::NotGated);
+        }
+        if task.validation.exhausted.is_some() || task.specs.amendments.iter().any(|a| matches!(a.state, AmendmentState::Requested | AmendmentState::Proposed)) {
+            return DeliveryCheck::SpecChangeOpen;
         }
         let validator = Deliverer::of(task).validates();
         let commits = delivered_commits(task, targets);

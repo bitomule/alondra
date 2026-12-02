@@ -2,6 +2,7 @@ a-branch-that-turns-specs-off-is-not-delivered	4.06
 a-continuation-delivers-what-its-original-validated	5.88
 a-continuation-takes-the-open-pull-request-and-the-original-never-comes-back	1.62
 a-delivery-is-checked-on-its-pull-requests-commit-not-the-worktree	5.63
+a-full-build-disk-holds-its-project-and-says-which	2.50
 a-stopped-node-told-of-its-unpresented-pr-presents-it-and-the-merge-closes-its-task	2.92
 a-task-without-stages-proposes-its-specs-on-its-plan-and-validates-them-itself	4.40
 a-validator-hands-a-conflicting-pull-request-to-the-implementer	5.88

@@ -206,6 +206,14 @@ matches goes on, one that does not cannot reach it, a pattern that ends first ca
 a pattern with segments left after the ledger folder reaches it. `data` may name the ledger.
 Problems about a key name the line of that key, or of the pattern they are about.
 
+A component may set `owns_rest = true` instead of `owns`. It owns every listed file that no other
+component's `owns` matches and that is neither a file of the specs, decisions or reference folders,
+nor `alondra.toml`, nor matched by `[specs] ignore`, so a file leaves it as soon as another
+component owns it. A project has at most one such component (`duplicate_rest_owner`). It names no
+dependency of its own and depends on every other component, so a change anywhere asks for its suites
+again. It leaves `owns` out; `inputs`, `data` and `fixtures` work as in any component. Only
+generated files belong in `ignore`: a file ignored there is owned by nobody.
+
 ### Decisions
 
 ```markdown

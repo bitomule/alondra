@@ -1,4 +1,4 @@
-enum Code { BoundaryWithoutScenario, ComponentIdMismatch, DecisionIdMismatch, DecisionNotAccepted, DependencyCycle, DuplicateScenarioId, DuplicateSectionId, DuplicateSpecId, DuplicateSuiteId, EvidenceRequired, EvidenceWithoutCapture, InvalidBoundary, InvalidDecision, InvalidIdentifier, InvalidLedger, InvalidMarker, InvalidPart, InvalidResults, InvalidSettings, InvalidUtf8, LedgerInsideComponent, MarkerOutsideComponent, MissingPart, MissingScenarioId, MissingSection, MissingSpecTag, NotJudged, OrphanMarker, PartOutsideComponent, PathOutsideRepository, RegeneratesOutsideOwns, SectionExplainsNothing, SpecWithoutComponent, SupersessionMismatch, TooLarge, TooManyParts, TooManyScenarios, UncitedPart, UnknownComponent, UnknownDecision, UnknownReferenceTarget, UnknownSubject, UnknownSuite, UnknownTag, UnreadableFile, UnsupportedFormat, UnsupportedSyntax }
+enum Code { BoundaryWithoutScenario, ComponentIdMismatch, DecisionIdMismatch, DecisionNotAccepted, DependencyCycle, DuplicateRestOwner, DuplicateScenarioId, DuplicateSectionId, DuplicateSpecId, DuplicateSuiteId, EvidenceRequired, EvidenceWithoutCapture, InvalidBoundary, InvalidDecision, InvalidIdentifier, InvalidLedger, InvalidMarker, InvalidPart, InvalidResults, InvalidSettings, InvalidUtf8, LedgerInsideComponent, MarkerOutsideComponent, MissingPart, MissingScenarioId, MissingSection, MissingSpecTag, NotJudged, OrphanMarker, PartOutsideComponent, PathOutsideRepository, RegeneratesOutsideOwns, SectionExplainsNothing, SpecWithoutComponent, SupersessionMismatch, TooLarge, TooManyParts, TooManyScenarios, UncitedPart, UnknownComponent, UnknownDecision, UnknownReferenceTarget, UnknownSubject, UnknownSuite, UnknownTag, UnreadableFile, UnsupportedFormat, UnsupportedSyntax }
 enum Coverage { Covered, Ignored, Uncovered }
 enum EvidenceKind { None, Capture, Video }
 enum Keyword { Given, When, Then, And, But }
@@ -49,7 +49,7 @@ impl State: fn as_str(self) -> &'static str
 impl Status: fn as_str(self) -> &'static str
 impl TestResults: fn passed(&self, &str) -> bool
 impl Verdict: fn as_str(self) -> &'static str
-struct Component { id: String, path: String, owns: Vec<String>, regenerates: Vec<String>, inputs: Vec<String>, depends_on: Vec<String>, data: Vec<String>, fixtures: Vec<String>, surface: Option<String>, suites: Vec<Suite> }
+struct Component { id: String, path: String, owns: Vec<String>, owns_rest: bool, regenerates: Vec<String>, inputs: Vec<String>, depends_on: Vec<String>, data: Vec<String>, fixtures: Vec<String>, surface: Option<String>, suites: Vec<Suite> }
 struct Decision { id: String, path: String, title: String, status: Status, date: String, supersedes: Vec<String>, superseded_by: Option<String>, context: String, decision: String, consequences: String, confirmation: String }
 struct Entry { path: String, bytes: Vec<u8> }
 struct Evidence { name: String, bytes: Vec<u8> }
@@ -72,4 +72,4 @@ struct SpecsSettings { enabled: bool, committed: bool, dir: String, ignore: Vec<
 struct Step { keyword: Keyword, text: String, doc: Option<String>, table: Vec<Vec<String>> }
 struct Suite { id: String, run: Vec<String>, tests: Vec<String>, results: Option<String>, timeout_minutes: u32 }
 struct TestResults { }
-trait Files { fn paths(&self) -> Vec<String>; fn read(&self, &str) -> Option<Vec<u8>> }
+trait Files { fn paths(&self) -> Vec<String>; fn read(&self, &str) -> Option<Vec<u8>>; fn digest(&self, &str) -> Option<String> }
