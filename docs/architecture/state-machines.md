@@ -5137,6 +5137,8 @@ terminals = ["Merged"]
 | Open | `ObservePrState` Closed | Closed; if no open PR is left and a `Close` was pending, `open_pr=None`; if the delivery was "discarded", `cancel`; otherwise a notice to the node |
 | Open/Closed | `ObservePrState` Merged [exact `merged_head`] | Merged; Claimed/Uncertain authorizations at the same head become Confirmed; notice to the node |
 | Closed | `ObservePrState` Open | Open (a closed PR can be reopened) |
+| (none) or Open, branch not yet read | `RegisterPr` with a `branch` | the record keeps that non-empty branch as a hint (`PullRequest.branch`, column `pull_requests.branch`, never empty); registering again without one keeps it |
+| Open/Closed | `ObservePrAddress` confirmed by a read that names a head branch [first read of the record, or no branch yet] | `branch` becomes the branch the read names, replacing the node's hint; later reads leave it. `verdict()` (`engine-github/src/pr_identity.rs`) counts a read whose head branch equals it as the same PR, so a PR that got a new head is not a reused address |
 | Open | `ObserveMergeVerdict` (system) [same head] | Open; the merge verdict for that head replaces the previous one |
 | Closed/Merged, or Open at another head | `ObserveMergeVerdict` | **rejected** `stale_head` |
 | Merged | `ObservePrState` not Merged, or different head | **rejected** `invalid_input` ("Confirmed merge cannot be undone") |

@@ -533,6 +533,14 @@ fn a_branch_a_node_registers_is_kept_until_a_read_says_otherwise() {
     assert_eq!(s.pull_requests[&id(OLD, 42)].branch.as_deref(), Some("renamed"), "the first good read replaces the hint");
 }
 
+// spec: task-flow.pr-branch-advance/registered-branch-is-a-hint
+#[test]
+fn an_empty_branch_a_node_registers_is_no_branch() {
+    let mut s = at_work();
+    must_register(&mut s, HEAD, Some(""));
+    assert_eq!(s.pull_requests[&id(OLD, 42)].branch, None);
+}
+
 // spec: task-flow.pr-branch-advance/read-fills-the-missing-branch
 #[test]
 fn the_first_good_read_gives_the_branch_a_record_registered_without_one() {

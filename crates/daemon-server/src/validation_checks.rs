@@ -1260,6 +1260,8 @@ mod tests {
         }
         readings.read(&repo, Path::new("/worktree"), &commits[0]).unwrap();
         assert_eq!(repo.reads(&commits[0]), 2, "the first of nine was no longer kept");
+        readings.read(&repo, Path::new("/worktree"), &commits[8]).unwrap();
+        assert_eq!(repo.reads(&commits[8]), 1, "the newest is still kept after the first came back");
     }
 
     /// What the domain's guard says of a final delivery of the task after Alondra read it as the

@@ -3197,7 +3197,7 @@ pub(crate) fn apply(
             replace_unresolvable_records(domain, task_id, host, repository, *number);
             let mut registered = PullRequest::registered(pr_id.clone(), task_id.clone(), host.clone(), repository.clone(), *number,
                 sha.clone(), base.clone(), PrState::Open, None, allowed_methods.clone());
-            registered.branch = branch.clone();
+            registered.branch = branch.clone().filter(|branch| !branch.is_empty());
             adopt_pr(domain, registered)?;
             created.push(pr_id.0.clone());
         }
