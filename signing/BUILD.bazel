@@ -1,5 +1,8 @@
 load("//bazel/rules:tree.bzl", "repo_tree")
-exports_files(["repo.bzl", "signing.example.bzl"])
+load(":profiles_test.bzl", "signing_profiles_suite")
+exports_files(["profiles.bzl", "repo.bzl", "signing.example.bzl"])
+
+signing_profiles_suite(name = "signing_profiles_test")
 
 filegroup(
     name = "checked_in",

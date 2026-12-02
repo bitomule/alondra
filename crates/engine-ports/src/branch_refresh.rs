@@ -3,7 +3,7 @@
 //! no longer holds. Building the update changes no reference; publishing pushes it with a lease on
 //! the head that was read and then moves the task's clean worktree to it.
 use alondra_domain_model::BranchUpdate;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// The attribute a repository's `.gitattributes` on its base sets on a path that is derived.
 pub const DERIVED_ATTRIBUTE: &str = "alondra-derived";
@@ -51,4 +51,32 @@ pub trait BranchRefresher: Send + Sync {
     /// Pushes `refresh` to the remote branch only while it is still at `request.head`, then moves
     /// the worktree to it. On an error the remote and the worktree are as they were.
     fn publish(&self, request: &RefreshRequest, refresh: &Refresh) -> Result<(), String>;
+    /// What the spec engine lists as not validated at `commit`, read in `worktree`: for a branch that
+    /// was delivered with nothing owed, the entries the base's derived files made expire.
+    fn expired(&self, worktree: &Path, commit: &str) -> Result<Vec<String>, String>;
+}
+
+/// What bringing a pull request that is already delivered up to date came to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    /// Nothing was changed: the conflict, if there is one, goes back as it always did.
+    Declined(String),
+    /// The update may be pushed, and GitHub does not report its head yet.
+    Pending,
+    /// The branch is at `head` and nothing expired there.
+    Current { head: String },
+    /// The branch is at `head` and `what` no longer holds there.
+    Expired { head: String, what: String },
+}
+
+pub type Updating<'a> = std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<Outcome>> + Send + 'a>>;
+
+/// Bringing a pull request already in the user's hands up to date with its base when only derived
+/// files conflict, and finishing an update Alondra already made (machine M-GH-14).
+pub trait DeliveredUpdates: Send + Sync {
+    /// Brings `pr` up to date, or finishes the update it already has, as GitHub reports it in
+    /// `status` in this same round.
+    fn bring_up_to_date<'a>(&'a self, domain: &'a dyn crate::Runtime, pr: &'a alondra_domain_model::PullRequest, status: &'a crate::github::Status) -> Updating<'a>;
+    /// The delivery of `pr_id` goes back to its node with only `what` to validate again.
+    fn hand_back_expired(&self, domain: &dyn crate::Runtime, pr_id: &alondra_domain_model::PrId, head: &str, what: &str) -> anyhow::Result<()>;
 }

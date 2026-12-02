@@ -298,13 +298,18 @@ pub enum StallClosing {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum OpenPrPending {
-    /// The orchestrator or Alondra closed the task: Alondra reads the PR on GitHub and delivers it
-    /// to the user, with what the orchestrator wrote of the work, if anything.
+    /// Alondra holds the delivery of the PR until it reads its commit, or reads the PR on GitHub for
+    /// a close an older version recorded or a PR someone reopened, and then delivers it to the
+    /// user, with what the orchestrator wrote of the work, if anything. A cancel replaces it.
     Deliver {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         result: Option<String>,
+        /// The user chose to review it as it is: it reaches them without the guard of its validation.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        unvalidated: bool,
     },
-    /// The user cancelled the task: Alondra closes the PR on GitHub with this comment.
+    /// The task was cancelled before it delivered the PR: Alondra closes it on GitHub with this
+    /// comment.
     Close { comment: String },
 }
 /// What GitHub reports of a pull request when Alondra decides what to do with it: its JSON
@@ -1553,6 +1558,9 @@ pub struct DomainState {
     /// Whether the provider would let each open PR merge, as last read for the head it names.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub merge_verdicts: BTreeMap<PrId, crate::ObservedVerdict>,
+    /// The update of each pull request with its base that Alondra made itself, the last one.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub branch_refreshes: BTreeMap<PrId, crate::BranchRefresh>,
     pub stack_readiness: BTreeMap<TaskId, StackReadiness>,
     #[serde(default)]
     pub schedule: ScheduleState,
@@ -1620,6 +1628,10 @@ pub struct DomainState {
     /// How nodes bring their PR's base into their branch, as the user set it in Settings.
     #[serde(default, skip_serializing_if = "BranchUpdate::is_default")]
     pub branch_update: BranchUpdate,
+    /// Whether the Mac's disk has less room than one more build needs, as the daemon last measured
+    /// it: a turn that ends empty then pauses its node until there is room.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub disk_short: bool,
     /// The implementer trial the options configured, with how many tasks it has taken.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub implementer_trial: Option<crate::TrialState>,
@@ -1643,6 +1655,7 @@ impl DomainState {
             interactions: BTreeMap::new(),
             merge_authorizations: BTreeMap::new(),
             merge_verdicts: BTreeMap::new(),
+            branch_refreshes: BTreeMap::new(),
             stack_readiness: BTreeMap::new(),
             schedule: ScheduleState::default(),
             holds: BTreeMap::new(),
@@ -1667,6 +1680,7 @@ impl DomainState {
             account_usage: Vec::new(),
             merge_method: MergeMethod::default(),
             branch_update: BranchUpdate::default(),
+            disk_short: false,
             implementer_trial: None,
         }
     }

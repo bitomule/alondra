@@ -158,3 +158,35 @@ fn idle_driver_steps_reach_the_event_wait_without_querying_pause_again() {
     assert_eq!(slice.domain.read().state().revision, revision, "the fixture stayed idle throughout the measurement");
     driver.stop().unwrap();
 }
+
+/// The Mac's disk as the daemon measures it, with `free` bytes free, and what follows from it for
+/// the room of one more build.
+fn measure_disk(slice: &Slice, free: u64) {
+    alondra_engine_admission::measure_machine(&*slice.domain, &alondra_core::Machine { memory_total: 16 << 30, memory_available: 12 << 30,
+        memory_free_percent: Some(75), cpus: 11, disk_total: 500_000_000_000, disk_available: free, ..Default::default() },
+        alondra_engine_ports::disk::Space { total: 500_000_000_000, free, purgeable: 0 });
+    alondra_engine_admission::machine_watch::record_build_room(&*slice.domain, alondra_core::now_millis());
+}
+
+// spec: task-flow.stall/no-room-on-disk-pauses
+// spec: task-flow.stall/room-on-disk-resumes
+#[test]
+fn a_turn_that_ends_without_room_for_a_build_pauses_the_node_and_the_same_node_resumes_once_there_is_room() {
+    let slice = Slice::new();
+    measure_disk(&slice, 8_000_000_000);
+    assert!(slice.domain.read().state().disk_short, "8 GB free is under the line plus one build");
+    let mut driver = slice.launch_with("run the suites");
+    slice.until(&mut driver, |slice| Slice::lifecycle(&*slice.domain).awaits() == Some(&alondra_domain::Await::Machine));
+    let paused = Slice::lifecycle(&*slice.domain);
+    let state = slice.domain.read().state().clone();
+    assert!(paused.pending_inputs().is_empty(), "no wake reaches the node");
+    assert_eq!((paused.empty_turns(), state.tasks[&alondra_domain_model::TaskId::from(super::fixtures::TASK)].stalls), (0, 0), "the turn is not counted as a stop");
+    assert!(!state.interactions.values().any(alondra_domain_model::is_stall_case), "no stall case is opened");
+    let generation = paused.generation();
+
+    measure_disk(&slice, 100_000_000_000);
+    slice.until(&mut driver, |slice| slice.prompts().iter().any(|prompt| prompt.contains(alondra_domain_model::DISK_ROOM_AGAIN)));
+    assert_eq!(Slice::lifecycle(&*slice.domain).generation(), generation, "the same node goes on, with no new execution");
+    assert!(!slice.domain.read().state().disk_short);
+    driver.stop().unwrap();
+}

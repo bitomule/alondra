@@ -78,8 +78,7 @@ pub(super) fn settings_row(context: &RenderContext<'_>) -> Option<Item> {
         description: Some(setting_description(method, lang).into()),
         style: Style::Secondary,
         input: Input::None,
-        key: None,
-    }).collect();
+        key: None, link: None }).collect();
     let mut row = common::row("merge_method", "machine", Icon::Merge, action.label.clone(),
         Some(tf!(lang, "{method} · if the repository allows it", "{method} · si el repositorio lo permite", method = setting_label(current))));
     row.link = None;

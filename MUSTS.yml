@@ -1663,6 +1663,8 @@ checks:
       - "bazel/rules/rust_test.bzl"
       - "bazel/rules/tree.bzl"
       - "bazel/rules/rust_sources.bzl"
+      - "signing/BUILD.bazel"
+      - "signing/profiles.bzl"
     with:
       targets:
         - //crates/spec-engine/...
@@ -2116,6 +2118,8 @@ checks:
       - "bazel/rules/rust_test.bzl"
       - "bazel/rules/tree.bzl"
       - "bazel/rules/rust.bzl"
+      - "signing/BUILD.bazel"
+      - "signing/profiles.bzl"
     with:
       targets:
         - //tools:prose_decisions_test
@@ -2479,6 +2483,8 @@ checks:
       - "apple/update_keeps_session_test.py"
       - "bazel/rules/BUILD.bazel"
       - "bazel/rules/tree.bzl"
+      - "signing/BUILD.bazel"
+      - "signing/profiles.bzl"
     with:
       targets:
         - //apple:no_sleep_wording_test
@@ -2536,6 +2542,8 @@ checks:
       - "apple/unused_catalog_strings_test.py"
       - "bazel/rules/BUILD.bazel"
       - "bazel/rules/tree.bzl"
+      - "signing/BUILD.bazel"
+      - "signing/profiles.bzl"
     with:
       targets:
         - //apple:spanish_catalog_test
@@ -2784,6 +2792,8 @@ checks:
       - "fixtures/views/**"
       - "bazel/rules/BUILD.bazel"
       - "bazel/rules/tree.bzl"
+      - "signing/BUILD.bazel"
+      - "signing/profiles.bzl"
     with:
       targets:
         - //apple/Contract:AlondraContractTests
@@ -2956,6 +2966,8 @@ checks:
       - "tools/shared.bzl"
       - "bazel/rules/BUILD.bazel"
       - "bazel/rules/tree.bzl"
+      - "signing/BUILD.bazel"
+      - "signing/profiles.bzl"
     with:
       targets:
         - //apple:mac_app_build_test
@@ -3297,6 +3309,8 @@ checks:
       - "bazel/rules/tree.bzl"
       - "version.bzl"
       - "bazel/rules/rust.bzl"
+      - "signing/BUILD.bazel"
+      - "signing/profiles.bzl"
     with:
       targets:
         - //tools:state_inventory_test
@@ -3429,6 +3443,22 @@ checks:
     with:
       targets:
         - //tools:connection_measurements_test
+
+  signing-profiles:
+    uses: bazel/test
+    paths:
+      - "bazel/rules/BUILD.bazel"
+      - "bazel/rules/tree.bzl"
+      - "signing/**"
+    with:
+      targets:
+        - //signing:signing_profiles_test_test_0
+        - //signing:signing_profiles_test_test_1
+        - //signing:signing_profiles_test_test_2
+        - //signing:signing_profiles_test_test_3
+        - //signing:signing_profiles_test_test_4
+        - //signing:signing_profiles_test_test_5
+        - //signing:signing_profiles_test_test_6
 
   repo-tree-exclusions:
     uses: bazel/test

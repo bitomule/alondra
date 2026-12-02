@@ -87,6 +87,7 @@ filegroup(
         "//crates/engine-kernel:sdd_record_files",
         "//crates/engine-sdk:sdd_record_files",
         "//crates/store-sqlite:sdd_record_files",
+        "//crates/view-model:delivery_card_files",
         "//crates/cli-mcp:node_calls_files",
         "//crates/daemon-server:node_calls_files",
         "//crates/daemon-server:task_flow_files",
@@ -106,6 +107,7 @@ filegroup(
         "//crates/domain-rules:task_flow_files",
         "//crates/engine-kernel-api:stage_handover_files",
         "//crates/engine-sdk:stage_handover_files",
+        "//crates/engine-sdk:task_flow_files",
         "//crates/store:stage_handover_files",
         "//crates/views:account_usage_files",
         "//crates/daemon-engine:account_usage_files",
@@ -134,6 +136,9 @@ filegroup(
         "//crates/domain-model:problem_cards_files",
         "//crates/domain-rules:problem_cards_files",
         "//crates/views:problem_cards_files",
+        "//crates/views:view_protocol_files",
+        "//crates/view-model:view_protocol_files",
+        "//crates/view-model:task_specs_screen_files",
         "//crates/system:spec_reading_files",
         "//crates/system:branch_update_files",
         "//crates/engine-ports:branch_update_files",
@@ -142,6 +147,8 @@ filegroup(
         "//crates/domain-model:branch_update_files",
         "//crates/engine-github:branch_update_files",
         "//crates/scenarios:branch_update_files",
+        "//crates/domain-rules:branch_update_files",
+        "//crates/store-sqlite:branch_update_files",
     ],
     visibility = ["//crates/spec-engine:__pkg__"],
 )
@@ -179,7 +186,7 @@ exports_files(
 )
 
 exports_files(
-    ["specs/task-specs-screen/boundary.toml", "specs/problem-cards/boundary.toml"],
+    ["specs/task-specs-screen/boundary.toml", "specs/problem-cards/boundary.toml", "specs/view-protocol/boundary.toml"],
     visibility = ["//crates/views:__pkg__"],
 )
 

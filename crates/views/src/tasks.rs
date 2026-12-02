@@ -1249,8 +1249,7 @@ fn move_action(task: &Task, context: &RenderContext<'_>) -> Option<super::Action
             id: key.wire_id(),
             label: format!("{} · {}", crate::accounts::provider_name(account.provider), crate::accounts::name(account, lang)),
             description: Some(t!(lang, "A new node there carries on with the same plan, worktree and branch", "Un nodo nuevo allí sigue con el mismo plan, worktree y rama").into()),
-            style: Style::Secondary, input: super::Input::None, key: None,
-        })
+            style: Style::Secondary, input: super::Input::None, key: None, link: None })
     }).collect();
     if options.is_empty() {
         return None;

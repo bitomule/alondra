@@ -1,0 +1,14 @@
+id = "view-protocol"
+owns = [
+  "crates/view-model/src/components.rs",
+  "crates/view-model/src/lib.rs",
+  "crates/view-model/src/capabilities.rs",
+  "crates/views/src/lib.rs",
+]
+depends_on = []
+
+[[suite]]
+id = "views"
+run = ["bazelisk", "test", "//crates/views:views_test"]
+tests = ["crates/views/src/capabilities_tests.rs"]
+timeout_minutes = 60

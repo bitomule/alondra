@@ -33,6 +33,8 @@ mod account_usage_tests;
 mod task_screens_tests;
 #[path = "task_specs_screen_tests.rs"]
 mod task_specs_screen_tests;
+#[path = "spec_map_tests.rs"]
+mod spec_map_tests;
 #[path = "usage_hold_tests.rs"]
 mod usage_hold_tests;
 

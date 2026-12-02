@@ -70,7 +70,7 @@ Feature: A decision on the specs the user has still to make is a wait for the us
     And its branch holds the spec files of the change its agent drafted, which waits for the user on its card
     When its agent presents the pull request
     Then the delivery is refused with "spec_change_open", never with "specs_differ"
-    When the orchestrator closes the task
+    When Alondra delivers the pull request for its agent
     Then Alondra does not deliver the pull request and nothing reaches the user
     And the agent is told nothing and no case about the task is opened for the orchestrator
     And the task still waits for the user on that card

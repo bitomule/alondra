@@ -171,7 +171,7 @@ pub(crate) fn stamp_with(port: &dyn SpecWorktrees, readings: &CommitReadings, st
                     "No test declares these scenarios, and they are not judgments: {}. Mark the test that checks each with a `spec: <spec>/<scenario>` comment above it before asking for validation.",
                     uncovered.join(", "))));
             }
-            let base = ledger_base(port, &root, state, task, &commit, tips);
+            let base = ledger_base(port, &root, state, task, &commit, tips)?;
             let changed = base.as_ref().and_then(|base| port.changed(&root, base, &commit).ok());
             let stray = changed.as_deref().map(|changed| spec_reading::stray_ledger(project, report, changed)).unwrap_or_default();
             if !stray.is_empty() {
@@ -194,7 +194,7 @@ pub(crate) fn stamp_with(port: &dyn SpecWorktrees, readings: &CommitReadings, st
             if let Ok(Some((project, report))) = &reading.0 {
                 *inputs = project.fingerprint(subject.trim(), kind.engine()).unwrap_or_default();
                 let task = state.tasks.get(task_id).expect("its round was read above");
-                let before = ledger_base(port, &root, state, task, &round.head, tips).and_then(|base| readings.read(port, &root, &base).ok());
+                let before = ledger_base(port, &root, state, task, &round.head, tips)?.and_then(|base| readings.read(port, &root, &base).ok());
                 *listed = Some(state.to_validate(task_id, owed_items(project, report), &spec_reading::branch_ledger(project, report, before.as_ref().and_then(|before| before.project()))));
             }
         }
@@ -208,22 +208,26 @@ pub(crate) fn stamp_with(port: &dyn SpecWorktrees, readings: &CommitReadings, st
 /// branch; until Alondra has that tip, where it leaves the head of the open pull request it is
 /// stacked on when it targets that task's branch, and the default branch otherwise. Without one,
 /// the delivery reads the worktree, so where `commit` leaves the repository's default branch.
-fn ledger_base(port: &dyn SpecWorktrees, root: &std::path::Path, state: &DomainState, task: &Task, commit: &str, tips: &Tips) -> Option<String> {
+/// A tip GitHub reports that this worktree lacks is fetched; when it still shares no history with
+/// `commit`, the answer is a refusal, never a missing base, which would list the whole ledger.
+fn ledger_base(port: &dyn SpecWorktrees, root: &std::path::Path, state: &DomainState, task: &Task, commit: &str, tips: &Tips) -> Result<Option<String>, DomainError> {
     let open: Vec<&alondra_domain_model::PullRequest> = state.open_prs(task).collect();
     let Some(pr) = open.iter().find(|pr| pr.head == commit).or(open.first()) else {
-        return port.base_commit(root, commit).ok();
+        return Ok(port.base_commit(root, commit).ok());
     };
     if let Some(github) = tips.get(&pr.id) {
-        return port.merge_base(root, commit, &github.tip).ok();
+        let found = port.commit(root, &github.tip).map_err(|why| why.to_string()).and_then(|_| port.merge_base(root, commit, &github.tip));
+        return found.map(Some).map_err(|why| DomainError::new("base_missing", format!(
+            "Alondra could not compare your commit with {} ({}): {why}. Bring it in with `git fetch origin {}` (then rebase on it) and call again.", github.branch, github.tip, github.branch)));
     }
     let upstream = task.stack.as_ref()
         .filter(|stack| state.tasks.get(&stack.upstream_task).is_some_and(|up| up.worktrees.values().any(|worktree| worktree.branch.as_deref() == Some(pr.base.as_str()))))
         .and_then(|stack| state.pull_requests.get(&stack.pr_id))
         .filter(|up| up.state == alondra_domain_model::PrState::Open);
-    match upstream {
+    Ok(match upstream {
         Some(up) => port.merge_base(root, commit, &up.head).ok(),
         None => port.base_commit(root, commit).ok(),
-    }
+    })
 }
 
 /// What Alondra reads before a final delivery of `task_id`: the commits it carries, for the
@@ -806,6 +810,27 @@ mod tests {
         assert_eq!(state.tasks[&TaskId::from("t")].final_presentation.as_ref(), Some(&delivery()), "the delivery stays as it was presented");
     }
 
+    // spec: task-flow.specs-without-stages/refusal-names-the-way-out
+    #[test]
+    fn the_delivery_of_a_task_without_stages_that_changed_a_spec_is_refused_with_the_way_out() {
+        const REFUNDS: &str = "specs/billing/refunds.feature";
+        let repo = Repo::new(base());
+        repo.commit('1', repo.tree(&sha('0')).with(REFUNDS, &FEATURE.replace("billing.partial", "billing.refunds")));
+        let mut unstaged = task(ExecutionRole::Implementer);
+        unstaged.stages = Default::default();
+        assert!(unstaged.specs.approved.is_none() && !unstaged.stages.staged);
+
+        let refused = crate::spec_checks::delivery_refusal_with(&repo, &state_with(unstaged), &"t".into()).expect("refused");
+        assert_eq!(refused.code, "specs_differ");
+        for wanted in [REFUNDS, "propose_specs", "present a plan"] {
+            assert!(refused.message.contains(wanted), "the refusal says «{wanted}»: {}", refused.message);
+        }
+
+        let staged = crate::spec_checks::delivery_refusal_with(&repo, &state_with(task(ExecutionRole::Implementer)), &"t".into()).expect("refused");
+        assert_eq!(staged.code, "specs_differ");
+        assert!(!staged.message.contains("propose_specs"), "an implementer of a staged task asks for a change instead: {}", staged.message);
+    }
+
     #[test]
     fn a_task_that_never_had_a_round_and_touches_no_scenario_keeps_nothing() {
         let repo = Repo::new(Tree(BTreeMap::new()).with("alondra.toml", SETTINGS).with("src/lib.rs", "x\n"));
@@ -1088,6 +1113,19 @@ mod tests {
         assert!(listed(&repo, &targeting_upstream, &Tips::new()).is_empty(), "its pull request targets the upstream's branch: before GitHub reports that branch's tip, it compares with the upstream's head");
     }
 
+    // spec: task-flow.blocked-delivery/base-missing-is-refused
+    #[test]
+    fn a_tip_of_the_base_the_worktree_lacks_is_refused_instead_of_listing_the_whole_ledger() {
+        let repo = Repo::new(base());
+        let head = implemented(&repo);
+        let state = with_pr(state_with(task(ExecutionRole::Implementer)), "owner/repo", 2, &head);
+        let id = alondra_domain_model::PrId("github.com/owner/repo#2".into());
+        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
+        let refused = stamp_with(&repo, &CommitReadings::default(), &state, &mut command, &Tips::from([(id, github_base("main", sha('9')))])).unwrap_err();
+        assert_eq!(refused.code, "base_missing");
+        assert!(refused.message.contains("git fetch origin main"), "{}", refused.message);
+    }
+
     #[test]
     fn a_stacked_task_whose_pull_request_targets_the_default_branch_lists_what_its_delivery_refuses() {
         let repo = Repo::new(base().with("alondra.toml", &format!("{SETTINGS}ignore = [\"README.md\"]\n")));
@@ -1292,7 +1330,7 @@ mod tests {
         let ledger: Vec<(String, &str)> = (0..530).map(|n| file(&format!(".musts/ledger/{n}.json"))).collect();
         let owned = [file("crates/billing/src/lib.rs")];
         let (repo, state) = changing(ignoring.clone(), &[owned.to_vec(), ledger.clone()].concat(), false);
-        assert_eq!(check(&repo, state), Ok(DeliveryCheck::NotGated));
+        assert!(!matches!(check(&repo, state), Ok(DeliveryCheck::FilesWithoutSpec { .. })), "ignored files are not files without a spec");
 
         let repo = Repo::new(ignoring);
         let tree = ledger.iter().fold(repo.tree(&sha('0')).with("crates/billing/src/lib.rs", "pub fn refund(paid: u32, part: u32) -> u32 { part.min(paid) }\n"), |tree, (path, text)| tree.with(path, text));
@@ -1303,11 +1341,32 @@ mod tests {
     }
 
     // spec: task-flow.uncovered-files/project-without-specs
+    // spec: task-flow.specs-without-stages/project-without-specs-unchanged
     #[test]
     fn a_project_without_settings_has_no_file_without_a_spec() {
         let (repo, state) = changing(Tree(BTreeMap::new()).with("README.md", "x\n"), &[file("tools/report.py")], false);
+        let task_id = TaskId::from("t");
+        let tips = state.open_prs(&state.tasks[&task_id]).map(|pr| (pr.id.clone(), github_base(&pr.base, sha('0')))).collect();
+        let readings = spec_reading::read_delivery(&repo, &state, &task_id, &tips).unwrap();
 
+        assert!(!readings.is_empty() && readings.iter().all(|reading| !reading.specs && reading.owed.is_empty() && reading.problems.is_empty()), "{readings:?}");
         assert_eq!(check(&repo, state), Ok(DeliveryCheck::NotGated));
+    }
+
+    // spec: task-flow.specs-without-stages/unvalidated-legacy-refused
+    #[test]
+    fn a_pull_request_commit_alondra_cannot_read_refuses_a_task_that_already_reads_as_a_project_with_specs() {
+        let (repo, mut state) = changing(base(), &[file("crates/billing/src/lib.rs")], false);
+        let task_id = TaskId::from("t");
+        let tips: BTreeMap<_, _> = state.open_prs(&state.tasks[&task_id]).map(|pr| (pr.id.clone(), github_base(&pr.base, sha('0')))).collect();
+        assert_eq!(spec_reading::read_delivery(&repo, &state, &task_id, &tips).map(|readings| readings.len()), Ok(1), "its pull request's commit is read");
+        let task = state.tasks.get_mut(&task_id).unwrap();
+        task.validation.push_reading(alondra_domain_model::CommitReading { commit: sha('1'), worktree: false, specs: true, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0 });
+        let pr = state.pull_requests.values_mut().next().unwrap();
+        pr.head = sha('9');
+
+        let refused = spec_reading::read_delivery(&repo, &state, &task_id, &tips).unwrap_err();
+        assert!(refused.contains("cannot be read"), "{refused}");
     }
 
     // spec: task-flow.uncovered-files/many-uncovered

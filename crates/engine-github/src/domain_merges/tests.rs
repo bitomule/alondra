@@ -1,21 +1,22 @@
 use crate::domain_runtime::DomainRuntime;
 use alondra_store_sqlite::AsSqlite as _;
 use super::*;
+use crate::domain_store::StoreError;
 use alondra_github_gh::GhCli;
 use alondra_domain_model::*;
 use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt;
 
-const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
+pub(crate) const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
 
-struct Home(crate::test_support::Directory);
+pub(crate) struct Home(crate::test_support::Directory);
 impl Drop for Home {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
-fn command(domain: &DomainRuntime, actor: Actor, id: &str, command: Command) {
+pub(crate) fn command(domain: &DomainRuntime, actor: Actor, id: &str, command: Command) {
     for (n, observation) in domain.state().unwrap().mergeable_observations(&command).into_iter().enumerate() {
         let seen = domain.state().unwrap();
         domain.execute(&Actor::System, &CommandEnvelope {
@@ -31,20 +32,20 @@ fn command(domain: &DomainRuntime, actor: Actor, id: &str, command: Command) {
 }
 
 /// The task waits in Closing for its node; Alondra records it closed and the task is done.
-fn end_node(domain: &DomainRuntime) {
+pub(crate) fn end_node(domain: &DomainRuntime) {
     assert_eq!(task(domain), TaskState::Closing);
     command(domain, Actor::System, "node-end", Command::RecordNodeEnd { task_id: "t".into(), end: NodeEnd::Closed, agent_id: None });
 }
 
-fn user() -> Actor {
+pub(crate) fn user() -> Actor {
     Actor::User { user_id: "u".into() }
 }
 
-fn targets() -> Vec<DeliveryTarget> {
+pub(crate) fn targets() -> Vec<DeliveryTarget> {
     vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: HEAD.into() }]
 }
 
-fn now() -> Merger {
+pub(crate) fn now() -> Merger {
     let mut merger = Merger::with(Duration::ZERO, Duration::from_secs(3600));
     merger.first_retry = Duration::ZERO;
     merger
@@ -52,14 +53,14 @@ fn now() -> Merger {
 
 /// A node's Task with its PR #7 presented as the final result, which GitHub reports open with
 /// its checks passed.
-fn presented(tag: &str, auto_merge: bool) -> (Home, Arc<DomainRuntime>, FakeGithub) {
+pub(crate) fn presented(tag: &str, auto_merge: bool) -> (Home, Arc<DomainRuntime>, FakeGithub) {
     let (home, domain, github) = presented_unread(tag, auto_merge);
     observe_verdict(&domain, "pr", HEAD, MergeVerdict::mergeable());
     (home, domain, github)
 }
 
 /// `presented`, before Alondra has asked GitHub whether the PR can merge.
-fn presented_unread(_tag: &str, auto_merge: bool) -> (Home, Arc<DomainRuntime>, FakeGithub) {
+pub(crate) fn presented_unread(_tag: &str, auto_merge: bool) -> (Home, Arc<DomainRuntime>, FakeGithub) {
     let home = Home(crate::test_support::Directory::new());
     std::fs::create_dir(&home.0).unwrap();
     let domain = Arc::new(crate::unwired(&home.0).unwrap());
@@ -88,37 +89,37 @@ fn presented_unread(_tag: &str, auto_merge: bool) -> (Home, Arc<DomainRuntime>, 
     (home, domain, github)
 }
 
-fn observe_verdict(domain: &DomainRuntime, pr: &str, head: &str, verdict: MergeVerdict) {
+pub(crate) fn observe_verdict(domain: &DomainRuntime, pr: &str, head: &str, verdict: MergeVerdict) {
     command(domain, Actor::System, &format!("verdict-{pr}-{}", head.len() + domain.state().unwrap().revision as usize),
         Command::ObserveMergeVerdict { pr_id: pr.into(), head: head.into(), verdict });
 }
 
-fn accept(domain: &DomainRuntime) {
+pub(crate) fn accept(domain: &DomainRuntime) {
     command(domain, user(), "accept", Command::AcceptDelivery { presentation_id: "d".into(), targets: targets() });
 }
 
-fn told(domain: &DomainRuntime) -> Vec<String> {
+pub(crate) fn told(domain: &DomainRuntime) -> Vec<String> {
     domain.store.lock().unwrap().pending_messages().unwrap().into_iter()
         .filter(|message| message.agent_id.as_deref() == Some("a")).map(|message| message.message).collect()
 }
 
-fn task(domain: &DomainRuntime) -> TaskState {
+pub(crate) fn task(domain: &DomainRuntime) -> TaskState {
     domain.state().unwrap().tasks[&TaskId::from("t")].state
 }
 
-fn feedback(domain: &DomainRuntime) -> Vec<String> {
+pub(crate) fn feedback(domain: &DomainRuntime) -> Vec<String> {
     match &domain.state().unwrap().interactions[&InteractionId::from("d")].payload {
         InteractionPayload::Delivery { feedback, .. } => feedback.iter().map(|f| f.body.clone()).collect(),
         _ => vec![],
     }
 }
 
-fn accepted(domain: &DomainRuntime) -> bool {
+pub(crate) fn accepted(domain: &DomainRuntime) -> bool {
     matches!(&domain.state().unwrap().interactions[&InteractionId::from("d")].payload,
         InteractionPayload::Delivery { acceptance: Some(a), .. } if a.valid)
 }
 
-fn problems(domain: &DomainRuntime) -> Vec<Interaction> {
+pub(crate) fn problems(domain: &DomainRuntime) -> Vec<Interaction> {
     domain.state().unwrap().interactions.values().cloned().filter(|card| card.card.kind == CardKind::Problem).collect()
 }
 
@@ -1009,7 +1010,7 @@ async fn work_after_the_merge_that_waits_on_another_tasks_pr_wakes_when_alondra_
 }
 
 
-fn stacked(default: &str) -> (Home, Arc<DomainRuntime>, FakeGithub) {
+pub(crate) fn stacked(default: &str) -> (Home, Arc<DomainRuntime>, FakeGithub) {
     let (home, domain, github) = presented("stack", false);
     command(&domain, Actor::Orchestrator { generation: 0 }, "title-stack-request", Command::TitleRequest {
         request_id: "r".into(), title: "Stacked changes".into(),
