@@ -112,6 +112,8 @@ filegroup(
         "src/checks/spec_rules.rs",
         "src/checks/stall.rs",
         "src/delivery_validation.rs",
+        "src/lifecycle.rs",
+        "src/refusal.rs",
         "src/stages.rs",
         "src/validation.rs",
     ],

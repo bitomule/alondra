@@ -398,13 +398,9 @@ impl DomainState {
             return check;
         }
         let readings: Vec<&CommitReading> = read.into_iter().filter(|reading| reading.specs).collect();
-        let spec_change_open = task.specs.amendments.iter().any(|a| matches!(a.state, AmendmentState::Requested | AmendmentState::Proposed));
         for reading in &readings {
             if !reading.owed.is_empty() || !reading.problems.is_empty() {
                 return DeliveryCheck::Listed { commit: reading.commit.clone(), items: reading.owed.clone(), problems: reading.problems.clone() };
-            }
-            if spec_change_open {
-                return DeliveryCheck::SpecChangeOpen;
             }
             let items = self.unrecorded(task_id, &reading.ledger);
             if !items.is_empty() || !reading.stray.is_empty() {
@@ -418,9 +414,6 @@ impl DomainState {
                     return DeliveryCheck::ChangedAfterValidation { since: round.implemented.clone(), paths: reading.changed.clone() };
                 }
             }
-        }
-        if spec_change_open {
-            return DeliveryCheck::SpecChangeOpen;
         }
         if let Some(round) = task.validation.open_round() {
             if !validator {
