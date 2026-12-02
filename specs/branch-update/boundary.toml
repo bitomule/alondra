@@ -1,0 +1,34 @@
+id = "branch-update"
+owns = [
+  "crates/system/src/branch_refresh.rs",
+  "crates/engine-ports/src/branch_refresh.rs",
+  "crates/engine-doubles/src/branch_refresh.rs",
+]
+inputs = [
+  ".gitattributes",
+  "crates/daemon-server/src/client_routes/pr_details.rs",
+  "crates/domain-model/src/delivery_validation.rs",
+  "crates/engine-github/src/github_world.rs",
+  "crates/engine-ports/src/registry.rs",
+  "crates/scenarios/src/format.rs",
+  "crates/scenarios/src/runner.rs",
+  "crates/system/src/lib.rs",
+  "crates/system/src/spec_worktree.rs",
+]
+depends_on = ["spec-engine"]
+
+[[suite]]
+id = "git"
+run = ["bazelisk", "test", "//crates/system:system_test"]
+tests = ["crates/system/src/branch_refresh_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "scenarios"
+run = ["bazelisk", "test", "//crates/scenarios:scenarios_test"]
+tests = [
+  "crates/scenarios/cases/a-presented-pull-request-whose-only-conflicts-are-ledgers-is-brought-up-to-date/scenario.toml",
+  "crates/scenarios/cases/a-presented-pull-request-whose-ledger-expired-lists-it-again/scenario.toml",
+  "crates/scenarios/cases/a-presented-pull-request-with-a-real-conflict-is-refused-as-before/scenario.toml",
+]
+timeout_minutes = 60
