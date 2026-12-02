@@ -1008,11 +1008,13 @@ mod validation_calls {
     }
 
     /// The task's repository in git: its base and the commit it validates, with git held up while
-    /// `slow` is set, and the number of times each commit's files were read.
+    /// `slow` is set, the number of times each commit's files were read, and how many times each
+    /// call that is never kept between calls was asked.
     #[derive(Default)]
     struct SlowGit {
         slow: (Mutex<bool>, Condvar),
         reads: Mutex<BTreeMap<String, usize>>,
+        asked: Mutex<BTreeMap<&'static str, usize>>,
     }
     impl SlowGit {
         fn hold(&self, slow: bool) {
@@ -1025,6 +1027,15 @@ mod validation_calls {
         }
         fn reads(&self, commit: &str) -> usize {
             self.reads.lock().unwrap().get(commit).copied().unwrap_or(0)
+        }
+        fn ask(&self, call: &'static str) {
+            *self.asked.lock().unwrap().entry(call).or_default() += 1;
+            self.git();
+        }
+        /// Each ready_for_validation asks once for uncommitted work and each record once for the
+        /// base, before git lets them go on, so this counts the calls that ran their own work.
+        fn asked(&self, call: &str) -> usize {
+            self.asked.lock().unwrap().get(call).copied().unwrap_or(0)
         }
     }
     /// Lets git go on when the test ends, failed or not, so no read is left waiting.
@@ -1048,10 +1059,10 @@ mod validation_calls {
             let code = if commit == HEAD { "pub fn refund(paid: u32, part: u32) -> u32 { part.min(paid) }\n" } else { "pub fn refund() {}\n" };
             Ok(Box::new(tree(code)))
         }
-        fn base_commit(&self, _: &Path, _: &str) -> Result<String, String> { self.git(); Ok(BASE.into()) }
+        fn base_commit(&self, _: &Path, _: &str) -> Result<String, String> { self.ask("base_commit"); Ok(BASE.into()) }
         fn merge_base(&self, _: &Path, _: &str, _: &str) -> Result<String, String> { self.git(); Ok(BASE.into()) }
         fn changed(&self, _: &Path, _: &str, _: &str) -> Result<Vec<String>, String> { self.git(); Ok(vec!["crates/billing/src/lib.rs".into()]) }
-        fn uncommitted(&self, _: &Path) -> Result<Vec<String>, String> { self.git(); Ok(vec![]) }
+        fn uncommitted(&self, _: &Path) -> Result<Vec<String>, String> { self.ask("uncommitted"); Ok(vec![]) }
         fn settings(&self, _: &Path) -> Result<Option<Vec<u8>>, String> { Ok(Some(SETTINGS.as_bytes().to_vec())) }
         fn file(&self, _: &Path, path: &str, _: usize) -> Result<Vec<u8>, String> { Err(format!("{path} is not read here")) }
         fn write(&self, _: &Path, _: &FileBytes) -> Result<BTreeMap<String, String>, String> { Ok(BTreeMap::new()) }
@@ -1166,6 +1177,7 @@ mod validation_calls {
     // spec: node-calls.validation-calls/slow-record-answers-pending
     #[tokio::test]
     async fn a_record_that_waits_on_git_is_answered_still_under_way_within_the_wait() {
+        assert_eq!(crate::delivery_review::Limits::default().answer_within, std::time::Duration::from_secs(20), "Alondra answers within 20 seconds");
         let mut fixture = Fixture::start().await;
         let git = Arc::new(SlowGit::default());
         let _released = Released(git.clone());
@@ -1223,7 +1235,7 @@ mod validation_calls {
         let git = Arc::new(SlowGit::default());
         let _released = Released(git.clone());
         fixture.validating(git.clone()).await;
-        let reads = git.reads(HEAD);
+        let (reads, bases) = (git.reads(HEAD), git.asked("base_commit"));
         git.hold(true);
         let first = fixture.record("billing/unit", "suite");
         assert_eq!(code(&fixture.send(&first).await), (StatusCode::CONFLICT, "validation_pending"));
@@ -1235,6 +1247,7 @@ mod validation_calls {
         assert_eq!(second.0, StatusCode::OK, "{}", second.1);
         assert_eq!(fixture.records("billing/unit", ValidationKind::Suite).len(), 1);
         assert_eq!(git.reads(HEAD), reads, "the round's commit was read once, before either send");
+        assert_eq!(git.asked("base_commit"), bases + 1, "one record ran for both sends");
         fixture.finish().await;
     }
 
@@ -1265,6 +1278,7 @@ mod validation_calls {
         let git = Arc::new(SlowGit::default());
         let _released = Released(git.clone());
         fixture.approved(git.clone()).await;
+        let checks = git.asked("uncommitted");
         git.hold(true);
         let first = fixture.ready();
         assert_eq!(code(&fixture.send(&first).await), (StatusCode::CONFLICT, "validation_pending"));
@@ -1275,6 +1289,7 @@ mod validation_calls {
 
         assert_eq!(status, StatusCode::OK, "the second call gets the first one's outcome, not validation_open: {body}");
         assert_eq!(fixture.rounds(), [(HEAD.to_owned(), true)], "one round, open on HEAD");
+        assert_eq!(git.asked("uncommitted"), checks + 1, "one ready_for_validation ran for both calls");
         fixture.finish().await;
     }
 

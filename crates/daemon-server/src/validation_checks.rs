@@ -333,6 +333,22 @@ fn due<'a>(state: &'a DomainState, starting: bool, tried: &'a BTreeSet<Interacti
     without_evidence(state).filter(move |(_, delivery)| (starting || presented_by_alondra(delivery)) && !tried.contains(&delivery.id))
 }
 
+/// What a pass does with a delivery it read.
+enum Kept {
+    Evidence(DeliveredValidation),
+    Nothing,
+    /// The log line that names the delivery and why it could not be read.
+    Unreadable(String),
+}
+
+fn kept(task_id: &TaskId, delivery: &InteractionId, read: Result<Option<DeliveredValidation>, String>) -> Kept {
+    match read {
+        Ok(Some(validation)) => Kept::Evidence(validation),
+        Ok(None) => Kept::Nothing,
+        Err(why) => Kept::Unreadable(not_kept(task_id, delivery, &why)),
+    }
+}
+
 fn recover_pass(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: &DomainState, starting: bool, tried: &mut BTreeSet<InteractionId>) -> Vec<(TaskId, InteractionId, Result<Option<DeliveredValidation>, String>)> {
     let read: Vec<_> = due(state, starting, tried)
         .map(|(task, delivery)| (task.id.clone(), delivery.id.clone(), recovered(port, images, state, task, delivery)))
@@ -354,10 +370,10 @@ pub async fn keep_missing_evidence(domain: Arc<dyn Runtime>) {
                 let Some(port) = reading.ports().spec_worktrees() else { return passed };
                 let images = HomeImages::new(reading.home());
                 for (task_id, delivery, read) in recover_pass(&*port, &images, &reading.state(), starting, &mut passed) {
-                    match read {
-                        Ok(Some(validation)) => record_delivered(&*reading, &task_id, &delivery, validation),
-                        Ok(None) => {}
-                        Err(why) => log!("{}", not_kept(&task_id, &delivery, &why)),
+                    match kept(&task_id, &delivery, read) {
+                        Kept::Evidence(validation) => record_delivered(&*reading, &task_id, &delivery, validation),
+                        Kept::Nothing => {}
+                        Kept::Unreadable(said) => log!("{said}"),
                     }
                 }
                 passed
@@ -735,7 +751,7 @@ mod tests {
         let repo = Repo::new(base());
         let head = implemented(&repo);
         let state = blocked_then_implementer(&repo, &head);
-        let delivered_commit = repo.commit('2', ledger_for(&repo, &head));
+        let delivered_commit = repo.commit('2', ledger_for(&repo, &head).with("specs/billing/notes.feature", NOTES));
         let state = presented(&repo, state, &delivered_commit, "result-1");
         *repo.gone.lock().unwrap() = true;
         *repo.no_base.lock().unwrap() = true;
@@ -745,8 +761,14 @@ mod tests {
 
         let [(task, id, Ok(Some(shown)))] = &recovered[..] else { panic!("{recovered:?}") };
         assert_eq!((task.0.as_str(), id, shown.head.as_str()), ("t", &delivery(), delivered_commit.as_str()));
-        assert_shows_what_was_validated(shown);
+        let bases: Vec<(&str, Option<&str>)> = shown.specs.iter().map(|spec| (spec.id.as_str(), spec.base.as_deref())).collect();
+        assert_eq!(bases, [("billing.notes", None), ("billing.partial", Some(FEATURE))], "compared with the base of the reading, where the notes spec does not exist yet");
+        let mut validated = shown.clone();
+        validated.specs.retain(|spec| spec.id == "billing.partial");
+        assert_shows_what_was_validated(&validated);
     }
+
+    const NOTES: &str = "@spec:billing.notes\nFeature: Refund notes\n\n  @id:noted\n  Scenario: A refund is noted\n    Then the note names the amount\n";
 
     // spec: task-flow.delivery-evidence/kept-once
     #[test]
@@ -775,9 +797,10 @@ mod tests {
 
         let recovered = recover_pass(&repo, &NoImages, &state, true, &mut BTreeSet::new());
 
-        let [(task, id, Err(why))] = &recovered[..] else { panic!("{recovered:?}") };
-        let said = not_kept(task, id, why);
+        let [(task, id, read)] = &recovered[..] else { panic!("{recovered:?}") };
+        let Kept::Unreadable(said) = kept(task, id, read.clone()) else { panic!("{read:?} is kept") };
         assert!(said.starts_with("result-1 of t: ") && said.ends_with(&format!("no commit {delivered_commit}")), "{said}");
+        assert_eq!(state.tasks[&TaskId::from("t")].final_presentation.as_ref(), Some(&delivery()), "the delivery stays as it was presented");
     }
 
     #[test]
@@ -894,7 +917,7 @@ mod tests {
         let tree = paths.iter().fold(repo.tree(&sha('0')), |tree, (path, text)| tree.with(path, text));
         repo.commit('1', tree);
         let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec!["an agent's guess".into()] };
-        stamp_with(repo, &state_with(task), &mut command, &Tips::new()).expect("the work is handed over");
+        stamp_with(repo, &CommitReadings::default(), &state_with(task), &mut command, &Tips::new()).expect("the work is handed over");
         let Command::ReadyForValidation { scope, .. } = command else { unreachable!() };
         scope
     }
@@ -1243,10 +1266,20 @@ mod tests {
     // spec: task-flow.uncovered-files/covered-by-another-component
     #[test]
     fn a_file_another_component_owns_is_covered() {
-        let other = base().with("specs/accounts/boundary.toml", "id = \"accounts\"\nowns = [\"crates/accounts/**\"]\n");
-        let (repo, state) = changing(other, &[file("crates/accounts/src/lib.rs")], false);
+        let accounts = |text: &str| text.replace("billing", "accounts");
+        let other = base().with("specs/accounts/boundary.toml", &accounts(BOUNDARY)).with("specs/accounts/partial.feature", &accounts(FEATURE))
+            .with("crates/accounts/tests/refunds.rs", &accounts(TESTS));
+        let about_billing = |files: &[(String, &str)]| {
+            let (repo, mut state) = changing(other.clone(), files, true);
+            state.tasks.get_mut(&TaskId::from("t")).unwrap().validation.rounds = validating(&["billing/unit"]).validation.rounds;
+            check(&repo, state)
+        };
 
-        assert_eq!(check(&repo, state), Ok(DeliveryCheck::NotGated));
+        let held = about_billing(&[file("crates/accounts/src/lib.rs")]);
+
+        assert!(matches!(held, Ok(ref check) if !matches!(check, DeliveryCheck::FilesWithoutSpec { .. } | DeliveryCheck::SpecsDiffer { .. })), "{held:?}");
+        assert_eq!(about_billing(&[file("crates/accounts/src/lib.rs"), file("tools/report.py")]),
+            Ok(DeliveryCheck::FilesWithoutSpec { paths: vec!["tools/report.py".into()], total: 1 }), "only the file no component owns holds it");
     }
 
     // spec: task-flow.uncovered-files/ignored-files-pass-and-count
