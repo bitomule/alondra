@@ -1051,7 +1051,7 @@ pub(super) fn own_text(interaction: &Interaction, domain: &DomainState, lang: La
         .or_else(|| session_ended_text(interaction, domain, lang))
         .or_else(|| dropped_text(interaction, lang))
         .or_else(|| decision_cancelled_text(interaction, domain, lang))
-        .or_else(|| claude_hold_text(interaction, domain, lang))
+        .or_else(|| provider_hold_text(interaction, domain, lang))
         .or_else(|| mcp_wait_text(interaction, domain, lang))
 }
 
@@ -1169,8 +1169,8 @@ fn mcp_actions(interaction: &Interaction, context: &RenderContext<'_>) -> Vec<Ac
 }
 
 /// The card of a task its provider holds, in the viewer's language: Waiting for You shows one of them
-/// for every task that waits on the same hold.
-pub(crate) fn claude_hold_text(interaction: &Interaction, domain: &DomainState, lang: Lang) -> Option<(String, String)> {
+/// for every task that waits on the same hold. It says the same for every provider, with its name.
+pub(crate) fn provider_hold_text(interaction: &Interaction, domain: &DomainState, lang: Lang) -> Option<(String, String)> {
     use alondra_domain_model::ProviderHold;
     if interaction.author != Author::System {
         return None;
@@ -1181,66 +1181,48 @@ pub(crate) fn claude_hold_text(interaction: &Interaction, domain: &DomainState, 
         Scope::Task { task_id } => domain.tasks.get(task_id).map(|task| task.provider).unwrap_or_default(),
         _ => alondra_core::accounts::Provider::Claude,
     };
-    let status = account.as_ref().filter(|account| !account.is_default())
+    let sharing = domain.accounts.iter().filter(|status| status.provider == provider).count() > 1;
+    let status = account.as_ref().filter(|_| sharing)
         .map(|account| domain.accounts.iter().find(|status| status.provider == provider && status.id == *account).cloned().unwrap_or_else(|| alondra_core::accounts::AccountStatus { antigravity: None,
             provider, id: account.clone(), name: account.to_string(), state: alondra_core::accounts::AccountState::SignedOut, native_identity: None, email: None, plan: None,
             billing: alondra_core::accounts::AccountBilling::default(), sign_ins: 0, profile: None,
         }));
     let named = status.as_ref().map(|status| status.name.clone());
     let sign_in = status.as_ref().map_or_else(|| super::accounts::sign_in_hint(provider, None, lang), |status| super::accounts::account_sign_in_hint(status, lang));
-    let sharing = domain.accounts.iter().filter(|status| status.provider == provider).count() > 1;
     let account_name = account.as_ref().and_then(|account| domain.accounts.iter().find(|status| status.provider == provider && status.id == *account)).map(|status| status.name.clone()).or_else(|| named.clone());
-    if provider != alondra_core::accounts::Provider::Claude {
-        let interaction_provider = provider;
-        let provider = super::accounts::provider_name(provider);
-        let need = match (hold, &named) {
-            (ProviderHold::SignedOut, Some(name)) => tf!(lang, "Sign in to the {provider} account {name}", "Inicia sesión en la cuenta de {provider} {name}"),
-            (ProviderHold::SignedOut, None) => tf!(lang, "Sign in to {provider} on the Mac", "Inicia sesión en {provider} en el Mac"),
-            (ProviderHold::Outage, _) => tf!(lang, "{provider} is unavailable: waiting tasks", "{provider} no está disponible: hay tareas esperando"),
-            (ProviderHold::Usage, Some(name)) => tf!(lang, "The {provider} account {name} reached a usage limit", "La cuenta de {provider} {name} alcanzó un límite de uso"),
-            (ProviderHold::Usage, None) => tf!(lang, "{provider} reported a usage limit", "{provider} ha indicado un límite de uso"),
-        };
-        let why = match hold {
-            ProviderHold::SignedOut => tf!(lang, "{sign_in}, then press I signed in.", "{sign_in} y pulsa Ya he iniciado sesión."),
-            ProviderHold::Outage => tf!(lang,
-                "The task waits for {provider}. Check this account in Accounts and try again when it is available.",
-                "La tarea espera a {provider}. Revisa esta cuenta en Cuentas y vuelve a intentarlo cuando esté disponible."),
-            ProviderHold::Usage => usage_hold_why(interaction_provider, account_name.as_deref(), sharing, lang),
-        };
-        return Some((clip(&need, CardSpec::NEED_MAX), why));
-    }
+    let name = super::accounts::provider_name(provider);
     let (detail, said) = match &interaction.system_card {
         Some(alondra_domain_model::SystemCard::ClaudeOutage { detail, said, .. }) => (detail.as_deref(), said.as_deref().map(|said| clip(said, OUTAGE_SAID_MAX))),
         _ => (None, None),
     };
     let unreachable = alondra_domain_model::unreachable_api(detail);
     let need = match (hold, waiting, &named) {
-        (ProviderHold::SignedOut, _, None) => t!(lang, "Sign in to Claude outside Alondra", "Inicia sesión en Claude fuera de Alondra").to_owned(),
-        (ProviderHold::SignedOut, _, Some(name)) => tf!(lang, "Sign in to the Claude account {name} on the Mac", "Inicia sesión en la cuenta de Claude {name} en el Mac"),
-        (ProviderHold::Outage, 1, _) if unreachable => t!(lang, "This Mac cannot reach Claude's API: a task waits", "Este Mac no llega a la API de Claude: una tarea espera").to_owned(),
-        (ProviderHold::Outage, _, _) if unreachable => tf!(lang, "This Mac cannot reach Claude's API: {waiting} tasks wait", "Este Mac no llega a la API de Claude: esperan {waiting} tareas"),
-        (ProviderHold::Outage, 1, _) => t!(lang, "Claude's API is failing: a task waits", "La API de Claude falla: una tarea espera").to_owned(),
-        (ProviderHold::Outage, _, _) => tf!(lang, "Claude's API is failing: {waiting} tasks wait", "La API de Claude falla: esperan {waiting} tareas"),
-        (ProviderHold::Usage, 1, None) => t!(lang, "Claude's usage limit is reached: a task waits", "Se agotó el límite de uso de Claude: una tarea espera").to_owned(),
-        (ProviderHold::Usage, _, None) => tf!(lang, "Claude's usage limit is reached: {waiting} tasks wait", "Se agotó el límite de uso de Claude: esperan {waiting} tareas"),
-        (ProviderHold::Usage, 1, Some(name)) => tf!(lang, "The Claude account {name} reached its limit: a task waits", "La cuenta de Claude {name} agotó su límite: una tarea espera"),
-        (ProviderHold::Usage, _, Some(name)) => tf!(lang, "The Claude account {name} reached its limit: {waiting} tasks wait", "La cuenta de Claude {name} agotó su límite: esperan {waiting} tareas"),
+        (ProviderHold::SignedOut, _, None) => tf!(lang, "Sign in to {name} outside Alondra", "Inicia sesión en {name} fuera de Alondra"),
+        (ProviderHold::SignedOut, _, Some(account)) => tf!(lang, "Sign in to the {name} account {account} on the Mac", "Inicia sesión en la cuenta de {name} {account} en el Mac"),
+        (ProviderHold::Outage, 1, _) if unreachable => tf!(lang, "This Mac cannot reach {name}'s API: a task waits", "Este Mac no llega a la API de {name}: una tarea espera"),
+        (ProviderHold::Outage, _, _) if unreachable => tf!(lang, "This Mac cannot reach {name}'s API: {waiting} tasks wait", "Este Mac no llega a la API de {name}: esperan {waiting} tareas"),
+        (ProviderHold::Outage, 1, _) => tf!(lang, "{name}'s API is failing: a task waits", "La API de {name} falla: una tarea espera"),
+        (ProviderHold::Outage, _, _) => tf!(lang, "{name}'s API is failing: {waiting} tasks wait", "La API de {name} falla: esperan {waiting} tareas"),
+        (ProviderHold::Usage, 1, None) => tf!(lang, "{name}'s usage limit is reached: a task waits", "Se agotó el límite de uso de {name}: una tarea espera"),
+        (ProviderHold::Usage, _, None) => tf!(lang, "{name}'s usage limit is reached: {waiting} tasks wait", "Se agotó el límite de uso de {name}: esperan {waiting} tareas"),
+        (ProviderHold::Usage, 1, Some(account)) => tf!(lang, "The {name} account {account} reached its limit: a task waits", "La cuenta de {name} {account} agotó su límite: una tarea espera"),
+        (ProviderHold::Usage, _, Some(account)) => tf!(lang, "The {name} account {account} reached its limit: {waiting} tasks wait", "La cuenta de {name} {account} agotó su límite: esperan {waiting} tareas"),
     };
     let how = tf!(lang, "{sign_in}, then press I signed in.", "{sign_in}; luego pulsa Ya he iniciado sesión.");
     let why = match (hold, waiting, &named) {
-        (ProviderHold::SignedOut, 1, None) => format!("{} {how}", t!(lang, "Claude Code's sign-in expired and a task waits.", "La sesión de Claude Code caducó y una tarea espera.")),
-        (ProviderHold::SignedOut, _, None) => format!("{} {how}", tf!(lang, "Claude Code's sign-in expired and {waiting} tasks wait.", "La sesión de Claude Code caducó y esperan {waiting} tareas.")),
-        (ProviderHold::SignedOut, 1, Some(name)) => format!("{} {how}", tf!(lang, "The sign-in of {name} expired and a task waits. No new work starts on it meanwhile.", "La sesión de {name} caducó y una tarea espera. Mientras, no empieza trabajo nuevo en ella.")),
-        (ProviderHold::SignedOut, _, Some(name)) => format!("{} {how}", tf!(lang, "The sign-in of {name} expired and {waiting} tasks wait. No new work starts on it meanwhile.", "La sesión de {name} caducó y esperan {waiting} tareas. Mientras, no empieza trabajo nuevo en ella.")),
+        (ProviderHold::SignedOut, 1, None) => format!("{} {how}", tf!(lang, "The {name} sign-in expired and a task waits.", "La sesión de {name} caducó y una tarea espera.")),
+        (ProviderHold::SignedOut, _, None) => format!("{} {how}", tf!(lang, "The {name} sign-in expired and {waiting} tasks wait.", "La sesión de {name} caducó y esperan {waiting} tareas.")),
+        (ProviderHold::SignedOut, 1, Some(account)) => format!("{} {how}", tf!(lang, "The sign-in of {account} expired and a task waits. No new work starts on it meanwhile.", "La sesión de {account} caducó y una tarea espera. Mientras, no empieza trabajo nuevo en ella.")),
+        (ProviderHold::SignedOut, _, Some(account)) => format!("{} {how}", tf!(lang, "The sign-in of {account} expired and {waiting} tasks wait. No new work starts on it meanwhile.", "La sesión de {account} caducó y esperan {waiting} tareas. Mientras, no empieza trabajo nuevo en ella.")),
         (ProviderHold::Outage, _, _) => {
-            let quoted = said.map(|said| tf!(lang, "Claude Code says: “{said}”. ", "Claude Code dice: «{said}». ")).unwrap_or_default();
+            let quoted = said.map(|said| tf!(lang, "{name} says: “{said}”. ", "{name} dice: «{said}». ")).unwrap_or_default();
             let cause = if unreachable {
                 t!(lang, "Check this Mac's internet connection and DNS.", "Revisa la conexión a internet y el DNS de este Mac.")
             } else {
                 t!(lang, "It failed again when Alondra retried it.", "Volvió a fallar cuando Alondra lo reintentó.")
             };
-            let retry = t!(lang, "Alondra tries one task again every 2 minutes; when Claude answers, every waiting task goes on.",
-                "Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas.");
+            let retry = tf!(lang, "Alondra tries one task again every 2 minutes; when {name} answers, every waiting task goes on.",
+                "Alondra prueba una tarea cada 2 minutos; cuando {name} responda, siguen todas.");
             format!("{quoted}{cause} {retry}")
         }
         (ProviderHold::Usage, _, _) => usage_hold_why(provider, account_name.as_deref(), sharing, lang),

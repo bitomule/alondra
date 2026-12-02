@@ -23,6 +23,11 @@ mod pauses_tests;
 #[cfg(feature = "whole-engine")]
 #[cfg(not(feature = "codex"))]
 #[cfg(not(feature = "real-hosts"))]
+mod unavailable_provider_tests;
+#[cfg(test)]
+#[cfg(feature = "whole-engine")]
+#[cfg(not(feature = "codex"))]
+#[cfg(not(feature = "real-hosts"))]
 mod system_command_tests;
 
 /// The SQLite-backed fixtures of an SDK node's owner, which the engine's tests share.

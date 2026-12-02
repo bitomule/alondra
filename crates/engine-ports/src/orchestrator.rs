@@ -51,6 +51,17 @@ pub struct Exhausted {
     pub no_usage: bool,
 }
 
+impl Exhausted {
+    /// What the status header reads of the standing pause: the usage shown while it ends by a time, whether
+    /// it waits for an account to be available, and whether that is because a signed-in one is out of usage.
+    pub fn header_reading(standing: Option<Self>) -> (Option<Self>, bool, bool) {
+        match standing {
+            Some(standing) if standing.no_session => (None, true, standing.no_usage),
+            standing => (standing, false, false),
+        }
+    }
+}
+
 /// Why no work starts for want of an account, while it waits for one. A holder that panics leaves it
 /// whole, so it is recovered: one assignment or take each.
 #[derive(Default)]

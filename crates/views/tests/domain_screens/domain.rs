@@ -34,8 +34,8 @@ fn the_daemon_records_the_accounts_and_the_index_and_its_view_read_them() {
         alondra_views::Item::Row(row) if row.account.is_some() => Some((row.title.clone(), row.subtitle.clone())), _ => None,
     }).collect();
     assert_eq!(rows, [
-        ("DEFAULT".to_owned(), Some("Claude · default@example.org · max · peso 5, por plan".to_owned())),
-        ("WORK".to_owned(), Some("Claude · work@example.org · max · peso 5, por plan".to_owned())),
+        ("DEFAULT".to_owned(), Some("Claude · default@example.org · max · peso 5, por plan\nCuota desconocida".to_owned())),
+        ("WORK".to_owned(), Some("Claude · work@example.org · max · peso 5, por plan\nCuota desconocida".to_owned())),
     ]);
     assert!(!serde_json::to_string(&view).unwrap().contains("/accounts/"), "a view never shows a folder");
     exec(&mut s, Actor::System, Command::RecordAccounts { accounts: vec![], reserve: alondra_core::usage::default_reserve() }).unwrap();

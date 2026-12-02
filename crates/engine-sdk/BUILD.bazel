@@ -238,6 +238,13 @@ filegroup(
 
 # What the component stage-handover owns here, its sdk suite, for the test that validates the
 # repository's specs.
+# The engine suite of the component account-usage, for the test that validates the repository's specs.
+filegroup(
+    name = "account_usage_files",
+    srcs = ["src/engine_tests/unavailable_provider_tests.rs"],
+    visibility = ["//:__pkg__"],
+)
+
 filegroup(
     name = "stage_handover_files",
     srcs = ["src/sdk_owner/stage_tests.rs"],

@@ -59,17 +59,9 @@ fn list_style(mut section: super::Section) -> super::Section {
 pub(super) fn usage_line(account: &AccountStatus, measured: Option<&alondra_core::usage::AccountUsage>, context: &RenderContext<'_>) -> Option<String> {
     let lang = context.lang;
     let mut parts = vec![];
-    if account.provider == Provider::Antigravity && account.billing == AccountBilling::PayPerUse {
+    parts.push(quota_summary(measured, context.live.observed_at, lang));
+    if account.billing == AccountBilling::PayPerUse {
         parts.push(t!(lang, "billed per use", "se paga por uso").into());
-    } else if account.provider == Provider::Codex {
-        parts.push(quota_summary(measured, context.live.observed_at, lang));
-    } else {
-        if native_limit_reported(measured) { parts.push(t!(lang, "Provider reported a usage limit", "El proveedor ha comunicado un límite de uso").into()); }
-        for window in measured.into_iter().flat_map(|usage| &usage.windows).filter(|window| !window.reading.kind.is_native_limit_marker()) {
-            let label = window_label(account.provider, &window.reading.kind, lang);
-            let used = percent(window.reading.used);
-            parts.push(format!("{label} {used} %"));
-        }
     }
     match context.index.nodes_on_account_key(&AccountKey { provider: account.provider, account: account.id.clone() }) {
         0 => {}
@@ -404,7 +396,7 @@ fn account_presentation(account: &AccountStatus, position: usize, measured: Opti
     } };
     let model_catalog = context.index.model_catalogs().iter().find(|catalog| catalog.account == key).cloned();
     super::AccountPresentation { model_catalog, key: key.clone(), position: u32::try_from(position).unwrap_or(u32::MAX), availability: state_badge(account.state, lang), reason,
-        usage_summary: (account.provider == Provider::Codex).then(|| quota_summary(measured, context.live.observed_at, lang)),
+        usage_summary: Some(quota_summary(measured, context.live.observed_at, lang)),
         quota_source: (!windows.is_empty()).then(|| match account.provider {
             Provider::Codex => Some(t!(lang, "Source: Codex account/rateLimits/read", "Origen: Codex account/rateLimits/read").into()),
             Provider::Antigravity => Some(t!(lang, "Source: agy /usage", "Origen: agy /usage").into()),

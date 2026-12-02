@@ -66,3 +66,8 @@ What a node runs in the background is listed with Alondra's words in the reader'
 command is «Comando» and the badge counts «subagentes» and «comandos». A subagent shows its own
 description and its model, not the raw name of its kind. The description and the command are shown
 as the agent wrote them.
+
+## The executions of a task
+<!-- section: task-screens.run-list-overview explains: task-screens.run-list, decision:a-screen-treats-every-provider-alike -->
+
+The detail of a task that goes in stages lists its latest executions, each with its model, the provider it ran on and its cost. Every line names the provider, Claude included, and adds the account when the execution ran on a named one.
