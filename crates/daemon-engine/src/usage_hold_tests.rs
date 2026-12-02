@@ -59,6 +59,12 @@ impl World {
         self.schedule.due(&facts, now).0.into_iter().map(|(provider, _, account)| (provider, account.map(|account| account.to_string()).unwrap_or_default())).collect()
     }
 
+    /// When the daemon looks next at `now`, if a time says so.
+    fn next_look(&mut self, now: Millis) -> Option<Millis> {
+        let facts = Facts { held: &self.held, state: &self.state, refused: &self.refused };
+        self.schedule.due(&facts, now).1
+    }
+
     /// Like `look`, and the oldest task each account sent on is no longer held, as its probe goes on.
     fn look_and_send(&mut self, now: Millis) -> Vec<(Provider, String)> {
         let sent = self.look(now);
@@ -163,6 +169,7 @@ fn a_task_refused_again_waits_for_a_reading_newer_than_that_refusal() {
 fn a_reset_the_provider_gave_sends_the_task_on_once() {
     let mut world = World::new();
     world.hold("t", Provider::Claude, "default", at(10, 0), Some(at(12, 0)));
+    assert_eq!(world.next_look(at(10, 0)), Some(at(12, 0)), "the daemon wakes up at the reset the provider gave");
     assert_eq!(world.watch(at(10, 0), at(13, 0)), [at(12, 0)]);
     world.release("t");
     world.look(at(12, 0));
@@ -292,8 +299,14 @@ fn an_outage_is_probed_once_per_interval_and_a_sign_in_never() {
 }
 
 /// What Alondra tells the phone, in Spanish and in English, once it pauses new work over `accounts`,
-/// each of those named in `refused` refused for its usage limit with no reset time.
-fn pause_notices(accounts: Vec<AccountStatus>, refused: &[Provider]) -> [String; 2] {
+/// each account named in `refused` refused for its usage limit with no reset time.
+fn pause_notices(accounts: Vec<AccountStatus>, refused: &[(Provider, &str)]) -> [String; 2] {
+    let wait = standing_pause(accounts, refused);
+    [true, false].map(|spanish| crate::usage_pause::out_text(&wait, at(10, 0), spanish))
+}
+
+/// The pause that holds new work over `accounts`, each account named in `refused` refused for its usage limit with no reset time.
+fn standing_pause(accounts: Vec<AccountStatus>, refused: &[(Provider, &str)]) -> crate::usage_pause::Exhausted {
     use alondra_domain_model::{Command as DomainCommand, CommandEnvelope, PROTOCOL_VERSION};
     use crate::live::LiveOf as _;
     let home = crate::test_support::Directory::new();
@@ -307,26 +320,44 @@ fn pause_notices(accounts: Vec<AccountStatus>, refused: &[Provider]) -> [String;
         domain.execute_as_system(envelope).unwrap();
     };
     run("accounts", DomainCommand::RecordAccounts { accounts, reserve: alondra_core::usage::default_reserve() });
-    for (position, provider) in refused.iter().enumerate() {
-        let window = WindowReading { kind: WindowKind::Other("codex:account:limit".into()), used: Share::FULL, resets_at: None, exhausted: true };
-        run(&format!("refused-{position}"), DomainCommand::RecordAccountUsage { provider: *provider, account: AccountId::default_account(),
+    for (position, (provider, id)) in refused.iter().enumerate() {
+        let kind = if *provider == Provider::Claude { WindowKind::Session } else { WindowKind::Other("codex:account:limit".into()) };
+        let window = WindowReading { kind, used: Share::FULL, resets_at: None, exhausted: true };
+        run(&format!("refused-{position}"), DomainCommand::RecordAccountUsage { provider: *provider, account: AccountId::parse(id).unwrap(),
             reading: UsageReading { plan: None, complete: false, windows: vec![window] }, at: at(10, 0), day: "2026-11-30".into() });
     }
     crate::usage_probe::follow(&domain, at(10, 0));
-    let wait = domain.live().usage_pause.current().expect("new work is paused");
-    [true, false].map(|spanish| crate::usage_pause::out_text(&wait, at(10, 0), spanish))
+    domain.live().usage_pause.current().expect("new work is paused")
 }
 
 fn status(provider: Provider, state: AccountState, billing: AccountBilling) -> AccountStatus {
-    AccountStatus { antigravity: None, provider, id: AccountId::default_account(), name: "Personal".into(), state, native_identity: None,
+    named(provider, "default", state, billing)
+}
+
+fn named(provider: Provider, id: &str, state: AccountState, billing: AccountBilling) -> AccountStatus {
+    AccountStatus { antigravity: None, provider, id: AccountId::parse(id).unwrap(), name: id.into(), state, native_identity: None,
         email: None, plan: None, billing, sign_ins: 0, profile: None }
 }
 
 // spec: usage-hold.no-account-has-room/notice-no-usage-left
 #[test]
 fn the_notice_of_a_signed_in_account_out_of_usage_says_what_lets_work_go_on() {
-    assert_eq!(pause_notices(vec![status(Provider::Codex, AccountState::SignedIn, AccountBilling::default())], &[Provider::Codex]),
+    assert_eq!(pause_notices(vec![status(Provider::Codex, AccountState::SignedIn, AccountBilling::default())], &[(Provider::Codex, "default")]),
         ["Sin margen de uso: sigue cuando una cuenta tenga margen", "No usage left: goes on when an account has room"]);
+}
+
+// spec: usage-hold.no-account-has-room/header-no-usage-left
+// spec: usage-hold.no-account-has-room/queued-task-no-usage-left
+#[test]
+fn every_signed_in_claude_account_refused_for_its_limit_holds_new_work_for_the_lack_of_usage() {
+    let signed_in = |id: &str| named(Provider::Claude, id, AccountState::SignedIn, AccountBilling::default());
+    for (accounts, refused) in [(vec![signed_in("default")], vec![(Provider::Claude, "default")]),
+        (vec![signed_in("default"), signed_in("work")], vec![(Provider::Claude, "default"), (Provider::Claude, "work")])] {
+        assert_eq!(pause_notices(accounts.clone(), &refused),
+            ["Sin margen de uso: sigue cuando una cuenta tenga margen", "No usage left: goes on when an account has room"]);
+        assert_eq!(crate::usage_pause::Exhausted::header_reading(Some(standing_pause(accounts, &refused))), (None, true, true),
+            "the header and a queued task wait for an account to have room, not for one to sign in");
+    }
 }
 
 // spec: usage-hold.no-account-has-room/no-signed-in-account-keeps-check-accounts
@@ -334,8 +365,10 @@ fn the_notice_of_a_signed_in_account_out_of_usage_says_what_lets_work_go_on() {
 fn with_no_signed_in_subscription_account_the_notice_says_to_check_accounts() {
     let accounts = vec![status(Provider::Claude, AccountState::SignedOut, AccountBilling::default()),
         status(Provider::Codex, AccountState::SignedOut, AccountBilling::PayPerUse)];
-    assert_eq!(pause_notices(accounts, &[]),
+    assert_eq!(pause_notices(accounts.clone(), &[]),
         ["No hay ninguna cuenta de proveedor disponible: revisa Cuentas", "No provider account is available: check Accounts"]);
+    assert_eq!(crate::usage_pause::Exhausted::header_reading(Some(standing_pause(accounts, &[]))), (None, true, false),
+        "the header waits for an account too, and says nothing of usage");
 }
 
 const BOUNDARY: &str = include_str!("../../../specs/usage-hold/boundary.toml");

@@ -52,13 +52,45 @@ struct Running {
 pub struct DeliveryReviews {
     running: Mutex<HashMap<InteractionId, Running>>,
     limits: Mutex<Limits>,
+    readings: crate::validation_checks::CommitReadings,
 }
 
-fn still_checking() -> DomainError {
-    DomainError::new(
-        "delivery_review_pending",
-        "Alondra is still checking this delivery (its pull requests on GitHub, its worktree in git) and has not stored it yet. Nothing was lost: send the same present_result again, with the same interaction_id, in a few seconds. It joins the check already running and answers when it ends.",
-    )
+/// The kind of call a slow piece of work answers: each says in its own words that it is still
+/// under way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Call {
+    /// A final present_result, joined by its interaction id.
+    Delivery,
+    /// A record_validation or ready_for_validation, joined by its sender and arguments.
+    Validation,
+}
+
+impl Call {
+    fn still_checking(self) -> DomainError {
+        match self {
+            Call::Delivery => DomainError::new(
+                "delivery_review_pending",
+                "Alondra is still checking this delivery (its pull requests on GitHub, its worktree in git) and has not stored it yet. Nothing was lost: send the same present_result again, with the same interaction_id, in a few seconds. It joins the check already running and answers when it ends.",
+            ),
+            Call::Validation => DomainError::new(
+                "validation_pending",
+                "Nothing is recorded yet: Alondra is still reading the task's commit with git. Send the same call again with the same arguments: it joins the reading under way, answers with its outcome, and never records it twice.",
+            ),
+        }
+    }
+
+    fn stopped(self) -> DomainError {
+        match self {
+            Call::Delivery => DomainError::new(
+                "public_content_review_unavailable",
+                "The check of this delivery stopped before it finished, and nothing was stored. Deliver again.",
+            ),
+            Call::Validation => DomainError::new(
+                "storage_unavailable",
+                "Reading the task's commit stopped before it finished, and nothing was recorded. Send the same call again.",
+            ),
+        }
+    }
 }
 
 fn earlier_still_checking() -> DomainError {
@@ -77,6 +109,11 @@ impl DeliveryReviews {
         *guard(&self.limits) = limits;
     }
 
+    /// The readings of the commits validation calls needed.
+    pub(crate) fn readings(&self) -> &crate::validation_checks::CommitReadings {
+        &self.readings
+    }
+
     /// The outcome of the delivery `interaction`: what `work` ends in if it ends within the
     /// budget, otherwise `delivery_review_pending` while `work` keeps running. The outcome is
     /// handed over once.
@@ -89,11 +126,28 @@ impl DeliveryReviews {
     where
         W: Future<Output = Delivered> + Send + 'static,
     {
+        self.answer(Call::Delivery, interaction, fingerprint, work).await
+    }
+
+    /// The outcome of the validation call `fingerprint` names, its sender and arguments: what
+    /// `work` ends in if it ends within the budget, otherwise `validation_pending` while `work`
+    /// keeps running and waits for the same call sent again.
+    pub(crate) async fn validate<W>(&self, fingerprint: String, work: impl FnOnce() -> W) -> Delivered
+    where
+        W: Future<Output = Delivered> + Send + 'static,
+    {
+        self.answer(Call::Validation, &InteractionId(format!("validation {fingerprint}")), fingerprint, work).await
+    }
+
+    async fn answer<W>(&self, call: Call, interaction: &InteractionId, fingerprint: String, work: impl FnOnce() -> W) -> Delivered
+    where
+        W: Future<Output = Delivered> + Send + 'static,
+    {
         let Some(mut finished) = self.join_or_start(interaction, fingerprint, work) else {
             return Err(earlier_still_checking());
         };
         match clock::timeout(self.limits().answer_within, finished.wait_for(Option::is_some)).await {
-            Err(_) => Err(still_checking()),
+            Err(_) => Err(call.still_checking()),
             Ok(Ok(delivered)) => {
                 let delivered = delivered.clone().expect("waited for a finished delivery");
                 guard(&self.running).remove(interaction);
@@ -101,10 +155,7 @@ impl DeliveryReviews {
             }
             Ok(Err(_)) => {
                 guard(&self.running).remove(interaction);
-                Err(DomainError::new(
-                    "public_content_review_unavailable",
-                    "The check of this delivery stopped before it finished, and nothing was stored. Deliver again.",
-                ))
+                Err(call.stopped())
             }
         }
     }

@@ -1874,6 +1874,9 @@ pub(crate) fn apply(
             domain.model_profiles.clone_from(profiles);
             domain.model_profiles_version.clone_from(version);
         }
+        Command::RecordImplementerTrial { trial } => {
+            record_implementer_trial(domain, actor, trial.as_ref())?;
+        }
         Command::SetModelProfile { provider, profile, policy, expected_config_version } => {
             domain.model_profile_guard(actor, *provider, *profile, policy, expected_config_version)?;
             domain.model_profiles.entry(*provider).or_default().insert(*profile, policy.clone());
@@ -2469,6 +2472,7 @@ pub(crate) fn apply(
             card,
         } => {
             validate_options(options)?;
+            refuse_blocking_during_spec_decision(domain, actor, scope, recipient, *blocking)?;
             let payload = if matches!(c, Command::AskQuestion { .. }) {
                 InteractionPayload::Question {
                     options: options.clone(),
@@ -2511,6 +2515,7 @@ pub(crate) fn apply(
             }
         }
         Command::AskQuestions { interaction_id, scope, recipient, blocking, why, questions, language } => {
+            refuse_blocking_during_spec_decision(domain, actor, scope, recipient, *blocking)?;
             for (card_id, mut card, options) in group_cards(interaction_id, why, questions)? {
                 card.language = *language;
                 validate_options(&options)?;
@@ -2706,6 +2711,7 @@ pub(crate) fn apply(
             if !matches!(actor, Actor::System | Actor::Orchestrator { .. }) {
                 return refuse("forbidden", "card.kind", "Only Alondra and the orchestrator raise a problem: describe it with ask instead");
             }
+            refuse_problem_during_spec_decision(domain, actor, scope)?;
             validate_options(options)?;
             domain.insert_interaction(
                 actor,
@@ -4028,8 +4034,8 @@ pub(crate) fn apply(
         Command::RecordTaskStages { task_id, staged, reason, selections } => {
             record_task_stages(domain, actor, task_id, *staged, reason, selections)?;
         }
-        Command::BeginStageHandover { task_id, expected_selection, transition, pending } => {
-            begin_stage_handover(domain, actor, task_id, expected_selection, transition, pending)?;
+        Command::BeginStageHandover { task_id, expected_selection, transition, pending, trial_arm } => {
+            begin_stage_handover(domain, actor, task_id, expected_selection, transition, pending, trial_arm.as_ref())?;
         }
         Command::StageHandoverFailed { task_id, transition, refused } => {
             stage_handover_failed(domain, actor, task_id, transition.as_deref(), *refused)?;

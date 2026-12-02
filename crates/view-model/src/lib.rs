@@ -10,6 +10,7 @@ pub mod resolves;
 pub mod review_export;
 pub mod screens;
 pub mod spec_sheet;
+pub mod spec_map;
 pub mod action_id;
 pub mod command_line;
 pub mod components;
@@ -22,6 +23,7 @@ pub mod text;
 
 pub use components::*;
 pub use spec_sheet::*;
+pub use spec_map::*;
 pub use live::*;
 pub use text::Lang;
 pub use screens::*;

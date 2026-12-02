@@ -43,6 +43,8 @@ mod decision_tests;
 #[cfg(test)]
 mod invariants_tests;
 #[cfg(test)]
+mod implementer_trial_tests;
+#[cfg(test)]
 mod journal_tests;
 #[cfg(test)]
 mod lifecycle_cache_tests;

@@ -1238,6 +1238,9 @@ struct WaitingBody {
     #[serde(default)]
     resource: Option<alondra_core::machine_incident::MachineResource>,
     reason: String,
+    /// The path the node found no room to write.
+    #[serde(default)]
+    path: Option<std::path::PathBuf>,
 }
 
 /// An Agent declares it is stopped waiting for the machine, as 8ccd131's `wait_for_machine` did:
@@ -1268,6 +1271,12 @@ async fn agent_waiting_machine(
     };
     let turn = state.api.live.node(&*state.domain, &session_id).map_or(0, |node| node.turn);
     let now = alondra_core::now_millis();
+    if let Some(path) = body.path.clone() {
+        if body.resource != Some(alondra_core::machine_incident::MachineResource::Disk) || !path.is_absolute() {
+            return crate::domain_api::domain_error(DomainError::new("invalid_input", "path must be an absolute path, sent only with resource disk"));
+        }
+        state.api.admission.name_full_path(&*state.domain, &session_id, path);
+    }
     state.api.admission.declare_machine_wait(&*state.domain, &session_id, body.resource, &body.reason, turn, now);
     state.domain.gate().hold_back(&session_id, alondra_engine_ports::admission::Reason::Declared { reason: body.reason.clone() }, now);
     state.api.live.apply(&*state.domain, &alondra_core::Event::WaitingMachine {

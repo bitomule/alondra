@@ -62,9 +62,11 @@ filegroup(
         "docs/captures/task-specs-from-detail/*.png",
         "docs/captures/tui-inline-images/*",
         "docs/on-your-mac.md",
+        ".gitattributes",
     ]) + [
         "//tools:files",
         "//tools/sandbox:files",
+        "plugin-orchestrator/skills/alondra-orchestrator/SKILL.md",
         "//apple/Testing/MacSnapshots:account_usage_captures",
         "//apple:account_usage_files",
         "//crates/cli-tui:account_usage_files",
@@ -81,12 +83,22 @@ filegroup(
         "//crates/cli:sdd_record_files",
         "//crates/core:sdd_record_files",
         "//crates/domain-model:sdd_record_files",
+        "//crates/domain-rules:sdd_record_files",
+        "//crates/engine-kernel:sdd_record_files",
+        "//crates/engine-sdk:sdd_record_files",
         "//crates/store-sqlite:sdd_record_files",
+        "//crates/view-model:delivery_card_files",
+        "//crates/cli-mcp:node_calls_files",
+        "//crates/daemon-server:node_calls_files",
         "//crates/daemon-server:task_flow_files",
         "//crates/domain-model:task_flow_files",
         "//crates/engine-ports:task_flow_files",
         "//crates/engine-admission:disk_gate_files",
         "//crates/core:disk_gate_files",
+        "//crates/view-model:disk_gate_files",
+        "//crates/domain-model:disk_gate_files",
+        "//crates/cli-mcp:disk_gate_files",
+        "plugin/skills/alondra/SKILL.md",
         "//crates/system:disk_gate_files",
         "//crates/engine-doubles:disk_gate_files",
         "//crates/engine-ports:disk_gate_files",
@@ -97,6 +109,8 @@ filegroup(
         "//crates/engine-sdk:stage_handover_files",
         "//crates/store:stage_handover_files",
         "//crates/views:account_usage_files",
+        "//crates/daemon-engine:account_usage_files",
+        "//crates/engine-sdk:account_usage_files",
         "//crates/daemon-engine:usage_hold_files",
         "//crates/domain-model:usage_hold_files",
         "//crates/domain-rules:usage_hold_files",
@@ -131,7 +145,17 @@ filegroup(
         "//crates/engine-worktrees:task_close_files",
         "//crates/scenarios:task_close_files",
         "//crates/system:task_close_files",
+        "//crates/views:view_protocol_files",
+        "//crates/view-model:view_protocol_files",
+        "//crates/view-model:task_specs_screen_files",
         "//crates/system:spec_reading_files",
+        "//crates/system:branch_update_files",
+        "//crates/engine-ports:branch_update_files",
+        "//crates/engine-doubles:branch_update_files",
+        "//crates/daemon-server:branch_update_files",
+        "//crates/domain-model:branch_update_files",
+        "//crates/engine-github:branch_update_files",
+        "//crates/scenarios:branch_update_files",
     ],
     visibility = ["//crates/spec-engine:__pkg__"],
 )
@@ -169,7 +193,7 @@ exports_files(
 )
 
 exports_files(
-    ["specs/task-specs-screen/boundary.toml", "specs/problem-cards/boundary.toml"],
+    ["specs/task-specs-screen/boundary.toml", "specs/problem-cards/boundary.toml", "specs/view-protocol/boundary.toml"],
     visibility = ["//crates/views:__pkg__"],
 )
 
@@ -186,6 +210,11 @@ exports_files(
 exports_files(
     ["specs/disk-gate/boundary.toml"],
     visibility = ["//crates/engine-admission:__pkg__"],
+)
+
+exports_files(
+    ["specs/branch-update/boundary.toml"],
+    visibility = ["//crates/system:__pkg__"],
 )
 
 exports_files(
@@ -271,4 +300,9 @@ exports_files(
         "specs/tui-commands/boundary.toml",
     ],
     visibility = ["//crates/cli-tui:__pkg__", "//crates/views:__pkg__"],
+)
+
+exports_files(
+    ["specs/node-calls/boundary.toml"],
+    visibility = ["//crates/daemon-server:__pkg__"],
 )

@@ -112,6 +112,9 @@ filegroup(
         "src/checks/open_pr.rs",
         "src/checks/spec_rules.rs",
         "src/delivery_validation.rs",
+        "src/specs.rs",
+        "src/lifecycle.rs",
+        "src/refusal.rs",
         "src/stages.rs",
         "src/validation.rs",
     ],
@@ -131,6 +134,11 @@ filegroup(
 filegroup(
     name = "sdd_record_files",
     srcs = [
+        "src/command.rs",
+        "src/implementer_trial.rs",
+        "src/lib.rs",
+        "src/model.rs",
+        "src/refusal.rs",
         "src/specs.rs",
         "src/stages.rs",
         "src/validation.rs",
@@ -161,6 +169,23 @@ filegroup(
         "src/problem_card.rs",
         "src/problem_card_tests.rs",
         "src/start_problem.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+# What the component disk-gate reads here, for the test that validates the repository's specs.
+filegroup(
+    name = "disk_gate_files",
+    srcs = [
+        "src/node_machine.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+filegroup(
+    name = "branch_update_files",
+    srcs = [
+        "src/delivery_validation.rs",
     ],
     visibility = ["//:__pkg__"],
 )

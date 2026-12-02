@@ -1778,6 +1778,9 @@ impl DomainState {
     /// reaches the node and moves the task on.
     fn turn_await(&self, task: &TaskId) -> Option<TurnAwait> {
         let node = self.tasks.get(task)?.agent_id.clone()?;
+        if let Some(card) = self.open_spec_decision(task) {
+            return Some(TurnAwait::User { card: card.clone() });
+        }
         if let Some(card) = self.node_waits_on(task, &node, &Recipient::User, self.revision) {
             return Some(TurnAwait::User { card: card.clone() });
         }
@@ -2809,7 +2812,7 @@ impl DomainState {
         });
         if self.stack_ready(t).is_err() || (goes_on && self.waits_are_over(t).is_err()) {
             TaskState::WaitingDependency
-        } else if cards.blockers(&t.id) {
+        } else if cards.blockers(&t.id) || self.open_spec_decision(&t.id).is_some() {
             TaskState::NeedsYou
         } else if let Some(p) = t.final_presentation.as_ref().and_then(|p| self.interactions.get(p)) {
             if (self.settled(t, p) || self.accepted(p)) && cards.unanswered(&t.id) {

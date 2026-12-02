@@ -1,0 +1,149 @@
+//! The specs of a task as one map every client draws: a summary, the components the specs touch,
+//! each spec with its scenarios, then the decisions and the reference prose. The daemon decides
+//! every count, word, mark, state, order and action; a client only draws the map and moves
+//! through it, never asking the daemon for a node it already holds.
+use super::{Action, Icon, Link, SheetChange, SheetLaneKind, SheetLine, SheetPart, SheetResult, Tone};
+use serde::{Deserialize, Serialize};
+
+/// How a node changed against what the project had: a symbol and a word, never only a colour.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MapMark {
+    pub change: SheetChange,
+    /// «+», «~», «−» or «·».
+    pub symbol: String,
+    /// «new», «changed», «removed» or «unchanged», in the reader's language.
+    pub word: String,
+}
+
+impl MapMark {
+    pub fn of(change: SheetChange, word: impl Into<String>) -> Self {
+        let symbol = match change {
+            SheetChange::New => "+",
+            SheetChange::Changed => "~",
+            SheetChange::Removed => "−",
+            SheetChange::Unchanged => "·",
+        };
+        Self { change, symbol: symbol.into(), word: word.into() }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SpecMap {
+    /// Where the specs stand: «Plan waiting for approval · Light».
+    pub stage: String,
+    /// What the specs change, in one line.
+    pub summary: String,
+    /// Every node, in the order a tree lists them; a node comes after its parent.
+    pub nodes: Vec<MapNode>,
+    /// The node the map opens on.
+    pub selected: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MapKind {
+    Summary,
+    Group,
+    Component,
+    Spec,
+    Scenario,
+    Decision,
+    Reference,
+    #[serde(other)]
+    Other,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MapNode {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
+    pub kind: MapKind,
+    pub title: String,
+    /// How it changed: a mark and a word, never only a colour.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<MapMark>,
+    /// «2 of 4 specs», «3 scenarios».
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// How a delivery validated it, or how many of its scenarios are in each state.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<SheetLine>,
+    /// Drawn open until the reader closes it.
+    #[serde(default)]
+    pub open: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blocks: Vec<MapBlock>,
+    /// What the node allows, each with its key.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub actions: Vec<Action>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MapFact {
+    pub label: String,
+    pub value: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<MapMark>,
+    /// The node it leads to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MapLine {
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<MapMark>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<SheetLine>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MapStep {
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<MapMark>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub table: Vec<Vec<String>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct MapLane {
+    pub kind: SheetLaneKind,
+    pub label: String,
+    pub steps: Vec<MapStep>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum MapBlock {
+    Notice { text: String, tone: Tone, #[serde(default, skip_serializing_if = "Option::is_none")] link: Option<Link> },
+    Facts { items: Vec<MapFact> },
+    /// Markdown a person reads as text.
+    Text { text: String, #[serde(default, skip_serializing_if = "Option::is_none")] mark: Option<MapMark> },
+    /// A Mermaid diagram as its text.
+    Diagram { title: String, code: String, #[serde(default, skip_serializing_if = "Option::is_none")] mark: Option<MapMark> },
+    Mockup { part: SheetPart },
+    Lines { #[serde(default, skip_serializing_if = "Option::is_none")] label: Option<String>, lines: Vec<MapLine> },
+    Steps { lanes: Vec<MapLane> },
+    Result { result: SheetResult },
+    #[serde(other)]
+    Unknown,
+}
+
+impl MapNode {
+    pub fn state_icon(&self) -> Option<Icon> {
+        self.state.as_ref().map(|state| state.icon)
+    }
+}
+
+impl SpecMap {
+    pub fn node(&self, id: &str) -> Option<&MapNode> {
+        self.nodes.iter().find(|node| node.id == id)
+    }
+}

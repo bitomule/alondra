@@ -7,6 +7,7 @@ owns = [
   "crates/domain-rules/src/rules/continuation_rules.rs",
   "crates/domain-rules/src/stage_rules.rs",
   "crates/domain-model/src/stages.rs",
+  "crates/domain-model/src/specs.rs",
   "crates/domain-model/src/delivery_validation.rs",
   "crates/domain-model/src/validation.rs",
   "crates/domain-model/src/checks/open_pr.rs",
@@ -14,7 +15,13 @@ owns = [
   "crates/engine-ports/src/spec_reading.rs",
   "crates/daemon-server/src/validation_checks.rs",
 ]
-inputs = ["crates/domain-rules/src/rules.rs"]
+inputs = [
+  "crates/domain-model/src/lifecycle.rs",
+  "crates/domain-model/src/refusal.rs",
+  "crates/domain-rules/src/rules.rs",
+  "plugin/skills/alondra/SKILL.md",
+  "plugin-orchestrator/skills/alondra-orchestrator/SKILL.md",
+]
 depends_on = ["spec-engine"]
 
 [[suite]]

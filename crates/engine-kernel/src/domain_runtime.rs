@@ -1360,6 +1360,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RecordAccountCredential { .. }
         | Command::RecordModelCatalog { .. }
         | Command::RecordModelProfiles { .. }
+        | Command::RecordImplementerTrial { .. }
         | Command::SetModelProfile { .. }
         | Command::SetMergeMethod { .. }
         | Command::SetBranchUpdate { .. } => None,

@@ -1,6 +1,6 @@
 # The disk gate
 
-How Alondra keeps room on the Mac's disk for the nodes it starts.
+How Alondra keeps room on the disks its nodes write to.
 
 ## What a node reserves
 <!-- section: disk-gate.reservation-overview explains: disk-gate.reservation, decision:a-node-reserves-the-average-build-of-its-project -->
@@ -28,3 +28,25 @@ never waits for space kept for work that no longer runs.
 When the disk has no room for the next task, its line in Tasks says how much is free, how much it
 needs and which tasks hold the reserved space: the three that reserve most, by title and size, and
 how many more. The orchestrator reads the whole list, and the daemon's log names every task by id.
+
+## Disks that builds write to
+<!-- section: disk-gate.build-volumes-overview explains: disk-gate.build-volumes, disk-gate.build-volume-reading, decision:build-volumes-come-from-where-tasks-write -->
+
+Besides the Mac's own disk, the gate watches the other volumes each task writes to: the one of its
+project's checkout, of the worktrees of the project's open tasks and of the chosen worktrees folder;
+the ones that links in that checkout and those worktrees lead to, at their root and inside their
+hidden folders; and the one of any path its node named when it asked to wait for the disk, until the
+task ends. A node names that path in `wait_for_machine` when a write failed for lack of space. A
+volume that cannot be read, is not mounted, is read-only or is on the network is left out, so it
+never stops the queue. A watched volume is low under the same lines as the Mac's own disk, and once
+low it needs the same margin to recover. It holds only the tasks that write to it, which wait behind
+the others, and the node of a task that waited for the disk comes back only once it has room. Nodes
+already at work go on, and Alondra deletes no build output.
+
+## Which disk is full
+<!-- section: disk-gate.build-volume-shown-overview explains: disk-gate.build-volume-shown -->
+
+The waiting line of a task held by such a volume names the disk, how much is free and needed, and
+the folder or link Alondra reached it through, so the user can free space there, delete a link no
+longer in use or unmount the disk. While any watched volume is low, the Mac's disk bar reads the one
+with least free space, by name.

@@ -538,11 +538,11 @@ when its branch changes a spec, boundary or decision. In a task without stages,
 
 | Refusal | When |
 |---|---|
+| `spec_change_open` | a change of the specs waits for its author or the user: checked first, so nothing else is refused or sent back while it waits |
 | `validation_required` | the implementer delivers while the engine lists something |
 | `specs_differ` | a spec, boundary or decision differs from what the user approved |
 | `files_without_spec` | the pull request changes a file no component's boundary names and no `ignore` pattern of `alondra.toml` matches: any task of a project with specs, with or without stages |
 | `validation_pending` | `alondra spec validate` is not clean on the delivered commit |
-| `spec_change_open` | a change of the specs waits for its author or the user |
 | `ledger_unrecorded` | a ledger entry the branch changed has no record of the validator with its fingerprint and verdict |
 | `changed_after_validation` | anything but the specs' ledger and the done-check's ledger (`.musts/ledger/`) changed after the round's commit |
 | `worktree_unreadable` | git cannot read the worktree, or not in time |

@@ -39,6 +39,7 @@ pub mod text;
 
 pub use components::*;
 pub use alondra_view_model::spec_sheet::*;
+pub use alondra_view_model::spec_map::*;
 pub use alondra_view_model::capabilities::{ClientCapabilities, InvalidCapabilities};
 pub use card::answer_label;
 pub use messages::{Outcome, OutcomeKind, refusal_text, scheduled_message_stamp, send_anyway, transport_failure, unknown_outcome};
@@ -240,3 +241,4 @@ fn push_text(input: &Input) -> (bool, Option<String>) {
 pub mod model_controls;
 pub mod specs;
 mod spec_delivery;
+mod spec_map;
