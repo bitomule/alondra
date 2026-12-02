@@ -1491,7 +1491,7 @@ fn lifecycle(s: &DomainState) -> std::sync::Arc<alondra_domain::TaskLifecycle> {
     s.lifecycle_of(&"t".into()).unwrap()
 }
 /// Execution `generation` starts `turn` with every input waiting for its node.
-fn start_turn(s: &mut DomainState, generation: u64, turn: &str) {
+fn start_turn_with_every_input(s: &mut DomainState, generation: u64, turn: &str) {
     let mut inputs = lifecycle(s).pending_inputs().iter().map(|input| input.as_str().to_owned()).collect::<Vec<_>>().into_iter();
     let first = inputs.next().expect("an input starts the turn");
     let mut facts = vec![RuntimeObservation::TurnStarted { turn: turn.into(), input: first }];
@@ -1504,7 +1504,7 @@ fn end_turn(s: &mut DomainState, generation: u64, turn: &str) -> CommandOutcome 
 /// Execution `generation` takes every input waiting for its node in `turn`, and the turn ends with
 /// nothing of its own running.
 fn turn(s: &mut DomainState, generation: u64, name: &str) -> CommandOutcome {
-    start_turn(s, generation, name);
+    start_turn_with_every_input(s, generation, name);
     end_turn(s, generation, name)
 }
 fn register_pr(s: &mut DomainState, agent: &str) {
@@ -1603,7 +1603,7 @@ fn an_implementer_that_ends_its_turn_while_the_change_its_author_drafted_waits_f
 #[test]
 fn the_author_that_ends_its_turn_after_drafting_the_change_hands_the_task_over_without_being_woken() {
     let mut s = asked_for_a_change();
-    start_turn(&mut s, 3, "turn-1");
+    start_turn_with_every_input(&mut s, 3, "turn-1");
     draft(&mut s);
     let ended = end_turn(&mut s, 3, "turn-1");
     assert!(matches!(last(&s, "t"), LifecycleRecord::TurnEnded { wake: None, .. }), "{:?}", last(&s, "t"));
@@ -1724,7 +1724,7 @@ fn a_card_on_the_specs_withdrawn_unanswered_wakes_the_agent_as_an_empty_turn() {
     s.retire(&amendment_card());
     must(&mut s, Actor::System, Command::RecordSpecSettings { task_id: "t".into(), problem: None });
     let LifecycleRecord::AwaitEnded { wake: Some(_), text: Some(text), stalled: true, .. } = last(&s, "t") else { panic!("the agent is woken: {:?}", last(&s, "t")) };
-    assert_eq!(text, EmptyTurn::UnpresentedPr { number: 7 }.wake_text());
+    assert_eq!(text, EmptyTurn::UnpresentedPr { pr: "example/repo#7".into() }.wake_text());
     assert_eq!(lifecycle(&s).awaits(), None);
 }
 
@@ -1756,8 +1756,10 @@ fn while_a_change_of_the_specs_waits_its_open_pull_request_is_neither_delivered_
     let refused = exec(&mut s, node("a"), present_pull_request("result-1", PR, HEAD)).unwrap_err();
     assert_eq!(refused.code, "spec_change_open", "{}", refused.message);
 
-    let closed = exec(&mut s, orchestrator(), Command::CancelTask { task_id: "t".into(), reason: None });
-    assert!(closed.is_err(), "closing the task changes nothing while the change waits: {closed:?}");
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().open_pr = Some(OpenPrPending::Deliver { result: None, unvalidated: false });
+    let status = OpenPrStatus { state: PrState::Open, head: HEAD.into(), base: "main".into(), mergeable: PrMergeable::Clean, checks: PrChecks::Passed };
+    must(&mut s, Actor::System, Command::SettleOpenPr { task_id: "t".into(), status });
+    assert!(the(&s, "t").final_presentation.is_none(), "Alondra delivers nothing for the agent while the change waits");
     assert_eq!(s.interactions.len(), cards, "nothing reaches the user");
     assert!(lifecycle(&s).pending_inputs().is_empty(), "the agent is told nothing: {:?}", told(&s));
     assert!(stall_cases(&s).is_empty(), "no case for the orchestrator");
