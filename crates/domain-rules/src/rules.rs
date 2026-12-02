@@ -25,6 +25,7 @@ mod mcp_wait;
 #[path = "node_machine.rs"]
 mod node_machine;
 mod open_pr;
+mod branch_refresh_rules;
 mod plan_review;
 mod pr_identity;
 mod scheduled_launch;
@@ -3631,7 +3632,9 @@ pub(crate) fn apply(
             let newly_closed = p.state == PrState::Open && *state == PrState::Closed;
             let number = p.number;
             let staged = domain.tasks.get(&task).is_some_and(Task::gated);
-            if p.head != *sha || (staged && p.base != *base) {
+            let (changed, base_moved) = (p.head != *sha, staged && p.base != *base);
+            let announced = branch_refresh_rules::observed(domain, pr_id, sha, *state);
+            if (changed && !announced) || base_moved {
                 domain.invalidate(&task);
             }
             let p = domain.pull_requests.get_mut(pr_id).unwrap();
@@ -3679,6 +3682,18 @@ pub(crate) fn apply(
                 return fail("stale_head", "The verdict is about another head");
             }
             domain.merge_verdicts.insert(pr_id.clone(), ObservedVerdict { head: sha.clone(), verdict: verdict.clone() });
+        }
+        Command::RecordBranchRefresh { pr_id, from_head, to_head } => {
+            system(actor)?;
+            branch_refresh_rules::record(domain, pr_id, from_head, to_head)?;
+        }
+        Command::SettleBranchRefresh { pr_id } => {
+            system(actor)?;
+            branch_refresh_rules::settle(domain, pr_id)?;
+        }
+        Command::DropBranchRefresh { pr_id } => {
+            system(actor)?;
+            branch_refresh_rules::drop_planned(domain, pr_id)?;
         }
         Command::ObservePrMergeMethods {
             pr_id,

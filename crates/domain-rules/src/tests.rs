@@ -3288,9 +3288,12 @@ fn variant_index(c: &Command) -> usize {
         Command::RecordCommitReading { .. } => 157,
         Command::RecordImplementerTrial { .. } => 158,
         Command::RecordDiskRoom { .. } => 159,
+        Command::RecordBranchRefresh { .. } => 160,
+        Command::SettleBranchRefresh { .. } => 161,
+        Command::DropBranchRefresh { .. } => 162,
     }
 }
-const COMMAND_KINDS: usize = 160;
+const COMMAND_KINDS: usize = 163;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3421,6 +3424,9 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::SetRelations { task_id: ids.task.into(), delivered_dependencies: BTreeSet::new(), blocks: BTreeSet::new() }, false),
         (Command::RecordVerdict { task_id: ids.task.into(), presentation_id: ids.interaction.into(), verdict: Verdict::Approved { summary: "ok".into(), open_issues: false, serious_findings: 0 } }, false),
         (Command::ObservePrMergeMethods { pr_id: ids.pr.into(), allowed_methods: vec![MergeMethod::Squash] }, false),
+        (Command::RecordBranchRefresh { pr_id: ids.pr.into(), from_head: "a".repeat(40), to_head: "b".repeat(40) }, false),
+        (Command::SettleBranchRefresh { pr_id: ids.pr.into() }, false),
+        (Command::DropBranchRefresh { pr_id: ids.pr.into() }, false),
         (Command::ObserveMergeVerdict { pr_id: ids.pr.into(), head: "a".repeat(40), verdict: crate::MergeVerdict::mergeable() }, false),
         (Command::ObservePrAddress { pr_id: ids.pr.into(), read: PrRead::Locator, read_started_at: 1, verdict: PrAddressVerdict::NotFound }, false),
         (Command::DetachPr { pr_id: ids.pr.into(), at: 1 }, false),

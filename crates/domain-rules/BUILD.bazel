@@ -110,6 +110,17 @@ incremental_rust_test(
 
 # The library compiles only production sources: a test file among its inputs would rebuild every
 # crate above it whenever the test changes.
+# What the component branch-update owns, reads and tests here, for the test that validates the repository's specs.
+filegroup(
+    name = "branch_update_files",
+    srcs = [
+        "src/branch_refresh_tests.rs",
+        "src/rules.rs",
+        "src/rules/branch_refresh_rules.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 rust_inputs_test(
     name = "production_inputs_test",
     size = "small",

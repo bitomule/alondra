@@ -49,3 +49,7 @@ usage-limit-closes-merged-delivery	1.50
 usage-limit-hours-later-starts-a-new-session	3.05
 user-message-survives-a-restart	1.62
 written-answer-waiting-for-a-slot-reads-as-the-answer	0.48
+an-accepted-pull-request-whose-only-conflicts-are-ledgers-is-merged-without-the-node	7.00
+an-accepted-pull-request-whose-ledger-expired-goes-back-naming-it	7.00
+an-accepted-pull-request-with-a-real-conflict-goes-back-as-before	7.00
+a-delivered-pull-request-awaiting-review-is-brought-up-to-date	7.00
