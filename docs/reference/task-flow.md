@@ -93,7 +93,9 @@ cannot be read, the daemon's log says why and the card keeps saying the evidence
 ## What the rules may reach
 <!-- section: task-flow.boundary-overview explains: task-flow.boundary, boundary:task-flow -->
 
-The component owns the domain's rules for stages, specs, validation and continuations. They decide
-on the domain's state alone and read a worktree only through the spec engine and the domain's
-ports, the only component they depend on being the spec engine. Their tests are the files each
-suite of the boundary lists: the rules, views and reading suites.
+The component owns the domain's rules for stages, specs, validation and continuations, and the
+code that tells, from one answer of GitHub, whether it is the pull request a task's record names
+(`crates/engine-github/src/pr_identity.rs`). The rules decide on the domain's state alone and read
+a worktree only through the spec engine and the domain's ports, the only component they depend on
+being the spec engine. Their tests are the files each suite of the boundary lists: the rules, views
+and reading suites, and the adapter suite for the pull request identity code.

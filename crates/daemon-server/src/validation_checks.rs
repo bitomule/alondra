@@ -185,11 +185,16 @@ pub(crate) fn read_delivery(domain: &dyn Runtime, state: &DomainState, task_id: 
 /// delivers. A commit that cannot be read never stops the delivery: the log says why.
 pub(crate) fn delivered(domain: &dyn Runtime, state: &DomainState, task_id: &TaskId, delivery: &InteractionId) -> Option<DeliveredValidation> {
     let port = domain.ports().spec_worktrees()?;
-    delivered_with(&*port, &HomeImages::new(domain.home()), state, task_id, delivery)
-        .unwrap_or_else(|why| {
-            log!("{}", not_kept(task_id, delivery, &why));
-            None
-        })
+    kept_or_logged(delivered_with(&*port, &HomeImages::new(domain.home()), state, task_id, delivery), task_id, delivery)
+}
+
+/// What a read of a delivery's evidence gave; a commit that cannot be read gives nothing and the
+/// log says which delivery and why.
+fn kept_or_logged(read: Result<Option<DeliveredValidation>, String>, task_id: &TaskId, delivery: &InteractionId) -> Option<DeliveredValidation> {
+    read.unwrap_or_else(|why| {
+        log!("{}", not_kept(task_id, delivery, &why));
+        None
+    })
 }
 
 fn not_kept(task_id: &TaskId, delivery: &InteractionId, why: &str) -> String {
@@ -302,10 +307,8 @@ pub async fn keep_missing_evidence(domain: Arc<dyn Runtime>) {
                 let Some(port) = reading.ports().spec_worktrees() else { return passed };
                 let images = HomeImages::new(reading.home());
                 for (task_id, delivery, read) in recover_pass(&*port, &images, &reading.state(), starting, &mut passed) {
-                    match read {
-                        Ok(Some(validation)) => record_delivered(&*reading, &task_id, &delivery, validation),
-                        Ok(None) => {}
-                        Err(why) => log!("{}", not_kept(&task_id, &delivery, &why)),
+                    if let Some(validation) = kept_or_logged(read, &task_id, &delivery) {
+                        record_delivered(&*reading, &task_id, &delivery, validation);
                     }
                 }
                 passed
@@ -704,6 +707,11 @@ mod tests {
         let [(task, id, Err(why))] = &recovered[..] else { panic!("{recovered:?}") };
         let said = not_kept(task, id, why);
         assert!(said.starts_with("result-1 of t: ") && said.ends_with(&format!("no commit {delivered_commit}")), "{said}");
+
+        let log = alondra_foundation::save::full_disk::fill();
+        assert_eq!(kept_or_logged(Err(why.clone()), task, id), None);
+        let lines = log.lines();
+        assert!(lines.iter().any(|line| line.contains(&said)), "{lines:?}");
     }
 
     #[test]

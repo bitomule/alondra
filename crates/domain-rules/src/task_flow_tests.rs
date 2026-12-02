@@ -1009,6 +1009,28 @@ fn adding_an_ignore_pattern_without_the_users_approval_is_refused_as_a_change_of
     assert!(refused.message.contains("alondra.toml"), "{}", refused.message);
 }
 
+// spec: task-flow.uncovered-files/ignoring-needs-approval
+#[test]
+fn an_ignore_pattern_added_to_the_settings_is_read_as_an_unapproved_change_and_refuses_the_delivery() {
+    let base = Mem::project();
+    let head = base.clone().with(specs::SETTINGS_PATH, &SETTINGS.replace("enabled = true\n\n[decisions]", "enabled = true\nignore = [\"tools/**\"]\n\n[decisions]"));
+    let drift = specs::drift(&head, &base, &BTreeMap::new()).unwrap();
+    assert_eq!(drift, [specs::SpecDrift { path: specs::SETTINGS_PATH.into(), approved: false }], "the ignore list is part of the settings the user approves");
+
+    let mut s = approved();
+    must(&mut s, node("a"), Command::RegisterPr {
+        task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+    });
+    let changed = drift.into_iter().map(|file| alondra_domain_model::SpecFileChange { path: file.path, approved: file.approved }).collect();
+    must(&mut s, Actor::System, covering(HEAD, true, vec![], 0, changed));
+
+    let refused = exec(&mut s, node("a"), present_pull_request("result-1", PR, HEAD)).unwrap_err();
+
+    assert_eq!(refused.code, "specs_differ");
+    assert!(refused.message.contains("alondra.toml"), "{}", refused.message);
+}
+
 // spec: task-flow.uncovered-files/project-without-specs
 #[test]
 fn a_project_without_specs_is_not_checked_for_files_without_a_spec() {
