@@ -844,7 +844,7 @@ fn percent_decoded(raw: &str) -> Option<String> {
     String::from_utf8(decoded).ok()
 }
 
-async fn execute_command<H: DomainHost>(
+pub(crate) async fn execute_command<H: DomainHost>(
     host: Arc<H>, peer: SocketAddr, signed: Option<Extension<Signed>>, headers: HeaderMap,
     envelope: CommandEnvelope,
 ) -> Response {
