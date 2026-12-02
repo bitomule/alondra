@@ -1106,10 +1106,15 @@ mod tests {
     }
 
     // spec: task-flow.uncovered-files/project-without-specs
+    // spec: task-flow.specs-without-stages/project-without-specs-unchanged
     #[test]
     fn a_project_without_settings_has_no_file_without_a_spec() {
         let (repo, state) = changing(Tree(BTreeMap::new()).with("README.md", "x\n"), &[file("tools/report.py")], false);
+        let task_id = TaskId::from("t");
+        let tips = state.open_prs(&state.tasks[&task_id]).map(|pr| (pr.id.clone(), github_base(&pr.base, sha('0')))).collect();
+        let readings = spec_reading::read_delivery(&repo, &state, &task_id, &tips).unwrap();
 
+        assert!(!readings.is_empty() && readings.iter().all(|reading| !reading.specs && reading.owed.is_empty() && reading.problems.is_empty()), "{readings:?}");
         assert_eq!(check(&repo, state), Ok(DeliveryCheck::NotGated));
     }
 
