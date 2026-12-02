@@ -355,7 +355,7 @@ fn every_signed_in_claude_account_refused_for_its_limit_holds_new_work_for_the_l
         (vec![signed_in("default"), signed_in("work")], vec![(Provider::Claude, "default"), (Provider::Claude, "work")])] {
         assert_eq!(pause_notices(accounts.clone(), &refused),
             ["Sin margen de uso: sigue cuando una cuenta tenga margen", "No usage left: goes on when an account has room"]);
-        assert_eq!(crate::usage_pause::header_reading(Some(standing_pause(accounts, &refused))), (None, true, true),
+        assert_eq!(crate::usage_pause::Exhausted::header_reading(Some(standing_pause(accounts, &refused))), (None, true, true),
             "the header and a queued task wait for an account to have room, not for one to sign in");
     }
 }
@@ -367,7 +367,7 @@ fn with_no_signed_in_subscription_account_the_notice_says_to_check_accounts() {
         status(Provider::Codex, AccountState::SignedOut, AccountBilling::PayPerUse)];
     assert_eq!(pause_notices(accounts.clone(), &[]),
         ["No hay ninguna cuenta de proveedor disponible: revisa Cuentas", "No provider account is available: check Accounts"]);
-    assert_eq!(crate::usage_pause::header_reading(Some(standing_pause(accounts, &[]))), (None, true, false),
+    assert_eq!(crate::usage_pause::Exhausted::header_reading(Some(standing_pause(accounts, &[]))), (None, true, false),
         "the header waits for an account too, and says nothing of usage");
 }
 

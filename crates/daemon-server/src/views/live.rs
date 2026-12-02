@@ -502,7 +502,7 @@ async fn gather_inner(
 ) -> Snapshot {
     let state = snapshot.state();
     client.view_observation.add(if clock_only { Metric::GatherSampler } else { Metric::GatherShared }, 1);
-    let (exhausted, waits_for_session, waits_for_room) = alondra_daemon_engine::usage_pause::header_reading(client.api.live.usage(&*client.domain));
+    let (exhausted, waits_for_session, waits_for_room) = alondra_engine_ports::orchestrator::Exhausted::header_reading(client.api.live.usage(&*client.domain));
     let waiting = waiting_to_start(client, state);
     let read = Stored::read(client, state, &waiting, keys, clock_only);
     let (launches, refusals, retries) = (read.launches, read.refusals, read.retries);

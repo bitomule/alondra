@@ -283,15 +283,6 @@ impl UsagePause {
     }
 }
 
-/// What the status header reads of the standing pause: the usage shown while it ends by a time, whether
-/// it waits for an account to be available, and whether that is because a signed-in one is out of usage.
-pub fn header_reading(standing: Option<Exhausted>) -> (Option<Exhausted>, bool, bool) {
-    match standing {
-        Some(standing) if standing.no_session => (None, true, standing.no_usage),
-        standing => (standing, false, false),
-    }
-}
-
 pub(crate) fn out_text(exhausted: &Exhausted, now: Millis, spanish: bool) -> String {
     if exhausted.no_usage {
         return if spanish { "Sin margen de uso: sigue cuando una cuenta tenga margen".into() }
