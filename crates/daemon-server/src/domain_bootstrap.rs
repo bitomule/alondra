@@ -3067,6 +3067,7 @@ mod tests {
                 disk_available: 40,
                 disk_purgeable: 0,
                 unreliable: false,
+                memory_holders: None,
             },
             None,
             vec![],

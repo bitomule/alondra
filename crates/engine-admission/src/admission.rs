@@ -575,6 +575,13 @@ impl Admission {
         Some(snapshot_locked(domain, &state, &inner, queued, now))
     }
 
+    /// Whether memory keeps the gate from starting the queue while no node of Alondra works or is
+    /// starting: waiting cannot free what other programs or the system hold.
+    pub(crate) fn memory_holds_idle_queue(&self, domain: &dyn Runtime, now: Millis) -> bool {
+        self.snapshot(domain, now).is_some_and(|snapshot| snapshot.working == 0 && snapshot.in_flight == 0
+            && matches!(&snapshot.hold, Some(Hold::Memory { why, .. }) if !matches!(why, NoRoom::Unmeasured)))
+    }
+
     /// What the views draw: the working count, the limit, the Mac and every queued task's place.
     pub fn live(&self, domain: &dyn Runtime, now: Millis) -> Option<LivePacing> {
         let snapshot = self.snapshot(domain, now)?;
@@ -1126,6 +1133,11 @@ pub fn hold_for_disk(domain: &dyn Runtime, now: Millis) {
     }
 }
 
+/// A task whose dependencies are not done cannot start, so it is never the next of the queue.
+fn waits_for_dependencies(state: &DomainState, task: &TaskId) -> bool {
+    state.tasks.get(task).is_some_and(|task| !state.unmet_dependency_ids(task).is_empty())
+}
+
 /// The queued launches whose turn may come: one whose start failed waits out its retry or the
 /// user's answer to its card where it is, keeping its place without holding back the rest.
 fn queued_launches(domain: &dyn Runtime, state: &DomainState, now: Millis) -> Vec<Waiting> {
@@ -1141,7 +1153,7 @@ fn queued_launches(domain: &dyn Runtime, state: &DomainState, now: Millis) -> Ve
     drop(store);
     rows.into_iter()
         .filter(|row| !blocked.contains(&row.task_id) && retries.get(&row.task_id).is_none_or(|(_, at)| *at <= now)
-            && !state.plan_review_pending(&row.task_id) && !paused_in_queue(state, &row.task_id))
+            && !state.plan_review_pending(&row.task_id) && !paused_in_queue(state, &row.task_id) && !waits_for_dependencies(state, &row.task_id))
         .map(|row| Waiting {
         priority: priority_of(state, Some(&row.task_id)),
         key: Key::Task(row.task_id),
@@ -1221,7 +1233,7 @@ fn snapshot_locked(domain: &dyn Runtime, state: &DomainState, inner: &Inner, que
     let admitted = inner.admitted.iter().filter(|(_, at)| now - at < IN_FLIGHT).count();
     let working_tasks: BTreeSet<TaskId> = busy.iter().cloned().chain(in_flight.into_iter().flatten()).chain(turning.into_iter().cloned()).collect();
     let mut all: BTreeMap<Key, Waiting> = inner.asking.iter()
-        .filter(|(key, _)| still_waits(state, key) && !matches!(key, Key::Task(task) if paused_in_queue(state, task)))
+        .filter(|(key, _)| still_waits(state, key) && !matches!(key, Key::Task(task) if paused_in_queue(state, task) || waits_for_dependencies(state, task)))
         .map(|(key, waiting)| {
             let priority = match key {
                 Key::Task(task) => priority_of(state, Some(task)),
