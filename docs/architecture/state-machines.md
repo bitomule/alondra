@@ -1173,7 +1173,7 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
 | From | Event [guard] | Result |
 |---|---|---|
 | no open round | `ReadyForValidation` [the implementer of a staged task, no handover, no open change of specs, no decision card, a commit, items not empty] | `Requested`; handover to `Validator` (`ReadyForValidation`). The items are what the delivery of that commit needs: what the engine lists there, then each ledger entry the branch changed that no record of the task or a task it continues backs with that fingerprint and verdict (`DomainState::unrecorded`, the guard's own filter). The branch's ledger is compared with the base that delivery compares it with (`validation_checks::ledger_base`): with an open pull request of the task, where the commit leaves the tip GitHub reports for that pull request's base branch, read before the command is stamped; until GitHub reports it, the head of the open pull request the task is stacked on when its pull request targets that task's branch, else the default branch; without a pull request, the default branch, as a worktree's delivery reads it |
-| no open round | `ReadyForValidation` [the agent of a task without stages whose specs the user approved, a commit, items not empty] | `Validating` at once, with that agent's generation: it validates its own work, and no handover follows |
+| no open round | `ReadyForValidation` [the agent of a task without stages whose specs the user approved, or that works in a project with specs: it has a round already, or Alondra read a commit of its pull request as a project with specs (`Task::validates_itself`); a commit, items not empty] | `Validating` at once, with that agent's generation: it validates its own work, and no handover follows |
 | `Requested`, `Interrupted` | a run in the validator's role is admitted, or its host is taken over | `Validating` with its generation; incomplete items owed again |
 | `Validating` | the validator's host is lost | `Interrupted`; what it owed is `Incomplete`, what it recorded stays; the lost host's own path follows |
 | `Validating` | `EndValidation` [an item `Unmet`] | `Failed`; `failed + 1`; handover to `Implementer` (`ValidationFailed`), or at the third the `system:spec_change` card `ValidationExhausted`; a task without stages tells the same agent what is unmet instead of any handover |
@@ -1212,7 +1212,7 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   held delivery is recorded as a reading whose problem says why, a task without a worktree left
   included. A pull request GitHub does not answer for (a failed read, a rate limit, no base commit
   reported) is not read: no reading is recorded and the next GitHub round reads it again, so the
-  node is never sent to revalidate for a read that failed outside the commit. No remote the agent can change decides what is read.
+  node is never sent to revalidate for a read that failed outside the commit. For a task that is not gated (no stages, no approved specs) only its pull requests' commits are read, and one Alondra cannot read is skipped until a reading of its commits shows a project with specs (or it has a round): from then on it is read like a gated task's, and one it cannot read refuses the delivery (`worktree_unreadable`), so a delivery never waits on a commit nobody can read. No remote the agent can change decides what is read.
 - **Delivery guard**: the lifecycle records a delivery of a task in stages (`Presented`, M-LIFE-1)
   only through `DomainState::decide`, which asks `delivery_check` first: the one guard, whoever
   delivers. The commits it checks are the heads of the delivery's pull requests, or, without one,
@@ -1221,7 +1221,7 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   its validation could not succeed, `validation.exhausted`; nothing is read, delivered or sent back
   to anyone until it is decided, so an unread commit or a commit Alondra could not read does not
   wake the node while the decision waits);
-  `validation_unread` (a commit without a reading);
+  `validation_unread` (a commit without a reading, also for a task that is not gated once its readings or a round show it works in a project with specs: Alondra reads the commit before it delivers it);
   `validation_unread` also for a pull request's reading without `tip` or read for a base branch
   other than the pull request's current one; `pr_base_unexpected` (a pull request of a task in
   stages targets neither the default branch nor the branch of the task it is stacked on, also
@@ -1231,7 +1231,12 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   request's commit is its own base: already on the base branch); `specs_differ` (a delivered
   commit holds spec files otherwise than its base or the user approved them, turning specs off
   included); `files_without_spec` (a delivered commit changes files no boundary names and no `ignore`
-  pattern matches, in every task of a project with specs); then for each commit of a project with specs, `validation_required` (implementer) or `validation_pending`
+  pattern matches, in every task of a project with specs); `validation_required` also for a task
+  that is not gated (no stages, no approved specs) when the reading of its pull request's commit,
+  made as a project with specs, lists anything the engine finds not validated: it is what the
+  repository's own check of specs would refuse, and that agent validates it itself
+  (`DomainState::not_validated`); a project without specs, and a commit that lists nothing, are not
+  affected; then for each commit of a project with specs, `validation_required` (implementer) or `validation_pending`
   (validator) when the engine lists anything there, `ledger_unrecorded` for a ledger entry no validator recorded with that fingerprint and
   verdict, neither for the delivering task nor for a task it continues along its chain of
   continuations (`DomainState::validation_record`, which stops at a missing or already seen task),
@@ -1244,13 +1249,13 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   (`settle_open_pr`, `AdoptOpenPr`) never delivers what the guard refuses
   (`hold_unvalidated_delivery`): an unread commit holds the delivery (`OpenPrPending::Deliver`) until
   the GitHub loop reads it and settles it again; what no validator checked opens a round for a
-  validator; code after `implemented`, spec files changed without approval, a commit already on
+  validator (a task without stages is told the refusal instead, and no round or handover follows); code after `implemented`, spec files changed without approval, a commit already on
   its base and a commit Alondra could not read go back to the implementer; an open round goes to a new validator; an open change of the specs already waits for its author or the user. No timer
   decides any of it. `specs_differ` comes first, from M-LIFE-16.
 - **Delivery evidence** (`delivered`, what the delivery's card shows of its specs): derived from
   the delivered commit and the saved records, at most one entry per delivery
   (`RecordDeliveredValidation`, system only, replacing that delivery's entry). No guard and no
-  transition reads it. Every gated delivery keeps it, whoever presents it: a node's `PresentResult`
+  transition reads it. Every gated delivery keeps it (a task without stages and without approved specs is not gated, even when it validates itself), whoever presents it: a node's `PresentResult`
   right after it is stored, read from its worktree. A background task of the daemon
   (`daemon-server/src/validation_checks.rs::keep_missing_evidence`) covers the rest: when Alondra
   starts, each task's standing delivery that has none although its task had a round or Alondra

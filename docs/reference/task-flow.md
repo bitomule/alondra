@@ -23,6 +23,12 @@ records each result with record_validation and delivers only when everything is 
 the same gate as a task in stages. What it finds unmet comes back to itself. The delivery card
 says that the agent that did the work validated it; a task in stages says a separate agent did.
 
+A task without stages that has no approved specs is checked too, in a project with specs: when the spec engine
+lists scenarios as not validated on its pull request's commit, its delivery is refused with
+validation_required naming them, and the same agent calls ready_for_validation and validates them
+itself, as the repository's own check of specs requires. When the engine lists nothing, or the project
+does not use specs, it is delivered as before.
+
 ## When a validator cannot deliver validated work
 <!-- section: task-flow.blocked-delivery-overview explains: task-flow.blocked-delivery, decision:a-validator-judges-only-the-code-against-its-specs -->
 

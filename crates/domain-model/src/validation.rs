@@ -8,9 +8,9 @@ use serde::{Deserialize, Serialize};
 /// How many rounds in a row the validator may send the work back before the user decides.
 pub const MAX_VALIDATION_ROUNDS: u8 = 3;
 /// The most validations a task keeps; the oldest go first.
-pub const MAX_VALIDATION_RECORDS: usize = 512;
+pub const MAX_VALIDATION_RECORDS: usize = 1024;
 /// The most items one round validates.
-pub const MAX_ROUND_ITEMS: usize = 512;
+pub const MAX_ROUND_ITEMS: usize = 1024;
 /// The most rounds a task keeps; the oldest go first.
 pub const MAX_KEPT_ROUNDS: usize = 16;
 /// The most deliveries whose validation a task keeps for their cards.
