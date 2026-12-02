@@ -236,6 +236,17 @@ filegroup(
     visibility = ["//crates/alondra:__pkg__", "//crates/cli-report:__pkg__", "//crates/alondrad:__pkg__", "//crates/daemon-server:__pkg__"],
 )
 
+# What the component sdd-record reads here and its sdk suite, for the test that validates the
+# repository's specs.
+filegroup(
+    name = "sdd_record_files",
+    srcs = [
+        "src/provider_transition.rs",
+        "src/sdk_owner/implementer_trial_tests.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 # What the component stage-handover owns here, its sdk suite, for the test that validates the
 # repository's specs.
 # The engine suite of the component account-usage, for the test that validates the repository's specs.

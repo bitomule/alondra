@@ -132,6 +132,11 @@ filegroup(
 filegroup(
     name = "sdd_record_files",
     srcs = [
+        "src/command.rs",
+        "src/implementer_trial.rs",
+        "src/lib.rs",
+        "src/model.rs",
+        "src/refusal.rs",
         "src/specs.rs",
         "src/stages.rs",
         "src/validation.rs",

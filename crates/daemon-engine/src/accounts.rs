@@ -537,6 +537,9 @@ pub fn check_current(domain: &dyn Runtime, home: &Path) -> alondra_engine_ports:
             if domain.read().state().model_profiles_version != profiles_version {
                 commands.push(Command::RecordModelProfiles { profiles: file.model_profiles, version: profiles_version });
             }
+            if alondra_domain_model::TrialState::configured_trial(domain.read().state().implementer_trial.as_ref()) != file.implementer_trial.as_ref() {
+                commands.push(Command::RecordImplementerTrial { trial: file.implementer_trial });
+            }
             let config = file.accounts;
             commands.push(Command::RecordDistribution { policy: config.distribution.policy, move_when_exhausted: config.distribution.move_when_exhausted });
             let claude = config.is_connected(Provider::Claude).then(|| Claude::of(domain)).flatten();
