@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The pull request workflow certifies local musts validation and stays unprivileged."""
+"""The pull request workflow builds the spec validator from the pull request and stays unprivileged."""
 import json
 import os
 from pathlib import Path
@@ -7,14 +7,12 @@ import re
 import unittest
 
 ROOT = Path(os.environ["TEST_SRCDIR"]) / os.environ["TEST_WORKSPACE"]
+BUILD = "bazelisk build --config=ci //crates/alondra:alondra-spec"
+VALIDATE = ".bazel-links/bazel-bin/crates/alondra/alondra-spec validate"
 
 
 def workflow_text():
     return (ROOT / ".github/workflows/ci.yml").read_text()
-
-
-def pinned_tools():
-    return (ROOT / "bazel/env/tools.bzl").read_text()
 
 
 def ci_job():
@@ -22,38 +20,50 @@ def ci_job():
 
 
 class WorkflowContract(unittest.TestCase):
+    # spec: legacy.pull-request-check/one-job-named-ci
     def test_one_stable_job_named_ci_is_the_only_job(self):
         workflow = json.loads(workflow_text())
         self.assertEqual(set(workflow["jobs"]), {"CI"})
         self.assertEqual(workflow["jobs"]["CI"]["name"], "CI")
 
+    # spec: legacy.pull-request-check/one-job-named-ci
     def test_only_pull_requests_or_explicit_manual_runs_can_reserve_a_runner(self):
         workflow = json.loads(workflow_text())
         self.assertEqual(workflow["on"], {"pull_request": {"branches": ["main"]}, "workflow_dispatch": {}})
 
-    def test_the_job_ends_by_running_musts_validate_on_the_checked_out_tree(self):
+    # spec: legacy.pull-request-check/builds-the-validator-from-the-pull-request
+    def test_the_validator_is_built_from_the_checked_out_tree_and_run_last(self):
         steps = ci_job()["steps"]
-        self.assertEqual(steps[-1]["run"], "musts validate")
         self.assertEqual(steps[0]["uses"].split("@")[0], "actions/checkout")
+        self.assertEqual(steps[0]["with"], {"persist-credentials": False})
+        for node in [ci_job(), *steps]:
+            self.assertNotIn("if", node)
+            self.assertNotIn("continue-on-error", node)
+        for step in steps:
+            self.assertNotIn("working-directory", step)
+        self.assertNotIn("defaults", ci_job())
+        self.assertNotIn("defaults", json.loads(workflow_text()))
+        builds = [index for index, step in enumerate(steps) if step.get("run") == BUILD]
+        self.assertEqual(len(builds), 1)
+        self.assertGreater(builds[0], 0)
+        self.assertEqual(steps[-1]["run"], VALIDATE)
+        self.assertIn("common --symlink_prefix=.bazel-links/bazel-", (ROOT / ".bazelrc").read_text().splitlines())
+        self.assertGreater(len(steps) - 1, builds[0])
 
-    def test_musts_comes_from_a_published_binary_pinned_by_version_and_hash(self):
-        job = ci_job()
-        self.assertRegex(job["env"]["MUSTS_VERSION"], r"^\d+\.\d+\.\d+$")
-        self.assertRegex(job["env"]["MUSTS_SHA256"], r"^[a-f0-9]{64}$")
-        install = next(s for s in job["steps"] if s.get("name") == "Install the published musts binary")["run"]
-        self.assertIn("gh release download", install)
-        self.assertIn("sha256sum --check", install)
-        for compile_step in ("cargo ", "brew ", "rustup"):
-            self.assertNotIn(compile_step, workflow_text())
+    # spec: legacy.pull-request-check/pinned-rust
+    def test_the_rust_version_comes_from_the_bazel_configuration_and_not_from_the_workflow(self):
+        text = workflow_text()
+        self.assertNotIn("rustup", text)
+        self.assertNotIn("cargo", text)
+        toolchains = re.findall(r"^rust\.toolchain\(\n(.*?)^\)", (ROOT / "MODULE.bazel").read_text(), re.M | re.S)
+        self.assertEqual(len(toolchains), 1)
+        self.assertRegex(toolchains[0], r'(?m)^    versions = \["\d+\.\d+\.\d+"\],$')
 
-    def test_the_workflow_installs_the_musts_version_and_hash_bazel_pins(self):
-        pinned = pinned_tools()
-        version = re.search(r'^MUSTS_VERSION = "([^"]+)"$', pinned, re.MULTILINE).group(1)
-        linux = re.search(r'"x86_64-unknown-linux-gnu": "([a-f0-9]{64})"', pinned).group(1)
-        env = ci_job()["env"]
-        self.assertEqual(env["MUSTS_VERSION"], version)
-        self.assertEqual(env["MUSTS_SHA256"], linux)
+    # spec: legacy.pull-request-check/no-musts
+    def test_nothing_of_musts_is_left_in_the_workflow(self):
+        self.assertNotIn("musts", workflow_text().lower())
 
+    # spec: legacy.pull-request-check/holds-no-privilege
     def test_workflow_uses_read_only_permissions_pinned_actions_and_no_secrets_or_publication(self):
         text = workflow_text()
         workflow = json.loads(text)
@@ -64,10 +74,11 @@ class WorkflowContract(unittest.TestCase):
         self.assertNotIn("permissions", job)
         self.assertEqual(job["runs-on"], "ubuntu-24.04")
         self.assertIn("timeout-minutes", job)
-        for step in job["steps"]:
-            if "uses" in step:
-                self.assertRegex(step["uses"], r"^actions/checkout@[a-f0-9]{40}$")
-                self.assertIs(step["with"]["persist-credentials"], False)
+        uses = [step for step in job["steps"] if "uses" in step]
+        self.assertEqual(len(uses), 1)
+        for step in uses:
+            self.assertRegex(step["uses"], r"^actions/checkout@[a-f0-9]{40}$")
+            self.assertIs(step["with"]["persist-credentials"], False)
 
     def test_ci_config_does_not_enable_uploads_or_buildbuddy(self):
         rc = (ROOT / ".bazelrc").read_text()

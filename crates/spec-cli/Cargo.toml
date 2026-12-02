@@ -1,0 +1,20 @@
+[package]
+name = "alondra-spec-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "alondra-spec"
+path = "src/bin/alondra-spec.rs"
+
+[dependencies]
+alondra-spec-engine.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+libc.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true

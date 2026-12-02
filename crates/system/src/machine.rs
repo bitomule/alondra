@@ -1,12 +1,14 @@
 //! The gauges of the Mac the daemon runs on: its memory from the kernel, its load and cores, and its
 //! own disk read through the `Disk` port.
-use alondra_core::{Machine, MemoryCompressor, MemoryPressure, now_millis};
+use alondra_core::{Machine, MemoryCompressor, MemoryHolders, MemoryPressure, now_millis};
 use alondra_engine_ports::disk::{BOOT_DATA, Disk};
 use alondra_engine_ports::machine::MachineProbe;
 use alondra_foundation::locks::Poisonable as _;
 use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
-use sysinfo::System;
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+
+const BIGGEST_OTHERS: usize = 3;
 
 const UNRELIABLE_LOAD: f64 = 50.0;
 
@@ -26,6 +28,7 @@ impl MachineProbe for Mac {
         let mut sys = self.system.lock_or_recover("the machine sampler");
         sys.refresh_memory();
         sys.refresh_cpu_usage();
+        sys.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing().with_memory());
         let pressure = forced_memory_free_percent().or_else(memorystatus_level);
         let load = System::load_average();
         let root = self.disk.space(Path::new(BOOT_DATA)).or_else(|| self.disk.space(Path::new("/")));
@@ -43,6 +46,7 @@ impl MachineProbe for Mac {
             disk_available: root.map_or(0, |space| space.free),
             disk_purgeable: root.map_or(0, |space| space.purgeable),
             unreliable: load.one > UNRELIABLE_LOAD,
+            memory_holders: Some(MemoryHolders { wired: wired_bytes().unwrap_or(0), others: biggest_outside_alondra(&sys) }),
         }
     }
 
@@ -54,6 +58,52 @@ impl MachineProbe for Mac {
             (std::thread::available_parallelism().map_or(1, |cores| cores.get()), system.total_memory())
         })
     }
+}
+
+/// The largest programs that do not descend from this daemon, so a node's own memory never reads as
+/// somebody else's.
+fn biggest_outside_alondra(sys: &System) -> Vec<(String, u64)> {
+    let ours = Pid::from_u32(std::process::id());
+    let descends = |mut pid: Pid| {
+        for _ in 0..64 {
+            if pid == ours {
+                return true;
+            }
+            match sys.process(pid).and_then(|process| process.parent()) {
+                Some(parent) if parent != pid => pid = parent,
+                _ => return false,
+            }
+        }
+        false
+    };
+    let mut others: Vec<(String, u64)> = sys.processes().iter()
+        .filter(|(pid, _)| !descends(**pid))
+        .map(|(_, process)| (process.name().to_string_lossy().into_owned(), process.memory()))
+        .collect();
+    others.sort_by(|a, b| b.1.cmp(&a.1));
+    others.truncate(BIGGEST_OTHERS);
+    others
+}
+
+/// What the kernel keeps wired: memory nothing can reclaim.
+#[cfg(target_os = "macos")]
+fn wired_bytes() -> Option<u64> {
+    // SAFETY: sysconf only reads a system constant.
+    let page_size = u64::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) }).ok()?;
+    // SAFETY: vm_statistics64 is plain integers, for which all zeroes is a valid value.
+    let mut stats: libc::vm_statistics64 = unsafe { std::mem::zeroed() };
+    let mut count = libc::HOST_VM_INFO64_COUNT;
+    #[allow(deprecated, reason = "libc points to the mach2 crate, which declares the same call")]
+    // SAFETY: mach_host_self has no preconditions.
+    let host = unsafe { libc::mach_host_self() };
+    // SAFETY: `count` says how many integers `stats` holds.
+    let status = unsafe { libc::host_statistics64(host, libc::HOST_VM_INFO64, (&raw mut stats).cast(), &raw mut count) };
+    (status == libc::KERN_SUCCESS).then(|| u64::from(stats.wire_count) * page_size)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn wired_bytes() -> Option<u64> {
+    None
 }
 
 /// `ALONDRA_MEMORY_FREE_PERCENT` stands for the Mac's free memory, so a sandbox can try the pacing
@@ -143,6 +193,16 @@ mod tests {
         assert!(counters.page_size >= 4096);
         assert!(counters.uncompressed_pages > 0);
         assert!((0.0..1.0).contains(&counters.share()));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_wired_memory_and_the_biggest_programs_outside_alondra_are_read() {
+        assert!(super::wired_bytes().is_some_and(|wired| wired > 0));
+        let mut system = sysinfo::System::new();
+        system.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, sysinfo::ProcessRefreshKind::nothing().with_memory());
+        let others = super::biggest_outside_alondra(&system);
+        assert!(others.len() <= 3 && others.windows(2).all(|pair| pair[0].1 >= pair[1].1));
     }
 
     #[test]

@@ -118,6 +118,7 @@ impl MachineProbe for CalmMac {
             disk_available,
             disk_purgeable,
             unreliable: false,
+            memory_holders: None,
         }
     }
 

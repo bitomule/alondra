@@ -16,6 +16,7 @@ checks:
     paths:
       - "MUSTS.yml"
       - "docs/on-your-mac.md"
+      - "crates/spec-cli/src/**"
       - ".bazelrc"
       - "bazel/rules/rust.bzl"
       - "Makefile"
@@ -1665,6 +1666,29 @@ checks:
     with:
       targets:
         - //crates/spec-engine/...
+
+  crate-spec-cli:
+    uses: bazel/test
+    paths:
+      - ".bazelrc"
+      - ".bazelversion"
+      - "Cargo.toml"
+      - "MODULE.bazel"
+      - "clippy.toml"
+      - "crates/spec-cli/**"
+      - "crates/spec-engine/**"
+      - "crates/alondra/tests/spec_commands.rs"
+      - "crates/cli/src/args.rs"
+      - "BUILD.bazel"
+      - "alondra.toml"
+      - "bazel/rules/BUILD.bazel"
+      - "bazel/rules/rust_test.bzl"
+      - "bazel/rules/tree.bzl"
+      - "bazel/rules/rust_sources.bzl"
+    with:
+      targets:
+        - //crates/spec-cli/...
+        - //crates/alondra:spec_commands_test
 
   crate-foundation:
     uses: bazel/test
