@@ -5139,10 +5139,10 @@ terminals = ["Merged"]
 | Open | `ObservePrState` Closed | Closed; if no open PR is left and a `Close` was pending, `open_pr=None`; if the delivery was "discarded", `cancel`; otherwise a notice to the node |
 | Open/Closed | `ObservePrState` Merged [exact `merged_head`] | Merged; Claimed/Uncertain authorizations at the same head become Confirmed; notice to the node |
 | Closed | `ObservePrState` Open | Open (a closed PR can be reopened) |
-| (none) or Open, branch not yet read | `RegisterPr` with a `branch` | the record keeps that non-empty branch as a hint (`PullRequest.branch`, column `pull_requests.branch`, never empty); registering again without one keeps it |
+| (none) or Open, branch not yet read | `RegisterPr` with a `branch` | the record keeps that non-empty branch as a hint (`PullRequest.branch`, column `pull_requests.branch`, never empty; an empty one is dropped on every path); registering again without one keeps it, and registering again with the same head, base and methods records nothing |
 | tracked record | `ObservePrAddress` confirmed by a read that names a head branch [first read of the record, or no branch yet] | `branch` becomes the branch the read names, replacing the node's hint; later reads leave it |
 | tracked record | `verdict()` of a read (`engine-github/src/pr_identity.rs`) | the same PR when the key matches (a record with a known key is judged by key only); without a key, when the repository differs, the branch is one of the task's worktree branches, the record's `branch` equals the read's head branch, or the head matches: a PR that got a new head is not a reused address |
-| Unresolvable or Detached record at the address | `RegisterPr` of the same pull request | the old record leaves the task (Detached, with `Relocate` when it has a locator); the new record takes the id with the suffix `~2` (`replace_unresolvable_records`) and is the only one a delivery carries |
+| tracked Unresolvable record of the same task at the address | `RegisterPr` of the same pull request | the old record leaves the task (Detached); the new record takes the id with the suffix `~2` (`replace_unresolvable_records`) and is the only one a delivery carries |
 | Open | `ObserveMergeVerdict` (system) [same head] | Open; the merge verdict for that head replaces the previous one |
 | Closed/Merged, or Open at another head | `ObserveMergeVerdict` | **rejected** `stale_head` |
 | Merged | `ObservePrState` not Merged, or different head | **rejected** `invalid_input` ("Confirmed merge cannot be undone") |

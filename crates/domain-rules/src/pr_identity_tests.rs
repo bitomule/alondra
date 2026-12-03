@@ -539,6 +539,8 @@ fn an_empty_branch_a_node_registers_is_no_branch() {
     let mut s = at_work();
     must_register(&mut s, HEAD, Some(""));
     assert_eq!(s.pull_requests[&id(OLD, 42)].branch, None);
+    register_from(&mut s, SITE_HEAD, Some("")).expect("a new head corrects the record");
+    assert_eq!(s.pull_requests[&id(OLD, 42)].branch, None);
 }
 
 // spec: task-flow.pr-branch-advance/read-fills-the-missing-branch
