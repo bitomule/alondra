@@ -692,6 +692,59 @@ mod tests {
         assert_eq!(queued_size(1, mib64 - 1, 1).unwrap(), mib64);
         assert!(queued_size(1, mib64 - 1, 2).is_err(), "an event that takes the queue past 64 MiB is refused");
     }
+    /// A host that answers the owner's input only after `before` events of its own: the first two
+    /// carry 900,000-byte tool results, the rest are small.
+    fn events_then_receipt(owner: &FixtureOwner, before: u64) -> (Connection, std::thread::JoinHandle<()>) {
+        attached_host(owner, move |mut reader, mut writer| {
+            let received = reader.read_received().unwrap().expect("the owner sends its input");
+            let Body::Command(command) = &received.frame().body else { panic!("the owner sends its input") };
+            let event = |cursor: u64| {
+                let content = if cursor <= 2 { "x".repeat(900_000) } else { format!("event {cursor}") };
+                Frame::new(Body::Event(alondra_agent_protocol::Event {
+                    fence: command.fence.clone(), execution: command.execution.clone(), cursor,
+                    observation: alondra_agent_protocol::Observation::Sdk {
+                        kind: alondra_agent_protocol::SdkEventKind::Status, native: alondra_agent_protocol::NativeCorrelation::default(),
+                        payload: serde_json::json!({"type": "tool_result", "content": content}), failures: vec![],
+                    },
+                }))
+            };
+            for cursor in 1..=before {
+                if writer.write(&event(cursor)).is_err() { return; }
+            }
+            let _ = writer.write(&Frame::new(Body::Receipt(alondra_agent_protocol::Receipt {
+                fence: command.fence.clone(), execution: command.execution.clone(), command_id: command.command_id.clone(),
+                command_sha256: received.digest().into(), outcome: ReceiptOutcome::Accepted { phase: ReceiptPhase::Offered },
+            })));
+        })
+    }
+    // spec: antigravity.turns/events-queued-behind-a-receipt
+    #[test]
+    fn events_that_arrive_while_an_input_waits_for_its_receipt_are_kept_and_handed_out_in_order() {
+        let owner = FixtureOwner("epoch-test".into());
+        let (mut connection, host) = events_then_receipt(&owner, 1_002);
+        let start = first_input(&connection, &owner);
+        assert_eq!(connection.submit(&owner, &start, ReceiptWait::Within(Instant::now() + Duration::from_secs(30))).unwrap(), Handoff::Offered);
+        host.join().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let handed: Vec<(u64, usize)> = (0..1_002).map(|_| {
+            let frame = connection.next(&owner, deadline).unwrap();
+            let Body::Event(event) = &frame.frame().body else { panic!("only events were queued") };
+            (event.cursor, frame.payload().len())
+        }).collect();
+        assert_eq!(handed.iter().map(|(cursor, _)| *cursor).collect::<Vec<_>>(), (1..=1_002).collect::<Vec<_>>(), "every event behind the receipt is handed out, in order");
+        assert!(handed[..2].iter().all(|(_, size)| *size > 900_000), "both large tool results are kept whole");
+    }
+    // spec: antigravity.turns/events-queued-behind-a-receipt
+    #[test]
+    fn an_event_past_the_host_queue_limit_fails_the_wait_for_a_receipt() {
+        let owner = FixtureOwner("epoch-test".into());
+        let (mut connection, host) = events_then_receipt(&owner, 16_385);
+        let start = first_input(&connection, &owner);
+        let answer = connection.submit(&owner, &start, ReceiptWait::Within(Instant::now() + Duration::from_secs(60)));
+        assert!(answer.is_err(), "the 16,385th queued event is refused: {answer:?}");
+        drop(connection);
+        host.join().unwrap();
+    }
     struct Fragmented {
         bytes: Cursor<Vec<u8>>,
         deadline: Instant,

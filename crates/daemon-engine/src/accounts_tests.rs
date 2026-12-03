@@ -635,24 +635,33 @@ fn antigravity_accounts_are_checked_with_their_models_and_usage_only_when_due_an
     assert!(!measured.plan_exhausted(0), "a pool that ran out leaves the others working");
     assert!(!state.account_usage.iter().any(|usage| usage.provider == Provider::Antigravity && usage.account == studio.account), "an API key has no usage reading");
     assert_eq!(studio_probes(&doubles.antigravity_probes()), 1, "a new key checks the account again, which is never read for usage");
+    let mut named = TaskSelection::automatic(ModelProfile::Implementation);
+    named.account = Some(studio.clone());
+    named.paid_account_grant = Some(studio.clone());
+    let chosen = select_for_launch(&*domain, &f.home, &named, 100).unwrap();
+    assert_eq!((&chosen.account, chosen.selection.model.model.as_str()), (&studio, "fixture-gemini"), "a node runs on the Antigravity account it names");
+    let automatic = select_for_launch(&*domain, &f.home, &TaskSelection::automatic(ModelProfile::Implementation), 100).unwrap();
+    assert_eq!(automatic.account, native, "left to choose, the node would run on the default account");
 
     let started = doubles.antigravity_probes().len();
     assert_eq!(check_current(&*domain, &f.home), alondra_engine_ports::native_probe::Outcome::Finished);
     assert_eq!(doubles.antigravity_probes().len(), started, "an account checked today starts no agy again");
 
     crate::antigravity_accounts::forget(&f.home, &native);
-    let (file, known) = (config.clone(), domain.read().state().accounts.clone());
-    let round = || {
+    let options = alondra_core::options::path_in(&f.home);
+    doubles.during_next_antigravity_check(move || {
+        use std::io::Write as _;
+        std::fs::OpenOptions::new().append(true).open(&options).unwrap().write_all(b"\n# concurrent settings edit\n").unwrap();
+    });
+    let round = |expected: alondra_engine_ports::native_probe::Outcome| {
         let before = doubles.antigravity_probes().len();
-        let (_, _, checked) = crate::antigravity_accounts::observe(&*domain, &f.home, &file, &known, alondra_core::now_millis(), true);
-        (doubles.antigravity_probes().len() - before, checked)
+        assert_eq!(check_current(&*domain, &f.home), expected);
+        doubles.antigravity_probes().len() - before
     };
-    let (discarded, _) = round();
-    assert!(discarded > 0);
-    let (again, checked) = round();
-    assert_eq!(again, discarded, "a round the domain never recorded leaves its accounts to check again");
-    crate::antigravity_accounts::remember(&f.home, checked);
-    assert_eq!(round().0, 0, "a recorded round is not run again");
+    let discarded = round(alondra_engine_ports::native_probe::Outcome::Stale);
+    assert!(discarded > 0, "the round the settings edit made stale checked the account");
+    assert_eq!(round(alondra_engine_ports::native_probe::Outcome::Finished), discarded, "a round the domain never recorded is run again in full");
+    assert_eq!(round(alondra_engine_ports::native_probe::Outcome::Finished), 0, "a recorded round is not run again");
     doubles.answer_antigravity(Some(&folder), CheckReport { version: Some(Version(1, 1, 22)), check: Check::Unavailable(Unavailable::TooOld) });
     check_now(&*domain, &f.home);
     assert!(doubles.antigravity_probes().len() > started, "asking for a check checks again");
