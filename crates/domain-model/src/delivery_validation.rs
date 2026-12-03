@@ -5,7 +5,7 @@
 //! request for it), the lifecycle records the delivery only when [`DomainState::delivery_check`]
 //! says every delivered commit is read and covered by what a validator recorded, each at the
 //! fingerprint Alondra read.
-use crate::specs::{drift_by_section, Files, SectionDrift};
+use crate::specs::{drift_by_lines, Files, LineDrift};
 use crate::validation::{RoundState, ValidationItem, ValidationKind, ValidationState, ValidationVerdict, MAX_ROUND_ITEMS, MAX_SCOPE_FILES};
 use crate::{AmendmentState, DeliveryTarget, DomainError, DomainState, ExecutionRole, Task, TaskId};
 use serde::{Deserialize, Serialize};
@@ -184,18 +184,18 @@ impl DomainState {
                 Ok(tree) => tree,
                 Err(refusal) => return Some(refusal),
             };
-            match drift_by_section(&*head, &*base, &allowed, &before) {
+            match drift_by_lines(&*head, &*base, &allowed, &before) {
                 Err(problem) => return Some(DomainError::new("spec_settings_unreadable", format!(
                     "Nothing was presented: the project's alondra.toml cannot be read ({}). Fix it and present the result again: a broken settings file never turns specs off.",
                     problem.located()))),
-                Ok((found, sections)) => {
+                Ok((found, lines)) => {
                     for drift in found {
-                        if sections.iter().any(|section| section.path == drift.path) {
+                        if lines.iter().any(|line| line.path == drift.path) {
                             continue;
                         }
                         if drift.approved { other.push(drift.path) } else { unapproved.push(drift.path) }
                     }
-                    other.extend(sections.iter().map(SectionDrift::described));
+                    other.extend(lines.iter().map(LineDrift::described));
                 }
             }
         }
