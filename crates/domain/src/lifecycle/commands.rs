@@ -401,6 +401,7 @@ impl TaskLifecycle {
                 cleanup,
                 post_merge,
             } => self.finish(intent, cleanup, post_merge)?,
+            Event::WorkMerged { cleanup, pull_requests: _ } => self.finish_merged(cleanup)?,
             Event::PostMergeDeclared { operation } => {
                 if matches!(self.state, State::Unstarted { .. } | State::AwaitingTasks { .. } | State::Finishing(_) | State::Completed | State::Cancelled) {
                     return Err(Refusal::InvalidState);
@@ -1083,6 +1084,27 @@ impl TaskLifecycle {
         {
             return Err(Refusal::InvalidState);
         }
+        self.end(intent, cleanup, post_merge)
+    }
+
+    /// A turn that runs ends on its own terms: its task is only told of the merge. A turn held on
+    /// a pause card runs nothing.
+    fn finish_merged(&mut self, cleanup: OperationId) -> Result<(), Refusal> {
+        if matches!(self.state, State::Finishing(_) | State::Completed | State::Cancelled)
+            || self.post_merge.is_some()
+            || (!self.held_by_pause() && matches!(self.activity(), ActivityView::Starting | ActivityView::Working))
+        {
+            return Err(Refusal::InvalidState);
+        }
+        self.end(FinishIntent::Complete, cleanup, None)
+    }
+
+    fn end(
+        &mut self,
+        intent: FinishIntent,
+        cleanup: OperationId,
+        post_merge: Option<OperationId>,
+    ) -> Result<(), Refusal> {
         let session = self
             .session()
             .cloned()

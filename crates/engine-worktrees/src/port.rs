@@ -27,23 +27,19 @@ impl TaskWorktrees for Port {
         Box::pin(crate::task_worktrees::leftovers(runtime, task))
     }
 
-    fn release_all<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a Task) -> Work<'a, anyhow::Result<Vec<(String, String)>>> {
-        Box::pin(crate::task_worktrees::release_all(runtime, task))
+    fn release_all<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a Task) -> Work<'a, anyhow::Result<()>> {
+        Box::pin(crate::ended_worktrees::release_all(runtime, task))
     }
 
-    fn sweep_cancelled<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
-        Box::pin(crate::cancelled_worktrees::sweep(runtime))
+    fn sweep_ended<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
+        Box::pin(crate::ended_worktrees::sweep(runtime))
     }
 
     fn sweep_shells<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<usize>> {
         Box::pin(crate::task_worktrees::sweep_shells(runtime))
     }
 
-    fn release_cancelled<'a>(&'a self, runtime: &'a dyn Runtime, task: &'a Task) -> Work<'a, anyhow::Result<()>> {
-        Box::pin(crate::cancelled_worktrees::release_cancelled(runtime, task))
-    }
-
-    fn apply_cancelled_answers<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
-        Box::pin(crate::cancelled_worktrees::apply_answers(runtime))
+    fn settle<'a>(&'a self, runtime: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
+        Box::pin(crate::ended_worktrees::settle(runtime))
     }
 }

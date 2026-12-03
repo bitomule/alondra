@@ -224,23 +224,19 @@ impl<'a> Engine<'a> {
         self.worktrees().leftovers(self.runtime, task).await
     }
 
-    pub async fn release_worktrees(&self, task: &Task) -> anyhow::Result<Vec<(String, String)>> {
+    pub async fn release_worktrees(&self, task: &Task) -> anyhow::Result<()> {
         self.worktrees().release_all(self.runtime, task).await
     }
 
-    pub async fn sweep_cancelled_worktrees(&self) -> anyhow::Result<()> {
-        self.worktrees().sweep_cancelled(self.runtime).await
+    pub async fn sweep_ended_worktrees(&self) -> anyhow::Result<()> {
+        self.worktrees().sweep_ended(self.runtime).await
     }
 
     pub async fn sweep_worktree_shells(&self) -> anyhow::Result<usize> {
         self.worktrees().sweep_shells(self.runtime).await
     }
 
-    pub async fn release_cancelled_worktrees(&self, task: &Task) -> anyhow::Result<()> {
-        self.worktrees().release_cancelled(self.runtime, task).await
-    }
-
-    pub async fn apply_cancelled_worktree_answers(&self) -> anyhow::Result<()> {
-        self.worktrees().apply_cancelled_answers(self.runtime).await
+    pub async fn settle_worktrees(&self) -> anyhow::Result<()> {
+        self.worktrees().settle(self.runtime).await
     }
 }

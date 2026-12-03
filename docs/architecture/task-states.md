@@ -65,6 +65,23 @@ implementer cannot start after three tries, the task Needs you, on a card that o
 or cancel it. The task's detail lists the role, model and cost of each of its agents
 (`docs/architecture/state-machines.md`, M-LIFE-15).
 
+## A task whose work is merged
+
+A task whose agent is not in a turn ends as delivered when the last of its open pull requests is
+merged or closed, at least one of them merged, with or without a final result: paused, waiting for
+other tasks, for the user's answer or for a slot. The merge Alondra observes (`ObservePrState`) and
+the daemon's start (`ReviewWaits`) are the only events that ask (`rules/merged_work.rs`); there is
+no timer. The lifecycle records it as `WorkMerged`, its open cards are withdrawn, its history says
+which pull requests ended it, and a node it has is closed without being asked to clean up.
+
+It does not end when a turn runs (the node only gets the merged notice), when it declared work
+after the merge, or while a message of the user's has no delivery yet. With points of its approved
+plan unproven, the user gets one card: close the task, or resume it with the merged notice. That
+card is withdrawn once the task works again, has another pull request open or the user writes to it,
+and the user is asked again once it is parked like that again. A task
+with no pull request never ends this way. How its worktrees are released is in
+[Worktree storage](worktrees.md#closing-and-cleanup).
+
 ## Who owes the next step
 
 `TaskLifecycle::obligation()` names, for every live task, exactly one party and what it owes.
