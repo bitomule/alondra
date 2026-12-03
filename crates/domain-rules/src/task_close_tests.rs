@@ -13,7 +13,7 @@ fn the(s: &DomainState) -> Task {
 
 fn register(s: &mut DomainState, pr: &str, repository: &str, number: u64) {
     must(s, node("a"), Command::RegisterPr { task_id: "t".into(), pr_id: pr.into(), host: "github.com".into(), repository: repository.into(), number,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash] });
+        head: HEAD.into(), base: "main".into(), branch: None, allowed_methods: vec![MergeMethod::Squash] });
 }
 
 fn observe(s: &mut DomainState, pr: &str, state: PrState) -> CommandOutcome {

@@ -65,7 +65,7 @@ impl World {
     fn register_pr_of(&self, task: &str, id: &str, repository: &str, number: u64, head: &str) {
         let agent_id = if task == "t" { SESSION } else { "agent-b" };
         self.send(Actor::Agent { agent_id: agent_id.into() }, Command::RegisterPr { task_id: task.into(), pr_id: id.into(), host: "github.com".into(), repository: repository.into(), number,
-            head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash] });
+            head: head.into(), base: "main".into(), branch: None, allowed_methods: vec![MergeMethod::Squash] });
     }
 
     fn release_node(&self) {
