@@ -518,16 +518,24 @@ fn snapshot(project: &engine::Project, report: &engine::Report, state: &DomainSt
 }
 
 /// Keeps what Alondra read of a commit of the task, for the domain's guard of its delivery.
+/// A reading the task already holds changes nothing, so the revision stays where it was: the id
+/// names the reading itself, or the next reading of the same commit at that revision (the
+/// worktree's after the pull request's, or a new base) would reuse the first one's id. A refusal
+/// is the journal's, never a worktree git could not read.
 pub(crate) fn record_reading(domain: &dyn Runtime, task_id: &TaskId, reading: CommitReading) -> Result<(), DomainError> {
+    use alondra_engine_ports::journal::IntoDomainError as _;
+    use sha2::Digest as _;
     let state = domain.state();
+    let digest = sha2::Sha256::digest(serde_json::to_vec(&reading).map_err(|_| DomainError::new("invalid_input", "A reading Alondra could not encode"))?);
+    let digest: String = digest[..12].iter().map(|byte| format!("{byte:02x}")).collect();
     let envelope = alondra_domain_model::CommandEnvelope {
         protocol_version: alondra_domain_model::PROTOCOL_VERSION,
         data_epoch: state.data_epoch.clone(),
-        command_id: format!("commit-reading-{}-{}-{}", task_id.0, reading.commit, state.revision).into(),
+        command_id: format!("commit-reading-{}-{}-{}-{digest}", task_id.0, reading.commit, state.revision).into(),
         expected_revision: state.revision,
         command: Command::RecordCommitReading { task_id: task_id.clone(), reading },
     };
-    domain.execute_as_system(envelope).map(|_| ()).map_err(|error| delivery_unreadable(&error.to_string()))
+    domain.execute_as_system(envelope.clone()).map(|_| ()).map_err(|error| error.into_domain_error(&envelope))
 }
 
 /// Keeps what the validator's delivery showed of its specs for its card. A card without it says
@@ -1774,6 +1782,46 @@ mod tests {
         let state = with_pr(state_with(task(ExecutionRole::Implementer)), "ana/app", 1, &head);
         assert!(check(&repo, state).is_err());
         assert_eq!(check(&repo, state_with(task(ExecutionRole::Implementer))), Ok(DeliveryCheck::NotGated), "no worktree and no pull request deliver no commit");
+    }
+
+    /// What a final delivery of a pull request at `sha('a')` reads: the pull request's commit
+    /// against the base GitHub reports at `tip`, then the same commit at the task's worktree.
+    fn delivery_readings(tip: char) -> [CommitReading; 2] {
+        let reading = |worktree: bool, tip: Option<String>| serde_json::from_value(serde_json::json!({
+            "commit": sha('a'), "worktree": worktree, "specs": true, "base": sha('b'), "tip": tip,
+        })).expect("a reading as the daemon writes it");
+        [reading(false, Some(sha(tip))), reading(true, None)]
+    }
+
+    /// A task without stages reads only its pull request at its first delivery; once that reading
+    /// says the project uses specs, the task validates itself and every next delivery also reads
+    /// the worktree's commit. The pull request's reading, already the task's last, changes nothing,
+    /// so the worktree's reading of the same commit comes at the same revision.
+    #[test]
+    fn a_final_delivery_presented_again_records_its_readings_again_whatever_changed_since() {
+        use crate::engine_tests::engine_fixtures::owner::{Slice, TASK};
+        let slice = Slice::new();
+        let domain: &dyn Runtime = &*slice.domain;
+        let task = TaskId::from(TASK);
+        let [of_pr, _] = delivery_readings('c');
+        record_reading(domain, &task, of_pr).unwrap();
+        for (attempt, tip) in [(1, 'c'), (2, 'c'), (3, 'd'), (4, 'd')] {
+            for reading in delivery_readings(tip) {
+                record_reading(domain, &task, reading).unwrap_or_else(|error| panic!("attempt {attempt}: {error}"));
+            }
+            let state = domain.state();
+            let held = &state.tasks[&task].validation;
+            assert_eq!(held.reading_of(&sha('a'), false).and_then(|reading| reading.tip.clone()), Some(sha(tip)), "attempt {attempt}");
+            assert!(held.reading_of(&sha('a'), true).is_some(), "attempt {attempt}");
+        }
+    }
+
+    #[test]
+    fn a_reading_the_journal_refuses_says_why_and_never_that_the_worktree_is_unreadable() {
+        let slice = crate::engine_tests::engine_fixtures::owner::Slice::new();
+        let [reading, _] = delivery_readings('c');
+        let refused = record_reading(&*slice.domain, &TaskId::from("t-gone"), reading).unwrap_err();
+        assert_eq!(refused.code, "not_found", "{refused}");
     }
 }
 
