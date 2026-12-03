@@ -122,36 +122,111 @@ pub mod release {
         pass(domain, &mut rests, now + WAIT.wait, now + WAIT.wait, &WAIT);
     }
 
+    /// How long a release test waits for a state of the daemon before it fails with what the daemon
+    /// holds: far past what a whole run of the target takes on a loaded Mac, and short of the target's
+    /// own limit, so only a state that never comes reaches it, and it fails with its cause instead of
+    /// ending as a timeout that says nothing.
+    pub const STUCK_AFTER: std::time::Duration = std::time::Duration::from_secs(180);
+
+    /// When a wait of a release test stops waiting and fails.
+    #[derive(Clone, Copy)]
+    pub struct Deadline(std::time::Instant);
+
+    impl Deadline {
+        pub fn after(limit: std::time::Duration) -> Self {
+            Self(std::time::Instant::now() + limit)
+        }
+
+        pub fn passed(&self) -> bool {
+            std::time::Instant::now() >= self.0
+        }
+
+        fn left(&self) -> std::time::Duration {
+            self.0.saturating_duration_since(std::time::Instant::now())
+        }
+
+        /// Fails with what the daemon holds of `tasks` once the deadline passed.
+        pub fn check(&self, domain: &DomainRuntime, tasks: &[&str], waiting_for: &str) {
+            if self.passed() {
+                stuck(domain, tasks, waiting_for);
+            }
+        }
+    }
+
+    /// Fails the test with what the daemon holds of `tasks` while it waited for `waiting_for`: each
+    /// task's lifecycle journal, where it stands and its slot at the gate, the open cards, and the
+    /// owners and takeovers of the daemon's hosts.
+    pub fn stuck(domain: &DomainRuntime, tasks: &[&str], waiting_for: &str) -> ! {
+        let state = domain.state().unwrap();
+        let mut report = format!("the daemon never got to {waiting_for}");
+        for task in tasks {
+            let id = TaskId::from(*task);
+            let journal: Vec<String> = state.lifecycle_journal.get(&id).into_iter().flatten()
+                .map(|record| serde_json::to_value(record).unwrap()["kind"].as_str().unwrap_or_default().to_owned()).collect();
+            let standing = state.lifecycle_of(&id).map(|lifecycle| format!("host released {}, activity {:?}, {} pending input(s)",
+                lifecycle.host_released(), lifecycle.activity(), lifecycle.pending_inputs().len()));
+            report += &format!("\n{task}: {standing:?}; waits for a slot {}, holds one {}; journal {journal:?}",
+                domain.gate().waits_for_slot(&state, &id), domain.admission().gave_slot(&id));
+        }
+        let cards: Vec<&str> = state.interactions.values()
+            .filter(|card| !card.withdrawn && matches!(&card.payload, InteractionPayload::Question { answer: None, .. }))
+            .map(|card| card.id.0.as_str()).collect();
+        report += &format!("\nopen cards {cards:?}");
+        let owners = domain.sdk_owners().held.lock_or_recover("the SDK owners");
+        let ended = owners.iter().filter(|owner| owner.ended()).count();
+        let finished = owners.iter().filter(|owner| owner.thread.as_ref().is_none_or(std::thread::JoinHandle::is_finished)).count();
+        report += &format!("\nowners held {}, ended {ended}, threads finished {finished}; a takeover under way {}; host groups {:?}",
+            owners.len(), domain.retaking(), domain.node_groups());
+        drop(owners);
+        panic!("{report}");
+    }
+
     /// The daemon's looks until every task's host closed. An owner that finds its node still settling
     /// when it is asked refuses and forgets the request, so a look that asked once is not enough: the
     /// daemon asks again at its next look, and so does this.
     pub async fn close_resting_hosts(domain: &DomainRuntime, tasks: &[&str]) {
+        close_resting_hosts_by(domain, tasks, Deadline::after(STUCK_AFTER)).await;
+    }
+
+    pub async fn close_resting_hosts_by(domain: &DomainRuntime, tasks: &[&str], deadline: Deadline) {
         let released = || tasks.iter().all(|task| domain.read().state().lifecycle_of(&TaskId::from(*task)).is_ok_and(|lifecycle| lifecycle.host_released()));
         while !released() {
+            deadline.check(domain, tasks, "the release of every task's resting host");
             look_after_the_wait(domain);
             tokio::task::yield_now().await;
         }
-        until_released(domain, tasks).await;
+        until_released_by(domain, tasks, deadline).await;
     }
 
     pub async fn until_released(domain: &DomainRuntime, tasks: &[&str]) {
+        until_released_by(domain, tasks, Deadline::after(STUCK_AFTER)).await;
+    }
+
+    pub async fn until_released_by(domain: &DomainRuntime, tasks: &[&str], deadline: Deadline) {
         let mut changed = domain.subscribe();
         let released = |domain: &DomainRuntime| {
             let read = domain.read();
             tasks.iter().all(|task| read.state().lifecycle_of(&TaskId::from(*task)).is_ok_and(|lifecycle| lifecycle.host_released()))
         };
         let arrived = changed.wait_for(|_| released(domain));
-        arrived.await.unwrap();
-        let ended = async { while !domain.node_groups().is_empty() { tokio::task::yield_now().await } };
-        ended.await;
+        match tokio::time::timeout(deadline.left(), arrived).await {
+            Ok(arrived) => drop(arrived.unwrap()),
+            Err(_) => stuck(domain, tasks, "the release of every task's host"),
+        }
+        while !domain.node_groups().is_empty() {
+            deadline.check(domain, tasks, "the end of every host's process group");
+            tokio::task::yield_now().await;
+        }
         // An owner reads as ended, and lets go of its task's execution, before its thread drops its
         // driver. That drop withdraws the slot the gate gave the task (`owner_ended`): a look of the
         // gate that came before it has its slot withdrawn, and nothing looks again to give it back. So
         // the wait is for the thread to finish, which is after the drop.
         let settling = || domain.sdk_owners().held.lock_or_recover("the SDK owners").iter()
             .any(|owner| owner.ended.load(std::sync::atomic::Ordering::SeqCst) && owner.thread.as_ref().is_some_and(|thread| !thread.is_finished()));
-        let finished = async { while settling() { tokio::task::yield_now().await } };
-        finished.await;
+        while settling() {
+            deadline.check(domain, tasks, "the end of every ended owner's thread");
+            tokio::task::yield_now().await;
+        }
     }
 
     /// The gate's look, which gives the turns that wait a slot and takes over the tasks with no host.

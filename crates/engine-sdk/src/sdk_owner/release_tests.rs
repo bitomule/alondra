@@ -4,7 +4,7 @@ use crate::domain_runtime::DomainRuntime;
 use alondra_provider_claude::capabilities;
 use super::*;
 use crate::idle_release::{Rests, pass};
-use crate::sdk_owner::step_fixtures::release::{WAIT, close_resting_hosts, enable, tell, until_released};
+use crate::sdk_owner::step_fixtures::release::{Deadline, STUCK_AFTER, WAIT, close_resting_hosts, close_resting_hosts_by, enable, stuck, tell, until_released, until_released_by};
 #[cfg(not(feature = "real-hosts"))]
 use crate::sdk_owner::step_fixtures::release::{gate_look, look_after_the_wait};
 
@@ -14,9 +14,13 @@ use crate::sdk_owner::step_fixtures::release::{gate_look, look_after_the_wait};
 /// single look finds that owner busy, closes nothing, and the wait for the release never ends.
 async fn look_until_released(domain: &DomainRuntime, task: &str) {
     let released = |domain: &DomainRuntime| domain.read().state().lifecycle_of(&TaskId::from(task)).is_ok_and(|lifecycle| lifecycle.host_released());
+    let deadline = Deadline::after(STUCK_AFTER);
     let mut changed = domain.subscribe();
     let taken_over = changed.wait_for(|_| !released(domain));
-    taken_over.await.unwrap();
+    match tokio::time::timeout(STUCK_AFTER, taken_over).await {
+        Ok(taken_over) => drop(taken_over.unwrap()),
+        Err(_) => stuck(domain, &[task], "the takeover of the closed node"),
+    }
     let mut rests = Rests::default();
     let mut now = alondra_core::now_millis();
     loop {
@@ -25,9 +29,10 @@ async fn look_until_released(domain: &DomainRuntime, task: &str) {
         if released(domain) {
             break;
         }
+        deadline.check(domain, &[task], "the release of the host that took the node over");
         tokio::task::yield_now().await;
     }
-    until_released(domain, &[task]).await;
+    until_released_by(domain, &[task], deadline).await;
 }
 
 #[cfg(not(feature = "real-hosts"))]
@@ -531,6 +536,41 @@ async fn a_node_whose_host_closed_while_it_rests_holds_no_capability_until_its_s
     slice.domain.stop_sdk_owners();
 }
 
+#[cfg(not(feature = "real-hosts"))]
+// 3 December: a whole run of the target ended at Bazel's limit with one release test still waiting,
+// and nothing said what it waited for. A wait of these tests for a state that never comes fails at
+// its deadline with where the task stood.
+#[tokio::test(flavor = "multi_thread")]
+#[should_panic(expected = "the daemon never got to the release of every task's resting host")]
+async fn a_host_still_open_at_the_deadline_fails_the_wait_for_its_release_instead_of_hanging_it() {
+    let slice = Slice::new();
+    resting_node(&slice);
+    close_resting_hosts_by(&slice.domain, &[TASK], Deadline::after(std::time::Duration::ZERO)).await;
+}
+
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+#[should_panic(expected = "the daemon never got to the release of every task's host")]
+async fn a_release_not_come_by_the_deadline_fails_the_wait_for_it_instead_of_hanging_it() {
+    let slice = Slice::new();
+    resting_node(&slice);
+    until_released_by(&slice.domain, &[TASK], Deadline::after(std::time::Duration::ZERO)).await;
+}
+
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_wait_that_fails_says_where_the_task_stood() {
+    let slice = Slice::new();
+    resting_node(&slice);
+    let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| stuck(&slice.domain, &[TASK], "a state that never comes"))).unwrap_err();
+    let report = failed.downcast_ref::<String>().unwrap();
+    for part in ["the daemon never got to a state that never comes", &format!("{TASK}: Ok(\"host released false"), "waits for a slot false, holds one ",
+        "journal [", "open cards [", "owners held 1, ended 0, threads finished 0; a takeover under way false"] {
+        assert!(report.contains(part), "{part:?} is not in {report}");
+    }
+    slice.domain.stop_sdk_owners();
+}
+
 /// A model selection of Claude's fixture catalog, as a launch records it.
 fn claude_selection() -> alondra_core::model_selection::TaskSelection {
     use alondra_core::model_selection::*;
@@ -662,9 +702,14 @@ async fn measured_went_on_after(slice: &mut Slice, tokens: u64, ago: alondra_cor
     tell(slice, TASK, "Now the changelog.").await;
     let mut changed = slice.domain.subscribe();
     // Each change of the domain is looked at until the message reached Claude or the task ended up
-    // somewhere it cannot go on from; how long the hosts take to start is the machine's, not the
-    // test's to judge.
+    // somewhere it cannot go on from. How long the hosts take to start is the machine's to judge,
+    // so the deadline is far past any run: only a message that never arrives reaches it, and the
+    // failure says where the task stood.
+    let deadline = Deadline::after(STUCK_AFTER);
     loop {
+        if deadline.passed() {
+            stuck(&slice.domain, &[TASK], &format!("handing Claude the message; its prompts {:?}, its starts {:?}", slice.prompts(), slice.starts()));
+        }
         let open = slice.domain.store.lock_or_exit("the domain store").provider_transition(&task).unwrap().is_some();
         let pending = slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].pending_selection.is_some();
         if !open && !pending && slice.prompts().last().is_some_and(|prompt| prompt.ends_with("Now the changelog.")) { break }
