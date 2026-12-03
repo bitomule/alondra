@@ -236,7 +236,7 @@ fn held_task_of_an_earlier_daemon() -> (alondra_store_sqlite::testing::Fixture, 
         runtime.own(scope_of(&state), |owner| owner.stage_observation(&native, 1, &batch(&execution, cursor), &Normalizer::Facts(facts), no_home(), false)).unwrap();
     };
     observe(1, vec![Observation::Available, Observation::TurnStarted { input, turn: turn.clone() }]);
-    let refusal = ApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: None, ..Default::default() };
+    let refusal = ApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: None, verdict: alondra_provider_contract::Verdict::Usage { resets_at: None }, ..Default::default() };
     observe(2, vec![Observation::TurnEnded { turn, outcome: TurnOutcome::ApiFailed(refusal), disposition: TurnDisposition::Reusable }]);
     assert!(runtime.read().state().claude_held().iter().any(|held| held.hold == ProviderHold::Usage), "the limit holds the task");
     (fixture, runtime)

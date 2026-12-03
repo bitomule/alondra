@@ -4,6 +4,7 @@
 mod agent;
 mod context;
 mod decision;
+mod failure;
 mod mcp;
 mod normalizer;
 mod said;
@@ -17,6 +18,7 @@ pub use alondra_provider_host::{
 pub use context::{context_event, sdk_message};
 pub use mcp::{ClaudeMcpServers, mcp_traits};
 pub use normalizer::background_left;
+pub use failure::classify_failure;
 pub use session_worktrees::SubagentNotes;
 
 /// Opaque technical worker. The application owns SQL, policy and publication.
@@ -51,6 +53,8 @@ pub fn native_exited(observation: &alondra_provider_contract::OrderedObservation
 mod controller_tests;
 #[cfg(test)]
 mod conformance_tests;
+#[cfg(test)]
+mod failure_tests;
 #[cfg(all(test, feature = "sdk_fixture"))]
 mod sdk_tests;
 #[cfg(all(test, any(feature = "sdk_fixture", feature = "host_model")))]

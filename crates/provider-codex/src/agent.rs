@@ -58,6 +58,9 @@ impl NativeProvider for Codex {
     fn codex_message(batch: &OrderedObservation) -> Option<Value> {
         crate::context::native_message(batch)
     }
+    fn classify_failure(failure: &alondra_provider_contract::ApiFailure) -> alondra_provider_contract::Verdict {
+        crate::classify_failure(failure).unwrap_or(alondra_provider_contract::Verdict::None)
+    }
 }
 
 /// What a Codex execution's binding lets the domain ask of it, and what its sessions can do. A

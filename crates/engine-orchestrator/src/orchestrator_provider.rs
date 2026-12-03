@@ -83,6 +83,28 @@ pub(crate) fn record_limit(domain: &dyn alondra_engine_ports::Runtime, selection
     }
 }
 
+/// `provider` failed for everyone at `at` (`down`), or answered again. Recording that it is up
+/// again changes nothing while it already is.
+pub(crate) fn record_provider_health(domain: &dyn alondra_engine_ports::Runtime, provider: alondra_core::accounts::Provider, down: bool, at: alondra_core::Millis) {
+    use alondra_domain_model::{Command, CommandEnvelope, HealthState, PROTOCOL_VERSION};
+    let read = domain.read();
+    if !down && read.state().provider_health(provider) == HealthState::Healthy {
+        return;
+    }
+    let envelope = CommandEnvelope {
+        protocol_version: PROTOCOL_VERSION,
+        data_epoch: read.state().data_epoch.clone(),
+        command_id: format!("provider-health-{}-{down}-{at}-{}", provider.as_str(), read.state().revision).as_str().into(),
+        expected_revision: read.state().revision,
+        command: Command::RecordProviderHealth { provider, down, at },
+    };
+    drop(read);
+    match domain.execute_as_system(envelope) {
+        Ok(_) => log!("{} is {} on this Mac", provider.display_name(), if down { "not answering" } else { "answering again" }),
+        Err(error) => log!("could not record whether {} answers: {error}", provider.display_name()),
+    }
+}
+
 /// The provider refused the account's native policy before any work: it takes no new work until
 /// the account itself changes. Nothing is recorded when the account already changed during the batch.
 pub(crate) fn record_policy_refused(domain: &dyn alondra_engine_ports::Runtime, selection: &BatchSelection, now: alondra_core::Millis) {

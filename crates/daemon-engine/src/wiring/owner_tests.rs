@@ -1008,7 +1008,7 @@ fn a_codex_turn_the_usage_limit_ended_holds_its_task_even_when_its_account_is_no
     let input=runtime.read().state().lifecycle_of(&task()).unwrap().pending_inputs()[0].clone();let turn=TurnId::new("codex-limit-turn").unwrap();
     let observe=|cursor:u64,facts:Vec<Observation>|{let state=Arc::clone(runtime.read().state());runtime.own(scope_of(&state),|owner|owner.stage_observation(&native,1,&batch(&execution,cursor),&Normalizer::Facts(facts),no_home(),false)).unwrap();};
     observe(1,vec![Observation::Available,Observation::TurnStarted{input,turn:turn.clone()}]);
-    observe(2,vec![Observation::TurnEnded{turn,outcome:TurnOutcome::ApiFailed(ApiFailure {error:"rate_limit".into(),status:Some(429),resets_at:Some(4_102_444_800), ..Default::default() }), disposition: alondra_provider_contract::TurnDisposition::Reusable }]);
+    observe(2,vec![Observation::TurnEnded{turn,outcome:TurnOutcome::ApiFailed(ApiFailure {error:"rate_limit".into(),status:Some(429),resets_at:Some(4_102_444_800), verdict:alondra_provider_contract::Verdict::Usage{resets_at:Some(4_102_444_800)}, ..Default::default() }), disposition: alondra_provider_contract::TurnDisposition::Reusable }]);
     let state=runtime.read();
     assert!(state.state().claude_held().iter().any(|held|held.task==task() && held.hold==ProviderHold::Usage),"the limit holds the task until the provider's reset");
 }

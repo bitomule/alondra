@@ -17,7 +17,7 @@ fn held(provider: Provider, accounts: Vec<AccountStatus>, on: &str, resets_at: O
     task.provider = provider;
     task.account = Some(AccountId::parse(on).unwrap());
     state.accounts = accounts;
-    let failure = SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at, ..Default::default() };
+    let failure = SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at, verdict: alondra_domain_model::ProviderVerdict::Usage { resets_at }, ..Default::default() };
     state.hold_on_claude(&"t-1".into(), ProviderHold::Usage, &failure, &mut vec![], &mut alondra_domain_model::Lifecycles::new()).unwrap();
     state
 }

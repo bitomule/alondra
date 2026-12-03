@@ -52,7 +52,7 @@
                 "kind": "view"
               },
               "struck": false,
-              "subtitle": "Claude API · retries by itself · Add the CSV export",
+              "subtitle": "Claude has not answered since 09:00 · Alondra tries it again by itself · Add the CSV export",
               "title": "Add the CSV export"
             },
             {
@@ -77,7 +77,7 @@
                 "kind": "view"
               },
               "struck": false,
-              "subtitle": "Claude API · retries by itself · Add the CSV export",
+              "subtitle": "Claude has not answered since 09:00 · Alondra tries it again by itself · Add the CSV export",
               "title": "Add the PDF export"
             },
             {
@@ -102,7 +102,7 @@
                 "kind": "view"
               },
               "struck": false,
-              "subtitle": "Claude API · retries by itself · Add the CSV export",
+              "subtitle": "Claude has not answered since 09:00 · Alondra tries it again by itself · Add the CSV export",
               "title": "Add the JSON export"
             }
           ],

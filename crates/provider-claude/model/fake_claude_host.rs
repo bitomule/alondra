@@ -76,12 +76,15 @@ pub struct ApiError {
     pub said: Option<String>,
     /// The usage limit refuses without saying when it resets.
     pub without_reset: bool,
+    /// The statuses of the API retries Claude Code makes before it gives up.
+    pub retried: Vec<u16>,
 }
 
 impl ApiError {
-    /// The error an expired sign-in ends every turn with.
+    /// The error an expired sign-in ends every turn with, as Claude Code words it.
     pub fn signed_out() -> Self {
-        Self { error: "authentication_failed".into(), status: Some(401), ..Self::default() }
+        Self { error: "authentication_failed".into(), status: Some(401),
+            said: Some("Failed to authenticate. API Error: 401 OAuth token has expired · Please run /login".into()), ..Self::default() }
     }
 }
 
@@ -1461,6 +1464,11 @@ impl ClaudeModel {
                     self.emit(host, state, "status", json!({"type": "rate_limit_event", "uuid": event, "session_id": host.session,
                         "rate_limit_info": info}));
                 }
+                for (attempt, status) in error.retried.iter().enumerate() {
+                    let retry = self.uuid();
+                    self.emit(host, state, "status", json!({"type": "system", "subtype": "api_retry", "uuid": retry, "session_id": host.session,
+                        "attempt": attempt + 1, "max_retries": 10, "retry_delay_ms": 500, "error_status": status, "error": "server_error"}));
+                }
                 let unused = json!({"input_tokens": 0, "output_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0,
                     "cache_creation": {"ephemeral_5m_input_tokens": 0, "ephemeral_1h_input_tokens": 0}});
                 let content: Vec<Value> = error.said.iter().map(|said| json!({"type": "text", "text": said})).collect();
@@ -1755,11 +1763,24 @@ fn native_ids(payload: &Value) -> Value {
 }
 
 /// What the API answers a turn the fake native Claude refuses, `signed-out`, `overloaded` or
-/// `rate-limited`.
+/// `rate-limited`, or one of the failures `SCRIPTED_FAILURES` names.
 fn refusal(prompt: &str) -> Option<ApiError> {
     [("signed-out", 401), ("overloaded", 529), ("rate-limited", 429)].into_iter()
         .find(|(script, _)| prompt.ends_with(script)).map(|(_, status)| scripted_refusal(status))
+        .or_else(|| SCRIPTED_FAILURES.iter().find(|(script, ..)| prompt.ends_with(script)).map(|(_, status, error, said, retried)|
+            ApiError { error: (*error).into(), status: Some(*status), said: Some((*said).into()), retried: retried.to_vec(), ..ApiError::default() }))
 }
+
+/// The failures a prompt ending in their keyword gets, as Claude Code reports them: status, error,
+/// text and the statuses of the retries before it.
+const SCRIPTED_FAILURES: [(&str, u16, &str, &str, &[u16]); 6] = [
+    ("revoked-401", 401, "authentication_failed", "OAuth token revoked · Please run /login", &[]),
+    ("doubtful-401", 401, "authentication_failed", "Failed to authenticate. API Error: 401", &[]),
+    ("retried-503-then-403", 403, "authentication_failed", "Failed to authenticate. API Error: 403 Attention Required! | Cloudflare", &[503, 503]),
+    ("cloudflare-403", 403, "authentication_failed", "Failed to authenticate. API Error: 403 Attention Required! | Cloudflare", &[]),
+    ("account-on-hold", 403, "account_on_hold", "Your account is on hold", &[]),
+    ("api-error", 500, "server_error", "API Error: 500 Internal server error", &[500]),
+];
 
 fn scripted_refusal(status: u16) -> ApiError {
     let (error, said) = match status {
@@ -1767,7 +1788,7 @@ fn scripted_refusal(status: u16) -> ApiError {
         429 => ("rate_limit", LIMIT_TEXT),
         _ => ("server_error", "API Error: 529 Overloaded"),
     };
-    ApiError { error: error.into(), status: Some(status), detail: None, said: Some(said.into()), without_reset: false }
+    ApiError { error: error.into(), status: Some(status), said: Some(said.into()), ..ApiError::default() }
 }
 
 /// The plan Claude's own turn first asks to leave plan mode with: longer than Alondra takes.

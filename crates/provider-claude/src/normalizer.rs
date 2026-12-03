@@ -10,6 +10,7 @@ use alondra_provider_contract::{
     AdapterError, ApiFailure, DecisionKind as ContractDecisionKind, DecisionResponse, InputStage, McpServerReport, McpSignInReport, Observation, OrderedObservation, TurnDisposition, TurnOutcome, UsageReport, UsageWindow,
     UsageWindowKind,
 };
+use crate::failure::classify_failure;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -79,6 +80,10 @@ struct Checkpoint {
     /// the next turn the limit ends carries it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     limit_resets_at: Option<u64>,
+    /// The statuses of the API retries Claude Code made since the model last answered or a turn
+    /// ended, the latest last: Claude Code retries before a turn of ours opens.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    retried: Vec<Option<u16>>,
     /// The background tasks Claude Code listed as live last, by task id: each list replaces the
     /// one before, and a Claude that starts again has none until it lists them.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
@@ -309,6 +314,8 @@ fn public_context(event: &Event) -> Vec<alondra_store::TaskContextItem> {
     if native.parent_tool_use_id.is_some() || payload.get("parent_tool_use_id").is_some_and(|parent| !parent.is_null()) { return vec![]; }
     let kind = payload.get("type").and_then(Value::as_str).unwrap_or_default();
     if !matches!(kind, "assistant" | "user") { return vec![]; }
+    // The message Claude Code ends a failed turn with is the provider's error, not the model's words.
+    if kind == "assistant" && payload.get("error").is_some_and(|error| !error.is_null()) { return vec![]; }
     let Some(content) = payload.pointer("/message/content").and_then(Value::as_array) else { return vec![]; };
     let identity = payload.get("uuid").and_then(Value::as_str).or(native.message_id.as_deref()).map(str::to_owned).unwrap_or_else(|| format!("cursor-{}", event.cursor));
     let mut items = vec![];
@@ -516,7 +523,7 @@ fn fold(
             // The native Claude opens each prompt with init: a turn still open ended without a
             // result to read.
             if let Some(turn) = state.turn.take() {
-                let failure = turn.api_failure(None, turn.resets_at.or(state.limit_resets_at));
+                let failure = turn.api_failure(&state.retried, None, turn.resets_at.or(state.limit_resets_at));
                 facts.push(Observation::TurnEnded {
                     turn: TurnId::new(turn.id).map_err(|_| AdapterError::InvalidObservation)?,
                     outcome: match failure {
@@ -526,6 +533,7 @@ fn fold(
                     disposition: TurnDisposition::Reusable,
                 });
                 state.limit_resets_at = None;
+                state.retried.clear();
             }
             // A prompt no input of ours started and no work woke: Claude goes on by itself, as
             // when a subagent hands its report back after the last turn ended.
@@ -562,7 +570,7 @@ fn fold(
             Some("idle") => {
                 state.running = None;
                 if let Some(turn) = state.turn.take() {
-                    let failure = turn.api_failure(None, turn.resets_at.or(state.limit_resets_at));
+                    let failure = turn.api_failure(&state.retried, None, turn.resets_at.or(state.limit_resets_at));
                     facts.push(Observation::TurnEnded {
                         turn: TurnId::new(turn.id).map_err(|_| AdapterError::InvalidObservation)?,
                         outcome: match failure {
@@ -572,6 +580,7 @@ fn fold(
                         disposition: TurnDisposition::Reusable,
                     });
                     state.limit_resets_at = None;
+                    state.retried.clear();
                 }
                 let listed = &state.listed;
                 state.work.retain(|task, _| listed.contains(task));
@@ -612,6 +621,13 @@ fn fold(
     }
     if kind == "system" {
         match payload.get("subtype").and_then(Value::as_str) {
+            // Claude Code retries a failing request itself; what it retried tells an outage apart.
+            Some("api_retry") => {
+                if state.retried.len() == RETRIES_KEPT {
+                    state.retried.remove(0);
+                }
+                state.retried.push(payload.get("error_status").and_then(Value::as_u64).and_then(|status| u16::try_from(status).ok()));
+            }
             Some("task_started") => {
                 let task = string(payload, "task_id")?;
                 let turn = state.turn.as_ref().ok_or(AdapterError::Unsupported)?;
@@ -842,6 +858,7 @@ fn fold(
                 // same turn (the Mac slept mid-response): the model answering after it ends that
                 // error.
                 None => {
+                    state.retried.clear();
                     if turn.error.take().is_some() {
                         turn.error_detail = None;
                         turn.error_said = None;
@@ -872,7 +889,7 @@ fn fold(
             }
         }
         let status = payload.get("api_error_status").and_then(Value::as_u64).and_then(|status| u16::try_from(status).ok());
-        let outcome = match turn.api_failure(status, turn.resets_at.or(state.limit_resets_at)) {
+        let outcome = match turn.api_failure(&state.retried, status, turn.resets_at.or(state.limit_resets_at)) {
             Some(failure) => TurnOutcome::ApiFailed(failure),
             // Claude Code ends the turn it was asked to interrupt by aborting its stream.
             None if payload.get("terminal_reason").and_then(Value::as_str) == Some("aborted_streaming") => TurnOutcome::Interrupted,
@@ -888,6 +905,7 @@ fn fold(
         });
         state.turn = None;
         state.limit_resets_at = None;
+        state.retried.clear();
     }
     Ok(facts)
 }
@@ -905,8 +923,11 @@ pub(crate) fn decision_response(kind: ContractDecisionKind) -> DecisionResponse 
 
 impl LogicalTurn {
     /// The API error the turn ended with, when Claude Code reported one it did not go on from.
-    fn api_failure(&self, status: Option<u16>, resets_at: Option<u64>) -> Option<ApiFailure> {
-        Some(ApiFailure { error: self.error.clone()?, status, resets_at, detail: self.error_detail.clone(), said: self.error_said.clone() })
+    fn api_failure(&self, retried: &[Option<u16>], status: Option<u16>, resets_at: Option<u64>) -> Option<ApiFailure> {
+        let mut failure = ApiFailure { error: self.error.clone()?, status, resets_at, detail: self.error_detail.clone(), said: self.error_said.clone(),
+            retried: retried.to_vec(), ..ApiFailure::default() };
+        failure.verdict = classify_failure(&failure);
+        Some(failure)
     }
 }
 fn live_work(state: &Checkpoint) -> Result<BTreeSet<WorkId>, AdapterError> {
@@ -1083,6 +1104,15 @@ fn worktree_facts(payload: &Value, state: &mut Checkpoint) -> Vec<Observation> {
     }
     facts
 }
+/// A failure with nothing but its category, status and reset, as the adapter would classify it.
+#[cfg(test)]
+fn api(error: &str, status: Option<u16>, resets_at: Option<u64>) -> ApiFailure {
+    let mut failure = ApiFailure { error: error.into(), status, resets_at, ..ApiFailure::default() };
+    failure.verdict = classify_failure(&failure);
+    failure
+}
+/// How many of a turn's API retries it keeps.
+const RETRIES_KEPT: usize = 16;
 /// Most characters of what Claude Code wrote of an API error that Alondra keeps.
 const MAX_ERROR_SAID: usize = 300;
 /// What the synthetic message of an API error says, on one line: Claude Code's own words.
@@ -1163,6 +1193,7 @@ fn account_plan(payload: &Value) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alondra_provider_contract::Verdict;
     use alondra_agent_protocol::{Execution, NativeCorrelation, SdkEventKind, TaskExecution};
     use alondra_foundation::{AgentId, DataEpoch, InputId, TaskId};
     use serde_json::json;
@@ -1336,7 +1367,7 @@ mod tests {
         fold(&failed, &session(), &mut state, input).unwrap();
         assert_eq!(fold(&init, &session(), &mut state, input).unwrap()[0], Observation::TurnEnded {
             turn: TurnId::new(format!("claude-message:{REPLY}")).unwrap(),
-            outcome: TurnOutcome::ApiFailed(ApiFailure { error: "server_error".into(), status: None, resets_at: None, ..Default::default() }),
+            outcome: TurnOutcome::ApiFailed(api("server_error", None, None)),
             disposition: TurnDisposition::Reusable,
         });
     }
@@ -2135,7 +2166,32 @@ mod tests {
             json!({"type":"result","uuid":SECOND,"subtype":"success","is_error":true,"api_error_status":401,"terminal_reason":"api_error","user_message_uuid":FIRST}),
         ]);
         assert!(!facts.contains(&Observation::ModelAnswered), "{facts:?}");
-        assert_eq!(failure(&facts), Some(ApiFailure { error: "authentication_failed".into(), status: Some(401), resets_at: None, ..Default::default() }));
+        assert_eq!(failure(&facts), Some(api("authentication_failed", Some(401), None)));
+        assert_eq!(failure(&facts).map(|failure| failure.verdict), Some(Verdict::Doubtful), "a bare 401 is checked before it is believed");
+    }
+    // 13 Nov: Claude Code retried 503s, then ended the turn with Cloudflare's challenge page as a
+    // 403 labelled authentication_failed. The adapter reads an outage, never the account.
+    #[test]
+    fn retried_503s_then_cloudflares_403_end_the_turn_as_an_outage() {
+        let facts = turn_end(&mut state(), vec![
+            json!({"type":"system","subtype":"api_retry","attempt":1,"max_retries":10,"retry_delay_ms":500,"error_status":503,"error":"server_error","uuid":SECOND}),
+            json!({"type":"system","subtype":"api_retry","attempt":2,"max_retries":10,"retry_delay_ms":1000,"error_status":503,"error":"server_error","uuid":SECOND}),
+            json!({"type":"assistant","uuid":REPLY,"parent_tool_use_id":null,"user_message_uuid":FIRST,"user_message_uuids":[FIRST],"error":"authentication_failed",
+                "message":{"content":[{"type":"text","text":"Failed to authenticate. API Error: 403 Attention Required! | Cloudflare"}]}}),
+            json!({"type":"result","uuid":SECOND,"subtype":"success","is_error":true,"api_error_status":403,"terminal_reason":"api_error","user_message_uuid":FIRST}),
+        ]);
+        let failure = failure(&facts).expect("the turn failed");
+        assert_eq!(failure.retried, vec![Some(503), Some(503)]);
+        assert_eq!(failure.verdict, Verdict::Outage);
+    }
+    #[test]
+    fn a_revoked_sign_in_ends_the_turn_with_its_session_lost() {
+        let facts = turn_end(&mut state(), vec![
+            json!({"type":"assistant","uuid":REPLY,"parent_tool_use_id":null,"user_message_uuid":FIRST,"user_message_uuids":[FIRST],"error":"authentication_failed",
+                "message":{"content":[{"type":"text","text":"OAuth token revoked · Please run /login"}]}}),
+            json!({"type":"result","uuid":SECOND,"subtype":"success","is_error":true,"api_error_status":401,"terminal_reason":"api_error","user_message_uuid":FIRST}),
+        ]);
+        assert_eq!(failure(&facts).expect("the turn failed").verdict, Verdict::SessionLost);
     }
     #[test]
     fn a_forbidden_request_keeps_its_status_and_a_rejected_limit_its_reset() {
@@ -2149,7 +2205,7 @@ mod tests {
             json!({"type":"rate_limit_event","uuid":SECOND,"rate_limit_info":{"status":"rejected","resetsAt":4_102_444_800_u64,"rateLimitType":"five_hour"}}),
             json!({"type":"result","uuid":SECOND,"is_error":true,"api_error_status":429,"terminal_reason":"blocking_limit","user_message_uuid":FIRST}),
         ]);
-        assert_eq!(failure(&limited), Some(ApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: Some(4_102_444_800), ..Default::default() }));
+        assert_eq!(failure(&limited), Some(api("rate_limit", Some(429), Some(4_102_444_800))));
     }
     // Claude Code 2.1.300 always reports SessionStart hooks, before init: a plugin with hooks,
     // the user's or Alondra's, must not stop the task.
@@ -2170,7 +2226,7 @@ mod tests {
             json!({"type":"assistant","uuid":REPLY,"parent_tool_use_id":null,"user_message_uuid":FIRST,"user_message_uuids":[FIRST],"error":"Not Logged In"}),
             json!({"type":"result","uuid":SECOND,"is_error":true,"api_error_status":"401","user_message_uuid":FIRST}),
         ]);
-        assert_eq!(failure(&facts), Some(ApiFailure { error: "unknown".into(), status: None, resets_at: None, ..Default::default() }));
+        assert_eq!(failure(&facts), Some(api("unknown", None, None)));
     }
     // A subagent's message that names inputs is evidence: only root messages consume ours.
     #[test]
@@ -2231,7 +2287,7 @@ mod tests {
         let facts = fold(&failing(result(), &[(Subtype, "success_is_error")]), &session(), &mut state, input).unwrap();
         assert_eq!(facts, vec![Observation::TurnEnded {
             turn: TurnId::new(format!("claude-message:{REPLY}")).unwrap(),
-            outcome: TurnOutcome::ApiFailed(ApiFailure { error: "billing_error".into(), status: None, resets_at: None, ..Default::default() }),
+            outcome: TurnOutcome::ApiFailed(api("billing_error", None, None)),
             disposition: TurnDisposition::Reusable,
         }], "the API's failure comes first");
     }
@@ -2329,7 +2385,7 @@ mod tests {
         assert!(facts.iter().all(|fact| !matches!(fact, Observation::TurnEnded { .. })), "{facts:?}");
         assert_eq!(ended, vec![Observation::TurnEnded {
             turn: woken,
-            outcome: TurnOutcome::ApiFailed(ApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: Some(1_792_972_800), ..Default::default() }),
+            outcome: TurnOutcome::ApiFailed(api("rate_limit", Some(429), Some(1_792_972_800))),
             disposition: TurnDisposition::Reusable,
         }]);
     }

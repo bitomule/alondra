@@ -6,7 +6,7 @@ use alondra_provider_host::{HostScope, InputRecord};
 use alondra_agent_application::{Normalization, ObservationMetadata, ObservationNormalizer};
 use alondra_agent_protocol::{Body, DecisionKind, DecisionOutcome, FramedReader, Observation as WireObservation};
 use alondra_foundation::{InputId, MessageUuid, TurnId};
-use alondra_provider_contract::{runs_gh_pr_close, AdapterError, ApiFailure, DecisionKind as ContractDecisionKind, DecisionResponse, InputStage, Observation, OrderedObservation, TurnDisposition, TurnOutcome};
+use alondra_provider_contract::{runs_gh_pr_close, AdapterError, ApiFailure, DecisionKind as ContractDecisionKind, DecisionResponse, InputStage, Observation, OrderedObservation, TurnDisposition, TurnOutcome, Verdict};
 use alondra_store::{ContextSource, TaskContextItem};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -463,12 +463,12 @@ fn failed_outcome(error: &Value) -> Result<TurnOutcome, AdapterError> {
     let data = error.get("data").filter(|data| data.is_object());
     let http = data.and_then(|data| data.get("code")).and_then(Value::as_u64).and_then(|status| u16::try_from(status).ok());
     let grpc = data.and_then(|data| string(data, "status"));
-    let api = |error: &str, status: Option<u16>| TurnOutcome::ApiFailed(ApiFailure { error: error.into(), status, resets_at: None, ..Default::default() });
+    let api = |error: &str, status: Option<u16>, verdict: Verdict| TurnOutcome::ApiFailed(ApiFailure { error: error.into(), status, verdict, ..ApiFailure::default() });
     Ok(match (http, grpc) {
-        (Some(429), _) | (_, Some("RESOURCE_EXHAUSTED")) => api("rate_limit", Some(429)),
-        (Some(401), _) | (_, Some("UNAUTHENTICATED")) => api("authentication_failed", Some(401)),
-        (Some(403), _) | (_, Some("PERMISSION_DENIED")) => api("permission_error", Some(403)),
-        (Some(status @ 500..=599), _) => api("api_error", Some(status)),
+        (Some(429), _) | (_, Some("RESOURCE_EXHAUSTED")) => api("rate_limit", Some(429), Verdict::Usage { resets_at: None }),
+        (Some(401), _) | (_, Some("UNAUTHENTICATED")) => api("authentication_failed", Some(401), Verdict::SessionLost),
+        (Some(403), _) | (_, Some("PERMISSION_DENIED")) => api("permission_error", Some(403), Verdict::Doubtful),
+        (Some(status @ 500..=599), _) => api("api_error", Some(status), Verdict::Outage),
         _ => TurnOutcome::Failed { code: format!("agy_{code}") },
     })
 }
@@ -569,12 +569,13 @@ mod tests {
     #[test]
     fn errors_with_and_without_structured_data() {
         let outcome = |error: Value| failed_outcome(&error).unwrap();
-        let api = |error: &str, status: u16| TurnOutcome::ApiFailed(ApiFailure { error: error.into(), status: Some(status), resets_at: None, ..Default::default() });
-        assert_eq!(outcome(json!({"code": -32603, "data": {"code": 429, "status": "RESOURCE_EXHAUSTED"}})), api("rate_limit", 429));
-        assert_eq!(outcome(json!({"code": -32603, "data": {"status": "RESOURCE_EXHAUSTED"}})), api("rate_limit", 429));
-        assert_eq!(outcome(json!({"code": -32603, "data": {"code": 401, "status": "UNAUTHENTICATED"}})), api("authentication_failed", 401));
-        assert_eq!(outcome(json!({"code": -32603, "data": {"code": 403, "status": "PERMISSION_DENIED"}})), api("permission_error", 403));
-        assert_eq!(outcome(json!({"code": -32603, "data": {"code": 503, "status": "UNAVAILABLE"}})), api("api_error", 503));
+        let api = |error: &str, status: u16, verdict: Verdict| TurnOutcome::ApiFailed(ApiFailure { error: error.into(), status: Some(status), verdict, ..ApiFailure::default() });
+        assert_eq!(outcome(json!({"code": -32603, "data": {"code": 429, "status": "RESOURCE_EXHAUSTED"}})), api("rate_limit", 429, Verdict::Usage { resets_at: None }));
+        assert_eq!(outcome(json!({"code": -32603, "data": {"status": "RESOURCE_EXHAUSTED"}})), api("rate_limit", 429, Verdict::Usage { resets_at: None }));
+        assert_eq!(outcome(json!({"code": -32603, "data": {"code": 401, "status": "UNAUTHENTICATED"}})), api("authentication_failed", 401, Verdict::SessionLost));
+        assert_eq!(outcome(json!({"code": -32603, "data": {"code": 403, "status": "PERMISSION_DENIED"}})), api("permission_error", 403, Verdict::Doubtful),
+            "a 403 says neither a lost session nor an outage: it is checked before it is believed");
+        assert_eq!(outcome(json!({"code": -32603, "data": {"code": 503, "status": "UNAVAILABLE"}})), api("api_error", 503, Verdict::Outage));
         assert_eq!(outcome(json!({"code": -32603})), TurnOutcome::Failed { code: "agy_-32603".into() });
         assert_eq!(outcome(json!({"code": -32000, "data": "Quota exceeded, retry later"})), TurnOutcome::Failed { code: "agy_-32000".into() }, "text is never read");
         assert!(failed_outcome(&json!({"message": "no code"})).is_err());

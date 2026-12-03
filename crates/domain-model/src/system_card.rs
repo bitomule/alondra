@@ -41,6 +41,8 @@ pub enum SystemCard {
         signed_out: bool,
     },
     TurnEnded,
+    /// A turn the provider refused: the account, or the task's request. Its card asks the user.
+    TurnRefused { verdict: crate::ProviderVerdict },
     Stalled,
     SessionEnded,
     HandoffDoubt,

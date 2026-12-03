@@ -896,10 +896,25 @@ fn carrying_on_tells_the_task_how_to_go_on_and_cancelling_ends_it() {
     assert_aggregate_rules(&s);
 }
 
+/// The failure Claude's adapter hands over for these test categories; the adapter's own tests
+/// cover how it reads Claude Code's errors.
+fn failure(error: &str, status: Option<u16>) -> SdkApiFailure {
+    use alondra_domain_model::{ProviderVerdict, RefusalReason, RequestProblem};
+    let verdict = match (error, status) {
+        ("authentication_failed", Some(403)) => ProviderVerdict::Doubtful,
+        ("authentication_failed", _) => ProviderVerdict::SessionLost,
+        ("billing_error", _) => ProviderVerdict::Refused { reason: RefusalReason::Billing },
+        ("rate_limit", _) => ProviderVerdict::Usage { resets_at: None },
+        ("invalid_request", _) => ProviderVerdict::RequestProblem { problem: RequestProblem::InvalidRequest },
+        _ => ProviderVerdict::Outage,
+    };
+    SdkApiFailure::new(error, status, verdict).at(FAILED_AT)
+}
+const FAILED_AT: alondra_core::Millis = 1_790_000_000_000;
 fn fail_turn(s: &mut DomainState, id: &str, turn: &str, error: &str, status: Option<u16>) -> CommandOutcome {
     must(s, Actor::System, Command::RecordTurnBoundary {
         task_id: id.into(), generation: 1, turn: turn.into(),
-        failure: Some(SdkApiFailure { error: error.into(), status, resets_at: None, ..Default::default() }), failed: None })
+        failure: Some(failure(error, status)), failed: None })
 }
 fn sign_in_cards(s: &DomainState) -> Vec<&Interaction> {
     s.interactions.values().filter(|i| i.id.0.starts_with(SIGNED_OUT_PREFIX) && s.open(i)).collect()
@@ -993,7 +1008,7 @@ fn an_outage_or_the_usage_limit_is_listed_once_unannounced_and_a_probe_lets_exac
     let outage = fail_turn(&mut s, "t", "turn-1", "overloaded", Some(529));
     fail_turn(&mut s, "u", "turn-1", "server_error", Some(500));
     let usage = must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "v".into(), generation: 1, turn: "turn-1".into(),
-        failure: Some(SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: Some(4_102_444_800), ..Default::default() }), failed: None });
+        failure: Some(SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: Some(4_102_444_800), verdict: alondra_domain_model::ProviderVerdict::Usage { resets_at: Some(4_102_444_800) }, ..Default::default() }), failed: None });
     assert_eq!((notices(&outage), notices(&usage)), (0, 0), "never announced");
     assert!(listed_holds(&s).is_empty(), "the outage waits for Alondra's retry and the limit for its reset, without a card: {:?}", listed_holds(&s));
     assert_eq!(held(&s), [("t".into(), ProviderHold::Outage), ("u".into(), ProviderHold::Outage), ("v".into(), ProviderHold::Usage)]);
@@ -1052,14 +1067,14 @@ fn an_outage_card_shows_only_once_a_retry_fails_too_with_what_claude_code_said()
 
 fn usage_turn(s: &mut DomainState, id: &str, resets_at: u64) {
     must(s, Actor::System, Command::RecordTurnBoundary { task_id: id.into(), generation: 1, turn: "turn-1".into(),
-        failure: Some(SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: Some(resets_at), ..Default::default() }), failed: None });
+        failure: Some(SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: Some(resets_at), verdict: alondra_domain_model::ProviderVerdict::Usage { resets_at: Some(resets_at) }, ..Default::default() }), failed: None });
 }
 #[test]
 fn the_usage_limit_is_a_wait_of_its_task_and_never_a_card_for_the_user() {
     let mut s = world();
     sdk_turn(&mut s, "t", "a");
     let outcome = must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(),
-        failure: Some(SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: Some(4_102_444_800), ..Default::default() }), failed: None });
+        failure: Some(SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: Some(4_102_444_800), verdict: alondra_domain_model::ProviderVerdict::Usage { resets_at: Some(4_102_444_800) }, ..Default::default() }), failed: None });
     assert_eq!(notices(&outcome), 0);
     assert_eq!(s.live_state(&"t".into()), Some(alondra_domain::LiveState::WaitingCapacity(alondra_domain::Capacity::Usage)));
     assert!(listed_holds(&s).is_empty(), "no card in Waiting for You: {:?}", listed_holds(&s));
@@ -1079,7 +1094,7 @@ fn a_codex_limit_waits_without_a_card_and_shows_no_reset_its_refusal_did_not_giv
     s.account_usage.push(AccountUsage { provider: alondra_core::accounts::Provider::Codex, account: alondra_core::accounts::AccountId::default_account(), plan: None, day_start: None,
         windows: vec![UsageWindow { measured_at: 1, reading: WindowReading { kind: WindowKind::Other("codex:account:primary:10080".into()), used: Share::FULL, exhausted: true, resets_at: Some(5_000) } }] });
     must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(),
-        failure: Some(SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: None, ..Default::default() }), failed: None });
+        failure: Some(SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: None, verdict: alondra_domain_model::ProviderVerdict::Usage { resets_at: None }, ..Default::default() }), failed: None });
     assert_eq!(held(&s), [("t".into(), ProviderHold::Usage)]);
     assert!(listed_holds(&s).is_empty(), "no card in Waiting for You: {:?}", listed_holds(&s));
     assert!(s.usage_resets_by_task(1).is_empty(), "only a reset its provider gave with the refusal is shown");
@@ -1104,7 +1119,7 @@ fn a_turn_that_hits_the_limit_while_the_limit_already_holds_its_task_ends_on_the
         RuntimeObservation::WorkContinued { continuation: "claude-notification:bash".into() },
     ] });
     must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-2".into(),
-        failure: Some(SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: Some(4_102_444_800), ..Default::default() }), failed: None });
+        failure: Some(SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: Some(4_102_444_800), verdict: alondra_domain_model::ProviderVerdict::Usage { resets_at: Some(4_102_444_800) }, ..Default::default() }), failed: None });
     assert_eq!(kinds(&s, "t").last().map(String::as_str), Some("turn_ended"), "the end of the turn is recorded");
     assert_eq!(s.live_state(&"t".into()), Some(usage), "the task still waits for the usage limit");
     assert_eq!(held(&s), [("t".into(), ProviderHold::Usage)], "on one card");
@@ -1125,7 +1140,7 @@ fn a_turn_the_limit_ends_while_the_api_holds_its_task_waits_for_the_limit_instea
         RuntimeObservation::TurnUnprompted { turn: "turn-2".into() },
     ] });
     must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-2".into(),
-        failure: Some(SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: Some(4_102_444_800), ..Default::default() }), failed: None });
+        failure: Some(SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: Some(4_102_444_800), verdict: alondra_domain_model::ProviderVerdict::Usage { resets_at: Some(4_102_444_800) }, ..Default::default() }), failed: None });
     assert!(outage(&s).withdrawn, "the API answered, with the limit");
     assert_eq!(held(&s), [("t".into(), ProviderHold::Usage)]);
     assert_eq!(s.live_state(&"t".into()), Some(alondra_domain::LiveState::WaitingCapacity(alondra_domain::Capacity::Usage)));
@@ -1235,10 +1250,12 @@ fn the_api_answering_on_any_account_lets_every_task_the_outage_held_go_on() {
     fail_turn(&mut s, "u", "turn-1", "overloaded", Some(529));
     usage_turn(&mut s, "v", 4_102_448_400);
     assert!(listed_holds(&s).is_empty(), "the API waits for Alondra's retry, and the limit for its reset, without a card: {:?}", listed_holds(&s));
+    assert_eq!(s.provider_health(alondra_core::accounts::Provider::Claude).down_since(), Some(FAILED_AT));
     must(&mut s, Actor::System, Command::ProbeClaudeAccess { provider: alondra_core::accounts::Provider::Claude, hold: ProviderHold::Outage, account: None });
     turn_on_resumed(&mut s, "t", "turn-2");
     must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![RuntimeObservation::ModelAnswered] });
     assert_eq!(held(&s), [("v".into(), ProviderHold::Usage)], "the API works for the work account too; its limit still stands");
+    assert_eq!(s.provider_health(alondra_core::accounts::Provider::Claude).down_since(), None, "an answer marks the provider up again");
     assert_aggregate_rules(&s);
 }
 
@@ -1297,7 +1314,8 @@ fn a_403_on_every_task_is_one_hold_on_the_api_and_no_refusal() {
     fail_turn(&mut s, "t", "turn-2", "authentication_failed", Some(403));
     assert_eq!(held(&s).len(), 2, "the probe fails with the other still waiting: still the API");
     assert_eq!(refusal_cards(&s), Vec::<String>::new());
-    assert_eq!(listed_holds(&s).len(), 1, "Waiting for You lists one hold: {:?}", listed_holds(&s));
+    assert!(listed_holds(&s).is_empty(), "an outage waits silently: {:?}", listed_holds(&s));
+    assert_eq!(s.provider_health(alondra_core::accounts::Provider::Claude).down_since(), Some(FAILED_AT), "the provider reads down since its first failure");
     assert_aggregate_rules(&s);
 }
 
@@ -2439,7 +2457,8 @@ fn a_codex_outage_probe_and_answer_do_not_release_claudes_outage() {
     let mut s=world(); mixed_default_accounts(&mut s,AccountState::SignedIn);
     sdk_turn_on_provider(&mut s,Provider::Claude,"t","a","turn-1",None); sdk_turn_on_provider(&mut s,Provider::Codex,"u","b","turn-1",None);
     fail_turn(&mut s,"t","turn-1","overloaded_error",Some(503)); fail_turn(&mut s,"u","turn-1","overloaded_error",Some(503));
-    assert_eq!(listed_holds(&s).len(),1,"Codex's outage is a card of its own; Claude's waits for Alondra's retry without one");
+    assert!(listed_holds(&s).is_empty(),"both outages wait silently: {:?}",listed_holds(&s));
+    assert!(s.provider_health(Provider::Codex).down_since().is_some() && s.provider_health(Provider::Claude).down_since().is_some(),"each provider is down on its own");
     assert_eq!(s.claude_held().len(),2,"outages of different services never group together");
     must(&mut s,Actor::System,Command::ProbeClaudeAccess {provider:Provider::Codex,hold:ProviderHold::Outage,account:None});
     assert_eq!(held(&s),[("t".into(),ProviderHold::Outage)]);

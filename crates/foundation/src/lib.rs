@@ -14,9 +14,11 @@ pub mod save;
 mod execution;
 mod mcp;
 mod poll;
+mod provider_failure;
 pub use execution::*;
 pub use mcp::*;
 pub use poll::{readable, readable_unless_rung};
+pub use provider_failure::*;
 
 /// Whether this process runs under `bazel test`, which sets `BAZEL_TEST` (launchd never does): what
 /// only tests need, such as a Claude home of their own, is decided here at run time.

@@ -172,6 +172,11 @@ pub(super) fn clock(at: &str) -> &str {
     at.get(11..16).unwrap_or(at)
 }
 
+/// «14:05»: `at` in the Mac's local time.
+pub(super) fn clock_at(at: alondra_core::Millis) -> String {
+    clock(&alondra_foundation::log::local_iso(at.div_euclid(1000) as _, 0)).to_owned()
+}
+
 /// The moment the task's current step began, as a clock time.
 fn since_clock(task: &Task, context: &RenderContext<'_>) -> Option<String> {
     node_of(task, context).and_then(|node| node.state_since.clone()).or_else(|| task_since(task, context)).map(|at| clock(&at).to_owned())
@@ -274,7 +279,13 @@ fn waiting(task: &Task, waits: WaitsFor, context: &RenderContext<'_>) -> Present
             Some(paused) => common::api_wait_label(paused, context),
             None => {
                 let provider = provider_name(task);
-                tf!(lang, "{provider} API · retries by itself", "API de {provider} · reintenta sola")
+                match context.domain.provider_health(task.provider).down_since() {
+                    Some(since) => {
+                        let at = clock_at(since);
+                        tf!(lang, "{provider} has not answered since {at} · Alondra tries it again by itself", "{provider} no responde desde las {at} · Alondra lo vuelve a probar sola")
+                    }
+                    None => tf!(lang, "{provider} API · retries by itself", "API de {provider} · reintenta sola"),
+                }
             }
         },
         WaitsFor::Tasks => tasks_fact(task, context),

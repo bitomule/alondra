@@ -5,7 +5,7 @@ use alondra_core::accounts::{AccountId, Provider};
 
 fn refused(s: &mut DomainState, task: &str, turn: &str, resets_at: Option<u64>) {
     must(s, Actor::System, Command::RecordTurnBoundary { task_id: task.into(), generation: 1, turn: turn.into(),
-        failure: Some(SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at, ..Default::default() }), failed: None });
+        failure: Some(SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at, verdict: alondra_domain_model::ProviderVerdict::Usage { resets_at }, ..Default::default() }), failed: None });
 }
 
 fn three_held() -> DomainState {

@@ -758,7 +758,23 @@ impl Executor {
                 self.rested(&mut runtime, &run);
                 self.save(&runtime)
             }
+            BatchEnd::ProviderFailed { verdict: alondra_foundation::Verdict::Outage } => {
+                log!("orchestrator: batch {} met an outage of {}: it goes on elsewhere or when the provider answers again", run.id, selection.account.provider.display_name());
+                crate::orchestrator_provider::record_provider_health(&*self.domain, selection.account.provider, true, now_millis());
+                self.finish(&run, State::Retryable, Some("orchestrator_provider_down"))?;
+                runtime.active_run = None;
+                runtime.last_error = None;
+                runtime.failure = None;
+                runtime.retry_at = None;
+                self.rested(&mut runtime, &run);
+                self.save(&runtime)
+            }
+            BatchEnd::ProviderFailed { verdict } => {
+                let why = output.stream.error.clone().unwrap_or_else(|| format!("The provider failed the batch: {verdict:?}"));
+                self.failed(runtime, &run, why, None)
+            }
             BatchEnd::Handled => {
+                crate::orchestrator_provider::record_provider_health(&*self.domain, selection.account.provider, false, now_millis());
                 if let Some(conversation) = runtime.conversation.as_mut().filter(|conversation| conversation.id == conversation_id) {
                     conversation.said(output.stream.note.as_deref());
                 }
@@ -1670,6 +1686,39 @@ mod tests {
         assert!(prompt.contains("(no task of its own): A node that waits holds no memory"), "{prompt}");
         assert!(prompt.contains("Before create_task, compare each such Request with the open Tasks listed below")
             && prompt.contains("close the Request with close_request and folded_into naming that Task (outcome folded)"), "{prompt}");
+    }
+
+    // With Claude the only provider and Claude failing for everyone, the orchestrator neither
+    // counts a failure nor grows its wait nor asks the user: it waits for the outage probe, tries
+    // once when the probe is due, and Claude answering brings it back.
+    #[tokio::test]
+    async fn an_outage_of_the_only_provider_waits_for_its_probe_without_a_card_or_a_growing_wait() {
+        for marker in ["fixture:cloudflare-403", "fixture:api-error"] {
+            let f = fixture();
+            f.mark(marker);
+            ask_orchestrator(&f, 1);
+            f.tick().await;
+            let runtime = load(&f.executor.home).unwrap();
+            assert_eq!(runtime.consecutive_failures, 0, "{marker}: an outage is no failure of the batch");
+            assert!(runtime.active_run.is_none() && runtime.retry_at.is_none() && runtime.failure.is_none(), "{marker}: {runtime:?}");
+            let state = f.domain().state();
+            assert!(state.provider_health(Provider::Claude).down_since().is_some(), "{marker}: Claude is down on this Mac");
+            assert!(!state.interactions.values().any(|i| !i.withdrawn && matches!(i.system_card,
+                Some(SystemCard::BatchProblem { .. } | SystemCard::StuckProblem | SystemCard::LaunchProblem { .. }))), "{marker}: no card");
+            drop(state);
+            let tried = f.attempts().len();
+            for _ in 0..3 { f.tick().await; }
+            assert_eq!(f.attempts().len(), tried, "{marker}: nothing is sent to a provider that is down before its probe is due");
+            let state = f.domain().state();
+            f.domain().execute_as_system(CommandEnvelope { protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: format!("probe-due-{marker}").as_str().into(), expected_revision: state.revision,
+                command: Command::RecordProviderHealth { provider: Provider::Claude, down: true, at: now_millis() - OUTAGE_PROBE - 1 } }).unwrap();
+            drop(state);
+            f.clear_marker();
+            f.tick().await;
+            assert_eq!(f.attempts().len(), tried + 1, "{marker}: one try once the probe is due");
+            assert!(unhandled(f.domain()).is_empty(), "{marker}: the kept request is handled when Claude answers");
+            assert_eq!(f.domain().state().provider_health(Provider::Claude), HealthState::Healthy, "{marker}");
+        }
     }
 
     #[tokio::test]

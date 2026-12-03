@@ -53,7 +53,8 @@ impl Usage {
 impl OrchestratorEngine for Engine {
     fn select_account(&self, runtime: &dyn Runtime, _: &Path, intent: &TaskSelection, now: Millis) -> Result<SelectionDecision, DomainError> {
         let state = runtime.state();
-        let eligible = alondra_core::usage::eligible_account_keys(&state.account_order, &state.accounts, &state.account_usage, now);
+        let mut eligible = alondra_core::usage::eligible_account_keys(&state.account_order, &state.accounts, &state.account_usage, now);
+        eligible.retain(|key| !state.provider_health(key.provider).holds_new_work(now));
         if eligible.is_empty() {
             return Err(DomainError::new("account_unavailable", "No account is signed in with available quota"));
         }

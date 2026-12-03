@@ -3631,6 +3631,29 @@ At `68770a298`; this machine was outside the audited scope (M-ENGINE-9 pointed a
   `error` after a real, final API error of the same turn; if it did, that outage would read as a completed turn and
   open no hold.
 
+### M-ENGINE-31 · Health of a provider on this Mac (`HealthState`, explicit)
+
+```toml state-machine
+id = "M-ENGINE-31"
+code = ["crates/domain-model/src/api_failure.rs::HealthState", "crates/domain-model/src/provider_access.rs::provider_down", "crates/domain-model/src/provider_access.rs::provider_up", "crates/daemon-engine/src/accounts.rs::select_for_node_with_tools"]
+truth = ["sqlite:provider_health"]
+states = "crates/domain-model/src/api_failure.rs::HealthState"
+variants = ["Healthy", "Down"]
+initial = ["Healthy"]
+transitions = ["Healthy -> Down", "Down -> Down", "Down -> Healthy"]
+```
+
+- **Kind**: explicit. **Defined in**: `DomainState.provider_health: Vec<ProviderHealth { provider, state }>`;
+  a provider with no row is `Healthy`. Persisted in the `provider_health` table, read back on load.
+- **Transitions**: a turn whose adapter reads an `Outage` verdict holds its task (M-ENGINE-28) and marks its provider
+  `Down { since, last_probe, next_probe }` (`hold_on_claude` → `provider_down`); a provider already down keeps its
+  `since` and moves its `next_probe` `OUTAGE_PROBE` after the new failure. The orchestrator records the same with
+  `RecordProviderHealth` when its batch ends on an outage. The model answering for any task of the provider
+  (`claude_answered`), or a handled orchestrator batch, marks it `Healthy` again.
+- **Effects**: no card and no push. While `holds_new_work(now)` (down and the probe not due), account selection for a
+  new node and for the orchestrator leaves the provider out; Settings and the waiting task say since when it has not
+  answered.
+
 ### M-ENGINE-29 · Card for a queue that memory holds with no node working (`memory_card`, implicit, memory only)
 
 ```toml state-machine

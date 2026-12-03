@@ -315,7 +315,7 @@ impl<'connection> OwnerTransaction<'connection> {
                     if let TurnOutcome::ApiFailed(failure)=outcome
                         && account_fresh
                         && limits_hold(alondra_core::accounts::Provider::from_driver(binding.driver()))
-                        && alondra_domain_model::classify_sdk(&failure.error,failure.status)==Some(alondra_domain_model::SdkFailureKind::Usage)
+                        && matches!(failure.verdict, alondra_foundation::Verdict::Usage { .. })
                     {
                         let account=self.draft.state.tasks.get(&task_id).ok_or_else(||DomainError::new("not_found","Task missing"))?.account_key();
                         let provider=alondra_core::accounts::Provider::from_driver(binding.driver()).ok_or_else(||DomainError::new("unknown_provider","The native quota observation has no supported driver"))?;
@@ -339,9 +339,10 @@ impl<'connection> OwnerTransaction<'connection> {
                     }
                     let (failure, failed) = match outcome {
                         TurnOutcome::Completed => (None, None),
-                        TurnOutcome::ApiFailed(failure) if !account_fresh && alondra_domain_model::classify_sdk(&failure.error,failure.status)!=Some(alondra_domain_model::SdkFailureKind::Usage) => (None,Some("stale_native_account_observation".into())),
+                        TurnOutcome::ApiFailed(failure) if !account_fresh && !matches!(failure.verdict, alondra_foundation::Verdict::Usage { .. }) => (None,Some("stale_native_account_observation".into())),
                         TurnOutcome::ApiFailed(failure) => {
-                            (Some(SdkApiFailure { error: failure.error.clone(), status: failure.status, resets_at: failure.resets_at, detail: failure.detail.clone(), said: failure.said.clone() }), None)
+                            (Some(SdkApiFailure { error: failure.error.clone(), status: failure.status, resets_at: failure.resets_at, detail: failure.detail.clone(), said: failure.said.clone(),
+                                verdict: failure.verdict.clone(), at: Some(alondra_core::now_millis()) }), None)
                         }
                         TurnOutcome::Failed { code } => (None, Some(code.clone())),
                         TurnOutcome::Interrupted => (None, Some(alondra_provider_contract::INTERRUPTED.into())),
@@ -582,7 +583,7 @@ impl<'connection> OwnerTransaction<'connection> {
             }
             if let Command::RecordTurnBoundary { task_id, generation, turn, failure, failed } = &envelope.command {
                 let hold = failure.as_ref()
-                    .filter(|failure| alondra_domain_model::classify_sdk(&failure.error, failure.status).and_then(alondra_domain_model::ProviderHold::for_failure).is_some())
+                    .filter(|failure| alondra_domain_model::ProviderHold::for_failure(&failure.verdict).is_some())
                     .map(|failure| CommandEnvelope {
                         command_id: format!("{}:hold", envelope.command_id.0).as_str().into(),
                         command: Command::RecordClaudeHold { task_id: task_id.clone(), generation: *generation, failure: failure.clone() },

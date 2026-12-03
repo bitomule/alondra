@@ -116,6 +116,7 @@ fn run(batch: Batch, spawned: impl FnOnce() -> anyhow::Result<()>, cancelled: &A
 
     }
     stop(host, &batch.directory, (!output.stream.storage_failure).then_some(configuration.state_directory.as_path()));
+    output.stream.classify(|failure| batches.classify_failure(failure));
     output
 }
 

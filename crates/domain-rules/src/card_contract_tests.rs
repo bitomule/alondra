@@ -63,6 +63,7 @@ fn sample(kind: SystemCardKind) -> SystemCard {
         K::ClaudeUsage => SystemCard::ClaudeUsage { resets_at: None },
         K::HostLost => SystemCard::HostLost { signed_out: false },
         K::TurnEnded => SystemCard::TurnEnded,
+        K::TurnRefused => SystemCard::TurnRefused { verdict: alondra_domain_model::ProviderVerdict::Outage },
         K::Stalled => SystemCard::Stalled,
         K::SessionEnded => SystemCard::SessionEnded,
         K::HandoffDoubt => SystemCard::HandoffDoubt,

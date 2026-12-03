@@ -247,6 +247,16 @@ fn bounded_public(text: &str, max: usize) -> String {
 }
 fn failure(error: &Value, stream: &mut Stream) {
     if error.is_null() { return; }
+    let (variant, fields) = match &error["codexErrorInfo"] {
+        Value::String(kind) => (kind.clone(), &Value::Null),
+        Value::Object(map) => map.iter().next().map_or((String::new(), &Value::Null), |(kind, fields)| (kind.clone(), fields)),
+        _ => (String::new(), &Value::Null),
+    };
+    stream.failure = Some(alondra_provider_contract::ApiFailure {
+        error: variant,
+        status: fields["httpStatusCode"].as_u64().and_then(|status| u16::try_from(status).ok()),
+        ..Default::default()
+    });
     let kind = error["codexErrorInfo"].as_str();
     stream.limited |= kind == Some("usageLimitExceeded");
     let message = error["message"].as_str().unwrap_or("The native turn failed");
@@ -328,6 +338,7 @@ fn run(batch: Batch, spawned: impl FnOnce() -> anyhow::Result<()>, cancelled: &A
         if exited || matches!(report.kind.as_str(), "invalid_native_transition" | "native_policy_refused") { break; }
     }
     stop(host, &batch.directory, (!output.stream.storage_failure).then_some(configuration.state_directory.as_path()));
+    output.stream.classify(|failure| batches.classify_failure(failure));
     output
 }
 /// Stops the batch's host, and deletes its folder, `spent`, once it ended: one whose batch could

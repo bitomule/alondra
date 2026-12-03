@@ -46,12 +46,14 @@ pub enum ProviderHold {
 }
 
 impl ProviderHold {
-    pub fn for_failure(kind: SdkFailureKind) -> Option<Self> {
-        match kind {
-            SdkFailureKind::SignedOut => Some(Self::SignedOut),
-            SdkFailureKind::Outage => Some(Self::Outage),
-            SdkFailureKind::Usage => Some(Self::Usage),
-            SdkFailureKind::NeedsUser => None,
+    /// The wait a verdict asks for. A doubtful authentication error waits out the API like an
+    /// outage: nothing proves the account lost its session.
+    pub fn for_failure(verdict: &ProviderVerdict) -> Option<Self> {
+        match verdict {
+            ProviderVerdict::SessionLost => Some(Self::SignedOut),
+            ProviderVerdict::Outage | ProviderVerdict::Doubtful => Some(Self::Outage),
+            ProviderVerdict::Usage { .. } => Some(Self::Usage),
+            ProviderVerdict::Refused { .. } | ProviderVerdict::RequestProblem { .. } | ProviderVerdict::None => None,
         }
     }
     /// Who a task this hold pauses waits on: the user signs in; Alondra waits out the API and the limit.
@@ -152,6 +154,24 @@ fn last_hold<'a>(journal: &'a Journal, cards: &BTreeMap<InteractionId, Interacti
 }
 
 impl DomainState {
+    /// How `provider` answers on this Mac.
+    pub fn provider_health(&self, provider: Provider) -> HealthState {
+        self.provider_health.iter().find(|health| health.provider == provider).map_or(HealthState::Healthy, |health| health.state.clone())
+    }
+
+    /// `provider` failed for everyone at `at`: down since then, or since it already was.
+    pub fn provider_down(&mut self, provider: Provider, at: alondra_core::Millis) {
+        let previous = self.provider_health.iter().find(|health| health.provider == provider).map(|health| health.state.clone());
+        let state = HealthState::down(previous.as_ref(), at);
+        self.provider_health.retain(|health| health.provider != provider);
+        self.provider_health.push(ProviderHealth { provider, state });
+    }
+
+    /// `provider` answered: it is up again.
+    pub fn provider_up(&mut self, provider: Provider) {
+        self.provider_health.retain(|health| health.provider != provider);
+    }
+
     /// The Claude hold `card` stands for, when it is one of Alondra's hold cards.
     pub fn claude_hold(&self, card: &InteractionId) -> Option<ProviderHold> {
         self.interactions.get(card).and_then(ProviderHold::of)
@@ -267,15 +287,20 @@ impl DomainState {
     }
 
     /// The cards of Claude's holds Waiting for You shows: the oldest open one of each hold of each
-    /// account, and none of one a probe runs for. A quiet card of the API is never one: until
-    /// Alondra's retry fails too, the user hears nothing of it. The others wait in the queue, out
-    /// of sight.
+    /// account, and none of one a probe runs for. A card of the API is never one: its tasks wait
+    /// silently and go on when the provider answers again, and Settings says since when it does
+    /// not answer. Only this Mac failing to reach the API at all, which the user can fix, shows,
+    /// once Alondra's retry failed too. The others wait in the queue, out of sight.
     pub fn shown_claude_cards(&self) -> BTreeSet<InteractionId> {
         let probing = self.probing();
         let mut oldest: BTreeMap<(Provider, ProviderHold, Option<AccountId>), &Interaction> = BTreeMap::new();
         for card in self.interactions.values().filter(|i| i.author == Author::System && self.open(i)) {
             let Some(waits_for) = self.provider_card_waits_for(card) else { continue };
-            if probing.contains(&waits_for) || matches!(card.system_card, Some(SystemCard::ClaudeOutage { quiet: true, .. })) {
+            let silent_outage = match &card.system_card {
+                Some(SystemCard::ClaudeOutage { quiet, detail, .. }) => *quiet || !unreachable_api(detail.as_deref()),
+                _ => false,
+            };
+            if probing.contains(&waits_for) || silent_outage {
                 continue;
             }
             let first = oldest.entry(waits_for).or_insert(card);
@@ -313,6 +338,9 @@ impl DomainState {
     /// next turn meets the hold again if it still holds. Nor does a lifecycle that cannot wait now.
     pub fn hold_on_claude(&mut self, task: &TaskId, hold: ProviderHold, failure: &SdkApiFailure, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<(), DomainError> {
         let resets_at = failure.resets_at;
+        if hold == ProviderHold::Outage && let Some(at) = failure.at {
+            self.provider_down(self.task_account_key(task).provider, at);
+        }
         let standing = self.lifecycle(lifecycles, task)?.cards().into_iter()
             .find(|(_, reason)| *reason == LifecycleWait::Pause)
             .map(|(card, _)| card.clone());
@@ -367,6 +395,7 @@ impl DomainState {
                 self.resume_held(&held, None, lifecycles)?;
             }
         }
+        self.provider_up(account.provider);
         if let Some(status) = self.accounts.iter_mut().find(|status| status.provider == account.provider && status.id == account.account && status.state == AccountState::SignedOut) {
             status.state = AccountState::SignedIn;
             status.sign_ins += 1;

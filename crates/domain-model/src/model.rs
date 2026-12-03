@@ -1629,6 +1629,9 @@ pub struct DomainState {
     /// What each account last said of its usage.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub account_usage: Vec<alondra_core::usage::AccountUsage>,
+    /// The providers this Mac saw fail for everyone, and those that answered again since.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub provider_health: Vec<crate::ProviderHealth>,
     /// How this Mac merges PRs when the user presses merge or accepts a result, if the PR's
     /// repository allows it (`MergeMethod::for_pr`).
     #[serde(default, skip_serializing_if = "MergeMethod::is_default")]
@@ -1686,6 +1689,7 @@ impl DomainState {
             model_profiles: BTreeMap::new(),
             model_profiles_version: String::new(),
             account_usage: Vec::new(),
+            provider_health: Vec::new(),
             merge_method: MergeMethod::default(),
             branch_update: BranchUpdate::default(),
             disk_short: false,

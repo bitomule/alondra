@@ -1048,6 +1048,13 @@ pub enum Command {
         provider: alondra_core::accounts::Provider,
         account: alondra_core::accounts::AccountId,
     },
+    /// The daemon saw `provider` fail for everyone at `at` (`down`), or answer again: its work
+    /// waits silently while it is down, and new work goes elsewhere.
+    RecordProviderHealth {
+        provider: alondra_core::accounts::Provider,
+        down: bool,
+        at: Millis,
+    },
     /// The daemon's schedule: one task held by `hold` goes on, to probe whether Claude works again;
     /// for a limit, one of `account`'s when it names one.
     ProbeClaudeAccess {
