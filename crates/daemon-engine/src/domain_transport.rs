@@ -1322,7 +1322,7 @@ mod tests {
         command(&domain, Actor::Agent { agent_id: "session-a".into() }, "pr", Command::RegisterPr {
             task_id: "task-session-a".into(), pr_id: "pr".into(), host: "github.com".into(),
             repository: "owner/repo".into(), number: 7, head: head.into(), base: "main".into(),
-            allowed_methods: vec![MergeMethod::Squash],
+            allowed_methods: vec![MergeMethod::Squash], branch: None,
         });
         command(&domain, Actor::Agent { agent_id: "session-a".into() }, "present", Command::PresentResult {
             checklist: Vec::new(),
@@ -1645,7 +1645,7 @@ mod tests {
         command(&domain, agent_actor(), "pr", Command::RegisterPr {
             task_id: "task".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
             number: 7, head: "0123456789abcdef0123456789abcdef01234567".into(), base: "main".into(),
-            allowed_methods: vec![MergeMethod::Squash],
+            allowed_methods: vec![MergeMethod::Squash], branch: None,
         });
         let state = domain.state();
         assert_eq!(unregistered_pr_text(&state, "github.com", "Owner/Repo", 7), None);

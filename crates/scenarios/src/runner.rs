@@ -666,7 +666,7 @@ impl Context<'_> {
                     number: *number,
                     head,
                     base: self.github.base_of(*number),
-                    allowed_methods: vec![MergeMethod::Squash, MergeMethod::Merge],
+                    allowed_methods: vec![MergeMethod::Squash, MergeMethod::Merge], branch: None,
                 }).await?;
             }
             Step::Present { task, id, prs, text, body, refused, scenarios, links, says, omits, naming_head } => {

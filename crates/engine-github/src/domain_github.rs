@@ -626,7 +626,7 @@ pub mod tests {
         });
         command(domain, Actor::Agent { agent_id: "a".into() }, "pr", Command::RegisterPr {
             task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-            number: 7, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+            number: 7, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
         });
         verified(domain, 7);
         command(domain, Actor::Agent { agent_id: "a".into() }, "present", Command::PresentResult {
@@ -647,7 +647,7 @@ pub mod tests {
         command(domain, Actor::System, &format!("verify-{number}"), Command::ObservePrAddress {
             pr_id: domain.state().unwrap().pull_requests.values().find(|pr| pr.number == number).unwrap().id.clone(),
             read: alondra_domain_model::PrRead::Address { repository: "owner/repo".into() }, read_started_at: crate::pr_identity::read_start(),
-            verdict: alondra_domain_model::PrAddressVerdict::Confirmed { key: read.key, locator: read.locator, current_repository: read.repository },
+            verdict: alondra_domain_model::PrAddressVerdict::Confirmed { key: read.key, locator: read.locator, current_repository: read.repository, branch: None },
         });
     }
 
@@ -661,7 +661,7 @@ pub mod tests {
         });
         let register = Command::RegisterPr {
             task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-            number: 7, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+            number: 7, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
         };
         command(domain, Actor::Agent { agent_id: "a".into() }, "pr", register.clone());
         command(domain, Actor::Agent { agent_id: "a".into() }, "present", Command::PresentResult {
@@ -965,7 +965,7 @@ pub mod tests {
                 number: 8,
                 head: HEAD.into(),
                 base: "main".into(),
-                allowed_methods: vec![MergeMethod::Squash],
+                allowed_methods: vec![MergeMethod::Squash], branch: None,
             },
         );
 
@@ -1103,7 +1103,7 @@ pub mod tests {
         });
         command(domain, Actor::Agent { agent_id: "a".into() }, "pr", Command::RegisterPr {
             task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-            number: 7, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+            number: 7, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
         });
     }
 
@@ -1368,7 +1368,7 @@ pub mod tests {
             review_prs: true, dependencies: BTreeSet::new(), stack: None, launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")) });
         command(&domain, Actor::Agent { agent_id: "b".into() }, "pr-2", Command::RegisterPr {
             task_id: "t2".into(), pr_id: "a-pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-            number: 1, head: OTHER.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash] });
+            number: 1, head: OTHER.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
         let reopening = domain.clone();
         let observer = Hooked { github: FakeObserver::new(), on: 1, unreadable_after_close: false,
             hook: std::sync::Mutex::new(Some(Box::new(move || command(&reopening, Actor::User { user_id: "u".into() }, "reopen",

@@ -20,7 +20,7 @@ pub(super) fn merged_on_the_limit(post_merge: bool) -> DomainState {
     let mut s = on_codex();
     must(&mut s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
-        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     if post_merge {
         must(&mut s, node("a"), Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("Publish the release".into()), waits_for: vec![] });
@@ -128,7 +128,7 @@ impl World {
         match act {
             Act::RegisterPr => drop(self.run(node("a"), Command::RegisterPr {
                 task_id: task(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
-                head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+                head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
             })?),
             Act::DeclarePostMerge => drop(self.run(node("a"), Command::DeclarePostMergeWork { task_id: task(), reason: Some("Publish the release".into()), waits_for: vec![] })?),
             Act::Present { pr } => {
