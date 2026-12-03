@@ -201,6 +201,13 @@ mod from_the_map {
         action.options.iter().all(|option| matches!(&option.link, Some(Link::View { key }) if key.starts_with("task_specs:t-1:") && key.contains(part)))
     }
 
+    fn links(action: &Action) -> Vec<String> {
+        action.options.iter().map(|option| match &option.link {
+            Some(Link::View { key }) => key.clone(),
+            other => panic!("{} opens {other:?}", option.label),
+        }).collect()
+    }
+
     fn plan_map() -> SpecMap {
         the_map(&with_map(&planned(), Lang::En, "task_specs:t-1"))
     }
@@ -211,13 +218,24 @@ mod from_the_map {
         let map = plan_map();
         let spec = action(&map, "spec:billing.partial", "e");
         assert_eq!((spec.label.as_str(), choices(spec)), ("Edit", vec!["The spec", "Diagram “Refund flow”"]));
-        assert!(opens(spec, "task_specs:t-1:"));
+        let spec_handle = model_specs::handle(PARTIAL_PATH);
+        let scenario_handle = model_specs::scenario_handle(PARTIAL_PATH, "part");
+        assert_eq!(links(spec), [
+            format!("task_specs:t-1:spec:{spec_handle}"),
+            format!("task_specs:t-1:part:diagram:s{spec_handle}:{}", model_specs::handle("refund-flow.mmd")),
+        ]);
         let scenario = action(&map, "scenario:billing.partial/part", "e");
         assert_eq!(choices(scenario), ["The scenario", "Mockup “Refund sheet”"]);
+        assert_eq!(links(scenario), [
+            format!("task_specs:t-1:scenario:{scenario_handle}"),
+            format!("task_specs:t-1:part:mockup:c{scenario_handle}:{}", model_specs::handle("refund-sheet.png")),
+        ]);
         let plain = action(&map, "scenario:billing.partial/at-once", "e");
-        assert!(plain.options.is_empty() && matches!(&plain.link, Some(Link::View { key }) if key.contains(":scenario:")), "{plain:?}");
+        let plain_handle = model_specs::scenario_handle(PARTIAL_PATH, "at-once");
+        assert!(plain.options.is_empty() && plain.link == Some(Link::View { key: format!("task_specs:t-1:scenario:{plain_handle}") }), "{plain:?}");
         let decision = action(&map, "decision:refund-what-is-left", "e");
-        assert!(matches!(&decision.link, Some(Link::View { key }) if key.contains(":decision:")), "{decision:?}");
+        let decision_handle = model_specs::handle("docs/decisions/refund-what-is-left.md");
+        assert_eq!(decision.link, Some(Link::View { key: format!("task_specs:t-1:decision:{decision_handle}") }), "{decision:?}");
         let spanish = the_map(&with_map(&planned(), Lang::Es, "task_specs:t-1"));
         assert_eq!(action(&spanish, "spec:billing.partial", "e").label, "Editar");
     }
@@ -283,6 +301,11 @@ mod from_the_map {
             let view = with_map(&planned(), lang, "task_specs:t-1");
             assert!(view.sections.iter().all(|section| section.title.as_deref() != Some(title)), "{:?}", view.sections.iter().map(|s| &s.id).collect::<Vec<_>>());
             assert!(!serde_json::to_string(&view).unwrap().contains(title));
+            let map_section = view.sections.iter().find(|section| section.items.iter().any(|item| matches!(item, Item::SpecMap(_)))).unwrap();
+            let others: Vec<&str> = view.sections.iter().filter(|section| section.id != map_section.id).map(|section| section.id.as_str()).collect();
+            assert!(others.iter().all(|id| !["documents", "specs", "decisions", "files"].contains(id)), "{others:?}");
+            let listings = view.sections.iter().flat_map(|section| &section.items).filter(|item| matches!(item, Item::Facts(_) | Item::Row(_))).count();
+            assert_eq!(listings, 0, "no item lists the files to edit");
         }
     }
 

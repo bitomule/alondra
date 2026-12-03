@@ -399,9 +399,16 @@ fn every_node_of_a_large_map_can_be_selected_in_the_order_of_the_tree_and_there_
 fn the_inbox_shows_the_specs_of_a_plan_folded_and_says_enter_opens_them() {
     let mut app = card_screen(plan_view(Lang::Es), Lang::Es);
     let screen = rendered(&mut app, 160, 50);
-    for wanted in ["Specs", "2 componentes · 3 specs · 5 escenarios", "billing", "Partial refunds", "Ledger entries", "⏎ abre las specs"] {
-        assert!(screen.contains(wanted), "lacks «{wanted}»:\n{screen}");
-    }
+    let detail: Vec<String> = screen.lines().filter_map(|row| row.split_once("││")).map(|(_, pane)| pane.trim_end_matches('│').split_whitespace().collect::<Vec<_>>().join(" ")).collect();
+    let at = |line: &str| detail.iter().position(|row| row == line).unwrap_or_else(|| panic!("the pane has no line «{line}»:\n{screen}"));
+    let expected = [
+        "Punto 1", "Permitir devoluciones parciales.", "Punto 2", "Limitarlas al importe pagado.", "Specs",
+        "2 componentes · 3 specs · 5 escenarios: 4 nuevos, 1 cambiado · 1 decisión · 1 diagrama · 1 mockup",
+        "billing ~ cambiado · 2 specs", "Partial refunds + nueva · 3 escenarios", "Refunds ~ cambiado · 2 escenarios",
+        "ledger + nueva · 1 spec", "Ledger entries + nueva · 1 escenario", "⏎ abre las specs",
+    ];
+    let positions: Vec<usize> = expected.iter().map(|line| at(line)).collect();
+    assert!(positions.windows(2).all(|pair| pair[0] < pair[1]), "the plan's text and points come first, then Specs, its summary, one line per component and spec, and the line that opens them: {positions:?}\n{screen}");
     for hidden in ["Two refunds at the same time", "Every refund leaves a pair of entries"] {
         assert!(!screen.contains(hidden), "the folded pane lists no scenario: {hidden}\n{screen}");
     }
@@ -703,13 +710,33 @@ fn a_diagram_is_edited_with_its_text_and_its_drawing_under_it() {
     assert!(under_the_text.contains('┌') && under_the_text.contains("refund"), "the drawing under it:\n{screen}");
 }
 
+/// The path line of the editor, joined back when it wraps: from its component to its scenario.
+fn path_line(screen: &str) -> String {
+    let rows: Vec<&str> = screen.lines().collect();
+    let first = rows.iter().position(|row| row.contains("billing · posee")).unwrap_or_else(|| panic!("no path line:\n{screen}"));
+    let from = |row: &str| row.split_once("billing · posee").map_or(row.to_owned(), |(_, rest)| format!("billing · posee{rest}"));
+    let body = |row: &str| row.trim_matches(|character| character == '│' || character == ' ').to_owned();
+    let mut line = body(&from(rows[first]));
+    let mut next = first + 1;
+    while !line.ends_with("same time") && next < rows.len() {
+        line = format!("{line} {}", body(rows[next]));
+        next += 1;
+    }
+    line
+}
+
 // spec: task-specs-screen.editor/narrow-editor
 #[test]
 fn below_100_columns_the_editor_takes_the_width_and_esc_returns_to_the_tree() {
     let mut app = editor_app("same time");
     edit_with(&mut app, scenario_form("task_specs:t-1:scenario:billing.partial/two", "Two refunds at the same time", FULL_REFUND));
     let screen = rendered(&mut app, 80, 30);
-    assert!(screen.contains("Partial refunds › Two refunds at the same time") || screen.contains("Two refunds at the same time"), "{screen}");
+    let narrow = path_line(&screen);
+    assert_eq!(narrow, "billing · posee src/billing/** › Partial refunds › Two refunds at the same time", "{screen}");
+    assert!(screen.lines().any(|row| row.starts_with("│▌Two refunds at the same time")), "the editor starts at the left edge:\n{screen}");
+    let mut wide = editor_app("same time");
+    edit_with(&mut wide, scenario_form("task_specs:t-1:scenario:billing.partial/two", "Two refunds at the same time", FULL_REFUND));
+    assert_eq!(path_line(&rendered(&mut wide, 160, 30)), narrow, "the same path line at full width");
     assert!(screen.contains("Título") && screen.contains("Entonces"), "{screen}");
     assert!(!screen.contains("COMPONENTES"), "the tree gave way:\n{screen}");
     press(&mut app, KeyCode::Esc);
@@ -769,6 +796,23 @@ fn with_graphics_a_mockup_is_its_line_followed_by_the_image_drawn_whole() {
     let screen = rendered(&mut app, 160, 50);
     assert!(screen.contains("▣ Mockup “Refund sheet” 1170×2532") && !screen.contains("o la abre"), "{screen}");
     assert!(screen.contains("\x1b_G"), "the image goes out as graphics through the terminal's one piece for images: {screen:?}");
+    const PLACEHOLDER: char = '\u{10EEEE}';
+    let rows: Vec<&str> = screen.lines().collect();
+    let line = rows.iter().position(|row| row.contains("▣ Mockup “Refund sheet” 1170×2532")).expect("the mockup's line");
+    let drawn: Vec<usize> = rows.iter().enumerate().filter(|(_, row)| row.contains(PLACEHOLDER)).map(|(at, _)| at).collect();
+    let (first, last) = (*drawn.first().expect("the image takes rows"), *drawn.last().unwrap());
+    assert!(first > line, "the image follows its line: line {line}, image from {first}");
+    assert!(rows[line + 1..first].iter().all(|row| !row.contains('\x1b')), "nothing is drawn between the line and the image");
+    assert_eq!(drawn, (first..=last).collect::<Vec<_>>(), "the image fills the rows reserved for it with no gap");
+    assert!(drawn.len() >= 2 && last < rows.len() - 3, "the image is drawn whole inside the pane: rows {first}..={last} of {}", rows.len());
+    let widths: Vec<usize> = drawn.iter().map(|at| rows[*at].chars().filter(|character| *character == PLACEHOLDER).count()).collect();
+    assert!(widths[0] > 0 && widths.iter().all(|width| *width == widths[0]), "every reserved row holds the whole width of the image: {widths:?}");
+    let font = app.pictures.picker.as_ref().unwrap().font_size();
+    let (drawn_width, drawn_height) = (widths[0] as f64 * f64::from(font.width), drawn.len() as f64 * f64::from(font.height));
+    let whole = (drawn_width / drawn_height) / (1170.0 / 2532.0);
+    assert!((0.95..=1.05).contains(&whole), "the reserved rows keep the proportions of the whole image: {} columns by {} rows", widths[0], drawn.len());
+    assert_eq!(rows.iter().map(|row| row.matches("\x1b_G").count()).filter(|count| *count > 0).count(), 1, "one graphics command starts the image, on its first row");
+    assert!(rows[first].contains("\x1b_G"), "the command is on the first row of the image");
 }
 
 // spec: task-specs-screen.navigation/edit-button-opens-the-map
