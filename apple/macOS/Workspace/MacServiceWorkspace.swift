@@ -109,6 +109,16 @@ public struct MacServiceSidebar: View {
     @Environment(\.connectionState) private var connection
     public init(presentation: StoreOf<MacPresentationFeature>) { self.presentation = presentation }
     public var body: some View {
+        VStack(spacing: 0) {
+            // A list that goes from empty to loaded in place can leave rows drawn over each other.
+            list.id(presentation.sidebarDocument == nil)
+            if let document = presentation.sidebarDocument, let summary = waitingSummary(document) {
+                MacSidebarSummary(summary: summary) { presentation.send(.select(.viewKey($0))) }
+            }
+        }
+        .animation(.snappy, value: presentation.sidebarDocument?.version)
+    }
+    private var list: some View {
         List(selection: Binding(get: { presentation.selection }, set: { presentation.send(.select($0)) })) {
             Section {
                 Label("Tasks", systemImage: "checklist").tag(MacPresentationFeature.Selection.viewKey(ViewKey.tasks.rawValue))
@@ -129,9 +139,6 @@ public struct MacServiceSidebar: View {
                         sectionHeader(section)
                     }
                 }
-                if let summary = waitingSummary(document) {
-                    MacSidebarSummary(summary: summary) { presentation.send(.select(.viewKey($0))) }
-                }
             } else if let error = presentation.viewError, connection.isConnected {
                 VStack(spacing: 10) {
                     ContentUnavailableView("Couldn’t load the sidebar", systemImage: "exclamationmark.triangle", description: Text(error))
@@ -142,7 +149,6 @@ public struct MacServiceSidebar: View {
                 ProgressView("Connecting to your Mac…").frame(maxWidth: .infinity)
             }
         }
-        .animation(.snappy, value: presentation.sidebarDocument?.version)
     }
 
     private func hasRows(_ section: ViewSection) -> Bool {
@@ -246,12 +252,15 @@ private struct MacSidebarSummary: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(summary.text).font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             if !summary.actionLabel.isEmpty {
-                Button(summary.actionLabel) { open(summary.key) }.buttonStyle(.link)
+                Button { open(summary.key) } label: { Text(summary.actionLabel).multilineTextAlignment(.leading) }
+                    .buttonStyle(.link)
             }
         }
-        .padding(.vertical, 4)
-        .selectionDisabled()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
     }
 }
 

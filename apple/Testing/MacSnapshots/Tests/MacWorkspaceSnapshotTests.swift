@@ -107,6 +107,43 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 320, height: 880)) { MacServiceSidebar(presentation: store) }
     }
 
+    private func sidebar(_ edit: (inout [[String: Any]]) throws -> Void) throws -> StoreOf<MacPresentationFeature> {
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(document("sidebar-mac"))) as? [String: Any])
+        var sections = try XCTUnwrap(json["sections"] as? [[String: Any]])
+        try edit(&sections)
+        json["sections"] = sections
+        let edited = try ContractCodec.decode(ViewDocument.self, from: JSONSerialization.data(withJSONObject: json))
+        return try presentation { $0.sidebarDocument = edited }
+    }
+
+    /// The window can draw the sidebar this narrow. What waits stays whole under the list, however
+    /// long the list is, and never over one of its rows.
+    func test_sidebar_atItsNarrowestKeepsALargeWaitingCountUnderTheList() throws {
+        let store = try sidebar { sections in
+            let index = try XCTUnwrap(sections.firstIndex { $0["id"] as? String == "waiting" })
+            let first = try XCTUnwrap((sections[index]["items"] as? [[String: Any]])?.first)
+            sections[index]["items"] = (0..<1284).map { number in
+                number == 0 ? first : first.merging(["id": "waiting-\(number)"]) { _, new in new }
+            }
+            sections[index]["count"] = 1284
+        }
+        assertWindow(size: CGSize(width: 140, height: 640)) { MacServiceSidebar(presentation: store) }
+    }
+
+    func test_sidebar_atItsNarrowestWrapsALongSpanishNotice() throws {
+        let store = try sidebar { sections in
+            sections.removeAll { $0["id"] as? String == "waiting" }
+            let index = try XCTUnwrap(sections.firstIndex { $0["id"] as? String == "summary" })
+            var notice = try XCTUnwrap((sections[index]["items"] as? [[String: Any]])?.first)
+            var action = try XCTUnwrap(notice["action"] as? [String: Any])
+            notice["text"] = "12.840 cosas pendientes de tu respuesta en este Mac"
+            action["label"] = "Empezar por la más antigua de todas"
+            notice["action"] = action
+            sections[index]["items"] = [notice]
+        }
+        assertWindow(size: CGSize(width: 140, height: 640), spanish: true) { MacServiceSidebar(presentation: store) }
+    }
+
     /// A card arrived while another was open: the open one stays selected and the header says so.
     func test_sidebar_announcesACardThatArrivedWhileReading() throws {
         for spanish in [false, true] {
@@ -150,9 +187,11 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
                 : Optimistic.notConfirmed(title)))
             let store = Store(initialState: state) { EmptyReducer<MacAppFeature.State, MacAppFeature.Action>() }
             assertWindow(size: CGSize(width: 420, height: 880), spanish: spanish, variants: [.light]) {
-                MacServiceSidebar(presentation: store.scope(state: \.macPresentation, action: \.macPresentation))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .overlay(alignment: .bottom) { MacNoticeToast(store: store) }
+                VStack(spacing: 0) {
+                    MacServiceSidebar(presentation: store.scope(state: \.macPresentation, action: \.macPresentation))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    MacNoticeToast(store: store)
+                }
             }
         }
     }
