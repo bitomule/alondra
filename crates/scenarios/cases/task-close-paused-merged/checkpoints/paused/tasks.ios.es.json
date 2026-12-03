@@ -83,7 +83,10 @@
               "trailing": {
                 "kind": "count",
                 "value": 0
-              }
+              },
+              "worktrees": [
+                "<scenario>/repos/t1/.claude/worktrees/t1"
+              ]
             }
           ],
           "depth": 0,

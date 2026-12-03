@@ -37,19 +37,20 @@ fn mask_ids(text: &str) -> String {
     masked
 }
 
-pub fn normalize(value: &mut Value) {
+/// The folder a scenario runs in is new on every run, so the paths inside it keep only what follows it.
+pub fn normalize(value: &mut Value, scenario_folder: &str) {
     match value {
-        Value::String(text) => *text = mask_ids(text),
+        Value::String(text) => *text = mask_ids(&text.replace(scenario_folder, "<scenario>")),
         Value::Object(map) => {
             for (key, inner) in map.iter_mut() {
                 if VOLATILE.contains(&key.as_str()) && inner.is_string() {
                     *inner = Value::String(format!("<{key}>"));
                 } else {
-                    normalize(inner);
+                    normalize(inner, scenario_folder);
                 }
             }
         }
-        Value::Array(items) => items.iter_mut().for_each(normalize),
+        Value::Array(items) => items.iter_mut().for_each(|item| normalize(item, scenario_folder)),
         _ => {}
     }
 }

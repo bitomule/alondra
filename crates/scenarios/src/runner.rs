@@ -1710,12 +1710,13 @@ impl Context<'_> {
             self.daemon().settle_scenario_gauges();
         }
         let mut files = Files::new();
+        let scenario_folder = self.config.home.parent().ok_or_else(|| ScenarioError::Invalid("the home has no folder".into()))?.to_string_lossy().into_owned();
         let world = &self.scenario.world;
         for screen in &checkpoint.screens {
             for client in &world.clients {
                 for lang in &world.langs {
                     let mut view = self.view(screen, client, lang).await?;
-                    checkpoint::normalize(&mut view);
+                    checkpoint::normalize(&mut view, &scenario_folder);
                     files.insert(format!("{}.{client}.{lang}.json", screen.replace(':', "-")), checkpoint::render(&view));
                 }
             }
@@ -1731,7 +1732,7 @@ impl Context<'_> {
                     })
                     .collect(),
             );
-            checkpoint::normalize(&mut rendered);
+            checkpoint::normalize(&mut rendered, &scenario_folder);
             files.insert("pushes.json".into(), checkpoint::render(&rendered));
         }
         for expect in &checkpoint.expect {
