@@ -196,6 +196,9 @@ pub enum Step {
     /// The turn of the node of `task` ends: on the error the API answers while it fails for the
     /// node's account, with Claude's answer otherwise. A node with an input waiting takes it next.
     TurnEnd { task: String },
+    /// The node of `task` starts `command` in the background in the turn it has running, and the
+    /// command runs on until the case ends.
+    Background { task: String, command: String },
     /// Claude Code loses the response it was reading in the turn of the node of `task`, as when the
     /// Mac sleeps mid-response: it reports the API error and goes on with the same turn.
     LostResponse { task: String },

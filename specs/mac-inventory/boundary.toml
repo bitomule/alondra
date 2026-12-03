@@ -3,6 +3,8 @@ owns = ["docs/on-your-mac.md"]
 inputs = [
   ".bazelrc",
   "bazel/rules/rust.bzl",
+  "bazel/env/**",
+  "tools/bazel",
   "Makefile",
   "deploy/brew/alondra.rb.in",
   "deploy/brew/local-release.py",

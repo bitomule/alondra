@@ -1,7 +1,7 @@
 //! The task flow, the rules suite of the component `task-flow`: a task without stages proposes and
 //! validates its own specs, a task that continues another takes over its work, a cancel or a close
 //! ends a task, and what the component's rules may reach.
-use super::lifecycle_tests::{assert_aggregate_rules, exec, last, must, node, sdk_turn, task, user, world};
+use super::lifecycle_tests::{assert_aggregate_rules, deliver, exec, last, must, node, sdk_turn, task, user, world};
 use super::spec_tests::{admit, answer, begin, implementing, told, PARTIAL_PATH};
 use super::specs_tests::{changes, Mem, REFUNDS, REFUNDS_PATH, SETTINGS};
 use super::*;
@@ -1957,5 +1957,77 @@ fn while_a_change_of_the_specs_waits_its_open_pull_request_is_neither_delivered_
     assert!(stall_cases(&s).is_empty(), "no case for the orchestrator");
     assert_eq!(lifecycle(&s).awaits(), Some(&alondra_domain::Await::User(amendment_card())), "the task still waits for the user on the change's card");
     assert_eq!(the(&s, "t").state, TaskState::NeedsYou);
+    assert_aggregate_rules(&s);
+}
+
+// ---- A delivery the user sent back for changes no longer waits for the user ----
+
+/// Task `t`, whose node `a` delivered `d1` in a turn that ended: the delivery waits for the review.
+fn delivered_for_review() -> DomainState {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    deliver(&mut s, "t", "a", "d1");
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
+    s
+}
+/// What the overview the orchestrator reads says of `t`: its state and its activity.
+fn overview(s: &DomainState) -> (TaskState, Option<String>) {
+    let task = &s.tasks[&TaskId::from("t")];
+    (task.state, s.task_activity(task).map(|activity| activity.key().to_owned()))
+}
+/// The user requests changes on `d1` and Alondra tells the node, as the daemon does at once.
+fn changes_requested(s: &mut DomainState) -> String {
+    must(s, user(), Command::SubmitFeedback { merge_failure: None, attachments: vec![], presentation_id: "d1".into(),
+        targets: vec![DeliveryTarget::Text { text: "Done".into() }], body: "Name the states".into(), instruction: Instruction::Changes });
+    must(s, Actor::System, Command::TellNode { task_id: "t".into(), text: Instruction::Changes.message("Name the states"), from_user: false, answers: None });
+    s.lifecycle_of(&"t".into()).unwrap().pending_inputs()[0].as_str().to_owned()
+}
+fn runtime(s: &mut DomainState, facts: Vec<RuntimeObservation>) {
+    must(s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts });
+}
+
+// spec: task-flow.changes-requested/leaves-review
+#[test]
+fn requesting_changes_takes_the_task_out_of_review() {
+    let mut s = delivered_for_review();
+    assert_eq!(overview(&s), (TaskState::ForYourReview, Some("waiting_user".into())));
+    let input = changes_requested(&mut s);
+    runtime(&mut s, vec![RuntimeObservation::TurnStarted { turn: "turn-2".into(), input }]);
+    assert_eq!(overview(&s), (TaskState::Running, Some("working".into())));
+    assert_eq!(s.live_state(&"t".into()), Some(alondra_domain::LiveState::Working(alondra_domain::Worker::Turn)));
+    assert_ne!(s.obligation_of(&"t".into()).map(|obligation| obligation.owed), Some(alondra_domain::Owed::User), "the review waits for nobody");
+    assert_aggregate_rules(&s);
+}
+
+// spec: task-flow.changes-requested/works-behind-its-own-command
+#[test]
+fn a_command_the_node_left_running_for_the_changes_keeps_the_task_working() {
+    let mut s = delivered_for_review();
+    let input = changes_requested(&mut s);
+    runtime(&mut s, vec![
+        RuntimeObservation::TurnStarted { turn: "turn-2".into(), input },
+        RuntimeObservation::WorkStarted { turn: "turn-2".into(), work: "claude-task:bazel-test".into() },
+    ]);
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-2".into(), failure: None, failed: None });
+    assert_eq!(overview(&s), (TaskState::Running, Some("own_work".into())), "its turn ended and its command goes on");
+    assert_eq!(s.live_state(&"t".into()), Some(alondra_domain::LiveState::Working(alondra_domain::Worker::OwnWork)));
+    let obligation = s.obligation_of(&"t".into()).expect("a live task owes its next step");
+    assert_eq!((obligation.party, obligation.owed), (alondra_domain::Party::Provider, alondra_domain::Owed::OwnWork));
+    let read = alondra_domain_model::ReadIndex::build(&s);
+    assert_eq!(read.task(&"t".into()).expect("a reading").situation, alondra_domain_model::Situation::Working(alondra_domain_model::Doing::OwnWork));
+    assert_aggregate_rules(&s);
+}
+
+// spec: task-flow.changes-requested/presents-again-returns-to-review
+#[test]
+fn presenting_again_puts_the_task_back_in_review_with_the_new_delivery() {
+    let mut s = delivered_for_review();
+    let input = changes_requested(&mut s);
+    runtime(&mut s, vec![RuntimeObservation::TurnStarted { turn: "turn-2".into(), input }]);
+    deliver(&mut s, "t", "a", "d2");
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-2".into(), failure: None, failed: None });
+    assert_eq!(overview(&s).0, TaskState::ForYourReview);
+    assert_eq!(s.tasks[&TaskId::from("t")].final_presentation, Some("d2".into()));
+    assert_eq!(overview(&s).1, Some("waiting_user".into()));
     assert_aggregate_rules(&s);
 }

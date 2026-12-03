@@ -82,7 +82,7 @@ are declared as before.
   any branch of a `select`, on a `testonly` library that builds a production crate again, on an
   unused exception, and on a test outside the root that reaches a crate or binary of the root (a
   second `genquery` gives every rule with what it reads, and the test follows them). It runs in
-  MUSTS (`crate-layers`) and CI.
+  `bazelisk test //...`, the suite of the `legacy` component.
 
 Why this combination, for Bazel 8.4:
 

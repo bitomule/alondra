@@ -1994,7 +1994,8 @@ impl DomainState {
 
     /// What a live task is doing, or who it waits on, from its lifecycle alone. A delivery whose PR
     /// merged waits on nobody while its node runs the work it declared for after the merge, and one
-    /// under review while its node takes up what it was told after it.
+    /// the user sent back (changes, conflicts, a question or a reply) waits on nobody while its node
+    /// works on what it was told, in a turn or in work of its own that outlived the turn.
     pub fn live_state(&self, task: &TaskId) -> Option<LiveState> {
         let lifecycle = self.lifecycle_of(task).ok()?;
         if lifecycle.awaits() == Some(&Await::Instruction) && lifecycle.cards().is_empty() {
@@ -2004,7 +2005,7 @@ impl DomainState {
         if let Some(worker) = lifecycle.working_on_delivery() {
             return Some(LiveState::Working(if after_merge && worker == Worker::Turn { Worker::AfterMerge } else { worker }));
         }
-        if self.task_handed_back(task) == Some(Instruction::Reply) && let Some(worker) = lifecycle.working_on_reply() {
+        if self.task_handed_back(task).is_some() && let Some(worker) = lifecycle.working_on_reply() {
             return Some(LiveState::Working(worker));
         }
         let live = lifecycle.live()?;
@@ -2310,7 +2311,7 @@ impl DomainState {
             .ok_or_else(|| DomainError::new("conflict", format!("Task {task} has no execution to lose")))?;
         self.sdk_execution(task, generation, lifecycles)?;
         self.validator_lost(task);
-        if self.tasks.get(task).is_some_and(|task| task.pending_selection.is_some()) {
+        if self.tasks.get(task).is_some_and(|task| task.pending_selection.is_some() || task.stages.handover.as_ref().is_some_and(|handover| !handover.refused)) {
             return Ok(());
         }
         let cards: Vec<(InteractionId, WaitReason)> = self.lifecycle(lifecycles, task)?.cards().into_iter().map(|(card, reason)| (card.clone(), reason)).collect();

@@ -3,7 +3,7 @@
 
 In a throwaway worktree made in ROOT at one commit it times `git worktree add`, a clean build (a new
 Bazel output base with the usual caches, as a new task pays), an incremental build after a change no
-cache has seen, and every bazel/test target of that commit's MUSTS.yml with no cached test result. During each build it samples, once a second, the CPU and
+cache has seen, and `bazelisk test //...` with no cached test result. During each build it samples, once a second, the CPU and
 memory of fseventsd and Spotlight (mds, mds_stores, mdworker) and the disk's transfers. macOS has no
 I/O wait figure, so the disk is shown by its transfers per second and MB/s.
 
@@ -23,6 +23,7 @@ import time
 from pathlib import Path
 
 BUILD_TARGETS = ["//crates/...", "//apple:AlondraMac"]
+TEST_TARGETS = ["//..."]
 CHANGED_FILE = "crates/daemon-support/src/lib.rs"
 WORKTREE_ADDS = 5
 FSEVENTS = "fseventsd"
@@ -32,24 +33,6 @@ SPOTLIGHT = "spotlight"
 def elapsed_seconds(output):
     found = re.findall(r"INFO: Elapsed time: ([0-9.]+)s", output)
     return float(found[-1]) if found else None
-
-
-def test_targets(musts_yml):
-    """The targets of every `uses: bazel/test` check, in order, once each."""
-    targets, check_uses, in_targets = [], None, False
-    for line in musts_yml.splitlines():
-        if re.match(r"^  [A-Za-z0-9_-]+:\s*$", line):
-            check_uses, in_targets = None, False
-        elif uses := re.match(r"^    uses:\s*(\S+)", line):
-            check_uses = uses.group(1)
-        elif re.match(r"^      targets:\s*$", line):
-            in_targets = True
-        elif in_targets and (target := re.match(r"^        - (\S+)", line)):
-            if check_uses == "bazel/test" and target.group(1) not in targets:
-                targets.append(target.group(1))
-        elif line.strip():
-            in_targets = False
-    return targets
 
 
 def process_group(command):
@@ -213,12 +196,11 @@ def measure(repo, root, commit, log):
             worktrees.remove(path)
         bench, _ = worktrees.add("build")
         worktrees.built.add(bench)
-        targets = test_targets((bench / "MUSTS.yml").read_text())
         clean = bazel(bench, ["build", *BUILD_TARGETS], log)
         with open(bench / CHANGED_FILE, "a") as changed:
             changed.write(f"\n// worktree-volume-bench {worktrees.tag}\n")
         incremental = bazel(bench, ["build", *BUILD_TARGETS], log)
-        tests = bazel(bench, ["test", "--nocache_test_results", "--test_output=errors", "--", *targets], log)
+        tests = bazel(bench, ["test", "--nocache_test_results", "--test_output=errors", "--", *TEST_TARGETS], log)
     return {
         "root": str(root), "commit": commit, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "worktree_add_seconds": {"median": round(statistics.median(adds), 2), "min": round(min(adds), 2), "max": round(max(adds), 2)},
