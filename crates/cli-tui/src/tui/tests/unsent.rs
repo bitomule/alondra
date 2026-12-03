@@ -103,3 +103,19 @@ fn escape_discards_the_draft_and_a_draft_waits_while_the_user_writes() {
     assert!(app.modal.is_none() && app.composer.is_none());
     assert!(app.unsent.get(id).is_none());
 }
+
+#[test]
+fn the_error_and_the_kept_text_are_drawn_on_rows_of_their_own() {
+    let mut app = app();
+    let id = sent(&mut app);
+    failed(&mut app, id, Delivery::Answered(None), "the Mac refused it");
+    let backend = ratatui::backend::TestBackend::new(120, 34);
+    let mut terminal = ratatui::Terminal::new(backend).unwrap();
+    terminal.draw(|frame| draw::draw(frame, &mut app)).unwrap();
+    let cells: Vec<&str> = terminal.backend().buffer().content().iter().map(|cell| cell.symbol()).collect();
+    let rows: Vec<String> = cells.chunks(120).map(|row| row.concat()).collect();
+    let error = rows.iter().position(|row| row.contains("the Mac refused it")).expect("the error is drawn");
+    let kept = rows.iter().position(|row| row.contains("Your text is kept")).expect("the kept text is drawn");
+    assert!(!rows[error].contains("Your text is kept"));
+    assert_eq!(kept, error + 2, "a blank row between them");
+}
