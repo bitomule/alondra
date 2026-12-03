@@ -642,6 +642,9 @@ impl<G: Gh + Send + Sync + ?Sized + 'static> PrView for ViaGh<G> {
     }
 }
 
+/// How often the PR watcher and the merge verdicts read GitHub again in the daemon.
+pub const PR_POLL: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// How often the details the apps show of the pull requests Alondra follows are read again.
 pub const DETAILS_INTERVAL: std::time::Duration = std::time::Duration::from_secs(60);
 

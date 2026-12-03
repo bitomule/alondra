@@ -10,6 +10,7 @@ use alondra_engine_ports::github::{Checks, Closed, GhFailure, ObservedMany, Pend
 use alondra_engine_ports::github_limit::{GithubCalls, Origin, RateLimit, counted_as};
 use alondra_github_gh::GhCli;
 use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -37,12 +38,14 @@ struct Counting {
     limit: Mutex<Option<RateLimit>>,
     trip: Mutex<Option<(Trip, Duration)>>,
     verdict_reads: Mutex<Vec<Vec<u64>>>,
+    origins: Mutex<BTreeMap<&'static str, BTreeSet<Origin>>>,
 }
 
 impl Counting {
     fn new() -> Self {
         Self { github: FakeObserver::new(), merger: FakeGithub::new(), reads: AtomicU64::new(0), read: Mutex::default(),
-            refused: Mutex::default(), limit: Mutex::default(), trip: Mutex::default(), verdict_reads: Mutex::default() }
+            refused: Mutex::default(), limit: Mutex::default(), trip: Mutex::default(), verdict_reads: Mutex::default(),
+            origins: Mutex::default() }
     }
 
     /// The next `call` GitHub gets is refused for its primary limit, which lasts `lasts` from then.
@@ -51,6 +54,7 @@ impl Counting {
     }
 
     fn refusal(&self, call: &'static str) -> Option<GhFailure> {
+        self.origins.lock().unwrap().entry(call).or_default().insert(alondra_engine_ports::github_limit::current_origin());
         let mut trip = self.trip.lock().unwrap();
         if let Some((first, lasts)) = *trip && (first == Trip::AnyCall || call == "merge") {
             *trip = None;
@@ -380,7 +384,7 @@ fn an_hour_of_following_25_pull_requests_with_the_apps_showing_their_details_sta
             observer.github.set(number, Ok(facts(HEAD, PrState::Open)));
         }
         let domain = Arc::new(domain);
-        let watcher = tokio::spawn(run(domain.clone(), observer.clone(), Duration::from_secs(60)));
+        let watcher = tokio::spawn(run(domain.clone(), observer.clone(), alondra_engine_ports::github::PR_POLL));
         let views = Arc::new(CountingViews::default());
         let details = tokio::spawn({
             let (domain, source) = (domain.clone(), ViaGh(views.clone()));
@@ -509,6 +513,37 @@ fn every_hour_the_log_says_what_github_cost_by_part_of_the_daemon_and_by_pull_re
     });
 }
 
+// spec: github-reads.budget/hourly-line
+#[test]
+fn each_loop_of_the_daemon_counts_its_calls_to_github_as_its_own() {
+    VirtualRuntime::new(EPOCH).unwrap().block_on(async {
+        let (_fixture, domain) = open("origins");
+        authorized(&domain);
+        let github = Arc::new(Counting::new());
+        github.github.set(7, Ok(facts(HEAD, PrState::Open)));
+        github.merger.open(7, HEAD, Checks::Passed);
+        let domain = Arc::new(domain);
+        let loops = [
+            tokio::spawn({
+                let (domain, github) = (domain.clone(), github.clone());
+                async move { let _ = run(domain, github, alondra_engine_ports::github::PR_POLL).await; }
+            }),
+            tokio::spawn(crate::domain_verdicts::run(domain.clone(), github.clone(), alondra_engine_ports::github::PR_POLL)),
+            tokio::spawn(crate::domain_merges::run(domain.clone(), github.clone(), Merger::default())),
+        ];
+        settle().await;
+        pass(Duration::from_secs(120)).await;
+        for handle in loops {
+            handle.abort();
+        }
+        let origins = github.origins.lock().unwrap().clone();
+        let only = |call: &str, origin: Origin| assert_eq!(origins.get(call), Some(&BTreeSet::from([origin])), "{call}: {origins:?}");
+        only("read", Origin::Watcher);
+        only("verdicts", Origin::Verdicts);
+        only("status", Origin::Merger);
+    });
+}
+
 // spec: github-reads.rate-limit/refused-only-in-words
 #[test]
 fn a_close_gh_refuses_only_in_words_counts_no_failure_of_the_pull_request() {
@@ -620,9 +655,17 @@ async fn the_merge_verdicts_of_presented_pull_requests_cost_one_call_per_reposit
     let site: Vec<(&str, u64)> = (1..=6).map(|number| ("owner/site", number)).collect();
     let app = [("owner/app", 41), ("owner/app", 42)];
     presenting(&domain, &site.iter().chain(&app).copied().collect::<Vec<_>>());
-    let pr = |number: u64| json!({"state": "OPEN", "headRefOid": HEAD, "baseRefName": "main", "fullDatabaseId": number.to_string(),
-        "id": format!("PR_{number}"), "url": format!("https://github.com/owner/x/pull/{number}"), "headRefName": format!("branch-{number}"),
-        "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "reviewDecision": "APPROVED", "isDraft": false});
+    let moved = "9".repeat(40);
+    let pr = |number: u64| {
+        let (head, mergeable, state) = match number {
+            3 => (HEAD, "CONFLICTING", "DIRTY"),
+            42 => (moved.as_str(), "MERGEABLE", "CLEAN"),
+            _ => (HEAD, "MERGEABLE", "CLEAN"),
+        };
+        json!({"state": "OPEN", "headRefOid": head, "baseRefName": "main", "fullDatabaseId": number.to_string(),
+            "id": format!("PR_{number}"), "url": format!("https://github.com/owner/x/pull/{number}"), "headRefName": format!("branch-{number}"),
+            "mergeable": mergeable, "mergeStateStatus": state, "reviewDecision": "APPROVED", "isDraft": false})
+    };
     let mut repository = serde_json::Map::new();
     for number in (1..=6).chain(41..=42) {
         repository.insert(format!("p{number}"), pr(number));
@@ -633,10 +676,14 @@ async fn the_merge_verdicts_of_presented_pull_requests_cost_one_call_per_reposit
     crate::domain_verdicts::refresh(&domain, &gh, false, &mut Default::default()).await.unwrap();
     assert_eq!(calls_of(&directory, ""), 2, "one call for owner/site and one for owner/app");
     let expected: Vec<(PrId, String, MergeVerdict)> = (1..=6).chain(41..=42)
-        .map(|number| (PrId::from(format!("pr-{number}")), HEAD.to_owned(), MergeVerdict::mergeable())).collect();
+        .map(|number| (PrId::from(format!("pr-{number}")), HEAD.to_owned(), match number {
+            3 => MergeVerdict::Blocked { blockers: vec![MergeBlocker::Conflicts] },
+            42 => MergeVerdict::Unknown,
+            _ => MergeVerdict::mergeable(),
+        })).collect();
     let mut recorded = verdicts(&domain);
     recorded.sort_by_key(|(id, _, _)| domain.state().unwrap().pull_requests[id].number);
-    assert_eq!(recorded, expected, "GitHub's verdict of each of the 8 for its head");
+    assert_eq!(recorded, expected, "GitHub's verdict of each of the 8 for its head: #3 in conflict, #42 unknown as GitHub has another head");
 }
 
 // spec: github-reads.budget/unknown-verdict-not-asked-on-every-change
@@ -650,12 +697,17 @@ fn a_verdict_github_cannot_give_is_not_asked_again_on_every_change_of_the_domain
         github.merger.verdicts.lock().unwrap().insert(7, Ok(MergeVerdict::Unknown));
         let verdicts_loop = tokio::spawn(crate::domain_verdicts::run(domain.clone(), github.clone(), Duration::from_secs(60)));
         settle().await;
+        let asked = |github: &Counting| github.verdict_reads.lock().unwrap().iter().filter(|read| read.contains(&7)).count();
         for n in 0..50 {
             change(&domain, n);
             pass(Duration::from_millis(1100)).await;
         }
-        let asked = |github: &Counting| github.verdict_reads.lock().unwrap().iter().filter(|read| read.contains(&7)).count();
-        assert!(asked(&github) <= 2, "asked about #7 {} times in a minute of 50 changes", asked(&github));
+        assert_eq!(asked(&github), 1, "asked about #7 once for its head in 55 s of 50 changes");
+        for n in 50..55 {
+            change(&domain, n);
+            pass(Duration::from_millis(1100)).await;
+        }
+        assert_eq!(asked(&github), 2, "the minute's round asks about #7 again while the domain keeps changing");
         let before = asked(&github);
         let new_head = "2".repeat(40);
         crate::domain_github::observe(&*domain, &"pr-7".into(), &facts(&new_head, PrState::Open)).unwrap();

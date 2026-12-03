@@ -2194,8 +2194,8 @@ policy holds the deadlines on what a task owes and lists every timer of this tab
 | `TERMINATE_AFTER`/`KILL_AFTER` | `pauses.rs:20-21` | Signals to processes of paused `--bg` nodes |
 | `Timing.wait`, `RETRY` | `task_closer.rs:30-55` | Forced close of a `claude --bg` node after the cleanup wait; an SDK node closes on the rest of its turn after the request instead (M-LIFE-10) |
 | `INTERRUPT_GRACE` 10 s | `sdk_owner.rs` (`settle_interrupt`) | How long the owner waits for a host asked to interrupt its turn and stop to close, reading its interrupted result, before killing it |
-| GitHub's own time to resume (`x-ratelimit-reset` from its `Date`, or `retry-after`) | `engine-ports/src/github_limit.rs` (`RateLimit::of`) | Holds every `gh` of the daemon until the time the refusal named, and wakes the PR watcher then (M-GH-14). A time GitHub gives, not one Alondra decides |
-| `UNTIMED_FIRST_WAIT` 60 s doubled up to `UNTIMED_LONGEST_WAIT` 16 min | `engine-ports/src/github_limit.rs` (`GithubPause::refused`) | Holds every `gh` after a limit that names no time, a secondary one or one `gh` reports only in words, as GitHub's guidance asks (M-GH-14) |
+| GitHub's own time to resume (`x-ratelimit-reset` from its `Date`, or `retry-after`) | `engine-ports/src/github_limit.rs` (`RateLimit::of`) | Holds every `gh` of the daemon until the time the refusal named, and wakes the PR watcher then (M-GH-15). A time GitHub gives, not one Alondra decides |
+| `UNTIMED_FIRST_WAIT` 60 s doubled up to `UNTIMED_LONGEST_WAIT` 16 min | `engine-ports/src/github_limit.rs` (`GithubPause::refused`) | Holds every `gh` after a limit that names no time, a secondary one or one `gh` reports only in words, as GitHub's guidance asks (M-GH-15) |
 | `HOUR` 1 h | `engine-github/src/github_calls.rs` (`run`) | Writes the hour's count of GitHub calls to the daemon log; changes no state |
 | `io_timeout` of one handoff (since #505) | `sdk_owner.rs:340-349`, `:2812` at `3fc0370ea`; `provider-claude/src/adapter.rs:672-676` | How long a stop of an SDK owner waits for the input or control it is handing to the host before asking the host to end |
 
@@ -2224,14 +2224,14 @@ and port moves (#298, #300, #363, #366, #406, #434, #445, #447, #478, #496), wit
 name = "UNTIMED_FIRST_WAIT"
 where = "crates/engine-ports/src/github_limit.rs"
 decides = "state"
-machine = "M-GH-14"
-triggers = "how long every gh of the daemon is held after a GitHub rate limit that names no time, secondary or only in gh's words, doubled while it repeats (M-GH-14)"
+machine = "M-GH-15"
+triggers = "how long every gh of the daemon is held after a GitHub rate limit that names no time, secondary or only in gh's words, doubled while it repeats (M-GH-15)"
 [[timer]]
 name = "UNTIMED_LONGEST_WAIT"
 where = "crates/engine-ports/src/github_limit.rs"
 decides = "state"
-machine = "M-GH-14"
-triggers = "the longest hold after repeated GitHub rate limits that name no time (M-GH-14)"
+machine = "M-GH-15"
+triggers = "the longest hold after repeated GitHub rate limits that name no time (M-GH-15)"
 [[timer]]
 name = "HOUR"
 where = "crates/engine-github/src/github_calls.rs"
@@ -2423,6 +2423,10 @@ where = "crates/daemon-server/src/claude_check.rs"
 decides = "pace"
 [[timer]]
 name = "DETAILS_INTERVAL"
+where = "crates/engine-ports/src/github.rs"
+decides = "pace"
+[[timer]]
+name = "PR_POLL"
 where = "crates/engine-ports/src/github.rs"
 decides = "pace"
 [[timer]]
@@ -5159,7 +5163,7 @@ terminals = ["Merged"]
   `pull_request_tasks`; history in `pr_task_history`); `Task.pr_id`/`later_prs`; the server's in-memory PR details cache
   (`daemon-server/src/client_routes/pr_details.rs`); whether GitHub would let each open PR merge, as last read
   for the head it names (`DomainState.merge_verdicts`, `model.rs:1523`, table `merge_verdicts`, written only by
-  `ObserveMergeVerdict`, `rules.rs:5369`, which refuses a verdict for a PR that is not Open or for another head), read by `domain_verdicts::refresh` with one `PrMerger::verdicts` call per repository (the watcher's batched GraphQL read, each base's rules once per round) every 60 s, and on a change of the domain only for a PR without a verdict for its head not yet asked about at that head (`Rounds.asked`, in memory, cleared by each full round and lost on restart, which costs one read); the reads of `Merger` and of the watcher. Three writers of
+  `ObserveMergeVerdict`, `rules.rs:5369`, which refuses a verdict for a PR that is not Open or for another head), read by `domain_verdicts::refresh` with one `PrMerger::verdicts` call per repository (the watcher's batched GraphQL read, each base's rules once per round) every 60 s counted from the last full round, a deadline a change of the domain does not move (`domain_verdicts::verdicts`), and on a change of the domain only for a PR without a verdict for its head not yet asked about at that head (`Rounds.asked`, in memory, cleared by each full round and lost on restart, which costs one read); the reads of `Merger` and of the watcher. Three writers of
   observations have no order between them: the watcher (`domain_github::reconcile`, every 60 s and whenever the watched
   set changes), the merger (`domain_merges::record_merged`/`observe_status`) and `catch_up_task` on delivery.
 - **Composite states that matter**: PR x the task's `OpenPrPending` (M-GH-4) x authorization (M-GH-2) x task state.
@@ -5275,7 +5279,7 @@ variants = ["Deliver", "Close"]
   `settle_status`) and their in-memory bookkeeping `ObservationFailures` (failed reads, rejected closes with doubled
   wait, cards). Since the GitHub reads change, the watcher follows only `engine-ports/src/github.rs::followed`: the open
   PRs of tasks not `over()`, and those `owed` (this machine) a close or a delivery; a task that ended owing nothing is
-  never read again. It reads them with one `observe_many` per repository and round, and a rate limit (M-GH-14) ends the
+  never read again. It reads them with one `observe_many` per repository and round, and a rate limit (M-GH-15) ends the
   round with nothing counted. The card «cannot read PR» closes on the first good read whenever it is open in the
   domain, also one an earlier run raised (`ObservationFailures::recovered`).
 - **States**: None -> `Close` (any cancellation of a task with an open PR it has not delivered, by the user, the
@@ -5290,10 +5294,10 @@ variants = ["Deliver", "Close"]
 - **Persistence and restart**: the pending value lives in SQLite; the failure counters and the doubled wait are lost
   (the attempt is repeated).
 
-### M-GH-14 · GitHub's rate-limit pause (`GithubPause`)
+### M-GH-15 · GitHub's rate-limit pause (`GithubPause`)
 
 ```toml state-machine
-id = "M-GH-14"
+id = "M-GH-15"
 code = ["crates/engine-ports/src/github_limit.rs::GithubPause", "crates/engine-ports/src/github_limit.rs::RateLimit", "crates/github-gh/src/cli.rs::GhCli", "crates/engine-github/src/domain_github.rs::run"]
 truth = ["memory"]
 ```
@@ -5306,7 +5310,8 @@ truth = ["memory"]
   doubled per repeat, at most 16 min, and counts as no failure. Held -> free once the clock passes `t` (`current`
   clears it). A later refusal only moves `t` later, never earlier. An answered call resets the count of refusals
   without a time.
-- **Effects**: while held, `GhCli::output` returns `RateLimited` without starting `gh`; the watcher's round returns at
+- **Effects**: while held, `GhCli::starting` refuses every `gh` with `RateLimited` before it starts, the PR diff read
+  (`github-gh/src/diff.rs`) included; the watcher's round returns at
   once (`reconcile` asks `PrObserver::limited`) and `run` wakes at `t` (`until_github_answers`); the merger waits
   (M-GH-3); the merge verdicts' loop (`domain_verdicts::run`) keeps the refused limit in `Rounds.held`, asks nothing
   while it holds, keeps every recorded verdict and owes a full round to the first event after `t`; the header's `Status.github_limit` line shows `t` (no card, no push).

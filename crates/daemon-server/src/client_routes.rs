@@ -395,7 +395,12 @@ impl Client {
     }
 
     /// Keeps the GitHub details of open pull requests current until the daemon stops.
+    /// Keeps the details the apps show up to date, its calls to GitHub counted as the details'.
     pub async fn run(self: Arc<Self>, source: Arc<dyn PrView>) {
+        alondra_engine_ports::github_limit::counted_as(alondra_engine_ports::github_limit::Origin::Details, self.keep_details(source)).await
+    }
+
+    async fn keep_details(self: Arc<Self>, source: Arc<dyn PrView>) {
         self.use_pr_view(source.clone());
         loop {
             let state = self.domain.state();

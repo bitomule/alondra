@@ -3,7 +3,7 @@
 //! the answer, and an answer it could not get stands as "unknown" until it can.
 use crate::domain_github::execute_system;
 use alondra_engine_ports::github::{GhFailure, PrMerger};
-use alondra_engine_ports::github_limit::RateLimit;
+use alondra_engine_ports::github_limit::{Origin, RateLimit, counted_as};
 use alondra_engine_ports::Runtime;
 use crate::domain_store::StoreError;
 use alondra_core::clock;
@@ -125,17 +125,26 @@ pub async fn refresh(domain: &dyn Runtime, github: &impl PrMerger, all: bool, ro
     Ok(())
 }
 
+/// The merge verdicts' loop, its calls to GitHub counted as its own.
 pub async fn run(domain: Arc<dyn Runtime>, github: Arc<impl PrMerger>, every: Duration) {
+    counted_as(Origin::Verdicts, verdicts(domain, github, every)).await
+}
+
+async fn verdicts(domain: Arc<dyn Runtime>, github: Arc<impl PrMerger>, every: Duration) {
     let mut changed = domain.subscribe();
     let mut rounds = Rounds::default();
     let mut all = true;
+    let mut full_round = clock::instant();
     loop {
+        if all {
+            full_round = clock::instant() + every;
+        }
         if let Err(error) = refresh(&*domain, &*github, all, &mut rounds).await {
             log!("reading what GitHub says of merging failed: {error:#}");
         }
         all = tokio::select! {
             change = changed.changed() => { if change.is_err() { return } false }
-            () = clock::sleep(every) => true,
+            () = clock::sleep_until(full_round) => true,
         };
     }
 }

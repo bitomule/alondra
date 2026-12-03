@@ -226,6 +226,11 @@ tokio::task_local! {
     static ORIGIN: Origin;
 }
 
+/// The part of the daemon the current work counts its calls to GitHub for.
+pub fn current_origin() -> Origin {
+    ORIGIN.try_with(|origin| *origin).unwrap_or(Origin::Other)
+}
+
 /// Runs `work` with its calls to GitHub counted for `origin`.
 pub fn counted_as<F: std::future::Future>(origin: Origin, work: F) -> impl std::future::Future<Output = F::Output> {
     ORIGIN.scope(origin, work)
@@ -245,8 +250,7 @@ pub struct GithubCalls(Mutex<CallCount>);
 impl GithubCalls {
     /// One more call, for the part of the daemon the current work runs for.
     pub fn count(&self) {
-        let origin = ORIGIN.try_with(|origin| *origin).unwrap_or(Origin::Other);
-        *self.counts().by_origin.entry(origin).or_default() += 1;
+        *self.counts().by_origin.entry(current_origin()).or_default() += 1;
     }
 
     /// The call just counted names the pull requests `numbers` of `repository`.

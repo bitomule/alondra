@@ -37,10 +37,15 @@ impl Default for GhCli {
 
 impl GhCli {
     pub fn new() -> Self {
+        Self::daemon("gh".into())
+    }
+    /// The daemon's `gh` at `program`: GitHub's limit holds it with every other `gh` of the daemon,
+    /// and each call counts toward the daemon's hourly line.
+    pub fn daemon(program: PathBuf) -> Self {
         Self {
             pause: alondra_engine_ports::github_limit::daemon_pause(),
             calls: Some(alondra_engine_ports::github_limit::daemon_calls()),
-            ..Self::at("gh".into())
+            ..Self::at(program)
         }
     }
     /// A `gh` at `program`, as a test scripts it, with a pause of its own.
@@ -207,7 +212,9 @@ impl GhCli {
         clock::timeout(limit, call).await
     }
 
-    async fn output(&self, args: &[&str], dir: Option<&std::path::Path>, limit: Duration) -> Result<std::process::Output, GhFailure> {
+    /// Lets one `gh` with `args` start: refused while GitHub's limit holds every call, and
+    /// counted for the hourly line when it may.
+    pub(crate) fn starting(&self, args: &[&str]) -> Result<(), GhFailure> {
         if let Some(limit) = self.pause.current() {
             return Err(GhFailure::RateLimited(limit));
         }
@@ -217,6 +224,11 @@ impl GhCli {
                 calls.about(&repository, &[number]);
             }
         }
+        Ok(())
+    }
+
+    async fn output(&self, args: &[&str], dir: Option<&std::path::Path>, limit: Duration) -> Result<std::process::Output, GhFailure> {
+        self.starting(args)?;
         let mut command = tokio::process::Command::new(&self.program);
         command.args(args).kill_on_drop(true);
         if let Some(dir) = dir {

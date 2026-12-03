@@ -17,6 +17,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use alondra_engine_ports::github::GitHub;
+use alondra_engine_ports::github_limit::{Origin, counted_as};
 pub use alondra_engine_ports::github::{Closed, GhFailure, HttpAnswer, Located, Observed, PrFacts, PrObserver, ReadIdentity, pr_url};
 use crate::pr_identity::{identify, read_start, relocate};
 
@@ -525,7 +526,12 @@ fn apply(domain: &dyn Runtime, state: &DomainState, pr: &PullRequest, facts: &Pr
     Ok(())
 }
 
+/// The PR watcher, its calls to GitHub counted as its own.
 pub async fn run(domain: Arc<dyn Runtime>, observer: Arc<impl PrObserver>, poll: Duration) -> Result<()> {
+    counted_as(Origin::Watcher, watch(domain, observer, poll)).await
+}
+
+async fn watch(domain: Arc<dyn Runtime>, observer: Arc<impl PrObserver>, poll: Duration) -> Result<()> {
     let mut changed = domain.subscribe();
     let mut failures = ObservationFailures::default();
     loop {

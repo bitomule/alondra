@@ -1,7 +1,8 @@
 use crate::cli::GhCli;
 use alondra_core::clock::{self, VirtualRuntime};
-use alondra_engine_ports::github::{GhFailure, HttpAnswer, PrObserver};
-use alondra_engine_ports::github_limit::{LimitKind, RateLimit};
+use alondra_domain_model::{MergeMethod, PrState, PullRequest};
+use alondra_engine_ports::github::{DiffError, GhFailure, Gh, HttpAnswer, PrMerger, PrObserver};
+use alondra_engine_ports::github_limit::{LimitKind, Origin, RateLimit, counted_as};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -18,6 +19,13 @@ fn answer(status: u16, headers: &[(&str, String)], body: &str) -> HttpAnswer {
         headers: headers.iter().map(|(name, value)| (name.to_ascii_lowercase(), value.clone())).collect(),
         body: body.as_bytes().to_vec(),
     }
+}
+
+fn held_pr() -> PullRequest {
+    PullRequest { id: "pr".into(), task_id: "t".into(), host: "github.com".into(), repository: "owner/site".into(),
+        number: 7, head: "a".repeat(40), base: "main".into(), state: PrState::Open, merged_head: None,
+        allowed_methods: vec![MergeMethod::Squash], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(),
+        tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None }
 }
 
 fn held_seconds(limit: &RateLimit) -> i64 {
@@ -204,11 +212,17 @@ fn no_gh_starts_while_the_calls_are_held_and_the_first_starts_at_the_reset() {
         assert!(cli.observe("github.com", "owner/site", 7).await.unwrap_err().rate_limited());
         assert_eq!(gh.calls(), 1);
         let merger = cli.clone();
+        let pr = held_pr();
+        let key = alondra_domain_model::ProviderPrKey("7".into());
         for _ in 0..125 {
             clock::advance(Duration::from_secs(1)).await;
             assert!(cli.observe_many("github.com", "owner/site", &[7, 8]).await.unwrap_err().rate_limited(), "the PR watcher waits");
-            assert!(merger.run(&["pr", "view", "https://github.com/owner/site/pull/7", "--json", "state"], None, Duration::from_secs(30)).await.unwrap_err().rate_limited(), "the merger waits");
+            assert!(PrMerger::status(&merger, &pr).await.unwrap_err().rate_limited(), "the merger's read waits");
+            assert!(PrMerger::merge(&merger, &pr, &key, &pr.head, MergeMethod::Squash).await.unwrap_err().rate_limited(), "the merge waits");
+            assert!(PrMerger::verdicts(&merger, std::slice::from_ref(&pr)).await.unwrap_err().rate_limited(), "the merge verdicts wait");
             assert!(cli.read_prs("github.com", "owner/site", &[7]).await.unwrap_err().rate_limited(), "the details of the apps wait");
+            assert!(matches!(Gh::diff(&cli, "https://github.com/owner/site/pull/7").await, Err(DiffError::Start(failure)) if failure.rate_limited()),
+                "the diff of the apps waits");
         }
         assert_eq!(gh.calls(), 1, "no gh started before the reset");
         gh.answer_with(&http("200 OK", &[("Date", DATE.into()), ("X-Ratelimit-Remaining", "4999".into())], FOUND));
@@ -216,5 +230,21 @@ fn no_gh_starts_while_the_calls_are_held_and_the_first_starts_at_the_reset() {
         assert!(cli.paused().is_none());
         assert!(cli.observe("github.com", "owner/site", 7).await.is_ok(), "the PR watcher reads again at the reset");
         assert_eq!(gh.calls(), 2);
+    });
+}
+
+// spec: github-reads.budget/hourly-line
+#[test]
+fn the_daemons_gh_counts_every_call_for_the_part_of_the_daemon_that_made_it() {
+    VirtualRuntime::new(EPOCH).unwrap().block_on(async {
+        let gh = ScriptedGh::new(&http("200 OK", &[("X-Ratelimit-Remaining", "4999".into())], FOUND), "");
+        let cli = GhCli::daemon(gh.program()).without_limits();
+        let daemon = alondra_engine_ports::github_limit::daemon_calls();
+        daemon.take();
+        counted_as(Origin::Watcher, cli.observe_many("github.com", "owner/site", &[7])).await.unwrap();
+        counted_as(Origin::Merger, cli.observe_many("github.com", "owner/site", &[7])).await.unwrap();
+        let counted = daemon.take();
+        assert_eq!(counted.by_origin.into_iter().collect::<Vec<_>>(), [(Origin::Watcher, 1), (Origin::Merger, 1)]);
+        assert_eq!(counted.by_pr.get(&("owner/site".to_owned(), 7)), Some(&2));
     });
 }
