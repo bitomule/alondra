@@ -5,7 +5,7 @@ use serde_json::Value;
 
 /// What `gh pr view --json` reads of a pull request, the details the apps show included.
 const PR_FIELDS: &str = "state headRefOid headRefName baseRefName baseRefOid mergeable mergeStateStatus fullDatabaseId id url \
-    title body additions deletions changedFiles isDraft \
+    title body additions deletions changedFiles isDraft reviewDecision \
     commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{__typename \
     ...on StatusContext{context state targetUrl createdAt} \
     ...on CheckRun{name status conclusion startedAt completedAt detailsUrl}}}}}}}";

@@ -155,15 +155,23 @@ fn a_secondary_limit_without_a_time_doubles_while_it_repeats_and_starts_again_af
 
 // spec: github-reads.rate-limit/refused-only-in-words
 #[test]
-fn a_close_gh_refuses_only_in_words_is_the_primary_limit_with_no_time() {
+fn a_close_gh_refuses_only_in_words_holds_every_call_for_githubs_minute_doubled_while_it_repeats() {
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
         let gh = ScriptedGh::new("", "GraphQL: API rate limit already exceeded for user ID 1.");
         let cli = GhCli::at(gh.program()).without_limits();
         let key = alondra_domain_model::ProviderPrKey("7007".into());
-        let failure = cli.close("github.com", "owner/site", 7, &key, "Cancelled in Alondra").await.unwrap_err();
-        assert_eq!(failure.limit().map(|limit| (limit.kind, limit.resumes)), Some((LimitKind::Primary, None)));
-        assert!(!failure.not_found(), "a limit says nothing about the pull request");
-        assert!(cli.paused().is_none(), "words name no time to hold the calls until");
+        let mut held = Vec::new();
+        for _ in 0..5 {
+            let failure = cli.close("github.com", "owner/site", 7, &key, "Cancelled in Alondra").await.unwrap_err();
+            assert_eq!(failure.limit().map(|limit| limit.kind), Some(LimitKind::Primary));
+            assert!(!failure.not_found(), "a limit says nothing about the pull request");
+            let limit = cli.paused().expect("every call held");
+            held.push(held_seconds(&limit) / 60);
+            assert!(cli.observe("github.com", "owner/site", 7).await.unwrap_err().rate_limited(), "no other call goes while it holds");
+            clock::advance(limit.left().unwrap()).await;
+        }
+        assert_eq!(held, [1, 2, 4, 8, 16]);
+        assert_eq!(gh.calls(), 5, "only the closes reached gh");
     });
 }
 

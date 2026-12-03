@@ -36,12 +36,13 @@ struct Counting {
     refused: Mutex<Vec<&'static str>>,
     limit: Mutex<Option<RateLimit>>,
     trip: Mutex<Option<(Trip, Duration)>>,
+    verdict_reads: Mutex<Vec<Vec<u64>>>,
 }
 
 impl Counting {
     fn new() -> Self {
         Self { github: FakeObserver::new(), merger: FakeGithub::new(), reads: AtomicU64::new(0), read: Mutex::default(),
-            refused: Mutex::default(), limit: Mutex::default(), trip: Mutex::default() }
+            refused: Mutex::default(), limit: Mutex::default(), trip: Mutex::default(), verdict_reads: Mutex::default() }
     }
 
     /// The next `call` GitHub gets is refused for its primary limit, which lasts `lasts` from then.
@@ -127,6 +128,21 @@ impl PrMerger for Counting {
     }
     fn can_merge<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> { self.gate("access", || self.merger.can_merge(pr)) }
     fn verdict<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, MergeVerdict> { self.gate("verdict", || self.merger.verdict(pr)) }
+    /// One call for the pull requests of a repository, as the Mac's `gh` reads them.
+    fn verdicts<'a>(&'a self, prs: &'a [PullRequest]) -> Pending<'a, Vec<Result<MergeVerdict, GhFailure>>> {
+        self.verdict_reads.lock().unwrap().push(prs.iter().map(|pr| pr.number).collect());
+        let refusal = self.refusal("verdicts");
+        Box::pin(async move {
+            if let Some(refusal) = refusal {
+                return Err(refusal);
+            }
+            let mut verdicts = Vec::new();
+            for pr in prs {
+                verdicts.push(self.merger.verdict(pr).await);
+            }
+            Ok(verdicts)
+        })
+    }
 }
 
 /// `gh` pull requests and details for the apps, each call counted: a repository's pull requests
@@ -458,7 +474,7 @@ async fn a_pull_request_alondra_still_has_to_close_is_read_until_it_is_closed() 
 
 // spec: github-reads.budget/hourly-line
 #[test]
-fn every_hour_the_log_says_what_github_cost_by_part_of_the_daemon() {
+fn every_hour_the_log_says_what_github_cost_by_part_of_the_daemon_and_by_pull_request() {
     assert_eq!(crate::github_calls::hourly_line(&Default::default(), 0), "GitHub calls in the last hour: 0; 0 pull requests followed");
     VirtualRuntime::new(EPOCH).unwrap().block_on(async {
         let (_fixture, domain) = open("hourly-line");
@@ -468,11 +484,12 @@ fn every_hour_the_log_says_what_github_cost_by_part_of_the_daemon() {
         let directory = crate::test_support::Directory::new();
         let calls: &'static GithubCalls = Box::leak(Box::default());
         let gh = GhCli::at(scripted_gh(&directory, "HTTP/2.0 200 OK\r\n\r\n{\"data\":{\"repository\":{}}}", "")).without_limits().counted_in(calls);
+        let site: Vec<u64> = (1..=25).collect();
         for _ in 0..60 {
-            let _ = counted_as(Origin::Watcher, gh.observe_many("github.com", "owner/repo", &[7, 8])).await;
+            let _ = counted_as(Origin::Watcher, gh.observe_many("github.com", "owner/site", &site)).await;
         }
         for _ in 0..2 {
-            counted_as(Origin::Merger, gh.run(&["pr", "view", "https://github.com/owner/repo/pull/7"], None, Duration::from_secs(30))).await.unwrap();
+            counted_as(Origin::Merger, gh.run(&["pr", "view", "https://github.com/owner/site/pull/7"], None, Duration::from_secs(30))).await.unwrap();
         }
         assert_eq!(calls_of(&directory, ""), 62);
         let lines = Arc::new(Mutex::new(Vec::new()));
@@ -487,7 +504,8 @@ fn every_hour_the_log_says_what_github_cost_by_part_of_the_daemon() {
         settle().await;
         writer.abort();
         assert_eq!(*lines.lock().unwrap(),
-            ["GitHub calls in the last hour: 62 (PR watcher 60, merger 2); 25 pull requests followed, 2.5 calls per pull request"]);
+            ["GitHub calls in the last hour: 62 (PR watcher 60, merger 2); 25 pull requests followed, 2.5 calls per pull request; \
+              most asked about: owner/site#7 62, owner/site#1 60, owner/site#2 60"]);
     });
 }
 
@@ -560,6 +578,128 @@ fn the_pr_watcher_reads_again_at_the_reset_github_gave_not_at_its_next_round() {
         pass(Duration::from_millis(500)).await;
         assert_eq!(github.reads(), 2, "read again at 15:20:17, not at the next minute");
         watcher.abort();
+    });
+}
+
+/// Task `t` presents the pull requests `prs`, each `(repository, number)`, at `HEAD`.
+fn presenting(domain: &DomainRuntime, prs: &[(&str, u64)]) {
+    live_task(domain, "t", "a");
+    prs_of(domain, "t", "a", prs);
+    for (repository, number) in prs {
+        let read = crate::domain_github::fake_identity(repository, *number);
+        command(domain, Actor::System, &format!("verify-{repository}-{number}"), Command::ObservePrAddress {
+            pr_id: format!("pr-{number}").into(), read: PrRead::Address { repository: (*repository).into() }, read_started_at: crate::pr_identity::read_start(),
+            verdict: PrAddressVerdict::Confirmed { key: read.key, locator: read.locator, current_repository: read.repository },
+        });
+    }
+    present_at(domain, "d", prs.iter().map(|(_, number)| (*number, HEAD)).collect());
+}
+
+/// Task `t` presents its pull requests at the heads in `heads`, each `(number, head)`.
+fn present_at(domain: &DomainRuntime, id: &str, heads: Vec<(u64, &str)>) {
+    command(domain, Actor::Agent { agent_id: "a".into() }, &format!("present-{id}"), Command::PresentResult {
+        checklist: Vec::new(), attachments: vec![], task_id: "t".into(), interaction_id: id.into(), body: "Ready".into(),
+        targets: heads.into_iter().map(|(number, head)| DeliveryTarget::PullRequest { pr_id: format!("pr-{number}").into(), head: head.into() }).collect(),
+        is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the result", &[], true),
+    });
+}
+
+/// Something else changes in the domain, as it does every few seconds while nodes work.
+fn change(domain: &DomainRuntime, n: u32) {
+    command(domain, Actor::System, &format!("change-{n}"), Command::RegisterAgent { agent_id: format!("other-{n}").into(), name: "Other".into(), at: 0 });
+}
+
+fn verdicts(domain: &DomainRuntime) -> Vec<(PrId, String, MergeVerdict)> {
+    domain.state().unwrap().merge_verdicts.iter().map(|(id, observed)| (id.clone(), observed.head.clone(), observed.verdict.clone())).collect()
+}
+
+// spec: github-reads.budget/verdicts-one-call-per-repository
+#[tokio::test]
+async fn the_merge_verdicts_of_presented_pull_requests_cost_one_call_per_repository() {
+    let (_fixture, domain) = open("verdicts-per-repository");
+    let site: Vec<(&str, u64)> = (1..=6).map(|number| ("owner/site", number)).collect();
+    let app = [("owner/app", 41), ("owner/app", 42)];
+    presenting(&domain, &site.iter().chain(&app).copied().collect::<Vec<_>>());
+    let pr = |number: u64| json!({"state": "OPEN", "headRefOid": HEAD, "baseRefName": "main", "fullDatabaseId": number.to_string(),
+        "id": format!("PR_{number}"), "url": format!("https://github.com/owner/x/pull/{number}"), "headRefName": format!("branch-{number}"),
+        "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "reviewDecision": "APPROVED", "isDraft": false});
+    let mut repository = serde_json::Map::new();
+    for number in (1..=6).chain(41..=42) {
+        repository.insert(format!("p{number}"), pr(number));
+    }
+    let answer = json!({"data": {"repository": repository}});
+    let directory = crate::test_support::Directory::new();
+    let gh = GhCli::at(scripted_gh(&directory, &format!("HTTP/2.0 200 OK\r\n\r\n{answer}"), "")).without_limits();
+    crate::domain_verdicts::refresh(&domain, &gh, false, &mut Default::default()).await.unwrap();
+    assert_eq!(calls_of(&directory, ""), 2, "one call for owner/site and one for owner/app");
+    let expected: Vec<(PrId, String, MergeVerdict)> = (1..=6).chain(41..=42)
+        .map(|number| (PrId::from(format!("pr-{number}")), HEAD.to_owned(), MergeVerdict::mergeable())).collect();
+    let mut recorded = verdicts(&domain);
+    recorded.sort_by_key(|(id, _, _)| domain.state().unwrap().pull_requests[id].number);
+    assert_eq!(recorded, expected, "GitHub's verdict of each of the 8 for its head");
+}
+
+// spec: github-reads.budget/unknown-verdict-not-asked-on-every-change
+#[test]
+fn a_verdict_github_cannot_give_is_not_asked_again_on_every_change_of_the_domain() {
+    VirtualRuntime::new(EPOCH).unwrap().block_on(async {
+        let (_fixture, domain) = open("unknown-verdict");
+        presenting(&domain, &[("owner/site", 7)]);
+        let domain = Arc::new(domain);
+        let github = Arc::new(Counting::new());
+        github.merger.verdicts.lock().unwrap().insert(7, Ok(MergeVerdict::Unknown));
+        let verdicts_loop = tokio::spawn(crate::domain_verdicts::run(domain.clone(), github.clone(), Duration::from_secs(60)));
+        settle().await;
+        for n in 0..50 {
+            change(&domain, n);
+            pass(Duration::from_millis(1100)).await;
+        }
+        let asked = |github: &Counting| github.verdict_reads.lock().unwrap().iter().filter(|read| read.contains(&7)).count();
+        assert!(asked(&github) <= 2, "asked about #7 {} times in a minute of 50 changes", asked(&github));
+        let before = asked(&github);
+        let new_head = "2".repeat(40);
+        crate::domain_github::observe(&*domain, &"pr-7".into(), &facts(&new_head, PrState::Open)).unwrap();
+        present_at(&domain, "d2", vec![(7, &new_head)]);
+        settle().await;
+        assert_eq!(asked(&github), before + 1, "a new presented head is asked about on the next change");
+        verdicts_loop.abort();
+    });
+}
+
+// spec: github-reads.rate-limit/verdicts-wait-for-the-reset
+#[test]
+fn a_merge_verdict_refused_for_the_limit_asks_github_nothing_more_until_the_reset() {
+    VirtualRuntime::new(EPOCH - 60_000).unwrap().block_on(async {
+        let (_fixture, domain) = open("verdicts-wait");
+        presenting(&domain, &[("owner/site", 1), ("owner/site", 2), ("owner/site", 3)]);
+        let domain = Arc::new(domain);
+        let github = Arc::new(Counting::new());
+        let verdicts_loop = tokio::spawn(crate::domain_verdicts::run(domain.clone(), github.clone(), Duration::from_secs(60)));
+        settle().await;
+        let before = verdicts(&domain);
+        assert_eq!(before.len(), 3, "each has GitHub's verdict for its head at 15:17:11");
+        github.trip(Trip::AnyCall, Duration::from_secs(126));
+        for number in 1..=3 {
+            github.merger.verdicts.lock().unwrap().insert(number, Ok(MergeVerdict::Blocked { blockers: vec![MergeBlocker::ReviewRequired] }));
+        }
+        pass(Duration::from_secs(60)).await;
+        assert_eq!(github.refused.lock().unwrap().clone(), ["verdicts"], "GitHub refused the minute's read at 15:18:11");
+        let reads = github.verdict_reads.lock().unwrap().len();
+        let mut n = 0;
+        while clock::now_millis() < EPOCH + 126_000 - 2_000 {
+            change(&domain, n);
+            n += 1;
+            pass(Duration::from_secs(2)).await;
+        }
+        assert_eq!(github.verdict_reads.lock().unwrap().len(), reads, "nothing asked of GitHub while it holds the calls");
+        assert_eq!(verdicts(&domain), before, "the verdicts stay as they were before the refusal");
+        pass(Duration::from_secs(3)).await;
+        change(&domain, n);
+        settle().await;
+        let after: Vec<Vec<u64>> = github.verdict_reads.lock().unwrap()[reads..].to_vec();
+        assert_eq!(after, [vec![1, 2, 3]], "the first change after 15:20:17 reads the 3 in one call");
+        assert!(verdicts(&domain).iter().all(|(_, _, verdict)| matches!(verdict, MergeVerdict::Blocked { .. })));
+        verdicts_loop.abort();
     });
 }
 

@@ -30,6 +30,27 @@ impl GhCli {
     }
 }
 
+impl GhCli {
+    /// The verdict of `pr` from GitHub's `view` of it, asking the rules of its base only when
+    /// GitHub blocks the merge, and only once per base in `rules`.
+    async fn judge(&self, pr: &PullRequest, view: &Value, rules: &mut BTreeMap<String, (Vec<String>, Vec<String>)>) -> Result<MergeVerdict, GhFailure> {
+        let facts = alondra_engine_ports::github::pr_facts(view).map_err(GhFailure::Unreadable)?;
+        if facts.state != PrState::Open || facts.head != pr.head {
+            return Ok(MergeVerdict::Unknown);
+        }
+        if !explains_with_rules(gate(view)) {
+            return Ok(derive(view, &[], &[]));
+        }
+        if !rules.contains_key(&facts.base) {
+            let required = self.required_checks(pr, &facts.base).await?;
+            let bypassable = self.bypassable_checks(pr, &facts.base).await?;
+            rules.insert(facts.base.clone(), (required, bypassable));
+        }
+        let (required, bypassable) = &rules[&facts.base];
+        Ok(derive(view, required, bypassable))
+    }
+}
+
 impl PrMerger for GhCli {
     fn default_branch<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, String> {
         Box::pin(async move {
@@ -133,20 +154,30 @@ impl PrMerger for GhCli {
     }
     fn verdict<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, MergeVerdict> {
         Box::pin(async move {
-            let url = pr_url(&pr.host, &pr.repository, pr.number);
-            let out = self.run(&["pr", "view", &url, "--json",
-                "state,headRefOid,baseRefName,statusCheckRollup,mergeStateStatus,mergeable,reviewDecision,isDraft"], None, Duration::from_secs(30)).await?;
-            let value: Value = serde_json::from_slice(&out).map_err(GhFailure::unreadable)?;
-            let facts = alondra_engine_ports::github::pr_facts(&value).map_err(GhFailure::Unreadable)?;
-            if facts.state != PrState::Open || facts.head != pr.head {
-                return Ok(MergeVerdict::Unknown);
+            self.verdicts(std::slice::from_ref(pr)).await?.pop()
+                .unwrap_or_else(|| Err(GhFailure::Unreadable(format!("GitHub did not report {}#{}", pr.repository, pr.number))))
+        })
+    }
+    /// One GraphQL read of the repository for every pull request, and the rules of each base the
+    /// verdicts need once, however many pull requests merge into it.
+    fn verdicts<'a>(&'a self, prs: &'a [PullRequest]) -> Pending<'a, Vec<Result<MergeVerdict, GhFailure>>> {
+        Box::pin(async move {
+            let Some(first) = prs.first() else { return Ok(vec![]) };
+            let numbers: Vec<u64> = prs.iter().map(|pr| pr.number).collect();
+            let batch = self.read_prs(&first.host, &first.repository, &numbers).await?;
+            let mut rules = BTreeMap::new();
+            let mut verdicts = Vec::with_capacity(prs.len());
+            for (pr, (_, read)) in prs.iter().zip(batch.prs) {
+                let verdict = match read {
+                    Ok(view) => self.judge(pr, &view, &mut rules).await,
+                    Err(failure) => Err(failure),
+                };
+                if let Err(GhFailure::RateLimited(limit)) = verdict {
+                    return Err(GhFailure::RateLimited(limit));
+                }
+                verdicts.push(verdict);
             }
-            let (required, bypassable) = if explains_with_rules(gate(&value)) {
-                (self.required_checks(pr, &facts.base).await?, self.bypassable_checks(pr, &facts.base).await?)
-            } else {
-                (vec![], vec![])
-            };
-            Ok(derive(&value, &required, &bypassable))
+            Ok(verdicts)
         })
     }
     fn in_queue<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> {

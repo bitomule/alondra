@@ -399,10 +399,25 @@ pub trait PrMerger: Send + Sync + 'static {
     /// Whether GitHub would let the PR merge now, and what stops it: its merge state, review decision,
     /// required checks and the rules the signed-in account may bypass, reduced to the domain's verdict.
     fn verdict<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, MergeVerdict>;
+    /// The verdicts of pull requests of one repository, each at the head it presents, read
+    /// together. A rate limit refuses the whole read; any other failure is that pull request's.
+    fn verdicts<'a>(&'a self, prs: &'a [PullRequest]) -> Pending<'a, Vec<Result<MergeVerdict, GhFailure>>> {
+        Box::pin(async move {
+            let mut verdicts = Vec::with_capacity(prs.len());
+            for pr in prs {
+                match self.verdict(pr).await {
+                    Err(GhFailure::RateLimited(limit)) => return Err(GhFailure::RateLimited(limit)),
+                    verdict => verdicts.push(verdict),
+                }
+            }
+            Ok(verdicts)
+        })
+    }
 }
 
 impl PrMerger for Arc<dyn PrMerger> {
     fn verdict<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, MergeVerdict> { (**self).verdict(pr) }
+    fn verdicts<'a>(&'a self, prs: &'a [PullRequest]) -> Pending<'a, Vec<Result<MergeVerdict, GhFailure>>> { (**self).verdicts(prs) }
     fn default_branch<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, String> { (**self).default_branch(pr) }
     fn retarget<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, base: &'a str) -> Pending<'a, ()> { (**self).retarget(pr, expected, base) }
     fn status<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Status> { (**self).status(pr) }
@@ -424,6 +439,7 @@ impl PrMerger for Arc<dyn PrMerger> {
 
 impl<T: PrMerger> PrMerger for Arc<T> {
     fn verdict<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, MergeVerdict> { (**self).verdict(pr) }
+    fn verdicts<'a>(&'a self, prs: &'a [PullRequest]) -> Pending<'a, Vec<Result<MergeVerdict, GhFailure>>> { (**self).verdicts(prs) }
     fn default_branch<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, String> { (**self).default_branch(pr) }
     fn retarget<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, base: &'a str) -> Pending<'a, ()> { (**self).retarget(pr, expected, base) }
     fn status<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Status> { (**self).status(pr) }

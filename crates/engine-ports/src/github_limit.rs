@@ -99,10 +99,10 @@ impl std::fmt::Display for RateLimit {
     }
 }
 
-/// How GitHub asks to wait out a secondary limit that names no time: at least a minute, longer
-/// each time it repeats (docs.github.com, "Handle rate limit errors appropriately").
-const SECONDARY_FIRST_WAIT: Duration = Duration::from_secs(60);
-const SECONDARY_LONGEST_WAIT: Duration = Duration::from_secs(16 * 60);
+/// How GitHub asks to wait out a limit that names no time: at least a minute, longer each time it
+/// repeats (docs.github.com, "Handle rate limit errors appropriately").
+const UNTIMED_FIRST_WAIT: Duration = Duration::from_secs(60);
+const UNTIMED_LONGEST_WAIT: Duration = Duration::from_secs(16 * 60);
 
 /// Until when GitHub refuses this account's calls, as the refusals said. The daemon shares one
 /// account with GitHub, so one refusal holds every call.
@@ -112,7 +112,7 @@ pub struct GithubPause(Mutex<Held>);
 #[derive(Default)]
 struct Held {
     until: Option<RateLimit>,
-    secondary_refusals: u32,
+    untimed_refusals: u32,
 }
 
 impl GithubPause {
@@ -129,29 +129,32 @@ impl GithubPause {
         }
     }
 
-    /// A refusal that names when calls resume holds every call until then. A secondary one that
-    /// does not waits GitHub's minute, doubled each time it comes back, at most sixteen.
+    /// A refusal that names when calls resume holds every call until then. One that does not, a
+    /// secondary limit or one `gh` reports only in words, waits GitHub's minute, doubled each time
+    /// it comes back, at most sixteen.
     pub fn refused(&self, mut limit: RateLimit) -> RateLimit {
         let mut held = self.held();
-        if limit.kind == LimitKind::Secondary {
-            held.secondary_refusals += 1;
-            if limit.resumes.is_none() {
-                let wait = SECONDARY_FIRST_WAIT.saturating_mul(2u32.saturating_pow(held.secondary_refusals - 1)).min(SECONDARY_LONGEST_WAIT);
-                limit.resumes = Some(clock::now_millis() + wait.as_millis() as Millis);
-            }
+        if limit.kind == LimitKind::Secondary || limit.resumes.is_none() {
+            held.untimed_refusals += 1;
         }
-        if limit.resumes.is_some() && held.until.as_ref().is_none_or(|until| until.resumes < limit.resumes) {
-            alondra_foundation::log!("GitHub refused a call for its {}: no call to GitHub for {} s, until the time it gave ({})",
+        let gave_a_time = limit.resumes.is_some();
+        if !gave_a_time {
+            let wait = UNTIMED_FIRST_WAIT.saturating_mul(2u32.saturating_pow(held.untimed_refusals - 1)).min(UNTIMED_LONGEST_WAIT);
+            limit.resumes = Some(clock::now_millis() + wait.as_millis() as Millis);
+        }
+        if held.until.as_ref().is_none_or(|until| until.resumes < limit.resumes) {
+            alondra_foundation::log!("GitHub refused a call for its {}: no call to GitHub for {} s, {} ({})",
                 if limit.kind == LimitKind::Primary { "rate limit" } else { "secondary rate limit" },
-                limit.left().unwrap_or_default().as_secs(), limit.message);
+                limit.left().unwrap_or_default().as_secs(),
+                if gave_a_time { "until the time it gave" } else { "as it gave no time" }, limit.message);
             held.until = Some(limit.clone());
         }
         limit
     }
 
-    /// GitHub answered a call: a later secondary limit without a time starts again at a minute.
+    /// GitHub answered a call: a later limit without a time starts again at a minute.
     pub fn answered(&self) {
-        self.held().secondary_refusals = 0;
+        self.held().untimed_refusals = 0;
     }
 
     /// Recovers after a panic: every holder changes the pause in one assignment.
@@ -228,24 +231,39 @@ pub fn counted_as<F: std::future::Future>(origin: Origin, work: F) -> impl std::
     ORIGIN.scope(origin, work)
 }
 
-/// The calls to GitHub of each part of the daemon since the last time they were taken.
+/// The calls to GitHub of each part of the daemon, and how many named each pull request.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CallCount {
+    pub by_origin: BTreeMap<Origin, u64>,
+    pub by_pr: BTreeMap<(String, u64), u64>,
+}
+
+/// The calls to GitHub since the last time they were taken.
 #[derive(Default)]
-pub struct GithubCalls(Mutex<BTreeMap<Origin, u64>>);
+pub struct GithubCalls(Mutex<CallCount>);
 
 impl GithubCalls {
     /// One more call, for the part of the daemon the current work runs for.
     pub fn count(&self) {
         let origin = ORIGIN.try_with(|origin| *origin).unwrap_or(Origin::Other);
-        *self.counts().entry(origin).or_default() += 1;
+        *self.counts().by_origin.entry(origin).or_default() += 1;
+    }
+
+    /// The call just counted names the pull requests `numbers` of `repository`.
+    pub fn about(&self, repository: &str, numbers: &[u64]) {
+        let mut counts = self.counts();
+        for number in numbers {
+            *counts.by_pr.entry((repository.to_owned(), *number)).or_default() += 1;
+        }
     }
 
     /// The counts so far, starting again from none.
-    pub fn take(&self) -> BTreeMap<Origin, u64> {
+    pub fn take(&self) -> CallCount {
         std::mem::take(&mut *self.counts())
     }
 
     /// Recovers after a panic: every holder changes one count in one step.
-    fn counts(&self) -> std::sync::MutexGuard<'_, BTreeMap<Origin, u64>> {
+    fn counts(&self) -> std::sync::MutexGuard<'_, CallCount> {
         self.0.lock_or_recover("the count of calls to GitHub")
     }
 }

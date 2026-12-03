@@ -2,11 +2,13 @@
 //! merge button says so before anyone presses it. GitHub answers per PR and head; Alondra records
 //! the answer, and an answer it could not get stands as "unknown" until it can.
 use crate::domain_github::execute_system;
-use alondra_engine_ports::github::PrMerger;
+use alondra_engine_ports::github::{GhFailure, PrMerger};
+use alondra_engine_ports::github_limit::RateLimit;
 use alondra_engine_ports::Runtime;
 use crate::domain_store::StoreError;
 use alondra_core::clock;
-use alondra_domain_model::{Command, DeliveryTarget, DomainState, InteractionPayload, MergeVerdict, PrState, PullRequest};
+use alondra_domain_model::{Command, DeliveryTarget, DomainState, InteractionPayload, MergeVerdict, PrId, PrState, PullRequest};
+use std::collections::BTreeMap;
 use anyhow::Result;
 use std::sync::Arc;
 use std::time::Duration;
@@ -58,24 +60,77 @@ pub async fn read(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest
     Ok(verdict)
 }
 
-/// Reads the PRs of deliveries: every one when `all`, otherwise only those without an answer for
-/// their head, so a change elsewhere in the domain never costs a GitHub read of every PR.
-pub async fn refresh(domain: &dyn Runtime, github: &impl PrMerger, all: bool) -> Result<()> {
+/// What the loop remembers between rounds: the head of each pull request it asked GitHub about
+/// since the last full round, a full round a rate limit cut short, and the limit that holds it.
+#[derive(Default)]
+pub struct Rounds {
+    asked: BTreeMap<PrId, String>,
+    owed_all: bool,
+    held: Option<RateLimit>,
+}
+
+impl Rounds {
+    /// The limit the loop still waits out, if it has not passed.
+    pub fn held(&mut self) -> Option<&RateLimit> {
+        if self.held.as_ref().is_some_and(|limit| limit.left().is_none()) {
+            self.held = None;
+        }
+        self.held.as_ref()
+    }
+}
+
+/// Reads the PRs of deliveries, one call per repository: every one when `all`, otherwise only
+/// those without an answer for their head that were not already asked about at that head, so a
+/// change elsewhere in the domain never costs a GitHub read. A rate limit stops the round, keeps
+/// every verdict as it was and owes the next event a full round; nothing is read while it holds.
+pub async fn refresh(domain: &dyn Runtime, github: &impl PrMerger, all: bool, rounds: &mut Rounds) -> Result<()> {
+    if rounds.held().is_some() {
+        rounds.owed_all |= all;
+        return Ok(());
+    }
+    let all = all || rounds.owed_all;
+    if all {
+        rounds.asked.clear();
+    }
     let state = domain.state();
+    let mut repositories: BTreeMap<(String, String), Vec<PullRequest>> = BTreeMap::new();
     for pr in watched(&state) {
         let answered = state.merge_verdicts.get(&pr.id).is_some_and(|observed| observed.head == pr.head && observed.verdict != MergeVerdict::Unknown);
-        if all || !answered {
-            read(domain, github, &pr).await?;
+        let asked = rounds.asked.get(&pr.id) == Some(&pr.head);
+        if all || (!answered && !asked) {
+            repositories.entry((pr.host.clone(), pr.repository.clone())).or_default().push(pr);
         }
     }
+    for prs in repositories.values() {
+        let verdicts = match github.verdicts(prs).await {
+            Ok(verdicts) => verdicts,
+            Err(GhFailure::RateLimited(limit)) => {
+                log!("merge verdicts wait for GitHub's rate limit: {limit}");
+                rounds.held = Some(limit);
+                rounds.owed_all = true;
+                return Ok(());
+            }
+            Err(reason) => prs.iter().map(|_| Err(reason.clone())).collect(),
+        };
+        for (pr, verdict) in prs.iter().zip(verdicts) {
+            rounds.asked.insert(pr.id.clone(), pr.head.clone());
+            let verdict = verdict.unwrap_or_else(|reason| {
+                log!("cannot tell whether {} can merge: {reason}", pr.id);
+                MergeVerdict::Unknown
+            });
+            record(domain, pr, verdict)?;
+        }
+    }
+    rounds.owed_all = false;
     Ok(())
 }
 
 pub async fn run(domain: Arc<dyn Runtime>, github: Arc<impl PrMerger>, every: Duration) {
     let mut changed = domain.subscribe();
+    let mut rounds = Rounds::default();
     let mut all = true;
     loop {
-        if let Err(error) = refresh(&*domain, &*github, all).await {
+        if let Err(error) = refresh(&*domain, &*github, all, &mut rounds).await {
             log!("reading what GitHub says of merging failed: {error:#}");
         }
         all = tokio::select! {

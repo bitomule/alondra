@@ -72,8 +72,11 @@ impl GhCli {
             .ok_or_else(|| GhFailure::Unreadable(format!("{repository} is not owner/name")))?;
         let host = alondra_domain_model::normalize_pr_host(host);
         let (query, owner, name) = (format!("query={}", crate::batch::query(numbers)), format!("owner={owner}"), format!("name={name}"));
-        let answer = self.api(&["graphql", "--hostname", &host, "-f", &query, "-f", &owner, "-f", &name], Duration::from_secs(30)).await?;
-        crate::batch::read(&answer, numbers)
+        let answer = self.api(&["graphql", "--hostname", &host, "-f", &query, "-f", &owner, "-f", &name], Duration::from_secs(30)).await;
+        if let Some(calls) = self.calls {
+            calls.about(repository, numbers);
+        }
+        crate::batch::read(&answer?, numbers)
     }
 }
 
@@ -210,6 +213,9 @@ impl GhCli {
         }
         if let Some(calls) = self.calls {
             calls.count();
+            for (repository, number) in args.iter().filter_map(|arg| pull_of(arg)) {
+                calls.about(&repository, &[number]);
+            }
         }
         let mut command = tokio::process::Command::new(&self.program);
         command.args(args).kill_on_drop(true);
@@ -239,6 +245,13 @@ impl GhCli {
     }
 }
 
+
+/// The repository and number of a pull request's address, `https://host/owner/repo/pull/7`.
+fn pull_of(arg: &str) -> Option<(String, u64)> {
+    let path = arg.strip_prefix("https://")?.split_once('/')?.1;
+    let (repository, number) = path.split_once("/pull/")?;
+    Some((repository.to_owned(), number.parse().ok()?))
+}
 
 fn parse_methods(value: &Value) -> Vec<MergeMethod> {
     [

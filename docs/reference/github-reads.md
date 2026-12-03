@@ -15,8 +15,9 @@ data, a 429, a 403 with `Retry-After` or the secondary-limit message, or a Graph
 refusal, with no time.
 
 One refusal holds every call of the daemon until the time GitHub gave, counted from GitHub's own
-`Date` so a Mac clock that is off does not move it. A secondary limit with no time waits one
-minute, two if it repeats, then four, eight and at most sixteen, as GitHub's documentation asks.
+`Date` so a Mac clock that is off does not move it. A limit with no time, a secondary one or one
+`gh` reports only in words, waits one minute, two if it repeats, then four, eight and at most
+sixteen, as GitHub's documentation asks.
 The daemon never asks GitHub's rate limit endpoint: it can report another counter than the one
 that refused.
 
@@ -37,8 +38,13 @@ The daemon follows the pull requests of live tasks and those it still owes a clo
 The PR watcher does not read a pull request left open on GitHub after its task ended; only the
 hourly open-PR sweep still looks at it, to close the pull request of a cancelled task or hand a
 reopened one to the user. All followed pull requests of a repository are read in one GraphQL call
-that also brings the repository's merge settings, so a round costs one call per repository. Each
-hour the daemon log has one line with the calls it made, by origin, and per pull request followed.
+that also brings the repository's merge settings, so a round costs one call per repository. The
+merge verdicts of presented pull requests, whether GitHub would let each one merge, are read the
+same way. A verdict GitHub cannot give is asked again only for a new presented head or at the
+minute's round, never on every change of the daemon's state; a verdict read refused for a limit
+keeps the verdicts as they were and reads them all on the first event after the reset. Each hour
+the daemon log has one line with the calls it made, by origin, per pull request followed, and the
+three pull requests the calls named most.
 
 ## The header line
 <!-- section: github-reads.status-line-overview explains: github-reads.status-line -->
