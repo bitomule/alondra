@@ -282,27 +282,41 @@ fn tree_line(map: &SpecMap, state: &MapState, node: &MapNode, depth: usize, sele
         (true, false) => "▸ ",
         _ => "  ",
     };
-    let mut right: Vec<Span<'static>> = vec![];
+    let mut groups: Vec<(u8, Vec<Span<'static>>)> = vec![];
     if let Some(line) = &node.state {
-        right.push(state_span(line));
+        groups.push((1, vec![state_span(line)]));
     }
     if let Some(mark) = &node.mark {
-        if !right.is_empty() {
-            right.push(Span::raw(" "));
-        }
-        right.push(Span::styled(mark_text(mark), Style::new().fg(mark_color(mark))));
+        groups.push((0, vec![Span::styled(mark_text(mark), Style::new().fg(mark_color(mark)))]));
     }
     if let Some(note) = node.note.as_ref().filter(|note| !note.is_empty()) {
-        if !right.is_empty() {
-            right.push(Span::styled(" · ", Style::new().fg(DIM)));
-        }
-        right.push(Span::styled(note.clone(), Style::new().fg(DIM)));
+        groups.push((2, vec![Span::styled(note.clone(), Style::new().fg(DIM))]));
+    }
+    if node.blocks.iter().any(|block| matches!(block, MapBlock::Requested { .. })) {
+        groups.push((0, vec![Span::styled(tr!("✎ requested", "✎ pedido"), Style::new().fg(ACCENT))]));
     }
     let used: usize = 1 + 2 * depth + str_width(fold);
-    let right_width: usize = right.iter().map(Span::width).sum::<usize>() + usize::from(!right.is_empty());
-    let room = width.saturating_sub(used + right_width + 1).max(6);
     let title = if node.kind == MapKind::Group { node.title.to_uppercase() } else { node.title.clone() };
-    let title = truncate(&md::one_line(&title), room);
+    let title = md::one_line(&title);
+    let joined = |groups: &[(u8, Vec<Span<'static>>)]| -> Vec<Span<'static>> {
+        let mut right = vec![];
+        for (_, spans) in groups {
+            if !right.is_empty() {
+                right.push(Span::styled(" · ", Style::new().fg(DIM)));
+            }
+            right.extend(spans.iter().cloned());
+        }
+        right
+    };
+    let width_of = |right: &[Span<'static>]| right.iter().map(Span::width).sum::<usize>() + usize::from(!right.is_empty());
+    while width.saturating_sub(used + width_of(&joined(&groups)) + 1) < str_width(&title) && groups.iter().any(|(priority, _)| *priority > 0) {
+        let last = groups.iter().enumerate().max_by_key(|(_, (priority, _))| *priority).map(|(at, _)| at).unwrap_or(0);
+        groups.remove(last);
+    }
+    let right = joined(&groups);
+    let right_width = width_of(&right);
+    let room = width.saturating_sub(used + right_width + 1).max(6);
+    let title = truncate(&title, room);
     let title_style = match (node.kind == MapKind::Group, selected) {
         (true, _) => Style::new().fg(SOFT).add_modifier(Modifier::BOLD),
         (false, true) => Style::new().add_modifier(Modifier::BOLD),
@@ -585,10 +599,24 @@ pub(super) fn draw_shell(f: &mut Frame, app: &mut App, area: Rect) {
     let tabbed = view.is_some_and(|view| !view.tabs.is_empty());
     let [tabs, rest] = Layout::vertical([Constraint::Length(u16::from(tabbed)), Constraint::Min(1)]).areas(area);
     draw_tabs(f, view, current, tabs);
+    let (rest, menu) = match &app.card_menu {
+        Some(menu) => {
+            let lines = super::view_render::menu_lines(menu, (rest.height / 2).saturating_sub(2) as usize);
+            let [body, below] = Layout::vertical([Constraint::Min(1), Constraint::Length(lines.len() as u16 + 2)]).areas(rest);
+            (body, Some((lines, below)))
+        }
+        None => (rest, None),
+    };
     if app.reader.is_some() {
         super::draw::draw_reader(f, app, rest);
     } else {
         draw_map(f, app, rest);
+    }
+    if let Some((lines, below)) = menu {
+        let block = super::draw::panel(Line::default(), true);
+        let inner = block.inner(below);
+        f.render_widget(block, below);
+        f.render_widget(Paragraph::new(lines), inner);
     }
 }
 

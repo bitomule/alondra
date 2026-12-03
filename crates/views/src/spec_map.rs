@@ -675,7 +675,7 @@ impl Builder<'_, '_> {
         let lang = self.lang;
         let mut action = self.action(edit, extra, t!(lang, "Take out of the plan", "Quitar del plan"), "x", Style::Destructive)?;
         action.confirm = Some(Confirm {
-            title: tf!(lang, "Take “{title}” out of the plan?", "¿Quitar «{title}» del plan?"),
+            title: tf!(lang, "Take “{title}” out of the plan?", "¿Quitar “{title}” del plan?"),
             message: t!(lang, "It leaves the specs you approve with this plan. You can add it again while the plan waits.",
                 "Deja de estar en las specs que apruebas con este plan. Puedes volver a añadirlo mientras el plan espera.").into(),
             button: t!(lang, "Take out", "Quitar").into(),

@@ -40,7 +40,12 @@ pub(super) fn plan_map(lang: Lang) -> Value {
     let new = if es { "nueva" } else { "new" };
     let changed = if es { "cambiado" } else { "changed" };
     let edit = |id: &str| action(id, if es { "Editar" } else { "Edit" }, "e");
-    let take_out = |id: &str| action(id, if es { "Quitar del plan" } else { "Take out of the plan" }, "x");
+    let take_out = |id: &str, title: &str| {
+        let mut action = action(id, if es { "Quitar del plan" } else { "Take out of the plan" }, "x");
+        action["confirm"] = json!({"title": if es { format!("¿Quitar “{title}” del plan?") } else { format!("Take “{title}” out of the plan?") },
+            "message": "", "button": if es { "Quitar" } else { "Take out" }});
+        action
+    };
     let mut ask = action("requested_change:t-1@1~ask", if es { "Pedir un cambio" } else { "Request a change" }, "c");
     ask["input"] = json!({"kind": "text", "placeholder": if es { "¿Qué debería cambiar?" } else { "What should change?" }, "required": true, "multiline": true, "secret": false});
     let mut level = action("spec_edit:t-1@1~level", if es { "Cambiar el nivel" } else { "Change the level" }, "N");
@@ -75,7 +80,8 @@ pub(super) fn plan_map(lang: Lang) -> Value {
     ];
     for node in nodes.iter_mut().filter(|node| matches!(node["kind"].as_str(), Some("component" | "spec" | "scenario" | "decision"))) {
         let id = node["id"].as_str().unwrap().to_owned();
-        let mut actions = vec![edit(&format!("spec_edit:t-1@1~{}", id.replace(['.', '/', ':'], "-"))), take_out(&format!("spec_edit:t-1@1~rm{}", id.replace(['.', '/', ':'], "-"))), ask.clone()];
+        let title = node["title"].as_str().unwrap().to_owned();
+        let mut actions = vec![edit(&format!("spec_edit:t-1@1~{}", id.replace(['.', '/', ':'], "-"))), take_out(&format!("spec_edit:t-1@1~rm{}", id.replace(['.', '/', ':'], "-")), &title), ask.clone()];
         if id.starts_with("spec:") {
             actions.insert(1, add.clone());
         }
@@ -102,6 +108,14 @@ fn section(id: &str, tab: Option<&str>, item: Value) -> Value {
 
 /// A plan card the daemon sent with its tabs: the card itself, the map on «Specs» and the text on «Plan».
 pub(super) fn plan_view_with(map: Value, lang: Lang) -> views::View {
+    plan_view_of(plan_value(map, lang))
+}
+
+fn plan_view_of(value: Value) -> views::View {
+    serde_json::from_value(value).unwrap_or_else(|error| panic!("{error}"))
+}
+
+fn plan_value(map: Value, lang: Lang) -> Value {
     let mut value = super::parity::view_fixture("card-question.json");
     let card = value["sections"][0].clone();
     value["title"] = json!("Refund part of an order");
@@ -112,7 +126,7 @@ pub(super) fn plan_view_with(map: Value, lang: Lang) -> views::View {
         section("spec_map", Some("specs"), json!({"type": "spec_map", "stage": map["stage"], "summary": map["summary"], "nodes": map["nodes"], "selected": map["selected"], "actions": map["actions"]})),
         section("plan", Some("plan"), json!({"type": "markdown", "text": points, "truncated": false, "commentable": true})),
     ]);
-    serde_json::from_value(value).unwrap_or_else(|error| panic!("{error}"))
+    value
 }
 
 pub(super) fn plan_view(lang: Lang) -> views::View {
@@ -330,8 +344,11 @@ fn below_100_columns_the_tree_and_the_detail_take_turns() {
 fn a_diagram_in_the_detail_is_drawn_as_boxes_and_an_arrow_not_as_mermaid_text() {
     let mut app = opened(Lang::Es);
     let screen = rendered(&mut app, 160, 40);
-    assert!(screen.contains("billing") && screen.contains("ledger"), "{screen}");
-    assert!(screen.contains('┌') && (screen.contains('▶') || screen.contains('►') || screen.contains("→")), "boxes joined by an arrow:\n{screen}");
+    let rows: Vec<&str> = screen.lines().collect();
+    let at = rows.iter().position(|row| row.contains("│ billing │") && row.contains("│ ledger │")).unwrap_or_else(|| panic!("a box «billing» and a box «ledger» on one row:\n{screen}"));
+    let between = rows[at].split("│ billing │").nth(1).and_then(|rest| rest.split("│ ledger │").next()).unwrap_or_default();
+    assert!(between.contains(['▶', '►', '→', '>']), "an arrow joins the boxes: «{between}»\n{screen}");
+    assert!(rows[at - 1].contains('┌') && rows[at + 1].contains('└'), "each name sits inside a box:\n{screen}");
     assert!(!screen.contains("flowchart LR") && !screen.contains("-->"), "no Mermaid text:\n{screen}");
 }
 
@@ -396,13 +413,22 @@ fn the_inbox_shows_the_specs_of_a_plan_folded_and_says_enter_opens_them() {
 fn the_actions_of_a_node_work_from_the_map() {
     let mut app = on_the_scenario();
     press(&mut app, KeyCode::Char('x'));
-    assert!(app.modal.is_some() || app.card_menu.is_some() || !app.posted.borrow().is_empty(), "x acts on the selected scenario");
+    let modal = app.modal.as_ref().expect("the daemon's question is shown");
+    assert_eq!(modal.title, "¿Quitar “Two refunds at the same time” del plan?");
+    assert!(app.posted.borrow().is_empty(), "nothing is sent before it is confirmed");
+    press(&mut app, KeyCode::Enter);
+    let sent = app.posted.borrow().iter().filter(|(path, request)| path == "/actions" && request["action_id"].as_str().is_some_and(|id| id.contains("rmscenario-billing-partial-two"))).count();
+    assert_eq!(sent, 1, "confirming sends the action once: {:?}", app.posted.borrow());
 
     let mut app = opened(Lang::Es);
     press(&mut app, KeyCode::Char('N'));
     let menu = app.card_menu.as_ref().expect("a menu offers the levels");
     let labels: Vec<&str> = menu.entries.iter().map(|(_, option)| option.as_ref().map_or("", |option| option.label.as_str())).collect();
     assert_eq!(labels, ["Ninguno", "Ligero", "Completo"]);
+    let drawn: Vec<String> = view_render::menu_lines(menu, 20).iter().map(|line| line.spans.iter().map(|span| span.content.as_ref()).collect::<String>()).collect();
+    let at = drawn.iter().position(|line| line.contains("Ligero")).expect("Ligero is listed");
+    assert!(drawn[at + 1].contains("Actual"), "Ligero is marked as the current level: {drawn:?}");
+    assert!(!drawn.iter().enumerate().any(|(index, line)| index != at + 1 && line.contains("Actual")), "only Ligero is marked: {drawn:?}");
 
     let mut app = opened(Lang::Es);
     go_to(&mut app, "Partial refunds");
@@ -769,4 +795,85 @@ fn the_edit_the_specs_button_of_a_plan_card_opens_the_map_with_the_summary_selec
     assert_eq!(selected(&app), "summary");
     let screen = rendered(&mut app, 160, 40);
     assert!(screen.contains("Resumen") && screen.contains("COMPONENTES"), "{screen}");
+}
+
+fn approve_asks_first(lang: Lang) -> App {
+    let mut value = plan_value(plan_map(lang), lang);
+    let approve = &mut value["sections"][0]["items"][0]["actions"][0];
+    approve.as_object_mut().unwrap().remove("option_id");
+    approve["presentation"] = json!("menu");
+    approve["description"] = json!("Tienes 3 cambios pedidos sin enviar");
+    approve["options"] = json!([
+        {"id": "send", "label": "Enviarlos en vez de aprobar", "style": "plain", "input": {"kind": "none"}},
+        {"id": "drop", "label": "Aprobar y descartarlos", "style": "plain", "input": {"kind": "none"}}]);
+    let mut app = card_screen(plan_view_of(value), lang);
+    press(&mut app, KeyCode::Enter);
+    app
+}
+
+// spec: task-specs-screen.requested-changes/approve-asks-first
+#[test]
+fn esc_on_the_approve_menu_sends_nothing_and_each_choice_sends_its_own_option() {
+    let mut app = approve_asks_first(Lang::Es);
+    press(&mut app, KeyCode::Char('1'));
+    let menu = app.card_menu.as_ref().expect("approving with unsent changes opens a menu");
+    assert_eq!(menu.title, "Tienes 3 cambios pedidos sin enviar");
+    let labels: Vec<&str> = menu.entries.iter().map(|(_, option)| option.as_ref().map_or("", |option| option.label.as_str())).collect();
+    assert_eq!(labels, ["Enviarlos en vez de aprobar", "Aprobar y descartarlos"]);
+    press(&mut app, KeyCode::Esc);
+    assert!(app.card_menu.is_none(), "Esc closes the menu");
+    assert!(app.posted.borrow().is_empty(), "nothing is sent: {:?}", app.posted.borrow());
+
+    for (key, option) in [('1', "send"), ('2', "drop")] {
+        let mut app = approve_asks_first(Lang::Es);
+        press(&mut app, KeyCode::Char('1'));
+        press(&mut app, KeyCode::Char(key));
+        let sent = app.posted.borrow().clone();
+        assert_eq!(sent.len(), 1, "{option}: {sent:?}");
+        assert_eq!(sent[0].1["option_id"], option);
+    }
+}
+
+// spec: task-specs-screen.requested-changes/approve-asks-first
+#[test]
+fn the_approve_menu_is_drawn_below_the_map_with_its_question_and_both_options() {
+    let mut app = approve_asks_first(Lang::Es);
+    press(&mut app, KeyCode::Char('1'));
+    let screen = rendered(&mut app, 100, 40);
+    for text in ["TIENES 3 CAMBIOS PEDIDOS SIN ENVIAR", "Enviarlos en vez de aprobar", "Aprobar y descartarlos", "COMPONENTES"] {
+        assert!(screen.contains(text), "{text}:\n{screen}");
+    }
+}
+
+// spec: task-specs-screen.requested-changes/shown-on-its-node
+#[test]
+fn on_a_narrow_tree_the_notes_give_way_before_the_title_of_a_node_with_a_requested_change_is_cut() {
+    let mut map = plan_map(Lang::Es);
+    let nodes = map["nodes"].as_array_mut().unwrap();
+    let scenario = nodes.iter_mut().find(|node| node["id"] == "scenario:billing.partial/two").unwrap();
+    scenario["blocks"] = json!([{"type": "requested", "label": "Tu petición", "text": "What if a partial refund already exists?", "actions": []}]);
+    scenario["state"] = json!({"icon": "check", "tone": "success", "text": "validado por un agente"});
+    let mut app = card_screen(plan_view_with(map, Lang::Es), Lang::Es);
+    press(&mut app, KeyCode::Enter);
+    go_to(&mut app, "same time");
+    let screen = rendered(&mut app, 70, 40);
+    let line = lines_with(&screen, "Two refunds at the same time");
+    assert!(line.iter().any(|line| line.contains("✎ pedido") && !line.contains("validado por")), "the state gives way, the title and the pencil stay:\n{screen}");
+}
+
+// spec: task-specs-screen.requested-changes/shown-on-its-node
+#[test]
+fn the_tree_line_of_a_node_with_a_requested_change_holds_the_pencil_and_its_word() {
+    let mut map = plan_map(Lang::Es);
+    let nodes = map["nodes"].as_array_mut().unwrap();
+    let scenario = nodes.iter_mut().find(|node| node["id"] == "scenario:billing.partial/two").unwrap();
+    scenario["blocks"] = json!([{"type": "requested", "label": "Tu petición", "text": "What if a partial refund already exists?", "actions": []}]);
+    let mut app = card_screen(plan_view_with(map, Lang::Es), Lang::Es);
+    press(&mut app, KeyCode::Enter);
+    go_to(&mut app, "same time");
+    let screen = rendered(&mut app, 160, 40);
+    let marked = lines_with(&screen, "Two refunds at the same time");
+    assert!(marked.iter().any(|line| line.contains("✎ pedido")), "the scenario's tree line holds the pencil:\n{screen}");
+    assert!(!lines_with(&screen, "Part of an order").iter().any(|line| line.contains('✎')), "only the node with a request holds it:\n{screen}");
+    assert!(screen.contains("✎ Tu petición") && screen.contains("What if a partial refund already exists?"), "the detail holds the request:\n{screen}");
 }

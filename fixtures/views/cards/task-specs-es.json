@@ -4,7 +4,7 @@
   "view": "task_specs",
   "key": "task_specs:t-1",
   "client": "ios",
-  "version": "v84059a61399defe6",
+  "version": "v090334402eb645cf",
   "cursor": "cursor-1",
   "title": "Specs de «Build a feature»",
   "status": {
@@ -713,7 +713,7 @@
                   },
                   "attachments": false,
                   "confirm": {
-                    "title": "¿Quitar «Partial refunds» del plan?",
+                    "title": "¿Quitar “Partial refunds” del plan?",
                     "message": "Deja de estar en las specs que apruebas con este plan. Puedes volver a añadirlo mientras el plan espera.",
                     "button": "Quitar"
                   },
@@ -869,7 +869,7 @@
                   },
                   "attachments": false,
                   "confirm": {
-                    "title": "¿Quitar «Part of an order» del plan?",
+                    "title": "¿Quitar “Part of an order” del plan?",
                     "message": "Deja de estar en las specs que apruebas con este plan. Puedes volver a añadirlo mientras el plan espera.",
                     "button": "Quitar"
                   },

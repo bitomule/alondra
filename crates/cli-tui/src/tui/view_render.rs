@@ -640,7 +640,7 @@ pub fn more_menu(card: &Card) -> Menu {
 
 pub fn option_menu(action: &Action) -> Menu {
     Menu {
-        title: super::md::inline_text(&action.label),
+        title: super::md::inline_text(action.description.as_deref().unwrap_or(&action.label)),
         entries: action.options.iter().map(|option| (action.clone(), Some(option.clone()))).collect(),
         sel: 0,
     }
