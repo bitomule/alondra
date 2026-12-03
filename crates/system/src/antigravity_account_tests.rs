@@ -7,8 +7,7 @@ use std::collections::BTreeMap;
 /// A fake `agy` written for the test: it answers `--version`, the ACP methods a check sends, and
 /// `-p /usage`, as `FAKE_AGY` (a JSON object in its environment) says, and records every request
 /// to `FAKE_AGY_TRACE`. A prompt fails the test.
-const FAKE_AGY: &str = r#"#!/usr/bin/python3
-import json, os, sys
+const FAKE_AGY: &str = r#"import json, os, sys
 behaviour = json.loads(os.environ.get('FAKE_AGY', '{}'))
 trace = os.environ['FAKE_AGY_TRACE']
 def record(entry):
@@ -54,6 +53,14 @@ for line in sys.stdin:
         record({'unexpected': method}); answer(error=-32601)
 "#;
 
+/// The developer directory's own python3, which the test wrapper names: `/usr/bin/python3` is an
+/// Xcode shim that runs `xcodebuild` before it starts when the environment names no `xcrun_db`, as
+/// the account's launch environment never does. Twice in a check, on a loaded Mac that took longer
+/// than the probe's deadline and the check reported `Unavailable(Failed)`.
+fn python() -> PathBuf {
+    std::env::var_os("ALONDRA_TEST_PYTHON").map_or_else(|| "/usr/bin/python3".into(), PathBuf::from)
+}
+
 struct Fake {
     _root: Directory,
     root: PathBuf,
@@ -67,7 +74,7 @@ impl Fake {
         let base = root.to_path_buf();
         fs::create_dir_all(&base).unwrap();
         let executable = base.join("agy");
-        fs::write(&executable, FAKE_AGY).unwrap();
+        fs::write(&executable, format!("#!{}\n{FAKE_AGY}", python().display())).unwrap();
         fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
         fs::create_dir_all(base.join("probe")).unwrap();
         Fake { trace: base.join("trace.jsonl"), executable, root: base, _root: root }
