@@ -4,7 +4,8 @@ Feature: A branch whose only conflicts are derived files is brought up to date w
   Some files are records a tool derives from the rest of the repository, such as the spec
   ledger: each entry holds the fingerprint of what it checked, so an entry that no longer holds
   is found again by reading it. When a task's branch and its base both change such a file,
-  Alondra takes the base's version of it instead of asking anyone to resolve it, and validation
+  Alondra takes the base's version of it instead of asking anyone to resolve it, except a file
+  that the task's own commits deleted, which stays deleted, and validation
   lists again only the entries that no longer hold. Derived files are the project's spec ledger
   and every path that the base's ".gitattributes" marks with the attribute "alondra-derived".
   The base's declaration counts, never the task branch's own. Any conflict in another file
@@ -38,14 +39,31 @@ Feature: A branch whose only conflicts are derived files is brought up to date w
     And the task's worktree is clean and at that commit
 
   @id:deletions-and-additions-end-as-the-base
-  Scenario: A ledger entry deleted or added on either side ends as the base has it
+  Scenario: A ledger entry deleted by the base or added on both sides ends as the base has it
     Given the setting to update a branch with its base is "merge"
     And "main" deleted "specs/ledger/billing/scenarios/billing.partial/part.toml", which "task" changed
-    And "task" deleted "specs/ledger/billing/suites/unit.toml", which "main" changed
     And "main" and "task" both added "specs/ledger/reference/billing.toml" with different text
     When Alondra brings "task" up to date with "main"
     Then the new head of "task" has no file "specs/ledger/billing/scenarios/billing.partial/part.toml"
-    And in the new head "specs/ledger/billing/suites/unit.toml" and "specs/ledger/reference/billing.toml" hold the text they have on "main"
+    And in the new head "specs/ledger/reference/billing.toml" holds the text it has on "main"
+
+  @id:task-deletions-stay-deleted
+  Scenario: With the merge setting a ledger entry the task's own commits deleted stays deleted
+    Given the setting to update a branch with its base is "merge"
+    And "task" has a commit that deleted "specs/ledger/billing/suites/unit.toml"
+    And "main" changed "specs/ledger/billing/suites/unit.toml" after the fork
+    And "main" and "task" each changed "specs/ledger/billing/scenarios/billing.partial/part.toml" in a different way
+    When Alondra brings "task" up to date with "main"
+    Then the new head of "task" has no file "specs/ledger/billing/suites/unit.toml"
+    And in the new head "specs/ledger/billing/scenarios/billing.partial/part.toml" holds the text it has on "main"
+
+  @id:task-deletions-stay-deleted-on-rebase
+  Scenario: With the rebase setting a ledger entry a replayed commit deleted stays deleted
+    Given the setting to update a branch with its base is "rebase"
+    And "task" has a commit that deleted "specs/ledger/billing/suites/unit.toml"
+    And "main" changed "specs/ledger/billing/suites/unit.toml" after the fork
+    When Alondra brings "task" up to date with "main"
+    Then the new head of "task" has no file "specs/ledger/billing/suites/unit.toml"
 
   @id:declared-in-gitattributes
   Scenario: A path the base marks as derived in its .gitattributes is taken from the base too
