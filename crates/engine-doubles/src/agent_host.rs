@@ -308,6 +308,7 @@ struct Shared {
     probe: Mutex<Option<Arc<Probe>>>,
     probed: Mutex<Vec<Probed>>,
     descendants: Arc<Descendants>,
+    unstartable: std::sync::atomic::AtomicBool,
 }
 impl Shared {
     fn folders(&self) -> MutexGuard<'_, BTreeMap<PathBuf, Folder>> {
@@ -371,7 +372,7 @@ pub struct InProcessHosts(Arc<Shared>);
 
 impl Default for InProcessHosts {
     fn default() -> Self {
-        Self(Arc::new(Shared { folders: Mutex::default(), serve: Mutex::new(Arc::new(Silent)), probe: Mutex::default(), probed: Mutex::default(), descendants: Arc::default() }))
+        Self(Arc::new(Shared { folders: Mutex::default(), serve: Mutex::new(Arc::new(Silent)), probe: Mutex::default(), probed: Mutex::default(), descendants: Arc::default(), unstartable: Default::default() }))
     }
 }
 
@@ -416,12 +417,18 @@ impl InProcessHosts {
         self.0.host(state_dir).filter(|host| host.alive()).map(Served)
     }
 
-    /// The folders where a host runs.
+    /// Whether no host can start, as when its executable cannot: a launch fails before any host
+    /// writes its bootstrap, and leaves nothing to claim.
+    pub fn set_unstartable(&self, unstartable: bool) {
+        self.0.unstartable.store(unstartable, Ordering::Relaxed);
+    }
+
     /// The socket of the host in `state_dir` goes: the host lives on and no owner can reach it
     /// again.
     pub fn strand(&self, state_dir: &Path) {
         self.0.host(state_dir).expect("a host runs in the folder to strand").life().stranded = true;
     }
+    /// The folders where a host runs.
     pub fn live(&self) -> Vec<PathBuf> {
         self.0.folders().iter().filter(|(_, folder)| folder.host.as_ref().is_some_and(|host| host.alive())).map(|(path, _)| path.clone()).collect()
     }
@@ -463,6 +470,9 @@ impl InProcessHosts {
 impl AgentHost for InProcessHosts {
     fn launch(&self, launch: HostLaunch<'_>, build: &mut dyn FnMut(&LaunchIdentity) -> io::Result<Vec<u8>>) -> io::Result<Box<dyn LaunchedHost>> {
         private_directory(launch.state_dir)?;
+        if self.0.unstartable.load(Ordering::Relaxed) {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "the doubled host's executable cannot start"));
+        }
         let retained = self.0.host(launch.state_dir);
         {
             let mut folders = self.0.folders();

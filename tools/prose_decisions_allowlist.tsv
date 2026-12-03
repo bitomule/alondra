@@ -256,3 +256,4 @@ crates/daemon-server/src/views/spec_actions.rs	uploaded.to_lowercase().replace(c
 crates/views/src/tasks.rs	(Some(model), Some(effort)) => (t!(lang, "Model", "Modelo"), format!("{model} · {}", effort.to_lowercase())),	display	text split or cased for display
 crates/spec-cli/src/i18n.rs	let value = value.trim().to_ascii_lowercase();	format	locale identifier
 crates/scenarios/src/runner.rs	let told = edge.prompts().iter().filter(|prompt| prompt.contains(text.as_str())).count();	display	a scenario checks the text a node was told
+crates/scenarios/src/runner.rs	let taken = edge.prompts_of(task).iter().filter(|prompt| prompt.contains(text.as_str())).count();	own-grammar	a scenario expectation counts the prompts the fake host took that carry the text the case names

@@ -1365,6 +1365,12 @@ fn recovery_content(interaction: &Interaction, lang: Lang) -> Option<String> {
     let retake = matches!(&interaction.payload, InteractionPayload::Question { options, .. }
         if options.iter().any(|option| option.id == alondra_domain_model::RETAKE));
     if retake {
+        if let Some(SystemCard::HostLost { lost_conversation: Some(lost), .. }) = &interaction.system_card {
+            let reason = &lost.reason;
+            return Some(tf!(lang,
+                "Its saved conversation was gone and two new sessions did not start: {reason}",
+                "Su conversación guardada ya no existía y dos sesiones nuevas no arrancaron: {reason}"));
+        }
         return Some(t!(lang,
             "Alondra could not continue this task. Try again to resume it, or cancel the task.",
             "Alondra no ha podido continuar esta tarea. Puedes reintentarlo para retomarla o cancelar la tarea.").into());
@@ -1381,7 +1387,7 @@ fn host_lost_text(interaction: &Interaction, domain: &DomainState, lang: Lang) -
     }
     let Scope::Task { task_id } = &interaction.scope else { return None };
     let task = domain.tasks.get(task_id)?;
-    if matches!(interaction.system_card, Some(SystemCard::HostLost { signed_out: true })) {
+    if matches!(interaction.system_card, Some(SystemCard::HostLost { signed_out: true, .. })) {
         let provider = crate::accounts::provider_name(task.provider);
         return Some((tf!(lang, "Sign in to {provider} outside Alondra", "Inicia sesión en {provider} fuera de Alondra"), tf!(lang,
             "{provider} refused this task's account before taking its input: it is not signed in, or its key was refused. Sign in with the command Accounts shows for it, or set its key, then press Try again.",

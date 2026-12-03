@@ -1,0 +1,171 @@
+# spec: session-recovery.lost-conversation/lost-starts-new-session
+# spec: session-recovery.lost-conversation/no-host-resumes-a-lost-conversation
+# spec: session-recovery.lost-conversation/lost-again-later
+# spec: session-recovery.lost-conversation/card-after-two-failed-starts
+# spec: session-recovery.lost-conversation/try-again-starts-new-session
+# spec: session-recovery.lost-conversation/second-start-after-a-wait
+name = "a node whose saved conversation is gone goes on in a new session from its records after a restart, the first new session that cannot start tried again after a wait, with the message the user wrote meanwhile and no card; when that session's conversation is gone too after a restart that leaves no host able to start, two new sessions that do not start leave the task on one card that says so, and trying again from it starts another new session, never the lost one"
+max_virtual = "2h"
+
+[[step]]
+do = "request"
+text = "Fix the flaky tests"
+task = "t1"
+title = "Fix the flaky tests"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+# Claude Code no longer keeps the conversation, and the daemon restarts with the host lost and no
+# new host able to start for a moment: no host resumes the lost conversation, the first new session
+# does not start, the user's message waits, and the next new session goes on from the task's records
+# with that message.
+[[step]]
+do = "lose_conversation"
+task = "t1"
+
+[[step]]
+do = "restart"
+lose = ["t1"]
+
+[[step]]
+do = "tell"
+task = "t1"
+text = "Run the failing test again"
+
+[[step]]
+do = "host_can_start"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "goes-on-in-a-new-session"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 2
+running = 1
+sessions = 2
+
+[[step.expect]]
+check = "prompted"
+task = "t1"
+text = "/files/tasks/t1/task-records.md"
+times = 1
+
+[[step.expect]]
+check = "prompted"
+task = "t1"
+text = "`git status`"
+times = 1
+
+[[step.expect]]
+check = "prompted"
+task = "t1"
+text = "Run the failing test again"
+times = 1
+
+[[step.expect]]
+check = "no_cards"
+task = "t1"
+
+[[step.expect]]
+check = "task_state"
+task = "t1"
+state = "running"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+# The new session's conversation is lost too, and no new host can start after the restart: the
+# second new session is tried after a wait, and then the task waits on one card.
+[[step]]
+do = "lose_conversation"
+task = "t1"
+
+[[step]]
+do = "restart"
+lose = ["t1"]
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "two-new-sessions-did-not-start"
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "Its saved conversation was gone and two new"
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "“Fix the flaky tests” stopped: Alondra could not resume its session"
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+lang = "es"
+text = "Su conversación guardada ya no existía"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+running = 0
+sessions = 2
+
+[[step]]
+do = "host_can_start"
+task = "t1"
+
+[[step]]
+do = "answer"
+card = "host-lost-t1"
+option = "retake"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "tried-again-in-a-new-session"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+running = 1
+sessions = 3
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "host-lost-t1"
+present = false
+
+[[step.expect]]
+check = "task_state"
+task = "t1"
+state = "running"

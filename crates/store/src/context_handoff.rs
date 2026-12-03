@@ -110,7 +110,7 @@ pub struct RefreshParts {
     pub plan_file: Option<String>,
     pub last_assistant_message: Option<String>,
     pub records_file: String,
-    /// The conversation of the session before, absent when Claude no longer has it.
+    /// The file of the conversation before this session; none when that conversation is gone.
     pub conversation_file: Option<String>,
 }
 
@@ -119,20 +119,30 @@ const INLINE_PLAN_TOKENS: u64 = 3_000;
 /// What the assistant's last message may take inside the handoff.
 const LAST_MESSAGE_TOKENS: u64 = 3_000;
 
-fn tail(text: &str, tokens: u64) -> String {
+fn tail(text: &str, tokens: u64, kept: bool) -> String {
     let limit = (tokens * 3) as usize;
     if text.len() <= limit { return text.to_owned(); }
     let mut start = text.len() - limit;
     while !text.is_char_boundary(start) { start += 1; }
-    format!("[the beginning of this message is cut; it is in the conversation file]\n{}", &text[start..])
+    let note = if kept { "[the beginning of this message is cut; it is in the conversation file]" } else { "[the beginning of this message is cut]" };
+    format!("{note}\n{}", &text[start..])
 }
 
 fn refresh_context(parts: &RefreshParts, plan_inline: bool, last_message: Option<&str>) -> String {
-    let mut text = String::from("Alondra task context (this session continues the previous one of this task)\n");
+    let lost = parts.conversation_file.is_none();
+    let mut text = String::from(if lost {
+        "Alondra task context (this session continues the task; the saved conversation of its previous session is gone)\n"
+    } else {
+        "Alondra task context (this session continues the previous one of this task)\n"
+    });
     text.push_str(&format!("\nWorktree: {}\n", parts.worktree));
     if let Some(branch) = &parts.branch { text.push_str(&format!("Branch: {branch}\n")); }
     for pull_request in &parts.pull_requests { text.push_str(&format!("Pull request: {pull_request}\n")); }
+    if lost {
+        text.push_str("\nBefore anything else, look at the work in the worktree that is not committed yet (`git status`, `git diff`) and at the commits of the branch that are not pushed: it is what the previous session left. Keep it and go on from it; never reset or discard it.\n");
+    }
     match (&parts.plan, &parts.plan_file) {
+        (Some(plan), Some(file)) if plan_inline && lost => text.push_str(&format!("\n{plan}\n\nThe plan the user approved is also in {file}.\n")),
         (Some(plan), _) if plan_inline => text.push_str(&format!("\n{plan}\n")),
         (_, Some(file)) => text.push_str(&format!("\nThe plan the user approved is in {file}: read it before you go on.\n")),
         _ => {}
@@ -140,14 +150,14 @@ fn refresh_context(parts: &RefreshParts, plan_inline: bool, last_message: Option
     if let Some(message) = last_message {
         text.push_str(&format!("\n## Your last message before this session\n{message}\n"));
     }
-    text.push_str("\n## Where the rest is\n");
     match &parts.conversation_file {
-        Some(conversation) => text.push_str(&format!("The whole conversation of the session before this one is in {conversation}. \
-Do not read it whole: it is reference material. Each of its turns starts with a line `## Turn N`: find the one you need with `grep -n '## Turn' {conversation}` and read only that turn.\n")),
-        None => text.push_str("Claude no longer has the conversation of the session before this one: go on from what is here, the worktree and the task's records.\n"),
+        Some(conversation) => text.push_str(&format!("\n## Where the rest is\nThe whole conversation of the session before this one is in {conversation}. \
+Do not read it whole: it is reference material. Each of its turns starts with a line `## Turn N`: find the one you need with `grep -n '## Turn' {conversation}` and read only that turn.\n\
+The task's complete records (cards, reports, decisions, every input) are in {records}: search it with grep and read only the part you need, never the whole file.\n\
+Go on with the message that follows.\n", records = parts.records_file)),
+        None => text.push_str(&format!("\n## Where the rest is\nThe task's request, mission and complete records (cards, reports, decisions, every input) are in {records}: search it with grep and read only the part you need, never the whole file.\n\
+Go on with the message that follows.\n", records = parts.records_file)),
     }
-    text.push_str(&format!("The task's complete records (cards, reports, decisions, every input) are in {records}: search it with grep and read only the part you need, never the whole file.\n\
-Go on with the message that follows.\n", records = parts.records_file));
     text
 }
 
@@ -158,7 +168,7 @@ pub fn prepare_refresh_handoff(parts: &RefreshParts, new_input: &str, through: O
     let capacity = handoff_capacity(budget).and_then(|tokens| tokens.checked_sub(estimated_tokens(new_input))).ok_or(HandoffError::NewInputTooLarge)?;
     let available = capacity.min(HANDOFF_TOKEN_CAP);
     let plan_fits = parts.plan.as_deref().is_some_and(|plan| estimated_tokens(plan) <= INLINE_PLAN_TOKENS);
-    let message = parts.last_assistant_message.as_deref().map(|message| tail(message, LAST_MESSAGE_TOKENS));
+    let message = parts.last_assistant_message.as_deref().map(|message| tail(message, LAST_MESSAGE_TOKENS, parts.conversation_file.is_some()));
     let mut context = refresh_context(parts, plan_fits, message.as_deref());
     if estimated_tokens(&context) > available { context = refresh_context(parts, false, message.as_deref()); }
     if estimated_tokens(&context) > available { context = refresh_context(parts, false, None); }
@@ -308,5 +318,16 @@ mod tests {
         let tight = HandoffBudget { destination_context_tokens: Some(6_000), reserved_tokens: 4_096 };
         let small = prepare_refresh_handoff(&parts("Plan", &huge), "Go on", None, tight).unwrap();
         assert!(small.estimated_context_tokens + estimated_tokens("Go on") <= 1_904);
+    }
+
+    #[test]
+    fn a_lost_conversations_handoff_names_the_records_and_the_plan_and_asks_to_look_at_the_worktree_first() {
+        let lost = RefreshParts { conversation_file: None, ..parts("Approved plan", "Last words") };
+        let prepared = prepare_refresh_handoff(&lost, "Go on", None, unknown()).unwrap();
+        for wanted in ["/work/tree", "Branch: feature", "https://github.com/o/r/pull/1", "/files/records.md", "/files/plan.md", "Approved plan", "Last words", "`git status`"] {
+            assert!(prepared.context.contains(wanted), "{wanted}");
+        }
+        assert!(!prepared.context.contains("conversation of the session before this one"), "there is no conversation to read");
+        assert!(prepared.context.find("`git status`") < prepared.context.find("Approved plan"), "the worktree comes before anything else");
     }
 }

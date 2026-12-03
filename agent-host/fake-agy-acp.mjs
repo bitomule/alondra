@@ -3,7 +3,7 @@
 // steps of ALONDRA_FAKE_AGY_SCRIPT (a JSON array with one array of steps per prompt); every wait
 // is on a message from the host, never on a timer.
 import { createHash } from 'node:crypto';
-import { appendFileSync, chmodSync, mkdirSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -12,6 +12,10 @@ const args = process.argv.slice(2);
 const version = env.ALONDRA_FAKE_AGY_VERSION ?? '1.5.14';
 const RECORDED_VALUES = ['TMPDIR', 'GEMINI_HOME', 'AGY_CLI_DISABLE_AUTO_UPDATE', 'AGY_ACP_FORCE_FILE_STORAGE', 'AGY_ADC_AUTH', 'SSH_CONNECTION', 'GOOGLE_CLOUD_QUOTA_PROJECT', 'GOOGLE_CLOUD_LOCATION', 'GOOGLE_APPLICATION_CREDENTIALS', 'ALONDRA_WAIT_FILE'];
 
+function recorded(name) {
+  try { return readFileSync(join(env.ALONDRA_FAKE_AGY_RECORD, name), 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line)); }
+  catch (error) { if (error.code === 'ENOENT') return []; throw error; }
+}
 function record(name, value) {
   if (env.ALONDRA_FAKE_AGY_RECORD) appendFileSync(join(env.ALONDRA_FAKE_AGY_RECORD, name), JSON.stringify(value) + '\n');
 }
@@ -123,7 +127,7 @@ function request(message) {
   const signedOut = env.ALONDRA_FAKE_AGY_AUTH === 'signed_out';
   switch (method) {
     case 'initialize': {
-      const sessionCapabilities = { ...(env.ALONDRA_FAKE_AGY_NO_RESUME === '1' ? {} : { resume: {} }), ...(env.ALONDRA_FAKE_AGY_CLOSE === '0' ? {} : { close: {} }), load: {}, list: {}, additionalDirectories: {} };
+      const sessionCapabilities = { ...(env.ALONDRA_FAKE_AGY_NO_RESUME === '1' ? {} : { resume: {} }), ...(env.ALONDRA_FAKE_AGY_CLOSE === '0' ? {} : { close: {} }), load: {}, ...(env.ALONDRA_FAKE_AGY_NO_LIST === '1' ? {} : { list: {} }), additionalDirectories: {} };
       reply(id, {
         protocolVersion: Number(env.ALONDRA_FAKE_AGY_PROTOCOL ?? 1),
         agentCapabilities: {
@@ -143,11 +147,22 @@ function request(message) {
       return;
     case 'session/new':
       if (signedOut) { refuse(id, -32000, 'Authentication required'); return; }
+      record('sessions.jsonl', { sessionId: state.session, cwd: params.cwd });
       reply(id, opened());
       return;
+    case 'session/list': {
+      // The sessions agy keeps are those a session/new of any fake agy of the test recorded, but
+      // for those ALONDRA_FAKE_AGY_FORGOTTEN names, as when agy's own store lost them.
+      if (env.ALONDRA_FAKE_AGY_NO_LIST === '1') { refuse(id, -32601, 'Method not found'); return; }
+      const forgotten = new Set(JSON.parse(env.ALONDRA_FAKE_AGY_FORGOTTEN ?? '[]'));
+      const kept = env.ALONDRA_FAKE_AGY_RECORD ? recorded('sessions.jsonl') : [];
+      const sessions = kept.filter((each) => !forgotten.has(each.sessionId) && (params.cwd === undefined || each.cwd === params.cwd));
+      reply(id, { sessions: sessions.map((each) => ({ sessionId: each.sessionId, cwd: each.cwd })) });
+      return;
+    }
     case 'session/resume':
       if (signedOut) { refuse(id, -32000, 'Authentication required'); return; }
-      if (env.ALONDRA_FAKE_AGY_RESUME === 'unknown') { refuse(id, -32603, 'Internal error'); return; }
+      if (env.ALONDRA_FAKE_AGY_RESUME === 'unknown' || JSON.parse(env.ALONDRA_FAKE_AGY_FORGOTTEN ?? '[]').includes(params.sessionId)) { refuse(id, -32603, 'Internal error'); return; }
       state.session = params.sessionId;
       reply(id, opened());
       return;

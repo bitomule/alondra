@@ -20,6 +20,8 @@ const MAX_KEY_FILE_BYTES = 4096;
 const MAX_KEY_BYTES = 512;
 /** agy answers its startup in a few seconds; past this its session is not going to open. */
 const OPENING_TIMEOUT_MS = 90_000;
+// How many pages of agy's sessions the host reads before it stops looking and asks to resume.
+const SESSION_LIST_PAGES = 20;
 /** How long `session/close` may take before the process group is ended anyway. */
 const CLOSE_WAIT_MS = 500;
 const STOP_ESCALATION_MS = 1000;
@@ -41,7 +43,7 @@ const EFFORT_LEVELS: Record<string, readonly string[]> = { low: ['low'], medium:
 export const CREDENTIAL_ENVIRONMENT = ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_APPLICATION_CREDENTIALS', 'GOOGLE_CLOUD_PROJECT', 'GOOGLE_CLOUD_LOCATION', 'GOOGLE_CLOUD_QUOTA_PROJECT', 'GOOGLE_GENAI_USE_VERTEXAI', 'AGY_ADC_AUTH', 'GOOGLE_GEMINI_BASE_URL', 'GEMINI_HOME', 'AGY_ACP_FORCE_FILE_STORAGE', 'SSH_CONNECTION'] as const;
 /** agy 1.5 keeps an OAuth sign-in in its folder only when it believes it runs remotely. */
 const FILE_STORAGE_SSH_CONNECTION = '127.0.0.1 0 127.0.0.1 0';
-type OpeningStep = 'initialize' | 'authenticate' | 'session_resume' | 'session_new' | 'configure';
+type OpeningStep = 'initialize' | 'authenticate' | 'session_list' | 'session_resume' | 'session_new' | 'configure';
 type Mode = 'default' | 'plan' | 'dontAsk';
 type Json = Record<string, unknown>;
 type RequestId = string | number;
@@ -242,6 +244,7 @@ export class AntigravitySession implements HostSession {
   private model?: string;
   private appendsSystemPrompt = false;
   private closeAdvertised = false;
+  private listAdvertised = false;
   private agyVersion?: string;
   private mapping?: string;
   private temporary?: string;
@@ -447,7 +450,7 @@ export class AntigravitySession implements HostSession {
     const account = this.config.accountId ?? 'default';
     let opened: Json | undefined;
     let id: string | undefined;
-    if (stored && stored.account === account && stored.access === access) {
+    if (stored && stored.account === account && stored.access === access && await this.keeps(stored.acpSessionId)) {
       this.opening = 'session_resume';
       try {
         opened = await this.rpc('session/resume', { sessionId: stored.acpSessionId, cwd: this.config.cwd, mcpServers });
@@ -512,7 +515,30 @@ export class AntigravitySession implements HostSession {
     if (sessions.resume === undefined || sessions.resume === null) throw new OpeningRefused('native_incompatible');
     this.agyVersion = version.text;
     this.closeAdvertised = sessions.close !== undefined && sessions.close !== null;
+    this.listAdvertised = sessions.list !== undefined && sessions.list !== null;
     this.appendsSystemPrompt = Boolean(object(object(object(capabilities._meta).antigravity).systemPrompt).append);
+  }
+  // Whether agy still keeps `session`: an agy that lists its sessions is asked first, so a session
+  // it no longer keeps is never asked to resume and a new one starts from the handoff at once. One
+  // that cannot list them is asked to resume it, and its refusal says the same.
+  private async keeps(session: string): Promise<boolean> {
+    if (!this.listAdvertised) return true;
+    this.opening = 'session_list';
+    let cursor: string | undefined;
+    for (let page = 0; page < SESSION_LIST_PAGES; page++) {
+      let listed: Json;
+      try { listed = await this.rpc('session/list', { cwd: this.config.cwd, ...(cursor ? { cursor } : {}) }); }
+      catch (error) {
+        if (!(error instanceof RpcRefused)) throw error;
+        if (error.code === AUTHENTICATION_REQUIRED) throw new AccountRefused('authentication_required');
+        return true;
+      }
+      const sessions = Array.isArray(listed.sessions) ? listed.sessions : [];
+      if (sessions.some((each) => object(each).sessionId === session)) return true;
+      cursor = text(listed.nextCursor);
+      if (!cursor) return false;
+    }
+    return true;
   }
   private mcpServers(settings: Json): Json[] {
     if (!this.config.worker) return [];

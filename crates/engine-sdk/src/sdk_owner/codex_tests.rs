@@ -1197,6 +1197,17 @@ async fn a_codex_host_that_could_not_start_its_session_is_relaunched_and_the_nod
     owner.stop().unwrap();
 }
 
+/// The private mappings from each session to its Codex thread can no longer be read, by the daemon
+/// or a host: a folder stands where each file was. The daemon cannot tell whether the thread is
+/// still there, so its session resumes as before, and no host can open it.
+fn unreadable_thread_mappings(slice: &Slice) {
+    for saved in std::fs::read_dir(slice.backend.state_root.join("native-threads")).unwrap() {
+        let path = saved.unwrap().path();
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+    }
+}
+
 // 2026-11-09, after the update to 0.3.24: three Codex sessions that would not open ran out of
 // relaunches and each put a host-lost card in front of the user. A session that cannot open is a
 // technical end: its host is relaunched again and again, waiting longer each time, and nobody is
@@ -1209,9 +1220,7 @@ async fn a_codex_session_that_never_starts_is_relaunched_past_the_old_limit_with
     let mut driver = launch(&slice);
     while Slice::lifecycle(&*slice.domain).activity() != ActivityView::Working { driver.observe_written().unwrap(); }
     slice.kill_host_and_daemon(driver);
-    for saved in std::fs::read_dir(slice.backend.state_root.join("native-threads")).unwrap() {
-        std::fs::remove_file(saved.unwrap().path()).unwrap();
-    }
+    unreadable_thread_mappings(&slice);
     let restarted = slice.restart();
     restarted.enable_sdk(slice.backend.clone());
     let mut changed = restarted.subscribe();
@@ -1229,6 +1238,31 @@ async fn a_codex_session_that_never_starts_is_relaunched_past_the_old_limit_with
     drop(slice);
 }
 
+// A Codex session whose thread Alondra no longer maps is gone: no host resumes it, and the task goes
+// on in a new session of the same model and account, with no card.
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_codex_session_whose_thread_is_gone_goes_on_in_a_new_session_without_a_card() {
+    let slice = Slice::new();
+    let trace = configured(&slice, "hold");
+    let mut driver = launch(&slice);
+    while Slice::lifecycle(&*slice.domain).activity() != ActivityView::Working { driver.observe_written().unwrap(); }
+    slice.kill_host_and_daemon(driver);
+    for saved in std::fs::read_dir(slice.backend.state_root.join("native-threads")).unwrap() {
+        std::fs::remove_file(saved.unwrap().path()).unwrap();
+    }
+    let restarted = slice.restart();
+    restarted.enable_sdk(slice.backend.clone());
+    let started = transcript(&trace).into_iter().filter(|message| message["method"] == "initialize").count();
+    let taken = adopt(restarted.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).err().expect("no host resumes the lost thread");
+    assert!(taken.goes_on(), "{}", taken.why);
+    assert_eq!(transcript(&trace).into_iter().filter(|message| message["method"] == "initialize").count(), started, "no host was started to resume it");
+    assert!(restarted.store.lock().unwrap().provider_transition(&TaskId::from(TASK)).unwrap().is_some_and(|change| change.plan.id.starts_with("lost-")));
+    assert!(open_card(&restarted, HOST_LOST_PREFIX).is_none());
+    restarted.stop_sdk_owners();
+    drop(slice);
+}
+
 // A turn whose hosts keep ending is never resumed in a loop: the domain counts its ends since a
 // turn last finished, durably, and past the limit the owner stops and the task shows the turn as
 // one Alondra could not resume.
@@ -1240,9 +1274,7 @@ async fn a_turn_whose_hosts_keep_ending_stops_on_a_card_once_its_resumes_run_out
     let mut driver = launch(&slice);
     while Slice::lifecycle(&*slice.domain).activity() != ActivityView::Working { driver.observe_written().unwrap(); }
     slice.kill_host_and_daemon(driver);
-    for saved in std::fs::read_dir(slice.backend.state_root.join("native-threads")).unwrap() {
-        std::fs::remove_file(saved.unwrap().path()).unwrap();
-    }
+    unreadable_thread_mappings(&slice);
     let restarted = slice.restart();
     restarted.enable_sdk(slice.backend.clone());
     let mut changed = restarted.subscribe();

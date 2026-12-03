@@ -2905,6 +2905,12 @@ where = "crates/engine-sdk/src/sdk_owner.rs"
 decides = "pace"
 triggers = "the owner looks again on its own; what the store issues for it rings its bell sooner"
 [[timer]]
+name = "SECOND_START_AFTER_MS"
+where = "crates/engine-sdk/src/sdk_owner/lost_session.rs"
+decides = "state"
+machine = "M-ENGINE-4"
+triggers = "a task whose saved conversation is gone tries a second new session only after this wait"
+[[timer]]
 name = "FIVE_MINUTES_MS"
 where = "crates/engine-sdk/src/sdk_owner/session_refresh.rs"
 decides = "state"

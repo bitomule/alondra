@@ -66,16 +66,44 @@ fn projects(environment: &BTreeMap<String, String>) -> Option<PathBuf> {
 /// The native transcript of `session`, which Claude Code keeps in a project folder of the profile
 /// `environment` selects, once a conversation record of it in `directory` proves it is that session's.
 pub fn transcript(environment: &BTreeMap<String, String>, session: &str, directory: &Path) -> Option<PathBuf> {
-    let session = alondra_foundation::MessageUuid::new(session).ok()?;
+    located(environment, session, directory).ok().flatten()
+}
+
+/// `transcript`, telling a transcript that is gone from one that could not be looked for: `Ok(None)`
+/// when the profile's project folders were read and none holds a transcript of `session` recorded
+/// in `directory`, or the profile has no project folder at all; an error when the session,
+/// worktree or profile cannot be read, or reading a folder or a transcript failed otherwise.
+pub fn located(environment: &BTreeMap<String, String>, session: &str, directory: &Path) -> std::io::Result<Option<PathBuf>> {
+    use std::io::{Error, ErrorKind};
+    let session = alondra_foundation::MessageUuid::new(session).map_err(|_| Error::new(ErrorKind::InvalidInput, "the session is not a Claude session id"))?;
     if !normal_absolute(directory) || !std::fs::symlink_metadata(directory).is_ok_and(|meta| meta.is_dir() && !meta.file_type().is_symlink()) {
-        return None;
+        return Err(Error::new(ErrorKind::InvalidInput, "the worktree is not a folder of its own"));
     }
-    let projects = projects(environment)?;
+    let home = environment.get("HOME").map(Path::new).filter(|home| normal_absolute(home))
+        .ok_or_else(|| Error::new(ErrorKind::InvalidInput, "the profile has no home"))?;
+    let profile = alondra_core::claude_account::configured_profile(&|key: &str| environment.get(key).cloned());
+    if profile.as_ref().is_some_and(|profile| !normal_absolute(profile)) {
+        return Err(Error::new(ErrorKind::InvalidInput, "the profile is not an absolute folder"));
+    }
+    let projects = alondra_core::claude_account::config_folder(profile.as_deref(), home).join("projects");
+    // Managed Claude accounts deliberately share this root through a link to the native profile.
+    let projects = match projects.canonicalize() {
+        Ok(projects) => projects,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
     let file = format!("{}.jsonl", session.as_str());
-    std::fs::read_dir(projects).ok()?.filter_map(Result::ok).find_map(|bucket| {
+    for bucket in std::fs::read_dir(projects)? {
+        let bucket = bucket?;
+        if !bucket.file_type().is_ok_and(|kind| kind.is_dir() && !kind.is_symlink()) {
+            continue;
+        }
         let path = bucket.path().join(&file);
-        (bucket.file_type().is_ok_and(|kind| kind.is_dir() && !kind.is_symlink()) && witnessed(&path, session.as_str(), directory)).then_some(path)
-    })
+        if witnessed(&path, session.as_str(), directory)? {
+            return Ok(Some(path));
+        }
+    }
+    Ok(None)
 }
 
 /// The transcripts of the subagents the session of `transcript` ran, which Claude Code keeps in a
@@ -95,14 +123,20 @@ fn normal_absolute(path: &Path) -> bool {
     path.is_absolute() && path.components().all(|part| matches!(part, Component::RootDir | Component::Normal(_)))
 }
 
-fn witnessed(path: &Path, session: &str, directory: &Path) -> bool {
-    let Some(directory) = directory.to_str() else { return false };
-    let Ok(before) = std::fs::symlink_metadata(path) else { return false };
-    if !before.is_file() || before.file_type().is_symlink() || before.len() == 0 { return false; }
-    let Ok(file) = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC).open(path) else { return false };
-    let Ok(opened) = file.metadata() else { return false };
-    if !opened.is_file() || opened.dev() != before.dev() || opened.ino() != before.ino() { return false; }
-    BufReader::new(file.take(WITNESS_BYTES)).lines().map_while(Result::ok).any(|line| {
+/// Whether `path` is the transcript of `session` recorded in `directory`: false when there is no
+/// such file or it is not that session's; an error when it is there and could not be read.
+fn witnessed(path: &Path, session: &str, directory: &Path) -> std::io::Result<bool> {
+    let Some(directory) = directory.to_str() else { return Ok(false) };
+    let before = match std::fs::symlink_metadata(path) {
+        Ok(before) => before,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    if !before.is_file() || before.file_type().is_symlink() || before.len() == 0 { return Ok(false); }
+    let file = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC).open(path)?;
+    let opened = file.metadata()?;
+    if !opened.is_file() || opened.dev() != before.dev() || opened.ino() != before.ino() { return Ok(false); }
+    Ok(BufReader::new(file.take(WITNESS_BYTES)).lines().map_while(Result::ok).any(|line| {
         let Ok(record) = serde_json::from_str::<serde_json::Value>(&line) else { return false };
         let Some(kind @ ("user" | "assistant")) = record["type"].as_str() else { return false };
         record["sessionId"].as_str() == Some(session)
@@ -113,7 +147,7 @@ fn witnessed(path: &Path, session: &str, directory: &Path) -> bool {
                 serde_json::Value::Array(content) => content.iter().any(|block| block["type"] == "text" && block["text"].as_str().is_some_and(|text| !text.trim().is_empty())),
                 _ => false,
             }
-    })
+    }))
 }
 
 #[cfg(all(test, not(feature = "whole-engine")))]
@@ -152,6 +186,33 @@ mod tests {
         }
 
         fn available(&self) -> bool { available(&self.environment, SESSION, &self.directory) }
+    }
+
+    // spec: session-recovery.lost-conversation/lost-starts-new-session
+    #[test]
+    fn a_transcript_is_gone_only_when_the_profile_was_read_and_holds_none() {
+        let f = Fixture::new();
+        assert_eq!(located(&f.environment, SESSION, &f.directory).unwrap(), None, "no transcript in a profile that was read");
+        f.write(&f.record("user"));
+        assert_eq!(located(&f.environment, SESSION, &f.directory).unwrap(), Some(f.transcript.clone()));
+        std::fs::remove_file(&f.transcript).unwrap();
+        assert_eq!(located(&f.environment, SESSION, &f.directory).unwrap(), None);
+        std::fs::remove_dir_all(f.bucket.parent().unwrap()).unwrap();
+        assert_eq!(located(&f.environment, SESSION, &f.directory).unwrap(), None, "a profile with no project folder holds no transcript");
+        assert!(located(&BTreeMap::new(), SESSION, &f.directory).is_err(), "a profile with no home cannot be read");
+        assert!(located(&f.environment, "../another", &f.directory).is_err());
+        assert!(located(&f.environment, SESSION, Path::new("relative/repo")).is_err());
+    }
+
+    #[test]
+    fn a_transcript_that_cannot_be_read_is_not_gone() {
+        use std::os::unix::fs::PermissionsExt;
+        let f = Fixture::new();
+        f.write(&f.record("user"));
+        std::fs::set_permissions(&f.bucket, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let unreadable = located(&f.environment, SESSION, &f.directory);
+        std::fs::set_permissions(&f.bucket, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(unreadable.is_err(), "{unreadable:?}");
     }
 
     #[test]

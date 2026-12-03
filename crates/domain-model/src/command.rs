@@ -788,6 +788,10 @@ pub enum Command {
         /// Task runs on another node, or on none.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         node: Option<AgentId>,
+        /// The Task's saved conversation was gone and the last two new sessions did not start, the
+        /// last tried by this change of its session; `reason` says why that one did not start.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lost_conversation: Option<String>,
     },
     /// Claude will never read `input`, told `text`, handed to the Task's SDK host of `generation`:
     /// it leaves what the Task waits on and a card asks the user whether to send it again.
