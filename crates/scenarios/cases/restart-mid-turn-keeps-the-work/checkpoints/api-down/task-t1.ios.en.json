@@ -15,7 +15,7 @@
               "kind": "state",
               "label": "State",
               "tone": "neutral",
-              "value": "Waiting · Claude API · retries by itself"
+              "value": "Waiting · Claude has not answered since 09:01 · Alondra tries it again by itself"
             },
             {
               "kind": "request",

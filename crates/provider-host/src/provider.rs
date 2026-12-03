@@ -67,6 +67,11 @@ pub trait NativeProvider: Sized + 'static {
     fn codex_message(_batch: &OrderedObservation) -> Option<Value> {
         None
     }
+
+    /// What the provider reads in an API error an orchestrator batch's turn ended with.
+    fn classify_failure(failure: &alondra_provider_contract::ApiFailure) -> alondra_provider_contract::Verdict {
+        failure.verdict.clone()
+    }
 }
 
 /// What the normalizer knows of the host whose events it reads.

@@ -143,7 +143,7 @@ pub const SCENARIOS: &[Scenario] = &[
         "InputHeld(input-1)",
         "TurnStarted(T1, input-1)",
         "Usage(session used=10000 exhausted resets=1790202000000)",
-        "TurnEnded(T1, ApiFailed(rate_limit, status=429, resets=1790202000), reusable)",
+        "TurnEnded(T1, ApiFailed(usage, resets=1790202000), reusable)",
         "Reconciled(idle, live=[])",
     ]),
     // A decision a turn asks is open when the native process dies: one the provider answers as a
@@ -183,14 +183,13 @@ pub const DIVERGENCES: &[KnownDivergence] = &[
     KnownDivergence {
         scenario: "usage-limit-reset",
         provider: Provider::Codex,
-        cause: "the Codex normalizer disguises usageLimitExceeded as Claude's error (rate_limit, 429) with no reset \
-                (provider-codex normalizer.rs failed_outcome) and reads no usage window from the thread: Codex's limits \
-                come only from polling account/rateLimits/read",
+        cause: "Codex's usageLimitExceeded carries no reset (provider-codex failure.rs) and the normalizer reads no \
+                usage window from the thread: Codex's limits come only from polling account/rateLimits/read",
         actual: &[
             "Available",
             "InputHeld(input-1)",
             "TurnStarted(T1, input-1)",
-            "TurnEnded(T1, ApiFailed(rate_limit, status=429, resets=none), reusable)",
+            "TurnEnded(T1, ApiFailed(usage, resets=none), reusable)",
             "Reconciled(idle, live=[])",
         ],
     },

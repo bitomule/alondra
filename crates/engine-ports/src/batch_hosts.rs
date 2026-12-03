@@ -4,7 +4,7 @@
 use crate::agent_host::HostStop;
 use crate::agent_workers::{Provider, WorkerConfiguration};
 use crate::journal::BatchOwner;
-use alondra_provider_contract::AdapterError;
+use alondra_provider_contract::{AdapterError, ApiFailure, Verdict};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -88,6 +88,11 @@ pub trait BatchProvider: Send + Sync {
     /// before it means the native never saw it.
     fn start(&self, owner: BatchOwner, configuration: &WorkerConfiguration, session: &str, resume: bool,
         profile: &OrchestratorProfile, prompt: &str) -> Result<Box<dyn BatchHost>, AdapterError>;
+    /// What the provider's adapter reads in an API error a batch's turn ended with; one the
+    /// provider does not read keeps the verdict it came with.
+    fn classify_failure(&self, failure: &ApiFailure) -> Verdict {
+        failure.verdict.clone()
+    }
 }
 
 /// Every provider the root wired orchestrator batches for, by the provider it is.

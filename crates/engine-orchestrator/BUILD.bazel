@@ -17,6 +17,7 @@ WORKSPACE_DEPS = [
     "//crates/view-model:view_model",
     "//crates/domain:domain",
     "//crates/process-group:process_group",
+    "//crates/provider-contract:provider_contract",
     "//crates/store:store",
 ]
 
@@ -44,7 +45,6 @@ TEST_DEPS = [
     "//crates/provider-claude:provider_claude",
     "//crates/provider-codex:provider_codex",
     "//crates/engine-kernel-api:engine_kernel_api",
-    "//crates/provider-contract:provider_contract",
     "//crates/store-sqlite:store_sqlite",
 ]
 

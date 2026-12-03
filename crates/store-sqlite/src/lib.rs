@@ -116,6 +116,8 @@ const ALLOWED_RULES: &str = "CREATE TABLE IF NOT EXISTS allowed_rules(id INTEGER
 const ACCOUNTS: &str = "CREATE TABLE IF NOT EXISTS accounts(singleton INTEGER PRIMARY KEY CHECK(singleton=1), accounts TEXT NOT NULL CHECK(json_valid(accounts)), reserve INTEGER NOT NULL CHECK(reserve BETWEEN 1 AND 10000));\
 CREATE TABLE IF NOT EXISTS account_usage(provider TEXT NOT NULL, account TEXT NOT NULL, usage TEXT NOT NULL CHECK(json_valid(usage)), PRIMARY KEY(provider, account));\
 CREATE TABLE IF NOT EXISTS account_distribution(singleton INTEGER PRIMARY KEY CHECK(singleton=1), policy TEXT NOT NULL CHECK(policy IN('margin','chain')), move_when_exhausted INTEGER NOT NULL CHECK(move_when_exhausted IN(0,1)));";
+/// The providers this Mac saw fail for everyone: `ProviderHealth` as JSON, one row each.
+const PROVIDER_HEALTH: &str = "CREATE TABLE IF NOT EXISTS provider_health(provider TEXT PRIMARY KEY, health TEXT NOT NULL CHECK(json_valid(health)));";
 /// How this Mac merges PRs, as the user set it in Settings; no row is the default, squash.
 const MERGE_METHOD: &str = "CREATE TABLE IF NOT EXISTS merge_method(singleton INTEGER PRIMARY KEY CHECK(singleton=1), method TEXT NOT NULL CHECK(method IN('squash','merge','rebase')));";
 const DISK_ROOM: &str = "CREATE TABLE IF NOT EXISTS disk_room(singleton INTEGER PRIMARY KEY CHECK(singleton=1), short INTEGER NOT NULL CHECK(short IN(0,1)));";
@@ -756,6 +758,7 @@ impl DomainStore {
         tx.execute_batch(REQUEST_PLANS)?;
         tx.execute_batch(PLAN_REVIEWS)?;
         tx.execute_batch(ACCOUNTS)?;
+        tx.execute_batch(PROVIDER_HEALTH)?;
         tx.execute_batch(MERGE_METHOD)?;
         tx.execute_batch(BRANCH_UPDATE)?;
         tx.execute_batch(DISK_ROOM)?;

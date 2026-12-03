@@ -12,6 +12,8 @@
 //!   fixture:denied            calls an Alondra tool and ends with it refused
 //!   fixture:denied-first      is refused before calling any tool
 //!   fixture:limited           usage runs out before it answers
+//!   fixture:api-error         the API fails past its retries before it answers: overloaded, 529
+//!   fixture:cloudflare-403    retried 503s, then Cloudflare's 403 page labelled authentication_failed
 //!   fixture:exit-before-init  exits with 3 before it initializes
 //!   fixture:another-input     ends with the result of a prompt that is not this one
 //!
@@ -314,6 +316,22 @@ impl OrchestratorModel {
                     "rate_limit_info": {"status": "rejected", "resetsAt": resets_at, "rateLimitType": "five_hour"}}));
                 self.assistant(host, state, json!([{"type": "text", "text": LIMIT_TEXT}]), Some("rate_limit"));
                 self.result(host, state, None, json!({"subtype": "error_during_execution", "is_error": true, "result": LIMIT_TEXT, "terminal_reason": "api_error"}));
+                return self.exit(host, state, 0);
+            }
+            if says("fixture:api-error") {
+                let (session, retry) = (state.session.clone(), state.uuid());
+                self.emit(host, state, json!({"type": "system", "subtype": "api_retry", "session_id": session, "uuid": retry, "attempt": 1, "error_status": 529, "error": "overloaded"}));
+                self.assistant(host, state, json!([{"type": "text", "text": "API Error: 529 Overloaded"}]), Some("overloaded"));
+                self.result(host, state, None, json!({"is_error": true, "result": "API Error: 529 Overloaded", "api_error_status": 529, "terminal_reason": "api_error"}));
+                return self.exit(host, state, 0);
+            }
+            if says("fixture:cloudflare-403") {
+                for attempt in 1..=2 {
+                    let (session, retry) = (state.session.clone(), state.uuid());
+                    self.emit(host, state, json!({"type": "system", "subtype": "api_retry", "session_id": session, "uuid": retry, "attempt": attempt, "error_status": 503, "error": "server_error"}));
+                }
+                self.assistant(host, state, json!([{"type": "text", "text": "Failed to authenticate. API Error: 403 Attention Required! | Cloudflare"}]), Some("authentication_failed"));
+                self.result(host, state, None, json!({"is_error": true, "result": "Failed to authenticate", "api_error_status": 403, "terminal_reason": "api_error"}));
                 return self.exit(host, state, 0);
             }
             let tool_use = json!([{"type": "tool_use", "id": "toolu_fixture", "name": format!("mcp__{SERVER}__create_task"), "input": {"title": "Fixture"}}]);

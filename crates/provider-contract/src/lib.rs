@@ -401,25 +401,31 @@ pub enum TurnOutcome {
     Completed,
     /// Stopped because Alondra asked the provider to interrupt it.
     Interrupted,
-    /// A Claude API error ended it, past Claude Code's own retries.
+    /// A provider API error ended it, past the provider's own retries, with the adapter's verdict.
     ApiFailed(ApiFailure),
     /// Claude Code ended it as failed with `code`, such as `error_max_turns`, known or not.
     Failed { code: String },
 }
-/// The Claude API error a root turn ended with, as Claude Code reports it after its own retries.
+/// The provider API error a root turn ended with, after the provider's own retries, and the
+/// verdict the provider's adapter read in it. Only the adapter reads `error`, `detail` and `said`;
+/// the rest of Alondra decides on `verdict` alone.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ApiFailure {
-    /// Claude Code's error category, such as `authentication_failed` or `rate_limit`.
+    /// The provider's error category, such as `authentication_failed` or `rate_limit`.
     pub error: String,
     /// The HTTP status of the failed request, when one was answered.
     pub status: Option<u16>,
     /// When a rejected usage limit resets, in Unix seconds.
     pub resets_at: Option<u64>,
-    /// Claude Code's finer code for the error, such as `connection_failed` or `usage_limit_reached`.
+    /// The provider's finer code for the error, such as `connection_failed` or `usage_limit_reached`.
     pub detail: Option<String>,
-    /// What Claude Code wrote of the error, for the user to read: never decided on.
+    /// What the provider wrote of the error, for the user to read and for its adapter's verdict.
     pub said: Option<String>,
+    /// The statuses of the API retries the provider made in the same turn, the latest last.
+    pub retried: Vec<Option<u16>>,
+    pub verdict: Verdict,
 }
+pub use alondra_foundation::{RefusalReason, RequestProblem, Verdict};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OrderedObservation {
     pub owner_generation: u64,

@@ -214,6 +214,9 @@ impl<P: NativeProvider> BatchProvider for Batches<P> {
         profile: &OrchestratorProfile, prompt: &str) -> Result<Box<dyn port::BatchHost>, AdapterError> {
         Ok(Box::new(BatchHost::<P, _>::start(owner, configuration, session, resume, profile, prompt)?))
     }
+    fn classify_failure(&self, failure: &alondra_provider_contract::ApiFailure) -> alondra_provider_contract::Verdict {
+        P::classify_failure(failure)
+    }
 }
 
 impl<P: NativeProvider> port::BatchHost for BatchHost<P, BatchOwner> {

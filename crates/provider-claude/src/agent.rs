@@ -45,6 +45,9 @@ impl NativeProvider for Claude {
     fn answer(kind: DecisionKind, asked: &Value, decision: &Decision) -> Result<WireDecision, AdapterError> {
         crate::decision::answer(kind, asked, decision)
     }
+    fn classify_failure(failure: &alondra_provider_contract::ApiFailure) -> alondra_provider_contract::Verdict {
+        crate::classify_failure(failure)
+    }
 }
 
 /// What a Claude execution's binding lets the domain ask of it, and what its sessions can do: one

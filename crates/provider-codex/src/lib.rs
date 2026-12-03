@@ -3,6 +3,7 @@
 mod agent;
 mod context;
 mod decision;
+mod failure;
 mod normalizer;
 mod recovery;
 mod session_worktrees;
@@ -12,6 +13,8 @@ mod session_worktrees;
 mod test_support;
 #[cfg(test)]
 mod conformance_tests;
+#[cfg(test)]
+mod failure_tests;
 #[cfg(all(test, any(feature = "host_fixture", feature = "host_model")))]
 mod host_cases_tests;
 
@@ -21,6 +24,7 @@ pub use alondra_provider_host::{
     Retained, answered_by_event, answered_control, conversation_session,
 };
 pub use context::{SessionFailure, native_message, account_refusal, session_failure};
+pub use failure::{classify_failure, provider_failure};
 pub use normalizer::{background_left,live_scope,blocked_policy};
 pub use session_worktrees::NoSessionWorktrees;
 

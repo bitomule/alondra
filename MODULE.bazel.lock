@@ -790,7 +790,7 @@
           "@@//crates/engine-kernel/Cargo.toml": "cfd910e87cf0f37c64519fc3f9bffd3490ee6f462dd7c45860e30048d643f6c8",
           "@@//crates/engine-live/Cargo.toml": "4450a773b6357aee3bed0734b8bac72462e4d3df066e42f60c7f87ec267c9d48",
           "@@//crates/engine-mcp/Cargo.toml": "c3acb240a0cef1373bd0bb7ead43bf18b5d4bf4dfd375e123207982e36c92060",
-          "@@//crates/engine-orchestrator/Cargo.toml": "749f9aeddb282ea35ce84a66936abb926a782be3a5a941c390eb7df70a1b2371",
+          "@@//crates/engine-orchestrator/Cargo.toml": "0946eb847f589cee5882485eee06e2f8375d775f5382f73888f1477fd7f01062",
           "@@//crates/engine-ports/Cargo.toml": "c21a85d426473e5a3f7208f5cf4069886f0bb19e97ae8543626c5ee7c8217a10",
           "@@//crates/engine-sdk/Cargo.toml": "75f308ceaf705e4e19e7172270f5183e74c7d857bd05d26f8bea80870a285515",
           "@@//crates/engine-worktrees/Cargo.toml": "b1f296bce70b8fc03d50db93aa3aa2b326885b8e64089cd752f678cae1982c39",

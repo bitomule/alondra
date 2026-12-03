@@ -4154,6 +4154,14 @@ pub(crate) fn apply(
                 return fail("not_found", "No task waits for Claude");
             }
         }
+        Command::RecordProviderHealth { provider, down, at } => {
+            system(actor)?;
+            if *down {
+                domain.provider_down(*provider, *at);
+            } else {
+                domain.provider_up(*provider);
+            }
+        }
         Command::InterruptTurn { agent_id } => {
             let (task, record) = domain.interrupt_guard(actor, agent_id)?;
             domain.decide(lifecycles, &task, record)?;

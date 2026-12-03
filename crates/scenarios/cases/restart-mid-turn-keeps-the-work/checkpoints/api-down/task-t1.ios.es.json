@@ -15,7 +15,7 @@
               "kind": "state",
               "label": "Estado",
               "tone": "neutral",
-              "value": "En espera · API de Claude · reintenta sola"
+              "value": "En espera · Claude no responde desde las 09:01 · Alondra lo vuelve a probar sola"
             },
             {
               "kind": "request",
