@@ -2370,7 +2370,7 @@ impl Driver {
         }
         self.wake_completed_background_work()?;
         self.sealed();
-        let paused = self.paused() || crate::provider_transition::holds_source_inputs(&*self.domain,&self.task,&self.agent.0);
+        let paused = self.paused() || crate::provider_transition::holds_source_inputs(&*self.domain,&self.task,&self.agent.0) || crate::spec_writes::holds_inputs(&*self.domain,&self.task);
         if !paused && !self.permits.is_empty() && self.may_start_turn() && let Some(permit) = self.permits.pop_front() {
             return self.dispatch(permit);
         }

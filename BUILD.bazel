@@ -101,6 +101,7 @@ filegroup(
         "//crates/scenarios:task_flow_files",
         "//crates/engine-kernel-api:stage_handover_files",
         "//crates/engine-sdk:stage_handover_files",
+        "//crates/engine-sdk:spec_writes_files",
         "//crates/engine-sdk:task_flow_files",
         "//crates/store:stage_handover_files",
         "//crates/views:account_usage_files",
@@ -183,6 +184,11 @@ exports_files(
 exports_files(
     ["specs/stage-handover/boundary.toml"],
     visibility = ["//crates/engine-kernel-api:__pkg__"],
+)
+
+exports_files(
+    ["specs/spec-writes/boundary.toml"],
+    visibility = ["//crates/engine-sdk:__pkg__"],
 )
 
 exports_files(
