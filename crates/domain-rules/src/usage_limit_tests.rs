@@ -148,7 +148,7 @@ impl World {
             },
             Act::RegisterPr(at) => drop(exec(&mut self.s, super::lifecycle_tests::node(node(at)), Command::RegisterPr {
                 task_id: TASKS[at].0.into(), pr_id: format!("pr-{at}").into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1000 + at as u64,
-                head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+                head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
             })),
             Act::EndTurn(at) => self.end_turn(at)?,
             Act::Pause(at, by_user) => {

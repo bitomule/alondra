@@ -235,7 +235,7 @@ const LEGACY: &str = "legacy/owned-file";
 fn unstaged_with_pr(specs: bool, owed: Vec<ValidationItem>) -> DomainState {
     let mut s = unstaged();
     must(&mut s, node("a"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 1, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash] });
+        number: 1, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading {
         commit: HEAD.into(), worktree: false, specs, owed, problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
         base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0,
@@ -349,7 +349,7 @@ fn with_pr() -> DomainState {
     must(&mut s, Actor::System, Command::RecordTaskWorktree { task_id: "t".into(), path: WORKTREE.into(), origin: WorktreeOrigin::Task, branch: Some("worktree-t".into()) });
     must(&mut s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     s
 }
@@ -468,7 +468,7 @@ fn a_running_original_cannot_register_the_pull_request_again() {
     let mut s = continued();
     let refused = exec(&mut s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     }).unwrap_err();
     assert_eq!(refused.code, "pr_owned_by_other_task");
     assert_eq!(owner(&s), TaskId::from("t2"));
@@ -646,7 +646,7 @@ fn next_stage(s: &mut DomainState, agent: &str, generation: u64) {
 fn staged_validating() -> DomainState {
     let mut s = implementing();
     must(&mut s, node("b"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 1, head: C1.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash] });
+        number: 1, head: C1.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
     must(&mut s, node("b"), Command::ReadyForValidation { task_id: "t".into(), head: C1.into(), items: round_items(), scope: vec![] });
     next_stage(&mut s, "c", 3);
     s
@@ -945,7 +945,7 @@ fn staged_with_pr() -> DomainState {
     must(&mut s, Actor::System, Command::RecordTaskWorktree { task_id: "t".into(), path: WORKTREE.into(), origin: WorktreeOrigin::Task, branch: Some("worktree-t".into()) });
     must(&mut s, node("b"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: PR_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: PR_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     s
 }
@@ -1343,7 +1343,7 @@ fn a_pull_request_the_original_registered_after_it_was_continued_moves_on_cancel
         const LATE: &str = "github.com/example/repo#9";
         must(&mut s, node("a"), Command::RegisterPr {
             task_id: "t".into(), pr_id: LATE.into(), host: "github.com".into(), repository: "example/repo".into(), number: 9,
-            head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+            head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
         });
         assert_eq!(s.pull_requests[&PrId::from(LATE)].task_id, TaskId::from("t"));
         let cards = user_cards(&s);
@@ -1362,7 +1362,7 @@ fn a_pull_request_the_original_registered_after_it_was_continued_moves_on_cancel
         });
         let registered = exec(&mut s, node("d"), Command::RegisterPr {
             task_id: "t2".into(), pr_id: LATE.into(), host: "github.com".into(), repository: "example/repo".into(), number: 9,
-            head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+            head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
         });
         assert!(registered.as_ref().is_ok() || registered.as_ref().is_err_and(|error| error.code == "no_effect"),
             "{canceller:?}: the agent of t2 registering it is accepted: it is already t2's: {registered:?}");
@@ -1384,7 +1384,7 @@ fn a_staged_original_never_changes_role_while_a_task_continues_it() {
 
 const BOUNDARY: &str = include_str!("../../../specs/task-flow/boundary.toml");
 /// Each file the component owns, by its path in the repository.
-const OWNED: [(&str, &str); 16] = [
+const OWNED: [(&str, &str); 17] = [
     ("crates/domain-rules/src/rules/pr_identity.rs", include_str!("rules/pr_identity.rs")),
     ("crates/domain-model/src/specs.rs", include_str!("../../domain-model/src/specs.rs")),
     ("crates/domain-rules/src/rules/spec_rules.rs", include_str!("rules/spec_rules.rs")),
@@ -1401,6 +1401,7 @@ const OWNED: [(&str, &str); 16] = [
     ("crates/domain-model/src/validation.rs", include_str!("../../domain-model/src/validation.rs")),
     ("crates/engine-ports/src/spec_reading.rs", include_str!("../../engine-ports/src/spec_reading.rs")),
     ("crates/daemon-server/src/validation_checks.rs", include_str!("../../daemon-server/src/validation_checks.rs")),
+    ("crates/engine-github/src/pr_identity.rs", include_str!("../../engine-github/src/pr_identity.rs")),
 ];
 fn boundary() -> toml::Table {
     BOUNDARY.parse().expect("the boundary of task-flow reads")
@@ -1487,7 +1488,7 @@ fn every_kind_of_task_of_a_project_with_specs_is_held_for_a_file_no_spec_covers(
     let mut own_specs = approved();
     must(&mut own_specs, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     must(&mut own_specs, Actor::System, covering(HEAD, true, paths.clone(), count, vec![]));
 
@@ -1533,9 +1534,31 @@ fn adding_an_ignore_pattern_without_the_users_approval_is_refused_as_a_change_of
     let mut s = approved();
     must(&mut s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     must(&mut s, Actor::System, covering(HEAD, true, vec![], 0, vec![alondra_domain_model::SpecFileChange { path: "alondra.toml".into(), approved: false }]));
+
+    let refused = exec(&mut s, node("a"), present_pull_request("result-1", PR, HEAD)).unwrap_err();
+
+    assert_eq!(refused.code, "specs_differ");
+    assert!(refused.message.contains("alondra.toml"), "{}", refused.message);
+}
+
+// spec: task-flow.uncovered-files/ignoring-needs-approval
+#[test]
+fn an_ignore_pattern_added_to_the_settings_is_read_as_an_unapproved_change_and_refuses_the_delivery() {
+    let base = Mem::project();
+    let head = base.clone().with(specs::SETTINGS_PATH, &SETTINGS.replace("enabled = true\n\n[decisions]", "enabled = true\nignore = [\"tools/**\"]\n\n[decisions]"));
+    let drift = specs::drift(&head, &base, &BTreeMap::new()).unwrap();
+    assert_eq!(drift, [specs::SpecDrift { path: specs::SETTINGS_PATH.into(), approved: false }], "the ignore list is part of the settings the user approves");
+
+    let mut s = approved();
+    must(&mut s, node("a"), Command::RegisterPr {
+        task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+    });
+    let changed = drift.into_iter().map(|file| alondra_domain_model::SpecFileChange { path: file.path, approved: file.approved }).collect();
+    must(&mut s, Actor::System, covering(HEAD, true, vec![], 0, changed));
 
     let refused = exec(&mut s, node("a"), present_pull_request("result-1", PR, HEAD)).unwrap_err();
 
@@ -1877,6 +1900,27 @@ fn an_edit_that_touches_another_component_keeps_it_too() {
     assert!(draft.check.kept["payments"].specs.iter().any(|spec| spec.id == "payments.balances"), "the edit keeps the component it touches, read from the worktree");
 }
 
+// spec: task-flow.kept-components/edit-keeps-the-new-component
+#[test]
+fn what_the_user_edits_on_the_card_is_the_check_the_approval_keeps() {
+    let mut s = unstaged();
+    let partial = feature("billing.partial", "Partial refunds", 3);
+    let proposed = changes(&[(PARTIAL_PATH, Some(&partial))]);
+    let files = proposed.iter().map(|(path, content)| SpecFile::of(path.clone(), content.clone())).collect();
+    must(&mut s, node("a"), Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files, check: specs::check(&billing_project(), &proposed, &specs::NoImages) });
+    must(&mut s, Actor::System, plan_card());
+    let draft = the(&s, "t").specs.draft.expect("proposed");
+    assert!(!draft.check.kept.contains_key("payments"));
+    let mut edited = proposed;
+    edited.insert("specs/payments/holds.feature".into(), Some(specs::SpecContent::Text(feature("payments.holds", "Holds", 1))));
+    let files = edited.iter().map(|(path, content)| SpecFile::of(path.clone(), content.clone())).collect();
+    let check = specs::check(&billing_project(), &edited, &specs::NoImages);
+    must(&mut s, Actor::User { user_id: "u".into() }, Command::ReviseSpecs { task_id: "t".into(), expected: draft.revision, level: SpecLevel::Light, files, check });
+    answer(&mut s, plan_id(), Hold::APPROVE, None).unwrap();
+    let approved = the(&s, "t").specs.approved.expect("approved");
+    assert!(approved.kept.contains_key("billing") && approved.kept["payments"].specs.iter().any(|spec| spec.id == "payments.balances"));
+}
+
 // spec: task-flow.kept-components/approval-keeps-them
 #[test]
 fn approving_keeps_the_components_with_the_approved_specs() {
@@ -1946,7 +1990,7 @@ fn turn(s: &mut DomainState, generation: u64, name: &str) -> CommandOutcome {
 fn register_pr(s: &mut DomainState, agent: &str) {
     must(s, node(agent), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
 }
 fn amendment_card() -> InteractionId {

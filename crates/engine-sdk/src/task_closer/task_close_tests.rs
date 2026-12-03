@@ -2,7 +2,8 @@
 //! ones Alondra never recorded too, and each start of the daemon releases what earlier ends left.
 use super::*;
 use alondra_domain_model::discard_worktrees::{DISCARD_WORK_LABEL, KEEP_WORKTREES_LABEL};
-use alondra_domain_model::{MergeMethod, PrId, PrState, Relaunch, WorktreeEnd, WorktreeOrigin};
+use alondra_domain_model::close_problem::MERGED_CLOSE;
+use alondra_domain_model::{CardKind, ContentKind, Hold, LifecycleRecord, MergeMethod, NodeEvent, Pause, PauseCleanup, PauseReason, PrId, PrState, Relaunch, WorktreeEnd, WorktreeOrigin};
 use alondra_engine_doubles::worktrees as git;
 use alondra_engine_ports::worktrees::Worktrees as _;
 use proptest::prelude::*;
@@ -65,7 +66,7 @@ impl World {
     fn register_pr_of(&self, task: &str, id: &str, repository: &str, number: u64, head: &str) {
         let agent_id = if task == "t" { SESSION } else { "agent-b" };
         self.send(Actor::Agent { agent_id: agent_id.into() }, Command::RegisterPr { task_id: task.into(), pr_id: id.into(), host: "github.com".into(), repository: repository.into(), number,
-            head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash] });
+            head: head.into(), base: "main".into(), branch: None, allowed_methods: vec![MergeMethod::Squash] });
     }
 
     fn release_node(&self) {
@@ -74,6 +75,28 @@ impl World {
 
     fn merge(&self, id: &str, head: &str) {
         self.send(Actor::System, Command::ObservePrState { pr_id: id.into(), head: head.into(), base: "main".into(), state: PrState::Merged, merged_head: Some(head.into()) });
+    }
+
+    fn pause_by_user(&self) {
+        self.send(Actor::System, Command::MoveNode { agent_id: SESSION.into(), event: NodeEvent::Paused {
+            pause: Pause { reason: PauseReason::ByUser, since: T0, cut: None, turn_since: None, cleanup: PauseCleanup::Done, released: false } } });
+        self.assert_paused();
+    }
+
+    fn assert_paused(&self) {
+        let state = self.rig.domain.state().unwrap();
+        assert!(state.node_pause(&SESSION.into()).is_some_and(|pause| pause.reason == PauseReason::ByUser), "paused by the user");
+        assert!(!self.rig.task().state.terminal() && self.rig.task().ending.is_none(), "{:?}", self.rig.task().state);
+    }
+
+    /// The daemon stopped and its stored state opened again.
+    fn reopen_domain(&mut self) {
+        self.rig.domain = Arc::new(crate::engine_fixtures::open(&self.rig._home.0).unwrap());
+    }
+
+    fn merged_ends(&self) -> usize {
+        let history = self.rig.domain.store.lock().unwrap().task_history(&"t".into()).unwrap();
+        history.iter().filter(|step| step.summary == "Ended because its work was merged in example/repo#7").count()
     }
 
     fn cancel(&self, actor: Actor) {
@@ -144,12 +167,12 @@ async fn assert_removed(world: &World, dir: &Path) {
 #[tokio::test]
 async fn every_way_a_task_ends_removes_a_clean_worktree() {
     for end in ["accepted", "merged", "cancelled by the user", "cancelled by the orchestrator", "without an agent"] {
-        let world = match end {
-            "accepted" => World::with(Rig::new(thirty_minutes())),
-            _ => World::undelivered(),
-        };
+        let world = World::undelivered();
         match end {
-            "accepted" => world.rig.confirm(),
+            "accepted" => {
+                world.rig.accept_a_pr_and_merge_it(None);
+                world.rig.confirm();
+            }
             "merged" => {
                 world.register_pr("pr", "example/repo", 7, HEAD);
                 world.release_node();
@@ -164,6 +187,7 @@ async fn every_way_a_task_ends_removes_a_clean_worktree() {
         }
         world.close().await;
         assert!(world.rig.task().state.terminal(), "{end}: {:?}", world.rig.task().state);
+        assert_eq!(!world.rig.task().wrap_up.work_merged.is_empty(), end == "merged", "{end}");
         assert_removed(&world, &world.own).await;
         assert!(world.rig.discard_cards().is_empty(), "{end}");
     }
@@ -475,20 +499,30 @@ async fn a_folder_named_after_no_task_is_not_touched() {
 #[tokio::test]
 async fn the_worktree_of_a_live_task_is_not_touched() {
     let world = World::undelivered();
+    world.pause_by_user();
+    let (_root, ended) = world.rig.cancelled_with_worktree("tb", &[]);
     world.start().await;
+    assert!(!ended.exists(), "the start swept the ended task");
     assert!(world.own.exists());
+    assert_eq!(world.record_of(&world.own), None);
+    world.assert_paused();
 }
 
 // spec: task-close.startup-sweep/reopened-task-keeps-it
 #[tokio::test]
 async fn a_task_reopened_before_its_leftover_is_removed_keeps_it() {
-    let world = ended().await;
+    let world = World::with(Rig::new(thirty_minutes()));
+    world.rig.confirm();
+    world.close().await;
+    assert_eq!(world.rig.task().state, TaskState::Done);
     let leftover = world.unrecorded("other", ".claude/worktrees/t");
+    world.rig.domain.store.lock().unwrap().set_task_worktree(&"t".into(), leftover.to_str().unwrap(), T0).unwrap();
     let domain = world.rig.domain.clone();
     git::during_next_check(&leftover, move || command(&domain, user(), "reopen", Command::ReopenTask { task_id: "t".into() }));
     world.start().await;
     assert!(!world.rig.task().state.terminal());
     assert!(leftover.exists());
+    assert_eq!(world.rig.domain.task_worktree(&"t".into()).unwrap().as_deref(), leftover.to_str());
 }
 
 // spec: task-close.startup-sweep/two-starts-act-once
@@ -509,17 +543,25 @@ async fn two_starts_in_a_row_act_once() {
 }
 
 // spec: task-close.startup-sweep/no-sweep-between-starts
-#[tokio::test]
-async fn nothing_is_swept_while_the_daemon_runs_and_no_task_ends() {
-    let world = ended().await;
-    world.start().await;
-    let leftover = world.unrecorded("other", ".claude/worktrees/t");
-    let before = git::listings(&world.root.join("other"));
-    for hour in 1..=24 {
-        world.rig.pass(T0 + hour * 60 * MINUTE).await;
-    }
-    assert!(leftover.exists());
-    assert_eq!(git::listings(&world.root.join("other")), before);
+#[test]
+fn nothing_is_swept_while_the_daemon_runs_and_no_task_ends() {
+    clock::VirtualRuntime::new(T0).unwrap().block_on(async {
+        let world = ended().await;
+        let unswept = world.activity().1;
+        let closer = tokio::spawn(crate::task_closer::run(world.rig.domain.clone(), world.rig.sessions.clone(), Timing::new(thirty_minutes())));
+        clock::sleep(Duration::from_secs(60)).await;
+        assert!(world.activity().1 > unswept, "the start swept");
+        let leftover = world.unrecorded("other", ".claude/worktrees/t");
+        let before = world.activity().1;
+        let from = clock::instant();
+        clock::sleep(Duration::from_secs(24 * 60 * 60)).await;
+        assert!(clock::instant() - from >= Duration::from_secs(24 * 60 * 60));
+        assert!(!closer.is_finished(), "the daemon's closer is still running");
+        assert!(leftover.exists());
+        assert_eq!(world.activity().1, before, "no worktree list was asked");
+        closer.abort();
+        let _ = closer.await;
+    });
 }
 
 // spec: task-close.merged-work/stored-task-ends-at-start
@@ -531,10 +573,67 @@ async fn a_task_stored_with_its_work_already_merged_ends_when_the_daemon_starts(
     let database = crate::domain_store::active_path(&world.rig._home.0);
     rusqlite::Connection::open(database).unwrap()
         .execute("UPDATE pull_requests SET state='merged', merged_head=?1 WHERE id='pr'", [HEAD]).unwrap();
-    world.rig.domain = Arc::new(crate::engine_fixtures::open(&world.rig._home.0).unwrap());
+    world.reopen_domain();
     world.close().await;
     assert_eq!(world.rig.task().state, TaskState::Done);
     assert_eq!(world.rig.task().wrap_up.work_merged, ["example/repo#7"]);
     let history = world.rig.domain.store.lock().unwrap().task_history(&"t".into()).unwrap();
     assert!(history.iter().any(|step| step.summary == "Ended because its work was merged in example/repo#7"), "{history:?}");
+}
+
+// spec: task-close.merged-work/unproven-checklist-answers
+#[tokio::test]
+async fn closing_the_task_from_the_unproven_card_finishes_it_and_releases_its_worktrees() {
+    let world = World::undelivered();
+    let plan = "- [ ] Prepare the release\n- [ ] Publish the release\n";
+    world.send(Actor::System, Command::HoldHook {
+        interaction_id: "plan".into(), task_id: "t".into(), agent_id: SESSION.into(), hold: Hold::Plan, body: plan.into(), options: Hold::Plan.options(),
+        card: CardSpec::new(CardKind::Review, "Review the release plan").content(ContentKind::Plan, plan),
+    });
+    world.send(user(), Command::AnswerQuestion { attachments: vec![], interaction_id: "plan".into(), option_id: Hold::APPROVE.into(), inputs: Default::default() });
+    world.register_pr("pr", "example/repo", 7, HEAD);
+    world.pause_by_user();
+    world.merge("pr", HEAD);
+    world.assert_paused();
+    let card = world.rig.domain.state().unwrap().interactions.values()
+        .find(|card| card.system_card == Some(SystemCard::MergedUnproven)).expect("the card about the unproven points").id.clone();
+    assert!(world.own.exists());
+    world.send(user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card, option_id: MERGED_CLOSE.into(), inputs: Default::default() });
+    world.close().await;
+    assert_eq!(world.rig.task().state, TaskState::Done);
+    assert_removed(&world, &world.own).await;
+}
+
+// spec: task-close.merged-work/merge-observed-twice
+#[tokio::test]
+async fn a_merge_observed_twice_releases_the_worktrees_once() {
+    let world = World::undelivered();
+    world.register_pr("pr", "example/repo", 7, HEAD);
+    world.pause_by_user();
+    let repository = world.root.join("repo");
+    let before = git::listings(&repository);
+    world.merge("pr", HEAD);
+    world.merge("pr", HEAD);
+    world.close().await;
+    world.merge("pr", HEAD);
+    world.close().await;
+    assert_eq!(world.rig.task().state, TaskState::Done);
+    assert_eq!(world.merged_ends(), 1);
+    let ends = world.rig.domain.state().unwrap().lifecycle_journal[&TaskId::from("t")].iter()
+        .filter(|record| matches!(record, LifecycleRecord::WorkMerged { .. })).count();
+    assert_eq!(ends, 1);
+    assert_eq!(git::listings(&repository) - before, 1, "one release listed the repository");
+    assert_removed(&world, &world.own).await;
+}
+
+// spec: task-close.merged-work/no-work-no-end
+#[tokio::test]
+async fn a_paused_task_with_no_pull_request_keeps_its_worktree_when_the_daemon_starts() {
+    let mut world = World::undelivered();
+    world.pause_by_user();
+    world.reopen_domain();
+    world.start().await;
+    world.assert_paused();
+    assert!(world.own.exists());
+    assert_eq!(world.record_of(&world.own), None);
 }

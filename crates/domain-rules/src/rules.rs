@@ -3084,7 +3084,9 @@ pub(crate) fn apply(
             head: sha,
             base,
             allowed_methods,
+            branch,
         } => {
+            let branch = &branch.clone().filter(|branch| !branch.is_empty());
             role_allows(domain, actor, task_id, RoleTool::RegisterPr)?;
             if !domain.assigned(actor, task_id)?.blocks.is_empty() {
                 return refuse(
@@ -3160,6 +3162,7 @@ pub(crate) fn apply(
                     adopted.aliases = earlier.aliases.clone();
                     adopted.address_read_at = earlier.address_read_at;
                     adopted.identity = earlier.identity.clone();
+                    adopted.branch = earlier.branch.clone().or_else(|| branch.clone());
                     adopt_pr(domain, adopted)?;
                     if review.is_some() {
                         domain.pull_requests.get_mut(&taken).unwrap().review = review;
@@ -3180,6 +3183,9 @@ pub(crate) fn apply(
                 corrected.head = sha.clone();
                 corrected.base = base.clone();
                 corrected.allowed_methods = allowed_methods.clone();
+                if corrected.branch.is_none() {
+                    corrected.branch = branch.clone();
+                }
                 return Ok(());
             };
             let pr_id = match domain.pull_requests.get(pr_id) {
@@ -3196,8 +3202,10 @@ pub(crate) fn apply(
                 None => pr_id.clone(),
             };
             replace_unresolvable_records(domain, task_id, host, repository, *number);
-            adopt_pr(domain, PullRequest::registered(pr_id.clone(), task_id.clone(), host.clone(), repository.clone(), *number,
-                sha.clone(), base.clone(), PrState::Open, None, allowed_methods.clone()))?;
+            let mut registered = PullRequest::registered(pr_id.clone(), task_id.clone(), host.clone(), repository.clone(), *number,
+                sha.clone(), base.clone(), PrState::Open, None, allowed_methods.clone());
+            registered.branch = branch.clone();
+            adopt_pr(domain, registered)?;
             created.push(pr_id.0.clone());
         }
         Command::NotePrChanges { task_id } => {

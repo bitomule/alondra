@@ -61,7 +61,7 @@ fn id(repository: &str, number: u64) -> PrId {
 fn register(s: &mut DomainState, repository: &str, number: u64, head: &str) -> Result<CommandOutcome, DomainError> {
     exec(s, node(), Command::RegisterPr {
         task_id: TASK.into(), pr_id: id(repository, number), host: "github.com".into(), repository: repository.into(),
-        number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     })
 }
 
@@ -75,7 +75,7 @@ fn deliver(s: &mut DomainState, prs: &[PrId]) {
 }
 
 fn confirmed(key: &str, current: &str) -> PrAddressVerdict {
-    PrAddressVerdict::Confirmed { key: ProviderPrKey(key.into()), locator: ProviderLocator(format!("locator-{key}")), current_repository: current.into() }
+    PrAddressVerdict::Confirmed { key: ProviderPrKey(key.into()), locator: ProviderLocator(format!("locator-{key}")), current_repository: current.into(), branch: None }
 }
 
 fn observe(pr: &PrId, via: &str, at: Millis, verdict: PrAddressVerdict) -> Command {
@@ -507,4 +507,54 @@ fn registering_a_pull_request_again_replaces_its_unresolvable_record() {
     let InteractionPayload::Delivery { targets, .. } = &s.interactions[&InteractionId::from("final")].payload else { panic!("a delivery") };
     assert_eq!(targets, &vec![DeliveryTarget::PullRequest { pr_id: new.clone(), head: NEWER_HEAD.into() }]);
     assert_eq!(cards(&s), vec![new]);
+}
+
+fn register_from(s: &mut DomainState, head: &str, branch: Option<&str>) -> Result<CommandOutcome, DomainError> {
+    exec(s, node(), Command::RegisterPr {
+        task_id: TASK.into(), pr_id: id(OLD, 42), host: "github.com".into(), repository: OLD.into(),
+        number: 42, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: branch.map(str::to_owned),
+    })
+}
+
+fn confirmed_on(branch: &str) -> PrAddressVerdict {
+    let PrAddressVerdict::Confirmed { key, locator, current_repository, .. } = confirmed("key-a", OLD) else { unreachable!() };
+    PrAddressVerdict::Confirmed { key, locator, current_repository, branch: Some(branch.to_owned()) }
+}
+
+// spec: task-flow.pr-branch-advance/registered-branch-is-a-hint
+#[test]
+fn a_branch_a_node_registers_is_kept_until_a_read_says_otherwise() {
+    let mut s = at_work();
+    must_register(&mut s, HEAD, Some("csv-export"));
+    assert_eq!(s.pull_requests[&id(OLD, 42)].branch.as_deref(), Some("csv-export"));
+    register_from(&mut s, SITE_HEAD, None).expect("a new head corrects the record");
+    assert_eq!(s.pull_requests[&id(OLD, 42)].branch.as_deref(), Some("csv-export"), "registering without a branch keeps it");
+    must(&mut s, Actor::System, observe(&id(OLD, 42), OLD, 1_000, confirmed_on("renamed")));
+    assert_eq!(s.pull_requests[&id(OLD, 42)].branch.as_deref(), Some("renamed"), "the first good read replaces the hint");
+}
+
+// spec: task-flow.pr-branch-advance/registered-branch-is-a-hint
+#[test]
+fn an_empty_branch_a_node_registers_is_no_branch() {
+    let mut s = at_work();
+    must_register(&mut s, HEAD, Some(""));
+    assert_eq!(s.pull_requests[&id(OLD, 42)].branch, None);
+    register_from(&mut s, SITE_HEAD, Some("")).expect("a new head corrects the record");
+    assert_eq!(s.pull_requests[&id(OLD, 42)].branch, None);
+}
+
+// spec: task-flow.pr-branch-advance/read-fills-the-missing-branch
+#[test]
+fn the_first_good_read_gives_the_branch_a_record_registered_without_one() {
+    let mut s = at_work();
+    must_register(&mut s, HEAD, None);
+    assert_eq!(s.pull_requests[&id(OLD, 42)].branch, None);
+    must(&mut s, Actor::System, observe(&id(OLD, 42), OLD, 1_000, confirmed_on("csv-export")));
+    assert_eq!(s.pull_requests[&id(OLD, 42)].branch.as_deref(), Some("csv-export"));
+    must(&mut s, Actor::System, observe(&id(OLD, 42), OLD, 2_000, confirmed_on("other")));
+    assert_eq!(s.pull_requests[&id(OLD, 42)].branch.as_deref(), Some("csv-export"), "a later read never replaces it");
+}
+
+fn must_register(s: &mut DomainState, head: &str, branch: Option<&str>) {
+    register_from(s, head, branch).unwrap_or_else(|error| panic!("registering was refused: {error}"));
 }

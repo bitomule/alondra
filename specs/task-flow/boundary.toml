@@ -17,6 +17,7 @@ owns = [
   "crates/domain-model/src/checks/spec_rules.rs",
   "crates/engine-ports/src/spec_reading.rs",
   "crates/daemon-server/src/validation_checks.rs",
+  "crates/engine-github/src/pr_identity.rs",
 ]
 inputs = [
   "crates/domain-rules/src/rules.rs",
@@ -80,6 +81,12 @@ timeout_minutes = 90
 id = "reading"
 run = ["bazelisk", "test", "//crates/daemon-server:daemon_server_test"]
 tests = ["crates/daemon-server/src/validation_checks.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "adapter"
+run = ["bazelisk", "test", "//crates/engine-github:engine_github_test"]
+tests = ["crates/engine-github/src/pr_identity_tests.rs"]
 timeout_minutes = 60
 
 [[suite]]

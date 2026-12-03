@@ -122,7 +122,7 @@ mod tests {
                 launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")), });
             fixture.run(agent.clone(), "pr", Command::RegisterPr { task_id: "task".into(), pr_id: "pr".into(),
                 host: "github.com".into(), repository: "me/app".into(), number: 7, head: HEAD.into(), base: "main".into(),
-                allowed_methods: vec![MergeMethod::Squash] });
+                allowed_methods: vec![MergeMethod::Squash], branch: None });
             let targets = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: HEAD.into() }];
             fixture.run(agent, "result", Command::PresentResult { checklist: Vec::new(), attachments: vec![], task_id: "task".into(),
                 interaction_id: "result".into(), body: "Ready".into(), is_final: true, nothing_to_review: false,

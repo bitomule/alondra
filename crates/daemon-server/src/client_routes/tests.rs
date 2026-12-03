@@ -204,7 +204,7 @@ fn seed_work(fixture: &Fixture) {
     fixture.agent("agent-a", "pr-1", Command::RegisterPr {
         task_id: "task-1".into(), pr_id: "pr-1".into(), host: "github.com".into(), repository: "me/app".into(),
         number: 7, head: "0123456789abcdef0123456789abcdef01234567".into(), base: "main".into(),
-        allowed_methods: vec![alondra_domain_model::MergeMethod::Squash],
+        allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None,
     });
 }
 

@@ -268,7 +268,7 @@ fn a_database_with_one_pr_per_task_keeps_its_prs_and_takes_more() {
     let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
     run(&mut store, &node("node-running"), "first-pr", Command::RegisterPr {
         task_id: "running".into(), pr_id: "github.com/me/app#1".into(), host: "github.com".into(), repository: "me/app".into(), number: 1,
-        head: "0123456789abcdef".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: "0123456789abcdef".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     let before = store.load().unwrap();
     drop(store);
@@ -287,7 +287,7 @@ fn a_database_with_one_pr_per_task_keeps_its_prs_and_takes_more() {
 
     run(&mut store, &node("node-running"), "second-pr", Command::RegisterPr {
         task_id: "running".into(), pr_id: "github.com/me/site#2".into(), host: "github.com".into(), repository: "me/site".into(), number: 2,
-        head: "fedcba9876543210".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: "fedcba9876543210".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     drop(store);
     let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
