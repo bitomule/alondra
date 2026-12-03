@@ -192,31 +192,28 @@ suite of the boundary lists: the rules, views and reading suites, the stalls sui
 the stages and disk pauses suites of the Agent SDK's owner, and the orchestrator tools suite of the
 whole engine.
 
-## When the default branch changes an approved reference page
-<!-- section: task-flow.approved-reference-sections-overview explains: task-flow.approved-reference-sections, decision:an-approved-reference-page-is-compared-by-section -->
+## When the default branch changes an approved spec file
+<!-- section: task-flow.approved-reference-sections-overview explains: task-flow.approved-reference-sections, decision:an-approved-spec-change-is-compared-by-its-lines -->
 
-A reference page holds the prose of many specs, one section each. A task that approves its
-section approves that section only: the rest of the page is whatever the default branch holds.
-So when the default branch changes another section of the same page and the task rebases onto
-it, the delivery is accepted with the page as the default branch has it now plus the task's
-approved sections, and nobody has to approve the default branch's text again.
+A task that approves a change to a spec file approves that change, not the rest of the file as
+it stood that day. So when the default branch changes other lines of the same file and the task
+brings the default branch into its branch, the delivery is accepted with the file as the default
+branch has it now plus the task's approved change, and nobody has to approve the default
+branch's text again, however many times the task brings it in. The rule is the same for feature
+files, boundaries, decisions, settings and reference pages.
 
-Alondra knows which sections the task changed because it keeps, with every approved file, what
-the file held before the proposal. The sections the task added or edited must be exactly as
-approved and the ones it removed must be gone; the other sections, the text before the first
-section and their order must be exactly as on the base branch. Any other difference is a change
-nobody approved, and the delivery is refused naming the page and the section.
+Alondra knows what the task changed because it keeps, with every approved file, what the file
+held before the proposal. At delivery it merges three versions of the file the way git merges
+text: that earlier text, the approved one and what the base branch holds now. When the merge is
+clean, the delivered file must be exactly its result; any other difference is a change nobody
+approved, and the delivery is refused naming the file and the lines. When the base branch
+already holds the approved change, or already removed a file the task removes, the merge is
+clean and the delivery is accepted. It happens once the task's first pull request with the file
+merges, or when the task below a stacked task merges.
 
-When the base branch already holds a section the task changed exactly as approved, or no longer
-holds one the task removed, that is no clash and the delivery is accepted. It happens once the
-task's first pull request with the page merges, or when the task below a stacked task merges.
-Only when the default branch changed the very section the task approved to something other than
-what was approved is the approved text written over a version that is gone: the delivery is
-refused naming that section, and a change of the specs lets the user approve it again with the
-default branch's change in view. Approving the page again compares each section the task changes
-with what the base branch holds at that moment, and the card shows that version in the sections
-the base branch changed.
-
-Only reference pages are compared this way. Feature files, boundaries, decisions and settings are
-still compared whole, and a reference page the task never proposed is still reviewed with the
-delivery rather than compared.
+Only when the merge clashes, because the default branch changed the lines the task approved to
+something other than what was approved, or changed a file the task removes, is the approved text
+written over a version that is gone: the delivery is refused naming the file and the lines, and
+a change of the specs lets the user approve it again with the default branch's change in view.
+Approving it again keeps what the base branch held at that moment as the file's earlier text. A
+reference page the task never proposed is still reviewed with the delivery rather than compared.

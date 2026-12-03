@@ -1,22 +1,76 @@
 @spec:task-flow.approved-reference-sections
-@decision:an-approved-reference-page-is-compared-by-section
-Feature: An approved reference page is compared section by section
-  A task that approves a section of a reference page approves that section, not the rest of
-  the page as it stood that day. When the default branch changes other sections of the same
-  page and the task rebases onto it, the delivery holds the page as the default branch has it
-  now plus the task's approved sections, and that is accepted without a new approval. What
-  the task changed (sections added, edited or removed) must be exactly as approved; every
-  other part of the page (the other sections, the text before the first section, and their
-  order) must be exactly as on the base branch. Anything else is a change nobody approved.
-  If the base branch already holds a section the task changed exactly as approved (or no
-  longer holds one the task removed), as after the task's first pull request with the page
-  merges or the task below a stacked task merges, that is no clash and the delivery is
-  accepted. If the default branch changed the very section the task approved to something
-  other than what was approved, the approved text was written over a version that is gone,
-  so the delivery is refused and the section needs an amendment the user approves.
+@decision:an-approved-spec-change-is-compared-by-its-lines
+Feature: An approved spec file is compared by the change the task makes to it
+  A task that approves a change to a spec file approves that change, not the rest of the file
+  as it stood that day. Alondra keeps what each approved file held before the proposal and, at
+  delivery, merges it the way git merges text with what the user approved and with what the
+  base branch holds now. A clean merge gives the only text the delivery may hold: the base
+  branch's file with the task's approved change over it, and that is accepted without a new
+  approval, however many times the task brings the base branch in. The base branch already
+  holding the approved change, or already lacking what the task removed, is a clean merge too.
+  A clash, the base branch having changed the approved lines to something else, is refused and
+  asks the user again with a change of specs. A delivered file that differs from the merge's
+  result holds a change nobody approved and is refused. The rule is the same for every kind of
+  spec file: feature files, boundaries, decisions, settings and reference pages.
+
+  @id:other-lines-from-main
+  Scenario: The base branch changed other lines of an approved boundary
+    Given a task whose approved specs add the line "crates/billing/src/refunds.rs" to the owns list of "specs/billing/boundary.toml"
+    And the base branch has since added the line "docs/billing.md" to the inputs list of that file
+    When the task's final delivery holds that file as the base branch has it with "crates/billing/src/refunds.rs" added as approved
+    Then the delivery is not refused with "specs_differ"
+    And no change of specs is asked of the user
+
+  @id:bringing-main-in-twice
+  Scenario: Bringing the base branch in twice asks for no new approval
+    Given a task whose approved specs add the line "crates/billing/src/refunds.rs" to the owns list of "specs/billing/boundary.toml"
+    And the task brought in the base branch after it added the line "docs/billing.md" to the inputs list of that file
+    And its delivery was not refused with "specs_differ"
+    And the base branch has since added the line "docs/invoices.md" to the inputs list of that file
+    When the task brings the base branch in again and its final delivery holds that file as the base branch has it with "crates/billing/src/refunds.rs" added as approved
+    Then the delivery is not refused with "specs_differ"
+    And no change of specs is asked of the user
+
+  @id:approved-change-already-on-main
+  Scenario: The base branch already holds the approved change to a boundary
+    Given a task whose approved specs add the line "crates/billing/src/refunds.rs" to the owns list of "specs/billing/boundary.toml"
+    And the base branch has since come to hold that file exactly as approved
+    When the task's final delivery holds that file as approved
+    Then the delivery is not refused with "specs_differ"
+
+  @id:same-lines-changed-on-main
+  Scenario: The base branch changed the boundary lines the task approved
+    Given a task whose approved specs change the line "crates/billing/src/refunds.rs" of "specs/billing/boundary.toml" to "crates/billing/src/refunds/mod.rs"
+    And the base branch has since changed that line to "crates/billing/src/refund.rs"
+    When the task's final delivery holds that file with the line as approved
+    Then the delivery is refused with "specs_differ"
+    And the refusal names "specs/billing/boundary.toml" and that line
+    And the refusal says the base branch changed those lines since they were approved and that a change of specs approves them again
+
+  @id:unapproved-change-by-the-task
+  Scenario: The task changed lines of an approved boundary that nobody approved
+    Given a task whose approved specs add the line "crates/billing/src/refunds.rs" to the owns list of "specs/billing/boundary.toml"
+    When the task's final delivery also holds the line "crates/billing/src/credits.rs" in that list
+    Then the delivery is refused with "specs_differ"
+    And the refusal names "specs/billing/boundary.toml" and the line "crates/billing/src/credits.rs"
+
+  @id:removed-file-changed-on-main
+  Scenario: The base branch changed a spec file the task removes
+    Given a task whose approved specs remove "specs/billing/credits.feature"
+    And the base branch has since changed that file
+    When the task's final delivery does not hold that file
+    Then the delivery is refused with "specs_differ"
+    And the refusal names "specs/billing/credits.feature"
+
+  @id:removed-file-already-gone-on-main
+  Scenario: The base branch already removed a spec file the task removes
+    Given a task whose approved specs remove "specs/billing/credits.feature"
+    And the base branch has since removed that file too
+    When the task's final delivery does not hold that file
+    Then the delivery is not refused with "specs_differ"
 
   @id:other-section-from-main
-  Scenario: The base branch changed another section of the approved page
+  Scenario: The base branch changed another section of an approved reference page
     Given a task whose approved specs change the section "billing.refunds-overview" of "docs/reference/billing.md"
     And the base branch has since changed the section "billing.invoices" and the page title of that page
     When the task's final delivery holds that page as the base branch has it with "billing.refunds-overview" as approved
@@ -27,14 +81,14 @@ Feature: An approved reference page is compared section by section
     Given a task whose approved specs change the section "billing.refunds-overview" of "docs/reference/billing.md"
     When the task's final delivery holds "billing.refunds-overview" with one more line than approved
     Then the delivery is refused with "specs_differ"
-    And the refusal names "docs/reference/billing.md" and the section "billing.refunds-overview"
+    And the refusal names "docs/reference/billing.md" and that line
 
   @id:unapproved-change-elsewhere-on-the-page
   Scenario: The task changed a section of the approved page that it did not propose
     Given a task whose approved specs change the section "billing.refunds-overview" of "docs/reference/billing.md"
     When the task's final delivery also holds the section "billing.invoices" unlike the base branch
     Then the delivery is refused with "specs_differ"
-    And the refusal names "docs/reference/billing.md" and the section "billing.invoices"
+    And the refusal names "docs/reference/billing.md" and the lines of "billing.invoices" that differ
 
   @id:removed-and-added-sections
   Scenario: Sections the task removed or added are held as approved
@@ -63,5 +117,5 @@ Feature: An approved reference page is compared section by section
     And the base branch has since changed "billing.refunds-overview" to text other than what was approved
     When the task's final delivery holds "billing.refunds-overview" as approved
     Then the delivery is refused with "specs_differ"
-    And the refusal names "docs/reference/billing.md" and the section "billing.refunds-overview"
-    And the refusal says the base branch changed that section since it was approved and that a change of specs approves it again
+    And the refusal names "docs/reference/billing.md" and the lines of "billing.refunds-overview" that clash
+    And the refusal says the base branch changed those lines since they were approved and that a change of specs approves them again
