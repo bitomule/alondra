@@ -28,6 +28,7 @@ pub fn facts(domain: &dyn Runtime, state: &DomainState) -> Result<BTreeMap<TaskI
         let relaunching = closed == Some(Relaunch::ByItself);
         let start = match (retries.get(&task.id).filter(|(_, at)| *at > now), auto.map(|row| (row.state, row.reason))) {
             (Some((attempt, at)), _) => Start::Retry { attempt: *attempt, at: *at },
+            (None, _) if starts_after_its_move(&**store, state, &task.id)? => Start::Moving,
             (None, Some((AutoLaunchState::Blocked, Some(AutoLaunchReason::UsageExhausted)))) => Start::Ready,
             (None, Some((AutoLaunchState::Blocked, _))) => Start::Blocked,
             (None, Some((AutoLaunchState::Launching, _))) => Start::Launching,
@@ -53,4 +54,13 @@ pub fn facts(domain: &dyn Runtime, state: &DomainState) -> Result<BTreeMap<TaskI
     Ok(out)
 }
 
-
+/// Whether a move of the task is done and still owes its start on the new account: no execution
+/// has been admitted since the one it moved from.
+fn starts_after_its_move(store: &dyn alondra_engine_ports::journal::Journal, state: &DomainState, task: &TaskId) -> Result<bool> {
+    let Some(change) = store.deferred_move(task)? else { return Ok(false) };
+    let last = state.lifecycle_journal.get(task).and_then(|journal| journal.iter().rev().find_map(|record| match record {
+        alondra_domain_model::LifecycleRecord::Admitted { execution: Some(execution), .. } => Some(execution.instance.as_str()),
+        _ => None,
+    }));
+    Ok(last == Some(change.plan.source.instance.as_str()))
+}

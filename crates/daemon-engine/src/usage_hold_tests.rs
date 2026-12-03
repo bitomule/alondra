@@ -378,3 +378,104 @@ fn the_usage_hold_depends_on_no_other_component() {
     let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
     assert_eq!(listed, ["[]"]);
 }
+
+const HOUR: Millis = 60 * MINUTE;
+const DAY: Millis = 24 * HOUR;
+
+fn claude(account: &str) -> AccountKey {
+    AccountKey::new(Provider::Claude, AccountId::parse(account).unwrap())
+}
+
+/// A Mac with the Claude accounts `accounts`, each signed in and with the share of its week used.
+fn accounts(accounts: &[(&str, f64)]) -> World {
+    let mut world = World::new();
+    for (account, used) in accounts {
+        world.state.accounts.push(named(Provider::Claude, account, AccountState::SignedIn, AccountBilling::default()));
+        world.reading(Provider::Claude, account, at(10, 0), *used);
+    }
+    world
+}
+
+/// The task on "personal", refused at 10:00, whose last request was at `last` and whose limit
+/// resets at `resets`.
+fn waiting(last: Option<Millis>, resets: Option<Millis>) -> WaitingTask {
+    WaitingTask { account: claude("personal"), resets_at: resets, cache_expires_at: last.map(|last| last + HOUR), pinned_account: false, pinned_model: None }
+}
+
+fn goes_on(world: &World, task: &WaitingTask, shares: bool) -> Option<String> {
+    account_to_go_on(&world.state, alondra_core::accounts::Policy::Margin, task, &|_| shares, at(10, 0)).map(|account| account.to_string())
+}
+
+// spec: usage-hold.move-to-another-account/moves-when-the-cache-expires-before-the-reset
+#[test]
+fn a_cache_that_expires_before_a_reset_days_away_goes_on_on_the_account_with_room() {
+    let world = accounts(&[("personal", 1.0), ("work", 0.1)]);
+    assert_eq!(goes_on(&world, &waiting(Some(at(9, 58)), Some(at(10, 0) + 3 * DAY)), true).as_deref(), Some("work"));
+}
+
+// spec: usage-hold.move-to-another-account/waits-when-the-cache-outlives-the-wait
+#[test]
+fn a_cache_still_alive_at_the_reset_keeps_the_task_on_its_account() {
+    let world = accounts(&[("personal", 1.0), ("work", 0.1)]);
+    let task = waiting(Some(at(9, 59)), Some(at(10, 30)));
+    assert!(waiting_keeps_the_cache(&task));
+    assert_eq!(goes_on(&world, &task, true), None);
+}
+
+// spec: usage-hold.move-to-another-account/expired-cache-moves-even-before-a-near-reset
+// spec: usage-hold.move-to-another-account/unknown-reset-moves
+#[test]
+fn an_expired_cache_an_unknown_reset_or_an_unknown_last_request_lets_the_task_go_on() {
+    let world = accounts(&[("personal", 1.0), ("work", 0.1)]);
+    assert_eq!(goes_on(&world, &waiting(Some(at(8, 0)), Some(at(10, 30))), true).as_deref(), Some("work"));
+    assert_eq!(goes_on(&world, &waiting(Some(at(9, 59)), None), true).as_deref(), Some("work"));
+    assert_eq!(goes_on(&world, &waiting(None, Some(at(10, 30))), true).as_deref(), Some("work"));
+}
+
+// spec: usage-hold.move-to-another-account/room-later-moves-on-the-reading
+#[test]
+fn with_no_other_account_with_room_the_task_waits_until_a_reading_shows_one() {
+    let mut world = accounts(&[("personal", 1.0), ("work", 1.0)]);
+    let task = waiting(Some(at(9, 58)), Some(at(10, 0) + 3 * DAY));
+    assert_eq!(goes_on(&world, &task, true), None);
+    world.reading(Provider::Claude, "work", at(13, 0), 0.15);
+    assert_eq!(account_to_go_on(&world.state, alondra_core::accounts::Policy::Margin, &task, &|_| true, at(13, 0)).map(|account| account.to_string()).as_deref(), Some("work"));
+}
+
+// spec: usage-hold.move-to-another-account/distribution-chooses-the-account
+#[test]
+fn the_distribution_between_accounts_chooses_among_those_with_room() {
+    let world = accounts(&[("personal", 1.0), ("work", 0.7), ("spare", 0.2)]);
+    assert_eq!(goes_on(&world, &waiting(Some(at(9, 58)), Some(at(10, 0) + 3 * DAY)), true).as_deref(), Some("spare"));
+}
+
+// spec: usage-hold.move-to-another-account/pinned-account-waits
+#[test]
+fn a_task_pinned_to_its_account_waits_on_it() {
+    let world = accounts(&[("personal", 1.0), ("work", 0.1)]);
+    let task = WaitingTask { pinned_account: true, ..waiting(Some(at(9, 58)), Some(at(10, 0) + 3 * DAY)) };
+    assert_eq!(goes_on(&world, &task, true), None);
+}
+
+// spec: usage-hold.move-to-another-account/pinned-model-not-offered-waits
+#[test]
+fn a_pinned_model_the_other_account_does_not_offer_keeps_the_task_waiting() {
+    let mut world = accounts(&[("personal", 1.0), ("work", 0.1)]);
+    let catalog = |model: &str| serde_json::from_value::<alondra_core::model_selection::AccountModelCatalog>(serde_json::json!({
+        "account": {"provider": "claude", "account": "work"}, "revision": "r", "measured_at": 0,
+        "models": [{"model": model, "display_name": model}],
+    })).unwrap();
+    let pinned = WaitingTask { pinned_model: Some(alondra_core::model_selection::ModelKey { provider: Provider::Claude, model: "opus".into() }),
+        ..waiting(Some(at(9, 58)), Some(at(10, 0) + 3 * DAY)) };
+    world.state.model_catalogs = vec![catalog("sonnet")];
+    assert_eq!(goes_on(&world, &pinned, true), None);
+    world.state.model_catalogs = vec![catalog("opus")];
+    assert_eq!(goes_on(&world, &pinned, true).as_deref(), Some("work"));
+}
+
+// spec: usage-hold.move-to-another-account/separate-conversations-wait
+#[test]
+fn accounts_that_do_not_read_the_same_conversations_leave_the_task_waiting() {
+    let world = accounts(&[("personal", 1.0), ("work", 0.1)]);
+    assert_eq!(goes_on(&world, &waiting(Some(at(9, 58)), Some(at(10, 0) + 3 * DAY)), false), None);
+}
