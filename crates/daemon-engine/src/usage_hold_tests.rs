@@ -181,7 +181,6 @@ fn a_reset_the_provider_gave_sends_the_task_on_once() {
     assert_eq!(world.look(at(18, 1)), sent(Provider::Claude));
 }
 
-// spec: usage-hold.resume-on-margin/other-account-room-keeps-hold
 // spec: usage-hold.resume-on-margin/other-provider-room-keeps-hold
 #[test]
 fn room_on_another_account_leaves_the_held_task_waiting() {
