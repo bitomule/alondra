@@ -40,6 +40,8 @@ public struct RequestObservation: Equatable, Sendable {
         case let error as IrohCarrierError: "IrohCarrierError.\(error)"
         case let error as APIError:
             switch error {
+            case .inProgress: "APIError.inProgress"
+            case .outcomeUnknown: "APIError.outcomeUnknown"
             case .unauthorized: "APIError.unauthorized"
             case .forbidden: "APIError.forbidden"
             case .conflict: "APIError.conflict"

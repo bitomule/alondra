@@ -29,6 +29,8 @@ enum ActionDeliveryDisposition: Equatable {
         switch error {
         case let error as APIError:
             switch error {
+            case .inProgress: self = .retry
+            case let .outcomeUnknown(reason): self = reason == nil ? .retry : .final
             case .unauthorized, .forbidden: self = .final
             case let .conflict(kind, detail, _):
                 self = (kind.map { $0 == Self.outcomeUnknown } ?? (detail == Self.outcomeUnknown)) ? .retry : .final

@@ -6,6 +6,10 @@ import Testing
     @Test(arguments: [
         (IrohCarrierError.unavailable as any Error, RegistrationFailure.Reason.unavailable),
         (IrohCarrierError.noAnswer as any Error, .unavailable),
+        (APIError.inProgress as any Error, .unavailable),
+        (APIError.outcomeUnknown(reason: nil) as any Error, .unavailable),
+        (APIError.outcomeUnknown(reason: .expired) as any Error, .expired),
+        (APIError.outcomeUnknown(reason: .other) as any Error, .rejected),
         (IrohCarrierError.refused("untrusted diagnostic") as any Error, .rejected),
         (IrohLinkError.notSent as any Error, .unavailable),
         (IrohLinkError.noAnswer as any Error, .unavailable),

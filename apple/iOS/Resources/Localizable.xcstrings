@@ -1,6 +1,9 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Alondra restarted while doing this and can’t confirm whether it finished. Check whether the change is there; if it isn’t, try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Alondra se reinició mientras lo hacía y no sabe si llegó a hacerse. Mira si el cambio está; si no, repítelo."}}}},
+    "Your Mac couldn’t confirm whether this was done. Check whether the change is there; if it isn’t, try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac no pudo confirmar si se hizo. Mira si el cambio está; si no, repítelo."}}}},
+    "Your Mac is still doing this · Retrying…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac aún lo está haciendo · Reintentando…"}}}},
     "Allow Local Network access for Alondra in iPhone Settings, then try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Permite el acceso a la red local de Alondra en los Ajustes del iPhone y vuelve a intentarlo."}}}},
     "Alondra’s relay": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Relay de Alondra"}}}},
     "Alerts on your Mac": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Avisos en tu Mac"}}}},
@@ -191,7 +194,6 @@
     "Connecting to your Mac: still sending your answer to “%@”.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Conectando con tu Mac: se sigue enviando tu respuesta a «%@»."}}}},
     "Your Mac hasn’t confirmed it yet: still sending your answer to “%@”.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac aún no la ha confirmado: se sigue enviando tu respuesta a «%@»."}}}},
     "Couldn’t send · Retrying…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No se pudo enviar · Reintentando…"}}}},
-    "Your Mac hasn’t confirmed it yet · Retrying…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac aún no lo ha confirmado · Reintentando…"}}}},
     "Retry now": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Reintentar ahora"}}}},
     "Permissions allowed always": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Permisos permitidos siempre"}}}},
     "Nodes in each repo run these commands without asking. Remove one and the next call asks again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Los nodos de cada repo ejecutan estos comandos sin preguntar. Si quitas uno, la siguiente llamada vuelve a preguntar."}}}},
