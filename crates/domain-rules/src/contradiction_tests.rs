@@ -38,6 +38,7 @@ fn working(s: &DomainState) -> bool {
     lifecycle(s).activity() == alondra_domain::ActivityView::Working
 }
 
+// spec: task-flow.contradiction/first-closes-and-wakes
 #[test]
 fn a_turn_end_the_lifecycle_could_not_apply_ends_its_open_turn_and_wakes_the_node() {
     let mut s = world();
@@ -54,6 +55,7 @@ fn a_turn_end_the_lifecycle_could_not_apply_ends_its_open_turn_and_wakes_the_nod
     assert_aggregate_rules(&s);
 }
 
+// spec: task-flow.contradiction/second-replaces-host
 #[test]
 fn a_second_contradiction_with_no_progress_gives_the_node_a_host_that_resumes_its_session() {
     let mut s = world();
@@ -71,6 +73,7 @@ fn a_second_contradiction_with_no_progress_gives_the_node_a_host_that_resumes_it
     assert_aggregate_rules(&s);
 }
 
+// spec: task-flow.contradiction/third-opens-the-orchestrator-case
 #[test]
 fn the_third_contradiction_with_no_progress_is_the_orchestrators_case_never_a_user_card() {
     let mut s = world();
@@ -90,6 +93,7 @@ fn the_third_contradiction_with_no_progress_is_the_orchestrators_case_never_a_us
     assert_aggregate_rules(&s);
 }
 
+// spec: task-flow.contradiction/progress-starts-again
 #[test]
 fn a_turn_the_provider_ended_between_two_contradictions_starts_the_count_again() {
     let mut s = world();
@@ -110,6 +114,7 @@ fn a_turn_the_provider_ended_between_two_contradictions_starts_the_count_again()
     assert_eq!(contradictions(&s).last(), Some(&(ContradictionRecord::TurnEndUnapplied, RecoveryRecord::CloseTurn)));
 }
 
+// spec: task-flow.contradiction/evidence-without-contradiction
 #[test]
 fn evidence_that_contradicts_nothing_is_recorded_and_changes_nothing_else() {
     let mut s = world();
@@ -130,6 +135,7 @@ fn evidence_that_contradicts_nothing_is_recorded_and_changes_nothing_else() {
     assert_aggregate_rules(&s);
 }
 
+// spec: task-flow.contradiction/only-alondra-records
 #[test]
 fn only_alondra_records_unapplied_evidence() {
     let mut s = world();
@@ -155,6 +161,7 @@ fn the_aggregate_takes_only_the_recovery_its_count_gives() {
     assert!(replaced.replaces_host());
 }
 
+// spec: task-flow.contradiction/records-read-back
 #[test]
 fn new_records_read_back_as_written() {
     for record in [
@@ -172,6 +179,7 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(32))]
     /// However many contradictions come, a turn the provider ended between each two of them keeps
     /// every one at its first recovery: no new host, no case.
+    // spec: task-flow.contradiction/progress-never-opens-a-case
     #[test]
     fn progress_between_contradictions_never_opens_a_case(rounds in 1usize..8) {
         let mut s = world();

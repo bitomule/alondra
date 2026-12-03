@@ -1,3 +1,4 @@
+# spec: task-flow.contradiction/codex-unknown-status
 name = "a codex turn that completes with a status Alondra cannot read is closed and the node woken, with no card"
 max_virtual = "30m"
 

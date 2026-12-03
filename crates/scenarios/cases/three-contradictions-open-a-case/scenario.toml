@@ -1,3 +1,4 @@
+# spec: task-flow.contradiction/three-in-a-scenario
 name = "three turn ends in a row the lifecycle cannot apply wake the node, replace its host, then open the orchestrator's case, with no card"
 max_virtual = "30m"
 

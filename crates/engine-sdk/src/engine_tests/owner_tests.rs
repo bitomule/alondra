@@ -269,6 +269,7 @@ fn an_observation_the_adapter_refuses_is_discarded_with_why_and_the_next_one_set
 
 /// An observation discarded whole that held the end of the running turn is not lost with it: the
 /// lifecycle records the end it could not apply and ends its open turn.
+// spec: task-flow.contradiction/discarded-observation-ends-the-turn
 #[test]
 fn a_discarded_observation_that_ended_the_running_turn_still_ends_it() {
     super::wired();

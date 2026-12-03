@@ -3093,7 +3093,7 @@ pub const NATIVE_CONTEXT_EXCEEDED_WHY: &str = "Codex reports that this request e
 pub const FAILED_CODE_MAX: usize = 40;
 
 /// Why a root turn ended with a card for the user: something only they decide.
-enum TurnEnd<'a> {
+pub(crate) enum TurnEnd<'a> {
     Interrupted,
     Refused(&'a SdkApiFailure),
     /// Claude Code ended it as failed with this code.
