@@ -14,6 +14,7 @@ owns = [
   "crates/domain-model/src/validation.rs",
   "crates/domain-model/src/checks/open_pr.rs",
   "crates/domain-model/src/checks/stall.rs",
+  "crates/domain-model/src/checks/contradiction.rs",
   "crates/domain-model/src/checks/spec_rules.rs",
   "crates/engine-ports/src/spec_reading.rs",
   "crates/daemon-server/src/validation_checks.rs",
@@ -43,6 +44,18 @@ id = "stalls"
 run = ["bazelisk", "test", "//crates/domain-rules:domain_rules_test"]
 tests = ["crates/domain-rules/src/stall_tests.rs"]
 timeout_minutes = 60
+
+[[suite]]
+id = "contradictions"
+run = ["bazelisk", "test", "//crates/domain-rules:domain_rules_test"]
+tests = ["crates/domain-rules/src/contradiction_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "contradiction-owner"
+run = ["bazelisk", "test", "//crates/engine-sdk:engine_sdk_engine_test"]
+tests = ["crates/engine-sdk/src/engine_tests/owner_tests.rs"]
+timeout_minutes = 90
 
 [[suite]]
 id = "views"
@@ -83,5 +96,5 @@ timeout_minutes = 60
 [[suite]]
 id = "scenarios"
 run = ["bazelisk", "test", "//crates/scenarios:scenarios_test"]
-tests = ["crates/scenarios/cases/requesting-changes-on-a-delivery-takes-the-task-out-of-review/scenario.toml"]
+tests = ["crates/scenarios/cases/requesting-changes-on-a-delivery-takes-the-task-out-of-review/scenario.toml", "crates/scenarios/cases/claude-result-dropped-turn-closes/scenario.toml", "crates/scenarios/cases/turn-end-refused-by-domain/scenario.toml", "crates/scenarios/cases/codex-turn-completed-unknown-status/scenario.toml", "crates/scenarios/cases/three-contradictions-open-a-case/scenario.toml", "crates/scenarios/cases/merge-of-resting-node-takes-over-once/scenario.toml"]
 timeout_minutes = 60
