@@ -2195,7 +2195,7 @@ policy holds the deadlines on what a task owes and lists every timer of this tab
 | `Timing.wait`, `RETRY` | `task_closer.rs:30-55` | Forced close of a `claude --bg` node after the cleanup wait; an SDK node closes on the rest of its turn after the request instead (M-LIFE-10) |
 | `INTERRUPT_GRACE` 10 s | `sdk_owner.rs` (`settle_interrupt`) | How long the owner waits for a host asked to interrupt its turn and stop to close, reading its interrupted result, before killing it |
 | GitHub's own time to resume (`x-ratelimit-reset` from its `Date`, or `retry-after`) | `engine-ports/src/github_limit.rs` (`RateLimit::of`) | Holds every `gh` of the daemon until the time the refusal named, and wakes the PR watcher then (M-GH-14). A time GitHub gives, not one Alondra decides |
-| `SECONDARY_FIRST_WAIT` 60 s doubled up to `SECONDARY_LONGEST_WAIT` 16 min | `engine-ports/src/github_limit.rs` (`GithubPause::refused`) | Holds every `gh` after a secondary limit that names no time, as GitHub's guidance asks (M-GH-14) |
+| `UNTIMED_FIRST_WAIT` 60 s doubled up to `UNTIMED_LONGEST_WAIT` 16 min | `engine-ports/src/github_limit.rs` (`GithubPause::refused`) | Holds every `gh` after a limit that names no time, a secondary one or one `gh` reports only in words, as GitHub's guidance asks (M-GH-14) |
 | `HOUR` 1 h | `engine-github/src/github_calls.rs` (`run`) | Writes the hour's count of GitHub calls to the daemon log; changes no state |
 | `io_timeout` of one handoff (since #505) | `sdk_owner.rs:340-349`, `:2812` at `3fc0370ea`; `provider-claude/src/adapter.rs:672-676` | How long a stop of an SDK owner waits for the input or control it is handing to the host before asking the host to end |
 
@@ -2221,17 +2221,17 @@ and port moves (#298, #300, #363, #366, #406, #434, #445, #447, #478, #496), wit
 
 ```toml timers
 [[timer]]
-name = "SECONDARY_FIRST_WAIT"
+name = "UNTIMED_FIRST_WAIT"
 where = "crates/engine-ports/src/github_limit.rs"
 decides = "state"
 machine = "M-GH-14"
-triggers = "how long every gh of the daemon is held after a GitHub secondary rate limit that names no time, doubled while it repeats (M-GH-14)"
+triggers = "how long every gh of the daemon is held after a GitHub rate limit that names no time, secondary or only in gh's words, doubled while it repeats (M-GH-14)"
 [[timer]]
-name = "SECONDARY_LONGEST_WAIT"
+name = "UNTIMED_LONGEST_WAIT"
 where = "crates/engine-ports/src/github_limit.rs"
 decides = "state"
 machine = "M-GH-14"
-triggers = "the longest hold after repeated GitHub secondary rate limits that name no time (M-GH-14)"
+triggers = "the longest hold after repeated GitHub rate limits that name no time (M-GH-14)"
 [[timer]]
 name = "HOUR"
 where = "crates/engine-github/src/github_calls.rs"
@@ -5159,7 +5159,7 @@ terminals = ["Merged"]
   `pull_request_tasks`; history in `pr_task_history`); `Task.pr_id`/`later_prs`; the server's in-memory PR details cache
   (`daemon-server/src/client_routes/pr_details.rs`); whether GitHub would let each open PR merge, as last read
   for the head it names (`DomainState.merge_verdicts`, `model.rs:1523`, table `merge_verdicts`, written only by
-  `ObserveMergeVerdict`, `rules.rs:5369`, which refuses a verdict for a PR that is not Open or for another head); the reads of `Merger` and of the watcher. Three writers of
+  `ObserveMergeVerdict`, `rules.rs:5369`, which refuses a verdict for a PR that is not Open or for another head), read by `domain_verdicts::refresh` with one `PrMerger::verdicts` call per repository (the watcher's batched GraphQL read, each base's rules once per round) every 60 s, and on a change of the domain only for a PR without a verdict for its head not yet asked about at that head (`Rounds.asked`, in memory, cleared by each full round and lost on restart, which costs one read); the reads of `Merger` and of the watcher. Three writers of
   observations have no order between them: the watcher (`domain_github::reconcile`, every 60 s and whenever the watched
   set changes), the merger (`domain_merges::record_merged`/`observe_status`) and `catch_up_task` on delivery.
 - **Composite states that matter**: PR x the task's `OpenPrPending` (M-GH-4) x authorization (M-GH-2) x task state.
@@ -5302,13 +5302,14 @@ truth = ["memory"]
   the Mac's one GitHub account answers all of them. A `GhCli::at` of a test has a pause of its own.
 - **States**: free (`until` = None) -> held until `t` when an answer is refused for a limit with a time (`RateLimit::of`:
   HTTP 200 or 403/429 with `x-ratelimit-remaining: 0` and no data, a `RATE_LIMITED` error, or 403/429 with `retry-after`
-  or the secondary message), or a secondary limit with none (60 s doubled per repeat, at most 16 min). Held -> free once
-  the clock passes `t` (`current` clears it). A refusal only in `gh`'s words (`gh pr close`) is a limit with no time: it
-  counts as no failure and holds nothing. A later refusal only moves `t` later, never earlier. An answered call resets
-  the secondary count.
+  or the secondary message); a limit with none, secondary or only in `gh`'s words (`gh pr close`), holds for 60 s
+  doubled per repeat, at most 16 min, and counts as no failure. Held -> free once the clock passes `t` (`current`
+  clears it). A later refusal only moves `t` later, never earlier. An answered call resets the count of refusals
+  without a time.
 - **Effects**: while held, `GhCli::output` returns `RateLimited` without starting `gh`; the watcher's round returns at
   once (`reconcile` asks `PrObserver::limited`) and `run` wakes at `t` (`until_github_answers`); the merger waits
-  (M-GH-3); the header's `Status.github_limit` line shows `t` (no card, no push).
+  (M-GH-3); the merge verdicts' loop (`domain_verdicts::run`) keeps the refused limit in `Rounds.held`, asks nothing
+  while it holds, keeps every recorded verdict and owes a full round to the first event after `t`; the header's `Status.github_limit` line shows `t` (no card, no push).
 - **Source of truth**: GitHub's refused answer itself, never its rate-limit endpoint (which can report another counter).
   `t` counts from GitHub's `Date`, so a Mac clock that is off does not move it.
 - **Persistence and restart**: lost on restart; the first call after it is refused again and holds every call until the
