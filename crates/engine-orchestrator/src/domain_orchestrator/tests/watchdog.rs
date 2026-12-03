@@ -364,6 +364,34 @@ async fn a_watchdog_cancels_a_held_provider_and_the_next_request_runs_without_a_
     assert!(f.cards(PROBLEM_PREFIX).is_empty() && f.cards(STUCK_PROBLEM_PREFIX).is_empty());
 }
 
+/// A test that waits for the host to be recorded as started and then anchors the watchdog's clock
+/// needs the start's progress counted by then: one counted later moves the progress between two
+/// checks, restarts the stall's measure and the watchdog never fires.
+#[tokio::test]
+async fn the_progress_of_a_hosts_start_is_counted_before_the_record_says_it_started() {
+    use crate::domain_orchestrator::testing::fixture;
+    let f = fixture();
+    f.tell("start", "Start a host");
+    let (domain, home) = (Arc::clone(&f.executor.domain), f.executor.home.clone());
+    let seen = Arc::new(std::sync::Mutex::new((None, None)));
+    let sample = Arc::clone(&seen);
+    f.domain().orchestrator().injected.fail_writes(move |point| {
+        let mut seen = sample.lock().unwrap();
+        let recording_the_start = point == "runtime_rename"
+            && std::fs::read_to_string(home.join(format!("{FILE}.next"))).is_ok_and(|record| record.contains("\"spawned\":true"));
+        if recording_the_start && seen.0.is_none() {
+            seen.0 = Some(domain.orchestrator_progress());
+        } else if point == "ack" && seen.0.is_some() && seen.1.is_none() {
+            seen.1 = Some(domain.orchestrator_progress());
+        }
+        Ok(())
+    });
+    f.tick().await;
+    let (recorded, after) = *seen.lock().unwrap();
+    assert!(recorded.is_some(), "the host's start was recorded");
+    assert_eq!(recorded, after, "progress was counted after the record said the host had started");
+}
+
 #[tokio::test]
 async fn watchdog_keeps_monitoring_until_an_admitted_physical_writer_finishes() {
     use crate::domain_orchestrator::testing::fixture;
