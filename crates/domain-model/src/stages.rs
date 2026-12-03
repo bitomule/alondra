@@ -43,10 +43,10 @@ pub fn stage_input(role: ExecutionRole) -> String {
 }
 
 /// What the agent of a task without stages is told when it starts in a project with specs: it
-/// may change specs, and the user approves them on its plan before it validates its work itself.
+/// may change specs, and the user approves them on its plan before the work is validated.
 pub const SPECS_WITHOUT_STAGES: &str = "## Specs in this project
 
-This project keeps specs (its alondra.toml turns them on), and this task goes without stages: you plan, build and check it yourself. A spec, boundary or decision changes only with the user's approval: write the files, send them with propose_specs and present a plan through plan mode; approving the plan approves those exact files, and you go on in this same task. Without that approval a delivery that changes them is refused with specs_differ. Once specs are approved, validate your work against them yourself before delivering: commit, call ready_for_validation, run and judge what it lists and record each result with record_validation, commit only the ledger and deliver. A change the approved specs need goes through request_spec_change.";
+This project keeps specs (its alondra.toml turns them on), and this task goes without stages: you plan and build it yourself. A spec, boundary or decision changes only with the user's approval: write the files, send them with propose_specs and present a plan through plan mode; approving the plan approves those exact files, and you go on in this same task. Without that approval a delivery that changes them is refused with specs_differ. Once specs are approved, the work is validated against them before it is delivered: commit and call ready_for_validation. If the user approved them at level full, another agent validates it: end your turn there. At any other level you validate it yourself: run and judge what it lists, record each result with record_validation, commit only the ledger and deliver. A change the approved specs need goes through request_spec_change.";
 
 /// The input an agent of a task starts from, for a task that has no stages: its mission, and when
 /// it is the task's first agent in a project whose alondra.toml (`settings`, its bytes) turns

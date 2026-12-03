@@ -162,5 +162,6 @@ decision. The user decides on its card while the implementer carries on.
 
 In a task without stages the plan carries the specs the same way, and you go on in the same task
 once the user approves it: commit the files Alondra writes into your worktree exactly as they are,
-build the plan and validate it yourself with the `spec-validation` skill. A change you need later
+build the plan and call `ready_for_validation`. At level full another agent validates it, so end your
+turn there; at any other level you validate it yourself with the `spec-validation` skill. A change you need later
 goes through `request_spec_change`, and you draft it yourself with `propose_amendment`.

@@ -194,7 +194,7 @@ pub fn specs_differ_text(unapproved: &[String], other: &[String], staged: bool) 
     let way_out = if staged {
         "In a project with specs only the user changes them, turning them off included: commit each file as it was on the base branch, or as Alondra wrote it when the user approved it; a change the work needs goes through request_spec_change (implementer) or a new plan."
     } else {
-        "In a project with specs only the user changes them, turning them off included. To keep these changes, propose each file as your branch holds it with propose_specs and present a plan: the user approves them on the plan's card and you go on in this same task, then validate your work against them. Otherwise commit each file as it was on the base branch, or as Alondra wrote it when the user approved it."
+        "In a project with specs only the user changes them, turning them off included. To keep these changes, propose each file as your branch holds it with propose_specs and present a plan: the user approves them on the plan's card and you go on in this same task, then call ready_for_validation. Otherwise commit each file as it was on the base branch, or as Alondra wrote it when the user approved it."
     };
     format!("Nothing was presented: on the delivered commit {}. {way_out}", parts.join("; "))
 }

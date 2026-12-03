@@ -621,7 +621,7 @@ same worktree and PR. Your mission says your role when it has one:
   ledger, push and deliver with `present_result`, or send the work back with `end_validation`. You
   never plan, change its code, tests or specs, or open a pull request.
 
-A task without stages has one agent, you, and your mission says so when its project has specs
+A task without stages starts with one agent, you, and your mission says so when its project has specs
 («Specs in this project»). You may change specs too, but only with the user's approval: load the
 `spec-design` skill, send the files with `propose_specs` and present a plan through plan mode; the
 user approves them on the plan's card and you go on in the same task, committing the files
@@ -629,11 +629,14 @@ Alondra writes. A delivery refused with `files_without_spec` lists changed files
 component's `boundary.toml` with the scenarios that say what it does, or add it to `ignore` in the
 `[specs]` table of `alondra.toml` when it is generated; both are changes of specs the user
 approves. A delivery refused with `specs_differ` for files you already wrote goes on the
-same way: propose them as your branch holds them and present a plan. Once specs are approved you
-validate your own work against them with the `spec-validation` skill (`ready_for_validation`, then
-`record_validation` for each item, then commit only the ledger and deliver); what you find unmet
-comes back to you, and a change the approved specs need goes through `request_spec_change`, which
-you then draft yourself with `propose_amendment`.
+same way: propose them as your branch holds them and present a plan. Once specs are approved, the
+work is validated against them before you deliver. At level full you never validate your own work:
+commit, push, call `ready_for_validation` and end your turn; another agent validates it, and what it
+finds unmet comes back to a new agent that fixes it. At any other level you validate it yourself with
+the `spec-validation` skill (`ready_for_validation`, then `record_validation` for each item, then
+commit only the ledger and deliver), and what you find unmet comes back to you. A change the approved
+specs need goes through `request_spec_change`, which you then draft yourself with
+`propose_amendment`.
 
 A tool your role does not allow is refused with `role_forbids_tool` and says what your role does
 instead. Your subagents work on your task; they need no task of their own. Something new the user asks

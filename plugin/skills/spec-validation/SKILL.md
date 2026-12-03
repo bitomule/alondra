@@ -1,6 +1,6 @@
 ---
 name: spec-validation
-description: How the validator of a task in stages, or the agent of a task without stages, checks the work against its specs — run every suite the spec engine lists, judge whether each test really checks its scenario and each judgment scenario holds, record every result in Alondra with record_validation, then deliver with only the ledgers committed (the specs', and the repository's done-check) or send the work back with end_validation. Use it when Alondra starts you as the validator of a task, or before delivering a task without stages whose specs the user approved.
+description: How the validator of a task in stages, or the agent of a task without stages whose specs are not of level full, checks the work against its specs — run every suite the spec engine lists, judge whether each test really checks its scenario and each judgment scenario holds, record every result in Alondra with record_validation, then deliver with only the ledgers committed (the specs', and the repository's done-check) or send the work back with end_validation. Use it when Alondra starts you as the validator of a task, or before delivering a task without stages whose specs the user approved at a level other than full.
 ---
 
 # Validating a task against its specs
@@ -75,7 +75,10 @@ a finding: the specs must say it, so send the work back.
 
 ## Validating your own work
 
-In a task without stages whose specs the user approved, you did the work and you validate it: call
+In a task without stages whose specs the user approved at level full, you never validate your own
+work: commit and push it, call `ready_for_validation` and end your turn; Alondra starts another agent
+as its validator. This section is for every other level, and for a task without approved specs that
+the spec engine lists something on: you did the work and you validate it. Call
 `ready_for_validation` once your work is committed and pushed; the round opens at once on that
 commit with you as its validator, and it lists what to validate. Then follow the steps below as a
 validator would. What you find unmet comes back to you with `end_validation`: fix it, commit and

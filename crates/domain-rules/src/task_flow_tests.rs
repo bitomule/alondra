@@ -1639,6 +1639,38 @@ fn the_refusal_of_an_unvalidated_delivery_of_a_task_of_level_full_names_the_sepa
     assert_eq!(the(&s, "t").final_presentation, None);
 }
 
+/// Alondra settles the open pull request of `s`, whose commit the engine lists as not validated.
+fn settles_an_unvalidated_pull_request(s: &mut DomainState) {
+    must(s, node("a"), Command::RegisterPr {
+        task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+    });
+    let mut read = covering(HEAD, true, vec![], 0, vec![]);
+    if let Command::RecordCommitReading { reading, .. } = &mut read {
+        reading.owed = vec![item(FULL, ValidationKind::Adequate)];
+    }
+    must(s, Actor::System, read);
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().open_pr = Some(OpenPrPending::Deliver { result: None, unvalidated: false });
+    let status = OpenPrStatus { state: PrState::Open, head: HEAD.into(), base: "main".into(), mergeable: PrMergeable::Clean, checks: PrChecks::Passed };
+    must(s, Actor::System, Command::SettleOpenPr { task_id: "t".into(), status });
+}
+
+#[test]
+fn an_unvalidated_open_pull_request_of_level_full_goes_to_a_validator_and_of_level_light_back_to_its_agent() {
+    let mut full = approved_full();
+    settles_an_unvalidated_pull_request(&mut full);
+    let task = the(&full, "t");
+    assert_eq!(task.validation.current().map(|round| (round.head.as_str(), round.state)), Some((HEAD, RoundState::Requested)));
+    assert_eq!(task.stages.handover.as_ref().map(|handover| handover.to), Some(ExecutionRole::Validator));
+    assert!(task.stages.staged && task.final_presentation.is_none());
+
+    let mut light = approved();
+    settles_an_unvalidated_pull_request(&mut light);
+    let task = the(&light, "t");
+    assert!(task.validation.current().is_none() && task.stages.handover.is_none() && !task.stages.staged && task.final_presentation.is_none());
+    assert!(told(&light).last().is_some_and(|text| text.starts_with("Alondra did not deliver your open pull request")), "{:?}", told(&light));
+}
+
 // ---- Captures named by an approved evidence pattern ----
 
 const CAPTURE_PNG: &str = "specs/billing/captures/sheet.png";

@@ -365,13 +365,15 @@ approves them with it, and nothing changes them afterwards without the user's ap
 keeps them in the task (`TaskSpecs`, M-LIFE-16 of `docs/architecture/state-machines.md`) and reads
 every set with this engine over the task's worktree: never what an agent says about them.
 
-A task in stages proposes them through its author and validates them through a separate agent. A
-task without stages does both with its one agent (`task-flow.specs-without-stages`): its first
-input says so (`## Specs in this project`), it proposes the specs with `propose_specs` and a plan,
-the user approves them on that plan's card, and the same agent goes on, validates its work in a
-round of its own and passes the same gate. A delivery refused with `specs_differ` for files it
-already wrote tells it to propose them as the branch holds them and present a plan. Its delivery
-says that the agent that did the work validated it.
+A task in stages proposes them through its author and validates them through a separate agent. In
+a task without stages its one agent proposes and builds them (`task-flow.specs-without-stages`): its
+first input says so (`## Specs in this project`), it proposes the specs with `propose_specs` and a
+plan, the user approves them on that plan's card, and the same agent goes on. Who validates depends
+on the approved level. At level full another agent does, started by Alondra as in a task in stages
+(`task-flow.full-level-validator`); at any other level the same agent validates its work in a round
+of its own and passes the same gate. A delivery refused with `specs_differ` for files it already
+wrote tells it to propose them as the branch holds them and present a plan. Its delivery says which
+of the two validated it.
 
 ### Proposed with the plan
 
@@ -491,8 +493,9 @@ never turns specs off.
 
 ## Validation of a task
 
-In such a project the implementer of a task in stages never delivers work the engine still lists as
-not validated. A new agent, the validator, checks it, and Alondra counts only what that validator
+In such a project the implementer of a task in stages, like the agent of a task without stages whose
+approved specs are of level full, never delivers work the engine still lists as not validated. A new
+agent, the validator, checks it, and Alondra counts only what that validator
 recorded, each at the fingerprint Alondra itself read of the commit it validates (M-LIFE-17 and
 M-LIFE-18 of `docs/architecture/state-machines.md`).
 
@@ -537,7 +540,8 @@ task without stages whose specs the user approved, is
 read on its commit before it reaches the user, within the time the delivery review gives git. A
 task without stages and without approved specs delivers as before, refused only by `specs_differ`
 when its branch changes a spec, boundary or decision. In a task without stages,
-`validation_required` tells its agent to call `ready_for_validation` and validate the work itself:
+`validation_required` tells its agent to call `ready_for_validation`, so that another agent validates
+the work at level full, and otherwise to validate it itself:
 
 | Refusal | When |
 |---|---|
