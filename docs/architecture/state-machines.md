@@ -1471,7 +1471,7 @@ truth = ["sqlite:interactions"]
 
 - **Kind**: implicit. **Defined in**: `rules/snooze.rs:4-128`.
 - **States and transitions**: visible → snoozed (`SnoozeCard`, guard: open, to the user, in the inbox, task not archived, `until > now`) → visible again by `ResurfaceDueCards{now}` (System), `UnsnoozeCard` (user), new activity of a node on the task, or replacement (`resurfaced_at_revision` on the new card, `rules.rs:808-821`). Cleared on withdrawal (`retire`) or on close; a task that ends → the snoozed card is withdrawn.
-- **Clock**: `now` is supplied by the adapter; nothing in the domain compares against a clock. No findings.
+- **Clock**: `now` is supplied by the adapter; nothing in the domain compares against a clock. The adapter is `crates/engine-sdk/src/snooze_clock.rs`: it sends `ResurfaceDueCards{now}` as System when the daemon starts, when the timer of the nearest `snoozed_until` fires, after every commit, and after a change of the system clock or time zone (a time zone change moves no stored instant). A failed return sets no retry timer: the clock waits for the next commit or clock change. The timer only wakes the clock; the stored `snoozed_until` decides which cards return. No findings.
 
 ### M-CARDS-5 · Clarification (`clarification`, `answer_clarification`)
 
