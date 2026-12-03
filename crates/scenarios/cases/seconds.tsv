@@ -31,6 +31,7 @@ integrated-delivery-presented-again-is-a-report	2.62
 login-expired-holds-only-its-account	1.22
 manually-opened-pr-is-never-adopted	0.89
 merge-waits-for-the-review-github-requires	0.57
+moved-task-starts-without-a-relaunch-card	3.00
 new-session-that-hit-the-limit-goes-on-itself	2.47
 one-task-refused-while-others-work-asks-after-the-probe	0.55
 orchestrator-leaves-a-task-question-to-its-node	0.29

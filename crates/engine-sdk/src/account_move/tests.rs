@@ -347,3 +347,6 @@ async fn manual_replacement_of_an_existing_legacy_sdk_node_is_refused_before_sto
     assert!(world.hosts.native_runs(pid),"forbidden replacement never stops the original native process");
     assert!(world.journal().is_empty());
 }
+
+#[path = "../provider_transition/resume_on_other_account_tests.rs"]
+mod resume_on_other_account_tests;
