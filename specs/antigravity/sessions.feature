@@ -113,3 +113,9 @@ Feature: A node's agy session lasts across hosts and turns
     When the session closes
     Then agy receives "session/close" before it ends
     And the session has no failure, the host reports no "alondra/transportFailed", and it reports one exit of agy
+
+  @id:force-stop-ends-agys-group
+  Scenario: A force stop ends agy and every process it started
+    Given an agy that started a child process which ignores SIGTERM
+    When the node is force stopped
+    Then agy and every process of its process group have ended

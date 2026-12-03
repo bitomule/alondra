@@ -51,8 +51,8 @@ thinking levels it offers, and closes it. It never starts a Google sign-in. An a
 signed in, signed out, or unavailable with a reason (agy is missing, too old, or another agent). A
 signed-in result stands for a day and any other result for an hour; changing the account, its key
 or the `agy` on the Mac checks it again at once. The lowest version Alondra runs is `1.5.12`. The
-decision `antigravity-one-version-rule`, not built yet, makes the check and the host read a version
-by one rule, its numbers, so that `1.5.14-beta` counts as `1.5.14` for both.
+check and the host read a version by one rule, its numbers, so that `1.5.14-beta` counts as
+`1.5.14` for both, and accept the same names (decision `antigravity-one-version-rule`).
 
 The decision `antigravity-refused-key-signs-the-account-out`, not built yet, checks a Gemini API key
 against Google's public Gemini API when it is saved and in the daily check: a key Google refuses
@@ -79,16 +79,23 @@ The host remembers which ACP session it opened, in a private file, and a later h
 node resumes it, so the conversation goes on where it was. The decision
 `antigravity-handoff-when-resume-fails`, not built yet, starts a new session with the task's
 handoff ahead of the next input when `agy` no longer holds the old one. The host sends one prompt at
-a time; an input offered during a turn waits for the turn to end.
+a time; an input offered during a turn waits for the turn to end. A prompt `agy` ends without a
+stop reason Alondra can read fails its turn and leaves the node idle; an update `agy` sends after
+its prompt ended opens no turn of its own. Stopping a node by force ends `agy` and every process it
+started, which run in a process group of their own.
 
 When `agy` asks a permission, the host turns it into a decision for the user, unless the session's
 mode answers it by itself, and answers with exactly one of `agy`'s own options, never an "always"
 one: "allow once" or "reject once" for a permission, the chosen option for a question `agy` asks
 with options of its own. A question the user denies, and any request an interrupt ends, is answered
-"cancelled". In auto mode, a call to one of Alondra's own tools is allowed without asking; in plan
-mode it asks like any other. The decision `antigravity-blocked-tools-hold-the-account`, not built
-yet, holds the task of an account whose `agy` does not start Alondra's tools on a card, and gives
-the account no more nodes, because its nodes could not deliver.
+"cancelled". A call to one of Alondra's own tools is allowed without asking in every mode but plan,
+whatever modes `agy` offers; in plan mode it asks like any other. A request too large to keep on a
+card is answered by the host ("reject once", or "cancelled" when it has no such option) and
+reported, and the session goes on. The host keeps the answers of the current turn only, so a long
+session can ask as many decisions as it needs. The decision
+`antigravity-blocked-tools-hold-the-account`, not built yet, holds the task of an account whose
+`agy` does not start Alondra's tools on a card, and gives the account no more nodes, because its
+nodes could not deliver.
 
 A signed-out account holds its task on the card "Sign in to Antigravity outside Alondra" and starts
 no other host until the user signs in and tries again.
@@ -103,4 +110,5 @@ any key; `session/resume` keeps the conversation across processes; the `_meta` s
 reaches the model; and `usage_update` reports the context used. These are still assumptions that
 the fake encodes: an `auto` session mode, a tool call's `name` shaped `mcp_alondra_<tool>`, errors
 with structured `data`, `agent-platform` authenticating without a browser, and the exact shape of a
-used-up quota. A spec that rests on one of them says "when agy …".
+used-up quota. A spec that rests on one of them says "when agy …", and a test that relies on one
+names it as an assumption.
