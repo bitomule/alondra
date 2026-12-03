@@ -38,14 +38,18 @@ fn githubs_answer_to_a_spent_graphql_limit_is_its_rate_limit_with_the_reset() {
 fn a_spent_limit_holds_until_its_reset_and_no_longer() {
     let limits = Limits::default();
     let now = now_secs();
-    limits.note("github.com", Api::GraphQl, &answer(200, &[("x-ratelimit-remaining", "0"), ("x-ratelimit-reset", &(now + 600).to_string())], SPENT));
-    let refusal = limits.refusal("GitHub.com", Api::GraphQl).expect("spent until the reset");
+    limits.note(Some("github.com"), Api::GraphQl, &answer(200, &[("x-ratelimit-remaining", "0"), ("x-ratelimit-reset", &(now + 600).to_string())], SPENT));
+    let refusal = limits.refusal(Some("GitHub.com"), Api::GraphQl).expect("spent until the reset");
     assert_eq!(refusal.resets_at(), Some(now + 600));
     assert!(refusal.rate_limited());
-    assert_eq!(limits.spent("github.com", Api::Rest), None, "REST's limit is apart from GraphQL's");
-    assert_eq!(limits.spent("git.example.com", Api::GraphQl), None, "another host's limit is apart from this one's");
-    limits.note("github.com", Api::Rest, &answer(200, &[("x-ratelimit-remaining", "0"), ("x-ratelimit-reset", &(now - 1).to_string())], "{}"));
-    assert_eq!(limits.spent("github.com", Api::Rest), None, "a reset that already passed holds nothing");
+    assert_eq!(limits.spent(Some("github.com"), Api::Rest), None, "REST's limit is apart from GraphQL's");
+    assert_eq!(limits.spent(Some("git.example.com"), Api::GraphQl), None, "another host's limit is apart from this one's");
+    assert_eq!(limits.spent(None, Api::GraphQl), Some(now + 600), "a call that names no host may go to the spent one");
+    limits.note(Some("github.com"), Api::Rest, &answer(200, &[("x-ratelimit-remaining", "0"), ("x-ratelimit-reset", &(now - 1).to_string())], "{}"));
+    assert_eq!(limits.spent(Some("github.com"), Api::Rest), None, "a reset that already passed holds nothing");
+    limits.note(None, Api::Rest, &answer(200, &[("x-ratelimit-remaining", "0"), ("x-ratelimit-reset", &(now + 60).to_string())], "{}"));
+    assert_eq!((limits.spent(None, Api::Rest), limits.spent(Some("github.com"), Api::Rest)), (Some(now + 60), None),
+        "what a call that names no host learns holds the calls that name none");
     assert_eq!(sooner(refused(Api::GraphQl, now + 600), refused(Api::Rest, now + 60)).resets_at(), Some(now + 60));
 }
 
@@ -95,6 +99,30 @@ async fn a_spent_limit_holds_only_the_host_that_spent_it() {
     gh.run(&["pr", "view", "https://git.example.com/ana/site/pull/7", "--json", "state"], None, std::time::Duration::from_secs(30)).await.unwrap_err();
     let after = std::fs::read_to_string(&log).unwrap();
     assert!(after.lines().any(|call| call.starts_with("pr view https://git.example.com/")), "another host's read still goes to GitHub: {after}");
+}
+
+// spec: legacy.github-api-limit/spent-answer-is-a-limit
+/// A call in a checkout names no host: while GraphQL's limit is spent on a host it is not started,
+/// and once one of them fails for the limit, the next is not started either.
+#[tokio::test]
+async fn a_call_that_names_no_host_is_held_while_the_limit_is_spent() {
+    let reset = now_secs() + 1200;
+    let (_fixture, gh, log) = spent_gh(reset);
+    gh.run(&["pr", "merge", "https://github.com/ana/site/pull/7", "--squash"], None, std::time::Duration::from_secs(30)).await.unwrap_err();
+    let before = std::fs::read_to_string(&log).unwrap().lines().count();
+    let held = gh.run_unchecked(&["pr", "view", "--json", "url,state"], Some(std::path::Path::new(".")), std::time::Duration::from_secs(30)).await;
+    assert!(held.as_ref().is_err_and(|failure| failure.rate_limited() && failure.resets_at() == Some(reset)), "{held:?}");
+    let issue = gh.run(&["issue", "view", "3", "-R", "ana/site", "--json", "url"], None, std::time::Duration::from_secs(30)).await;
+    assert!(issue.as_ref().is_err_and(GhFailure::rate_limited), "{issue:?}");
+    assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), before, "neither call is started");
+
+    let (_fixture, gh, log) = spent_gh(reset);
+    let first = gh.run(&["issue", "view", "3", "-R", "ana/site", "--json", "url"], None, std::time::Duration::from_secs(30)).await.unwrap_err();
+    assert!(first.rate_limited() && first.resets_at() == Some(reset), "{first:?}");
+    let told = std::fs::read_to_string(&log).unwrap().lines().count();
+    let next = gh.run_unchecked(&["pr", "view", "--json", "url,state"], Some(std::path::Path::new(".")), std::time::Duration::from_secs(30)).await;
+    assert!(next.as_ref().is_err_and(GhFailure::rate_limited), "{next:?}");
+    assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), told, "the limit a call with no host learned holds the next one");
 }
 
 #[test]

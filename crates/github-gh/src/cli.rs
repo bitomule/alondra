@@ -238,16 +238,14 @@ impl GhCli {
     pub async fn api(&self, args: &[&str], limit: Duration) -> Result<HttpAnswer, GhFailure> {
         let api = if args.contains(&"graphql") { Api::GraphQl } else { Api::Rest };
         let host = host_of(args);
-        if let Some(refusal) = host.as_deref().and_then(|host| self.limits.refusal(host, api)) {
+        if let Some(refusal) = self.limits.refusal(host.as_deref(), api) {
             return Err(refusal);
         }
         let args: Vec<&str> = ["api", "--include"].into_iter().chain(args.iter().copied()).collect();
         let output = self.output(&args, None, limit).await?;
         match HttpAnswer::parse(&output.stdout) {
             Some(answer) => {
-                if let Some(host) = &host {
-                    self.limits.note(host, api, &answer);
-                }
+                self.limits.note(host.as_deref(), api, &answer);
                 Ok(answer)
             }
             None if output.status.success() => Err(GhFailure::Unreadable("gh api answered without an HTTP status".into())),
@@ -278,7 +276,7 @@ impl GhCli {
     }
 
     async fn output(&self, args: &[&str], dir: Option<&std::path::Path>, limit: Duration) -> Result<std::process::Output, GhFailure> {
-        if graphql(args) && let Some(refusal) = host_of(args).and_then(|host| self.limits.refusal(&host, Api::GraphQl)) {
+        if graphql(args) && let Some(refusal) = self.limits.refusal(host_of(args).as_deref(), Api::GraphQl) {
             return Err(refusal);
         }
         let mut command = tokio::process::Command::new(&self.program);

@@ -41,18 +41,24 @@ up to 50 in one GraphQL query, which costs one point however many of them it hol
 details of the cards and the merge verdicts share a read made in the last 30 seconds; when a read
 the watcher takes from another round would change what Alondra knows of a pull request (a new
 head, a merge, a close), the watcher reads that pull request again from GitHub before it records
-anything, so an older read never undoes a newer one. A repository's merge methods are read once an
-hour. A verdict GitHub reports as unknown, as it does for a while after another pull request of the
+anything, so an older read never undoes a newer one, and a verdict is read again when the shared
+read is at another head than the pull request. A repository's merge methods are read once an hour. A verdict GitHub reports as unknown, as it does for a while after another pull request of the
 repository merges, is read again at most once a minute.
 
 When GitHub says the GraphQL limit is spent (an HTTP 200 with `X-Ratelimit-Remaining: 0` and an
 error of type `RATE_LIMIT` or `RATE_LIMITED`, or a 403 or 429 with `X-Ratelimit-Remaining: 0`),
 Alondra sends no more GraphQL calls to that host until the time GitHub gives in
-`X-Ratelimit-Reset`, or for a minute when it gives none. Each GitHub host keeps its own limits. The
-reads that only keep the screens current wait for it. A merge someone accepted goes through REST
-meanwhile: `PUT /repos/{owner}/{repo}/pulls/{n}/merge` with the same merge method and the head it
+`X-Ratelimit-Reset`, or for a minute when it gives none. Each GitHub host keeps its own limits; a
+call that names no host, such as one made inside a checkout, waits while the limit is spent on any
+host. The same holds for REST's limit. The rounds that read many pull requests together (the
+watcher, the details of the cards and the merge verdicts) wait for the reset. A read of one pull
+request (a delivery, a merge, or the watcher reading a single one) goes through REST meanwhile,
+which has no review decision and no commit of the base. A merge someone accepted goes
+through REST too: `PUT /repos/{owner}/{repo}/pulls/{n}/merge` with the same merge method and the head it
 was accepted at, only when REST reports the pull request open at that head and clean, even for a
 merge that may pass over required checks. Otherwise it waits for the reset and tries again by
-itself, without going back to its node. A delivery reads its pull requests through REST; if REST's limit is spent
-too, it is refused with `github_rate_limited` and the time the limit resets, never as GitHub being
-unreachable.
+itself, without going back to its node. A delivery reads the pull requests it names through REST;
+the lookup of a pull request opened on one of its worktree branches that the node never registered
+waits for the reset.
+If REST's limit is spent too, the delivery is refused with `github_rate_limited` and the time the
+limit resets, never as GitHub being unreachable.

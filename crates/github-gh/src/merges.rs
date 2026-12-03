@@ -170,7 +170,8 @@ impl PrMerger for GhCli {
         })
     }
     /// One GraphQL query per repository, shared with the other rounds that read the PRs moments
-    /// ago; a spent limit waits for its reset, with no REST read.
+    /// ago; a shared read at another head than the PR's is read again, so a verdict is never told
+    /// from a read older than the head. A spent limit waits for its reset, with no REST read.
     fn verdicts<'a>(&'a self, prs: &'a [PullRequest]) -> Verdicts<'a> {
         Box::pin(async move {
             let mut repositories: Vec<(&str, &str)> = vec![];
@@ -181,9 +182,17 @@ impl PrMerger for GhCli {
             }
             let mut read = BTreeMap::new();
             for (host, repository) in repositories {
-                let numbers: Vec<u64> = prs.iter().filter(|pr| pr.host == host && pr.repository == repository).map(|pr| pr.number).collect();
+                let of_repository: Vec<&PullRequest> = prs.iter().filter(|pr| pr.host == host && pr.repository == repository).collect();
+                let numbers: Vec<u64> = of_repository.iter().map(|pr| pr.number).collect();
                 for (number, _, value) in self.read_shared(host, repository, &numbers, Reuse::Recent).await {
                     read.insert((host, repository, number), value);
+                }
+                let elsewhere: Vec<u64> = of_repository.iter().filter(|pr| matches!(read.get(&(host, repository, pr.number)),
+                    Some(Ok(value)) if value["headRefOid"].as_str() != Some(pr.head.as_str()))).map(|pr| pr.number).collect();
+                if !elsewhere.is_empty() {
+                    for (number, _, value) in self.read_shared(host, repository, &elsewhere, Reuse::Never).await {
+                        read.insert((host, repository, number), value);
+                    }
                 }
             }
             let mut verdicts = Vec::with_capacity(prs.len());

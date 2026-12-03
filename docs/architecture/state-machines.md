@@ -5156,7 +5156,13 @@ terminals = ["Merged"]
   `pull_request_tasks`; history in `pr_task_history`); `Task.pr_id`/`later_prs`; the server's in-memory PR details cache
   (`daemon-server/src/client_routes/pr_details.rs`); the adapter's shared read of a repository's open PRs, one GraphQL
   query for up to 50 of them that the watcher, the details and the verdicts reuse for 30 s, with the time each read
-  started (`github-gh/src/batch.rs::Shared`), and its merge methods, kept an hour (`github-gh/src/cli.rs`, `METHODS_FOR`: it
+  started; an entry is replaced only by a read that started later (`github-gh/src/batch.rs::Shared`). The verdicts
+  read again a shared read at another head than the PR's (`merges.rs`, `verdicts`), and the details round refuses a
+  shared read that started before the details it keeps and dates the ones it takes by when they started
+  (`pr_details.rs`, `complete_read_at`), so a card never trusts an older read as fresh. While GraphQL's limit is spent,
+  the reads of a single PR (the watcher's `observe` and `read_identity`, `Gh::read`, `status`, `is_draft`, `verdict`)
+  and of the merge methods go through REST (`github-gh/src/rest.rs`), which has no review decision and no commit of
+  the base; and its merge methods, kept an hour (`github-gh/src/cli.rs`, `METHODS_FOR`: it
   only paces that read; GitHub's answer still decides, and a change to the repository's settings is seen within the hour);
   whether GitHub would let each open PR merge, as last read
   for the head it names (`DomainState.merge_verdicts`, `model.rs:1523`, table `merge_verdicts`, written only by
@@ -5282,7 +5288,8 @@ truth = ["memory"]
 - **Events and steps**: every domain commit wakes it; otherwise it reads every delivered PR once per `every` (the PR
   poll, 60 s). On a commit it reads only PRs with no verdict for their head, and those GitHub answered "unknown" at
   most once per `every`. All due PRs are read together (`PrMerger::verdicts`, one query per repository through the
-  shared read). A read GitHub refuses for its limit records "unknown" and holds that host until the reset it gives
+  shared read); a shared read at another head than the PR's is read again from GitHub first, so an "unknown" is never
+  recorded for a head from a read made before it. A read GitHub refuses for its limit records "unknown" and holds that host until the reset it gives
   (or `every` when it gives none); the other hosts are read as before.
 - **Persistence and restart**: `Reads` is lost on restart: the first round reads every delivered PR again.
 - **Concurrency**: one loop. A verdict is recorded only for the head it was read at (`ObserveMergeVerdict` refuses
@@ -5747,14 +5754,17 @@ Merge-button task: on top of that, GitHub's verdict on merging (`MergeVerdict`, 
 #### F-GH-8 · The GitHub API limit still raises technical cards: one per PR in the watcher and another per PR in the merger
 **Status**: FIXED in G7 (PR #606). `GhFailure::RateLimited` is GitHub's spent limit, told by typed signals
 only, never by `gh`'s words: an `HttpAnswer` that `rate_limited()` (429, or 403 with no requests left or a
-`retry-after`), or a GraphQL answer with an error of type `RATE_LIMITED` (`graphql_rate_limited`). `gh pr view`
-only prints text, so a failed read of the watcher or of the merger asks the same address through
-`gh api graphql --include` once, the call the watcher already made to tell a missing PR (`view_failure`,
-`github-gh/src/cli.rs`, `merges.rs`). Since the GitHub API limit work any failed GraphQL `gh` call asks instead one
-`query{rateLimit}` at the host it went to (`limit_failure`), and `Limits` (`github-gh/src/limit.rs`) keeps each host's
-GraphQL and REST limits apart until their reset, answering a call to a spent one at once. It counts toward no card: the watcher logs it and reads again next
-round (reads and closes); the merger's `troubled` ignores it, and a merge, a `ready` or a read after a failed merge
-that hit it waits for the next poll instead of a retry that ends in a hand-back. Showing «waiting for the GitHub
+`retry-after`), or a GraphQL answer with an error of type `RATE_LIMIT` or `RATE_LIMITED` (`graphql_rate_limited`).
+`gh pr view` only prints text, so a failed single read of the watcher (`observe`) or a failed check of which PR
+answers at an address (`read_identity`) asks the same address through `gh api graphql --include` once, the call
+the watcher already made to tell a missing PR (`view_failure`, `github-gh/src/cli.rs`). Since the GitHub API limit
+work, any other failed GraphQL `gh` call, the merger's reads among them (`view_with_rest`, `merges.rs`), asks one
+`query{rateLimit}` at the host it went to (`limit_failure`, `cli.rs`). `Limits` (`github-gh/src/limit.rs`) keeps each
+host's GraphQL and REST limits apart until the reset GitHub gives, or `UNTIMED_WAIT_SECS` (60 s) when it gives none,
+and answers a call to a spent one at once; a call that names no host (inside a checkout) is held while its API is
+spent on any host. It counts toward no card: the watcher logs it and reads again next round (reads and closes);
+the merger's `troubled` ignores it and holds every PR of that host until the reset (`hold`, M-GH-3), so a merge, a
+`ready` or a read that hit it waits for the reset instead of a retry that ends in a hand-back. Showing «waiting for the GitHub
 API» on the task is not part of this fix. Tests: `domain_github::tests::githubs_api_limit_never_raises_a_card_in_the_watcher`,
 `domain_merges::tests::githubs_api_limit_never_raises_a_merge_card_or_hands_the_delivery_back`, and the
 classification in `github-gh` `cli_tests::githubs_rate_limit_is_told_apart_from_other_failures`. Ablation in the PR.

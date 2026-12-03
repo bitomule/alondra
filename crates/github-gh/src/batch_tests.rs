@@ -69,7 +69,7 @@ async fn a_round_reads_each_repository_with_one_query_that_the_other_rounds_shar
         assert_eq!((facts.state, facts.head.clone(), facts.allowed_methods.clone()), (PrState::Open, head(*number), vec![MergeMethod::Squash]));
         assert_eq!(facts.checks, alondra_domain_model::PrChecks::Passed);
     }
-    let (number, view) = &details[0][3];
+    let (number, _, view) = &details[0][3];
     let view = view.as_ref().unwrap();
     assert_eq!((*number, view["title"].as_str(), view["statusCheckRollup"][0]["workflowName"].as_str()), (4, Some("Change 4"), Some("Checks")));
     assert_eq!(view["statusCheckRollup"][1]["startedAt"].as_str(), Some("2027-01-15T08:01:00Z"));
@@ -80,9 +80,13 @@ async fn a_round_reads_each_repository_with_one_query_that_the_other_rounds_shar
     gh.observe_many("github.com", "ana/docs", &docs, Reuse::Recent).await;
     assert_eq!(calls(&log), (4, 2), "a round a minute later reads again, and keeps the merge methods");
 
-    alondra_core::clock::advance(Duration::from_secs(60 * 60)).await;
+    alondra_core::clock::advance(Duration::from_secs(29 * 60)).await;
     gh.observe_many("github.com", "ana/site", &site, Reuse::Recent).await;
-    assert_eq!(calls(&log), (5, 3), "after an hour the merge methods are read again");
+    assert_eq!(calls(&log), (5, 2), "within the hour the merge methods are kept");
+
+    alondra_core::clock::advance(Duration::from_secs(31 * 60)).await;
+    gh.observe_many("github.com", "ana/site", &site, Reuse::Recent).await;
+    assert_eq!(calls(&log), (6, 3), "after an hour the merge methods are read again");
 }
 
 fn graphql_queries(log: &std::path::Path) -> usize {
@@ -102,7 +106,7 @@ async fn the_details_or_the_verdicts_reading_first_read_each_repository_with_one
     let (_fixture, gh, log) = scripted();
     let details = [gh.view_many("github.com", "ana/site", &site).await, gh.view_many("github.com", "ana/docs", &docs).await];
     assert_eq!(details[0].len() + details[1].len(), 15);
-    assert!(details.iter().flatten().all(|(_, view)| view.is_ok()));
+    assert!(details.iter().flatten().all(|(_, _, view)| view.is_ok()));
     assert_eq!(graphql_queries(&log), 2, "the details read each repository with one query");
     gh.verdicts(&delivered_all).await;
     gh.observe_many("github.com", "ana/site", &site, Reuse::Recent).await;
@@ -117,6 +121,25 @@ async fn the_details_or_the_verdicts_reading_first_read_each_repository_with_one
     gh.view_many("github.com", "ana/site", &site).await;
     gh.view_many("github.com", "ana/docs", &docs).await;
     assert_eq!(graphql_queries(&log), 2, "the details share the verdicts' read");
+}
+
+// spec: legacy.github-api-limit/one-query-per-repository
+/// A verdict is never told from a shared read at another head than the pull request's: that one
+/// is read again, and the others are not.
+#[tokio::test(start_paused = true)]
+async fn a_verdict_reads_again_a_shared_read_at_another_head() {
+    let (_fixture, gh, log) = scripted();
+    let docs: Vec<u64> = (1..=3).collect();
+    gh.observe_many("github.com", "ana/docs", &docs, Reuse::Recent).await;
+    assert_eq!(graphql_queries(&log), 1);
+    let mut moved = delivered("ana/docs", 2);
+    moved.head = "f".repeat(40);
+    let verdicts = gh.verdicts(&[delivered("ana/docs", 1), moved]).await;
+    assert_eq!(graphql_queries(&log), 2, "the PR at another head is read again");
+    assert_eq!(verdicts[0], Ok(MergeVerdict::mergeable()));
+    assert_eq!(verdicts[1], Ok(MergeVerdict::Unknown), "GitHub still has the old head: nothing to tell for the new one");
+    let calls = std::fs::read_to_string(&log).unwrap();
+    assert!(calls.lines().last().is_some_and(|call| call.contains("p2:pullRequest(number:2)") && !call.contains("p1:")), "{calls}");
 }
 
 /// A read another round made moments ago answers with the time it started, and a read that may

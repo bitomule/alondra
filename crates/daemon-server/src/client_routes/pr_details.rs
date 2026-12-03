@@ -38,13 +38,14 @@ pub trait PrView: Send + Sync + 'static {
         false
     }
 
-    /// `view` of the pull requests `numbers` of one repository, for the round that keeps the
-    /// details current.
-    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> Answered<'a, Vec<(u64, Result<Value, GhFailure>)>> {
+    /// `view` of the pull requests `numbers` of one repository, each with the time its read
+    /// started, for the round that keeps the details current.
+    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> Answered<'a, Vec<(u64, i64, Result<Value, GhFailure>)>> {
         Box::pin(async move {
             let mut viewed = Vec::with_capacity(numbers.len());
             for number in numbers {
-                viewed.push((*number, self.read(&alondra_engine_ports::github::pr_url(host, repository, *number)).await));
+                let started = alondra_engine_ports::github::read_start();
+                viewed.push((*number, started, self.read(&alondra_engine_ports::github::pr_url(host, repository, *number)).await));
             }
             viewed
         })
@@ -93,7 +94,7 @@ impl<G: alondra_engine_ports::github::Gh + Send + Sync + ?Sized + 'static> PrVie
     fn batches(&self) -> bool {
         true
     }
-    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> Answered<'a, Vec<(u64, Result<Value, GhFailure>)>> {
+    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> Answered<'a, Vec<(u64, i64, Result<Value, GhFailure>)>> {
         self.0.view_many(host, repository, numbers)
     }
 }
@@ -332,15 +333,28 @@ impl PrDetails {
         request
     }
 
-    fn complete(&self, pr_id: &str, request: u64, mut details: Details) -> bool {
+    fn complete(&self, pr_id: &str, request: u64, details: Details) -> bool {
+        let now = self.now();
+        self.accept(pr_id, request, details, now, false)
+    }
+
+    /// `complete` for a read another round may have made moments ago, which started at `started`:
+    /// one that started before the details kept were read is older than them and is refused, and
+    /// the details it brings are as old as it.
+    fn complete_read_at(&self, pr_id: &str, request: u64, details: Details, started: i64) -> bool {
+        self.accept(pr_id, request, details, started, true)
+    }
+
+    fn accept(&self, pr_id: &str, request: u64, mut details: Details, observed_at: i64, not_older: bool) -> bool {
         let mut cache = self.cache.lock_or_recover("the pull request details");
-        let Some(entry) = cache.entries.get_mut(pr_id).filter(|entry| entry.accepted <= request) else {
+        let Some(entry) = cache.entries.get_mut(pr_id).filter(|entry| entry.accepted <= request
+            && (!not_older || entry.details.as_ref().and_then(|kept| kept.observed_at).is_none_or(|kept| kept <= observed_at))) else {
             self.observation.add(Metric::PrRejected, 1);
             return false;
         };
         let before = entry.live();
         entry.accepted = request;
-        details.observed_at = Some(self.now());
+        details.observed_at = Some(observed_at);
         entry.details = Some(details);
         self.observation.add(Metric::PrAccepted, 1);
         if entry.live() != before {
@@ -398,10 +412,11 @@ impl PrDetails {
                 let of_repository: Vec<&PullRequest> = open.iter().copied().filter(|pr| pr.host == host && pr.repository == repository).collect();
                 let requests: Vec<u64> = of_repository.iter().map(|pr| self.begin(&pr.id.0)).collect();
                 let numbers: Vec<u64> = of_repository.iter().map(|pr| pr.number).collect();
-                let viewed: BTreeMap<u64, Result<Value, GhFailure>> = source.view_many(host, repository, &numbers).await.into_iter().collect();
+                let viewed: BTreeMap<u64, (i64, Result<Value, GhFailure>)> = source.view_many(host, repository, &numbers).await
+                    .into_iter().map(|(number, started, view)| (number, (started, view))).collect();
                 for (pr, request) in of_repository.into_iter().zip(requests) {
-                    if let Some(Ok(view)) = viewed.get(&pr.number) {
-                        self.complete(&pr.id.0, request, parse(&pr.id.0, pr.number, view));
+                    if let Some((started, Ok(view))) = viewed.get(&pr.number) {
+                        self.complete_read_at(&pr.id.0, request, parse(&pr.id.0, pr.number, view), *started);
                     }
                 }
             }
@@ -1793,6 +1808,99 @@ mod visible_projection_regression {
         client.catch_up_task(&super::tests::foreground_presentation(&pr)).await.unwrap();
     }
 
+    /// GitHub behind the production view (`ViaGh` over an `Arc`): it reads a repository's pull
+    /// requests together, and answers each read alone with the spent limit when `spent` says so.
+    #[derive(Default)]
+    struct Adapter {
+        together: std::sync::Mutex<Vec<(String, Vec<u64>)>>,
+        alone: std::sync::atomic::AtomicUsize,
+        spent: Option<u64>,
+    }
+
+    impl alondra_engine_ports::github::Gh for Adapter {
+        fn view<'a>(&'a self, _url: &'a str) -> alondra_engine_ports::github::Read<'a, Option<serde_json::Value>> {
+            self.alone.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Box::pin(async { None })
+        }
+        fn read<'a>(&'a self, _url: &'a str) -> alondra_engine_ports::github::Read<'a, Result<serde_json::Value, alondra_engine_ports::github::GhFailure>> {
+            let spent = self.spent;
+            Box::pin(async move {
+                match spent {
+                    Some(reset) => Err(alondra_engine_ports::github::GhFailure::RateLimited("API rate limit already exceeded for user ID 1.".into(), Some(reset))),
+                    None => Ok(serde_json::json!({"state": "OPEN", "headRefOid": "a".repeat(40), "headRefName": "duo", "baseRefName": "main",
+                        "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "statusCheckRollup": [], "fullDatabaseId": "1", "id": "PR_1",
+                        "url": "https://github.com/fixture/repo/pull/1"})),
+                }
+            })
+        }
+        fn view_many<'a>(&'a self, _host: &'a str, repository: &'a str, numbers: &'a [u64])
+            -> alondra_engine_ports::github::Read<'a, Vec<(u64, i64, Result<serde_json::Value, alondra_engine_ports::github::GhFailure>)>> {
+            self.together.lock().unwrap().push((repository.to_owned(), numbers.to_vec()));
+            let read = numbers.iter().map(|number| (*number, alondra_engine_ports::github::read_start(), Ok(serde_json::json!({"state": "OPEN",
+                "headRefOid": "a".repeat(40), "baseRefName": "main", "title": format!("Change {number}")})))).collect();
+            Box::pin(async move { read })
+        }
+    }
+
+    // spec: legacy.github-api-limit/one-query-per-repository
+    /// The details round through the view production uses reads each repository's pull requests
+    /// together, and none alone.
+    #[tokio::test]
+    async fn the_production_view_reads_the_details_of_a_repository_together() {
+        let state = super::tests::watched_prs_in(6, 2);
+        let details = super::PrDetails::default();
+        let adapter = std::sync::Arc::new(Adapter::default());
+        details.refresh(&state, &super::ViaGh(adapter.clone())).await;
+        let mut together = adapter.together.lock().unwrap().clone();
+        together.sort();
+        assert_eq!(together, [("fixture/repo-1".to_owned(), vec![1, 3, 5]), ("fixture/repo-2".to_owned(), vec![2, 4, 6])]);
+        assert_eq!(adapter.alone.load(std::sync::atomic::Ordering::SeqCst), 0, "no pull request is read alone");
+        assert_eq!(details.get("pr-4").unwrap().title.as_deref(), Some("Change 4"));
+    }
+
+    // spec: legacy.github-api-limit/delivery-while-the-limit-is-spent
+    /// A delivery through the view production uses: the spent limit reaches the route as the
+    /// limit, never as GitHub being unreachable, and a read that answers lets it go on.
+    #[tokio::test]
+    async fn a_delivery_through_the_production_view_is_refused_for_the_limit_and_goes_on_when_github_answers() {
+        let (_home, client, pr) = super::tests::foreground_fixture();
+        let before = client.domain.state();
+        client.use_pr_view(std::sync::Arc::new(super::ViaGh(std::sync::Arc::new(Adapter { spent: Some(1_800_000_000), ..Adapter::default() }))));
+        let refused = client.catch_up_task(&super::tests::foreground_presentation(&pr)).await.unwrap_err();
+        assert_eq!(refused.code, "github_rate_limited", "{}", refused.message);
+        assert!(refused.message.contains("2027-01-15 08:00 UTC"), "{}", refused.message);
+        assert_eq!(client.domain.state(), before, "a refused delivery records nothing");
+        client.use_pr_view(std::sync::Arc::new(super::ViaGh(std::sync::Arc::new(Adapter::default()))));
+        client.catch_up_task(&super::tests::foreground_presentation(&pr)).await.unwrap();
+    }
+
+    /// A read another round made before the details kept were read is older than them: it is not
+    /// shown in their place.
+    #[tokio::test]
+    async fn the_details_round_keeps_details_newer_than_a_shared_read() {
+        struct Old;
+        impl super::PrView for Old {
+            fn view<'a>(&'a self, _url: &'a str) -> super::Viewed<'a> {
+                Box::pin(async { None })
+            }
+            fn batches(&self) -> bool {
+                true
+            }
+            fn view_many<'a>(&'a self, _host: &'a str, _repository: &'a str, numbers: &'a [u64])
+                -> super::Answered<'a, Vec<(u64, i64, Result<serde_json::Value, alondra_engine_ports::github::GhFailure>)>> {
+                let read = numbers.iter().map(|number| (*number, 1_000, Ok(serde_json::json!({"state": "OPEN", "headRefOid": "a".repeat(40),
+                    "baseRefName": "main", "title": "Old title"})))).collect();
+                Box::pin(async move { read })
+            }
+        }
+        let state = super::tests::watched_prs(1);
+        let details = super::PrDetails::default();
+        details.record("pr-1", super::Details { title: Some("Newer title".into()), head_sha: Some("a".repeat(40)), base_ref: Some("main".into()),
+            ..Default::default() });
+        details.refresh(&state, &Old).await;
+        assert_eq!(details.get("pr-1").unwrap().title.as_deref(), Some("Newer title"), "the older shared read is refused");
+    }
+
     /// GitHub as the real adapter is: it reads a repository's pull requests together.
     #[derive(Default)]
     struct Batching {
@@ -1809,10 +1917,10 @@ mod visible_projection_regression {
             true
         }
         fn view_many<'a>(&'a self, _host: &'a str, repository: &'a str, numbers: &'a [u64])
-            -> super::Answered<'a, Vec<(u64, Result<serde_json::Value, alondra_engine_ports::github::GhFailure>)>> {
+            -> super::Answered<'a, Vec<(u64, i64, Result<serde_json::Value, alondra_engine_ports::github::GhFailure>)>> {
             self.together.lock().unwrap().push((repository.to_owned(), numbers.to_vec()));
-            let read = numbers.iter().map(|number| (*number, Ok(serde_json::json!({"state": "OPEN", "headRefOid": "a".repeat(40), "baseRefName": "main",
-                "title": format!("Change {number}")})))).collect();
+            let read = numbers.iter().map(|number| (*number, alondra_engine_ports::github::read_start(), Ok(serde_json::json!({"state": "OPEN",
+                "headRefOid": "a".repeat(40), "baseRefName": "main", "title": format!("Change {number}")})))).collect();
             Box::pin(async move { read })
         }
     }

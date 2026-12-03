@@ -24,32 +24,36 @@ impl Api {
 const UNTIMED_WAIT_SECS: u64 = 60;
 
 /// When each limit of each host resets, while that host reports it spent: an account signed in
-/// to two hosts has two limits of each API.
+/// to two hosts has two limits of each API. A call that names no host (one in a checkout, which
+/// goes to that checkout's host) is held while its API is spent on any host, and what its answer
+/// says of the limit is kept as that of an unnamed host.
 #[derive(Debug, Default)]
 pub struct Limits(Mutex<BTreeMap<(String, Api), u64>>);
 
+/// The key of the host a call that names none goes to.
+const UNNAMED_HOST: &str = "";
+
 impl Limits {
-    /// When `host`'s spent limit of `api` resets, while it has not.
-    pub fn spent(&self, host: &str, api: Api) -> Option<u64> {
+    /// When the spent limit of `api` that holds a call to `host` resets, while it has not: that
+    /// host's, or for a call that names no host, the last to reset of every host's.
+    pub fn spent(&self, host: Option<&str>, api: Api) -> Option<u64> {
         let mut spent = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let key = (alondra_domain_model::normalize_pr_host(host), api);
-        match spent.get(&key) {
-            Some(reset) if now_secs() < *reset => Some(*reset),
-            _ => {
-                spent.remove(&key);
-                None
-            }
+        let now = now_secs();
+        spent.retain(|_, reset| now < *reset);
+        match host {
+            Some(host) => spent.get(&(alondra_domain_model::normalize_pr_host(host), api)).copied(),
+            None => spent.iter().filter(|((_, of), _)| *of == api).map(|(_, reset)| *reset).max(),
         }
     }
 
     /// The failure a call of `api` to `host` answers with while its limit is spent.
-    pub fn refusal(&self, host: &str, api: Api) -> Option<GhFailure> {
+    pub fn refusal(&self, host: Option<&str>, api: Api) -> Option<GhFailure> {
         self.spent(host, api).map(|reset| refused(api, reset))
     }
 
     /// What `host`'s answer to a call of `api` says of its limit: refused for it, or the last call
     /// left (`X-Ratelimit-Remaining: 0`). Either keeps further calls until the reset GitHub gives.
-    pub fn note(&self, host: &str, api: Api, answer: &HttpAnswer) {
+    pub fn note(&self, host: Option<&str>, api: Api, answer: &HttpAnswer) {
         if answer.limited() || answer.exhausted() {
             let now = now_secs();
             self.spend(host, api, answer.resets_at(now).unwrap_or(now + UNTIMED_WAIT_SECS));
@@ -57,15 +61,16 @@ impl Limits {
     }
 
     /// A call of `api` to `host` failed for its spent limit.
-    pub fn note_failure(&self, host: &str, api: Api, failure: &GhFailure) {
+    pub fn note_failure(&self, host: Option<&str>, api: Api, failure: &GhFailure) {
         if failure.rate_limited() {
             self.spend(host, api, failure.resets_at().unwrap_or_else(|| now_secs() + UNTIMED_WAIT_SECS));
         }
     }
 
-    fn spend(&self, host: &str, api: Api, reset: u64) {
+    fn spend(&self, host: Option<&str>, api: Api, reset: u64) {
         let mut spent = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let slot = spent.entry((alondra_domain_model::normalize_pr_host(host), api)).or_insert(reset);
+        let host = host.map_or_else(|| UNNAMED_HOST.to_owned(), alondra_domain_model::normalize_pr_host);
+        let slot = spent.entry((host, api)).or_insert(reset);
         *slot = (*slot).max(reset);
     }
 }

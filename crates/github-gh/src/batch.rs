@@ -52,7 +52,9 @@ impl GhCli {
             let mut shared = self.shared.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             shared.retain(|_, (at, _, _)| clock::since(*at) < SHARED_FOR);
             for (number, value) in read {
-                if let Ok(value) = &value {
+                if let Ok(value) = &value
+                    && shared.get(&key(number)).is_none_or(|(_, kept, _)| *kept <= started)
+                {
                     shared.insert(key(number), (clock::instant(), started, value.clone()));
                 }
                 found.insert(number, (started, value));

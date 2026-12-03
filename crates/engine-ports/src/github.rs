@@ -579,13 +579,15 @@ pub trait Gh: Send + Sync {
         Box::pin(async move { self.view(url).await.ok_or_else(|| GhFailure::Unreadable("GitHub did not report the pull request".to_owned())) })
     }
 
-    /// `view` of the pull requests `numbers` of one repository, by number, for a round that only
-    /// keeps them current: the adapter may read them all at once, and serve a read it made moments ago.
-    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> Read<'a, Vec<(u64, Result<Value, GhFailure>)>> {
+    /// `view` of the pull requests `numbers` of one repository, by number, each with the time its
+    /// read started, for a round that only keeps them current: the adapter may read them all at
+    /// once, and serve a read it made moments ago, which started then.
+    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> Read<'a, Vec<(u64, alondra_domain_model::Millis, Result<Value, GhFailure>)>> {
         Box::pin(async move {
             let mut viewed = Vec::with_capacity(numbers.len());
             for number in numbers {
-                viewed.push((*number, self.read(&pr_url(host, repository, *number)).await));
+                let started = read_start();
+                viewed.push((*number, started, self.read(&pr_url(host, repository, *number)).await));
             }
             viewed
         })
@@ -625,7 +627,7 @@ impl<T: Gh> Gh for Arc<T> {
     fn pr_graphql<'a>(&'a self, host: &'a str, owner: &'a str, name: &'a str, number: u64, query: &'a str) -> Read<'a, Result<Vec<u8>, GhFailure>> { (**self).pr_graphql(host, owner, name, number, query) }
     fn view<'a>(&'a self, url: &'a str) -> Read<'a, Option<Value>> { (**self).view(url) }
     fn read<'a>(&'a self, url: &'a str) -> Read<'a, Result<Value, GhFailure>> { (**self).read(url) }
-    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> Read<'a, Vec<(u64, Result<Value, GhFailure>)>> {
+    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> Read<'a, Vec<(u64, alondra_domain_model::Millis, Result<Value, GhFailure>)>> {
         (**self).view_many(host, repository, numbers)
     }
     fn search_issues<'a>(&'a self, owners: &'a [String]) -> Read<'a, Result<Value, String>> { (**self).search_issues(owners) }

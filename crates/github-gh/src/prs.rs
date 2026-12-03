@@ -72,10 +72,8 @@ impl Gh for GhCli {
 
     /// One GraphQL query for the repository's pull requests, shared with the other rounds that
     /// read them moments ago; a spent limit waits for its reset, with no REST read.
-    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> Read<'a, Vec<(u64, Result<Value, GhFailure>)>> {
-        Box::pin(async move {
-            self.read_shared(host, repository, numbers, Reuse::Recent).await.into_iter().map(|(number, _, value)| (number, value)).collect()
-        })
+    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> Read<'a, Vec<(u64, alondra_domain_model::Millis, Result<Value, GhFailure>)>> {
+        Box::pin(self.read_shared(host, repository, numbers, Reuse::Recent))
     }
 
     /// One search across every owner: a call per repo would cost one request each.
