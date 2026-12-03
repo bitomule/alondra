@@ -8,5 +8,13 @@ run = ["bazelisk", "test", "//..."]
 tests = [
   "tools/tests/test_tools_tests_checked.py",
   "tools/tests/test_ci.py",
+  "crates/github-gh/src/limit_tests.rs",
+  "crates/github-gh/src/batch_tests.rs",
+  "crates/github-gh/src/merges_tests.rs",
+  "crates/github-gh/src/rest_tests.rs",
+  "crates/engine-github/src/domain_merges/tests.rs",
+  "crates/engine-github/src/domain_verdicts_tests.rs",
+  "crates/daemon-server/src/client_routes/pr_details.rs",
+  "crates/scenarios/cases/accepted-pull-requests-whose-merges-hit-the-github-limit-wait-for-the-reset/scenario.toml",
 ]
 timeout_minutes = 240

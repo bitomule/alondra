@@ -30,3 +30,24 @@ repository's Bazel configuration pins, and runs `alondra-spec validate`.
 That command runs no test and writes nothing: it passes only when every suite and judgment the specs
 list is recorded as valid for the tree. Nothing of musts is downloaded or run. The job reads the
 repository and nothing else: no secret, no publication.
+
+## GitHub's API limit
+<!-- section: legacy.github-api-limit-overview explains: legacy.github-api-limit -->
+
+GitHub gives the signed-in account 5,000 GraphQL points an hour, and 5,000 REST requests apart from
+them. Alondra reads the open pull requests of its tasks every 60 seconds; pull requests no task
+holds are not read. Each round asks GitHub for every open pull request of a repository in one
+GraphQL query, which costs one point however many pull requests it holds. The watcher, the details
+of the cards and the merge verdicts share a read made in the last 30 seconds, and a repository's
+merge methods are read once an hour. A verdict GitHub reports as unknown, as it does for a while
+after another pull request of the repository merges, is read again at most once a minute.
+
+When GitHub says the GraphQL limit is spent (an HTTP 200 with `X-Ratelimit-Remaining: 0` and an
+error of type `RATE_LIMIT`, or a 403 or 429), Alondra sends no more GraphQL calls until the time
+GitHub gives in `X-Ratelimit-Reset`. The reads that only keep the screens current wait for it. A
+merge someone accepted goes through REST meanwhile: `PUT /repos/{owner}/{repo}/pulls/{n}/merge` with
+the same merge method and the head it was accepted at, only when REST reports the pull request
+open at that head and clean. Otherwise it waits for the reset and tries again by itself, without
+going back to its node. A delivery reads its pull requests through REST; if REST's limit is spent
+too, it is refused with `github_rate_limited` and the time the limit resets, never as GitHub being
+unreachable.
