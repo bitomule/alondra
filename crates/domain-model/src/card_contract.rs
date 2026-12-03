@@ -68,6 +68,7 @@ pub enum SystemCardKind {
     StartProblem,
     PostMergeProblem,
     CloseProblem,
+    MergedUnproven,
     DiscardWorktrees,
     OpenPrDelivery,
     LaunchProblem,
@@ -82,11 +83,11 @@ pub enum SystemCardKind {
 }
 
 impl SystemCardKind {
-    pub const ALL: [SystemCardKind; 34] = {
+    pub const ALL: [SystemCardKind; 35] = {
         use SystemCardKind::*;
         [NodePause, OverPace, PaceResume, Machine, LocalNetwork, ReportHeld, CapabilityCapacity, McpWait, ClaudeSignedOut, ClaudeOutage, ClaudeUsage,
             HostLost, TurnEnded, Stalled, SessionEnded, HandoffDoubt, DecisionCancelled, Dropped, Unheard, EndedUnanswered,
-            StartProblem, PostMergeProblem, CloseProblem, DiscardWorktrees, OpenPrDelivery, LaunchProblem, BatchProblem,
+            StartProblem, PostMergeProblem, CloseProblem, MergedUnproven, DiscardWorktrees, OpenPrDelivery, LaunchProblem, BatchProblem,
             StuckProblem, RequestDone, RequestTasks, Inbox, RefusedCards, SpecChange, Unknown]
     };
 }
@@ -118,6 +119,7 @@ impl SystemCard {
             Self::StartProblem => K::StartProblem,
             Self::PostMergeProblem => K::PostMergeProblem,
             Self::CloseProblem => K::CloseProblem,
+            Self::MergedUnproven => K::MergedUnproven,
             Self::DiscardWorktrees => K::DiscardWorktrees,
             Self::OpenPrDelivery => K::OpenPrDelivery,
             Self::LaunchProblem { .. } => K::LaunchProblem,
@@ -350,7 +352,7 @@ impl CardType {
                     S::NodePause => alondra(to_user, &[K::Decide], Decides, Task, &[Answered, Resumed, TaskEnded]),
                     S::OverPace | S::PaceResume => alondra(to_user, &[K::Decide], Decides, Task, &[Answered, Withdrawn, Resumed]),
                     S::StartProblem => alondra(&[R::User, R::Orchestrator], &[K::Problem], Decides, Task, &[Answered, Withdrawn, Replaced, Resolved, TaskEnded]),
-                    S::Machine | S::LocalNetwork | S::ReportHeld | S::CapabilityCapacity | S::PostMergeProblem | S::CloseProblem
+                    S::Machine | S::LocalNetwork | S::ReportHeld | S::CapabilityCapacity | S::PostMergeProblem | S::CloseProblem | S::MergedUnproven
                     | S::DiscardWorktrees | S::LaunchProblem | S::BatchProblem | S::StuckProblem => {
                         alondra(to_user, &[K::Problem], Decides, Task, &[Answered, Withdrawn, Replaced, Resolved, TaskEnded])
                     }

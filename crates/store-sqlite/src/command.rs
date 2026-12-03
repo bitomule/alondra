@@ -288,7 +288,11 @@ pub(super) fn stage(
                     serde_json::to_value(task.state)?
                         .as_str()
                         .unwrap_or_default(),
-                    history_summary(&envelope.command)
+                    match task.wrap_up.work_merged.as_slice() {
+                        merged if !merged.is_empty() && state.tasks.get(id).is_none_or(|before| before.wrap_up.work_merged.is_empty()) =>
+                            format!("Ended because its work was merged in {}", merged.join(", ")),
+                        _ => history_summary(&envelope.command),
+                    }
                 ],
             )?;
         }

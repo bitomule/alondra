@@ -618,6 +618,12 @@ pub enum Event {
         cleanup: OperationId,
         post_merge: Option<OperationId>,
     },
+    /// Every pull request of the task is merged or closed, one at least merged, and no turn of
+    /// its execution runs: the task ends as delivered, presented or not.
+    WorkMerged {
+        cleanup: OperationId,
+        pull_requests: Vec<String>,
+    },
     DrainObserved {
         obligation: DrainObligation,
     },
@@ -768,6 +774,7 @@ impl Event {
             | Self::EndPause { .. }
             | Self::RecoveryEnded { .. }
             | Self::Finish { .. }
+            | Self::WorkMerged { .. }
             | Self::DrainObserved { .. }
             | Self::PostMergeDeclared { .. }
             | Self::PostMergeEnded { .. }

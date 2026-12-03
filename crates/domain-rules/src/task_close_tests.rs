@@ -1,0 +1,334 @@
+//! The task close, the rules suite of the component `task-close`: a task whose work is merged
+//! ends by itself, and what the component's rules may reach.
+use super::lifecycle_tests::{assert_aggregate_rules, exec, must, node, sdk_turn, task, user, world};
+use super::*;
+use std::collections::BTreeSet;
+use crate::close_problem::{CloseProblem, CloseStop, MERGED_CLOSE, MERGED_RESUME, MergedUnproven};
+
+const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
+
+fn the(s: &DomainState) -> Task {
+    s.tasks[&TaskId::from("t")].clone()
+}
+
+fn register(s: &mut DomainState, pr: &str, repository: &str, number: u64) {
+    must(s, node("a"), Command::RegisterPr { task_id: "t".into(), pr_id: pr.into(), host: "github.com".into(), repository: repository.into(), number,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash] });
+}
+
+fn observe(s: &mut DomainState, pr: &str, state: PrState) -> CommandOutcome {
+    must(s, Actor::System, Command::ObservePrState { pr_id: pr.into(), head: HEAD.into(), base: "main".into(), state,
+        merged_head: (state == PrState::Merged).then(|| HEAD.into()) })
+}
+
+fn end_turn(s: &mut DomainState) {
+    must(s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
+}
+
+/// Task `t` of the SDK node `a`, in a turn, with `example/repo#7` open.
+fn running() -> DomainState {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    register(&mut s, "pr", "example/repo", 7);
+    s
+}
+
+fn pause(s: &mut DomainState, reason: PauseReason) {
+    must(s, Actor::System, Command::MoveNode { agent_id: "a".into(), event: NodeEvent::Paused {
+        pause: Pause { reason, since: 1, cut: None, turn_since: None, cleanup: PauseCleanup::Done, released: false } } });
+}
+
+fn paused() -> DomainState {
+    let mut s = running();
+    pause(&mut s, PauseReason::ByUser);
+    end_turn(&mut s);
+    s
+}
+
+fn waiting_for_task() -> DomainState {
+    let mut s = running();
+    task(&mut s, "u", None);
+    must(&mut s, node("a"), Command::WaitForTasks { task_id: "t".into(), tasks: ["u".into()].into() });
+    end_turn(&mut s);
+    s
+}
+
+fn waiting_for_the_user() -> DomainState {
+    let mut s = running();
+    must(&mut s, node("a"), Command::AskQuestion { attachments: vec![], interaction_id: "q".into(), scope: Scope::Task { task_id: "t".into() },
+        recipient: Recipient::User, body: "Which one?".into(), blocking: true,
+        options: vec![QuestionOption { id: "a".into(), label: "A".into(), description: Some("Takes A".into()) },
+            QuestionOption { id: "b".into(), label: "B".into(), description: Some("Takes B".into()) }],
+        card: CardSpec::new(CardKind::Decide, "Choose one").why("The work needs it") });
+    end_turn(&mut s);
+    s
+}
+
+fn queued_without_agent() -> DomainState {
+    let mut s = running();
+    end_turn(&mut s);
+    must(&mut s, Actor::System, Command::ReleaseTask { task_id: "t".into(), reason: "closed".into(), relaunch: Relaunch::ByItself, cwd: None });
+    s
+}
+
+fn open_cards(s: &DomainState) -> Vec<&Interaction> {
+    s.interactions.values().filter(|i| !i.withdrawn && matches!(&i.scope, Scope::Task { task_id } if task_id.0 == "t")
+        && matches!(i.payload, InteractionPayload::Question { answer: None, .. } | InteractionPayload::ActionRequest { answer: None, .. })).collect()
+}
+
+fn ended_by_merge(s: &DomainState) -> bool {
+    the(s).ending == Some(TaskEnding::Completing) || the(s).state == TaskState::Done
+}
+
+fn merged_ends(s: &DomainState) -> usize {
+    s.lifecycle_journal[&TaskId::from("t")].iter().filter(|record| matches!(record, LifecycleRecord::WorkMerged { .. })).count()
+}
+
+// spec: task-close.merged-work/waiting-task-ends
+#[test]
+fn a_paused_or_waiting_task_ends_when_its_last_pull_request_is_merged() {
+    let by_alondra = || { let mut s = running(); pause(&mut s, PauseReason::Memory); end_turn(&mut s); s };
+    for (case, mut s) in [("paused by the user", paused()), ("paused for memory", by_alondra()), ("waiting for a task", waiting_for_task()),
+        ("waiting for the user", waiting_for_the_user()), ("queued", queued_without_agent())] {
+        observe(&mut s, "pr", PrState::Merged);
+        assert!(ended_by_merge(&s), "{case}: {:?}", the(&s).state);
+        assert_eq!(the(&s).wrap_up.work_merged, ["example/repo#7"], "{case}");
+        assert!(open_cards(&s).is_empty(), "{case}: {:?}", open_cards(&s));
+        assert_aggregate_rules(&s);
+        let t = the(&s);
+        if t.wrap_up.node.is_none() && t.agent_id.is_some() && t.state != TaskState::Done {
+            must(&mut s, Actor::System, Command::RecordNodeEnd { task_id: "t".into(), end: NodeEnd::Closed, agent_id: Some("a".into()) });
+        } else if t.state != TaskState::Done {
+            must(&mut s, Actor::System, Command::RecordTaskCleanup { task_id: "t".into() });
+        }
+        assert_eq!(the(&s).state, TaskState::Done, "{case}");
+        assert_aggregate_rules(&s);
+    }
+}
+
+// spec: task-close.merged-work/waits-for-the-last-pull-request
+#[test]
+fn a_task_with_several_pull_requests_ends_only_when_none_is_open() {
+    let mut s = running();
+    register(&mut s, "other", "example/other", 3);
+    pause(&mut s, PauseReason::ByUser);
+    end_turn(&mut s);
+    observe(&mut s, "pr", PrState::Merged);
+    assert!(!ended_by_merge(&s));
+    assert!(s.node_pause(&"a".into()).is_some(), "still paused");
+    observe(&mut s, "other", PrState::Closed);
+    assert!(ended_by_merge(&s));
+}
+
+// spec: task-close.merged-work/nothing-merged-stays
+#[test]
+fn a_task_whose_pull_requests_were_all_closed_does_not_end() {
+    let mut s = paused();
+    observe(&mut s, "pr", PrState::Closed);
+    assert!(!ended_by_merge(&s));
+    assert!(s.node_pause(&"a".into()).is_some());
+}
+
+// spec: task-close.merged-work/unanswered-message-keeps-it
+#[test]
+fn a_task_with_a_message_of_the_user_still_unanswered_does_not_end() {
+    let mut s = paused();
+    must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: "Rename the button too".into(), from_user: true, answers: None });
+    assert!(!the(&s).pending_user_inputs.is_empty());
+    observe(&mut s, "pr", PrState::Merged);
+    assert!(!ended_by_merge(&s));
+    assert!(s.node_pause(&"a".into()).is_some(), "it stays paused");
+}
+
+// spec: task-close.merged-work/running-turn-gets-the-notice
+#[test]
+fn a_task_whose_agent_is_in_a_turn_is_only_told() {
+    let mut s = running();
+    let outcome = observe(&mut s, "pr", PrState::Merged);
+    assert_eq!(the(&s).state, TaskState::Running);
+    assert!(outcome.effects.iter().any(|effect| matches!(effect, DomainEffect::NotifyAgent { message, .. } if message.contains("#7 is merged"))));
+}
+
+// spec: task-close.merged-work/post-merge-work-keeps-it
+#[test]
+fn a_task_that_declared_work_after_the_merge_keeps_waiting() {
+    let mut s = running();
+    task(&mut s, "u", None);
+    must(&mut s, node("a"), Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("publish".into()), waits_for: vec![] });
+    observe(&mut s, "pr", PrState::Merged);
+    must(&mut s, node("a"), Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("publish".into()), waits_for: vec![WaitTarget::Task { task_id: "u".into() }] });
+    end_turn(&mut s);
+    observe(&mut s, "pr", PrState::Merged);
+    must(&mut s, Actor::System, Command::ReviewWaits);
+    assert!(!ended_by_merge(&s));
+    assert_eq!(the(&s).state, TaskState::WaitingDependency);
+    assert!(!s.interactions.values().any(|i| i.system_card == Some(SystemCard::MergedUnproven)));
+}
+
+/// `paused`, whose approved plan has points 2 and 3 with no evidence.
+fn unproven() -> DomainState {
+    let mut s = running();
+    let body = "# Release\n\n- [ ] Publish it\n";
+    let card = CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, body);
+    must(&mut s, Actor::System, Command::RecordDecisionRequest { task_id: "t".into(), generation: 1, epoch: 7, hold: Hold::Plan, tool: Some("plan".into()),
+        input: serde_json::json!({}), mcp_server: None, prompt: DecisionPrompt::Card { body: body.into(), options: Hold::Plan.options_offering(false), card } });
+    super::spec_tests::answer(&mut s, decision_card_id(&"t".into(), 1, 7), Hold::APPROVE, None).unwrap();
+    must(&mut s, Actor::System, Command::RecordDecisionSettled { task_id: "t".into(), generation: 1, epoch: 7 });
+    s.checklists.get_mut(&"t".into()).expect("the approved plan has a checklist").items =
+        ["2", "3"].map(|id| ChecklistItem { id: id.into(), text: format!("Point {id}") }).to_vec();
+    pause(&mut s, PauseReason::ByUser);
+    end_turn(&mut s);
+    observe(&mut s, "pr", PrState::Merged);
+    s
+}
+
+fn unproven_cards(s: &DomainState) -> Vec<&Interaction> {
+    s.interactions.values().filter(|i| i.system_card == Some(SystemCard::MergedUnproven)).collect()
+}
+
+// spec: task-close.merged-work/unproven-checklist-asks
+#[test]
+fn a_task_with_unproven_points_asks_the_user_once() {
+    let mut s = unproven();
+    observe(&mut s, "pr", PrState::Merged);
+    must(&mut s, Actor::System, Command::ReviewWaits);
+    assert!(!ended_by_merge(&s));
+    let cards = unproven_cards(&s);
+    assert_eq!(cards.len(), 1);
+    let card = MergedUnproven::from_body(&cards[0].body).unwrap();
+    assert_eq!(card.points, ["2", "3"]);
+    assert!(card.text(alondra_core::text::Lang::En).1.contains("points 2 and 3"));
+    assert_eq!(card.options().iter().map(|option| option.label.clone()).collect::<Vec<_>>(), ["Close the task", "Resume the task"]);
+}
+
+// spec: task-close.merged-work/unproven-checklist-answers
+#[test]
+fn the_answer_to_the_unproven_card_closes_or_resumes() {
+    for answer in [MERGED_CLOSE, MERGED_RESUME] {
+        let mut s = unproven();
+        let card = unproven_cards(&s)[0].id.clone();
+        let outcome = must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card, option_id: answer.into(), inputs: Default::default() });
+        if answer == MERGED_CLOSE {
+            assert!(ended_by_merge(&s));
+        } else {
+            assert!(!ended_by_merge(&s));
+            assert!(s.node_pause(&"a".into()).is_none(), "resumed");
+            assert!(outcome.effects.iter().any(|effect| matches!(effect, DomainEffect::NotifyAgent { message, .. } if message.contains("#7 is merged"))));
+        }
+        assert_aggregate_rules(&s);
+    }
+}
+
+fn open_unproven(s: &DomainState) -> Vec<InteractionId> {
+    unproven_cards(s).into_iter().filter(|i| !i.withdrawn).map(|i| i.id.clone()).collect()
+}
+
+#[test]
+fn the_unproven_card_leaves_while_the_task_works_again_and_is_asked_again_once_parked() {
+    let mut s = unproven();
+    let first = open_unproven(&s);
+    let pause = s.held_pause(&"t".into()).expect("paused by the user");
+    must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: pause, option_id: "resume".into(), inputs: Default::default() });
+    register(&mut s, "next", "example/repo", 8);
+    assert!(open_unproven(&s).is_empty(), "another pull request is open");
+    assert!(exec(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: first[0].clone(), option_id: MERGED_CLOSE.into(), inputs: Default::default() }).is_err());
+    assert!(!ended_by_merge(&s));
+    self::pause(&mut s, PauseReason::ByUser);
+    observe(&mut s, "next", PrState::Merged);
+    let again = open_unproven(&s);
+    assert_eq!(again.len(), 1);
+    assert_ne!(again, first);
+    assert_aggregate_rules(&s);
+}
+
+#[test]
+fn the_unproven_card_leaves_when_the_user_writes_to_the_task() {
+    let mut s = unproven();
+    crate::rules::awaits_answer_to_user(&mut s, &"t".into(), "message".into());
+    must(&mut s, Actor::System, Command::ReviewWaits);
+    assert!(open_unproven(&s).is_empty());
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().pending_user_inputs.clear();
+    must(&mut s, Actor::System, Command::ReviewWaits);
+    assert_eq!(open_unproven(&s).len(), 1, "parked and merged again");
+}
+
+// spec: task-close.merged-work/stored-task-ends-at-start
+#[test]
+fn a_stored_task_ends_when_the_daemon_starts() {
+    let mut s = paused();
+    let pr = s.pull_requests.get_mut(&PrId::from("pr")).unwrap();
+    pr.state = PrState::Merged;
+    pr.merged_head = Some(HEAD.into());
+    assert_eq!(s.merged_work_candidates(), [TaskId::from("t")]);
+    must(&mut s, Actor::System, Command::ReviewWaits);
+    assert!(ended_by_merge(&s));
+    assert_eq!(the(&s).wrap_up.work_merged, ["example/repo#7"]);
+}
+
+// spec: task-close.merged-work/merge-observed-twice
+#[test]
+fn a_merge_observed_twice_ends_the_task_once() {
+    let mut s = paused();
+    observe(&mut s, "pr", PrState::Merged);
+    let _ = exec(&mut s, Actor::System, Command::ObservePrState { pr_id: "pr".into(), head: HEAD.into(), base: "main".into(), state: PrState::Merged, merged_head: Some(HEAD.into()) });
+    assert_eq!(merged_ends(&s), 1);
+}
+
+// spec: task-close.merged-work/no-work-no-end
+#[test]
+fn a_task_with_no_pull_request_does_not_end() {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    pause(&mut s, PauseReason::ByUser);
+    end_turn(&mut s);
+    assert!(s.merged_work_candidates().is_empty());
+    assert!(exec(&mut s, Actor::System, Command::ReviewWaits).is_err() || !ended_by_merge(&s));
+    assert!(!ended_by_merge(&s));
+}
+
+// spec: task-close.worktree-removal/leave-option-says-what-it-keeps
+#[test]
+fn the_close_card_says_the_worktrees_are_not_kept() {
+    for cancelled in [false, true] {
+        let card = CloseProblem { title: "Release".into(), cancelled, stop: CloseStop::Error, detail: String::new() };
+        let leave = card.options().0.into_iter().find(|option| option.id == "leave").unwrap();
+        let description = leave.description.unwrap();
+        assert!(description.contains("session stays open") && description.contains("worktrees are removed"), "{description}");
+        assert!(card.detail(alondra_core::text::Lang::En).contains("worktrees are removed"));
+    }
+}
+
+fn boundary() -> toml::Table {
+    include_str!("../../../specs/task-close/boundary.toml").parse().unwrap()
+}
+
+// spec: task-close.boundary/rules-reach-nothing-outside
+#[test]
+fn the_domain_files_of_the_component_never_reach_outside() {
+    let sources = [
+        ("crates/domain-rules/src/rules.rs", include_str!("rules.rs")),
+        ("crates/domain-rules/src/rules/merged_work.rs", include_str!("rules/merged_work.rs")),
+        ("crates/domain-model/src/lifecycle.rs", include_str!("../../domain-model/src/lifecycle.rs")),
+        ("crates/domain-model/src/checks.rs", include_str!("../../domain-model/src/checks.rs")),
+        ("crates/domain-model/src/close_problem.rs", include_str!("../../domain-model/src/close_problem.rs")),
+        ("crates/domain-model/src/discard_worktrees.rs", include_str!("../../domain-model/src/discard_worktrees.rs")),
+        ("crates/domain-rules/src/task_close_tests.rs", include_str!("task_close_tests.rs")),
+        ("crates/domain-rules/src/worktree_close_tests.rs", include_str!("worktree_close_tests.rs")),
+    ];
+    let owned: BTreeSet<String> = boundary()["owns"].as_array().unwrap().iter().map(|path| path.as_str().unwrap().to_owned())
+        .filter(|path| path.starts_with("crates/domain-")).collect();
+    assert_eq!(sources.iter().map(|(path, _)| (*path).to_owned()).collect::<BTreeSet<_>>(), owned, "every domain file the component owns is searched");
+    for (path, source) in sources {
+        let code = source.split("#[cfg(test)]\nmod tests").next().unwrap();
+        for module in ["fs", "process", "net", "thread"] {
+            let reached = format!("std::{module}");
+            assert!(!code.contains(&reached), "{path} uses {reached}");
+        }
+    }
+}
+
+// spec: task-close.boundary/depends-on-no-component
+#[test]
+fn the_component_depends_on_no_other() {
+    assert!(boundary()["depends_on"].as_array().unwrap().is_empty());
+}
