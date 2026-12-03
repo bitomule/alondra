@@ -129,6 +129,17 @@ filegroup(
         "//crates/domain-model:problem_cards_files",
         "//crates/domain-rules:problem_cards_files",
         "//crates/views:problem_cards_files",
+        "docs/architecture/worktrees.md",
+        "docs/architecture/task-states.md",
+        "//crates/domain:task_close_files",
+        "//crates/domain-model:task_close_files",
+        "//crates/domain-rules:task_close_files",
+        "//crates/engine-github:task_close_files",
+        "//crates/engine-ports:task_close_files",
+        "//crates/engine-sdk:task_close_files",
+        "//crates/engine-worktrees:task_close_files",
+        "//crates/scenarios:task_close_files",
+        "//crates/system:task_close_files",
         "//crates/views:view_protocol_files",
         "//crates/view-model:view_protocol_files",
         "//crates/view-model:task_specs_screen_files",
@@ -159,7 +170,7 @@ exports_files(
 )
 
 exports_files(
-    ["docs/architecture/cards.md", "specs/task-flow/boundary.toml"],
+    ["docs/architecture/cards.md", "specs/task-close/boundary.toml", "specs/task-flow/boundary.toml"],
     visibility = ["//crates/domain-rules:__pkg__"],
 )
 

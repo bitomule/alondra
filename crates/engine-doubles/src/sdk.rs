@@ -245,23 +245,17 @@ impl TaskWorktrees for Engine {
         whole_engine("leftovers")
     }
 
-    fn release_all<'a>(&'a self, _: &'a dyn Runtime, _: &'a Task) -> Work<'a, anyhow::Result<Vec<(String, String)>>> {
+    fn release_all<'a>(&'a self, _: &'a dyn Runtime, _: &'a Task) -> Work<'a, anyhow::Result<()>> {
         whole_engine("release_all")
     }
-
-    fn sweep_cancelled<'a>(&'a self, _: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
-        whole_engine("sweep_cancelled")
+    fn sweep_ended<'a>(&'a self, _: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
+        whole_engine("sweep_ended")
     }
-
     fn sweep_shells<'a>(&'a self, _: &'a dyn Runtime) -> Work<'a, anyhow::Result<usize>> {
         whole_engine("sweep_shells")
     }
 
-    fn release_cancelled<'a>(&'a self, _: &'a dyn Runtime, _: &'a Task) -> Work<'a, anyhow::Result<()>> {
-        whole_engine("release_cancelled")
-    }
-
-    fn apply_cancelled_answers<'a>(&'a self, _: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
-        whole_engine("apply_cancelled_answers")
+    fn settle<'a>(&'a self, _: &'a dyn Runtime) -> Work<'a, anyhow::Result<()>> {
+        whole_engine("settle")
     }
 }
