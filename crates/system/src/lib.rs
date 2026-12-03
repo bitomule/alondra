@@ -44,7 +44,7 @@ use alondra_engine_ports::processes::{Process, Processes};
 use alondra_engine_ports::sign_in_returns::SignInReturns;
 use alondra_engine_ports::disk::{Disk, Space};
 use alondra_engine_ports::machine::MachineProbe;
-use alondra_engine_ports::worktrees::{Git, LaunchError, Protected, Repository, TaskWorktree, WorktreeOrigin, Workplace, Worktrees};
+use alondra_engine_ports::worktrees::{Git, Held, LaunchError, Listed, Protected, Repository, TaskWorktree, WorktreeOrigin, Workplace, Worktrees};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -241,6 +241,15 @@ impl Worktrees for GitWorktrees {
     fn unsaved<'a>(&'a self, top: &'a Path) -> Git<'a, Result<Option<String>, String>> {
         Box::pin(worktree::unsaved(top))
     }
+    fn list<'a>(&'a self, repository: &'a Path) -> Git<'a, Result<Vec<Listed>, String>> {
+        Box::pin(worktree::list(repository))
+    }
+    fn held<'a>(&'a self, top: &'a Path, saved: &'a [String]) -> Git<'a, Result<Held, String>> {
+        Box::pin(worktree::held(top, saved))
+    }
+    fn remove_linked<'a>(&'a self, top: &'a Path) -> Git<'a, Result<TaskWorktree, String>> {
+        Box::pin(worktree::remove_linked(top))
+    }
     fn isolate<'a>(&'a self, cwd: &'a Path, slug: &'a str, known: Option<&'a Path>, pr_head: Option<&'a str>, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<Workplace, LaunchError>> {
         Box::pin(launch_worktree::isolate_in(cwd, slug, known, pr_head, root))
     }
@@ -370,3 +379,7 @@ mod tests {
         assert!(registry.missing().iter().all(|port| !matches!(*port, "Accounts" | "Disk" | "MachineProbe" | "Plugins" | "Processes" | "ScheduleClock" | "SignInReturns" | "Worktrees")), "{:?}", registry.missing());
     }
 }
+
+#[cfg(test)]
+#[path = "task_close_tests.rs"]
+mod task_close_tests;
