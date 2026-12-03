@@ -60,14 +60,9 @@ fn main() {
                 )
                 .unwrap();
             }
-            command @ ("descendant" | "leading_descendant") => {
+            "descendant" => {
                 let (mut parent, child) = UnixStream::pair().unwrap();
-                let mut launch = Command::new(std::env::current_exe().unwrap());
-                // A native agent that leads a process group of its own, as agy does.
-                if command == "leading_descendant" {
-                    std::os::unix::process::CommandExt::process_group(&mut launch, 0);
-                }
-                let descendant = launch
+                let descendant = Command::new(std::env::current_exe().unwrap())
                     .arg("descendant")
                     .env_clear()
                     .env("ALONDRA_FIXTURE_STATE", &path)

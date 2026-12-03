@@ -209,10 +209,7 @@ function namesAlondra(toolCall: Json): boolean {
 
 export type Launcher = { argvPrefix?: readonly string[] };
 
-/**
- * One `agy acp` process for one node, leading a process group of its own so that a stop reaches
- * every process it started. Owns its stdio for its whole lifetime.
- */
+/** One `agy acp` process for one node, in the host's own process group. Owns its stdio for its whole lifetime. */
 export class AntigravitySession implements HostSession {
   readonly finished: Promise<void>;
   /** Why the native session ended without being asked to. */
@@ -296,7 +293,7 @@ export class AntigravitySession implements HostSession {
   private spawnNative(env: Record<string, string>, args: string[]): void {
     let child: ChildProcessWithoutNullStreams;
     try {
-      child = spawn(this.config.executable, [...this.argvPrefix, ...args], { cwd: this.config.cwd, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: true });
+      child = spawn(this.config.executable, [...this.argvPrefix, ...args], { cwd: this.config.cwd, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     } catch { throw new OpeningRefused('native_spawn_failed'); }
     this.child = child;
     child.stdout.on('data', (bytes: Buffer) => this.consume(bytes));
@@ -307,8 +304,6 @@ export class AntigravitySession implements HostSession {
     const ended = (code: number | null, signal: NodeJS.Signals | null) => {
       if (exiting || this.closed) return;
       exiting = true;
-      // What agy started outlives it in its group; its number is not reused while one of them lives.
-      this.signal('SIGKILL');
       clearTimeout(this.stopDeadline);
       clearTimeout(this.outputDeadline);
       clearTimeout(this.openingDeadline);
@@ -351,11 +346,8 @@ export class AntigravitySession implements HostSession {
     child.stdout.on('error', () => this.fail('native_output_closed'));
     child.stderr.on('error', () => {});
   }
-  /** To agy's whole process group. */
   private signal(name: NodeJS.Signals): void {
-    const pid = this.child?.pid;
-    if (pid === undefined) return;
-    try { process.kill(-pid, name); } catch { /* The group has ended. */ }
+    try { this.child?.kill(name); } catch { /* agy has exited. */ }
   }
   private end(code: number | null, signal: string | null): void {
     if (this.closed) return;

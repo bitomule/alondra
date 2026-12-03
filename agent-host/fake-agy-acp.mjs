@@ -4,8 +4,8 @@
 // is on a message from the host, never on a timer.
 //
 // It does only what a real agy was seen to do. What it does that was never measured on a real agy is
-// an assumption, and each test that relies on one says so with an `// assumption:` comment
-// (docs/reference/antigravity.md).
+// an assumption: an `// assumption:` comment says so where it does it, and each test that relies on
+// one names it with the same comment (docs/reference/antigravity.md).
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, chmodSync, mkdirSync, statSync, writeFileSync, writeSync } from 'node:fs';
@@ -96,11 +96,12 @@ async function runPrompt(id) {
       update({ sessionUpdate: 'tool_call_update', toolCallId: call.toolCallId, status: 'in_progress' });
       update({ sessionUpdate: 'tool_call_update', toolCallId: call.toolCallId, status: 'completed', rawOutput: { output: 'Command output:\nhi\n', exit_code: 0 }, content: [{ type: 'content', content: { type: 'text', text: 'Command output:\nhi\n' } }] });
     }
-    // A process of agy's own, as a tool or an MCP server it starts: it ignores SIGTERM, and holds a
-    // connection to the test's socket, where it writes its PID, until it ends.
+    // A process of agy's own, as a tool or an MCP server it starts, in agy's process group: it
+    // ignores SIGTERM and records its PID under ALONDRA_FAKE_AGY_RECORD before the next step.
     if (step.child) {
-      const holder = "process.on('SIGTERM', () => {}); const socket = require('node:net').connect(process.argv[1], () => socket.write(String(process.pid))); socket.on('error', () => {}); setInterval(() => {}, 1 << 30);";
-      spawn(process.execPath, ['-e', holder, step.child.socket], { stdio: 'ignore' });
+      const holder = "process.on('SIGTERM', () => {}); setInterval(() => {}, 1 << 30);";
+      const child = spawn(process.execPath, ['-e', holder], { stdio: 'ignore' });
+      record('children.jsonl', { pid: child.pid });
     }
     // Ignoring SIGTERM, the fake stays alive until SIGKILL even once stdin closes.
     if (step.ignoreTerm) { state.ignoringTerm = true; process.on('SIGTERM', () => {}); setInterval(() => {}, 1 << 30); }
@@ -125,8 +126,6 @@ async function runPrompt(id) {
       await mine.cancel;
       if (step.hold.ignoreCancel) return;
       finish('cancelled');
-      // assumption: agy may still report a tool call of the prompt after answering it cancelled.
-      if (step.hold.lateUpdate) update({ sessionUpdate: 'tool_call_update', toolCallId: `call_${state.tools}`, status: 'failed' });
       return;
     }
     if (step.error) { if (current === mine) current = undefined; refuse(id, step.error.code, step.error.message ?? 'fixture error', step.error.data); return; }
@@ -158,6 +157,7 @@ function request(message) {
       // agy opens a browser sign-in for the OAuth methods and waits for it: never answered here.
       if (params.methodId === 'oauth-personal' || params.methodId === 'oauth-business') return;
       // agy takes any key here: Google refuses a bad one only once a prompt reaches it.
+      // assumption: agy answers `authenticate` with `agent-platform` without opening a browser sign-in.
       reply(id, {});
       return;
     case 'session/new':

@@ -271,6 +271,12 @@ fn a_pool_whose_reset_passed_has_room_again() {
     let measured = crate::usage::record(None, Provider::Antigravity, &AccountId::default_account(), &reading, 0, "2026-11-22");
     let after_gemini_reset = parse_utc("2030-01-01T12:00:00Z").unwrap();
     assert!(!measured.plan_exhausted(after_gemini_reset), "Gemini's pool reset, so the account has room even with Claude's spent");
+    let spent = parse_usage(&json!({"groups": [{"name": "All Models", "buckets": [
+        {"id": "gemini-4-neon-high", "remaining_fraction": 0, "reset_time": "2030-01-01T00:00:00Z"},
+        {"id": "claude-opus-max", "remaining_fraction": 0, "reset_time": "2030-01-02T00:00:00Z"}]}]})).unwrap();
+    let spent = crate::usage::record(None, Provider::Antigravity, &AccountId::default_account(), &spent, 0, "2026-11-22");
+    assert!(spent.plan_exhausted(parse_utc("2029-12-31T12:00:00Z").unwrap()), "before any reset, every pool ran out");
+    assert!(!spent.plan_exhausted(after_gemini_reset), "once Gemini's pool reset, it has room again though it read nothing left");
 }
 
 // spec: antigravity.accounts/last-account-on
@@ -315,6 +321,7 @@ fn the_host_and_the_daemon_share_the_credential_variables_and_the_key_file_rule(
 
 /// The account check and the Antigravity host accept the same agy: `fixtures/antigravity-agents.json`
 /// holds the versions and names, and the host's tests read it too.
+// spec: antigravity.account-check/the-check-and-the-host-accept-the-same-agy
 #[test]
 fn the_check_and_the_host_accept_the_same_agy() {
     let rules: serde_json::Value = serde_json::from_str(include_str!("../fixtures/antigravity-agents.json")).unwrap();

@@ -131,6 +131,7 @@ fn a_linked_account_folder_is_refused() {
     let home = root.join("alondra");
     fs::create_dir_all(home.join("provider-accounts/antigravity")).unwrap();
     fs::create_dir_all(root.join("elsewhere")).unwrap();
+    fs::set_permissions(root.join("elsewhere"), fs::Permissions::from_mode(0o700)).unwrap();
     std::os::unix::fs::symlink(root.join("elsewhere"), home.join("provider-accounts/antigravity/work")).unwrap();
     assert!(prepare(&home, &work(), &root.join("gemini")).is_err());
     assert!(set_key(&home, &work(), Some(&Secret::new("k".into()))).is_err());
@@ -201,6 +202,12 @@ fn a_linked_or_shared_key_file_is_never_read_or_written_through() {
     assert!(key(&home, &work()).is_err());
     assert!(set_key(&home, &work(), Some(&Secret::new("AIza".into()))).is_err());
     assert_eq!(fs::read_to_string(&outside).unwrap(), "not a key");
+    let private = root.join("private-key");
+    fs::write(&private, "AIza-outside").unwrap();
+    fs::set_permissions(&private, fs::Permissions::from_mode(0o600)).unwrap();
+    fs::remove_file(&path).unwrap();
+    std::os::unix::fs::symlink(&private, &path).unwrap();
+    assert!(key(&home, &work()).is_err(), "a link is refused even to a private file holding a valid key");
     fs::remove_file(&path).unwrap();
     fs::write(&path, "AIza").unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
@@ -216,6 +223,7 @@ fn a_secret_never_prints() {
 
 // spec: antigravity.account-check/no-prompt-no-sign-in
 // spec: antigravity.models/each-model-has-its-own-levels
+// spec: antigravity.models/catalog-from-select-options
 #[test]
 fn a_signed_in_google_account_reads_its_catalog_without_a_prompt_or_a_sign_in() {
     let fake = Fake::new();
@@ -226,6 +234,7 @@ fn a_signed_in_google_account_reads_its_catalog_without_a_prompt_or_a_sign_in() 
     let neon = models.iter().find(|model| model.model == "gemini-4-neon").unwrap();
     assert_eq!(neon.reasoning_efforts, ["low", "medium", "high", "xhigh"]);
     assert_eq!(neon.display_name, "Gemini 4 Neon");
+    assert_eq!(models.iter().map(|model| (model.model.as_str(), model.is_default)).collect::<Vec<_>>(), [("gemini-4-neon", false), ("gemini-4-carbon", true)], "the selected model is the default, not the first offered");
     assert_eq!(models.iter().find(|model| model.model == "gemini-4-carbon").unwrap().reasoning_efforts, ["low", "medium", "high"]);
     let methods = fake.methods();
     assert_eq!(methods, ["initialize", "session/new", "session/set_config_option", "session/close"]);

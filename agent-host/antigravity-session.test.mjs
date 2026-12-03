@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { createServer } from 'node:net';
 import { appendFileSync, chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -8,8 +7,6 @@ import { AntigravitySession, ANTIGRAVITY_CAPABILITIES, ANTIGRAVITY_VERSION, CRED
 import { InputNotOffered } from './host-session.js';
 
 const ROOT = process.env.TEST_TMPDIR ?? tmpdir();
-// A folder short enough for a socket path, as owned-host.mjs picks one.
-const socketRoot = () => { const temporary = realpathSync(tmpdir()); return temporary.length <= 32 ? temporary : realpathSync('/tmp'); };
 const FAKE = resolve('agent-host/fake-agy-acp.mjs');
 // The Node binary itself: process.execPath is rules_js's launcher, which needs the test's environment.
 const NODE = realpathSync(process.env.JS_BINARY__NODE_BINARY ?? process.execPath);
@@ -527,30 +524,6 @@ test('when agy does not honour a cancel, force stop kills it after it ignores SI
   assert.equal(existsSync(temporary), false, 'the host removes its TMPDIR when the session ends');
 });
 
-// spec: antigravity.sessions/force-stop-ends-agys-group
-test('a force stop ends agy and every process it started, even one that ignores SIGTERM', { timeout: 30000 }, async (t) => {
-  const folder = mkdtempSync(join(socketRoot(), 'agy-'));
-  const path = join(folder, 'child.sock');
-  const server = createServer();
-  let pid;
-  t.after(() => {
-    server.close();
-    try { if (pid) process.kill(pid, 'SIGKILL'); } catch { /* It ended. */ }
-    rmSync(folder, { recursive: true, force: true });
-  });
-  const connected = new Promise((resolve) => server.on('connection', (socket) => {
-    socket.on('data', (bytes) => { pid = Number(String(bytes)); resolve(socket); });
-  }));
-  await new Promise((resolve) => server.listen(path, resolve));
-  const f = fixture(t, { script: [[{ child: { socket: path } }, { message: 'Busy' }, { hold: {} }]] });
-  await f.session.offer(input(3), 'Start a server');
-  const child = await connected;
-  const childEnded = new Promise((resolve) => child.on('close', resolve));
-  await f.session.forceStop();
-  assert.equal(f.events.filter((event) => event.type === 'process_exited').length, 1);
-  await childEnded;
-});
-
 // spec: antigravity.sessions/agy-dies-mid-turn
 test('agy dying mid-turn cancels the pending decision and reports the lost transport after its last evidence', { timeout: 30000 }, async (t) => {
   const f = fixture(t, { env: { ALONDRA_FAKE_AGY_EXIT_ON: 'session/set_config_option' }, script: [[{ message: 'Last words' }, { permission: {} }, { end: 'end_turn' }]] });
@@ -849,7 +822,6 @@ async function recorded(f, name) {
   return failed;
 }
 
-// assumption: agy answers `authenticate` with `agent-platform` without opening a browser sign-in.
 // spec: antigravity.host-opening/opening-timeout-names-step
 for (const [silentOn, step, options] of [
   ['initialize', 'initialize', {}], ['session/new', 'session_new', {}],
@@ -868,6 +840,25 @@ for (const [silentOn, step, options] of [
     assert.equal(f.messages().some((message) => message.method === 'session/prompt'), false);
   });
 }
+
+test('a Cloud project account without a key authenticates with agent-platform and runs its prompt', { timeout: 30000 }, async (t) => {
+  // assumption: agy answers `authenticate` with `agent-platform` without opening a browser sign-in.
+  const f = fixture(t, { settings: { access: 'cloud_project', project: 'fixture-project' } });
+  await f.session.offer(input(3), 'Sent');
+  await f.next(method('alondra/promptEnded'));
+  assert.deepEqual(f.messages().filter((message) => message.method === 'authenticate').map((message) => message.params), [{ methodId: 'agent-platform' }]);
+  assert.equal(f.starts()[0].values.AGY_ADC_AUTH, 'true');
+  assert.equal(prompts(f.messages()).length, 1);
+});
+
+// spec: antigravity.conformance/fake-agy-only-does-what-agy-does
+test('each assumption the fake agy makes is named by a test that relies on it', () => {
+  const assumptions = (path) => [...readFileSync(path, 'utf8').matchAll(/^\s*\/\/ assumption: (.+)$/gm)].map((match) => match[1].trim());
+  const made = assumptions(FAKE);
+  const named = assumptions(resolve('agent-host/antigravity-session.test.mjs')).join('\n');
+  assert.ok(made.length > 0, 'the fake names what it assumes where it does it');
+  for (const assumption of made) assert.ok(named.includes(assumption), `no test names the fake's assumption "${assumption}"`);
+});
 
 // spec: antigravity.conformance/fake-agy-only-does-what-agy-does
 test('agy takes any API key at authenticate, as a real agy does', { timeout: 30000 }, async (t) => {

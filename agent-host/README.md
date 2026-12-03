@@ -83,9 +83,9 @@ announces the SDK version `antigravity-acp-1`. Its capabilities are `streaming_i
 `set_permission_mode`. It runs nodes only, never the orchestrator.
 
 **Process.** The host's only child is `agy acp` (with `--gemini-dir <folder>` for a named account),
-started in the node's worktree as the leader of a process group of its own, so that a stop reaches
-every process agy started. The daemon's liveness check finds it as the host's direct child, and a
-halt lists it among the processes under the host whatever their group. It speaks the Agent Client
+started in the node's worktree inside the host's own process group, as Codex's app-server is, so
+the daemon's liveness check and reaper see it as the host's native child, and what agy starts
+inside that group ends with it. It speaks the Agent Client
 Protocol: JSON-RPC 2.0, one message per line on stdin and stdout. agy's stderr is drained and never
 kept. The host sends `initialize` as the client `alondra` with no file system and no terminal, and
 refuses the session (`native_incompatible`) when agy names another agent, speaks a protocol other
@@ -147,11 +147,12 @@ agy reports an upstream failure such as a rejected key as an agent message in a 
 **Supervision.** An interrupt sends `session/cancel` and answers every pending permission request
 `cancelled`; agy ends the turn by answering the prompt `cancelled`. Force stop cancels, then closes.
 Closing sends `session/close` when agy advertises it, waits for it at most half a second, then sends
-SIGTERM to agy's process group and SIGKILL a second later. When agy exits, what is left of its
-group is killed, and its last output is drained as for Codex
+SIGTERM to agy and SIGKILL a second later. When agy exits, its last output is drained as for Codex
 (an output that closes is the failure only when agy is still alive a second later), pending
 requests settle `cancelled`, queued inputs are refused as never offered, and an exit nobody asked
-for is journaled as a lost transport before the exit itself. The host ends with its session. No timer ends a session that hangs once it is open; only its opening is bounded.
+for is journaled as a lost transport before the exit itself. The host ends with its session and
+then ends its own process group, which agy and what it starts share, a process agy started that
+ignores SIGTERM included. No timer ends a session that hangs once it is open; only its opening is bounded.
 
 **Environment and TMPDIR.** agy's environment is the host's native environment without any Google
 credential it could inherit (`GEMINI_API_KEY`, `GOOGLE_API_KEY`, `GOOGLE_APPLICATION_CREDENTIALS`,

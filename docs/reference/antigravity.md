@@ -80,9 +80,9 @@ node resumes it, so the conversation goes on where it was. The decision
 `antigravity-handoff-when-resume-fails`, not built yet, starts a new session with the task's
 handoff ahead of the next input when `agy` no longer holds the old one. The host sends one prompt at
 a time; an input offered during a turn waits for the turn to end. A prompt `agy` ends without a
-stop reason Alondra can read fails its turn and leaves the node idle; an update `agy` sends after
-its prompt ended opens no turn of its own. Stopping a node by force ends `agy` and every process it
-started, which run in a process group of their own.
+stop reason Alondra can read fails its turn and leaves the node idle; a `tool_call_update` `agy`
+sends after its prompt ended opens no turn of its own. Stopping a node by force ends `agy` and every
+process of the host's process group, which `agy` and what it starts share.
 
 When `agy` asks a permission, the host turns it into a decision for the user, unless the session's
 mode answers it by itself, and answers with exactly one of `agy`'s own options, never an "always"

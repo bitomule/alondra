@@ -534,9 +534,10 @@ mod tests {
         assert_eq!(step(&mut state, "session/update", update(json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Done"}}))), ["ModelAnswered"]);
         assert!(step(&mut state, "session/update", update(json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": " now."}}))).is_empty(), "ModelAnswered once per turn");
         assert!(step(&mut state, "session/update", update(json!({"sessionUpdate": "session_info_update", "title": "Task"}))).is_empty());
-        assert_eq!(state.answer, "Done now.");
-        let facts = ended(&mut state, "end_turn");
+        let (mut facts, mut context) = (vec![], vec![]);
+        fold(&batch(), &mut state, "alondra/promptEnded", &json!({"sessionId": "session-1", "inputId": INPUT, "turnId": "alondra:7", "stopReason": "end_turn"}), &mut facts, &mut context, input).unwrap();
         assert!(matches!(&facts[..], [Observation::TurnEnded { outcome: TurnOutcome::Completed, .. }, Observation::Reconciled { idle: true, live }] if live.is_empty()));
+        assert!(matches!(&context[..], [item] if item.source == ContextSource::Assistant && item.content == "Done now."), "the turn's answer reaches the task: {context:?}");
         sent(&mut state);
         assert_eq!(step(&mut state, "session/update", update(json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Again"}}))), ["TurnStarted", "ModelAnswered"], "the next turn answers again");
     }

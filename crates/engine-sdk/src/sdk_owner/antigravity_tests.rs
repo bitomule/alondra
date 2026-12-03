@@ -55,17 +55,46 @@ fn an_interrupt_cancels_the_prompt_and_ends_the_turn() {
 
 // spec: antigravity.nodes/force-stop-ends-host-and-agy
 #[test]
-fn a_force_stop_ends_the_host_and_agy_with_it() {
+fn stopping_a_node_ends_its_host_and_agy() {
     let slice = Slice::new();
     configured(&slice, &default_account(), Access::Google, hold());
     let mut driver = launch(&slice, &default_account());
     slice.until_working(&mut driver);
     let group = driver.worker.host_group().unwrap();
-    let under = alondra_process_group::tree(group).unwrap();
-    assert!(!under.is_empty(), "agy runs under the host, in a group of its own");
-    let processes = [alondra_process_group::members(group).unwrap(), under].concat();
+    let processes = alondra_process_group::members(group).unwrap();
+    assert!(processes.len() >= 2, "the host and its agy run in one group");
     driver.stop().unwrap();
     assert!(processes.iter().all(|process| !alondra_process_group::alive(process).unwrap()), "nothing of the node runs after it stopped");
+}
+
+// spec: antigravity.sessions/force-stop-ends-agys-group
+#[test]
+fn a_force_stop_ends_agy_and_a_process_it_started_that_ignores_sigterm() {
+    let slice = Slice::new();
+    let record = configured(&slice, &default_account(), Access::Google, serde_json::json!([[{"child": {}}, {"message": "Working on it"}, {"hold": {"ignoreCancel": true}}]]));
+    let mut driver = launch(&slice, &default_account());
+    slice.until_working(&mut driver);
+    let group = driver.worker.host_group().unwrap();
+    let agy = recorded(&record, "starts.jsonl")[0]["pid"].as_i64().unwrap() as i32;
+    let child = recorded(&record, "children.jsonl")[0]["pid"].as_i64().unwrap() as i32;
+    let processes = alondra_process_group::members(group).unwrap();
+    for pid in [agy, child] {
+        assert!(processes.iter().any(|member| member.pid == pid), "agy and what it starts run in the host's group");
+    }
+    slice.run(&user(), "interrupt", Command::InterruptTurn { agent_id: driver.agent().clone() });
+    driver.step(&|| false).unwrap();
+    assert_eq!(Slice::lifecycle(&*slice.domain).activity(), ActivityView::Working, "agy ignores the cancel, so its turn goes on");
+    slice.run(&user(), "force", Command::ForceStopTurn { agent_id: driver.agent().clone() });
+    driver.step(&|| false).unwrap();
+    while driver.observe().is_ok() {}
+    assert_eq!(received(&record, "session/close").len(), 1, "the force stop closed agy's session");
+    // The host closes its connection first and ends its group as it exits; nothing else stops it here.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while processes.iter().any(|process| alondra_process_group::alive(process).unwrap()) {
+        assert!(std::time::Instant::now() < deadline, "nothing of agy's group runs after the force stop");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    assert!(driver.host_to_replace(), "the host ended with its forced session");
 }
 
 // spec: antigravity.nodes/restarted-daemon-adopts-the-host
