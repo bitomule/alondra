@@ -32,7 +32,7 @@ impl GhCli {
     /// the last [`SHARED_FOR`] for those that have one, and one query for the rest.
     pub(crate) async fn read_shared(&self, host: &str, repository: &str, numbers: &[u64]) -> Vec<(u64, Result<Value, GhFailure>)> {
         let host = alondra_domain_model::normalize_pr_host(host);
-        let key = |number: u64| (host.clone(), repository.to_ascii_lowercase(), number);
+        let key = |number: u64| (host.clone(), alondra_domain_model::normalize_pr_repository(repository), number);
         let mut found: BTreeMap<u64, Result<Value, GhFailure>> = BTreeMap::new();
         {
             let shared = self.shared.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);

@@ -50,7 +50,7 @@ fn delivered(repository: &str, number: u64) -> PullRequest {
     PullRequest { id: alondra_domain_model::PrId(format!("{repository}#{number}")), task_id: "t".into(), host: "github.com".into(), repository: repository.into(),
         number, head: head(number), base: "main".into(), state: PrState::Open, merged_head: None,
         allowed_methods: vec![MergeMethod::Squash], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(),
-        tracking: Default::default(), missing: None, relocation_asked_at: None }
+        tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None }
 }
 
 // spec: legacy.github-api-limit/one-query-per-repository

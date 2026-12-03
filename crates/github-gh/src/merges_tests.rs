@@ -148,7 +148,7 @@ fn site_pr() -> PullRequest {
     PullRequest { id: "pr".into(), task_id: "t".into(), host: "github.com".into(), repository: "ana/site".into(),
         number: 7, head: HEAD.into(), base: "main".into(), state: PrState::Open, merged_head: None,
         allowed_methods: vec![MergeMethod::Squash], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(),
-        tracking: Default::default(), missing: None, relocation_asked_at: None }
+        tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None }
 }
 
 // spec: legacy.github-api-limit/merge-through-rest-when-graphql-is-spent
