@@ -1433,6 +1433,7 @@ impl Context<'_> {
         let domain = crate::engine::open(&self.config.home).map_err(|e| Self::failed(index, format!("{e:#}")))?;
         let daemon = assemble::start_over(&self.config, domain, seams).await.map_err(|e| Self::failed(index, format!("{e:#}")))?;
         self.daemon = Some(daemon);
+        self.settle().await?;
         self.pass(Duration::from_secs(1), index).await
     }
 
