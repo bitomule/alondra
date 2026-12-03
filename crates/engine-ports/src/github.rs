@@ -73,18 +73,30 @@ pub type Observed<'a> = Pin<Box<dyn Future<Output = Result<PrFacts, GhFailure>> 
 pub type Closed<'a> = Pin<Box<dyn Future<Output = Result<(), GhFailure>> + Send + 'a>>;
 pub type Located<'a> = Pin<Box<dyn Future<Output = Result<ReadIdentity, GhFailure>> + Send + 'a>>;
 
-/// What each pull request of one repository answered to a read of them all, by number.
-pub type ObservedMany<'a> = Pin<Box<dyn Future<Output = Vec<(u64, Result<PrFacts, GhFailure>)>> + Send + 'a>>;
+/// What each pull request of one repository answered to a read of them all, by number, each with
+/// the time its read started: a read another round made moments ago started then, not now.
+pub type ObservedMany<'a> = Pin<Box<dyn Future<Output = Vec<(u64, alondra_domain_model::Millis, Result<PrFacts, GhFailure>)>> + Send + 'a>>;
+
+/// Whether a read of many pull requests may answer with one another round made moments ago.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reuse {
+    /// A read made in the last moments serves.
+    Recent,
+    /// Every pull request is read from GitHub now.
+    Never,
+}
 
 pub trait PrObserver: Send + Sync + 'static {
     fn observe<'a>(&'a self, host: &'a str, repository: &'a str, number: u64) -> Observed<'a>;
     /// The pull requests `numbers` of one repository, read for a round that only keeps them
-    /// current: the adapter may read them all at once, and serve a read it made moments ago.
-    fn observe_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> ObservedMany<'a> {
+    /// current: the adapter may read them all at once and, with [`Reuse::Recent`], serve a read
+    /// it made moments ago.
+    fn observe_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64], _reuse: Reuse) -> ObservedMany<'a> {
         Box::pin(async move {
             let mut observed = Vec::with_capacity(numbers.len());
             for number in numbers {
-                observed.push((*number, self.observe(host, repository, *number).await));
+                let started = read_start();
+                observed.push((*number, started, self.observe(host, repository, *number).await));
             }
             observed
         })
@@ -126,8 +138,8 @@ pub async fn close_checked(observer: &impl PrObserver, host: &str, repository: &
 }
 
 impl PrObserver for Arc<dyn PrObserver> {
-    fn observe_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> ObservedMany<'a> {
-        (**self).observe_many(host, repository, numbers)
+    fn observe_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64], reuse: Reuse) -> ObservedMany<'a> {
+        (**self).observe_many(host, repository, numbers, reuse)
     }
     fn observe<'a>(&'a self, host: &'a str, repository: &'a str, number: u64) -> Observed<'a> {
         (**self).observe(host, repository, number)
@@ -147,8 +159,8 @@ impl PrObserver for Arc<dyn PrObserver> {
 }
 
 impl<T: PrObserver> PrObserver for Arc<T> {
-    fn observe_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> ObservedMany<'a> {
-        (**self).observe_many(host, repository, numbers)
+    fn observe_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64], reuse: Reuse) -> ObservedMany<'a> {
+        (**self).observe_many(host, repository, numbers, reuse)
     }
     fn observe<'a>(&'a self, host: &'a str, repository: &'a str, number: u64) -> Observed<'a> {
         (**self).observe(host, repository, number)

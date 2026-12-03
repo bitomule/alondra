@@ -50,6 +50,7 @@ fn pr() -> PullRequest {
         tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None }
 }
 
+// spec: legacy.github-api-limit/merge-through-rest-when-graphql-is-spent
 #[test]
 fn githubs_rest_pull_request_reads_as_gh_pr_view_reports_it() {
     let runs = json!({"check_runs": [{"name": "CI", "status": "in_progress", "conclusion": null}]});

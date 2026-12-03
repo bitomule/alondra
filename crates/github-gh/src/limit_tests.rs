@@ -33,17 +33,19 @@ fn githubs_answer_to_a_spent_graphql_limit_is_its_rate_limit_with_the_reset() {
     assert!(!answer(403, &[("x-ratelimit-remaining", "4999")], r#"{"message":"Resource not accessible by integration"}"#).limited());
 }
 
+// spec: legacy.github-api-limit/spent-answer-is-a-limit
 #[test]
 fn a_spent_limit_holds_until_its_reset_and_no_longer() {
     let limits = Limits::default();
     let now = now_secs();
-    limits.note(Api::GraphQl, &answer(200, &[("x-ratelimit-remaining", "0"), ("x-ratelimit-reset", &(now + 600).to_string())], SPENT));
-    let refusal = limits.refusal(Api::GraphQl).expect("spent until the reset");
+    limits.note("github.com", Api::GraphQl, &answer(200, &[("x-ratelimit-remaining", "0"), ("x-ratelimit-reset", &(now + 600).to_string())], SPENT));
+    let refusal = limits.refusal("GitHub.com", Api::GraphQl).expect("spent until the reset");
     assert_eq!(refusal.resets_at(), Some(now + 600));
     assert!(refusal.rate_limited());
-    assert_eq!(limits.spent(Api::Rest), None, "REST's limit is apart from GraphQL's");
-    limits.note(Api::Rest, &answer(200, &[("x-ratelimit-remaining", "0"), ("x-ratelimit-reset", &(now - 1).to_string())], "{}"));
-    assert_eq!(limits.spent(Api::Rest), None, "a reset that already passed holds nothing");
+    assert_eq!(limits.spent("github.com", Api::Rest), None, "REST's limit is apart from GraphQL's");
+    assert_eq!(limits.spent("git.example.com", Api::GraphQl), None, "another host's limit is apart from this one's");
+    limits.note("github.com", Api::Rest, &answer(200, &[("x-ratelimit-remaining", "0"), ("x-ratelimit-reset", &(now - 1).to_string())], "{}"));
+    assert_eq!(limits.spent("github.com", Api::Rest), None, "a reset that already passed holds nothing");
     assert_eq!(sooner(refused(Api::GraphQl, now + 600), refused(Api::Rest, now + 60)).resets_at(), Some(now + 60));
 }
 
@@ -78,6 +80,28 @@ async fn a_gh_that_failed_for_the_spent_limit_is_told_by_a_typed_query_and_no_gr
     let after = std::fs::read_to_string(&log).unwrap();
     assert!(!after.lines().skip(2).any(|call| call.starts_with("pr ") || call.contains("graphql")),
         "no GraphQL call leaves the Mac until the reset: {after}");
+}
+
+/// The limit of one host never holds the calls to another: the query of the limit asks the host
+/// the failed call went to, and another host's pull request is still read.
+#[tokio::test]
+async fn a_spent_limit_holds_only_the_host_that_spent_it() {
+    let reset = now_secs() + 1200;
+    let (_fixture, gh, log) = spent_gh(reset);
+    let failure = gh.run(&["pr", "merge", "https://github.com/ana/site/pull/7", "--squash"], None, std::time::Duration::from_secs(30)).await.unwrap_err();
+    assert!(failure.rate_limited(), "{failure:?}");
+    let calls = std::fs::read_to_string(&log).unwrap();
+    assert!(calls.lines().nth(1).is_some_and(|call| call.contains("rateLimit") && call.contains("--hostname github.com")), "{calls}");
+    gh.run(&["pr", "view", "https://git.example.com/ana/site/pull/7", "--json", "state"], None, std::time::Duration::from_secs(30)).await.unwrap_err();
+    let after = std::fs::read_to_string(&log).unwrap();
+    assert!(after.lines().any(|call| call.starts_with("pr view https://git.example.com/")), "another host's read still goes to GitHub: {after}");
+}
+
+#[test]
+fn a_call_goes_to_the_host_its_arguments_name() {
+    assert_eq!(host_of(&["pr", "merge", "https://GitHub.com/ana/site/pull/7", "--comment", "https://example.com/x"]).as_deref(), Some("github.com"));
+    assert_eq!(host_of(&["graphql", "--hostname", "git.example.com", "-f", "query=x"]).as_deref(), Some("git.example.com"));
+    assert_eq!(host_of(&["pr", "view", "--json", "url,state"]), None);
 }
 
 #[tokio::test]

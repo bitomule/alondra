@@ -951,6 +951,11 @@ mod tests {
     }
 
     pub(super) fn watched_prs(count: u64) -> alondra_domain_model::DomainState {
+        watched_prs_in(count, count)
+    }
+
+    /// `count` watched pull requests, spread over `repositories` repositories in turn.
+    pub(super) fn watched_prs_in(count: u64, repositories: u64) -> alondra_domain_model::DomainState {
         let mut state = alondra_domain_model::DomainState::new("provider-fixture");
         let mut apply = |actor, command| {
             state.execute(&actor, &CommandEnvelope {
@@ -977,7 +982,7 @@ mod tests {
             });
             apply(Actor::Agent { agent_id: agent.into() }, Command::RegisterPr {
                 task_id: task.into(), pr_id: format!("pr-{number}").into(), host: "github.com".into(),
-                repository: format!("fixture/repo-{number}"), number, head: "a".repeat(40),
+                repository: format!("fixture/repo-{}", (number - 1) % repositories + 1), number, head: "a".repeat(40),
                 base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
             });
         }
@@ -990,7 +995,7 @@ mod tests {
         assert!(future.poll(&mut std::task::Context::from_waker(waker)).is_pending());
     }
 
-    fn foreground_fixture() -> (crate::test_support::Directory, std::sync::Arc<crate::client_routes::Client>, alondra_domain_model::PullRequest) {
+    pub(super) fn foreground_fixture() -> (crate::test_support::Directory, std::sync::Arc<crate::client_routes::Client>, alondra_domain_model::PullRequest) {
         let home = crate::test_support::Directory::new();
         std::fs::create_dir_all(&home).unwrap();
         let domain = std::sync::Arc::new(crate::engine_tests::open(&home).unwrap());
@@ -1016,7 +1021,7 @@ mod tests {
         (home, client, pr)
     }
 
-    fn foreground_presentation(pr: &alondra_domain_model::PullRequest) -> Command {
+    pub(super) fn foreground_presentation(pr: &alondra_domain_model::PullRequest) -> Command {
         let targets = vec![DeliveryTarget::PullRequest { pr_id: pr.id.clone(), head: pr.head.clone() }];
         Command::PresentResult {
             checklist: Vec::new(),
@@ -1754,6 +1759,40 @@ mod visible_projection_regression {
         assert_eq!(unreachable.code, "github_unreachable");
     }
 
+    /// GitHub for a delivery: what the read of each pull request answers, through REST or GraphQL.
+    struct Answers(Result<serde_json::Value, alondra_engine_ports::github::GhFailure>);
+
+    impl super::PrView for Answers {
+        fn view<'a>(&'a self, _url: &'a str) -> super::Viewed<'a> {
+            Box::pin(async { None })
+        }
+        fn read<'a>(&'a self, _url: &'a str) -> super::Answered<'a, Result<serde_json::Value, alondra_engine_ports::github::GhFailure>> {
+            let answer = self.0.clone();
+            Box::pin(async move { answer })
+        }
+    }
+
+    // spec: legacy.github-api-limit/delivery-while-the-limit-is-spent
+    /// The delivery route itself: a read GitHub refuses for both of its limits refuses the delivery
+    /// as the limit, naming its reset, records nothing, and is never "unreachable"; a read REST
+    /// answers lets the delivery go on.
+    #[tokio::test]
+    async fn a_delivery_is_refused_for_githubs_limit_through_its_route_and_goes_on_when_rest_answers() {
+        let (_home, client, pr) = super::tests::foreground_fixture();
+        let before = client.domain.state();
+        let spent = alondra_engine_ports::github::GhFailure::RateLimited("API rate limit already exceeded for user ID 1.".into(), Some(1_800_000_000));
+        client.use_pr_view(std::sync::Arc::new(Answers(Err(spent))));
+        let refused = client.catch_up_task(&super::tests::foreground_presentation(&pr)).await.unwrap_err();
+        assert_eq!(refused.code, "github_rate_limited", "{}", refused.message);
+        assert!(refused.message.contains("2027-01-15 08:00 UTC"), "{}", refused.message);
+        assert_eq!(client.domain.state(), before, "a refused delivery records nothing");
+
+        let viewed = serde_json::json!({"state": "OPEN", "headRefOid": pr.head, "headRefName": "duo", "baseRefName": "main", "mergeable": "MERGEABLE",
+            "mergeStateStatus": "CLEAN", "statusCheckRollup": [], "fullDatabaseId": "1", "id": "PR_1", "url": "https://github.com/fixture/repo/pull/1"});
+        client.use_pr_view(std::sync::Arc::new(Answers(Ok(viewed))));
+        client.catch_up_task(&super::tests::foreground_presentation(&pr)).await.unwrap();
+    }
+
     /// GitHub as the real adapter is: it reads a repository's pull requests together.
     #[derive(Default)]
     struct Batching {
@@ -1781,14 +1820,14 @@ mod visible_projection_regression {
     // spec: legacy.github-api-limit/one-query-per-repository
     #[tokio::test]
     async fn the_details_round_reads_each_repository_together_and_no_pull_request_alone() {
-        let state = super::tests::watched_prs(4);
+        let state = super::tests::watched_prs_in(6, 2);
         let details = super::PrDetails::default();
         let source = Batching::default();
         details.refresh(&state, &source).await;
         let mut together = source.together.lock().unwrap().clone();
         together.sort();
-        assert_eq!(together, (1..=4).map(|number| (format!("fixture/repo-{number}"), vec![number])).collect::<Vec<_>>(),
-            "one read per repository");
+        assert_eq!(together, [("fixture/repo-1".to_owned(), vec![1, 3, 5]), ("fixture/repo-2".to_owned(), vec![2, 4, 6])],
+            "one read per repository, with all of its pull requests");
         assert_eq!(source.single.load(std::sync::atomic::Ordering::SeqCst), 0, "no pull request is read alone");
         assert_eq!(details.get("pr-3").unwrap().title.as_deref(), Some("Change 3"));
     }

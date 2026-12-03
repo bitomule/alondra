@@ -60,17 +60,22 @@ pub async fn read(domain: &dyn Runtime, github: &impl PrMerger, pr: &PullRequest
     Ok(verdict)
 }
 
-/// When each PR's verdict was last read, and until when GitHub's spent API limit holds every read.
+/// When each PR's verdict was last read, and until when each host's spent API limit holds the
+/// reads of its pull requests.
 #[derive(Default)]
 pub struct Reads {
     read: BTreeMap<PrId, Instant>,
-    limited: Option<Instant>,
+    limited: BTreeMap<String, Instant>,
 }
 
 impl Reads {
-    /// The time left until the limit resets, while it holds.
+    /// The time left until the first spent limit resets, while one holds.
     fn held(&self) -> Option<Duration> {
-        self.limited.and_then(|until| until.checked_duration_since(clock::instant())).filter(|left| !left.is_zero())
+        self.limited.values().filter_map(|until| until.checked_duration_since(clock::instant())).filter(|left| !left.is_zero()).min()
+    }
+
+    fn holds(&self, host: &str) -> bool {
+        self.limited.get(host).is_some_and(|until| clock::instant() < *until)
     }
 }
 
@@ -79,13 +84,11 @@ impl Reads {
 /// the domain never costs a GitHub read of every PR, nor of one GitHub is still working out. All
 /// are read together, and nothing is read while GitHub's API limit is spent.
 pub async fn refresh(domain: &dyn Runtime, github: &impl PrMerger, all: bool, every: Duration, reads: &mut Reads) -> Result<()> {
-    if reads.held().is_some() {
-        return Ok(());
-    }
+    reads.limited.retain(|_, until| clock::instant() < *until);
     let state = domain.state();
     let watched = watched(&state);
     reads.read.retain(|id, _| watched.iter().any(|pr| pr.id == *id));
-    let due: Vec<PullRequest> = watched.into_iter().filter(|pr| {
+    let due: Vec<PullRequest> = watched.into_iter().filter(|pr| !reads.holds(&pr.host)).filter(|pr| {
         let observed = state.merge_verdicts.get(&pr.id).filter(|observed| observed.head == pr.head);
         let unknown_for = || reads.read.get(&pr.id).is_none_or(|read| clock::since(*read) >= every);
         all || match observed {
@@ -105,7 +108,7 @@ pub async fn refresh(domain: &dyn Runtime, github: &impl PrMerger, all: bool, ev
             Err(reason) => {
                 if reason.rate_limited() {
                     let wait = reason.resets_at().map_or(every, |reset| Duration::from_secs(reset.saturating_sub(alondra_engine_ports::github::now_secs()) + 1));
-                    reads.limited = Some(clock::instant() + wait);
+                    reads.limited.insert(pr.host.clone(), clock::instant() + wait);
                 }
                 log!("cannot tell whether {} can merge: {reason}", pr.id);
                 MergeVerdict::Unknown
@@ -124,7 +127,7 @@ pub async fn run(domain: Arc<dyn Runtime>, github: Arc<impl PrMerger>, every: Du
         if let Err(error) = refresh(&*domain, &*github, all, every, &mut reads).await {
             log!("reading what GitHub says of merging failed: {error:#}");
         }
-        let pause = reads.held().unwrap_or(every);
+        let pause = reads.held().map_or(every, |held| held.min(every));
         all = tokio::select! {
             change = changed.changed() => { if change.is_err() { return } false }
             () = clock::sleep(pause) => true,

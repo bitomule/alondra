@@ -1,8 +1,8 @@
 //! `gh` itself: running it, reading what it answers, and observing a pull request with it.
 use alondra_core::clock;
 use alondra_domain_model::{MergeMethod, ProviderLocator, ProviderPrKey};
-use crate::limit::{Api, Limits};
-use alondra_engine_ports::github::{Closed, GhFailure, HttpAnswer, Located, Observed, ObservedMany, PrObserver, ReadIdentity, address, identity, pr_facts, pr_url};
+use crate::limit::{Api, Limits, host_of};
+use alondra_engine_ports::github::{Closed, GhFailure, HttpAnswer, Located, Observed, ObservedMany, PrObserver, ReadIdentity, Reuse, address, identity, pr_facts, pr_url};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -100,14 +100,14 @@ impl PrObserver for GhCli {
 
     /// One GraphQL query for every pull request of the repository, shared with the other rounds
     /// that read them moments ago; a spent limit waits for its reset, with no REST read.
-    fn observe_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> ObservedMany<'a> {
+    fn observe_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64], reuse: Reuse) -> ObservedMany<'a> {
         Box::pin(async move {
-            let read = self.read_shared(host, repository, numbers).await;
-            let methods = if read.iter().any(|(_, value)| value.is_ok()) { self.repository_methods(host, repository).await } else { vec![] };
-            read.into_iter().map(|(number, value)| {
+            let read = self.read_shared(host, repository, numbers, reuse).await;
+            let methods = if read.iter().any(|(_, _, value)| value.is_ok()) { self.repository_methods(host, repository).await } else { vec![] };
+            read.into_iter().map(|(number, started, value)| {
                 let facts = value.and_then(|value| pr_facts(&value).map_err(GhFailure::Unreadable))
                     .map(|facts| alondra_engine_ports::github::PrFacts { allowed_methods: methods.clone(), ..facts });
-                (number, facts)
+                (number, started, facts)
             }).collect()
         })
     }
@@ -217,7 +217,7 @@ impl GhCli {
     /// query of the limit decides, never what `gh` wrote.
     pub async fn run(&self, args: &[&str], dir: Option<&std::path::Path>, limit: Duration) -> Result<Vec<u8>, GhFailure> {
         match self.run_unchecked(args, dir, limit).await {
-            Err(failure @ GhFailure::Exit(..)) if graphql(args) => Err(self.limit_failure(failure).await),
+            Err(failure @ GhFailure::Exit(..)) if graphql(args) => Err(self.limit_failure(host_of(args).as_deref(), failure).await),
             done => done,
         }
     }
@@ -237,14 +237,17 @@ impl GhCli {
     /// kept for every call after it.
     pub async fn api(&self, args: &[&str], limit: Duration) -> Result<HttpAnswer, GhFailure> {
         let api = if args.contains(&"graphql") { Api::GraphQl } else { Api::Rest };
-        if let Some(refusal) = self.limits.refusal(api) {
+        let host = host_of(args);
+        if let Some(refusal) = host.as_deref().and_then(|host| self.limits.refusal(host, api)) {
             return Err(refusal);
         }
         let args: Vec<&str> = ["api", "--include"].into_iter().chain(args.iter().copied()).collect();
         let output = self.output(&args, None, limit).await?;
         match HttpAnswer::parse(&output.stdout) {
             Some(answer) => {
-                self.limits.note(api, &answer);
+                if let Some(host) = &host {
+                    self.limits.note(host, api, &answer);
+                }
                 Ok(answer)
             }
             None if output.status.success() => Err(GhFailure::Unreadable("gh api answered without an HTTP status".into())),
@@ -252,11 +255,15 @@ impl GhCli {
         }
     }
 
-    /// A GraphQL `gh` failed: GitHub's spent limit when a query of the limit says none is left,
-    /// otherwise the failure as it was.
-    async fn limit_failure(&self, failure: GhFailure) -> GhFailure {
+    /// A GraphQL `gh` to `host` failed: that host's spent limit when a query of its limit says none
+    /// is left, otherwise the failure as it was.
+    async fn limit_failure(&self, host: Option<&str>, failure: GhFailure) -> GhFailure {
         let query = format!("query={LIMIT_QUERY}");
-        match self.api(&["graphql", "-f", &query], Duration::from_secs(30)).await {
+        let mut args = vec!["graphql", "-f", &query];
+        if let Some(host) = host {
+            args.extend(["--hostname", host]);
+        }
+        match self.api(&args, Duration::from_secs(30)).await {
             Ok(answer) if limited(&answer) => GhFailure::RateLimited(failure.to_string(), answer.resets_at(alondra_engine_ports::github::now_secs())),
             Err(refusal) if refusal.rate_limited() => GhFailure::RateLimited(failure.to_string(), refusal.resets_at()),
             _ => failure,
@@ -271,7 +278,7 @@ impl GhCli {
     }
 
     async fn output(&self, args: &[&str], dir: Option<&std::path::Path>, limit: Duration) -> Result<std::process::Output, GhFailure> {
-        if graphql(args) && let Some(refusal) = self.limits.refusal(Api::GraphQl) {
+        if graphql(args) && let Some(refusal) = host_of(args).and_then(|host| self.limits.refusal(&host, Api::GraphQl)) {
             return Err(refusal);
         }
         let mut command = tokio::process::Command::new(&self.program);

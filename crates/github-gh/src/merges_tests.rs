@@ -164,19 +164,21 @@ async fn a_merge_githubs_graphql_limit_refuses_goes_through_rest_with_the_same_m
 // spec: legacy.github-api-limit/merge-through-rest-when-graphql-is-spent
 #[tokio::test]
 async fn rest_merges_nothing_gh_would_not_merge_at_once_and_the_failure_of_gh_stands() {
-    let (_home, gh, log, reset) = merge_with_graphql_spent("blocked", "200 OK");
-    let failure = gh.merge(&site_pr(), &alondra_domain_model::ProviderPrKey("9007".into()), HEAD, MergeMethod::Squash).await.unwrap_err();
-    assert!(failure.rate_limited() && failure.resets_at() == Some(reset), "{failure:?}");
-    assert!(!std::fs::read_to_string(&log).unwrap().contains("-X PUT"), "a blocked pull request is not merged through REST");
+    for state in ["blocked", "unstable", "has_hooks", "behind", "dirty", "unknown", "draft"] {
+        let (_home, gh, log, reset) = merge_with_graphql_spent(state, "200 OK");
+        let failure = gh.merge(&site_pr(), &alondra_domain_model::ProviderPrKey("9007".into()), HEAD, MergeMethod::Squash).await.unwrap_err();
+        assert!(failure.rate_limited() && failure.resets_at() == Some(reset), "{state}: {failure:?}");
+        assert!(!std::fs::read_to_string(&log).unwrap().contains("-X PUT"), "a pull request {state} is not merged through REST");
+    }
 
     let (_home, gh, _, _) = merge_with_graphql_spent("clean", "200 OK");
     let failure = gh.merge(&site_pr(), &alondra_domain_model::ProviderPrKey("9007".into()), &"3".repeat(40), MergeMethod::Squash).await.unwrap_err();
     assert!(failure.rate_limited(), "another head is not merged through REST: {failure:?}");
 
     for refused in ["405 Method Not Allowed", "409 Conflict"] {
-        let (_home, gh, log, _) = merge_with_graphql_spent("clean", refused);
+        let (_home, gh, log, reset) = merge_with_graphql_spent("clean", refused);
         let failure = gh.merge(&site_pr(), &alondra_domain_model::ProviderPrKey("9007".into()), HEAD, MergeMethod::Rebase).await.unwrap_err();
-        assert!(failure.rate_limited(), "{refused}: {failure:?}");
+        assert!(failure.rate_limited() && failure.resets_at() == Some(reset), "{refused}: {failure:?}");
         assert!(std::fs::read_to_string(&log).unwrap().contains("-f merge_method=rebase"), "{refused}");
     }
 }

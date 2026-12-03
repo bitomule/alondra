@@ -9,8 +9,9 @@ use std::time::Duration;
 
 const LIMIT: Duration = Duration::from_secs(30);
 
-/// The `mergeable_state` values with which `gh pr merge` merges at once, without `--admin`.
-const MERGES_AT_ONCE: [&str; 3] = ["clean", "unstable", "has_hooks"];
+/// The only `mergeable_state` a merge goes through REST at: every check and review the base asks
+/// for passed, and nothing is pending.
+const MERGES_THROUGH_REST: &str = "clean";
 
 impl GhCli {
     async fn rest(&self, host: &str, endpoint: &str) -> Result<Value, GhFailure> {
@@ -41,9 +42,9 @@ impl GhCli {
     }
 
     /// Merges the pull request through REST with `method`, only while GitHub has it open at
-    /// `head` and, unless `bypass`, in a state `gh pr merge` merges at once. `Ok(false)` when REST
+    /// `head` and clean, even when the merge may pass over required checks. `Ok(false)` when REST
     /// did not merge it: the merge goes on as if it had not been asked.
-    pub(crate) async fn rest_merge(&self, host: &str, repository: &str, number: u64, head: &str, method: MergeMethod, bypass: bool) -> Result<bool, GhFailure> {
+    pub(crate) async fn rest_merge(&self, host: &str, repository: &str, number: u64, head: &str, method: MergeMethod) -> Result<bool, GhFailure> {
         let pr = self.rest(host, &format!("repos/{repository}/pulls/{number}")).await;
         let pr = match pr {
             Ok(pr) => pr,
@@ -51,7 +52,7 @@ impl GhCli {
             Err(_) => return Ok(false),
         };
         let open_at_head = pr["state"].as_str() == Some("open") && pr["head"]["sha"].as_str() == Some(head);
-        let merges = bypass || pr["mergeable_state"].as_str().is_some_and(|state| MERGES_AT_ONCE.contains(&state));
+        let merges = pr["mergeable_state"].as_str() == Some(MERGES_THROUGH_REST);
         if !open_at_head || !merges {
             return Ok(false);
         }

@@ -2,7 +2,7 @@
 use crate::cli::GhCli;
 use crate::verdict::{CheckKind, classify, derive, explains_with_rules, gate};
 use alondra_domain_model::{MergeMethod, MergeVerdict, PrState, ProviderPrKey, PullRequest};
-use alondra_engine_ports::github::{Checks, GhFailure, HttpAnswer, MergeState, Pending, PrMerger, Status, Verdicts, pr_url};
+use alondra_engine_ports::github::{Checks, GhFailure, HttpAnswer, MergeState, Pending, PrMerger, Reuse, Status, Verdicts, pr_url};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -37,7 +37,7 @@ impl GhCli {
             Err(failure) if failure.rate_limited() => failure,
             Err(failure) => return Err(failure),
         };
-        match self.rest_merge(&pr.host, &pr.repository, pr.number, head, method, bypass).await {
+        match self.rest_merge(&pr.host, &pr.repository, pr.number, head, method).await {
             Ok(true) => Ok(()),
             Ok(false) => Err(failure),
             Err(rest) => Err(crate::limit::sooner(failure, rest)),
@@ -182,7 +182,7 @@ impl PrMerger for GhCli {
             let mut read = BTreeMap::new();
             for (host, repository) in repositories {
                 let numbers: Vec<u64> = prs.iter().filter(|pr| pr.host == host && pr.repository == repository).map(|pr| pr.number).collect();
-                for (number, value) in self.read_shared(host, repository, &numbers).await {
+                for (number, _, value) in self.read_shared(host, repository, &numbers, Reuse::Recent).await {
                     read.insert((host, repository, number), value);
                 }
             }

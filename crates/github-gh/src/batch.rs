@@ -4,7 +4,8 @@
 //! rounds that only keep the pull requests current share a read made moments ago.
 use crate::cli::GhCli;
 use alondra_core::clock;
-use alondra_engine_ports::github::{GhFailure, HttpAnswer};
+use alondra_domain_model::Millis;
+use alondra_engine_ports::github::{GhFailure, HttpAnswer, Reuse, read_start};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -23,38 +24,45 @@ const FIELDS: &str = "state headRefOid headRefName baseRefName baseRefOid mergea
     ... on StatusContext{context state targetUrl createdAt} \
     ... on CheckRun{name status conclusion startedAt completedAt detailsUrl checkSuite{workflowRun{workflow{name}}}}}}}}}}";
 
-/// The reads the rounds share, by host, repository and number.
+/// The reads the rounds share, by host, repository and number, with when each was made and when
+/// it started.
 #[derive(Debug, Default)]
-pub struct Shared(Mutex<BTreeMap<(String, String, u64), (clock::Instant, Value)>>);
+pub struct Shared(Mutex<BTreeMap<(String, String, u64), (clock::Instant, Millis, Value)>>);
 
 impl GhCli {
-    /// The pull requests `numbers` of one repository, in that order: a read another round made in
-    /// the last [`SHARED_FOR`] for those that have one, and one query for the rest.
-    pub(crate) async fn read_shared(&self, host: &str, repository: &str, numbers: &[u64]) -> Vec<(u64, Result<Value, GhFailure>)> {
+    /// The pull requests `numbers` of one repository, in that order, each with the time its read
+    /// started: with [`Reuse::Recent`], a read another round made in the last [`SHARED_FOR`] for
+    /// those that have one, and one query for the rest.
+    pub(crate) async fn read_shared(&self, host: &str, repository: &str, numbers: &[u64], reuse: Reuse) -> Vec<(u64, Millis, Result<Value, GhFailure>)> {
         let host = alondra_domain_model::normalize_pr_host(host);
         let key = |number: u64| (host.clone(), alondra_domain_model::normalize_pr_repository(repository), number);
-        let mut found: BTreeMap<u64, Result<Value, GhFailure>> = BTreeMap::new();
-        {
+        let mut found: BTreeMap<u64, (Millis, Result<Value, GhFailure>)> = BTreeMap::new();
+        if reuse == Reuse::Recent {
             let shared = self.shared.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             for number in numbers {
-                if let Some((read, value)) = shared.get(&key(*number)) && clock::since(*read) < SHARED_FOR {
-                    found.insert(*number, Ok(value.clone()));
+                if let Some((read, started, value)) = shared.get(&key(*number)) && clock::since(*read) < SHARED_FOR {
+                    found.insert(*number, (*started, Ok(value.clone())));
                 }
             }
         }
         let missing: Vec<u64> = numbers.iter().copied().filter(|number| !found.contains_key(number)).collect();
         for chunk in missing.chunks(PER_QUERY) {
+            let started = read_start();
             let read = self.read_together(&host, repository, chunk).await;
             let mut shared = self.shared.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            shared.retain(|_, (at, _)| clock::since(*at) < SHARED_FOR);
+            shared.retain(|_, (at, _, _)| clock::since(*at) < SHARED_FOR);
             for (number, value) in read {
                 if let Ok(value) = &value {
-                    shared.insert(key(number), (clock::instant(), value.clone()));
+                    shared.insert(key(number), (clock::instant(), started, value.clone()));
                 }
-                found.insert(number, value);
+                found.insert(number, (started, value));
             }
         }
-        numbers.iter().map(|number| (*number, found.remove(number).unwrap_or_else(|| Err(GhFailure::Unreadable("GitHub did not report the pull request".into()))))).collect()
+        numbers.iter().map(|number| {
+            let (started, value) = found.remove(number)
+                .unwrap_or_else(|| (read_start(), Err(GhFailure::Unreadable("GitHub did not report the pull request".into()))));
+            (*number, started, value)
+        }).collect()
     }
 
     async fn read_together(&self, host: &str, repository: &str, numbers: &[u64]) -> Vec<(u64, Result<Value, GhFailure>)> {
