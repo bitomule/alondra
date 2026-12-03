@@ -5,10 +5,10 @@ use std::path::PathBuf;
 
 use alondra_spec_engine::{Coverage, Files, ReportStatus, State, load, matches};
 
-/// The components whose files are most of the repository: Bazel hands this test only the files the
-/// other components list, so their records are checked on the whole tree by `alondra-spec validate`
-/// in the pull request check.
-const CHECKED_ON_THE_WHOLE_TREE: [&str; 3] = ["legacy", "state-machines", "mac-inventory"];
+/// The components whose files are most of the repository, and those that depend on one of them:
+/// Bazel hands this test only the files the other components list, so their records are checked on
+/// the whole tree by `alondra-spec validate` in the pull request check.
+const CHECKED_ON_THE_WHOLE_TREE: [&str; 4] = ["legacy", "state-machines", "mac-inventory", "tui-shell"];
 
 fn of_a_component_checked_on_the_whole_tree(subject: &str) -> bool {
     let component = subject.split(['.', '/']).next().unwrap_or_default();
