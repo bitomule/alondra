@@ -189,7 +189,7 @@ fn verified_at(domain: &DomainRuntime, repository: &str, number: u64) {
     let read = crate::domain_github::fake_identity(repository, number);
     command(domain, Actor::System, &format!("verify-{number}"), Command::ObservePrAddress {
         pr_id: pr_id(number), read: PrRead::Address { repository: repository.into() }, read_started_at: crate::pr_identity::read_start(),
-        verdict: PrAddressVerdict::Confirmed { key: read.key, locator: read.locator, current_repository: read.repository },
+        verdict: PrAddressVerdict::Confirmed { key: read.key, locator: read.locator, current_repository: read.repository, branch: None },
     });
 }
 
@@ -202,7 +202,7 @@ fn prs_of(domain: &DomainRuntime, task: &str, agent: &str, prs: &[(&str, u64)]) 
     for (repository, number) in prs {
         command(domain, Actor::Agent { agent_id: agent.into() }, &format!("pr-{repository}-{number}"), Command::RegisterPr {
             task_id: task.into(), pr_id: format!("pr-{number}").into(), host: "github.com".into(), repository: (*repository).into(),
-            number: *number, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+            number: *number, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
         });
     }
 }
@@ -589,7 +589,7 @@ fn presenting(domain: &DomainRuntime, prs: &[(&str, u64)]) {
         let read = crate::domain_github::fake_identity(repository, *number);
         command(domain, Actor::System, &format!("verify-{repository}-{number}"), Command::ObservePrAddress {
             pr_id: format!("pr-{number}").into(), read: PrRead::Address { repository: (*repository).into() }, read_started_at: crate::pr_identity::read_start(),
-            verdict: PrAddressVerdict::Confirmed { key: read.key, locator: read.locator, current_repository: read.repository },
+            verdict: PrAddressVerdict::Confirmed { key: read.key, locator: read.locator, current_repository: read.repository, branch: None },
         });
     }
     present_at(domain, "d", prs.iter().map(|(_, number)| (*number, HEAD)).collect());
