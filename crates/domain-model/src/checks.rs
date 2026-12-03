@@ -1653,6 +1653,14 @@ impl DomainState {
             }
         }
     }
+    /// The open tasks whose pull requests are all merged or closed, at least one merged: what the
+    /// daemon's start asks `Command::ReviewWaits` about.
+    pub fn merged_work_candidates(&self) -> Vec<TaskId> {
+        self.tasks.values()
+            .filter(|t| !t.over() && t.ending.is_none() && !t.archived && self.merged_pr(t).is_some() && self.open_prs(t).next().is_none())
+            .map(|t| t.id.clone())
+            .collect()
+    }
     /// The tasks kept waiting whose waits are over: what `Command::ReviewWaits` moves on.
     pub fn ended_waits(&self) -> Vec<TaskId> {
         let cards = TaskCards::new(self);

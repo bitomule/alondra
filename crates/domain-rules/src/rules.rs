@@ -22,6 +22,7 @@ mod effect;
 mod mcp;
 #[path = "mcp_wait.rs"]
 mod mcp_wait;
+mod merged_work;
 #[path = "node_machine.rs"]
 mod node_machine;
 mod open_pr;
@@ -36,7 +37,7 @@ mod validation_rules;
 mod stage_rules;
 mod stall;
 
-pub(crate) use self::{account_login::*, account_settings::*, provider_access::*, compaction::*, continuation_rules::*, decisions::*, effect::*, mcp::*, mcp_wait::*, node_machine::*, open_pr::*, plan_review::*, pr_identity::*, scheduled_launch::*, snooze::*, spec_rules::*, stage_rules::*, stall::*, validation_rules::*};
+pub(crate) use self::{account_login::*, account_settings::*, provider_access::*, compaction::*, continuation_rules::*, decisions::*, effect::*, mcp::*, mcp_wait::*, merged_work::*, node_machine::*, open_pr::*, plan_review::*, pr_identity::*, scheduled_launch::*, snooze::*, spec_rules::*, stage_rules::*, stall::*, validation_rules::*};
 
 type Result<T, E = DomainError> = std::result::Result<T, E>;
 
@@ -1371,6 +1372,7 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
     if cancel_orphan_reviewers(&mut next, &mut effects, &mut lifecycles)? {
         next.derive_states();
     }
+    keep_merged_question_current(&mut next, &mut effects, &mut created, &mut lifecycles)?;
     retire_cards_of_ended_tasks(&mut next, &mut effects)?;
     reconcile_snoozed_cards(&mut next, domain, &mut effects);
     forget_what_ended_tasks_allowed(&mut next);
@@ -1734,7 +1736,10 @@ pub(crate) fn apply(
             system(actor)?;
             domain.schedule.interrupt_on_restart();
         }
-        Command::ReviewWaits => system(actor)?,
+        Command::ReviewWaits => {
+            system(actor)?;
+            review_all_merged_work(domain, effects, created, lifecycles)?;
+        }
         Command::BeginAccountLogin { account, attempt, started_at } => begin_account_login(domain, actor, account, attempt, *started_at)?,
         Command::CancelAccountLogin { account, attempt } => cancel_account_login(domain, actor, account, attempt)?,
         Command::RecordAccountLogin { login } => record_account_login(domain, actor, login)?,
@@ -2861,6 +2866,7 @@ pub(crate) fn apply(
             settle_spec_card(domain, interaction_id, option_id, written.as_deref(), lifecycles)?;
             settle_validation_card(domain, actor, interaction_id, option_id, written.as_deref(), effects, lifecycles)?;
             settle_post_merge_problem(domain, interaction_id, option_id, lifecycles)?;
+            settle_merged_unproven(domain, interaction_id, option_id, effects, lifecycles)?;
             settle_plan_review_problem(domain, interaction_id, option_id, lifecycles)?;
             if matches!(actor, Actor::User { .. }) {
                 hold_for_plan_review(domain, interaction_id, effects, lifecycles)?;
@@ -3678,6 +3684,9 @@ pub(crate) fn apply(
                 let notice = if newly_merged { merged_notice(number, left) } else { closed_notice(number, left) };
                 notify(domain, &task, None, &notice, effects)?;
             }
+            if *state != PrState::Open && !discarded {
+                review_merged_work(domain, &task, effects, created, lifecycles)?;
+            }
         }
         Command::ObserveMergeVerdict { pr_id, head: sha, verdict } => {
             system(actor)?;
@@ -3939,11 +3948,6 @@ pub(crate) fn apply(
             }
             domain.end_post_merge(task_id, fact, lifecycles)?;
             let task = domain.tasks.get_mut(task_id).unwrap();
-            if matches!(end, NodeEnd::KeptByUser | NodeEnd::UsersOwn) {
-                for worktree in task.worktrees.values_mut().filter(|w| w.end.is_none()) {
-                    worktree.end = Some(WorktreeEnd::KeptByUser);
-                }
-            }
             task.wrap_up.node = Some(*end);
             if domain.tasks[task_id].ending() {
                 domain.drain(task_id, lifecycles, |_| true)?;
@@ -4289,15 +4293,19 @@ pub(crate) fn apply(
             system(actor)?;
             let t = domain.task(task_id)?;
             match t.worktrees.get(path) {
-                None if *end == WorktreeEnd::Removed && t.state.terminal() => {
+                // A worktree found only when the task ends is recorded with how it ended.
+                None if *end != WorktreeEnd::HandedOver && (t.state.terminal() || t.ending() || t.wrap_up.asked_at.is_some()) => {
                     domain.tasks.get_mut(task_id).unwrap().worktrees.insert(path.clone(), TaskWorktree {
-                        origin: WorktreeOrigin::Task, branch: None, discard: false, end: Some(WorktreeEnd::Removed),
+                        origin: WorktreeOrigin::Task, branch: None, discard: false, end: Some(*end),
                     });
                     return Ok(());
                 }
                 None => return fail("not_found", &format!("{path} is not a worktree of task {}", task_id.0)),
                 Some(known) if known.end == Some(*end) => return Ok(()),
                 Some(known) if *end == WorktreeEnd::Removed && matches!(known.end, Some(WorktreeEnd::KeptByUser | WorktreeEnd::UsersOwn)) => {}
+                // Kept only because an older release left the session open: nobody chose to keep it.
+                Some(known) if known.end == Some(WorktreeEnd::KeptByUser) && t.wrap_up.node == Some(NodeEnd::KeptByUser)
+                    && matches!(end, WorktreeEnd::UsersOwn | WorktreeEnd::HandedOver) => {}
                 Some(known) if known.end.is_some() => return fail("conflict", "The worktree already ended"),
                 Some(_) => {}
             }

@@ -137,6 +137,35 @@ pub fn slug(name: &str) -> String {
     if slug.is_empty() { "node".into() } else { slug }
 }
 
+/// One worktree git lists for a repository.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed {
+    pub path: PathBuf,
+    pub branch: Option<String>,
+    /// The repository's main checkout, which is never a task's.
+    pub main: bool,
+}
+
+/// The work a worktree holds that is nowhere else.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Held {
+    pub files: usize,
+    pub commits: usize,
+}
+
+impl Held {
+    pub fn nothing(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// As the node is told of it.
+    pub fn in_words(&self, top: &Path) -> String {
+        let parts: Vec<String> = [(self.files, "uncommitted file(s)"), (self.commits, "commit(s) not pushed")]
+            .into_iter().filter(|(count, _)| *count > 0).map(|(count, what)| format!("{count} {what}")).collect();
+        format!("{} in {}", parts.join(" and "), top.display())
+    }
+}
+
 /// What the engine asks of git and the disk about task worktrees.
 pub trait Worktrees: Send + Sync {
     /// The worktree a session works in.
@@ -173,6 +202,14 @@ pub trait Worktrees: Send + Sync {
     fn uncommitted_files_of_alondras_worktree<'a>(&'a self, dir: &'a Path) -> Git<'a, Result<Option<usize>, String>>;
     /// What the worktree at `top` holds that no remote has.
     fn unsaved<'a>(&'a self, top: &'a Path) -> Git<'a, Result<Option<String>, String>>;
+    /// The worktrees git lists for the repository whose checkout is `repository`.
+    fn list<'a>(&'a self, repository: &'a Path) -> Git<'a, Result<Vec<Listed>, String>>;
+    /// What the worktree at `top` holds that is nowhere else: its uncommitted files and the
+    /// commits no remote has. A commit that is, or comes before, one of `saved` (the heads of
+    /// merged pull requests) is saved.
+    fn held<'a>(&'a self, top: &'a Path, saved: &'a [String]) -> Git<'a, Result<Held, String>>;
+    /// Deletes the linked worktree at `top`, wherever it is and as it is: never a main checkout.
+    fn remove_linked<'a>(&'a self, top: &'a Path) -> Git<'a, Result<TaskWorktree, String>>;
     /// Where a node launched in `cwd` works.
     fn isolate<'a>(&'a self, cwd: &'a Path, slug: &'a str, known: Option<&'a Path>, pr_head: Option<&'a str>, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<Workplace, LaunchError>>;
     /// The task's worktree reopened, and whether its original folder came back.

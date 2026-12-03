@@ -96,6 +96,7 @@ incremental_rust_test(
         "fixtures/inbox_order.json",
         "//:docs/architecture/cards.md",
         "//:docs/architecture/state-machines.md",
+        "//:specs/task-close/boundary.toml",
         "//:specs/task-flow/boundary.toml",
         "//crates/daemon-server:task_flow_files",
         "//crates/domain-model:scanned_sources",
@@ -142,6 +143,18 @@ filegroup(
     name = "report_sources",
     srcs = production_sources(),
     visibility = ["//crates/alondra:__pkg__", "//crates/cli-report:__pkg__", "//crates/views:__pkg__"],
+)
+
+# What the component task-close owns here, for the test that validates the repository's specs.
+filegroup(
+    name = "task_close_files",
+    srcs = [
+        "src/rules.rs",
+        "src/rules/merged_work.rs",
+        "src/task_close_tests.rs",
+        "src/worktree_close_tests.rs",
+    ],
+    visibility = ["//:__pkg__"],
 )
 
 repo_tree()

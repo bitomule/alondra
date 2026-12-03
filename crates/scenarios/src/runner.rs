@@ -1710,12 +1710,13 @@ impl Context<'_> {
             self.daemon().settle_scenario_gauges();
         }
         let mut files = Files::new();
+        let scenario_folder = self.config.home.parent().ok_or_else(|| ScenarioError::Invalid("the home has no folder".into()))?.to_string_lossy().into_owned();
         let world = &self.scenario.world;
         for screen in &checkpoint.screens {
             for client in &world.clients {
                 for lang in &world.langs {
                     let mut view = self.view(screen, client, lang).await?;
-                    checkpoint::normalize(&mut view);
+                    checkpoint::normalize(&mut view, &scenario_folder);
                     files.insert(format!("{}.{client}.{lang}.json", screen.replace(':', "-")), checkpoint::render(&view));
                 }
             }
@@ -1731,7 +1732,7 @@ impl Context<'_> {
                     })
                     .collect(),
             );
-            checkpoint::normalize(&mut rendered);
+            checkpoint::normalize(&mut rendered, &scenario_folder);
             files.insert("pushes.json".into(), checkpoint::render(&rendered));
         }
         for expect in &checkpoint.expect {
@@ -1915,6 +1916,12 @@ impl Context<'_> {
                     Some(written) if written <= *max => {}
                     written => return Err(failed(format!("the first request of the last host of {task} wrote at most {max} tokens to the prompt cache"),
                         written.map_or_else(|| "it answered nothing that says".to_owned(), |written| format!("it wrote {written}")))),
+                }
+            }
+            Expect::WorktreeRemoved { task } => {
+                let top = self.worktrees.get(task).ok_or_else(|| ScenarioError::Invalid(format!("task {task} has no worktree")))?;
+                if top.exists() {
+                    return Err(failed(format!("the worktree of {task} is removed"), format!("{} is on disk", top.display())));
                 }
             }
             Expect::WorktreeFile { task, path, text, png } => {

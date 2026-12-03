@@ -369,6 +369,8 @@ pub enum LifecycleRecord {
     },
     Accepted { delivery: InteractionId },
     Finished { intent: TaskEnding, cleanup: String, post_merge: Option<String> },
+    /// The task ended as delivered because its work merged in `pull_requests`.
+    WorkMerged { cleanup: String, pull_requests: Vec<String> },
     Drained { obligation: Drained },
     /// The node declared work it runs after its PR merges; only `PostMergeEnded` ends it.
     PostMergeDeclared { operation: String },
@@ -747,6 +749,9 @@ fn event(task: &TaskId, record: &LifecycleRecord, lifecycle: &TaskLifecycle) -> 
             cleanup: operation_id(task, cleanup)?,
             post_merge: post_merge.as_deref().map(|op| operation_id(task, op)).transpose()?,
         },
+        LifecycleRecord::WorkMerged { cleanup, pull_requests } => {
+            Event::WorkMerged { cleanup: operation_id(task, cleanup)?, pull_requests: pull_requests.clone() }
+        }
         LifecycleRecord::Drained { obligation } => Event::DrainObserved {
             obligation: match obligation {
                 Drained::Execution { instance } => DrainObligation::Execution(
@@ -1051,6 +1056,9 @@ fn record_of(task: &TaskId, event: &Event, texts: &BTreeMap<InputId, String>, li
             cleanup: cleanup.as_str().into(),
             post_merge: post_merge.as_ref().map(|op| op.as_str().into()),
         },
+        Event::WorkMerged { cleanup, pull_requests } => {
+            LifecycleRecord::WorkMerged { cleanup: cleanup.as_str().into(), pull_requests: pull_requests.clone() }
+        }
         Event::DrainObserved { obligation } => LifecycleRecord::Drained { obligation: drained(obligation)? },
         Event::PostMergeDeclared { operation } => LifecycleRecord::PostMergeDeclared { operation: operation.as_str().into() },
         Event::PostMergeEnded { operation, fact } => {
@@ -1250,7 +1258,7 @@ impl DomainState {
             .any(|record| matches!(record, LifecycleRecord::Told { input, .. }
                 if input.strip_prefix(&prefix).and_then(|at| at.parse::<u64>().ok()).is_some_and(|at| at >= revision))))
     }
-    pub(super) fn next_operation(&self, kind: &str, task: &TaskId) -> String {
+    pub fn next_operation(&self, kind: &str, task: &TaskId) -> String {
         format!("{kind}:{task}:{}", self.revision + 1)
     }
 
@@ -2812,7 +2820,7 @@ impl DomainState {
     /// A task whose PR merged: its node still works on what comes after, or waits for what that
     /// work needs from other Tasks, until its session is over.
     fn after_merge_state(&self, t: &Task) -> TaskState {
-        if (t.wrap_up.post_merge_work.is_none() && self.checklist_owed(t).is_empty()) || self.node_session_closed(t) {
+        if !t.wrap_up.work_merged.is_empty() || (t.wrap_up.post_merge_work.is_none() && self.checklist_owed(t).is_empty()) || self.node_session_closed(t) {
             TaskState::Closing
         } else if self.waiting_after_merge(t).is_some() {
             TaskState::WaitingDependency

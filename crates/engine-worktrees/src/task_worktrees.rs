@@ -2,7 +2,7 @@
 //! launched: recorded from what Claude Code says it made, and settled when the task closes.
 use std::path::Path;
 
-use alondra_domain_model::{AgentId, Command, DomainState, Task, TaskId, WorktreeEnd, WorktreeOrigin};
+use alondra_domain_model::{AgentId, Command, DomainState, PrState, Task, TaskId, WorktreeEnd, WorktreeOrigin};
 use alondra_engine_ports::worktrees::{Conversations, TaskWorktree};
 use anyhow::{Context, Result};
 use serde_json::Value;
@@ -141,6 +141,13 @@ pub fn heir(domain: &dyn Runtime, task: &Task, path: &str) -> Result<Option<Task
 
 pub use alondra_engine_ports::worktrees::{Unreachable, settle_text};
 
+/// The heads of `task`'s merged pull requests: work at them is saved, whatever became of the branch.
+pub(crate) fn saved_heads(state: &DomainState, task: &Task) -> Vec<String> {
+    state.task_prs(task).filter(|pr| pr.state == PrState::Merged)
+        .flat_map(|pr| pr.merged_head.iter().cloned().chain([pr.head.clone()]))
+        .collect()
+}
+
 /// What each worktree of the task that the node did not give up, and no other open task goes on
 /// in, still holds that no remote has: the work that keeps the task from closing, by path.
 pub async fn leftovers(domain: &dyn Runtime, task: &Task) -> Vec<(String, String)> {
@@ -162,60 +169,14 @@ pub async fn leftovers(domain: &dyn Runtime, task: &Task) -> Vec<(String, String
                 continue;
             }
         }
-        match domain.ports().worktrees().unsaved(Path::new(path)).await {
-            Ok(None) => {}
-            Ok(Some(what)) => left.push((path.clone(), what)),
+        let saved = saved_heads(&domain.state(), task);
+        match domain.ports().worktrees().held(Path::new(path), &saved).await {
+            Ok(held) if held.nothing() => {}
+            Ok(held) => left.push((path.clone(), held.in_words(Path::new(path)))),
             Err(why) => left.push((path.clone(), why)),
         }
     }
     left
-}
-
-/// Deletes every worktree of the task that can go, the ones the node gave up as they are, and
-/// records how each ended. What could not go is returned, by path.
-pub async fn release_all(domain: &dyn Runtime, task: &Task) -> Result<Vec<(String, String)>> {
-    let task = &recover_noted(domain, task)?;
-    let (mut left, mut unreachable) = (vec![], vec![]);
-    for (path, worktree) in task.open_worktrees() {
-        if let Err(why) = ready(domain, path).await {
-            unreachable.push(why.to_string());
-            continue;
-        }
-        let end = if let Err(why) = may_handle(domain, path) {
-            log!("leaving {path} of {} as it is: {why}", task.id);
-            WorktreeEnd::UsersOwn
-        } else if let Some(heir) = heir(domain, task, path)? {
-            log!("leaving the worktree {path} of {} to {heir}, which goes on working in it", task.id);
-            WorktreeEnd::HandedOver
-        } else {
-            match domain.ports().worktrees().release_finished_worktree(Path::new(path), None, worktree.discard, domain.state().merged_pr(task).is_some()).await {
-                Ok(TaskWorktree::Removed { freed }) => {
-                    log!("deleting the worktree {path} freed {}", alondra_core::machine_incident::bytes_text(freed, alondra_view_model::Lang::En));
-                    WorktreeEnd::Removed
-                }
-                Ok(TaskWorktree::Absent) => WorktreeEnd::Removed,
-                Ok(TaskWorktree::NotAlondras) => WorktreeEnd::UsersOwn,
-                Ok(TaskWorktree::Unsaved(what)) => {
-                    left.push((path.clone(), what));
-                    continue;
-                }
-                Ok(TaskWorktree::Unavailable(why)) => {
-                    unreachable.push(why);
-                    continue;
-                }
-                Err(why) => {
-                    left.push((path.clone(), why));
-                    continue;
-                }
-            }
-        };
-        let command = Command::ReleaseTaskWorktree { task_id: task.id.clone(), path: path.clone(), end };
-        domain.execute_system_command(command).map_err(|error| anyhow::anyhow!("{error}"))?;
-    }
-    if !unreachable.is_empty() {
-        return Err(Unreachable(unreachable.join("; ")).into());
-    }
-    Ok(left)
 }
 
 /// What ended tasks left of their worktrees once git removed the contents: a link to nothing, or a

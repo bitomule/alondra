@@ -776,7 +776,7 @@ async fn worktrees_root_subdirectory_launch_records_the_root_for_reopen_and_canc
     f.domain.stop_sdk_owners();
     command(&f.domain, user(), Command::CancelTask { task_id: "t".into(), reason: None });
     let task = f.domain.state().unwrap().tasks[&TaskId::from("t")].clone();
-    crate::cancelled_worktrees::release_cancelled(&*f.domain, &task).await.unwrap();
+    crate::ended_worktrees::release_all(&*f.domain, &task).await.unwrap();
     assert!(!owned.exists(), "cancellation removes the whole worktree, including its subdirectory");
     assert!(!f.project.join(".git/worktrees/t").exists(), "the repository forgets it");
 }
@@ -841,7 +841,7 @@ async fn worktrees_root_retains_volume_identity_on_the_daemon_disk_after_options
     assert!(!volume.exists(), "checking never replaces the missing volume");
     assert!(Path::new(admin.trim().strip_prefix("gitdir: ").unwrap()).exists());
     let task = f.domain.state().unwrap().tasks[&TaskId::from("t")].clone();
-    assert!(crate::task_worktrees::release_all(&*f.domain, &task).await.unwrap_err().downcast_ref::<crate::task_worktrees::Unreachable>().is_some());
+    assert!(crate::ended_worktrees::release_all(&*f.domain, &task).await.unwrap_err().downcast_ref::<crate::task_worktrees::Unreachable>().is_some());
     assert!(f.domain.state().unwrap().tasks[&TaskId::from("t")].open_worktrees().next().is_some());
     std::fs::rename(f.root.join("unmounted"), &volume).unwrap();
     std::fs::write(&record, original).unwrap();

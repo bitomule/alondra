@@ -7,6 +7,7 @@ use crate::domain_store::StoreError;
 use alondra_domain_model::{Command, DomainState, PrAddressVerdict, PrIdentity, PrRead, ProviderPrKey, PullRequest};
 use alondra_engine_ports::github::{GhFailure, PrObserver, ReadIdentity};
 use anyhow::Result;
+use alondra_daemon_support::locks::Poisonable as _;
 use std::collections::BTreeSet;
 
 /// What one read of a pull request answered: which pull request and at which head, or why not.
@@ -73,7 +74,11 @@ pub fn identify(domain: &dyn Runtime, pr: &PullRequest, read_repository: &str, s
     let state = domain.state();
     let pr_id = state.surviving_pr(&pr.id).clone();
     let Some(known) = state.pull_requests.get(&pr_id).filter(|known| known.is_tracked()) else { return Ok(None) };
+    let head_ref = answer.ok().and_then(|(read, _)| read).map(|read| read.head_ref.clone()).filter(|branch| !branch.is_empty());
     let verdict = verdict(known, &task_branches(&state, known), read_repository, answer);
+    if matches!(verdict, PrAddressVerdict::Confirmed { .. }) && let Some(branch) = &head_ref {
+        domain.store().lock_or_exit("the domain store").record_pr_branch(&pr_id, branch)?;
+    }
     if !pointless(known, read_repository, started, &verdict) {
         let read = PrRead::Address { repository: read_repository.to_owned() };
         match domain.execute_system_command(Command::ObservePrAddress { pr_id: pr_id.clone(), read, read_started_at: started, verdict: verdict.clone() }) {
