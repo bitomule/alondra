@@ -51,7 +51,7 @@ public struct AlondraAPIClient: Sendable {
         switch try await operations.recover(request) {
         case .unknown: return nil
         case let .completed(status, body):
-            guard (200..<300).contains(status) else { throw APIError.from(status: status, body: body) }
+            try APIError.validate(status: status, body: body)
             if endpoint.requiresJSONObjectResponse,
                (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] == nil {
                 throw OperationError.outcomeUnknown
@@ -69,7 +69,7 @@ public struct AlondraAPIClient: Sendable {
         case .unknown: return .unknown
         case .absent: return .absent
         case let .completed(status, body):
-            guard (200..<300).contains(status) else { throw APIError.from(status: status, body: body) }
+            try APIError.validate(status: status, body: body)
             if endpoint.requiresJSONObjectResponse,
                (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] == nil {
                 throw OperationError.outcomeUnknown
@@ -87,7 +87,7 @@ public struct AlondraAPIClient: Sendable {
         switch try await operations.resend(request) {
         case .unknown: return nil
         case let .completed(status, body):
-            guard (200..<300).contains(status) else { throw APIError.from(status: status, body: body) }
+            try APIError.validate(status: status, body: body)
             if endpoint.requiresJSONObjectResponse,
                (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] == nil {
                 throw OperationError.outcomeUnknown
@@ -105,9 +105,7 @@ public struct AlondraAPIClient: Sendable {
         switch try await operations.perform(request) {
         case .unknown: throw OperationError.outcomeUnknown
         case let .completed(status, body):
-            guard (200..<300).contains(status) else {
-                throw APIError.from(status: status, body: body)
-            }
+            try APIError.validate(status: status, body: body)
             if endpoint.requiresJSONObjectResponse, (try? JSONSerialization.jsonObject(with: body)) as? [String: Any] == nil {
                 throw OperationError.outcomeUnknown
             }
