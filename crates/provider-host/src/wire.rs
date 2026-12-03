@@ -911,6 +911,52 @@ mod tests {
         drop(attached);
         assert_eq!(host.join().unwrap(), 0, "no attach reached the host");
     }
+    struct OrchestratorOwner(DataEpoch);
+    impl HostOwner for OrchestratorOwner {
+        fn owner_generation(&self) -> u64 {
+            1
+        }
+        fn epoch(&self) -> &DataEpoch {
+            &self.0
+        }
+        fn host(&self) -> &str {
+            "host-test"
+        }
+        fn wire_execution(&self) -> Execution {
+            Execution::Orchestrator(alondra_agent_protocol::OrchestratorExecution {
+                lane: alondra_agent_protocol::OrchestratorLane::Orchestrator,
+                run_id: "run-test".into(),
+                conversation_id: "conversation-test".into(),
+                generation: 1,
+            })
+        }
+    }
+    // spec: antigravity.turns/task-host-needs-decisions-and-no-orchestrator-host
+    #[test]
+    fn an_orchestrator_is_never_attached_to_a_host_of_a_provider_that_runs_none() {
+        let owner = OrchestratorOwner("epoch-test".into());
+        let control = ControlIdentity { profile_id: "default".into(), account_id: "account-test".into(), host_instance_id: "instance-test".into(), secret: [7; 32], host_release: "0.3.5".into() };
+        let launched = LaunchedAs { host_sha256: "b".repeat(64), executable_sha256: "c".repeat(64), sdk_version: crate::provider::TEST_HOST.sdk.version.into() };
+        let (daemon, host) = UnixStream::pair().unwrap();
+        let hello = Frame::new(Body::Hello(alondra_agent_protocol::Hello {
+            protocol_versions: vec![alondra_agent_protocol::PROTOCOL_VERSION],
+            capabilities: ["streaming_input", "owner_attach", "commit_ack", "exact_decisions", "native_account_policy", "causal_child_continuations"].map(String::from).to_vec(),
+            fence: fence(&owner, &control),
+            host_release: control.host_release.clone(),
+            host_sha256: launched.host_sha256.clone(),
+            sdk_version: launched.sdk_version.clone(),
+        }));
+        let host = std::thread::spawn(move || {
+            let _ = alondra_agent_protocol::FramedWriter::new(host.try_clone().unwrap()).write(&hello);
+            let mut reader = FramedReader::new(host);
+            std::iter::from_fn(|| reader.read().ok().flatten()).count()
+        });
+        let runs_none = HostSpec { orchestrator_capabilities: None, ..crate::provider::TEST_HOST };
+        let attached = Connection::attach(daemon, &owner, &runs_none, &launched, &control, 0, Instant::now() + Duration::from_secs(30));
+        assert!(matches!(&attached, Err(AdapterError::Protocol(error)) if error == "this provider runs no orchestrator"), "{:?}", attached.as_ref().err());
+        drop(attached);
+        assert_eq!(host.join().unwrap(), 0, "nothing reached the host");
+    }
     #[test]
     fn a_task_host_that_cannot_carry_decisions_is_refused_and_an_orchestrator_host_needs_none() {
         let Body::Hello(mut hello) = serde_json::from_slice::<Frame>(include_bytes!("../../agent-protocol/fixtures/hello.json")).unwrap().body else { unreachable!() };
