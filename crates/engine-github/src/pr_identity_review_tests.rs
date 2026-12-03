@@ -27,7 +27,7 @@ fn confirmed(domain: &DomainRuntime, world: &GithubWorld, pr_id: &str, number: u
     let key = world.key_of(number);
     command(domain, Actor::System, &format!("confirmed-{pr_id}"), Command::ObservePrAddress {
         pr_id: pr_id.into(), read: PrRead::Address { repository: "owner/repo".into() }, read_started_at: 1,
-        verdict: PrAddressVerdict::Confirmed { locator: ProviderLocator(format!("PR_node{}", key.0)), key, current_repository: "owner/repo".into() },
+        verdict: PrAddressVerdict::Confirmed { locator: ProviderLocator(format!("PR_node{}", key.0)), key, current_repository: "owner/repo".into(), branch: None },
     });
 }
 
@@ -52,7 +52,7 @@ fn task(domain: &DomainRuntime, task_id: &str, agent: &str) {
 fn register(domain: &DomainRuntime, task_id: &str, agent: &str, pr_id: &str, number: u64, head: &str, base: &str) {
     command(domain, Actor::Agent { agent_id: agent.into() }, &format!("register-{pr_id}"), Command::RegisterPr {
         task_id: task_id.into(), pr_id: pr_id.into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number, head: head.into(), base: base.into(), allowed_methods: vec![MergeMethod::Squash],
+        number, head: head.into(), base: base.into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
 }
 

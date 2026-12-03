@@ -1024,7 +1024,7 @@ impl Machine {
                     let number = self.world.id("pr").trim_start_matches("pr-").parse().expect("a number");
                     let _ = self.run(node, Command::RegisterPr {
                         task_id: task.clone(), pr_id: format!("github.com/acme/app#{number}").into(), host: "github.com".into(), repository: "acme/app".into(), number,
-                        head: PR_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+                        head: PR_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
                     });
                 }
             }

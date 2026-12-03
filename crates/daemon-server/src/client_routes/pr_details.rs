@@ -744,7 +744,7 @@ mod tests {
             launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")), });
         run(&domain, Actor::Agent { agent_id: "agent".into() }, "pr", Command::RegisterPr { task_id: "task".into(),
             pr_id: "pr".into(), host: "github.com".into(), repository: "me/app".into(), number: 7, head: "head1".into(),
-            base: "main".into(), allowed_methods: vec![MergeMethod::Squash] });
+            base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
         present(&domain, "first", "head1");
         let details = PrDetails::default();
         details.record("pr", Details { conflicts: false, ..Default::default() });
@@ -785,7 +785,7 @@ mod tests {
             launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")), });
         run(&domain, Actor::Agent { agent_id: "agent".into() }, "pr", Command::RegisterPr { task_id: "task".into(),
             pr_id: "pr".into(), host: "github.com".into(), repository: "me/app".into(), number: 7, head: "head1".into(),
-            base: "main".into(), allowed_methods: vec![MergeMethod::Squash] });
+            base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
         present(&domain, "first", "head1");
         run(&domain, Actor::System, "merge-failed", Command::SubmitFeedback {
             merge_failure: Some(alondra_domain_model::MergeFailure { number: 7, reason: "review required".into() }), attachments: vec![], presentation_id: "first".into(),
@@ -906,7 +906,7 @@ mod tests {
             apply(Actor::Agent { agent_id: agent.into() }, Command::RegisterPr {
                 task_id: task.into(), pr_id: format!("pr-{number}").into(), host: "github.com".into(),
                 repository: format!("fixture/repo-{number}"), number, head: "a".repeat(40),
-                base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+                base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
             });
         }
         state.validate().unwrap();
@@ -933,7 +933,7 @@ mod tests {
         });
         run(&*domain, Actor::Agent { agent_id: "agent".into() }, "pr", Command::RegisterPr {
             task_id: "task".into(), pr_id: "pr-1".into(), host: "github.com".into(), repository: "fixture/repo".into(),
-            number: 1, head: "a".repeat(40), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+            number: 1, head: "a".repeat(40), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
         });
         let pr = domain.state().unwrap().pull_requests[&"pr-1".into()].clone();
         let client = crate::client_routes::Client::open(domain, &home, Default::default());
@@ -1410,7 +1410,7 @@ mod tests {
         });
         run(&domain, Actor::Agent { agent_id: "agent".into() }, "pr", Command::RegisterPr {
             task_id: "task".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "fixture/repo".into(),
-            number: 1, head: "new-head".into(), base: "release".into(), allowed_methods: vec![MergeMethod::Squash],
+            number: 1, head: "new-head".into(), base: "release".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
         });
         present(&domain, "presentation", "new-head");
         let details = PrDetails::default();
@@ -1445,7 +1445,7 @@ mod tests {
             run(&*domain, Actor::Agent { agent_id: agent.into() }, &format!("pr-{number}"), Command::RegisterPr {
                 task_id: task.into(), pr_id: format!("pr-{number}").into(), host: "github.com".into(),
                 repository: format!("fixture/repo-{number}"), number, head: "a".repeat(40),
-                base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+                base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
             });
         }
         let state = domain.state().unwrap();

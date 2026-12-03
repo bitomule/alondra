@@ -60,7 +60,7 @@ fn registered() -> DomainState {
     sdk_turn(&mut s, "t", "a");
     must(&mut s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "bitomule/musts".into(), number: 113,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     s
 }
@@ -77,7 +77,7 @@ fn only_alondra_can_adopt_and_a_live_task_cannot_be_taken() {
     super::lifecycle_tests::task(&mut s, "new", Some("b"));
     assert_eq!(exec(&mut s, node("b"), Command::RegisterPr {
         task_id: "new".into(), pr_id: PR.into(), host: "github.com".into(), repository: "bitomule/musts".into(), number: 113,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     }).unwrap_err().code, "pr_owned_by_other_task");
 }
 
@@ -353,7 +353,7 @@ fn the_users_cancel_closes_the_pr_with_the_reason_until_github_reports_it_closed
 fn with_a_second_pr(s: &mut DomainState) {
     must(s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: "github.com/acme/site#6".into(), host: "github.com".into(), repository: "acme/site".into(), number: 6,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
 }
 
@@ -501,7 +501,7 @@ fn planned_and_stalled(after_merge: Option<&str>) -> DomainState {
     });
     must(&mut s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "bitomule/musts".into(), number: 113,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     if let Some(reason) = after_merge {
         must(&mut s, node("a"), Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some(reason.into()), waits_for: vec![] });

@@ -252,7 +252,7 @@ fn a_validation_survives_a_round_trip_through_its_stored_form() {
 fn delivered_then_moved() -> DomainState {
     let mut s = implementing();
     must(&mut s, node("b"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 1, head: HEAD1.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash] });
+        number: 1, head: HEAD1.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
     must(&mut s, node("b"), ready(items()));
     hand_over(&mut s, "c", 3);
     let input = crate::replay(&"t".into(), &s.lifecycle_journal[&TaskId::from("t")]).unwrap().pending_inputs()[0].as_str().to_owned();

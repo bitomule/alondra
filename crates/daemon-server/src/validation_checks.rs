@@ -925,7 +925,7 @@ mod tests {
         let pr = PullRequest {
             id: id.clone(), task_id: "t".into(), host: "github.com".into(), repository: repository.into(), number, head: head.into(), base: "main".into(),
             state: alondra_domain_model::PrState::Open, merged_head: None, allowed_methods: vec![], review: None, aliases: Default::default(), address_read_at: 0,
-            identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None,
+            identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None,
         };
         let task = state.tasks.get_mut(&TaskId::from("t")).unwrap();
         if task.pr_id.is_none() { task.pr_id = Some(id.clone()) } else { task.later_prs.push(id.clone()) }
@@ -1118,7 +1118,7 @@ mod tests {
         state.pull_requests.insert(upstream_id.clone(), PullRequest {
             id: upstream_id.clone(), task_id: "up".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1, head: upstream.into(), base: "main".into(),
             state: alondra_domain_model::PrState::Open, merged_head: None, allowed_methods: vec![], review: None, aliases: Default::default(), address_read_at: 0,
-            identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None,
+            identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None,
         });
         let mut up = task(ExecutionRole::Implementer);
         up.id = "up".into();
@@ -1163,6 +1163,7 @@ mod tests {
         let refused = stamp_with(&repo, &CommitReadings::default(), &state, &mut command, &Tips::from([(id, github_base("main", sha('9')))])).unwrap_err();
         assert_eq!(refused.code, "base_missing");
         assert!(refused.message.contains("git fetch origin main"), "{}", refused.message);
+        assert!(refused.message.contains("rebase"), "{}", refused.message);
     }
 
     #[test]
@@ -1294,10 +1295,14 @@ mod tests {
         for commit in &commits {
             readings.read(&repo, Path::new("/worktree"), commit).unwrap();
         }
+        for commit in &commits[1..] {
+            readings.read(&repo, Path::new("/worktree"), commit).unwrap();
+            assert_eq!(repo.reads(commit), 1, "{commit} is one of the last eight and is still kept");
+        }
         readings.read(&repo, Path::new("/worktree"), &commits[0]).unwrap();
         assert_eq!(repo.reads(&commits[0]), 2, "the first of nine was no longer kept");
         readings.read(&repo, Path::new("/worktree"), &commits[8]).unwrap();
-        assert_eq!(repo.reads(&commits[8]), 1, "the last one still is");
+        assert_eq!(repo.reads(&commits[8]), 1, "the newest is still kept after the first came back");
     }
 
     /// What the domain's guard says of a final delivery of the task after Alondra read it as the

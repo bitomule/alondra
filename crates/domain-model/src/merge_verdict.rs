@@ -87,7 +87,7 @@ impl crate::DomainState {
                 observations.push(Command::ObservePrAddress {
                     pr_id: pr_id.clone(), read: crate::PrRead::Address { repository: pr.repository.clone() }, read_started_at: 1_000,
                     verdict: crate::PrAddressVerdict::Confirmed { key, locator: crate::ProviderLocator(format!("PR_{}", pr.number)),
-                        current_repository: pr.repository.clone() },
+                        current_repository: pr.repository.clone(), branch: None },
                 });
             }
             if !self.merge_verdicts.get(&pr_id).is_some_and(|observed| observed.head == head) {

@@ -15,7 +15,7 @@ fn a_planned_update_is_read_back_after_the_store_is_opened_again() {
         seeded(&mut store);
         execute(&mut store, &agent(), "register", Command::RegisterPr {
             task_id: "task-1".into(), pr_id: pr.clone(), host: "github.com".into(), repository: "ana/lumo".into(), number: 7,
-            head: OLD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+            head: OLD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
         });
         execute(&mut store, &Actor::System, "plan", Command::RecordBranchRefresh { pr_id: pr.clone(), from_head: OLD.into(), to_head: NEW.into() });
     }
