@@ -44,12 +44,12 @@ public struct MacServiceWorkspace<AccountContent: View>: View {
     public var body: some View {
         NavigationSplitView {
             MacServiceSidebar(presentation: presentation)
-                .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 440)
                 .searchable(text: Binding(get: { presentation.query }, set: {
                     presentation.send(.queryChanged($0))
                     presentation.send(.searchRequested)
                 }), placement: .sidebar, prompt: "Search")
                 .searchFocused($searchFocused)
+                .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 440)
         } detail: {
             ZStack {
                 MacServiceDetail(presentation: presentation)

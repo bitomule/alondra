@@ -116,8 +116,8 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         return try presentation { $0.sidebarDocument = edited }
     }
 
-    /// The window can draw the sidebar this narrow. What waits stays whole under the list, however
-    /// long the list is, and never over one of its rows.
+    /// At the sidebar's narrowest, what waits stays whole under the list, however long the list is,
+    /// and never over one of its rows.
     func test_sidebar_atItsNarrowestKeepsALargeWaitingCountUnderTheList() throws {
         let store = try sidebar { sections in
             let index = try XCTUnwrap(sections.firstIndex { $0["id"] as? String == "waiting" })
@@ -127,7 +127,7 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
             }
             sections[index]["count"] = 1284
         }
-        assertWindow(size: CGSize(width: 140, height: 640)) { MacServiceSidebar(presentation: store) }
+        assertWindow(size: CGSize(width: 260, height: 640)) { MacServiceSidebar(presentation: store) }
     }
 
     func test_sidebar_atItsNarrowestWrapsALongSpanishNotice() throws {
@@ -141,7 +141,23 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
             notice["action"] = action
             sections[index]["items"] = [notice]
         }
-        assertWindow(size: CGSize(width: 140, height: 640), spanish: true) { MacServiceSidebar(presentation: store) }
+        assertWindow(size: CGSize(width: 260, height: 640), spanish: true) { MacServiceSidebar(presentation: store) }
+    }
+
+    func test_window_opensItsSidebarNoNarrowerThanItsMinimum() throws {
+        var state = MacAppFeature.State()
+        state.macPresentation.sidebarDocument = try document("sidebar-mac")
+        let store = Store(initialState: state) { EmptyReducer<MacAppFeature.State, MacAppFeature.Action>() }
+        let size = CGSize(width: 1300, height: 807)
+        let hosting = NSHostingView(rootView: MacServiceWorkspace(store: store, accountContent: EmptyView(), isActive: false))
+        let window = snapshotWindow(size: size, styleMask: [.titled, .resizable, .fullSizeContentView])
+        defer { window.close() }
+        window.contentView = hosting
+        window.orderFrontRegardless()
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
+        func split(_ view: NSView) -> NSSplitView? { (view as? NSSplitView) ?? view.subviews.lazy.compactMap(split).first }
+        let sidebar = try XCTUnwrap(split(hosting)?.arrangedSubviews.first)
+        XCTAssertGreaterThanOrEqual(sidebar.frame.width, 260)
     }
 
     /// A card arrived while another was open: the open one stays selected and the header says so.
