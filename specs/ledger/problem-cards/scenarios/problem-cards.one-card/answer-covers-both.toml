@@ -1,5 +1,5 @@
 [adequate]
-inputs = "sha256:8559b5c379a306320918dc36999b89622c07703d23cf53ad0b30bdf6ceb4f5a6"
+inputs = "sha256:ea39d77627a2934dd4ad8b1b22484cf68869bc9ebdfb7d7d9c876be8aa1f929b"
 verdict = "met"
 
 [judged]
