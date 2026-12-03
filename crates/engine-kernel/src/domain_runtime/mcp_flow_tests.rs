@@ -106,6 +106,38 @@ fn domain_code(error: StoreError) -> String {
 }
 
 #[test]
+fn absorbed_requests_keep_their_pending_work_through_the_producer_api() {
+    let mut fixture = Fixture::new();
+    for id in ["original", "receiver"] {
+        fixture.user(json!({"kind":"create_request", "request_id":id, "body":"Arreglar las tarjetas"})).unwrap();
+        fixture.manager(json!({"kind":"create_task", "task_id":id, "request_id":id,
+            "title":id, "agent_id":null, "review_prs":false, "dependencies":[], "stack":null, "launch":{"name":format!("app/{id}"), "cwd":"/tmp"}})).unwrap();
+    }
+    let command = json!({"kind":"absorb_task", "task_id":"original", "into_task":"receiver"});
+    let before = fixture.runtime.state().unwrap();
+    assert!(fixture.agent(command.clone()).is_err());
+    assert_eq!(fixture.runtime.state().unwrap(), before);
+    fixture.manager(command).unwrap();
+    let state = fixture.runtime.state().unwrap();
+    assert!(!state.requests[&"original".into()].closed);
+    assert_eq!(state.task_absorptions.get(&"original".into()), Some(&"receiver".into()));
+    let error = fixture.manager(json!({"kind":"close_request", "request_id":"original", "outcome":"tasks_ended",
+        "answer":"La tarea ha terminado y el arreglo está hecho."})).unwrap_err();
+    assert_eq!(domain_code(error), "task_not_active");
+    fixture.manager(json!({"kind":"cancel_task", "task_id":"receiver"})).unwrap();
+    fixture.manager(json!({"kind":"close_request", "request_id":"original", "outcome":"tasks_ended", "answer":"El arreglo está hecho."})).unwrap();
+    let state = fixture.runtime.state().unwrap();
+    assert!(state.requests[&"original".into()].closed);
+    assert!(state.requests[&"original".into()].answer.is_none());
+    let result = state.interactions.values().find(|card| !card.withdrawn
+        && card.system_card == Some(alondra_domain_model::SystemCard::RequestDone)
+        && card.scope == Scope::Orchestrator { request_id: Some("original".into()) }).unwrap();
+    let outcome = alondra_domain_model::request_outcome::DoneCard::from_body(&result.body).unwrap();
+    assert!(outcome.tasks[0].cancelled);
+    assert!(outcome.summary.is_none());
+}
+
+#[test]
 fn existing_mcp_producers_cover_pr_document_and_answer_and_only_the_users_acceptance_completes() {
     let mut fixture = Fixture::new();
 

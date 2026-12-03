@@ -566,6 +566,10 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
     },
+    AbsorbTask {
+        task_id: TaskId,
+        into_task: TaskId,
+    },
     /// What GitHub reports of the open pull request of a task someone closed without delivering
     /// it: Alondra delivers it, records its merge, or lets the task be cancelled once it is closed.
     SettleOpenPr {
