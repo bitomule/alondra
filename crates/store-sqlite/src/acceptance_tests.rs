@@ -335,7 +335,7 @@ fn setup_variant(store: &mut DomainStore, variants: &Value, name: &str) {
                 number: field(pr, "number").as_u64().unwrap(),
                 head: string(field(pr, "head")).into(),
                 base: "main".into(),
-                allowed_methods: vec![MergeMethod::Squash],
+                allowed_methods: vec![MergeMethod::Squash], branch: None,
             },
         );
         let targets = variant_targets(store, variants, name);
@@ -361,7 +361,7 @@ fn setup_variant(store: &mut DomainStore, variants: &Value, name: &str) {
         setup_command(store, &format!("setup-identity-{name}"), Actor::System, Command::ObservePrAddress {
             pr_id: pr.id.clone(), read: alondra_domain_model::PrRead::Address { repository: pr.repository.clone() }, read_started_at: 1_000,
             verdict: alondra_domain_model::PrAddressVerdict::Confirmed { key: alondra_domain_model::ProviderPrKey(pr.id.0.clone()),
-                locator: alondra_domain_model::ProviderLocator(format!("PR_{}", pr.id)), current_repository: pr.repository.clone() },
+                locator: alondra_domain_model::ProviderLocator(format!("PR_{}", pr.id)), current_repository: pr.repository.clone(), branch: None },
         });
         setup_command(
             store,
@@ -711,7 +711,7 @@ fn shared_catalog_domain_and_sql_cases() {
                 run(&mut store, &format!("{case_id}-identity-{pr_id}"), Actor::System, Command::ObservePrAddress {
                     pr_id: pr_id.clone(), read: alondra_domain_model::PrRead::Address { repository: pr.repository.clone() }, read_started_at: 1_000,
                     verdict: alondra_domain_model::PrAddressVerdict::Confirmed { key: alondra_domain_model::ProviderPrKey(pr_id.0.clone()),
-                        locator: alondra_domain_model::ProviderLocator(format!("PR_{pr_id}")), current_repository: pr.repository.clone() },
+                        locator: alondra_domain_model::ProviderLocator(format!("PR_{pr_id}")), current_repository: pr.repository.clone(), branch: None },
                 }).unwrap();
             }
             run(&mut store, &format!("{case_id}-verdict-{pr_id}"), Actor::System,

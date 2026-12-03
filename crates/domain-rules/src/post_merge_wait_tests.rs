@@ -55,7 +55,7 @@ fn task_with_pr(s: &mut DomainState, task: &str, agent: &str, title: &str, numbe
     must(s, node(agent), Command::StartTask { task_id: task.into() });
     must(s, node(agent), Command::RegisterPr {
         task_id: task.into(), pr_id: format!("pr-{task}").into(), host: "github.com".into(), repository: "owner/repo".into(), number,
-        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
 }
 

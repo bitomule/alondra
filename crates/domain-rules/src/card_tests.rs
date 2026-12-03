@@ -240,7 +240,7 @@ fn present(id: &str, targets: Vec<DeliveryTarget>, is_final: bool, card: CardSpe
 fn register_pr(s: &mut DomainState) {
     ok(s, agent(), Command::RegisterPr {
         task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 7, head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number: 7, head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
 }
 fn pr_target() -> Vec<DeliveryTarget> {
@@ -999,7 +999,7 @@ fn inbox_ids(s: &DomainState) -> Vec<String> {
 fn register_pr_of(s: &mut DomainState, actor: Actor, task: &str, pr: &str, number: u64) {
     ok(s, actor, Command::RegisterPr {
         task_id: task.into(), pr_id: pr.into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number, head: format!("head-{pr}"), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number, head: format!("head-{pr}"), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
 }
 fn present_pr(s: &mut DomainState, actor: Actor, task: &str, id: &str, pr: &str) {

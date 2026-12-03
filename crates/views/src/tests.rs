@@ -446,7 +446,7 @@ fn a_question_about_a_pr_is_its_own_card_and_no_card_holds_another() {
             state: PrState::Open,
             merged_head: None,
             allowed_methods: vec![],
-            review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None,
+            review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None,
         },
     );
     state.interactions.insert(
@@ -522,7 +522,7 @@ fn pr_fixture() -> DomainState {
             state: PrState::Open,
             merged_head: None,
             allowed_methods: vec![],
-            review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None,
+            review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None,
         },
     );
     state.interactions.insert(
@@ -1848,7 +1848,7 @@ fn pull_request_detail_uses_live_title_body_and_branch_names() {
         id: "pr-1".into(), task_id: "t-1".into(), host: "github.com".into(),
         repository: "owner/repo".into(), number: 154, head: "0123456789abcdef".into(),
         base: "main".into(), state: PrState::Open, merged_head: None,
-        allowed_methods: vec![], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None,
+        allowed_methods: vec![], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None,
     });
     let mut live = LiveSnapshot::default();
     live.pull_requests.push(LivePullRequest {
@@ -5850,7 +5850,7 @@ fn presented_pr() -> DomainState {
     for (actor, command) in [
         (agent.clone(), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(),
             repository: "owner/repo".into(), number: 1, head: "head1".into(), base: "main".into(),
-            allowed_methods: vec![MergeMethod::Squash] }),
+            allowed_methods: vec![MergeMethod::Squash], branch: None }),
         (agent, Command::PresentResult { checklist: Vec::new(), attachments: vec![], task_id: "t".into(), interaction_id: "d".into(),
             body: "Ready".into(), targets: vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "head1".into() }],
             is_final: true, nothing_to_review: false, card: alondra_domain_model::CardSpec::delivery("Review the result", &[], true) }),
@@ -10027,7 +10027,7 @@ fn outcome_state() -> DomainState {
         state.pull_requests.insert(id.clone(), PullRequest {
             id: id.clone(), task_id: task.into(), host: "github.com".into(), repository: "owner/alondra".into(), number,
             head: "head1".into(), base: "main".into(), state: PrState::Merged, merged_head: Some("head1".into()),
-            allowed_methods: vec![MergeMethod::Squash], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None,
+            allowed_methods: vec![MergeMethod::Squash], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None,
         });
         state.tasks.get_mut(&task.into()).unwrap().pr_id = Some(id);
     }

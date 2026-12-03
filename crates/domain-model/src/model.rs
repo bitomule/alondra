@@ -697,6 +697,10 @@ pub struct PullRequest {
     /// confirms it: a repeated read asks once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relocation_asked_at: Option<Millis>,
+    /// The branch the pull request comes from: a hint from the node that registered it, then the
+    /// one the first good read of GitHub gave. A new head on it is still the same pull request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
 }
 fn unread(at: &Millis) -> bool {
     *at == 0
@@ -708,7 +712,7 @@ impl PullRequest {
         state: PrState, merged_head: Option<String>, allowed_methods: Vec<MergeMethod>) -> Self {
         PullRequest {
             id, task_id, host, repository, number, head, base, state, merged_head, allowed_methods, review: None,
-            aliases: BTreeSet::new(), address_read_at: 0, identity: PrIdentity::Unverified, tracking: PrTracking::Tracked, missing: None, relocation_asked_at: None,
+            aliases: BTreeSet::new(), address_read_at: 0, identity: PrIdentity::Unverified, tracking: PrTracking::Tracked, missing: None, relocation_asked_at: None, branch: None,
         }
     }
     pub fn is_tracked(&self) -> bool {

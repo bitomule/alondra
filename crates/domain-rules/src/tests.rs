@@ -805,7 +805,7 @@ fn register(s: &mut DomainState) {
             number: 1,
             head: "head1".into(),
             base: "main".into(),
-            allowed_methods: vec![MergeMethod::Squash],
+            allowed_methods: vec![MergeMethod::Squash], branch: None,
         },
     )
     .unwrap();
@@ -819,7 +819,7 @@ fn register_with(host: &str, head: &str) -> Command {
         number: 1,
         head: head.into(),
         base: "main".into(),
-        allowed_methods: vec![MergeMethod::Squash],
+        allowed_methods: vec![MergeMethod::Squash], branch: None,
     }
 }
 #[test]
@@ -874,7 +874,7 @@ fn the_owning_task_corrects_its_registration_of_the_same_pr() {
             number: 9,
             head: "head3".into(),
             base: "main".into(),
-            allowed_methods: vec![MergeMethod::Squash],
+            allowed_methods: vec![MergeMethod::Squash], branch: None,
         },
         "invalid_input",
     );
@@ -887,7 +887,7 @@ fn with_second_task(s: &mut DomainState) {
 }
 fn second_task_registers(pr_id: &str, host: &str, repository: &str, number: u64) -> Command {
     Command::RegisterPr { task_id: "t2".into(), pr_id: pr_id.into(), host: host.into(), repository: repository.into(),
-        number, head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash] }
+        number, head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None }
 }
 #[test]
 fn the_same_repository_and_number_on_another_host_is_another_pr() {
@@ -1198,7 +1198,7 @@ fn lifetime_pr_survives_cancel_reopen_and_register_is_noop() {
     register(&mut s);
     let before = s.clone();
     let again = exec(&mut s, agent(), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(),
-        repository: "owner/repo".into(), number: 1, head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash] });
+        repository: "owner/repo".into(), number: 1, head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
     assert_eq!(again.unwrap_err().code, "no_effect", "registering the same PR again is refused, never a second confirmation");
     assert_eq!(before, s);
     exec(
@@ -1229,7 +1229,7 @@ fn lifetime_pr_survives_cancel_reopen_and_register_is_noop() {
             number: 2,
             head: "other".into(),
             base: "main".into(),
-            allowed_methods: vec![MergeMethod::Squash],
+            allowed_methods: vec![MergeMethod::Squash], branch: None,
         },
     )
     .unwrap();
@@ -2125,7 +2125,7 @@ fn reassign_fences_old_agent_and_preserves_historical_author() {
             number: 1,
             head: "head1".into(),
             base: "main".into(),
-            allowed_methods: vec![MergeMethod::Squash],
+            allowed_methods: vec![MergeMethod::Squash], branch: None,
         },
         "not_assigned",
     );
@@ -2382,6 +2382,7 @@ fn stack_readiness_is_explicit_and_merge_requires_upstream_merge_and_retarget() 
             head: "head-down".into(),
             base: "upstream-branch".into(),
             allowed_methods: vec![MergeMethod::Squash],
+            branch: None,
         },
     )
     .unwrap();
@@ -3378,7 +3379,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
             revision_id: ids.revision.into(), accepted: true }, false),
         (Command::RegisterPr { task_id: ids.task.into(), pr_id: "fresh-pr".into(),
             host: "github.com".into(), repository: "owner/repo".into(), number: 9,
-            head: "head9".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash] }, false),
+            head: "head9".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None }, false),
         (Command::LinkInteractionSubject { interaction_id: ids.interaction.into(),
             subject: InteractionSubject::PullRequest { pr_id: ids.pr.into() } }, false),
         (Command::PresentResult { checklist: Vec::new(), attachments: vec![], task_id: ids.task.into(),
@@ -3604,7 +3605,7 @@ fn unknown_and_foreign_ids_are_typed_rejections_never_panics() {
     exec(&mut s, b.clone(), Command::StartTask { task_id: "t2".into() }).unwrap();
     exec(&mut s, b.clone(), Command::RegisterPr { task_id: "t2".into(), pr_id: "pr2".into(),
         host: "github.com".into(), repository: "owner/repo".into(), number: 2,
-        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash] }).unwrap();
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None }).unwrap();
     exec(&mut s, b.clone(), Command::CreateDocument { task_id: "t2".into(), document_id: "doc2".into(),
         title: "Doc".into(), revision_id: "rev2".into(), content_digest: "c".repeat(64),
         content_reference: "files/c".into(), role: "spec".into() }).unwrap();
@@ -4311,7 +4312,7 @@ fn a_delivery_stacked_on_an_open_pr_is_no_card_until_that_pr_merges_and_then_one
     exec(&mut s, agent_b(), Command::StartTask { task_id: "down".into() }).unwrap();
     exec(&mut s, agent_b(), Command::RegisterPr {
         task_id: "down".into(), pr_id: "pr-down".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 2, head: "head-down".into(), base: "upstream-branch".into(), allowed_methods: vec![MergeMethod::Squash],
+        number: 2, head: "head-down".into(), base: "upstream-branch".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     }).unwrap();
     let delivered = exec(&mut s, agent_b(), Command::PresentResult {
         checklist: Vec::new(),
@@ -5080,7 +5081,7 @@ fn cards_about_a_pr_named_by_its_repository_get_an_id_the_apps_can_open() {
     let mut s = fixture();
     exec(&mut s, agent(), Command::RegisterPr { task_id: "t".into(), pr_id: "github.com/owner/repo#1".into(),
         host: "github.com".into(), repository: "owner/repo".into(), number: 1, head: "head1".into(), base: "main".into(),
-        allowed_methods: vec![MergeMethod::Squash] }).unwrap();
+        allowed_methods: vec![MergeMethod::Squash], branch: None }).unwrap();
     let pr = &s.pull_requests[&"github.com/owner/repo#1".into()];
     assert_eq!(pr.slug(), "t");
     assert!(alondra_core::id::valid(&format!("problem-merge-{}-abc123", pr.slug())));
@@ -5270,7 +5271,7 @@ fn accepting_a_pr_authorizes_its_merge_by_the_method_set_in_settings() {
         }
         assert_eq!(s.merge_method, preferred);
         exec(&mut s, agent(), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(),
-            repository: "owner/repo".into(), number: 1, head: "head1".into(), base: "main".into(), allowed_methods: allowed.clone() }).unwrap();
+            repository: "owner/repo".into(), number: 1, head: "head1".into(), base: "main".into(), allowed_methods: allowed.clone(), branch: None }).unwrap();
         present(&mut s, "d", pr_targets());
         exec(&mut s, user(), Command::AcceptDelivery { presentation_id: "d".into(), targets: pr_targets() }).unwrap();
         let methods: Vec<MergeMethod> = s.merge_authorizations.values().map(|a| a.method).collect();

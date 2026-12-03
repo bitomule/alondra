@@ -3716,7 +3716,7 @@ for line in sys.stdin:
             apply_seed_command(domain, Actor::System, &format!("checked-{}", pr.id), Command::ObservePrAddress { pr_id: pr.id.clone(),
                 read: alondra_domain_model::PrRead::Address { repository: pr.repository.clone() }, read_started_at: 1_000,
                 verdict: alondra_domain_model::PrAddressVerdict::Confirmed { key: crate::domain_merges::fake_key(pr.number),
-                    locator: alondra_domain_model::ProviderLocator(format!("PR_{}", pr.number)), current_repository: pr.repository.clone() } });
+                    locator: alondra_domain_model::ProviderLocator(format!("PR_{}", pr.number)), current_repository: pr.repository.clone(), branch: None } });
         }
     }
 
@@ -3737,7 +3737,7 @@ for line in sys.stdin:
         });
         apply_seed_command(domain, agent.clone(), "register-pr", Command::RegisterPr {
             task_id: "task".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "me/app".into(),
-            number: 7, head: "0123456789abcdef".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+            number: 7, head: "0123456789abcdef".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
         });
         apply_seed_command(domain, agent, "present", Command::PresentResult {
             checklist: Vec::new(),
@@ -3827,7 +3827,7 @@ for line in sys.stdin:
             id: id.into(), task_id: "t-1".into(), host: "github.com".into(),
             repository: "bitomule/alondra".into(), number: 154,
             head: "bbbbbbbb2222".into(), base: "main".into(), state: PrState::Open,
-            merged_head: None, allowed_methods: vec![MergeMethod::Merge], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None,
+            merged_head: None, allowed_methods: vec![MergeMethod::Merge], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None,
         });
         let reviewed = ActionId::new(Verb::Changes, id, 1, Some("aaaaaaaa".into())).unwrap();
         let reply = changed_pr_head(&state, &reviewed, Lang::Es).unwrap();
@@ -4169,7 +4169,7 @@ for line in sys.stdin:
         for (id, repository, number, head) in [("app", "me/app", 7, "0123456789abcdef"), ("site", "me/site", 6, "fedcba9876543210")] {
             apply_seed_command(domain, agent.clone(), id, Command::RegisterPr {
                 task_id: "task".into(), pr_id: alondra_domain_model::hosted_pr_id("github.com", repository, number), host: "github.com".into(), repository: repository.into(),
-                number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+                number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
             });
         }
         let site = alondra_domain_model::hosted_pr_id("github.com", "me/site", 6);
@@ -4227,7 +4227,7 @@ for line in sys.stdin:
         let agent = Actor::Agent { agent_id: "agent-a".into() };
         apply_seed_command(&*domain, agent.clone(), "docs", Command::RegisterPr {
             task_id: "task".into(), pr_id: docs.clone(), host: "github.com".into(), repository: "me/docs".into(),
-            number: 3, head: "abcdefabcdefabcd".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+            number: 3, head: "abcdefabcdefabcd".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
         });
         apply_seed_command(&*domain, agent, "present-again", Command::PresentResult {
             checklist: Vec::new(), attachments: vec![], task_id: "task".into(), interaction_id: "result-2".into(), body: "Ready".into(),
@@ -4292,7 +4292,7 @@ for line in sys.stdin:
         for (pr, repository, number) in prs {
             commands.push((agent.clone(), Command::RegisterPr {
                 task_id: "task".into(), pr_id: (*pr).clone(), host: "github.com".into(), repository: (*repository).into(),
-                number: *number, head: "0123456789abcdef".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash] }));
+                number: *number, head: "0123456789abcdef".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None }));
         }
         commands.push((agent, Command::PresentResult {
             checklist: Vec::new(), attachments: vec![], task_id: "task".into(), interaction_id: "result".into(), body: "Ready".into(),
@@ -4313,7 +4313,7 @@ for line in sys.stdin:
         let (kept, copy) = (alondra_domain_model::hosted_pr_id("github.com", "ana/lumo", 42), alondra_domain_model::hosted_pr_id("github.com", "lumo-org/lumo", 42));
         let mut commands = task_with_prs(&[(&kept, "ana/lumo", 42), (&copy, "lumo-org/lumo", 42)]);
         commands.push(observed(&kept, "ana/lumo", PrAddressVerdict::Confirmed { key: ProviderPrKey("key-a".into()),
-            locator: ProviderLocator("locator-a".into()), current_repository: "lumo-org/lumo".into() }));
+            locator: ProviderLocator("locator-a".into()), current_repository: "lumo-org/lumo".into(), branch: None }));
         let state = state_after(commands);
         assert_eq!(state.pull_requests[&copy].tracking, alondra_domain_model::PrTracking::Superseded { by: kept.clone() });
         (state, kept, copy)
@@ -4412,7 +4412,7 @@ for line in sys.stdin:
 
         let mut commands = task_with_prs(&[(&pr, "me/app", 7)]);
         commands.push(observed(&pr, "me/app", alondra_domain_model::PrAddressVerdict::Confirmed { key: alondra_domain_model::ProviderPrKey("key-a".into()),
-            locator: alondra_domain_model::ProviderLocator("locator-a".into()), current_repository: "me/app".into() }));
+            locator: alondra_domain_model::ProviderLocator("locator-a".into()), current_repository: "me/app".into(), branch: None }));
         let read = state_after(commands);
         let elsewhere = AnotherPrThere(Default::default());
         let looked_for = std::sync::Mutex::new(Vec::new());
@@ -4984,7 +4984,7 @@ async fn replaying_changes_from_an_older_pr_card_applies_once_to_the_current_del
     let head = "1".repeat(40);
     apply_seed_command(&*domain, node.clone(), "register-pr", Command::RegisterPr {
         task_id: "task".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "acme/widgets".into(),
-        number: 7, head: head.clone(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number: 7, head: head.clone(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     let present = |interaction: &str, text: &str| Command::PresentResult {
         checklist: vec![], attachments: vec![], task_id: "task".into(), interaction_id: interaction.into(), body: text.into(),

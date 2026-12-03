@@ -102,6 +102,7 @@ incremental_rust_test(
         "//:specs/task-flow/boundary.toml",
         "//crates/daemon-server:task_flow_files",
         "//crates/domain-model:scanned_sources",
+        "//crates/engine-github:task_flow_files",
         "//crates/engine-ports:task_flow_files",
     ],
     crate_name = "alondra_domain_rules",

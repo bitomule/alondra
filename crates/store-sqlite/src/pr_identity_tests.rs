@@ -30,12 +30,12 @@ fn id(repository: &str, number: u64) -> PrId {
 fn register(store: &mut DomainStore, task: &str, by: &Actor, repository: &str, number: u64) {
     execute(store, by, &format!("register-{task}-{repository}#{number}"), Command::RegisterPr {
         task_id: task.into(), pr_id: id(repository, number), host: "github.com".into(), repository: repository.into(), number,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
 }
 
 fn confirmed(key: &str, current: &str) -> PrAddressVerdict {
-    PrAddressVerdict::Confirmed { key: ProviderPrKey(key.into()), locator: ProviderLocator(format!("locator-{key}")), current_repository: current.into() }
+    PrAddressVerdict::Confirmed { key: ProviderPrKey(key.into()), locator: ProviderLocator(format!("locator-{key}")), current_repository: current.into(), branch: None }
 }
 
 fn observe(pr: &PrId, via: &str, at: Millis, verdict: PrAddressVerdict) -> Command {
@@ -255,7 +255,7 @@ fn a_new_pr_at_a_finished_pr_address_is_stored_beside_it_under_its_own_id() {
     let earlier = id(OLD, 42);
     execute(&mut store, &Actor::Agent { agent_id: "agent-2".into() }, "register-again", Command::RegisterPr {
         task_id: "task-2".into(), pr_id: earlier.clone(), host: "github.com".into(), repository: OLD.into(), number: 42,
-        head: "2222222222222222222222222222222222222222".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: "2222222222222222222222222222222222222222".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     let committed = store.load().unwrap();
     let own = PrId(format!("{earlier}~2"));

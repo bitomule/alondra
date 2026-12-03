@@ -171,7 +171,7 @@ pub fn unit(shape: Shape) -> DomainState {
         seed.run(node.clone(), Command::RegisterPr {
             task_id: task.as_str().into(), pr_id: pr.as_str().into(), host: "github.com".into(),
             repository: "synthetic/project".into(), number: 1, head: "head-1".into(), base: "main".into(),
-            allowed_methods: vec![MergeMethod::Squash],
+            allowed_methods: vec![MergeMethod::Squash], branch: None,
         });
     }
     let targets = match shape {
