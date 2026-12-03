@@ -247,6 +247,7 @@ filegroup(
         "src/format.rs",
         "src/runner.rs",
         "cases/requesting-changes-on-a-delivery-takes-the-task-out-of-review/scenario.toml",
+        "cases/a-node-waiting-on-a-cancelled-task-is-told-and-goes-on/scenario.toml",
     ],
     visibility = ["//:__pkg__"],
 )
