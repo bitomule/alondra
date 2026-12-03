@@ -1,0 +1,64 @@
+# spec: usage-hold.move-to-another-account/moves-when-the-cache-expires-before-the-reset
+name = "a task the weekly limit of its account holds, whose prompt cache expires long before the reset, goes on in the same conversation on the other account with room"
+max_virtual = "6h"
+
+[world]
+accounts = ["default", "work"]
+
+[[step]]
+do = "request"
+text = "Write the API reference"
+task = "t1"
+title = "Write the API reference"
+
+[[step]]
+do = "node"
+task = "t1"
+account = "default"
+
+[[step]]
+do = "conversation"
+task = "t1"
+tokens = 50000
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "weekly_usage"
+account = "work"
+used = 0.1
+
+[[step]]
+do = "weekly_limit"
+account = "default"
+resets_in = "72h"
+
+[[step]]
+do = "advance"
+by = "2m"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "the-task-goes-on-on-work-in-its-own-session"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 2
+running = 1
+sessions = 1
+last_account = "work"
+
+[[step.expect]]
+check = "no_cards"
+task = "t1"

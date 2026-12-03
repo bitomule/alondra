@@ -2,7 +2,7 @@
 //! its usage limit holds on.
 use super::*;
 use alondra_core::usage::{UsageReading, WindowKind, WindowReading};
-use alondra_domain_model::TaskId;
+use alondra_domain_model::{TaskId, WaitingTask, account_to_go_on, waiting_keeps_the_cache};
 use alondra_core::accounts::{AccountBilling, AccountState, AccountStatus};
 
 const MINUTE: Millis = 60_000;
@@ -403,7 +403,7 @@ fn waiting(last: Option<Millis>, resets: Option<Millis>) -> WaitingTask {
 }
 
 fn goes_on(world: &World, task: &WaitingTask, shares: bool) -> Option<String> {
-    account_to_go_on(&world.state, alondra_core::accounts::Policy::Margin, task, &|_| shares, at(10, 0)).map(|account| account.to_string())
+    account_to_go_on(&world.state, alondra_core::accounts::Policy::Margin, task, &|_| shares, at(10, 0), "2026-12-03").map(|account| account.to_string())
 }
 
 // spec: usage-hold.move-to-another-account/moves-when-the-cache-expires-before-the-reset
@@ -439,7 +439,7 @@ fn with_no_other_account_with_room_the_task_waits_until_a_reading_shows_one() {
     let task = waiting(Some(at(9, 58)), Some(at(10, 0) + 3 * DAY));
     assert_eq!(goes_on(&world, &task, true), None);
     world.reading(Provider::Claude, "work", at(13, 0), 0.15);
-    assert_eq!(account_to_go_on(&world.state, alondra_core::accounts::Policy::Margin, &task, &|_| true, at(13, 0)).map(|account| account.to_string()).as_deref(), Some("work"));
+    assert_eq!(account_to_go_on(&world.state, alondra_core::accounts::Policy::Margin, &task, &|_| true, at(13, 0), "2026-12-03").map(|account| account.to_string()).as_deref(), Some("work"));
 }
 
 // spec: usage-hold.move-to-another-account/distribution-chooses-the-account

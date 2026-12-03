@@ -1,0 +1,76 @@
+# spec: usage-hold.move-to-another-account/waits-when-the-cache-outlives-the-wait
+name = "a task the 5-hour limit of its account holds for half an hour, whose prompt cache would still be alive at the reset, waits on its account and goes on there when the limit resets"
+max_virtual = "3h"
+
+[world]
+accounts = ["default", "work"]
+
+[[step]]
+do = "request"
+text = "Write the API reference"
+task = "t1"
+title = "Write the API reference"
+
+[[step]]
+do = "node"
+task = "t1"
+account = "default"
+
+[[step]]
+do = "conversation"
+task = "t1"
+tokens = 50000
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "weekly_usage"
+account = "work"
+used = 0.1
+
+[[step]]
+do = "weekly_limit"
+account = "default"
+resets_in = "30m"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "advance"
+by = "29m"
+
+[[step]]
+do = "checkpoint"
+name = "the-task-still-waits-on-its-own-account"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 1
+running = 0
+sessions = 1
+last_account = "default"
+
+[[step]]
+do = "advance"
+by = "2m"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "the-task-goes-on-on-its-account-after-the-reset"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 2
+running = 1
+sessions = 1
+last_account = "default"
