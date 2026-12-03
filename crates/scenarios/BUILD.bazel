@@ -96,6 +96,7 @@ filegroup(
     srcs = [
         "cases/new-session-that-hit-the-limit-goes-on-itself/scenario.toml",
         "cases/usage-limit-hours-later-starts-a-new-session/scenario.toml",
+        "cases/role-change-waits-for-the-account-limit-reset/scenario.toml",
     ],
     visibility = ["//:__pkg__"],
 )
@@ -129,7 +130,7 @@ rust_link_test(
 sh_test(
     name = "scenarios_test",
     size = "medium",
-    shard_count = 21,
+    shard_count = 22,
     srcs = ["run_scenarios.sh"],
     data = [":host_relay", ":scenarios_runner"] + glob(["cases/**"]),
     env = {"HOME": ".", "TEST_EXECS": "own-sandbox", "TZ": "UTC"} | RELAY_ENV,
@@ -230,6 +231,16 @@ filegroup(
         "src/format.rs",
         "src/runner.rs",
     ] + glob(["cases/a-full-build-disk-holds-its-project-and-says-which/**"]),
+    visibility = ["//:__pkg__"],
+)
+
+filegroup(
+    name = "task_flow_files",
+    srcs = [
+        "src/format.rs",
+        "src/runner.rs",
+        "cases/requesting-changes-on-a-delivery-takes-the-task-out-of-review/scenario.toml",
+    ],
     visibility = ["//:__pkg__"],
 )
 

@@ -1,0 +1,99 @@
+# spec: task-flow.changes-requested/works-behind-its-own-command
+# spec: task-flow.changes-requested/leaves-review
+name = "requesting changes on a delivered pull request takes the task out of review, and it keeps working while its node runs a command it left in the background"
+max_virtual = "3h"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "csv-export"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 7
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d1"
+prs = [7]
+body = "The CSV export is ready"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "delivered"
+screens = ["tasks", "task:t1"]
+
+[[step.expect]]
+check = "task_state"
+task = "t1"
+state = "for_your_review"
+
+[[step]]
+do = "press"
+presentation = "pr7"
+action = "changes"
+text = "Rename the column"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "background"
+task = "t1"
+command = "bazel test //app:snapshots"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "advance"
+by = "1h"
+
+[[step]]
+do = "checkpoint"
+name = "changes-requested"
+screens = ["tasks", "task:t1"]
+
+[[step.expect]]
+check = "task_state"
+task = "t1"
+state = "running"
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t1"
+text = "Making changes"
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t1"
+text = "For review"
+present = false
