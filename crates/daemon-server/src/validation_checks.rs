@@ -112,7 +112,10 @@ type Slot = Arc<std::sync::Mutex<Option<Arc<EngineReading>>>>;
 /// of it serves every call; a call that needs a commit another call is reading waits for that
 /// reading. A reading git could not finish is not kept.
 #[derive(Default)]
-pub struct CommitReadings(std::sync::Mutex<std::collections::VecDeque<(String, Slot)>>);
+pub struct CommitReadings(
+    std::sync::Mutex<std::collections::VecDeque<(String, Slot)>>,
+    #[cfg(test)] std::sync::Mutex<Option<std::sync::mpsc::Sender<String>>>,
+);
 
 impl CommitReadings {
     fn slot(&self, commit: &str) -> Slot {
@@ -131,7 +134,14 @@ impl CommitReadings {
 
     fn read(&self, port: &dyn SpecWorktrees, root: &std::path::Path, commit: &str) -> Result<Arc<EngineReading>, String> {
         let slot = self.slot(commit);
-        let mut held = slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut held = match slot.try_lock() {
+            Ok(held) => held,
+            Err(std::sync::TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => {
+                self.waits(commit);
+                slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+            }
+        };
         if let Some(reading) = &*held {
             return Ok(reading.clone());
         }
@@ -143,6 +153,16 @@ impl CommitReadings {
         *held = Some(reading.clone());
         Ok(reading)
     }
+
+    #[cfg(test)]
+    fn waits(&self, commit: &str) {
+        if let Some(told) = &*self.1.lock().unwrap() {
+            let _ = told.send(format!("waits for the reading of {commit}"));
+        }
+    }
+
+    #[cfg(not(test))]
+    fn waits(&self, _: &str) {}
 }
 
 pub(crate) fn stamp_with(port: &dyn SpecWorktrees, readings: &CommitReadings, state: &DomainState, command: &mut Command, tips: &Tips) -> Result<(), DomainError> {
@@ -580,8 +600,8 @@ mod tests {
         reads: Mutex<BTreeMap<String, usize>>,
         /// Commits git fails to read.
         failing: Mutex<BTreeSet<String>>,
-        /// Told when the next read starts, which then waits for the gate.
-        entered: Mutex<Option<std::sync::mpsc::Sender<()>>>,
+        /// Told each time git starts reading a commit; the first read then waits for the gate.
+        entered: Mutex<Option<std::sync::mpsc::Sender<String>>>,
         gate: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
         /// The best common ancestor of a commit and a base's tip, where the history is not linear.
         forks: Mutex<BTreeMap<(String, String), String>>,
@@ -618,8 +638,8 @@ mod tests {
         fn head_commit(&self, _: &Path) -> Result<String, String> { Ok(self.head.lock().unwrap().clone()) }
         fn commit(&self, _: &Path, commit: &str) -> Result<SpecSource, String> {
             *self.reads.lock().unwrap().entry(commit.to_owned()).or_default() += 1;
-            if let Some(entered) = self.entered.lock().unwrap().take() {
-                entered.send(()).unwrap();
+            if let Some(entered) = &*self.entered.lock().unwrap() {
+                let _ = entered.send(format!("git reads {commit}"));
             }
             let gate = self.gate.lock().unwrap().take();
             if let Some(gate) = gate {
@@ -1208,9 +1228,10 @@ mod tests {
         let head = implemented(&repo);
         let state = std::sync::Arc::new(validated(&repo, &head, false));
         let readings = std::sync::Arc::new(CommitReadings::default());
-        let (entered, started) = std::sync::mpsc::channel();
+        let (told, events) = std::sync::mpsc::channel();
         let (release, gate) = std::sync::mpsc::channel();
-        *repo.entered.lock().unwrap() = Some(entered);
+        *repo.entered.lock().unwrap() = Some(told.clone());
+        *readings.1.lock().unwrap() = Some(told);
         *repo.gate.lock().unwrap() = Some(gate);
         let stamped = |subject: &'static str, kind: ValidationKind| {
             let (repo, readings, state) = (repo.clone(), readings.clone(), state.clone());
@@ -1220,16 +1241,9 @@ mod tests {
             })
         };
         let first = stamped("billing/unit", ValidationKind::Suite);
-        started.recv().unwrap();
+        assert_eq!(events.recv().unwrap(), format!("git reads {head}"));
         let second = stamped("billing.partial/part", ValidationKind::Adequate);
-        let holders = || readings.0.lock().unwrap().iter().find(|(sha, _)| *sha == head).map_or(0, |(_, slot)| Arc::strong_count(slot));
-        for _ in 0..1_000_000 {
-            if holders() >= 3 {
-                break;
-            }
-            tokio::task::yield_now().await;
-        }
-        assert_eq!(holders(), 3, "the second call holds the reading the first is still making");
+        assert_eq!(events.recv().unwrap(), format!("waits for the reading of {head}"), "the second record arrived while git was still reading for the first");
         release.send(()).unwrap();
         let (unit, part) = (first.await.unwrap().unwrap(), second.await.unwrap().unwrap());
         assert!(!recorded_inputs(&unit).is_empty() && !recorded_inputs(&part).is_empty());
