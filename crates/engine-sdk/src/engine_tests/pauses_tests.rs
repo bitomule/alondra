@@ -827,3 +827,51 @@ async fn a_users_pause_on_a_node_whose_resume_waits_behind_a_pause_of_alondras_t
     assert_eq!(node.domain.admission().paused(&*node.domain, &agent).map(|paused| paused.reason), Some(Reason::ByUser), "a free slot does not bring it back");
 }
 
+
+#[cfg(not(feature = "real-hosts"))]
+/// The gate still owed a node it let back the word to carry on, and the daemon restarted while the
+/// node's host was closed. Its first look tells it while it holds the gate, and what the node is told
+/// asks for a host that takes it over: that host waits for a slot of the same gate. The look ends
+/// and a host takes the node over instead of the gate waiting for itself.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_owed_resume_told_after_a_restart_to_a_node_whose_host_closed_does_not_wait_for_the_gate_its_look_holds() {
+    super::wired();
+    let mut node = SdkNode::resting();
+    let agent = node.agent();
+    node.driver.release_host().unwrap();
+    node.domain.sdk_owners().driven_by_hand.lock().unwrap().remove(node.driver.agent());
+    node.driver.let_go();
+    assert!(node.lifecycle().host_released(), "the session waits with no host");
+    assert_eq!(node.pending_inputs(), 0, "nothing waits for the node before it is told to carry on");
+    let saved = serde_json::json!({"last_admission": 0, "pauses": {"paused": {}, "owed": {agent.clone(): "Carry on with your task"}, "held": {}, "resumed": {}}});
+    std::fs::write(node.home.join(crate::admission::FILE), serde_json::to_vec(&saved).unwrap()).unwrap();
+
+    let restarted = Arc::new(crate::engine_fixtures::open(&node.home).unwrap());
+    crate::sdk_owner::fixtures::Hosts::serve(&node.hosts, &restarted);
+    restarted.enable_sdk(node.backend.clone());
+    restarted.admission().ignore_mac();
+    restarted.machine_watch().measure_disk(alondra_engine_ports::disk::Space { total: 500_000_000_000, free: 100_000_000_000, purgeable: 0 });
+    assert!(!restarted.owns_sdk_host(&AgentId(agent.clone())));
+
+    let (done, looked) = std::sync::mpsc::channel();
+    let looking = Arc::clone(&restarted);
+    let home = node.home.to_path_buf();
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let look = runtime.block_on(alondra_engine_admission::admission::pass_at(&*looking, &home, alondra_core::now_millis()));
+        let _ = done.send(look.map_err(|error| format!("{error:#}")));
+    });
+    let look = looked.recv_timeout(std::time::Duration::from_secs(60));
+    assert!(matches!(look, Ok(Ok(()))), "the gate's look ended: {look:?}");
+    assert!(restarted.admission().pauses(&*restarted).owed.is_empty(), "the node was told to carry on");
+    let pending = |domain: &DomainRuntime| domain.state().unwrap().lifecycle_of(&SDK_TASK.into()).unwrap().pending_inputs().len();
+    assert_eq!(pending(&restarted), 1, "what it was told waits for a slot of the gate");
+
+    alondra_engine_admission::admission::pass_at(&*restarted, &node.home, alondra_core::now_millis()).await.unwrap();
+    restarted.join_retakes();
+    assert!(restarted.owns_sdk_host(&AgentId(agent.clone())), "the slot the gate gave took the node over");
+    let mut changed = restarted.subscribe();
+    let told = || node.prompts().iter().any(|prompt| prompt.contains("Carry on with your task"));
+    changed.wait_for(|_| told()).await.unwrap();
+    restarted.stop_sdk_owners();
+}
