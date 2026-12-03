@@ -41,6 +41,7 @@ SPEC_PACKAGES = [
     "//crates/engine-sdk",
     "//crates/provider-antigravity",
     "//crates/provider-conformance",
+    "//crates/provider-host",
     "//crates/scenarios",
     "//crates/system",
     "//crates/views",
