@@ -108,3 +108,8 @@ check = "view_shows"
 screen = "tasks"
 text = "For review"
 present = false
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "Working"
