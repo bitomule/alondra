@@ -1,0 +1,510 @@
+# spec: legacy.github-api-limit/rate-limited-merge-waits-for-the-reset
+name = "ten pull requests the user accepts one after another while GitHub refuses every merge for its spent API limit wait for the reset GitHub gives, without trying again before it, going back to their nodes or raising a card, and then merge one after another by themselves"
+max_virtual = "2h"
+
+[[step]]
+do = "request"
+text = "Change number 1 of the site"
+task = "t1"
+title = "Change 1"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 1
+head = "change-1"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 1
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d1"
+prs = [1]
+body = "Change 1 is ready"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "request"
+text = "Change number 2 of the site"
+task = "t2"
+title = "Change 2"
+
+[[step]]
+do = "node"
+task = "t2"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 2
+head = "change-2"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t2"
+number = 2
+
+[[step]]
+do = "present"
+task = "t2"
+id = "d2"
+prs = [2]
+body = "Change 2 is ready"
+
+[[step]]
+do = "turn_end"
+task = "t2"
+
+[[step]]
+do = "request"
+text = "Change number 3 of the site"
+task = "t3"
+title = "Change 3"
+
+[[step]]
+do = "node"
+task = "t3"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 3
+head = "change-3"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t3"
+number = 3
+
+[[step]]
+do = "present"
+task = "t3"
+id = "d3"
+prs = [3]
+body = "Change 3 is ready"
+
+[[step]]
+do = "turn_end"
+task = "t3"
+
+[[step]]
+do = "request"
+text = "Change number 4 of the site"
+task = "t4"
+title = "Change 4"
+
+[[step]]
+do = "node"
+task = "t4"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 4
+head = "change-4"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t4"
+number = 4
+
+[[step]]
+do = "present"
+task = "t4"
+id = "d4"
+prs = [4]
+body = "Change 4 is ready"
+
+[[step]]
+do = "turn_end"
+task = "t4"
+
+[[step]]
+do = "request"
+text = "Change number 5 of the site"
+task = "t5"
+title = "Change 5"
+
+[[step]]
+do = "node"
+task = "t5"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 5
+head = "change-5"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t5"
+number = 5
+
+[[step]]
+do = "present"
+task = "t5"
+id = "d5"
+prs = [5]
+body = "Change 5 is ready"
+
+[[step]]
+do = "turn_end"
+task = "t5"
+
+[[step]]
+do = "request"
+text = "Change number 6 of the site"
+task = "t6"
+title = "Change 6"
+
+[[step]]
+do = "node"
+task = "t6"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 6
+head = "change-6"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t6"
+number = 6
+
+[[step]]
+do = "present"
+task = "t6"
+id = "d6"
+prs = [6]
+body = "Change 6 is ready"
+
+[[step]]
+do = "turn_end"
+task = "t6"
+
+[[step]]
+do = "request"
+text = "Change number 7 of the site"
+task = "t7"
+title = "Change 7"
+
+[[step]]
+do = "node"
+task = "t7"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "change-7"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t7"
+number = 7
+
+[[step]]
+do = "present"
+task = "t7"
+id = "d7"
+prs = [7]
+body = "Change 7 is ready"
+
+[[step]]
+do = "turn_end"
+task = "t7"
+
+[[step]]
+do = "request"
+text = "Change number 8 of the site"
+task = "t8"
+title = "Change 8"
+
+[[step]]
+do = "node"
+task = "t8"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 8
+head = "change-8"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t8"
+number = 8
+
+[[step]]
+do = "present"
+task = "t8"
+id = "d8"
+prs = [8]
+body = "Change 8 is ready"
+
+[[step]]
+do = "turn_end"
+task = "t8"
+
+[[step]]
+do = "request"
+text = "Change number 9 of the site"
+task = "t9"
+title = "Change 9"
+
+[[step]]
+do = "node"
+task = "t9"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 9
+head = "change-9"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t9"
+number = 9
+
+[[step]]
+do = "present"
+task = "t9"
+id = "d9"
+prs = [9]
+body = "Change 9 is ready"
+
+[[step]]
+do = "turn_end"
+task = "t9"
+
+[[step]]
+do = "request"
+text = "Change number 10 of the site"
+task = "t10"
+title = "Change 10"
+
+[[step]]
+do = "node"
+task = "t10"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 10
+head = "change-10"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t10"
+number = 10
+
+[[step]]
+do = "present"
+task = "t10"
+id = "d10"
+prs = [10]
+body = "Change 10 is ready"
+
+[[step]]
+do = "turn_end"
+task = "t10"
+
+[[step]]
+do = "github"
+event = "refuse_merges_for_limit"
+for = "20m"
+
+[[step]]
+do = "press"
+presentation = "d1"
+action = "merge"
+
+[[step]]
+do = "press"
+presentation = "d2"
+action = "merge"
+
+[[step]]
+do = "press"
+presentation = "d3"
+action = "merge"
+
+[[step]]
+do = "press"
+presentation = "d4"
+action = "merge"
+
+[[step]]
+do = "press"
+presentation = "d5"
+action = "merge"
+
+[[step]]
+do = "press"
+presentation = "d6"
+action = "merge"
+
+[[step]]
+do = "press"
+presentation = "d7"
+action = "merge"
+
+[[step]]
+do = "press"
+presentation = "d8"
+action = "merge"
+
+[[step]]
+do = "press"
+presentation = "d9"
+action = "merge"
+
+[[step]]
+do = "press"
+presentation = "d10"
+action = "merge"
+
+[[step]]
+do = "advance"
+by = "19m"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "waiting-for-the-reset"
+
+[[step.expect]]
+check = "gh_calls"
+calls = ["merge 1"]
+
+[[step.expect]]
+check = "no_cards"
+task = "t1"
+
+[[step.expect]]
+check = "no_cards"
+task = "t2"
+
+[[step.expect]]
+check = "no_cards"
+task = "t3"
+
+[[step.expect]]
+check = "no_cards"
+task = "t4"
+
+[[step.expect]]
+check = "no_cards"
+task = "t5"
+
+[[step.expect]]
+check = "no_cards"
+task = "t6"
+
+[[step.expect]]
+check = "no_cards"
+task = "t7"
+
+[[step.expect]]
+check = "no_cards"
+task = "t8"
+
+[[step.expect]]
+check = "no_cards"
+task = "t9"
+
+[[step.expect]]
+check = "no_cards"
+task = "t10"
+
+[[step]]
+do = "advance"
+by = "2m"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "merged"
+
+[[step.expect]]
+check = "gh_calls"
+calls = ["merge 1", "merge 1", "merge 10", "merge 2", "merge 3", "merge 4", "merge 5", "merge 6", "merge 7", "merge 8", "merge 9"]
+
+[[step.expect]]
+check = "pr_merged_into"
+pr = 1
+branch = "main"
+
+[[step.expect]]
+check = "pr_merged_into"
+pr = 2
+branch = "main"
+
+[[step.expect]]
+check = "pr_merged_into"
+pr = 3
+branch = "main"
+
+[[step.expect]]
+check = "pr_merged_into"
+pr = 4
+branch = "main"
+
+[[step.expect]]
+check = "pr_merged_into"
+pr = 5
+branch = "main"
+
+[[step.expect]]
+check = "pr_merged_into"
+pr = 6
+branch = "main"
+
+[[step.expect]]
+check = "pr_merged_into"
+pr = 7
+branch = "main"
+
+[[step.expect]]
+check = "pr_merged_into"
+pr = 8
+branch = "main"
+
+[[step.expect]]
+check = "pr_merged_into"
+pr = 9
+branch = "main"
+
+[[step.expect]]
+check = "pr_merged_into"
+pr = 10
+branch = "main"

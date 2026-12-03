@@ -842,7 +842,7 @@ async fn required_checks_are_read_from_githubs_http_status_and_its_rate_limit() 
     let none = api_gh(&home, "HTTP/2.0 200 OK", "HTTP/2.0 404 Not Found\\r\\nX-Ratelimit-Remaining: 4999");
     assert_eq!(none.required_checks(&pr, "main").await, Ok(vec![]));
     let limited = api_gh(&home, "HTTP/2.0 200 OK", "HTTP/2.0 403 Forbidden\\r\\nX-Ratelimit-Remaining: 0");
-    assert!(matches!(limited.required_checks(&pr, "main").await, Err(GhFailure::RateLimited(_))), "a rate limit is not «no rules»");
+    assert!(matches!(limited.required_checks(&pr, "main").await, Err(GhFailure::RateLimited(..))), "a rate limit is not «no rules»");
     let failing = api_gh(&home, "HTTP/2.0 502 Bad Gateway", "HTTP/2.0 404 Not Found");
     assert!(matches!(failing.required_checks(&pr, "main").await, Err(GhFailure::Http(502, _))));
 }
@@ -1313,11 +1313,11 @@ fn refused_with<T: std::fmt::Debug>(result: Result<T, StoreError>) -> String {
 async fn what_github_says_of_merging_is_recorded_and_decides_whether_the_delivery_can_be_accepted() {
     let (_home, domain, github) = presented("verdict", false);
     github.verdicts.lock().unwrap().insert(7, Ok(blocked(vec![MergeBlocker::ReviewRequired])));
-    crate::domain_verdicts::refresh(&*domain, &github, true).await.unwrap();
+    crate::domain_verdicts::refresh(&*domain, &github, true, Duration::from_secs(60), &mut Default::default()).await.unwrap();
     assert_eq!(domain.state().unwrap().merge_verdicts[&PrId::from("pr")].verdict, blocked(vec![MergeBlocker::ReviewRequired]));
     assert_eq!(refused_with(try_accept(&domain)), "merge_blocked");
     github.verdicts.lock().unwrap().insert(7, Ok(MergeVerdict::mergeable()));
-    crate::domain_verdicts::refresh(&*domain, &github, true).await.unwrap();
+    crate::domain_verdicts::refresh(&*domain, &github, true, Duration::from_secs(60), &mut Default::default()).await.unwrap();
     try_accept(&domain).unwrap();
 }
 
@@ -1326,7 +1326,7 @@ async fn a_merge_nobody_has_asked_github_about_is_unknown_and_stays_closed_while
     let (_home, domain, github) = presented_unread("verdict-unknown", false);
     assert_eq!(refused_with(try_accept(&domain)), "merge_unknown");
     github.verdicts.lock().unwrap().insert(7, Err("error connecting to api.github.com".into()));
-    crate::domain_verdicts::refresh(&*domain, &github, false).await.unwrap();
+    crate::domain_verdicts::refresh(&*domain, &github, false, Duration::from_secs(60), &mut Default::default()).await.unwrap();
     assert_eq!(domain.state().unwrap().merge_verdicts[&PrId::from("pr")].verdict, MergeVerdict::Unknown);
     assert_eq!(refused_with(try_accept(&domain)), "merge_unknown");
 }
@@ -1433,7 +1433,7 @@ async fn a_merge_github_holds_for_a_required_review_waits_for_it_with_the_accept
 /// hands the delivery back, however long it lasts.
 #[tokio::test]
 async fn githubs_api_limit_never_raises_a_merge_card_or_hands_the_delivery_back() {
-    let limit = || GhFailure::RateLimited("API rate limit exceeded for user ID 1.".into());
+    let limit = || GhFailure::RateLimited("API rate limit exceeded for user ID 1.".into(), None);
     let (_home, domain, github) = presented("rate-limited", false);
     accept(&domain);
     github.statuses.lock().unwrap().insert(7, Err(limit()));
@@ -1453,4 +1453,36 @@ async fn githubs_api_limit_never_raises_a_merge_card_or_hands_the_delivery_back(
     github.merges.lock().unwrap().remove(&7);
     merger.merge_due(&*domain, &github).await.unwrap();
     assert_eq!(github.merged.lock().unwrap().len(), 1, "once the limit resets it merges");
+}
+
+// spec: legacy.github-api-limit/rate-limited-merge-waits-for-the-reset
+/// A merge GitHub refuses for its spent limit waits for the reset GitHub gives: no PR of the host
+/// is read or merged again before it, nothing goes back to its node, no card is raised, and the
+/// merge goes through by itself once the limit resets.
+#[test]
+fn a_merge_refused_for_the_spent_limit_waits_for_its_reset_and_then_merges_by_itself() {
+    alondra_core::clock::VirtualRuntime::new(1_000_000).unwrap().block_on(async {
+        let resets = alondra_engine_ports::github::now_secs() + 20 * 60;
+        let (_home, domain, github) = presented("rate-limited-reset", false);
+        accept(&domain);
+        github.open(7, HEAD, Checks::Passed);
+        github.merges.lock().unwrap().insert(7, Err(GhFailure::RateLimited("API rate limit already exceeded for user ID 1.".into(), Some(resets))));
+        let mut merger = Merger::with(Duration::from_secs(60), Duration::from_secs(15 * 60));
+        assert!(merger.merge_due(&*domain, &github).await.unwrap());
+        assert_eq!(github.calls.lock().unwrap().len(), 1, "one merge, refused for the limit");
+        let reads = github.reads.load(std::sync::atomic::Ordering::SeqCst);
+        assert!(merger.pause() <= Duration::from_secs(60));
+        for _ in 0..19 {
+            alondra_core::clock::advance(Duration::from_secs(60)).await;
+            assert!(merger.merge_due(&*domain, &github).await.unwrap(), "it still waits");
+        }
+        assert_eq!(github.calls.lock().unwrap().len(), 1, "no merge is tried again before the reset: {:?}", github.calls.lock().unwrap());
+        assert_eq!(github.reads.load(std::sync::atomic::Ordering::SeqCst), reads, "nor is the PR read");
+        assert!(problems(&domain).is_empty() && feedback(&domain).is_empty() && accepted(&domain), "{:?}", feedback(&domain));
+        github.merges.lock().unwrap().remove(&7);
+        alondra_core::clock::advance(Duration::from_secs(61)).await;
+        merger.merge_due(&*domain, &github).await.unwrap();
+        assert_eq!(github.merged.lock().unwrap().len(), 1, "once the limit resets it merges");
+        assert!(problems(&domain).is_empty() && feedback(&domain).is_empty());
+    });
 }

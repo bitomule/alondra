@@ -10,7 +10,7 @@ use alondra_core::pr::Check;
 use alondra_view_model::{LiveCheck, LivePullRequest};
 use alondra_view_model::pr_images::{PrImage, Shown};
 use alondra_engine_ports::branch_refresh::{Planned, RefreshRequest};
-use alondra_engine_ports::github::GitHubImages;
+use alondra_engine_ports::github::{GhFailure, GitHubImages};
 use crate::views::observation::{Observation as ViewObservation, Metric};
 use serde::Serialize;
 use serde_json::Value;
@@ -21,10 +21,34 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub(crate) type Viewed<'a> = Pin<Box<dyn Future<Output = Option<Value>> + Send + 'a>>;
+pub(crate) type Answered<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// `gh pr view --json`, behind a pointer so a test can answer for GitHub.
 pub trait PrView: Send + Sync + 'static {
     fn view<'a>(&'a self, url: &'a str) -> Viewed<'a>;
+
+    /// `view`, with why GitHub did not answer: a spent API limit says when it resets.
+    fn read<'a>(&'a self, url: &'a str) -> Answered<'a, Result<Value, GhFailure>> {
+        Box::pin(async move { self.view(url).await.ok_or_else(|| GhFailure::Unreadable("GitHub did not report the pull request".to_owned())) })
+    }
+
+    /// Whether the round that keeps the details current reads a repository's pull requests
+    /// together with `view_many`; otherwise it reads each one with `view`.
+    fn batches(&self) -> bool {
+        false
+    }
+
+    /// `view` of the pull requests `numbers` of one repository, for the round that keeps the
+    /// details current.
+    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> Answered<'a, Vec<(u64, Result<Value, GhFailure>)>> {
+        Box::pin(async move {
+            let mut viewed = Vec::with_capacity(numbers.len());
+            for number in numbers {
+                viewed.push((*number, self.read(&alondra_engine_ports::github::pr_url(host, repository, *number)).await));
+            }
+            viewed
+        })
+    }
 }
 
 /// GitHub as a test sets it: `None` is GitHub not answering.
@@ -63,6 +87,15 @@ impl<G: alondra_engine_ports::github::Gh + Send + Sync + ?Sized + 'static> PrVie
     fn view<'a>(&'a self, url: &'a str) -> Viewed<'a> {
         self.0.view(url)
     }
+    fn read<'a>(&'a self, url: &'a str) -> Answered<'a, Result<Value, GhFailure>> {
+        self.0.read(url)
+    }
+    fn batches(&self) -> bool {
+        true
+    }
+    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> Answered<'a, Vec<(u64, Result<Value, GhFailure>)>> {
+        self.0.view_many(host, repository, numbers)
+    }
 }
 
 struct PrViewObserver(Arc<dyn PrView>);
@@ -71,9 +104,8 @@ impl alondra_engine_ports::github::PrObserver for PrViewObserver {
     fn observe<'a>(&'a self, host: &'a str, repository: &'a str, number: u64) -> alondra_engine_ports::github::Observed<'a> {
         Box::pin(async move {
             let url = alondra_engine_ports::github::pr_url(host, repository, number);
-            let answer = self.0.view(&url).await
-                .ok_or_else(|| alondra_engine_ports::github::GhFailure::Unreadable("GitHub did not report the pull request".to_owned()))?;
-            alondra_engine_ports::github::pr_facts(&answer).map_err(alondra_engine_ports::github::GhFailure::Unreadable)
+            let answer = self.0.read(&url).await?;
+            alondra_engine_ports::github::pr_facts(&answer).map_err(GhFailure::Unreadable)
         })
     }
 }
@@ -98,6 +130,18 @@ pub(crate) struct Details {
     pub blocked: bool,
     #[serde(skip)]
     observed_at: Option<i64>,
+}
+
+/// Why a delivery is refused when its pull requests could not be read: GitHub's spent API limit,
+/// with when it resets, or GitHub not answering.
+pub(crate) fn refusal_of(error: &anyhow::Error) -> DomainError {
+    match error.chain().find_map(|cause| cause.downcast_ref::<GhFailure>()).filter(|failure| failure.rate_limited()) {
+        Some(failure) => {
+            let reset = failure.resets_at().map_or_else(|| "in under an hour".to_owned(), |reset| format!("at {}", alondra_engine_ports::github::utc_minute(reset)));
+            DomainError::new("github_rate_limited", format!("GitHub's API limit for this account is spent; it resets {reset}: present the result again then"))
+        }
+        None => DomainError::new("github_unreachable", "GitHub could not confirm the task's pull requests: present the result again when it answers"),
+    }
 }
 
 /// Whether a PR merges into its base, as far as GitHub has told us.
@@ -320,17 +364,45 @@ impl PrDetails {
         if cache.entries.len() != before { cache.changes += 1; }
     }
 
+    /// Two reads at a time, so one GitHub is slow to answer never holds back the others: of a
+    /// repository's pull requests together when the source reads them so, one by one otherwise.
     pub(crate) async fn refresh(&self, state: &DomainState, source: &dyn PrView) {
         let _refresh = self.refresh.lock().await;
         self.keep_only(state);
-        let pending = Mutex::new(state.pull_requests.values().filter(|pr| pr.is_tracked() && pr.state == PrState::Open));
+        let open: Vec<&PullRequest> = state.pull_requests.values().filter(|pr| pr.is_tracked() && pr.state == PrState::Open).collect();
+        if !source.batches() {
+            let pending = Mutex::new(open.into_iter());
+            let read = || async {
+                loop {
+                    let Some(pr) = pending.lock_or_recover("the pull request refresh").next() else { break };
+                    let request = self.begin(&pr.id.0);
+                    let url = alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number);
+                    if let Some(view) = source.view(&url).await {
+                        self.complete(&pr.id.0, request, parse(&pr.id.0, pr.number, &view));
+                    }
+                }
+            };
+            tokio::join!(read(), read());
+            return;
+        }
+        let mut repositories: Vec<(&str, &str)> = vec![];
+        for pr in &open {
+            if !repositories.contains(&(pr.host.as_str(), pr.repository.as_str())) {
+                repositories.push((&pr.host, &pr.repository));
+            }
+        }
+        let pending = Mutex::new(repositories.into_iter());
         let read = || async {
             loop {
-                let Some(pr) = pending.lock_or_recover("the pull request refresh").next() else { break };
-                let request = self.begin(&pr.id.0);
-                let url = alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number);
-                if let Some(view) = source.view(&url).await {
-                    self.complete(&pr.id.0, request, parse(&pr.id.0, pr.number, &view));
+                let Some((host, repository)) = pending.lock_or_recover("the pull request refresh").next() else { break };
+                let of_repository: Vec<&PullRequest> = open.iter().copied().filter(|pr| pr.host == host && pr.repository == repository).collect();
+                let requests: Vec<u64> = of_repository.iter().map(|pr| self.begin(&pr.id.0)).collect();
+                let numbers: Vec<u64> = of_repository.iter().map(|pr| pr.number).collect();
+                let viewed: BTreeMap<u64, Result<Value, GhFailure>> = source.view_many(host, repository, &numbers).await.into_iter().collect();
+                for (pr, request) in of_repository.into_iter().zip(requests) {
+                    if let Some(Ok(view)) = viewed.get(&pr.number) {
+                        self.complete(&pr.id.0, request, parse(&pr.id.0, pr.number, view));
+                    }
                 }
             }
         };
@@ -542,7 +614,7 @@ impl super::Client {
             .ok_or_else(|| DomainError::new("github_unreachable", "Alondra has no GitHub to confirm the task's pull requests"))?;
         if let Err(error) = self.api.pull_requests.catch_up_task(&*self.domain, &github, &source, task_id, *is_final).await {
             log!("could not read the PRs of {task_id} from GitHub: {error:#}");
-            return Err(DomainError::new("github_unreachable", "GitHub could not confirm the task's pull requests: present the result again when it answers"));
+            return Err(refusal_of(&error));
         }
         Ok(())
     }
@@ -1652,5 +1724,33 @@ mod visible_projection_regression {
         assert!(!details.complete("pr", old, Details { title: Some("Older observation".into()), ..Default::default() }));
         assert_eq!(details.get("pr").unwrap(), before);
         assert_eq!(details.version(), version);
+    }
+
+    /// GitHub as a delivery reads it while both of its limits are spent.
+    struct Spent(u64);
+
+    impl super::PrView for Spent {
+        fn view<'a>(&'a self, _url: &'a str) -> super::Viewed<'a> {
+            Box::pin(async { None })
+        }
+        fn read<'a>(&'a self, _url: &'a str) -> super::Answered<'a, Result<serde_json::Value, alondra_engine_ports::github::GhFailure>> {
+            let reset = self.0;
+            Box::pin(async move { Err(alondra_engine_ports::github::GhFailure::RateLimited("API rate limit already exceeded for user ID 1.".into(), Some(reset))) })
+        }
+    }
+
+    // spec: legacy.github-api-limit/delivery-while-the-limit-is-spent
+    #[tokio::test]
+    async fn a_delivery_github_refuses_for_its_spent_limit_is_refused_naming_the_reset_never_as_unreachable() {
+        use alondra_engine_ports::github::PrObserver as _;
+        let observer = super::PrViewObserver(std::sync::Arc::new(Spent(1_800_000_000)));
+        let read = observer.observe("github.com", "ana/site", 7).await.unwrap_err();
+        assert_eq!(read.resets_at(), Some(1_800_000_000), "the delivery's read keeps GitHub's limit and its reset: {read:?}");
+        let failed = anyhow::Error::new(read).context("Could not read ana/site#7 before the final delivery");
+        let refused = super::refusal_of(&failed);
+        assert_eq!(refused.code, "github_rate_limited");
+        assert!(refused.message.contains("2027-01-15 08:00 UTC"), "{}", refused.message);
+        let unreachable = super::refusal_of(&anyhow::Error::new(alondra_engine_ports::github::GhFailure::TimedOut("gh pr view did not finish within 30 s".into())));
+        assert_eq!(unreachable.code, "github_unreachable");
     }
 }

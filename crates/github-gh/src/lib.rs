@@ -4,13 +4,16 @@
 #[path = "../../test_support.rs"]
 mod test_support;
 
+mod batch;
 pub mod cli;
 mod diff;
 #[cfg(test)]
 mod diff_tests;
 mod images;
+pub mod limit;
 mod merges;
 pub mod prs;
+mod rest;
 pub mod verdict;
 
 pub use cli::GhCli;

@@ -55,6 +55,8 @@ struct World {
     commits: u64,
     keys: u64,
     calls: Vec<String>,
+    /// GitHub refuses every merge for its spent API limit until then, in seconds since the Unix epoch.
+    merges_limited_until: Option<u64>,
     /// Every change aimed at a pull request, with the key the caller named, whether GitHub let it through or not.
     attempts: Vec<(String, u64, String)>,
     /// Every pull request read, as `(repository, number)`, answered or not.
@@ -201,6 +203,7 @@ impl GithubWorld {
             commits: 0,
             keys: 0,
             calls: Vec::new(),
+            merges_limited_until: None,
             attempts: Vec::new(),
             observations: Vec::new(),
             checkouts: BTreeMap::new(),
@@ -381,6 +384,11 @@ impl GithubWorld {
     pub fn refuse_merge(&self, number: u64, failure: GhFailure) {
         self.change(number, |pr| pr.merge_failure = Some(failure));
     }
+    /// GitHub refuses every merge for its spent API limit, through GraphQL and REST alike, for
+    /// `wait` from now: the answer says when it resets.
+    pub fn refuse_merges_for_limit(&self, wait: std::time::Duration) {
+        self.world().merges_limited_until = Some(alondra_engine_ports::github::now_secs() + wait.as_secs());
+    }
     pub fn deny_merge_access(&self, number: u64) {
         self.change(number, |pr| pr.no_access = true);
     }
@@ -456,6 +464,11 @@ impl GithubWorld {
 
     fn merge_as(&self, pr: &PullRequest, expected: &ProviderPrKey, head: &str, method: MergeMethod, bypass: bool) -> Result<(), GhFailure> {
         let mut world = self.world();
+        let limited = world.merges_limited_until.filter(|until| alondra_engine_ports::github::now_secs() < *until);
+        if let Some(until) = limited {
+            world.calls.push(if bypass { format!("merge {} --admin", pr.number) } else { format!("merge {}", pr.number) });
+            return Err(GhFailure::RateLimited("API rate limit already exceeded for user ID 1.".into(), Some(until)));
+        }
         let github = world.checked(&pr.repository, pr.number, expected)?;
         let result = match github {
             github if github.state != PrState::Open => Err(GhFailure::Exit(Some(1), "Pull request is not open".into())),

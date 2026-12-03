@@ -170,6 +170,9 @@ pub struct Merger {
     pressed: BTreeMap<PrId, AuthorizationId>,
     /// PRs whose merge past their required checks GitHub refused: they wait for the checks.
     bypass_refused: BTreeSet<PrId>,
+    /// The hosts whose API limit GitHub reported spent, until it resets: none of their PRs is
+    /// stepped before then.
+    limited: BTreeMap<String, Instant>,
 }
 
 impl Default for Merger {
@@ -182,7 +185,7 @@ impl Merger {
     pub fn with(poll: Duration, give_up: Duration) -> Self {
         Self { poll, give_up, first_retry: FIRST_MERGE_RETRY, waited: BTreeMap::new(), transient: BTreeMap::new(),
             trouble: BTreeMap::new(), merge_trouble: BTreeMap::new(), queued: BTreeSet::new(), action: BTreeMap::new(), review: BTreeMap::new(),
-            pressed: BTreeMap::new(), bypass_refused: BTreeSet::new() }
+            pressed: BTreeMap::new(), bypass_refused: BTreeSet::new(), limited: BTreeMap::new() }
     }
 
     /// Merges what is due. `true` while something waits, so the caller looks again.
@@ -191,8 +194,13 @@ impl Merger {
         let due = due(&*domain.state());
         let open: BTreeSet<_> = due.iter().map(|item| item.pr.id.clone()).collect();
         self.forget_all_but(domain, &open);
+        self.limited.retain(|_, until| clock::instant() < *until);
         for item in due {
             let now = clock::instant();
+            if self.limited.get(&item.pr.host).is_some_and(|until| now < *until) {
+                waiting = true;
+                continue;
+            }
             // A new authorization is the user pressing Merge again: it is looked at now, not after
             // the wait the one before left behind.
             if let Some(authorization) = &item.authorization
@@ -226,7 +234,18 @@ impl Merger {
     /// How long the loop sleeps while something waits: the poll, or less when a merge retry is due sooner.
     pub fn pause(&self) -> Duration {
         let now = clock::instant();
-        self.transient.values().filter(|retry| retry.at > now).map(|retry| retry.at - now).fold(self.poll, Duration::min)
+        self.transient.values().map(|retry| retry.at).chain(self.limited.values().copied())
+            .filter(|at| *at > now).map(|at| at - now).fold(self.poll, Duration::min)
+    }
+
+    /// GitHub's API limit is spent: no PR of `pr`'s host is stepped again before it resets, or
+    /// before the poll when GitHub did not say when.
+    fn hold(&mut self, pr: &PullRequest, failure: &GhFailure) {
+        let wait = failure.resets_at().map_or(self.poll, |reset| Duration::from_secs(reset.saturating_sub(alondra_engine_ports::github::now_secs()) + 1));
+        let until = clock::instant() + wait;
+        log!("GitHub's API limit is spent: the merges of {} wait {} s, until it resets ({failure})", pr.host, wait.as_secs());
+        let held = self.limited.entry(pr.host.clone()).or_insert(until);
+        *held = (*held).max(until);
     }
 
     async fn retarget_stack(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, key: &ProviderPrKey, status: Status) -> Result<Option<Status>> {
@@ -557,12 +576,15 @@ impl Merger {
             return Ok(Step::Wait);
         }
         if failure.rate_limited() {
-            log!("GitHub's API limit is spent: merging {} waits for it ({failure})", pr.id);
+            self.hold(pr, failure);
             return Ok(Step::Wait);
         }
         let status = match github.status(pr).await {
             Ok(status) => status,
-            Err(read) if read.rate_limited() => return Ok(Step::Wait),
+            Err(read) if read.rate_limited() => {
+                self.hold(pr, &read);
+                return Ok(Step::Wait);
+            }
             Err(_) => return self.retry(domain, item, failure),
         };
         match status.state {
@@ -591,7 +613,10 @@ impl Merger {
             match github.required_checks(pr, &status.base).await {
                 Ok(required) if required.iter().any(|check| !status.passed.contains(check)) => return Ok(Step::Wait),
                 Ok(_) => {}
-                Err(read) if read.rate_limited() => return Ok(Step::Wait),
+                Err(read) if read.rate_limited() => {
+                    self.hold(pr, &read);
+                    return Ok(Step::Wait);
+                }
                 Err(_) => return self.retry(domain, item, failure),
             }
         }
@@ -617,6 +642,7 @@ impl Merger {
             return Ok(Step::Wait);
         }
         if failure.rate_limited() {
+            self.hold(&item.pr, failure);
             return Ok(Step::Wait);
         }
         if failure.timed_out() {
@@ -674,7 +700,7 @@ impl Merger {
     /// limit never does: it resets by itself.
     fn troubled(&mut self, domain: &dyn Runtime, pr: &PullRequest, failure: &GhFailure) {
         if failure.rate_limited() {
-            log!("GitHub's API limit is spent: {} is read again later ({failure})", pr.id);
+            self.hold(pr, failure);
             return;
         }
         let trouble = self.trouble.entry(pr.id.clone()).or_insert_with(|| Trouble { count: 0, since: clock::instant(), card: None });

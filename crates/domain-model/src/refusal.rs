@@ -72,6 +72,9 @@ pub enum Refusal {
     StorageUnavailable,
     /// GitHub did not answer, so nothing was done there.
     GithubUnreachable,
+    /// GitHub's API limit for the account is spent until `resets` (`YYYY-MM-DD HH:MM UTC`), so
+    /// nothing was done there.
+    GithubRateLimited { resets: String },
     /// What the user asked for no longer exists or no longer applies.
     NoLongerAvailable,
     /// It was already as the user asked, so nothing changed.

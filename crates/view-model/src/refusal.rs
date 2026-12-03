@@ -123,6 +123,8 @@ pub fn refusal_text(refusal: &Refusal, lang: Lang) -> String {
             "Alondra no pudo guardarlo. No cambió nada; inténtalo de nuevo.").into(),
         Refusal::GithubUnreachable => t!(lang, "Alondra couldn't reach GitHub. Nothing was changed; try again.",
             "Alondra no pudo contactar con GitHub. No cambió nada; inténtalo de nuevo.").into(),
+        Refusal::GithubRateLimited { resets } => tf!(lang, "GitHub's API limit for your account is spent until {resets}. Nothing was changed; try again then.",
+            "El límite de la API de GitHub de tu cuenta está agotado hasta {resets}. No cambió nada; inténtalo de nuevo entonces.", resets = resets),
         Refusal::NoLongerAvailable => t!(lang, "This is no longer available.", "Esto ya no está disponible.").into(),
         Refusal::Unchanged => t!(lang, "It was already like that: nothing changed.", "Ya estaba así: no cambió nada.").into(),
     }

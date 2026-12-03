@@ -73,8 +73,22 @@ pub type Observed<'a> = Pin<Box<dyn Future<Output = Result<PrFacts, GhFailure>> 
 pub type Closed<'a> = Pin<Box<dyn Future<Output = Result<(), GhFailure>> + Send + 'a>>;
 pub type Located<'a> = Pin<Box<dyn Future<Output = Result<ReadIdentity, GhFailure>> + Send + 'a>>;
 
+/// What each pull request of one repository answered to a read of them all, by number.
+pub type ObservedMany<'a> = Pin<Box<dyn Future<Output = Vec<(u64, Result<PrFacts, GhFailure>)>> + Send + 'a>>;
+
 pub trait PrObserver: Send + Sync + 'static {
     fn observe<'a>(&'a self, host: &'a str, repository: &'a str, number: u64) -> Observed<'a>;
+    /// The pull requests `numbers` of one repository, read for a round that only keeps them
+    /// current: the adapter may read them all at once, and serve a read it made moments ago.
+    fn observe_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> ObservedMany<'a> {
+        Box::pin(async move {
+            let mut observed = Vec::with_capacity(numbers.len());
+            for number in numbers {
+                observed.push((*number, self.observe(host, repository, *number).await));
+            }
+            observed
+        })
+    }
     /// Closes the PR at this address on GitHub with `comment`, only while it is `expected`: the
     /// caller read that key there in this same round. An answer from another pull request is
     /// [`GhFailure::IdentityMismatch`] and closes nothing.
@@ -112,6 +126,9 @@ pub async fn close_checked(observer: &impl PrObserver, host: &str, repository: &
 }
 
 impl PrObserver for Arc<dyn PrObserver> {
+    fn observe_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> ObservedMany<'a> {
+        (**self).observe_many(host, repository, numbers)
+    }
     fn observe<'a>(&'a self, host: &'a str, repository: &'a str, number: u64) -> Observed<'a> {
         (**self).observe(host, repository, number)
     }
@@ -130,6 +147,9 @@ impl PrObserver for Arc<dyn PrObserver> {
 }
 
 impl<T: PrObserver> PrObserver for Arc<T> {
+    fn observe_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> ObservedMany<'a> {
+        (**self).observe_many(host, repository, numbers)
+    }
     fn observe<'a>(&'a self, host: &'a str, repository: &'a str, number: u64) -> Observed<'a> {
         (**self).observe(host, repository, number)
     }
@@ -162,8 +182,9 @@ pub enum GhFailure {
     /// was done.
     IdentityMismatch(String),
     /// GitHub's API limit for this account is spent: the same call works again once it resets,
-    /// with nothing for anyone to do.
-    RateLimited(String),
+    /// with nothing for anyone to do. The second field is when it resets, in seconds since the Unix
+    /// epoch, as GitHub's `X-Ratelimit-Reset` says it.
+    RateLimited(String, Option<u64>),
 }
 
 impl GhFailure {
@@ -185,7 +206,15 @@ impl GhFailure {
     }
 
     pub fn rate_limited(&self) -> bool {
-        matches!(self, Self::RateLimited(_))
+        matches!(self, Self::RateLimited(..))
+    }
+
+    /// When GitHub's spent limit resets, in seconds since the Unix epoch, when GitHub said.
+    pub fn resets_at(&self) -> Option<u64> {
+        match self {
+            Self::RateLimited(_, resets_at) => *resets_at,
+            _ => None,
+        }
     }
 
     pub fn unreadable(error: impl std::fmt::Display) -> Self {
@@ -197,10 +226,28 @@ impl std::fmt::Display for GhFailure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Launch(_, text) | Self::TimedOut(text) | Self::Exit(_, text) | Self::Unreadable(text) | Self::NotFound(text)
-                | Self::IdentityMismatch(text) | Self::RateLimited(text) => f.write_str(text),
+                | Self::IdentityMismatch(text) | Self::RateLimited(text, _) => f.write_str(text),
             Self::Http(status, text) => write!(f, "{text} (HTTP {status})"),
         }
     }
+}
+
+impl std::error::Error for GhFailure {}
+
+/// `secs` since the Unix epoch as `YYYY-MM-DD HH:MM UTC`, for telling when a spent limit resets.
+pub fn utc_minute(secs: u64) -> String {
+    let (days, rest) = (secs / 86_400, secs % 86_400);
+    // Howard Hinnant's civil_from_days.
+    let z = days as i64 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02} {:02}:{:02} UTC", rest / 3_600, rest % 3_600 / 60)
 }
 
 /// A `gh` that exited 1 with `stderr`, as tests script it.
@@ -247,22 +294,48 @@ impl HttpAnswer {
             && (self.headers.get("x-ratelimit-remaining").is_some_and(|left| left == "0") || self.headers.contains_key("retry-after")))
     }
 
-    /// GitHub's GraphQL API answers its spent limit with a 200 and an error of type `RATE_LIMITED`.
+    /// GitHub's GraphQL API answers its spent limit with a 200 and an error of type `RATE_LIMIT`
+    /// (`RATE_LIMITED` in older answers).
     pub fn graphql_rate_limited(&self) -> bool {
         self.success() && serde_json::from_slice::<Value>(&self.body).ok()
-            .and_then(|value| value["errors"].as_array().map(|errors| errors.iter().any(|error| error["type"].as_str() == Some("RATE_LIMITED"))))
+            .and_then(|value| value["errors"].as_array().map(|errors| errors.iter()
+                .any(|error| matches!(error["type"].as_str(), Some("RATE_LIMIT" | "RATE_LIMITED")))))
             .unwrap_or(false)
+    }
+
+    /// GitHub refused the call for its spent limit, in any of the ways it says so.
+    pub fn limited(&self) -> bool {
+        self.rate_limited() || self.graphql_rate_limited()
+    }
+
+    /// No call of this limit is left until it resets: `X-Ratelimit-Remaining: 0`, on a refused call
+    /// or on the last one GitHub answered.
+    pub fn exhausted(&self) -> bool {
+        self.headers.get("x-ratelimit-remaining").is_some_and(|left| left == "0")
+    }
+
+    /// When the limit resets, in seconds since the Unix epoch: `X-Ratelimit-Reset`, or `now` plus
+    /// `Retry-After`.
+    pub fn resets_at(&self, now: u64) -> Option<u64> {
+        let header = |name: &str| self.headers.get(name).and_then(|value| value.trim().parse::<u64>().ok());
+        header("x-ratelimit-reset").or_else(|| header("retry-after").map(|after| now + after))
     }
 
     /// The answer as a failure, with GitHub's `message` for showing.
     pub fn failure(&self) -> GhFailure {
-        let message = serde_json::from_slice::<Value>(&self.body).ok()
-            .and_then(|value| value["message"].as_str().map(str::to_owned)).unwrap_or_default();
-        if self.rate_limited() {
-            return GhFailure::RateLimited(format!("{message} (HTTP {})", self.status));
+        let value = serde_json::from_slice::<Value>(&self.body).ok();
+        let message = value.as_ref().and_then(|value| value["message"].as_str().or_else(|| value["errors"][0]["message"].as_str()).map(str::to_owned))
+            .unwrap_or_default();
+        if self.limited() {
+            return GhFailure::RateLimited(format!("{message} (HTTP {})", self.status), self.resets_at(now_secs()));
         }
         GhFailure::Http(self.status, message)
     }
+}
+
+/// The time now, in seconds since the Unix epoch, on the clock the daemon runs on.
+pub fn now_secs() -> u64 {
+    alondra_core::clock::now_millis().max(0) as u64 / 1000
 }
 
 pub fn pr_url(host: &str, repository: &str, number: u64) -> String {
@@ -337,9 +410,23 @@ pub trait PrMerger: Send + Sync + 'static {
     /// Whether GitHub would let the PR merge now, and what stops it: its merge state, review decision,
     /// required checks and the rules the signed-in account may bypass, reduced to the domain's verdict.
     fn verdict<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, MergeVerdict>;
+    /// `verdict` of each PR, in order, for a round that only keeps the merge buttons current: the
+    /// adapter may read them all at once, and serve a read it made moments ago.
+    fn verdicts<'a>(&'a self, prs: &'a [PullRequest]) -> Verdicts<'a> {
+        Box::pin(async move {
+            let mut verdicts = Vec::with_capacity(prs.len());
+            for pr in prs {
+                verdicts.push(self.verdict(pr).await);
+            }
+            verdicts
+        })
+    }
 }
 
+pub type Verdicts<'a> = Pin<Box<dyn Future<Output = Vec<Result<MergeVerdict, GhFailure>>> + Send + 'a>>;
+
 impl PrMerger for Arc<dyn PrMerger> {
+    fn verdicts<'a>(&'a self, prs: &'a [PullRequest]) -> Verdicts<'a> { (**self).verdicts(prs) }
     fn verdict<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, MergeVerdict> { (**self).verdict(pr) }
     fn default_branch<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, String> { (**self).default_branch(pr) }
     fn retarget<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, base: &'a str) -> Pending<'a, ()> { (**self).retarget(pr, expected, base) }
@@ -361,6 +448,7 @@ impl PrMerger for Arc<dyn PrMerger> {
 }
 
 impl<T: PrMerger> PrMerger for Arc<T> {
+    fn verdicts<'a>(&'a self, prs: &'a [PullRequest]) -> Verdicts<'a> { (**self).verdicts(prs) }
     fn verdict<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, MergeVerdict> { (**self).verdict(pr) }
     fn default_branch<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, String> { (**self).default_branch(pr) }
     fn retarget<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, base: &'a str) -> Pending<'a, ()> { (**self).retarget(pr, expected, base) }
@@ -474,6 +562,23 @@ pub trait Gh: Send + Sync {
     /// `gh pr view --json` of the PR at `url`, or nothing when GitHub does not answer.
     fn view<'a>(&'a self, url: &'a str) -> Read<'a, Option<Value>>;
 
+    /// `view`, with why GitHub did not answer: a spent API limit says when it resets.
+    fn read<'a>(&'a self, url: &'a str) -> Read<'a, Result<Value, GhFailure>> {
+        Box::pin(async move { self.view(url).await.ok_or_else(|| GhFailure::Unreadable("GitHub did not report the pull request".to_owned())) })
+    }
+
+    /// `view` of the pull requests `numbers` of one repository, by number, for a round that only
+    /// keeps them current: the adapter may read them all at once, and serve a read it made moments ago.
+    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> Read<'a, Vec<(u64, Result<Value, GhFailure>)>> {
+        Box::pin(async move {
+            let mut viewed = Vec::with_capacity(numbers.len());
+            for number in numbers {
+                viewed.push((*number, self.read(&pr_url(host, repository, *number)).await));
+            }
+            viewed
+        })
+    }
+
     fn search_issues<'a>(&'a self, owners: &'a [String]) -> Read<'a, Result<Value, String>> {
         let _ = owners;
         Box::pin(async { Err("issue search is not available here".to_string()) })
@@ -507,6 +612,10 @@ impl<T: Gh> Gh for Arc<T> {
     fn diff<'a>(&'a self, url: &'a str) -> Read<'a, Result<PrDiff, DiffError>> { (**self).diff(url) }
     fn pr_graphql<'a>(&'a self, host: &'a str, owner: &'a str, name: &'a str, number: u64, query: &'a str) -> Read<'a, Result<Vec<u8>, GhFailure>> { (**self).pr_graphql(host, owner, name, number, query) }
     fn view<'a>(&'a self, url: &'a str) -> Read<'a, Option<Value>> { (**self).view(url) }
+    fn read<'a>(&'a self, url: &'a str) -> Read<'a, Result<Value, GhFailure>> { (**self).read(url) }
+    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> Read<'a, Vec<(u64, Result<Value, GhFailure>)>> {
+        (**self).view_many(host, repository, numbers)
+    }
     fn search_issues<'a>(&'a self, owners: &'a [String]) -> Read<'a, Result<Value, String>> { (**self).search_issues(owners) }
     fn issue_view<'a>(&'a self, repo: &'a str, number: u64) -> Read<'a, Result<Value, String>> { (**self).issue_view(repo, number) }
     fn authored_open_prs(&self) -> Read<'_, Result<Vec<AuthoredPr>, GhFailure>> { (**self).authored_open_prs() }

@@ -143,7 +143,7 @@ pub async fn catch_up_task_using(domain: &dyn alondra_engine_ports::Runtime, git
                 Err(reason) => {
                     identify(domain, pr, &pr.repository, started, Err(&reason))?;
                     if is_final && !reason.not_found() {
-                        anyhow::bail!("Could not read {}#{} before the final delivery: {reason}", pr.repository, pr.number);
+                        return Err(anyhow::Error::new(reason).context(format!("Could not read {}#{} before the final delivery", pr.repository, pr.number)));
                     }
                 }
             }
@@ -162,12 +162,12 @@ pub async fn reconcile(
     read_opened(domain, observer, None).await?;
     let state = domain.state();
     failures.forget_untracked(domain, &state);
-    for pr in watched(&state) {
-        if !failures.gone_read_due(&pr) {
-            continue;
-        }
-        let started = read_start();
-        let facts = match observer.observe(&pr.host, &pr.repository, pr.number).await {
+    let due: Vec<PullRequest> = watched(&state).into_iter().filter(|pr| failures.gone_read_due(pr)).collect();
+    let started = read_start();
+    let mut observed = observe_by_repository(observer, &due).await;
+    for pr in due {
+        let read = observed.remove(&pr.id).unwrap_or_else(|| Err(GhFailure::Unreadable("GitHub did not report the pull request".into())));
+        let facts = match read {
             Ok(facts) => facts,
             Err(reason) => {
                 identify(domain, &pr, &pr.repository, started, Err(&reason))?;
@@ -204,6 +204,27 @@ pub async fn reconcile(
     }
     relocate(domain, observer, &mut failures.2).await?;
     Ok(())
+}
+
+/// Every PR of `prs`, read with one `observe_many` per repository.
+async fn observe_by_repository(observer: &impl PrObserver, prs: &[PullRequest]) -> BTreeMap<PrId, Result<PrFacts, GhFailure>> {
+    let mut repositories: Vec<(&str, &str)> = vec![];
+    for pr in prs {
+        if !repositories.contains(&(pr.host.as_str(), pr.repository.as_str())) {
+            repositories.push((&pr.host, &pr.repository));
+        }
+    }
+    let mut observed = BTreeMap::new();
+    for (host, repository) in repositories {
+        let of_repository: Vec<&PullRequest> = prs.iter().filter(|pr| pr.host == host && pr.repository == repository).collect();
+        let numbers: Vec<u64> = of_repository.iter().map(|pr| pr.number).collect();
+        for (number, facts) in observer.observe_many(host, repository, &numbers).await {
+            for pr in of_repository.iter().filter(|pr| pr.number == number) {
+                observed.insert(pr.id.clone(), facts.clone());
+            }
+        }
+    }
+    observed
 }
 
 /// What Alondra still does with `pr` because its task was closed while it was open.
@@ -1403,7 +1424,7 @@ pub mod tests {
     /// F-GH-8: GitHub's spent API limit resets by itself: no read and no close raises a card.
     #[tokio::test]
     async fn githubs_api_limit_never_raises_a_card_in_the_watcher() {
-        let limit = GhFailure::RateLimited("API rate limit exceeded for user ID 1.".into());
+        let limit = GhFailure::RateLimited("API rate limit exceeded for user ID 1.".into(), None);
         let problems = |domain: &DomainRuntime| domain.state().unwrap().interactions.values()
             .filter(|card| card.card.kind == alondra_domain_model::CardKind::Problem).count();
         let (_fixture, domain) = open("rate-limited-read");
