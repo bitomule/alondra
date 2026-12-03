@@ -314,6 +314,7 @@ async fn execute(
     let (launcher, backend, peer) = if let Some((provider, transcripts)) = &native {
         let case = scenario.case.as_deref().ok_or_else(|| ScenarioError::Invalid("a step that starts a provider reads the transcripts of its case".into()))?;
         let peer = match provider {
+            alondra_core::accounts::Provider::Claude => crate::claude_peer::launcher(case, transcripts)?,
             alondra_core::accounts::Provider::Antigravity => crate::antigravity_peer::launcher(case, transcripts)?,
             _ => crate::codex_peer::launcher(case, transcripts)?,
         };
@@ -449,6 +450,7 @@ async fn steps(context: &mut Context<'_>) -> Result<(), ScenarioError> {
 
 async fn carry_out(context: &mut Context<'_>, index: usize, step: &Step) -> Result<(), ScenarioError> {
     context.step(index, step).await?;
+    context.release_hosts(step.name());
     if context.daemon.is_some() {
         context.settle().await?;
     }
@@ -459,20 +461,21 @@ async fn carry_out(context: &mut Context<'_>, index: usize, step: &Step) -> Resu
     Ok(())
 }
 
-/// The provider of the scenario's `codex_node` or `antigravity_node` steps, and the transcripts of
+/// The provider of the scenario's `claude_node`, `codex_node` or `antigravity_node` steps, and the transcripts of
 /// every host they start, in order: one provider's peer plays them all.
 fn native_transcripts(scenario: &Scenario) -> Result<Option<(alondra_core::accounts::Provider, Vec<String>)>, ScenarioError> {
     use alondra_core::accounts::Provider;
     let mut native: Option<(Provider, Vec<String>)> = None;
     for step in &scenario.steps {
         let (provider, transcripts) = match step {
+            Step::ClaudeNode { transcripts, .. } => (Provider::Claude, transcripts),
             Step::CodexNode { transcripts, .. } => (Provider::Codex, transcripts),
             Step::AntigravityNode { transcripts, .. } => (Provider::Antigravity, transcripts),
             _ => continue,
         };
         let (known, all) = native.get_or_insert_with(|| (provider, Vec::new()));
         if *known != provider {
-            return Err(ScenarioError::Invalid("a scenario starts nodes on one provider other than Claude, not two".into()));
+            return Err(ScenarioError::Invalid("a scenario plays the hosts of one provider: its `claude_node`, `codex_node` or `antigravity_node` steps name one, never two".into()));
         }
         all.extend(transcripts.iter().cloned());
     }
@@ -480,7 +483,7 @@ fn native_transcripts(scenario: &Scenario) -> Result<Option<(alondra_core::accou
 }
 
 fn runs_on_a_native(scenario: &Scenario, task: &str) -> bool {
-    scenario.steps.iter().any(|step| matches!(step, Step::CodexNode { task: named, .. } | Step::AntigravityNode { task: named, .. } if named == task))
+    scenario.steps.iter().any(|step| matches!(step, Step::ClaudeNode { task: named, .. } | Step::CodexNode { task: named, .. } | Step::AntigravityNode { task: named, .. } if named == task))
 }
 
 /// The test's own folder short enough for a host's socket to live deep inside it, which the test
@@ -727,8 +730,10 @@ impl Context<'_> {
                     ready: true,
                 }).await?;
             }
+            Step::ClaudeNode { task, .. } => self.start_native_node(index, task, alondra_core::accounts::Provider::Claude).await?,
             Step::CodexNode { task, .. } => self.start_native_node(index, task, alondra_core::accounts::Provider::Codex).await?,
             Step::AntigravityNode { task, .. } => self.start_native_node(index, task, alondra_core::accounts::Provider::Antigravity).await?,
+            Step::RefuseTurnEnd => alondra_daemon_engine::domain_store::refuse_next(alondra_daemon_engine::domain_store::Refuse::WholeTurnEnd),
             Step::Github(change) => match change {
                 GithubChange::OpenPr { number, head, base, draft } => {
                     let commit = self.github.open_pr(*number, head, base);
@@ -923,7 +928,10 @@ impl Context<'_> {
                 }
                 self.settle().await?;
             }
-            Step::Tell { task, text } => self.tell(index, task, text).await?,
+            Step::Tell { task, text, from_user: true } => self.tell(index, task, text).await?,
+            Step::Tell { task, text, from_user: false } => {
+                self.command(index, Actor::System, Command::TellNode { task_id: task.clone().into(), text: text.clone(), from_user: false, answers: None })?;
+            }
             Step::ReadMessage { task } => {
                 let text = self.message_waiting(index, task)?;
                 self.edge(index)?.read(task, &text).map_err(|why| Self::failed(index, why))?;
@@ -950,7 +958,14 @@ impl Context<'_> {
         Ok(())
     }
 
+    /// The hosts that waited for a step named `name` wait for the daemon again.
+    fn release_hosts(&self, name: &str) {
+        let Some(peer) = &self.peer else { return };
+        peer.seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).step_ran(name);
+    }
+
     /// The first thing that went wrong between the daemon and the provider's host, if anything did.
+
     fn peer_failure(&self) -> Result<(), ScenarioError> {
         let Some(peer) = &self.peer else { return Ok(()) };
         match peer.seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).failure.clone() {
@@ -1019,8 +1034,9 @@ impl Context<'_> {
 
     /// The hosts and the daemon's owners of them answer each other at once, without virtual time
     /// passing: once the first host started, the runner waits, on each exchange of frames, until
-    /// every host of the scenario played its transcript and the daemon committed what each said, so
-    /// the next step reads what the daemon did with them. The wait is in the runtime's blocking
+    /// every host of the scenario played its transcript, or each one started waits where its
+    /// transcript says a later step acts first (`wait_for_step`), and the daemon committed what
+    /// each said, so the next step reads what the daemon did with them. The wait is in the runtime's blocking
     /// pool, which keeps the clock where it is.
     async fn settle_peer(&self) -> Result<(), ScenarioError> {
         let Some(peer) = &self.peer else { return Self::threads_rest().await };
@@ -1028,7 +1044,7 @@ impl Context<'_> {
         let settled = alondra_core::clock::spawn_blocking_unwatched(move || {
             let reached = || {
                 let seen = seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                seen.remaining.is_empty() || seen.failure.is_some() || seen.played(hosts)
+                seen.remaining.is_empty() || seen.failure.is_some() || seen.played(hosts) || seen.waiting_for_a_step()
             };
             activity.wait_until(reached, WATCHDOG)
         })
@@ -1627,7 +1643,9 @@ impl Context<'_> {
     }
 
     /// The capability the daemon issues to the node of `task` when it binds its session: once,
-    /// kept by the node for as long as it runs, across restarts of the daemon.
+    /// kept by the node for as long as it runs, across restarts of the daemon. A node the daemon
+    /// launched on a provider gets a new one whenever it acts, since each host that takes over its
+    /// session revokes the one before.
     fn capability(&mut self, index: usize, task: &str) -> Result<String, ScenarioError> {
         if let Some(host) = self.claude.as_ref().and_then(|edge| edge.running(task)) {
             return Ok(host.capability.clone());
@@ -1641,7 +1659,9 @@ impl Context<'_> {
         let agent = state.tasks.get(&task.to_owned().into()).and_then(|task| task.agent_id.as_ref()).map_or_else(|| agent_of(task), |agent| agent.0.clone());
         let capability = self.daemon().domain.bind_agent(&agent).map_err(|e| Self::failed(index, e))?;
         let capability = capability.expose_for_child_environment().to_owned();
-        self.capabilities.insert(task.to_owned(), capability.clone());
+        if launched.is_none() {
+            self.capabilities.insert(task.to_owned(), capability.clone());
+        }
         Ok(capability)
     }
 
@@ -1979,6 +1999,36 @@ impl Context<'_> {
                     .map(|card| card.id.0.clone()).collect();
                 if !about.is_empty() {
                     return Err(failed(format!("no open card of the user about {task}"), format!("{about:?}")));
+                }
+            }
+            Expect::NoUserCard => {
+                let home = self.view("home", "ios", "en").await?;
+                let queue = home["sections"].as_array().into_iter().flatten().find(|section| section["id"] == "queue");
+                let cards = queue.and_then(|section| section["items"].as_array()).cloned().unwrap_or_default();
+                if !cards.is_empty() {
+                    return Err(failed("no card waits for the user".into(), checkpoint::render(&Value::Array(cards))));
+                }
+            }
+            Expect::NoCardOpened { prefix } => {
+                let state = self.daemon().domain.state().map_err(|e| ScenarioError::Invalid(e.to_string()))?;
+                let opened: Vec<String> = state.interactions.keys().filter(|id| id.0.starts_with(prefix.as_str())).map(|id| id.0.clone()).collect();
+                if !opened.is_empty() {
+                    return Err(failed(format!("no card {prefix}…"), format!("{opened:?}")));
+                }
+            }
+            Expect::StallCase { task } => {
+                use alondra_domain_model::{InteractionPayload, Recipient, Scope, SystemCard};
+                let state = self.daemon().domain.state().map_err(|e| ScenarioError::Invalid(e.to_string()))?;
+                let open = state.interactions.values().any(|card| {
+                    card.system_card == Some(SystemCard::Stalled)
+                        && card.recipient == Recipient::Orchestrator
+                        && matches!(&card.scope, Scope::Task { task_id } if task_id.0 == *task)
+                        && !card.withdrawn
+                        && matches!(card.payload, InteractionPayload::Question { answer: None, .. })
+                });
+                if !open {
+                    let cards: Vec<String> = state.interactions.values().map(|card| format!("{} {:?} {:?}", card.id.0, card.system_card, card.recipient)).collect();
+                    return Err(failed(format!("an open case of {task} for the orchestrator"), format!("{cards:?}")));
                 }
             }
             Expect::TaskState { task, state } => {

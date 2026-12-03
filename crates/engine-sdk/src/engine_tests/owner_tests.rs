@@ -267,6 +267,30 @@ fn an_observation_the_adapter_refuses_is_discarded_with_why_and_the_next_one_set
     assert_eq!(discarded(&fixture).len(), 1, "and nothing else is discarded");
 }
 
+/// An observation discarded whole that held the end of the running turn is not lost with it: the
+/// lifecycle records the end it could not apply and ends its open turn.
+#[test]
+fn a_discarded_observation_that_ended_the_running_turn_still_ends_it() {
+    super::wired();
+    let (fixture, mut store, execution) = running();
+    let input = pending_input(&mut store);
+    let runtime = runtime(&fixture, store);
+    let turn = TurnId::new("turn-1").unwrap();
+    commit(&runtime, &batch(&execution, 1), &Normalizer::Facts(vec![Observation::Available, Observation::TurnStarted { input, turn: turn.clone() }])).unwrap();
+    assert_eq!(runtime.read().state().lifecycle_of(&task()).unwrap().activity(), alondra_domain::ActivityView::Working);
+    crate::domain_store::refuse_next(crate::domain_store::Refuse::Observation);
+    let end = Normalizer::Facts(vec![Observation::TurnEnded { turn, outcome: TurnOutcome::Completed, disposition: alondra_provider_contract::TurnDisposition::Reusable }]);
+    assert_eq!(commit(&runtime, &batch(&execution, 2), &end).unwrap(), ObservationAcceptance::Accepted);
+    assert_eq!(discarded(&fixture).len(), 1);
+    let state = Arc::clone(runtime.read().state());
+    assert!(state.lifecycle_journal[&task()].iter().any(|record| matches!(record, LifecycleRecord::Contradicted {
+        contradiction: ContradictionRecord::TurnEndUnapplied, recovery: RecoveryRecord::CloseTurn,
+    })));
+    let lifecycle = state.lifecycle_of(&task()).unwrap();
+    assert_ne!(lifecycle.activity(), alondra_domain::ActivityView::Working, "the turn ended");
+    assert!(matches!(state.lifecycle_journal[&task()].last(), Some(LifecycleRecord::TurnEnded { .. })), "the end follows the contradiction");
+}
+
 /// Production, 2026-11-09 (t-asc-analytics-hang): a host kept reporting work of a task already
 /// delivered, and the domain refused it each time. Its provider runs that work all the same: it is
 /// recorded once, the delivery stays the user's, and nothing is discarded.

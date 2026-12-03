@@ -4062,6 +4062,11 @@ pub(crate) fn apply(
             domain.record_host_retaken(task_id, *generation, lifecycles)?;
             domain.validator_retaken(task_id, *generation);
         }
+        Command::RecordUnappliedEvidence { task_id, generation, evidence } => {
+            system(actor)?;
+            domain.task(task_id)?;
+            domain.record_unapplied_evidence(task_id, *generation, *evidence, effects, lifecycles)?;
+        }
         Command::RecordTaskStages { task_id, staged, reason, selections } => {
             record_task_stages(domain, actor, task_id, *staged, reason, selections)?;
         }

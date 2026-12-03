@@ -183,6 +183,35 @@ pub enum Refuse {
     InterruptAccepted,
     /// The provider's adapter refuses the next observation, as one it cannot read.
     Observation,
+    /// The domain refuses the next turn end any thread records, whole: its boundary and the runtime
+    /// fact that would record it alone, until another observation comes.
+    WholeTurnEnd,
+}
+
+/// The turn end refused whole: asked for, or the turn of the task whose end is refused.
+enum WholeTurnEnd {
+    Asked,
+    Refusing { task: String, turn: String },
+}
+
+static WHOLE_TURN_END: std::sync::Mutex<Option<WholeTurnEnd>> = std::sync::Mutex::new(None);
+
+/// Whether the turn end `ended` records (its task, its turn, and whether it is the boundary) is the
+/// one refused whole. The first pass of a later observation, which never probes, ends the refusal.
+pub fn whole_turn_end_refused(ended: Option<(&str, &str, bool)>, probe: bool) -> bool {
+    let mut refused = WHOLE_TURN_END.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    match (refused.as_ref(), ended) {
+        (Some(WholeTurnEnd::Asked), Some((task, turn, true))) => {
+            *refused = Some(WholeTurnEnd::Refusing { task: task.to_owned(), turn: turn.to_owned() });
+            true
+        }
+        (Some(WholeTurnEnd::Refusing { task, turn }), Some((ending, ended, _))) if task == ending && turn == ended => true,
+        (Some(WholeTurnEnd::Refusing { .. }), _) if !probe => {
+            *refused = None;
+            false
+        }
+        _ => false,
+    }
 }
 
 thread_local! {
@@ -191,6 +220,10 @@ thread_local! {
 
 /// The next `what` this thread observes is refused.
 pub fn refuse_next(what: Refuse) {
+    if what == Refuse::WholeTurnEnd {
+        *WHOLE_TURN_END.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(WholeTurnEnd::Asked);
+        return;
+    }
     REFUSE.with(|refuse| refuse.set(Some(what)));
 }
 
