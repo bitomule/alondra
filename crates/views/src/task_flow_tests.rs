@@ -127,7 +127,7 @@ fn a_round_its_own_agent_already_validates_is_delivered_as_validated_by_that_age
     let mut state = crate::domain_fixtures::at_work();
     state.tasks.get_mut(&"t".into()).unwrap().specs.approved = Some(ApprovedSpecs {
         card: "plan".into(), revision: 1, level: SpecLevel::Light, mode: SpecMode::Committed, files: Default::default(), before: Default::default(),
-        dirs: Default::default(), parts: Default::default(), unwritten: Default::default(),
+        dirs: Default::default(), parts: Default::default(), unwritten: Default::default(), kept: Default::default(),
     });
     run(&mut state, agent(), ready());
     state.tasks.get_mut(&"t".into()).unwrap().specs.approved.as_mut().unwrap().level = SpecLevel::Full;
