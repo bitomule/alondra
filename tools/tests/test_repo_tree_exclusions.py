@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The root package's `repo_tree()` glob never walks Bazel's symlinks or musts' transient files."""
+"""The root package's `repo_tree()` glob never walks Bazel's symlinks or the checkout's local state."""
 import os
 from pathlib import Path
 import re
@@ -41,17 +41,16 @@ class RepoTreeExclusionsTest(unittest.TestCase):
         self.assertIn(directory, (self.root / ".bazelignore").read_text().splitlines())
         self.assertTrue(excluded(self.root, directory + "/bazel-out/x"))
 
-    def test_musts_transient_files_are_excluded(self):
-        for name in [".musts/.lock", ".musts/.lock.owner", ".musts/state.sqlite-wal", ".musts/bep.json"]:
-            self.assertTrue(excluded(self.root, name), name)
+    def test_the_last_test_invocation_is_excluded(self):
+        self.assertTrue(excluded(self.root, ".bazel-bep.json"))
 
     def test_the_pinned_tools_built_by_bazel_env_are_not_test_inputs(self):
-        for name in ["bazel/env/.bazel_env/bin/musts", "bazel/env/.bazel_env.stamp"]:
+        for name in ["bazel/env/.bazel_env/bin/simpool", "bazel/env/.bazel_env.stamp"]:
             self.assertTrue(excluded(self.root, name), name)
         self.assertIn("bazel/env/.bazel_env", (self.root / ".bazelignore").read_text().splitlines())
 
     def test_the_validated_state_is_not_a_test_input(self):
-        self.assertTrue(excluded(self.root, ".musts/ledger/root%2Fapple-app-build"))
+        self.assertTrue(excluded(self.root, "specs/ledger/legacy/suites/all-tests.toml"))
 
 
 if __name__ == "__main__":

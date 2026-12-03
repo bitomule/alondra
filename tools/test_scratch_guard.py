@@ -11,7 +11,7 @@ import re
 import sys
 from pathlib import Path
 
-SKIPPED_DIRS = {".git", ".claude", ".scratch", ".musts", "node_modules", "target", "dist", ".build"}
+SKIPPED_DIRS = {".git", ".claude", ".scratch", "node_modules", "target", "dist", ".build"}
 SHARED = r'"/(?:private/)?(?:var/)?tmp"'
 FORBIDDEN = [
     (re.compile(r"canonicalize\(\s*" + SHARED + r"\s*\)"), "resolves a shared temporary folder as a fixture root"),

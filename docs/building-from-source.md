@@ -42,15 +42,14 @@ brew install bazelisk tmux gh jq
 ```
 
 Nothing else is installed by hand to build and test. Bazel downloads, checks against a pinned hash
-and keeps in its output base the two programs the tests need besides the toolchains, and the first
-Bazel command of a checkout puts them on `PATH` as launchers in `~/.local/bin` (keep it on `PATH`;
+and keeps in its output base the program the tests need besides the toolchains, and the first
+Bazel command of a checkout puts it on `PATH` as launchers in `~/.local/bin` (keep it on `PATH`;
 [`bazel/env/README.md`](../bazel/env/README.md)):
 
 - `simpool`, which leases the iOS simulators the snapshot tests run on. The runner finds the pinned
   one through `SIMPOOL_BIN`, which the build sets, with no `simpool` of your own installed.
-- `musts`, which validates the checks of `MUSTS.yml`: `musts validate`, `musts run`, `musts evidence`.
 
-Their versions are in `bazel/env/tools.bzl`, the only place to change them.
+Its version is in `bazel/env/tools.bzl`, the only place to change it.
 
 **Check**
 
