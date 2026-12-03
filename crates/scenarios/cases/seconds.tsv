@@ -58,3 +58,4 @@ an-accepted-pull-request-whose-ledger-expired-goes-back-naming-it	7.00
 an-accepted-pull-request-with-a-real-conflict-goes-back-as-before	7.00
 a-delivered-pull-request-awaiting-review-is-brought-up-to-date	7.00
 role-change-waits-for-the-account-limit-reset	5.00
+delivered-task-whose-session-history-is-gone-starts-a-new-one	3.00

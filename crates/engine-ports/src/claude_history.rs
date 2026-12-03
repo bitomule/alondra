@@ -7,8 +7,60 @@ use std::path::{Component, Path, PathBuf};
 
 const WITNESS_BYTES: u64 = 8 * 1024 * 1024;
 
+pub use alondra_core::claude_account::MissingHistory;
+
+/// Where a session's history is looked for: the host's environment, whether its profile is an
+/// account folder of Alondra's, which must link the shared sessions folder, and the folder of the
+/// session's execution, which changes whenever one of its hosts starts or closes.
+pub struct Profile<'a> {
+    pub environment: &'a BTreeMap<String, String>,
+    pub managed: bool,
+    pub execution: &'a Path,
+}
+
 pub fn available(environment: &BTreeMap<String, String>, session: &str, directory: &Path) -> bool {
     transcript(environment, session, directory).is_some()
+}
+
+/// `Ok` when the profile holds a file of the session's history, which Claude resumes from whatever
+/// folder it starts in, else why it does not.
+pub fn diagnose(profile: &Profile<'_>, session: &str) -> Result<(), MissingHistory> {
+    if kept(profile.environment, session) {
+        return Ok(());
+    }
+    let configured = alondra_core::claude_account::configured_profile(&|key: &str| profile.environment.get(key).cloned());
+    let Some(home) = profile.environment.get("HOME").map(Path::new) else { return Err(MissingHistory::ProfileFolderMissing) };
+    let folder = alondra_core::claude_account::config_folder(configured.as_deref(), home);
+    let Ok(meta) = std::fs::metadata(&folder) else { return Err(MissingHistory::ProfileFolderMissing) };
+    if let (Ok(profile_born), Some(execution_changed)) = (meta.created(), std::fs::metadata(profile.execution).ok().and_then(|meta| meta.modified().ok()))
+        && profile_born > execution_changed {
+        return Err(MissingHistory::ProfileRecreated);
+    }
+    if profile.managed && !std::fs::symlink_metadata(folder.join("projects")).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        return Err(MissingHistory::ProfileNotShared);
+    }
+    Err(MissingHistory::TranscriptDeleted)
+}
+
+fn kept(environment: &BTreeMap<String, String>, session: &str) -> bool {
+    let Ok(session) = alondra_foundation::MessageUuid::new(session) else { return false };
+    let Some(projects) = projects(environment) else { return false };
+    let Ok(buckets) = std::fs::read_dir(projects) else { return false };
+    let file = format!("{}.jsonl", session.as_str());
+    buckets.filter_map(Result::ok).any(|bucket| {
+        bucket.file_type().is_ok_and(|kind| kind.is_dir() && !kind.is_symlink())
+            && std::fs::symlink_metadata(bucket.path().join(&file)).is_ok_and(|meta| meta.is_file() && meta.len() > 0)
+    })
+}
+
+/// The sessions folder of the profile `environment` starts Claude with, through the link a managed
+/// account keeps to the shared one.
+fn projects(environment: &BTreeMap<String, String>) -> Option<PathBuf> {
+    let home = environment.get("HOME").map(Path::new).filter(|home| normal_absolute(home))?;
+    let profile = alondra_core::claude_account::configured_profile(&|key: &str| environment.get(key).cloned());
+    if profile.as_ref().is_some_and(|profile| !normal_absolute(profile)) { return None; }
+    // Managed Claude accounts deliberately share this root through a link to the native profile.
+    alondra_core::claude_account::config_folder(profile.as_deref(), home).join("projects").canonicalize().ok()
 }
 
 /// The native transcript of `session`, which Claude Code keeps in a project folder of the profile
@@ -18,12 +70,7 @@ pub fn transcript(environment: &BTreeMap<String, String>, session: &str, directo
     if !normal_absolute(directory) || !std::fs::symlink_metadata(directory).is_ok_and(|meta| meta.is_dir() && !meta.file_type().is_symlink()) {
         return None;
     }
-    let home = environment.get("HOME").map(Path::new).filter(|home| normal_absolute(home))?;
-    let profile = alondra_core::claude_account::configured_profile(&|key: &str| environment.get(key).cloned());
-    if profile.as_ref().is_some_and(|profile| !normal_absolute(profile)) { return None; }
-    let projects = alondra_core::claude_account::config_folder(profile.as_deref(), home).join("projects");
-    // Managed Claude accounts deliberately share this root through a link to the native profile.
-    let projects = projects.canonicalize().ok()?;
+    let projects = projects(environment)?;
     let file = format!("{}.jsonl", session.as_str());
     std::fs::read_dir(projects).ok()?.filter_map(Result::ok).find_map(|bucket| {
         let path = bucket.path().join(&file);
@@ -178,6 +225,38 @@ mod tests {
         std::fs::rename(&f.bucket, &outside).unwrap();
         std::os::unix::fs::symlink(outside, &f.bucket).unwrap();
         assert!(!f.available());
+    }
+
+    fn diagnosed(f: &Fixture, managed: bool, execution: &Path) -> Result<(), MissingHistory> {
+        diagnose(&Profile { environment: &f.environment, managed, execution }, SESSION)
+    }
+
+    #[test]
+    fn a_kept_session_file_resumes_from_any_folder_and_a_missing_one_says_why() {
+        let mut f = Fixture::new();
+        let execution = f._root.join("execution");
+        std::fs::create_dir(&execution).unwrap();
+        let mut elsewhere = f.record("user");
+        elsewhere["cwd"] = serde_json::json!("/Users/ana/elsewhere");
+        f.write(&elsewhere);
+        assert_eq!(diagnosed(&f, false, &execution), Ok(()), "Claude resumes a kept session whatever folder it starts in");
+        std::fs::remove_file(&f.transcript).unwrap();
+        assert_eq!(diagnosed(&f, false, &execution), Err(MissingHistory::TranscriptDeleted));
+
+        let managed = f._root.join("managed-profile");
+        f.environment.insert("CLAUDE_CONFIG_DIR".into(), managed.display().to_string());
+        assert_eq!(diagnosed(&f, true, &execution), Err(MissingHistory::ProfileFolderMissing));
+        std::fs::create_dir_all(managed.join("projects")).unwrap();
+        assert_eq!(diagnosed(&f, true, &execution), Err(MissingHistory::ProfileRecreated), "created after the execution last changed");
+        let later = f._root.join("later-execution");
+        std::fs::create_dir(&later).unwrap();
+        std::fs::write(later.join("host.lock"), "").unwrap();
+        assert_eq!(diagnosed(&f, true, &later), Err(MissingHistory::ProfileNotShared), "its own sessions folder");
+        std::fs::remove_dir(managed.join("projects")).unwrap();
+        std::os::unix::fs::symlink(f.bucket.parent().unwrap(), managed.join("projects")).unwrap();
+        assert_eq!(diagnosed(&f, true, &later), Err(MissingHistory::TranscriptDeleted));
+        f.write(&f.record("assistant"));
+        assert_eq!(diagnosed(&f, true, &later), Ok(()));
     }
 
     #[test]
