@@ -1,12 +1,11 @@
 //! A project whose plan touches four components with twelve specs and sixty scenarios (`SANDBOX`
 //! opt-in `specs-big`), the size at which a map of specs has to stay usable. Like `specs`, the
-//! author presents its plan with `alondra-sandbox fake node t-big --step
-//! '[{"do":"own_turn","said":"Plan"},{"do":"leave_plan_mode","points":1}]'`.
+//! author's plan already waits in Inbox.
 use anyhow::{Context, Result};
 use serde_json::json;
 
-use super::{Report, User, specs::git, steps::*};
-use crate::{fake::{Fakes, script::Step}, sandbox::Sandbox};
+use super::{Report, User, specs::git, steps::*, validation::turn};
+use crate::{fake::{Fakes, native::{self, Order}, script::Step}, sandbox::Sandbox};
 
 const SETTINGS: &str = "format = 1\n\n[specs]\nenabled = true\n\n[decisions]\nenabled = true\n";
 const COMPONENTS: [(&str, &str, [&str; 3]); 4] = [
@@ -81,6 +80,10 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
         request(report, fakes, &user, &script, "Make every component answer the same way")?;
         let author = launched(report, fakes, "t-big")?;
         let propose = Step::Call { tool: "propose_specs".into(), arguments: json!({"task_id": "t-big", "level": "light", "files": proposal()}) };
-        act(report, fakes, &author, "the author proposes the plan's specs", &[propose])
+        turn(report, fakes, &author, "the author proposes the plan's specs and its first turn ends", vec![propose])?;
+        let plan = Order { steps: vec![Step::OwnTurn { said: "Plan".into() }, Step::LeavePlanMode { points: 1 }], end_turn: false };
+        let (fakes, author) = (fakes.clone(), author.clone());
+        std::thread::spawn(move || native::order(&fakes, &author, &plan));
+        wait(report, "the author's plan waits in Inbox", || card_in_inbox(&user, "decision-t-big-")).map(drop)
     });
 }
