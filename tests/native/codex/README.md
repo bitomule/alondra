@@ -1,6 +1,6 @@
 # Opt-in Codex checks
 
-Compatibility target: Codex CLI/app-server **0.163.0**. These checks are manual; ordinary `musts`/release checks do not enable ignored tests or run native inference.
+Compatibility target: Codex CLI/app-server **0.163.0**. These checks are manual; ordinary `bazel test //...` and release checks do not enable ignored tests or run native inference.
 
 Run one heavy suite at a time through Bazel. The combined Codex slice used during implementation is:
 

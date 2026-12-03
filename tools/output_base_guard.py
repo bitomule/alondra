@@ -10,7 +10,7 @@ import re
 import sys
 from pathlib import Path
 
-SKIPPED_DIRS = {".git", ".claude", ".scratch", ".musts", "node_modules", "target", "dist", ".build", ".bazel-output"}
+SKIPPED_DIRS = {".git", ".claude", ".scratch", "node_modules", "target", "dist", ".build", ".bazel-output"}
 TEXT_SUFFIXES = {".md", ".sh", ".py", ".rs", ".bzl", ".bazel", ".yml", ".yaml", ".toml", ".bazelrc", ""}
 CHECKOUT_OWN = ("$(CURDIR)/.scratch/", "$PWD/.scratch/", "$root/.bazel-output", "$$root/.bazel-output")
 SETS_UP_ITS_OWN = {

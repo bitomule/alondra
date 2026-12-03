@@ -16,7 +16,7 @@ M-LIFE-1 (the task's phase), M-GH-2 (the merge attempt) and M-LIFE-9 (the node's
 tests and the machine model run fails if it makes a move its block does not declare. `//tools:state_inventory_test` fails when the code and these blocks disagree (a
 section, symbol, variant, state file, table, timer or state enum the other side lacks); what is not state is in
 `tools/state_inventory_exempt.tsv` and what an open fix owns in `tools/state_inventory_known.tsv`. The judgment the
-test cannot make is the `state-machines-review` check of `MUSTS.yml`, with the questions of
+test cannot make is the review of the `state-machines` component (`specs/state-machines/`), with the questions of
 [state-machines-review.md](state-machines-review.md).
 
 - **Audited at**: commit `1567967b9` of `main` (2026-11-22).

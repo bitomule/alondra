@@ -338,7 +338,7 @@ does not. A test that passes its limit fails as `TIMEOUT`. `.bazelrc` sets the l
 | `eternal` | 900 | no test uses it |
 
 Take the limit from a run on a busy machine and leave at least three times the time measured, so
-load never fails a good test. `python3 tools/test_durations.py .musts/bep.json` prints what each
+load never fails a good test. `python3 tools/test_durations.py .bazel-bep.json` prints what each
 target took in the last `bazelisk test`; a result read from a cache keeps its original duration, so a
 run that reuses everything still prints what each target costs.
 

@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
-"""Reports a file in a launcher's place that bazel/env did not install, and a musts older than the pinned one.
+"""Reports a file in a launcher's place that bazel/env did not install.
 
 tools/bazel runs this before every Bazel command. It only prints; it never replaces anything.
 """
 import os
 from pathlib import Path
-import re
-import subprocess
 import sys
 
 MARKER = b"alondra-bazel-env-launcher"
-VERSION = re.compile(r"\d+\.\d+\.\d+")
 
 
 def is_launcher(path):
@@ -32,20 +29,6 @@ def kind(path):
     return "file"
 
 
-def reported_version(path):
-    try:
-        out = subprocess.run([str(path), "--version"], capture_output=True, text=True, timeout=10).stdout
-    except (OSError, subprocess.SubprocessError):
-        return None
-    found = VERSION.search(out)
-    return found.group(0) if found else None
-
-
-def pinned_musts_version(tools_bzl):
-    found = re.search(r'^MUSTS_VERSION = "([^"]+)"', tools_bzl.read_text(), re.M)
-    return found.group(1) if found else None
-
-
 def first_on_path(tool, path_dirs):
     for directory in path_dirs:
         candidate = Path(directory) / tool
@@ -54,7 +37,7 @@ def first_on_path(tool, path_dirs):
     return None
 
 
-def problems(tool, target, launcher_source, pinned, path_dirs, version_of=reported_version):
+def problems(tool, target, launcher_source, path_dirs):
     """One message per file that is not the launcher and would run instead of the pinned tool."""
     candidates = []
     if target.exists():
@@ -68,15 +51,8 @@ def problems(tool, target, launcher_source, pinned, path_dirs, version_of=report
     for path in candidates:
         if is_launcher(path):
             continue
-        version = version_of(path) if tool == "musts" else None
-        if tool == "musts" and pinned and version == pinned:
-            continue
-        if tool == "musts":
-            seen = f"answers --version {version or 'unknown'}, the repo pins {pinned or 'a version'}"
-        else:
-            seen = "is not the launcher"
         messages.append(
-            f"bazel/env: {path} is a {kind(path)} that bazel/env did not install and {seen}; "
+            f"bazel/env: {path} is a {kind(path)} that bazel/env did not install and is not the launcher; "
             f"`{tool}` runs it instead of the pinned one. It is left untouched. To replace it, keep a backup:\n"
             f"    mv '{path}' '{path}.bak' && install -m 755 '{launcher_source}' '{target}'"
         )
@@ -92,9 +68,8 @@ def main(argv):
     root = Path(argv[1])
     bin_dir = Path(argv[2])
     path_dirs = os.environ.get("PATH", "").split(":")
-    pinned = pinned_musts_version(root / "bazel/env/tools.bzl")
     for tool in argv[3:]:
-        for message in problems(tool, bin_dir / tool, root / "bazel/env/launcher.sh", pinned, path_dirs):
+        for message in problems(tool, bin_dir / tool, root / "bazel/env/launcher.sh", path_dirs):
             print(message, file=sys.stderr)
 
 
