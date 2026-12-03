@@ -1,4 +1,4 @@
-name = "in a project with specs, a task without stages and without approved specs is not delivered while the commit of its pull request lists scenarios as not validated, the refusal names them, the agent validates them itself, and the delivery then goes through"
+name = "in a project with specs, a task without stages and without approved specs is not delivered while the commit of its pull request lists scenarios as not validated, the refusal names them and names them again when it presents the same commit again, the agent validates them itself, and the delivery then goes through"
 max_virtual = "3h"
 
 [[step]]
@@ -74,6 +74,14 @@ max = "5m"
 do = "present"
 task = "t1"
 id = "result-not-validated"
+prs = [7]
+body = "Partial refunds work."
+refused = "validation_required"
+
+[[step]]
+do = "present"
+task = "t1"
+id = "result-not-validated-again"
 prs = [7]
 body = "Partial refunds work."
 refused = "validation_required"
