@@ -182,7 +182,7 @@ pub(super) async fn respond(
         return unchanged(&view.cursor, &view.data_epoch, service);
     }
     view.service = Some(service);
-    let Ok(bytes) = within_budget(&mut view, super::VIEW_BUDGET_BYTES) else {
+    let Ok(bytes) = within_budget(&mut view, super::VIEW_BUDGET_BYTES, language) else {
         return error_lang(language, "storage_unavailable", "view serialization failed");
     };
     if bytes.len() > super::VIEW_BUDGET_BYTES {
@@ -200,15 +200,60 @@ pub(super) async fn respond(
         .into_response()
 }
 
-/// The view's bytes, leaving out the cards it carries from the last while it does not fit: the
-/// app asks for those on its own.
-fn within_budget(view: &mut alondra_view_model::View, budget: usize) -> serde_json::Result<Vec<u8>> {
+/// The view's bytes, leaving out what does not fit: first the cards it carries from the last (the
+/// app asks for those on its own), then the last items of its heaviest sections, each of which
+/// says how many it left out. A view whose own content is small enough always opens, however many
+/// scenarios, records or documents the task behind it holds.
+fn within_budget(view: &mut alondra_view_model::View, budget: usize, lang: Lang) -> serde_json::Result<Vec<u8>> {
     loop {
         let bytes = serde_json::to_vec(view)?;
         if bytes.len() <= budget || view.first_cards.pop().is_none() {
+            if bytes.len() > budget {
+                trim_sections(view, bytes.len() - budget, lang)?;
+                return serde_json::to_vec(view);
+            }
             return Ok(bytes);
         }
     }
+}
+
+/// Room for the notices that say what a section left out, and for the commas between items.
+const TRIM_SLACK_BYTES: usize = 4096;
+
+/// Drops the last items of the heaviest sections until at least `excess` bytes are gone, and ends
+/// each section it trimmed with a notice saying how many items it left out. A section that lists
+/// cards by position keeps every item.
+fn trim_sections(view: &mut alondra_view_model::View, excess: usize, lang: Lang) -> serde_json::Result<()> {
+    let mut sizes = Vec::with_capacity(view.sections.len());
+    for section in &view.sections {
+        sizes.push(if section.card_ids.is_empty() {
+            section.items.iter().map(|item| serde_json::to_vec(item).map(|bytes| bytes.len() + 1)).collect::<Result<Vec<_>, _>>()?
+        } else {
+            vec![]
+        });
+    }
+    let mut weight: Vec<usize> = sizes.iter().map(|items| items.iter().sum()).collect();
+    let mut dropped = vec![0usize; view.sections.len()];
+    let mut freed = 0usize;
+    while freed < excess + TRIM_SLACK_BYTES {
+        let Some(heaviest) = (0..weight.len()).filter(|&index| !sizes[index].is_empty()).max_by_key(|&index| weight[index]) else { break };
+        let size = sizes[heaviest].pop().expect("a section with items");
+        view.sections[heaviest].items.pop();
+        weight[heaviest] -= size;
+        dropped[heaviest] += 1;
+        freed += size;
+    }
+    for (section, left_out) in view.sections.iter_mut().zip(dropped) {
+        if left_out == 0 {
+            continue;
+        }
+        let text = match lang {
+            Lang::En => format!("{left_out} more items do not fit in this view and are not shown."),
+            Lang::Es => format!("Otros {left_out} elementos no caben en esta vista y no se muestran."),
+        };
+        section.items.push(alondra_view_model::Item::Notice(alondra_view_model::Notice { text, tone: alondra_view_model::Tone::Warning, action: None }));
+    }
+    Ok(())
 }
 
 fn unchanged(cursor: &str, data_epoch: &str, service: alondra_view_model::Service) -> Response {
@@ -579,17 +624,61 @@ mod tests {
             serde_json::to_vec(&view).unwrap().len()
         };
         let mut view = golden.clone();
-        assert_eq!(within_budget(&mut view, size(3)).unwrap().len(), size(3));
+        assert_eq!(within_budget(&mut view, size(3), Lang::En).unwrap().len(), size(3));
         assert_eq!(view.first_cards.len(), 3, "a view that fits keeps every card");
         let mut view = golden.clone();
-        let bytes = within_budget(&mut view, size(3) - 1).unwrap();
+        let bytes = within_budget(&mut view, size(3) - 1, Lang::En).unwrap();
         assert_eq!((view.first_cards.len(), bytes.len()), (2, size(2)));
         assert_eq!(view.first_cards.iter().map(|card| &card.key).collect::<Vec<_>>(),
             golden.first_cards[..2].iter().map(|card| &card.key).collect::<Vec<_>>(), "the front cards stay");
         let mut view = golden.clone();
-        let bytes = within_budget(&mut view, size(0) - 1).unwrap();
+        let bytes = within_budget(&mut view, size(0) - 1, Lang::En).unwrap();
         assert!(view.first_cards.is_empty());
         assert_eq!(bytes.len(), size(0), "what does not fit even without cards is the caller's to refuse");
+    }
+
+    fn heavy_view(items: usize) -> alondra_view_model::View {
+        let mut view: alondra_view_model::View =
+            serde_json::from_str(include_str!("../../../../fixtures/views/cards/home-ios.json")).unwrap();
+        view.first_cards.clear();
+        let markdown = |text: String| alondra_view_model::Item::Markdown(alondra_view_model::Markdown { text, truncated: false, more: None, commentable: false });
+        let mut card = alondra_view_model::Section { id: "card".into(), title: None, count: None, collapsed: false,
+            items: vec![markdown("the card itself".into())], card_ids: vec![], card_waits: vec![], more: None, style: None, actions: vec![], tab: None, only: None };
+        let mut specs = card.clone();
+        specs.id = "specs".into();
+        specs.items = (0..items).map(|index| markdown(format!("scenario {index}: {}", "x".repeat(4096)))).collect();
+        card.items.push(markdown("what changes for you".into()));
+        view.sections = vec![card, specs];
+        view
+    }
+
+    #[test]
+    fn a_view_whose_sections_are_over_budget_leaves_out_their_last_items_and_says_so() {
+        let budget = 100 * 1024;
+        for (lang, said) in [(Lang::En, "more items do not fit in this view"), (Lang::Es, "elementos no caben en esta vista")] {
+            let mut view = heavy_view(600);
+            assert!(serde_json::to_vec(&view).unwrap().len() > 2 * 1024 * 1024, "the task of the report had megabytes of scenarios");
+            let bytes = within_budget(&mut view, budget, lang).unwrap();
+            assert!(bytes.len() <= budget, "{} bytes", bytes.len());
+            assert_eq!(serde_json::to_vec(&view).unwrap(), bytes);
+            assert_eq!(view.sections[0].items.len(), 2, "the summary of the delivery is never what goes");
+            let specs = &view.sections[1].items;
+            let alondra_view_model::Item::Notice(notice) = specs.last().unwrap() else { panic!("a section that left items out ends with a notice") };
+            assert!(notice.text.contains(said), "{}", notice.text);
+            let kept = specs.len() - 1;
+            assert!(kept > 0 && kept < 600);
+            assert!(notice.text.contains(&format!("{}", 600 - kept)), "{} of 600 kept: {}", kept, notice.text);
+            let alondra_view_model::Item::Markdown(first) = &specs[0] else { panic!("the first items stay") };
+            assert!(first.text.starts_with("scenario 0:"));
+        }
+    }
+
+    #[test]
+    fn a_view_that_fits_is_not_trimmed() {
+        let mut view = heavy_view(10);
+        let size = serde_json::to_vec(&view).unwrap().len();
+        let bytes = within_budget(&mut view, size, Lang::En).unwrap();
+        assert_eq!((bytes.len(), view.sections[1].items.len()), (size, 10));
     }
 
     fn fixture() -> (crate::test_support::Directory, Arc<DomainDaemon>) {
