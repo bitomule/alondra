@@ -69,6 +69,7 @@ pub(super) fn presented_row(task: &Task, presentation: &task_state::Presentation
     row.badges.extend(common::scheduled_mark(task, context));
     row.badges.extend(task.project.as_ref().map(|project| super::Label { text: project.clone(), tone: Tone::Neutral, elapsed: None }));
     row.badges.extend(state_mark(task, presentation, context));
+    row.worktrees = live_worktrees(task);
     row.actions.extend(relaunch_action(task, context));
     row.actions.extend(super::pacing::task_actions(task, context));
     match context.client {
@@ -99,6 +100,13 @@ pub(super) fn presented_row(task: &Task, presentation: &task_state::Presentation
         value: waiting_count(task, context) as u32,
     });
     row
+}
+
+fn live_worktrees(task: &Task) -> Vec<String> {
+    if task.state.terminal() {
+        return vec![];
+    }
+    task.open_worktrees().map(|(path, _)| path.clone()).collect()
 }
 
 fn waiting_count(task: &Task, context: &RenderContext<'_>) -> usize {
@@ -1241,8 +1249,7 @@ fn move_action(task: &Task, context: &RenderContext<'_>) -> Option<super::Action
             id: key.wire_id(),
             label: format!("{} · {}", crate::accounts::provider_name(account.provider), crate::accounts::name(account, lang)),
             description: Some(t!(lang, "A new node there carries on with the same plan, worktree and branch", "Un nodo nuevo allí sigue con el mismo plan, worktree y rama").into()),
-            style: Style::Secondary, input: super::Input::None, key: None,
-        })
+            style: Style::Secondary, input: super::Input::None, key: None, link: None })
     }).collect();
     if options.is_empty() {
         return None;

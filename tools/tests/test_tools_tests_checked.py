@@ -68,7 +68,7 @@ class TheRest(unittest.TestCase):
     def test_only_generated_files_are_ignored(self):
         self.assertEqual(
             ignored_by_the_specs(),
-            [".musts/**", "Cargo.lock", "MODULE.bazel.lock", "Package.resolved", "agent-host/pnpm-lock.yaml", "web/package-lock.json"],
+            ["Cargo.lock", "MODULE.bazel.lock", "Package.resolved", "agent-host/pnpm-lock.yaml", "web/package-lock.json"],
         )
 
 

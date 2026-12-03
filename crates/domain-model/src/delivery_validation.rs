@@ -105,9 +105,11 @@ impl CommitReading {
 }
 
 impl Task {
-    /// A task without stages whose specs the user approved at level light, or whose own agent
-    /// already validates an open round of any level: that agent validates its work against them,
-    /// with the same round and the same gate as a task in stages.
+    /// A task without stages that works in a project with specs, and whose work is not left to
+    /// another agent: the agent that does its work validates it, with the same round and the same
+    /// gate as a task in stages. With approved specs that is the level light, or any level once
+    /// its own agent validates an open round; without approved specs, a task that already has a
+    /// round or that Alondra read, on a commit, as a project with specs.
     pub fn validates_itself(&self) -> bool {
         if self.stages.staged {
             return false;
@@ -117,7 +119,7 @@ impl Task {
                 approved.level != crate::specs::SpecLevel::Full
                     || self.validation.current().is_some_and(|round| round.state == RoundState::Validating)
             }
-            None => false,
+            None => !self.validation.rounds.is_empty() || self.reads_as_project_with_specs(),
         }
     }
 
@@ -144,9 +146,14 @@ impl Task {
         self.stages.runs.iter().any(|run| run.generation == generation && run.role == Some(ExecutionRole::Validator))
     }
 
-    /// Whether its deliveries pass the guard of its validation.
+    fn reads_as_project_with_specs(&self) -> bool {
+        self.validation.readings.iter().any(|reading| reading.specs && !reading.worktree)
+    }
+
+    /// Whether its deliveries pass the whole guard of its validation: a task in stages, or a task
+    /// without stages whose specs the user approved.
     pub fn gated(&self) -> bool {
-        self.stages.staged || self.validates_itself() || self.validated_apart()
+        self.stages.staged || self.specs.approved.is_some()
     }
 }
 
@@ -391,11 +398,27 @@ impl DomainState {
         })
     }
 
+    /// What the spec engine lists as not validated on a pull request's commit of a task that is not
+    /// gated, in a project with specs: what the repository's own check of specs would refuse.
+    fn not_validated(task: &Task, targets: &[DeliveryTarget]) -> Option<DeliveryCheck> {
+        targets.iter().find_map(|target| {
+            let DeliveryTarget::PullRequest { head, .. } = target else { return None };
+            let Some(reading) = task.validation.reading_of(head, false) else {
+                return task.validates_itself().then(|| DeliveryCheck::Unread(vec![head.clone()]));
+            };
+            if !reading.specs {
+                return None;
+            }
+            (!reading.owed.is_empty() || !reading.problems.is_empty())
+                .then(|| DeliveryCheck::Listed { commit: reading.commit.clone(), items: reading.owed.clone(), problems: reading.problems.clone() })
+        })
+    }
+
     /// Where a delivery of `task_id` carrying `targets` stands against its validation.
     pub fn delivery_check(&self, task_id: &TaskId, targets: &[DeliveryTarget]) -> DeliveryCheck {
         let Some(task) = self.tasks.get(task_id) else { return DeliveryCheck::NotGated };
         if !task.gated() {
-            return Self::files_without_spec(task, targets).unwrap_or(DeliveryCheck::NotGated);
+            return Self::files_without_spec(task, targets).or_else(|| Self::not_validated(task, targets)).unwrap_or(DeliveryCheck::NotGated);
         }
         if task.validation.exhausted.is_some() || task.specs.amendments.iter().any(|a| matches!(a.state, AmendmentState::Requested | AmendmentState::Proposed)) {
             return DeliveryCheck::SpecChangeOpen;
@@ -476,10 +499,18 @@ impl DomainState {
         DeliveryCheck::Validated
     }
 
+    /// Whether the user chose to review `delivery` of `task_id` as it is, without its validation.
+    pub fn waived(&self, task_id: &TaskId, delivery: &crate::InteractionId) -> bool {
+        self.tasks.get(task_id).is_some_and(|task| task.validation.waived.contains(delivery))
+    }
+
     /// The guard of the lifecycle's delivery: the delivery `delivery` of `task_id` is recorded
     /// only when its validation admits it.
     pub fn delivery_admitted(&self, task_id: &TaskId, delivery: &crate::InteractionId) -> Result<(), DomainError> {
         let Some(crate::InteractionPayload::Delivery { targets, .. }) = self.interactions.get(delivery).map(|i| &i.payload) else { return Ok(()) };
+        if self.waived(task_id, delivery) {
+            return Ok(());
+        }
         let who = self.tasks.get(task_id).map(Deliverer::of).unwrap_or_default();
         match self.delivery_check(task_id, targets).refusal_to(who) {
             Some(error) => Err(error),
@@ -504,7 +535,7 @@ impl DomainState {
         let next = match &check {
             DeliveryCheck::NotGated | DeliveryCheck::Validated => return Ok(()),
             DeliveryCheck::Unread(_) => {
-                task.open_pr = Some(OpenPrPending::Deliver { result });
+                task.open_pr = Some(OpenPrPending::Deliver { result, unvalidated: false });
                 return Ok(());
             }
             DeliveryCheck::SpecChangeOpen => return Ok(()),

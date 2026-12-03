@@ -28,6 +28,7 @@ pub(super) fn view(
         service: None,
         account_configuration: None,
         first_cards: vec![],
+        tabs: vec![],
         summary: None,
     }
 }
@@ -41,7 +42,7 @@ pub(super) fn section(id: &str, title: Option<String>, items: Vec<Item>) -> Sect
         items,
         card_ids: vec![],
         card_waits: vec![],
-        more: None, style: None, actions: vec![],
+        more: None, style: None, actions: vec![], tab: None, only: None,
     }
 }
 
@@ -67,6 +68,7 @@ pub(super) fn row(
         children: vec![],
         folded: false,
         actions: vec![],
+        worktrees: vec![],
     }
 }
 

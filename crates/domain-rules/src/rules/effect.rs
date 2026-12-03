@@ -57,11 +57,26 @@ pub(crate) fn describe_effect(domain: &DomainState, next: &DomainState, touched:
     for id in next.pull_requests.keys().filter(|id| !domain.pull_requests.contains_key(*id)) {
         lines.push(format!("PR {id} registered."));
     }
+    for id in touched {
+        let (Some(before), after) = (domain.tasks.get(id), &next.tasks[id]) else { continue };
+        let closing = |t: &Task| matches!(t.open_pr, Some(OpenPrPending::Close { .. })) && t.ending == Some(TaskEnding::Cancelling);
+        if closing(after) && !closing(before) {
+            lines.push(format!("Task {id} is cancelled; Alondra closes its {} on GitHub.", pull_requests(next, after)));
+        }
+    }
     if lines.is_empty() {
         let tasks: Vec<String> = touched.iter().map(|id| id.0.clone()).collect();
         lines.push(if tasks.is_empty() { "The state changed.".to_owned() } else { format!("Task {} updated.", tasks.join(", ")) });
     }
     lines
+}
+/// The open pull requests of `task`, as a reader names them: "pull request example/repo#7".
+fn pull_requests(state: &DomainState, task: &Task) -> String {
+    let names: Vec<String> = state.open_prs(task).map(|pr| format!("{}#{}", pr.repository, pr.number)).collect();
+    match names.as_slice() {
+        [one] => format!("pull request {one}"),
+        many => format!("pull requests {}", many.join(", ")),
+    }
 }
 /// What a command the domain only authorizes does outside it: the daemon runs it once the domain
 /// accepts, so the state stays as it was and the caller still reads what happens.

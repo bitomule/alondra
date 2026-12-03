@@ -42,7 +42,7 @@ HOME="$scratch/home" TMPDIR="$scratch" RUST_LOG=iroh_relay=info \
 relay_pid=$!
 export ALONDRA_MEASURE_RELAY="http://127.0.0.1:$port/"
 if [ "${1:-}" = --validate ]; then
-    musts run bazel-test-root
+    bazelisk test //...
 else
     bazelisk test //apple/Data/Feed:ActionJournalProcessTests \
         --test_filter=measureAnswerThroughEachConnection --nocache_test_results --test_output=all

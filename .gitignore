@@ -17,12 +17,8 @@ signing/signing.bzl
 __pycache__/
 
 
-# musts: per-machine state; MUSTS.yml and .musts/ledger/ stay tracked
-.musts/state.sqlite
-.musts/state.sqlite-*
-.musts/.lock*
-.musts/evidence/
-.musts/bep.json
+# The last `bazelisk test` invocation, read by tools/test_durations.py
+/.bazel-bep.json
 
 /.bazel-test-tmp/
 

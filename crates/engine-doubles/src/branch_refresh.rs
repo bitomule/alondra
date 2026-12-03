@@ -13,6 +13,8 @@ pub struct ScriptedRefresher {
 struct State {
     planned: VecDeque<Planned>,
     published: VecDeque<Result<(), String>>,
+    expired: Option<Result<Vec<String>, String>>,
+    after_publish: Option<std::sync::Arc<dyn Fn(&Refresh) + Send + Sync>>,
     plans: Vec<RefreshRequest>,
     publications: Vec<(RefreshRequest, Refresh)>,
 }
@@ -30,6 +32,16 @@ impl ScriptedRefresher {
     /// The outcome of the next publication; with none left it succeeds.
     pub fn publishes(&self, published: Result<(), String>) {
         self.state().published.push_back(published);
+    }
+
+    /// What happens to the world once a publication succeeded: the remote branch moves.
+    pub fn after_publishing(&self, effect: impl Fn(&Refresh) + Send + Sync + 'static) {
+        self.state().after_publish = Some(std::sync::Arc::new(effect));
+    }
+
+    /// What every reading of a commit lists as expired; with nothing scripted, nothing expired.
+    pub fn expires(&self, expired: Result<Vec<String>, String>) {
+        self.state().expired = Some(expired);
     }
 
     pub fn planned_requests(&self) -> Vec<RefreshRequest> {
@@ -51,6 +63,15 @@ impl BranchRefresher for ScriptedRefresher {
     fn publish(&self, request: &RefreshRequest, refresh: &Refresh) -> Result<(), String> {
         let mut state = self.state();
         state.publications.push((request.clone(), refresh.clone()));
-        state.published.pop_front().unwrap_or(Ok(()))
+        let published = state.published.pop_front().unwrap_or(Ok(()));
+        if published.is_ok() && let Some(effect) = state.after_publish.clone() {
+            drop(state);
+            effect(refresh);
+        }
+        published
+    }
+
+    fn expired(&self, _: &std::path::Path, _: &str) -> Result<Vec<String>, String> {
+        self.state().expired.clone().unwrap_or(Ok(vec![]))
     }
 }
