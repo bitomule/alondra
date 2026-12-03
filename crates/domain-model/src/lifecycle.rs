@@ -1668,7 +1668,8 @@ impl DomainState {
         } else {
             self.turn_await(task).filter(|_| unexplained)
         };
-        let awaits = awaits.or_else(|| (unexplained && self.disk_short).then_some(TurnAwait::Machine));
+        let owes_work = self.lifecycle(lifecycles, task)?.phase() == TaskPhase::InProgress;
+        let awaits = awaits.or_else(|| (unexplained && self.disk_short && owes_work).then_some(TurnAwait::Machine));
         let empty = unexplained && awaits.is_none();
         let wake = (empty && self.lifecycle(lifecycles, task)?.hands_back_an_empty_turn()).then(|| self.next_input(task));
         if wake.is_none() && awaits.is_none() {
@@ -1833,6 +1834,8 @@ impl DomainState {
 
     /// The nodes whose turn ended empty while the disk had no room for one more build wait for the
     /// machine: once there is room, the same node is told so and goes on, with no wake counted.
+    /// Only a task still in progress waits: a delivered one rests with nothing cut, and its turn
+    /// ending is no reason to pause it nor to tell it later that there is room.
     pub fn resume_waiting_for_disk(&mut self, lifecycles: &mut Lifecycles) -> Result<()> {
         for task in self.waiting_for_disk() {
             let input = self.next_input(&task);
