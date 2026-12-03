@@ -1044,6 +1044,14 @@ impl PrMerger for FakeGithub {
         let required = self.required.lock_or_recover("a test's fixture").get(&pr.number).cloned().unwrap_or(Ok(vec![]));
         Box::pin(async move { required })
     }
+    /// One call for the round, as the real adapter reads them all together.
+    fn verdicts<'a>(&'a self, prs: &'a [PullRequest]) -> alondra_engine_ports::github::Verdicts<'a> {
+        let numbers: Vec<String> = prs.iter().map(|pr| pr.number.to_string()).collect();
+        self.calls.lock_or_recover("a test's fixture").push(format!("verdicts {}", numbers.join(" ")));
+        let verdicts = prs.iter().map(|pr| self.verdicts.lock_or_recover("a test's fixture").get(&pr.number).cloned()
+            .unwrap_or(Ok(MergeVerdict::mergeable()))).collect();
+        Box::pin(async move { verdicts })
+    }
     fn verdict<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, MergeVerdict> {
         self.calls.lock_or_recover("a test's fixture").push(format!("verdict {}", pr.number));
         let verdict = self.verdicts.lock_or_recover("a test's fixture").get(&pr.number).cloned().unwrap_or(Ok(MergeVerdict::mergeable()));

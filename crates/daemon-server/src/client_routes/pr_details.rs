@@ -950,7 +950,7 @@ mod tests {
         }
     }
 
-    fn watched_prs(count: u64) -> alondra_domain_model::DomainState {
+    pub(super) fn watched_prs(count: u64) -> alondra_domain_model::DomainState {
         let mut state = alondra_domain_model::DomainState::new("provider-fixture");
         let mut apply = |actor, command| {
             state.execute(&actor, &CommandEnvelope {
@@ -1752,5 +1752,44 @@ mod visible_projection_regression {
         assert!(refused.message.contains("2027-01-15 08:00 UTC"), "{}", refused.message);
         let unreachable = super::refusal_of(&anyhow::Error::new(alondra_engine_ports::github::GhFailure::TimedOut("gh pr view did not finish within 30 s".into())));
         assert_eq!(unreachable.code, "github_unreachable");
+    }
+
+    /// GitHub as the real adapter is: it reads a repository's pull requests together.
+    #[derive(Default)]
+    struct Batching {
+        single: std::sync::atomic::AtomicUsize,
+        together: std::sync::Mutex<Vec<(String, Vec<u64>)>>,
+    }
+
+    impl super::PrView for Batching {
+        fn view<'a>(&'a self, _url: &'a str) -> super::Viewed<'a> {
+            self.single.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Box::pin(async { None })
+        }
+        fn batches(&self) -> bool {
+            true
+        }
+        fn view_many<'a>(&'a self, _host: &'a str, repository: &'a str, numbers: &'a [u64])
+            -> super::Answered<'a, Vec<(u64, Result<serde_json::Value, alondra_engine_ports::github::GhFailure>)>> {
+            self.together.lock().unwrap().push((repository.to_owned(), numbers.to_vec()));
+            let read = numbers.iter().map(|number| (*number, Ok(serde_json::json!({"state": "OPEN", "headRefOid": "a".repeat(40), "baseRefName": "main",
+                "title": format!("Change {number}")})))).collect();
+            Box::pin(async move { read })
+        }
+    }
+
+    // spec: legacy.github-api-limit/one-query-per-repository
+    #[tokio::test]
+    async fn the_details_round_reads_each_repository_together_and_no_pull_request_alone() {
+        let state = super::tests::watched_prs(4);
+        let details = super::PrDetails::default();
+        let source = Batching::default();
+        details.refresh(&state, &source).await;
+        let mut together = source.together.lock().unwrap().clone();
+        together.sort();
+        assert_eq!(together, (1..=4).map(|number| (format!("fixture/repo-{number}"), vec![number])).collect::<Vec<_>>(),
+            "one read per repository");
+        assert_eq!(source.single.load(std::sync::atomic::Ordering::SeqCst), 0, "no pull request is read alone");
+        assert_eq!(details.get("pr-3").unwrap().title.as_deref(), Some("Change 3"));
     }
 }
