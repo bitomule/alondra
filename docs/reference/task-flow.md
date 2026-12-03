@@ -192,4 +192,5 @@ a worktree only through the spec engine and the domain's ports, the only compone
 being the spec engine. Their tests are the files each suite of the boundary lists: the rules,
 views and reading suites, the stalls suite of the rules, the stages and disk pauses suites of the
 Agent SDK's owner, the orchestrator tools suite of the whole engine, and the adapter suite for the
-pull request identity code.
+pull request identity code, and the scenarios suite, a run of the whole system for what the user
+sees when changes are requested on a delivery.

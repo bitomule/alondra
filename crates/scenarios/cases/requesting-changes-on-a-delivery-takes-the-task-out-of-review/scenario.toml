@@ -50,6 +50,11 @@ check = "task_state"
 task = "t1"
 state = "for_your_review"
 
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "For review"
+
 [[step]]
 do = "press"
 presentation = "pr7"
@@ -95,5 +100,11 @@ text = "Making changes"
 [[step.expect]]
 check = "view_shows"
 screen = "task:t1"
+text = "For review"
+present = false
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
 text = "For review"
 present = false
