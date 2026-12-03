@@ -160,7 +160,7 @@ fn a_plan_goes_only_on_a_final_result_without_a_pull_request_and_with_checklist_
     assert_eq!(refused(&mut s, agent(), result("phases", true, text(), Some("1. Index\n2. Ship"))), "plan_without_checklist");
     ok(&mut s, agent(), Command::RegisterPr {
         task_id: "research".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "o/r".into(),
-        number: 1, head: "h".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number: 1, head: "h".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     let pr = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "h".into() }];
     assert_eq!(refused(&mut s, agent(), result("pr", true, pr, Some(PLAN))), "invalid_input");

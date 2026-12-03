@@ -291,7 +291,7 @@ fn a_task_owing_work_after_its_merge_starts_on_the_account_it_moved_to_off_a_usa
     let targets = || vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "head1".into() }];
     must(&mut s, Actor::Agent { agent_id: "a".into() }, Command::RegisterPr {
         task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
-        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     must(&mut s, Actor::Agent { agent_id: "a".into() }, Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("publish the release".into()), waits_for: vec![] });
     must(&mut s, Actor::Agent { agent_id: "a".into() }, Command::PresentResult {

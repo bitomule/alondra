@@ -540,7 +540,7 @@ mod tests {
             for (number, pr_id) in [(7, "pr-a"), (8, "pr-b")] {
                 run(node.clone(), pr_id, Command::RegisterPr {
                     task_id: "weekly-task".into(), pr_id: pr_id.into(), host: "github.com".into(), repository: "acme/widgets".into(),
-                    number, head: head.clone(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+                    number, head: head.clone(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
                 });
             }
             run(node, "present", Command::PresentResult {
@@ -613,7 +613,7 @@ mod tests {
         run(Actor::Agent { agent_id: "agent-a".into() }, "pr", Command::RegisterPr {
             task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "me/app".into(), number: 7,
             head: "0123456789abcdef0123456789abcdef01234567".into(), base: "main".into(),
-            allowed_methods: vec![alondra_domain_model::MergeMethod::Squash] });
+            allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None });
         let node = Node::connect(domain.clone(), "agent-a");
         let answer = resolve_conflicts(&*domain, &fixture.0, &user(), "Ana", &"pr".into()).await.unwrap();
         assert_eq!(answer, json!({"delivery_state": "handed"}));

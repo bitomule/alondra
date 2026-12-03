@@ -52,12 +52,12 @@ fn id(repository: &str, number: u64) -> PrId {
 fn register(s: &mut DomainState, repository: &str, number: u64, head: &str) -> Result<CommandOutcome, DomainError> {
     exec(s, Actor::Agent { agent_id: AGENT.into() }, Command::RegisterPr {
         task_id: TASK.into(), pr_id: id(repository, number), host: "github.com".into(), repository: repository.into(),
-        number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     })
 }
 
 fn confirmed(key: &str, current: &str) -> PrAddressVerdict {
-    PrAddressVerdict::Confirmed { key: ProviderPrKey(key.into()), locator: ProviderLocator(format!("locator-{key}")), current_repository: current.into() }
+    PrAddressVerdict::Confirmed { key: ProviderPrKey(key.into()), locator: ProviderLocator(format!("locator-{key}")), current_repository: current.into(), branch: None }
 }
 
 fn observe(pr: &PrId, via: &str, at: Millis, verdict: PrAddressVerdict) -> Command {
@@ -122,7 +122,7 @@ fn a_new_pr_at_a_reused_old_name_is_not_the_finished_task_pr_with_that_alias() {
 
     must(&mut s, Actor::Agent { agent_id: "b".into() }, Command::RegisterPr {
         task_id: "t2".into(), pr_id: id(OLD, 5), host: "github.com".into(), repository: OLD.into(),
-        number: 5, head: SITE_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number: 5, head: SITE_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
 
     assert_eq!(s.pull_requests[&old].task_id, TaskId::from(TASK), "the finished task's PR, now at {NEW}, was taken by the new task");
@@ -136,7 +136,7 @@ fn merged_pr_of_a_finished_task(id_it_was_given: &str) -> DomainState {
     let mut s = at_work();
     must(&mut s, Actor::Agent { agent_id: AGENT.into() }, Command::RegisterPr {
         task_id: TASK.into(), pr_id: id_it_was_given.into(), host: "github.com".into(), repository: OLD.into(),
-        number: 5, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number: 5, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     must(&mut s, Actor::System, Command::ObservePrState { pr_id: id_it_was_given.into(), head: HEAD.into(), base: "main".into(),
         state: PrState::Merged, merged_head: Some(HEAD.into()) });
@@ -170,7 +170,7 @@ fn a_registered_pr_never_takes_the_record_of_a_finished_tasks_merged_pr() {
     let mut s = merged_pr_of_a_finished_task("old-task-pr");
     must(&mut s, Actor::Agent { agent_id: "b".into() }, Command::RegisterPr {
         task_id: "t2".into(), pr_id: id(OLD, 5), host: "github.com".into(), repository: OLD.into(),
-        number: 5, head: SITE_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number: 5, head: SITE_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     assert_each_task_has_its_own_pr(&s, "old-task-pr");
 }
@@ -257,7 +257,7 @@ fn a_record_that_took_a_copy_in_can_join_a_later_one() {
     let later = id(NEXT, 42);
     must(&mut s, Actor::Agent { agent_id: "b".into() }, Command::RegisterPr {
         task_id: "t2".into(), pr_id: later.clone(), host: "github.com".into(), repository: NEXT.into(),
-        number: 42, head: SITE_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number: 42, head: SITE_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
 
     must(&mut s, Actor::System, observe(&later, NEXT, 2_000, confirmed("key-a", NEXT)));

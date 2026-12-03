@@ -13,7 +13,7 @@ fn the(s: &DomainState) -> Task {
 
 fn register(s: &mut DomainState, pr: &str, repository: &str, number: u64) {
     must(s, node("a"), Command::RegisterPr { task_id: "t".into(), pr_id: pr.into(), host: "github.com".into(), repository: repository.into(), number,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash] });
+        head: HEAD.into(), base: "main".into(), branch: None, allowed_methods: vec![MergeMethod::Squash] });
 }
 
 fn observe(s: &mut DomainState, pr: &str, state: PrState) -> CommandOutcome {
@@ -135,9 +135,12 @@ fn a_task_with_a_message_of_the_user_still_unanswered_does_not_end() {
     let mut s = paused();
     must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: "Rename the button too".into(), from_user: true, answers: None });
     assert!(!the(&s).pending_user_inputs.is_empty());
+    let cards: BTreeSet<InteractionId> = s.interactions.keys().cloned().collect();
     observe(&mut s, "pr", PrState::Merged);
+    must(&mut s, Actor::System, Command::ReviewWaits);
     assert!(!ended_by_merge(&s));
     assert!(s.node_pause(&"a".into()).is_some(), "it stays paused");
+    assert_eq!(s.interactions.keys().cloned().collect::<BTreeSet<_>>(), cards, "no card is raised");
 }
 
 // spec: task-close.merged-work/running-turn-gets-the-notice
@@ -210,6 +213,8 @@ fn the_answer_to_the_unproven_card_closes_or_resumes() {
         let outcome = must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card, option_id: answer.into(), inputs: Default::default() });
         if answer == MERGED_CLOSE {
             assert!(ended_by_merge(&s));
+            must(&mut s, Actor::System, Command::RecordNodeEnd { task_id: "t".into(), end: NodeEnd::Closed, agent_id: Some("a".into()) });
+            assert_eq!(the(&s).state, TaskState::Done);
         } else {
             assert!(!ended_by_merge(&s));
             assert!(s.node_pause(&"a".into()).is_none(), "resumed");
@@ -270,8 +275,13 @@ fn a_stored_task_ends_when_the_daemon_starts() {
 fn a_merge_observed_twice_ends_the_task_once() {
     let mut s = paused();
     observe(&mut s, "pr", PrState::Merged);
-    let _ = exec(&mut s, Actor::System, Command::ObservePrState { pr_id: "pr".into(), head: HEAD.into(), base: "main".into(), state: PrState::Merged, merged_head: Some(HEAD.into()) });
+    let again = || Command::ObservePrState { pr_id: "pr".into(), head: HEAD.into(), base: "main".into(), state: PrState::Merged, merged_head: Some(HEAD.into()) };
+    let _ = exec(&mut s, Actor::System, again());
+    must(&mut s, Actor::System, Command::RecordNodeEnd { task_id: "t".into(), end: NodeEnd::Closed, agent_id: Some("a".into()) });
+    let _ = exec(&mut s, Actor::System, again());
+    assert_eq!(the(&s).state, TaskState::Done);
     assert_eq!(merged_ends(&s), 1);
+    assert_aggregate_rules(&s);
 }
 
 // spec: task-close.merged-work/no-work-no-end

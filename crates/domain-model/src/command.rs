@@ -407,6 +407,9 @@ pub enum Command {
         head: String,
         base: String,
         allowed_methods: Vec<MergeMethod>,
+        /// The branch the PR comes from, only a hint: the first good read of GitHub gives it too.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        branch: Option<String>,
     },
     /// GitHub has this PR open for the branch of one of the task's worktrees: Alondra keeps it
     /// until GitHub says what it is. A command's text or output never notes a PR.

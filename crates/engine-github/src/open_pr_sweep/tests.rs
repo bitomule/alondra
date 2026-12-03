@@ -25,7 +25,7 @@ fn task(domain: &DomainRuntime, id: &str, number: Option<u64>) {
     if let Some(number) = number {
         command(domain, Actor::Agent { agent_id: id.into() }, Command::RegisterPr {
             task_id: id.into(), pr_id: hosted_pr_id("github.com", "owner/repo", number), host: "github.com".into(),
-            repository: "owner/repo".into(), number, head: "1".repeat(40), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+            repository: "owner/repo".into(), number, head: "1".repeat(40), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
         });
     }
 }
@@ -361,7 +361,7 @@ async fn a_pr_at_the_old_name_of_a_moved_repository_costs_no_read() {
     cancelled_with_closed_pr(&f, "closed", 7);
     command(&f.domain, Actor::System, Command::ObservePrAddress { pr_id: hosted_pr_id("github.com", "owner/repo", 7),
         read: PrRead::Address { repository: "owner/repo".into() }, read_started_at: 1,
-        verdict: PrAddressVerdict::Confirmed { key: ProviderPrKey("key".into()), locator: ProviderLocator("locator".into()), current_repository: "owner/moved".into() } });
+        verdict: PrAddressVerdict::Confirmed { key: ProviderPrKey("key".into()), locator: ProviderLocator("locator".into()), current_repository: "owner/moved".into(), branch: None } });
     f.result(7, "owner/repo", "feature");
     let before = f.domain.state().unwrap();
     f.sweep().await;
