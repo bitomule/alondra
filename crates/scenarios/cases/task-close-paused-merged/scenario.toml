@@ -1,0 +1,65 @@
+name = "a paused task whose pull request is merged outside Alondra ends as done and its worktree is removed"
+max_virtual = "2h"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "worktree"
+task = "t1"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "worktree-t1"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 7
+
+[[step]]
+do = "press_task"
+task = "t1"
+action = "pause"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "paused"
+screens = ["tasks"]
+
+[[step]]
+do = "github"
+event = "merge_externally"
+number = 7
+
+[[step]]
+do = "rest"
+max = "30m"
+
+[[step]]
+do = "checkpoint"
+name = "ended"
+screens = ["tasks", "task:t1"]
+
+[[step.expect]]
+check = "task_state"
+task = "t1"
+state = "done"
+
+[[step.expect]]
+check = "worktree_removed"
+task = "t1"

@@ -60,6 +60,18 @@ filegroup(
     visibility = ["//crates/alondra:__pkg__", "//crates/alondrad:__pkg__", "//crates/cli-report:__pkg__"],
 )
 
+# What the component task-close owns here, for the test that validates the repository's specs.
+filegroup(
+    name = "task_close_files",
+    srcs = [
+        "src/lib.rs",
+        "src/spec_worktree.rs",
+        "src/task_close_tests.rs",
+        "src/worktree.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 filegroup(
     name = "spec_reading_files",
     srcs = [

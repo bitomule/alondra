@@ -15,6 +15,76 @@ pub const LEAVE_OPEN: &str = "leave";
 pub const LEAVE_OPEN_LABEL: &str = "Leave it open";
 const ERROR_SHOWN: usize = 600;
 
+pub const MERGED_UNPROVEN_PREFIX: &str = "problem-merged-unproven-";
+pub const MERGED_CLOSE: &str = "close";
+pub const MERGED_CLOSE_LABEL: &str = "Close the task";
+pub const MERGED_RESUME: &str = "resume";
+pub const MERGED_RESUME_LABEL: &str = "Resume the task";
+const TITLE_SHOWN: usize = 40;
+
+/// Alondra's card for a task whose work merged while points of its approved plan have no evidence.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct MergedUnproven {
+    pub title: String,
+    pub pull_requests: Vec<String>,
+    pub points: Vec<String>,
+}
+
+impl MergedUnproven {
+    pub fn to_body(&self) -> String {
+        serde_json::to_string(self).unwrap_or_default()
+    }
+
+    pub fn from_body(body: &str) -> Option<Self> {
+        serde_json::from_str(body).ok()
+    }
+
+    pub fn options(&self) -> Vec<QuestionOption> {
+        let option = |id: &str, label: &str| QuestionOption { id: id.into(), label: label.into(), description: None };
+        vec![option(MERGED_CLOSE, MERGED_CLOSE_LABEL), option(MERGED_RESUME, MERGED_RESUME_LABEL)]
+    }
+
+    fn points_text(&self, lang: Lang) -> String {
+        match self.points.as_slice() {
+            [only] => tf!(lang, "point {points}", "el punto {points}", points = only),
+            [rest @ .., last] => tf!(lang, "points {rest} and {last}", "los puntos {rest} y {last}", rest = rest.join(", "), last = last),
+            [] => String::new(),
+        }
+    }
+
+    /// What the card says it needs and why, in `lang`.
+    pub fn text(&self, lang: Lang) -> (String, String) {
+        let need = tf!(lang, "Close or resume “{title}”: its work is merged", "Cierra o retoma «{title}»: su trabajo está fusionado",
+            title = clip(&self.title, TITLE_SHOWN));
+        let why = tf!(lang, "Its pull requests are merged, but {points} of its approved plan still lack evidence.",
+            "Sus PR están fusionadas, pero faltan pruebas de {points} de su plan aprobado.", points = self.points_text(lang));
+        (clip(&need, CardSpec::NEED_MAX), clip(&why, CardSpec::WHY_MAX))
+    }
+
+    /// The card's detail: what merged, what lacks evidence and what each option does.
+    pub fn detail(&self, lang: Lang) -> String {
+        tf!(lang,
+            "The work of “{title}” is merged in {prs}, and {points} of its approved plan have no evidence.\n\n\
+**Close the task:** it ends as delivered and its worktrees are removed.\n\n\
+**Resume the task:** its agent goes on and is told the pull request is merged.",
+            "El trabajo de «{title}» está fusionado en {prs}, y faltan pruebas de {points} de su plan aprobado.\n\n\
+**Cerrar la tarea:** se da por entregada y se borran sus worktrees.\n\n\
+**Retomar la tarea:** su agente sigue y recibe el aviso de que la PR está fusionada.",
+            title = self.title, prs = self.pull_requests.join(", "), points = self.points_text(lang))
+    }
+}
+
+/// The words of the options of `MergedUnproven` in `lang`.
+pub fn merged_option_text(id: &str, lang: Lang) -> Option<(&'static str, &'static str)> {
+    Some(match id {
+        MERGED_CLOSE => (t!(lang, "Close the task", "Cerrar la tarea"),
+            t!(lang, "The task ends as delivered and its worktrees are removed", "La tarea se da por entregada y se borran sus worktrees")),
+        MERGED_RESUME => (t!(lang, "Resume the task", "Retomar la tarea"),
+            t!(lang, "The task resumes and its agent is told the pull request is merged", "La tarea se retoma y su agente recibe el aviso de que la PR está fusionada")),
+        _ => return None,
+    })
+}
+
 /// What stops the close.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -50,7 +120,10 @@ impl CloseProblem {
     /// The options, the one to retry worded by what it does for this stop, and the recommended one.
     pub fn options(&self) -> (Vec<QuestionOption>, &'static str) {
         let retry = if self.stop == CloseStop::Working { CLOSE_NOW_LABEL } else { TRY_AGAIN_LABEL };
-        let option = |id: &str, label: &str| QuestionOption { id: id.into(), label: label.into(), description: None };
+        let option = |id: &str, label: &str| QuestionOption {
+            id: id.into(), label: label.into(),
+            description: (id == LEAVE_OPEN).then(|| "The session stays open and the task's worktrees are removed".into()),
+        };
         let recommended = if self.stop == CloseStop::Unsaved { LEAVE_OPEN } else { CLOSE_NOW };
         (vec![option(CLOSE_NOW, retry), option(LEAVE_OPEN, LEAVE_OPEN_LABEL)], recommended)
     }
@@ -93,12 +166,12 @@ impl CloseProblem {
         };
         text.push_str(if self.cancelled {
             t!(lang,
-                "\n\n**Leave it open:** Alondra stops trying and leaves the session open.",
-                "\n\n**Dejarla abierta:** Alondra deja de intentarlo y la sesión se queda abierta.")
+                "\n\n**Leave it open:** Alondra stops trying, the session stays open and the task's worktrees are removed.",
+                "\n\n**Dejarla abierta:** Alondra deja de intentarlo, la sesión se queda abierta y los worktrees de la tarea se borran.")
         } else {
             t!(lang,
-                "\n\n**Leave it open:** the task is marked finished and the session stays open.",
-                "\n\n**Dejarla abierta:** la tarea se da por terminada y la sesión se queda abierta.")
+                "\n\n**Leave it open:** the task is marked finished, the session stays open and the task's worktrees are removed.",
+                "\n\n**Dejarla abierta:** la tarea se da por terminada, la sesión se queda abierta y los worktrees de la tarea se borran.")
         });
         if self.stop == CloseStop::Error && !detail.is_empty() {
             let shown: String = detail.chars().take(ERROR_SHOWN).collect();
@@ -122,7 +195,7 @@ pub fn option_text(id: &str, label: &str, lang: Lang) -> Option<(&'static str, &
         ),
         (LEAVE_OPEN, LEAVE_OPEN_LABEL) => (
             t!(lang, "Leave it open", "Dejarla abierta"),
-            t!(lang, "Alondra stops trying and leaves the session open", "Alondra deja de intentarlo y la sesión se queda abierta"),
+            t!(lang, "The session stays open and the task's worktrees are removed", "La sesión se queda abierta y los worktrees de la tarea se borran"),
         ),
         _ => return None,
     })

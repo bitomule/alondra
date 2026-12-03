@@ -35,7 +35,7 @@ use alondra_daemon_engine::{
 use alondra_engine_live::{contexts, node_reports, sdk_live};
 #[cfg(test)]
 #[cfg(feature = "whole-engine")]
-use alondra_engine_worktrees::{cancelled_worktrees, task_worktrees};
+use alondra_engine_worktrees::{ended_worktrees, task_worktrees};
 #[cfg(test)]
 #[cfg(feature = "whole-engine")]
 use alondra_engine_admission::{admission, machine_state, machine_watch};

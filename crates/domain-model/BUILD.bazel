@@ -100,6 +100,8 @@ filegroup(
         "src/stage_rules.rs",
         "src/stages.rs",
         "src/validation.rs",
+        "src/close_problem.rs",
+        "src/lifecycle.rs",
     ],
     visibility = ["//crates/domain-rules:__pkg__"],
 )
@@ -145,6 +147,18 @@ filegroup(
         "src/specs.rs",
         "src/stages.rs",
         "src/validation.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+# What the component task-close owns here, for the test that validates the repository's specs.
+filegroup(
+    name = "task_close_files",
+    srcs = [
+        "src/checks.rs",
+        "src/close_problem.rs",
+        "src/discard_worktrees.rs",
+        "src/lifecycle.rs",
     ],
     visibility = ["//:__pkg__"],
 )

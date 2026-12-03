@@ -1520,6 +1520,11 @@ fn pace_text(interaction: &Interaction, domain: &DomainState, lang: Lang) -> Opt
     {
         return Some(card.text(lang));
     }
+    if matches!(interaction.system_card, Some(SystemCard::MergedUnproven))
+        && let Some(card) = alondra_domain_model::close_problem::MergedUnproven::from_body(&interaction.body)
+    {
+        return Some(card.text(lang));
+    }
     if matches!(interaction.system_card, Some(SystemCard::DiscardWorktrees))
         && let Some(card) = alondra_domain_model::discard_worktrees::DiscardWorktrees::from_body(&interaction.body)
     {
@@ -1604,6 +1609,12 @@ fn fixed_option_text(interaction: &Interaction, option: &QuestionOption, lang: L
     if interaction.author == Author::System
         && matches!(interaction.system_card, Some(SystemCard::DiscardWorktrees))
         && let Some((label, description)) = alondra_domain_model::discard_worktrees::option_text(&option.id, &option.label, lang)
+    {
+        return (label.into(), Some(description.into()));
+    }
+    if interaction.author == Author::System
+        && matches!(interaction.system_card, Some(SystemCard::MergedUnproven))
+        && let Some((label, description)) = alondra_domain_model::close_problem::merged_option_text(&option.id, lang)
     {
         return (label.into(), Some(description.into()));
     }
@@ -2202,6 +2213,13 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
     if interaction.author == Author::System
         && matches!(interaction.system_card, Some(SystemCard::CloseProblem))
         && let Some(card) = alondra_domain_model::close_problem::CloseProblem::from_body(&interaction.body)
+    {
+        out.push(markdown(card.detail(lang)));
+        return out;
+    }
+    if interaction.author == Author::System
+        && matches!(interaction.system_card, Some(SystemCard::MergedUnproven))
+        && let Some(card) = alondra_domain_model::close_problem::MergedUnproven::from_body(&interaction.body)
     {
         out.push(markdown(card.detail(lang)));
         return out;

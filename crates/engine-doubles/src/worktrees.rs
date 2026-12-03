@@ -9,7 +9,7 @@ use alondra_domain_model::{
     Author, ChecklistMark, DeliveryTarget, DomainError, DomainState, EvidenceKind, Interaction, Scope, TaskId,
 };
 use alondra_engine_ports::worktrees::{
-    Git, LaunchError, Protected, Repository, TaskWorktree, WorktreeOrigin, Workplace, Worktrees as Port,
+    Git, Held, LaunchError, Listed, Protected, Repository, TaskWorktree, WorktreeOrigin, Workplace, Worktrees as Port,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -26,6 +26,12 @@ pub struct Worktrees {
 #[derive(Default)]
 struct State {
     committed: BTreeMap<PathBuf, Committed>,
+    /// The top of each linked worktree the double made, by its record in the repository.
+    places: BTreeMap<PathBuf, PathBuf>,
+    /// How many times git was asked for the worktrees of each repository.
+    listings: BTreeMap<PathBuf, usize>,
+    /// What happens while git next checks what a checkout holds, by its top.
+    during_check: BTreeMap<PathBuf, Box<dyn FnOnce() + Send>>,
     commits: BTreeMap<PathBuf, BTreeSet<String>>,
     slow: BTreeMap<PathBuf, Duration>,
     /// The branch `worktree-<name>` each worktree made in a repository leaves there, by the
@@ -184,6 +190,16 @@ pub fn repository(path: &Path) {
     commit(path);
 }
 
+/// Runs `meanwhile` while git next checks what the checkout at `top` holds.
+pub fn during_next_check(top: &Path, meanwhile: impl FnOnce() + Send + 'static) {
+    state().during_check.insert(canonical(top), Box::new(meanwhile));
+}
+
+/// How many times git was asked for the worktrees of the repository at `repo`.
+pub fn listings(repo: &Path) -> usize {
+    state().listings.get(&canonical(repo)).copied().unwrap_or_default()
+}
+
 /// Commits every file of the checkout at `top` as it is now; the commit's id.
 pub fn commit(top: &Path) -> String {
     let files = files(top);
@@ -262,6 +278,7 @@ pub fn make_worktree(repo: &Path, dir: &Path) -> Result<(), String> {
     state().branches.insert((canonical(repo), name));
     commit(dir);
     state().tips.remove(&key(dir));
+    state().places.insert(key(dir), canonical(dir));
     Ok(())
 }
 
@@ -525,7 +542,8 @@ impl Port for Worktrees {
 
     fn uncommitted_files_of_alondras_worktree<'a>(&'a self, dir: &'a Path) -> Git<'a, Result<Option<usize>, String>> {
         answer(async move {
-            Ok(linked_top(dir).filter(|top| alondras(top)).map(|top| self.uncommitted(&top).len()))
+            let link = std::fs::symlink_metadata(dir).is_ok_and(|meta| meta.file_type().is_symlink());
+            Ok(linked_top(dir).filter(|top| alondras(top) || (link && alondras(dir))).map(|top| self.uncommitted(&top).len()))
         })
     }
 
@@ -535,6 +553,61 @@ impl Port for Worktrees {
         })
     }
 
+    fn list<'a>(&'a self, repository: &'a Path) -> Git<'a, Result<Vec<Listed>, String>> {
+        answer(async move {
+            let given = canonical(repository);
+            let main = if given.join(".git").is_file() { repository_of(&given).unwrap_or(given) } else { given };
+            *self.state().listings.entry(main.clone()).or_default() += 1;
+            let mut listed = vec![Listed { path: main.clone(), branch: self.state().checked_out.get(&main).cloned().or_else(|| Some("main".into())), main: true }];
+            for record in std::fs::read_dir(main.join(".git/worktrees")).into_iter().flatten().flatten() {
+                let Some(path) = self.state().places.get(&canonical(&record.path())).cloned() else { continue };
+                if !path.join(".git").is_file() {
+                    continue;
+                }
+                let checked_out = self.state().checked_out.get(&path).cloned();
+                let branch = checked_out.or_else(|| Some(format!("worktree-{}", path.file_name()?.to_string_lossy())));
+                listed.push(Listed { path, branch, main: false });
+            }
+            Ok(listed)
+        })
+    }
+    fn held<'a>(&'a self, top: &'a Path, saved: &'a [String]) -> Git<'a, Result<Held, String>> {
+        answer(async move {
+            let Some(top) = linked_top(top).or_else(|| main_top(top)) else { return Err(format!("{} is in no checkout", top.display())) };
+            let meanwhile = self.state().during_check.remove(&top);
+            if let Some(meanwhile) = meanwhile {
+                meanwhile();
+            }
+            let files = self.uncommitted(&top).len();
+            let remoteless = repository_of(&top).is_some_and(|repo| self.state().remoteless.contains(&canonical(&repo)));
+            let state = self.state();
+            let merged = state.tips.get(&key(&top)).is_some_and(|tip| saved.contains(tip));
+            let commits = usize::from(state.unpushed.contains(&key(&top)) && !remoteless && !merged);
+            Ok(Held { files, commits })
+        })
+    }
+    fn remove_linked<'a>(&'a self, top: &'a Path) -> Git<'a, Result<TaskWorktree, String>> {
+        answer(async move {
+            if !top.exists() {
+                return Ok(TaskWorktree::Absent);
+            }
+            let top = canonical(top);
+            if !top.join(".git").is_file() {
+                return Ok(TaskWorktree::NotAlondras);
+            }
+            let key = key(&top);
+            if let Some(admin) = admin(&top) {
+                std::fs::remove_dir_all(&admin).map_err(|why| format!("could not delete {}: {why}", admin.display()))?;
+            }
+            std::fs::remove_dir_all(&top).map_err(|why| format!("could not delete {}: {why}", top.display()))?;
+            let mut state = self.state();
+            state.committed.remove(&key);
+            state.unpushed.remove(&key);
+            state.tips.remove(&key);
+            state.places.remove(&key);
+            Ok(TaskWorktree::Removed { freed: 0 })
+        })
+    }
     fn isolate<'a>(&'a self, cwd: &'a Path, slug: &'a str, known: Option<&'a Path>, _pr_head: Option<&'a str>, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<Workplace, LaunchError>> {
         answer(async move {
             if let Some(known) = known.filter(|known| known.join(".git").is_file()) {
@@ -746,6 +819,9 @@ mod tests {
         crate::contract::final_checks(&double, &repository, &slow, &alondra_domain_rules::Rules);
         crate::contract::saved_work(&double, &crate::contract::Saving {
             task_worktree: &testing::task_worktree, local_commit: &|top| { local_commit(top); }, push: &push, branch_exists: &branch_exists,
+        });
+        crate::contract::squash_merged_and_removed(&double, &crate::contract::Squashing {
+            task_worktree: &testing::task_worktree, local_commit: &local_commit,
         });
         crate::contract::finished_branches(&double, &crate::contract::Finishing {
             remoteless_worktree: &testing::remoteless_task_worktree, local_commit: &|top| { local_commit(top); }, branch_exists: &branch_exists,

@@ -73,6 +73,7 @@ fn sample(kind: SystemCardKind) -> SystemCard {
         K::StartProblem => SystemCard::StartProblem,
         K::PostMergeProblem => SystemCard::PostMergeProblem,
         K::CloseProblem => SystemCard::CloseProblem,
+        K::MergedUnproven => SystemCard::MergedUnproven,
         K::DiscardWorktrees => SystemCard::DiscardWorktrees,
         K::OpenPrDelivery => SystemCard::OpenPrDelivery,
         K::LaunchProblem => SystemCard::LaunchProblem { run: "run".into() },
