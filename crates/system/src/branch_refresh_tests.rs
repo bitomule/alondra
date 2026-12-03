@@ -170,18 +170,46 @@ fn with_the_rebase_setting_the_task_commits_are_replayed_on_the_base_with_the_ba
 
 // spec: branch-update.derived-files/deletions-and-additions-end-as-the-base
 #[test]
-fn a_ledger_entry_deleted_or_added_on_either_side_ends_as_the_base_has_it() {
-    let fixture = Fixture::new(&[(UNIT, Some("unit base\n")), (PART, Some("part base\n"))]);
-    fixture.on_task("Record validations", &[(PART, Some("part task\n")), (UNIT, None), (REFERENCE, Some("reference task\n"))]);
-    fixture.on_main(&[(PART, None), (UNIT, Some("unit main\n")), (REFERENCE, Some("reference main\n"))]);
+fn a_ledger_entry_deleted_by_the_base_or_added_on_both_sides_ends_as_the_base_has_it() {
+    let fixture = Fixture::new(&[(PART, Some("part base\n"))]);
+    fixture.on_task("Record validations", &[(PART, Some("part task\n")), (REFERENCE, Some("reference task\n"))]);
+    fixture.on_main(&[(PART, None), (REFERENCE, Some("reference main\n"))]);
 
     let (_, planned) = fixture.refresh(BranchUpdate::Merge);
 
     let new = fixture.remote_head("task");
-    assert_eq!(ready(&planned).taken, [PART, UNIT, REFERENCE]);
+    assert_eq!(ready(&planned).taken, [PART, REFERENCE]);
     assert_eq!(fixture.text(&new, PART), None);
-    assert_eq!(fixture.text(&new, UNIT).as_deref(), Some("unit main\n"));
     assert_eq!(fixture.text(&new, REFERENCE).as_deref(), Some("reference main\n"));
+}
+
+// spec: branch-update.derived-files/task-deletions-stay-deleted
+#[test]
+fn with_the_merge_setting_a_ledger_entry_the_tasks_own_commits_deleted_stays_deleted() {
+    let fixture = Fixture::new(&[(UNIT, Some("unit base\n")), (PART, Some("part base\n"))]);
+    fixture.on_task("Drop the unit record", &[(UNIT, None), (PART, Some("part task\n"))]);
+    fixture.on_main(&[(UNIT, Some("unit main\n")), (PART, Some("part main\n"))]);
+
+    let (_, planned) = fixture.refresh(BranchUpdate::Merge);
+
+    let new = fixture.remote_head("task");
+    assert_eq!(ready(&planned).taken, [PART, UNIT]);
+    assert_eq!(fixture.text(&new, UNIT), None);
+    assert_eq!(fixture.text(&new, PART).as_deref(), Some("part main\n"));
+}
+
+// spec: branch-update.derived-files/task-deletions-stay-deleted-on-rebase
+#[test]
+fn with_the_rebase_setting_a_ledger_entry_a_replayed_commit_deleted_stays_deleted() {
+    let fixture = Fixture::new(&[(UNIT, Some("unit base\n"))]);
+    fixture.on_task("Drop the unit record", &[(UNIT, None), (LIB, Some("fn refund() {}\n"))]);
+    fixture.on_main(&[(UNIT, Some("unit main\n"))]);
+
+    fixture.refresh(BranchUpdate::Rebase);
+
+    let new = fixture.remote_head("task");
+    assert_eq!(fixture.text(&new, UNIT), None);
+    assert_eq!(fixture.text(&new, LIB).as_deref(), Some("fn refund() {}\n"));
 }
 
 // spec: branch-update.derived-files/declared-in-gitattributes
