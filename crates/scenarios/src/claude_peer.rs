@@ -105,6 +105,22 @@ pub struct Seen {
     pub waiting: Vec<Option<String>>,
     /// The hosts whose awaited step already ran: they wait for the daemon again.
     pub released: Vec<bool>,
+    /// The native session each host was started on, and the process group the daemon supervises
+    /// as that host.
+    pub hosts: Vec<(Option<String>, i32)>,
+}
+
+impl Seen {
+    /// The hosts whose process still runs.
+    pub fn running(&self) -> usize {
+        self.hosts.iter().filter(|(_, group)| unsafe { libc::killpg(*group, 0) } == 0).count()
+    }
+
+    /// The native sessions the hosts were started on, a host started on none counting as its own.
+    pub fn sessions(&self) -> usize {
+        let named: std::collections::BTreeSet<&str> = self.hosts.iter().filter_map(|(session, _)| session.as_deref()).collect();
+        named.len() + self.hosts.iter().filter(|(session, _)| session.is_none()).count()
+    }
 }
 
 impl Seen {
@@ -225,6 +241,9 @@ struct Session {
     last: Option<Command>,
     /// The ids the daemon assigned to the recorded ones, shared by every host of the scenario.
     ids: Arc<Mutex<FrameComparator>>,
+    /// The daemon's clock, which counts each frame written to a Claude host as work until the host
+    /// says it handled it.
+    clock: alondra_core::clock::Clock,
 }
 
 impl Session {
@@ -237,6 +256,7 @@ impl Session {
             true
         } else {
             unsafe { libc::killpg(self.group, libc::SIGKILL) };
+            self.clock.host_gone(&self.bootstrap.host_instance_id);
             false
         }
     }
@@ -373,12 +393,15 @@ fn serve(stream: UnixStream, queue: &mut VecDeque<Step>, session: &mut Session, 
     let mut writer = FramedWriter::new(stream.try_clone().map_err(|e| protocol(e.to_string()))?);
     let mut reader = FramedReader::new(stream);
     handshake(&mut reader, &mut writer, session)?;
+    session.clock.frame_handled(&session.bootstrap.host_instance_id);
+    let mut reading = Reading { clock: session.clock, host: session.bootstrap.host_instance_id.clone(), to_the_end: false };
     let alive = emit(queue, session, &mut writer)?;
     note(seen, session, queue);
     if !alive {
         return Ok(());
     }
     while let Some((frame, _)) = reader.read_with_digest().map_err(wire)? {
+        let _handled = Handled { clock: session.clock, host: session.bootstrap.host_instance_id.clone() };
         session.activity.tick();
         match frame.body {
             Body::Acknowledge(acknowledge) => {
@@ -420,7 +443,36 @@ fn serve(stream: UnixStream, queue: &mut VecDeque<Step>, session: &mut Session, 
             _ => {}
         }
     }
+    reading.to_the_end = true;
     Ok(())
+}
+
+/// A frame the daemon wrote to the host, read: handled once what it says is done.
+struct Handled {
+    clock: alondra_core::clock::Clock,
+    host: String,
+}
+
+impl Drop for Handled {
+    fn drop(&mut self) {
+        self.clock.frame_handled(&self.host);
+    }
+}
+
+/// One connection the host serves: when it stops reading before the daemon closed it, what the
+/// daemon wrote after is never handled.
+struct Reading {
+    clock: alondra_core::clock::Clock,
+    host: String,
+    to_the_end: bool,
+}
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        if !self.to_the_end {
+            self.clock.frames_dropped(&self.host);
+        }
+    }
 }
 
 /// Starts a stand-in for the provider's host wherever the daemon would start one: a host that
@@ -501,9 +553,10 @@ impl HostLauncher for PeerLauncher {
                 _ => None,
             });
             seen.released.push(false);
+            seen.hosts.push((bootstrap.native.session_id.clone(), child.id() as i32));
             seen.remaining.len() - 1
         };
-        let mut session = Session { acknowledged: bootstrap.journal_base, ends_after: None, app_server: self.app_server, capabilities: self.capabilities, host, activity: self.activity.clone(), group: child.id() as i32, cursor: bootstrap.journal_base, bootstrap, secret, last: None, ids: self.ids.clone() };
+        let mut session = Session { acknowledged: bootstrap.journal_base, ends_after: None, app_server: self.app_server, capabilities: self.capabilities, host, activity: self.activity.clone(), group: child.id() as i32, cursor: bootstrap.journal_base, bootstrap, secret, last: None, ids: self.ids.clone(), clock: alondra_core::clock::Clock::current() };
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 let served = serve(stream, &mut queue, &mut session, &seen);

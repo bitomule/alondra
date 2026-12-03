@@ -13,7 +13,9 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
-      "provider_accounts"
+      "provider_accounts",
+      "spec_fields",
+      "spec_map"
     ],
     "version": "<version>",
     "views_protocol": {
@@ -45,11 +47,6 @@
         "value": 0
       },
       {
-        "id": "queued",
-        "label": "en cola",
-        "value": 0
-      },
-      {
         "id": "paused",
         "label": "en pausa",
         "value": 0
@@ -61,6 +58,25 @@
       }
     ],
     "gauges": [
+      {
+        "id": "usage",
+        "label": "Claude",
+        "level": "calm",
+        "neutral": true,
+        "parts": [
+          {
+            "group": "Claude",
+            "label": "Default",
+            "level": "calm",
+            "neutral": true,
+            "text": "sin medir",
+            "unmeasured": true,
+            "value": 0.0
+          }
+        ],
+        "text": "sin medir",
+        "value": 0.0
+      },
       {
         "id": "memory",
         "label": "RAM",

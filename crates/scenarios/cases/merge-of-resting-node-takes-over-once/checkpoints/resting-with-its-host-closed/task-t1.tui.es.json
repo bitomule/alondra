@@ -24,32 +24,13 @@
     },
     {
       "collapsed": false,
-      "id": "readings",
-      "items": [
-        {
-          "items": [
-            {
-              "label": "Modelo solicitado",
-              "value": "Claude · demo-model"
-            },
-            {
-              "label": "Modelo efectivo",
-              "value": "Claude · demo-model · high"
-            }
-          ],
-          "type": "facts"
-        }
-      ]
-    },
-    {
-      "collapsed": false,
       "id": "elapsed",
       "items": [
         {
           "badges": [
             {
               "elapsed": {
-                "since": "2026-11-15T09:00:06.000+00:00"
+                "since": "2026-11-15T09:00:05.000+00:00"
               },
               "text": "desde las 09:00",
               "tone": "neutral"
@@ -75,7 +56,7 @@
           "struck": false,
           "title": "Desde",
           "trailing": {
-            "at": "2026-11-15T09:00:36.000+00:00",
+            "at": "2026-11-15T09:00:35.000+00:00",
             "format": "relative",
             "kind": "time"
           },
@@ -100,7 +81,7 @@
           "struck": false,
           "title": "Último mensaje",
           "trailing": {
-            "at": "2026-11-15T09:00:36.000+00:00",
+            "at": "2026-11-15T09:00:35.000+00:00",
             "format": "relative",
             "kind": "time"
           },
@@ -154,7 +135,7 @@
           },
           "timestamps": [
             {
-              "at": "2026-11-15T09:00:36.000+00:00",
+              "at": "2026-11-15T09:00:35.000+00:00",
               "format": "relative",
               "role": "created"
             }
@@ -184,6 +165,12 @@
       "id": "pull_requests",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Listo para merge",
+              "tone": "success"
+            }
+          ],
           "depth": 0,
           "icon": "pull_request",
           "id": "github.com/demo/app#7",
@@ -192,8 +179,7 @@
             "kind": "view"
           },
           "struck": false,
-          "subtitle": "csv-export → main",
-          "title": "1 · Pull request 7",
+          "title": "PR #7 · Pull request 7",
           "type": "row"
         }
       ],
@@ -215,8 +201,8 @@
               "value": "La revisas tú; al aceptarla, Alondra hace el merge"
             },
             {
-              "label": "Esfuerzo",
-              "value": "Automático"
+              "label": "Modelo",
+              "value": "demo-model · automático"
             }
           ],
           "type": "facts"
@@ -333,7 +319,9 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
-      "provider_accounts"
+      "provider_accounts",
+      "spec_fields",
+      "spec_map"
     ],
     "version": "<version>",
     "views_protocol": {
@@ -365,11 +353,6 @@
         "value": 1
       },
       {
-        "id": "queued",
-        "label": "en cola",
-        "value": 0
-      },
-      {
         "id": "paused",
         "label": "en pausa",
         "value": 0
@@ -382,24 +365,22 @@
     ],
     "gauges": [
       {
-        "detail": "Puedes seguir: Claude tiene margen",
         "id": "usage",
         "label": "Claude",
         "level": "calm",
+        "neutral": true,
         "parts": [
           {
-            "detail": "Aún sin medir",
             "group": "Claude",
             "label": "Claude",
             "level": "calm",
-            "lines": [
-              "Aún sin medir"
-            ],
-            "text": "con margen",
-            "value": 1.0
+            "neutral": true,
+            "text": "sin medir",
+            "unmeasured": true,
+            "value": 0.0
           }
         ],
-        "text": "con margen",
+        "text": "sin medir",
         "value": 0.0
       },
       {

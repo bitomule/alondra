@@ -29,32 +29,13 @@
     },
     {
       "collapsed": false,
-      "id": "readings",
-      "items": [
-        {
-          "items": [
-            {
-              "label": "Requested model",
-              "value": "Claude · demo-model"
-            },
-            {
-              "label": "Effective model",
-              "value": "Claude · demo-model · high"
-            }
-          ],
-          "type": "facts"
-        }
-      ]
-    },
-    {
-      "collapsed": false,
       "id": "elapsed",
       "items": [
         {
           "badges": [
             {
               "elapsed": {
-                "since": "2026-11-15T09:00:06.000+00:00"
+                "since": "2026-11-15T09:00:05.000+00:00"
               },
               "text": "since 09:00",
               "tone": "neutral"
@@ -80,7 +61,7 @@
           "struck": false,
           "title": "Since",
           "trailing": {
-            "at": "2026-11-15T09:00:36.000+00:00",
+            "at": "2026-11-15T09:00:35.000+00:00",
             "format": "relative",
             "kind": "time"
           },
@@ -105,7 +86,7 @@
           "struck": false,
           "title": "Last message",
           "trailing": {
-            "at": "2026-11-15T09:00:36.000+00:00",
+            "at": "2026-11-15T09:00:35.000+00:00",
             "format": "relative",
             "kind": "time"
           },
@@ -159,7 +140,7 @@
           },
           "timestamps": [
             {
-              "at": "2026-11-15T09:00:36.000+00:00",
+              "at": "2026-11-15T09:00:35.000+00:00",
               "format": "relative",
               "role": "created"
             }
@@ -189,6 +170,12 @@
       "id": "pull_requests",
       "items": [
         {
+          "badges": [
+            {
+              "text": "Ready to merge",
+              "tone": "success"
+            }
+          ],
           "depth": 0,
           "icon": "pull_request",
           "id": "github.com/demo/app#7",
@@ -197,8 +184,7 @@
             "kind": "view"
           },
           "struck": false,
-          "subtitle": "csv-export → main",
-          "title": "1 · Pull request 7",
+          "title": "PR #7 · Pull request 7",
           "type": "row"
         }
       ],
@@ -220,8 +206,8 @@
               "value": "You review it; accepting it merges it"
             },
             {
-              "label": "Effort",
-              "value": "Auto"
+              "label": "Model",
+              "value": "demo-model · auto"
             }
           ],
           "type": "facts"
@@ -335,7 +321,9 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
-      "provider_accounts"
+      "provider_accounts",
+      "spec_fields",
+      "spec_map"
     ],
     "version": "<version>",
     "views_protocol": {
@@ -367,11 +355,6 @@
         "value": 1
       },
       {
-        "id": "queued",
-        "label": "queued",
-        "value": 0
-      },
-      {
         "id": "paused",
         "label": "paused",
         "value": 0
@@ -384,24 +367,22 @@
     ],
     "gauges": [
       {
-        "detail": "You can go on: Claude has room",
         "id": "usage",
         "label": "Claude",
         "level": "calm",
+        "neutral": true,
         "parts": [
           {
-            "detail": "Not measured yet",
             "group": "Claude",
             "label": "Claude",
             "level": "calm",
-            "lines": [
-              "Not measured yet"
-            ],
-            "text": "with room",
-            "value": 1.0
+            "neutral": true,
+            "text": "not measured",
+            "unmeasured": true,
+            "value": 0.0
           }
         ],
-        "text": "with room",
+        "text": "not measured",
         "value": 0.0
       },
       {

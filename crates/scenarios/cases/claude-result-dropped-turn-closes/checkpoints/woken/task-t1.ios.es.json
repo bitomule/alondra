@@ -29,32 +29,13 @@
     },
     {
       "collapsed": false,
-      "id": "readings",
-      "items": [
-        {
-          "items": [
-            {
-              "label": "Modelo solicitado",
-              "value": "Claude · demo-model"
-            },
-            {
-              "label": "Modelo efectivo",
-              "value": "Claude · demo-model · high"
-            }
-          ],
-          "type": "facts"
-        }
-      ]
-    },
-    {
-      "collapsed": false,
       "id": "elapsed",
       "items": [
         {
           "badges": [
             {
               "elapsed": {
-                "since": "2026-11-15T09:00:06.000+00:00"
+                "since": "2026-11-15T09:00:05.000+00:00"
               },
               "text": "desde las 09:00",
               "tone": "neutral"
@@ -80,7 +61,7 @@
           "struck": false,
           "title": "Desde",
           "trailing": {
-            "at": "2026-11-15T09:00:06.000+00:00",
+            "at": "2026-11-15T09:00:05.000+00:00",
             "format": "relative",
             "kind": "time"
           },
@@ -105,7 +86,7 @@
           "struck": false,
           "title": "Último mensaje",
           "trailing": {
-            "at": "2026-11-15T09:00:06.000+00:00",
+            "at": "2026-11-15T09:00:05.000+00:00",
             "format": "relative",
             "kind": "time"
           },
@@ -143,8 +124,8 @@
               "value": "La revisas tú; al aceptarla, Alondra hace el merge"
             },
             {
-              "label": "Esfuerzo",
-              "value": "Automático"
+              "label": "Modelo",
+              "value": "demo-model · automático"
             }
           ],
           "type": "facts"
@@ -295,7 +276,9 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
-      "provider_accounts"
+      "provider_accounts",
+      "spec_fields",
+      "spec_map"
     ],
     "version": "<version>",
     "views_protocol": {
@@ -327,11 +310,6 @@
         "value": 0
       },
       {
-        "id": "queued",
-        "label": "en cola",
-        "value": 0
-      },
-      {
         "id": "paused",
         "label": "en pausa",
         "value": 0
@@ -343,6 +321,25 @@
       }
     ],
     "gauges": [
+      {
+        "id": "usage",
+        "label": "Claude",
+        "level": "calm",
+        "neutral": true,
+        "parts": [
+          {
+            "group": "Claude",
+            "label": "Default",
+            "level": "calm",
+            "neutral": true,
+            "text": "sin medir",
+            "unmeasured": true,
+            "value": 0.0
+          }
+        ],
+        "text": "sin medir",
+        "value": 0.0
+      },
       {
         "id": "memory",
         "label": "RAM",

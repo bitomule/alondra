@@ -51,7 +51,7 @@
           },
           "timestamps": [
             {
-              "at": "2026-11-15T09:00:36.000+00:00",
+              "at": "2026-11-15T09:00:35.000+00:00",
               "format": "relative",
               "role": "created"
             }
@@ -118,7 +118,7 @@
             "key": "card:d1",
             "kind": "view"
           },
-          "meta": "demo/app · csv-export → main · 1 file · +1 −0 · 1 of 1 passed",
+          "meta": "demo/app · csv-export → main · 1 of 1 passed",
           "more": [
             {
               "attachments": false,
@@ -152,30 +152,6 @@
               "link": {
                 "kind": "url",
                 "url": "https://github.com/demo/app/pull/7"
-              },
-              "presentation": "button",
-              "resolves_card": false,
-              "role": "neutral",
-              "style": "plain"
-            },
-            {
-              "attachments": false,
-              "enabled": true,
-              "id": "",
-              "input": {
-                "kind": "none"
-              },
-              "key": "l",
-              "label": "Review local clone",
-              "link": {
-                "kind": "local",
-                "local": {
-                  "branch": "0000000000000000000000000000000000000001",
-                  "kind": "review_clone",
-                  "pr": 7,
-                  "pr_id": "github.com/demo/app#7",
-                  "repo": "demo/app"
-                }
               },
               "presentation": "button",
               "resolves_card": false,
@@ -215,7 +191,7 @@
           },
           "timestamps": [
             {
-              "at": "2026-11-15T09:00:36.000+00:00",
+              "at": "2026-11-15T09:00:35.000+00:00",
               "format": "relative",
               "role": "created"
             }
@@ -231,7 +207,9 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
-      "provider_accounts"
+      "provider_accounts",
+      "spec_fields",
+      "spec_map"
     ],
     "version": "<version>",
     "views_protocol": {
@@ -263,11 +241,6 @@
         "value": 1
       },
       {
-        "id": "queued",
-        "label": "queued",
-        "value": 0
-      },
-      {
         "id": "paused",
         "label": "paused",
         "value": 0
@@ -280,24 +253,22 @@
     ],
     "gauges": [
       {
-        "detail": "You can go on: Claude has room",
         "id": "usage",
         "label": "Claude",
         "level": "calm",
+        "neutral": true,
         "parts": [
           {
-            "detail": "Not measured yet",
             "group": "Claude",
             "label": "Claude",
             "level": "calm",
-            "lines": [
-              "Not measured yet"
-            ],
-            "text": "with room",
-            "value": 1.0
+            "neutral": true,
+            "text": "not measured",
+            "unmeasured": true,
+            "value": 0.0
           }
         ],
-        "text": "with room",
+        "text": "not measured",
         "value": 0.0
       },
       {

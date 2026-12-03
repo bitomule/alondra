@@ -13,7 +13,9 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
-      "provider_accounts"
+      "provider_accounts",
+      "spec_fields",
+      "spec_map"
     ],
     "version": "<version>",
     "views_protocol": {
@@ -45,11 +47,6 @@
         "value": 0
       },
       {
-        "id": "queued",
-        "label": "queued",
-        "value": 0
-      },
-      {
         "id": "paused",
         "label": "paused",
         "value": 0
@@ -61,6 +58,25 @@
       }
     ],
     "gauges": [
+      {
+        "id": "usage",
+        "label": "Claude",
+        "level": "calm",
+        "neutral": true,
+        "parts": [
+          {
+            "group": "Claude",
+            "label": "Default",
+            "level": "calm",
+            "neutral": true,
+            "text": "not measured",
+            "unmeasured": true,
+            "value": 0.0
+          }
+        ],
+        "text": "not measured",
+        "value": 0.0
+      },
       {
         "id": "memory",
         "label": "RAM",
@@ -86,6 +102,10 @@
     "orchestrator": {
       "text": "idle",
       "tone": "neutral"
+    },
+    "session_wait": {
+      "text": "No provider account is available · check Accounts",
+      "tone": "warning"
     },
     "summary": "1 task working",
     "summary_parts": [

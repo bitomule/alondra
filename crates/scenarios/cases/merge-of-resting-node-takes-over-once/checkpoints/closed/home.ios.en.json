@@ -21,7 +21,9 @@
     "capabilities": [
       "account_presentation",
       "model_selection",
-      "provider_accounts"
+      "provider_accounts",
+      "spec_fields",
+      "spec_map"
     ],
     "version": "<version>",
     "views_protocol": {
@@ -53,11 +55,6 @@
         "value": 0
       },
       {
-        "id": "queued",
-        "label": "queued",
-        "value": 0
-      },
-      {
         "id": "paused",
         "label": "paused",
         "value": 0
@@ -70,24 +67,22 @@
     ],
     "gauges": [
       {
-        "detail": "You can go on: Claude has room",
         "id": "usage",
         "label": "Claude",
         "level": "calm",
+        "neutral": true,
         "parts": [
           {
-            "detail": "Not measured yet",
             "group": "Claude",
             "label": "Claude",
             "level": "calm",
-            "lines": [
-              "Not measured yet"
-            ],
-            "text": "with room",
-            "value": 1.0
+            "neutral": true,
+            "text": "not measured",
+            "unmeasured": true,
+            "value": 0.0
           }
         ],
-        "text": "with room",
+        "text": "not measured",
         "value": 0.0
       },
       {

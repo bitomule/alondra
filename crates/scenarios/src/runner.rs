@@ -450,7 +450,7 @@ async fn steps(context: &mut Context<'_>) -> Result<(), ScenarioError> {
 
 async fn carry_out(context: &mut Context<'_>, index: usize, step: &Step) -> Result<(), ScenarioError> {
     context.step(index, step).await?;
-    context.release_hosts(step.name());
+    context.release_hosts(&step.name());
     if context.daemon.is_some() {
         context.settle().await?;
     }
@@ -1063,7 +1063,15 @@ impl Context<'_> {
         let rested = alondra_core::clock::spawn_blocking_unwatched(|| alondra_core::clock::until_idle(PATIENCE, || true)).await.unwrap_or(false);
         match rested {
             true => Ok(()),
-            false => Err(ScenarioError::Unsettled(format!("a thread of the daemon, still working, after {} s", PATIENCE.as_secs()))),
+            false => {
+                let (working, frames, jobs) = (alondra_core::clock::working(), alondra_core::clock::frames_in_transit(), alondra_core::clock::running_jobs());
+                let mut moving = vec![format!("{working} unit(s) of the daemon's work, still working")];
+                if frames > 0 {
+                    moving.push(format!("{frames} of them frames written to a host it has not handled"));
+                }
+                moving.extend(jobs.iter().map(|(at, running)| format!("{running} job(s) of the daemon's blocking pool submitted at {at}")));
+                Err(ScenarioError::Unsettled(format!("{}, after {} s", moving.join(", "), PATIENCE.as_secs())))
+            }
         }
     }
 
@@ -1081,6 +1089,7 @@ impl Context<'_> {
         std::fs::write(alondra_core::options::path_in(&self.config.home), settings.to_toml()).map_err(|e| Self::failed(index, e))?;
         let state = self.daemon().domain.state().map_err(|e| Self::failed(index, e))?;
         let mut accounts = state.accounts.clone();
+        accounts.retain(|account| !(account.provider == provider && account.id == AccountId::default_account()));
         let antigravity = (provider == Provider::Antigravity).then(|| alondra_core::accounts::AntigravityStatus::of(&Default::default(), false));
         accounts.push(AccountStatus { antigravity,
             provider, id: AccountId::default_account(), name: provider.display_name().into(), state: AccountState::SignedIn,
@@ -1656,7 +1665,8 @@ impl Context<'_> {
         // A node launched as in production (Codex) is the agent its launch made, not the
         // scenario's own.
         let state = self.daemon().domain.state().map_err(|e| Self::failed(index, e))?;
-        let agent = state.tasks.get(&task.to_owned().into()).and_then(|task| task.agent_id.as_ref()).map_or_else(|| agent_of(task), |agent| agent.0.clone());
+        let launched = state.tasks.get(&task.to_owned().into()).and_then(|task| task.agent_id.clone());
+        let agent = launched.as_ref().map_or_else(|| agent_of(task), |agent| agent.0.clone());
         let capability = self.daemon().domain.bind_agent(&agent).map_err(|e| Self::failed(index, e))?;
         let capability = capability.expose_for_child_environment().to_owned();
         if launched.is_none() {
@@ -1923,15 +1933,23 @@ impl Context<'_> {
                 }
             }
             Expect::Hosts { task, started, running, sessions } => {
-                let edge = self.claude.as_ref().ok_or_else(|| ScenarioError::Invalid("a case with Codex or Antigravity nodes plays no Claude host".into()))?;
-                let hosts = edge.hosts_of(task);
-                let alive = hosts.iter().filter(|host| host.alive()).count();
-                let held: BTreeSet<&str> = hosts.iter().map(|host| host.session.as_str()).collect();
-                if (started.unwrap_or(hosts.len()), alive, held.len()) != (hosts.len(), *running, *sessions) {
+                let (count, alive, held) = match (&self.claude, &self.peer) {
+                    (Some(edge), _) => {
+                        let hosts = edge.hosts_of(task);
+                        let held: BTreeSet<&str> = hosts.iter().map(|host| host.session.as_str()).collect();
+                        (hosts.len(), hosts.iter().filter(|host| host.alive()).count(), held.len())
+                    }
+                    (None, Some(peer)) => {
+                        let seen = peer.seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                        (seen.hosts.len(), seen.running(), seen.sessions())
+                    }
+                    (None, None) => return Err(ScenarioError::Invalid("a case with no node of a provider starts no host".into())),
+                };
+                if (started.unwrap_or(count), alive, held) != (count, *running, *sessions) {
                     let started = started.map_or_else(|| "any number of".to_owned(), |started| started.to_string());
                     return Err(failed(
                         format!("{started} hosts started for {task}, {running} running, {sessions} sessions"),
-                        format!("{} started, {alive} running, {} sessions", hosts.len(), held.len()),
+                        format!("{count} started, {alive} running, {held} sessions"),
                     ));
                 }
             }

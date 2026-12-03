@@ -650,8 +650,8 @@ transitions = ["Unstarted -> InProgress", "Unstarted -> Finishing", "InProgress 
 | `Finishing{intent, remaining≠∅, Session}` | drain obligations | |
 | `Completed` / `Cancelled` | terminal | |
 
-- **Composite state**: `State × Execution (M-LIFE-2) × plan_reviews × post_merge × doubts/settled × empty_turns/woken`. The fields outside `state` (`plan_reviews`, `post_merge`, `doubts`, `settled`, `cancelled_through_generation`) survive `Reopen`.
-- **Events** (`Event`, `lifecycle.rs:513-712`): Admit, Runtime{stamp,cursor,fact}, Ask, Answer, Decide, MoveCard, KeepQuestion, PlanApproved, HostReleased, HostRetaken, BlockDelivery, DeliveryUnblocked, Present, Accept, MergeObserved, HandBack, WaitForDependencies, Tell, DependenciesResolved, DependenciesLanded, Pause, Resume, EndPause, RecoveryEnded, Finish, WorkMerged, DrainObserved, PostMergeDeclared, PostMergeEnded, RetireReleasedExecution, ExecutionReleased, ExecutionLeftForReview, Reopen, HoldForPlanReview, PlanReviewSettled, DoubtHandoff, ResendUntaken, ResendDoubtful, SettleHandoff, Discard, AwaitEnded, Unfinished, RequestControl, Compact.
+- **Composite state**: `State × Execution (M-LIFE-2) × plan_reviews × post_merge × doubts/settled × empty_turns/woken × recoveries/ending/replacing`. The fields outside `state` (`plan_reviews`, `post_merge`, `doubts`, `settled`, `cancelled_through_generation`) survive `Reopen`.
+- **Events** (`Event`, `lifecycle.rs:513-712`): Admit, Runtime{stamp,cursor,fact}, Ask, Answer, Decide, MoveCard, KeepQuestion, PlanApproved, HostReleased, HostRetaken, BlockDelivery, DeliveryUnblocked, Present, Accept, MergeObserved, HandBack, WaitForDependencies, Tell, DependenciesResolved, DependenciesLanded, Pause, Resume, EndPause, RecoveryEnded, Finish, WorkMerged, DrainObserved, PostMergeDeclared, PostMergeEnded, RetireReleasedExecution, ExecutionReleased, ExecutionLeftForReview, Reopen, HoldForPlanReview, PlanReviewSettled, DoubtHandoff, ResendUntaken, ResendDoubtful, SettleHandoff, Discard, AwaitEnded, Unfinished, RequestControl, Compact, EvidenceUnapplied, Contradicted.
 - **Events produced by `domain-model`** (mapping `event()`, `domain-model/src/lifecycle.rs:616-803`): all except `Ask`, `PlanApproved`, `BlockDelivery`, `DeliveryUnblocked`, `MergeObserved`, `Accept{merge:Some}`, `DependenciesResolved`, `RetireReleasedExecution`, and the facts `ConnectionLost`, `ResourceReleased`, `Notification`, `EffectAccepted`, `EffectObserved` (checked with `rg`: 0 occurrences in `domain-model/src/{lifecycle.rs,rules.rs,rules/}`). These are aggregate branches that only its own tests exercise.
 - **`Compact` since #507** (at `3fc0370ea`): no command writes a new `Compacted` record any more
   (`Command::CompactConversation`, its guard and the idle-compaction loop were removed). The record and its event stay
@@ -683,6 +683,8 @@ transitions = ["Unstarted -> InProgress", "Unstarted -> Finishing", "InProgress 
 | Completed/Cancelled | Reopen | Queued{Implement} |
 | Completed/Cancelled | `AdoptOpenPr` (system) [its PR is open again, no live task has the branch, inherited by a continuation included, and no live task continues it] | Reopen and, in the same command, the PR is delivered again (`settle_open_pr`): Delivered{Review} for the user (`rules.rs:5474-5510`); a task in stages only when the delivery guard admits it, held or handed to a validator otherwise (M-LIFE-17) |
 | Executing/Waiting/Dependency/Delivered with an execution | ExecutionReleased / ExecutionLeftForReview [no work, callbacks or effects] | Session::Absent with what was not consumed |
+| any state with an execution | EvidenceUnapplied (record `EvidenceUnapplied`, command `RecordUnappliedEvidence`, Alondra only) | unchanged: what the provider reported and Alondra could not apply is kept as evidence (M-LIFE-4) |
+| a state with an execution, not Finishing, the contradiction holds | Contradicted{contradiction, recovery} [`recovery` is the one the count gives, else `CorrelationMismatch`] | `recoveries+1`; `CloseTurn`/`OpenCase` end the open turn with the turn end recorded right after; `ReplaceHost` sets `replacing` until the host ends (M-LIFE-4) |
 
 - **Rejected**: every `Err(Refusal::…)` is typed; `apply` leaves the aggregate untouched (`lifecycle.rs:1662-1666`). In `domain-model` a refusal becomes a `DomainError` (`refused`, `lifecycle.rs:3198`) and aborts the whole command. Facts on terminal states: `runtime_fact` returns `StaleExecution` because there is no session (`observations.rs:10`). In `Finishing`, every fact other than `HostEnded/HostStopped/TakenOver/TakeoverUnanswered` is taken "unchanged" (only the cursor advances, `observations.rs:21-24`).
 - **Terminals**: `Completed`/`Cancelled`. Only `Reopen` reopens them, and only two explicit commands emit it (`Command::ReopenTask`, `rules.rs:5296-5315`; adoption of the PR of a closed task, `rules.rs:5260-5294`). No late provider fact or answer reopens them: without a session `runtime_fact` refuses and `answer()` refuses (`commands.rs:684-698`). Since G2 (#552) `ReopenTask` never re-admits the old node: the reopened task has no node and no execution, and its next SDK execution comes from the gate. A task that a task not yet finished continues gets no new agent at all: `AssignTask`, `StartTask`, `ReopenTask`, `AdoptOpenPr`, the user's feedback on its cards, `AdmitExecution` of another node and `admit_node` are refused with `task_continued` (`not_continued`, `checks/open_pr.rs`).
@@ -757,6 +759,19 @@ truth = ["derived", "sqlite:task_stalls", "sqlite:disk_room"]
   `stalled-…`, `is_stopped_card`) offers `go-on`, `review-as-is` (a PR not delivered reaches the user unvalidated,
   `OpenPrPending::Deliver{unvalidated}` and `TaskValidation.waived`) and `cancel`. The node rests on it, so its host
   is releasable; nothing is cancelled, closed or delivered until the user answers, and the answer resets `stalls`.
+- **Contradictions in a row** (`recoveries: u8`, `ending: bool`, `replacing: bool`,
+  `domain/src/lifecycle/contradiction.rs`): a second count, apart from the empty turns. A contradiction is a fact the
+  lifecycle checks against its own state (`contradiction`, `contradicts`): `TurnEndUnapplied`, a turn end the lifecycle
+  could not apply while its turn is open, or `HostLost`, an execution that runs work with no host to take over. Its
+  recovery comes from the count (`recovery`): the first takes its own (`CloseTurn` for a turn end: the open turn ends
+  as `EmptyTurn::Contradicted` and the node is woken with what happened), the next ones up to `RECOVERIES = 2` replace
+  the host (`replaces_host`, acted on by the SDK owner, `engine-sdk/src/sdk_owner.rs`, which stops the host so one
+  that resumes the same session takes its place; the host's end clears `replacing`), and the one after opens the
+  orchestrator's case, never a user card while `stops_for_the_user` does not hold. `keeps_recoveries` says which events
+  leave the count as it is; a turn the provider ended, a question, work of the node's own, an input, a card or a
+  delivery resets it. What the provider reported and Alondra could not apply (a turn end the domain refused, an
+  observation discarded whole, a result the normalizer could not read, a lost transport) is recorded as
+  `EvidenceUnapplied` through `RecordUnappliedEvidence`, which only Alondra sends; it changes nothing else.
 - **Disk** (`DomainState.disk_short`, table `disk_room`): the machine watch records whether the disk has room for one
   more build (`RecordDiskRoom`, `engine-admission/src/machine_watch.rs::record_build_room`) when that changes or while
   a node waits for it. A turn that ends empty while it is short awaits the machine (`TurnAwait::Machine`) instead of

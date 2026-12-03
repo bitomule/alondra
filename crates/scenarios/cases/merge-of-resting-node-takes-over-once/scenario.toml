@@ -62,14 +62,6 @@ do = "rest"
 max = "10m"
 
 [[step]]
-do = "cleanup_done"
-task = "t1"
-
-[[step]]
-do = "rest"
-max = "10m"
-
-[[step]]
 do = "checkpoint"
 name = "closed"
 screens = ["home", "tasks"]

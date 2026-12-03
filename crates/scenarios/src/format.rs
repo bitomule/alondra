@@ -86,37 +86,14 @@ pub fn synthetic_png([width, height]: [u32; 2]) -> Vec<u8> {
 
 impl Step {
     /// The `do` of the step, as a scenario names it.
-    pub fn name(&self) -> &'static str {
-        match self {
-            Self::Request { .. } => "request",
-            Self::Task { .. } => "task",
-            Self::RegisterPr { .. } => "register_pr",
-            Self::Present { .. } => "present",
-            Self::StackReady { .. } => "stack_ready",
-            Self::CodexNode { .. } => "codex_node",
-            Self::ClaudeNode { .. } => "claude_node",
-            Self::RefuseTurnEnd => "refuse_turn_end",
-            Self::Github(_) => "github",
-            Self::Press { .. } => "press",
-            Self::Node { .. } => "node",
-            Self::TurnEnd { .. } => "turn_end",
-            Self::ApiError { .. } => "api_error",
-            Self::ProviderDown { .. } => "provider_down",
-            Self::ProviderUp => "provider_up",
-            Self::LoginExpired => "login_expired",
-            Self::LoginRestored => "login_restored",
-            Self::HostExit { .. } => "host_exit",
-            Self::Tell { .. } => "tell",
-            Self::ReadMessage { .. } => "read_message",
-            Self::CleanupDone { .. } => "cleanup_done",
-            Self::NodeEnd { .. } => "node_end",
-            Self::Restart => "restart",
-            Self::Update => "update",
-            Self::Answer { .. } => "answer",
-            Self::Advance { .. } => "advance",
-            Self::Rest { .. } => "rest",
-            Self::Checkpoint(_) => "checkpoint",
-        }
+    pub fn name(&self) -> String {
+        crate::timing::kind(self).chars().enumerate().fold(String::new(), |mut name, (index, c)| {
+            if c.is_ascii_uppercase() && index > 0 {
+                name.push('_');
+            }
+            name.push(c.to_ascii_lowercase());
+            name
+        })
     }
 
     fn server_error() -> String {

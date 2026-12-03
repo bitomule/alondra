@@ -1,4 +1,5 @@
 # spec: task-flow.contradiction/three-in-a-scenario
+# spec: task-flow.contradiction/second-replaces-host
 name = "three turn ends in a row the lifecycle cannot apply wake the node, replace its host, then open the orchestrator's case, with no card"
 max_virtual = "30m"
 
@@ -9,7 +10,7 @@ task = "t1"
 title = "Add the CSV export"
 
 [[step]]
-do = "codex_node"
+do = "claude_node"
 task = "t1"
 transcripts = ["first-host-two-unread-ends.ndjson", "second-host-third-unread-end.ndjson"]
 
@@ -38,3 +39,10 @@ present = false
 [[step.expect]]
 check = "stall_case"
 task = "t1"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 2
+running = 0
+sessions = 1

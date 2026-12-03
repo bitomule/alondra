@@ -63,9 +63,9 @@ fn observed(fact: &RuntimeFact) -> std::result::Result<RuntimeObservation, Store
 /// The refusal the test asked for; the run that probes takes it.
 fn refused_for_test(command: &Command, probe: bool) -> Option<StoreError> {
     let ended = match command {
-        Command::RecordTurnBoundary { task_id, turn, .. } => Some((task_id.as_str(), turn.as_str(), true)),
+        Command::RecordTurnBoundary { task_id, turn, .. } => Some((task_id.0.as_str(), turn.as_str(), true)),
         Command::RecordRuntimeFacts { task_id, facts, .. } => facts.iter().find_map(|fact| match fact {
-            RuntimeObservation::TurnEnded { turn, .. } => Some((task_id.as_str(), turn.as_str(), false)),
+            RuntimeObservation::TurnEnded { turn, .. } => Some((task_id.0.as_str(), turn.as_str(), false)),
             _ => None,
         }),
         _ => None,
