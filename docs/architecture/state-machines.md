@@ -2088,7 +2088,7 @@ terminals = ["Done", "Undone"]
 ```toml state-machine
 id = "M-ENGINE-7"
 code = ["crates/engine-sdk/src/provider_transition.rs::advance", "crates/engine-sdk/src/provider_transition.rs::pass", "crates/engine-sdk/src/provider_transition.rs::Transitions", "crates/engine-ports/src/journal/provider_transition.rs::Phase"]
-truth = ["sqlite:provider_transition_steps", "memory", "sqlite:task_models", "sqlite:task_providers", "sqlite:task_selections"]
+truth = ["sqlite:provider_transition_steps", "memory", "sqlite:task_models", "sqlite:task_providers", "sqlite:task_selections", "sqlite:task_fresh_sessions"]
 states = "crates/engine-ports/src/journal/provider_transition.rs::Phase"
 variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmitted", "TargetReady", "Consumed", "Done", "Aborted", "Uncertain", "StartRefused"]
 ```
