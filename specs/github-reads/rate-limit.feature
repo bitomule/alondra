@@ -4,7 +4,8 @@ Feature: A GitHub rate limit pauses every call until the time GitHub gives
   GitHub refuses calls for two kinds of limit: the account's hourly budget (the primary limit)
   and bursts (the secondary limits). Both are passing: the same call works once GitHub lets it
   through again. The daemon recognises them from the status and headers GitHub answers with,
-  holds every call to GitHub until the time GitHub gave, and calls again then. It never asks
+  holds every call to GitHub until the time GitHub gave, and calls again then. A refusal that
+  gives no time holds the calls too, for GitHub's minute, doubled while it repeats. It never asks
   GitHub's rate limit endpoint, which can report another counter than the one that refused.
 
   @id:graphql-budget-spent
@@ -36,11 +37,13 @@ Feature: A GitHub rate limit pauses every call until the time GitHub gives
     And after one call GitHub answers, the next secondary limit without a time holds them for 1 minute
 
   @id:refused-only-in-words
-  Scenario: A call gh refuses only in words is a limit with no time
+  Scenario: A call gh refuses only in words holds every call for GitHub's minute, doubled while it repeats
     Given "gh pr close" exits 1 printing "GraphQL: API rate limit already exceeded for user ID 1."
     When the daemon reads that failure
     Then the close is refused for the primary limit
     And it counts as no failure of the pull request
+    And every call to GitHub is held for 1 minute
+    And if the first call after that minute is refused the same way, every call is held for 2 minutes, then 4, 8 and at most 16
 
   @id:other-refusals-are-not-limits
   Scenario Outline: A refusal that is not a rate limit stays what it is
@@ -61,3 +64,12 @@ Feature: A GitHub rate limit pauses every call until the time GitHub gives
     When the PR watcher, the merger and the PR details of the apps try to read GitHub until 15:20:16
     Then no "gh" process starts before 15:20:17
     And the PR watcher reads GitHub again at 15:20:17
+
+  @id:verdicts-wait-for-the-reset
+  Scenario: A merge verdict refused for the limit asks GitHub nothing more until the reset
+    Given 3 presented pull requests in "owner/site", each with GitHub's verdict for its head
+    And GitHub refuses the read of their merge verdicts at 15:18:11 for the primary limit, with its reset at 15:20:17
+    When the domain changes every 2 seconds until 15:21:00
+    Then no "gh" process starts between 15:18:11 and 15:20:17
+    And the 3 pull requests keep the verdict they had before the refusal
+    And the first change of the domain after 15:20:17 reads the 3 pull requests again, in one call

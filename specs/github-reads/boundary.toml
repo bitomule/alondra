@@ -10,6 +10,7 @@ owns = [
   "crates/github-gh/src/prs.rs",
   "crates/github-gh/src/merges.rs",
   "crates/engine-github/src/domain_github.rs",
+  "crates/engine-github/src/domain_verdicts.rs",
   "crates/engine-github/src/github_calls.rs",
   "crates/engine-github/src/github_world.rs",
   "crates/engine-github/src/lib.rs",
@@ -39,7 +40,6 @@ owns = [
 ]
 inputs = [
   "crates/engine-github/src/domain_merges.rs",
-  "crates/engine-github/src/domain_verdicts.rs",
   "crates/engine-github/src/open_pr_sweep.rs",
   "crates/views/src/status.rs",
   "apple/iOS/UI/Sources/Triage/TriageView.swift",

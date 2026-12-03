@@ -8,7 +8,9 @@ Feature: Following pull requests costs a few GitHub calls an hour
   open on GitHub. Only the hourly open-PR sweep still looks at it, to close the pull request of a
   cancelled task or hand a reopened one to the user, as it did before.
   All the pull requests the daemon follows in one repository are read together, with the
-  repository's merge settings, in one call. Every hour the daemon writes what it spent.
+  repository's merge settings, in one call. The merge verdicts of presented pull requests, whether
+  GitHub would let each one merge, are read the same way, one call per repository. Every hour the
+  daemon writes what it spent.
 
   @id:one-call-per-repository
   Scenario: One round of the PR watcher costs one call per repository
@@ -22,6 +24,20 @@ Feature: Following pull requests costs a few GitHub calls an hour
     Given 25 open pull requests of live tasks in "owner/site", none presented and none with an accepted merge
     When the daemon follows them for one hour, with the apps showing their details
     Then it makes at most 120 calls to GitHub in that hour
+
+  @id:verdicts-one-call-per-repository
+  Scenario: The merge verdicts of presented pull requests cost one call per repository
+    Given 6 presented pull requests in "owner/site" and 2 in "owner/app", none held by a required check and none with a verdict for its head
+    When the merge verdicts are read
+    Then the daemon makes exactly 2 calls to GitHub
+    And each of the 8 pull requests has GitHub's verdict for its head
+
+  @id:unknown-verdict-not-asked-on-every-change
+  Scenario: A verdict GitHub cannot give is not asked again on every change of the domain
+    Given a presented pull request "owner/site#7" whose head on GitHub is not the head it presents, so its verdict is unknown
+    When the domain changes 50 times in one minute and the presented head stays the same
+    Then the merge verdicts ask GitHub about "owner/site#7" at most twice in that minute: once for its head and once at the minute's round
+    And a new presented head is asked about on the next change of the domain
 
   @id:ended-task-not-read
   Scenario Outline: A pull request of an ended task is not read
@@ -49,7 +65,7 @@ Feature: Following pull requests costs a few GitHub calls an hour
     And pull request 9 is recorded as missing, as before
 
   @id:hourly-line
-  Scenario: Every hour the daemon log says what GitHub cost
-    Given the daemon made 62 calls to GitHub in the last hour: 60 by the PR watcher and 2 by the merger, following 25 pull requests
+  Scenario: Every hour the daemon log says what GitHub cost, by origin and by pull request
+    Given the daemon made 62 calls to GitHub in the last hour: 60 by the PR watcher, each about the 25 pull requests "owner/site#1" to "owner/site#25", and 2 by the merger about "owner/site#7"
     When the hour ends
-    Then the daemon log has one line "GitHub calls in the last hour: 62 (PR watcher 60, merger 2); 25 pull requests followed, 2.5 calls per pull request"
+    Then the daemon log has one line "GitHub calls in the last hour: 62 (PR watcher 60, merger 2); 25 pull requests followed, 2.5 calls per pull request; most asked about: owner/site#7 62, owner/site#1 60, owner/site#2 60"
