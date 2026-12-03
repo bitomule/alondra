@@ -654,6 +654,7 @@ fn timed_out(error: &std::io::Error) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // spec: antigravity.turns/event-cursors-are-contiguous
     #[test]
     fn lane_replay_precedes_durable_commit_without_skipping_wire_evidence() {
         let mut cursor = LaneCursor {
@@ -678,14 +679,71 @@ mod tests {
     }
     // While a command waits for its receipt, two large tool results and many small events
     // arriving meanwhile are queued, up to what the host itself holds without acknowledgement.
+    // spec: antigravity.turns/events-queued-behind-a-receipt
     #[test]
     fn events_queued_behind_a_receipt_hold_two_large_results() {
         let large = 900_000;
         let one = queued_size(0, 0, large).unwrap();
         assert_eq!(queued_size(1, one, large).unwrap(), 2 * large);
-        assert!(queued_size(1_000, 0, 1).is_ok());
-        assert!(queued_size(MAX_QUEUED_EVENTS, 0, 1).is_err());
-        assert!(queued_size(1, MAX_QUEUED_BYTES - 1, 2).is_err());
+        assert!(queued_size(1_000, 2 * large, 1).is_ok());
+        assert!(queued_size(16_383, 0, 1).is_ok());
+        assert!(queued_size(16_384, 0, 1).is_err(), "an event past 16,384 queued is refused");
+        let mib64 = 64 * 1024 * 1024;
+        assert_eq!(queued_size(1, mib64 - 1, 1).unwrap(), mib64);
+        assert!(queued_size(1, mib64 - 1, 2).is_err(), "an event that takes the queue past 64 MiB is refused");
+    }
+    /// A host that answers the owner's input only after `before` events of its own: the first two
+    /// carry 900,000-byte tool results, the rest are small.
+    fn events_then_receipt(owner: &FixtureOwner, before: u64) -> (Connection, std::thread::JoinHandle<()>) {
+        attached_host(owner, move |mut reader, mut writer| {
+            let received = reader.read_received().unwrap().expect("the owner sends its input");
+            let Body::Command(command) = &received.frame().body else { panic!("the owner sends its input") };
+            let event = |cursor: u64| {
+                let content = if cursor <= 2 { "x".repeat(900_000) } else { format!("event {cursor}") };
+                Frame::new(Body::Event(alondra_agent_protocol::Event {
+                    fence: command.fence.clone(), execution: command.execution.clone(), cursor,
+                    observation: alondra_agent_protocol::Observation::Sdk {
+                        kind: alondra_agent_protocol::SdkEventKind::Status, native: alondra_agent_protocol::NativeCorrelation::default(),
+                        payload: serde_json::json!({"type": "tool_result", "content": content}), failures: vec![],
+                    },
+                }))
+            };
+            for cursor in 1..=before {
+                if writer.write(&event(cursor)).is_err() { return; }
+            }
+            let _ = writer.write(&Frame::new(Body::Receipt(alondra_agent_protocol::Receipt {
+                fence: command.fence.clone(), execution: command.execution.clone(), command_id: command.command_id.clone(),
+                command_sha256: received.digest().into(), outcome: ReceiptOutcome::Accepted { phase: ReceiptPhase::Offered },
+            })));
+        })
+    }
+    // spec: antigravity.turns/events-queued-behind-a-receipt
+    #[test]
+    fn events_that_arrive_while_an_input_waits_for_its_receipt_are_kept_and_handed_out_in_order() {
+        let owner = FixtureOwner("epoch-test".into());
+        let (mut connection, host) = events_then_receipt(&owner, 1_002);
+        let start = first_input(&connection, &owner);
+        assert_eq!(connection.submit(&owner, &start, ReceiptWait::Within(Instant::now() + Duration::from_secs(30))).unwrap(), Handoff::Offered);
+        host.join().unwrap();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let handed: Vec<(u64, usize)> = (0..1_002).map(|_| {
+            let frame = connection.next(&owner, deadline).unwrap();
+            let Body::Event(event) = &frame.frame().body else { panic!("only events were queued") };
+            (event.cursor, frame.payload().len())
+        }).collect();
+        assert_eq!(handed.iter().map(|(cursor, _)| *cursor).collect::<Vec<_>>(), (1..=1_002).collect::<Vec<_>>(), "every event behind the receipt is handed out, in order");
+        assert!(handed[..2].iter().all(|(_, size)| *size > 900_000), "both large tool results are kept whole");
+    }
+    // spec: antigravity.turns/events-queued-behind-a-receipt
+    #[test]
+    fn an_event_past_the_host_queue_limit_fails_the_wait_for_a_receipt() {
+        let owner = FixtureOwner("epoch-test".into());
+        let (mut connection, host) = events_then_receipt(&owner, 16_385);
+        let start = first_input(&connection, &owner);
+        let answer = connection.submit(&owner, &start, ReceiptWait::Within(Instant::now() + Duration::from_secs(60)));
+        assert!(answer.is_err(), "the 16,385th queued event is refused: {answer:?}");
+        drop(connection);
+        host.join().unwrap();
     }
     struct Fragmented {
         bytes: Cursor<Vec<u8>>,
@@ -789,6 +847,7 @@ mod tests {
     // A host of an earlier release announces the capabilities it was built with. An action it did
     // not announce is refused before any offer, and not a byte of it reaches the host, which might
     // not even read it.
+    // spec: antigravity.turns/host-lane-refuses-what-the-host-did-not-announce
     #[test]
     fn an_action_the_host_did_not_announce_is_refused_without_reaching_it() {
         let owner = FixtureOwner("epoch-test".into());
@@ -800,6 +859,7 @@ mod tests {
     }
     // An input waits for its receipt as long as the host lives, and the host that ends answers
     // that wait at once: the input is in doubt, and nothing waited on a clock to know it.
+    // spec: antigravity.turns/host-that-ends-before-its-receipt
     #[test]
     fn a_host_that_ends_before_its_receipt_ends_the_wait_for_it() {
         let owner = FixtureOwner("epoch-test".into());
@@ -812,6 +872,7 @@ mod tests {
         assert!(answer.is_err(), "{answer:?}");
         host.join().unwrap();
     }
+    // spec: antigravity.turns/task-host-needs-decisions-and-no-orchestrator-host
     #[test]
     fn a_provider_that_runs_no_orchestrator_refuses_its_hosts_whatever_they_declare() {
         let orchestrator = Execution::Orchestrator(alondra_agent_protocol::OrchestratorExecution {
@@ -823,6 +884,78 @@ mod tests {
         let without = HostSpec { orchestrator_capabilities: None, ..crate::provider::TEST_HOST };
         assert_eq!(required_capabilities(&without, &orchestrator), None);
         assert!(required_capabilities(&crate::provider::TEST_HOST, &orchestrator).is_some());
+    }
+    // spec: antigravity.turns/task-host-needs-decisions-and-no-orchestrator-host
+    #[test]
+    fn a_task_host_that_does_not_announce_decisions_is_not_attached() {
+        let owner = FixtureOwner("epoch-test".into());
+        let control = ControlIdentity { profile_id: "default".into(), account_id: "account-test".into(), host_instance_id: "instance-test".into(), secret: [7; 32], host_release: "0.3.5".into() };
+        let launched = LaunchedAs { host_sha256: "b".repeat(64), executable_sha256: "c".repeat(64), sdk_version: crate::provider::TEST_HOST.sdk.version.into() };
+        let (daemon, host) = UnixStream::pair().unwrap();
+        let hello = Frame::new(Body::Hello(alondra_agent_protocol::Hello {
+            protocol_versions: vec![alondra_agent_protocol::PROTOCOL_VERSION],
+            capabilities: ["streaming_input", "owner_attach", "commit_ack"].map(String::from).to_vec(),
+            fence: fence(&owner, &control),
+            host_release: control.host_release.clone(),
+            host_sha256: launched.host_sha256.clone(),
+            sdk_version: launched.sdk_version.clone(),
+        }));
+        let host = std::thread::spawn(move || {
+            alondra_agent_protocol::FramedWriter::new(host.try_clone().unwrap()).write(&hello).unwrap();
+            let mut reader = FramedReader::new(host);
+            std::iter::from_fn(|| reader.read().ok().flatten()).count()
+        });
+        let attached = Connection::attach(daemon, &owner, &crate::provider::TEST_HOST, &launched, &control, 0, Instant::now() + Duration::from_secs(30));
+        let missing = alondra_agent_protocol::Error::MissingCapability.to_string();
+        assert!(matches!(&attached, Err(AdapterError::Protocol(error)) if *error == missing));
+        drop(attached);
+        assert_eq!(host.join().unwrap(), 0, "no attach reached the host");
+    }
+    struct OrchestratorOwner(DataEpoch);
+    impl HostOwner for OrchestratorOwner {
+        fn owner_generation(&self) -> u64 {
+            1
+        }
+        fn epoch(&self) -> &DataEpoch {
+            &self.0
+        }
+        fn host(&self) -> &str {
+            "host-test"
+        }
+        fn wire_execution(&self) -> Execution {
+            Execution::Orchestrator(alondra_agent_protocol::OrchestratorExecution {
+                lane: alondra_agent_protocol::OrchestratorLane::Orchestrator,
+                run_id: "run-test".into(),
+                conversation_id: "conversation-test".into(),
+                generation: 1,
+            })
+        }
+    }
+    // spec: antigravity.turns/task-host-needs-decisions-and-no-orchestrator-host
+    #[test]
+    fn an_orchestrator_is_never_attached_to_a_host_of_a_provider_that_runs_none() {
+        let owner = OrchestratorOwner("epoch-test".into());
+        let control = ControlIdentity { profile_id: "default".into(), account_id: "account-test".into(), host_instance_id: "instance-test".into(), secret: [7; 32], host_release: "0.3.5".into() };
+        let launched = LaunchedAs { host_sha256: "b".repeat(64), executable_sha256: "c".repeat(64), sdk_version: crate::provider::TEST_HOST.sdk.version.into() };
+        let (daemon, host) = UnixStream::pair().unwrap();
+        let hello = Frame::new(Body::Hello(alondra_agent_protocol::Hello {
+            protocol_versions: vec![alondra_agent_protocol::PROTOCOL_VERSION],
+            capabilities: ["streaming_input", "owner_attach", "commit_ack", "exact_decisions", "native_account_policy", "causal_child_continuations"].map(String::from).to_vec(),
+            fence: fence(&owner, &control),
+            host_release: control.host_release.clone(),
+            host_sha256: launched.host_sha256.clone(),
+            sdk_version: launched.sdk_version.clone(),
+        }));
+        let host = std::thread::spawn(move || {
+            let _ = alondra_agent_protocol::FramedWriter::new(host.try_clone().unwrap()).write(&hello);
+            let mut reader = FramedReader::new(host);
+            std::iter::from_fn(|| reader.read().ok().flatten()).count()
+        });
+        let runs_none = HostSpec { orchestrator_capabilities: None, ..crate::provider::TEST_HOST };
+        let attached = Connection::attach(daemon, &owner, &runs_none, &launched, &control, 0, Instant::now() + Duration::from_secs(30));
+        assert!(matches!(&attached, Err(AdapterError::Protocol(error)) if error == "this provider runs no orchestrator"), "{:?}", attached.as_ref().err());
+        drop(attached);
+        assert_eq!(host.join().unwrap(), 0, "nothing reached the host");
     }
     #[test]
     fn a_task_host_that_cannot_carry_decisions_is_refused_and_an_orchestrator_host_needs_none() {
@@ -857,6 +990,7 @@ mod tests {
     }
     // A host that ends right after its last frames, such as the interrupted result of a close, leaves
     // them in the socket for a daemon that reads them later.
+    // spec: antigravity.turns/host-output-before-close-is-read
     #[test]
     fn what_a_host_wrote_before_it_closed_its_end_is_still_read() {
         let (mut daemon, mut host) = UnixStream::pair().unwrap();
@@ -867,6 +1001,7 @@ mod tests {
         assert_eq!(read_bounded(&mut daemon, &mut bytes, deadline, Instant::now).unwrap(), 6);
         assert_eq!(read_bounded(&mut daemon, &mut bytes, deadline, Instant::now).unwrap(), 0, "then the end of the host");
     }
+    // spec: antigravity.turns/deadlines-are-absolute
     #[test]
     fn fragmented_frame_progress_cannot_reset_absolute_deadline() {
         let now = Instant::now();
@@ -925,6 +1060,7 @@ mod tests {
             self.bytes.read(bytes)
         }
     }
+    // spec: antigravity.turns/deadlines-are-absolute
     #[test]
     fn a_socket_timeout_in_real_time_waits_while_the_daemon_clock_allows() {
         let now = Instant::now();
@@ -960,6 +1096,7 @@ mod tests {
             Ok(())
         }
     }
+    // spec: antigravity.turns/deadlines-are-absolute
     #[test]
     fn a_write_timeout_in_real_time_waits_while_the_daemon_clock_allows() {
         let now = Instant::now();
@@ -968,6 +1105,7 @@ mod tests {
         write_bounded(&mut writer, b"command", deadline, || now).unwrap();
         assert_eq!(writer.written, b"command");
     }
+    // spec: antigravity.turns/deadlines-are-absolute
     #[test]
     fn fragmented_command_write_cannot_reset_absolute_deadline() {
         let now = Instant::now();
