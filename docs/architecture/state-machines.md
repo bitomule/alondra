@@ -1137,8 +1137,10 @@ transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rej
   task name (M-GH-13). A copy removed by hand leaves its file in `unwritten` with the error logged.
 - **Delivery**: a final delivery is refused (`specs_differ`) when the branch holds a spec file
   changed from where it leaves its base without the user's approval, or an approved one otherwise
-  than approved, where an approved reference page is compared by section against what it held
-  before the proposal (`domain-model/src/specs.rs::drift_by_section`); `spec_settings_unreadable`
+  than approved, where every approved text file is compared by lines (`domain-model/src/specs.rs::drift_by_lines`):
+  Alondra merges what the file held on the base branch before the proposal, what the user approved
+  and what the base branch holds now, and the delivered file must be that result; a mockup is
+  compared by its bytes; `spec_settings_unreadable`
   when the settings cannot be read. `daemon-server/src/spec_checks.rs::delivery_refusal` reads each
   worktree and `domain-model/src/delivery_validation.rs::specs_delivery_refusal` decides.
 - **Persistence and restart**: the whole record is one JSON row of `task_specs`, written by the

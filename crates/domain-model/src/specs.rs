@@ -336,8 +336,8 @@ pub struct ApprovedSpecs {
     pub level: SpecLevel,
     pub mode: SpecMode,
     pub files: SpecFiles,
-    /// What each approved file held in the worktree before; of a reference page approved again,
-    /// what each of its sections is compared against (see `approved_again`).
+    /// What each approved file held on the base branch before the proposal: the text the task's
+    /// own change to it is compared against.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub before: SpecFiles,
     #[serde(default)]
@@ -402,7 +402,7 @@ pub struct SpecAmendment {
     pub state: AmendmentState,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub files: SpecFiles,
-    /// What each file it changes held before: the approved content, else the worktree's.
+    /// What each file it changes held before: the approved content, else the base branch's.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub before: SpecFiles,
     /// What Alondra read of the change: its parts and directories.
