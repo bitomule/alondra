@@ -464,3 +464,49 @@ screens = ["task:t1"]
     let late = alondra_scenarios::runner::run_with_slow_host_starts(&scenario(text), std::time::Duration::from_millis(1_500), 1).expect("a host that starts late starts its node");
     assert_eq!(at_once.checkpoints, late.checkpoints);
 }
+
+const UPDATE_REPLACES_HOSTS: &str = r#"
+name = "an update replaces the hosts"
+max_virtual = "1h"
+
+[world]
+release = "0.3.4"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "update"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "after-the-update"
+screens = ["home", "task:t1"]
+"#;
+
+/// The daemon that starts over takes its hosts over at the instant it starts, whatever real time
+/// that takes: a host that starts late leaves the resumed turn's message where one that starts at
+/// once leaves it, not a virtual second after.
+#[test]
+fn a_restarted_daemon_takes_its_hosts_over_at_the_instant_it_starts() {
+    let slowly = alondra_scenarios::runner::run_with_slow_host_starts(&scenario(UPDATE_REPLACES_HOSTS), std::time::Duration::from_millis(1_500), 1).expect("the scenario runs");
+    let (_, files) = &slowly.checkpoints[0];
+    let task = &files["task-t1.tui.en.json"];
+    assert!(task.contains("2026-11-15T09:00:40.000+00:00"), "the resumed turn's message is stamped at the update's instant: {task}");
+    assert!(!task.contains("2026-11-15T09:00:41.000+00:00"), "the daemon was left to take its hosts over after a virtual second passed");
+}
