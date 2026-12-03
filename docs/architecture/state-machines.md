@@ -1795,7 +1795,8 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
 - **Kind**: composite, implicit. **Defined in**: `crates/engine-admission/src/admission.rs:139-169` (`Inner`),
   `:114-122` (`Saved`), `engine-ports/src/admission.rs:113-130` (`Pauses`).
 - **Source of truth, split over four places**:
-  - in memory: `admitted: Vec<(Key, Millis)>`, `asking`, `at_work`, `turns`, `taken`, `refused`, `told`;
+  - in memory: `admitted: Vec<(Key, Millis)>`, `asking`, `at_work`, `turns`, `taken`, `refused`, `told`,
+    `telling` (the sessions whose owed word to carry on a caller is telling now, outside the lock);
   - `admission.json`: `last_admission`, `pauses.{owed, held, resumed}`, `turn_waits`;
   - the domain (SQLite): node pauses (`DomainState::paused_nodes`), which `lock_with` rereads on every lock
     (`:285-301`). `pauses.paused` is `skip_serializing`, so it is only read from old files;
@@ -1823,7 +1824,7 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
 
 | From | Event [guard] | To | Effect |
 |---|---|---|---|
-| Waiting | `ask`/`pass` [head of queue, no hold] | Admitted | `last_admission`, disk `reserve_admission`; for `Resume`, `resume_locked` (`:840-852`) |
+| Waiting | `ask`/`pass` [head of queue, no hold] | Admitted | `last_admission`, disk `reserve_admission`; for `Resume`, `resume_locked` records the owed word, told once the lock is free (`deliver_owed`) |
 | Admitted | [`now-at ≥ IN_FLIGHT` and, for a start, its launch no longer under way] | gone | `holds_slot` (F-ENGINE-1, fixed in `e7b898c30`) |
 | Turn waiting | `grant_turns` | Granted | (`:884-897`) |
 | Granted | `take_granted` | Taken | (`:863-868`) |
@@ -1838,7 +1839,7 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
   - assumed: "one slot per task", "a reservation has no timer" (doc) and "the age lives in `admission.json`".
     The last two do not hold (F-ENGINE-1, F-ENGINE-4).
 - **Persistence and restart**:
-  - lost: `admitted`, `turns`, `taken`, `asking`, `at_work`, `refused`;
+  - lost: `admitted`, `turns`, `taken`, `asking`, `at_work`, `refused`, `telling`;
   - survive: `turn_waits`, `held`, `resumed`, `owed`;
   - pauses are rebuilt from the domain.
 - **Concurrency**:
@@ -1846,7 +1847,12 @@ truth = ["memory", "file:admission.json", "sqlite:launch_queue", "sqlite:auto_la
   - the `run` loop is a tokio task and **waits inside `pass_at` for the whole launch** (`:1395`), so while it
     launches there is no `grant_turns`, `to_halt` or `take_working_unowned`;
   - `may_take_turn` is called by the owner threads; `ask` is called by `auto_launch`, `domain_schedule_runner`,
-    `provider_transition::admitted` and `launch_from`.
+    `provider_transition::admitted` and `launch_from`;
+  - the word to carry on is never told under the mutex: telling an Agent SDK node commits a `TellNode`,
+    whose observer can take over a node whose host closed and ask the same gate for a slot
+    (`waits_for_slot`). `resume_locked` only records the word in `owed`; `deliver_owed`, called by `ask`
+    after a `Resume` and at the end of every `pass_at`, takes the owed sessions into `telling` under the
+    lock, tells them with the lock released, then removes each told word that did not change meanwhile.
 
 ### M-ENGINE-2 · Node pause, gate side (explicit in the domain, mirrored in the gate)
 
