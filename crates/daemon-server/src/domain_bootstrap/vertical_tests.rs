@@ -1085,7 +1085,6 @@ mod validation_calls {
         /// in a repository whose git is `git`.
         async fn approved(&mut self, git: Arc<SlowGit>) {
             self.domain.ports().provide::<dyn SpecWorktrees>(git);
-            self.answering_within(ANSWER_WITHIN);
             self.producer(true, json!({"kind":"create_request", "request_id":"request-vt", "body":"Refund part of an order"})).await;
             let cwd = self.home.to_str().unwrap().to_owned();
             self.producer(true, json!({"kind":"create_task", "task_id":TASK, "request_id":"request-vt", "title":"Refund part of an order",
@@ -1115,6 +1114,14 @@ mod validation_calls {
             let (status, body) = self.post(&self.agent, &ready).await;
             assert_eq!(status, StatusCode::OK, "{body}");
             assert_eq!(self.rounds(), [(HEAD.to_owned(), true)]);
+        }
+
+        /// Holds git up and shortens the answer to the node's wait, so a call that waits on git is
+        /// answered still under way. Setting up the round runs under Alondra's own wait: a short
+        /// one is spent before a busy machine finishes the first read.
+        fn hold_git(&self, git: &SlowGit) {
+            self.answering_within(ANSWER_WITHIN);
+            git.hold(true);
         }
 
         fn ready(&mut self) -> Value {
@@ -1185,7 +1192,7 @@ mod validation_calls {
         let git = Arc::new(SlowGit::default());
         let _released = Released(git.clone());
         fixture.validating(git.clone()).await;
-        git.hold(true);
+        fixture.hold_git(&git);
         let record = fixture.record("billing/unit", "suite");
 
         let answer = fixture.send(&record).await;
@@ -1239,7 +1246,7 @@ mod validation_calls {
         let _released = Released(git.clone());
         fixture.validating(git.clone()).await;
         let (reads, bases) = (git.reads(HEAD), git.asked("base_commit"));
-        git.hold(true);
+        fixture.hold_git(&git);
         let first = fixture.record("billing/unit", "suite");
         assert_eq!(code(&fixture.send(&first).await), (StatusCode::CONFLICT, "validation_pending"));
         let again = fixture.record("billing/unit", "suite");
@@ -1261,7 +1268,7 @@ mod validation_calls {
         let git = Arc::new(SlowGit::default());
         let _released = Released(git.clone());
         fixture.validating(git.clone()).await;
-        git.hold(true);
+        fixture.hold_git(&git);
         let unit = fixture.record("billing/unit", "suite");
         let part = fixture.record("billing.partial/part", "adequate");
 
@@ -1282,7 +1289,7 @@ mod validation_calls {
         let _released = Released(git.clone());
         fixture.approved(git.clone()).await;
         let checks = git.asked("uncommitted");
-        git.hold(true);
+        fixture.hold_git(&git);
         let first = fixture.ready();
         assert_eq!(code(&fixture.send(&first).await), (StatusCode::CONFLICT, "validation_pending"));
         let again = fixture.ready();
@@ -1303,7 +1310,7 @@ mod validation_calls {
         let git = Arc::new(SlowGit::default());
         let _released = Released(git.clone());
         fixture.validating(git.clone()).await;
-        git.hold(true);
+        fixture.hold_git(&git);
         let unit = fixture.record("billing/unit", "suite");
         let part = fixture.record("billing.partial/part", "adequate");
         assert_eq!(code(&fixture.send(&unit).await), (StatusCode::CONFLICT, "validation_pending"));
