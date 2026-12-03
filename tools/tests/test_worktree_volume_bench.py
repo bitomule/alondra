@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What the worktree volume measurement reads from Bazel, ps, iostat and MUSTS.yml, and that it
+"""What the worktree volume measurement reads from Bazel, ps and iostat, and that it
 removes only the worktrees it made."""
 import importlib.util
 import os
@@ -23,33 +23,6 @@ class WorktreeVolumeBenchTest(unittest.TestCase):
         output = "bazelqueue: queued at position 3\nINFO: Elapsed time: 2.5s\nINFO: Elapsed time: 812.304s, Critical Path: 700s\n"
         self.assertEqual(bench.elapsed_seconds(output), 812.304)
         self.assertIsNone(bench.elapsed_seconds("bazelqueue: finished exit=143"))
-
-    def test_the_test_run_takes_the_targets_of_every_bazel_test_check_once(self):
-        musts = """version: 1
-checks:
-  prose:
-    uses: agent
-    with:
-      targets:
-        - //not:a_test
-  crate-core:
-    uses: bazel/test
-    paths:
-      - "crates/core/**"
-    with:
-      targets:
-        - //crates/core/...
-        - //tools:guard_test
-  tools:
-    uses: bazel/test
-    with:
-      targets:
-        - //tools:guard_test
-        - //tools:other_test
-    paths:
-      - "tools/**"
-"""
-        self.assertEqual(bench.test_targets(musts), ["//crates/core/...", "//tools:guard_test", "//tools:other_test"])
 
     def test_fseventsd_and_every_spotlight_process_are_summed_by_group(self):
         listing = """ 12.5  20480 /System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Support/mds

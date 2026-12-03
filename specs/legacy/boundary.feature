@@ -16,5 +16,5 @@ Feature: What the rest of the repository may reach
   Scenario: Only generated files are ignored
     Given "alondra.toml"
     When its "[specs] ignore" list is read
-    Then it is exactly ".musts/**", "Cargo.lock", "MODULE.bazel.lock", "Package.resolved", "agent-host/pnpm-lock.yaml" and "web/package-lock.json"
+    Then it is exactly "Cargo.lock", "MODULE.bazel.lock", "Package.resolved", "agent-host/pnpm-lock.yaml" and "web/package-lock.json"
     And neither "Cargo.toml" nor "version.bzl" is in it, so both belong to "legacy"

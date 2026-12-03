@@ -61,7 +61,6 @@ fn the_specs_of_this_repository_are_validated() {
 fn the_files_tools_generate_and_git_versions_are_ignored_by_the_specs() {
     let project = load(&Runfiles::new()).expect("the specs of this repository load");
     let generated = [
-        ".musts/ledger/root%2Fcrate-alondra",
         "Cargo.lock",
         "MODULE.bazel.lock",
         "Package.resolved",
