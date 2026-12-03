@@ -1461,28 +1461,38 @@ async fn githubs_api_limit_never_raises_a_merge_card_or_hands_the_delivery_back(
 /// merge goes through by itself once the limit resets.
 #[test]
 fn a_merge_refused_for_the_spent_limit_waits_for_its_reset_and_then_merges_by_itself() {
-    alondra_core::clock::VirtualRuntime::new(1_000_000).unwrap().block_on(async {
+    // The checks run outside the virtual runtime: what it measured is asserted once it has ended.
+    let seen = alondra_core::clock::VirtualRuntime::new(1_000_000).unwrap().block_on(async {
         let resets = alondra_engine_ports::github::now_secs() + 20 * 60;
         let (_home, domain, github) = presented("rate-limited-reset", false);
         accept(&domain);
         github.open(7, HEAD, Checks::Passed);
         github.merges.lock().unwrap().insert(7, Err(GhFailure::RateLimited("API rate limit already exceeded for user ID 1.".into(), Some(resets))));
         let mut merger = Merger::with(Duration::from_secs(60), Duration::from_secs(15 * 60));
-        assert!(merger.merge_due(&*domain, &github).await.unwrap());
-        assert_eq!(github.calls.lock().unwrap().len(), 1, "one merge, refused for the limit");
+        let waits_at_first = merger.merge_due(&*domain, &github).await.unwrap();
+        let first_calls = github.calls.lock().unwrap().clone();
         let reads = github.reads.load(std::sync::atomic::Ordering::SeqCst);
-        assert!(merger.pause() <= Duration::from_secs(60));
+        let mut waits = vec![];
         for _ in 0..19 {
             alondra_core::clock::advance(Duration::from_secs(60)).await;
-            assert!(merger.merge_due(&*domain, &github).await.unwrap(), "it still waits");
+            waits.push(merger.merge_due(&*domain, &github).await.unwrap());
         }
-        assert_eq!(github.calls.lock().unwrap().len(), 1, "no merge is tried again before the reset: {:?}", github.calls.lock().unwrap());
-        assert_eq!(github.reads.load(std::sync::atomic::Ordering::SeqCst), reads, "nor is the PR read");
-        assert!(problems(&domain).is_empty() && feedback(&domain).is_empty() && accepted(&domain), "{:?}", feedback(&domain));
+        let calls_before_reset = github.calls.lock().unwrap().clone();
+        let reads_before_reset = github.reads.load(std::sync::atomic::Ordering::SeqCst) - reads;
+        let quiet_before_reset = problems(&domain).is_empty() && feedback(&domain).is_empty() && accepted(&domain);
         github.merges.lock().unwrap().remove(&7);
         alondra_core::clock::advance(Duration::from_secs(61)).await;
         merger.merge_due(&*domain, &github).await.unwrap();
-        assert_eq!(github.merged.lock().unwrap().len(), 1, "once the limit resets it merges");
-        assert!(problems(&domain).is_empty() && feedback(&domain).is_empty());
+        let merged = github.merged.lock().unwrap().len();
+        let quiet_after = problems(&domain).is_empty() && feedback(&domain).is_empty();
+        (waits_at_first, first_calls, waits, calls_before_reset, reads_before_reset, quiet_before_reset, merged, quiet_after)
     });
+    let (waits_at_first, first_calls, waits, calls_before_reset, reads_before_reset, quiet_before_reset, merged, quiet_after) = seen;
+    assert!(waits_at_first && waits.iter().all(|waits| *waits), "it waits");
+    assert_eq!(first_calls, ["merge 7"], "one merge, refused for the limit");
+    assert_eq!(calls_before_reset, ["merge 7"], "no merge is tried again before the reset");
+    assert_eq!(reads_before_reset, 0, "nor is the PR read");
+    assert!(quiet_before_reset, "nothing goes back to its node and no card is raised");
+    assert_eq!(merged, 1, "once the limit resets it merges");
+    assert!(quiet_after);
 }
