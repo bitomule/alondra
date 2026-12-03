@@ -1220,27 +1220,31 @@ impl Rig {
     /// `work` left for after the merge, if any.
     fn merged(work: Option<&str>) -> Self {
         let rig = Self::undelivered(thirty_minutes());
-        rig.domain.record_model_decision(&Decision {
+        rig.accept_a_pr_and_merge_it(work);
+        rig
+    }
+
+    fn accept_a_pr_and_merge_it(&self, work: Option<&str>) {
+        self.domain.record_model_decision(&Decision {
             task_id: "t".into(), request_id: "r".into(), agent_id: Some(SESSION.into()), at: T0, kind: DecisionKind::Launch,
             model: None, effort: None, approach: None, chosen_by: ModelChooser::User, reason: None, title: "Result".into(), provider: None, tags: None,
         }).unwrap();
-        command(&rig.domain, agent(), "register-pr", Command::RegisterPr {
+        command(&self.domain, agent(), "register-pr", Command::RegisterPr {
             task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
             head: "head1".into(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None,
         });
         if work.is_some() {
-            rig.declare_post_merge_work(work);
+            self.declare_post_merge_work(work);
         }
-        command(&rig.domain, agent(), "present-pr", Command::PresentResult {
+        command(&self.domain, agent(), "present-pr", Command::PresentResult {
             checklist: Vec::new(), attachments: vec![], task_id: "t".into(), interaction_id: "final".into(), body: "Done".into(),
             targets: pr(), is_final: true, nothing_to_review: false, card: alondra_domain_model::CardSpec::delivery("Review the result", &[], true),
         });
-        command(&rig.domain, user(), "accept-pr", Command::AcceptDelivery { presentation_id: "final".into(), targets: pr() });
-        command(&rig.domain, Actor::System, "merged", Command::ObservePrState {
+        command(&self.domain, user(), "accept-pr", Command::AcceptDelivery { presentation_id: "final".into(), targets: pr() });
+        command(&self.domain, Actor::System, "merged", Command::ObservePrState {
             pr_id: "pr".into(), head: "head1".into(), base: "main".into(), state: alondra_domain_model::PrState::Merged,
             merged_head: Some("head1".into()),
         });
-        rig
     }
 
     /// The node's session ends on its own, as Claude Code's SessionEnd hook reports it.
