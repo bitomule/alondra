@@ -715,8 +715,8 @@ fn a_google_accounts_usage_is_read_again_in_the_round_after_a_node_ran_on_it() {
     doubles.answer_antigravity_usage(None, Ok(UsageOutcome::Read(usage.clone())));
     doubles.answer_antigravity_usage(Some(&lab_folder), Ok(UsageOutcome::Read(usage)));
     begin_initial_check(&*domain);
-    assert_eq!(check_current(&*domain, &f.home), crate::native_probe::Outcome::Finished);
-    assert_eq!(check_current(&*domain, &f.home), crate::native_probe::Outcome::Finished);
+    assert_eq!(check_current(&*domain, &f.home), alondra_engine_ports::native_probe::Outcome::Finished);
+    assert_eq!(check_current(&*domain, &f.home), alondra_engine_ports::native_probe::Outcome::Finished);
     let state = domain.read().state().clone();
     let read_at = |key: &AccountKey| state.account_usage.iter().find(|usage| usage.provider == key.provider && usage.account == key.account).and_then(alondra_core::usage::AccountUsage::measured_at).unwrap();
     let (native_read, lab_read) = (read_at(&native), read_at(&lab));
