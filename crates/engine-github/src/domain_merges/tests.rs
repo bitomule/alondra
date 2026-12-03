@@ -1496,3 +1496,26 @@ fn a_merge_refused_for_the_spent_limit_waits_for_its_reset_and_then_merges_by_it
     assert_eq!(merged, 1, "once the limit resets it merges");
     assert!(quiet_after);
 }
+
+/// GitHub for a delivery while both of its limits are spent: every read answers the limit.
+struct SpentObserver;
+
+impl alondra_engine_ports::github::PrObserver for SpentObserver {
+    fn observe<'a>(&'a self, _host: &'a str, _repository: &'a str, _number: u64) -> alondra_engine_ports::github::Observed<'a> {
+        Box::pin(async { Err(GhFailure::RateLimited("API rate limit already exceeded for user ID 1.".into(), Some(1_800_000_000))) })
+    }
+}
+
+// spec: legacy.github-api-limit/delivery-while-the-limit-is-spent
+/// The final delivery's read of its pull request fails with GitHub's limit as a typed failure, with
+/// its reset, so the server tells the node the limit and its reset instead of GitHub being unreachable.
+#[tokio::test]
+async fn a_final_delivery_github_refuses_for_its_limit_fails_with_the_typed_limit_and_its_reset() {
+    let (_home, domain, _github) = presented_unread("delivery-spent", false);
+    let world = std::sync::Arc::new(crate::github_world::GithubWorld::new());
+    let github = alondra_engine_ports::github::GitHub::of(world);
+    let failed = crate::domain_github::catch_up_task_using(&*domain, &github, &SpentObserver, &"t".into(), true).await.unwrap_err();
+    let limit = failed.chain().find_map(|cause| cause.downcast_ref::<GhFailure>());
+    assert_eq!(limit.and_then(GhFailure::resets_at), Some(1_800_000_000), "{failed:#}");
+    assert!(limit.is_some_and(GhFailure::rate_limited), "{failed:#}");
+}
