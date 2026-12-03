@@ -841,6 +841,13 @@ impl Answer {
 /// What an answered card's answer says in words: the option chosen, the values filled in and
 /// the files attached. `None` when the card has no answer.
 pub fn answer_said(interaction: &Interaction) -> Option<String> {
+    answer_said_at(interaction, None)
+}
+
+/// What the answer said. With the folder Alondra keeps its files in, an attached file is named by
+/// the path it opens at, which a node working in another folder can read; without it, by its
+/// stored reference.
+pub fn answer_said_at(interaction: &Interaction, home: Option<&std::path::Path>) -> Option<String> {
     let (options, answer) = match &interaction.payload {
         InteractionPayload::Question { options, answer: Some(answer) }
         | InteractionPayload::ActionRequest { options, answer: Some(answer) } => (options, answer),
@@ -859,7 +866,8 @@ pub fn answer_said(interaction: &Interaction) -> Option<String> {
         None => values.join("; "),
     };
     for attachment in &answer.attachments {
-        text.push_str(&format!(" Open the attached file “{}” at {}.", attachment.name, attachment.content_reference));
+        let at = home.map_or_else(|| attachment.content_reference.clone(), |home| home.join(&attachment.content_reference).display().to_string());
+        text.push_str(&format!(" Open the attached file “{}” at {at}.", attachment.name));
     }
     Some(text.trim_start().to_owned())
 }
