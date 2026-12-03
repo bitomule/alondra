@@ -853,7 +853,7 @@ longest test 27.6 s. Now:
 - **The uncertain takeover** waits out its stopped host's I/O timeout: 4 s instead of 8, the rest of
   the test answering in milliseconds (five runs in a row, 6.9 s each).
 - **`engine_sdk_host_test` is end to end**: `manual`, tagged `e2e`, `TEST_EXECS = "e2e"`, in the
-  release's `RELEASE_ONLY_TESTS`, out of `MUSTS.yml`. The exec ceiling goes from 215 to 204.
+  release's `RELEASE_ONLY_TESTS`, out of the repository's check list of the time. The exec ceiling goes from 215 to 204.
   `TEST_HOOK_EXCEPTIONS` had already left the table (phase 4b).
 
 | Target | Before (main at 36c0386a6) | After |
@@ -1304,7 +1304,7 @@ previous section) merged while this ran and is **not** in these numbers.
 `engine-doubles`, and the `engine-admission → daemon-engine` exception left `LAYER_EXCEPTIONS`
 (55 → 54 on main at 3a9431c). `engine-github` keeps its `test-hooks` build; it goes with phase 4b. An edit to `daemon-engine`, `engine-sdk`, `engine-github`,
 `github-gh`, `engine-live`, `engine-mcp` or `engine-worktrees` no longer reruns the gate's or the orchestrator's
-tests, and their MUSTS checks no longer list those crates.
+tests, and their checks no longer list those crates.
 
 Measured with `edit_bench`, one edit at a time; Bazel's own time without the queue's wait, on the
 shared Mac. A test failed in each run before and after (the bench does not name it); the same targets

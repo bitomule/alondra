@@ -20,7 +20,11 @@ owns = [
 ]
 inputs = [
   "crates/domain-model/src/lifecycle.rs",
+  "crates/domain-model/src/ownership.rs",
   "crates/domain-model/src/refusal.rs",
+  "crates/provider-claude/model/fake_claude_host.rs",
+  "crates/scenarios/src/format.rs",
+  "crates/scenarios/src/runner.rs",
   "crates/domain-rules/src/rules.rs",
   "plugin/skills/alondra/SKILL.md",
   "plugin-orchestrator/skills/alondra-orchestrator/SKILL.md",
@@ -67,4 +71,10 @@ timeout_minutes = 90
 id = "reading"
 run = ["bazelisk", "test", "//crates/daemon-server:daemon_server_test"]
 tests = ["crates/daemon-server/src/validation_checks.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "scenarios"
+run = ["bazelisk", "test", "//crates/scenarios:scenarios_test"]
+tests = ["crates/scenarios/cases/requesting-changes-on-a-delivery-takes-the-task-out-of-review/scenario.toml"]
 timeout_minutes = 60

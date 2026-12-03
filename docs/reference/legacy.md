@@ -9,7 +9,7 @@ under `specs/legacy/` are the source of truth; where this page disagrees with on
 The component `legacy` owns every file of the repository that no other component owns. It has no
 `owns` patterns: as other components are carved out of it, it shrinks without changing. It names no
 dependency, because the owner of the rest already depends on every other component. Only generated
-files are ignored: lock files and musts' own folder. `Cargo.toml` and `version.bzl` are part of the
+files are ignored: the lock files. `Cargo.toml` and `version.bzl` are part of the
 rest, so a version bump runs its suite like any other change.
 
 ## One suite runs every test
