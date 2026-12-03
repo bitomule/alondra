@@ -22,7 +22,7 @@ BETA_GROUP := Internal Pilot,Private Pilot
 APPLE_VERSION = $(shell sed -n 's/^ *version = "\(.*\)".*/\1/p' tools/shared.bzl)
 APPLE_BUILD = $(shell sed -n 's/^ *build_number = "\(.*\)".*/\1/p' tools/shared.bzl)
 
-.PHONY: clean-incremental action-outcomes worktree-volume-bench connection-measurements musts-scopes reap-test-hosts version-guard increment-version build-release snapshots-record tui-shots mac-snapshots-record mermaid-snapshots-record mermaid-fixtures-record no-holds build test install run tui setup launchd unlaunchd restart status doctor mac device device-console e2e-sandbox regeneration-pilot e2e-sandbox-stop tui-sandboxtui-sandbox-stop demo-captures e2e-iroh e2e-iroh-cli e2e-wizard e2e-doc-review e2e-doc-links e2e-pr-images e2e-doc-mermaid e2e-sandbox-logs e2e-direct-cards e2e-allow-always e2e-turn-end-wait e2e-interrupt-unheard e2e-cards-tui e2e-tui-optimistic e2e-ios-cards e2e-ios-live-activity e2e-plan-card e2e-card-attachments e2e-plan-result e2e-plan-review e2e-pause-queued e2e-cancel e2e-ios-offline soak load-bench views-measure tasks-screen upgrade-rehearsal clean-xcode-test-results e2e-explore skill-evals
+.PHONY: clean-incremental action-outcomes worktree-volume-bench connection-measurements reap-test-hosts version-guard increment-version build-release snapshots-record tui-shots mac-snapshots-record mermaid-snapshots-record mermaid-fixtures-record no-holds build test install run tui setup launchd unlaunchd restart status doctor mac device device-console e2e-sandbox regeneration-pilot e2e-sandbox-stop tui-sandboxtui-sandbox-stop demo-captures e2e-iroh e2e-iroh-cli e2e-wizard e2e-doc-review e2e-doc-links e2e-pr-images e2e-doc-mermaid e2e-sandbox-logs e2e-direct-cards e2e-allow-always e2e-turn-end-wait e2e-interrupt-unheard e2e-cards-tui e2e-tui-optimistic e2e-ios-cards e2e-ios-live-activity e2e-plan-card e2e-card-attachments e2e-plan-result e2e-plan-review e2e-pause-queued e2e-cancel e2e-ios-offline soak load-bench views-measure tasks-screen upgrade-rehearsal clean-xcode-test-results e2e-explore skill-evals
 
 build:
 	bazelisk build //crates/... //apple:AlondraMac
@@ -485,7 +485,6 @@ build-release: version-guard
 	python3 deploy/apple/prepare.py ios --output .beta-build/ios
 	python3 deploy/apple/prepare.py macos --output .beta-build/macos
 
-# Fails when a bazel/test check's `paths` in MUSTS.yml miss a file its targets read (tools/musts_scopes.py).
 # Ends the Alondra hosts that cut tests left running. DRY_RUN=1 lists them and ends nothing.
 reap-test-hosts:
 	python3 tools/reap-test-hosts.py $(if $(DRY_RUN),--dry-run)
@@ -495,5 +494,3 @@ reap-test-hosts:
 clean-incremental:
 	@base=$$(bazelisk info output_base) && test -d "$$base" && bazelisk clean && rm -rf "$$base/rustc-incremental" "$$base/rustc-incremental-clippy"
 
-musts-scopes:
-	python3 tools/musts_scopes.py check $(CHECKS)

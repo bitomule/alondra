@@ -18,7 +18,8 @@ and measures in them:
   a new Bazel output base, with the usual disk and remote caches: what a new task pays.
 - **Incremental build**: the same build after a change to `crates/daemon-support/src/lib.rs` that no
   cache has seen, so every run compiles it and what depends on it.
-- **Tests**: every `bazel/test` target of that commit's `MUSTS.yml`, with `--nocache_test_results`.
+- **Tests**: `bazelisk test //...`, with `--nocache_test_results`. Rows measured before the
+  repository moved its validation to specs ran the test targets its old check list named instead.
 - **fseventsd and Spotlight**: once a second during each run, the CPU and resident memory of
   `fseventsd` and of Spotlight (`mds`, `mds_stores`, `mdworker*`), summed per group, as mean and peak.
   CPU is a share of one core, so a peak above 100 % uses more than one.

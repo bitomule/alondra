@@ -79,6 +79,6 @@ test --keep_going
 import %workspace%/tools/test-wrapper.bazelrc
 
 # The test invocation kept for `tools/test_durations.py`.
-test --build_event_json_file=.musts/bep.json
+test --build_event_json_file=.bazel-bep.json
 
 try-import %workspace%/.bazelrc.local
