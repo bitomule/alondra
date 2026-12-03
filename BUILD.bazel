@@ -33,14 +33,6 @@ exports_files(
 )
 
 exports_files(
-    [
-        ".mustsignore",
-        "MUSTS.yml",
-    ],
-    visibility = ["//tools:__pkg__"],
-)
-
-exports_files(
     ["alondra.toml", "specs/spec-engine/surface.txt"],
     visibility = ["//crates/spec-engine:__pkg__", "//tools:__pkg__"],
 )
@@ -62,7 +54,6 @@ filegroup(
         "docs/captures/task-specs-from-detail/*.png",
         "docs/captures/tui-inline-images/*",
         "docs/on-your-mac.md",
-        ".gitattributes",
     ]) + [
         "docs/architecture/specs.md",
         "docs/architecture/state-machines.md",

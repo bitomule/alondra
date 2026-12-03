@@ -1,6 +1,6 @@
 # Reviewing a change to a state machine
 
-The `state-machines-review` check of `MUSTS.yml` asks for this review whenever a change touches the
+The `state-machines` component (`specs/state-machines/`) asks for this review whenever a change touches the
 domain, the engine, a store or the lifecycle code. It applies the criteria of the audit that wrote
 [state-machines.md](state-machines.md) to the diff alone, so a change cannot bring back the kinds of
 failure that audit found. The deterministic part (every machine, state, state file, table, timer and
@@ -20,7 +20,7 @@ cannot make.
 4. Update the section, its `state-machine` block and the `state-files` and `timers` blocks so they
    say what the code now does. A finding the change introduces is fixed in the same change, never
    recorded as a new finding to fix later.
-5. Record the evidence with `musts evidence`: the machines you reviewed, the answer to each question
+5. Record the judgment with `alondra spec record`: the machines you reviewed, the answer to each question
    with its `path:line`, and the inventory lines you changed (or why none changed).
 
 ## Questions

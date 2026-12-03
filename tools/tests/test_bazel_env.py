@@ -47,10 +47,6 @@ class BazelEnv(unittest.TestCase):
         self.assertIn('install -m 755 "$root/bazel/env/launcher.sh" "$target"', wrapper)
         self.assertLess(wrapper.index("continue\n\t\tcmp"), wrapper.index("install -m 755"))
 
-    def test_the_pinned_musts_version_is_read_from_tools_bzl(self):
-        version = foreign_tools.pinned_musts_version(ROOT / "bazel/env/tools.bzl")
-        self.assertRegex(version, r"^\d+\.\d+\.\d+$")
-
     def test_the_output_of_bazel_env_stays_out_of_git(self):
         ignored = (ROOT / ".gitignore").read_text().splitlines()
         self.assertIn("/bazel/env/.bazel_env", ignored)
@@ -71,58 +67,46 @@ class ForeignTools(unittest.TestCase):
         path.chmod(0o755)
         return path
 
-    def problems(self, tool, target, version, path_dirs=None, pinned="0.12.0"):
+    def problems(self, target, path_dirs=None):
         dirs = path_dirs if path_dirs is not None else [str(self.bin)]
-        return foreign_tools.problems(tool, target, self.source, pinned, dirs, lambda _: version)
+        return foreign_tools.problems("simpool", target, self.source, dirs)
 
     def test_a_missing_file_is_nothing_to_report(self):
-        self.assertEqual(self.problems("musts", self.bin / "musts", None), [])
+        self.assertEqual(self.problems(self.bin / "simpool"), [])
 
     def test_the_launcher_is_not_foreign(self):
-        target = self.write("musts", (ROOT / "bazel/env/launcher.sh").read_bytes())
-        self.assertEqual(self.problems("musts", target, "0.1.0"), [])
+        target = self.write("simpool", (ROOT / "bazel/env/launcher.sh").read_bytes())
+        self.assertEqual(self.problems(target), [])
 
-    def test_a_stale_binary_in_place_is_reported_with_its_version_and_the_way_to_replace_it(self):
-        target = self.write("musts", b"\xcf\xfa\xed\xfe binary")
-        (message,) = self.problems("musts", target, "0.10.1")
+    def test_a_binary_in_place_is_reported_with_the_way_to_replace_it(self):
+        target = self.write("simpool", b"\xcf\xfa\xed\xfe binary")
+        (message,) = self.problems(target)
         self.assertIn(str(target), message)
         self.assertIn("Mach-O executable", message)
-        self.assertIn("0.10.1", message)
-        self.assertIn("0.12.0", message)
         self.assertIn(f"mv '{target}' '{target}.bak'", message)
         self.assertIn(f"install -m 755 '{self.source}' '{target}'", message)
         self.assertEqual(target.read_bytes(), b"\xcf\xfa\xed\xfe binary")
 
-    def test_a_foreign_musts_at_the_pinned_version_is_quiet(self):
-        target = self.write("musts", b"#!/bin/sh\n")
-        self.assertEqual(self.problems("musts", target, "0.12.0"), [])
-
-    def test_a_foreign_musts_with_an_unknown_version_is_reported(self):
-        target = self.write("musts", b"#!/bin/sh\n")
-        (message,) = self.problems("musts", target, None)
-        self.assertIn("unknown", message)
+    def test_a_foreign_script_is_reported(self):
+        target = self.write("simpool", b"#!/bin/sh\n")
+        (message,) = self.problems(target)
+        self.assertIn("not the launcher", message)
         self.assertIn("script", message)
 
-    def test_a_foreign_file_of_a_tool_without_a_pinned_version_is_reported(self):
-        target = self.write("simpool", b"#!/bin/sh\n")
-        (message,) = self.problems("simpool", target, None)
-        self.assertIn("not the launcher", message)
-
-    def test_a_stale_copy_ahead_of_the_launcher_on_path_is_reported(self):
+    def test_a_copy_ahead_of_the_launcher_on_path_is_reported(self):
         other = Path(self.directory.name) / "other"
         other.mkdir()
-        target = self.write("musts", (ROOT / "bazel/env/launcher.sh").read_bytes())
-        ahead = self.write("musts", b"#!/bin/sh\n", other)
-        (message,) = self.problems("musts", target, "0.10.1", [str(other), str(self.bin)])
+        target = self.write("simpool", (ROOT / "bazel/env/launcher.sh").read_bytes())
+        ahead = self.write("simpool", b"#!/bin/sh\n", other)
+        (message,) = self.problems(target, [str(other), str(self.bin)])
         self.assertIn(str(ahead), message)
 
-    def test_a_stale_copy_behind_the_launcher_on_path_is_not_reported(self):
+    def test_a_copy_behind_the_launcher_on_path_is_not_reported(self):
         other = Path(self.directory.name) / "other"
         other.mkdir()
-        target = self.write("musts", (ROOT / "bazel/env/launcher.sh").read_bytes())
-        self.write("musts", b"#!/bin/sh\n", other)
-        self.assertEqual(self.problems("musts", target, "0.10.1", [str(self.bin), str(other)]), [])
-
+        target = self.write("simpool", (ROOT / "bazel/env/launcher.sh").read_bytes())
+        self.write("simpool", b"#!/bin/sh\n", other)
+        self.assertEqual(self.problems(target, [str(self.bin), str(other)]), [])
 
 if __name__ == "__main__":
     unittest.main()
