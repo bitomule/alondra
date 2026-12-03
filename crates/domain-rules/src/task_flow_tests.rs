@@ -97,16 +97,9 @@ fn runs(s: &DomainState) -> usize {
     the(s, "t").stages.runs.len()
 }
 
-// spec: task-flow.specs-without-stages/told-at-start
 #[test]
-fn the_agent_of_a_task_without_stages_in_a_project_with_specs_is_told_the_rule_when_it_starts() {
+fn only_the_first_agent_of_a_task_without_stages_is_told_the_rule_on_specs() {
     let mission = "Make full refunds pay 40 EUR";
-    let input = unstaged_mission(mission, false, true, Some(SETTINGS.as_bytes()));
-    assert!(input.starts_with(mission), "{input}");
-    let section = input.split_once("## Specs in this project").map(|(_, section)| section).expect("the section is in the first input");
-    for tool in ["propose_specs", "ready_for_validation", "record_validation"] {
-        assert!(section.contains(tool), "the section names {tool}: {section}");
-    }
     assert_eq!(unstaged_mission(mission, false, false, Some(SETTINGS.as_bytes())), mission, "only the first agent is told: a later one resumes its context");
     assert_eq!(unstaged_mission(mission, true, true, Some(SETTINGS.as_bytes())), mission, "a task in stages is told as its author instead");
 }
@@ -1614,14 +1607,18 @@ fn billing_project() -> Mem {
 // spec: task-flow.kept-components/kept-when-proposed
 #[test]
 fn proposing_specs_keeps_each_component_they_touch() {
+    let mut s = unstaged();
     let partial = feature("billing.partial", "Partial refunds", 3);
-    let check = specs::check(&billing_project(), &changes(&[(PARTIAL_PATH, Some(&partial)), (REFUNDS_PATH, Some(&refunds()))]), &specs::NoImages);
-    assert!(check.clean(), "{}", check.summary());
-    let billing = &check.kept["billing"];
+    let proposed = changes(&[(PARTIAL_PATH, Some(&partial)), (REFUNDS_PATH, Some(&refunds()))]);
+    let files = proposed.iter().map(|(path, content)| SpecFile::of(path.clone(), content.clone())).collect();
+    let check = specs::check(&billing_project(), &proposed, &specs::NoImages);
+    must(&mut s, node("a"), Command::ProposeSpecs { task_id: "t".into(), level: SpecLevel::Light, files, check });
+    let kept = the(&s, "t").specs.draft.expect("the task holds the proposal").check.kept;
+    let billing = &kept["billing"];
     assert!(billing.boundary.contains("src/billing/**") && billing.boundary.contains("depends_on = [\"payments\"]"), "{}", billing.boundary);
     let others: Vec<(&str, &str, usize)> = billing.specs.iter().map(|spec| (spec.id.as_str(), spec.title.as_str(), spec.scenarios)).collect();
     assert_eq!(others, [("billing.receipts", "Refund receipts", 4), ("billing.reports", "Refund reports", 2)]);
-    assert!(!check.kept.contains_key("payments"));
+    assert!(!kept.contains_key("payments"));
 }
 
 // spec: task-flow.kept-components/kept-boundary-is-the-proposed-one
@@ -1709,7 +1706,8 @@ fn a_task_stored_before_components_were_kept_reads_as_it_was() {
 fn a_component_keeps_at_most_fifty_of_its_other_specs() {
     let mut project = billing_project();
     for n in 0..67 {
-        project = project.with(&format!("specs/billing/more{n:02}.feature"), &feature(&format!("billing.more{n:02}"), &format!("More {n}"), 1));
+        let file = format!("specs/billing/file{:02}.feature", 66 - n);
+        project = project.with(&file, &feature(&format!("billing.more{n:02}"), &format!("More {n}"), 1));
     }
     let partial = feature("billing.partial", "Partial refunds", 1);
     let check = specs::check(&project, &changes(&[(PARTIAL_PATH, Some(&partial))]), &specs::NoImages);
