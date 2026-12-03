@@ -80,7 +80,9 @@ fn plan(request: &RefreshRequest) -> Result<Planned, String> {
     let new_head = match request.method {
         BranchUpdate::Merge => {
             let merged = merge(root, None, &request.head, &base_tip)?;
-            let tree = match resolve(root, &merged, &base_tip, &derived, &mut taken)? {
+            let fork = line(&git(root, &["merge-base", &request.head, &base_tip])?);
+            let task = TaskChange { from: &fork, to: &request.head };
+            let tree = match resolve(root, &merged, &base_tip, &task, &derived, &mut taken)? {
                 Ok(tree) => tree,
                 Err(conflicted) => return Ok(Planned::NotDerived { conflicted }),
             };
@@ -93,7 +95,8 @@ fn plan(request: &RefreshRequest) -> Result<Planned, String> {
             for commit in String::from_utf8_lossy(&commits).lines().filter(|line| !line.is_empty()) {
                 let parent = format!("{commit}^");
                 let merged = merge(root, Some(&parent), &onto, commit)?;
-                let tree = match resolve(root, &merged, &onto, &derived, &mut taken)? {
+                let task = TaskChange { from: &parent, to: commit };
+                let tree = match resolve(root, &merged, &onto, &task, &derived, &mut taken)? {
                     Ok(tree) => tree,
                     Err(conflicted) => return Ok(Planned::NotDerived { conflicted }),
                 };
@@ -142,9 +145,23 @@ fn merge(root: &Path, base: Option<&str>, ours: &str, theirs: &str) -> Result<Me
     Ok(Merged { tree, conflicted: conflicted.into_iter().collect() })
 }
 
-/// The merged tree with every conflicted path as `side` has it, or the paths in conflict that are
-/// not derived.
-fn resolve(root: &Path, merged: &Merged, side: &str, derived: &Derived, taken: &mut BTreeSet<String>) -> Result<Result<String, Vec<String>>, String> {
+/// What the task itself changed: the commits from `from` to `to`.
+struct TaskChange<'a> {
+    from: &'a str,
+    to: &'a str,
+}
+
+impl TaskChange<'_> {
+    fn deleted(&self, root: &Path, path: &str) -> Result<bool, String> {
+        let existed = !git(root, &["ls-tree", "-z", self.from, "--", path])?.is_empty();
+        let exists = !git(root, &["ls-tree", "-z", self.to, "--", path])?.is_empty();
+        Ok(existed && !exists)
+    }
+}
+
+/// The merged tree with every conflicted path as `side` has it, except what the task deleted, which
+/// stays deleted, or the paths in conflict that are not derived.
+fn resolve(root: &Path, merged: &Merged, side: &str, task: &TaskChange, derived: &Derived, taken: &mut BTreeSet<String>) -> Result<Result<String, Vec<String>>, String> {
     if merged.conflicted.is_empty() {
         return Ok(Ok(merged.tree.clone()));
     }
@@ -155,16 +172,20 @@ fn resolve(root: &Path, merged: &Merged, side: &str, derived: &Derived, taken: &
     }
     let index = line(&git(root, &["rev-parse", "--path-format=absolute", "--git-path", "alondra-refresh-index"])?);
     let _ = std::fs::remove_file(&index);
-    let result = rewrite(root, &index, merged, side);
+    let result = rewrite(root, &index, merged, side, task);
     let _ = std::fs::remove_file(&index);
     taken.extend(merged.conflicted.iter().cloned());
     result.map(Ok)
 }
 
-fn rewrite(root: &Path, index: &str, merged: &Merged, side: &str) -> Result<String, String> {
+fn rewrite(root: &Path, index: &str, merged: &Merged, side: &str, task: &TaskChange) -> Result<String, String> {
     let env = [("GIT_INDEX_FILE", index)];
     with_env(root, &["read-tree", &merged.tree], &env)?;
     for path in &merged.conflicted {
+        if task.deleted(root, path)? {
+            with_env(root, &["update-index", "--force-remove", "--", path], &env)?;
+            continue;
+        }
         let entry = git(root, &["ls-tree", "-z", side, "--", path])?;
         let entry = String::from_utf8_lossy(&entry);
         match entry.split_once('\t').map(|(meta, _)| meta.split(' ').collect::<Vec<_>>()) {
