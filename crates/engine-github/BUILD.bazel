@@ -108,3 +108,20 @@ filegroup(
     ],
     visibility = ["//:__pkg__"],
 )
+
+filegroup(
+    name = "github_reads_files",
+    srcs = [
+        "BUILD.bazel",
+        "src/domain_github.rs",
+        "src/domain_merges.rs",
+        "src/domain_merges/tests.rs",
+        "src/domain_verdicts.rs",
+        "src/github_calls.rs",
+        "src/github_reads_tests.rs",
+        "src/github_world.rs",
+        "src/lib.rs",
+        "src/open_pr_sweep.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)

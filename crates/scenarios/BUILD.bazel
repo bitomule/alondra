@@ -266,3 +266,13 @@ filegroup(
     ],
     visibility = ["//:__pkg__"],
 )
+
+filegroup(
+    name = "github_reads_files",
+    srcs = glob(["cases/github-rate-limit-waits-for-the-reset-without-a-card/**"]) + [
+        "cases/seconds.tsv",
+        "src/format.rs",
+        "src/runner.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
