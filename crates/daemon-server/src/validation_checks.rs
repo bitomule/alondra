@@ -173,6 +173,9 @@ pub(crate) fn stamp_with(port: &dyn SpecWorktrees, readings: &CommitReadings, st
             scope.clear();
             let Some(root) = port.own(state, task_id) else { return Ok(()) };
             let Some(task) = state.tasks.get(task_id) else { return Ok(()) };
+            if let Some(message) = state.unwritten_specs(task_id) {
+                return Err(DomainError::new("specs_unwritten", message));
+            }
             let left = port.uncommitted(&root).map_err(unreadable)?;
             if !left.is_empty() {
                 return Err(DomainError::new("uncommitted_work", format!(
@@ -547,7 +550,7 @@ pub(crate) fn record_delivered(domain: &dyn Runtime, task_id: &TaskId, delivery:
 mod tests {
     use super::*;
     use alondra_domain_model::validation::RoundItem;
-    use alondra_domain_model::{Author, CardKind, CardSpec, DeliveryCheck, ExecutionRole, PullRequest, Recipient, SpecFiles, TaskRun, TaskState, ValidationRecord, ValidationRound, ValidationState, ValidationVerdict};
+    use alondra_domain_model::{AmendmentState, Author, CardKind, CardSpec, Deliverer, DeliveryCheck, ExecutionRole, PullRequest, Recipient, SpecFiles, TaskRun, TaskState, ValidationRecord, ValidationRound, ValidationState, ValidationVerdict};
     use alondra_domain_model::specs::{Files, NoImages};
     use alondra_domain_model::{DeliveredScenario, DeliveredSpec, DeliveredVerdict};
     use alondra_engine_ports::spec_worktrees::FileBytes;
@@ -1046,6 +1049,22 @@ mod tests {
         assert!(items.iter().all(|item| Some(item.inputs.clone()) == project.fingerprint(&item.subject, item.kind.engine())));
     }
 
+    // spec: task-flow.approval-notice/refused-while-unwritten
+    #[test]
+    fn ready_for_validation_waits_until_the_approved_files_are_written() {
+        let repo = Repo::new(base());
+        implemented(&repo);
+        let mut task = task(ExecutionRole::Implementer);
+        let files = SpecFiles::from([("specs/billing/partial.feature".to_owned(), Some(FEATURE.into()))]);
+        task.specs.approve(&InteractionId("spec-amendment-t-a1".into()), 1, alondra_domain_model::SpecLevel::Light, &files, &alondra_domain_model::SpecCheck { mode: alondra_domain_model::SpecMode::Committed, ..Default::default() });
+        assert!(!task.specs.due().is_empty(), "the approved file is owed to the worktree");
+        let state = state_with(task);
+        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
+        let refused = stamp_with(&repo, &CommitReadings::default(), &state, &mut command, &Tips::new()).unwrap_err();
+        assert_eq!(refused.code, "specs_unwritten");
+        assert!(refused.message.contains("specs/billing/partial.feature") && refused.message.contains("End your turn"), "{}", refused.message);
+    }
+
     /// A round 1 on the implemented commit that ended blocked with its judgments recorded but not
     /// its suite, and a commit whose ledger holds the suite's entry no validator recorded.
     fn suite_written_outside_a_round(repo: &Repo) -> (DomainState, String) {
@@ -1331,23 +1350,75 @@ mod tests {
         }
     }
 
+    const REFUNDS: &str = "specs/billing/refunds.feature";
+    const REFUNDS_FEATURE: &str = "@spec:billing.refunds\nFeature: Refunds in two steps\n\n  @id:two\n  Scenario: A refund in two steps\n    Given a paid order of 30 EUR\n    When 10 EUR and then 5 EUR are refunded\n    Then the customer receives 15 EUR\n";
+
+    /// What the daemon answers a final delivery of the task: the refusal of its specs first, then
+    /// the domain's guard over what Alondra read; nothing when it is presented.
+    fn presenting(repo: &Repo, state: DomainState) -> Result<(), DomainError> {
+        let task_id = TaskId::from("t");
+        if let Some(refused) = crate::spec_checks::delivery_refusal_with(repo, &state, &task_id) {
+            return Err(refused);
+        }
+        let deliverer = Deliverer::of(&state.tasks[&task_id]);
+        check(repo, state).expect("the delivery is read").refusal_to(deliverer).map_or(Ok(()), Err)
+    }
+
+    /// The ledger the engine writes for every validation it lists on `commit`, met.
+    fn ledger_of_everything_owed(repo: &Repo, commit: &str) -> Tree {
+        let tree = repo.tree(commit);
+        let project = engine::load(&tree).unwrap();
+        project.report(None).items.iter().filter(|item| item.state != engine::State::Valid)
+            .filter_map(|item| match item.kind {
+                engine::Kind::Suite => item.subject.split_once('/').map(|(component, suite)| project.suite_passed(component, suite).unwrap()),
+                engine::Kind::Adequate | engine::Kind::Judged | engine::Kind::Reference => Some(project.verdict(&item.subject, item.kind, engine::Verdict::Met, &[]).unwrap()),
+                engine::Kind::Passes => None,
+            })
+            .fold(tree, |tree, entry| tree.with_bytes(&entry.path, entry.bytes))
+    }
+
     // spec: task-flow.uncovered-files/covered-by-another-component
     #[test]
     fn a_file_another_component_owns_is_covered() {
         let accounts = |text: &str| text.replace("billing", "accounts");
-        let other = base().with("specs/accounts/boundary.toml", &accounts(BOUNDARY)).with("specs/accounts/partial.feature", &accounts(FEATURE))
-            .with("crates/accounts/tests/refunds.rs", &accounts(TESTS));
-        let about_billing = |files: &[(String, &str)]| {
-            let (repo, mut state) = changing(other.clone(), files, true);
-            state.tasks.get_mut(&TaskId::from("t")).unwrap().validation.rounds = validating(&["billing/unit"]).validation.rounds;
-            check(&repo, state)
+        let repo = Repo::new(base().with("specs/accounts/boundary.toml", &accounts(BOUNDARY)).with("specs/accounts/partial.feature", &accounts(FEATURE))
+            .with("crates/accounts/tests/refunds.rs", &accounts(TESTS)));
+        let about_billing = repo.tree(&sha('0')).with("crates/billing/src/lib.rs", "pub fn refund(paid: u32, part: u32) -> u32 { part.min(paid) }\n");
+        let implemented = repo.commit('1', about_billing.clone().with("crates/accounts/src/lib.rs", "pub fn balance() -> u32 { 0 }\n"));
+        let validated_state = validated(&repo, &implemented, true);
+        assert!(validated_state.tasks[&TaskId::from("t")].validation.current().unwrap().items.iter().any(|item| item.subject == "accounts/unit"), "the file is read as the accounts component's");
+        let delivered = repo.commit('2', ledger_of_everything_owed(&repo, &implemented));
+        let state = with_pr(validated_state, "ana/app", 12, &delivered);
+        repo.check_out(&sha('0'));
+
+        assert_eq!(presenting(&repo, state), Ok(()), "every validation it lists is recorded, so the delivery is presented");
+
+        let uncovered = repo.commit('3', about_billing.with("tools/report.py", "x\n"));
+        let mut implementer = task(ExecutionRole::Implementer);
+        implementer.stages.staged = false;
+        let refused = presenting(&repo, with_pr(state_with(implementer), "ana/app", 12, &uncovered)).unwrap_err();
+        assert_eq!(refused.code, "files_without_spec", "a file no component owns still holds it: {}", refused.message);
+    }
+
+    // spec: task-flow.spec-decision-wait/no-delivery-while-waiting
+    #[test]
+    fn a_delivery_whose_branch_holds_the_drafted_change_waits_for_the_users_decision() {
+        let repo = Repo::new(base());
+        let head = repo.commit('1', repo.tree(&sha('0')).with(REFUNDS, REFUNDS_FEATURE));
+        let waiting = |state: AmendmentState| {
+            let mut task = task(ExecutionRole::Implementer);
+            task.stages.staged = false;
+            task.stages.runs.clear();
+            task.specs.approved = Some(serde_json::from_value(serde_json::json!({ "card": "plan", "revision": 1, "level": "light", "mode": "committed", "files": {} })).expect("approved specs as stored"));
+            task.specs.amendments.push(alondra_domain_model::SpecAmendment { id: "a1".into(), reason: "Refund in two steps".into(), state,
+                files: SpecFiles::from([(REFUNDS.to_owned(), Some(alondra_domain_model::specs::SpecContent::Text(REFUNDS_FEATURE.to_owned())))]), before: BTreeMap::new(), check: None, card: None, words: None });
+            with_pr(state_with(task), "ana/app", 7, &head)
         };
 
-        let held = about_billing(&[file("crates/accounts/src/lib.rs")]);
+        let refused = presenting(&repo, waiting(AmendmentState::Proposed)).unwrap_err();
 
-        assert!(matches!(held, Ok(ref check) if !matches!(check, DeliveryCheck::FilesWithoutSpec { .. } | DeliveryCheck::SpecsDiffer { .. })), "{held:?}");
-        assert_eq!(about_billing(&[file("crates/accounts/src/lib.rs"), file("tools/report.py")]),
-            Ok(DeliveryCheck::FilesWithoutSpec { paths: vec!["tools/report.py".into()], total: 1 }), "only the file no component owns holds it");
+        assert_eq!(refused.code, "spec_change_open", "never specs_differ while the drafted change waits: {}", refused.message);
+        assert_eq!(presenting(&repo, waiting(AmendmentState::Rejected)).unwrap_err().code, "specs_differ", "once rejected, its files are a change nobody approved");
     }
 
     // spec: task-flow.uncovered-files/ignored-files-pass-and-count
@@ -1565,6 +1636,22 @@ mod tests {
         assert_eq!(owed.refusal(Some(ExecutionRole::Implementer)).unwrap().code, "validation_required", "checking out main does not hide the pull request");
     }
 
+    // spec: task-flow.uncovered-files/ignoring-needs-approval
+    #[test]
+    fn a_branch_that_adds_an_ignore_pattern_is_refused_as_a_change_of_specs() {
+        let repo = Repo::new(base());
+        let ignoring = repo.tree(&sha('0')).with("alondra.toml", &format!("{SETTINGS}ignore = [\"tools/**\"]\n"))
+            .with("tools/release.py", "print(1)\n");
+        let head = repo.commit('1', ignoring);
+        repo.check_out(&sha('0'));
+        let state = with_pr(state_with(task(ExecutionRole::Implementer)), "ana/app", 1, &head);
+        let refused = check(&repo, state).unwrap();
+        assert_eq!(refused, DeliveryCheck::SpecsDiffer { unapproved: vec!["alondra.toml".into()], other: vec![] });
+        let refusal = refused.refusal(Some(ExecutionRole::Implementer)).unwrap();
+        assert_eq!(refusal.code, "specs_differ");
+        assert!(refusal.message.contains("alondra.toml"), "{}", refusal.message);
+    }
+
     #[test]
     fn a_branch_that_turns_specs_off_is_refused_on_its_pull_requests_commit() {
         let repo = Repo::new(base());
@@ -1687,5 +1774,120 @@ mod tests {
         let state = with_pr(state_with(task(ExecutionRole::Implementer)), "ana/app", 1, &head);
         assert!(check(&repo, state).is_err());
         assert_eq!(check(&repo, state_with(task(ExecutionRole::Implementer))), Ok(DeliveryCheck::NotGated), "no worktree and no pull request deliver no commit");
+    }
+}
+
+/// The packet a new implementer starts from, after the task's own commands: the rules decide what
+/// the task holds and the packet says it.
+#[cfg(test)]
+mod approval_packet {
+    use alondra_core::accounts::{AccountKey, Provider};
+    use alondra_core::model_selection::{ModelKey, ModelProfile, ModelSelection, PendingTaskSelection, TaskSelection};
+    use alondra_domain_model::*;
+    use alondra_domain_rules::Apply as _;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    const TASK: &str = "t-refund";
+    const WORKTREE: &str = "/Users/ana/work/refunds";
+    const PARTIAL_PATH: &str = "specs/billing/partial.feature";
+    const PARTIAL: &str = "@spec:billing.partial\nFeature: Partial refunds\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n";
+
+    fn must(s: &mut DomainState, actor: Actor, command: Command) {
+        let shown = format!("{command:?}");
+        s.seed_mergeable_for(&command);
+        let envelope = CommandEnvelope { protocol_version: PROTOCOL_VERSION, data_epoch: s.data_epoch.clone(), command_id: format!("c-{}", s.revision).into(),
+            expected_revision: s.revision, command };
+        if let Err(error) = s.execute(&actor, &envelope) {
+            panic!("{shown} was refused: {error}");
+        }
+    }
+
+    fn node(agent: &str) -> Actor {
+        Actor::Agent { agent_id: agent.into() }
+    }
+
+    fn user() -> Actor {
+        Actor::User { user_id: "u".into() }
+    }
+
+    fn admit(s: &mut DomainState, agent: &str, generation: u64) {
+        must(s, Actor::System, Command::RegisterAgent { agent_id: agent.into(), name: agent.into(), at: 0 });
+        must(s, Actor::System, Command::AdmitExecution { provider: Default::default(), task_id: TASK.into(), agent_id: agent.into(),
+            conversation: format!("conversation-{generation}"), instance: format!("instance-{generation}"), host: "sdk-host".into(),
+            model: None, account: None, leaves_limit: None });
+        if generation > 1 {
+            let selection = s.tasks[&TaskId::from(TASK)].selection.clone();
+            must(s, Actor::System, Command::AbortTaskSelection { task_id: TASK.into(), selection, refused: None });
+        }
+    }
+
+    fn hand_over(s: &mut DomainState, agent: &str, generation: u64) {
+        let expected_selection = s.task_selection_stamp(&TaskId::from(TASK)).unwrap();
+        let pending = PendingTaskSelection { account: AccountKey::native(Provider::Claude),
+            model: ModelSelection { model: ModelKey { provider: Provider::Claude, model: "sonnet".into() }, reasoning_effort: None, catalog_revision: "catalog".into() },
+            reason: "The next role takes the task over".into() };
+        must(s, Actor::System, Command::BeginStageHandover { task_id: TASK.into(), expected_selection, transition: format!("stage-{generation}"), pending, trial_arm: None });
+        must(s, Actor::System, Command::RecordHostEnded { task_id: TASK.into(), generation: generation - 1, resumes: false, ended_work: vec![], by_alondra: true });
+        admit(s, agent, generation);
+    }
+
+    fn written(s: &mut DomainState) {
+        let due = s.tasks[&TaskId::from(TASK)].specs.due();
+        let written = due.iter().map(|(path, content)| (path.clone(), specs::fingerprint(content.as_ref()))).collect();
+        must(s, Actor::System, Command::RecordSpecsWritten { task_id: TASK.into(), written });
+    }
+
+    fn told(s: &DomainState) -> usize {
+        s.lifecycle_journal.get(&TaskId::from(TASK)).map_or(0, |journal| journal.iter().filter(|record| matches!(record, LifecycleRecord::Told { .. })).count())
+    }
+
+    /// A task in stages whose implementer `i2` works on the plan and specs the user approved.
+    fn implementing() -> DomainState {
+        let mut s = DomainState::new("epoch");
+        must(&mut s, user(), Command::CreateRequest { request_id: "r".into(), body: "Let customers get part of an order refunded".into(), auto_merge: false, maintenance: false, message: false });
+        must(&mut s, Actor::Orchestrator { generation: 0 }, Command::TitleRequest { request_id: "r".into(), title: "Refunds".into() });
+        must(&mut s, Actor::Orchestrator { generation: 0 }, Command::CreateTask { priority: Default::default(), task_id: TASK.into(), request_id: "r".into(),
+            title: "Refund part of an order".into(), agent_id: None, review_prs: false, dependencies: BTreeSet::new(), stack: None,
+            launch: Some(LaunchPlan::new("node", WORKTREE)), plan_items: None, continues: None });
+        must(&mut s, Actor::System, Command::RecordTaskStages { task_id: TASK.into(), staged: true, reason: "Large".into(),
+            selections: TaskStages::role_selections(&TaskSelection::automatic(ModelProfile::Implementation)) });
+        admit(&mut s, "a", 1);
+        must(&mut s, node("a"), Command::ProposeSpecs { task_id: TASK.into(), level: SpecLevel::Light, files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(PARTIAL.into()))],
+            check: SpecCheck { mode: SpecMode::Committed, ..Default::default() } });
+        let plan = "# Refund part of an order\n\n- [ ] Refund any amount up to what is left";
+        let card = CardSpec::new(CardKind::Review, "Review the plan").content(ContentKind::Plan, plan);
+        must(&mut s, Actor::System, Command::RecordDecisionRequest { task_id: TASK.into(), generation: 1, epoch: 7, hold: Hold::Plan, tool: Some("plan".into()), input: serde_json::json!({}),
+            mcp_server: None, prompt: DecisionPrompt::Card { body: plan.into(), options: Hold::Plan.options_offering(false), card } });
+        must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: decision_card_id(&TaskId::from(TASK), 1, 7), option_id: Hold::APPROVE.into(), inputs: BTreeMap::new() });
+        must(&mut s, Actor::System, Command::RecordDecisionSettled { task_id: TASK.into(), generation: 1, epoch: 7 });
+        written(&mut s);
+        hand_over(&mut s, "i2", 2);
+        s
+    }
+
+    // spec: task-flow.approval-notice/approved-before-handover-started
+    #[test]
+    fn a_change_approved_before_its_change_of_role_starts_is_told_by_the_new_implementers_packet() {
+        let mut s = implementing();
+        must(&mut s, node("i2"), Command::RequestSpecChange { task_id: TASK.into(), reason: "A refund of zero is not covered".into() });
+        hand_over(&mut s, "a3", 3);
+        let zero = format!("{PARTIAL}\n  @id:zero\n  Scenario: Nothing to refund\n    Given a paid order of 30 EUR\n    When 0 EUR are refunded\n    Then the refund is refused\n");
+        must(&mut s, node("a3"), Command::ProposeAmendment { task_id: TASK.into(), amendment_id: "a1".into(),
+            files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(zero.as_str().into()))], check: SpecCheck { mode: SpecMode::Committed, ..Default::default() } });
+        assert!(s.tasks[&TaskId::from(TASK)].stages.handover.as_ref().is_some_and(|handover| handover.to == ExecutionRole::Implementer && handover.transition.is_none()),
+            "the change of role to the implementer has not started");
+        let before = told(&s);
+
+        let inputs = BTreeMap::from([(ANSWER_TEXT.to_owned(), InputValue::Text("Yes, refuse zero".into()))]);
+        must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: InteractionId(format!("spec-amendment-{TASK}-a1")), option_id: "approve".into(), inputs });
+        written(&mut s);
+
+        assert_eq!(told(&s), before, "no message about the change is queued: the packet says it");
+        hand_over(&mut s, "i4", 4);
+        let task = &s.tasks[&TaskId::from(TASK)];
+        let packet = alondra_engine_kernel_api::stage_packet::stage_packet(&s, task, ExecutionRole::Implementer, WORKTREE, Some("refunds"), "/Users/ana/.alondra/files/tasks/t-refund").unwrap();
+        let approved = packet.lines().find(|line| line.starts_with("- a1 ")).unwrap_or_else(|| panic!("no line for a1: {packet}"));
+        assert!(approved.contains("approved") && approved.contains("Yes, refuse zero") && approved.contains("Its files are in the worktree") && approved.contains(PARTIAL_PATH), "{approved}");
+        assert_eq!(told(&s), before, "nor once the new implementer started");
     }
 }

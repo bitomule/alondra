@@ -184,8 +184,17 @@ private final class ClientInput: Sendable {
                     try emit(.init(event: "replayed", response: reply))
                 case "replay_http":
                     guard let request = command.request else { throw ProcessClientError.invalidCommand }
-                    let reply = try await api.submitAction(request, body: ContractCodec.encode(request))
-                    try emit(.init(event: "replayed", response: reply))
+                    let wire = try APIRequest(endpoint: Endpoint<Data>.data(.post, path: ["actions"],
+                        body: ContractCodec.encode(request)), operationID: request.commandId)
+                    switch try await api.operations.perform(wire) {
+                    case .unknown: throw OperationError.outcomeUnknown
+                    case let .completed(status, body):
+                        if (200..<300).contains(status) {
+                            try emit(.init(event: "replayed", response: ContractCodec.decode(ActionResponse.self, from: body)))
+                        } else {
+                            try emit(.init(event: "error", error: String(describing: APIError.from(status: status, body: body)), status: status))
+                        }
+                    }
                 case "fill":
                     guard let count = command.count, (1...256).contains(count) else { throw ProcessClientError.invalidCommand }
                     for ordinal in 1...count {
@@ -214,7 +223,10 @@ private final class ClientInput: Sendable {
                     default: break
                     }
                 }
-                try emit(.init(event: "error", error: String(describing: error), status: status))
+                let label: String
+                if case .outcomeUnknown = error as? APIError { label = "outcomeUnknown" }
+                else { label = String(describing: error) }
+                try emit(.init(event: "error", error: label, status: status))
             }
         }
     }

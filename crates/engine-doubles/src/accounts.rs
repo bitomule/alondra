@@ -29,6 +29,7 @@ struct State {
     probes: BTreeMap<Option<PathBuf>, Result<ProbeReport, String>>,
     every_probe: Option<Result<ProbeReport, String>>,
     during_probe: Option<Box<dyn FnOnce() + Send>>,
+    during_antigravity_check: Option<Box<dyn FnOnce() + Send>>,
     probed: Vec<Option<PathBuf>>,
     threads_lost: bool,
     antigravity_checks: BTreeMap<Option<PathBuf>, CheckReport>,
@@ -69,6 +70,11 @@ impl Accounts {
     /// Runs `during` while the next Codex probe is under way, as a change made meanwhile.
     pub fn during_next_codex_probe(&self, during: impl FnOnce() + Send + 'static) {
         self.state().during_probe = Some(Box::new(during));
+    }
+
+    /// Runs `during` while the next Antigravity check is under way, as a change made meanwhile.
+    pub fn during_next_antigravity_check(&self, during: impl FnOnce() + Send + 'static) {
+        self.state().during_antigravity_check = Some(Box::new(during));
     }
 
     /// The Codex profiles probed so far, in order.
@@ -289,7 +295,13 @@ impl Port for Accounts {
     fn check_antigravity(&self, probe: &AntigravityProbe) -> CheckReport {
         let mut state = self.state();
         state.antigravity_probes.push(probe.clone());
-        state.antigravity_checks.get(&gemini_home(probe)).cloned().unwrap_or_else(antigravity_fixture)
+        let report = state.antigravity_checks.get(&gemini_home(probe)).cloned().unwrap_or_else(antigravity_fixture);
+        let during = state.during_antigravity_check.take();
+        drop(state);
+        if let Some(during) = during {
+            during();
+        }
+        report
     }
 
     fn antigravity_usage(&self, probe: &AntigravityProbe) -> Result<UsageOutcome, String> {

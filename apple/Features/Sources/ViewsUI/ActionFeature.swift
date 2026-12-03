@@ -88,9 +88,13 @@ public struct ActionFeature: Sendable {
 
         /// What the card says while a send waits on a Mac that does not answer.
         public var stallNotice: String? {
+            stallNoticeResource.map { String(localized: $0) }
+        }
+
+        public var stallNoticeResource: LocalizedStringResource? {
             guard stalled, inFlight else { return nil }
-            return stamp == nil ? String(localized: "Couldn’t send · Retrying…")
-                : String(localized: "Your Mac hasn’t confirmed it yet · Retrying…")
+            return stamp == nil ? "Couldn’t send · Retrying…"
+                : "Your Mac is still doing this · Retrying…"
         }
 
         /// What the person still has to give before the action can go, as submit words it.

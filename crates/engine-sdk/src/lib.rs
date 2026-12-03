@@ -50,6 +50,7 @@ pub mod auto_launch;
 pub mod bg_handover;
 pub mod domain_schedule_api;
 pub mod domain_schedule_runner;
+pub mod snooze_clock;
 pub mod engine;
 pub mod ended_hosts;
 #[cfg(test)]

@@ -68,7 +68,7 @@ public enum OutcomeStyle: Equatable, Sendable {
 public enum SendFailure: Equatable, Sendable {
     /// Nothing left this device, or the Mac proved it never got it.
     case unreached
-    /// The Mac answered, with an error of its own: nothing was done.
+    /// The Mac answered with a final explanation.
     case answered(String)
     /// It went out and no answer came back: it may have been done.
     case unsure
@@ -92,6 +92,14 @@ public enum SendFailure: Equatable, Sendable {
         switch error {
         case let error as APIError:
             switch error {
+            case .inProgress:
+                self = .answered(String(localized: "Your Mac is still doing this · Retrying…"))
+            case .outcomeUnknown(reason: .interrupted):
+                self = .answered(String(localized: "Alondra restarted while doing this and can’t confirm whether it finished. Check whether the change is there; if it isn’t, try again."))
+            case .outcomeUnknown(reason: nil):
+                self = .unsure
+            case .outcomeUnknown:
+                self = .answered(String(localized: "Your Mac couldn’t confirm whether this was done. Check whether the change is there; if it isn’t, try again."))
             case .unauthorized, .forbidden:
                 self = .answered(String(localized: "This device is no longer approved. Approve it again from the Mac."))
             case .conflict:

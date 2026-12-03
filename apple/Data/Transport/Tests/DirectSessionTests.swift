@@ -742,9 +742,11 @@ extension RoutedSessionTests {
             http: DirectHTTP(transport: recorded), pause: { _ in })
         let routed = RoutedSession(iroh: f.iroh(clock: time, dialTakes: .seconds(expired ? 121 : 115)), direct: direct,
                                    router: f.router, requestClock: time.clock)
-        await routed.goLive()
         let request = try f.action("budget-action")
+        let startedAt = time.clock.now()
         let response = try await routed.perform(request)
+        #expect(time.clock.now() == startedAt.advanced(by: .seconds(expired ? 121 : 115)),
+                "one demand connection consumes the shared mutation budget")
         #expect(response == (expired ? .unknown : answered))
         let timeouts = await recorded.actionTimeouts
         #expect(timeouts == (expired ? [] : [5]), "the same 120-second budget must cover both carriers")

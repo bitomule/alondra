@@ -95,3 +95,38 @@ impl AgentProvider for Antigravity {
     fn account_refusal(&self, observation: &OrderedObservation) -> Option<&'static str> { crate::context::account_refusal(observation) }
     fn blocked_policy(&self, checkpoint: &[u8]) -> Option<String> { crate::normalizer::blocked_policy(checkpoint) }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Antigravity;
+    use alondra_agent_protocol::{Body, Error, Frame, Hello, HostExpectation};
+    use alondra_provider_host::NativeProvider;
+
+    // spec: antigravity.turns/task-host-needs-decisions-and-no-orchestrator-host
+    #[test]
+    fn a_task_host_must_carry_decisions_and_no_orchestrator_host_is_attached() {
+        let spec = Antigravity::HOST;
+        let frame = serde_json::json!({"protocol_version": 1, "body": {
+            "type": "hello",
+            "protocol_versions": [1],
+            "capabilities": ["streaming_input", "owner_attach", "commit_ack"],
+            "fence": {"profile_id": "default", "account_id": "account-test", "data_epoch": "epoch-test", "host_id": "host-test"},
+            "host_release": "fixture-release",
+            "host_sha256": "a".repeat(64),
+            "sdk_version": spec.sdk.version,
+        }});
+        let Body::Hello(mut hello) = serde_json::from_value::<Frame>(frame).unwrap().body else { unreachable!() };
+        let attach = |hello: &Hello| hello.negotiate(&HostExpectation {
+            fence: &hello.fence,
+            host_release: &hello.host_release,
+            host_sha256: &hello.host_sha256,
+            sdk_version: &hello.sdk_version,
+            adoptable_sdk_versions: spec.sdk.adoptable,
+            required_capabilities: spec.task_capabilities,
+        });
+        assert!(matches!(attach(&hello), Err(Error::MissingCapability)));
+        hello.capabilities.push("exact_decisions".into());
+        assert!(attach(&hello).is_ok());
+        assert!(spec.orchestrator_capabilities.is_none());
+    }
+}

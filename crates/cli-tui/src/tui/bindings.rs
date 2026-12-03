@@ -959,7 +959,7 @@ impl App {
                 }
             }
             Act::ModalConfirm => self.run_modal(),
-            Act::ModalCancel => self.modal = None,
+            Act::ModalCancel => self.cancel_modal(),
             Act::Pairing(allow) => {
                 if let Some(device) = self.pairing_prompt().cloned() {
                     self.answer_pairing(device, allow);

@@ -131,6 +131,31 @@ fn crash_report_refused(lang: crate::i18n::Lang) -> App {
     app
 }
 
+/// A message to Alondra the Mac refused: the whole error and the text kept, then the
+/// draft back in the composer.
+fn message_not_sent(lang: crate::i18n::Lang, reopened: bool) -> App {
+    let mut app = tasks(lang);
+    let es = lang == crate::i18n::Lang::Es;
+    let target = Target::Message {
+        key: None,
+        message: ops::Message::to(None, ops::MessageKind::Message, String::new()),
+        name: "Alondra".into(),
+        title: String::new(),
+    };
+    app.compose(target, if es { "Publica la beta esta noche" } else { "Ship the beta tonight" });
+    app.on_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    let error = if es {
+        "El Mac rechazó la petición: el reloj de este ordenador va 312 s por detrás del suyo y la petición llegó caducada dos veces."
+    } else {
+        "The Mac refused the request: this computer's clock is 312 s behind its own and the request arrived expired twice."
+    };
+    app.on_msg(Msg::MessageSent { id: 1, result: Err((Delivery::Answered(Some(error.into())), error.into())) });
+    if reopened {
+        app.on_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    }
+    app
+}
+
 #[test]
 #[ignore = "writes the review pictures: make tui-shots"]
 fn tui_shots() {
@@ -179,6 +204,11 @@ fn tui_shots() {
         for (shot, app) in [("13-pr-uncheckable", &mut uncheckable), ("14-joined-copy-refused", &mut joined), ("15-not-checked-yet-refused", &mut not_checked)] {
             std::fs::write(out.join(format!("{shot}-{name}.html")), page(app)).unwrap();
             std::fs::write(out.join(format!("{shot}-light-{name}.html")), light_page(app)).unwrap();
+        }
+        for (shot, reopened) in [("17-message-not-sent", false), ("18-message-draft-reopened", true)] {
+            let mut app = message_not_sent(lang, reopened);
+            std::fs::write(out.join(format!("{shot}-{name}.html")), page(&mut app)).unwrap();
+            std::fs::write(out.join(format!("{shot}-light-{name}.html")), light_page(&mut app)).unwrap();
         }
         let html = page(&mut crash_report_refused(lang));
         std::fs::write(out.join(format!("12-crash-report-refused-{name}.html")), html).unwrap();

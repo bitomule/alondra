@@ -105,21 +105,55 @@ pub(crate) fn approve_plan_specs(domain: &mut DomainState, task_id: &TaskId, car
     task.specs.approve(card, revision, draft.level, &files, &draft.check);
 }
 /// Alondra wrote these approved files into the task's worktree while no agent worked. The
-/// execution working on the task is told to commit them, unless a new one starts from them.
+/// execution working on the task hears once what the user approved and that it commits them,
+/// unless a change of role not started yet tells it in its packet.
 pub(crate) fn record_specs_written(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, written: &BTreeMap<String, String>, lifecycles: &mut Lifecycles) -> Result<()> {
     system(actor)?;
     domain.task(task_id)?;
     let task = domain.tasks.get_mut(task_id).expect("checked above");
     let done = task.specs.written(written);
-    if done.is_empty() || task.stages.handover.is_some() {
+    if done.is_empty() || packet_tells(task) {
         return Ok(());
     }
     let text = format!(
-        "Alondra wrote into your worktree the spec changes the user approved: {}. Commit them exactly as they are, in a commit of their own; never edit them.",
-        done.join(", "));
+        "{}Alondra wrote into your worktree the spec changes the user approved: {}. Commit them exactly as they are, in a commit of their own; never edit them.",
+        approvals(domain, &domain.tasks[task_id], &done), done.join(", "));
     tell(domain, task_id, text, lifecycles)
 }
-/// Queues `text` for the task's current execution, if it has one that takes inputs.
+/// Whether a change of role that has not started yet owes the task: the packet of its new
+/// execution says what the user decided, so no message says it again.
+fn packet_tells(task: &Task) -> bool {
+    task.stages.handover.as_ref().is_some_and(|handover| handover.transition.is_none())
+}
+fn said(words: Option<&str>) -> String {
+    words.map(|words| format!(" The user wrote: «{words}».")).unwrap_or_default()
+}
+/// What the user approved that the files of `done` carry: the last approved change of each, and
+/// the lasting decisions accepted on cards of their own.
+fn approvals(domain: &DomainState, task: &Task, done: &[String]) -> String {
+    let mut changes: Vec<&SpecAmendment> = vec![];
+    for path in done {
+        let last = task.specs.amendments.iter().rev().find(|a| a.state == AmendmentState::Approved && a.files.contains_key(path));
+        if let Some(amendment) = last.filter(|a| !changes.iter().any(|known| known.id == a.id)) {
+            changes.push(amendment);
+        }
+    }
+    let mut out: Vec<String> = changes.iter()
+        .map(|a| format!("The user approved the change of the specs you asked for («{}»).{} ", a.reason, said(a.words.as_deref())))
+        .collect();
+    let Some(approved) = task.specs.approved.as_ref() else { return out.concat() };
+    let written: SpecFiles = approved.files.iter().filter(|(path, _)| done.contains(path)).map(|(path, content)| (path.clone(), content.clone())).collect();
+    for (_, fields) in specs::draft_decisions(&written, &approved.dirs) {
+        let own_card = |card: &InteractionId| domain.interactions.get(card).is_some_and(|i| i.system_card == Some(SystemCard::SpecChange));
+        let answer = task.specs.decisions.iter().rev().find(|d| d.id == fields.id && d.verdict == DecisionVerdict::Accepted && own_card(&d.card));
+        if let Some(answer) = answer {
+            out.push(format!("The user accepted the decision «{}».{} ", fields.title, said(answer.words.as_deref())));
+        }
+    }
+    out.concat()
+}
+/// Queues `text` for the task's current execution, if it has one that takes inputs; once a change
+/// of role started, the next execution gets it after its packet.
 pub(crate) fn tell(domain: &mut DomainState, task_id: &TaskId, text: String, lifecycles: &mut Lifecycles) -> Result<()> {
     let Some(execution) = domain.lifecycle(lifecycles, task_id)?.execution().cloned() else { return Ok(()) };
     if execution.host().as_str() == alondra_domain::CLAUDE_BG_HOST || domain.tasks.get(task_id).is_none_or(|task| task.over()) {
@@ -127,6 +161,14 @@ pub(crate) fn tell(domain: &mut DomainState, task_id: &TaskId, text: String, lif
     }
     let input = domain.next_input(task_id);
     domain.decide(lifecycles, task_id, LifecycleRecord::Told { input, text: Some(text), answers: None })
+}
+/// The refusal of a call that needs the approved files while Alondra still owes them to the
+/// worktree.
+pub(crate) fn unwritten_refusal(domain: &DomainState, task_id: &TaskId) -> Result<()> {
+    match domain.unwritten_specs(task_id) {
+        Some(message) => refuse("specs_unwritten", "task_id", &message),
+        None => Ok(()),
+    }
 }
 /// The implementer found something the approved specs do not cover: the author drafts the
 /// change once the implementer rests, and the user decides on it.
@@ -140,6 +182,7 @@ pub(crate) fn request_spec_change(domain: &mut DomainState, actor: &Actor, task_
     if task.specs.approved.is_none() {
         return refuse("no_approved_specs", "task_id", "This task has no approved specs to change: deliver what the plan asks, or ask the user");
     }
+    unwritten_refusal(domain, task_id)?;
     let itself = !task.stages.staged;
     if task.stages.role() != Some(ExecutionRole::Implementer) && !itself {
         return refuse("specs_need_stages", "task_id", "Only the implementer of a task in stages, or the agent of a task without them, asks for a change of its specs");
@@ -284,7 +327,7 @@ pub(crate) fn settle_spec_card(domain: &mut DomainState, card: &InteractionId, o
     let approved = option == spec_card::APPROVE;
     let revision = domain.revision + 1;
     let words = words.map(str::trim).filter(|words| !words.is_empty()).map(str::to_owned);
-    let said = words.as_deref().map(|words| format!(" The user wrote: «{words}»")).unwrap_or_default();
+    let said = said(words.as_deref());
     let task = domain.tasks.get_mut(&task_id).expect("checked above");
     let text = match body {
         SpecCard::Amendment { id, .. } => {
@@ -318,7 +361,7 @@ pub(crate) fn settle_spec_card(domain: &mut DomainState, card: &InteractionId, o
         }
         SpecCard::ValidationExhausted { .. } | SpecCard::ValidationStuck { .. } => return Ok(()),
     };
-    if approved && !task.specs.due().is_empty() {
+    if (approved && !task.specs.due().is_empty()) || packet_tells(task) {
         return Ok(());
     }
     tell(domain, &task_id, text, lifecycles)
