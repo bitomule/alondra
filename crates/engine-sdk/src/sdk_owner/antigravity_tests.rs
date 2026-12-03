@@ -79,6 +79,12 @@ fn a_new_daemon_adopts_the_running_host_without_a_second_agy_or_prompt() {
     let restarted = slice.restart();
     let mut adopted = adopt(restarted.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).unwrap();
     assert_eq!(adopted.worker.stopper().and_then(|stopper| stopper.process_group()), Some(group), "the same host goes on");
+    let state = restarted.state().unwrap();
+    restarted.execute_fixture(&user(), envelope(&state, "interrupt-adopted", Command::InterruptTurn { agent_id: adopted.agent().clone() })).unwrap();
+    adopted.step(&|| false).unwrap();
+    slice.settle(&mut adopted);
+    assert_eq!(received(&record, "session/cancel").len(), 1, "the new daemon drives the agy that runs the prompt");
+    assert_ne!(Slice::lifecycle(&*restarted).activity(), ActivityView::Working, "the adopted turn ended on the interrupt");
     assert_eq!(received(&record, "initialize").len(), 1, "adoption starts no second agy");
     assert_eq!(received(&record, "session/prompt").len(), 1, "a handed input is never sent again");
     adopted.stop().unwrap();
@@ -162,13 +168,20 @@ fn a_key_removed_while_a_node_runs_reaches_no_later_agy() {
         if let Err(error) = driver.observe() { break error; }
     };
     assert!(driver.host_to_replace(), "the host that lost its agy is replaced: {error}");
-    if let Ok(mut replaced) = driver.replace_ended_host(&slice.backend, Some(&slice.plugin)) {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-        while replaced.observe().is_ok() && std::time::Instant::now() < deadline && !replaced.waits_for_host() {}
-        let _ = replaced.stop();
+    let mut replaced = driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    loop {
+        let stepped = if replaced.pending_permits() > 0 { replaced.step(&|| false) } else { replaced.step(&|| true) };
+        if stepped.is_err() || recorded(&record, "starts.jsonl").len() > 1 { break; }
+        assert!(std::time::Instant::now() < deadline, "the new host neither ended nor started agy; agy received {:?}", recorded(&record, "messages.jsonl"));
     }
+    let _ = replaced.stop();
     let starts = recorded(&record, "starts.jsonl");
     assert_eq!(starts.len(), 1, "no agy started after the key went: {starts:?}");
+    let journal: Vec<String> = slice.domain.state().unwrap().lifecycle_journal.get(&TaskId::from(TASK)).into_iter().flatten()
+        .map(|entry| serde_json::to_value(entry).unwrap()["kind"].as_str().unwrap_or_default().to_owned()).collect();
+    assert!(journal.iter().any(|kind| kind == "handoff_resent"), "the new host was handed the turn's input: {journal:?}");
+    assert_eq!(received(&record, "session/prompt").len(), 1, "no agy got the turn's input again");
     assert!(!file.exists());
 }
 
