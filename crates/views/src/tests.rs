@@ -88,7 +88,7 @@ fn fixture() -> DomainState {
             documents: BTreeMap::new(),
             archived: false,
             model: None,
-            waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, account: None, allowed: Default::default(), project: None,
+            waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, account: None, allowed: Default::default(), project: None,
         },
     );
     for (index, kind) in ["question", "information", "delivery"].iter().enumerate() {
@@ -11083,4 +11083,19 @@ fn antigravity_key_views_match_goldens() {
     ] {
         assert_golden(filename, &render(&state, &live, client, lang, "accounts", "2026-09-30T10:00:00Z"), expected);
     }
+}
+
+#[test]
+fn a_task_that_went_on_in_a_new_session_says_why_in_each_language() {
+    use alondra_core::claude_account::MissingHistory;
+    let (mut state, live) = advertised_model_controls_fixture();
+    let task = state.tasks.values_mut().find(|task| !task.state.terminal()).unwrap();
+    let id = task.id.clone();
+    let quiet = serde_json::to_string(&render(&state, &live, Client::Ios, Lang::En, &format!("task:{id}"), "")).unwrap();
+    assert!(!quiet.contains("New session"), "{quiet}");
+    state.tasks.get_mut(&id).unwrap().fresh_session = Some(MissingHistory::TranscriptDeleted);
+    let english = serde_json::to_string(&render(&state, &live, Client::Ios, Lang::En, &format!("task:{id}"), "")).unwrap();
+    assert!(english.contains("New session: the history of the earlier one was deleted"), "{english}");
+    let spanish = serde_json::to_string(&render(&state, &live, Client::Ios, Lang::Es, &format!("task:{id}"), "")).unwrap();
+    assert!(spanish.contains("Sesión nueva: el historial de la anterior se borró"), "{spanish}");
 }

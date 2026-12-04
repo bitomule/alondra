@@ -888,6 +888,12 @@ pub enum Command {
         task_id: TaskId,
         account: alondra_core::accounts::AccountKey,
     },
+    /// Claude cannot resume the task's session, whose history is gone (`cause`): a new session on
+    /// the same account takes the task over from its record, and the task keeps why.
+    RecordFreshSession {
+        task_id: TaskId,
+        cause: alondra_core::claude_account::MissingHistory,
+    },
     /// The orchestrator's choice of stages for the task, recorded as its first node starts: with
     /// stages, the selection each role starts with, apart from the task's own.
     RecordTaskStages {
