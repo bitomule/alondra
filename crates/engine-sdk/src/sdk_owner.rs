@@ -563,7 +563,7 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
     let _in_hand = InHand::new(&domain, &launch.task);
     domain.engine().require_initial_check().map_err(|error| Failed::new(error.message))?;
     let provider = launch.options.provider;
-    if provider == Provider::Antigravity && let Some(refusal) = refused_effort(&*domain, &launch) {
+    if let Some(refusal) = refused_effort(&*domain, &launch) {
         return Err(Failed::new(refusal));
     }
     if reopening.as_ref().is_some_and(|reopening| reopening.task != launch.task
@@ -1777,12 +1777,13 @@ pub fn take_all(domain: &Arc<dyn Runtime>, backend: &SdkBackend) -> Vec<(TaskId,
     })
 }
 
-/// Gives an Antigravity host the task's handoff, which it puts before the next input only when agy
-/// no longer holds the node's session. A handoff the task's records cannot make leaves the host
-/// without one.
+/// Gives the host of a provider that hands off a forgotten session the task's handoff, which it
+/// puts before the next input only when the native no longer holds the node's session. A handoff
+/// the task's records cannot make leaves the host without one.
 fn with_forgotten_session_handoff(domain: &dyn Runtime, task: &TaskId, binding: &ProviderBinding, model: Option<&str>, profile: &mut WorkerProfile) {
-    if !provider_of(domain, binding).is_ok_and(|provider| provider == Provider::Antigravity) { return }
-    let account = AccountKey::new(Provider::Antigravity, account_of(binding));
+    let Ok(rules) = alondra_engine_ports::agent_workers::of_binding(domain.ports(), binding) else { return };
+    if !rules.hands_off_a_forgotten_session() { return }
+    let account = AccountKey::new(rules.provider(), account_of(binding));
     match crate::provider_transition::forgotten_session_handoff(domain, task, &account, model) {
         Ok(handoff) => profile.handoff_context = Some(handoff),
         Err(error) => log!("the host of {task} starts without the task's handoff: {}", error.message),
