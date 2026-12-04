@@ -363,6 +363,12 @@ pub enum GithubChange {
     MarkReady { number: u64 },
     MergeExternally { number: u64 },
     CloseExternally { number: u64 },
+    /// Someone pushes to the PR's branch: its head on GitHub moves, and the node still names the
+    /// commit it knew when it registers it.
+    Advance { number: u64 },
+    /// The node of `task` checks out `branch` in its worktree: the open pull request from it is the
+    /// one Alondra finds there.
+    CheckOut { task: String, branch: String },
     /// The repository moves to `to`: its pull requests keep their numbers, and the old name
     /// redirects to the new one.
     MoveRepository { to: String },
@@ -416,6 +422,8 @@ pub enum Expect {
     TaskState { task: String, state: alondra_domain_model::TaskState },
     /// Pull request `pr` of the scenario's repository belongs to `task`.
     PrOwner { pr: u64, task: String },
+    /// `task` holds `records` open records of pull request `pr`.
+    OpenRecords { pr: u64, task: String, records: usize },
     /// Each start-problem decision pass reads at most this many times the card population.
     StartProblemReads { max_passes: u64 },
     /// Building the committed read index scans card history at most this many times.

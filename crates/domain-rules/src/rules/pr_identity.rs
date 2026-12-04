@@ -397,3 +397,45 @@ pub(crate) fn replace_unresolvable_records(domain: &mut DomainState, task_id: &T
     }
     domain.invalidate(task_id);
 }
+/// What the node is told when a record Alondra could not check left its task.
+pub(crate) fn replaced_record_notice(number: u64) -> String {
+    format!("Alondra removed its record of pull request #{number} that it could not check: the record it confirmed stands for it. \
+If a final result was refused or sent back because of the old record, present your result again.")
+}
+/// Once a live task holds a confirmed record of an address, an open record of the same task and
+/// address that cannot be checked and was never identified stands for nothing: it leaves the
+/// task, however the pair came to exist. A record identified as another pull request stays, and
+/// so does one whose address a record took after moving there from another name.
+pub(crate) fn retire_replaced_pr_records(domain: &mut DomainState, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+    let replaced: Vec<(PrId, Millis)> = domain.pull_requests.values().filter_map(|old| {
+        let PrIdentity::Unresolvable { key: None, since, .. } = old.identity else { return None };
+        if !old.is_tracked() || old.state != PrState::Open || domain.tasks.get(&old.task_id).is_none_or(Task::over) {
+            return None;
+        }
+        domain.pull_requests.values().any(|new| new.task_id == old.task_id && new.is_tracked()
+            && new.identity.is_verified() && new.answers_to(&old.host, &old.repository, old.number) && new.aliases.is_subset(&old.aliases))
+            .then(|| (old.id.clone(), since))
+    }).collect();
+    for (old, since) in replaced {
+        let (task_id, number) = (domain.pull_requests[&old].task_id.clone(), domain.pull_requests[&old].number);
+        let presented = domain.tasks[&task_id].final_presentation.clone();
+        let carried = presented.as_ref().and_then(|id| domain.interactions.get(id)).filter(|p| !p.withdrawn
+            && !domain.settled(&domain.tasks[&task_id], p)
+            && matches!(&p.payload, InteractionPayload::Delivery { targets, .. }
+                if targets.iter().any(|target| matches!(target, DeliveryTarget::PullRequest { pr_id, .. } if *pr_id == old))))
+            .map(|p| p.id.clone());
+        domain.pull_requests.get_mut(&old).unwrap().tracking = PrTracking::Detached { at: since };
+        let notice = replaced_record_notice(number);
+        if let Some(delivery) = carried {
+            domain.invalidate(&task_id);
+            domain.retire(&delivery);
+            if domain.hand_back(&task_id, &delivery, notice.clone(), lifecycles)? {
+                continue;
+            }
+        } else if presented.is_some() {
+            continue;
+        }
+        notify(domain, &task_id, None, &notice, effects)?;
+    }
+    Ok(())
+}
