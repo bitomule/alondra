@@ -689,6 +689,9 @@ private struct IrohStack {
         let prepared = try #require(try await first.next(ProcessClientEvent.self).request)
         try first.send(ProcessClientCommand(command: "network", network: .init(cutAnswers: 1_000)))
         #expect(try await first.next(ProcessClientEvent.self).event == "network_set")
+        try first.send(ProcessClientCommand(command: "hold_retries"))
+        #expect(try await first.next(ProcessClientEvent.self).event == "retries_held",
+                "the first try is the only one before the kill: a second one would ask the Mac and drop the answer on its typed unknown")
         try first.send(ProcessClientCommand(command: "start_delivery"))
         #expect(try await first.next(ProcessClientEvent.self).event == "delivery_started")
         try first.send(ProcessClientCommand(command: "await_answer_attempt"))
