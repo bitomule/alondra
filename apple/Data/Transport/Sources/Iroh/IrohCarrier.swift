@@ -188,6 +188,7 @@ public actor IrohCarrier: EnvelopeCarrier {
             let response: Envelope?
             let revoked: Envelope?
             let error: String?
+            let mac_now_ms: UInt64?
         }
         guard let answer = try? JSONDecoder().decode(Answer.self, from: reply) else {
             if mutation { return .unknown }
@@ -203,6 +204,7 @@ public actor IrohCarrier: EnvelopeCarrier {
         }
         switch answer.error {
         case "idempotency_conflict": throw SealedRequestError.operationIdentityConflict
+        case "expired": return .late(macNowMilliseconds: answer.mac_now_ms)
         case "rejected": return .plain(.completed(status: 400, body: reply))
         case let code?: throw IrohCarrierError.refused(code)
         case nil:
