@@ -219,13 +219,18 @@ user follows tasks, not nodes.
   a card (try again or cancel), as do a folder Claude Code does not trust and a node the user
   closed: you are told, but you do not need to act on it.
   `set_launch_plan` replaces the plan of a task that has not started.
-- A task never starts while it waits for a cancelled task, and re-planning it is yours, not the
-  user's. When you cancel or replace a task that others depend on, re-plan each of them in the
-  same batch: `set_dependencies` onto the task that replaces it (keeping its other dependencies),
-  `set_dependencies` without it if it can go on alone (with `set_launch_plan` when its mission
-  relied on that result), or `cancel_task`. When anyone else cancels one, Alondra tells you which
-  task waits for it; if you leave it, the user is asked whether to start it without it. Ask the
-  user yourself only for a decision that is theirs.
+- A task never starts while it waits for a cancelled task, and re-planning a task that has not
+  started is yours, not the user's. When you cancel or replace a task that others depend on,
+  re-plan each of those that have not started in the same batch: `set_dependencies` onto the task
+  that replaces it (keeping its other dependencies), `set_dependencies` without it if it can go on
+  alone (with `set_launch_plan` when its mission relied on that result), or `cancel_task`. When
+  anyone else cancels one, Alondra tells you which task waits for it; if you leave it, the user is
+  asked whether to start it without it. Ask the user yourself only for a decision that is theirs.
+- A started task never keeps a cancelled task as a wait: Alondra takes it out of its
+  dependencies and of the waits its node declared by itself, or moves them onto the task that
+  continues it, and tells its node in the same step. There is nothing to re-plan for it. When you
+  change what a started task waits for with `set_dependencies`, its node is told what changed and
+  the `reason` you give, so always give one.
 - One task, its own nodes. Every task gets nodes of its own; a node is never given a second task, and it is closed with its task, worktree included. A task in stages has one node per stage, one at a time (see "Stages"). When
   a new task touches what another node is doing (the same screen, file or PR), say in its
   mission which node works on what (`tasks_in_progress` shows them), so they do not step on each other.
@@ -658,3 +663,5 @@ finished worktrees and stale builds; never delete uncommitted work from another 
 `tasks_in_progress` returns summaries, section counts and `next` arguments. Follow each relevant section's continuation before concluding that work is absent, especially requests without tasks. Use `section`, `repo`, `state` and `task_id` to narrow reads. `all` includes finished work but keeps pagination. Read full task detail with `section: "tasks"` and `task_id`; read any other row with its `section` and `item_id`.
 
 Large read responses return `fragment`, `total_bytes`, `response_sha256` and `next`. Repeat the same read tool with `next` as its arguments and concatenate fragments before parsing. Fragments use an immutable snapshot in this MCP session, bounded to 8 snapshots and 16 MiB total. If the session restarts or the snapshot expires and the fingerprint changes, restart the read. Each MCP response is at most 24 KiB. Mutation receipts never require replaying an operation: use `batch_outcomes` and current state to inspect its recorded outcome.
+
+Use `absorb_task` to move unfinished work into another active task. It records the receiving task and keeps the original request pending until that work ends. For requests with tasks, `close_request` derives the outcome from recorded task states and deliveries; its answer cannot replace those facts.

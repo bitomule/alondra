@@ -748,7 +748,11 @@ truth = ["derived", "sqlite:task_stalls", "sqlite:disk_room"]
 - **Source of truth**: the aggregate alone (rule 4 of the doc holds for the count).
 - **What the wake says** comes from the task's state alone, never from what the node wrote (`EmptyTurn`,
   `domain-model/src/lifecycle.rs::empty_turn`): a validator with no result of its open round is told to record them
-  (`UnrecordedValidation`), a node with a registered PR it never presented is told to present it (`UnpresentedPr`).
+  (`UnrecordedValidation`), a node with a registered PR it never presented is told to present it (`UnpresentedPr`),
+  and a node whose turn ended waiting for tasks nothing holds any more (cancelled, over, or no longer something its
+  task waits for, `wait_end_told`, `domain-model/src/lifecycle.rs:2003-2025`) is told that wait is over and why
+  (`WaitEnded`). Like `UnpresentedPr` and `UnrecordedValidation`, a `WaitEnded` stop counts toward `STALL_ATTEMPTS`
+  (`checks/stall.rs:168`).
 - **Cases and the limit** (`Task.stalls`, table `task_stalls`): each stop after the wakes opens a case the
   orchestrator settles only with an instruction; `close` is refused with `stall_never_closes` (decision
   `a-stopped-node-is-never-closed`) and a case Alondra leaves unsettled tells the node to go on, or leaves a delivery
@@ -1390,7 +1394,7 @@ Scope: the interaction machines and the work machines of the domain, outside the
 Execution model common to all machines in this area (stated once):
 
 - **Source of truth**: `DomainState` (`model.rs:1416-1508`) persisted in `domain.db` (tables `interactions`, `requests`, `tasks`, `task_waits`, `task_checklists`, `delivery_checklists`, `request_plans`, `plan_reviews`, `request_folds`, `task_creations`, `cleared_requests`, `task_post_merge_work`, …; `store-sqlite/src/lib.rs:79-216`). The SQL schema only enforces foreign keys, `json_valid` and some ranges; **no card invariant lives in SQL**: all of them are in `DomainState::validate` (`rules.rs:5886-6260`), which runs after every command and on load.
-- **Transition**: `prepare_transition` (`rules.rs:2926-3028`) clones the state, applies the command (`apply`, `rules.rs:3029-5745`) and then runs a fixed chain of sweeps: `end_lapsed_awaits`, `withdraw_released_stalls`, `hand_back_replaced_deliveries`, `withdraw_deliveries_asked_after` (`:2370`), `withdraw_deliveries_behind_their_targets` (`:2395`, PRs and documents since #551), `adopt_declared_post_merge`, `finish_settled_deliveries`, `withdraw_cancelled_requests` (`:2271`), `derive_states`, `cancel_orphan_reviewers`, `retire_cards_of_ended_tasks` (`:2473`), `reconcile_snoozed_cards`, `close_finished_messages` (`:1309`), `close_delivered_plans` (`:1368`), effect `RequestTasksOver` (`:2961-2969`), `NotifyUser` of `acting` (`:2970-2975`), `resume_waiting_nodes` (`:1746`), `ended_task_waits` (`:2977-2986`), `wrap_up_step` (`:2549`), `validate`. Everything is atomic (clone-validate-swap).
+- **Transition**: `prepare_transition` (`rules.rs:2926-3028`) clones the state, applies the command (`apply`, `rules.rs:3029-5745`) and then runs a fixed chain of sweeps: `tell_changed_dependencies` (`rules.rs:847`, tells the node of a started task what `SetDependencies` changed), `take_cancelled_out_of_waits` (`rules.rs:797`), `end_lapsed_awaits`, `withdraw_released_stalls`, `hand_back_replaced_deliveries`, `withdraw_deliveries_asked_after` (`:2370`), `withdraw_deliveries_behind_their_targets` (`:2395`, PRs and documents since #551), `adopt_declared_post_merge`, `finish_settled_deliveries`, `withdraw_cancelled_requests` (`:2271`), `derive_states`, `cancel_orphan_reviewers` (followed by `take_cancelled_out_of_waits` and `derive_states` again when it cancelled a reviewer, `rules.rs:1509-1512`), `retire_cards_of_ended_tasks` (`:2473`), `reconcile_snoozed_cards`, `close_finished_messages` (`:1309`), `close_delivered_plans` (`:1368`), effect `RequestTasksOver` (`:2961-2969`), `NotifyUser` of `acting` (`:2970-2975`), `ended_task_waits` (records each declared wait that finished, `rules.rs:1534-1544`), `resume_waiting_nodes` (`rules.rs:724`, after it, so the notice carries those results), `wrap_up_step` (`:2549`), `validate`. Everything is atomic (clone-validate-swap).
 - **Concurrency**: a single writer; the store applies each command inside an `IMMEDIATE` transaction (`store-sqlite/src/owner.rs:122`) together with its semantic receipt and its outbox (`domain_messages`, `store-sqlite/src/command.rs:290-400`).
 - **Freshness**: `admit` (`guards.rs:77-99`) rejects `stale_revision` if `expected_revision` is lower than the revision of the *subject* (`subject_revision`, `rules.rs:2760-2900`): the task for task commands, the interaction for decisions on a card. Every decision on a card raises its `revision`, so two devices deciding on the same card with the same snapshot are serialized: the second gets `stale_revision`.
 - **Idempotency**: same `(actor, command_id, epoch)` → the store returns the first result (see M-STORE-2); receipts are deleted by retention. A user/node/orchestrator command that changes nothing is rejected with `no_effect` (`rules/effect.rs:8-35,86-88`); Alondra's (`Actor::System`) may change nothing without error.
@@ -1548,8 +1552,8 @@ truth = ["sqlite:documents", "sqlite:document_revisions", "sqlite:document_revie
 
 ```toml state-machine
 id = "M-CARDS-10"
-code = ["crates/domain-model/src/model.rs::Request", "crates/domain-model/src/request_outcome.rs", "crates/core/src/tasks.rs::RequestState"]
-truth = ["sqlite:requests", "sqlite:cleared_requests", "sqlite:maintenance_requests", "sqlite:message_requests", "sqlite:request_card_replies", "sqlite:request_folds", "sqlite:request_launch", "sqlite:request_origins", "sqlite:request_plans"]
+code = ["crates/domain-model/src/model.rs::Request", "crates/domain-model/src/request_outcome.rs", "crates/domain-model/src/checks/request_outcomes.rs", "crates/domain-rules/src/rules/request_outcomes.rs", "crates/core/src/tasks.rs::RequestState"]
+truth = ["sqlite:requests", "sqlite:cleared_requests", "sqlite:maintenance_requests", "sqlite:message_requests", "sqlite:request_card_replies", "sqlite:request_folds", "sqlite:request_launch", "sqlite:request_origins", "sqlite:request_plans", "sqlite:task_absorptions"]
 ```
 
 - **Kind**: implicit. **Defined in**: `Request{closed, withdrawn, answer, message, maintenance, cleared, origin, folded_into, reply_to}` (`model.rs:41-88`) + the request's tasks + `request_plans` + cards `system:request_tasks`/`system:request_done`/`<id>-answer`.
@@ -1584,6 +1588,33 @@ truth = ["sqlite:requests", "sqlite:cleared_requests", "sqlite:maintenance_reque
     `withdraw_cancelled_requests` `:2283-2300`; `AdoptOpenPr` `:5270-5306`; `ClearCompleted` `:5735-5742`; `validate`
     refuses a cleared request that is open at `:5932-5934`.
 
+- **Task-derived outcomes**: `rules/request_outcomes.rs::request_outcome` resolves every own task
+  through `outcome_tasks`, following both absorption and every continuation. An active ancestor
+  remains pending even when it has successors. Only accepted final deliveries of done tasks and
+  merged PR records supply results; the orchestrator's closing headline and answer cannot override
+  a task's cancelled or pending state. Requests without tasks retain their free answer.
+- **Absorption**: `AbsorbTask` is an orchestrator transition through `Rules::decide`: both tasks
+  must be active, the source must have no open PR, and the combined absorption/continuation graph
+  must remain acyclic. The same transaction cancels the source and records its destination in
+  `DomainState.task_absorptions`. `validate_absorptions` requires existing endpoints and a cancelled
+  source; `ReopenTask` refuses an absorbed source. The receiver's completion or cancellation moves
+  the original request's outcome next; absorption itself never claims that the work is done.
+- **Derived cards and reopening**: after every command, `refresh_absorbed_outcomes` recomputes
+  affected outcomes. A pending receiver (including a reopened receiver or any live continuation)
+  clears the original request's closed/cleared flags and answer. `tell_it_is_done` retires an older
+  different outcome card and creates the canonical replacement, or leaves an identical card alone.
+  `validate_new_request_outcomes` refuses a new system card whose title, body, kind or author differs
+  from the outcome computed from that committed state. Cancelled, pending and withdrawn outcomes
+  suppress unverified legacy summaries; the receiving task is named and linked.
+- **Restart and ordering**: `task_absorptions(task_id, into_task)` is an additive SQLite table with
+  foreign keys to both tasks, created on open even for existing databases. The repository saves its
+  changed edges after task rows and loads them into the domain before validation. Empty older
+  databases mean no absorptions; the serialized domain field also defaults to an empty map. Task
+  cancellation, edge insertion and derived request/card updates share one store transaction: a
+  crash leaves either the earlier state or the complete new state. Command receipts and the
+  serialized revision guard handle retries and concurrent clients. No timer decides an absorption
+  or completion, and this change adds no external state file or timer.
+
 ### M-CARDS-11 · Task creation, dependencies and waits
 
 ```toml state-machine
@@ -1592,10 +1623,10 @@ code = ["crates/domain-model/src/checks.rs::dependency_graph", "crates/domain-mo
 truth = ["sqlite:task_dependencies", "sqlite:task_waits", "sqlite:lifecycle_dependencies", "sqlite:task_continuations", "sqlite:task_creations", "sqlite:task_launch_plans", "sqlite:task_relations"]
 ```
 
-- **Kind**: implicit. **Defined in**: `Task.dependencies` (objective, "landed"), `delivered_dependencies` (reviewer waits for the delivery), `waiting_for_tasks` + `ended_task_waits` (wait declared by a node, ends with any final state), `stack` (`StackDependency`), `blocks` (reviewer). Acyclic graph (`dependency_graph`, `rules.rs:1865-1898`; `blocks_graph` `:1900-1934`). Derived state `WaitingDependency` (`lifecycle.rs:2613-2650` `state_within_phase`).
+- **Kind**: implicit. **Defined in**: `Task.dependencies` (objective, "landed"), `delivered_dependencies` (reviewer waits for the delivery), `waiting_for_tasks` + `ended_task_waits` (wait declared by a node, ends with any final state; each ended wait is a `Landed` with the persisted `reason` a cancellation gave and `told`, whether the node was told, `checks.rs:333-346`, both serde defaults so older rows decode), `stack` (`StackDependency`), `blocks` (reviewer). Acyclic graph (`dependency_graph`, `rules.rs:1865-1898`; `blocks_graph` `:1900-1934`). Derived state `WaitingDependency` (`lifecycle.rs:2613-2650` `state_within_phase`).
 - **Commands**: `CreateTask` (`rules.rs:3584-3697`, orchestrator only, with `launch` and `priority`, F-ORCH-8 fixed; refuses a cancelled dependency, F-CARDS-6 fixed), `SetDependencies` (`:3771`, refuses a cancelled dependency), `SetRelations` (`:3790`, rejects cancelled tasks), `WaitForTasks` (`:3747`), `DeclarePostMergeWork{waits_for}` (`wait_targets`, `:1778-1820`, rejects cancelled), `SetPriority` (`:3824`).
-- **Dependent of a cancelled task**: `cancelled_dependency` (`ownership.rs:320-326`) → `Owed::Replan` only if the task has not started and has no node (`ownership.rs:352-354`); the orchestrator gets a reminder at every rest caused by other work, at most `REPLAN_REMINDERS` (3) (M-ORCH-7, F-ORCH-2 fixed). `waiting_for_tasks` also ends with a cancelled one (`task_wait_finished = terminal`, `rules.rs:2007-2009`) and the node gets `dependencies_done_notice` with `cancelled`. A new dependency on a task already cancelled is refused (F-CARDS-6, fixed); a dependency cancelled afterwards still goes to the orchestrator.
-- **Cancellation** (`cancel`, `rules.rs:2191-2235`; `close_task`, `rules/open_pr.rs:29-52`): `invalidate`, withdraws closing/start problems, unanswered questions and cards held by the lifecycle; `Finished{Cancelling}`; `NotifyAgent`. It does not touch dependents (the orchestrator handles them).
+- **Dependent of a cancelled task**: only a task that has not started owes a re-plan: `cancelled_dependency` (`ownership.rs:320-326`) → `Owed::Replan` only if the task has not started and has no node (`ownership.rs:352-354`), and the orchestrator's dependency-cancelled notice skips a started task (`dependency_cancelled`, `engine-orchestrator/src/orchestrator_inbox.rs:503-510`); it gets a reminder at every rest caused by other work, at most `REPLAN_REMINDERS` (3) (M-ORCH-7, F-ORCH-2 fixed). A started task never keeps a cancelled task as a wait: `take_cancelled_out_of_waits` (`rules.rs:797-845`, run after every command) takes it out of its `dependencies` and of its open `waiting_for_tasks`, and records it in `ended_task_waits` as a `Landed` with `cancelled` and the `reason` of the `CancelTask`/`SettlePlanReview{Cancelled}` that cancelled it. When another task continues the cancelled one (`continues`, past continuations cancelled too), the wait moves onto it: the dependency or declared wait now names the continuation, the node is told at once that its task now waits for it (the entry is recorded `told`), and the move is undone, leaving the plain end, if it would make a cycle. When the continuation is already over, the wait ends with its result too. Otherwise the end reaches the node with the rest of what it waited for: `resume_waiting_nodes` (`rules.rs:724-761`) tells a task whose dependencies, declared waits or untold ended waits (`untold_waits`) are over with `dependencies_done_notice`, and marks every `ended_task_waits` entry `told`. A node whose turn ends on a wait nothing holds any more is woken with `EmptyTurn::WaitEnded` (M-LIFE-4). A state stored by an older version with a cancelled task still in a started task's waits is repaired by the next command, since the sweep reads the whole state. When the orchestrator changes a started task's dependencies (`SetDependencies` with its `reason`), `tell_changed_dependencies` (`rules.rs:847-883`) tells the node what was added and removed and why, records the removed ones as told, and `resume_waiting_nodes` skips that task in the same step. A new dependency on a task already cancelled is refused (F-CARDS-6, fixed).
+- **Cancellation** (`cancel`, `rules.rs:2191-2235`; `close_task`, `rules/open_pr.rs:29-52`): `invalidate`, withdraws closing/start problems, unanswered questions and cards held by the lifecycle; `Finished{Cancelling}`; `NotifyAgent`. It does not touch dependents itself: the started ones are handled by the `take_cancelled_out_of_waits` sweep of the same transition, the ones not started by the orchestrator (re-plan).
 
 ### M-CARDS-12 · Stacks (`stack`, `stack_readiness`)
 
@@ -1735,7 +1766,7 @@ commands are accepted).
 - **Evidence**:
   1. `CreateTask` copies `dependencies` without looking at their state; `dependency_graph` only checks existence and cycles (`rules.rs:3584-3663`, `:1865-1898`). `SetDependencies` likewise (`:3771-3789`).
   2. By contrast `SetRelations` rejects cancelled tasks (`:3794-3798`) and so does `wait_targets` (`:1810-1813`): the rule exists but not in the two most used commands.
-  3. `landed` is never true for a cancelled one (`:1944-1948`) → `waits_are_over` fails → `WaitingDependency` (`lifecycle.rs:2622-2624`); `cancelled_dependency` → `Owed::Replan` only if the task has no node and has not started (`ownership.rs:320-326,352-354`). With an assigned node (`CreateTask{agent_id}`), the situation says "waiting for another task" and the node never gets a notice (`resume_waiting_nodes` only notifies when the wait ends, `rules.rs:1746-1776`).
+  3. `landed` is never true for a cancelled one (`:1944-1948`) → `waits_are_over` fails → `WaitingDependency` (`lifecycle.rs:2622-2624`); `cancelled_dependency` → `Owed::Replan` only if the task has no node and has not started (`ownership.rs:320-326,352-354`). With an assigned node (`CreateTask{agent_id}`), the situation says "waiting for another task" and the node never gets a notice (`resume_waiting_nodes` only notifies when the wait ends, `rules.rs:1746-1776`). Since then a started task no longer stays in this state: `take_cancelled_out_of_waits` takes the cancelled task out of its waits and its node is told (M-CARDS-11); a task not started still goes to the orchestrator.
   4. It is exactly the sequence of "moving" a task with `create_task` + `cancel_task` (#350) when the orchestrator creates the replacement pointing at the old one or does not re-point the dependents: there is no replacement command that re-points.
 - **Minimal sequence**: 1) A cancelled; 2) the orchestrator creates B with `dependencies: {A}`; 3) B waits; 4) every orchestrator rest generates a reminder (F-ORCH-2) until it calls `set_dependencies`/`cancel_task`.
 - **Impact**: a task that does not start and orchestrator batches wasted.
@@ -2098,7 +2129,7 @@ terminals = ["Done", "Undone"]
 ```toml state-machine
 id = "M-ENGINE-7"
 code = ["crates/engine-sdk/src/provider_transition.rs::advance", "crates/engine-sdk/src/provider_transition.rs::pass", "crates/engine-sdk/src/provider_transition.rs::Transitions", "crates/engine-ports/src/journal/provider_transition.rs::Phase"]
-truth = ["sqlite:provider_transition_steps", "memory", "sqlite:task_models", "sqlite:task_providers", "sqlite:task_selections"]
+truth = ["sqlite:provider_transition_steps", "memory", "sqlite:task_models", "sqlite:task_providers", "sqlite:task_selections", "sqlite:task_fresh_sessions"]
 states = "crates/engine-ports/src/journal/provider_transition.rs::Phase"
 variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmitted", "TargetReady", "Consumed", "Done", "Aborted", "Uncertain", "StartRefused"]
 ```
@@ -2111,6 +2142,17 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   (`Transitions.fences`) and are rebuilt with `ensure_fence`.
 - **Rules**: any `Err` from `advance` leads to `abort()` in `pass` (`:521-526`). `Kind::Model` in transfer phases
   is always rejected: transfer is disabled.
+- **`Kind::Refresh`**: a new session of the same account and model takes the task over from its
+  records (`request_refresh`, `Anew`). Two causes request it: the prompt cache of a large
+  conversation expired (M-ENGINE-25), with the conversation before it in a file; or a host that
+  replaces an ended one would resume a session whose history Claude no longer has
+  (`session_refresh::missing_history`, `claude_history::diagnose`), with no conversation file. The
+  second stages `RecordFreshSession` with the cause in the same owner transaction, kept in
+  `task_fresh_sessions` and shown in the task's detail; it is refused for a session that never
+  started a turn (`ran_a_turn`), and is not requested again for an execution whose earlier
+  `Refresh` ended `Aborted`: that execution resumes and ends on the lost-host card. An abort's
+  `AbortTaskSelection` clears `fresh_session`, so the task never says a new session took over when
+  none did.
 - **`Kind::Stage`** (M-LIFE-15): the change of role of a staged task. It may change account,
   provider and model. At `Draining` it waits until the source rests with nothing pending
   (`stage_drained`: no turn, no own work, no card it waits on, no doubt, no input sent to it) and
@@ -3545,6 +3587,8 @@ At the audited commit (kept for history; the current state is the last bullet):
     called inside the dispatch's handoff gate): a Claude conversation of at least 100 000 tokens whose cache expired
     and that has a pending input starts a new session through a `Refresh` provider transition instead of resuming
     (`starts_anew`, `:28-31`). Without a stored reading it derives one from the session's transcript.
+    Before that, a host that replaces an ended one first checks the session's history is in the
+    profile Claude starts with; when it is not, a `Refresh` starts whatever the cache (M-ENGINE-7).
   - **Upgrade**: a `Compacted` record committed before #507 keeps its staged `/compact` input, which still reaches
     the host once (M-LIFE-1).
   - No invalid state found.
@@ -4854,6 +4898,10 @@ machine = "M-SERVER-D10"
 name = "terminal-service.json"
 writer = "crates/client-transport/src/service_client.rs"
 machine = "M-CLIENTS-R9"
+[[file]]
+name = "tui-outbox.json"
+writer = "crates/cli-tui/src/tui/outbox.rs"
+machine = "M-CLIENTS-R1"
 [[file]]
 name = "wait.json"
 writer = "crates/cli/src/report_wait.rs"

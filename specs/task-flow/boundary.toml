@@ -28,6 +28,9 @@ inputs = [
   "crates/scenarios/src/format.rs",
   "crates/scenarios/src/runner.rs",
   "crates/domain-rules/src/rules.rs",
+  "crates/domain-model/src/checks.rs",
+  "crates/domain-model/src/model.rs",
+  "crates/engine-orchestrator/src/orchestrator_inbox.rs",
   "plugin/skills/alondra/SKILL.md",
   "plugin-orchestrator/skills/alondra-orchestrator/SKILL.md",
 ]
@@ -36,7 +39,7 @@ depends_on = ["spec-engine"]
 [[suite]]
 id = "rules"
 run = ["bazelisk", "test", "//crates/domain-rules:domain_rules_test"]
-tests = ["crates/domain-rules/src/task_flow_tests.rs", "crates/domain-rules/src/spec_tests.rs", "crates/domain-rules/src/pr_identity_tests.rs"]
+tests = ["crates/domain-rules/src/task_flow_tests.rs", "crates/domain-rules/src/spec_tests.rs", "crates/domain-rules/src/pr_identity_tests.rs", "crates/domain-rules/src/task_wait_tests.rs"]
 timeout_minutes = 60
 
 [[suite]]
@@ -84,5 +87,5 @@ timeout_minutes = 60
 [[suite]]
 id = "scenarios"
 run = ["bazelisk", "test", "//crates/scenarios:scenarios_test"]
-tests = ["crates/scenarios/cases/requesting-changes-on-a-delivery-takes-the-task-out-of-review/scenario.toml"]
+tests = ["crates/scenarios/cases/requesting-changes-on-a-delivery-takes-the-task-out-of-review/scenario.toml", "crates/scenarios/cases/a-node-waiting-on-a-cancelled-task-is-told-and-goes-on/scenario.toml"]
 timeout_minutes = 60

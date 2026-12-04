@@ -559,6 +559,15 @@ Tasks already ended do not hold the wait. A cancelled task is reported as cancel
 successful work. An unknown task or a cycle is refused: correct the ids before declaring the wait.
 After your PR merged, use `post_merge_work` with `waits_for` for work after that merge instead.
 
+The only waits Alondra keeps are `wait_for_tasks`, `post_merge_work` with `waits_for`, and the
+dependencies the orchestrator sets. A text never holds or ends one: `alondra report-wait`, or a
+message saying you wait, only shows what you do. However the wait ends, Alondra tells you in the
+same step: the task done (with its result and merged pull request), cancelled (Alondra takes it out
+of what your task waits for and says why it was cancelled and whether its pull request merged; go
+on without it or ask the orchestrator for what replaces it), continued by another task (your wait
+moves to that task), or changed by the orchestrator (with its reason). A turn that ends waiting for
+something nothing can end any more is an empty turn, and Alondra wakes you as for any other.
+
 A wait only holds back your work: it never holds back the merge of a PR you already presented.
 While your task waits, Alondra turns down a plan you present and the user cannot approve one.
 

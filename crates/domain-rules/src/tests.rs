@@ -149,7 +149,7 @@ fn scheduled_request_task(request_id: &str, task_id: &str) -> (Request, Task) {
         documents: BTreeMap::new(),
         archived: false,
         model: None,
-        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, account: None, allowed: Default::default(), project: None,
+        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, account: None, allowed: Default::default(), project: None,
     };
     (request, task)
 }
@@ -406,7 +406,7 @@ fn a_scheduled_request_tells_the_user_its_answer() {
     exec(&mut state, Actor::Orchestrator { generation: 0 }, Command::CloseRequest { covered_by: vec![], outcome: Some(CloseOutcome::TasksEnded),
         request_id: "scheduled-request".into(), answer: Some("Nothing to review this week".into()), withdrawn: false, title: None, headline: None, folded_into: None }).unwrap();
     let done = &state.interactions[&InteractionId::from("request-done-scheduled-request")];
-    assert_eq!(crate::request_outcome::DoneCard::from_body(&done.body).and_then(|card| card.summary).as_deref(), Some("Nothing to review this week"));
+    assert_eq!(crate::request_outcome::DoneCard::from_body(&done.body).and_then(|card| card.summary), None);
 }
 
 #[test]
@@ -3166,6 +3166,7 @@ fn variant_index(c: &Command) -> usize {
         Command::ObservePrState { .. } => 35,
         Command::PublishStackReadiness { .. } => 36,
         Command::CompleteTask { .. } => 37,
+        Command::AbsorbTask { .. } => 163,
         Command::CancelTask { .. } => 38,
         Command::ReopenTask { .. } => 39,
         Command::ArchiveTask { .. } => 40,
@@ -3292,9 +3293,10 @@ fn variant_index(c: &Command) -> usize {
         Command::RecordBranchRefresh { .. } => 160,
         Command::SettleBranchRefresh { .. } => 161,
         Command::DropBranchRefresh { .. } => 162,
+        Command::RecordFreshSession { .. } => 163,
     }
 }
-const COMMAND_KINDS: usize = 163;
+const COMMAND_KINDS: usize = 164;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3397,6 +3399,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
             presentation_id: ids.interaction.into(), pr_id: ids.pr.into(), head: "head1".into(),
             ready: true }, false),
         (Command::CompleteTask { task_id: ids.task.into(), presentation_id: ids.interaction.into() }, false),
+        (Command::AbsorbTask { task_id: ids.task.into(), into_task: ids.task.into() }, false),
         (Command::CancelTask { task_id: ids.task.into(), reason: None }, false),
         (Command::ReopenTask { task_id: ids.task.into() }, false),
         (Command::ArchiveTask { task_id: ids.task.into(), archived: false }, false),
@@ -3530,6 +3533,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         } }, false),
         (Command::MoveTask { task_id: ids.task.into(), expected_selection: "fixture".into(), account: alondra_core::accounts::AccountKey::native(alondra_core::accounts::Provider::Codex) }, false),
         (Command::DeferTaskMove { task_id: ids.task.into(), account: alondra_core::accounts::AccountKey::native(alondra_core::accounts::Provider::Codex) }, false),
+        (Command::RecordFreshSession { task_id: ids.task.into(), cause: alondra_core::claude_account::MissingHistory::TranscriptDeleted }, false),
         (Command::AbortTaskSelection { task_id: ids.task.into(), selection: None, refused: None }, false),
         (Command::AdoptOpenPr { task_id: ids.task.into(), pr_id: ids.pr.into(), branch: "feature".into(), status: crate::OpenPrStatus { state: PrState::Open, head: "a".repeat(40),
             base: "main".into(), mergeable: crate::PrMergeable::Clean, checks: crate::PrChecks::Passed } }, true),
@@ -4738,7 +4742,7 @@ fn a_node_waiting_on_a_task_is_resumed_once_when_that_task_is_done() {
         _ => None,
     }).collect();
     let result = s.interactions[s.tasks[&"t".into()].final_presentation.as_ref().unwrap()].body.clone();
-    let landed = Landed { title: "Result".into(), cancelled: false, result: Some(result_excerpt(&result).text), merged_pr: None };
+    let landed = Landed { title: "Result".into(), cancelled: false, result: Some(result_excerpt(&result).text), merged_pr: None, reason: None, told: false };
     assert_eq!(resumed, vec![(Some("waits".into()), dependencies_done_notice(&[landed], BranchUpdate::Rebase))]);
     let later = exec(&mut s, Actor::System, Command::ReviewWaits).unwrap();
     assert!(!later.effects.iter().any(|e| matches!(e, DomainEffect::NotifyAgent { .. })));

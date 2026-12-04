@@ -92,3 +92,10 @@ compiles_incrementally_test(
     size = "small",
     target_under_test = ":engine_orchestrator_test",
 )
+
+# What the component task-flow reads here, for the test that validates the repository's specs.
+filegroup(
+    name = "task_flow_files",
+    srcs = ["src/orchestrator_inbox.rs"],
+    visibility = ["//:__pkg__"],
+)

@@ -4,6 +4,7 @@ a-continuation-takes-the-open-pull-request-and-the-original-never-comes-back	1.6
 a-delivered-pull-request-awaiting-review-is-brought-up-to-date	7.00
 a-delivery-is-checked-on-its-pull-requests-commit-not-the-worktree	5.63
 a-full-build-disk-holds-its-project-and-says-which	2.50
+a-node-waiting-on-a-cancelled-task-is-told-and-goes-on	3.28
 a-presented-pull-request-whose-ledger-expired-lists-it-again	3.87
 a-presented-pull-request-whose-only-conflicts-are-ledgers-is-brought-up-to-date	5.01
 a-presented-pull-request-with-a-real-conflict-is-refused-as-before	4.06
@@ -59,3 +60,4 @@ usage-limit-hours-later-starts-a-new-session	3.05
 user-message-survives-a-restart	1.62
 written-answer-waiting-for-a-slot-reads-as-the-answer	0.48
 task-close-paused-merged	5.0
+delivered-task-whose-session-history-is-gone-starts-a-new-one	2.23

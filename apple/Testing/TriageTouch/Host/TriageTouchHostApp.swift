@@ -73,6 +73,7 @@ final class Answers {
                 },
                 retryNow: {},
                 stallAfter: { nil },
+                giveUpAfter: { nil },
                 undeliveredCards: { AsyncStream { $0.finish() } },
                 setAsideAnswers: { nil },
                 dismissSetAsideAnswers: {},

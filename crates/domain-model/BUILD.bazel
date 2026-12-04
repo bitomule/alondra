@@ -110,12 +110,14 @@ filegroup(
 filegroup(
     name = "task_flow_files",
     srcs = [
+        "src/checks.rs",
         "src/checks/open_pr.rs",
         "src/checks/spec_rules.rs",
         "src/checks/stall.rs",
         "src/delivery_validation.rs",
         "src/specs.rs",
         "src/lifecycle.rs",
+        "src/model.rs",
         "src/ownership.rs",
         "src/refusal.rs",
         "src/spec_evidence.rs",
