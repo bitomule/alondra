@@ -723,6 +723,26 @@ fn a_node_waiting_for_the_machine_leaves_its_slot_and_comes_back_through_the_gat
     assert_eq!(ask(&domain, "t2", now + MIN), Err(Hold::Slots { working: 1, limit: 1 }));
 }
 
+/// A node whose own run is alive (a suite waiting its turn in the build queue) that declares a wait
+/// for the machine stays paused: the machine's room woke it at once, its turn ended with the run
+/// still queued, and each reminder it got made it declare the wait again.
+#[test]
+fn a_node_waiting_for_the_machine_with_its_own_run_alive_is_not_woken_by_the_machines_room() {
+    let (_home, domain) = world();
+    let gate = &domain.admission();
+    gate.tune(Tuning { spacing: 0, limit: Some(Limit::Fixed(1)) });
+    create(&domain, "t1");
+    let now = alondra_core::now_millis();
+    assert_eq!(ask(&domain, "t1", now), Ok(()));
+    start(&domain, "t1", now);
+    run(&domain, Actor::System, Command::RecordRuntimeFacts { task_id: "t1".into(), generation: 1, facts: vec![
+        RuntimeObservation::WorkStarted { turn: format!("turn-t1-{now}"), work: "claude-task:specs".into() },
+    ] });
+    assert!(gate.hold_back(&*domain, "agent-t1", Reason::Declared { reason: "Suites waiting in the build queue".into() }, now + MIN));
+    let snapshot = gate.snapshot(&*domain, now + MIN).unwrap();
+    assert!(!snapshot.queue.iter().any(|waiting| matches!(waiting.key, Key::Resume(_))), "{:?}", snapshot.queue);
+}
+
 #[test]
 fn a_number_the_user_set_caps_the_automatic_limit_the_memory_gives() {
     let limits = NodeLimits::of(11, 18 << 30, 520 << 20);
