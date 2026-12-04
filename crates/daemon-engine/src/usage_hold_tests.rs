@@ -113,7 +113,6 @@ fn no_host_starts_while_the_limit_stands() {
 
 // spec: usage-hold.resume-on-margin/reading-with-room-resumes
 // spec: usage-hold.resume-on-margin/codex-reading-with-room-resumes
-// spec: usage-hold.resume-on-margin/antigravity-reading-with-room-resumes
 #[test]
 fn a_reading_with_room_after_the_refusal_sends_the_task_on_once() {
     for provider in [Provider::Claude, Provider::Codex, Provider::Antigravity] {
@@ -124,6 +123,23 @@ fn a_reading_with_room_after_the_refusal_sends_the_task_on_once() {
         assert_eq!(world.look(at(10, 40)), sent(provider), "{provider:?}");
         assert!(world.watch(at(10, 40), at(12, 0)).is_empty(), "{provider:?}: once");
     }
+}
+
+// spec: usage-hold.resume-on-margin/antigravity-reading-with-room-resumes
+#[test]
+fn an_antigravity_reading_with_one_group_of_models_with_room_sends_the_task_on_once() {
+    let mut world = World::new();
+    world.hold("t", Provider::Antigravity, "default", at(10, 0), None);
+    let pool = |group: &str, used: f64| WindowReading { kind: WindowKind::Other(format!("{}requests:{group}", alondra_core::antigravity_account::WINDOW_PREFIX)),
+        used: Share::of(used), resets_at: None, exhausted: used >= 1.0 };
+    let exhausted = UsageReading { plan: None, complete: true, windows: vec![pool("gemini", 1.0), pool("claude", 1.0)] };
+    world.state.account_usage.push(alondra_core::usage::record(None, Provider::Antigravity, &AccountId::default_account(), &exhausted, at(10, 20), "2026-11-30"));
+    assert!(world.watch(at(10, 0), at(10, 39)).is_empty(), "no group has room");
+    let one_group = UsageReading { plan: None, complete: true, windows: vec![pool("gemini", 0.2), pool("claude", 1.0)] };
+    let at_position = world.state.account_usage.iter().position(|usage| usage.provider == Provider::Antigravity).unwrap();
+    world.state.account_usage[at_position] = alondra_core::usage::record(Some(&world.state.account_usage[at_position]), Provider::Antigravity, &AccountId::default_account(), &one_group, at(10, 40), "2026-11-30");
+    assert_eq!(world.look(at(10, 40)), sent(Provider::Antigravity), "one group with room is enough");
+    assert!(world.watch(at(10, 40), at(12, 0)).is_empty(), "once");
 }
 
 #[test]
