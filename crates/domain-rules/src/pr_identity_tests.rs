@@ -558,3 +558,131 @@ fn the_first_good_read_gives_the_branch_a_record_registered_without_one() {
 fn must_register(s: &mut DomainState, head: &str, branch: Option<&str>) {
     register_from(s, head, branch).unwrap_or_else(|error| panic!("registering was refused: {error}"));
 }
+
+const PUSHED: &str = "3333333333333333333333333333333333333333";
+
+fn second() -> PrId {
+    PrId::from(format!("{}~2", id(OLD, 42).0))
+}
+
+/// The node registered the pull request, a read called its address reused, and Alondra added the
+/// open pull request it then found for the task as a second record nobody has confirmed yet.
+fn adopted_beside_unresolvable() -> DomainState {
+    let mut s = unresolvable();
+    must(&mut s, Actor::System, Command::NotePrOpened { task_id: TASK.into(), host: "github.com".into(), repository: OLD.into(), number: 42 });
+    must(&mut s, Actor::System, Command::RecordOpenedPr {
+        task_id: TASK.into(), host: "github.com".into(), repository: OLD.into(), number: 42, head: PUSHED.into(), base: "main".into(),
+        state: PrState::Open, merged_head: None, allowed_methods: vec![MergeMethod::Squash],
+    });
+    assert!(s.pull_requests[&id(OLD, 42)].is_tracked(), "an unconfirmed record replaces nothing");
+    s
+}
+
+/// Both records as an earlier version left them stored: the unreadable one still tracked.
+fn stored_pair() -> DomainState {
+    let mut s = adopted_beside_unresolvable();
+    must(&mut s, Actor::System, observe(&second(), OLD, 2_000, confirmed("key-a", OLD)));
+    s.pull_requests.get_mut(&id(OLD, 42)).unwrap().tracking = PrTracking::Tracked;
+    s
+}
+
+fn open_ids(s: &DomainState) -> Vec<PrId> {
+    s.open_prs(&s.tasks[&TaskId::from(TASK)]).map(|pr| pr.id.clone()).collect()
+}
+
+fn told_of_the_replaced_record(outcome: &CommandOutcome) -> usize {
+    outcome.effects.iter().filter(|effect| matches!(effect, DomainEffect::NotifyAgent { message, .. } if *message == replaced_record_notice(42))).count()
+}
+
+fn targets_of(s: &DomainState, presentation: &str) -> Vec<DeliveryTarget> {
+    let InteractionPayload::Delivery { targets, .. } = &s.interactions[&InteractionId::from(presentation)].payload else { panic!("a delivery") };
+    targets.clone()
+}
+
+// spec: task-flow.replaced-pr-record/confirmed-record-retires-the-unreadable-one
+#[test]
+fn confirming_a_record_alondra_added_retires_the_unresolvable_one() {
+    let mut s = adopted_beside_unresolvable();
+    let outcome = must(&mut s, Actor::System, observe(&second(), OLD, 2_000, confirmed("key-a", OLD)));
+    assert_eq!(s.pull_requests[&id(OLD, 42)].tracking, PrTracking::Detached { at: 1_000 });
+    assert_eq!(open_ids(&s), vec![second()]);
+    assert_eq!(told_of_the_replaced_record(&outcome), 1, "{:?}", outcome.effects);
+    no_remote_effects(&outcome, &s);
+    let later = must(&mut s, Actor::System, observe(&second(), OLD, 3_000, confirmed("key-a", OLD)));
+    assert_eq!(told_of_the_replaced_record(&later), 0, "the node is told once");
+}
+
+// spec: task-flow.replaced-pr-record/stored-pair-is-retired-without-the-user
+#[test]
+fn a_task_stored_with_both_records_is_repaired_by_its_next_change() {
+    let mut s = stored_pair();
+    let confirmed_record = s.pull_requests[&second()].clone();
+    let outcome = register(&mut s, OLD, 42, PUSHED).unwrap();
+    assert!(outcome.created_ids.is_empty(), "{:?}", outcome.created_ids);
+    assert_eq!(s.pull_requests[&second()], confirmed_record);
+    assert!(matches!(s.pull_requests[&id(OLD, 42)].tracking, PrTracking::Detached { .. }), "{:?}", s.pull_requests[&id(OLD, 42)].tracking);
+    no_remote_effects(&outcome, &s);
+    let open = open_ids(&s);
+    deliver(&mut s, &open);
+    assert_eq!(targets_of(&s, "final"), vec![DeliveryTarget::PullRequest { pr_id: second(), head: PUSHED.into() }]);
+}
+
+// spec: task-flow.replaced-pr-record/presented-delivery-with-the-old-record-goes-back
+#[test]
+fn a_waiting_delivery_that_carries_the_unresolvable_record_goes_back_to_the_node() {
+    let mut s = adopted_beside_unresolvable();
+    deliver(&mut s, &[id(OLD, 42), second()]);
+    assert!(!cards(&s).is_empty(), "the delivery waits for the user");
+    let outcome = must(&mut s, Actor::System, observe(&second(), OLD, 2_000, confirmed("key-a", OLD)));
+    assert!(cards(&s).is_empty(), "{:?}", cards(&s));
+    let task = &s.tasks[&TaskId::from(TASK)];
+    assert_eq!(task.final_presentation, None);
+    assert_eq!(task.state, TaskState::Running);
+    let told = told_of_the_replaced_record(&outcome) + s.lifecycle_journal[&TaskId::from(TASK)].iter()
+        .filter(|record| matches!(record, LifecycleRecord::HandedBack { text: Some(text), .. } if *text == replaced_record_notice(42))).count();
+    assert_eq!(told, 1, "{:?}", outcome.effects);
+    let targets = open_ids(&s).into_iter().map(|pr_id| DeliveryTarget::PullRequest { pr_id, head: String::new() }).collect();
+    must(&mut s, node(), Command::PresentResult {
+        checklist: Vec::new(), attachments: vec![], task_id: TASK.into(), interaction_id: "again".into(), body: "Done".into(),
+        targets,
+        is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the result", &[], true),
+    });
+    assert_eq!(targets_of(&s, "again"), vec![DeliveryTarget::PullRequest { pr_id: second(), head: PUSHED.into() }]);
+}
+
+// spec: task-flow.replaced-pr-record/another-pull-requests-record-stays
+#[test]
+fn a_record_of_another_or_a_finished_pull_request_stays() {
+    let mut s = at_work();
+    register(&mut s, OLD, 42, HEAD).unwrap();
+    must(&mut s, Actor::System, observe(&id(OLD, 42), OLD, 1_000, confirmed("key-a", OLD)));
+    let mut other = s.pull_requests[&id(OLD, 42)].clone();
+    other.id = second();
+    other.identity = PrIdentity::Unresolvable { key: Some(ProviderPrKey("key-b".into())), locator: None, reason: UnresolvableReason::Gone, since: 500 };
+    let mut merged = other.clone();
+    merged.id = PrId::from(format!("{}~3", id(OLD, 42).0));
+    merged.identity = PrIdentity::Unresolvable { key: None, locator: None, reason: UnresolvableReason::AddressReused, since: 500 };
+    merged.state = PrState::Merged;
+    merged.merged_head = Some(HEAD.into());
+    for record in [other.clone(), merged.clone()] {
+        s.tasks.get_mut(&TaskId::from(TASK)).unwrap().later_prs.push(record.id.clone());
+        s.pull_requests.insert(record.id.clone(), record);
+    }
+    let outcome = must(&mut s, Actor::System, observe(&id(OLD, 42), OLD, 2_000, confirmed("key-a", OLD)));
+    let kept: Vec<PrId> = s.task_prs(&s.tasks[&TaskId::from(TASK)]).map(|pr| pr.id.clone()).collect();
+    assert_eq!(kept, vec![id(OLD, 42), other.id, merged.id]);
+    assert_eq!(told_of_the_replaced_record(&outcome), 0);
+}
+
+// spec: task-flow.replaced-pr-record/moved-in-record-retires-nothing
+#[test]
+fn a_record_that_moved_into_the_address_retires_nothing() {
+    let mut s = at_work();
+    register(&mut s, OLD, 42, HEAD).unwrap();
+    register(&mut s, SITE, 42, SITE_HEAD).unwrap();
+    let outcome = must(&mut s, Actor::System, observe(&id(SITE, 42), SITE, 2_000, confirmed("key-b", OLD)));
+    let kept = &s.pull_requests[&id(OLD, 42)];
+    assert!(kept.identity.is_unresolvable() && kept.is_tracked(), "{:?} {:?}", kept.identity, kept.tracking);
+    assert_eq!(s.task_prs(&s.tasks[&TaskId::from(TASK)]).count(), 2);
+    assert_eq!(told_of_the_replaced_record(&outcome), 0);
+}
