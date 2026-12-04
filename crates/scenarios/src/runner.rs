@@ -230,9 +230,16 @@ const WATCHDOG: Duration = Duration::from_secs(120);
 
 /// Real time a wait for calm may last with nothing of the daemon moving: it watches for a hang,
 /// never decides that the daemon is calm. A daemon whose work keeps starting and ending, however
-/// slowly on a loaded Mac, is waited for, and so is one whose threads or hosts' processes still wait
-/// for a core; one that stopped ends the run with what is left.
-const PATIENCE: Duration = Duration::from_secs(20);
+/// slowly on a loaded Mac, is waited for, and so is one whose threads wait for a core or for the
+/// disk, or whose processes use processor time (`ClaudeEdge::moving`); one that stopped ends the run
+/// with what is left. The patience is long because a thread that waits for the disk of a full Mac
+/// shared with other builds can stand still for many seconds and then go on.
+const PATIENCE: Duration = Duration::from_secs(45);
+
+/// The most real time a wait for calm lasts however much moved: a daemon that moves for ever (a busy
+/// loop, work that starts as fast as it ends) is a hang too, reported before the limit of the test
+/// that waits kills the run without saying why.
+const BACKSTOP: Duration = Duration::from_secs(100);
 /// How often the daemon samples the Mac and the accounts' usage for the gauges the apps show: by
 /// then a scenario has started.
 const MACHINE_SAMPLE: Duration = Duration::from_secs(10);
@@ -990,14 +997,12 @@ impl Context<'_> {
 
     async fn wait_for_calm(&self) -> Result<(), ScenarioError> {
         if let Some(edge) = &self.claude {
-            let edge = edge.clone();
             let domain = self.daemon.as_ref().map(|daemon| daemon.domain.clone());
-            let retaking = move || domain.as_ref().is_some_and(|domain| domain.retaking());
-            let unsettled = alondra_core::clock::spawn_blocking_unwatched(move || {
-                let calm = || edge.committed() && !retaking();
-                if edge.until_calm(PATIENCE, calm) {
-                    return None;
-                }
+            let (attached, retaking) = (edge.clone(), domain.clone());
+            let settled = move || attached.committed() && !retaking.as_ref().is_some_and(|domain| domain.retaking());
+            let started = Instant::now();
+            if !edge.calm(PATIENCE, BACKSTOP, settled).await {
+                let waited = started.elapsed();
                 let (working, frames) = (alondra_core::clock::working(), alondra_core::clock::frames_in_transit());
                 let mut moving = Vec::new();
                 if frames > 0 {
@@ -1008,7 +1013,7 @@ impl Context<'_> {
                     moving.push(format!("{running} job(s) of the daemon's blocking pool submitted at {at}"));
                 }
                 if working > frames + jobs.iter().map(|(_, running)| running).sum::<usize>() {
-                    moving.push("a thread of the daemon, still working".to_owned());
+                    moving.push(Self::threads_still_working());
                 }
                 if !alondra_core::clock::runtime_idle() {
                     moving.push("a task of the daemon's runtime".to_owned());
@@ -1016,18 +1021,37 @@ impl Context<'_> {
                 if !edge.committed() {
                     moving.push("a host the daemon did not attach to or acknowledge".to_owned());
                 }
-                if retaking() {
+                if domain.as_ref().is_some_and(|domain| domain.retaking()) {
                     moving.push("a takeover of a host".to_owned());
                 }
-                Some(moving.join(", "))
-            })
-            .await
-            .unwrap_or_else(|error| Some(error.to_string()));
-            if let Some(what) = unsettled {
-                return Err(ScenarioError::Unsettled(format!("{what}, after {} s", PATIENCE.as_secs())));
+                return Err(ScenarioError::Unsettled(Self::unsettled(moving.join(", "), waited)));
+            }
+            // The wait just saw no thread work and no task waiting for the runtime, with every host
+            // acknowledged: what `threads_rest` waits for. A second look would only repeat it.
+            if self.peer.is_none() {
+                return Ok(());
             }
         }
         self.settle_peer().await
+    }
+
+    /// What a hang of the daemon says: what was left, how long the wait lasted, and, when it kept
+    /// moving to the end, that this was the backstop and not a daemon that stood still.
+    fn unsettled(what: String, waited: Duration) -> String {
+        let ending = match waited >= BACKSTOP {
+            true => format!("still moving at the backstop of {} s", BACKSTOP.as_secs()),
+            false => format!("nothing moved for {} s", PATIENCE.as_secs()),
+        };
+        format!("{what}, after {} s: {ending}", waited.as_secs())
+    }
+
+    /// Which threads of the daemon still work: the ones that hold a unit of work on the clock, and
+    /// the threads of the process the kernel sees run or wait for a core or the disk, by name.
+    fn threads_still_working() -> String {
+        let holders = alondra_core::clock::working_threads();
+        let moving: Vec<String> = crate::cores::threads(std::process::id()).iter().filter(|thread| thread.state.moves()).map(ToString::to_string).collect();
+        let list = |names: &[String]| if names.is_empty() { "none".to_owned() } else { names.join("; ") };
+        format!("a thread of the daemon, still working (holding work on the clock: {}; running or waiting for a core or the disk: {})", list(&holders), list(&moving))
     }
 
     /// The hosts and the daemon's owners of them answer each other at once, without virtual time
@@ -1054,13 +1078,20 @@ impl Context<'_> {
         Err(ScenarioError::HostsStalled { started: seen.remaining.len(), expected: hosts, remaining: seen.remaining.clone() })
     }
 
-    /// Waits, in the blocking pool, until no thread of the daemon works on what the clock woke it
-    /// for (`clock::working`), so the next step reads what each did with its instant.
+    /// Waits until no thread of the daemon works on what the clock woke it for (`clock::working`),
+    /// so the next step reads what each did with its instant. It lasts while the daemon moves, as
+    /// the wait of a case with a Claude host does.
     async fn threads_rest() -> Result<(), ScenarioError> {
-        let rested = alondra_core::clock::spawn_blocking_unwatched(|| alondra_core::clock::until_idle(PATIENCE, || true)).await.unwrap_or(false);
-        match rested {
+        let started = Instant::now();
+        let (daemon, computing) = (std::process::id(), Arc::new(crate::cores::Computing::default()));
+        computing.mark(&[daemon]);
+        let moving = move || {
+            let computed = computing.moved(&[daemon]);
+            crate::cores::busy_threads(daemon) > 1 || computed
+        };
+        match alondra_core::clock::calm(PATIENCE, BACKSTOP, || true, moving).await {
             true => Ok(()),
-            false => Err(ScenarioError::Unsettled(format!("a thread of the daemon, still working, after {} s", PATIENCE.as_secs()))),
+            false => Err(ScenarioError::Unsettled(Self::unsettled(Self::threads_still_working(), started.elapsed()))),
         }
     }
 

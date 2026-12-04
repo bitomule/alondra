@@ -449,8 +449,15 @@ a Mac. The world decides what the provider answers:
   relay's exit with kqueue), and an owner of a host whose input arrived
   (`Seals::put` and `Seals::wake` ring its bell). "Asleep" is the runtime's own thread parked with
   no task woken for it from another thread, so the daemon's async tasks count too. No poll decides
-  it; its 20 s patience only names a hang, with what kept moving (each running blocking job by
-  where it was submitted).
+  it; real time only names a hang. The wait keeps going while the daemon moves, however slowly:
+  a unit of work starts or ends, a thread of the daemon or a host's relay waits for a core or for
+  the disk (the kernel's thread states), or a process uses processor time between two looks
+  (`cores::Computing`). It gives up after 45 s with none of those, or at a 100 s backstop however
+  much moved (a busy loop), and says what was left: each running blocking job by where it was
+  submitted, the threads that hold work on the clock by name, and the threads the kernel sees run
+  or wait for the disk. A load that only shows on a full, shared Mac is reproduced in
+  `scenarios_harness_test` with injected readings of cores and processor time, never by loading the
+  machine.
 - `bazel run //crates/scenarios:accept -- <case>...` writes what the checkpoints read into each
   case's folder; the pull request shows that diff for a reviewer to read. `bazel run` has no test
   wrapper, so `accept` makes its own short folder under `/tmp` (unless `ALONDRA_SHORT_TMPDIR`

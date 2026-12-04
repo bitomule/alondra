@@ -128,6 +128,9 @@ fn a_wait_for_calm_sees_a_host_settle_when_the_daemon_stops_its_process() {
 /// the test, so the wait ends only on what the test says.
 const PATIENCE: std::time::Duration = std::time::Duration::from_millis(50);
 
+/// The most a wait for calm of these tests lasts however much moves.
+const BACKSTOP: std::time::Duration = std::time::Duration::from_secs(30);
+
 /// The daemon wrote a frame to a host whose relay a loaded Mac does not run: nothing the clock
 /// counts moves until the relay gets a core and the host handles the frame, and the wait for calm
 /// waits for it instead of giving up after its patience.
@@ -136,6 +139,7 @@ fn a_wait_for_calm_waits_for_a_host_whose_process_waits_for_a_core() {
     let runtime = alondra_core::clock::VirtualRuntime::new(1_700_000_000_000).unwrap();
     runtime.block_on(async {
         let (home, edge, _) = edge();
+        edge.read_processor_time_with(|_| 0);
         let process = Owned(Process::new("/bin/sleep").arg("600").process_group(0).spawn().unwrap());
         let relay = process.0.id();
         let _host = edge.start_host(&bootstrap(), relay, home.path().join("b")).unwrap();
@@ -157,7 +161,7 @@ fn a_wait_for_calm_waits_for_a_host_whose_process_waits_for_a_core() {
             clock.frame_handled("host-1");
         });
         let waiting = edge.clone();
-        let calm = alondra_core::clock::spawn_blocking_unwatched(move || waiting.until_calm(PATIENCE, || true)).await.unwrap();
+        let calm = alondra_core::clock::spawn_blocking_unwatched(move || waiting.until_calm(PATIENCE, BACKSTOP, || true)).await.unwrap();
         assert!(calm, "the wait for calm gave up on a frame its host's process was still waiting for a core to handle");
         mac.join().unwrap();
     });
@@ -171,6 +175,7 @@ fn a_host_that_starts_no_further_and_waits_for_no_core_is_stuck() {
     let runtime = alondra_core::clock::VirtualRuntime::new(1_700_000_000_000).unwrap();
     runtime.block_on(async {
         let (home, edge, _) = edge();
+        edge.read_processor_time_with(|_| 0);
         let process = Owned(Process::new("/bin/sleep").arg("600").process_group(0).spawn().unwrap());
         let relay = process.0.id();
         let _host = edge.start_host(&bootstrap(), relay, home.path().join("b")).unwrap();
@@ -182,7 +187,7 @@ fn a_host_that_starts_no_further_and_waits_for_no_core_is_stuck() {
                 false => 1,
             });
             let waiting = edge.clone();
-            let calm = alondra_core::clock::spawn_blocking_unwatched(move || waiting.until_calm(PATIENCE, || waiting.committed())).await.unwrap();
+            let calm = alondra_core::clock::spawn_blocking_unwatched(move || waiting.until_calm(PATIENCE, BACKSTOP, || waiting.committed())).await.unwrap();
             assert!(!calm, "a host no daemon attached to is never calm");
             assert_eq!(
                 asked.load(std::sync::atomic::Ordering::SeqCst),
@@ -225,4 +230,155 @@ fn the_threads_that_wait_for_a_core_are_read_from_the_kernel() {
     process.kill().unwrap();
     process.wait().unwrap();
     assert_eq!(alondra_scenarios::cores::runnable_threads(gone), 0, "a process that is gone runs nothing");
+}
+
+/// The daemon's thread works for longer than the patience, on a Mac so loaded that it never waits
+/// for a core when looked at, and the process still uses processor time: the daemon is slow, not
+/// stuck, and the wait for calm lasts until the thread rests.
+#[test]
+fn a_wait_for_calm_lasts_while_the_daemon_uses_processor_time() {
+    let runtime = alondra_core::clock::VirtualRuntime::new(1_700_000_000_000).unwrap();
+    runtime.block_on(async {
+        let (_home, edge, _) = edge();
+        edge.read_cores_with(|_| 1);
+        let (finish, finished) = std::sync::mpsc::channel::<()>();
+        let worker = alondra_core::clock::spawn_thread(move || finished.recv().ok());
+        let (asked, looks) = std::sync::mpsc::channel();
+        let (asked, used) = (Mutex::new(asked), std::sync::atomic::AtomicU64::new(0));
+        edge.read_processor_time_with(move |_| {
+            let _ = asked.lock().unwrap().send(());
+            used.fetch_add(500_000_000, std::sync::atomic::Ordering::SeqCst) + 500_000_000
+        });
+        let mac = std::thread::spawn(move || {
+            for _ in 0..4 {
+                looks.recv().unwrap();
+            }
+            finish.send(()).unwrap();
+        });
+        let waiting = edge.clone();
+        let calm = alondra_core::clock::spawn_blocking_unwatched(move || waiting.until_calm(PATIENCE, BACKSTOP, || true)).await.unwrap();
+        assert!(calm, "the wait for calm gave up on a daemon that was using processor time");
+        mac.join().unwrap();
+        worker.join().unwrap();
+    });
+}
+
+/// The same thread, on a process that uses no processor time and waits for no core: nothing moves,
+/// and the wait gives up after its patience and says which thread still works.
+#[test]
+fn a_wait_for_calm_gives_up_on_a_daemon_that_uses_no_processor_time() {
+    let runtime = alondra_core::clock::VirtualRuntime::new(1_700_000_000_000).unwrap();
+    runtime.block_on(async {
+        let (_home, edge, _) = edge();
+        edge.read_cores_with(|_| 1);
+        edge.read_processor_time_with(|_| 7);
+        let (finish, finished) = std::sync::mpsc::channel::<()>();
+        let (ready, started) = std::sync::mpsc::channel::<()>();
+        let worker = alondra_core::clock::spawn_named_thread(Some("store-writer".into()), move || {
+            ready.send(()).ok();
+            finished.recv().ok()
+        })
+        .unwrap();
+        started.recv().unwrap();
+        let waiting = edge.clone();
+        let calm = alondra_core::clock::spawn_blocking_unwatched(move || {
+            let calm = waiting.until_calm(PATIENCE, BACKSTOP, || true);
+            (calm, alondra_core::clock::working_threads())
+        })
+        .await
+        .unwrap();
+        assert!(!calm.0, "a thread that works and moves nothing is a hang");
+        assert_eq!(calm.1, vec!["store-writer".to_owned()], "the hang names the thread that still works");
+        finish.send(()).unwrap();
+        worker.join().unwrap();
+    });
+}
+
+/// A daemon that moves for ever, here a process whose processor time never stops growing while its
+/// thread never rests, is a hang too: the wait ends at its backstop, not at the limit of the test.
+#[test]
+fn a_wait_for_calm_ends_at_its_backstop_however_much_moves() {
+    let runtime = alondra_core::clock::VirtualRuntime::new(1_700_000_000_000).unwrap();
+    runtime.block_on(async {
+        let (_home, edge, _) = edge();
+        edge.read_cores_with(|_| 1);
+        let used = std::sync::atomic::AtomicU64::new(0);
+        edge.read_processor_time_with(move |_| used.fetch_add(500_000_000, std::sync::atomic::Ordering::SeqCst));
+        let (finish, finished) = std::sync::mpsc::channel::<()>();
+        let worker = alondra_core::clock::spawn_thread(move || finished.recv().ok());
+        let waiting = edge.clone();
+        let started = std::time::Instant::now();
+        let backstop = std::time::Duration::from_millis(400);
+        let calm = alondra_core::clock::spawn_blocking_unwatched(move || waiting.until_calm(PATIENCE, backstop, || true)).await.unwrap();
+        assert!(!calm, "a daemon that never rests is not calm");
+        assert!(started.elapsed() >= backstop, "it lasted until the backstop");
+        assert!(started.elapsed() < std::time::Duration::from_secs(20), "and not much past it");
+        finish.send(()).unwrap();
+        worker.join().unwrap();
+    });
+}
+
+/// The kernel names each thread of a process with its state and processor time: a thread that
+/// waits on a condition sleeps, one that computes runs, and both are found by their names.
+#[test]
+fn the_threads_of_a_process_are_read_from_the_kernel_with_their_state() {
+    use alondra_scenarios::cores::{ThreadState, threads};
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (sleeping, sleep) = std::sync::mpsc::channel::<()>();
+    let (sleeper, spinner) = (
+        std::thread::Builder::new().name("harness-sleeper".into()).spawn(move || sleep.recv().ok()).unwrap(),
+        std::thread::Builder::new()
+            .name("harness-spinner".into())
+            .spawn({
+                let stop = stop.clone();
+                move || {
+                    while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                        std::hint::spin_loop();
+                    }
+                }
+            })
+            .unwrap(),
+    );
+    let state_of = |name: &str| threads(std::process::id()).into_iter().find(|thread| thread.name == name).map(|thread| thread.state);
+    let mut running = None;
+    for _ in 0..200 {
+        running = state_of("harness-spinner");
+        if running == Some(ThreadState::Running) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(running, Some(ThreadState::Running), "a thread that computes runs");
+    assert_eq!(state_of("harness-sleeper"), Some(ThreadState::Waiting), "a thread that waits on a channel sleeps");
+    assert!(alondra_scenarios::cores::busy_threads(std::process::id()) >= 1);
+    assert!(alondra_scenarios::cores::cpu_nanos(std::process::id()) > 0);
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    sleeping.send(()).unwrap();
+    sleeper.join().unwrap();
+    spinner.join().unwrap();
+    let mut process = Process::new("/bin/sleep").arg("600").spawn().unwrap();
+    let gone = process.id();
+    process.kill().unwrap();
+    process.wait().unwrap();
+    assert!(threads(gone).is_empty(), "a process that is gone has no threads");
+    assert_eq!(alondra_scenarios::cores::cpu_nanos(gone), 0);
+}
+
+/// A process computes when it used a tenth of a second of processor time since the last look, or
+/// is new to it; an idle one, using milliseconds in a whole patience, does not.
+#[test]
+fn a_process_computes_when_its_processor_time_grew_since_the_last_look() {
+    use alondra_scenarios::cores::{COMPUTING, Computing};
+    let used = Arc::new(std::sync::atomic::AtomicU64::new(1_000));
+    let computing = Computing::default();
+    let reading = used.clone();
+    computing.read_with(move |_| reading.load(std::sync::atomic::Ordering::SeqCst));
+    assert!(computing.moved(&[7]), "a process not seen before has just started");
+    assert!(!computing.moved(&[7]), "nothing used since");
+    used.fetch_add(5_000_000, std::sync::atomic::Ordering::SeqCst);
+    assert!(!computing.moved(&[7]), "five milliseconds is an idle process");
+    used.fetch_add(COMPUTING.as_nanos() as u64, std::sync::atomic::Ordering::SeqCst);
+    assert!(computing.moved(&[7]), "a tenth of a second is a process that computes");
+    computing.mark(&[7]);
+    assert!(!computing.moved(&[7]), "a mark is the start of the next look");
 }

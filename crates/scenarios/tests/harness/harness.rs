@@ -52,6 +52,52 @@ fn the_relay_socket_is_private_from_the_moment_it_is_bound() {
     assert_eq!(std::fs::symlink_metadata(socket).unwrap().permissions().mode() & 0o777, 0o600);
 }
 
+/// A run killed at its time limit never ends the relays it started, which lead groups of their own:
+/// a relay ends once the process that started it is gone, so none outlives the run.
+#[test]
+fn a_relay_ends_with_the_process_that_started_it() {
+    use std::io::{BufRead, BufReader};
+    use std::process::{Child, Command, Stdio};
+
+    struct OwnedChild(Child);
+    impl Drop for OwnedChild {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let directory = crate::test_support::Directory::for_unix_socket();
+    std::fs::create_dir_all(&*directory).unwrap();
+    let mut parent = OwnedChild(Command::new("/bin/sleep").arg("600").spawn().unwrap());
+    let mut command = Command::new(std::env::var_os("SCENARIO_HOST_RELAY").unwrap());
+    command
+        .arg(directory.join("s"))
+        .arg(directory.join("b"))
+        .arg(directory.join("i"))
+        .env("SCENARIO_TEST_BOUND", "1")
+        .env("SCENARIO_HOST_PARENT", parent.0.id().to_string())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped());
+    let mut relay = OwnedChild(command.spawn().unwrap());
+    let mut line = String::new();
+    BufReader::new(relay.0.stdout.take().unwrap()).read_line(&mut line).unwrap();
+    assert_eq!(line, "bound\n", "the relay runs, and watches its parent from its start");
+    assert!(relay.0.try_wait().unwrap().is_none(), "while its parent runs, so does it");
+    parent.0.kill().unwrap();
+    parent.0.wait().unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let ended = loop {
+        if let Some(status) = relay.0.try_wait().unwrap() {
+            break Some(status);
+        }
+        if std::time::Instant::now() > deadline {
+            break None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    };
+    assert!(ended.is_some(), "the relay outlived the process that started it");
+}
+
 fn recorded() -> Outcome {
     run(&scenario(SMALL), None).expect("the scenario runs")
 }

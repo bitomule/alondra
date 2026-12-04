@@ -135,6 +135,14 @@ fn check(domain: &dyn Runtime, reports: &Path, repo: Option<String>, cli: &dyn F
     }
 }
 
+/// Whether a check would do nothing: no report is held and no card of ours is open or waiting to be
+/// acted on. Such a tick costs a look at the folder and at the cards, with no job for the blocking
+/// pool, which a daemon that idles for hours would otherwise submit every second.
+fn nothing_to_check(domain: &dyn Runtime, reports: &Path) -> bool {
+    let no_cards = !domain.read().state().interactions.values().any(|card| matches!(card.system_card, Some(SystemCard::ReportHeld { .. })) && !card.withdrawn);
+    no_cards && reports::held(reports).is_empty()
+}
+
 async fn watch(
     domain: Arc<dyn Runtime>,
     reports: PathBuf,
@@ -152,6 +160,9 @@ async fn watch(
     ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         ticks.tick().await;
+        if nothing_to_check(&*domain, &reports) {
+            continue;
+        }
         let (domain, reports, repo, cli) = (domain.clone(), reports.clone(), repo.clone(), cli.clone());
         memory = clock::spawn_blocking(move || {
             check(&*domain, &reports, repo(), &*cli, &mut memory);

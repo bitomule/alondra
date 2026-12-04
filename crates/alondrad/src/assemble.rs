@@ -411,7 +411,17 @@ pub(crate) async fn assemble_with(
         pr_poll,
     ));
     let machine_gauges = gauges.clone();
-    tasks.spawn(machine::run(gauges, state_domain.clone(), seams.machine_published.clone()));
+    // The watch looks at each sample as it is published: the sampler and the watch wake together,
+    // and left to their tick the one that runs second decides whether a sample counts now or a
+    // whole tick later.
+    let (published, watching) = (seams.machine_published.clone(), state_domain.clone());
+    let sampled: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
+        if let Some(published) = &published {
+            published();
+        }
+        watching.machine_watch().sample_published();
+    });
+    tasks.spawn(machine::run(gauges, state_domain.clone(), Some(sampled)));
     let owners = state_domain.clone();
     client.use_pr_view(seams.github.view.clone());
     client.use_pr_images(seams.github.images.clone());

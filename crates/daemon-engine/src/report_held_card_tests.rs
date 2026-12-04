@@ -230,3 +230,25 @@ async fn an_answer_an_earlier_daemon_saw_is_not_acted_on_again() {
     assert!(world.ran().is_empty(), "the user is asked again instead");
     assert_eq!(world.open().len(), 1);
 }
+
+/// A tick with no held report and no card of ours does no check, so a daemon that idles for hours
+/// submits no job to the blocking pool every second; one that finds a report held checks it.
+#[tokio::test(start_paused = true)]
+async fn a_tick_with_nothing_held_and_no_card_checks_nothing() {
+    let world = world();
+    let looked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counting = looked.clone();
+    let domain: Arc<dyn Runtime> = world.domain.clone();
+    let repo = move || {
+        counting.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        None
+    };
+    let watcher = tokio::spawn(watch(domain, world.reports(), repo, |_: &[&str]| {}, Duration::from_secs(1)));
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    assert_eq!(looked.load(std::sync::atomic::Ordering::SeqCst), 0, "ten ticks with nothing held checked nothing");
+    world.held(CURRENT, None);
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(looked.load(std::sync::atomic::Ordering::SeqCst) >= 1, "a held report is checked at the next tick");
+    assert_eq!(world.open().len(), 1, "and its card is opened");
+    watcher.abort();
+}

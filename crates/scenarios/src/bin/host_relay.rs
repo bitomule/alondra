@@ -56,6 +56,53 @@ fn tell_interrupts(interrupted: PathBuf) {
     });
 }
 
+/// Ends this process the moment the one that started it ends, however it ends: a run killed at its
+/// time limit, or by a signal, never gets to end the relays it started, which lead groups of their
+/// own that the kill of the run's group does not reach. A relay of a scenario never outlives the run
+/// that started it; the daemon of a scenario that restarts lives in that same run. A test names
+/// another process as the one to follow in `SCENARIO_HOST_PARENT`, to end it without ending itself.
+fn end_with_parent() {
+    let named = std::env::var("SCENARIO_HOST_PARENT").ok().and_then(|pid| pid.parse::<libc::pid_t>().ok());
+    // SAFETY: getppid takes nothing; kqueue returns a new descriptor, or -1.
+    let (parent, queue) = unsafe { (named.unwrap_or_else(|| libc::getppid()), libc::kqueue()) };
+    if queue < 0 {
+        return;
+    }
+    let exit = libc::kevent {
+        ident: parent as libc::uintptr_t,
+        filter: libc::EVFILT_PROC,
+        flags: libc::EV_ADD | libc::EV_ONESHOT,
+        fflags: libc::NOTE_EXIT,
+        data: 0,
+        udata: std::ptr::null_mut(),
+    };
+    // SAFETY: one change read from `exit`, no event written.
+    let watched = unsafe { libc::kevent(queue, &exit, 1, std::ptr::null_mut(), 0, std::ptr::null()) } >= 0;
+    // A parent that ended before the watch took hold left this process to another one.
+    // SAFETY: getppid and kill (signal 0) send nothing; _exit ends the process at once.
+    let gone = || unsafe {
+        match named {
+            Some(pid) => libc::kill(pid, 0) != 0,
+            None => libc::getppid() != parent,
+        }
+    };
+    if !watched || gone() {
+        // SAFETY: _exit ends the process at once.
+        unsafe { libc::_exit(0) };
+    }
+    std::thread::spawn(move || {
+        let mut event = std::mem::MaybeUninit::<libc::kevent>::zeroed();
+        loop {
+            // SAFETY: no change read, at most one event written into `event`.
+            let seen = unsafe { libc::kevent(queue, std::ptr::null(), 0, event.as_mut_ptr(), 1, std::ptr::null()) };
+            if seen >= 1 || (seen < 0 && std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted) {
+                // SAFETY: _exit ends the process at once.
+                unsafe { libc::_exit(0) };
+            }
+        }
+    });
+}
+
 fn pipe(mut from: UnixStream, mut to: UnixStream) {
     let _ = std::io::copy(&mut from, &mut to);
     let _ = to.shutdown(std::net::Shutdown::Both);
@@ -65,6 +112,7 @@ fn pipe(mut from: UnixStream, mut to: UnixStream) {
 fn main() {
     // SAFETY: this process is still single-threaded; its socket is private from creation.
     unsafe { libc::umask(0o177) };
+    end_with_parent();
     let mut arguments = std::env::args_os().skip(1).map(PathBuf::from);
     let (Some(socket), Some(back), Some(interrupted)) = (arguments.next(), arguments.next(), arguments.next()) else {
         eprintln!("usage: host_relay <socket> <back> <interrupted>");
