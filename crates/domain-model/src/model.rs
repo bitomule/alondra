@@ -1558,6 +1558,9 @@ pub struct DomainState {
     pub requests: BTreeMap<RequestId, Request>,
     pub agents: BTreeMap<AgentId, Agent>,
     pub tasks: BTreeMap<TaskId, Task>,
+    /// Work moved to another task; the original request follows that task's outcome.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub task_absorptions: BTreeMap<TaskId, TaskId>,
     pub documents: BTreeMap<DocumentId, Document>,
     pub document_revisions: BTreeMap<DocumentRevisionId, DocumentRevision>,
     pub document_reviews: Vec<DocumentReview>,
@@ -1658,6 +1661,7 @@ impl DomainState {
             requests: BTreeMap::new(),
             agents: BTreeMap::new(),
             tasks: BTreeMap::new(),
+            task_absorptions: BTreeMap::new(),
             documents: BTreeMap::new(),
             document_revisions: BTreeMap::new(),
             document_reviews: vec![],
