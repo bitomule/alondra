@@ -1787,8 +1787,13 @@ mod tests {
     /// What a final delivery of a pull request at `sha('a')` reads: the pull request's commit
     /// against the base GitHub reports at `tip`, then the same commit at the task's worktree.
     fn delivery_readings(tip: char) -> [CommitReading; 2] {
+        readings_of('a', tip, &[])
+    }
+
+    /// The same delivery of `commit`, whose branch changed the ledger files in `stray`.
+    fn readings_of(commit: char, tip: char, stray: &[&str]) -> [CommitReading; 2] {
         let reading = |worktree: bool, tip: Option<String>| serde_json::from_value(serde_json::json!({
-            "commit": sha('a'), "worktree": worktree, "specs": true, "base": sha('b'), "tip": tip,
+            "commit": sha(commit), "worktree": worktree, "specs": true, "stray": stray, "base": sha('b'), "tip": tip,
         })).expect("a reading as the daemon writes it");
         [reading(false, Some(sha(tip))), reading(true, None)]
     }
@@ -1813,6 +1818,34 @@ mod tests {
             let held = &state.tasks[&task].validation;
             assert_eq!(held.reading_of(&sha('a'), false).and_then(|reading| reading.tip.clone()), Some(sha(tip)), "attempt {attempt}");
             assert!(held.reading_of(&sha('a'), true).is_some(), "attempt {attempt}");
+        }
+    }
+
+    /// Alondra updates the branch of a delivered task with its base and takes the base's ledger
+    /// files: the commit delivered before showed the branch's own ledger changes, and Alondra
+    /// reads the updated commit's pull request on its own. The next delivery reads that pull
+    /// request again, a reading the task already holds, and then the worktree's at the same revision.
+    #[test]
+    fn a_delivery_after_its_branch_takes_the_bases_ledger_records_its_readings_again() {
+        use crate::engine_tests::engine_fixtures::owner::{Slice, TASK};
+        let slice = Slice::new();
+        let domain: &dyn Runtime = &*slice.domain;
+        let task = TaskId::from(TASK);
+        for reading in readings_of('a', 'c', &["specs/ledger/task-flow/suites/views.toml"]) {
+            record_reading(domain, &task, reading).unwrap();
+        }
+        let [updated, _] = readings_of('e', 'd', &[]);
+        record_reading(domain, &task, updated).unwrap();
+        for attempt in 1..=2 {
+            for reading in readings_of('e', 'd', &[]) {
+                record_reading(domain, &task, reading).unwrap_or_else(|error| panic!("attempt {attempt}: {error}"));
+            }
+            let state = domain.state();
+            let held = &state.tasks[&task].validation;
+            for worktree in [false, true] {
+                let kept = held.reading_of(&sha('e'), worktree).unwrap_or_else(|| panic!("attempt {attempt}: no reading"));
+                assert!(kept.stray.is_empty(), "attempt {attempt}");
+            }
         }
     }
 
