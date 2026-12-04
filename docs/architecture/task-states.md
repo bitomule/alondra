@@ -167,7 +167,8 @@ question, work of the node's own, an input, a card or a delivery):
 | Second | A host that resumes the same session takes the place of the current one (`replaces_host`, acted on by the SDK owner); the host's end settles it |
 | Third | The open turn ends and the orchestrator gets the case, settled with a closed outcome like any stopped node |
 
-Nothing in this chain reaches the user. What the provider reported and Alondra could not apply is
+Nothing in this chain reaches the user until the task has used up its `STALL_ATTEMPTS` cases since
+it last moved on; after that the next case goes to the user, as for any stopped node. What the provider reported and Alondra could not apply is
 recorded as `EvidenceUnapplied` (`RecordUnappliedEvidence`) instead of a log line: a turn end the
 domain refused, an observation discarded whole (with whether it held a turn end), a provider
 result the normalizer could not read (Claude: a `result` that names no input of the open turn;
