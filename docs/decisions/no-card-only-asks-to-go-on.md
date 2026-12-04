@@ -1,7 +1,7 @@
 +++
 id = "no-card-only-asks-to-go-on"
 title = "No card asks the user only to let a task go on"
-status = "proposed"
+status = "accepted"
 date = "2026-12-04"
 supersedes = []
 superseded_by = ""
