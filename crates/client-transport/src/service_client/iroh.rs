@@ -52,7 +52,7 @@ impl Profile {
                     .and_then(|response| self.open_response(response, request_id, now_ms()?)),
                 )
             }
-            Ok(Reply::Refused { error, detail }) => match error.as_str() {
+            Ok(Reply::Refused { error, detail, .. }) => match error.as_str() {
                 "idempotency_conflict" => {
                     if let Some(observer) = observer { observer.received(); }
                     OverIroh::Answered(Ok((409, json!({"error": "idempotency_conflict"}))))

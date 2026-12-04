@@ -110,6 +110,12 @@ pub fn replay<A: Native>(adapter: &A, transcript: &Transcript) -> Result<Vec<Str
     Ok(facts)
 }
 
+/// Runs the transcript written in `text` through the adapter: for a provider's own test of a
+/// sequence none of the shared scenarios holds.
+pub fn replay_text<A: Native>(adapter: &A, text: &str) -> Result<Vec<String>, String> {
+    replay(adapter, &Transcript::parse(text).map_err(|error| error.to_string())?)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verdict {
     Pass,

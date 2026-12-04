@@ -49,7 +49,52 @@ impl Native for Suite {
     }
 }
 
+// spec: antigravity.conformance/simple-turn
+// spec: antigravity.conformance/several-turns
+// spec: antigravity.conformance/input-during-turn-waits-for-the-prompt
+// spec: antigravity.conformance/interrupt
+// spec: antigravity.conformance/process-dies-then-resume
+// spec: antigravity.conformance/decision-survives-restart
+// spec: antigravity.conformance/finished-input-not-taken-again
+// spec: antigravity.conformance/consumed-input-named-by-provider
+// spec: antigravity.conformance/decisions
+// spec: antigravity.conformance/usage-limit-reset-is-a-divergence
 #[test]
 fn every_scenario_of_the_suite_holds_for_antigravity() {
     alondra_provider_conformance::run(&Suite).assert_conforms();
+}
+
+/// A transcript of one input: a message chunk saying `early` naming the session before it is ready,
+/// the session opening, the prompt sent, a `session/update` for each of `updates` (its `params`),
+/// and the prompt ending.
+fn one_turn(early: &str, updates: &[Value]) -> String {
+    let ready = "40000000-0000-4000-8000-000000000001";
+    let sdk = |payload: Value| serde_json::json!({"type": "emit_inbound", "frame": {"type": "sdk", "kind": "message", "native": {"turn_id": "alondra:3"}, "payload": payload, "failures": []}});
+    let chunk = |params: Value| sdk(serde_json::json!({"jsonrpc": "2.0", "method": "session/update", "params": params}));
+    let mut lines = vec![
+        serde_json::json!({"type": "transcript_start", "provider": "antigravity", "protocol_version": 1, "sdk_version": "antigravity-acp-1", "model": "model-a", "captured_at": "2026-11-22", "scenario": "updates-of-another-session", "origin": "written"}),
+        serde_json::json!({"type": "expect_outbound", "frame": {"input": "input-1", "native": "60000000-0000-4000-8000-000000000001"}}),
+        chunk(serde_json::json!({"sessionId": ready, "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": early}}})),
+        sdk(serde_json::json!({"method": "alondra/sessionReady", "params": {"sessionId": ready, "logicalConversationId": SESSION, "cwd": "/Users/ana/work", "model": "model-a", "processGeneration": "process-1", "resumed": false, "agyVersion": "1.5.14"}})),
+        sdk(serde_json::json!({"method": "alondra/promptSent", "params": {"sessionId": ready, "inputId": "60000000-0000-4000-8000-000000000001", "turnId": "alondra:3"}})),
+    ];
+    lines.extend(updates.iter().cloned().map(chunk));
+    lines.push(sdk(serde_json::json!({"method": "alondra/promptEnded", "params": {"sessionId": ready, "inputId": "60000000-0000-4000-8000-000000000001", "turnId": "alondra:3", "stopReason": "end_turn"}})));
+    lines.iter().map(Value::to_string).collect::<Vec<_>>().join("\n")
+}
+
+// spec: antigravity.turns/updates-of-another-session-ignored
+#[test]
+fn updates_of_another_session_reach_no_fact_of_the_task() {
+    let update = |text: &str| serde_json::json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text}});
+    let ours = alondra_provider_conformance::replay_text(&Suite, &one_turn("Early", &[serde_json::json!({"sessionId": "40000000-0000-4000-8000-000000000001", "update": update("Done.")})])).unwrap();
+    assert!(ours.iter().any(|fact| fact == "ModelAnswered"), "the session's own update answers: {ours:?}");
+    let others = [
+        serde_json::json!({"sessionId": "40000000-0000-4000-8000-000000000002", "update": update("Another session")}),
+        serde_json::json!({"sessionId": null, "update": update("No session")}),
+        serde_json::json!({"sessionId": 1, "update": update("A number")}),
+        serde_json::json!({"update": update("Missing")}),
+    ];
+    let facts = alondra_provider_conformance::replay_text(&Suite, &one_turn("Early", &others)).unwrap();
+    assert_eq!(facts, ["Available", "InputHeld(input-1)", "TurnStarted(T1, input-1)", "TurnEnded(T1, Completed, reusable)", "Reconciled(idle, live=[])"], "no update of another session, nor one before the session is ready, is the task's");
 }

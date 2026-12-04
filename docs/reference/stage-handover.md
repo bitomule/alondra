@@ -23,6 +23,11 @@ go by their paths in the worktree, where Alondra already writes them; a project 
 specs out of the repository gets them under `files/tasks/<task>/specs/`. The task's folder goes
 with the task when it closes.
 
+The packet also says where every change of the approved specs stands: one asked for and waiting
+for its draft, one waiting for the user, one the user approved (with the user's words and whether
+its files are in the worktree yet) and one the user rejected. The task's record holds the user's
+answer on the card of each change decided.
+
 The packet must fit the model the new agent starts on. When the account's catalog gives that
 model's window, the budget is the window less 4,096 tokens for its answer and less the message
 that continues the task. When it does not, as for Claude, Codex and Antigravity today, the

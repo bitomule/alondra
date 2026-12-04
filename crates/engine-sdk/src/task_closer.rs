@@ -633,6 +633,7 @@ fn already_told(row: &TaskClosing, task: &Task, reason: &str) -> bool {
 }
 
 fn retry_later(timing: &Timing, now: i64, task: &Task, mut row: TaskClosing, reason: &str) -> TaskClosing {
+    log!("closing {} failed, trying again in {} s: {}", task.id, timing.retry.as_secs(), reason.trim());
     row.failures += 1;
     row.last_error = Some(reason.to_owned());
     row.next_attempt = now + millis(timing.retry);

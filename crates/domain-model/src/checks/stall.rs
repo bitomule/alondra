@@ -165,7 +165,7 @@ impl DomainState {
         let Some(t) = self.tasks.get_mut(task) else { return Ok(()) };
         t.stalls += 1;
         let (number, title) = (t.stalls, t.title.clone());
-        let delivered = !matches!(why, EmptyTurn::Unexplained | EmptyTurn::UnpresentedPr { .. } | EmptyTurn::UnrecordedValidation { .. });
+        let delivered = !matches!(why, EmptyTurn::Unexplained | EmptyTurn::UnpresentedPr { .. } | EmptyTurn::UnrecordedValidation { .. } | EmptyTurn::WaitEnded { .. });
         let waits_for_review = self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.phase() == alondra_domain::TaskPhase::Delivered);
         if number > STALL_ATTEMPTS && !waits_for_review && self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.card_owner(&card) == Some(alondra_domain::Owner::User)) {
             return self.stop_for_the_user(task, card, &why, effects);

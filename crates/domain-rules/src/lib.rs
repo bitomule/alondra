@@ -121,6 +121,8 @@ mod tests;
 #[cfg(test)]
 mod transition_cost_tests;
 #[cfg(test)]
+mod task_wait_tests;
+#[cfg(test)]
 mod turn_end_wait_tests;
 #[cfg(test)]
 mod usage_limit_tests;

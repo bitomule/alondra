@@ -530,6 +530,26 @@ async fn an_author_that_rested_before_its_change_of_role_started_hands_the_imple
     slice.domain.stop_sdk_owners();
 }
 
+// spec: stage-handover.packet/record-by-path
+#[tokio::test]
+async fn the_implementer_starts_from_the_tasks_record_without_a_word_of_the_authors_conversation() {
+    let slice = Slice::new();
+    handing_over(&slice).await;
+    let said = "I will start with the refund model";
+    slice.observer().execute("INSERT INTO task_context_items(task_id,generation,cursor,native_id,source,content,omitted_bytes,digest) VALUES(?1,1,1,'author-said','assistant',?2,0,zeroblob(32))",
+        rusqlite::params![TASK, said]).unwrap();
+    let retained: String = slice.observer().query_row("SELECT content FROM task_context_items WHERE task_id=?1 AND source='assistant' AND native_id='author-said'", [TASK], |row| row.get(0)).unwrap();
+    assert_eq!(retained, said, "the author's conversation holds what it wrote");
+    handed_over(&slice, &slice.domain).await;
+    let prompt = implementer_prompt(&slice);
+    let record = task_file(&slice, "task-records.md");
+    let records = std::fs::read_to_string(&record).expect("the task's record is written to the task's folder");
+    assert!(prompt.contains(&record.display().to_string()), "the packet names the record: {prompt}");
+    assert!(!records.contains(said), "the record holds no word of the conversation: {records}");
+    assert!(!prompt.contains(said), "the implementer never gets the author's conversation: {prompt}");
+    slice.domain.stop_sdk_owners();
+}
+
 const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
 
 /// The agent that works on the task now.

@@ -56,6 +56,17 @@ Feature: What a new stage of a task starts from
     Then the file "files/tasks/t-refund/specs/specs/billing/partial.feature" in Alondra's home holds that spec exactly
     And the implementer's packet names the full path of that file and says not to commit it
 
+  @id:every-change-of-specs
+  Scenario: The packet says where every change of the specs stands
+    Given a task in stages whose change "a1" the user approved with "Yes, refuse zero" and whose files Alondra wrote
+    And whose change "a2" the user rejected with "Zero never happens"
+    And whose change "a3" waits for the user
+    When the task hands over to its implementer
+    Then the packet says "a1" was approved with "Yes, refuse zero" and that its files are in the worktree
+    And it says "a2" was rejected with "Zero never happens" and the approved specs stay as they are
+    And it says "a3" waits for the user and that Alondra tells it what the user decides
+    And the file "task-records.md" of the task holds the user's answers on the cards of "a1" and "a2"
+
   @id:failed-validations-whole
   Scenario: Every failed validation reaches the implementer whole
     Given a task in stages whose validator ended round 2 with "billing.partial/part" unmet because "The test refunds 30 EUR, not 10 EUR"

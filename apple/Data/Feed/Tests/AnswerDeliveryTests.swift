@@ -14,6 +14,7 @@ private enum Leg: Sendable {
     case delivered
     /// The sealed bytes are too old for the relay and the Mac.
     case expired
+    case running
 }
 
 /// A Mac behind an unreliable network. Like the daemon it records every answer by its ID and
@@ -26,12 +27,17 @@ private actor UnreliableMac: ViewTransport {
     private(set) var applied: [ActionRequest] = []
     private(set) var sent: [ActionRequest] = []
     private var refusal: (any Error)?
+    private var runningLookups: Int
+    private let runningLookupError: APIError
     private let onSend: @Sendable (Int) -> Void
 
     init(submits: [Leg] = [.delivered], resends: [Leg] = [], lookupsReachable: [Bool] = [],
-         refusal: (any Error)? = nil, onSend: @escaping @Sendable (Int) -> Void = { _ in }) {
+         refusal: (any Error)? = nil, runningLookups: Int = 0, runningLookupError: APIError = .inProgress,
+         onSend: @escaping @Sendable (Int) -> Void = { _ in }) {
         self.submits = submits; self.resends = resends; self.lookupsReachable = lookupsReachable
         self.refusal = refusal; self.onSend = onSend
+        self.runningLookups = runningLookups
+        self.runningLookupError = runningLookupError
     }
 
     func fetchView(key: String, client: ViewClient, lang: String, known: String?) async throws -> ViewFetch { throw FeedError.unknownCommand }
@@ -53,6 +59,10 @@ private actor UnreliableMac: ViewTransport {
     }
 
     func lookupAction(_ request: ActionRequest, body: Data) async throws -> Recorded<ActionResponse> {
+        if runningLookups > 0 {
+            runningLookups -= 1
+            throw runningLookupError
+        }
         let reachable = lookupsReachable.isEmpty ? true : lookupsReachable.removeFirst()
         guard reachable else { throw URLError(.networkConnectionLost) }
         return records[request.commandId].map(Recorded.answered) ?? .absent
@@ -62,8 +72,11 @@ private actor UnreliableMac: ViewTransport {
         #expect(try ContractCodec.encode(request) == body)
         sent.append(request)
         onSend(sent.count)
-        if let refusal { throw refusal }
+        if let refusal { self.refusal = nil; throw refusal }
         switch leg {
+        case .running:
+            _ = try run(request)
+            throw APIError.inProgress
         case .lost: throw URLError(.networkConnectionLost)
         case .expired: throw OperationError.sealExpired
         case .replyLost:
@@ -112,6 +125,47 @@ private actor UnreliableMac: ViewTransport {
             let delay = ActionRetryPolicy.live.delay(attempt)
             #expect(delay >= .milliseconds(250) && delay <= ActionRetryPolicy.ceiling(attempt: attempt))
         }
+    }
+
+    @Test(arguments: [401, 403, 404, 409, 410, 422, 503])
+    func typedUnknownIsFinalButRunningAndLegacyUnknownKeepRetrying(status: Int) {
+        let running = APIError.from(status: status, body: Data(#"{"kind":"in_progress","error":"in_progress"}"#.utf8))
+        let unknown = APIError.from(status: status, body: Data(#"{"kind":"outcome_unknown","reason":"interrupted","error":"outcome_unknown"}"#.utf8))
+        let legacy = APIError.from(status: status, body: Data(#"{"kind":"outcome_unknown","error":"outcome_unknown"}"#.utf8))
+        #expect(ActionDeliveryDisposition(running) == .retry)
+        #expect(ActionDeliveryDisposition(unknown) == .final)
+        #expect(ActionDeliveryDisposition(legacy) == .retry)
+        let beforeKind = APIError.from(status: status, body: Data(#"{"error":"outcome_unknown"}"#.utf8))
+        #expect(ActionDeliveryDisposition(beforeKind) == .retry)
+    }
+
+    @Test(arguments: [false, true])
+    func aRunningActionWithAnExpiredSealWaitsForItsOriginalResult(legacy: Bool) async throws {
+        let mac = UnreliableMac(submits: [.running], resends: [.expired], runningLookups: 2,
+            runningLookupError: legacy ? .outcomeUnknown(reason: nil) : .inProgress)
+        let sender = ViewActionSender(transport: mac, intents: try await store(TestFiles.directory()), retryPolicy: Self.instant)
+        let prepared = try await sender.prepare(answer())
+        let response = try await sender.deliver(prepared)
+        #expect(response.outcome == .applied)
+        let sent = await mac.sent.map(\.commandId)
+        #expect(sent == Array(repeating: prepared.commandId, count: legacy ? 3 : 1),
+            "running waits for its result; legacy unknown may resend the same bytes but never replaces the ID")
+        #expect(await mac.applied.map(\.commandId) == [prepared.commandId])
+        #expect(await sender.unresolvedCommandIDs().isEmpty)
+        await settle(sender)
+    }
+
+    @Test(arguments: [401, 403, 404, 409, 410, 422, 503])
+    func aTypedUnknownEndsDeliveryAndClearsTheQueue(status: Int) async throws {
+        let error = APIError.from(status: status, body: Data(#"{"kind":"outcome_unknown","reason":"unrecorded"}"#.utf8))
+        let mac = UnreliableMac(refusal: error)
+        let sender = ViewActionSender(transport: mac, intents: try await store(TestFiles.directory()), retryPolicy: Self.instant)
+        let prepared = try await sender.prepare(answer())
+        await #expect(throws: error) { try await sender.deliver(prepared) }
+        #expect(await mac.sent.map(\.commandId) == [prepared.commandId])
+        #expect(await sender.unresolvedCommandIDs().isEmpty)
+        #expect(sender.undelivered.current.isEmpty)
+        await settle(sender)
     }
 
     @Test func aLostReplyIsReadFromTheMacsRecordAndTheAnswerRunsOnce() async throws {

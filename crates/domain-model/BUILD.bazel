@@ -111,6 +111,7 @@ filegroup(
     name = "task_flow_files",
     srcs = [
         "BUILD.bazel",
+        "src/checks.rs",
         "src/checks/open_pr.rs",
         "src/checks/spec_rules.rs",
         "src/checks/stall.rs",
@@ -118,6 +119,7 @@ filegroup(
         "src/lib.rs",
         "src/specs.rs",
         "src/lifecycle.rs",
+        "src/model.rs",
         "src/ownership.rs",
         "src/refusal.rs",
         "src/stages.rs",
