@@ -340,16 +340,20 @@ fn the_threads_of_a_process_are_read_from_the_kernel_with_their_state() {
             .unwrap(),
     );
     let state_of = |name: &str| threads(std::process::id()).into_iter().find(|thread| thread.name == name).map(|thread| thread.state);
-    let mut running = None;
-    for _ in 0..200 {
-        running = state_of("harness-spinner");
-        if running == Some(ThreadState::Running) {
-            break;
+    // A thread is named by the kernel when it starts, which a loaded Mac delays: each is read until it shows its state.
+    let reached = |name: &str, wanted: ThreadState| {
+        let mut state = None;
+        for _ in 0..2000 {
+            state = state_of(name);
+            if state == Some(wanted) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
         }
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-    assert_eq!(running, Some(ThreadState::Running), "a thread that computes runs");
-    assert_eq!(state_of("harness-sleeper"), Some(ThreadState::Waiting), "a thread that waits on a channel sleeps");
+        state
+    };
+    assert_eq!(reached("harness-spinner", ThreadState::Running), Some(ThreadState::Running), "a thread that computes runs");
+    assert_eq!(reached("harness-sleeper", ThreadState::Waiting), Some(ThreadState::Waiting), "a thread that waits on a channel sleeps");
     assert!(alondra_scenarios::cores::busy_threads(std::process::id()) >= 1);
     assert!(alondra_scenarios::cores::cpu_nanos(std::process::id()) > 0);
     stop.store(true, std::sync::atomic::Ordering::Relaxed);
