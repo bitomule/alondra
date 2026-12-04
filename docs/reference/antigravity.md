@@ -59,9 +59,12 @@ against Google's public Gemini API when it is saved and in the daily check: a ke
 will sign the account out, and a key Google refuses during a turn will hold the task like a refused
 sign-in.
 
-A Google-signed-in account reads its usage with `agy -p /usage`. Each quota pool becomes one
-window. The account stops taking tasks only when every pool ran out, and comes back at the soonest
-reset. Accounts billed per use read no usage. The decision `antigravity-quota-holds-its-group`, not
+A Google-signed-in account reads its usage with `agy -p /usage` after its check, and again in the
+account round every ten minutes when a node finished a turn on it since its last reading; an
+account no node ran on keeps only the reading of its check. Each quota pool becomes one window. The
+account stops taking tasks only when every pool ran out, and comes back at the soonest reset.
+Accounts billed per use read no usage. A task that asks for a thinking level its model does not
+offer is refused before any host starts, saying which level the model does not offer. The decision `antigravity-quota-holds-its-group`, not
 built yet, makes a turn that ends because its group's quota ran out wait for that group's reset and
 then go on by itself, while the account keeps taking tasks whose models have room.
 
@@ -76,9 +79,10 @@ Anything that keeps the session from opening refuses the input as never offered,
 says why.
 
 The host remembers which ACP session it opened, in a private file, and a later host of the same
-node resumes it, so the conversation goes on where it was. The decision
-`antigravity-handoff-when-resume-fails`, not built yet, starts a new session with the task's
-handoff ahead of the next input when `agy` no longer holds the old one. The host sends one prompt at
+node resumes it, so the conversation goes on where it was. When `agy` no longer holds that session,
+after the node's host died or after a new daemon took the host over, the new session's first prompt
+holds the node's instructions, the task's handoff and the next input, in that order (decision
+`antigravity-handoff-when-resume-fails`). The host sends one prompt at
 a time; an input offered during a turn waits for the turn to end.
 
 When `agy` asks a permission, the host turns it into a decision for the user, unless the session's

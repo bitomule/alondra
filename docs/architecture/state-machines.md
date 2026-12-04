@@ -6600,6 +6600,12 @@ truth = ["memory", "sqlite:provider_conversation_metadata", "sqlite:provider_con
 - **Codex** (`agent-host/codex-session.ts:66-560`): `opening` (`initialize -> account -> thread_resume | thread_start`), `thread`, `turn`, `queue` (max 64), `starting`, `pumping`, `closed`/`closing`, `asked`/`answered` (plans), child states. Opening deadline is 90 s (`:14`, `:164`). A queued input starts only with no open turn (`pump`, `:424-458`); one offered while a turn runs or starts is confirmed at once with `alondra/inputQueued` (`offer`). The Antigravity host does the same for an input offered during a prompt.
 - **Source of truth**: the native process; the host only carries a technical mirror.
 - **Persistence and restart**: nothing survives a host restart (the session resumes through `resume`/`thread_resume`).
+  An Antigravity host taken again after its host died (`sdk_owner::take_host_into`) or adopted by a new daemon
+  (`sdk_owner::launch_admitted`) receives the task's handoff (`provider_transition::forgotten_session_handoff`, built
+  from the task's records like a change of provider's); the host puts it after the node's instructions and before the
+  next input only when `agy` refuses to resume the session (`agent-host/antigravity-session.ts`). A handoff the records
+  cannot make leaves the host without one. Whether a provider's host does this is its adapter's
+  `hands_off_a_forgotten_session`.
 
 ### M-PROV-8 · Life of each input
 
@@ -6696,7 +6702,12 @@ truth = ["derived", "sqlite:account_usage"]
 
 - **Kind**: implicit, derived from readings. **Defined in**: `crates/core/src/usage.rs:198-300` (`AccountUsage`, `ran_out`, `exhausted_until`), `:329-358` (`record`); `crates/domain-model/src/rules.rs:3442-3453` (`RecordAccountUsage`).
 - **States per window**: Unmeasured, then With margin (`used < FULL`, not `exhausted`), then Exhausted until `resets_at` (`exhausted` or `used == FULL`, with a future reset), then Exhausted with no known time, then With margin again (`resets_at` passes, another reading arrives, or in Codex a working turn, `native_turn_worked`).
-- **Writers**: `usage_probe::measure_account` (full reading, always `exhausted:false`, `usage_probe.rs:100-121`), `usage_probe::record_limit` (orchestrator), turn observations (`store-sqlite/src/owner.rs:301-323`, `:486-497`; a turn that failed for usage holds a Codex account, and an Antigravity one only when its access reads usage with `agy -p /usage`, as a session window until its reset or that account's next reading; a key billed per use is never held, its limits being per minute), `accounts::check_current` (Codex). Codex's account check reads `account/rateLimits/read` through `ProbeReport::usage_reading` (`crates/core/src/codex_account.rs`): with `ordinaryUsageAllowed: true` it records the percentages; with `false` it records them too, plus the exhausted native-limit mark, so the account shows its current reading and stays held until a later check says `true`; with `null` (the provider does not know) it records nothing and the last reading stands. No reset time ends that hold: only Codex's answer does.
+- **Writers**: `usage_probe::measure_account` (full reading, always `exhausted:false`, `usage_probe.rs:100-121`), `usage_probe::record_limit` (orchestrator), turn observations (`store-sqlite/src/owner.rs:301-323`, `:486-497`; a turn that failed for usage holds a Codex account, and an Antigravity one only when its access reads usage with `agy -p /usage`, as a session window until its reset or that account's next reading; a key billed per use is never held, its limits being per minute), `accounts::check_current` (Codex), and `antigravity_accounts::observe` (Antigravity, from `check_current`): a Google or
+  Enterprise account's `agy -p /usage` reading after its check, and again in the account round when a node ended a turn
+  on it since its last reading. That second reading is decided by a map in memory (`antigravity_accounts::ACTIVITY`),
+  per Alondra home and account, of its last finished turn (`turn_ended`, from `wiring::feed` on `alondra/promptEnded` or
+  `alondra/promptFailed`) and its last reading; the reading is noted before it runs, so one turn leads to one reading at most. Nothing of
+  it survives a restart, and the rounds right after startup read nothing. Codex's account check reads `account/rateLimits/read` through `ProbeReport::usage_reading` (`crates/core/src/codex_account.rs`): with `ordinaryUsageAllowed: true` it records the percentages; with `false` it records them too, plus the exhausted native-limit mark, so the account shows its current reading and stays held until a later check says `true`; with `null` (the provider does not know) it records nothing and the last reading stands. No reset time ends that hold: only Codex's answer does.
 - **Invariants**: enforced in `record`: an older reading does not overwrite a newer one. A window measured after the reading's `at` stays, and a complete reading removes only windows measured before it (F-PROV-1, fixed). Readings an ended host's journal commits on adoption still carry the commit time (see F-PROV-1).
 
 ### M-PROV-14 · Orchestrator batch over the host
