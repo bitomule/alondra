@@ -4,7 +4,7 @@
   "view": "card",
   "key": "card:request-done-r-accounts",
   "client": "tui",
-  "version": "vbdbeb9cd0be72ad3",
+  "version": "v6fdd27991bcde89b",
   "cursor": "cursor-1",
   "title": "Done in part: 1 of 3 tasks was cancelled",
   "status": {
@@ -74,7 +74,7 @@
           "kind": "know",
           "need": "Read this update",
           "title_is_separate": true,
-          "why": "Ya puedes guardar dos cuentas de Claude y cambiar entre ellas en Ajustes. La documentación se dejó para más adelante.",
+          "why": "Only part of its work was finished; the rest was cancelled.",
           "meta": "Dos cuentas de Claude",
           "reply": {
             "id": "reply:request-done-r-accounts@19",
@@ -104,7 +104,7 @@
             "tone": "neutral"
           },
           "title": "Done in part: 1 of 3 tasks was cancelled",
-          "subtitle": "Ya puedes guardar dos cuentas de Claude y cambiar entre ellas en Ajustes. La documentación se dejó para más adelante.",
+          "subtitle": "Only part of its work was finished; the rest was cancelled.",
           "state": {
             "text": "Doesn't block",
             "tone": "neutral"
@@ -139,7 +139,7 @@
           "items": [
             {
               "label": "Done",
-              "value": "Guardar varias cuentas de Claude · PR #1290",
+              "value": "Guardar varias cuentas de Claude · github.com/owner/alondra#1290",
               "tone": "success",
               "link": {
                 "kind": "view",
@@ -148,7 +148,7 @@
             },
             {
               "label": "Done",
-              "value": "Cambiar de cuenta en Ajustes · PR #1291",
+              "value": "Cambiar de cuenta en Ajustes · github.com/owner/alondra#1291",
               "tone": "success",
               "link": {
                 "kind": "view",

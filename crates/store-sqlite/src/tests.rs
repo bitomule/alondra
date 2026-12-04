@@ -568,6 +568,52 @@ fn encrypted_resolution_has_a_durable_receipt_and_fences_stale_or_changed_decisi
 }
 
 #[test]
+fn older_databases_gain_an_empty_absorption_table_without_losing_tasks() {
+    let fixture = Fixture::new();
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    seeded(&mut store);
+    let expected = store.load().unwrap();
+    store.conn.execute_batch("DROP TABLE task_absorptions").unwrap();
+    drop(store);
+    for _ in 0..2 {
+        let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+        assert_eq!(store.load().unwrap(), expected);
+        assert_eq!(store.conn.query_row("SELECT count(*) FROM task_absorptions", [], |row| row.get::<_, i64>(0)).unwrap(), 0);
+    }
+}
+
+#[test]
+fn absorbed_tasks_keep_their_receiver_and_pending_request_after_reopening_sqlite() {
+    let fixture = Fixture::new();
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    seeded(&mut store);
+    let manager = Actor::Orchestrator { generation: 0 };
+    execute(&mut store, &manager, "receiver-request", Command::CreateRequest {
+        request_id: "receiver-request".into(), body: "Complete the shared work".into(),
+        auto_merge: false, maintenance: false, message: false,
+    });
+    execute(&mut store, &manager, "receiver-task", Command::CreateTask {
+        task_id: "receiver".into(), request_id: "receiver-request".into(), title: "Shared work".into(),
+        priority: Default::default(), plan_items: None, continues: None, agent_id: None,
+        review_prs: false, dependencies: BTreeSet::new(), stack: None,
+        launch: Some(LaunchPlan::new("node", "/synthetic/project")),
+    });
+    execute(&mut store, &manager, "absorb", Command::AbsorbTask {
+        task_id: "task-1".into(), into_task: "receiver".into(),
+    });
+    let expected = store.load().unwrap();
+    drop(store);
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    let loaded = store.load().unwrap();
+    assert_eq!(loaded.task_absorptions.get(&TaskId::from("task-1")), Some(&TaskId::from("receiver")));
+    assert!(!loaded.requests[&RequestId::from("request-1")].closed);
+    let outcomes = alondra_domain_model::checks::outcome_tasks(&loaded, &loaded.tasks[&TaskId::from("task-1")]);
+    assert_eq!(outcomes.iter().map(|task| task.id.clone()).collect::<Vec<_>>(), vec![TaskId::from("receiver")]);
+    assert!(!outcomes[0].over());
+    assert_eq!(loaded, expected);
+}
+
+#[test]
 fn a_reopened_store_keeps_its_rows() {
     let fixture = Fixture::new();
     let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();

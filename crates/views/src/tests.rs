@@ -10105,8 +10105,8 @@ fn an_outcome_card_names_its_request_above_and_not_in_its_headline() {
         _ => None,
     }).flatten().collect();
     assert_eq!(facts, [
-        ("Hecha: Guardar varias cuentas de Claude · PR #1290".to_owned(), Some(Link::View { key: "task:t-store".into() })),
-        ("Hecha: Cambiar de cuenta en Ajustes · PR #1291".to_owned(), Some(Link::View { key: "task:t-switch".into() })),
+        ("Hecha: Guardar varias cuentas de Claude · github.com/owner/alondra#1290".to_owned(), Some(Link::View { key: "task:t-store".into() })),
+        ("Hecha: Cambiar de cuenta en Ajustes · github.com/owner/alondra#1291".to_owned(), Some(Link::View { key: "task:t-switch".into() })),
         ("Cancelada: Documentar las cuentas".to_owned(), Some(Link::View { key: "task:t-docs".into() })),
     ]);
 }
@@ -11098,4 +11098,34 @@ fn a_task_that_went_on_in_a_new_session_says_why_in_each_language() {
     assert!(english.contains("New session: the history of the earlier one was deleted"), "{english}");
     let spanish = serde_json::to_string(&render(&state, &live, Client::Ios, Lang::Es, &format!("task:{id}"), "")).unwrap();
     assert!(spanish.contains("Sesión nueva: el historial de la anterior se borró"), "{spanish}");
+}
+
+#[test]
+fn absorbed_pending_outcomes_link_the_receiver_without_claiming_success() {
+    use alondra_domain_model::request_outcome::{After, DoneCard};
+    let mut state = outcome_state();
+    let interaction = state.interactions.get_mut(&OUTCOME_DONE_CARD.into()).unwrap();
+    let mut outcome = DoneCard::from_body(&interaction.body).unwrap();
+    outcome.tasks.truncate(1);
+    outcome.tasks[0].pending = true;
+    outcome.tasks[0].cancelled = false;
+    outcome.tasks[0].absorbed_into = Some(After { id: "t-switch".into(), title: "Contratos de tarjetas".into() });
+    outcome.tasks[0].result = Some("El arreglo ya está hecho".into());
+    outcome.summary = Some("Terminaron todas las tareas y el plan quedó entregado".into());
+    interaction.body = outcome.to_body();
+    for client in [Client::Ios, Client::Mac, Client::Tui] {
+        let view = render(&state, &LiveSnapshot::default(), client, Lang::Es,
+            &format!("card:{OUTCOME_DONE_CARD}"), "2026-10-26T10:00:00Z");
+        let text = serde_json::to_string(&view).unwrap();
+        assert!(text.contains("El trabajo continúa en otra tarea"), "{text}");
+        assert!(text.contains("Contratos de tarjetas"), "{text}");
+        assert!(!text.contains("El arreglo ya está hecho"), "{text}");
+        assert!(!text.contains("Terminaron todas las tareas"), "{text}");
+        let facts: Vec<_> = view.sections.iter().flat_map(|section| &section.items)
+            .filter_map(|item| match item { Item::Facts(facts) => Some(&facts.items), _ => None })
+            .flatten().collect();
+        assert_eq!(facts.len(), 1);
+        assert_eq!(facts[0].link, Some(Link::View { key: "task:t-switch".into() }));
+        assert_ne!(facts[0].tone, Some(Tone::Success));
+    }
 }

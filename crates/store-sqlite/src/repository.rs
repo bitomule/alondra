@@ -734,6 +734,7 @@ fn ensure_nothing_removed(before: &DomainState, after: &DomainState) -> Result<(
     kept("request", &before.requests, &after.requests)?;
     kept("agent", &before.agents, &after.agents)?;
     kept("task", &before.tasks, &after.tasks)?;
+    kept("task absorption", &before.task_absorptions, &after.task_absorptions)?;
     kept("document", &before.documents, &after.documents)?;
     kept("document revision", &before.document_revisions, &after.document_revisions)?;
     kept("pull request", &before.pull_requests, &after.pull_requests)?;
@@ -976,6 +977,12 @@ pub(super) fn save_changes(
                     params![x.id.0, serde_json::to_string(&x.specs)?],
                 )?;
             }
+        }
+    }
+    for (source, destination) in &after.task_absorptions {
+        if before.task_absorptions.get(source) != Some(destination) {
+            exec(c, "INSERT INTO task_absorptions(task_id,into_task) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET into_task=excluded.into_task",
+                params![source.0, destination.0])?;
         }
     }
     for (x, _) in changed(&before.documents, &after.documents) {
@@ -1550,6 +1557,12 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
     while let Some(row) = stored.next()? {
         let id: String = row.get(0)?;
         state.tasks.get_mut(&TaskId::from(id)).context("continuing task missing")?.continues = Some(TaskId::from(row.get::<_, String>(1)?));
+    }
+    drop(stored);
+    let mut absorptions = c.prepare("SELECT task_id, into_task FROM task_absorptions")?;
+    let mut stored = absorptions.query([])?;
+    while let Some(row) = stored.next()? {
+        state.task_absorptions.insert(TaskId::from(row.get::<_, String>(0)?), TaskId::from(row.get::<_, String>(1)?));
     }
     drop(stored);
     let mut accounts = c.prepare("SELECT task_id, account FROM task_accounts")?;

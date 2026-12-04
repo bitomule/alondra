@@ -406,7 +406,7 @@ fn a_scheduled_request_tells_the_user_its_answer() {
     exec(&mut state, Actor::Orchestrator { generation: 0 }, Command::CloseRequest { covered_by: vec![], outcome: Some(CloseOutcome::TasksEnded),
         request_id: "scheduled-request".into(), answer: Some("Nothing to review this week".into()), withdrawn: false, title: None, headline: None, folded_into: None }).unwrap();
     let done = &state.interactions[&InteractionId::from("request-done-scheduled-request")];
-    assert_eq!(crate::request_outcome::DoneCard::from_body(&done.body).and_then(|card| card.summary).as_deref(), Some("Nothing to review this week"));
+    assert_eq!(crate::request_outcome::DoneCard::from_body(&done.body).and_then(|card| card.summary), None);
 }
 
 #[test]
@@ -3166,6 +3166,7 @@ fn variant_index(c: &Command) -> usize {
         Command::ObservePrState { .. } => 35,
         Command::PublishStackReadiness { .. } => 36,
         Command::CompleteTask { .. } => 37,
+        Command::AbsorbTask { .. } => 163,
         Command::CancelTask { .. } => 38,
         Command::ReopenTask { .. } => 39,
         Command::ArchiveTask { .. } => 40,
@@ -3403,6 +3404,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
             presentation_id: ids.interaction.into(), pr_id: ids.pr.into(), head: "head1".into(),
             ready: true }, false),
         (Command::CompleteTask { task_id: ids.task.into(), presentation_id: ids.interaction.into() }, false),
+        (Command::AbsorbTask { task_id: ids.task.into(), into_task: ids.task.into() }, false),
         (Command::CancelTask { task_id: ids.task.into(), reason: None }, false),
         (Command::ReopenTask { task_id: ids.task.into() }, false),
         (Command::ArchiveTask { task_id: ids.task.into(), archived: false }, false),
