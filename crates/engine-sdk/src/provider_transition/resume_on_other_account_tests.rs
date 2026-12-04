@@ -7,14 +7,18 @@ use crate::provider_transition::TransitionsOf as _;
 use alondra_core::accounts::AccountKey;
 
 fn catalogs(world: &World) {
-    use alondra_core::model_selection::{AccountModelCatalog, CatalogModel};
     for account in [AccountId::default_account(), work()] {
-        let catalog = AccountModelCatalog {
-            account: AccountKey::new(Provider::Claude, account.clone()), revision: format!("catalog-{account}"), measured_at: 1, native_default: Some("claude-fixture".into()),
-            models: vec![CatalogModel { model: "claude-fixture".into(), display_name: "Claude fixture".into(), reasoning_efforts: vec!["high".into()], default_reasoning_effort: Some("high".into()), context_window: Some(200_000), input_modalities: vec!["text".into()], is_default: true, hidden: false }],
-        };
-        run(&world.domain, &Actor::System, &format!("catalog-{account}"), Command::RecordModelCatalog { catalog }).unwrap();
+        catalog(world, account, &["claude-fixture"]);
     }
+}
+
+fn catalog(world: &World, account: AccountId, models: &[&str]) {
+    use alondra_core::model_selection::{AccountModelCatalog, CatalogModel};
+    let catalog = AccountModelCatalog {
+        account: AccountKey::new(Provider::Claude, account.clone()), revision: format!("catalog-{account}-{}", models.join("-")), measured_at: 1, native_default: Some("claude-fixture".into()),
+        models: models.iter().map(|model| CatalogModel { model: (*model).into(), display_name: (*model).into(), reasoning_efforts: vec!["high".into()], default_reasoning_effort: Some("high".into()), context_window: Some(200_000), input_modalities: vec!["text".into()], is_default: *model == "claude-fixture", hidden: false }).collect(),
+    };
+    run(&world.domain, &Actor::System, &format!("catalog-{account}-{}", models.join("-")), Command::RecordModelCatalog { catalog }).unwrap();
 }
 
 async fn within<T>(what: &str, future: impl std::future::Future<Output = T>) -> T {
@@ -82,7 +86,11 @@ fn usage(world: &World, account: AccountId, used: f64, resets_at: Option<alondra
 
 /// The task held on "work" until `resets_at`, with "default" at `default_used` of its week.
 async fn held(default_used: f64, resets_at: Option<alondra_core::Millis>) -> World {
-    let world = within("the held task", World::new()).await;
+    held_by(World::new(), default_used, resets_at).await
+}
+
+async fn held_by(world: impl std::future::Future<Output = World>, default_used: f64, resets_at: Option<alondra_core::Millis>) -> World {
+    let world = within("the held task", world).await;
     catalogs(&world);
     usage(&world, work(), 1.0, resets_at);
     usage(&world, AccountId::default_account(), default_used, None);
@@ -137,7 +145,12 @@ async fn a_held_task_whose_cache_expires_before_a_reset_days_away_goes_on_on_the
 // spec: usage-hold.move-to-another-account/unknown-reset-moves
 #[tokio::test]
 async fn a_held_task_whose_reset_nobody_knows_goes_on_on_the_account_with_room() {
-    let world = held(0.1, None).await;
+    let refused = async {
+        let world = World::with_accounts(true);
+        world.launch_refused("rate-limited-without-reset").await;
+        world
+    };
+    let world = held_by(refused, 0.1, None).await;
     let session = world.starts()[0]["session"].as_str().unwrap().to_owned();
     assert_eq!(world.domain.state().unwrap().claude_held().into_iter().find(|held| held.task == TaskId::from(TASK)).and_then(|held| held.resets_at), None, "Claude said nothing of the reset");
     look(&world).await;
@@ -175,6 +188,9 @@ async fn a_held_task_pinned_to_a_model_the_other_account_does_not_offer_waits() 
         selection.allow_model_substitution = false;
     });
     stays_on_work(&world).await;
+    catalog(&world, AccountId::default_account(), &["claude-fixture", "claude-pinned"]);
+    look(&world).await;
+    assert!(world.domain.state().unwrap().tasks[&TaskId::from(TASK)].pending_selection.is_some(), "once the other account offers the pinned model, the task goes on there");
 }
 
 #[cfg(not(feature = "real-hosts"))]
@@ -187,4 +203,38 @@ async fn a_held_task_waits_when_the_other_account_does_not_read_its_conversation
     std::fs::DirBuilder::new().mode(0o700).create(&projects).unwrap();
     stays_on_work(&world).await;
     assert!(world.prompts().iter().all(|prompt| prompt != MOVED_ON), "no new conversation starts for it");
+}
+
+#[cfg(not(feature = "real-hosts"))]
+async fn no_card_asks_to_relaunch(world: &World) {
+    within("the start pass", crate::start_retries::react(&*world.domain, &world.home)).await.unwrap();
+    let state = world.domain.state().unwrap();
+    let facts = crate::start_failures::facts(&*world.domain, &state).unwrap();
+    assert_eq!(facts[&TaskId::from(TASK)].start, alondra_domain_model::Start::Moving, "the done move owns the task's start");
+    assert!(state.open_start_problem(&TASK.into()).is_none(), "no card asks to relaunch or cancel the task");
+}
+
+#[cfg(not(feature = "real-hosts"))]
+// spec: problem-cards.moved-task-start/moved-task-start-survives-a-restart
+#[tokio::test]
+async fn a_restart_while_a_moved_task_waits_for_a_slot_keeps_it_waiting_without_a_card() {
+    let mut world = within("the held task", World::new()).await;
+    catalogs(&world);
+    crate::provider_transition::request_resume(&*world.domain, &TASK.into(), AccountKey::new(Provider::Claude, AccountId::default_account())).unwrap();
+    assert_eq!(within("the move", advance_until_done(&world)).await, Phase::Done);
+    no_card_asks_to_relaunch(&world).await;
+    within("the restart", world.restart()).await;
+    no_card_asks_to_relaunch(&world).await;
+    assert_eq!(world.starts().len(), 1, "nothing starts while there is no slot");
+    room(&world);
+    look(&world).await;
+    within("the start on the new account", world.until(|_| world.starts().len() > 1)).await;
+    no_card_asks_to_relaunch_after_start(&world);
+    assert_eq!(world.starts().len(), 2, "exactly one host starts for it once a slot frees");
+    assert_eq!(world.domain.state().unwrap().task_account(&TASK.into()), AccountId::default_account());
+}
+
+#[cfg(not(feature = "real-hosts"))]
+fn no_card_asks_to_relaunch_after_start(world: &World) {
+    assert!(world.domain.state().unwrap().open_start_problem(&TASK.into()).is_none(), "no card about the task");
 }

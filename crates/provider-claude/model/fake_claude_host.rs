@@ -1792,6 +1792,9 @@ fn native_ids(payload: &Value) -> Value {
 /// What the API answers a turn the fake native Claude refuses, `signed-out`, `overloaded` or
 /// `rate-limited`.
 fn refusal(prompt: &str) -> Option<ApiError> {
+    if prompt.ends_with("rate-limited-without-reset") {
+        return Some(ApiError { without_reset: true, ..scripted_refusal(429) });
+    }
     [("signed-out", 401), ("overloaded", 529), ("rate-limited", 429)].into_iter()
         .find(|(script, _)| prompt.ends_with(script)).map(|(_, status)| scripted_refusal(status))
 }

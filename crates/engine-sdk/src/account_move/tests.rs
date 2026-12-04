@@ -99,9 +99,14 @@ impl World {
     /// The task starts on the work account and Claude refuses its turn with the usage limit: it
     /// waits on its limit card.
     async fn launch_limited(&self) {
+        self.launch_refused("rate-limited").await;
+    }
+
+    /// The task starts on the work account and Claude refuses its turn as `script` says.
+    async fn launch_refused(&self, script: &str) {
         let launch = crate::sdk_owner::Launch {
             task: TASK.into(), name: "release-notes".into(), directory: self.worktree.to_str().unwrap().into(),
-            prompt: "Write the release notes rate-limited".into(), plugin: self.home.join(crate::plugins::NODE),
+            prompt: format!("Write the release notes {script}"), plugin: self.home.join(crate::plugins::NODE),
             options: alondra_daemon_engine_model::LaunchOptions::default(), model: None, account: work(),
         };
         crate::sdk_owner::launch(&*self.domain, launch).await.unwrap();
