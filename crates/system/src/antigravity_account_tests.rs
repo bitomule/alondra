@@ -283,9 +283,22 @@ fn the_check_run_on_each_shared_agy_reaches_the_hosts_result() {
 fn a_key_account_authenticates_with_its_own_key_alone() {
     let fake = Fake::new();
     let folder = fake.root.join("account");
-    let report = check(&fake.probe(Access::ApiKey, json!({"signed_in": false}), Some(&folder), Some("AIza-own")));
+    let probe = fake.probe(Access::ApiKey, json!({"signed_in": false}), Some(&folder), Some("AIza-own"));
+    let report = check(&probe);
     assert!(matches!(report.check, Check::SignedIn { .. }), "{:?}", report.check);
     let trace = fake.trace();
+    // macOS gives every process `__CF_USER_TEXT_ENCODING`, and the fake's Python sets `LC_CTYPE`
+    // itself when it starts without a locale: neither comes from the daemon.
+    let set_by_the_child = ["__CF_USER_TEXT_ENCODING", "LC_CTYPE"];
+    let own: Vec<String> = std::env::vars().map(|(name, _)| name)
+        .filter(|name| !probe.launch.environment.contains_key(name) && !set_by_the_child.contains(&name.as_str())).collect();
+    assert!(!own.is_empty(), "the test process has variables of its own that agy must not get");
+    let started: Vec<_> = trace.iter().filter(|entry| entry["argv"].is_array()).collect();
+    assert!(started.len() >= 2, "both --version and acp were started: {started:?}");
+    for entry in started {
+        let reached: Vec<_> = own.iter().filter(|name| entry["env"].get(name.as_str()).is_some()).collect();
+        assert!(reached.is_empty(), "agy {} got the daemon's own {reached:?}", entry["argv"]);
+    }
     let started = trace.iter().find(|entry| entry["argv"][0] == "acp").unwrap();
     assert_eq!(started["env"]["GEMINI_API_KEY"], "AIza-own");
     assert_eq!(started["env"]["GEMINI_HOME"], folder.display().to_string());
