@@ -256,6 +256,7 @@ struct Context<'a> {
     leaks: Arc<Mutex<Vec<String>>>,
     phone: Phone,
     heads: BTreeMap<u64, String>,
+    advanced: std::collections::BTreeSet<u64>,
     /// What the daemon said when it last refused a command of a node.
     refusal: Option<String>,
     /// The capability the daemon issued to each task's node, by task.
@@ -373,6 +374,7 @@ async fn execute(
         leaks,
         phone,
         heads: BTreeMap::new(),
+        advanced: std::collections::BTreeSet::new(),
         refusal: None,
         capabilities: BTreeMap::new(),
         told: BTreeMap::new(),
@@ -582,6 +584,15 @@ impl Context<'_> {
         alondra_domain_model::hosted_pr_id(REPOSITORY_HOST, &self.scenario.world.repository, number)
     }
 
+    /// The open records of pull request `number` the task holds besides the first, with their
+    /// heads: the delivery names those, as the node's `pull_request` target does.
+    fn later_records(&self, index: usize, task: &str, number: u64) -> Result<Vec<(alondra_domain_model::PrId, String)>, ScenarioError> {
+        let state = self.daemon().domain.state().map_err(|e| Self::failed(index, e))?;
+        let Some(task) = state.tasks.get(&task.into()) else { return Ok(Vec::new()) };
+        let first = self.pr_id(number);
+        Ok(state.open_prs(task).filter(|pr| pr.number == number && pr.id != first).map(|pr| (pr.id.clone(), pr.head.clone())).collect())
+    }
+
     /// The subject a case names a card by: `pr7` stands for the card of the scenario's PR 7.
     fn subject(&self, named: &str) -> String {
         match named.strip_prefix("pr").and_then(|number| number.parse().ok()) {
@@ -698,8 +709,13 @@ impl Context<'_> {
             Step::Present { task, id, prs, text, body, refused, scenarios, links, says, omits, naming_head } => {
                 let mut targets = Vec::new();
                 for number in prs {
-                    let head = if self.origins.contains_key(task) { self.github.head_of(*number) } else { self.head(index, *number)? };
-                    targets.push(DeliveryTarget::PullRequest { pr_id: self.pr_id(*number), head });
+                    let records = self.later_records(index, task, *number)?;
+                    if records.is_empty() {
+                        let head = if self.origins.contains_key(task) || self.advanced.contains(number) { self.github.head_of(*number) } else { self.head(index, *number)? };
+                        targets.push(DeliveryTarget::PullRequest { pr_id: self.pr_id(*number), head });
+                    } else {
+                        targets.extend(records.into_iter().map(|(pr_id, head)| DeliveryTarget::PullRequest { pr_id, head }));
+                    }
                 }
                 targets.extend(text.iter().map(|text| DeliveryTarget::Text { text: text.clone() }));
                 let evidence: Vec<alondra_domain_model::Evidence> = scenarios.iter()
@@ -756,6 +772,14 @@ impl Context<'_> {
                     let commit = self.github.open_pr(*number, head, base);
                     self.github.set_draft(*number, *draft);
                     self.heads.insert(*number, commit);
+                }
+                GithubChange::Advance { number } => {
+                    self.github.set_head(*number, &format!("{:040x}", 0xad0000 + index));
+                    self.advanced.insert(*number);
+                }
+                GithubChange::CheckOut { task, branch } => {
+                    let dir = self.worktrees.get(task).ok_or_else(|| Self::failed(index, format!("task {task} has no worktree")))?;
+                    self.github.check_out(dir, branch);
                 }
                 GithubChange::MarkReady { number } => self.github.set_draft(*number, false),
                 GithubChange::MergeExternally { number } => self.github.merge_externally(*number),
@@ -2006,6 +2030,13 @@ impl Context<'_> {
                 let actual = domain_state.pull_requests.get(&self.pr_id(*pr)).map(|pr| pr.task_id.0.clone());
                 if actual.as_deref() != Some(task.as_str()) {
                     return Err(failed(format!("pull request {pr} belongs to {task}"), format!("{actual:?}")));
+                }
+            }
+            Expect::OpenRecords { pr, task, records } => {
+                let domain_state = self.daemon().domain.state().map_err(|e| ScenarioError::Invalid(e.to_string()))?;
+                let actual = domain_state.tasks.get(&task.as_str().into()).map_or(0, |held| domain_state.open_prs(held).filter(|record| record.number == *pr).count());
+                if actual != *records {
+                    return Err(failed(format!("task {task} holds {records} open records of pull request {pr}"), actual.to_string()));
                 }
             }
             Expect::PrHead { pr, task, moved } => {
