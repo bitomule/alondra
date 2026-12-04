@@ -712,7 +712,7 @@ truth = ["derived", "sqlite:lifecycle_current_execution", "sqlite:lifecycle_exec
 | Turn / OwnWork | WorkEnded [it runs it] | removes work, adds a continuation; empty OwnWork → Continuation |
 | Turn | TurnEnded | OwnWork / Continuation / Awaiting(await) / Resting; Resting in Executing → wake (≤3 in a row), resume, or Unheard card |
 | ≠ Turn | TurnEnded | opens an "unseen" turn and closes it (never refused) |
-| Reserved/Available | HostEnded / HostStopped | cuts Turn/OwnWork/Continuation → Resting (or Awaiting(Instruction) if the user stopped it without a pause); callbacks drained |
+| Reserved/Available | HostEnded / HostStopped | cuts Turn/OwnWork/Continuation → Resting (or Awaiting(Instruction) if the user stopped it without a pause); callbacks drained. A `HostEnded` with `stalled` (no resume, not forced, the task below `STALL_ATTEMPTS`: `domain-model/src/lifecycle.rs::record_host_ended`) makes its Unheard card the orchestrator's, a stall case, not the user's (`observations.rs:511-512`, `:702`) |
 | Turn{stop:Running} | InterruptAccepted | stop = InterruptAccepted |
 | takeover None/Unanswered | TakenOver | Pending; **Pending → `RepeatedTakeover` (refusal)** |
 | takeover Pending | TakeoverUnanswered | Unanswered; otherwise `InvalidState` (refusal) |
@@ -751,8 +751,12 @@ truth = ["derived", "sqlite:task_stalls", "sqlite:disk_room"]
   (`UnrecordedValidation`), a node with a registered PR it never presented is told to present it (`UnpresentedPr`),
   and a node whose turn ended waiting for tasks nothing holds any more (cancelled, over, or no longer something its
   task waits for, `wait_end_told`, `domain-model/src/lifecycle.rs:2003-2025`) is told that wait is over and why
-  (`WaitEnded`). Like `UnpresentedPr` and `UnrecordedValidation`, a `WaitEnded` stop counts toward `STALL_ATTEMPTS`
-  (`checks/stall.rs:168`).
+  (`WaitEnded`). A turn Claude Code or Codex ends as failed is a stop like an empty turn (`failed_as_stop`): the node
+  is woken with its code (`Failed`) and, past the wakes, the orchestrator gets a case. A session whose host ended
+  with nothing to resume it, or whose resumed session closed again before it finished a turn, is not woken: its
+  end opens the orchestrator's case at once (`SessionEnded`, `again` for the second, `after_merge` quoting the work
+  it ran after the merge). Like `UnpresentedPr` and `UnrecordedValidation`, a `WaitEnded`, `Failed` or
+  `SessionEnded` without `after_merge` stop counts toward `STALL_ATTEMPTS` (`checks/stall.rs:168-169`).
 - **Cases and the limit** (`Task.stalls`, table `task_stalls`): each stop after the wakes opens a case the
   orchestrator settles only with an instruction; `close` is refused with `stall_never_closes` (decision
   `a-stopped-node-is-never-closed`) and a case Alondra leaves unsettled tells the node to go on, or leaves a delivery
