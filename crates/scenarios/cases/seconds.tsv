@@ -25,13 +25,13 @@ claude-api-errors-raise-a-card-only-when-they-persist	1.09
 codex-turn-cut-and-resumed	0.98
 disk-wait-names-the-holders-and-frees-a-cancelled-task	2.80
 draft-pr-delivery-refused-until-ready	0.77
-held-task-goes-on-in-the-same-conversation-on-another-account	3.00
-held-task-keeps-its-account-while-its-cache-outlives-the-limit	3.00
+held-task-goes-on-in-the-same-conversation-on-another-account	0.34
+held-task-keeps-its-account-while-its-cache-outlives-the-limit	1.27
 integrated-delivery-presented-again-is-a-report	2.62
 login-expired-holds-only-its-account	1.22
 manually-opened-pr-is-never-adopted	0.89
 merge-waits-for-the-review-github-requires	0.57
-moved-task-starts-without-a-relaunch-card	3.00
+moved-task-starts-without-a-relaunch-card	0.65
 new-session-that-hit-the-limit-goes-on-itself	2.47
 one-task-refused-while-others-work-asks-after-the-probe	0.55
 orchestrator-leaves-a-task-question-to-its-node	0.29
@@ -46,7 +46,7 @@ report-held-by-a-changed-repository-asks-where-it-goes	0.30
 requesting-changes-on-a-delivery-takes-the-task-out-of-review	2.19
 restart-loses-a-host-and-a-retake-brings-it-back	1.98
 restart-mid-turn-keeps-the-work	1.61
-resumed-task-goes-on-on-another-account	3.00
+resumed-task-goes-on-on-another-account	60.06
 role-change-waits-for-the-account-limit-reset	5.00
 spec-diagrams-and-mockups-are-approved-written-and-validated	5.32
 spec-plan-approved-writes-the-specs-before-the-implementer	3.09
