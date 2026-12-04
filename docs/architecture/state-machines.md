@@ -1896,7 +1896,7 @@ truth = ["derived"]
 
 | From | Event [guard] | To | Effect |
 |---|---|---|---|
-| paused | `returns()` / `resumed` [not a `Disk` pause whose turn an owned host still runs] | queued as `Key::Resume` | |
+| paused | `returns()` / `resumed` [not a `Disk` pause whose turn an owned host still runs; not a `Declared` pause whose task has running work (`runs_own_work`), unless the user resumed it] | queued as `Key::Resume` | |
 | queued | admitted | running | `resume_locked` removes the pause; `hand_pauses` emits `Resumed` |
 
 - **A `Disk` pause and the turn it lets end**: the floor holds only the next turn, so a `Disk` pause
@@ -3136,7 +3136,10 @@ truth = ["file:machine-incident.json", "file:admission.json"]
   - a session the engine no longer knows (no `turn` and no `is_closed`, for example after a restart) stays in
     `declared` forever. Harmless: it only supplies the names for a card that no longer exists;
   - `release_declared` is only called with `fixed`, which is dead (see M-ENGINE-11). `Declared` pauses depend only
-    on their grace (M-ENGINE-2).
+    on their grace (M-ENGINE-2), and on the node having no work of its own running: a node whose own run is alive
+    (suites waiting in the build queue) stays paused, since the machine having room is not what it waits for and
+    waking it ended its turn with the run still queued and the unpresented pull request reminder firing. The pause
+    ends when that run does.
 
 ### M-ENGINE-13 · Disk stretches per volume and estimates per project (implicit)
 
