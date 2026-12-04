@@ -1,7 +1,7 @@
 //! The task flow, the rules suite of the component `task-flow`: a task without stages proposes and
 //! validates its own specs, a task that continues another takes over its work, a cancel or a close
 //! ends a task, and what the component's rules may reach.
-use super::lifecycle_tests::{assert_aggregate_rules, deliver, exec, last, must, node, sdk_turn, task, user, world};
+use super::lifecycle_tests::{assert_aggregate_rules, deliver, exec, last, must, node, sdk_turn, task, user, working_after_the_merge, world};
 use super::spec_tests::{admit, answer, begin, implementing, told, PARTIAL_PATH};
 use super::specs_tests::{changes, Mem, REFUNDS, REFUNDS_PATH, SETTINGS};
 use super::*;
@@ -1506,6 +1506,7 @@ fn the_validator_the_disk_paused_resumes_once_there_is_room() {
     assert!(DISK_ROOM_AGAIN.contains("no room") && DISK_ROOM_AGAIN.contains("run again what was cut"));
 }
 
+// spec: task-flow.stall/delivered-node-owing-nothing-is-not-paused
 #[test]
 fn a_node_that_delivered_and_ends_its_turn_is_not_paused_for_the_disk() {
     let mut s = delivered_staged_mid_turn();
@@ -1517,6 +1518,42 @@ fn a_node_that_delivered_and_ends_its_turn_is_not_paused_for_the_disk() {
     must(&mut s, Actor::System, Command::RecordDiskRoom { short: false });
     assert!(!matches!(last(&s, "t"), LifecycleRecord::Told { text: Some(text), .. } if text == DISK_ROOM_AGAIN), "{:?}", last(&s, "t"));
     assert_eq!(s.lifecycle_of(&"t".into()).unwrap().pending_inputs().len(), pending, "nobody is told the disk has room");
+}
+
+/// A delivery that still owes work waits for the disk when its turn ends empty, like a task in
+/// progress: the user sent it back, or it runs the work it declared for after the merge.
+// spec: task-flow.stall/delivery-owing-work-is-paused
+#[test]
+fn a_delivery_that_owes_work_waits_for_the_disk_when_its_turn_ends() {
+    for case in ["changes", "after the merge"] {
+        let mut s = world();
+        match case {
+            "changes" => {
+                sdk_turn(&mut s, "t", "a");
+                deliver(&mut s, "t", "a", "result");
+                must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
+                let instruction = Instruction::Changes;
+                must(&mut s, user(), Command::SubmitFeedback { merge_failure: None, attachments: vec![], presentation_id: "result".into(),
+                    targets: vec![DeliveryTarget::Text { text: "Done".into() }], body: "Pass the MCP variables too".into(), instruction });
+                must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: instruction.message("Pass the MCP variables too"), from_user: false, answers: None });
+            }
+            _ => {
+                working_after_the_merge(&mut s);
+                must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
+                must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: "Go on with the release".into(), from_user: false, answers: None });
+            }
+        }
+        let replayed = replay(&"t".into(), &s.lifecycle_journal[&TaskId::from("t")]).unwrap();
+        let told = replayed.pending_inputs()[0].as_str().to_owned();
+        must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![
+            RuntimeObservation::TurnStarted { turn: "turn-2".into(), input: told },
+        ] });
+        must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
+        must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-2".into(), failure: None, failed: None });
+        assert!(matches!(last(&s, "t"), LifecycleRecord::TurnEnded { awaits: Some(_), .. }), "{case}: {:?}", last(&s, "t"));
+        assert!(s.waits_for_disk(), "{case}");
+        assert_aggregate_rules(&s);
+    }
 }
 
 // spec: task-flow.stall/room-on-disk-resumes
