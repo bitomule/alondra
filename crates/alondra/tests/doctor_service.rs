@@ -2,6 +2,11 @@
 //! on the PATH, an `sfltool` script there that only records being run, and a fake daemon that holds the HOME lock, answers
 //! `/daemon` and, on SIGUSR1, exits with 75 after starting the successor launchd would start.
 //! One test per case; each Mac owns its processes and its folder, removed on success and failure.
+//!
+//! No test races the clock: every wait for a daemon that must start, answer or leave lasts
+//! `PATIENCE`, far longer than a Mac under any load needs, and ends the moment it is satisfied. Only a
+//! daemon that never leaves (`--ignore-usr1`) makes `ALONDRA_SERVICE_LEAVE_SECS` short, and the verdict
+//! of one that answers wrongly comes from its repeated answers, not from a limit.
 
 #[path = "../../test_support.rs"]
 mod test_support;
@@ -17,6 +22,9 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 const LABEL: &str = "dev.alondra.alondrad";
+
+/// The most any wait lasts; each one stops as soon as what it waits for happens.
+const PATIENCE: Duration = Duration::from_secs(120);
 
 const LAUNCHCTL: &str = r#"
 echo "$*" >> "$STATE/launchctl.log"
@@ -61,6 +69,7 @@ fn script(path: &Path, body: &str) {
 struct Mac {
     root: test_support::Directory,
     port: u16,
+    leave_secs: std::cell::Cell<Option<&'static str>>,
     children: std::cell::RefCell<Vec<Child>>,
 }
 
@@ -75,7 +84,7 @@ impl Mac {
         script(&root.join("tools/launchctl"), LAUNCHCTL);
         script(&root.join("tools/sfltool"), SFLTOOL);
         let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        let mac = Self { root, port, children: Default::default() };
+        let mac = Self { root, port, leave_secs: Default::default(), children: Default::default() };
         mac.set_installed("0.3.20");
         mac
     }
@@ -114,8 +123,9 @@ impl Mac {
             .env("ALONDRA_PORT", self.port.to_string())
             .env("ALONDRA_BIN", self.root.join("bin"))
             .env("ALONDRA_LANG", "en")
-            .env("ALONDRA_SERVICE_WAIT_SECS", "6")
+            .env("ALONDRA_SERVICE_WAIT_SECS", PATIENCE.as_secs().to_string())
             .env("FORCE_DEV_INSTALL", "1")
+            .envs(self.leave_secs.get().map(|secs| ("ALONDRA_SERVICE_LEAVE_SECS", secs)))
             .env("STATE", self.state())
             .env("LABEL", LABEL)
             .env("FAKE_DAEMON", std::fs::canonicalize(env!("CARGO_BIN_EXE_fake_daemon")).unwrap())
@@ -147,8 +157,8 @@ impl Mac {
     }
 
     fn daemon_version(&self) -> Option<String> {
-        let mut stream = TcpStream::connect_timeout(&([127, 0, 0, 1], self.port).into(), Duration::from_secs(1)).ok()?;
-        stream.set_read_timeout(Some(Duration::from_secs(2))).ok()?;
+        let mut stream = TcpStream::connect_timeout(&([127, 0, 0, 1], self.port).into(), PATIENCE).ok()?;
+        stream.set_read_timeout(Some(PATIENCE)).ok()?;
         stream.write_all(b"GET /daemon HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n").ok()?;
         let mut reply = String::new();
         stream.read_to_string(&mut reply).ok()?;
@@ -164,10 +174,10 @@ impl Mac {
         let pid = child.id();
         self.children.borrow_mut().push(child);
         let started = Instant::now();
-        while !self.state().join("pids").join(pid.to_string()).exists() && started.elapsed() < Duration::from_secs(10) {
+        while !self.state().join("pids").join(pid.to_string()).exists() && started.elapsed() < PATIENCE {
             std::thread::sleep(Duration::from_millis(20));
         }
-        while !self.holds_home() && started.elapsed() < Duration::from_secs(10) {
+        while !self.holds_home() && started.elapsed() < PATIENCE {
             std::thread::sleep(Duration::from_millis(20));
         }
         pid
@@ -205,7 +215,7 @@ impl Drop for Mac {
             let _ = child.wait();
         }
         let started = Instant::now();
-        while self.pids().iter().any(|pid| unsafe { libc::kill(*pid, 0) == 0 }) && started.elapsed() < Duration::from_secs(5) {
+        while self.pids().iter().any(|pid| unsafe { libc::kill(*pid, 0) == 0 }) && started.elapsed() < PATIENCE {
             std::thread::sleep(Duration::from_millis(20));
         }
     }
@@ -354,10 +364,22 @@ fn a_holder_that_ignores_sigusr1_is_ended_so_the_service_takes_the_home() {
     mac.set_installed("0.3.20");
     mac.launches("0.3.20", &[]);
     let holder = mac.daemon("0.3.19", &["--silent", "--ignore-usr1"]);
+    mac.leave_secs.set(Some("3"));
 
     let (output, after) = mac.doctor(&["--fix", "--yes"]);
     assert_eq!(check(&after, "service")["status"], "pass", "{after}\n{}", stderr(&output));
     assert!(!stderr(&output).contains("did not stop"), "an ended holder is not reported as running: {}", stderr(&output));
     assert!(!mac.alive(holder));
+    assert_eq!(mac.daemon_version().as_deref(), Some("0.3.20"));
+}
+
+#[test]
+fn a_daemon_that_holds_the_home_long_before_it_listens_is_waited_for() {
+    let mac = Mac::new();
+    mac.set_installed("0.3.20");
+    mac.launches("0.3.20", &["--bind-delay-ms", "2000"]);
+
+    let (output, doc) = mac.doctor(&["--fix", "--yes"]);
+    assert_eq!(check(&doc, "service")["status"], "pass", "{doc}\n{}", stderr(&output));
     assert_eq!(mac.daemon_version().as_deref(), Some("0.3.20"));
 }

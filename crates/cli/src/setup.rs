@@ -488,11 +488,22 @@ fn listening_process(port: u16) -> Result<i32> {
         .ok_or_else(|| anyhow::anyhow!(trf!("nothing listens on port {port}", "nada escucha en el puerto {port}")))
 }
 
-/// How long `doctor --fix` waits for a daemon to start, to leave or to answer. `ALONDRA_SERVICE_WAIT_SECS`
-/// shortens it for the tests that wait for a daemon that never does.
+fn seconds_from(variable: &str, default: Duration) -> Duration {
+    std::env::var(variable).ok().and_then(|v| v.parse::<f64>().ok())
+        .filter(|s| *s > 0.0).map(Duration::from_secs_f64).unwrap_or(default)
+}
+
+/// How long `doctor --fix` waits for a daemon to start and to answer. `ALONDRA_SERVICE_WAIT_SECS`
+/// sets it: the tests give a Mac too busy to schedule the daemon all the time it needs.
 pub(crate) fn service_wait() -> Duration {
-    std::env::var("ALONDRA_SERVICE_WAIT_SECS").ok().and_then(|v| v.parse::<f64>().ok())
-        .filter(|s| *s > 0.0).map(Duration::from_secs_f64).unwrap_or(Duration::from_secs(30))
+    seconds_from("ALONDRA_SERVICE_WAIT_SECS", Duration::from_secs(30))
+}
+
+/// How long `doctor --fix` waits for a daemon to leave, or to die after SIGKILL, before it calls it
+/// stuck. It is `ALONDRA_SERVICE_LEAVE_SECS`, else the same as `service_wait`: a test with a daemon
+/// that never leaves shortens only this one.
+pub(crate) fn service_leave_wait() -> Duration {
+    seconds_from("ALONDRA_SERVICE_LEAVE_SECS", service_wait())
 }
 
 fn send(pid: i32, signal: i32) -> std::io::Result<()> {
@@ -848,7 +859,7 @@ impl Installation {
         hand_over_to_launchd(
             self.job_loaded(),
             || self.bootstrap(),
-            || leave_for_launchd(daemon, service_wait(), LEAVE_INTERVAL),
+            || leave_for_launchd(daemon, service_leave_wait(), LEAVE_INTERVAL),
         )?;
         self.record_brew_keg()
     }
@@ -874,7 +885,7 @@ impl Installation {
             self.bootstrap()?;
         }
         for holder in holders {
-            end_stuck(holder, service_wait(), LEAVE_INTERVAL)?;
+            end_stuck(holder, service_leave_wait(), LEAVE_INTERVAL)?;
         }
         self.record_brew_keg()
     }

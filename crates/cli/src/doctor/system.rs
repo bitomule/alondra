@@ -11,7 +11,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use super::Action;
-use super::checks::{Served, served};
+use super::checks::{Served, served, wait_until_served};
 use crate::client::Client;
 use crate::setup;
 
@@ -300,25 +300,23 @@ impl Real {
         })
     }
 
-    /// Returns once the daemon answers with the installed version under launchd; a daemon that
-    /// answers with something else is waited for until the time runs out, then named.
+    /// Returns once the daemon answers with the installed version under launchd. One that does not
+    /// answer at all is waited for until the time runs out; one that answers with something else is
+    /// named once its answer settles.
     fn wait_for_daemon(&self) -> Result<()> {
         let started = Instant::now();
         let client = Client::new(Duration::from_millis(500));
         let installed = if self.sandbox.is_some() { None } else { self.installed_version() };
         let supervision = self.sandbox.is_none();
-        let mut last = Served::Silent;
-        while started.elapsed() < setup::service_wait() {
-            if let Ok(info) = client.get::<Value>("/daemon") {
-                last = served(&info, installed.as_deref(), supervision);
-                if last == Served::Running {
-                    return Ok(());
-                }
-            }
-            std::thread::sleep(Duration::from_millis(500));
-        }
+        let last = wait_until_served(
+            setup::service_wait(),
+            || started.elapsed(),
+            || client.get::<Value>("/daemon").map_or(Served::Silent, |info| served(&info, installed.as_deref(), supervision)),
+            || std::thread::sleep(Duration::from_millis(500)),
+        );
         match last {
-            Served::Silent | Served::Running => bail!(tr!("Alondra didn't start.", "Alondra no ha arrancado.")),
+            Served::Running => return Ok(()),
+            Served::Silent => bail!(tr!("Alondra didn't start.", "Alondra no ha arrancado.")),
             Served::Version(running) => {
                 let installed = installed.unwrap_or_default();
                 bail!(trf!("alondrad answers with {running}, not the installed {installed}", "alondrad responde con {running}, no con la versión instalada {installed}"))
