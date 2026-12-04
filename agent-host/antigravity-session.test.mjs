@@ -332,7 +332,7 @@ test('a new session is kept only once the prompt carrying its instructions is se
 // spec: antigravity.permissions/never-an-always-option
 // spec: antigravity.permissions/stale-or-repeated-answer-refused
 test('an input offered during a turn is sent only after agy answers the prompt', { timeout: 30000 }, async (t) => {
-  const always = [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'always', name: 'Always allow', kind: 'allow_always' }, { optionId: 'deny', name: 'Deny', kind: 'reject_once' }];
+  const always = [{ optionId: 'always', name: 'Always allow', kind: 'allow_always' }, { optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'deny', name: 'Deny', kind: 'reject_once' }];
   const f = fixture(t, { script: [[{ permission: { command: 'make test', options: always } }, { message: 'Done' }, { end: 'end_turn' }]] });
   await f.session.offer(input(3), 'First');
   const asked = await f.next((event) => event.type === 'decision_requested');
@@ -424,7 +424,8 @@ test('an Alondra MCP tool is allowed without a card in auto mode and asked in pl
 // spec: antigravity.permissions/own-tools-never-ask-the-user
 test('an Alondra MCP tool is allowed without a card when agy offers no auto mode', { timeout: 30000 }, async (t) => {
   // assumption: agy names a tool of Alondra's MCP server `mcp_alondra_<tool>`.
-  const f = fixture(t, { script: [[{ permission: { name: 'mcp_alondra_present_result' } }, { end: 'end_turn' }]] });
+  const options = [{ optionId: 'always', name: 'Always allow', kind: 'allow_always' }, { optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'deny', name: 'Deny', kind: 'reject_once' }];
+  const f = fixture(t, { script: [[{ permission: { name: 'mcp_alondra_present_result', options } }, { end: 'end_turn' }]] });
   await f.session.offer(input(3), 'Deliver');
   await f.next(method('alondra/promptEnded'));
   assert.deepEqual(responseTo(f.messages(), '1').result, { outcome: { outcome: 'selected', optionId: 'allow' } });
