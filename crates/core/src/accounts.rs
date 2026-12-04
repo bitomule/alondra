@@ -698,7 +698,7 @@ pub struct AntigravityStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unavailable: Option<crate::antigravity_account::Unavailable>,
     /// Google's public Gemini API refused the key the account keeps: it stays signed out until
-    /// another key is saved.
+    /// Google accepts its key, a new one or the same one at a later check.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub key_refused: bool,
 }
