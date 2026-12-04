@@ -500,14 +500,6 @@ impl Slice {
             .collect()
     }
 
-    /// What the turn-end card of the task asks the user.
-    pub fn turn_end_need(domain: &DomainRuntime) -> String {
-        let read = domain.read();
-        let state = read.state();
-        let card = state.interactions.values().find(|card| card.id.0.starts_with(&format!("{TURN_ENDED_PREFIX}{TASK}-"))).expect("a turn-end card");
-        card.card.effective_title().replace(&state.tasks[&TaskId::from(TASK)].title, "<title>")
-    }
-
     pub fn decision_cards(domain: &DomainRuntime) -> Vec<DecisionCard> {
         let read = domain.read();
         read.state()
@@ -979,18 +971,6 @@ impl<H: Hosts> Slice<H> {
     }
 }
 
-
-/// The task is cancelled from its turn-end card, which stays answered with that choice.
-pub fn assert_cancelled_from_its_card<H: Hosts>(slice: &Slice<H>, reply: &serde_json::Value) {
-    assert_eq!(reply["outcome"], "applied", "{reply}");
-    let state = slice.domain.state().unwrap();
-    assert!(state.tasks[&TaskId::from(TASK)].cancelled(), "the task is cancelled");
-    let cards: Vec<_> = state.interactions.values()
-        .filter(|card| card.id.0.starts_with(&format!("{TURN_ENDED_PREFIX}{TASK}-")))
-        .map(|card| (matches!(&card.payload, InteractionPayload::Question { answer: Some(answer), .. } if answer.option_id == alondra_domain_model::CANCEL_TASK), card.withdrawn))
-        .collect();
-    assert!(cards.contains(&(true, false)), "the card keeps the user's choice: {cards:?}");
-}
 
 impl<H: Hosts> Slice<H> {
     /// Launches task `task` of the request told `prompt`, and reads its host until `done`.

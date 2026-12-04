@@ -874,10 +874,12 @@ pub enum RuntimeFact {
     /// The execution's host ended (no process holds its lock any more), and its native Claude
     /// with it: the turn, the work and the questions it had open ended too. When that leaves
     /// nothing to explain the task's next step, a host that resumes the same session goes on with
-    /// `resume` when there is one, and the task waits on `unheard_card` otherwise.
+    /// `resume` when there is one, and the task waits on `unheard_card` otherwise: the
+    /// orchestrator's when the end `stalled`, with nothing for the user to decide.
     HostEnded {
         unheard_card: InteractionId,
         resume: Option<InputId>,
+        stalled: bool,
     },
     /// The execution had no host of its own and Alondra took it over with a new one. Until that
     /// host shows a fact, another takeover is refused: it would change nothing.

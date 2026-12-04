@@ -209,7 +209,7 @@ fn consuming_a_reply_to_a_merged_pr_does_not_replace_the_answer_it_is_owed() {
 }
 
 #[test]
-fn confirming_cleanup_retires_a_host_loss_that_reused_an_unheard_card() {
+fn confirming_cleanup_retires_the_case_of_a_host_that_ended_on_the_work_after_the_merge() {
     let mut s = accepted_in_an_open_turn();
     let task_id = TaskId::from(TASK);
     must(&mut s, node(NODE), Command::DeclarePostMergeWork {
@@ -224,20 +224,17 @@ fn confirming_cleanup_retires_a_host_loss_that_reused_an_unheard_card() {
     let ended = s.lifecycle_of(&task_id).unwrap();
     let card = ended.cards().into_iter().find_map(|(id, reason)|
         (reason == alondra_domain::WaitReason::Unheard).then(|| id.clone()))
-        .expect("the ended host leaves the declared work on an unheard card");
-    assert_eq!(ended.card_owner(&card), Some(alondra_domain::Owner::User));
-    assert_eq!(s.interactions[&card].system_card, Some(SystemCard::SessionEnded));
-    assert!(!retakes(&s.interactions[&card]));
+        .expect("the ended host leaves the declared work on a case");
+    assert_eq!(ended.card_owner(&card), Some(alondra_domain::Owner::Orchestrator));
+    assert_eq!(s.interactions[&card].system_card, Some(SystemCard::Stalled));
 
-    must(&mut s, Actor::System, Command::RecordHostLost {
+    let lost = must(&mut s, Actor::System, Command::RecordHostLost {
         task_id: task_id.clone(), reason: "The replacement host could not start".into(), quiet: false, signed_out: false, node: None,
     });
+    assert!(!notifies_user(&lost), "the orchestrator already has the case");
     let before = s.lifecycle_of(&task_id).unwrap();
-    assert_eq!(before.cards(), [(&card, alondra_domain::WaitReason::Unheard)],
-        "host loss reuses the actual obligation instead of creating a pause");
-    assert_eq!(before.card_owner(&card), Some(alondra_domain::Owner::User));
-    assert_eq!(s.interactions[&card].system_card, Some(SystemCard::SessionEnded));
-    assert!(retakes(&s.interactions[&card]));
+    assert_eq!(before.cards(), [(&card, alondra_domain::WaitReason::Unheard)], "host loss adds nothing to the case");
+    assert_eq!(s.interactions[&card].system_card, Some(SystemCard::Stalled));
     let pending = before.pending_inputs().into_iter().cloned().collect::<Vec<_>>();
     let activity = before.activity();
     let execution = before.execution().cloned();

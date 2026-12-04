@@ -2964,6 +2964,11 @@ mod step_fixtures;
 #[path = "sdk_owner/tests.rs"]
 mod tests;
 #[cfg(test)]
+#[cfg(feature = "whole-engine")]
+#[cfg(not(feature = "codex"))]
+#[path = "sdk_owner/carry_on_tests.rs"]
+mod carry_on_tests;
+#[cfg(test)]
 #[cfg(any(feature = "codex", feature = "real-hosts"))]
 #[path = "sdk_owner/codex_tests.rs"]
 mod codex_tests;

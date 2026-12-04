@@ -10824,36 +10824,26 @@ fn a_session_without_read_receipts_does_not_block_scheduled_followup_messages() 
 #[test]
 fn host_recovery_cards_use_plain_localized_content_in_the_list_and_detail() {
     use alondra_domain_model::{Actor, Command, SystemCard};
-    for legacy in [false, true] {
-        let mut state = presented_pr();
-        if legacy {
-            execute(&mut state, Actor::Agent { agent_id: "a".into() }, Command::DeclarePostMergeWork {
-                task_id: "t".into(), reason: Some("Publish the release".into()), waits_for: vec![],
-            });
-            execute(&mut state, Actor::System, Command::RecordHostEnded {
-                task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false,
-            });
-        }
-        execute(&mut state, Actor::System, Command::RecordHostLost {
-            task_id: "t".into(), reason: "StaleOwner: the provider rejected the execution token".into(), quiet: false, signed_out: false, node: None,
-        });
-        let id = state.interactions.values().find(|i| alondra_domain_model::retakes(i)).unwrap().id.clone();
-        assert_eq!(state.interactions[&id].system_card, Some(if legacy { SystemCard::SessionEnded } else { SystemCard::HostLost { signed_out: false } }));
-        let live = LiveSnapshot::default();
-        for client in [Client::Tui, Client::Mac, Client::Ios] {
-            for lang in [Lang::En, Lang::Es] {
-                let list = if client == Client::Mac { "sidebar" } else { "home" };
-                for key in [list.to_owned(), format!("card:{id}")] {
-                    let view = render(&state, &live, client, lang, &key, "");
-                    let shown = serde_json::to_string(&view).unwrap();
-                    assert!(!shown.contains("StaleOwner") && !shown.contains("execution token"), "{client:?} {key}: {shown}");
-                    let localized = if lang == Lang::Es { "Alondra no ha podido continuar" } else { "Alondra could not continue" };
-                    assert!(shown.contains(localized), "{client:?} {key}: {shown}");
-                }
+    let mut state = presented_pr();
+    execute(&mut state, Actor::System, Command::RecordHostLost {
+        task_id: "t".into(), reason: "StaleOwner: the provider rejected the execution token".into(), quiet: false, signed_out: false, node: None,
+    });
+    let id = state.interactions.values().find(|i| alondra_domain_model::retakes(i)).unwrap().id.clone();
+    assert_eq!(state.interactions[&id].system_card, Some(SystemCard::HostLost { signed_out: false }));
+    let live = LiveSnapshot::default();
+    for client in [Client::Tui, Client::Mac, Client::Ios] {
+        for lang in [Lang::En, Lang::Es] {
+            let list = if client == Client::Mac { "sidebar" } else { "home" };
+            for key in [list.to_owned(), format!("card:{id}")] {
+                let view = render(&state, &live, client, lang, &key, "");
+                let shown = serde_json::to_string(&view).unwrap();
+                assert!(!shown.contains("StaleOwner") && !shown.contains("execution token"), "{client:?} {key}: {shown}");
+                let localized = if lang == Lang::Es { "Alondra no ha podido continuar" } else { "Alondra could not continue" };
+                assert!(shown.contains(localized), "{client:?} {key}: {shown}");
             }
         }
-        assert!(state.interactions[&id].body.contains("StaleOwner"), "the diagnostic is retained");
     }
+    assert!(state.interactions[&id].body.contains("StaleOwner"), "the diagnostic is retained");
 }
 
 fn start_problem_read_fixture() -> DomainState {

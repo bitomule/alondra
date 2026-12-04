@@ -64,6 +64,7 @@ impl TaskLifecycle {
             return self.unchanged(cursor);
         }
         let stopped_host = matches!(&fact, RuntimeFact::HostStopped { .. });
+        let stalled_end = matches!(&fact, RuntimeFact::HostEnded { stalled: true, .. });
         let host_resume = match &fact {
             RuntimeFact::HostEnded { resume, .. } => resume.clone(),
             _ => None,
@@ -507,6 +508,9 @@ impl TaskLifecycle {
                 execution.host_released = false;
                 if cut || !ended_callbacks.is_empty() {
                     resting_card = Some(unheard_card);
+                    if stalled_end {
+                        unheard_owner = Owner::Orchestrator;
+                    }
                 }
                 resume_instead = resume;
             }
@@ -678,9 +682,9 @@ impl TaskLifecycle {
                     delivered.decisions.entry(card.id.clone()).or_insert(card);
                 }
                 // The work after the merge can only be reported by the session that ran it: once
-                // that session ends, a resumed one goes on with it or the user is asked how it goes
-                // on. What the session was doing for the user on the delivery goes on the same way
-                // when a resumed session is told to; without one, the delivery is the user's again.
+                // that session ends, a resumed one goes on with it or, when it cannot, the case goes to
+                // the orchestrator. What the session was doing for the user on the delivery goes on the
+                // same way when a resumed session is told to; without one, the delivery is the user's again.
                 if let Some(id) = host_end.filter(|_| {
                     (owes_post_merge || cut_by_end)
                         && delivered.decisions.is_empty()
@@ -695,7 +699,7 @@ impl TaskLifecycle {
                                 Card {
                                     id,
                                     reason: WaitReason::Unheard,
-                                    owner: Owner::User,
+                                    owner: if stalled_end { Owner::Orchestrator } else { Owner::User },
                                     callback: None,
                                 },
                             );
