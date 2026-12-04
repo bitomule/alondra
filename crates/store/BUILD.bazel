@@ -73,6 +73,13 @@ filegroup(
     visibility = ["//:__pkg__", "//crates/engine-kernel-api:__pkg__"],
 )
 
+# The task-flow contradiction journal suite tests here: the spec engine validates it.
+filegroup(
+    name = "task_flow_files",
+    srcs = ["src/codec.rs"],
+    visibility = ["//:__pkg__"],
+)
+
 # The crate's production sources: the crash report's log catalog reads them, and fails on a test
 # file among them.
 filegroup(

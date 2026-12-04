@@ -4572,6 +4572,10 @@ truth = ["sqlite:provider_observations", "sqlite:provider_observation_heads", "s
   `provider_observation_immutable`) and deletes those of non-current executions (`crates/store/src/retention.rs:33-50`).
 - **Result**: cursors without jumps or undetected duplicates; after deleting rows of non-current executions,
   `accept_observation` already rejects with `StalePermit` before looking at the cursor.
+- **Discard**: when the owner discards an observation whole, it records it in `provider_discarded_observations` and
+  also stages `RecordUnappliedEvidence` on the task's lifecycle: `TurnEnd` if the skipped observation ended a turn,
+  `Unreadable` otherwise (`Witnessing`, `crates/agent-application/src/lib.rs:238-269`;
+  `crates/store-sqlite/src/owner.rs:676-696`). If the lifecycle refuses that record too, the owner only logs it.
 
 ### M-STORE-6 · Orchestrator batches in the store (`orchestrator_batch_runs/effects/reports/tool_operations/decisions`, `orchestrator_deliveries`)
 
@@ -6658,7 +6662,7 @@ truth = ["sqlite:provider_normalization_checkpoints"]
 - **Source of truth**: `provider_normalization_checkpoints` (one row per run, cursor = the observation's). It is rebuilt observation by observation; there is no cache.
 - **State**: `turn` (`LogicalTurn`), `work`, `woken`, `taken`, `finished`, `asked`, `isolated`, `pr_commands`, `pr_close_commands`, `mcp_calls`, `listed`, `running`, `limit_resets_at`, `seen_tasks`, `initialized`.
 - **Special transitions**: first cursor of a continued host: `forget_ended_host` clears `turn`, `work`, `woken`, `taken`, `finished`, `listed`, `running` (`:94-103`, `:242-244`), but **not** `asked`, `isolated`, `pr_commands`, `pr_close_commands`, `mcp_calls`, `limit_resets_at` (F-PROV-3). Last events of an ended host (`host_ended`): native exit and iterator end produce no facts (`:249-253`).
-- **Rejected**: an `Unsupported`/`InvalidObservation` error from the fold restores the previous checkpoint and leaves the observation **without facts and without a record** (`:283-289`); issue #328 is open. An error of another kind propagates and the owner discards the observation with a reason (`sdk_owner.rs:2454-2459`).
+- **Rejected**: an `Unsupported`/`InvalidObservation` error from the fold restores the previous checkpoint. The observation then yields no facts, unless it was the SDK `Result` event: that one yields `UnreadTurnEnd` (`:261`, `:294-297`), which the lifecycle records as evidence it could not apply (`EvidenceUnapplied`, or a `Contradicted` record while a turn is open; `agent-application/src/lib.rs:463`). An error of another kind propagates and the owner discards the observation with a reason (`sdk_owner.rs:2454-2459`); the discard also records `RecordUnappliedEvidence` on the task's lifecycle (M-STORE-5).
 - **Invariants**: accepting facts from another run is impossible by construction. The event must match task, node, conversation, instance, generation, host and fence (`:224-235`), the store requires the run to be the current one (`lib.rs:1100`), and the previous checkpoint must be at `cursor-1`.
 - **Since #537 and #540** (at `68770a298`): `pr_commands` is gone. An older checkpoint's set is read into `_pr_create_commands` and never written again (`normalizer.rs:58-61`), so a `gh pr create` result emits nothing; only a successful `gh pr close` still yields `PullRequestsChanged` (`note_pr_commands`, `pull_request_facts`, `:1014-1038`). `LogicalTurn` keeps `error_detail` and `error_said` next to `error` (`:122-151`); a root assistant message without `error` after one with it clears all three and emits `ModelAnswered` if not yet emitted (`:829-855`), so the turn ends `Completed` instead of `ApiFailed` (M-ENGINE-28). Turns that end at a new `init` or at `idle` build their failure the same way (`api_failure`, `:891-894`).
 
@@ -6674,7 +6678,7 @@ truth = ["sqlite:provider_normalization_checkpoints"]
 - **State**: `thread`, `process`, `turn`, `idled`, `work`, `asked`, `accepted`, `accepted_plans`, `queued`, `input_starts`, `continuation(s)`, `child_*`, `model*`, `blocked_policy`.
 - **Since phase 3 of the provider adapters work**: `queued` holds the inputs the host confirmed queued during a turn (`Input { stage: Accepted }` once); `inputAccepted` of a queued input names nothing again; a thread idle while a turn started for an accepted input is still open, or while an input is queued, is reconciled only after that turn ends (`fold`, `end_turn`). The first cursor of a continued host and a new `processGeneration` clear `queued`.
 - **Special transitions**: first cursor of a continued host clears turn, work, starts and children (`:136`); `alondra/threadReady` with another `processGeneration` also clears `asked`, `accepted` and `accepted_plans` (`:166-170`).
-- **Rejected**: fold errors propagate and the owner discards the observation with a record (`discarded_observations`).
+- **Rejected**: fold errors propagate and the owner discards the observation with a record (`discarded_observations`) and a `RecordUnappliedEvidence` on the task's lifecycle (M-STORE-5). A `turn/completed` whose status is none of `completed`, `interrupted` or `failed` is not an error: it yields `UnreadTurnEnd` and the turn stays open (`:310-323`).
 - **Invariants**: facts from another run are refused as in M-PROV-9; it also ignores events of a thread that is not the root (`fold`, `:192`).
 
 ### M-PROV-11 · Codex host process and native life

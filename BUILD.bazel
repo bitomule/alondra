@@ -104,6 +104,7 @@ filegroup(
         "//crates/engine-sdk:spec_writes_files",
         "//crates/engine-sdk:task_flow_files",
         "//crates/store:stage_handover_files",
+        "//crates/store:task_flow_files",
         "//crates/views:account_usage_files",
         "//crates/daemon-engine:account_usage_files",
         "//crates/engine-sdk:account_usage_files",
