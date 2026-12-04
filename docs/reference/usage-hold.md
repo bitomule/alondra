@@ -67,9 +67,11 @@ reset time is known, the rest of the app says so instead of sending the user to 
 status header reads «Sin margen de uso · sigue cuando una cuenta tenga margen», a queued task that
 has not started reads «Sin margen de uso · arranca cuando una cuenta tenga margen», and the notice
 to the phone reads «Sin margen de uso: sigue cuando una cuenta tenga margen». A usage reading with
-room on any account lets new work start; a task already held keeps waiting for its own account.
-With no signed-in account at all (signed out, turned off or pay per use) the texts still say to
-check Accounts, and a known reset time is still shown as the hour the limit ends.
+room on any account lets new work start; a task already held goes on with an account of its
+provider that has room, in its own conversation, when waiting would lose its prompt cache (as
+"When a held task goes on on another account" says), and otherwise keeps waiting for its own
+account. With no signed-in account at all (signed out, turned off or pay per use) the texts still
+say to check Accounts, and a known reset time is still shown as the hour the limit ends.
 
 ## The card of a provider hold
 <!-- section: usage-hold.hold-card-overview explains: usage-hold.hold-card, decision:a-screen-treats-every-provider-alike -->
