@@ -2101,6 +2101,17 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   (`Transitions.fences`) and are rebuilt with `ensure_fence`.
 - **Rules**: any `Err` from `advance` leads to `abort()` in `pass` (`:521-526`). `Kind::Model` in transfer phases
   is always rejected: transfer is disabled.
+- **`Kind::Refresh`**: a new session of the same account and model takes the task over from its
+  records (`request_refresh`, `Anew`). Two causes request it: the prompt cache of a large
+  conversation expired (M-ENGINE-25), with the conversation before it in a file; or a host that
+  replaces an ended one would resume a session whose history Claude no longer has
+  (`session_refresh::missing_history`, `claude_history::diagnose`), with no conversation file. The
+  second stages `RecordFreshSession` with the cause in the same owner transaction, kept in
+  `task_fresh_sessions` and shown in the task's detail; it is refused for a session that never
+  started a turn (`ran_a_turn`), and is not requested again for an execution whose earlier
+  `Refresh` ended `Aborted`: that execution resumes and ends on the lost-host card. An abort's
+  `AbortTaskSelection` clears `fresh_session`, so the task never says a new session took over when
+  none did.
 - **`Kind::Stage`** (M-LIFE-15): the change of role of a staged task. It may change account,
   provider and model. At `Draining` it waits until the source rests with nothing pending
   (`stage_drained`: no turn, no own work, no card it waits on, no doubt, no input sent to it) and
@@ -3535,6 +3546,8 @@ At the audited commit (kept for history; the current state is the last bullet):
     called inside the dispatch's handoff gate): a Claude conversation of at least 100 000 tokens whose cache expired
     and that has a pending input starts a new session through a `Refresh` provider transition instead of resuming
     (`starts_anew`, `:28-31`). Without a stored reading it derives one from the session's transcript.
+    Before that, a host that replaces an ended one first checks the session's history is in the
+    profile Claude starts with; when it is not, a `Refresh` starts whatever the cache (M-ENGINE-7).
   - **Upgrade**: a `Compacted` record committed before #507 keeps its staged `/compact` input, which still reaches
     the host once (M-LIFE-1).
   - No invalid state found.

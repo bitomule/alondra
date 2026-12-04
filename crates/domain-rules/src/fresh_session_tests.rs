@@ -21,6 +21,16 @@ fn only_alondra_records_why_a_new_session_took_the_task_over() {
 }
 
 #[test]
+fn a_new_session_that_did_not_take_the_task_over_leaves_no_reason_behind() {
+    let mut s = world();
+    task(&mut s, "t", None);
+    must(&mut s, Actor::System, fresh(MissingHistory::TranscriptDeleted));
+    let selection = s.tasks[&TaskId::from("t")].selection.clone();
+    must(&mut s, Actor::System, Command::AbortTaskSelection { task_id: "t".into(), selection, refused: None });
+    assert_eq!(s.tasks[&TaskId::from("t")].fresh_session, None, "the task resumes its session, so it says no new one took over");
+}
+
+#[test]
 fn a_cancelled_task_takes_no_new_session() {
     let mut s = world();
     task(&mut s, "t", None);

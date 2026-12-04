@@ -4259,6 +4259,7 @@ pub(crate) fn apply(
             let task = domain.tasks.get_mut(task_id).expect("checked above");
             task.selection = selection.clone();
             task.pending_selection = None;
+            task.fresh_session = None;
             if refused.is_some() { task.move_refused = refused.clone(); }
         }
         Command::RecordDoubtfulHandoff { task_id, generation, input, text, resumes, .. } => {
