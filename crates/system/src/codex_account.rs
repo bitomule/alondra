@@ -114,20 +114,6 @@ impl Probe {
     }
 
     pub(crate) fn rpc(&mut self, method: &str, params: Value) -> Result<Value, String> {
-        match self.answer(method, params)? {
-            Ok(result) => Ok(result),
-            Err(error) if self.fixture_diagnostics => {
-                let code = error["code"].as_i64().unwrap_or(0);
-                let detail: String = error["message"].as_str().unwrap_or("Unspecified fixture error").chars().filter(|character| !character.is_control()).take(256).collect();
-                Err(format!("Codex refused {method}: native RPC {code}: {detail}"))
-            }
-            Err(_) => Err(format!("Codex refused {method}")),
-        }
-    }
-
-    /// Codex's answer to `method`: its result, or the error object it answered with. Only a Codex
-    /// that does not answer, or answers neither, fails.
-    pub(crate) fn answer(&mut self, method: &str, params: Value) -> Result<Result<Value, Value>, String> {
         self.sequence += 1;
         let id = self.sequence;
         self.send(json!({"id":id,"method":method,"params":params}))?;
@@ -142,9 +128,14 @@ impl Probe {
             };
             if message["id"].as_u64() == Some(id) && message.get("method").is_none() {
                 if let Some(error) = message.get("error") {
-                    return Ok(Err(error.clone()));
+                    if self.fixture_diagnostics {
+                        let code = error["code"].as_i64().unwrap_or(0);
+                        let detail: String = error["message"].as_str().unwrap_or("Unspecified fixture error").chars().filter(|character| !character.is_control()).take(256).collect();
+                        return Err(format!("Codex refused {method}: native RPC {code}: {detail}"));
+                    }
+                    return Err(format!("Codex refused {method}"));
                 }
-                return message.get("result").cloned().map(Ok).ok_or_else(|| format!("Codex did not return a result for {method}"));
+                return message.get("result").cloned().ok_or_else(|| format!("Codex did not return a result for {method}"));
             }
             if message.get("method").is_some() && message.get("id").is_some() {
                 self.send(json!({"id":message["id"],"error":{"code":-32601,"message":"Account probes do not handle interactive requests"}}))?;
@@ -183,8 +174,7 @@ fn retained_thread_on(clock: Clock, executable: &Path, environment: &BTreeMap<St
     let mut process = Probe::start(command, PROBE_TIMEOUT, clock)?;
     process.rpc("initialize", json!({"clientInfo":{"name":"alondra","title":"Alondra","version":env!("CARGO_PKG_VERSION")},"capabilities":{"experimentalApi":true}}))?;
     process.send(json!({"method":"initialized"}))?;
-    // Codex answering with an error is Codex saying it keeps no such thread.
-    let Ok(result) = process.answer("thread/read", json!({"threadId":thread,"includeTurns":false}))? else { return Ok(false) };
+    let result = process.rpc("thread/read", json!({"threadId":thread,"includeTurns":false}))?;
     if result["thread"]["id"].as_str() != Some(thread) || result["thread"]["cwd"].as_str() != Some(directory) { return Ok(false); }
     let Some(path) = result["thread"]["path"].as_str().map(Path::new).filter(|path| normal_absolute(path)) else { return Ok(false) };
     use std::os::unix::fs::MetadataExt as _;

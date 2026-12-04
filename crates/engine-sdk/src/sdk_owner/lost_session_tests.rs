@@ -23,16 +23,64 @@ fn claude_selection() -> alondra_core::model_selection::TaskSelection {
 /// The task's node, launched on Claude's fixture model, works in its first turn: its session and
 /// its driver.
 fn working(slice: &Slice) -> (String, Driver) {
-    enable(slice);
-    claude_ready(slice);
-    let mut driver = start_bound(slice.domain.clone(), &slice.backend, Launch {
-        task: TASK.into(), name: "Release notes".into(), directory: slice.worktree.to_str().unwrap().into(), prompt: "consume-and-hold".into(), plugin: slice.plugin.clone(),
-        options: LaunchOptions { provider: Provider::Claude, model: Some("claude-fixture".into()), effort: Some("high".into()), selection: Some(claude_selection()), ..LaunchOptions::default() },
-        model: None, account: AccountId::default_account(),
-    }, capabilities(), None, None).unwrap();
+    let mut driver = launched(slice, "consume-and-hold");
     slice.until_working(&mut driver);
     let session = slice.starts().last().unwrap()["session"].as_str().unwrap().to_owned();
     (session, driver)
+}
+
+/// The task's node launched on Claude's fixture model with `prompt`.
+fn launched(slice: &Slice, prompt: &str) -> Driver {
+    enable(slice);
+    claude_ready(slice);
+    start_bound(slice.domain.clone(), &slice.backend, Launch {
+        task: TASK.into(), name: "Release notes".into(), directory: slice.worktree.to_str().unwrap().into(), prompt: prompt.into(), plugin: slice.plugin.clone(),
+        options: LaunchOptions { provider: Provider::Claude, model: Some("claude-fixture".into()), effort: Some("high".into()), selection: Some(claude_selection()), ..LaunchOptions::default() },
+        model: None, account: AccountId::default_account(),
+    }, capabilities(), None, None).unwrap()
+}
+
+const BRANCH: &str = "worktree-sdk-slice";
+
+/// Runs git in `worktree`, as the task's node does, and returns what it printed.
+fn git(worktree: &std::path::Path, arguments: &[&str]) -> String {
+    let output = std::process::Command::new("/usr/bin/git").arg("-C").arg(worktree)
+        .args(["-c", "user.name=Ana", "-c", "user.email=ana@example.com", "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main"])
+        .args(arguments).env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", "/dev/null").output().unwrap();
+    assert!(output.status.success(), "git {arguments:?}: {}", String::from_utf8_lossy(&output.stderr));
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+/// The task's worktree is a repository on its branch, whose last commit was never pushed: it has
+/// no remote. Returns that commit.
+fn on_its_branch_with_a_commit_not_pushed(slice: &Slice) -> String {
+    git(&slice.worktree, &["init", "-q", "-b", BRANCH]);
+    std::fs::write(slice.worktree.join("release.md"), "notes").unwrap();
+    git(&slice.worktree, &["add", "release.md"]);
+    git(&slice.worktree, &["commit", "-q", "-m", "Write the release notes"]);
+    git(&slice.worktree, &["rev-parse", "HEAD"])
+}
+
+const PLAN: &str = "decide:plan # Release notes\n\n- [ ] Write the notes of version 2.4\n";
+
+/// The task's node asked the user to approve its plan, and the user approved it: the node works on,
+/// its driver.
+fn working_on_its_approved_plan(slice: &Slice) -> (String, Driver) {
+    let mut driver = launched(slice, PLAN);
+    slice.until(&mut driver, |slice| !Slice::open_decision_cards(&slice.domain).is_empty());
+    let card = Slice::open_decision_cards(&slice.domain).remove(0);
+    slice.answer(&card, Hold::APPROVE, None).unwrap();
+    assert!(slice.domain.state().unwrap().checklists.contains_key(&TaskId::from(TASK)), "the user approved the plan");
+    let session = slice.starts().last().unwrap()["session"].as_str().unwrap().to_owned();
+    (session, driver)
+}
+
+/// The task's node registered its pull request "example/repo#7".
+fn with_its_pull_request(slice: &Slice, driver: &Driver) {
+    slice.run(&Actor::Agent { agent_id: driver.agent().clone() }, "register", Command::RegisterPr {
+        task_id: TASK.into(), pr_id: "pr-7".into(), host: "github.com".into(), repository: "example/repo".into(),
+        number: 7, head: "head-a".into(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None,
+    });
 }
 
 fn transcript(slice: &Slice, session: &str) -> Option<std::path::PathBuf> {
@@ -171,32 +219,53 @@ fn two_new_sessions_that_did_not_start_wait_on_the_card_until_the_user_tries_aga
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lost_conversation_starts_no_host_that_resumes_it_and_goes_on_in_one_new_session_from_its_records() {
     let slice = Slice::new();
-    let (session, mut driver) = working(&slice);
+    let head = on_its_branch_with_a_commit_not_pushed(&slice);
+    let (session, mut driver) = working_on_its_approved_plan(&slice);
+    with_its_pull_request(&slice, &driver);
     std::fs::write(slice.worktree.join("notes.txt"), "draft").unwrap();
+    let before = slice.starts();
     lose_conversation(&slice, &session);
     host_ends(&slice, &mut driver);
     let replaced = driver.replace_ended_host(&slice.backend, Some(&slice.plugin));
     let goes_on = replaced.err().expect("no host takes the place of the ended one");
     assert!(goes_on.goes_on(), "nothing failed: {}", goes_on.why);
-    assert_eq!(slice.starts().len(), 1, "no host was started to resume the lost session");
+    assert_eq!(slice.starts().len(), before.len(), "no host was started to resume the lost session");
     assert_eq!(lost_changes(&slice.database).len(), 1);
     assert!(user_cards(&slice.domain).is_empty(), "{:?}", user_cards(&slice.domain));
 
     tell(&slice, TASK, "Run the failing test again").await;
     until_taken(&slice, &slice.domain, "Run the failing test again").await;
     let starts = slice.starts();
-    assert_eq!(starts.len(), 2, "one new session: {starts:?}");
-    assert_ne!(starts[1]["session"].as_str(), Some(session.as_str()));
-    assert!(starts[1]["resume"].is_null(), "the new session resumes nothing: {starts:?}");
+    assert_eq!(starts.len(), before.len() + 1, "one new session: {starts:?}");
+    let (first, new) = (&before[0], starts.last().unwrap());
+    assert_ne!(new["session"].as_str(), Some(session.as_str()));
+    assert!(new["resume"].is_null(), "the new session resumes nothing: {starts:?}");
+    assert_eq!(new["cwd"], first["cwd"], "the new session runs in the same worktree path");
+    assert_eq!(new["config"], first["config"], "the new session runs on the same account's profile");
+    let state = slice.domain.state().unwrap();
+    let task = &state.tasks[&TaskId::from(TASK)];
+    assert_eq!(task.account_key(), AccountKey::native(Provider::Claude), "the same account");
+    let effective = task.selection.as_ref().and_then(|selection| selection.effective.as_ref()).expect("the new session's model");
+    assert_eq!((effective.model.model.as_str(), effective.reasoning_effort.as_deref()), ("claude-fixture", Some("high")), "the same model");
+    let agent = task.agent_id.clone().unwrap();
+    let options = LaunchOptions::load(&slice.backend.state_root.join(state.lifecycle_of(&TaskId::from(TASK)).unwrap().execution().unwrap().instance().as_str())).unwrap();
+    assert_eq!((options.provider, options.selection.and_then(|selection| selection.effective).map(|model| model.model.model)), (Provider::Claude, Some("claude-fixture".to_owned())), "{agent} runs the same model");
+
     let prompts = slice.prompts();
-    let records = slice.domain.home().join("files/tasks").join(TASK).join(RECORDS);
-    assert!(records.exists(), "the task's records are written to its folder");
-    let first = prompts.iter().find(|prompt| prompt.contains(records.to_str().unwrap())).unwrap_or_else(|| panic!("the first input names the task's records: {prompts:?}"));
-    assert!(first.contains("`git status`"), "the first input asks to look at the uncommitted work first: {first}");
-    assert!(first.contains(slice.worktree.to_str().unwrap()), "the first input names the worktree: {first}");
+    let folder = slice.domain.home().join("files/tasks").join(TASK);
+    let (records, plan) = (folder.join(RECORDS), folder.join("approved-plan.md"));
+    assert!(records.exists() && plan.exists(), "the task's records and its plan are written to its folder");
+    assert!(std::fs::read_to_string(&plan).unwrap().contains("Write the notes of version 2.4"), "the plan the user approved");
+    let first_input = prompts.iter().find(|prompt| prompt.contains(records.to_str().unwrap())).unwrap_or_else(|| panic!("the first input names the task's records: {prompts:?}"));
+    for named in [plan.to_str().unwrap(), &format!("Branch: {BRANCH}"), "https://github.com/example/repo/pull/7", slice.worktree.to_str().unwrap(), "`git status`"] {
+        assert!(first_input.contains(named), "the first input names {named}: {first_input}");
+    }
+    assert!(first_input.find("`git status`") < first_input.find("Write the notes of version 2.4"), "it looks at the uncommitted work before anything else: {first_input}");
     assert_eq!(times(&prompts, "Run the failing test again"), 1, "{prompts:?}");
     assert!(user_cards(&slice.domain).is_empty(), "no card is raised: {:?}", user_cards(&slice.domain));
     assert_eq!(std::fs::read_to_string(slice.worktree.join("notes.txt")).unwrap(), "draft", "the worktree is kept");
+    assert_eq!(git(&slice.worktree, &["rev-parse", "HEAD"]), head, "the commit not pushed is still the branch's head");
+    assert_eq!(git(&slice.worktree, &["rev-parse", "--abbrev-ref", "HEAD"]), BRANCH);
     assert_eq!(lost_changes(&slice.database).len(), 1);
     slice.domain.stop_sdk_owners();
 }
@@ -216,6 +285,35 @@ async fn a_host_that_ends_while_its_conversation_is_there_is_replaced_by_one_tha
     assert_eq!(starts.last().unwrap()["resume"].as_str(), Some(session.as_str()), "the same session resumes: {starts:?}");
     assert!(lost_changes(&slice.database).is_empty());
     slice.domain.stop_sdk_owners();
+}
+
+// spec: session-recovery.lost-conversation/present-conversation-retries-as-before
+// Claude Code keeps the transcript, but Claude no longer opens the session: every new host ends
+// before its session opens. Hosts that resume it are put in place as before, four in a row, and
+// then the task waits on the card that says Alondra could not resume its session.
+#[tokio::test(flavor = "multi_thread")]
+async fn hosts_that_keep_ending_while_the_conversation_is_there_resume_it_four_times_then_wait_on_the_card() {
+    let slice = Slice::new();
+    let (session, driver) = working(&slice);
+    slice.kill_host_and_daemon(driver);
+    slice.hosts.forget(&session);
+    assert!(transcript(&slice, &session).is_some(), "the conversation is there");
+    let restarted = slice.restart();
+    restarted.enable_sdk(slice.backend.clone());
+    let resumed = slice.take_over(&restarted);
+    let mut changed = restarted.subscribe();
+    let owner = Owner::spawn(resumed);
+    let reader = Arc::clone(&restarted);
+    tokio::time::timeout(std::time::Duration::from_secs(120), changed.wait_for(|_| open_card(&reader, alondra_domain_model::HOST_LOST_PREFIX).is_some())).await
+        .expect("the task ends on its card").unwrap();
+    let resuming: Vec<_> = slice.starts().into_iter().filter(|start| start["resume"].as_str() == Some(session.as_str())).collect();
+    assert_eq!(resuming.len(), SILENT_HOSTS + 1, "4 hosts in a row resume the same session: {:?}", slice.starts());
+    assert_eq!(slice.starts().len(), 1 + SILENT_HOSTS + 1, "every host after the first resumes it: {:?}", slice.starts());
+    let card = open_card(&restarted, alondra_domain_model::HOST_LOST_PREFIX).unwrap();
+    assert_eq!(card.card.title.as_deref(), Some("“Write the release notes” stopped: Alondra could not resume its session"));
+    assert!(lost_changes(&slice.database).is_empty(), "no new session is started");
+    drop(owner);
+    assert!(lost_changes(&slice.database).is_empty());
 }
 
 // spec: session-recovery.lost-conversation/unknown-resumes-as-before
@@ -302,10 +400,23 @@ async fn the_second_new_session_goes_on_from_the_lost_host_when_the_first_one_ne
     assert_eq!(steps(&slice.database).iter().filter(|(_, phase)| phase == "target_admitted").count(), 1, "{:?}", steps(&slice.database));
 
     slice.hosts.hosts.set_unstartable(false);
-    let scope = AuthorityScope::new(slice.domain.state().unwrap().data_epoch.clone()).unwrap();
-    slice.domain.own(scope, |owner| crate::provider_transition::request_lost(owner, &TASK.into(), first.source.clone(), 2)).unwrap();
-    let second = crate::provider_transition::advance(&runtime(&slice.domain), &TASK.into()).await;
-    assert!(matches!(second, Ok(crate::domain_store::provider_transition::Phase::TargetAdmitted)), "the second new session is fenced by the lost host's end: {second:?}");
+    let aborted_at = first.at.expect("when the first new session was given up");
+    let waits = adopt(slice.domain.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).err().expect("no host starts before the wait ends");
+    assert!(waits.goes_on(), "{}", waits.why);
+    assert_eq!(crate::provider_transition::lost_due_at(&*slice.domain, &TASK.into()), Some(aborted_at + 10_000), "the next new session is due 10 seconds after the first failed");
+    let state = slice.domain.state().unwrap();
+    crate::sdk_owner::take_working_unowned(&*slice.domain, &state, alondra_core::now_millis() + 60 * 60_000);
+    crate::provider_transition::retake_due_lost(&*slice.domain);
+    slice.domain.join_retakes();
+    assert_eq!(lost_changes(&slice.database).len(), 1, "nothing starts a second new session before it is due");
+    crate::provider_transition::retake_lost_at(&*slice.domain, &TASK.into(), i64::MIN);
+    crate::provider_transition::retake_due_lost(&*slice.domain);
+    slice.domain.join_retakes();
+    assert_eq!(crate::provider_transition::lost_due_at(&*slice.domain, &TASK.into()), Some(aborted_at + 10_000), "a takeover before the 10 seconds passed waits again for them");
+    assert_eq!(lost_changes(&slice.database).len(), 1, "and starts nothing");
+    assert_eq!(slice.starts().len(), 1, "{:?}", slice.starts());
+    let second_change = crate::provider_transition::advance(&runtime(&slice.domain), &TASK.into()).await;
+    assert!(matches!(second_change, Ok(crate::domain_store::provider_transition::Phase::TargetAdmitted)), "the second new session is fenced by the lost host's end: {second_change:?}");
     tell(&slice, TASK, "Run the failing test again").await;
     until_taken(&slice, &slice.domain, "Run the failing test again").await;
     assert_eq!(lost_changes(&slice.database).len(), 2);

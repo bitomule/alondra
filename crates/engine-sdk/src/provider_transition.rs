@@ -229,8 +229,10 @@ fn refresh_handoff(state:&DomainState,plan:&Plan,home:&std::path::Path,canonical
         Ok(file.display().to_string())
     };
     let records_file=write("task-records.md",canonical)?;
-    let approved=alondra_engine_kernel_api::launches::approved_plan(state,task);
-    let plan_file=if approved.is_empty(){None}else{Some(write("approved-plan.md",&approved)?)};
+    // The plan the user approved, whoever wrote it: the lost conversation held even the one this
+    // task's own session wrote.
+    let approved=alondra_engine_kernel_api::stage_packet::stage_plan(state,task);
+    let plan_file=if approved.is_empty(){None}else{Some(write(alondra_engine_kernel_api::stage_packet::PLAN_FILE,&approved)?)};
     let parts=alondra_store::RefreshParts{
         worktree:plan.source.directory.clone(),
         branch:branch_of(&plan.source.directory),
@@ -257,8 +259,10 @@ fn lost_handoff(state:&DomainState,plan:&Plan,home:&std::path::Path,canonical:&s
         Ok(file.display().to_string())
     };
     let records_file=write("task-records.md",canonical)?;
-    let approved=alondra_engine_kernel_api::launches::approved_plan(state,task);
-    let plan_file=if approved.is_empty(){None}else{Some(write("approved-plan.md",&approved)?)};
+    // The plan the user approved, whoever wrote it: the lost conversation held even the one this
+    // task's own session wrote.
+    let approved=alondra_engine_kernel_api::stage_packet::stage_plan(state,task);
+    let plan_file=if approved.is_empty(){None}else{Some(write(alondra_engine_kernel_api::stage_packet::PLAN_FILE,&approved)?)};
     let parts=alondra_store::RefreshParts{
         worktree:plan.source.directory.clone(),
         branch:branch_of(&plan.source.directory),
@@ -515,10 +519,14 @@ pub(crate) fn retake_lost_at(domain:&dyn Runtime,task:&TaskId,at:i64){
 }
 /// Whether the task's lost conversation waits for its next new session, which takes it over when due.
 pub(crate) fn waits_for_lost(domain:&dyn Runtime,task:&TaskId)->bool{
-    domain.selection_changes().lost_due.lock_or_recover("the lost conversations due").contains_key(task)
+    lost_due_at(domain,task).is_some()
+}
+/// When the task's lost conversation's next new session takes it over, while it waits for it.
+pub(crate) fn lost_due_at(domain:&dyn Runtime,task:&TaskId)->Option<i64>{
+    domain.selection_changes().lost_due.lock_or_recover("the lost conversations due").get(task).copied()
 }
 /// Takes over every task whose lost conversation's next new session, or its card, is due.
-fn retake_due_lost(domain:&dyn Runtime){
+pub(crate) fn retake_due_lost(domain:&dyn Runtime){
     let now=alondra_core::now_millis();
     let due:Vec<TaskId>={
         let mut waiting=domain.selection_changes().lost_due.lock_or_recover("the lost conversations due");
