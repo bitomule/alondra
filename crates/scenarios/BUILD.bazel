@@ -130,7 +130,7 @@ rust_link_test(
 sh_test(
     name = "scenarios_test",
     size = "medium",
-    shard_count = 22,
+    shard_count = 23,
     srcs = ["run_scenarios.sh"],
     data = [":host_relay", ":scenarios_runner"] + glob(["cases/**"]),
     env = {"HOME": ".", "TEST_EXECS": "own-sandbox", "TZ": "UTC"} | RELAY_ENV,
@@ -247,6 +247,7 @@ filegroup(
         "src/format.rs",
         "src/runner.rs",
         "cases/requesting-changes-on-a-delivery-takes-the-task-out-of-review/scenario.toml",
+        "cases/a-node-waiting-on-a-cancelled-task-is-told-and-goes-on/scenario.toml",
     ],
     visibility = ["//:__pkg__"],
 )

@@ -496,9 +496,10 @@ fn unreviewed(state: &DomainState, id: &InteractionId, held: Vec<TaskId>, read: 
     held.into_iter().map(|task| Step::ReleaseUnreviewed { review: id.clone(), task, note: note.clone() }).collect()
 }
 
-/// A task that waits for a cancelled task is the orchestrator's to decide: cancel it, re-point it
-/// or let it start without the dependency. Once it no longer waits for that task, a card from
-/// before still asking the user about it is withdrawn.
+/// A task that has not started and waits for a cancelled task is the orchestrator's to decide:
+/// cancel it, re-point it or let it start without the dependency. A started task never is: Alondra
+/// takes the cancelled task out of its waits and tells its node. Once it no longer waits for that
+/// task, a card from before still asking the user about it is withdrawn.
 fn dependency_cancelled(state: &DomainState, problems: &StartProblems<'_>, task: &Task, rest: u64) -> Option<Step> {
     if let Some(card) = problems.open(&task.id)
         && let Some(StartProblem::DependencyCancelled { dependency }) = alondra_domain_model::start_problem::from_body(&card.body)
@@ -506,7 +507,7 @@ fn dependency_cancelled(state: &DomainState, problems: &StartProblems<'_>, task:
     {
         return Some(Step::Withdraw { question: card.id.clone() });
     }
-    let dependency = problems.replanned_for(task)?;
+    let dependency = problems.replanned_for(task).filter(|_| !task.started)?;
     let subject = format!("{}--{dependency}", task.id);
     let (id, card) = inbox_card(DEPENDENCY_CANCELLED_NOTICE_PREFIX, InboxCard::DependencyCancelledNotice, &subject, rest as u32);
     let told = numbered(state, InboxCard::DependencyCancelledNotice, &subject).len();

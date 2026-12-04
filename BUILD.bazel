@@ -84,6 +84,7 @@ filegroup(
         "//crates/daemon-server:task_flow_files",
         "//crates/domain-model:task_flow_files",
         "//crates/engine-github:task_flow_files",
+        "//crates/engine-orchestrator:task_flow_files",
         "//crates/engine-ports:task_flow_files",
         "//crates/engine-admission:disk_gate_files",
         "//crates/core:disk_gate_files",

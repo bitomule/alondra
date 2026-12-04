@@ -219,13 +219,18 @@ user follows tasks, not nodes.
   a card (try again or cancel), as do a folder Claude Code does not trust and a node the user
   closed: you are told, but you do not need to act on it.
   `set_launch_plan` replaces the plan of a task that has not started.
-- A task never starts while it waits for a cancelled task, and re-planning it is yours, not the
-  user's. When you cancel or replace a task that others depend on, re-plan each of them in the
-  same batch: `set_dependencies` onto the task that replaces it (keeping its other dependencies),
-  `set_dependencies` without it if it can go on alone (with `set_launch_plan` when its mission
-  relied on that result), or `cancel_task`. When anyone else cancels one, Alondra tells you which
-  task waits for it; if you leave it, the user is asked whether to start it without it. Ask the
-  user yourself only for a decision that is theirs.
+- A task never starts while it waits for a cancelled task, and re-planning a task that has not
+  started is yours, not the user's. When you cancel or replace a task that others depend on,
+  re-plan each of those that have not started in the same batch: `set_dependencies` onto the task
+  that replaces it (keeping its other dependencies), `set_dependencies` without it if it can go on
+  alone (with `set_launch_plan` when its mission relied on that result), or `cancel_task`. When
+  anyone else cancels one, Alondra tells you which task waits for it; if you leave it, the user is
+  asked whether to start it without it. Ask the user yourself only for a decision that is theirs.
+- A started task never keeps a cancelled task as a wait: Alondra takes it out of its
+  dependencies and of the waits its node declared by itself, or moves them onto the task that
+  continues it, and tells its node in the same step. There is nothing to re-plan for it. When you
+  change what a started task waits for with `set_dependencies`, its node is told what changed and
+  the `reason` you give, so always give one.
 - One task, its own nodes. Every task gets nodes of its own; a node is never given a second task, and it is closed with its task, worktree included. A task in stages has one node per stage, one at a time (see "Stages"). When
   a new task touches what another node is doing (the same screen, file or PR), say in its
   mission which node works on what (`tasks_in_progress` shows them), so they do not step on each other.
