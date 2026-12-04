@@ -1946,7 +1946,8 @@ truth = ["memory", "sqlite:provider_execution_owners"]
 
 - **Kind**: composite, implicit. **Defined in**: `Owners` (`sdk_owner.rs:2761-2797`), `Driver` (`:221-292`),
   `Owner` (`:2501-2758`) and the owner generation in the store (`store-sqlite/src/owner.rs:742-757`;
-  `reserve_owner` does a compare-and-swap). Also the folder's `host.lock` and the `stopped-by-alondra` mark.
+  `reserve_owner` does a compare-and-swap). Also the folder's `host.lock`, the `stopped-by-alondra` mark and
+  `agy-key-generation.json`, the generation of the account's key the host's `agy` started with.
 - **States per task**:
 
 | State | Encoding |
@@ -1991,21 +1992,31 @@ truth = ["memory", "sqlite:provider_execution_owners"]
   task in hand, stops the owner's host and its whole group (`stop_sdk_host`), and records
   `lost_on(…, signed_out: true)` before letting go, so no takeover starts a host in between; the task then waits on
   the same sign-in card, whose way out is the retake once the account has a key. A host this daemon does not own is
-  left alone (`false`). A daemon that dies between the commit and the stop adopts that host on its next start: its
-  `agy` keeps the removed key in memory until the host ends, though no later `agy` can read it. Test:
-  `sdk_owner::tests::antigravity_tests::removing_a_key_stops_the_accounts_running_node_and_its_task_waits_for_a_sign_in`;
+  left alone (`false`). A daemon that dies between the commit and the stop finds the host on its next start:
+  `sdk_owner::hand_over`, which every takeover passes through (`adopt_all`, `take_again`, `take_over_unowned`,
+  `adopt_for_transition`), sees the account take a key and keep none (`key_removed`), and instead of giving the host an
+  owner holds the task in hand, marks the stop as Alondra's, stops the host and records the same
+  `lost_on(…, signed_out: true)`. Tests:
+  `sdk_owner::tests::antigravity_tests::removing_a_key_stops_the_accounts_running_node_and_its_task_waits_for_a_sign_in`,
+  `sdk_owner::tests::antigravity_tests::a_key_removed_while_no_daemon_ran_stops_the_host_the_next_one_finds`;
   scenario `antigravity-key-removed-holds-its-task`.
 
-- **Renewed for a replaced key** (Antigravity, memory only): `Driver::new` reads the generation of the account's
+- **Renewed for a replaced key** (Antigravity): `Driver::new` reads the generation of the account's
   credential (`AccountStatus::sign_ins`, which `RecordAccountCredential`, a new identity or a sign-in after a sign-out
   move on) when the account keeps a key. While it differs from the current one (`key_replaced`), the driver hands
   the host no new input; once the turn under way ended and the host has nothing unread, `renew_for_a_new_key` sets
   `releases` when the node may rest, or `renews_key`, which `host_to_replace` takes as a host to replace:
-  `replace_ended_host` starts a host whose `agy` reads the new key and resumes the same session. The generation is
-  not persisted: a daemon that restarts between the replacement and the turn's end reads the new generation as the
-  one its adopted host started with, so that host keeps the old key until it ends (the node rests, or its `agy`
-  ends). Before this change a replaced key reached no running node at all. Test:
-  `sdk_owner::tests::antigravity_tests::a_replaced_key_reaches_the_next_turn_and_leaves_the_running_one_to_its_end`.
+  `replace_ended_host` starts a host whose `agy` reads the new key and resumes the same session. Every host started
+  (`start_bound`, `launch_admitted`, the replacement in `take_host_into`) names that generation in its folder
+  (`agy-key-generation.json`, `Driver::keep_key_generation`); a daemon that adopts a live host after a restart reads it
+  there (`Driver::adopted_key_generation`), so a key replaced before the restart renews the adopted host the same
+  way. A folder that names none (a host of an earlier release, or a file that could not be written) reads as an
+  older key: that host is renewed once its turn ends. The owner of an adopted host takes the task's first pending
+  input as the one handed to it; `only_unsent_input` counts one whose permit the owner still holds as never handed,
+  so an input that waits for the renewal does not hold it back (nor the replacement of a host of another release).
+  Tests:
+  `sdk_owner::tests::antigravity_tests::a_replaced_key_reaches_the_next_turn_and_leaves_the_running_one_to_its_end`,
+  `sdk_owner::tests::antigravity_tests::a_key_replaced_before_a_restart_reaches_the_adopted_nodes_next_turn`.
 
 - **Paths that create or adopt a host**:
   - `start_bound` / `launch_prepared` (`:481`, `:730`);
@@ -4750,6 +4761,7 @@ Inventory (helpers: `foundation/src/save.rs:9` `save::atomic` does fsync of the 
 | ~~`closed-task-nodes.json`~~ (until G2, #552) | — | Replaced by `Task.released` in `task_released_nodes`, written by the commit of `ReleaseTask`/`RecordNodeEnd` | A daemon that starts deletes the old file; a task whose entry it held is caught by `holder()` (F-STORE-4) |
 | `orchestrator.json` (`engine-orchestrator/src/domain_orchestrator.rs:125-131`) | tmp+rename without fsync | Yes, after the batch claim (`:509` → `:528`) | Yes, `repair_incomplete` (`domain_orchestrator/recovery.rs:26`); unreadable → retries every 5 s |
 | `admission.json` (`engine-admission/src/admission.rs:304-310`) | `save::atomic` | Partial (pauses in SQLite first) | `pauses.rs:111-133` prunes `owed/resumed` |
+| `sdk/<instance>/agy-key-generation.json` (`engine-sdk/src/sdk_owner.rs`, `Driver::keep_key_generation`) | `save::atomic`; an error is only logged | No | Read when a live host is adopted; missing or unreadable → the host reads as started with an older key and is renewed once its turn ends |
 | `sdk/<instance>/launch-options.json` (`daemon-engine-model/src/launch.rs:136`) | `save::atomic` | Partial (`selection`), JSON before the commit (`engine-sdk/src/provider_transition.rs:472-473`) | Not confirmed |
 | `domain-capabilities.json` (`engine-kernel/src/domain_runtime/capabilities.rs:93-127`) | atomic with folder fsync | Derived; pruned against SQLite on load | Yes; unreadable → **does not start** |
 | `options.toml` + `options.pending` (`engine-kernel-api/src/settings_projection.rs`) | two phases with a receipt in SQLite | Yes | Yes, `provider_settings::recover_store` |
@@ -4825,6 +4837,10 @@ machine = "M-CLIENTS-R7"
 name = "direct-macs.json"
 writer = "crates/client-transport/src/direct_client.rs"
 machine = "M-CLIENTS-R7"
+[[file]]
+name = "agy-key-generation.json"
+writer = "crates/engine-sdk/src/sdk_owner.rs"
+machine = "M-ENGINE-4"
 [[file]]
 name = "domain-capabilities.json"
 writer = "crates/engine-kernel/src/domain_runtime/capabilities.rs"

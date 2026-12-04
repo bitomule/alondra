@@ -186,8 +186,31 @@ pub(crate) fn take_over_unowned(domain: &Arc<dyn Runtime>, backend: &SdkBackend,
         return Ok(());
     }
     let driver = adopt(Arc::clone(domain), backend, task.clone(), plugin)?;
-    domain.add_sdk_owner(Owner::spawn(driver));
+    hand_over(domain, driver);
     Ok(())
+}
+
+/// Hands a host this daemon took over to an owner, unless its task's Antigravity account lost its
+/// key while no daemon held the host (the daemon that removed it ended before it stopped the
+/// host): that host is stopped, and the task waits for the account to be signed in again, as
+/// `Hosts::stop_signed_out` leaves it. Whether an owner now holds the host.
+fn hand_over(domain: &Arc<dyn Runtime>, mut driver: Driver) -> bool {
+    if !key_removed(&**domain, &driver.task) {
+        domain.add_sdk_owner(Owner::spawn(driver));
+        return true;
+    }
+    let task = driver.task.clone();
+    // In hand from the stop until the loss is recorded: no takeover starts a host in between.
+    let held = InHand::new(domain, &task);
+    mark_stopped_by_alondra(driver.worker.state_directory());
+    if let Err(failed) = driver.stop() {
+        log!("the SDK host of {task}, whose account's key was removed, did not stop: {}", failed.why);
+    }
+    drop(driver);
+    lost_on(&**domain, &task, "the key of its account was removed", true);
+    drop(held);
+    log!("{task} was not taken over: the key of its account was removed, and it waits for the account to be signed in again");
+    false
 }
 
 /// One execution's owner: its worker and the task whose dispatches and controls only it claims.
@@ -690,6 +713,7 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
         return Err(Failed::new("the daemon died after the admission's commit".into()));
     }
     let mut driver = Driver::new(domain, worker, scope, launch.task, agent);
+    driver.keep_key_generation();
     driver.conversation = Some(session_refresh::Conversation { native_environment: backend.native_environment.clone(), directory: launch.directory.clone() });
     driver.new_session = start_kind(continuation.as_ref()) != StartKind::Resumed;
     let mut sealed = driver.sealed();
@@ -861,8 +885,7 @@ pub(crate) fn adopt_for_transition(domain: Arc<dyn Runtime>, backend:&SdkBackend
         return Ok(true);
     }
     let Some(driver) = take_host(Arc::clone(&domain),backend,task,plugin,true,false,false)? else { return Ok(false) };
-    domain.add_sdk_owner(Owner::spawn(driver));
-    Ok(true)
+    Ok(hand_over(&domain, driver))
 }
 
 pub fn adopt(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, plugin: Option<&std::path::Path>) -> Result<Driver, Failed> {
@@ -914,6 +937,7 @@ pub(crate) fn launch_admitted(domain: Arc<dyn Runtime>, backend: &SdkBackend, ta
     worker.install_owner(grant, adapter_state).map_err(adapter("starting the SDK host"))?;
     unadmitted.admitted();
     let mut driver = Driver::new(domain, worker, scope, task.clone(), agent);
+    driver.keep_key_generation();
     driver.conversation = Some(session_refresh::Conversation { native_environment: backend.native_environment.clone(), directory: adoption.directory.clone() });
     driver.new_session = true;
     driver.log_host("started, as its admission's first host");
@@ -1078,6 +1102,7 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
             log!("the live SDK host of {task} runs the release before: it goes on, and once the node rests a host of this release takes its place");
         }
         let mut driver = Driver::new(domain, worker, scope, task.clone(), agent);
+        driver.adopted_key_generation();
         driver.conversation = Some(session_refresh::Conversation { native_environment: on_account.native_environment.clone(), directory: adoption.directory.clone() });
         if let Some(checkpoint)=checkpoint{driver.domain.engine().restore_live_scope(driver.worker.provider(),&driver.task,&driver.agent,&checkpoint);}
         driver.log_host("was adopted");
@@ -1210,6 +1235,7 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
     }
     unadmitted.admitted();
     let mut driver = Driver::new(domain, worker, scope, task, agent);
+    driver.keep_key_generation();
     driver.conversation = Some(session_refresh::Conversation { native_environment: on_account.native_environment.clone(), directory: adoption.directory.clone() });
     driver.new_session = !resume;
     driver.replacement = true;
@@ -1228,7 +1254,9 @@ pub fn adopt_all(domain: &Arc<dyn Runtime>, backend: &SdkBackend) {
     for (task, taken) in take_all(domain, backend) {
         match taken {
             Ok(driver) => {
-                domain.add_sdk_owner(Owner::spawn(driver));
+                if !hand_over(domain, driver) {
+                    continue;
+                }
                 domain.sdk_owners().host_losses_told.lock_or_recover("the tasks told of a lost host").remove(&task);
                 close_host_lost_card(&**domain, &task);
                 log!("the SDK execution of {task} was taken over: the same native session goes on");
@@ -1630,7 +1658,9 @@ fn take_again(runtime: &Arc<dyn Runtime>, backend: &SdkBackend, task: &TaskId, r
     };
     match taken {
         Ok(driver) => {
-            runtime.add_sdk_owner(Owner::spawn(driver));
+            if !hand_over(runtime, driver) {
+                return;
+            }
             runtime.sdk_owners().host_losses_told.lock_or_recover("the tasks told of a lost host").remove(task);
             close_host_lost_card(&**runtime, task);
             log!("the SDK execution of {task} was taken over again: the same native session goes on");
@@ -2254,6 +2284,29 @@ impl Driver {
         Ok(true)
     }
 
+    /// Names, in the host's folder, the generation of the key its `agy` starts with: a daemon that
+    /// adopts the host after a restart reads it there. A file that cannot be written leaves that
+    /// daemon not knowing it, and it renews the host once its turn ends.
+    fn keep_key_generation(&self) {
+        let Some(generation) = self.key_generation else { return };
+        let file = self.worker.state_directory().join(KEY_GENERATION);
+        if let Err(error) = alondra_foundation::save::atomic(&file, generation.to_string().as_bytes()) {
+            log!("could not keep the key generation of the SDK host of {} in {}: {error}", self.task, file.display());
+        }
+    }
+
+    /// An adopted host's `agy` started with the key generation its folder names, not the one the
+    /// account keeps now. A folder that names none (a host started by an earlier release, or whose
+    /// file could not be written) reads as an older key.
+    fn adopted_key_generation(&mut self) {
+        if self.key_generation.is_none() {
+            return;
+        }
+        let named = std::fs::read_to_string(self.worker.state_directory().join(KEY_GENERATION)).ok()
+            .and_then(|text| text.trim().parse::<u64>().ok());
+        self.key_generation = Some(named.unwrap_or(UNKNOWN_KEY_GENERATION));
+    }
+
     /// Whether the account's key was replaced since this host's `agy` started: the host is handed no
     /// new input, which its `agy` would run with the old key.
     fn key_replaced(&self) -> bool {
@@ -2347,9 +2400,12 @@ impl Driver {
         self.domain.execute_as_system(envelope).map(drop).map_err(|error| Failed::new(store_text(&error)))
     }
 
-    /// Whether all the lifecycle waits for is an input this owner has not handed to its host.
+    /// Whether all the lifecycle waits for is an input this owner has not handed to its host. An
+    /// adopted host's owner takes the first pending input as the one handed to it; an input it
+    /// still holds the permit of was never handed.
     fn only_unsent_input(&self) -> Result<bool, Failed> {
-        if self.awaiting.is_some() || !self.results.is_empty() {
+        let handed = self.awaiting.as_ref().is_some_and(|input| !self.permits.iter().any(|permit| permit.input() == input));
+        if handed || !self.results.is_empty() {
             return Ok(false);
         }
         let read = self.domain.read();
@@ -2626,6 +2682,12 @@ impl Drop for Driver {
 /// one of a session that keeps closing; the folder, and the mark with it, is archived when a new
 /// host takes its place. A mark that cannot be written leaves the end counted as the session's.
 const STOPPED_BY_ALONDRA: &str = "stopped-by-alondra";
+/// The file of a host's folder that names the generation of its account's key its `agy` started
+/// with (`Driver::keep_key_generation`).
+const KEY_GENERATION: &str = "agy-key-generation.json";
+/// What an adopted host's `agy` started with when its folder names no generation: one no account
+/// reaches, so the host reads as started with an older key.
+const UNKNOWN_KEY_GENERATION: u64 = u64::MAX;
 const HALT_GRACE: Duration = Duration::from_secs(10);
 fn mark_stopped_by_alondra(state_directory: &std::path::Path) {
     if let Err(error) = std::fs::write(state_directory.join(STOPPED_BY_ALONDRA), b"") {
@@ -3365,6 +3427,16 @@ fn key_generation(domain: &dyn Runtime, task: &TaskId) -> Option<u64> {
     state.accounts.iter().find(|status| status.provider == account.provider && status.id == account.account)
         .filter(|status| status.antigravity.as_ref().is_some_and(|antigravity| antigravity.key_set))
         .map(|status| status.sign_ins)
+}
+
+/// Whether `task`'s account is an Antigravity account that takes a key and keeps none.
+fn key_removed(domain: &dyn Runtime, task: &TaskId) -> bool {
+    let read = domain.read();
+    let state = read.state();
+    let Some(account) = state.tasks.get(task).map(|task| task.account_key()) else { return false };
+    state.accounts.iter().find(|status| status.provider == account.provider && status.id == account.account)
+        .and_then(|status| status.antigravity.as_ref())
+        .is_some_and(|antigravity| antigravity.access.takes_key() && !antigravity.key_set)
 }
 
 /// What the rest of the engine asks of the owners of the SDK hosts.

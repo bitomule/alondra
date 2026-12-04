@@ -260,6 +260,89 @@ async fn a_replaced_key_reaches_the_next_turn_and_leaves_the_running_one_to_its_
     owner.stop().unwrap();
 }
 
+// spec: antigravity.key/removing-a-key-stops-running-nodes
+/// The daemon that removed an account's key ended before it stopped the account's node: the daemon
+/// that starts next finds the host still running with the removed key, stops it instead of taking
+/// it over, and the task waits for the account to be signed in again.
+#[test]
+fn a_key_removed_while_no_daemon_ran_stops_the_host_the_next_one_finds() {
+    let slice = Slice::new();
+    let studio = AccountId::parse("studio").unwrap();
+    let account = AccountKey::new(Provider::Antigravity, studio.clone());
+    let record = configured(&slice, &studio, Access::ApiKey, hold());
+    let mut driver = launch(&slice, &studio);
+    until_working(&slice, &mut driver, &record);
+    let agent = driver.agent().clone();
+    let processes = alondra_process_group::members(driver.worker.host_group().unwrap()).unwrap();
+    assert!(processes.len() >= 2, "the host and its agy run");
+    let file = alondra_core::accounts::provider_folder(&slice._home, &account).unwrap().join(alondra_core::antigravity_account::KEY_FILE);
+    std::fs::remove_file(&file).unwrap();
+    slice.run(&user(), "remove-key", Command::RecordAccountCredential { account: account.clone(), set: false });
+    drop(driver);
+    assert!(processes.iter().all(|process| alondra_process_group::alive(process).unwrap()), "the daemon ended with the node still running");
+    let restarted = slice.restart();
+    restarted.enable_sdk(slice.backend.clone());
+    adopt_all(&(restarted.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &slice.backend);
+    assert!(processes.iter().all(|process| !alondra_process_group::alive(process).unwrap()), "the new daemon stopped the node's host and agy");
+    assert!(!restarted.owns_sdk_host(&agent), "no owner runs the node");
+    let state = restarted.state().unwrap();
+    let waits = state.interactions.values().filter(|card| !card.withdrawn && card.scope == (Scope::Task { task_id: TASK.into() })
+        && card.system_card == Some(SystemCard::HostLost { signed_out: true })).count();
+    assert_eq!(waits, 1, "the task waits for the account to be signed in again");
+    let status = state.accounts.iter().find(|status| status.provider == Provider::Antigravity && status.id == studio).unwrap();
+    assert_eq!(status.state, alondra_core::accounts::AccountState::SignedOut);
+    assert_eq!(received(&record, "session/prompt").len(), 1);
+    assert_eq!(recorded(&record, "starts.jsonl").len(), 1, "no agy started after the key went");
+    restarted.stop_sdk_owners();
+}
+
+// spec: antigravity.key/replacing-a-key-applies-at-the-next-turn
+/// The user replaces an account's key while a node's turn waits on a permission, and the daemon
+/// restarts before that turn ends: the new daemon adopts the host, whose agy has the old key, the
+/// turn goes on to its end there, and the node's next turn runs in an agy that starts with the new
+/// key and resumes the same session.
+#[tokio::test]
+async fn a_key_replaced_before_a_restart_reaches_the_adopted_nodes_next_turn() {
+    const NEW_KEY: &str = "AIza-fixture-replacement-key";
+    let turns_started = |domain: &DomainRuntime| domain.read().state().lifecycle_journal.get(&TaskId::from(TASK)).into_iter().flatten()
+        .filter(|record| matches!(record, alondra_domain_model::LifecycleRecord::TurnStarted { .. })).count();
+    let slice = Slice::new();
+    let studio = AccountId::parse("studio").unwrap();
+    let account = AccountKey::new(Provider::Antigravity, studio.clone());
+    let record = configured(&slice, &studio, Access::ApiKey, serde_json::json!([[{"permission": {}}, {"message": "First turn done"}, {"end": "end_turn"}]]));
+    let mut driver = launch(&slice, &studio);
+    drive_until(&slice, &mut driver, &record, |slice, _| !Slice::open_decision_cards(&slice.domain).is_empty());
+    let group = driver.worker.host_group().unwrap();
+    alondra_daemon_engine::accounts::set_credential_authorized(&*slice.domain, &slice._home, &user(), &account,
+        Some(alondra_core::antigravity_account::Secret::new(NEW_KEY.into())), || Ok(())).unwrap();
+    slice.run(&system(), "after-the-new-key", Command::TellNode { task_id: TASK.into(), text: "Now the changelog".into(), from_user: true, answers: None });
+    let card = Slice::open_decision_cards(&slice.domain).remove(0);
+    drop(driver);
+    let restarted = slice.restart();
+    restarted.enable_sdk(slice.backend.clone());
+    let adopted = adopt(restarted.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).unwrap();
+    assert_eq!(adopted.worker.stopper().and_then(|stopper| stopper.process_group()), Some(group), "the new daemon adopted the host that runs the old key");
+    let mut changed = restarted.subscribe();
+    let mut owner = Owner::spawn(adopted);
+    let card = restarted.state().unwrap().interactions.keys().find(|id| id.0 == card).cloned().unwrap();
+    answer(&restarted, &card, Hold::ALLOW);
+    changed.wait_for(|_| turns_started(&restarted) == 2 || owner.ended()).await.unwrap();
+    assert_eq!(turns_started(&restarted), 2, "the adopted node's owner renewed its host and ran the next turn; agy received {:?}", recorded(&record, "messages.jsonl"));
+    assert!(received(&record, "session/cancel").is_empty(), "the key change cut no turn");
+    let starts = recorded(&record, "starts.jsonl");
+    assert_eq!(starts.len(), 2, "one agy for the running turn, one for the next");
+    assert_eq!(starts[0]["geminiKeySha256"], key_digest(KEY));
+    assert_eq!(starts[1]["geminiKeySha256"], key_digest(NEW_KEY), "the next turn's agy started with the new key");
+    assert_eq!(received(&record, "session/resume")[0]["params"]["sessionId"], "fixture-acp-session-1", "and resumed the same session");
+    let methods: Vec<serde_json::Value> = recorded(&record, "messages.jsonl").into_iter().map(|message| message["method"].clone()).collect();
+    let second_agy = methods.iter().rposition(|method| method == "initialize").unwrap();
+    let next_turn = methods.iter().rposition(|method| method == "session/prompt").unwrap();
+    assert!(next_turn > second_agy, "the next turn went to the agy with the new key, never to the old one: {methods:?}");
+    assert!(received(&record, "session/prompt")[1]["params"]["prompt"].to_string().contains("Now the changelog"));
+    owner.stop().unwrap();
+    restarted.stop_sdk_owners();
+}
+
 /// A run on a real Antigravity CLI and a Gemini API key, by hand: `ALONDRA_E2E_AGY` names the `agy`
 /// and `ALONDRA_E2E_GEMINI_KEY_FILE` a `0600` file that holds the key, so the key itself is never a
 /// variable of the build. A prompt is answered, a second one is interrupted, and a host that died
