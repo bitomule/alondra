@@ -5,9 +5,14 @@ use alondra_core::accounts::{self, AccountId};
 use alondra_core::claude_account::{SHARED, config_folder, profile};
 use std::path::{Path, PathBuf};
 
+/// The folder of `SHARED` Claude keeps its sessions in, which every account must link so that a
+/// session one account started resumes on another.
+const SESSIONS: &str = "projects";
+
 /// Creates the account's folder, private to the user, with a link to each of `SHARED` that
-/// `shared_from` has. A name already in the folder is left as it is, so running it again only
-/// adds what `shared_from` gained since.
+/// `shared_from` has. Its sessions folder is created first when missing: an account without that
+/// link would keep its sessions apart, and they would never resume on the others. A name already
+/// in the folder is left as it is, so running it again only adds what `shared_from` gained since.
 pub fn prepare(home: &Path, id: &AccountId, shared_from: &Path) -> std::io::Result<PathBuf> {
     use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
     let folder = accounts::folder(home, id).ok_or_else(|| std::io::Error::other("the default account has no folder of Alondra's"))?;
@@ -22,6 +27,7 @@ pub fn prepare(home: &Path, id: &AccountId, shared_from: &Path) -> std::io::Resu
         Err(e) => return Err(e),
     }
     std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700))?;
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(shared_from.join(SESSIONS))?;
     for name in SHARED {
         let target = shared_from.join(name);
         let link = folder.join(name);
