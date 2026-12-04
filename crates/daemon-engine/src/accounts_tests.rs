@@ -636,6 +636,9 @@ fn antigravity_accounts_are_checked_with_their_models_and_usage_only_when_due_an
     assert!(!measured.plan_exhausted(0), "a pool that ran out leaves the others working");
     assert!(!state.account_usage.iter().any(|usage| usage.provider == Provider::Antigravity && usage.account == studio.account), "an API key has no usage reading");
     assert_eq!(studio_probes(&doubles.antigravity_probes()), 1, "a new key checks the account again, which is never read for usage");
+    for probe in doubles.antigravity_probes().iter().filter(|probe| probe.launch.environment.get("GEMINI_HOME").map(PathBuf::from) == Some(folder.clone())) {
+        assert_eq!(probe.launch.args, ["--gemini-dir".to_owned(), folder.display().to_string()], "a named account is checked in its own folder; the system layer prepends acp");
+    }
     let keys = doubles.antigravity_probes().iter().map(|probe| (probe.launch.environment.get("GEMINI_HOME").map(PathBuf::from) == Some(folder.clone()), probe.launch.environment.get("GEMINI_API_KEY").cloned())).collect::<Vec<_>>();
     assert!(keys.iter().any(|(studio, _)| !studio), "the default account was checked too");
     for (studio, key) in keys {

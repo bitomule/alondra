@@ -74,7 +74,7 @@ impl Fake {
     }
 
     fn probe(&self, access: Access, behaviour: Value, folder: Option<&Path>, key: Option<&str>) -> ProbeSpec {
-        let inherited: BTreeMap<String, String> = [("PATH", "/usr/bin:/bin"), ("GEMINI_API_KEY", "inherited-must-not-reach")].into_iter().map(|(k, v)| (k.to_owned(), v.to_owned())).collect();
+        let inherited: BTreeMap<String, String> = [("PATH", "/usr/bin:/bin"), ("GEMINI_API_KEY", "inherited-must-not-reach"), ("GOOGLE_API_KEY", "inherited-must-not-reach")].into_iter().map(|(k, v)| (k.to_owned(), v.to_owned())).collect();
         let settings = Settings { access, project: access.takes_project().then(|| "demo-project".into()), ..Settings::default() };
         let mut launch: Launch = antigravity::launch(&inherited, &self.root, &settings, folder, key, true);
         launch.environment.insert("FAKE_AGY".into(), behaviour.to_string());
