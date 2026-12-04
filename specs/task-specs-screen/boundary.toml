@@ -16,6 +16,12 @@ tests = ["crates/views/src/task_specs_screen_tests.rs", "crates/views/src/spec_m
 timeout_minutes = 60
 
 [[suite]]
+id = "daemon-views"
+run = ["bazelisk", "test", "//crates/daemon-server:daemon_server_test"]
+tests = ["crates/daemon-server/src/views/spec_requests_tests.rs", "crates/daemon-server/src/views/actions.rs"]
+timeout_minutes = 60
+
+[[suite]]
 id = "tui"
 run = ["bazelisk", "test", "//crates/cli-tui:cli_tui_test"]
 tests = ["crates/cli-tui/src/tui/tests/spec_map.rs"]
