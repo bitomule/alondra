@@ -116,6 +116,14 @@ running = 1
 sessions = 1
 
 [[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
 do = "ready_for_validation"
 task = "t1"
 
