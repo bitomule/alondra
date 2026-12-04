@@ -404,34 +404,20 @@ fn prepare_context(domain:&dyn Runtime,plan:&Plan)->Result<PreparedHandoff,Domai
         Ok(prepared)
     }).map_err(store_failure).map(|(value,_)|value)
 }
-/// Why a session starts anew: its conversation's prompt cache expired, and the new session reads
-/// that conversation from a file when it needs to, or Claude lost its history.
-pub(crate) enum Anew{CacheExpired{conversation_file:std::path::PathBuf},HistoryMissing(alondra_core::claude_account::MissingHistory)}
 /// Starts the task's execution in `host_directory` again as a new session of its model and
 /// account, in the owner's transaction that decided it: the new session carries on from the task's
-/// records, and from the conversation before it when Claude still has it. The task keeps a pending
-/// selection equal to its own until the new session took its input, so every hold of a selection
-/// change holds it meanwhile, and keeps why Claude lost its session's history. Nothing is
-/// requested when the handoff could not be prepared now, nor in place of a session whose history
-/// is missing that never started a turn: a new one would not start either.
-pub(crate) fn request_refresh(owner:&mut dyn OwnerJournal,home:&std::path::Path,task:&TaskId,host_directory:std::path::PathBuf,anew:Anew)->Result<String,StoreError>{
-    let (reason,conversation_file,missing)=match anew{
-        Anew::CacheExpired{conversation_file}=>("The prompt cache of the conversation expired",Some(conversation_file),None),
-        Anew::HistoryMissing(cause)=>("Claude could not resume the earlier session, whose history is gone",None,Some(cause)),
-    };
-    if missing.is_some() && !ran_a_turn(owner.state(),task){return Err(failure("The task's session never started a turn; a new one would not start either").into())}
+/// records and reads the conversation before it from `conversation_file` when it needs to. The
+/// task keeps a pending selection equal to its own until the new session took its input, so every
+/// hold of a selection change holds it meanwhile. Nothing is requested when the handoff could not
+/// be prepared now.
+pub(crate) fn request_refresh(owner:&mut dyn OwnerJournal,home:&std::path::Path,task:&TaskId,host_directory:std::path::PathBuf,conversation_file:std::path::PathBuf)->Result<String,StoreError>{
     let source=owner.selection_source(task,host_directory)?;
     let intent=source.selection.clone().ok_or_else(||failure("The task has no model selection"))?;
     let target_model=intent.effective.clone().ok_or_else(||failure("The execution's model is unknown"))?;
     let plan=Plan{id:format!("refresh-{}",alondra_foundation::random_hex(16)),kind:Kind::Refresh,task:task.clone(),expected_selection:owner.state().task_selection_stamp(task).unwrap_or_default(),
-        target_account:source.account.clone(),target_model,intent,reason:reason.into(),conversation_file,role:None,attempt:0,source};
+        target_account:source.account.clone(),target_model,intent,reason:"The prompt cache of the conversation expired".into(),conversation_file:Some(conversation_file),role:None,attempt:0,source};
     handoff(owner,&plan,home)?;
     owner.validate_selection_source(&plan)?;
-    if let Some(cause)=missing{
-        let command=CommandEnvelope{protocol_version:PROTOCOL_VERSION,data_epoch:owner.state().data_epoch.clone(),command_id:format!("{}-fresh",plan.id).as_str().into(),expected_revision:0,
-            command:Command::RecordFreshSession{task_id:task.clone(),cause}};
-        owner.stage_command(&Actor::System,&command,Attached::None)?;
-    }
     let pending=PendingTaskSelection{account:plan.target_account.clone(),model:plan.target_model.clone(),reason:plan.reason.clone()};
     let command=CommandEnvelope{protocol_version:PROTOCOL_VERSION,data_epoch:owner.state().data_epoch.clone(),command_id:format!("{}-pending",plan.id).as_str().into(),expected_revision:0,
         command:Command::RecordTaskSelection{task_id:task.clone(),selection:plan.intent.clone(),pending:Some(pending)}};
@@ -449,10 +435,18 @@ fn ran_a_turn(state:&DomainState,task:&TaskId)->bool{
 /// session of its model and account, the `attempt`-th in a row, in the owner's transaction that
 /// decided it: no host resumes the lost one, and the new session carries on from the task's
 /// records. As a refresh, the task keeps a pending selection equal to its own until the new session
-/// took its input, so its inputs wait for it.
-pub(crate) fn request_lost(owner:&mut dyn OwnerJournal,task:&TaskId,host_directory:std::path::PathBuf,attempt:u32)->Result<String,StoreError>{
+/// took its input, so its inputs wait for it, and it keeps `cause`, why Claude lost the history,
+/// when it is known. The first new session since the conversation was lost (`first`) replaces only
+/// a session that started a turn: one that never did would not start in a new session either.
+pub(crate) fn request_lost(owner:&mut dyn OwnerJournal,task:&TaskId,host_directory:std::path::PathBuf,attempt:u32,first:bool,cause:Option<alondra_core::claude_account::MissingHistory>)->Result<String,StoreError>{
+    if first && !ran_a_turn(owner.state(),task){return Err(failure("The task's session never started a turn; a new one would not start either").into())}
     let plan=lost_plan(owner,task,host_directory,attempt)?;
     owner.validate_selection_source(&plan)?;
+    if let Some(cause)=cause{
+        let command=CommandEnvelope{protocol_version:PROTOCOL_VERSION,data_epoch:owner.state().data_epoch.clone(),command_id:format!("{}-fresh",plan.id).as_str().into(),expected_revision:0,
+            command:Command::RecordFreshSession{task_id:task.clone(),cause}};
+        owner.stage_command(&Actor::System,&command,Attached::None)?;
+    }
     let pending=PendingTaskSelection{account:plan.target_account.clone(),model:plan.target_model.clone(),reason:plan.reason.clone()};
     let command=CommandEnvelope{protocol_version:PROTOCOL_VERSION,data_epoch:owner.state().data_epoch.clone(),command_id:format!("{}-pending",plan.id).as_str().into(),expected_revision:0,
         command:Command::RecordTaskSelection{task_id:task.clone(),selection:plan.intent.clone(),pending:Some(pending)}};

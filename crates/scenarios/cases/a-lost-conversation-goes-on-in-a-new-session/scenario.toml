@@ -30,7 +30,7 @@ max = "5m"
 # does not start, the user's message waits, and the next new session goes on from the task's records
 # with that message.
 [[step]]
-do = "lose_conversation"
+do = "history_lost"
 task = "t1"
 
 [[step]]
@@ -53,6 +53,7 @@ max = "10m"
 [[step]]
 do = "checkpoint"
 name = "goes-on-in-a-new-session"
+pushes = true
 
 [[step.expect]]
 check = "hosts"
@@ -84,6 +85,10 @@ check = "no_cards"
 task = "t1"
 
 [[step.expect]]
+check = "no_pushes"
+delivery = "alert"
+
+[[step.expect]]
 check = "task_state"
 task = "t1"
 state = "running"
@@ -99,7 +104,7 @@ max = "5m"
 # The new session's conversation is lost too, and no new host can start after the restart: the
 # second new session is tried after a wait, and then the task waits on one card.
 [[step]]
-do = "lose_conversation"
+do = "history_lost"
 task = "t1"
 
 [[step]]

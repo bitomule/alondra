@@ -503,21 +503,6 @@ impl ClaudeModel {
             "cache_creation": {"ephemeral_5m_input_tokens": 0, "ephemeral_1h_input_tokens": written}}))
     }
 
-    /// Claude Code's saved transcripts of every session `task`'s hosts ran are gone from its
-    /// profile, as when they were deleted: no session of them can be resumed any more.
-    pub fn lose_conversation(&self, task: &str) {
-        for host in self.hosts_of(task) {
-            self.forget(&host.session);
-            if let Some((file, _)) = Self::transcript_of(&host) {
-                match std::fs::remove_file(&file) {
-                    Ok(()) => {}
-                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                    Err(error) => self.troubled(format!("the transcript of {} could not be removed: {error}", host.session)),
-                }
-            }
-        }
-    }
-
     /// Whether no new host can start for `task`.
     pub fn unstartable(&self, task: &str) -> bool {
         lock(&self.0.world).unstartable.contains(task)

@@ -302,7 +302,7 @@ mod tests {
     fn a_refresh_without_the_conversation_before_names_only_the_records() {
         let parts = RefreshParts { conversation_file: None, ..parts("Approved plan", "Last words") };
         let prepared = prepare_refresh_handoff(&parts, "Go on", None, unknown()).unwrap();
-        for wanted in ["/work/tree", "feature", "pull/1", "Approved plan", "Last words", "/files/records.md", "no longer has the conversation"] {
+        for wanted in ["/work/tree", "feature", "pull/1", "Approved plan", "Last words", "/files/records.md", "the saved conversation of its previous session is gone"] {
             assert!(prepared.context.contains(wanted), "{wanted}");
         }
         assert!(!prepared.context.contains("## Turn"), "{}", prepared.context);

@@ -909,7 +909,6 @@ impl Context<'_> {
                 self.edge(index)?.kill(task);
                 self.settle().await?;
             }
-            Step::LoseConversation { task } => self.edge(index)?.lose_conversation(task),
             Step::PressTask { task, action } => self.press_task(index, task, action).await?,
             Step::NodeLimit { count } => {
                 self.daemon().limit_nodes(*count);

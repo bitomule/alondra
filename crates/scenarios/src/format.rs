@@ -229,9 +229,6 @@ pub enum Step {
     LoginRestored { #[serde(default = "Step::default_account")] account: String },
     /// The process of the SDK host of `task` dies.
     HostExit { task: String },
-    /// Claude Code's saved transcript of every session of the node of `task` is gone from its
-    /// profile, as when it was deleted: none of them can be resumed any more.
-    LoseConversation { task: String },
     /// The user presses `action` (`pause`, `resume`...) that the task's screen offers for `task` or
     /// its node.
     PressTask { task: String, action: String },

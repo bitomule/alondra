@@ -90,7 +90,7 @@ fn transcript(slice: &Slice, session: &str) -> Option<std::path::PathBuf> {
 /// Claude Code no longer keeps the transcript of any session of the task.
 fn lose_conversation(slice: &Slice, session: &str) {
     assert!(transcript(slice, session).is_some(), "the session had its transcript");
-    slice.hosts.model().lose_conversation(TASK);
+    slice.hosts.model().forget_history(TASK).unwrap();
     assert!(transcript(slice, session).is_none());
 }
 
@@ -267,6 +267,7 @@ async fn a_lost_conversation_starts_no_host_that_resumes_it_and_goes_on_in_one_n
     assert_eq!(git(&slice.worktree, &["rev-parse", "HEAD"]), head, "the commit not pushed is still the branch's head");
     assert_eq!(git(&slice.worktree, &["rev-parse", "--abbrev-ref", "HEAD"]), BRANCH);
     assert_eq!(lost_changes(&slice.database).len(), 1);
+    assert_eq!(slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].fresh_session, Some(alondra_core::claude_account::MissingHistory::ProfileRecreated), "the task says why: the fixture's profile is made after its first host");
     slice.domain.stop_sdk_owners();
 }
 
@@ -301,14 +302,14 @@ async fn hosts_that_keep_ending_while_the_conversation_is_there_resume_it_four_t
     let restarted = slice.restart();
     restarted.enable_sdk(slice.backend.clone());
     let resumed = slice.take_over(&restarted);
+    let first_generation = u64::try_from(owner_generation(&slice.database)).unwrap();
     let mut changed = restarted.subscribe();
     let owner = Owner::spawn(resumed);
     let reader = Arc::clone(&restarted);
     tokio::time::timeout(std::time::Duration::from_secs(120), changed.wait_for(|_| open_card(&reader, alondra_domain_model::HOST_LOST_PREFIX).is_some())).await
         .expect("the task ends on its card").unwrap();
-    let resuming: Vec<_> = slice.starts().into_iter().filter(|start| start["resume"].as_str() == Some(session.as_str())).collect();
-    assert_eq!(resuming.len(), SILENT_HOSTS + 1, "4 hosts in a row resume the same session: {:?}", slice.starts());
-    assert_eq!(slice.starts().len(), 1 + SILENT_HOSTS + 1, "every host after the first resumes it: {:?}", slice.starts());
+    assert_eq!(u64::try_from(owner_generation(&slice.database)).unwrap(), first_generation + SILENT_HOSTS as u64, "4 hosts in a row, the takeover's and {SILENT_HOSTS} replacements, try to resume the same session");
+    assert_eq!(slice.starts().len(), 1, "none of them started a new session: {:?}", slice.starts());
     let card = open_card(&restarted, alondra_domain_model::HOST_LOST_PREFIX).unwrap();
     assert_eq!(card.card.title.as_deref(), Some("“Write the release notes” stopped: Alondra could not resume its session"));
     assert!(lost_changes(&slice.database).is_empty(), "no new session is started");
@@ -415,6 +416,9 @@ async fn the_second_new_session_goes_on_from_the_lost_host_when_the_first_one_ne
     assert_eq!(crate::provider_transition::lost_due_at(&*slice.domain, &TASK.into()), Some(aborted_at + 10_000), "a takeover before the 10 seconds passed waits again for them");
     assert_eq!(lost_changes(&slice.database).len(), 1, "and starts nothing");
     assert_eq!(slice.starts().len(), 1, "{:?}", slice.starts());
+    // The 10 seconds passed: the next takeover asks for the second new session, as the decision says.
+    let scope = AuthorityScope::new(slice.domain.state().unwrap().data_epoch.clone()).unwrap();
+    slice.domain.own(scope, |owner| crate::provider_transition::request_lost(owner, &TASK.into(), first.source.clone(), 2, false, None)).unwrap();
     let second_change = crate::provider_transition::advance(&runtime(&slice.domain), &TASK.into()).await;
     assert!(matches!(second_change, Ok(crate::domain_store::provider_transition::Phase::TargetAdmitted)), "the second new session is fenced by the lost host's end: {second_change:?}");
     tell(&slice, TASK, "Run the failing test again").await;
@@ -434,7 +438,7 @@ fn two_new_sessions_did_not_start(slice: &Slice, reason: &str) {
         slice.backend.state_root.join(instance)
     };
     let scope = AuthorityScope::new(slice.domain.state().unwrap().data_epoch.clone()).unwrap();
-    slice.domain.own(scope, |owner| crate::provider_transition::request_lost(owner, &TASK.into(), host_directory, 2)).unwrap();
+    slice.domain.own(scope, |owner| crate::provider_transition::request_lost(owner, &TASK.into(), host_directory, 2, false, None)).unwrap();
     crate::provider_transition::abort(&*slice.domain, &TASK.into(), reason, false, false).unwrap();
 }
 
@@ -503,7 +507,7 @@ async fn a_new_session_that_worked_and_loses_its_conversation_goes_on_in_another
     tell(&slice, TASK, "First").await;
     until_taken(&slice, &slice.domain, "First").await;
     let second = slice.starts().last().unwrap()["session"].as_str().unwrap().to_owned();
-    slice.hosts.model().lose_conversation(TASK);
+    slice.hosts.model().forget_history(TASK).unwrap();
     assert!(transcript(&slice, &second).is_none());
     slice.hosts.model().kill(TASK);
     let ended = async { while slice.domain.owns_sdk_host(&slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].agent_id.clone().unwrap()) { tokio::task::yield_now().await } };

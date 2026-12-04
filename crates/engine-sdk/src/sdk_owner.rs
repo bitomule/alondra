@@ -1210,7 +1210,9 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
     if recovering || resume && conversation_proof(&*domain, base_backend, &task, provider, &account_of(grant.binding()), &adoption.directory) == lost_session::Proof::Gone {
         let host_directory = worker.state_directory().to_path_buf();
         drop(worker);
-        return Err(go_on_without_conversation(&*domain, &task, host_directory));
+        let conversation = session_refresh::Conversation { native_environment: on_account.native_environment.clone(), directory: adoption.directory.clone() };
+        let cause = (provider == Provider::Claude && !recovering).then(|| session_refresh::missing_history(&*domain, &task, stamp.conversation().as_str(), &host_directory, &conversation)).flatten();
+        return Err(go_on_without_conversation(&*domain, &task, host_directory, cause));
     }
     let capability = domain.bind_agent(&agent.0).map_err(failed("issuing the node's capability"))?;
     let unadmitted = Unadmitted { domain: Some(Arc::clone(&domain)), agent: agent.clone() };
@@ -1278,9 +1280,11 @@ fn lost_card(domain: &dyn Runtime, task: &TaskId, revision: Option<u64>) -> lost
 /// it. A new session of the same model and account takes the task over from its records, unless
 /// the last one tried did not start: the next is tried after a wait, and once two in a row did not
 /// start the task waits for the user on its card. What it returns says which, never a failure the
-/// user hears of while a new session is still to come.
-fn go_on_without_conversation(domain: &dyn Runtime, task: &TaskId, host_directory: PathBuf) -> Failed {
+/// user hears of while a new session is still to come. The task keeps `cause`, why Claude lost the
+/// history, when it is known.
+fn go_on_without_conversation(domain: &dyn Runtime, task: &TaskId, host_directory: PathBuf, cause: Option<alondra_core::claude_account::MissingHistory>) -> Failed {
     let last = crate::provider_transition::lost_failed(domain, task);
+    let first = last.is_none();
     let host_directory = last.as_ref().map_or(host_directory, |failed| failed.source.clone());
     let failed = last
         .map(|failed| lost_session::Failed { card: lost_card(domain, task, failed.revision), transition: failed.transition, attempt: failed.attempt, at: failed.at, reason: failed.reason });
@@ -1291,7 +1295,7 @@ fn go_on_without_conversation(domain: &dyn Runtime, task: &TaskId, host_director
                 Ok(scope) => scope,
                 Err(error) => return Failed::new(format!("its saved conversation was gone and its new session could not be asked for ({error:?})")),
             };
-            match domain.own(scope, |owner| crate::provider_transition::request_lost(owner, task, host_directory, attempt)) {
+            match domain.own(scope, |owner| crate::provider_transition::request_lost(owner, task, host_directory, attempt, first, cause)) {
                 Ok((id, _)) => {
                     log!("{task} goes on in a new session ({id}, attempt {attempt}) from its records: its saved conversation is gone");
                     goes_on(format!("its saved conversation is gone: a new session ({id}) takes it over"))
@@ -1735,6 +1739,11 @@ fn take_again(runtime: &Arc<dyn Runtime>, backend: &SdkBackend, task: &TaskId, r
             }
         }
     }
+    // The session admitted for a lost conversation never started: it is not launched now, but goes
+    // on as that recovery decides, a wait, one more new session, then the card.
+    if !host_started(backend, &**runtime, task) && crate::provider_transition::lost_failed(&**runtime, task).is_some() {
+        return not_taken(&**runtime, task, go_on_without_conversation(&**runtime, task, PathBuf::new(), None));
+    }
     let plugin = runtime.ports().plugins().node(runtime.home());
     let taken = if host_started(backend, &**runtime, task) {
         if explicit_account_retry{take_host(Arc::clone(runtime),backend,task.clone(),plugin.as_deref(),true,true,true).and_then(|driver|driver.ok_or_else(||Failed::new("The ended host was not replaced".into())))}else{adopt(Arc::clone(runtime), backend, task.clone(), plugin.as_deref())}
@@ -2029,7 +2038,7 @@ impl Driver {
         };
         let input = permit.input().clone();
         if !self.new_session && let Some(conversation) = &self.conversation
-            && session_refresh::refresh(&*self.domain, &self.task, self.worker.provider(), self.worker.state_directory(), conversation, self.replacement) {
+            && session_refresh::refresh(&*self.domain, &self.task, self.worker.provider(), self.worker.state_directory(), conversation) {
             log!("input {} of {} waits for the new session that takes its conversation over", input.as_str(), self.task);
         }
         let mut retained = Some(permit);
