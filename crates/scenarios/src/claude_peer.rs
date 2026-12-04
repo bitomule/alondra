@@ -73,8 +73,8 @@ impl Native {
         let folder = profile.join("projects").join(project);
         std::fs::create_dir_all(&folder)?;
         use std::io::Write as _;
-        let mut file = std::fs::OpenOptions::new().create(true).append(true).open(folder.join(format!("{}.jsonl", session.to_lowercase())))?;
-        writeln!(file, "{}", serde_json::json!({"type": "system", "sessionId": session.to_lowercase(), "cwd": cwd}))
+        let mut file = std::fs::OpenOptions::new().create(true).append(true).open(folder.join(format!("{session}.jsonl")))?;
+        writeln!(file, "{}", serde_json::json!({"type": "system", "sessionId": session, "cwd": cwd}))
     }
 }
 
