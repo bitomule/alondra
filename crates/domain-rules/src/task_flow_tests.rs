@@ -1970,6 +1970,7 @@ fn the_base_branch_changing_the_approved_section_is_refused_asking_for_an_amendm
 
 /// The user approves `text` for the page as a change of specs, drafted while the base branch held `base`.
 fn page_approved_again(s: &mut DomainState, id: &str, text: &str, base: &str) {
+    write_due(s);
     must(s, node("a"), Command::RequestSpecChange { task_id: "t".into(), reason: "The base branch changed the page".into() });
     let entries = [(PAGE, Some(text))];
     let check = specs::check(&repository(base), &changes(&entries), &specs::NoImages);
