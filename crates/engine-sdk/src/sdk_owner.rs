@@ -1909,7 +1909,7 @@ impl Driver {
         };
         let input = permit.input().clone();
         if !self.new_session && let Some(conversation) = &self.conversation
-            && session_refresh::refresh(&*self.domain, &self.task, self.worker.provider(), self.worker.state_directory(), conversation) {
+            && session_refresh::refresh(&*self.domain, &self.task, self.worker.provider(), self.worker.state_directory(), conversation, self.replacement) {
             log!("input {} of {} waits for the new session that takes its conversation over", input.as_str(), self.task);
         }
         let mut retained = Some(permit);

@@ -2259,9 +2259,10 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
         out.extend(card.full_summary().map(|summary| markdown(summary.into())));
         out.push(Item::Facts(Facts { items: card.tasks.iter().map(|task| {
             let (label, value) = alondra_domain_model::request_outcome::DoneCard::task_line(task, lang);
-            Fact { kind: None, label, value, tone: (!task.cancelled).then_some(Tone::Success), link: Some(Link::View { key: format!("task:{}", task.id) }) }
+            let target = task.absorbed_into.as_ref().map_or(task.id.as_str(), |task| task.id.as_str());
+            Fact { kind: None, label, value, tone: (!task.cancelled && !task.pending).then_some(Tone::Success), link: Some(Link::View { key: format!("task:{target}") }) }
         }).collect() }));
-        out.extend(card.tasks.iter().filter_map(|task| task.result.as_ref()).map(|result| markdown(result.clone())));
+        out.extend(card.tasks.iter().filter(|task| !task.cancelled && !task.pending).filter_map(|task| task.result.as_ref()).map(|result| markdown(result.clone())));
         return out;
     }
     if interaction.author == Author::System

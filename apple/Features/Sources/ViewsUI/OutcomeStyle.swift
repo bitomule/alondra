@@ -72,13 +72,34 @@ public enum SendFailure: Equatable, Sendable {
     case answered(String)
     /// It went out and no answer came back: it may have been done.
     case unsure
+    /// The Mac refused it as expired and ran nothing, with the reason in words.
+    case unsent(String)
+
+    /// Whether what the person wrote stays here, as a draft to send again, instead of being lost:
+    /// the Mac never gave a final answer to it.
+    public var keepsDraft: Bool {
+        switch self {
+        case .unreached, .unsure, .unsent: true
+        case .answered: false
+        }
+    }
 
     public var message: String {
         switch self {
+        case .unsent(let message): message
         case .unreached: String(localized: "Couldn’t reach your Mac. Nothing was sent; try again.")
         case .answered(let message): message
         case .unsure: String(localized: "Your Mac didn’t confirm it. It may have arrived: try again and it won’t be done twice.")
         }
+    }
+
+    /// Why the Mac took the request for expired: its clock and this device's disagree when they differ by seconds.
+    static func expiredMessage(skewMilliseconds: Int64?) -> String {
+        guard let skewMilliseconds else {
+            return String(localized: "Your Mac received it after it expired, so nothing was done. Try again.")
+        }
+        let seconds = Int(abs(skewMilliseconds) / 1000)
+        return String(localized: "The clock of your Mac and this device differ by \(seconds) s, so your Mac refused it as expired. Turn on Set Automatically in Date & Time settings on both. Nothing was done.")
     }
 
     public init(preparation error: any Error) {
@@ -118,6 +139,8 @@ public enum SendFailure: Equatable, Sendable {
             }
         case is ViewActionIntentError, is FeedError:
             self = .answered(String(localized: "Alondra couldn’t save this answer on this device."))
+        case DirectSessionError.arrivedExpired(let skew):
+            self = .unsent(Self.expiredMessage(skewMilliseconds: skew))
         case DirectSessionError.deviceRevoked:
             self = .answered(String(localized: "This device is no longer approved. Approve it again from the Mac."))
         case is DirectRouteError:

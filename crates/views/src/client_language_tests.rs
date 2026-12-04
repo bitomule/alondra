@@ -61,7 +61,7 @@ pub(super) fn system_fixture(kind: SystemCardKind) -> DomainState {
         }.to_body()),
         K::StuckProblem => (SystemCard::StuckProblem, alondra_domain_model::orchestrator_cards::StuckProblem { failures: 3, error: String::new() }.to_body()),
         K::RequestDone => (SystemCard::RequestDone, alondra_domain_model::request_outcome::DoneCard {
-            request_id: "r-1".into(), summary: Some("Publicada la versión 1.2, build 34, en TestFlight".into()), tasks: vec![],
+            request_id: "r-1".into(), withdrawn: false, summary: Some("Publicada la versión 1.2, build 34, en TestFlight".into()), tasks: vec![],
         }.to_body()),
         K::RequestTasks => (SystemCard::RequestTasks, alondra_domain_model::request_outcome::TasksCard {
             request_id: "r-1".into(), more: false, tasks: vec![alondra_domain_model::request_outcome::AnnouncedTask {
