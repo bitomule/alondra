@@ -510,7 +510,11 @@ pub(crate) fn open_requests_with_every_task_over(domain: &DomainState) -> BTreeS
     let mut open: BTreeSet<&RequestId> = BTreeSet::new();
     let mut ended: BTreeSet<&RequestId> = BTreeSet::new();
     for task in domain.tasks.values() {
-        if task.over() && outcome_tasks(domain, task).iter().all(|task| task.over()) { &mut ended } else { &mut open }.insert(&task.request_id);
+        // Continuations belong to this request and are visited by this loop; only an absorption
+        // needs to resolve work outside it.
+        let successors_over = !domain.task_absorptions.contains_key(&task.id)
+            || outcome_tasks(domain, task).iter().all(|task| task.over());
+        if task.over() && successors_over { &mut ended } else { &mut open }.insert(&task.request_id);
     }
     ended.into_iter()
         .filter(|id| !open.contains(id) && domain.requests.get(*id).is_some_and(|r| !r.closed))
