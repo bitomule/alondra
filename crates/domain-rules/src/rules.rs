@@ -1488,6 +1488,9 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
     let told = tell_changed_dependencies(&mut next, domain, &envelope.command, &mut effects);
     take_cancelled_out_of_waits(&mut next, &envelope.command, &mut effects);
     next.end_lapsed_awaits(&mut effects, &mut lifecycles)?;
+    if !matches!(envelope.command, Command::CompactEndedTasks { .. }) {
+        retire_replaced_pr_records(&mut next, &mut effects, &mut lifecycles)?;
+    }
     withdraw_released_stalls(&mut next, &mut lifecycles)?;
     hand_back_replaced_deliveries(&mut next, &mut lifecycles)?;
     withdraw_deliveries_asked_after(&mut next, &mut effects, &mut lifecycles)?;
