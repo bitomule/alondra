@@ -1,5 +1,6 @@
 # spec: problem-cards.moved-task-start/moved-task-waits-for-a-slot-without-a-card
 # spec: problem-cards.moved-task-start/moved-task-starts-at-once
+# spec: problem-cards.moved-task-start/moved-task-start-survives-a-restart
 name = "a task the user moves to another account while every slot is taken waits for one without a card asking to relaunch it, and starts there by itself once a slot frees; one moved while a slot is free starts there at once"
 max_virtual = "2h"
 
@@ -77,6 +78,29 @@ task = "t2"
 check = "view_shows"
 screen = "tasks"
 text = "Starts when there is room"
+
+[[step.expect]]
+check = "hosts"
+task = "t2"
+started = 1
+running = 0
+sessions = 1
+last_account = "default"
+
+[[step]]
+do = "restart"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "after-a-restart-the-moved-task-still-waits-without-a-card"
+
+[[step.expect]]
+check = "no_cards"
+task = "t2"
 
 [[step.expect]]
 check = "hosts"

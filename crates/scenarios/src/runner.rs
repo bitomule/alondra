@@ -245,6 +245,8 @@ struct Context<'a> {
     config: alondra_core::config::Config,
     /// Holds the daemon's port for the whole scenario, restarts included.
     reserved: std::net::TcpListener,
+    /// How many nodes the user lets work at once, a setting every daemon of the case keeps.
+    node_limit: Option<u32>,
     /// The provider of the Claude nodes, when the case runs any.
     claude: Option<ClaudeEdge>,
     mac: CalmMac,
@@ -362,6 +364,7 @@ async fn execute(
         accepted,
         config,
         reserved,
+        node_limit: None,
         claude,
         mac,
         daemon: Some(daemon),
@@ -924,6 +927,7 @@ impl Context<'_> {
             }
             Step::PressTask { task, action } => self.press_task(index, task, action).await?,
             Step::NodeLimit { count } => {
+                self.node_limit = Some(*count);
                 self.daemon().limit_nodes(*count);
                 self.settle().await?;
             }
@@ -1462,6 +1466,9 @@ impl Context<'_> {
         let domain = crate::engine::open(&self.config.home).map_err(|e| Self::failed(index, format!("{e:#}")))?;
         let daemon = assemble::start_over(&self.config, domain, seams).await.map_err(|e| Self::failed(index, format!("{e:#}")))?;
         self.daemon = Some(daemon);
+        if let Some(count) = self.node_limit {
+            self.daemon().limit_nodes(count);
+        }
         self.settle().await?;
         self.pass(Duration::from_secs(1), index).await
     }

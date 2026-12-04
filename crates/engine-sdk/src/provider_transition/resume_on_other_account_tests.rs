@@ -215,7 +215,6 @@ async fn no_card_asks_to_relaunch(world: &World) {
 }
 
 #[cfg(not(feature = "real-hosts"))]
-// spec: problem-cards.moved-task-start/moved-task-start-survives-a-restart
 #[tokio::test]
 async fn a_restart_while_a_moved_task_waits_for_a_slot_keeps_it_waiting_without_a_card() {
     let mut world = within("the held task", World::new()).await;
