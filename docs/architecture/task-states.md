@@ -269,6 +269,21 @@ until it is cleared or replaced, its `pid` exits, or the node's turn ends.
 `alondra report-wait <what> [--progress …] [--detail …] [--pid …]` writes it and
 `alondra report-wait --clear` removes it.
 
+## A session Claude cannot resume
+
+Claude resumes a session only from its history file in the `projects/` folder of the profile its
+host starts it with; without that file it answers «No conversation found» and exits before the
+session starts. A host that replaces one that ended starts Claude on its first input, and before
+it resumes a session that ran, Alondra looks for that file (`claude_history::diagnose`). When it
+is missing, the session is not resumed: the task takes a `refresh` selection change
+(`provider_transition`, `Anew::HistoryMissing`), which ends the old execution and starts a new
+session on the same account and model from the task's records (worktree, branch, pull requests,
+plan, last message and the records file), with no conversation file to read. The task keeps why
+(`fresh_session`), one of `profile_folder_missing`, `profile_recreated`, `profile_not_shared` or
+`transcript_deleted`, and shows it. A session that never started a turn is never replaced, and a
+new session is tried once per execution: one that cannot start either ends on the card that says
+the task could not be resumed.
+
 ## Status
 
 All sixteen phases of the plan are merged into `main`. The table lists each phase with its pull
