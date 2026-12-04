@@ -209,6 +209,12 @@ pub trait AgentProvider: Send + Sync {
     fn account_refusal(&self, observation: &OrderedObservation) -> Option<&'static str>;
     /// The policy a checkpoint says blocked the session.
     fn blocked_policy(&self, checkpoint: &[u8]) -> Option<String>;
+    /// Why a node cannot start with `effort` on a model whose catalog offers the efforts
+    /// `offered`; none when it can, or when the provider leaves the effort to its native.
+    fn refused_effort(&self, _effort: &str, _offered: &[String]) -> Option<String> { None }
+    /// Whether its host keeps the task's handoff and puts it before the next input only when the
+    /// native no longer holds the node's session.
+    fn hands_off_a_forgotten_session(&self) -> bool { false }
 }
 
 /// Every provider the root wired, by the provider it is.

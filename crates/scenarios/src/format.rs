@@ -416,6 +416,9 @@ pub enum Expect {
     /// Every transcript of the case was played to its end: the daemon sent what each expected and
     /// received everything it said.
     TranscriptsPlayed,
+    /// The `host`-th host the daemon started for the case's provider (from 1) was handed the task's
+    /// context in its bootstrap, holding `holds`.
+    HandedOff { host: usize, holds: String },
     /// The pushes sent since the last checkpoint (the checkpoint sets `pushes`) include none, or
     /// none of that `delivery` (`alert`, `background` or `badge`).
     NoPushes { #[serde(default)] delivery: Option<String> },

@@ -240,19 +240,40 @@ fn handoff(owner:&mut dyn OwnerJournal,plan:&Plan,home:&std::path::Path)->Result
     let task=owner.state().tasks.get(&plan.task).ok_or_else(||failure("Task missing"))?;
     if plan.kind==Kind::Stage{return stage_handoff(owner.state(),plan,home)}
     let canonical=critical_context(owner.state(),task)?;
+    let (entries,coverage)=retained_entries(owner,&plan.task)?;
+    if plan.source.selection.as_ref().and_then(|selection|selection.effective.as_ref()).is_none(){return Err(failure("This older execution has no complete retained public history; continue its current native session").into())}
+    let window=owner.state().model_catalogs.iter().find(|catalog|catalog.account==plan.target_account).and_then(|catalog|catalog.models.iter().find(|model|model.model==plan.target_model.model.model)).and_then(|model|model.context_window);
+    if plan.kind==Kind::Refresh{return refresh_handoff(owner.state(),plan,&canonical,&entries,window)}
+    alondra_store::prepare_context_handoff(&canonical,"Continue this Alondra task from its public records. The user changed its provider or model. Preserve completed work and answer through Alondra.",&entries,&coverage,None,HandoffBudget{destination_context_tokens:window,reserved_tokens:alondra_store::HANDOFF_RESERVED_TOKENS}).map_err(|error|failure(handoff_refusal(error)).into())
+}
+/// Every public record the task retains, in order, and how complete they are.
+fn retained_entries(owner:&dyn OwnerJournal,task:&TaskId)->Result<(Vec<ContextEntry>,alondra_store::HistoryCoverage),StoreError>{
     let mut entries:Vec<ContextEntry>=vec![];let mut after=None;let mut coverage;
     loop{
-        let page=owner.retained_context(&plan.task,after.as_ref(),128)?;coverage=page.coverage;
+        let page=owner.retained_context(task,after.as_ref(),128)?;coverage=page.coverage;
         let next=page.next;let last=page.entries.last().map(|entry|entry.reference.clone());entries.extend(page.entries);
         if entries.len()>8192{return Err(failure("Public context exceeds the supported transfer page bound").into())}
         if next.is_none(){break}
         if last.as_ref().is_none_or(|last|Some(last.sequence)!=next){return Err(failure("Public context pagination did not advance").into())}
         after=last;
     }
-    if plan.source.selection.as_ref().and_then(|selection|selection.effective.as_ref()).is_none(){return Err(failure("This older execution has no complete retained public history; continue its current native session").into())}
-    let window=owner.state().model_catalogs.iter().find(|catalog|catalog.account==plan.target_account).and_then(|catalog|catalog.models.iter().find(|model|model.model==plan.target_model.model.model)).and_then(|model|model.context_window);
-    if plan.kind==Kind::Refresh{return refresh_handoff(owner.state(),plan,&canonical,&entries,window)}
-    alondra_store::prepare_context_handoff(&canonical,"Continue this Alondra task from its public records. The user changed its provider or model. Preserve completed work and answer through Alondra.",&entries,&coverage,None,HandoffBudget{destination_context_tokens:window,reserved_tokens:alondra_store::HANDOFF_RESERVED_TOKENS}).map_err(|error|failure(handoff_refusal(error)).into())
+    Ok((entries,coverage))
+}
+/// What a node starts from when its provider no longer holds its native session: the task's
+/// canonical context and its retained public records, within the window of `model` on `account`,
+/// as a change of provider hands them over.
+pub(crate) fn forgotten_session_handoff(domain:&dyn Runtime,task:&TaskId,account:&AccountKey,model:Option<&str>)->Result<String,DomainError>{
+    domain.own(scope(domain)?,|owner|{
+        let state=owner.state();
+        let task=state.tasks.get(task).ok_or_else(||failure("Task missing"))?;
+        let canonical=critical_context(state,task)?;
+        let (entries,coverage)=retained_entries(&*owner,&task.id)?;
+        let window=state.model_catalogs.iter().find(|catalog|&catalog.account==account)
+            .and_then(|catalog|catalog.models.iter().find(|candidate|Some(candidate.model.as_str())==model)).and_then(|model|model.context_window);
+        let prepared=alondra_store::prepare_context_handoff(&canonical,"Continue this Alondra task from its public records. The provider no longer holds the session this node ran in. Preserve completed work and answer through Alondra.",&entries,&coverage,None,HandoffBudget{destination_context_tokens:window,reserved_tokens:alondra_store::HANDOFF_RESERVED_TOKENS})
+            .map_err(|error|StoreError::from(failure(handoff_refusal(error))))?;
+        Ok(format!("{}\n{}",prepared.context,prepared.new_input))
+    }).map_err(store_failure).map(|(value,_)|value)
 }
 /// What a stage's new execution starts from: the packet Alondra writes for its role, never the
 /// conversation before it. The approved plan, the task's record and the specs a project keeps out

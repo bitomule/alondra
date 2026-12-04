@@ -9,3 +9,4 @@
 {"type": "emit_inbound", "frame": {"protocol_version": 1, "body": {"type": "receipt", "outcome": {"status": "accepted", "phase": "applied"}}}}
 {"type": "emit_inbound", "frame": {"protocol_version": 1, "body": {"type": "event", "observation": {"type": "sdk", "kind": "message", "native": {"turn_id": "alondra:2"}, "payload": {"method": "alondra/promptSent", "params": {"sessionId": "00000000-0000-4000-8000-000000000001", "inputId": "00000000-0000-4000-8000-000000000302", "turnId": "alondra:2"}}, "failures": []}}}}
 {"type": "emit_inbound", "frame": {"protocol_version": 1, "body": {"type": "event", "observation": {"type": "sdk", "kind": "message", "native": {"turn_id": "alondra:2"}, "payload": {"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": "00000000-0000-4000-8000-000000000001", "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "«model text 3»"}}}}, "failures": []}}}}
+{"type": "runtime_exit", "code": 137}

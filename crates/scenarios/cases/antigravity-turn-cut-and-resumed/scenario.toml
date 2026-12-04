@@ -1,5 +1,5 @@
 # spec: antigravity.nodes/turn-cut-and-resumed
-name = "an antigravity turn cut by its host dying goes on in the same session with a new host"
+name = "an antigravity turn cut by its host dying goes on in the same session with a new host, and a session agy forgot starts with the task's context"
 max_virtual = "30m"
 
 [[step]]
@@ -11,7 +11,7 @@ title = "Add the CSV export"
 [[step]]
 do = "antigravity_node"
 task = "t1"
-transcripts = ["host-dies-mid-turn.ndjson", "host-resumes-the-session.ndjson"]
+transcripts = ["host-dies-mid-turn.ndjson", "host-resumes-the-session.ndjson", "agy-forgot-the-session.ndjson"]
 
 [[step]]
 do = "rest"
@@ -25,3 +25,8 @@ pushes = true
 
 [[step.expect]]
 check = "transcripts_played"
+
+[[step.expect]]
+check = "handed_off"
+host = 3
+holds = "Export the report as CSV"
