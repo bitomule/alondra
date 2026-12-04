@@ -4841,6 +4841,10 @@ name = "terminal-service.json"
 writer = "crates/client-transport/src/service_client.rs"
 machine = "M-CLIENTS-R9"
 [[file]]
+name = "tui-outbox.json"
+writer = "crates/cli-tui/src/tui/outbox.rs"
+machine = "M-CLIENTS-R1"
+[[file]]
 name = "wait.json"
 writer = "crates/cli/src/report_wait.rs"
 readers = ["crates/engine-live/src/sdk_live.rs"]
