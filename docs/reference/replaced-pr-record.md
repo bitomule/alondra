@@ -16,4 +16,6 @@ an open record of the same task and address that cannot be checked and that GitH
 identified leaves the task. The node is told, so a delivery that was refused is presented again,
 and a delivery still waiting for the user that carried the old record goes back to the node. A
 record GitHub once identified as a different pull request is not the same one, and a closed or
-merged record blocks nothing: both stay.
+merged record blocks nothing: both stay. So does a record whose address a confirmed one took
+after its repository was renamed into it, because that is a different pull request that only
+shares the name now.

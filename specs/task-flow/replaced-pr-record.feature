@@ -7,7 +7,9 @@ Feature: A pull request registered again replaces its unreadable record
   for it, and nothing is changed on GitHub. The same happens by itself, however the second record
   came to exist, as soon as the task holds a record of that address that GitHub confirmed. An
   unreadable record that GitHub once identified as a different pull request stays, and so does
-  one whose pull request is closed or merged.
+  one whose pull request is closed or merged. A confirmed record that reached the address from
+  another one, after its repository was renamed into it, is another pull request: the record that
+  was there stays.
 
   @id:old-record-leaves-the-task
   Scenario: Registering the same address again retires the unreadable record
@@ -57,3 +59,10 @@ Feature: A pull request registered again replaces its unreadable record
     And a merged record of that address that cannot be checked
     When anything changes in Alondra
     Then both stay among the task's pull requests
+
+  @id:moved-in-record-retires-nothing
+  Scenario: A record that moved into the address from another one retires nothing
+    Given task "t" registered pull request 42 of "ana/lumo" and pull request 42 of "ana/site", neither read yet
+    When a read finds that "ana/site" is now "ana/lumo"
+    Then the record first registered at "ana/lumo" cannot be checked
+    And both records stay among the task's pull requests
