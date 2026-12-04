@@ -44,9 +44,13 @@ private final class ClientInput: Sendable {
         let store = try await ViewActionIntentStore(directory: directory.appending(path: "intents"),
             keyMaterial: setup.material, scope: setup.scope)
         let api = setup.api
+        let retriesHeld = Mutex(false)
         let sender = ViewActionSender(transport: api, intents: store,
             retryPolicy: config.measure == true ? .live
-                : ActionRetryPolicy(delay: { _ in .milliseconds(50) }, sleep: { try await Task.sleep(for: $0) }))
+                : ActionRetryPolicy(delay: { _ in .milliseconds(50) }, sleep: { delay in
+                    // A held retry never goes again, so a test decides how far a delivery gets before it kills the process.
+                    try await Task.sleep(for: retriesHeld.withLock { $0 } ? .seconds(3600) : delay)
+                }))
         try emit(.init(event: "ready", pid: ProcessInfo.processInfo.processIdentifier,
             pendingIDs: store.restored.map(\.request.commandId), pendingPhases: store.restored.map { $0.phase.rawValue },
             undelivered: sender.undelivered.current.sorted()))
@@ -90,6 +94,9 @@ private final class ClientInput: Sendable {
                     await setup.network?.mark("answered")
                     try emit(.init(event: "answered", request: request, response: response,
                         pendingIDs: await sender.unresolvedCommandIDs(), undelivered: sender.undelivered.current.sorted()))
+                case "hold_retries":
+                    retriesHeld.withLock { $0 = true }
+                    try emit(.init(event: "retries_held"))
                 case "start_delivery":
                     guard actionTask == nil, let request = command.request ?? prepared else { throw ProcessClientError.invalidCommand }
                     actionTask = Task { try await sender.deliver(request) }
