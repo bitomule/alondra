@@ -201,24 +201,6 @@
           "struck": false,
           "title": "PR #7 · Pull request 7",
           "type": "row"
-        },
-        {
-          "badges": [
-            {
-              "text": "Checking with GitHub…",
-              "tone": "neutral"
-            }
-          ],
-          "depth": 0,
-          "icon": "pull_request",
-          "id": "github.com/lumo-org/lumo#7",
-          "link": {
-            "key": "pull_request:github.com/lumo-org/lumo#7",
-            "kind": "view"
-          },
-          "struck": false,
-          "title": "PR #7",
-          "type": "row"
         }
       ],
       "title": "Pull requests"
