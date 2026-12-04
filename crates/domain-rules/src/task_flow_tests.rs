@@ -1788,6 +1788,7 @@ fn worktrees_of(s: &DomainState) -> Vec<String> {
 #[test]
 fn saying_the_work_is_ready_hands_a_task_of_level_full_to_a_new_validator() {
     let mut s = approved_full_in_a_worktree();
+    let told_before = told(&s).len();
     must(&mut s, node("a"), ready());
     let round = the(&s, "t").validation.current().cloned().expect("a round");
     assert_eq!((round.head.as_str(), round.state, round.generation), (HEAD, RoundState::Requested, None));
@@ -1796,7 +1797,7 @@ fn saying_the_work_is_ready_hands_a_task_of_level_full_to_a_new_validator() {
     let again = exec(&mut s, node("a"), ready()).unwrap_err();
     assert_eq!(again.code, "validation_needs_stages", "the agent that said it is ready holds no role of its own any more");
     assert_eq!(the(&s, "t").validation.rounds.len(), 1, "it opens no second round");
-    assert_eq!(told(&s), vec![stage_input(ExecutionRole::Validator)], "only the new validator is told anything");
+    assert_eq!(told(&s)[told_before..], [stage_input(ExecutionRole::Validator)], "only the new validator is told anything");
 
     next_stage(&mut s, "v", 2);
     let task = the(&s, "t");
