@@ -86,6 +86,7 @@ const REQUEST_FOLDS: &str = "CREATE TABLE IF NOT EXISTS request_folds(request_id
 /// The revision the orchestrator's current batch started from.
 const ORCHESTRATOR_BATCH: &str = "CREATE TABLE IF NOT EXISTS orchestrator_batch(singleton INTEGER PRIMARY KEY CHECK(singleton=1), base INTEGER NOT NULL CHECK(base>0));";
 pub(crate) const TASK_CONTINUATIONS: &str = "CREATE TABLE IF NOT EXISTS task_continuations(task_id TEXT PRIMARY KEY REFERENCES tasks(id), continues TEXT NOT NULL REFERENCES tasks(id));";
+const TASK_ABSORPTIONS: &str = "CREATE TABLE IF NOT EXISTS task_absorptions(task_id TEXT PRIMARY KEY REFERENCES tasks(id), into_task TEXT NOT NULL REFERENCES tasks(id), CHECK(task_id<>into_task));";
 const TASK_PROJECTS: &str = "CREATE TABLE IF NOT EXISTS task_projects(task_id TEXT PRIMARY KEY REFERENCES tasks(id), project TEXT NOT NULL CHECK(length(trim(project))>0));";
 /// The head branch GitHub names for each pull request, by which a task's worktrees made without
 /// Alondra are found. Kept outside the domain state, like task_models.
@@ -703,6 +704,7 @@ impl DomainStore {
         tx.execute_batch(batch_effects::SCHEMA)?;
         tx.execute_batch(TASK_PROJECTS)?;
         tx.execute_batch(TASK_CONTINUATIONS)?;
+        tx.execute_batch(TASK_ABSORPTIONS)?;
         tx.execute_batch(TASK_CREATIONS)?;
         tx.execute_batch(TASK_USER_INPUTS)?;
         tx.execute_batch(MERGE_VERDICTS)?;
