@@ -649,8 +649,20 @@ impl Context<'_> {
                 };
                 self.create_task(index, id, title, stack, after, continues.as_deref())?;
             }
-            Step::OrchestratorCancel { task } => {
-                self.command(index, orchestrator(), Command::CancelTask { task_id: task.clone().into(), reason: None })?;
+            Step::OrchestratorCancel { task, reason, refused } => {
+                self.refusable(index, orchestrator(), refused.as_deref(), Command::CancelTask { task_id: task.clone().into(), reason: reason.clone() })?;
+                self.settle().await?;
+            }
+            Step::OrchestratorDependencies { task, on, reason } => {
+                self.command(index, orchestrator(), Command::SetDependencies {
+                    task_id: task.clone().into(), dependencies: on.iter().map(|id| id.clone().into()).collect(), stack: None, reason: reason.clone(),
+                })?;
+                self.settle().await?;
+            }
+            Step::WaitForTasks { task, on } => {
+                self.node_command_with(index, task, "PUT", &format!("/tasks/{task}/task-wait"), None, Command::WaitForTasks {
+                    task_id: task.clone().into(), tasks: on.iter().map(|id| id.clone().into()).collect(),
+                }).await?;
                 self.settle().await?;
             }
             Step::OrchestratorAssign { task, refused } => {
@@ -1649,6 +1661,11 @@ impl Context<'_> {
     /// the tool's route, with the session's capability. With `refused`, the daemon must turn it
     /// down with that code.
     async fn node_command(&mut self, index: usize, task: &str, path: &str, refused: Option<&str>, command: Command) -> Result<(), ScenarioError> {
+        self.node_command_with(index, task, "POST", path, refused, command).await
+    }
+
+    /// Runs `command` as the node of `task` calls it, with `method` on `path`.
+    async fn node_command_with(&mut self, index: usize, task: &str, method: &str, path: &str, refused: Option<&str>, command: Command) -> Result<(), ScenarioError> {
         let capability = self.capability(index, task)?;
         self.commands += 1;
         let state = self.daemon().domain.state().map_err(|e| Self::failed(index, e))?;
@@ -1659,14 +1676,14 @@ impl Context<'_> {
         fields.insert("command_id".into(), json!(format!("node-{}", self.commands)));
         fields.insert("expected_revision".into(), json!(0));
         let addr = std::net::SocketAddr::new(self.config.listen, self.config.port);
-        let response = crate::http::node_post(addr, &capability, path, &body).await.map_err(|e| Self::failed(index, e))?;
+        let response = crate::http::node_call(addr, method, &capability, path, &body).await.map_err(|e| Self::failed(index, e))?;
         let code = (response.status >= 300).then(|| response.json()["code"].as_str().unwrap_or_default().to_owned());
         self.refusal = code.is_some().then(|| response.json()["message"].as_str().unwrap_or_default().to_owned());
         match (refused, code) {
             (None, None) => Ok(()),
             (Some(wanted), Some(code)) if wanted == code => Ok(()),
             (Some(wanted), None) => Err(Self::failed(index, format!("the daemon accepted {path}; the case expects it refused with {wanted}"))),
-            (_, Some(_)) => Err(ScenarioError::ActionRefused { action: format!("POST {path}"), code: response.status, body: response.body }),
+            (_, Some(_)) => Err(ScenarioError::ActionRefused { action: format!("{method} {path}"), code: response.status, body: response.body }),
         }
     }
 
@@ -1966,6 +1983,13 @@ impl Context<'_> {
                 if !wanted {
                     let expected = if *moved { "a new head that holds main" } else { "the head the node pushed" };
                     return Err(failed(format!("PR {pr} and the worktree of {task} at {expected}"), actual));
+                }
+            }
+            Expect::NodeTold { text, times } => {
+                let edge = self.claude.as_ref().ok_or_else(|| ScenarioError::Invalid("a case with Codex or Antigravity nodes plays no Claude host".into()))?;
+                let told = edge.prompts().iter().filter(|prompt| prompt.contains(text.as_str())).count();
+                if told != *times {
+                    return Err(failed(format!("Claude took {times} prompts that hold {text:?}"), format!("{told}: {:?}", edge.prompts())));
                 }
             }
             Expect::NoCards { task } => {

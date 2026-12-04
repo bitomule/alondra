@@ -2,8 +2,9 @@
 
 How a task in a project with specs gets its specs approved and validated, by one agent or in
 stages, how a task that continues another takes over its work, how a task ends when it is
-cancelled, and what happens when its node stops. The specs under `specs/task-flow/` are the
-source of truth; where this page disagrees with one, the spec wins.
+cancelled, how a node that waits for another task is told its wait ended, and what happens when
+its node stops. The specs under `specs/task-flow/` are the source of truth; where this page
+disagrees with one, the spec wins.
 
 ## Specs in a task without stages
 <!-- section: task-flow.specs-without-stages-overview explains: task-flow.specs-without-stages, decision:one-agent-may-validate-its-own-specs -->
@@ -188,6 +189,31 @@ cancelled, closed or delivered and no validator starts until the user chooses to
 review the pull request as it is (its card says it was not validated) or to cancel. A node that
 stops while its delivery already waits for the user leaves that delivery card as it is.
 
+## A node that waits for another task
+<!-- section: task-flow.task-wait-overview explains: task-flow.task-wait, decision:a-wait-always-has-something-that-ends-it -->
+
+A task waits for another only through what the domain records: a dependency the orchestrator
+sets, or a wait its node declares with wait_for_tasks. What a node writes, in a message or with
+report-wait, never holds or ends a wait.
+
+Whatever ends the wait, the node of a task that already started is told in the same step. When
+the other task is done, the node gets its final result and its merged pull request. When it is
+cancelled, Alondra takes it out of what the task waits for by itself and tells the node why it was
+cancelled, and whether its pull request had merged all the same; the node decides how to go on, or
+asks the orchestrator for what replaces it. When another task continues the cancelled one, the
+wait moves onto that task and the node is told it now waits for it. When the orchestrator changes
+the dependencies of a started task, its node is told what changed and the reason the orchestrator
+gave. A task waiting for several others is told once, when the last one ends, with all of them.
+
+A task that has not started keeps a cancelled dependency until the orchestrator re-plans it, and
+the orchestrator is told so, as before.
+
+A turn that ended waiting for tasks of which none still holds an open wait is an empty turn: the
+node is woken with what ended the wait, and the wakes and the case for the orchestrator follow as
+for any node that stops. A state stored by an older version with such a node, or with a started
+task depending on a cancelled one, is repaired the first time Alondra handles a command after
+reading it.
+
 ## Interrupting the agent of a task
 <!-- section: task-flow.interrupt-overview explains: task-flow.interrupt -->
 
@@ -210,4 +236,5 @@ being the spec engine. Their tests are the files each suite of the boundary list
 views and reading suites, the stalls suite of the rules, the stages and disk pauses suites of the
 Agent SDK's owner, the orchestrator tools suite of the whole engine, and the adapter suite for the
 pull request identity code, and the scenarios suite, a run of the whole system for what the user
-sees when changes are requested on a delivery.
+sees when changes are requested on a delivery and when a node is told that the task it waited for
+was cancelled.
