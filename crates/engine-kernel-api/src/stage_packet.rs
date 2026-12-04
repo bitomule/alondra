@@ -141,7 +141,31 @@ pub fn spec_packet(task: &Task, role: ExecutionRole, folder: &str) -> String {
             _ => {}
         }
     }
+    let settled: Vec<String> = task.specs.amendments.iter().filter_map(|amendment| amendment_state(amendment, &approved.unwritten, role)).collect();
+    if !settled.is_empty() {
+        out.extend([String::new(), "## Where each change of the specs stands".to_owned(), String::new()]);
+        out.extend(settled);
+    }
     out.join("\n")
+}
+
+/// One line of where `amendment` stands, unless the sections above already say it for `role`.
+fn amendment_state(amendment: &alondra_domain_model::SpecAmendment, unwritten: &std::collections::BTreeSet<String>, role: ExecutionRole) -> Option<String> {
+    use alondra_domain_model::AmendmentState;
+    let said = amendment.words.as_deref().map(|words| format!(" The user wrote: «{words}».")).unwrap_or_default();
+    let paths = || amendment.files.keys().cloned().collect::<Vec<_>>().join(", ");
+    let state = match amendment.state {
+        AmendmentState::Requested if role == ExecutionRole::Author => return None,
+        AmendmentState::Proposed if role == ExecutionRole::Implementer => return None,
+        AmendmentState::Requested => "asked for, waiting for its draft; Alondra tells you what the user decides.".to_owned(),
+        AmendmentState::Proposed => "waits for the user; Alondra tells you what the user decides.".to_owned(),
+        AmendmentState::Approved if amendment.files.keys().any(|path| unwritten.contains(path)) =>
+            format!("approved by the user.{said} Alondra writes its files into the worktree ({}) and tells you to commit them.", paths()),
+        AmendmentState::Approved if amendment.files.is_empty() => format!("approved by the user.{said}"),
+        AmendmentState::Approved => format!("approved by the user.{said} Its files are in the worktree: {}.", paths()),
+        AmendmentState::Rejected => format!("rejected.{said} The approved specs stay as they are."),
+    };
+    Some(format!("- {} («{}»): {state}", amendment.id, amendment.reason))
 }
 
 /// What a new execution of a staged task is told of its validation: the validator, what its round

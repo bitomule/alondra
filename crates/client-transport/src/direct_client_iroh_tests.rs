@@ -60,10 +60,17 @@ fn sealed_for(envelope: &Envelope, payload: &Value) -> Vec<u8> {
 enum Reply {
     Sealed,
     Bare(u16, &'static str),
+    /// A 200 whose declared body is over the 2 MiB a direct answer may take.
+    Oversized,
+    /// A 200 whose body ends before the length it declared.
+    Truncated,
     /// A response envelope for the request whose ciphertext does not open.
     Tampered,
     /// The Mac's refusal `code`, sealed to the device, with the status it travels with.
     Refused(u16, &'static str),
+    /// A Mac whose clock runs this many ms ahead: it refuses, sealed and with its clock, what
+    /// expired by it, and answers the rest.
+    Ahead(u64),
 }
 
 /// The fake Mac's direct HTTP listener; it records every request envelope.
@@ -114,11 +121,23 @@ impl Http {
                     match current {
                         Reply::Sealed => (200, answer(&body, &routes_given.lock().unwrap())),
                         Reply::Bare(status, text) => (status, text.as_bytes().to_vec()),
+                        Reply::Oversized => (200, vec![b' '; 2 * 1024 * 1024 + 1]),
+                        Reply::Truncated => (200, b"{\"partial\"".to_vec()),
                         Reply::Refused(status, code) => {
                             let envelope: Envelope = serde_json::from_slice(&body).unwrap();
                             let detail = "the Mac's reason";
                             (status, sealed_for(&envelope, &json!({"status": status, "refusal": code, "detail": detail,
                                 "body": {"error": code, "detail": detail}})))
+                        }
+                        Reply::Ahead(ahead) => {
+                            let envelope: Envelope = serde_json::from_slice(&body).unwrap();
+                            let mac_now = now_ms() + ahead;
+                            if envelope.expires_at_ms <= mac_now {
+                                let late = json!({"error": "expired", "detail": null, "mac_now_ms": mac_now, "late_ms": mac_now - envelope.expires_at_ms});
+                                (401, sealed_for(&envelope, &json!({"status": 401, "refusal": "expired", "detail": null, "body": late})))
+                            } else {
+                                (200, answer(&body, &routes_given.lock().unwrap()))
+                            }
                         }
                         Reply::Tampered => {
                             let mut sealed: Value = serde_json::from_slice(&answer(&body, &Value::Null)).unwrap();
@@ -127,7 +146,9 @@ impl Http {
                         }
                     }
                 };
-                let head = format!("HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", reply.len());
+                let cut = !line.starts_with("GET /direct/hello") && matches!(*reply_with.lock().unwrap(), Reply::Truncated);
+                let declared = if cut { 4096 } else { reply.len() };
+                let head = format!("HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {declared}\r\nconnection: close\r\n\r\n");
                 let _ = stream.write_all(head.as_bytes());
                 let _ = stream.write_all(&reply);
             }
@@ -147,6 +168,8 @@ pub(crate) enum Behaviour {
     /// Reads the whole envelope, then drops the connection without answering.
     DropAfterRequest,
     Refuse(&'static str),
+    /// Refuses every envelope as late, with a Mac clock this many ms ahead.
+    Late(u64),
 }
 
 pub(crate) struct FakeIroh {
@@ -199,6 +222,7 @@ impl FakeIroh {
                             Behaviour::Answer => [&b"{\"response\":"[..], &answer(&request, &Value::Null), b"}"].concat(),
                             Behaviour::DropAfterRequest => return connection.close(7u32.into(), b"gone"),
                             Behaviour::Refuse(error) => json!({"error": error}).to_string().into_bytes(),
+                            Behaviour::Late(ahead) => json!({"error": "expired", "mac_now_ms": now_ms() + ahead, "late_ms": 1}).to_string().into_bytes(),
                         };
                         send.write_all(&reply).await.unwrap();
                         send.finish().unwrap();
@@ -330,7 +354,7 @@ fn a_sealed_request_is_valid_when_the_last_path_starts_after_the_others_spent_th
     let terminal = terminal(&http, None);
     for timeout in [Duration::from_millis(1), Duration::from_secs(5), Duration::from_secs(120)] {
         let sealed_after = now_ms();
-        let (_, bytes) = terminal.connection.seal("GET", "/capabilities", None, timeout).unwrap();
+        let (bytes, _) = terminal.connection.seal("op-1", b"{}", timeout).unwrap();
         let envelope: Envelope = serde_json::from_slice(&bytes).unwrap();
         let spent_before_the_last_path = crate::iroh_client::CONNECT_TIMEOUT + timeout + REPLY_SLACK;
         let opened = |at: u64| envelope.open(device_signing().verifying_key(), &mac_agreement(), DEVICE, MAC, MAC, at);
@@ -438,12 +462,68 @@ fn a_refusal_the_mac_sealed_reads_over_http_as_a_refusal() {
     assert_eq!(refusal(409, "idempotency_conflict").unwrap(), (409, json!({"error": "idempotency_conflict"})));
     assert_eq!(delivery(&refusal(400, "rejected").unwrap_err()), Delivery::Answered(Some("the Mac's reason".into())));
     assert_eq!(delivery(&refusal(503, "busy").unwrap_err()), Delivery::Unsent, "nothing ran: safe to send again");
-    let expired = refusal(401, "expired").unwrap_err();
     let unauthorized = refusal(401, "unauthorized").unwrap_err();
-    for refused in [&expired, &unauthorized] {
-        assert_eq!(refused.downcast_ref::<Answered>().map(|answered| answered.status), Some(401), "{refused:#}");
+    assert_eq!(unauthorized.downcast_ref::<Answered>().map(|answered| answered.status), Some(401), "{unauthorized:#}");
+}
+
+fn request_ids(received: &[Vec<u8>]) -> Vec<String> {
+    received.iter().map(|bytes| serde_json::from_slice::<Envelope>(bytes).unwrap().request_id).collect()
+}
+
+#[test]
+fn a_late_envelope_is_sealed_again_once_and_a_second_late_one_is_kept_to_send_again() {
+    use crate::client::{Delivery, delivery};
+    let http = Http::replying(Reply::Refused(401, "expired"));
+    let terminal = terminal(&http, None);
+    let late = read(&terminal).unwrap_err();
+    assert_eq!(delivery(&late), Delivery::Unsent, "nothing ran: the message is kept, not lost: {late:#}");
+    let received = http.received();
+    let ids = request_ids(&received);
+    assert_eq!((ids.len(), &ids[0]), (2, &ids[1]), "sealed again under the same ID, once");
+    assert_ne!(received[0], received[1], "with a new expiry");
+    assert_eq!(terminal.connection.clock_skew(), None, "a Mac that gave no clock says nothing of this one's");
+}
+
+#[test]
+fn a_clock_behind_the_macs_is_corrected_from_its_late_answer_and_the_request_arrives_once() {
+    let ahead = 40_000;
+    let http = Http::replying(Reply::Ahead(ahead));
+    let terminal = terminal(&http, None);
+    assert_eq!(read(&terminal).unwrap(), (200, json!({"path": "/capabilities"})));
+    let ids = request_ids(&http.received());
+    assert_eq!(ids[0], ids[1], "the late envelope and the one sealed again on the Mac's clock");
+    let skew = terminal.connection.clock_skew().expect("40 s is worth telling the user");
+    assert!(skew.abs_diff(ahead as i64) < 2_000, "{skew}");
+    let before = http.received().len();
+    assert_eq!(read(&terminal).unwrap(), (200, json!({"path": "/capabilities"})));
+    assert_eq!(http.received().len(), before + 1, "every later envelope expires on the Mac's clock");
+}
+
+#[test]
+fn a_late_refusal_over_iroh_gives_the_macs_clock_and_is_kept_to_send_again() {
+    use crate::client::{Delivery, delivery};
+    let http = Http::start();
+    let iroh = FakeIroh::start(Behaviour::Late(60_000));
+    let terminal = terminal(&http, Some(iroh.dial()));
+    let late = read(&terminal).unwrap_err();
+    assert_eq!(delivery(&late), Delivery::Unsent, "{late:#}");
+    assert_eq!(request_ids(&iroh.received()).len(), 2);
+    assert!(terminal.connection.clock_skew().is_some_and(|skew| skew > 55_000), "{:?}", terminal.connection.clock_skew());
+    assert!(http.received().is_empty());
+}
+
+#[test]
+fn a_body_cut_short_or_over_the_limit_moves_on_to_the_next_route() {
+    for body in [Reply::Truncated, Reply::Oversized] {
+        let (broken, good) = (Http::replying(body), Http::start());
+        let mut terminal = terminal(&broken, None);
+        let mut mac = terminal.connection.mac().clone();
+        mac.routes.push(good.address.clone());
+        terminal.connection = Connection::at(&terminal.home, mac);
+        assert_eq!(read(&terminal).unwrap(), (200, json!({"path": "/capabilities"})));
+        assert_eq!((broken.received().len(), good.received().len()), (1, 2), "the read, then the routes it learns");
+        assert_eq!(terminal.connection.route().map(|(route, _)| route), Some(good.address.clone()));
     }
-    assert_ne!(format!("{expired:#}"), format!("{unauthorized:#}"), "a late envelope is not told to pair again");
 }
 
 #[test]

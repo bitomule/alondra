@@ -71,6 +71,25 @@ final class OutcomeStyleTests: XCTestCase {
                        "This changed while you were looking. It’s updated now; try again.")
     }
 
+    func testUnknownOutcomesNeverPromiseNothingChangedOrExposeWireCodes() {
+        for status in [200, 401, 403, 404, 409, 410, 422, 503] {
+            for reason in ["interrupted", "unrecorded", "changed", "expired", "data_reset", "unavailable", "not_found", "future_reason"] {
+                let body = Data("{\"kind\":\"outcome_unknown\",\"error\":\"outcome_unknown\",\"reason\":\"\(reason)\"}".utf8)
+                XCTAssertEqual(SendFailure(APIError.from(status: status, body: body)).message, reason == "interrupted"
+                    ? "Alondra restarted while doing this and can’t confirm whether it finished. Check whether the change is there; if it isn’t, try again."
+                    : "Your Mac couldn’t confirm whether this was done. Check whether the change is there; if it isn’t, try again.")
+            }
+        }
+    }
+
+    func testAStalledSendSaysTheMacIsStillDoingIt() {
+        var state = ActionFeature.State(dataEpoch: "epoch", client: .ios, lang: "en")
+        state.inFlight = true
+        state.stalled = true
+        state.stamp = "Sent"
+        XCTAssertEqual(state.stallNotice, "Your Mac is still doing this · Retrying…")
+    }
+
     func testAButtonIsPaintedInTheRoleTheServerSends() throws {
         let allow = try action(#"{"id":"ans:p@1","label":"Allow","style":"primary","role":"advance","presentation":"button","input":{"kind":"none"},"attachments":false,"enabled":true}"#)
         let close = try action(#"{"id":"close_unmerged:t-1@1","label":"Close without merging","style":"destructive","role":"risk","presentation":"button","input":{"kind":"none"},"attachments":false,"enabled":true}"#)

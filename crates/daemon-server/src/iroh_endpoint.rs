@@ -364,10 +364,10 @@ pub(crate) async fn answer(service: &Service, device_id: &str, body: &[u8]) -> V
         }
         Err(DirectRefusal::Revoked(sealed)) => wrapped("revoked", &sealed),
         Err(DirectRefusal::Misdirected) => refusal("wrong_mac", None),
-        Err(DirectRefusal::Unauthorized) => refusal("unauthorized", None),
+        Err(DirectRefusal::Unauthorized(_)) => refusal("unauthorized", None),
         Err(DirectRefusal::Conflict) => refusal("idempotency_conflict", None),
         Err(DirectRefusal::Rejected(detail)) => refusal("rejected", Some(detail)),
-        Err(DirectRefusal::Sealed { code, detail, .. }) => refusal(code, detail),
+        Err(DirectRefusal::Sealed { code, detail, extra, .. }) => refusal_with(code, detail, extra),
     }
 }
 
@@ -376,7 +376,15 @@ fn wrapped(key: &str, sealed: &[u8]) -> Vec<u8> {
 }
 
 fn refusal(code: &str, detail: Option<String>) -> Vec<u8> {
+    refusal_with(code, detail, json!({}))
+}
+
+/// The connection already proves the Mac, so a refusal over iroh carries its fields in the clear.
+fn refusal_with(code: &str, detail: Option<String>, extra: serde_json::Value) -> Vec<u8> {
     let mut body = json!({"error": code});
+    if let serde_json::Value::Object(fields) = extra {
+        body.as_object_mut().expect("an object").extend(fields);
+    }
     if let Some(detail) = detail {
         body["detail"] = detail.into();
     }

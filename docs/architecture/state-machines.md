@@ -1132,18 +1132,24 @@ transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rej
 | `draft`, plan card open | `ReviseSpecs` [the user, `expected` is the draft's revision, the reading is clean] | `draft` replaced, `edited`; a decision taken out is answered `Rejected` |
 | any | `RecordSpecSettings` [system] | `settings` set or cleared |
 | `draft` | the user approves the plan [`settings` none, the draft reads clean] | `approved` = the draft with its decisions accepted, `unwritten` = its paths in a committed project; each decision answered `Accepted` with the user's words; `draft` none |
-| `unwritten` not empty | `RecordSpecsWritten` [system] | each path whose written fingerprint is that of the approved content leaves `unwritten`; the working execution is told to commit them unless a change of role is owed |
-| `approved`, role `Implementer`, no amendment `Requested`, no handover | `RequestSpecChange` | amendment `Requested`; handover to `Author` (`SpecChangeRequested`) |
+| `unwritten` not empty | `RecordSpecsWritten` [system] | each path whose written fingerprint is that of the approved content leaves `unwritten`; the working execution is told once what the user approved (the last approved change of each path and each decision accepted on its own card, with the user's words) and to commit the files, unless a change of role is owed and not started (its packet says it); once it started, the message waits for the new execution after its packet |
+| `approved`, role `Implementer`, no amendment `Requested`, no handover, `unwritten` empty | `RequestSpecChange` | amendment `Requested`; handover to `Author` (`SpecChangeRequested`). With `unwritten` not empty it is refused `specs_unwritten`, as `ReadyForValidation` is (also when the daemon stamps it): the agent ends its turn and the write tells it |
 | amendment `Requested`, role `Author` | `ProposeAmendment` [clean reading] | `Proposed`, its `system:spec_change` card raised; handover to `Implementer` (`AmendmentProposed`) |
-| amendment `Proposed` | the user answers its card `approve` / `reject` | `Approved` (merged into `approved`, its paths `unwritten`) / `Rejected` (the working execution told, with the user's words) |
+| amendment `Proposed` | the user answers its card `approve` / `reject` | `Approved` (merged into `approved`, its paths `unwritten` in a committed project; told by `RecordSpecsWritten` once they are written, or at once when nothing is owed to the worktree, as in a project that keeps its specs in Alondra; either way not while a change of role is owed and not started, whose packet says it) / `Rejected` (the working execution told once, with the user's words, unless a change of role is owed and not started) |
 | any | `ProposeDecision` [the author or a task without stages, decisions on, clean reading] | `proposed_decisions` + its card |
 | a proposed decision | the user answers its card | `Accepted` (its file and every superseded one joins `approved`) or `Rejected`, with the user's words |
 
 - **Engine**: `provider_transition::pass` first records what each concerned task's `alondra.toml`
   says (`spec_writes::note_settings`), then writes every owed file into the worktree of each task
-  no agent works in (`spec_writes::write_due`: no execution, or one with no turn, no own work and
-  no decision it waits on). A change of role never starts while files are owed
-  (`specs_unwritten`), so a new implementer always starts from the approved files.
+  no agent works in (`spec_writes::write_due`: no execution, or one with no turn, no own work, no
+  decision it waits on and no input already handed to its host, `source_inputs_unoffered`). While
+  files are owed and the agent rests between turns, its SDK owner hands it nothing
+  (`spec_writes::holds_inputs`), so a message queued at the turn's end (the reminder that it ended
+  empty) never overtakes the write; a write that failed releases the hold until one succeeds (an
+  in-memory set by home and task, empty again after a restart, when the next pass writes or fails
+  again). A change of role never starts while files are owed (`specs_unwritten`), so a new
+  implementer always starts from the approved files, and its packet says where every change of
+  the specs stands (`stage_packet::spec_packet`).
 - **Mockups**: a file of a proposal holds text or a kept mockup (`SpecContent`). Alondra keeps the
   bytes in `files/images/<sha256>` before the command that records them (`spec_checks::keep_mockups`,
   from a worktree file for an agent, from an upload for the user's edit) and what an agent says of a
@@ -1156,7 +1162,10 @@ transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rej
   file held as approved or as the base holds it), no spec cites as a mockup or a diagram and the
   user did not approve as a file (`domain-model/src/spec_evidence.rs`, derived from the two trees
   and the approved files on each read, never stored); `spec_settings_unreadable` when the settings cannot be read
-  (`daemon-server/src/spec_checks.rs::delivery_refusal`).
+  (`daemon-server/src/spec_checks.rs::delivery_refusal`). This check runs before the domain's
+  guard, so while a decision about the specs waits (`Task::spec_change_open`) it refuses
+  `spec_change_open` itself and reads nothing: the files of a drafted change on the branch are
+  never refused as `specs_differ` while the user decides.
 - **Persistence and restart**: the whole record is one JSON row of `task_specs`, written by the
   commit that changes it. A write cut by a restart is done again on the next pass: the files are
   written whole, and only their fingerprints clear them.
@@ -1192,8 +1201,8 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
 
 | From | Event [guard] | Result |
 |---|---|---|
-| no open round | `ReadyForValidation` [the implementer of a staged task, or the agent of a task without stages whose specs the user approved at level full; no handover, no open change of specs, no decision card, a commit, items not empty] | `Requested`; a task without stages takes its roles; handover to `Validator` (`ReadyForValidation`). The items are what the delivery of that commit needs: what the engine lists there, then each ledger entry the branch changed that no record of the task or a task it continues backs with that fingerprint and verdict (`DomainState::unrecorded`, the guard's own filter). The branch's ledger is compared with the base that delivery compares it with (`validation_checks::ledger_base`): with an open pull request of the task, where the commit leaves the tip GitHub reports for that pull request's base branch, read before the command is stamped; until GitHub reports it, the head of the open pull request the task is stacked on when its pull request targets that task's branch, else the default branch; without a pull request, the default branch, as a worktree's delivery reads it |
-| no open round | `ReadyForValidation` [the agent of a task without stages whose specs the user approved at a level other than full, or that works in a project with specs without approved specs: it has a round already, or Alondra read a commit of its pull request as a project with specs (`Task::validates_itself`); a commit, items not empty] | `Validating` at once, with that agent's generation: it validates its own work, and no handover follows |
+| no open round | `ReadyForValidation` [the implementer of a staged task, or the agent of a task without stages whose specs the user approved at level full; no handover, no open change of specs, no approved file `unwritten` (else refused `specs_unwritten`, also when the daemon stamps it), no decision card, a commit, items not empty] | `Requested`; a task without stages takes its roles; handover to `Validator` (`ReadyForValidation`). The items are what the delivery of that commit needs: what the engine lists there, then each ledger entry the branch changed that no record of the task or a task it continues backs with that fingerprint and verdict (`DomainState::unrecorded`, the guard's own filter). The branch's ledger is compared with the base that delivery compares it with (`validation_checks::ledger_base`): with an open pull request of the task, where the commit leaves the tip GitHub reports for that pull request's base branch, read before the command is stamped; until GitHub reports it, the head of the open pull request the task is stacked on when its pull request targets that task's branch, else the default branch; without a pull request, the default branch, as a worktree's delivery reads it |
+| no open round | `ReadyForValidation` [the agent of a task without stages whose specs the user approved at a level other than full, or that works in a project with specs without approved specs: it has a round already, or Alondra read a commit of its pull request as a project with specs (`Task::validates_itself`); no approved file `unwritten` (else refused `specs_unwritten`, also when the daemon stamps it), a commit, items not empty] | `Validating` at once, with that agent's generation: it validates its own work, and no handover follows |
 | `Requested`, `Interrupted` | a run in the validator's role is admitted, or its host is taken over | `Validating` with its generation; incomplete items owed again |
 | `Validating` | the validator's host is lost | `Interrupted`; what it owed is `Incomplete`, what it recorded stays; the lost host's own path follows |
 | `Validating` | `EndValidation` [an item `Unmet`] | `Failed`; `failed + 1`; handover to `Implementer` (`ValidationFailed`), or at the third the `system:spec_change` card `ValidationExhausted`; a task whose agent validates itself (`Task::validates_itself`: no stages and approved specs of a level other than full, or a round of its own that was already `Validating` when it was stored, whatever its level) tells that agent what is unmet instead of any handover |
@@ -1476,7 +1485,7 @@ truth = ["sqlite:interactions"]
 
 - **Kind**: implicit. **Defined in**: `rules/snooze.rs:4-128`.
 - **States and transitions**: visible → snoozed (`SnoozeCard`, guard: open, to the user, in the inbox, task not archived, `until > now`) → visible again by `ResurfaceDueCards{now}` (System), `UnsnoozeCard` (user), new activity of a node on the task, or replacement (`resurfaced_at_revision` on the new card, `rules.rs:808-821`). Cleared on withdrawal (`retire`) or on close; a task that ends → the snoozed card is withdrawn.
-- **Clock**: `now` is supplied by the adapter; nothing in the domain compares against a clock. No findings.
+- **Clock**: `now` is supplied by the adapter; nothing in the domain compares against a clock. The adapter is `crates/engine-sdk/src/snooze_clock.rs`: it sends `ResurfaceDueCards{now}` as System when the daemon starts, when the timer of the nearest `snoozed_until` fires, after every commit, and after a change of the system clock or time zone (a time zone change moves no stored instant). A failed return sets no retry timer: the clock waits for the next commit or clock change. The timer only wakes the clock; the stored `snoozed_until` decides which cards return. No findings.
 
 ### M-CARDS-5 · Clarification (`clarification`, `answer_clarification`)
 

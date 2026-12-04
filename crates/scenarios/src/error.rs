@@ -15,7 +15,7 @@ pub enum ScenarioError {
     /// The daemon refused an action.
     ActionRefused { action: String, code: u16, body: String },
     /// What a checkpoint read differs from what the case accepted: per screen, client and language.
-    CheckpointDiff { checkpoint: String, differences: BTreeMap<String, String> },
+    CheckpointDiff { checkpoint: String, differences: BTreeMap<String, String>, daemon_log: Vec<String> },
     /// An assertion of the case failed.
     ExpectFailed { checkpoint: String, expected: String, actual: String },
     /// The daemon sent the provider something other than the transcript expected next.
@@ -42,10 +42,16 @@ impl std::fmt::Display for ScenarioError {
                 write!(f, "no action `{action}` on the card of {presentation} in the view:\n{view}")
             }
             Self::ActionRefused { action, code, body } => write!(f, "the daemon refused `{action}` with {code}: {body}"),
-            Self::CheckpointDiff { checkpoint, differences } => {
+            Self::CheckpointDiff { checkpoint, differences, daemon_log } => {
                 writeln!(f, "checkpoint `{checkpoint}` differs from the accepted one:")?;
                 for (file, diff) in differences {
                     writeln!(f, "--- {file}\n{diff}")?;
+                }
+                if !daemon_log.is_empty() {
+                    writeln!(f, "--- what the daemon logged before it:")?;
+                    for line in daemon_log {
+                        writeln!(f, "{line}")?;
+                    }
                 }
                 Ok(())
             }

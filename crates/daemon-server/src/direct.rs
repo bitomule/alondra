@@ -210,7 +210,7 @@ async fn request(State(direct): State<Arc<Direct>>, body: Bytes) -> Response {
         Err(DirectRefusal::Revoked(sealed)) => {
             ([(header::CONTENT_TYPE, "application/json")], sealed).into_response()
         }
-        Err(DirectRefusal::Unauthorized) => refuse(StatusCode::UNAUTHORIZED, "unauthorized"),
+        Err(DirectRefusal::Unauthorized(_)) => refuse(StatusCode::UNAUTHORIZED, "unauthorized"),
         Err(DirectRefusal::Conflict) => refuse(StatusCode::CONFLICT, "idempotency_conflict"),
         Err(DirectRefusal::Rejected(detail)) => {
             (StatusCode::BAD_REQUEST, Json(json!({"error": "rejected", "detail": detail}))).into_response()

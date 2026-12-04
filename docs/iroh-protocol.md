@@ -70,7 +70,9 @@ Mac answers with one JSON object and finishes:
 | `{"response": <sealed response envelope>}` | Answered; open it like a direct response |
 | `{"revoked": <sealed response envelope>}` | This device was revoked here; it opens to `device_revoked` |
 | `{"error": "wrong_sender"}` | The envelope's sender is not the device of the hello |
-| `{"error": "unauthorized"}` | Bad signature, expired, or the device is no longer approved |
+| `{"error": "unauthorized"}` | Unknown or unapproved device, bad signature, or expired without a valid signature |
+| `{"error": "expired", "mac_now_ms": …, "late_ms": …}` | Signed by this device but it reached the Mac after its expiry; nothing ran |
+| `{"error": "busy"}` | The Mac cannot take it now (or could not read its approvals); nothing ran, send again |
 | `{"error": "wrong_mac"}` | The envelope is for another Mac |
 | `{"error": "idempotency_conflict"}` | That request ID was already used with other bytes |
 | `{"error": "rejected", "detail": "…"}` | The Mac refused the request |
@@ -79,6 +81,12 @@ Mac answers with one JSON object and finishes:
 The envelope goes through the same handler as the direct listener, with one receipt journal:
 the same envelope gets the same answer whichever path it took, and a repeated mutation never
 runs twice. Approval is checked again on every stream.
+
+Over HTTP the same refusals come sealed to the device: `expired` is a `401` whose body carries
+`mac_now_ms` and `late_ms`, `busy` a `503`. An approval file the Mac cannot read decides nothing
+about the device: it is answered `busy`. The Mac's log names the check behind every plain
+`unauthorized`: `check=` `unknown_device`, `not_approved`, `wrong_identity`, `expired` (with
+`late_ms`), `bad_encoding` or `bad_signature`; never a device ID, key or content.
 
 ## The client's connection
 

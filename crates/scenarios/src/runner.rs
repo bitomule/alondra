@@ -237,6 +237,8 @@ const PATIENCE: Duration = Duration::from_secs(20);
 /// then a scenario has started.
 const MACHINE_SAMPLE: Duration = Duration::from_secs(10);
 struct Context<'a> {
+    /// What the daemon logged since the run began.
+    daemon_log: alondra_core::run_log::RunLog,
     peer: Option<Peer>,
     scenario: &'a Scenario,
     accepted: Option<&'a Path>,
@@ -279,6 +281,7 @@ async fn execute(
     // read over HTTP, unless a blocking task runs: one runs for the whole scenario, so virtual time
     // moves only when a step moves it.
     let assembling = Instant::now();
+    let daemon_log = alondra_core::run_log::record_run();
     let (thaw, frozen) = std::sync::mpsc::channel::<()>();
     let freeze = alondra_core::clock::spawn_blocking_unwatched(move || frozen.recv().ok());
     let budget = parse_duration(&scenario.max_virtual)?;
@@ -353,6 +356,7 @@ async fn execute(
     let destination = alondrad::scenario_phone::Phone::new(phone.device(), PHONE_SECRET).map_err(|e| invalid(&format!("{e:#}")))?;
     daemon.register_phone_push(&destination, PUSH_DESTINATION).await.map_err(|e| invalid(&format!("{e:#}")))?;
     let mut context = Context {
+        daemon_log,
         peer,
         scenario,
         accepted,
@@ -1742,7 +1746,7 @@ impl Context<'_> {
         if let Some(case) = self.accepted {
             let differences = checkpoint::compare(&checkpoint::accepted(case, &checkpoint.name), &files);
             if !differences.is_empty() {
-                return Err(ScenarioError::CheckpointDiff { checkpoint: checkpoint.name.clone(), differences });
+                return Err(ScenarioError::CheckpointDiff { checkpoint: checkpoint.name.clone(), differences, daemon_log: self.daemon_log.lines() });
             }
         }
         self.outcome.checkpoints.push((checkpoint.name.clone(), files));

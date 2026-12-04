@@ -28,7 +28,7 @@ mod sidecar;
 pub mod wiring;
 use alondra_engine_admission::{admission, machine_watch};
 use alondra_engine_orchestrator::domain_orchestrator;
-use alondra_engine_sdk::{account_move, auto_launch, bg_handover, domain_schedule_runner, idle_release, provider_transition, sdk_owner, task_closer};
+use alondra_engine_sdk::{account_move, auto_launch, bg_handover, domain_schedule_runner, idle_release, provider_transition, sdk_owner, snooze_clock, task_closer};
 use sidecar::{ensure_domain_protocol, retire_empty_older_sidecar};
 pub use alondra_daemon_server::push_transport;
 pub use alondra_daemon_server::service::scenario_phone;

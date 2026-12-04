@@ -713,7 +713,8 @@ public actor FeedSession {
         switch error {
         case let error as APIError:
             switch error {
-            case .conflict, .unavailable: return true
+            case .conflict, .unavailable, .inProgress: return true
+            case let .outcomeUnknown(reason): return reason == nil
             case let .server(status, _, _, _), let .unexpected(status): return retryable(status)
             case .unauthorized, .forbidden: return false
             }

@@ -91,7 +91,7 @@ fn a_view_that_changed_is_a_checkpoint_diff_naming_the_screen_client_and_languag
     assert!(tampered.contains("changed"), "the accepted file has no view key to change");
     std::fs::write(&file, tampered).unwrap();
     match run(&scenario(SMALL), Some(case.path())) {
-        Err(ScenarioError::CheckpointDiff { checkpoint, differences }) => {
+        Err(ScenarioError::CheckpointDiff { checkpoint, differences, .. }) => {
             assert_eq!(checkpoint, "asked");
             assert_eq!(differences.keys().map(String::as_str).collect::<Vec<_>>(), ["home.ios.es.json"]);
         }
@@ -103,6 +103,29 @@ fn a_view_that_changed_is_a_checkpoint_diff_naming_the_screen_client_and_languag
 fn a_checkpoint_nobody_accepted_is_a_diff() {
     let case = tempfile::tempdir().unwrap();
     assert!(matches!(run(&scenario(SMALL), Some(case.path())), Err(ScenarioError::CheckpointDiff { .. })));
+}
+
+#[test]
+fn a_checkpoint_diff_names_what_the_daemon_logged_before_it() {
+    let case = tempfile::tempdir().unwrap();
+    let result = run_with(&scenario(SMALL), Some(case.path()), |_| alondra_core::run_log::line(format_args!("closing t1 failed, trying again in 10 s: the worktree could not be released")));
+    match result {
+        Err(ScenarioError::CheckpointDiff { daemon_log, .. }) => {
+            assert!(daemon_log.iter().any(|line| line.contains("closing t1 failed, trying again in 10 s")), "{daemon_log:?}");
+        }
+        other => panic!("expected a checkpoint diff, found {:?}", other.map(|_| ())),
+    }
+}
+
+#[test]
+fn a_run_records_only_its_own_daemon_log() {
+    let case = tempfile::tempdir().unwrap();
+    let first = run_with(&scenario(SMALL), Some(case.path()), |_| alondra_core::run_log::line(format_args!("only the first run logged this")));
+    let second = run_with(&scenario(SMALL), Some(case.path()), |_| {});
+    for (result, expected) in [(first, true), (second, false)] {
+        let Err(ScenarioError::CheckpointDiff { daemon_log, .. }) = result else { panic!("expected a checkpoint diff") };
+        assert_eq!(daemon_log.iter().any(|line| line.contains("only the first run logged this")), expected);
+    }
 }
 
 #[test]
