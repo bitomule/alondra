@@ -315,7 +315,8 @@ pub enum PathKind {
 pub enum Reply {
     /// A sealed response envelope: `response`, or `revoked` (which opens to `device_revoked`).
     Sealed(Vec<u8>),
-    Refused { error: String, detail: Option<String> },
+    /// `mac_now_ms` is the Mac's clock, given with a refusal of an envelope that reached it late.
+    Refused { error: String, detail: Option<String>, mac_now_ms: Option<u64> },
 }
 
 /// Whether a failed exchange may have reached the Mac.
@@ -452,7 +453,11 @@ pub fn reply(bytes: &[u8]) -> Result<Reply> {
     match (sealed, answer["error"].as_str()) {
         (Some(sealed), None) if sealed.is_object() => Ok(Reply::Sealed(serde_json::to_vec(&sealed)?)),
         (None, Some(error)) => {
-            Ok(Reply::Refused { error: error.to_owned(), detail: answer["detail"].as_str().map(str::to_owned) })
+            Ok(Reply::Refused {
+                error: error.to_owned(),
+                detail: answer["detail"].as_str().map(str::to_owned),
+                mac_now_ms: answer["mac_now_ms"].as_u64(),
+            })
         }
         _ => bail!("the Mac's iroh answer has an unknown shape"),
     }
@@ -469,7 +474,7 @@ mod tests {
         assert_eq!(reply(br#"{"revoked":{"kind":"response"}}"#).unwrap(), Reply::Sealed(br#"{"kind":"response"}"#.to_vec()));
         assert_eq!(
             reply(br#"{"error":"rejected","detail":"no"}"#).unwrap(),
-            Reply::Refused { error: "rejected".into(), detail: Some("no".into()) }
+            Reply::Refused { error: "rejected".into(), detail: Some("no".into()), mac_now_ms: None }
         );
         assert!(reply(br#"{"something":"else"}"#).is_err());
         assert!(reply(b"not json").is_err());

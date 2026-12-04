@@ -88,9 +88,13 @@ public struct ActionFeature: Sendable {
 
         /// What the card says while a send waits on a Mac that does not answer.
         public var stallNotice: String? {
+            stallNoticeResource.map { String(localized: $0) }
+        }
+
+        public var stallNoticeResource: LocalizedStringResource? {
             guard stalled, inFlight else { return nil }
-            return stamp == nil ? String(localized: "Couldn’t send · Retrying…")
-                : String(localized: "Your Mac hasn’t confirmed it yet · Retrying…")
+            return stamp == nil ? "Couldn’t send · Retrying…"
+                : "Your Mac is still doing this · Retrying…"
         }
 
         /// What the person still has to give before the action can go, as submit words it.
@@ -170,6 +174,9 @@ public struct ActionFeature: Sendable {
         case dismissChanged
         /// The send for this command got no answer in time: the card says so and keeps retrying.
         case stalled(String)
+        /// The Mac has not confirmed the send within `ViewsClient.giveUpAfter`: what was written comes back to
+        /// the text box with the reason, and sending it again reuses its command.
+        case gaveUp(String)
         /// The person asked to try again now instead of waiting for the next retry.
         case retryNow
         case delegate(Delegate)
@@ -192,6 +199,7 @@ public struct ActionFeature: Sendable {
     }
 
     private struct StallID: Hashable { let nonce: String }
+    private struct GiveUpID: Hashable { let nonce: String }
 
     public init() {}
 
@@ -350,7 +358,18 @@ public struct ActionFeature: Sendable {
                 state.stamp = nil
                 state.error = failure.message
                 state.unsure = failure == .unsure ? request : nil
-                return .merge(stall, .send(.delegate(.failed(failure.message))))
+                let draftStaysInTextBox = failure.keepsDraft && !state.text.isEmpty
+                return .merge(stall, draftStaysInTextBox ? .none : .send(.delegate(.failed(failure.message))))
+            case let .gaveUp(commandID):
+                guard state.inFlight, !state.handsOff, let pending = state.pending,
+                      ActionRequest.deliveryNonce(pending.commandId) == ActionRequest.deliveryNonce(commandID) else { return .none }
+                let stall = stopStall(&state)
+                state.inFlight = false
+                state.pending = nil
+                state.stamp = nil
+                state.unsure = pending
+                state.error = SendFailure.unsure.message
+                return .merge(stall, .cancel(id: DeliveryID(commandID: pending.commandId)))
             case let .stalled(commandID):
                 guard state.inFlight, let pending = state.pending,
                       ActionRequest.deliveryNonce(pending.commandId) == ActionRequest.deliveryNonce(commandID) else { return .none }
@@ -402,10 +421,20 @@ public struct ActionFeature: Sendable {
         }
     }
 
+    private func giveUpTimer(_ request: ActionRequest) -> Effect<Action> {
+        .run { [viewsClient] send in
+            guard let delay = viewsClient.giveUpAfter() else { return }
+            try await Task.sleep(for: delay)
+            await send(.gaveUp(request.commandId))
+        }
+        .cancellable(id: GiveUpID(nonce: ActionRequest.deliveryNonce(request.commandId)), cancelInFlight: true)
+    }
+
     private func stopStall(_ state: inout State) -> Effect<Action> {
         state.stalled = false
         guard let pending = state.pending else { return .none }
-        return .cancel(id: StallID(nonce: ActionRequest.deliveryNonce(pending.commandId)))
+        let nonce = ActionRequest.deliveryNonce(pending.commandId)
+        return .merge(.cancel(id: StallID(nonce: nonce)), .cancel(id: GiveUpID(nonce: nonce)))
     }
 
     /// A send the Mac has not answered after a while says so on the card, and goes on retrying.
@@ -441,7 +470,7 @@ public struct ActionFeature: Sendable {
         }
         .cancellable(id: DeliveryID(commandID: request.commandId))
         if state.handsOff { return .merge(stallTimer(request), preparation) }
-        return .merge(.send(.sending(request)), stallTimer(request), preparation)
+        return .merge(.send(.sending(request)), stallTimer(request), giveUpTimer(request), preparation)
     }
 
     private func deliver(_ request: ActionRequest) -> Effect<Action> {

@@ -233,6 +233,9 @@ pub struct Task {
     pub pending_selection: Option<alondra_core::model_selection::PendingTaskSelection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub move_refused: Option<alondra_core::model_selection::MoveRefused>,
+    /// Why a new session took the task over: Claude no longer had the history of the one before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fresh_session: Option<alondra_core::claude_account::MissingHistory>,
     /// What the user allowed for the rest of the task from its permission cards, by the card each
     /// was allowed on. It is forgotten when the task ends.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -1555,6 +1558,9 @@ pub struct DomainState {
     pub requests: BTreeMap<RequestId, Request>,
     pub agents: BTreeMap<AgentId, Agent>,
     pub tasks: BTreeMap<TaskId, Task>,
+    /// Work moved to another task; the original request follows that task's outcome.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub task_absorptions: BTreeMap<TaskId, TaskId>,
     pub documents: BTreeMap<DocumentId, Document>,
     pub document_revisions: BTreeMap<DocumentRevisionId, DocumentRevision>,
     pub document_reviews: Vec<DocumentReview>,
@@ -1655,6 +1661,7 @@ impl DomainState {
             requests: BTreeMap::new(),
             agents: BTreeMap::new(),
             tasks: BTreeMap::new(),
+            task_absorptions: BTreeMap::new(),
             documents: BTreeMap::new(),
             document_revisions: BTreeMap::new(),
             document_reviews: vec![],

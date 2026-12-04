@@ -1202,6 +1202,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::PresentResult { task_id, .. }
         | Command::PublishStackReadiness { task_id, .. }
         | Command::CompleteTask { task_id, .. }
+        | Command::AbsorbTask { task_id, .. }
         | Command::CancelTask { task_id, .. }
         | Command::AdoptOpenPr { task_id, .. }
         | Command::ClosePrOfCancelledTask { task_id, .. }
@@ -1253,6 +1254,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RaiseStartProblem { task_id, .. }
         | Command::RecordTaskSelection { task_id, .. }
         | Command::DeferTaskMove { task_id, .. }
+        | Command::RecordFreshSession { task_id, .. }
         | Command::AbortTaskSelection { task_id, .. }
         | Command::RecordTaskStages { task_id, .. }
         | Command::BeginStageHandover { task_id, .. }

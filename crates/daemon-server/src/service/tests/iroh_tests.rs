@@ -203,6 +203,30 @@ async fn a_paired_device_gets_a_whole_request_answered_on_one_stream() {
 }
 
 #[tokio::test]
+async fn a_late_envelope_over_iroh_is_told_the_macs_clock() {
+    let f = Fixture::new().await;
+    let (_client, connection) = f.paired(&f.phone, 50).await;
+    let late = Envelope::seal_random(
+        EnvelopeContext {
+            route: "mac-1",
+            sender: f.phone.id,
+            recipient: "mac-1",
+            request_id: "op-late",
+            kind: "request",
+            expires_at_ms: now_ms() - 5_000,
+        },
+        &serde_json::to_vec(&json!({"method": "GET", "path": crate::direct::routes::PATH})).unwrap(),
+        &f.phone.signing,
+        &f.service.agreement.public_key(),
+    )
+    .unwrap();
+    let reply = exchange(&connection, &late).await;
+    assert_eq!(reply["error"], "expired", "{reply}");
+    assert!(reply["mac_now_ms"].as_u64().is_some_and(|mac| mac.abs_diff(now_ms()) < 60_000), "{reply}");
+    assert!(reply["late_ms"].as_u64().is_some_and(|late| late >= 5_000), "{reply}");
+}
+
+#[tokio::test]
 async fn a_device_not_paired_here_is_refused_before_any_request() {
     let f = Fixture::new().await;
     let stranger = Phone::new("phone-9", 70);

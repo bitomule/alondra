@@ -2,6 +2,7 @@ import AlondraContract
 import AlondraDesign
 import AlondraFeatures
 import AlondraMacWorkspace
+import AlondraTransport
 import AppKit
 import ComposableArchitecture
 import SnapshotTesting
@@ -501,6 +502,43 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
         }
         if let failure { throw failure }
         return store
+    }
+
+    func test_unknownActionExplainsWhatToCheck() throws {
+        try unknownAction(reason: .unrecorded)
+    }
+
+    func test_interruptedActionExplainsWhatToCheck() throws {
+        try unknownAction(reason: .interrupted)
+    }
+
+    private func unknownAction(reason: APIError.OutcomeUnknownReason, testName: String = #function) throws {
+        let message = SendFailure(APIError.outcomeUnknown(reason: reason)).message
+        let strings = try XCTUnwrap(Bundle.main.path(forResource: "es", ofType: "lproj").flatMap(Bundle.init(path:)))
+        for spanish in [false, true] {
+            let store = try pullRequest(spanish: spanish) { actions, card in
+                actions.action = card.reply
+                actions.error = spanish ? strings.localizedString(forKey: message, value: nil, table: nil) : message
+            }
+            assertWindow(size: CGSize(width: 680, height: 400), spanish: spanish, testName: testName) {
+                MacViewActionSheet(presentation: store)
+            }
+        }
+    }
+
+    func test_runningActionKeepsItsReplyAndSaysTheMacIsStillDoingIt() throws {
+        for spanish in [false, true] {
+            let store = try pullRequest(spanish: spanish) { actions, card in
+                actions.action = card.reply
+                actions.text = spanish ? "Adelante con el cambio" : "Go ahead with the change"
+                actions.inFlight = true
+                actions.stalled = true
+                actions.stamp = spanish ? "Enviado" : "Sent"
+            }
+            assertWindow(size: CGSize(width: 680, height: 400), spanish: spanish) {
+                MacViewActionSheet(presentation: store)
+            }
+        }
     }
 
     func test_closingWithoutMergingAsksFirstInRed() async throws {

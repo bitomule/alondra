@@ -566,6 +566,10 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
     },
+    AbsorbTask {
+        task_id: TaskId,
+        into_task: TaskId,
+    },
     /// What GitHub reports of the open pull request of a task someone closed without delivering
     /// it: Alondra delivers it, records its merge, or lets the task be cancelled once it is closed.
     SettleOpenPr {
@@ -887,6 +891,12 @@ pub enum Command {
     DeferTaskMove {
         task_id: TaskId,
         account: alondra_core::accounts::AccountKey,
+    },
+    /// Claude cannot resume the task's session, whose history is gone (`cause`): a new session on
+    /// the same account takes the task over from its record, and the task keeps why.
+    RecordFreshSession {
+        task_id: TaskId,
+        cause: alondra_core::claude_account::MissingHistory,
     },
     /// The orchestrator's choice of stages for the task, recorded as its first node starts: with
     /// stages, the selection each role starts with, apart from the task's own.

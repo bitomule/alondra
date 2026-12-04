@@ -121,6 +121,12 @@ impl Task {
     pub fn gated(&self) -> bool {
         self.stages.staged || self.specs.approved.is_some()
     }
+
+    /// Whether a decision about its specs waits for its author or the user, which holds every
+    /// delivery of a gated task before anything else is checked.
+    pub fn spec_change_open(&self) -> bool {
+        self.gated() && (self.validation.exhausted.is_some() || self.specs.amendments.iter().any(|a| matches!(a.state, AmendmentState::Requested | AmendmentState::Proposed)))
+    }
 }
 
 /// Who presents a delivery, as its refusal speaks to them.
@@ -386,7 +392,7 @@ impl DomainState {
         if !task.gated() {
             return Self::files_without_spec(task, targets).or_else(|| Self::not_validated(task, targets)).unwrap_or(DeliveryCheck::NotGated);
         }
-        if task.validation.exhausted.is_some() || task.specs.amendments.iter().any(|a| matches!(a.state, AmendmentState::Requested | AmendmentState::Proposed)) {
+        if task.spec_change_open() {
             return DeliveryCheck::SpecChangeOpen;
         }
         let validator = Deliverer::of(task).validates();

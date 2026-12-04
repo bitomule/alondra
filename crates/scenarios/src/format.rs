@@ -142,8 +142,14 @@ pub enum Step {
     /// A further task of the request, optionally stacked on a pull request of an earlier one,
     /// waiting for the earlier tasks of `after`, or carrying on the task `continues` names.
     Task { id: String, title: String, #[serde(default)] stack_on: Option<StackOn>, #[serde(default)] after: Vec<String>, #[serde(default)] continues: Option<String> },
-    /// The orchestrator cancels `task`, as `cancel_task` does.
-    OrchestratorCancel { task: String },
+    /// The orchestrator cancels `task`, as `cancel_task` does, saying why when `reason` does. With
+    /// `refused`, the daemon must turn it down with that code.
+    OrchestratorCancel { task: String, #[serde(default)] reason: Option<String>, #[serde(default)] refused: Option<String> },
+    /// The orchestrator sets what `task` depends on to the tasks `on` names, as `set_dependencies`
+    /// does, saying why when `reason` does.
+    OrchestratorDependencies { task: String, on: Vec<String>, #[serde(default)] reason: Option<String> },
+    /// The node of `task` declares that it waits for the tasks `on` names, as `wait_for_tasks` does.
+    WaitForTasks { task: String, on: Vec<String> },
     /// The orchestrator gives `task` a node of its own again, as a launch does. With `refused`, the
     /// daemon must turn it down with that code.
     OrchestratorAssign { task: String, #[serde(default)] refused: Option<String> },
@@ -257,6 +263,9 @@ pub enum Step {
     Update,
     /// A new host can start for `task` again.
     HostCanStart { task: String },
+    /// Claude's profile no longer has the history of the sessions of `task`: a host that resumes
+    /// one fails before Claude starts, as Claude Code does.
+    HistoryLost { task: String },
     /// The user presses the option `option` of the card the daemon shows for `task` whose id starts
     /// with `card`, as the app does it from the view.
     Answer { card: String, option: String, #[serde(default)] text: Option<String> },
@@ -354,6 +363,12 @@ pub enum GithubChange {
     MarkReady { number: u64 },
     MergeExternally { number: u64 },
     CloseExternally { number: u64 },
+    /// Someone pushes to the PR's branch: its head on GitHub moves, and the node still names the
+    /// commit it knew when it registers it.
+    Advance { number: u64 },
+    /// The node of `task` checks out `branch` in its worktree: the open pull request from it is the
+    /// one Alondra finds there.
+    CheckOut { task: String, branch: String },
     /// The repository moves to `to`: its pull requests keep their numbers, and the old name
     /// redirects to the new one.
     MoveRepository { to: String },
@@ -411,6 +426,8 @@ pub enum Expect {
     TaskState { task: String, state: alondra_domain_model::TaskState },
     /// Pull request `pr` of the scenario's repository belongs to `task`.
     PrOwner { pr: u64, task: String },
+    /// `task` holds `records` open records of pull request `pr`.
+    OpenRecords { pr: u64, task: String, records: usize },
     /// Each start-problem decision pass reads at most this many times the card population.
     StartProblemReads { max_passes: u64 },
     /// Building the committed read index scans card history at most this many times.
@@ -447,6 +464,8 @@ pub enum Expect {
     PrHead { pr: u64, task: String, moved: bool },
     /// The user has no open card about `task`: none of the task, none about one of its PRs.
     NoCards { task: String },
+    /// Claude took `times` prompts that hold `text`: what Alondra told the nodes, as they read it.
+    NodeTold { text: String, times: usize },
 }
 
 impl Expect {

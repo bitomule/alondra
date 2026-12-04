@@ -950,6 +950,9 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
             link: None,
         });
     }
+    if let Some(cause) = task.fresh_session {
+        model_readings.push(Fact { kind: None, label: t!(context.lang, "Session", "Sesión").into(), value: fresh_session(cause, context.lang).into(), tone: None, link: None });
+    }
     facts.push(Fact {
         kind: Some(FactKind::Request),
         label: t!(context.lang, "Request", "Solicitud").into(),
@@ -1051,7 +1054,7 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
         view.sections.push(section);
     }
     let prs: Vec<_> = merge_order(context, task).into_iter()
-        .flat_map(|owner| context.index.prs_of_task(&owner.id).iter().filter_map(|id| context.domain.pull_requests.get(id))
+        .flat_map(|owner| context.index.prs_of_task(&owner.id).iter().filter_map(|id| context.domain.pull_requests.get(id)).filter(|pr| pr.is_tracked())
             .map(move |pr| (owner, pr)))
         .map(|(owner, pr)| {
             let details = context.live.pull_requests.iter().find(|details| details.id == pr.id.0);
@@ -1581,3 +1584,14 @@ fn stage_facts(task: &Task, context: &RenderContext<'_>) -> Vec<Fact> {
 
 /// The most executions a task's detail lists: the latest ones.
 const MAX_SHOWN_RUNS: usize = 12;
+
+/// Why the task went on in a new session: Claude no longer had the history of its earlier one.
+fn fresh_session(cause: alondra_core::claude_account::MissingHistory, lang: super::Lang) -> &'static str {
+    use alondra_core::claude_account::MissingHistory;
+    match cause {
+        MissingHistory::ProfileFolderMissing => t!(lang, "New session: the account's Claude folder no longer exists", "Sesión nueva: la carpeta de Claude de la cuenta ya no existe"),
+        MissingHistory::ProfileRecreated => t!(lang, "New session: the account's Claude folder was created again and lost the earlier one", "Sesión nueva: la carpeta de Claude de la cuenta se creó de nuevo y perdió la anterior"),
+        MissingHistory::ProfileNotShared => t!(lang, "New session: the account keeps its Claude sessions apart from the shared folder", "Sesión nueva: la cuenta guarda sus sesiones de Claude aparte de la carpeta compartida"),
+        MissingHistory::TranscriptDeleted => t!(lang, "New session: the history of the earlier one was deleted", "Sesión nueva: el historial de la anterior se borró"),
+    }
+}

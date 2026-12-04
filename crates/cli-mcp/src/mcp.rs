@@ -580,8 +580,8 @@ fn orchestrator_domain_tools(user: &str) -> Vec<Value> {
         ),
         (
             "close_request",
-            "Close a Request: one that needs no Task with its answer, one whose Tasks are all over with what came of it, or mark it withdrawn. For a Request the user made, Alondra writes the user's card from it: headline (at most 90 characters, in the user's language) is the card's title and already says the answer; Alondra supplies the short reading request. answer is the complete content below it, never an opening heading repeating headline. Correct: headline=The build is green, answer=All required checks passed. Incorrect: headline=The build is green, answer=# The build is green followed by the answer; once its Tasks are over, the card says Done and answer is its summary. A maintenance message, and a Request a node or you raised, get no card. folded_into names the open Task that already covers this Request: it then gets no Task of its own; send what is new to that Task's node (or set_launch_plan when it has not started) and close with folded_into, its headline and answer telling the user which Task carries it. A Request that needs no Task because Tasks that exist already did or do its work, over or archived ones included, is closed with covered_by naming each of them; the domain refuses an id no Task has. outcome says what came of it, and the domain refuses one the Request contradicts: answered (it needed no Task), covered (with covered_by), folded (with folded_into), withdrawn (with withdrawn), tasks_ended (every Task of its own ended). A Request the user made, settled with no Task of its own, always carries answer, also when withdrawn: the user reads it on its card.",
-            json!({"request_id":{"type":"string"},"answer":{"type":"string","minLength":1,"description":"The complete answer content; never repeat headline as an opening heading"},"headline":{"type":"string","minLength":1,"maxLength":90,"pattern":r"^[^\r\n]+$","description":"The answer card subject, shown once above answer; do not repeat it as an opening heading in answer"},"withdrawn":{"type":"boolean"},"title":{"type":"string","minLength":1,"description":"Optional Request metadata; without headline the card uses a bounded single-line rendering of this title"},"folded_into":{"type":"string","minLength":1,"description":"The id (t-…) of the open Task that already covers this Request; the domain refuses a Task that is over or a Request with Tasks of its own"},"covered_by":{"type":"array","items":{"type":"string","minLength":1},"minItems":1,"description":"The ids (t-…) of the existing Tasks, of any state, whose work already answers this Request; the domain refuses an id no Task has"},"outcome":{"type":"string","enum":["answered","covered","folded","withdrawn","tasks_ended"],"description":"What came of the Request: answered (no Task needed), covered (covered_by names the Tasks), folded (folded_into names the Task), withdrawn, tasks_ended (every Task of its own ended)"}}),
+            "For a Request with Tasks, the domain derives the outcome and withdrawal card from their recorded states and accepted deliveries; answer and headline cannot replace those facts. Close a Request: one that needs no Task with its answer, one whose Tasks are all over with what came of it, or mark it withdrawn. For a Request the user made, Alondra writes the user's card from it: headline (at most 90 characters, in the user's language) is the card's title and already says the answer; Alondra supplies the short reading request. answer is the complete content below it, never an opening heading repeating headline. Correct: headline=The build is green, answer=All required checks passed. Incorrect: headline=The build is green, answer=# The build is green followed by the answer; once its Tasks are over, the card says Done and answer is its summary. A maintenance message, and a Request a node or you raised, get no card. folded_into names the open Task that already covers this Request: it then gets no Task of its own; send what is new to that Task's node (or set_launch_plan when it has not started) and close with folded_into, its headline and answer telling the user which Task carries it. A Request that needs no Task because Tasks that exist already did or do its work, over or archived ones included, is closed with covered_by naming each of them; the domain refuses an id no Task has. outcome says what came of it, and the domain refuses one the Request contradicts: answered (it needed no Task), covered (with covered_by), folded (with folded_into), withdrawn (with withdrawn), tasks_ended (every Task of its own ended). A Request the user made, settled with no Task of its own, always carries answer, also when withdrawn: the user reads it on its card.",
+            json!({"request_id":{"type":"string"},"answer":{"type":"string","minLength":1,"description":"Only for a Request without Tasks: the complete answer content; never repeat headline as an opening heading"},"headline":{"type":"string","minLength":1,"maxLength":90,"pattern":r"^[^\r\n]+$","description":"The answer card subject, shown once above answer; do not repeat it as an opening heading in answer"},"withdrawn":{"type":"boolean"},"title":{"type":"string","minLength":1,"description":"Optional Request metadata; without headline the card uses a bounded single-line rendering of this title"},"folded_into":{"type":"string","minLength":1,"description":"The id (t-…) of the open Task that already covers this Request; the domain refuses a Task that is over or a Request with Tasks of its own"},"covered_by":{"type":"array","items":{"type":"string","minLength":1},"minItems":1,"description":"The ids (t-…) of the existing Tasks, of any state, whose work already answers this Request; the domain refuses an id no Task has"},"outcome":{"type":"string","enum":["answered","covered","folded","withdrawn","tasks_ended"],"description":"What came of the Request: answered (no Task needed), covered (covered_by names the Tasks), folded (folded_into names the Task), withdrawn, tasks_ended (every Task of its own ended)"}}),
             vec!["request_id", "outcome"],
         ),
         (
@@ -688,6 +688,12 @@ fn orchestrator_domain_tools(user: &str) -> Vec<Value> {
             "Cancel an active Task when its Request no longer needs it. Say why in reason: the task shows it. A Task that waited for a cancelled Task is yours to decide (cancel it, re-point it or let it start without the dependency), never the user's.",
             json!({"task_id":{"type":"string"},"reason":{"type":"string"}}),
             vec!["task_id"],
+        ),
+        (
+            "absorb_task",
+            "Move a Task's unfinished work into another active Task. The original Task is cancelled, but its Request stays pending and names the receiving Task until that work ends. Use this instead of cancel_task when combining work; never describe absorption as a completed fix.",
+            json!({"task_id":{"type":"string"},"into_task":{"type":"string"}}),
+            vec!["task_id", "into_task"],
         ),
         (
             "reopen_task",
@@ -847,6 +853,7 @@ fn call_orchestrator(client: &Client, name: &str, args: &Value) -> Result<String
         | "settle_stall"
         | "link_task_document"
         | "cancel_task"
+        | "absorb_task"
         | "reopen_task"
         | "launch"
         | "send"
@@ -924,6 +931,7 @@ fn execute_tool(client: &Client, name: &str, args: &Value) -> Result<String> {
         | "publish_stack_readiness"
         | "record_verdict"
         | "cancel_task"
+        | "absorb_task"
         | "reopen_task"
         | "cleanup_done"
         | "post_merge_work"
@@ -1383,6 +1391,7 @@ fn domain_envelope(name: &str, args: &Value, data_epoch: &str, command_id: &str)
         "present_result" => "present_result",
         "publish_stack_readiness" => "publish_stack_readiness",
         "cancel_task" => "cancel_task",
+        "absorb_task" => "absorb_task",
         "reopen_task" => "reopen_task",
         _ => anyhow::bail!("unknown domain tool: {name}"),
     };
@@ -2426,6 +2435,7 @@ mod tests {
         for c in [&node,&orchestrator] { for hidden in ["domain_command","register_agent","observe_agent","authorize_merge","mark_read","submit_feedback","accept_delivery","observe_pr_state","create_schedule"] { assert!(!c.contains(hidden),"{hidden}"); } }
         for n in ["register_pr","present_result","create_document","record_verdict"] { assert!(node.contains(n),"{n}"); }
         assert!(orchestrator.contains("set_relations") && !node.contains("set_relations"), "only the orchestrator relates tasks");
+        assert!(orchestrator.contains("absorb_task") && !node.contains("absorb_task"), "only the orchestrator moves work between tasks");
         assert!(!orchestrator.contains("record_verdict"), "only a node gives a verdict");
         for n in ["complete_task","claim_merge_authorization"] { assert!(!node.contains(n),"{n}: Alondra merges and completes"); }
         for n in ["create_request","close_request","create_task","assign_task","set_dependencies","link_task_document"] { assert!(orchestrator.contains(n),"{n}"); }

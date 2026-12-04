@@ -375,6 +375,7 @@ pub(crate) async fn assemble_with(
         config.home.clone(),
         config.wake,
     ));
+    tasks.spawn(snooze_clock::run(domain.clone()));
     if config.wake {
         tasks.spawn(auto_launch::run(domain.clone(), config.home.clone()));
     }

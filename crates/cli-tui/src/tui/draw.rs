@@ -1917,7 +1917,7 @@ fn draw_modal(f: &mut Frame, modal: &super::Modal, body: Rect) {
         Line::raw(""),
     ];
     if !modal.body.is_empty() {
-        lines.push(Line::raw(modal.body.clone()));
+        lines.extend(modal.body.lines().map(|line| Line::raw(line.to_owned())));
         lines.push(Line::raw(""));
     }
     lines.push(Line::from(Span::styled(keys, Style::new().fg(color).bold())));

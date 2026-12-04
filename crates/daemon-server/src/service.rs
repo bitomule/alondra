@@ -37,6 +37,8 @@ mod registration;
 pub mod scenario_phone;
 use registration::{Operation as RegistrationOperation, Rejection as RegistrationRejection};
 pub(crate) mod operation_results;
+mod direct_refusal;
+pub(crate) use direct_refusal::UnauthorizedCheck;
 
 // Base64 adds ~33%; 760 KiB plus encryption and envelope metadata stays below 1 MiB.
 pub(crate) const MAX_LOCAL_RESPONSE: usize = 760 * 1024;
@@ -89,8 +91,8 @@ impl std::error::Error for ReusedRequestId {}
 pub(crate) enum DirectRefusal {
     /// Addressed to another Mac, or not a request.
     Misdirected,
-    /// Not from a device approved on this Mac, badly signed or expired.
-    Unauthorized,
+    /// Not from a device approved on this Mac, badly signed, or expired without proving its sender.
+    Unauthorized(UnauthorizedCheck),
     /// The request ID was used before with other bytes.
     Conflict,
     /// From an approved device, but not something the service runs.
@@ -98,8 +100,10 @@ pub(crate) enum DirectRefusal {
     /// From a device revoked on this Mac and signed by it: the sealed answer saying so.
     Revoked(Vec<u8>),
     /// Refused to a device whose signature holds, sealed to its keys: over a path anyone could
-    /// answer on, only this proves the Mac refused. `code` is the refusal's name on the wire.
-    Sealed { code: &'static str, detail: Option<String>, bytes: Vec<u8> },
+    /// answer on, only this proves the Mac refused. `code` is the refusal's name on the wire;
+    /// `extra` holds the body's fields beyond the code, such as the Mac's clock for a late
+    /// envelope; `check` is what the log names when the refusal is a failed check.
+    Sealed { code: &'static str, detail: Option<String>, extra: Value, bytes: Vec<u8>, check: Option<UnauthorizedCheck> },
 }
 
 impl DirectRefusal {
@@ -1364,16 +1368,17 @@ impl Service {
     ) -> std::result::Result<(Vec<u8>, crate::approval_lease::ApprovalLease), DirectRefusal> {
         let result = self.handle_direct_inner(envelope).await;
         if let Err(refusal) = &result {
-            let (status, reason) = match refusal {
-                DirectRefusal::Misdirected => (421, "wrong_mac"),
-                DirectRefusal::Unauthorized => (401, "unauthorized_envelope"),
-                DirectRefusal::Conflict => (409, "idempotency_conflict"),
-                DirectRefusal::Rejected(_) => (400, "request_rejected"),
-                DirectRefusal::Revoked(_) => (403, "device_revoked"),
-                DirectRefusal::Sealed { code, .. } => (DirectRefusal::status_of(code), *code),
+            let (status, reason, check) = match refusal {
+                DirectRefusal::Misdirected => (421, "wrong_mac", None),
+                DirectRefusal::Unauthorized(check) => (401, "unauthorized_envelope", Some(*check)),
+                DirectRefusal::Conflict => (409, "idempotency_conflict", None),
+                DirectRefusal::Rejected(_) => (400, "request_rejected", None),
+                DirectRefusal::Revoked(_) => (403, "device_revoked", None),
+                DirectRefusal::Sealed { code, check, .. } => (DirectRefusal::status_of(code), *code, *check),
             };
+            let check = check.map(|check| format!(" {}", check.log_field())).unwrap_or_default();
             // An envelope refused before it can be opened has no trustworthy operation name.
-            log!("device request rejected: operation=encrypted_request transport=Direct status={status} reason={reason}");
+            log!("device request rejected: operation=encrypted_request transport=Direct status={status} reason={reason}{check}");
         }
         result
     }
@@ -1386,18 +1391,31 @@ impl Service {
             return Err(DirectRefusal::Misdirected);
         }
         let Some(device) = self.devices.get(&envelope.sender) else {
-            return Err(self.revoked_refusal(&envelope));
+            return Err(self.revoked_refusal(&envelope, UnauthorizedCheck::UnknownDevice));
         };
-        self.require_device_approval(&envelope.sender, &device, Transport::Direct)
-            .map_err(|_| self.revoked_refusal(&envelope))?;
-        if let Err(error) = envelope.verify_signature(&device.signing, &envelope.sender, &self.mac_id, &self.mac_id, self.envelope_now()) {
+        let now = self.envelope_now();
+        if let Err(error) = self.require_device_approval(&envelope.sender, &device, Transport::Direct) {
+            let revoked = error.downcast_ref::<RegistrationRejection>() == Some(&RegistrationRejection::ApprovalRevoked);
+            let signed = envelope.verify_signature(&device.signing, &envelope.sender, &self.mac_id, &self.mac_id, now).is_ok();
+            // Approvals the Mac could not read decide nothing about the device: it sends again.
+            if !revoked && signed {
+                return Err(self.sealed_refusal(&envelope, &device, "busy", None, json!({}), None)
+                    .unwrap_or(DirectRefusal::Unauthorized(UnauthorizedCheck::NotApproved)));
+            }
+            return Err(self.revoked_refusal(&envelope, UnauthorizedCheck::NotApproved));
+        }
+        if let Err(error) = envelope.verify_signature(&device.signing, &envelope.sender, &self.mac_id, &self.mac_id, now) {
+            let check = UnauthorizedCheck::of(&error, envelope.expires_at_ms, now);
             let signed_but_late = error == alondra_e2e::Error::Expired
                 && envelope.verify_signature(&device.signing, &envelope.sender, &self.mac_id, &self.mac_id, envelope.expires_at_ms).is_ok();
-            return Err(if signed_but_late {
-                self.sealed_refusal(&envelope, &device, "expired", None).unwrap_or(DirectRefusal::Unauthorized)
-            } else {
-                DirectRefusal::Unauthorized
-            });
+            if !signed_but_late {
+                return Err(DirectRefusal::Unauthorized(check));
+            }
+            // The Mac's clock lets the device seal again with an expiry the Mac will accept.
+            let late_ms = now.saturating_sub(envelope.expires_at_ms);
+            let clock = json!({"mac_now_ms": now, "late_ms": late_ms});
+            return Err(self.sealed_refusal(&envelope, &device, "expired", None, clock, Some(check))
+                .unwrap_or(DirectRefusal::Unauthorized(check)));
         }
         let work = Work { request_id: envelope.request_id.clone(), envelope };
         let refusal = |error: anyhow::Error| {
@@ -1407,7 +1425,7 @@ impl Service {
                 let detail = format!("{error:#}");
                 ("rejected", Some(detail.clone()), DirectRefusal::Rejected(detail))
             };
-            self.sealed_refusal(&work.envelope, &device, code, detail).unwrap_or(plain)
+            self.sealed_refusal(&work.envelope, &device, code, detail, json!({}), None).unwrap_or(plain)
         };
         let mut prepared = loop {
             let finished = self.inflight.done.notified();
@@ -1435,14 +1453,26 @@ impl Service {
         let lease = crate::approval_lease::ApprovalLease::shared(&self.home)
             .map_err(|error| DirectRefusal::Rejected(format!("{error:#}")))?;
         self.require_device_approval(&work.envelope.sender, &device, Transport::Direct)
-            .map_err(|_| DirectRefusal::Unauthorized)?;
+            .map_err(|_| DirectRefusal::Unauthorized(UnauthorizedCheck::NotApproved))?;
         Ok((response, lease))
     }
 
     /// The refusal `code` sealed to the device that signed `request`.
-    fn sealed_refusal(&self, request: &Envelope, device: &Device, code: &'static str, detail: Option<String>) -> Option<DirectRefusal> {
-        let answer = json!({"status": DirectRefusal::status_of(code), "refusal": code, "detail": detail,
-            "body": {"error": code, "detail": detail}});
+    /// `extra` adds fields to the refusal's body.
+    fn sealed_refusal(
+        &self,
+        request: &Envelope,
+        device: &Device,
+        code: &'static str,
+        detail: Option<String>,
+        extra: Value,
+        check: Option<UnauthorizedCheck>,
+    ) -> Option<DirectRefusal> {
+        let mut body = json!({"error": code, "detail": detail});
+        if let (Some(body), Value::Object(fields)) = (body.as_object_mut(), &extra) {
+            body.extend(fields.clone());
+        }
+        let answer = json!({"status": DirectRefusal::status_of(code), "refusal": code, "detail": detail, "body": body});
         let payload = serde_json::to_vec(&answer).ok()?;
         let envelope = Envelope::seal_random(
             EnvelopeContext {
@@ -1458,7 +1488,7 @@ impl Service {
             &device.agreement,
         )
         .ok()?;
-        Some(DirectRefusal::Sealed { code, detail, bytes: serde_json::to_vec(&envelope).ok()? })
+        Some(DirectRefusal::Sealed { code, detail, extra, bytes: serde_json::to_vec(&envelope).ok()?, check })
     }
 
     /// That this Mac is too busy to take `request` now, sealed to its device when its signature
@@ -1468,7 +1498,7 @@ impl Service {
             request.kind == "request"
                 && request.verify_signature(&device.signing, &request.sender, &self.mac_id, &self.mac_id, self.envelope_now()).is_ok()
         })?;
-        match self.sealed_refusal(request, &device, "busy", None)? {
+        match self.sealed_refusal(request, &device, "busy", None, json!({}), None)? {
             DirectRefusal::Sealed { bytes, .. } => Some(bytes),
             _ => None,
         }
@@ -1476,9 +1506,9 @@ impl Service {
 
     /// A device revoked here that signs its request is told so, sealed to its own keys; anyone
     /// else gets the plain refusal, which proves nothing to the sender.
-    fn revoked_refusal(&self, request: &Envelope) -> DirectRefusal {
+    fn revoked_refusal(&self, request: &Envelope, check: UnauthorizedCheck) -> DirectRefusal {
         let Some(agreement) = self.revoked.proven_sender(request, &self.mac_id, now_ms()) else {
-            return DirectRefusal::Unauthorized;
+            return DirectRefusal::Unauthorized(check);
         };
         let answer = json!({"status": 403, "error": "device_revoked", "body": {"error": "device_revoked"}});
         let sealed = serde_json::to_vec(&answer).ok().and_then(|payload| {
@@ -1499,7 +1529,7 @@ impl Service {
         });
         match sealed.and_then(|envelope| serde_json::to_vec(&envelope).ok()) {
             Some(bytes) => DirectRefusal::Revoked(bytes),
-            None => DirectRefusal::Unauthorized,
+            None => DirectRefusal::Unauthorized(check),
         }
     }
 
@@ -1945,7 +1975,7 @@ impl Service {
         // The diagnostic is a separate process: re-read persisted approval so
         // revocation by the running daemon is observed after bootstrap too.
         if !auth.approved_key_matches(id, &device.signing)
-            || !Auth::open(home)?.approved_key_matches(id, &device.signing)
+            || !crate::auth::persisted_key_matches(home, id, &device.signing)?
         {
             return Err(RegistrationRejection::ApprovalRevoked.into());
         }
@@ -3122,6 +3152,7 @@ mod tests {
     mod approval_lease_deadlock_tests;
     mod iroh_tests;
     mod poison_tests;
+    mod direct_refusal_tests;
     use super::*;
     use reqwest::{StatusCode, Url};
     use std::collections::HashSet;
@@ -5328,7 +5359,7 @@ agreement_key = "{}"
         assert_eq!(results[0]["body"]["protocol_version"], 2);
         assert_eq!(
             service.handle_direct(substituted).await.map(drop).unwrap_err(),
-            DirectRefusal::Unauthorized,
+            DirectRefusal::Unauthorized(UnauthorizedCheck::BadSignature),
             "a request signed with another key is refused"
         );
         // Persist revocation, then construct a fresh daemon from disk. The
