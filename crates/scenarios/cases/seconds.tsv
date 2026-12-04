@@ -64,3 +64,4 @@ usage-limit-hours-later-starts-a-new-session	3.05
 user-message-survives-a-restart	1.62
 written-answer-waiting-for-a-slot-reads-as-the-answer	0.48
 delivered-task-whose-session-history-is-gone-starts-a-new-one	2.23
+a-record-alondra-could-not-check-leaves-once-it-adds-the-open-pull-request	3.30
