@@ -1384,7 +1384,7 @@ fn a_staged_original_never_changes_role_while_a_task_continues_it() {
 
 const BOUNDARY: &str = include_str!("../../../specs/task-flow/boundary.toml");
 /// Each file the component owns, by its path in the repository.
-const OWNED: [(&str, &str); 17] = [
+const OWNED: [(&str, &str); 18] = [
     ("crates/domain-rules/src/rules/pr_identity.rs", include_str!("rules/pr_identity.rs")),
     ("crates/domain-model/src/specs.rs", include_str!("../../domain-model/src/specs.rs")),
     ("crates/domain-rules/src/rules/spec_rules.rs", include_str!("rules/spec_rules.rs")),
@@ -1601,37 +1601,51 @@ fn approved_full() -> DomainState {
     s.tasks.get_mut(&TaskId::from("t")).unwrap().specs.approved.as_mut().unwrap().level = SpecLevel::Full;
     s
 }
-/// `approved_full`, whose agent `a` said the work was ready and whose validator `v` took over.
-fn full_validating() -> DomainState {
+/// `approved_full`, with the worktree its agent works in recorded.
+fn approved_full_in_a_worktree() -> DomainState {
     let mut s = approved_full();
+    must(&mut s, Actor::System, Command::RecordTaskWorktree { task_id: "t".into(), path: WORKTREE.into(), origin: WorktreeOrigin::Task, branch: Some("worktree-t".into()) });
+    s
+}
+/// `approved_full_in_a_worktree`, whose agent `a` said the work was ready and whose validator `v` took over.
+fn full_validating() -> DomainState {
+    let mut s = approved_full_in_a_worktree();
     must(&mut s, node("a"), ready());
     next_stage(&mut s, "v", 2);
     s
+}
+fn worktrees_of(s: &DomainState) -> Vec<String> {
+    the(s, "t").worktrees.keys().cloned().collect()
 }
 
 // spec: task-flow.full-level-validator/full-goes-to-another-agent
 #[test]
 fn saying_the_work_is_ready_hands_a_task_of_level_full_to_a_new_validator() {
-    let mut s = approved_full();
+    let mut s = approved_full_in_a_worktree();
     must(&mut s, node("a"), ready());
     let round = the(&s, "t").validation.current().cloned().expect("a round");
     assert_eq!((round.head.as_str(), round.state, round.generation), (HEAD, RoundState::Requested, None));
     assert_eq!(the(&s, "t").stages.handover.as_ref().map(|handover| handover.to), Some(ExecutionRole::Validator));
-    let said = told(&s);
-    assert!(said.last().is_some_and(|text| text.contains("validator")), "{said:?}");
+
+    let again = exec(&mut s, node("a"), ready()).unwrap_err();
+    assert_eq!(again.code, "validation_needs_stages", "the agent that said it is ready holds no role of its own any more");
+    assert_eq!(the(&s, "t").validation.rounds.len(), 1, "it opens no second round");
+    assert_eq!(told(&s), vec![stage_input(ExecutionRole::Validator)], "only the new validator is told anything");
+
     next_stage(&mut s, "v", 2);
     let task = the(&s, "t");
     assert_eq!((task.stages.runs.len(), task.stages.role()), (2, Some(ExecutionRole::Validator)));
     assert_eq!(task.validation.current().map(|round| round.state), Some(RoundState::Validating));
+    assert_eq!(worktrees_of(&s), vec![WORKTREE.to_owned()], "the new execution works in the worktree of the first");
 }
 
 // spec: task-flow.full-level-validator/worker-cannot-record
 #[test]
 fn the_agent_that_did_the_work_of_a_task_of_level_full_records_nothing_in_the_round() {
-    let mut s = approved_full();
-    must(&mut s, node("a"), ready());
+    let mut s = full_validating();
+    assert_eq!(the(&s, "t").validation.current().map(|round| round.state), Some(RoundState::Validating), "a validator runs the round");
     let refused = exec(&mut s, node("a"), record(ValidationVerdict::Met)).unwrap_err();
-    assert_eq!(refused.code, "no_validation");
+    assert_ne!(refused.code, "no_validation", "the round is open: the refusal is about who records");
     assert!(the(&s, "t").validation.records.is_empty());
 }
 
@@ -1646,6 +1660,9 @@ fn work_the_validator_of_a_task_of_level_full_finds_unmet_goes_to_a_new_agent_th
     assert_eq!(the(&s, "t").stages.handover.as_ref().map(|handover| handover.cause.clone()), Some(HandoverCause::ValidationFailed { round: 1 }), "what the new agent's context tells it to fix");
     next_stage(&mut s, "w", 3);
     assert_eq!((runs(&s), the(&s, "t").stages.role()), (3, Some(ExecutionRole::Implementer)));
+    assert_eq!(worktrees_of(&s), vec![WORKTREE.to_owned()], "the new execution works in the worktree of the others");
+    let told_to_say_ready = exec(&mut s, node("w"), record(ValidationVerdict::Met)).unwrap_err();
+    assert!(told_to_say_ready.message.contains("say it is ready with ready_for_validation"), "{}", told_to_say_ready.message);
     must(&mut s, node("w"), ready());
     assert_eq!(the(&s, "t").stages.handover.as_ref().map(|handover| handover.to), Some(ExecutionRole::Validator));
     assert_eq!(the(&s, "t").validation.current().map(|round| (round.number, round.state)), Some((2, RoundState::Requested)));
@@ -1666,7 +1683,7 @@ fn the_refusal_of_an_unvalidated_delivery_of_a_task_of_level_full_names_the_sepa
 fn settles_an_unvalidated_pull_request(s: &mut DomainState) {
     must(s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
-        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     let mut read = covering(HEAD, true, vec![], 0, vec![]);
     if let Command::RecordCommitReading { reading, .. } = &mut read {
