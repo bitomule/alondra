@@ -53,6 +53,29 @@ struct Bootstrap {
 struct Native {
     #[serde(default)]
     session_id: Option<String>,
+    #[serde(default)]
+    cwd: PathBuf,
+    #[serde(default)]
+    env: std::collections::BTreeMap<String, String>,
+}
+
+impl Native {
+    /// Keeps the session's history where the native Claude does: under the profile its environment
+    /// names, in the folder named after its working directory, so a host that replaces this one
+    /// finds the session to resume.
+    fn keep_history(&self) -> std::io::Result<()> {
+        let Some(session) = &self.session_id else { return Ok(()) };
+        let profile = ["CLAUDE_CONFIG_DIR", "CLAUDE_HOME"].iter().find_map(|key| self.env.get(*key).filter(|value| !value.trim().is_empty()).map(PathBuf::from))
+            .or_else(|| self.env.get("HOME").map(|home| Path::new(home).join(".claude")));
+        let Some(profile) = profile else { return Ok(()) };
+        let cwd = std::fs::canonicalize(&self.cwd).unwrap_or_else(|_| self.cwd.clone());
+        let project: String = cwd.to_string_lossy().chars().map(|character| if character.is_ascii_alphanumeric() { character } else { '-' }).collect();
+        let folder = profile.join("projects").join(project);
+        std::fs::create_dir_all(&folder)?;
+        use std::io::Write as _;
+        let mut file = std::fs::OpenOptions::new().create(true).append(true).open(folder.join(format!("{}.jsonl", session.to_lowercase())))?;
+        writeln!(file, "{}", serde_json::json!({"type": "system", "sessionId": session.to_lowercase(), "cwd": cwd}))
+    }
 }
 
 #[derive(Deserialize)]
@@ -517,6 +540,7 @@ impl HostLauncher for PeerLauncher {
         spawn.stdin.read_to_string(&mut text)?;
         let bootstrap: Bootstrap = serde_json::from_str(&text).map_err(|e| invalid(&e.to_string()))?;
         let secret = decode_secret(&bootstrap.control_secret).ok_or_else(|| invalid("the control secret is not 32 bytes of hex"))?;
+        bootstrap.native.keep_history()?;
         let transcript = self
             .transcripts
             .lock()
