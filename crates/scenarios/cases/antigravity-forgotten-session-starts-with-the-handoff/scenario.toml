@@ -1,0 +1,32 @@
+# spec: antigravity.sessions/a-session-agy-forgot-starts-with-the-handoff
+name = "an antigravity session agy forgot after its host died starts with the task's context"
+max_virtual = "30m"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "antigravity_node"
+task = "t1"
+transcripts = ["host-dies-mid-turn.ndjson", "agy-forgot-the-session.ndjson"]
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "after-recovery"
+screens = ["home", "tasks", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "transcripts_played"
+
+[[step.expect]]
+check = "handed_off"
+host = 2
+holds = "Export the report as CSV"
