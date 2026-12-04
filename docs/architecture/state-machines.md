@@ -1910,7 +1910,7 @@ truth = ["derived"]
 
 | From | Event [guard] | To | Effect |
 |---|---|---|---|
-| paused | `returns()` / `resumed` [not a `Disk` pause whose turn an owned host still runs] | queued as `Key::Resume` | |
+| paused | `returns()` / `resumed` [not a `Disk` pause whose turn an owned host still runs; not a `Declared` pause whose task has running work (`runs_own_work`), unless the user resumed it] | queued as `Key::Resume` | |
 | queued | admitted | running | `resume_locked` removes the pause; `hand_pauses` emits `Resumed` |
 
 - **A `Disk` pause and the turn it lets end**: the floor holds only the next turn, so a `Disk` pause
@@ -3150,7 +3150,10 @@ truth = ["file:machine-incident.json", "file:admission.json"]
   - a session the engine no longer knows (no `turn` and no `is_closed`, for example after a restart) stays in
     `declared` forever. Harmless: it only supplies the names for a card that no longer exists;
   - `release_declared` is only called with `fixed`, which is dead (see M-ENGINE-11). `Declared` pauses depend only
-    on their grace (M-ENGINE-2).
+    on their grace (M-ENGINE-2), and on the node having no work of its own running: a node whose own run is alive
+    (suites waiting in the build queue) stays paused, since the machine having room is not what it waits for and
+    waking it ended its turn with the run still queued and the unpresented pull request reminder firing. The pause
+    ends when that run does.
 
 ### M-ENGINE-13 · Disk stretches per volume and estimates per project (implicit)
 
@@ -5227,6 +5230,7 @@ terminals = ["Merged"]
 | tracked record | `ObservePrAddress` confirmed by a read that names a head branch [first read of the record, or no branch yet] | `branch` becomes the branch the read names, replacing the node's hint; later reads leave it |
 | tracked record | `verdict()` of a read (`engine-github/src/pr_identity.rs`) | the same PR when the key matches (a record with a known key is judged by key only); without a key, when the repository differs, the branch is one of the task's worktree branches, the record's `branch` equals the read's head branch, or the head matches: a PR that got a new head is not a reused address |
 | tracked Unresolvable record of the same task at the address | `RegisterPr` of the same pull request | the old record leaves the task (Detached); the new record takes the id with the suffix `~2` (`replace_unresolvable_records`) and is the only one a delivery carries |
+| Open tracked Unresolvable record without a provider key, beside a Verified record of the same live task at its address [that record knows no other address the old one does not] | any command but `CompactEndedTasks` (`retire_replaced_pr_records`, `rules/pr_identity.rs`) | the old record leaves the task (Detached); a standing delivery that carried it goes back to the node, and a task with no delivery standing is told to present again. A record with another key, a closed or merged one, and one whose address a record took after a rename stay |
 | Open | `ObserveMergeVerdict` (system) [same head] | Open; the merge verdict for that head replaces the previous one |
 | Closed/Merged, or Open at another head | `ObserveMergeVerdict` | **rejected** `stale_head` |
 | Merged | `ObservePrState` not Merged, or different head | **rejected** `invalid_input` ("Confirmed merge cannot be undone") |

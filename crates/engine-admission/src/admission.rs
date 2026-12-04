@@ -810,6 +810,12 @@ fn hand_pauses(domain: &dyn Runtime, wanted: &BTreeMap<String, Paused>) -> BTree
     refused
 }
 
+/// Whether the node of `task` has work of its own running: its own run, in the queue or not, is
+/// what it really waits for, so the machine having room is no reason to wake it.
+fn runs_own_work(state: &DomainState, task: &TaskId) -> bool {
+    state.lifecycle_of(task).is_ok_and(|lifecycle| !lifecycle.running_work().is_empty())
+}
+
 /// The revision of the lifecycle of the open task of the node `session`.
 fn lifecycle_revision(state: &DomainState, session: &str) -> Option<u64> {
     state.lifecycle_of(&open_task_of(state, session)?).ok().map(|lifecycle| lifecycle.revision())
@@ -1267,6 +1273,7 @@ fn snapshot_locked(domain: &dyn Runtime, state: &DomainState, inner: &Inner, que
     let returning = inner.saved.pauses.paused.iter()
         .filter(|(_, paused)| !(paused.reason == Reason::Disk && held_turns.contains(&paused.task)))
         .filter(|(session, _)| inner.refused.get(*session).is_none_or(|refused| lifecycle_revision(state, session) != Some(*refused)))
+        .filter(|(session, paused)| resumed.contains_key(*session) || !(matches!(paused.reason, Reason::Declared { .. }) && runs_own_work(state, &paused.task)))
         .filter(|(session, paused)| resumed.contains_key(*session) || match &paused.reason {
         Reason::ApiError(retry) if retry.outage => domain.engine().api_watch().answered_since(paused.since) || probe.as_ref() == Some(*session),
         _ => paused.returns(usage_clear && (!matches!(paused.reason, Reason::Usage)
