@@ -57,6 +57,7 @@ fn call_text(tool: &str, lang: Lang) -> &'static str {
         "close_request" => t!(lang, "close a request", "cerrar una petición"),
         "create_request" => t!(lang, "open a request", "abrir una petición"),
         "cancel_task" => t!(lang, "cancel a task", "cancelar una tarea"),
+        "absorb_task" => t!(lang, "move work into another task", "trasladar trabajo a otra tarea"),
         "set_launch_plan" => t!(lang, "plan how a node starts", "preparar el arranque de un nodo"),
         "title_request" | "retitle_task" => t!(lang, "rename something", "poner un título"),
         "answer_question" => t!(lang, "answer a node", "responder a un nodo"),

@@ -967,6 +967,7 @@ impl Context<'_> {
             Step::Restart { lose, full_disk } => self.restart(index, lose, full_disk, None).await?,
             Step::Update => self.restart(index, &[], &[], Some(alondra_engine_sdk::sdk_owner::backend::this_release())).await?,
             Step::HostCanStart { task } => self.edge(index)?.set_startable(task, true),
+            Step::HistoryLost { task } => self.edge(index)?.forget_history(task).map_err(|why| Self::failed(index, why))?,
             Step::WriteHome { files } => {
                 for file in files {
                     self.write_home(index, &file.path, &file.text)?;

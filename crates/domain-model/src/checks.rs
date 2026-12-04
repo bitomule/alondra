@@ -11,6 +11,8 @@ pub mod open_pr;
 pub mod pr_identity;
 pub use pr_identity::{PR_DETACHED, PR_SUPERSEDED, detached_notice, joined_elsewhere_notice};
 pub mod effect;
+pub mod request_outcomes;
+pub use request_outcomes::{outcome_tasks, validate_absorptions};
 pub use effect::command_name;
 pub use open_pr::cancelled_pr_comment;
 pub mod stall;
@@ -1726,6 +1728,7 @@ impl DomainState {
             | Command::PresentResult { task_id, .. }
             | Command::PublishStackReadiness { task_id, .. }
             | Command::CompleteTask { task_id, .. }
+            | Command::AbsorbTask { task_id, .. }
             | Command::CancelTask { task_id, .. }
             | Command::AdoptOpenPr { task_id, .. }
             | Command::ClosePrOfCancelledTask { task_id, .. }
@@ -1747,6 +1750,7 @@ impl DomainState {
             | Command::RecordClaudeHold { task_id, .. }
             | Command::RecordHostEnded { task_id, .. }
             | Command::DeferTaskMove { task_id, .. }
+            | Command::RecordFreshSession { task_id, .. }
             | Command::AbortTaskSelection { task_id, .. }
             | Command::RecordTaskStages { task_id, .. }
             | Command::ProposeSpecs { task_id, .. }
@@ -1907,6 +1911,7 @@ impl DomainState {
     /// Structural validation is also required after loading relational rows.
     /// Historical presentations retain old document revisions and heads deliberately.
     pub fn validate(&self) -> Result<()> {
+        validate_absorptions(self)?;
         id(&self.data_epoch.0)?;
         if self.revision > MAX_REVISION || self.orchestrator_generation > MAX_REVISION {
             return fail("invalid_input", "Unsafe revision or generation");

@@ -275,6 +275,9 @@ pub enum Step {
     Update,
     /// A new host can start for `task` again.
     HostCanStart { task: String },
+    /// Claude's profile no longer has the history of the sessions of `task`: a host that resumes
+    /// one fails before Claude starts, as Claude Code does.
+    HistoryLost { task: String },
     /// The user presses the option `option` of the card the daemon shows for `task` whose id starts
     /// with `card`, as the app does it from the view.
     Answer { card: String, option: String, #[serde(default)] text: Option<String> },

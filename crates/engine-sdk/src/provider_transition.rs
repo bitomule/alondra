@@ -287,10 +287,16 @@ fn branch_of(directory:&str)->Option<String>{
 }
 /// What a refresh starts from: the worktree, the plan and the assistant's last message, with the
 /// task's complete records and the plan written beside the conversation file to read on demand.
-fn refresh_handoff(state:&DomainState,plan:&Plan,canonical:&str,entries:&[ContextEntry],window:Option<u64>)->Result<PreparedHandoff,StoreError>{
+fn refresh_handoff(state:&DomainState,plan:&Plan,home:&std::path::Path,canonical:&str,entries:&[ContextEntry],window:Option<u64>)->Result<PreparedHandoff,StoreError>{
     let task=state.tasks.get(&plan.task).ok_or_else(||failure("Task missing"))?;
-    let conversation=plan.conversation_file.as_ref().ok_or_else(||failure("A refresh needs the conversation file"))?;
-    let folder=conversation.parent().ok_or_else(||failure("The conversation file has no folder"))?;
+    let folder=match &plan.conversation_file{
+        Some(conversation)=>conversation.parent().ok_or_else(||failure("The conversation file has no folder"))?.to_path_buf(),
+        None=>{
+            let folder=alondra_engine_ports::files_retention::task_scratch(home,&task.id.0).ok_or_else(||failure("The task has no folder of its own"))?;
+            std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true),0o700).create(&folder).map_err(|error|failure(format!("The task's folder could not be made: {error}")))?;
+            folder
+        }
+    };
     let write=|name:&str,text:&str|->Result<String,StoreError>{
         let file=folder.join(name);
         alondra_foundation::save::atomic(&file,text.as_bytes()).map_err(|error|failure(format!("{name} could not be written: {error}")))?;
@@ -305,7 +311,7 @@ fn refresh_handoff(state:&DomainState,plan:&Plan,canonical:&str,entries:&[Contex
         pull_requests:state.task_prs(task).map(|pr|format!("https://{}/{}/pull/{}",pr.host,pr.repository,pr.number)).collect(),
         plan:Some(approved).filter(|text|!text.is_empty()),plan_file,
         last_assistant_message:entries.iter().rev().find(|entry|entry.item.source==alondra_store::ContextSource::Assistant).map(|entry|entry.item.content.clone()),
-        records_file,conversation_file:conversation.display().to_string(),
+        records_file,conversation_file:plan.conversation_file.as_ref().map(|conversation|conversation.display().to_string()),
     };
     let through=entries.last().map(|entry|entry.reference.clone());
     alondra_store::prepare_refresh_handoff(&parts,"Continue this Alondra task.",through,HandoffBudget{destination_context_tokens:window,reserved_tokens:alondra_store::HANDOFF_RESERVED_TOKENS}).map_err(|error|failure(handoff_refusal(error)).into())
@@ -327,7 +333,7 @@ fn handoff(owner:&mut dyn OwnerJournal,plan:&Plan,home:&std::path::Path)->Result
     }
     if plan.source.selection.as_ref().and_then(|selection|selection.effective.as_ref()).is_none(){return Err(failure("This older execution has no complete retained public history; continue its current native session").into())}
     let window=owner.state().model_catalogs.iter().find(|catalog|catalog.account==plan.target_account).and_then(|catalog|catalog.models.iter().find(|model|model.model==plan.target_model.model.model)).and_then(|model|model.context_window);
-    if plan.kind==Kind::Refresh{return refresh_handoff(owner.state(),plan,&canonical,&entries,window)}
+    if plan.kind==Kind::Refresh{return refresh_handoff(owner.state(),plan,home,&canonical,&entries,window)}
     alondra_store::prepare_context_handoff(&canonical,"Continue this Alondra task from its public records. The user changed its provider or model. Preserve completed work and answer through Alondra.",&entries,&coverage,None,HandoffBudget{destination_context_tokens:window,reserved_tokens:alondra_store::HANDOFF_RESERVED_TOKENS}).map_err(|error|failure(handoff_refusal(error)).into())
 }
 /// What a stage's new execution starts from: the packet Alondra writes for its role, never the
@@ -439,26 +445,46 @@ fn prepare_context(domain:&dyn Runtime,plan:&Plan)->Result<PreparedHandoff,Domai
         Ok(prepared)
     }).map_err(store_failure).map(|(value,_)|value)
 }
+/// Why a session starts anew: its conversation's prompt cache expired, and the new session reads
+/// that conversation from a file when it needs to, or Claude lost its history.
+pub(crate) enum Anew{CacheExpired{conversation_file:std::path::PathBuf},HistoryMissing(alondra_core::claude_account::MissingHistory)}
 /// Starts the task's execution in `host_directory` again as a new session of its model and
 /// account, in the owner's transaction that decided it: the new session carries on from the task's
-/// records and reads the conversation before it from `conversation_file` when it needs to. The
-/// task keeps a pending selection equal to its own until the new session took its input, so every
-/// hold of a selection change holds it meanwhile. Nothing is requested when the handoff could not
-/// be prepared now.
-pub(crate) fn request_refresh(owner:&mut dyn OwnerJournal,home:&std::path::Path,task:&TaskId,host_directory:std::path::PathBuf,conversation_file:std::path::PathBuf)->Result<String,StoreError>{
+/// records, and from the conversation before it when Claude still has it. The task keeps a pending
+/// selection equal to its own until the new session took its input, so every hold of a selection
+/// change holds it meanwhile, and keeps why Claude lost its session's history. Nothing is
+/// requested when the handoff could not be prepared now, nor in place of a session whose history
+/// is missing that never started a turn: a new one would not start either.
+pub(crate) fn request_refresh(owner:&mut dyn OwnerJournal,home:&std::path::Path,task:&TaskId,host_directory:std::path::PathBuf,anew:Anew)->Result<String,StoreError>{
+    let (reason,conversation_file,missing)=match anew{
+        Anew::CacheExpired{conversation_file}=>("The prompt cache of the conversation expired",Some(conversation_file),None),
+        Anew::HistoryMissing(cause)=>("Claude could not resume the earlier session, whose history is gone",None,Some(cause)),
+    };
+    if missing.is_some() && !ran_a_turn(owner.state(),task){return Err(failure("The task's session never started a turn; a new one would not start either").into())}
     let source=owner.selection_source(task,host_directory)?;
     let intent=source.selection.clone().ok_or_else(||failure("The task has no model selection"))?;
     let target_model=intent.effective.clone().ok_or_else(||failure("The execution's model is unknown"))?;
     let plan=Plan{id:format!("refresh-{}",alondra_foundation::random_hex(16)),kind:Kind::Refresh,task:task.clone(),expected_selection:owner.state().task_selection_stamp(task).unwrap_or_default(),
-        target_account:source.account.clone(),target_model,intent,reason:"The prompt cache of the conversation expired".into(),conversation_file:Some(conversation_file),role:None,resume_session:None,source};
+        target_account:source.account.clone(),target_model,intent,reason:reason.into(),conversation_file,role:None,resume_session:None,source};
     handoff(owner,&plan,home)?;
     owner.validate_selection_source(&plan)?;
+    if let Some(cause)=missing{
+        let command=CommandEnvelope{protocol_version:PROTOCOL_VERSION,data_epoch:owner.state().data_epoch.clone(),command_id:format!("{}-fresh",plan.id).as_str().into(),expected_revision:0,
+            command:Command::RecordFreshSession{task_id:task.clone(),cause}};
+        owner.stage_command(&Actor::System,&command,Attached::None)?;
+    }
     let pending=PendingTaskSelection{account:plan.target_account.clone(),model:plan.target_model.clone(),reason:plan.reason.clone()};
     let command=CommandEnvelope{protocol_version:PROTOCOL_VERSION,data_epoch:owner.state().data_epoch.clone(),command_id:format!("{}-pending",plan.id).as_str().into(),expected_revision:0,
         command:Command::RecordTaskSelection{task_id:task.clone(),selection:plan.intent.clone(),pending:Some(pending)}};
     owner.stage_command(&Actor::System,&command,Attached::None)?;
     owner.request_provider_transition(&plan)?;
     Ok(plan.id)
+}
+/// Whether the task's current execution started a turn since its admission.
+fn ran_a_turn(state:&DomainState,task:&TaskId)->bool{
+    let Some(journal)=state.lifecycle_journal.get(task) else{return false};
+    let admitted=journal.iter().rposition(|record|matches!(record,LifecycleRecord::Admitted{..})).unwrap_or(0);
+    journal.iter().skip(admitted).any(|record|matches!(record,LifecycleRecord::TurnStarted{..}))
 }
 /// Ends the execution a task moves from and seals it: its host stops, what it did is committed
 /// with its end, and the ended host is the proof that nothing of it writes any more.

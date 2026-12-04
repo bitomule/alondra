@@ -578,6 +578,9 @@ enum Measured {
     /// a failed request's answer did before. The daemon restarts with that reading and adopts the
     /// host.
     InTranscriptOverEmpty,
+    /// In the reading it kept, after which Claude lost the session's history: its transcript is
+    /// gone from the profile, and Claude refuses to resume the session.
+    HistoryGone,
 }
 
 async fn went_on_after(slice: &mut Slice, tokens: u64, ago: alondra_core::Millis, selected: bool, standing: Standing) -> Resumption {
@@ -624,7 +627,7 @@ async fn measured_went_on_after(slice: &mut Slice, tokens: u64, ago: alondra_cor
                     let empty = serde_json::json!({TASK: {"tokens": 0, "requested_at": alondra_core::now_millis() - ago / 2, "cache_ms": 3_600_000, "compactable": false}});
                     std::fs::write(readings, empty.to_string()).unwrap();
                 }
-                Measured::Stored | Measured::StoredThenLimited => {}
+                Measured::Stored | Measured::StoredThenLimited | Measured::HistoryGone => {}
             }
             slice.domain = slice.restart();
             enable(slice);
@@ -635,7 +638,7 @@ async fn measured_went_on_after(slice: &mut Slice, tokens: u64, ago: alondra_cor
     let slice: &Slice = slice;
     let (task, requested_at) = (TaskId::from(TASK), alondra_core::now_millis() - ago);
     match measured {
-        Measured::Stored | Measured::StoredThenLimited => {
+        Measured::Stored | Measured::StoredThenLimited | Measured::HistoryGone => {
             slice.domain.contexts().handed(&task, requested_at);
             slice.domain.contexts().observed(&task, alondra_provider_contract::ContextEvent::Answered {
                 tokens, cache: Some(std::time::Duration::from_secs(3600)), model: None, cached: Default::default(),
@@ -646,6 +649,11 @@ async fn measured_went_on_after(slice: &mut Slice, tokens: u64, ago: alondra_cor
                 slice.domain.contexts().observed(&task, alondra_provider_contract::ContextEvent::Answered {
                     tokens: 0, cache: None, model: Some("<synthetic>".into()), cached: Default::default(),
                 }, limited_at);
+            }
+            if measured == Measured::HistoryGone {
+                let transcript = alondra_engine_ports::claude_history::transcript(&slice.backend.native_environment, &session, &slice.worktree).expect("the session's transcript");
+                std::fs::remove_file(transcript).unwrap();
+                slice.hosts.forget(&session);
             }
         }
         Measured::InTranscript | Measured::InTranscriptOverEmpty => {
@@ -888,4 +896,52 @@ fn a_transcript_time_is_written_as_claude_code_writes_it() {
     for at in ["1970-01-01T00:00:00.000Z", "2026-02-28T23:59:59.999Z", "2028-02-29T12:30:05.042Z", "2026-11-20T07:38:00.000Z"] {
         assert_eq!(rfc3339(crate::watcher::parse_rfc3339_millis(at).unwrap()), at);
     }
+}
+
+#[cfg(not(feature = "real-hosts"))]
+// 30 November: the transcript of a node's session was gone from Claude's profile, so every host
+// given it ended before its Claude started, and the task held on the card that says Alondra could
+// not resume its session. The history is looked for before a host resumes the session: a new
+// session of the same model and account takes the task over from its records, with no card, and
+// the task says why.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_closed_node_whose_claude_history_is_gone_goes_on_in_a_new_session_without_a_card() {
+    let mut slice = Slice::new();
+    let resumed = measured_went_on_after(&mut slice, 90_000, 0, true, Standing::Released, Measured::HistoryGone).await;
+    slice.domain.stop_sdk_owners();
+    let last = resumed.starts.last().unwrap();
+    assert_eq!(resumed.starts.len(), 2, "no host resumed the lost session: {:?}", resumed.starts);
+    assert!(last["resume"].is_null() && last["session"].as_str() != Some(resumed.session.as_str()), "a new session, not the old one resumed: {:?}", resumed.starts);
+    assert!(resumed.prompt.contains("Current input:\n") && resumed.prompt.ends_with("Now the changelog."), "{}", resumed.prompt);
+    assert!(resumed.prompt.contains("Claude no longer has the conversation of the session before this one"), "{}", resumed.prompt);
+    assert!(resumed.prompt.contains(&slice._home.join("files/tasks").join(TASK).join("task-records.md").display().to_string()), "the new session goes on from the task's records: {}", resumed.prompt);
+    assert!(open_card(&slice.domain, SESSION_ENDED_PREFIX).is_none(), "no card asks the user");
+    let task = &slice.domain.state().unwrap().tasks[&TaskId::from(TASK)];
+    assert_eq!(task.fresh_session, Some(alondra_core::claude_account::MissingHistory::TranscriptDeleted), "the task says why");
+    assert!(task.pending_selection.is_none());
+}
+
+#[cfg(not(feature = "real-hosts"))]
+// A new session replaces only one that ran: one whose history is missing because it never started
+// a turn would not start in a new session either, and ends on the card that says so instead of new
+// sessions for ever.
+#[test]
+fn a_session_whose_history_is_missing_that_never_started_a_turn_is_not_replaced() {
+    let slice = Slice::new();
+    enable(&slice);
+    claude_ready(&slice);
+    let mut driver = start_bound(slice.domain.clone(), &slice.backend, Launch {
+        task: TASK.into(), name: "Release notes".into(), directory: slice.worktree.to_str().unwrap().into(), prompt: "Write the release notes hung-silent".into(), plugin: slice.plugin.clone(),
+        options: LaunchOptions { provider: Provider::Claude, model: Some("claude-fixture".into()), effort: Some("high".into()), selection: Some(claude_selection()), ..LaunchOptions::default() },
+        model: None, account: AccountId::default_account(),
+    }, capabilities(), None, None).unwrap();
+    let host_directory = driver.worker.state_directory().to_path_buf();
+    let scope = alondra_store::AuthorityScope::new(slice.domain.state().unwrap().data_epoch.clone()).unwrap();
+    let refused = slice.domain.own(scope, |owner| crate::provider_transition::request_refresh(owner, slice.domain.home(), &TASK.into(), host_directory,
+        crate::provider_transition::Anew::HistoryMissing(alondra_core::claude_account::MissingHistory::TranscriptDeleted)));
+    let Err(crate::domain_store::StoreError::Domain(refusal)) = refused else { panic!("a session that never started a turn was replaced") };
+    assert!(refusal.message.contains("never started a turn"), "{}", refusal.message);
+    let task = &slice.domain.state().unwrap().tasks[&TaskId::from(TASK)];
+    assert_eq!((task.pending_selection.clone(), task.fresh_session), (None, None), "nothing is pending");
+    driver.stop().unwrap();
 }

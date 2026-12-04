@@ -604,6 +604,24 @@ impl ClaudeModel {
         lock(&self.0.forgotten).insert(session.to_lowercase());
     }
 
+    /// Claude's profile loses the history of every session of `task`, as when its transcripts are
+    /// deleted: a host that resumes one of them fails before Claude starts.
+    pub fn forget_history(&self, task: &str) -> Result<(), String> {
+        let hosts = self.hosts_of(task);
+        if hosts.is_empty() {
+            return Err(format!("no host of {task} ever ran"));
+        }
+        for host in hosts {
+            self.forget(&host.session);
+            let Some((transcript, _)) = Self::transcript_of(&host) else { continue };
+            match std::fs::remove_file(&transcript) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(format!("{}: {error}", transcript.display())),
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
     /// Another Claude Code ran `session` before any host: its transcript in the profile holds
     /// `prompts` prompts, which a host that resumes it starts on.
     pub fn ran_elsewhere(&self, session: &str, prompts: usize) {
@@ -915,7 +933,11 @@ impl ClaudeModel {
     fn queue(&self, host: &Host, state: &mut State, input: String, prompt: String) {
         let queued = self.uuid();
         self.emit(host, state, "status", json!({"type": "command_lifecycle", "state": "queued", "uuid": queued, "command_uuid": input, "session_id": host.session}));
-        self.transcribe_sized(host, &prompt);
+        if lock(&self.0.world).sized.contains(&host.task) {
+            self.transcribe_sized(host, &prompt);
+        } else {
+            self.transcribe(host, &input, &prompt);
+        }
         state.prompts.insert(input.clone(), prompt.clone());
         state.queued.push_back((input, prompt));
         if state.turn.is_none() {
@@ -1401,20 +1423,25 @@ impl ClaudeModel {
         }
     }
 
-    /// Appends the prompt to the session's transcript where the native Claude keeps it: under the
-    /// profile its environment names, in the folder named after its working directory.
-    fn transcribe(&self, host: &Host, input: &str, prompt: &str) {
+    /// Where the native Claude keeps the transcript of `host`'s session: under the profile its
+    /// environment names, in the folder named after its working directory.
+    fn transcript_of(host: &Host) -> Option<(PathBuf, PathBuf)> {
         let environment = &host.bootstrap.native.env;
         let profile = ["CLAUDE_CONFIG_DIR", "CLAUDE_HOME"].iter().find_map(|key| environment.get(*key).filter(|value| !value.trim().is_empty()).map(PathBuf::from))
-            .or_else(|| environment.get("HOME").map(|home| Path::new(home).join(".claude")));
-        let Some(profile) = profile else { return };
+            .or_else(|| environment.get("HOME").map(|home| Path::new(home).join(".claude")))?;
         let cwd = std::fs::canonicalize(&host.bootstrap.native.cwd).unwrap_or_else(|_| host.bootstrap.native.cwd.clone());
         let project: String = cwd.to_string_lossy().chars().map(|character| if character.is_ascii_alphanumeric() { character } else { '-' }).collect();
-        let folder = profile.join("projects").join(project);
+        Some((profile.join("projects").join(project).join(format!("{}.jsonl", host.session.to_lowercase())), cwd))
+    }
+
+    /// Appends the prompt to the session's transcript where the native Claude keeps it.
+    fn transcribe(&self, host: &Host, input: &str, prompt: &str) {
+        let Some((transcript, cwd)) = Self::transcript_of(host) else { return };
         let line = json!({"type": "user", "sessionId": host.session.to_lowercase(), "cwd": cwd, "uuid": input, "message": {"role": "user", "content": prompt}});
+        let folder = transcript.parent().map(Path::to_path_buf).unwrap_or_default();
         let written = std::fs::create_dir_all(&folder).and_then(|()| {
             use std::io::Write as _;
-            let mut file = std::fs::OpenOptions::new().create(true).append(true).open(folder.join(format!("{}.jsonl", host.session.to_lowercase())))?;
+            let mut file = std::fs::OpenOptions::new().create(true).append(true).open(&transcript)?;
             writeln!(file, "{line}")
         });
         if let Err(error) = written {
