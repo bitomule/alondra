@@ -411,6 +411,13 @@ impl MachineWatch {
         self.readings().low(&*self.disk, &places).into_iter().next()
     }
 
+    /// The sampler published a new sample of the Mac; the watcher looks at it at once. Without it a
+    /// sample and the watcher's own tick that fall on the same instant of the clock race: the
+    /// watcher that ticks first sees the sample before, and the new one waits a whole tick.
+    pub fn sample_published(&self) {
+        self.changed.notify_one();
+    }
+
     /// A node said it waits for the machine; the watcher looks at once.
     pub fn declare(&self, session: &str, resource: Option<MachineResource>, reason: &str, turn: u64, now: Millis) {
         let mut record = self.record();
@@ -1611,6 +1618,26 @@ mod tests {
         watch.measure_disk(alondra_engine_ports::disk::Space { free: 0, purgeable: 0, total: 500 * GB });
         watch.poison();
         assert!(watch.disk_room(&working(&[("t1", "app")]), None, 0).is_some(), "an empty disk has no room for the next build");
+    }
+
+    /// The sampler and the watcher's tick fall on the same instant, and the sampler publishes after
+    /// the watcher looked: the new sample is looked at when it is published, not a tick later.
+    #[tokio::test]
+    async fn a_sample_published_after_the_watcher_looked_is_looked_at_without_waiting_for_its_tick() {
+        let (_home, domain) = world();
+        let at = Arc::new(std::sync::atomic::AtomicU64::new(1));
+        let reading = at.clone();
+        let sample = move || Some(Machine { at: reading.load(std::sync::atomic::Ordering::SeqCst) as Millis, ..machine(400 * GB, 50) });
+        let looked = domain.machine_watch().sampled.notified();
+        tokio::pin!(looked);
+        let watcher = tokio::spawn(watch(domain.clone(), sample, Told::default(), Duration::from_secs(3600)));
+        tokio::time::timeout(Duration::from_secs(60), looked.as_mut()).await.expect("the watcher looked at the first sample");
+        let looked = domain.machine_watch().sampled.notified();
+        tokio::pin!(looked);
+        at.store(2, std::sync::atomic::Ordering::SeqCst);
+        domain.machine_watch().sample_published();
+        tokio::time::timeout(Duration::from_secs(60), looked.as_mut()).await.expect("the watcher looked at the sample when it was published, with its tick an hour away");
+        watcher.abort();
     }
 
     #[tokio::test]

@@ -29,13 +29,14 @@ pub struct ClaudeEdge(ClaudeModel, Arc<Mutex<Slowness>>, Arc<Cores>);
 struct Cores {
     hosts: Mutex<Vec<Arc<Host>>>,
     runnable: Mutex<Runnable>,
+    computing: crate::cores::Computing,
 }
 
 type Runnable = Arc<dyn Fn(u32) -> usize + Send + Sync>;
 
 impl Default for Cores {
     fn default() -> Self {
-        Self { hosts: Mutex::default(), runnable: Mutex::new(Arc::new(crate::cores::runnable_threads)) }
+        Self { hosts: Mutex::default(), runnable: Mutex::new(Arc::new(crate::cores::busy_threads)), computing: Default::default() }
     }
 }
 
@@ -70,32 +71,58 @@ impl ClaudeEdge {
         Self(ClaudeModel::new(home, leaks), Arc::default(), Arc::default())
     }
 
-    /// Reads how many threads of a process run or wait for a core with `runnable` instead of asking
-    /// the kernel: how a test plays a process that a loaded Mac does not run.
+    /// Reads how many threads of a process run, wait for a core or wait for the disk with `runnable`
+    /// instead of asking the kernel: how a test plays a process that a loaded Mac does not run.
     pub fn read_cores_with(&self, runnable: impl Fn(u32) -> usize + Send + Sync + 'static) {
         *self.2.runnable.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Arc::new(runnable);
     }
 
-    /// Whether something the virtual clock does not count still waits for a core: the relay of a
-    /// host that runs, which passes frames both ways and starts the host, or a thread of this
-    /// process, the daemon's, other than the one that asks.
-    pub fn waiting_for_cores(&self) -> bool {
-        let runnable = self.2.runnable.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
-        if runnable(std::process::id()) > 1 {
-            return true;
-        }
-        let hosts = {
-            let mut hosts = self.2.hosts.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            hosts.retain(|host| host.alive());
-            hosts.clone()
-        };
-        hosts.iter().any(|host| runnable(host.process_id) > 0)
+    /// Reads the processor time a process has used with `read` instead of asking the kernel: how a
+    /// test plays a process that computes slowly, or one that is stuck.
+    pub fn read_processor_time_with(&self, read: impl Fn(u32) -> u64 + Send + Sync + 'static) {
+        self.2.computing.read_with(read);
     }
 
-    /// Waits for calm (`clock::until_calm`) until `settled` holds, with `patience` of real time in
-    /// which nothing of the daemon moved and nothing it waits for waits for a core.
-    pub fn until_calm(&self, patience: std::time::Duration, settled: impl Fn() -> bool) -> bool {
-        alondra_core::clock::until_calm(patience, settled, || self.waiting_for_cores())
+    /// The processes the daemon's wait for calm watches: the daemon's own, and the relay of each
+    /// host that runs.
+    fn watched(&self) -> Vec<u32> {
+        let mut hosts = self.2.hosts.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        hosts.retain(|host| host.alive());
+        std::iter::once(std::process::id()).chain(hosts.iter().map(|host| host.process_id)).collect()
+    }
+
+    /// Whether something the virtual clock does not count still waits for a core or for the disk:
+    /// the relay of a host that runs, which passes frames both ways and starts the host, or a thread
+    /// of this process, the daemon's, other than the one that asks.
+    pub fn waiting_for_cores(&self) -> bool {
+        let runnable = self.2.runnable.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        let watched = self.watched();
+        runnable(watched[0]) > 1 || watched[1..].iter().any(|relay| runnable(*relay) > 0)
+    }
+
+    /// Whether the daemon or a host still moves in a way the virtual clock does not count: a thread
+    /// waits for a core or for the disk, or a process used processor time since the last look. A
+    /// process that does neither is stuck.
+    pub fn moving(&self) -> bool {
+        let computing = self.2.computing.moved(&self.watched());
+        self.waiting_for_cores() || computing
+    }
+
+    /// [`ClaudeEdge::until_calm`] from a task of the virtual runtime (`clock::calm`): the wait runs
+    /// on the runtime's thread and needs no thread of the blocking pool to look, so a loaded Mac
+    /// does not pay a handoff between threads for each look.
+    pub async fn calm(&self, patience: std::time::Duration, backstop: std::time::Duration, settled: impl Fn() -> bool + Send + Sync + 'static) -> bool {
+        self.2.computing.mark(&self.watched());
+        let edge = self.clone();
+        alondra_core::clock::calm(patience, backstop, settled, move || edge.moving()).await
+    }
+
+    /// Waits for calm (`clock::until_calm_within`) until `settled` holds, with `patience` of real
+    /// time in which nothing of the daemon moved, and `backstop` as the most it lasts however much
+    /// moved. What moves is what the clock counts, and what [`ClaudeEdge::moving`] sees.
+    pub fn until_calm(&self, patience: std::time::Duration, backstop: std::time::Duration, settled: impl Fn() -> bool) -> bool {
+        self.2.computing.mark(&self.watched());
+        alondra_core::clock::until_calm_within(patience, backstop, settled, || self.moving())
     }
 
     /// Every host started from now on takes `by` to exit once the daemon tells it to stop, as a

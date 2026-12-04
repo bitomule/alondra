@@ -53,6 +53,11 @@ pub struct Work {
     transit: std::sync::Mutex<Transit>,
     /// The jobs of the blocking pool still running, by where they were submitted.
     jobs: std::sync::Mutex<BTreeMap<&'static std::panic::Location<'static>, usize>>,
+    /// Told each time the count of working units comes back to zero, for the wait for calm that
+    /// runs on the runtime's own thread ([`calm`]).
+    rested: tokio::sync::Notify,
+    /// The threads that hold a unit of work now, by name: what a wait for calm that gives up names.
+    holders: std::sync::Mutex<std::collections::HashMap<std::thread::ThreadId, String>>,
     /// The runtime's own thread has no task to run and sleeps.
     runtime_parked: std::sync::atomic::AtomicBool,
     /// How many times a unit of work started or ended: a wait for calm that sees it grow knows the
@@ -127,6 +132,7 @@ impl Work {
         if self.count.fetch_sub(1, Ordering::SeqCst) == 1 {
             held.rests += 1;
             self.idle.notify_all();
+            self.rested.notify_one();
         }
     }
 
@@ -148,8 +154,12 @@ impl Work {
         self.runtime_parked.load(Ordering::SeqCst) && runtime.is_some_and(|runtime| runtime.metrics().global_queue_depth() == 0)
     }
 
-    fn until_calm(&self, patience: Duration, settled: impl Fn() -> bool, moving: impl Fn() -> bool) -> bool {
-        let mut patience = Patience::new(patience, std::time::Instant::now(), self.moves.load(Ordering::SeqCst));
+    fn until_calm(&self, patience: Duration, backstop: Option<Duration>, settled: impl Fn() -> bool, moving: impl Fn() -> bool) -> bool {
+        let started = std::time::Instant::now();
+        let mut patience = Patience::new(patience, started, self.moves.load(Ordering::SeqCst));
+        if let Some(backstop) = backstop {
+            patience = patience.within(started + backstop);
+        }
         loop {
             let rests = self.held.lock().unwrap_or_else(std::sync::PoisonError::into_inner).rests;
             if self.count.load(Ordering::SeqCst) == 0 && self.runtime_idle() && settled() {
@@ -172,6 +182,82 @@ impl Work {
                 }
                 held = self.idle.wait_timeout(held, patience.left(now).max(Duration::from_millis(1))).unwrap_or_else(std::sync::PoisonError::into_inner).0;
             }
+        }
+    }
+
+    /// How many tasks were woken from another thread and wait for the runtime's thread to run them.
+    fn injected(&self) -> usize {
+        let runtime = self.held.lock().unwrap_or_else(std::sync::PoisonError::into_inner).runtime.clone();
+        runtime.map_or(0, |runtime| runtime.metrics().global_queue_depth())
+    }
+
+    fn ended(&self) -> bool {
+        self.held.lock().unwrap_or_else(std::sync::PoisonError::into_inner).runtime.is_none()
+    }
+
+    /// [`calm`], on the runtime's own thread.
+    async fn calm(
+        &'static self,
+        patience: Duration,
+        backstop: Duration,
+        settled: Arc<dyn Fn() -> bool + Send + Sync>,
+        moving: Arc<dyn Fn() -> bool + Send + Sync>,
+    ) -> bool {
+        let mut waiting: Option<Waiting> = None;
+        loop {
+            // What the last wake made runnable runs first: the runtime's thread is this one, and a
+            // yield runs every task queued before it, and reads the I/O and the timers that fell due.
+            for _ in 0..1024 {
+                if self.injected() == 0 {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+            for _ in 0..16 {
+                tokio::task::yield_now().await;
+            }
+            let notified = self.rested.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            if self.count.load(Ordering::SeqCst) == 0 && self.injected() == 0 {
+                if settled() {
+                    return true;
+                }
+                // What `settled` waits for is not work the clock counts, so no wake says when it holds:
+                // a wait on the blocking pool, which sees each time the runtime sleeps, takes over.
+                let (settled, moving) = (settled.clone(), moving.clone());
+                let started = std::time::Instant::now();
+                drop(waiting);
+                let left = backstop.saturating_sub(started.elapsed());
+                return spawn_blocking_unwatched_in(self, move |work| work.until_calm(patience, Some(left), || settled(), || moving())).await.unwrap_or(false);
+            }
+            if self.ended() {
+                return false;
+            }
+            let wait = waiting.get_or_insert_with(|| Waiting::start(self, patience, backstop, moving.clone()));
+            if wait.hung() {
+                return false;
+            }
+            notified.await;
+            if waiting.as_ref().is_some_and(Waiting::hung) {
+                return false;
+            }
+        }
+    }
+
+    /// The calling thread, whose state is `held`, holds a unit of work from now on.
+    fn held_by_this_thread(&self, held: &Held) {
+        let thread = std::thread::current();
+        let name = thread.name().map_or_else(|| format!("{:?}", thread.id()), str::to_owned);
+        held.holder.set(Some(thread.id()));
+        self.holders.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(thread.id(), name);
+    }
+
+    /// The thread whose state is `held` no longer holds a unit of work; it may be ending, so this
+    /// never asks which thread it is.
+    fn released_by_this_thread(&self, held: &Held) {
+        if let Some(id) = held.holder.take() {
+            self.holders.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(&id);
         }
     }
 
@@ -200,20 +286,108 @@ impl Work {
     }
 }
 
+/// What watches a wait for calm that runs on the runtime's own thread, once the wait has to last:
+/// a task of the blocking pool that holds the runtime's jumps in time until the wait ends, and a
+/// thread that gives the wait up when nothing moves for its patience (see [`Patience`]).
+struct Waiting {
+    verdict: Arc<Verdict>,
+    _hold: std::sync::mpsc::Sender<()>,
+}
+
+#[derive(Default)]
+struct Verdict {
+    /// Whether the wait ended, and whether the watch gave it up.
+    state: Mutex<(bool, bool)>,
+    changed: std::sync::Condvar,
+}
+
+impl Verdict {
+    fn lock(&self) -> std::sync::MutexGuard<'_, (bool, bool)> {
+        self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+impl Waiting {
+    fn start(work: &'static Work, patience: Duration, backstop: Duration, moving: Arc<dyn Fn() -> bool + Send + Sync>) -> Waiting {
+        let (hold, held) = std::sync::mpsc::channel::<()>();
+        // The runtime would jump to its next timer once nothing works: this job, submitted before
+        // the wait goes to sleep, says it is not idle until the wait ends.
+        spawn_blocking_unwatched(move || {
+            let _ = held.recv();
+        });
+        let verdict = Arc::new(Verdict::default());
+        let watching = verdict.clone();
+        std::thread::spawn(move || {
+            let started = std::time::Instant::now();
+            let mut patience = Patience::new(patience, started, work.moves.load(Ordering::SeqCst)).within(started + backstop);
+            let mut state = watching.lock();
+            loop {
+                if state.0 {
+                    return;
+                }
+                let now = std::time::Instant::now();
+                if patience.left(now).is_zero() {
+                    drop(state);
+                    let extended = patience.extend(now, work.moves.load(Ordering::SeqCst), || moving());
+                    state = watching.lock();
+                    if state.0 {
+                        return;
+                    }
+                    if !extended {
+                        state.1 = true;
+                        drop(state);
+                        work.rested.notify_one();
+                        return;
+                    }
+                    continue;
+                }
+                state = watching.changed.wait_timeout(state, patience.left(now)).unwrap_or_else(std::sync::PoisonError::into_inner).0;
+            }
+        });
+        Waiting { verdict, _hold: hold }
+    }
+
+    fn hung(&self) -> bool {
+        self.verdict.lock().1
+    }
+}
+
+impl Drop for Waiting {
+    fn drop(&mut self) {
+        self.verdict.lock().0 = true;
+        self.verdict.changed.notify_all();
+    }
+}
+
+/// [`tokio::task::spawn_blocking`] for a job that gets the [`Work`] of the current clock.
+fn spawn_blocking_unwatched_in<T: Send + 'static>(work: &'static Work, job: impl FnOnce(&'static Work) -> T + Send + 'static) -> tokio::task::JoinHandle<T> {
+    spawn_blocking_unwatched(move || job(work))
+}
+
 /// How long a wait for calm lasts: `patience` of real time with nothing moving. While units of work
 /// keep starting and ending the daemon is slow, not stuck, as on a Mac whose threads wait long for a
 /// core; so it is while what the clock does not count, such as another process, still waits for a
-/// core. A wait that nothing moved for `patience` is a hang.
+/// core. A wait that nothing moved for `patience` is a hang, and so is one that moved for longer
+/// than its backstop: a livelock moves for ever.
 #[derive(Debug)]
 struct Patience {
     patience: Duration,
     limit: std::time::Instant,
     moves: u64,
+    /// The instant past which no movement extends the wait.
+    backstop: Option<std::time::Instant>,
 }
 
 impl Patience {
     fn new(patience: Duration, now: std::time::Instant, moves: u64) -> Patience {
-        Patience { patience, limit: now + patience, moves }
+        Patience { patience, limit: now + patience, moves, backstop: None }
+    }
+
+    /// The wait is over at `backstop` however much moved before.
+    fn within(mut self, backstop: std::time::Instant) -> Patience {
+        self.limit = self.limit.min(backstop);
+        self.backstop = Some(backstop);
+        self
     }
 
     fn left(&self, now: std::time::Instant) -> Duration {
@@ -223,11 +397,14 @@ impl Patience {
     /// The limit came: it moves `patience` on from `now` when work moved since the last look, or
     /// when `moving` says something still moves now, and the wait is over when neither did.
     fn extend(&mut self, now: std::time::Instant, moves: u64, moving: impl FnOnce() -> bool) -> bool {
+        if self.backstop.is_some_and(|backstop| now >= backstop) {
+            return false;
+        }
         if moves == self.moves && !moving() {
             return false;
         }
         self.moves = moves;
-        self.limit = now + self.patience;
+        self.limit = self.backstop.map_or(now + self.patience, |backstop| (now + self.patience).min(backstop));
         true
     }
 }
@@ -239,11 +416,14 @@ struct Held {
     /// The thread's last wait for a stream ended on its own timeout, with nothing to read: until it
     /// is woken by something, it moves nothing.
     idle: Cell<bool>,
+    /// The thread's id while it holds a unit, so [`Work::holders`] names it.
+    holder: Cell<Option<std::thread::ThreadId>>,
 }
 
 impl Drop for Held {
     fn drop(&mut self) {
         if let Some(work) = self.unit.take() {
+            work.released_by_this_thread(self);
             work.remove();
         }
     }
@@ -302,7 +482,7 @@ impl Eq for Deadlines {}
 
 thread_local! {
     static CURRENT: Cell<Clock> = const { Cell::new(Clock::System) };
-    static HELD: Held = const { Held { counted: Cell::new(false), unit: Cell::new(None), idle: Cell::new(false) } };
+    static HELD: Held = const { Held { counted: Cell::new(false), unit: Cell::new(None), idle: Cell::new(false), holder: Cell::new(None) } };
 }
 
 /// The thread waits: virtual time no longer waits for it. A thread that only looked at a silent
@@ -311,6 +491,7 @@ pub(crate) fn rest() {
     let _ = HELD.try_with(|held| {
         let idle = held.idle.take();
         if let Some(work) = held.unit.take() {
+            work.released_by_this_thread(held);
             work.remove_moving(!idle);
         }
     });
@@ -335,6 +516,7 @@ fn resume_after(work: &'static Work, handed: bool, found: bool) {
         if !handed {
             work.add_moving(found);
         }
+        work.held_by_this_thread(held);
         if let Some(previous) = held.unit.replace(Some(work)) {
             previous.remove();
         }
@@ -383,6 +565,19 @@ pub fn working() -> usize {
     }
 }
 
+/// The names of the threads of the current virtual runtime that hold a unit of work now: which
+/// thread still works when a wait for calm gives up.
+pub fn working_threads() -> Vec<String> {
+    match Clock::current() {
+        Clock::Virtual { work, .. } => {
+            let mut names: Vec<String> = work.holders.lock().unwrap_or_else(std::sync::PoisonError::into_inner).values().cloned().collect();
+            names.sort();
+            names
+        }
+        Clock::System => Vec::new(),
+    }
+}
+
 /// Blocks until no thread of the current virtual runtime works, the runtime's own thread sleeps with
 /// no task woken for it, and `settled` holds, looking again each time [`working`] comes back to zero
 /// or the runtime's thread goes to sleep, which is what notifies it: whatever makes `settled` hold
@@ -396,7 +591,36 @@ pub fn until_idle(patience: Duration, settled: impl Fn() -> bool) -> bool {
 /// the clock does not count still moves: a process that waits for a core is slow, not stuck.
 pub fn until_calm(patience: Duration, settled: impl Fn() -> bool, moving: impl Fn() -> bool) -> bool {
     match Clock::current() {
-        Clock::Virtual { work, .. } => work.until_calm(patience, settled, moving),
+        Clock::Virtual { work, .. } => work.until_calm(patience, None, settled, moving),
+        Clock::System => settled(),
+    }
+}
+
+/// [`until_calm`] that gives up at `backstop` of real time however much moved: the bound a daemon
+/// that moves for ever (a busy loop, work that starts as fast as it ends) cannot outlast, so a hang
+/// is reported instead of left to the limit of the test that waits.
+pub fn until_calm_within(patience: Duration, backstop: Duration, settled: impl Fn() -> bool, moving: impl Fn() -> bool) -> bool {
+    match Clock::current() {
+        Clock::Virtual { work, .. } => work.until_calm(patience, Some(backstop), settled, moving),
+        Clock::System => settled(),
+    }
+}
+
+/// [`until_calm_within`] on the runtime's own thread, for a wait that is made from a task of the
+/// virtual runtime: it needs no thread of the blocking pool to ask whether the daemon is calm, so a
+/// loaded Mac does not pay a handoff between threads on each look. Calm is the same condition: no
+/// unit of work counted, no task woken from another thread and unrun, and `settled`. When work is
+/// counted, the wait sleeps until the count comes back to zero; the patience and the backstop are
+/// kept by a thread that exists only while the wait lasts. When `settled` is what is missing and no
+/// work counts, the blocking pool's wait takes over. Under the system clock it is `settled`.
+pub async fn calm(
+    patience: Duration,
+    backstop: Duration,
+    settled: impl Fn() -> bool + Send + Sync + 'static,
+    moving: impl Fn() -> bool + Send + Sync + 'static,
+) -> bool {
+    match Clock::current() {
+        Clock::Virtual { work, .. } => work.calm(patience, backstop, Arc::new(settled), Arc::new(moving)).await,
         Clock::System => settled(),
     }
 }
@@ -821,6 +1045,9 @@ fn starting(clock: Clock) -> Option<&'static Work> {
 fn started(unit: Option<&'static Work>) {
     let _ = HELD.try_with(|held| {
         held.counted.set(true);
+        if let Some(work) = unit {
+            work.held_by_this_thread(held);
+        }
         if let Some(previous) = held.unit.replace(unit) {
             previous.remove();
         }

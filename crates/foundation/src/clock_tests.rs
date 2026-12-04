@@ -802,6 +802,127 @@ fn a_wait_for_calm_looks_again_once_what_still_moved_settles() {
     });
 }
 
+/// A wait for calm made from the runtime's own task needs no thread to look: with nothing working
+/// it is calm at once, and the time of the clock stays where it was.
+#[test]
+fn a_wait_for_calm_on_the_runtime_thread_is_calm_at_once_with_nothing_working() {
+    let runtime = VirtualRuntime::new(EPOCH).unwrap();
+    runtime.block_on(async {
+        let before = now_millis();
+        assert!(calm(Duration::from_secs(5), Duration::from_secs(10), || true, || false).await);
+        assert_eq!(now_millis(), before);
+    });
+}
+
+/// With a thread working it sleeps until the thread rests, and the runtime does not jump to the
+/// timer it has pending while it sleeps: what the thread does lands at the instant that woke it.
+#[test]
+fn a_wait_for_calm_on_the_runtime_thread_waits_for_the_thread_and_holds_the_time() {
+    let runtime = VirtualRuntime::new(EPOCH).unwrap();
+    runtime.block_on(async {
+        let before = now_millis();
+        let timer = tokio::spawn(sleep(HOUR));
+        let (go, gone) = std::sync::mpsc::channel::<()>();
+        let thread = spawn_thread(move || gone.recv().ok());
+        let freeing = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            go.send(()).unwrap();
+        });
+        assert!(calm(Duration::from_secs(10), Duration::from_secs(20), || true, || false).await, "calm once the thread rested");
+        assert_eq!(now_millis(), before, "the runtime did not jump to its timer while the wait slept");
+        assert!(!timer.is_finished());
+        freeing.join().unwrap();
+        thread.join().unwrap();
+        timer.abort();
+    });
+}
+
+/// A thread that works and moves nothing for the patience ends the wait, which says it is not calm.
+#[test]
+fn a_wait_for_calm_on_the_runtime_thread_gives_up_on_a_thread_that_never_rests() {
+    let runtime = VirtualRuntime::new(EPOCH).unwrap();
+    runtime.block_on(async {
+        let (go, gone) = std::sync::mpsc::channel::<()>();
+        let thread = spawn_thread(move || gone.recv().ok());
+        let started = std::time::Instant::now();
+        assert!(!calm(Duration::from_millis(50), Duration::from_secs(30), || true, || false).await);
+        assert!(started.elapsed() >= Duration::from_millis(50));
+        assert!(started.elapsed() < Duration::from_secs(20));
+        go.send(()).unwrap();
+        thread.join().unwrap();
+    });
+}
+
+/// What moves outside the clock keeps the wait going past its patience, up to the backstop.
+#[test]
+fn a_wait_for_calm_on_the_runtime_thread_lasts_while_something_moves_and_ends_at_its_backstop() {
+    let runtime = VirtualRuntime::new(EPOCH).unwrap();
+    runtime.block_on(async {
+        let (go, gone) = std::sync::mpsc::channel::<()>();
+        let thread = spawn_thread(move || gone.recv().ok());
+        let looks = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counting = looks.clone();
+        let started = std::time::Instant::now();
+        let backstop = Duration::from_millis(400);
+        let calm_before_the_backstop = calm(Duration::from_millis(50), backstop, || true, move || {
+            counting.fetch_add(1, Ordering::SeqCst);
+            true
+        })
+        .await;
+        assert!(!calm_before_the_backstop, "a thread that never rests is no calm, however much moves");
+        assert!(started.elapsed() >= backstop && started.elapsed() < Duration::from_secs(20));
+        assert!(looks.load(Ordering::SeqCst) >= 3, "it looked at what moves at each limit of the patience");
+        go.send(()).unwrap();
+        thread.join().unwrap();
+    });
+}
+
+/// A condition that never holds, with no work counted, is waited for on the blocking pool as before,
+/// and given up after the patience.
+#[test]
+fn a_wait_for_calm_on_the_runtime_thread_gives_up_on_a_condition_that_never_holds() {
+    let runtime = VirtualRuntime::new(EPOCH).unwrap();
+    runtime.block_on(async {
+        let started = std::time::Instant::now();
+        assert!(!calm(Duration::from_millis(50), Duration::from_secs(30), || false, || false).await);
+        assert!(started.elapsed() >= Duration::from_millis(50) && started.elapsed() < Duration::from_secs(20));
+    });
+}
+
+/// However much moves, a wait with a backstop is over at it: a daemon that moves for ever is a hang.
+#[test]
+fn a_wait_for_calm_is_over_at_its_backstop_however_much_moves() {
+    let start = std::time::Instant::now();
+    let patience = Duration::from_secs(20);
+    let backstop = start + Duration::from_secs(50);
+    let mut wait = Patience::new(patience, start, 7).within(backstop);
+    assert!(wait.extend(start + patience, 9, || false), "work moved before the backstop");
+    assert_eq!(wait.left(start + patience), patience);
+    assert!(wait.extend(start + 2 * patience, 11, || true), "so did a process");
+    assert_eq!(wait.left(start + 2 * patience), Duration::from_secs(10), "the limit never moves past the backstop");
+    assert!(!wait.extend(backstop, 13, || true), "work and a process moved at the backstop, and the wait is over");
+}
+
+/// A wait for calm that gives up can say which threads still hold work.
+#[test]
+fn the_threads_that_hold_work_are_named_until_they_rest() {
+    let runtime = VirtualRuntime::new(EPOCH).unwrap();
+    runtime.block_on(async {
+        let (go, gone) = std::sync::mpsc::channel::<()>();
+        let (ready, started) = std::sync::mpsc::channel::<()>();
+        let thread = spawn_named_thread(Some("store-writer".into()), move || {
+            ready.send(()).ok();
+            gone.recv().ok()
+        })
+        .unwrap();
+        started.recv().unwrap();
+        assert_eq!(working_threads(), vec!["store-writer".to_owned()]);
+        go.send(()).unwrap();
+        thread.join().unwrap();
+        assert!(working_threads().is_empty(), "a thread that ended holds nothing");
+    });
+}
+
 #[test]
 fn every_unit_of_work_that_starts_or_ends_is_a_move() {
     let runtime = VirtualRuntime::new(EPOCH).unwrap();
