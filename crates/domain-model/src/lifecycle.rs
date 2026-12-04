@@ -1799,7 +1799,7 @@ impl DomainState {
         if let Some(card) = self.node_waits_on(task, &node, &Recipient::Orchestrator, self.revision) {
             return Some(TurnAwait::Orchestrator { card: card.clone() });
         }
-        let unmet: Vec<TaskId> = self.unmet_dependency_ids(self.tasks.get(task)?).into_iter().cloned().collect();
+        let unmet: Vec<TaskId> = self.unmet_dependency_ids(self.tasks.get(task)?).into_iter().cloned().collect::<BTreeSet<_>>().into_iter().collect();
         (!unmet.is_empty()).then_some(TurnAwait::Tasks { tasks: unmet })
     }
 
@@ -1827,7 +1827,11 @@ impl DomainState {
             let executing = lifecycle.phase() == TaskPhase::InProgress && lifecycle.cards().is_empty() && lifecycle.dependencies().is_empty();
             let wake = if executing { self.wake_for(&task, lifecycles)? } else { None };
             let wakes = self.lifecycle(lifecycles, &task)?.empty_turns() + 1;
-            let text = wake.as_ref().map(|_| self.empty_turn(&task).wake_text_at(wakes));
+            let why = match &awaits {
+                Await::Tasks(waited) => self.wait_ended(waited.iter()),
+                _ => self.empty_turn(&task),
+            };
+            let text = wake.as_ref().map(|_| why.wake_text_at(wakes));
             let stalled = !self.stops_for_the_user(&task);
             self.decide(lifecycles, &task, LifecycleRecord::AwaitEnded { unheard_card: card.clone(), text, wake, stalled })?;
             if self.lifecycle(lifecycles, &task)?.cards().iter().any(|(required, _)| **required == card) {
@@ -1997,9 +2001,38 @@ impl DomainState {
                 _ => true,
             }),
             Await::Machine | Await::Instruction => false,
-            Await::Tasks(tasks) => self.tasks.get(task).is_none_or(|t| !tasks.iter().any(|dependency|
-                t.dependencies.contains(dependency) || t.waiting_for_tasks.contains(dependency) || t.delivered_dependencies.contains(dependency) || t.stack.iter().any(|s| s.upstream_task == *dependency))),
+            Await::Tasks(tasks) => self.tasks.get(task).is_none_or(|t| self.unmet_dependency_ids(t).is_empty()
+                && !tasks.iter().any(|waited| Self::wait_end_told(t, waited))),
         }
+    }
+
+    /// Whether the node of `t` was told, or is to be told by what still holds it, the end of its
+    /// wait for `waited`: a dependency, a relation or a declared wait still listed, a recorded end
+    /// its node was told, or a cancelled task Alondra took out, whose end goes with the rest. A
+    /// declared wait whose end was recorded and never told holds nothing.
+    fn wait_end_told(t: &Task, waited: &TaskId) -> bool {
+        let related = t.dependencies.contains(waited) || t.delivered_dependencies.contains(waited) || t.stack.iter().any(|s| s.upstream_task == *waited);
+        match t.ended_task_waits.get(waited) {
+            Some(ended) => ended.told || related || !t.waiting_for_tasks.contains(waited),
+            None => related || t.waiting_for_tasks.contains(waited),
+        }
+    }
+
+    /// Why a turn that ended waiting for `waited` is empty: nothing holds that wait any more.
+    fn wait_ended<'a>(&self, waited: impl IntoIterator<Item = &'a TaskId>) -> EmptyTurn {
+        let mut titles = vec![];
+        let mut why = vec![];
+        for id in waited {
+            let task = self.tasks.get(id);
+            let title = format!("“{}”", task.map_or(id.0.as_str(), |t| t.title.as_str()));
+            why.push(match task {
+                Some(t) if t.cancelled() => format!("{title} was cancelled"),
+                Some(t) if Self::task_wait_finished(t) || self.landed(t) => format!("{title} is over"),
+                _ => format!("{title} is no longer something your task waits for"),
+            });
+            titles.push(title);
+        }
+        EmptyTurn::WaitEnded { waited: titles.join(", "), why: why.join("; ") }
     }
 
     /// What a live task is doing, or who it waits on, from its lifecycle alone. A delivery whose PR
@@ -3041,6 +3074,9 @@ pub enum EmptyTurn {
     AfterMerge { reason: String },
     /// The lifecycle disagreed with what the node's host or provider reported.
     Contradicted(alondra_domain::Contradiction),
+    /// The turn ended waiting for the tasks `waited` names, and nothing holds that wait any more,
+    /// for what `why` says of each.
+    WaitEnded { waited: String, why: String },
 }
 impl EmptyTurn {
     /// What the node is told the first time Alondra hands it back its turn after one that ended empty.
@@ -3053,6 +3089,8 @@ impl EmptyTurn {
             Self::AfterMerge { reason } => format!("{} {WAKE_LIMIT}", post_merge_carry_on_instruction(reason)),
             Self::Contradicted(alondra_domain::Contradiction::TurnEndUnapplied) => format!("Alondra could not read how your last turn ended, so it ended that turn for you. Check where you were and go on with your task: deliver your result with `present_result`, ask the user with `ask`, or wait through its Alondra tool. {WAKE_LIMIT}"),
             Self::Contradicted(alondra_domain::Contradiction::HostLost) => format!("Your session was taken over by a new host. Check where you were and go on with your task; whatever you ran in the background ended and will not report back. {WAKE_LIMIT}"),
+            Self::WaitEnded { waited, why } => format!("Your turn ended waiting for {waited}, and nothing holds that wait any more: {why}. \
+Go on with your task, or wait again with wait_for_tasks naming what you need.\n{WAKE_LIMIT}"),
         }
     }
     /// What the node is told on the `wake`th wake in a row, counted from 1.
@@ -3072,6 +3110,7 @@ impl EmptyTurn {
             Self::AfterMerge { reason } => format!("Its PR is merged and it rests with the work it said runs after the merge (“{reason}”) still owed."),
             Self::Contradicted(alondra_domain::Contradiction::TurnEndUnapplied) => "Its provider kept ending turns in a way Alondra could not apply: Alondra ended the turn and woke the node, then gave it a new host that resumed its session, and it happened again.".to_owned(),
             Self::Contradicted(alondra_domain::Contradiction::HostLost) => "No host stays with it: Alondra gave it new hosts that resumed its session and it lost them again.".to_owned(),
+            Self::WaitEnded { waited, why } => format!("Its turn ended waiting for {waited}, and nothing holds that wait any more: {why}."),
         }
     }
 }

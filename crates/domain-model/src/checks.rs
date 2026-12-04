@@ -337,11 +337,25 @@ pub struct Landed {
     pub cancelled: bool,
     pub result: Option<String>,
     pub merged_pr: Option<String>,
+    /// Why it was cancelled, when whoever cancelled it said so; none in what older versions stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// The node of the waiting task was told this wait ended, or that it no longer waits for it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub told: bool,
 }
 impl Landed {
     pub fn describe(&self) -> String {
         if self.cancelled {
-            return format!("### “{}”\nIt was cancelled: nothing of it landed.", self.title);
+            let why = match self.reason.as_deref().map(str::trim).filter(|reason| !reason.is_empty()) {
+                Some(reason) => format!("It was cancelled: {}.", reason.trim_end_matches('.')),
+                None => "It was cancelled, with no reason given.".to_owned(),
+            };
+            let landed = match &self.merged_pr {
+                Some(pr) => format!("Its pull request {pr} merged: what it changed is on the default branch."),
+                None => "Nothing of it landed.".to_owned(),
+            };
+            return format!("### “{}”\n{why} {landed}\n{CANCELLED_WAIT_TAKEN_OUT}", self.title);
         }
         let mut entry = format!("### “{}”\n{}", self.title, self.result.as_deref().unwrap_or("No final result was recorded for it."));
         if let Some(pr) = &self.merged_pr {
@@ -350,11 +364,13 @@ impl Landed {
         entry
     }
 }
+/// What a node is told of a cancelled task Alondra took out of what its task waits for.
+pub const CANCELLED_WAIT_TAKEN_OUT: &str = "Alondra took it out of what your task waits for: go on without it, or ask the orchestrator for what replaces it.";
 /// What a node that waited on other Tasks is told when they are done.
 pub fn dependencies_done_notice(landed: &[Landed], update: BranchUpdate) -> String {
     let names: Vec<String> = landed.iter().map(|l| format!("“{}”", l.title)).collect();
     let details: Vec<String> = landed.iter().map(Landed::describe).collect();
-    format!("What you were waiting for is done: {}. Go on with your task; if you need what it changed, first update your \
+    format!("What you were waiting for is over: {}.\nGo on with your task; if you need what it changed, first update your \
 branch: {}.\n\n{}", names.join(", "), update.from_default_branch(), details.join("\n\n"))
 }
 /// What a node whose work after the merge waited on other Tasks is told when that wait is over.

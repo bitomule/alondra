@@ -586,6 +586,49 @@ final class TriageSnapshotTests: XCTestCase {
         }
     }
 
+    func test_unknownActionExplainsWhatToCheck() throws {
+        try unknownAction(reason: .unrecorded)
+    }
+
+    func test_interruptedActionExplainsWhatToCheck() throws {
+        try unknownAction(reason: .interrupted)
+    }
+
+    private func unknownAction(reason: APIError.OutcomeUnknownReason, testName: String = #function) throws {
+        let message = SendFailure(APIError.outcomeUnknown(reason: reason)).message
+        let strings = try XCTUnwrap(Bundle.main.path(forResource: "es", ofType: "lproj").flatMap(Bundle.init(path:)))
+        for spanish in [false, true] {
+            let document = spanish ? try Fixtures.spanishCard(Fixtures.pullRequestID) : try Fixtures.card(Fixtures.pullRequestID)
+            let store = try single(document, spanish: spanish) {
+                $0.cards[id: Fixtures.pullRequestID]?.actions.error = spanish
+                    ? strings.localizedString(forKey: message, value: nil, table: nil) : message
+            }
+            assertScreen([.light, .dark], language: language(spanish), inWindow: true, testName: testName) { Harness(store: store) }
+        }
+    }
+
+    func test_runningActionKeepsItsReplyAndSaysTheMacIsStillDoingIt() throws {
+        for spanish in [false, true] {
+            let document = spanish ? try Fixtures.spanishCard(Fixtures.questionID) : try Fixtures.card(Fixtures.questionID)
+            let store = try single(document, spanish: spanish) { state in
+                let action = state.cards[0].replyAction
+                state.cards[0].actions.action = action
+                state.cards[0].actions.text = spanish ? "Adelante con el cambio" : "Go ahead with the change"
+                state.cards[0].actions.inFlight = true
+                state.cards[0].actions.stalled = true
+                state.cards[0].actions.stamp = spanish ? "Enviado" : "Sent"
+            }
+            let actions = Store(initialState: store.state.cards[0].actions) { ActionFeature() }
+            XCTAssertNotNil(actions.stallNotice)
+            assertScreen([.light, .dark], language: language(spanish), inWindow: true) {
+                ActionComposerSheet(store: actions, title: actions.action?.label ?? "") {
+                    ActionInputView(store: actions)
+                }
+                .frame(height: 852)
+            }
+        }
+    }
+
     func test_aPullRequestBackSaysWhy() throws {
         let document = try Fixtures.card(Fixtures.pullRequestID)
         let store = try single(document) {
