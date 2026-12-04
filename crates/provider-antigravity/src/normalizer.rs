@@ -613,10 +613,18 @@ mod tests {
         assert_eq!(outcome(json!({"code": -32603})), TurnOutcome::Failed { code: "agy_-32603".into() });
         assert_eq!(outcome(json!({"code": -32000, "data": "Quota exceeded, retry later"})), TurnOutcome::Failed { code: "agy_-32000".into() }, "text is never read");
         assert!(failed_outcome(&json!({"message": "no code"})).is_err());
-        let mut state = session();
-        sent(&mut state);
-        step(&mut state, "session/update", update(json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Working"}})));
-        assert_eq!(step(&mut state, "alondra/promptFailed", json!({"sessionId": "session-1", "inputId": INPUT, "turnId": "alondra:7", "error": {"code": -32603, "data": {"code": 429, "status": "RESOURCE_EXHAUSTED"}}})), ["TurnEnded", "Reconciled"]);
+        for (error, expected) in [
+            (json!({"code": -32603, "data": {"code": 429, "status": "RESOURCE_EXHAUSTED"}}), api("rate_limit", 429)),
+            (json!({"code": -32603}), TurnOutcome::Failed { code: "agy_-32603".into() }),
+            (json!({"code": -32000, "data": "Quota exceeded, retry later"}), TurnOutcome::Failed { code: "agy_-32000".into() }),
+        ] {
+            let mut state = session();
+            sent(&mut state);
+            step(&mut state, "session/update", update(json!({"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Working"}})));
+            let mut facts = vec![];
+            fold(&batch(), &mut state, "alondra/promptFailed", &json!({"sessionId": "session-1", "inputId": INPUT, "turnId": "alondra:7", "error": error}), &mut facts, &mut vec![], input).unwrap();
+            assert!(matches!(&facts[..], [Observation::TurnEnded { outcome, .. }, Observation::Reconciled { .. }] if *outcome == expected), "a prompt agy started ends its turn {expected:?}: {facts:?}");
+        }
     }
 
     // spec: antigravity.turns/api-failure-before-any-update-is-a-failed-turn
