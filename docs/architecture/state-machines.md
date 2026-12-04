@@ -1538,8 +1538,8 @@ truth = ["sqlite:documents", "sqlite:document_revisions", "sqlite:document_revie
 
 ```toml state-machine
 id = "M-CARDS-10"
-code = ["crates/domain-model/src/model.rs::Request", "crates/domain-model/src/request_outcome.rs", "crates/core/src/tasks.rs::RequestState"]
-truth = ["sqlite:requests", "sqlite:cleared_requests", "sqlite:maintenance_requests", "sqlite:message_requests", "sqlite:request_card_replies", "sqlite:request_folds", "sqlite:request_launch", "sqlite:request_origins", "sqlite:request_plans"]
+code = ["crates/domain-model/src/model.rs::Request", "crates/domain-model/src/request_outcome.rs", "crates/domain-model/src/checks/request_outcomes.rs", "crates/domain-rules/src/rules/request_outcomes.rs", "crates/core/src/tasks.rs::RequestState"]
+truth = ["sqlite:requests", "sqlite:cleared_requests", "sqlite:maintenance_requests", "sqlite:message_requests", "sqlite:request_card_replies", "sqlite:request_folds", "sqlite:request_launch", "sqlite:request_origins", "sqlite:request_plans", "sqlite:task_absorptions"]
 ```
 
 - **Kind**: implicit. **Defined in**: `Request{closed, withdrawn, answer, message, maintenance, cleared, origin, folded_into, reply_to}` (`model.rs:41-88`) + the request's tasks + `request_plans` + cards `system:request_tasks`/`system:request_done`/`<id>-answer`.
@@ -1573,6 +1573,33 @@ truth = ["sqlite:requests", "sqlite:cleared_requests", "sqlite:maintenance_reque
     `close_delivered_plans` `:1380-1426`; `close_finished_messages` `:1321-1326`; `RequestTasksOver` `:2974-2981`;
     `withdraw_cancelled_requests` `:2283-2300`; `AdoptOpenPr` `:5270-5306`; `ClearCompleted` `:5735-5742`; `validate`
     refuses a cleared request that is open at `:5932-5934`.
+
+- **Task-derived outcomes**: `rules/request_outcomes.rs::request_outcome` resolves every own task
+  through `outcome_tasks`, following both absorption and every continuation. An active ancestor
+  remains pending even when it has successors. Only accepted final deliveries of done tasks and
+  merged PR records supply results; the orchestrator's closing headline and answer cannot override
+  a task's cancelled or pending state. Requests without tasks retain their free answer.
+- **Absorption**: `AbsorbTask` is an orchestrator transition through `Rules::decide`: both tasks
+  must be active, the source must have no open PR, and the combined absorption/continuation graph
+  must remain acyclic. The same transaction cancels the source and records its destination in
+  `DomainState.task_absorptions`. `validate_absorptions` requires existing endpoints and a cancelled
+  source; `ReopenTask` refuses an absorbed source. The receiver's completion or cancellation moves
+  the original request's outcome next; absorption itself never claims that the work is done.
+- **Derived cards and reopening**: after every command, `refresh_absorbed_outcomes` recomputes
+  affected outcomes. A pending receiver (including a reopened receiver or any live continuation)
+  clears the original request's closed/cleared flags and answer. `tell_it_is_done` retires an older
+  different outcome card and creates the canonical replacement, or leaves an identical card alone.
+  `validate_new_request_outcomes` refuses a new system card whose title, body, kind or author differs
+  from the outcome computed from that committed state. Cancelled, pending and withdrawn outcomes
+  suppress unverified legacy summaries; the receiving task is named and linked.
+- **Restart and ordering**: `task_absorptions(task_id, into_task)` is an additive SQLite table with
+  foreign keys to both tasks, created on open even for existing databases. The repository saves its
+  changed edges after task rows and loads them into the domain before validation. Empty older
+  databases mean no absorptions; the serialized domain field also defaults to an empty map. Task
+  cancellation, edge insertion and derived request/card updates share one store transaction: a
+  crash leaves either the earlier state or the complete new state. Command receipts and the
+  serialized revision guard handle retries and concurrent clients. No timer decides an absorption
+  or completion, and this change adds no external state file or timer.
 
 ### M-CARDS-11 · Task creation, dependencies and waits
 
