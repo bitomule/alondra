@@ -534,7 +534,7 @@ fn sdk_turn_named(s: &mut DomainState, id: &str, node: &str, turn: &str) -> Stri
 fn sdk_turn_on(s: &mut DomainState, id: &str, node: &str, turn: &str, account: Option<&str>) -> String {
     sdk_turn_on_provider(s,alondra_core::accounts::Provider::Claude,id,node,turn,account)
 }
-fn sdk_turn_on_provider(s: &mut DomainState, provider: alondra_core::accounts::Provider, id: &str, node: &str, turn: &str, account: Option<&str>) -> String {
+pub(super) fn sdk_turn_on_provider(s: &mut DomainState, provider: alondra_core::accounts::Provider, id: &str, node: &str, turn: &str, account: Option<&str>) -> String {
     task(s, id, None);
     must(s, Actor::System, Command::AdmitExecution { provider,
         task_id: id.into(), agent_id: node.into(), conversation: format!("conversation-{id}"), instance: format!("instance-{id}"), host: "sdk-host".into(), model: None,

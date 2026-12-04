@@ -1,6 +1,6 @@
 //! No card asks the user only to let a task go on: Alondra goes on by itself, and what going on
 //! by itself cannot fix goes to the orchestrator as a stopped node.
-use super::lifecycle_tests::{assert_aggregate_rules, last, must, sdk_turn, user, working_after_the_merge, world};
+use super::lifecycle_tests::{assert_aggregate_rules, last, must, sdk_turn, sdk_turn_on_provider, user, working_after_the_merge, world};
 use super::*;
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -144,4 +144,31 @@ fn a_session_ended_card_stored_by_an_earlier_version_still_answers_carry_on() {
     must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card.into(), option_id: CARRY_ON.into(), inputs: BTreeMap::new() });
     let LifecycleRecord::Answered { text: Some(text), .. } = last(&s, "t") else { panic!("answered: {:?}", last(&s, "t")) };
     assert_eq!(text, "Go on with your task: deliver your result, or ask the user through a card when you need them.");
+}
+
+// 2026-12-04, Ochito «la build de TestFlight incluye widgets y fuentes»: a turn that went idle with
+// no result reached the user as «Claude's turn ended with an error (ended_without_result): tell it
+// how to go on» with only «Que siga» and «Cancelar la tarea».
+#[test]
+fn a_turn_that_ends_without_a_result_wakes_the_node_and_then_goes_to_the_orchestrator_on_every_provider() {
+    use alondra_core::accounts::Provider;
+    let ended = "ended_without_result";
+    for provider in [Provider::Claude, Provider::Codex] {
+        let mut s = world();
+        sdk_turn_on_provider(&mut s, provider, "t", "a", "turn-1", None);
+        let fail = |s: &mut DomainState, turn: &str| {
+            must(s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: turn.into(), failure: None, failed: Some(ended.into()) });
+            assert_eq!(user_cards(s), Vec::<String>::new(), "{provider:?}: no card for the user after {turn}");
+        };
+        fail(&mut s, "turn-1");
+        for wake in 1..=alondra_domain::EMPTY_TURN_WAKES {
+            let LifecycleRecord::TurnEnded { wake: Some(input), text: Some(text), .. } = last(&s, "t") else { panic!("{provider:?} wake {wake}: {:?}", last(&s, "t")) };
+            assert!(text.starts_with(&format!("Your turn ended with an error (`{ended}`)")), "{provider:?}: {text}");
+            let turn = format!("woken-{wake}");
+            start_turn(&mut s, &turn, input);
+            fail(&mut s, &turn);
+        }
+        assert!(stall_case(&s).body.contains(&format!("Its turn ended with an error (`{ended}`).")), "{provider:?}: {}", stall_case(&s).body);
+        assert_aggregate_rules(&s);
+    }
 }
