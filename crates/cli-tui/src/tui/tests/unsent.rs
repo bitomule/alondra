@@ -119,3 +119,56 @@ fn the_error_and_the_kept_text_are_drawn_on_rows_of_their_own() {
     assert!(!rows[error].contains("Your text is kept"));
     assert_eq!(kept, error + 2, "a blank row between them");
 }
+
+fn fixture_home() -> (crate::test_support::Directory, std::path::PathBuf) {
+    let root = crate::test_support::Directory::new();
+    root.create_subdirectory("home");
+    let home = root.join("home");
+    (root, home)
+}
+
+fn reopened(home: &std::path::Path) -> App {
+    let mut app = app();
+    app.open_outbox(home);
+    app
+}
+
+#[test]
+fn a_message_waiting_when_the_terminal_closes_is_sent_again_when_it_opens() {
+    let (_root, home) = fixture_home();
+    let mut first = app();
+    first.open_outbox(&home);
+    let id = sent(&mut first);
+    let kept = std::fs::read_to_string(home.join("tui-outbox.json")).expect("saved before it left");
+    assert!(kept.contains(TEXT));
+    let mode = std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(home.join("tui-outbox.json")).unwrap().permissions());
+    assert_eq!(mode & 0o777, 0o600);
+    let sent_id = first.unsent.get(id).unwrap().id.clone();
+    drop(first);
+
+    let mut second = reopened(&home);
+    second.tick_answers(now_millis());
+    assert_eq!(texts(&second), [TEXT], "the message that never left goes out again");
+    assert_eq!(second.unsent.get(1).unwrap().id, sent_id, "with the same id");
+    second.on_msg(Msg::MessageSent { id: 1, result: Ok("Sent to the orchestrator".into()) });
+    assert!(!home.join("tui-outbox.json").exists(), "confirmed: it leaves the file");
+}
+
+#[test]
+fn a_message_that_failed_comes_back_as_a_draft_after_a_restart() {
+    let (_root, home) = fixture_home();
+    let mut first = app();
+    first.open_outbox(&home);
+    let id = sent(&mut first);
+    failed(&mut first, id, Delivery::Answered(None), "the Mac refused it");
+    drop(first);
+
+    let mut second = reopened(&home);
+    let modal = second.modal.as_ref().expect("the failed message is shown again");
+    assert!(modal.body.contains("the Mac refused it"));
+    second.tick_answers(now_millis() + 60_000);
+    assert!(texts(&second).is_empty(), "a failed message is never sent on its own");
+    press(&mut second, KeyCode::Enter);
+    assert_eq!(second.composer.as_ref().unwrap().input.text(), TEXT);
+    assert!(!home.join("tui-outbox.json").exists());
+}

@@ -366,11 +366,10 @@ fn declare_task_wait(s: &mut DomainState, tasks: &[&str]) -> CommandOutcome {
 
 fn cancel_wait_target(s: &mut DomainState, target: &str) -> CommandOutcome {
     let cancelled = must(s, user(), Command::CancelTask { task_id: target.into(), reason: None });
-    if s.tasks[&TaskId::from(target)].state.terminal() {
-        return cancelled;
+    if !s.tasks[&TaskId::from(target)].state.terminal() {
+        assert!(!told(&must(s, Actor::System, Command::RecordTaskCleanup { task_id: target.into() })), "the cancel itself told the node");
     }
-    assert!(!told(&cancelled), "cancellation has not finished its cleanup yet");
-    must(s, Actor::System, Command::RecordTaskCleanup { task_id: target.into() })
+    cancelled
 }
 
 pub(super) fn user() -> Actor {

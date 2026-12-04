@@ -142,8 +142,14 @@ pub enum Step {
     /// A further task of the request, optionally stacked on a pull request of an earlier one,
     /// waiting for the earlier tasks of `after`, or carrying on the task `continues` names.
     Task { id: String, title: String, #[serde(default)] stack_on: Option<StackOn>, #[serde(default)] after: Vec<String>, #[serde(default)] continues: Option<String> },
-    /// The orchestrator cancels `task`, as `cancel_task` does.
-    OrchestratorCancel { task: String },
+    /// The orchestrator cancels `task`, as `cancel_task` does, saying why when `reason` does. With
+    /// `refused`, the daemon must turn it down with that code.
+    OrchestratorCancel { task: String, #[serde(default)] reason: Option<String>, #[serde(default)] refused: Option<String> },
+    /// The orchestrator sets what `task` depends on to the tasks `on` names, as `set_dependencies`
+    /// does, saying why when `reason` does.
+    OrchestratorDependencies { task: String, on: Vec<String>, #[serde(default)] reason: Option<String> },
+    /// The node of `task` declares that it waits for the tasks `on` names, as `wait_for_tasks` does.
+    WaitForTasks { task: String, on: Vec<String> },
     /// The orchestrator gives `task` a node of its own again, as a launch does. With `refused`, the
     /// daemon must turn it down with that code.
     OrchestratorAssign { task: String, #[serde(default)] refused: Option<String> },
@@ -443,6 +449,8 @@ pub enum Expect {
     PrHead { pr: u64, task: String, moved: bool },
     /// The user has no open card about `task`: none of the task, none about one of its PRs.
     NoCards { task: String },
+    /// Claude took `times` prompts that hold `text`: what Alondra told the nodes, as they read it.
+    NodeTold { text: String, times: usize },
 }
 
 impl Expect {

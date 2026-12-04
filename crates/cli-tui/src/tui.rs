@@ -28,6 +28,7 @@ mod title;
 mod updated;
 mod usage_banner;
 mod usage_sheet;
+mod outbox;
 mod unsent;
 mod version_watch;
 mod view_feed;
@@ -148,6 +149,7 @@ fn view_action_result(value: serde_json::Value) -> std::result::Result<ViewActio
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::stdout;
+use std::path::Path;
 use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::time::{Duration, Instant};
 
@@ -908,6 +910,7 @@ pub fn run() -> Result<()> {
             let mut app = App::with_target(tx, target);
             app.pictures = pictures::Pictures::new(Some(picker.clone()));
             app.hyperlinks = std::env::var("TERM").map_or(true, |term| term != "dumb");
+            app.open_outbox(&crate::client::config().home);
             app.start_view_feed();
             (app, rx)
         })
@@ -1938,6 +1941,7 @@ impl App {
     /// The message comes back as a draft, with the whole error, before anything else the user
     /// is shown.
     fn not_sent(&mut self, id: u64, delivery: Delivery, error: String) {
+        self.unsent.fail(id, unsent::Failure { unanswered: delivery == Delivery::Unanswered, error: error.clone() });
         let Some(draft) = self.unsent.get(id) else { return };
         let name = draft.name.clone();
         if draft.message.mark_read {
@@ -1972,6 +1976,20 @@ impl App {
         }
     }
 
+    /// Takes up what an earlier run left for this Mac: what never left goes out again on the next
+    /// tick, and a message that came back as a draft is shown again.
+    fn open_outbox(&mut self, home: &Path) {
+        self.unsent.open(home, self.mac_id(), now_millis());
+        self.show_unseen_draft();
+    }
+
+    fn show_unseen_draft(&mut self) {
+        let Some(id) = self.unsent.unseen() else { return };
+        let Some(failure) = self.unsent.get(id).and_then(|draft| draft.failed.clone()) else { return };
+        let delivery = if failure.unanswered { Delivery::Unanswered } else { Delivery::Answered(None) };
+        self.not_sent(id, delivery, failure.error);
+    }
+
     fn edit_draft(&mut self, id: u64) {
         let Some(draft) = self.unsent.take(id) else { return };
         let mut message = draft.message;
@@ -1983,12 +2001,14 @@ impl App {
             chips: draft.chips,
             form: None,
         });
+        self.show_unseen_draft();
     }
 
     /// Esc on a modal: a message brought back as a draft is discarded with it.
     pub(super) fn cancel_modal(&mut self) {
         if let Some(Modal { then: ModalThen::EditDraft(id), .. }) = self.modal.take() {
             self.unsent.take(id);
+            self.show_unseen_draft();
         }
     }
 
