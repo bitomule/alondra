@@ -81,6 +81,8 @@ async fn a_gh_that_failed_for_the_spent_limit_is_told_by_a_typed_query_and_no_gr
     let view = gh.run(&["pr", "view", "https://github.com/ana/site/pull/7", "--json", "state"], None, std::time::Duration::from_secs(30)).await;
     assert!(view.as_ref().is_err_and(|failure| failure.rate_limited() && failure.resets_at() == Some(reset)), "{view:?}");
     assert!(read.is_err());
+    let diff = alondra_engine_ports::github::Gh::diff(&gh, "https://github.com/ana/site/pull/7").await;
+    assert!(matches!(&diff, Err(alondra_engine_ports::github::DiffError::Start(failure)) if failure.resets_at() == Some(reset)), "{diff:?}");
     let after = std::fs::read_to_string(&log).unwrap();
     assert!(!after.lines().skip(2).any(|call| call.starts_with("pr ") || call.contains("graphql")),
         "no GraphQL call leaves the Mac until the reset: {after}");

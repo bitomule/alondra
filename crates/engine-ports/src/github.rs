@@ -74,24 +74,14 @@ pub type Closed<'a> = Pin<Box<dyn Future<Output = Result<(), GhFailure>> + Send 
 pub type Located<'a> = Pin<Box<dyn Future<Output = Result<ReadIdentity, GhFailure>> + Send + 'a>>;
 
 /// What each pull request of one repository answered to a read of them all, by number, each with
-/// the time its read started: a read another round made moments ago started then, not now.
+/// the time its read started.
 pub type ObservedMany<'a> = Pin<Box<dyn Future<Output = Vec<(u64, alondra_domain_model::Millis, Result<PrFacts, GhFailure>)>> + Send + 'a>>;
-
-/// Whether a read of many pull requests may answer with one another round made moments ago.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Reuse {
-    /// A read made in the last moments serves.
-    Recent,
-    /// Every pull request is read from GitHub now.
-    Never,
-}
 
 pub trait PrObserver: Send + Sync + 'static {
     fn observe<'a>(&'a self, host: &'a str, repository: &'a str, number: u64) -> Observed<'a>;
-    /// The pull requests `numbers` of one repository, read for a round that only keeps them
-    /// current: the adapter may read them all at once and, with [`Reuse::Recent`], serve a read
-    /// it made moments ago.
-    fn observe_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64], _reuse: Reuse) -> ObservedMany<'a> {
+    /// The pull requests `numbers` of one repository, read now for a round that only keeps them
+    /// current: the adapter may read them all at once.
+    fn observe_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> ObservedMany<'a> {
         Box::pin(async move {
             let mut observed = Vec::with_capacity(numbers.len());
             for number in numbers {
@@ -138,8 +128,8 @@ pub async fn close_checked(observer: &impl PrObserver, host: &str, repository: &
 }
 
 impl PrObserver for Arc<dyn PrObserver> {
-    fn observe_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64], reuse: Reuse) -> ObservedMany<'a> {
-        (**self).observe_many(host, repository, numbers, reuse)
+    fn observe_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> ObservedMany<'a> {
+        (**self).observe_many(host, repository, numbers)
     }
     fn observe<'a>(&'a self, host: &'a str, repository: &'a str, number: u64) -> Observed<'a> {
         (**self).observe(host, repository, number)
@@ -159,8 +149,8 @@ impl PrObserver for Arc<dyn PrObserver> {
 }
 
 impl<T: PrObserver> PrObserver for Arc<T> {
-    fn observe_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64], reuse: Reuse) -> ObservedMany<'a> {
-        (**self).observe_many(host, repository, numbers, reuse)
+    fn observe_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> ObservedMany<'a> {
+        (**self).observe_many(host, repository, numbers)
     }
     fn observe<'a>(&'a self, host: &'a str, repository: &'a str, number: u64) -> Observed<'a> {
         (**self).observe(host, repository, number)
@@ -579,15 +569,13 @@ pub trait Gh: Send + Sync {
         Box::pin(async move { self.view(url).await.ok_or_else(|| GhFailure::Unreadable("GitHub did not report the pull request".to_owned())) })
     }
 
-    /// `view` of the pull requests `numbers` of one repository, by number, each with the time its
-    /// read started, for a round that only keeps them current: the adapter may read them all at
-    /// once, and serve a read it made moments ago, which started then.
-    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> Read<'a, Vec<(u64, alondra_domain_model::Millis, Result<Value, GhFailure>)>> {
+    /// `view` of the pull requests `numbers` of one repository, by number, read now for a round
+    /// that only keeps them current: the adapter may read them all at once.
+    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> Read<'a, Vec<(u64, Result<Value, GhFailure>)>> {
         Box::pin(async move {
             let mut viewed = Vec::with_capacity(numbers.len());
             for number in numbers {
-                let started = read_start();
-                viewed.push((*number, started, self.read(&pr_url(host, repository, *number)).await));
+                viewed.push((*number, self.read(&pr_url(host, repository, *number)).await));
             }
             viewed
         })
@@ -627,7 +615,7 @@ impl<T: Gh> Gh for Arc<T> {
     fn pr_graphql<'a>(&'a self, host: &'a str, owner: &'a str, name: &'a str, number: u64, query: &'a str) -> Read<'a, Result<Vec<u8>, GhFailure>> { (**self).pr_graphql(host, owner, name, number, query) }
     fn view<'a>(&'a self, url: &'a str) -> Read<'a, Option<Value>> { (**self).view(url) }
     fn read<'a>(&'a self, url: &'a str) -> Read<'a, Result<Value, GhFailure>> { (**self).read(url) }
-    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> Read<'a, Vec<(u64, alondra_domain_model::Millis, Result<Value, GhFailure>)>> {
+    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> Read<'a, Vec<(u64, Result<Value, GhFailure>)>> {
         (**self).view_many(host, repository, numbers)
     }
     fn search_issues<'a>(&'a self, owners: &'a [String]) -> Read<'a, Result<Value, String>> { (**self).search_issues(owners) }

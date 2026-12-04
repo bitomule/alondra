@@ -1,18 +1,13 @@
 //! Every pull request of a repository a round asks for, read with one GraphQL query: GitHub
 //! charges a query by the connections it walks, so 50 pull requests with their checks cost one
-//! point where 50 `gh pr view` cost 50. The answer is the JSON of `gh pr view --json`, and the
-//! rounds that only keep the pull requests current share a read made moments ago.
+//! point where 50 `gh pr view` cost 50. The answer is the JSON of `gh pr view --json`. Each round
+//! reads for itself: no round is answered with a read another one made.
 use crate::cli::GhCli;
-use alondra_core::clock;
 use alondra_domain_model::Millis;
-use alondra_engine_ports::github::{GhFailure, HttpAnswer, Reuse, read_start};
+use alondra_engine_ports::github::{GhFailure, HttpAnswer, read_start};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
-use std::sync::Mutex;
 use std::time::Duration;
-
-/// How long a read serves the other rounds that keep the pull requests current.
-pub const SHARED_FOR: Duration = Duration::from_secs(30);
 
 /// At most this many pull requests in one query.
 const PER_QUERY: usize = 50;
@@ -24,44 +19,20 @@ const FIELDS: &str = "state headRefOid headRefName baseRefName baseRefOid mergea
     ... on StatusContext{context state targetUrl createdAt} \
     ... on CheckRun{name status conclusion startedAt completedAt detailsUrl checkSuite{workflowRun{workflow{name}}}}}}}}}}";
 
-/// The reads the rounds share, by host, repository and number, with when each was made and when
-/// it started.
-#[derive(Debug, Default)]
-pub struct Shared(Mutex<BTreeMap<(String, String, u64), (clock::Instant, Millis, Value)>>);
-
 impl GhCli {
     /// The pull requests `numbers` of one repository, in that order, each with the time its read
-    /// started: with [`Reuse::Recent`], a read another round made in the last [`SHARED_FOR`] for
-    /// those that have one, and one query for the rest.
-    pub(crate) async fn read_shared(&self, host: &str, repository: &str, numbers: &[u64], reuse: Reuse) -> Vec<(u64, Millis, Result<Value, GhFailure>)> {
+    /// started, read now with one query per [`PER_QUERY`] of them.
+    pub(crate) async fn read_many(&self, host: &str, repository: &str, numbers: &[u64]) -> Vec<(u64, Millis, Result<Value, GhFailure>)> {
         let host = alondra_domain_model::normalize_pr_host(host);
-        let key = |number: u64| (host.clone(), alondra_domain_model::normalize_pr_repository(repository), number);
         let mut found: BTreeMap<u64, (Millis, Result<Value, GhFailure>)> = BTreeMap::new();
-        if reuse == Reuse::Recent {
-            let shared = self.shared.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            for number in numbers {
-                if let Some((read, started, value)) = shared.get(&key(*number)) && clock::since(*read) < SHARED_FOR {
-                    found.insert(*number, (*started, Ok(value.clone())));
-                }
-            }
-        }
-        let missing: Vec<u64> = numbers.iter().copied().filter(|number| !found.contains_key(number)).collect();
-        for chunk in missing.chunks(PER_QUERY) {
+        for chunk in numbers.chunks(PER_QUERY) {
             let started = read_start();
-            let read = self.read_together(&host, repository, chunk).await;
-            let mut shared = self.shared.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            shared.retain(|_, (at, _, _)| clock::since(*at) < SHARED_FOR);
-            for (number, value) in read {
-                if let Ok(value) = &value
-                    && shared.get(&key(number)).is_none_or(|(_, kept, _)| *kept <= started)
-                {
-                    shared.insert(key(number), (clock::instant(), started, value.clone()));
-                }
+            for (number, value) in self.read_together(&host, repository, chunk).await {
                 found.insert(number, (started, value));
             }
         }
         numbers.iter().map(|number| {
-            let (started, value) = found.remove(number)
+            let (started, value) = found.get(number).cloned()
                 .unwrap_or_else(|| (read_start(), Err(GhFailure::Unreadable("GitHub did not report the pull request".into()))));
             (*number, started, value)
         }).collect()

@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
 
-use alondra_engine_ports::github::{GitHub, Reuse};
+use alondra_engine_ports::github::GitHub;
 pub use alondra_engine_ports::github::{Closed, GhFailure, HttpAnswer, Located, Observed, PrFacts, PrObserver, ReadIdentity, pr_url};
 use crate::pr_identity::{identify, read_start, relocate};
 
@@ -164,12 +164,7 @@ pub async fn reconcile(
     failures.forget_untracked(domain, &state);
     let due: Vec<PullRequest> = watched(&state).into_iter().filter(|pr| failures.gone_read_due(pr)).collect();
     let round = read_start();
-    let mut observed = observe_by_repository(observer, &due, Reuse::Recent).await;
-    let stale: Vec<PullRequest> = due.iter().filter(|pr| matches!(observed.get(&pr.id),
-        Some((started, Ok(facts))) if *started < round && !unchanged(pr, facts))).cloned().collect();
-    if !stale.is_empty() {
-        observed.extend(observe_by_repository(observer, &stale, Reuse::Never).await);
-    }
+    let mut observed = observe_by_repository(observer, &due).await;
     for pr in due {
         let (started, read) = observed.remove(&pr.id)
             .unwrap_or_else(|| (round, Err(GhFailure::Unreadable("GitHub did not report the pull request".into()))));
@@ -212,10 +207,9 @@ pub async fn reconcile(
     Ok(())
 }
 
-/// Every PR of `prs`, read with one `observe_many` per repository, with the time each read
-/// started. A read another round made before this one started then: one that would change the
-/// domain is read again from GitHub before it is applied, so an old head never replaces a newer one.
-async fn observe_by_repository(observer: &impl PrObserver, prs: &[PullRequest], reuse: Reuse)
+/// Every PR of `prs`, read now with one `observe_many` per repository, with the time each read
+/// started.
+async fn observe_by_repository(observer: &impl PrObserver, prs: &[PullRequest])
     -> BTreeMap<PrId, (Millis, Result<PrFacts, GhFailure>)> {
     let mut repositories: Vec<(&str, &str)> = vec![];
     for pr in prs {
@@ -227,7 +221,7 @@ async fn observe_by_repository(observer: &impl PrObserver, prs: &[PullRequest], 
     for (host, repository) in repositories {
         let of_repository: Vec<&PullRequest> = prs.iter().filter(|pr| pr.host == host && pr.repository == repository).collect();
         let numbers: Vec<u64> = of_repository.iter().map(|pr| pr.number).collect();
-        for (number, started, facts) in observer.observe_many(host, repository, &numbers, reuse).await {
+        for (number, started, facts) in observer.observe_many(host, repository, &numbers).await {
             for pr in of_repository.iter().filter(|pr| pr.number == number) {
                 observed.insert(pr.id.clone(), (started, facts.clone()));
             }
@@ -445,13 +439,10 @@ pub fn observe(domain: &dyn alondra_engine_ports::Runtime, pr_id: &PrId, facts: 
     apply(domain, &state, pr, facts)
 }
 
-/// Whether `facts` say of `pr` what the domain already has: nothing for `apply` to write.
-fn unchanged(pr: &PullRequest, facts: &PrFacts) -> bool {
-    pr.head == facts.head && pr.base == facts.base && pr.state == facts.state && pr.merged_head == facts.merged_head
-}
-
 fn apply(domain: &dyn Runtime, state: &DomainState, pr: &PullRequest, facts: &PrFacts) -> Result<()> {
-    if !unchanged(pr, facts) {
+    let unchanged = pr.head == facts.head && pr.base == facts.base
+        && pr.state == facts.state && pr.merged_head == facts.merged_head;
+    if !unchanged {
         match execute_system(domain, Command::ObservePrState {
             pr_id: pr.id.clone(), head: facts.head.clone(), base: facts.base.clone(),
             state: facts.state, merged_head: facts.merged_head.clone(),

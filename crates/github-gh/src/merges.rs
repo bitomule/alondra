@@ -2,7 +2,7 @@
 use crate::cli::GhCli;
 use crate::verdict::{CheckKind, classify, derive, explains_with_rules, gate};
 use alondra_domain_model::{MergeMethod, MergeVerdict, PrState, ProviderPrKey, PullRequest};
-use alondra_engine_ports::github::{Checks, GhFailure, HttpAnswer, MergeState, Pending, PrMerger, Reuse, Status, Verdicts, pr_url};
+use alondra_engine_ports::github::{Checks, GhFailure, HttpAnswer, MergeState, Pending, PrMerger, Status, Verdicts, pr_url};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -169,9 +169,8 @@ impl PrMerger for GhCli {
             self.verdict_of(pr, &value).await
         })
     }
-    /// One GraphQL query per repository, shared with the other rounds that read the PRs moments
-    /// ago; a shared read at another head than the PR's is read again, so a verdict is never told
-    /// from a read older than the head. A spent limit waits for its reset, with no REST read.
+    /// One GraphQL query per repository, made for this round; a spent limit waits for its reset,
+    /// with no REST read.
     fn verdicts<'a>(&'a self, prs: &'a [PullRequest]) -> Verdicts<'a> {
         Box::pin(async move {
             let mut repositories: Vec<(&str, &str)> = vec![];
@@ -184,15 +183,8 @@ impl PrMerger for GhCli {
             for (host, repository) in repositories {
                 let of_repository: Vec<&PullRequest> = prs.iter().filter(|pr| pr.host == host && pr.repository == repository).collect();
                 let numbers: Vec<u64> = of_repository.iter().map(|pr| pr.number).collect();
-                for (number, _, value) in self.read_shared(host, repository, &numbers, Reuse::Recent).await {
+                for (number, _, value) in self.read_many(host, repository, &numbers).await {
                     read.insert((host, repository, number), value);
-                }
-                let elsewhere: Vec<u64> = of_repository.iter().filter(|pr| matches!(read.get(&(host, repository, pr.number)),
-                    Some(Ok(value)) if value["headRefOid"].as_str() != Some(pr.head.as_str()))).map(|pr| pr.number).collect();
-                if !elsewhere.is_empty() {
-                    for (number, _, value) in self.read_shared(host, repository, &elsewhere, Reuse::Never).await {
-                        read.insert((host, repository, number), value);
-                    }
                 }
             }
             let mut verdicts = Vec::with_capacity(prs.len());

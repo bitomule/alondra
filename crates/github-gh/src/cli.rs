@@ -2,7 +2,7 @@
 use alondra_core::clock;
 use alondra_domain_model::{MergeMethod, ProviderLocator, ProviderPrKey};
 use crate::limit::{Api, Limits, host_of};
-use alondra_engine_ports::github::{Closed, GhFailure, HttpAnswer, Located, Observed, ObservedMany, PrObserver, ReadIdentity, Reuse, address, identity, pr_facts, pr_url};
+use alondra_engine_ports::github::{Closed, GhFailure, HttpAnswer, Located, Observed, ObservedMany, PrObserver, ReadIdentity, address, identity, pr_facts, pr_url};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -38,8 +38,6 @@ pub struct GhCli {
     pub(crate) web: std::sync::OnceLock<reqwest::Client>,
     /// GitHub's limits as it last reported them, shared by every copy of this `gh`.
     pub(crate) limits: Arc<Limits>,
-    /// The pull requests the rounds that keep them current read moments ago.
-    pub(crate) shared: Arc<crate::batch::Shared>,
     /// The merge methods each repository allows, as `https://<host>/<owner>/<repo>`, and when read.
     methods: Arc<Mutex<BTreeMap<String, (clock::Instant, Vec<MergeMethod>)>>>,
 }
@@ -57,7 +55,7 @@ impl GhCli {
     /// A `gh` at `program`, as a test scripts it.
     pub fn at(program: PathBuf) -> Self {
         Self { program, branch_pr_limit: BRANCH_PR_LIMIT, unbounded: false, web: std::sync::OnceLock::new(), limits: Arc::default(),
-            shared: Arc::default(), methods: Arc::default() }
+            methods: Arc::default() }
     }
     /// A `gh` no call gives up on: a test of what `gh` answers never races the time the Mac takes to
     /// start it. A test of the limits itself keeps the `gh` of [`GhCli::at`].
@@ -98,11 +96,11 @@ impl PrObserver for GhCli {
         })
     }
 
-    /// One GraphQL query for every pull request of the repository, shared with the other rounds
-    /// that read them moments ago; a spent limit waits for its reset, with no REST read.
-    fn observe_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64], reuse: Reuse) -> ObservedMany<'a> {
+    /// One GraphQL query for every pull request of the repository; a spent limit waits for its
+    /// reset, with no REST read.
+    fn observe_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> ObservedMany<'a> {
         Box::pin(async move {
-            let read = self.read_shared(host, repository, numbers, reuse).await;
+            let read = self.read_many(host, repository, numbers).await;
             let methods = if read.iter().any(|(_, _, value)| value.is_ok()) { self.repository_methods(host, repository).await } else { vec![] };
             read.into_iter().map(|(number, started, value)| {
                 let facts = value.and_then(|value| pr_facts(&value).map_err(GhFailure::Unreadable))
@@ -275,8 +273,13 @@ impl GhCli {
         clock::timeout(limit, call).await
     }
 
+    /// The spent limit that keeps `gh` with `args` from starting until it resets, if any.
+    pub(crate) fn held(&self, args: &[&str]) -> Option<GhFailure> {
+        graphql(args).then(|| self.limits.refusal(host_of(args).as_deref(), Api::GraphQl)).flatten()
+    }
+
     async fn output(&self, args: &[&str], dir: Option<&std::path::Path>, limit: Duration) -> Result<std::process::Output, GhFailure> {
-        if graphql(args) && let Some(refusal) = self.limits.refusal(host_of(args).as_deref(), Api::GraphQl) {
+        if let Some(refusal) = self.held(args) {
             return Err(refusal);
         }
         let mut command = tokio::process::Command::new(&self.program);

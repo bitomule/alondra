@@ -1378,7 +1378,7 @@ async fn a_required_check_that_failed_still_goes_back_to_the_node() {
     assert!(feedback(&domain).iter().any(|text| text.contains("its checks failed (build)")), "{:?}", feedback(&domain));
 }
 
-pub(crate) const OTHER_HEAD: &str = "89abcdef0123456789abcdef0123456789abcdef";
+const OTHER_HEAD: &str = "89abcdef0123456789abcdef0123456789abcdef";
 
 /// F-GH-9: what GitHub reported is recorded, so the PR stops being due and nothing reads it again
 /// on the next domain commit.
@@ -1456,9 +1456,9 @@ async fn githubs_api_limit_never_raises_a_merge_card_or_hands_the_delivery_back(
 }
 
 // spec: legacy.github-api-limit/rate-limited-merge-waits-for-the-reset
-/// A merge GitHub refuses for its spent limit waits for the reset GitHub gives: no PR of the host
-/// is read or merged again before it, nothing goes back to its node, no card is raised, and the
-/// merge goes through by itself once the limit resets.
+/// A merge GitHub refuses for its spent limit waits for the reset GitHub gives: the PR is not read
+/// or merged again before it, nothing goes back to its node, no card is raised, and the merge goes
+/// through by itself once the limit resets.
 #[test]
 fn a_merge_refused_for_the_spent_limit_waits_for_its_reset_and_then_merges_by_itself() {
     // The checks run outside the virtual runtime: what it measured is asserted once it has ended.
@@ -1495,6 +1495,33 @@ fn a_merge_refused_for_the_spent_limit_waits_for_its_reset_and_then_merges_by_it
     assert!(quiet_before_reset, "nothing goes back to its node and no card is raised");
     assert_eq!(merged, 1, "once the limit resets it merges");
     assert!(quiet_after);
+}
+
+// spec: legacy.github-api-limit/rate-limited-merge-waits-for-the-reset
+/// A merge whose read GitHub refused for its spent limit waits for the reset without reading the
+/// pull request again, and is looked at once when the user presses Merge again: the wait holds only
+/// that pull request, and only until someone asks for it.
+#[test]
+fn pressing_merge_again_steps_a_merge_that_waits_for_the_reset() {
+    let seen = alondra_core::clock::VirtualRuntime::new(1_000_000).unwrap().block_on(async {
+        let resets = alondra_engine_ports::github::now_secs() + 20 * 60;
+        let (_home, domain, github) = presented("rate-limited-pressed", false);
+        accept(&domain);
+        github.statuses.lock().unwrap().insert(7, Err(GhFailure::RateLimited("API rate limit already exceeded for user ID 1.".into(), Some(resets))));
+        let mut merger = Merger::with(Duration::from_secs(60), Duration::from_secs(15 * 60));
+        merger.merge_due(&*domain, &github).await.unwrap();
+        let reads = github.reads.load(std::sync::atomic::Ordering::SeqCst);
+        alondra_core::clock::advance(Duration::from_secs(120)).await;
+        merger.merge_due(&*domain, &github).await.unwrap();
+        let read_while_held = github.reads.load(std::sync::atomic::Ordering::SeqCst) - reads;
+        github.open(7, HEAD, Checks::Passed);
+        command(&domain, user(), "again", Command::AuthorizeMerge { authorization_id: "again".into(),
+            presentation_id: "d".into(), pr_id: "pr".into(), expected_head: HEAD.into(), method: MergeMethod::Merge, despite_pending_message: false });
+        merger.merge_due(&*domain, &github).await.unwrap();
+        (read_while_held, github.merged.lock().unwrap().len())
+    });
+    assert_eq!(seen.0, 0, "the held pull request is not read again on its own before the reset");
+    assert_eq!(seen.1, 1, "the new press merges it without waiting for the reset");
 }
 
 /// GitHub for a delivery while both of its limits are spent: every read answers the limit.

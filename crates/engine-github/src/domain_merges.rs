@@ -170,9 +170,9 @@ pub struct Merger {
     pressed: BTreeMap<PrId, AuthorizationId>,
     /// PRs whose merge past their required checks GitHub refused: they wait for the checks.
     bypass_refused: BTreeSet<PrId>,
-    /// The hosts whose API limit GitHub reported spent, until it resets: none of their PRs is
-    /// stepped before then.
-    limited: BTreeMap<String, Instant>,
+    /// PRs a step of which GitHub refused for its spent API limit, until it resets: none is
+    /// stepped again before then, unless the user presses Merge again.
+    held: BTreeMap<PrId, Instant>,
 }
 
 impl Default for Merger {
@@ -185,7 +185,7 @@ impl Merger {
     pub fn with(poll: Duration, give_up: Duration) -> Self {
         Self { poll, give_up, first_retry: FIRST_MERGE_RETRY, waited: BTreeMap::new(), transient: BTreeMap::new(),
             trouble: BTreeMap::new(), merge_trouble: BTreeMap::new(), queued: BTreeSet::new(), action: BTreeMap::new(), review: BTreeMap::new(),
-            pressed: BTreeMap::new(), bypass_refused: BTreeSet::new(), limited: BTreeMap::new() }
+            pressed: BTreeMap::new(), bypass_refused: BTreeSet::new(), held: BTreeMap::new() }
     }
 
     /// Merges what is due. `true` while something waits, so the caller looks again.
@@ -194,21 +194,19 @@ impl Merger {
         let due = due(&*domain.state());
         let open: BTreeSet<_> = due.iter().map(|item| item.pr.id.clone()).collect();
         self.forget_all_but(domain, &open);
-        self.limited.retain(|_, until| clock::instant() < *until);
+        self.held.retain(|_, until| clock::instant() < *until);
         for item in due {
             let now = clock::instant();
-            if self.limited.get(&item.pr.host).is_some_and(|until| now < *until) {
-                waiting = true;
-                continue;
-            }
             // A new authorization is the user pressing Merge again: it is looked at now, not after
             // the wait the one before left behind.
             if let Some(authorization) = &item.authorization
                 && self.pressed.insert(item.pr.id.clone(), authorization.clone()).is_some_and(|before| before != *authorization)
             {
                 self.waited.remove(&item.pr.id);
+                self.held.remove(&item.pr.id);
             }
-            if self.transient.get(&item.pr.id).is_some_and(|retry| now < retry.at)
+            if self.held.get(&item.pr.id).is_some_and(|until| now < *until)
+                || self.transient.get(&item.pr.id).is_some_and(|retry| now < retry.at)
                 || self.waited.get(&item.pr.id).is_some_and(|at| now.duration_since(*at) < self.poll)
             {
                 waiting = true;
@@ -234,18 +232,17 @@ impl Merger {
     /// How long the loop sleeps while something waits: the poll, or less when a merge retry is due sooner.
     pub fn pause(&self) -> Duration {
         let now = clock::instant();
-        self.transient.values().map(|retry| retry.at).chain(self.limited.values().copied())
+        self.transient.values().map(|retry| retry.at).chain(self.held.values().copied())
             .filter(|at| *at > now).map(|at| at - now).fold(self.poll, Duration::min)
     }
 
-    /// GitHub's API limit is spent: no PR of `pr`'s host is stepped again before it resets, or
-    /// before the poll when GitHub did not say when.
+    /// GitHub refused a step of `pr` for its spent API limit: `pr` is not stepped again before it
+    /// resets, or before the poll when GitHub did not say when. Other PRs go on: while a limit is
+    /// spent the adapter sends no call of it to GitHub, and the other API may still answer for them.
     fn hold(&mut self, pr: &PullRequest, failure: &GhFailure) {
         let wait = failure.resets_at().map_or(self.poll, |reset| Duration::from_secs(reset.saturating_sub(alondra_engine_ports::github::now_secs()) + 1));
-        let until = clock::instant() + wait;
-        log!("GitHub's API limit is spent: the merges of {} wait {} s, until it resets ({failure})", pr.host, wait.as_secs());
-        let held = self.limited.entry(pr.host.clone()).or_insert(until);
-        *held = (*held).max(until);
+        log!("GitHub's API limit is spent: merging {} waits {} s, until it resets ({failure})", pr.id, wait.as_secs());
+        self.held.insert(pr.id.clone(), clock::instant() + wait);
     }
 
     async fn retarget_stack(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, key: &ProviderPrKey, status: Status) -> Result<Option<Status>> {
@@ -720,6 +717,7 @@ impl Merger {
         self.transient.remove(pr);
         self.queued.remove(pr);
         self.bypass_refused.remove(pr);
+        self.held.remove(pr);
         let cards = [self.trouble.remove(pr).and_then(|t| t.card), self.merge_trouble.remove(pr).and_then(|t| t.card),
             self.action.remove(pr), self.review.remove(pr)];
         for card in cards.into_iter().flatten() {
@@ -729,7 +727,7 @@ impl Merger {
 
     fn forget_all_but(&mut self, domain: &dyn Runtime, due: &BTreeSet<PrId>) {
         let known: BTreeSet<PrId> = self.waited.keys().chain(self.pressed.keys()).chain(self.transient.keys()).chain(self.queued.iter())
-            .chain(self.bypass_refused.iter()).chain(self.trouble.keys()).chain(self.merge_trouble.keys())
+            .chain(self.bypass_refused.iter()).chain(self.held.keys()).chain(self.trouble.keys()).chain(self.merge_trouble.keys())
             .chain(self.action.keys()).chain(self.review.keys()).cloned().collect();
         for pr in known.difference(due) {
             self.forget(domain, pr);
@@ -737,7 +735,7 @@ impl Merger {
     }
 
     pub fn tracked(&self) -> usize {
-        self.waited.len() + self.pressed.len() + self.transient.len() + self.queued.len() + self.bypass_refused.len() + self.trouble.len()
+        self.waited.len() + self.pressed.len() + self.transient.len() + self.queued.len() + self.bypass_refused.len() + self.held.len() + self.trouble.len()
             + self.merge_trouble.len() + self.action.len() + self.review.len()
     }
 }

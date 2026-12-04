@@ -1,7 +1,7 @@
 //! What Alondra reads from GitHub with `gh` about a pull request, an issue or a branch.
 use crate::cli::GhCli;
 pub use alondra_engine_ports::github::Gh;
-use alondra_engine_ports::github::{AuthoredPr, GhFailure, Read, Reuse};
+use alondra_engine_ports::github::{AuthoredPr, GhFailure, Read};
 use serde::Deserialize;
 use serde_json::Value;
 use std::path::Path;
@@ -70,10 +70,10 @@ impl Gh for GhCli {
         })
     }
 
-    /// One GraphQL query for the repository's pull requests, shared with the other rounds that
-    /// read them moments ago; a spent limit waits for its reset, with no REST read.
-    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> Read<'a, Vec<(u64, alondra_domain_model::Millis, Result<Value, GhFailure>)>> {
-        Box::pin(self.read_shared(host, repository, numbers, Reuse::Recent))
+    /// One GraphQL query for the repository's pull requests; a spent limit waits for its reset,
+    /// with no REST read.
+    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> Read<'a, Vec<(u64, Result<Value, GhFailure>)>> {
+        Box::pin(async move { self.read_many(host, repository, numbers).await.into_iter().map(|(number, _, view)| (number, view)).collect() })
     }
 
     /// One search across every owner: a call per repo would cost one request each.

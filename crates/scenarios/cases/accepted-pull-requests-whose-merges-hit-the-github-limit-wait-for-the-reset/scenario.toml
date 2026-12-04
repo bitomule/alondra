@@ -401,7 +401,7 @@ name = "waiting-for-the-reset"
 
 [[step.expect]]
 check = "gh_calls"
-calls = ["merge 1"]
+calls = ["merge 1", "merge 2", "merge 3", "merge 4", "merge 5", "merge 6", "merge 7", "merge 8", "merge 9", "merge 10"]
 
 [[step.expect]]
 check = "no_cards"
@@ -457,7 +457,7 @@ name = "merged"
 
 [[step.expect]]
 check = "gh_calls"
-calls = ["merge 1", "merge 1", "merge 10", "merge 2", "merge 3", "merge 4", "merge 5", "merge 6", "merge 7", "merge 8", "merge 9"]
+calls = ["merge 1", "merge 2", "merge 3", "merge 4", "merge 5", "merge 6", "merge 7", "merge 8", "merge 9", "merge 10", "merge 1", "merge 10", "merge 2", "merge 3", "merge 4", "merge 5", "merge 6", "merge 7", "merge 8", "merge 9"]
 
 [[step.expect]]
 check = "pr_merged_into"

@@ -36,29 +36,41 @@ repository and nothing else: no secret, no publication.
 
 GitHub gives the signed-in account 5,000 GraphQL points an hour, and 5,000 REST requests apart from
 them. Alondra reads the open pull requests of its tasks every 60 seconds; pull requests no task
-holds are not read. Each round asks GitHub for the open pull requests of a repository together,
-up to 50 in one GraphQL query, which costs one point however many of them it holds. The watcher, the
-details of the cards and the merge verdicts share a read made in the last 30 seconds; when a read
-the watcher takes from another round would change what Alondra knows of a pull request (a new
-head, a merge, a close), the watcher reads that pull request again from GitHub before it records
-anything, so an older read never undoes a newer one, and a verdict is read again when the shared
-read is at another head than the pull request. A repository's merge methods are read once an hour. A verdict GitHub reports as unknown, as it does for a while after another pull request of the
-repository merges, is read again at most once a minute.
+holds are not read. Three rounds keep them current: the watcher, the details of the cards and the
+merge verdicts. Each asks GitHub for the open pull requests of a repository together, up to 50 in
+one GraphQL query, which costs one point however many of them it holds. Each round makes its own
+query and decides with what it has just read: no round is answered with a read another one made,
+so when the three read at the same moment GitHub gets three queries per repository. A
+repository's merge methods are read once an hour. A verdict GitHub reports as unknown, as it does
+for a while after another pull request of the repository merges, is read again at most once a
+minute, however often anything else changes.
 
 When GitHub says the GraphQL limit is spent (an HTTP 200 with `X-Ratelimit-Remaining: 0` and an
 error of type `RATE_LIMIT` or `RATE_LIMITED`, or a 403 or 429 with `X-Ratelimit-Remaining: 0`),
-Alondra sends no more GraphQL calls to that host until the time GitHub gives in
-`X-Ratelimit-Reset`, or for a minute when it gives none. Each GitHub host keeps its own limits; a
-call that names no host, such as one made inside a checkout, waits while the limit is spent on any
-host. The same holds for REST's limit. The rounds that read many pull requests together (the
-watcher, the details of the cards and the merge verdicts) wait for the reset. A read of one pull
-request (a delivery, a merge, or the watcher reading a single one) goes through REST meanwhile,
-which has no review decision and no commit of the base. A merge someone accepted goes
-through REST too: `PUT /repos/{owner}/{repo}/pulls/{n}/merge` with the same merge method and the head it
-was accepted at, only when REST reports the pull request open at that head and clean, even for a
-merge that may pass over required checks. Otherwise it waits for the reset and tries again by
-itself, without going back to its node. A delivery reads the pull requests it names through REST;
-the lookup of a pull request opened on one of its worktree branches that the node never registered
-waits for the reset.
-If REST's limit is spent too, the delivery is refused with `github_rate_limited` and the time the
-limit resets, never as GitHub being unreachable.
+Alondra starts no more GraphQL calls to that host until the time GitHub gives in
+`X-Ratelimit-Reset`, or for a minute when it gives none; `gh pr diff`, the diff a card shows, is held
+the same way. Each GitHub host keeps its own limits; a call that names no host, such as the lookup
+inside a checkout of the pull request of its branch, is not started while the limit is spent on
+any host. The same holds for REST's limit and the calls Alondra makes with `gh api`; `gh search`, which
+GitHub limits apart, is never held. What Alondra knows of the limits lives in memory: after a
+restart it learns them again from GitHub's next answer. A checkout whose clone left no
+`origin/HEAD` learns its default branch from the remote with `git ls-remote`, which spends nothing of
+either limit.
+
+While GraphQL's limit is spent, the rounds that read many pull requests together wait for the reset.
+A read of one pull request goes through REST instead: the watcher's read of a pull request a node
+was seen opening, a check of which pull request answers at an address, the read of a delivery's pull
+requests, the merger's reads before and after a merge, whether a pull request is a draft, its merge
+verdict, the description a card shows, and a repository's merge methods. REST has no review decision
+and no commit of the base. Every other `gh pr`, `gh repo`, `gh issue` and `gh api graphql` call
+waits for the reset, among them: whether a pull request is in GitHub's merge queue, its branch name,
+the head a diff is read at, closing, retargeting or marking a pull request ready, the account's
+permission on the repository, the repository's default branch, and finding a moved pull request by
+its node id. A merge someone accepted goes through REST too: `PUT
+/repos/{owner}/{repo}/pulls/{n}/merge` with the same merge method and the head it was accepted at,
+only when REST reports the pull request open at that head and clean, even for a merge that may pass
+over required checks. Otherwise that pull request waits for the reset and is merged then by itself,
+without going back to its node; the other accepted pull requests go on meanwhile. A final delivery does not look, while GraphQL's limit is spent, for a pull
+request opened on one of its worktree branches that the node never registered; the pull requests it
+names are read through REST. If REST's limit is spent too, a final delivery is refused with
+`github_rate_limited` and the time the limit resets, never as GitHub being unreachable.
