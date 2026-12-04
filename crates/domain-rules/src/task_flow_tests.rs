@@ -1550,7 +1550,7 @@ fn a_staged_original_never_changes_role_while_a_task_continues_it() {
 
 const BOUNDARY: &str = include_str!("../../../specs/task-flow/boundary.toml");
 /// Each file the component owns, by its path in the repository.
-const OWNED: [(&str, &str); 17] = [
+const OWNED: [(&str, &str); 18] = [
     ("crates/domain-rules/src/rules/pr_identity.rs", include_str!("rules/pr_identity.rs")),
     ("crates/domain-model/src/specs.rs", include_str!("../../domain-model/src/specs.rs")),
     ("crates/domain-rules/src/rules/spec_rules.rs", include_str!("rules/spec_rules.rs")),
@@ -1563,6 +1563,7 @@ const OWNED: [(&str, &str); 17] = [
     ("crates/domain-model/src/delivery_validation.rs", include_str!("../../domain-model/src/delivery_validation.rs")),
     ("crates/domain-model/src/checks/open_pr.rs", include_str!("../../domain-model/src/checks/open_pr.rs")),
     ("crates/domain-model/src/checks/stall.rs", include_str!("../../domain-model/src/checks/stall.rs")),
+    ("crates/domain-model/src/checks/contradiction.rs", include_str!("../../domain-model/src/checks/contradiction.rs")),
     ("crates/domain-model/src/checks/spec_rules.rs", include_str!("../../domain-model/src/checks/spec_rules.rs")),
     ("crates/domain-model/src/validation.rs", include_str!("../../domain-model/src/validation.rs")),
     ("crates/engine-ports/src/spec_reading.rs", include_str!("../../engine-ports/src/spec_reading.rs")),

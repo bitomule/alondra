@@ -741,7 +741,7 @@ variants = ["Running", "InterruptAccepted", "ForceRequested"]
 
 ```toml state-machine
 id = "M-LIFE-4"
-code = ["crates/domain/src/lifecycle.rs::wake_with", "crates/domain/src/lifecycle.rs::rest_wakes", "crates/domain-model/src/checks/stall.rs::stops_for_the_user", "crates/domain-model/src/lifecycle.rs::resume_waiting_for_disk"]
+code = ["crates/domain/src/lifecycle.rs::wake_with", "crates/domain/src/lifecycle.rs::rest_wakes", "crates/domain/src/lifecycle/contradiction.rs::recovery", "crates/domain/src/lifecycle/contradiction.rs::keeps_recoveries", "crates/domain-model/src/checks/stall.rs::stops_for_the_user", "crates/domain-model/src/lifecycle.rs::resume_waiting_for_disk"]
 truth = ["derived", "sqlite:task_stalls", "sqlite:disk_room"]
 ```
 
@@ -2033,6 +2033,10 @@ truth = ["memory"]
   user asks for starts the count again. Which hosts are replaced again is the adapter's declaration, not a provider
   name: a host whose native runs apart (`AgentWorker::watches_native`) is replaced as often as its native is lost,
   and `SILENT_HOSTS` applies to a host whose native lives inside it and shows its session (`AgentProvider::native_said`).
+- **Replacing asked by the lifecycle**: when the lifecycle's last contradiction recovery asked for a new host
+  (`TaskLifecycle::replaces_host`, M-LIFE-4) and the owner has not put one in place for it yet (`requeued`), the owner
+  stops the current host itself and enters `Replacing`, so a host that resumes the same session takes its place
+  (`sdk_owner.rs:2361-2365`). The host's end clears `replaces_host`, so it happens once per recovery.
 - **Opening deadline since #541** (at `68770a298`): the deadline is `OPENING_TIMEOUT` = 120 s, a constant of its own
   (`sdk_owner.rs:53`; `Driver::new` no longer takes `io_timeout_seconds`, `:1769-1771`). It is armed when an input is
   offered to an unopened session (`:1938`) or on adopting one with a pending input (`:1055`), cleared once the

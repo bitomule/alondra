@@ -164,14 +164,36 @@ fn the_aggregate_takes_only_the_recovery_its_count_gives() {
 // spec: task-flow.contradiction/records-read-back
 #[test]
 fn new_records_read_back_as_written() {
-    for record in [
-        LifecycleRecord::EvidenceUnapplied { evidence: UnappliedEvidence::TurnEnd },
-        LifecycleRecord::EvidenceUnapplied { evidence: UnappliedEvidence::Transport },
-        LifecycleRecord::Contradicted { contradiction: ContradictionRecord::TurnEndUnapplied, recovery: RecoveryRecord::ReplaceHost },
-        LifecycleRecord::Contradicted { contradiction: ContradictionRecord::HostLost, recovery: RecoveryRecord::OpenCase },
-    ] {
-        let written = serde_json::to_string(&record).unwrap();
-        assert_eq!(serde_json::from_str::<LifecycleRecord>(&written).unwrap(), record, "{written}");
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    unapplied(&mut s, UnappliedEvidence::Transport);
+    unapplied(&mut s, UnappliedEvidence::TurnEnd);
+    start(&mut s, "turn-2");
+    unapplied(&mut s, UnappliedEvidence::TurnEnd);
+    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: true });
+    start(&mut s, "turn-3");
+    unapplied(&mut s, UnappliedEvidence::TurnEnd);
+    let task = TaskId::from("t");
+    let journal = &s.lifecycle_journal[&task];
+    assert_eq!(
+        contradictions(&s),
+        vec![
+            (ContradictionRecord::TurnEndUnapplied, RecoveryRecord::CloseTurn),
+            (ContradictionRecord::TurnEndUnapplied, RecoveryRecord::ReplaceHost),
+            (ContradictionRecord::TurnEndUnapplied, RecoveryRecord::OpenCase),
+        ]
+    );
+    let events: Vec<_> = journal_writes(&task, journal, 0).unwrap().into_iter().filter_map(|write| write.event).collect();
+    assert!(events.contains(&alondra_domain::Event::EvidenceUnapplied { evidence: alondra_domain::Evidence::Transport }));
+    for recovery in [Recovery::CloseTurn, Recovery::ReplaceHost, Recovery::OpenCase] {
+        assert!(events.contains(&alondra_domain::Event::Contradicted { contradiction: Contradiction::TurnEndUnapplied, recovery }), "{recovery:?}");
+    }
+    let replayed = replay(&task, journal).expect("the journal replays");
+    assert_eq!(replayed, *lifecycle(&s));
+    assert_eq!(replayed.recoveries(), 3);
+    for record in journal {
+        let written = serde_json::to_string(record).unwrap();
+        assert_eq!(&serde_json::from_str::<LifecycleRecord>(&written).unwrap(), record, "{written}");
     }
 }
 
@@ -190,6 +212,7 @@ proptest! {
             let woken = format!("woken-{round}");
             start(&mut s, &woken);
             end(&mut s, &woken);
+            prop_assert_eq!(lifecycle(&s).recoveries(), 0, "the turn the provider ended is progress by itself");
             let next = format!("next-{round}");
             must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: "Go on with the next step".into(), from_user: true, answers: None });
             start(&mut s, &next);

@@ -17,4 +17,6 @@ wakes the node with what happened. The second time in a row, a host that resumes
 replaces the current one. The third time in a row, the orchestrator gets a stall case and settles
 it like any stopped node. Any progress of the task in between (a turn the provider ended, a
 question, work of the node's own, an input, a card or a delivery) starts the count again. The user
-never gets a card from this, and is never asked to retry something Alondra can do alone.
+gets no card from this and is never asked to retry something Alondra can do alone, with one
+exception every stopped node shares: once the orchestrator already had three cases about the task
+since it last moved on, the next case goes to the user instead.

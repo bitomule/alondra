@@ -1578,6 +1578,19 @@ mod tests {
         let decoded: EventRecord = serde_json::from_slice(&encoded).unwrap();
         assert_eq!(decoded.decode(current).unwrap(), event);
     }
+    // spec: task-flow.contradiction/records-read-back
+    #[test]
+    fn contradiction_events_read_back_from_the_journal_as_written() {
+        let current = aggregate();
+        for evidence in [Evidence::TurnEnd, Evidence::Transport, Evidence::Unreadable] {
+            roundtrip(&current, Event::EvidenceUnapplied { evidence });
+        }
+        for contradiction in [Contradiction::TurnEndUnapplied, Contradiction::HostLost] {
+            for recovery in [Recovery::CloseTurn, Recovery::ReplaceHost, Recovery::OpenCase] {
+                roundtrip(&current, Event::Contradicted { contradiction, recovery });
+            }
+        }
+    }
     #[test]
     fn every_event_fact_trigger_and_drain_variant_roundtrips() {
         let current = aggregate();
@@ -1852,16 +1865,6 @@ mod tests {
                 input: InputId::new("compact").unwrap(),
             },
         );
-        for evidence in [Evidence::TurnEnd, Evidence::Transport, Evidence::Unreadable] {
-            roundtrip(&current, Event::EvidenceUnapplied { evidence });
-        }
-        for (contradiction, recovery) in [
-            (Contradiction::TurnEndUnapplied, Recovery::CloseTurn),
-            (Contradiction::TurnEndUnapplied, Recovery::ReplaceHost),
-            (Contradiction::HostLost, Recovery::OpenCase),
-        ] {
-            roundtrip(&current, Event::Contradicted { contradiction, recovery });
-        }
         for outcome in [
             PlanReviewOutcome::Unchanged,
             PlanReviewOutcome::PlanChanged,

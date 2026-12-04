@@ -202,7 +202,8 @@ turn running is refused because there is nothing to interrupt.
 <!-- section: task-flow.boundary-overview explains: task-flow.boundary, boundary:task-flow -->
 
 The component owns the domain's rules for stages, specs, validation, continuations, the close of
-a task's pull request and the settlement of stalled nodes, the specs a task keeps, and the code
+a task's pull request, the settlement of stalled nodes and the recovery from contradictions (a
+turn end or a host loss the lifecycle could not apply, `crates/domain-model/src/checks/contradiction.rs`), the specs a task keeps, and the code
 that tells, from one answer of GitHub, whether it is the pull request a task's record names
 (`crates/engine-github/src/pr_identity.rs`). The rules decide on the domain's state alone and read
 a worktree only through the spec engine and the domain's ports, the only component they depend on

@@ -52,6 +52,12 @@ tests = ["crates/domain-rules/src/contradiction_tests.rs"]
 timeout_minutes = 60
 
 [[suite]]
+id = "contradiction-journal"
+run = ["bazelisk", "test", "//crates/store:codec_test"]
+tests = ["crates/store/src/codec.rs"]
+timeout_minutes = 30
+
+[[suite]]
 id = "contradiction-owner"
 run = ["bazelisk", "test", "//crates/engine-sdk:engine_sdk_engine_test"]
 tests = ["crates/engine-sdk/src/engine_tests/owner_tests.rs"]
