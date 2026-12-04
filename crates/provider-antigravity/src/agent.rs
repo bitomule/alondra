@@ -97,6 +97,7 @@ impl AgentProvider for Antigravity {
     fn refused_effort(&self, effort: &str, offered: &[String]) -> Option<String> {
         crate::level_for(effort, &offered.iter().map(String::as_str).collect::<Vec<_>>()).err().map(|refused| refused.to_string())
     }
+    fn hands_off_a_forgotten_session(&self) -> bool { true }
 }
 
 #[cfg(test)]
