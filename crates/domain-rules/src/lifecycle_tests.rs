@@ -2875,3 +2875,38 @@ fn a_host_lost_while_the_orchestrator_holds_the_stalled_case_leaves_it_with_the_
     assert_eq!(notices(&lost), 0);
     assert_aggregate_rules(&s);
 }
+
+/// A delivery that still owes work waits for the disk when its turn ends empty, like a task in
+/// progress: the user sent it back, or it runs the work it declared for after the merge.
+#[test]
+fn a_delivery_that_owes_work_waits_for_the_disk_when_its_turn_ends() {
+    for case in ["changes", "after the merge"] {
+        let mut s = world();
+        match case {
+            "changes" => {
+                sdk_turn(&mut s, "t", "a");
+                deliver(&mut s, "t", "a", "result");
+                must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
+                let instruction = Instruction::Changes;
+                must(&mut s, user(), Command::SubmitFeedback { merge_failure: None, attachments: vec![], presentation_id: "result".into(),
+                    targets: vec![DeliveryTarget::Text { text: "Done".into() }], body: "Pass the MCP variables too".into(), instruction });
+                must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: instruction.message("Pass the MCP variables too"), from_user: false, answers: None });
+            }
+            _ => {
+                working_after_the_merge(&mut s);
+                must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
+                must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: "Go on with the release".into(), from_user: false, answers: None });
+            }
+        }
+        let replayed = replay(&"t".into(), &s.lifecycle_journal[&TaskId::from("t")]).unwrap();
+        let told = replayed.pending_inputs()[0].as_str().to_owned();
+        must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![
+            RuntimeObservation::TurnStarted { turn: "turn-2".into(), input: told },
+        ] });
+        must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
+        must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-2".into(), failure: None, failed: None });
+        assert!(matches!(last(&s, "t"), LifecycleRecord::TurnEnded { awaits: Some(_), .. }), "{case}: {:?}", last(&s, "t"));
+        assert!(s.waits_for_disk(), "{case}");
+        assert_aggregate_rules(&s);
+    }
+}
