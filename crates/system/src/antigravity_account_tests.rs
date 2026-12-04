@@ -256,6 +256,27 @@ fn the_check_reports_signed_out_too_old_missing_and_another_agent() {
     assert_eq!(check(&missing).check, Check::Unavailable(Unavailable::NotInstalled));
 }
 
+/// The check itself, run on an agy giving each version and name of `fixtures/antigravity-agents.json`,
+/// reaches the result the host's tests reach on the same rows.
+// spec: antigravity.account-check/the-check-and-the-host-accept-the-same-agy
+#[test]
+fn the_check_run_on_each_shared_agy_reaches_the_hosts_result() {
+    let rules: Value = serde_json::from_str(include_str!("../../core/fixtures/antigravity-agents.json")).unwrap();
+    let fake = Fake::new();
+    for agent in rules["agents"].as_array().unwrap() {
+        let (version, name) = (agent["version"].as_str().unwrap(), agent["name"].as_str().unwrap());
+        let report = check(&fake.probe(Access::Google, json!({"version": version, "agent": name}), None, None));
+        assert_eq!(report.version.map(|read| read.to_string()).as_deref(), agent["reads_as"].as_str(), "{version} {name}");
+        let result = match report.check {
+            Check::SignedIn { .. } => "accepted",
+            Check::Unavailable(Unavailable::TooOld) => "too_old",
+            Check::Unavailable(Unavailable::OtherAgent) => "other_agent",
+            other => panic!("{version} {name}: {other:?}"),
+        };
+        assert_eq!(result, agent["result"].as_str().unwrap(), "{version} {name}");
+    }
+}
+
 // spec: antigravity.account-check/key-account-signs-in-with-its-own-key
 // spec: antigravity.account-check/only-sign-in-required-is-signed-out
 #[test]
