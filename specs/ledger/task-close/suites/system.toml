@@ -1,1 +1,1 @@
-inputs = "sha256:eb4b7580e4f9afff7bf8704ef6be1fbf5f7018777efab20ea12dd0248754c5cd"
+inputs = ["sha256:eb4b7580e4f9afff7bf8704ef6be1fbf5f7018777efab20ea12dd0248754c5cd"]
