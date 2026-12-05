@@ -334,3 +334,36 @@ fn the_only_component_bringing_a_branch_up_to_date_depends_on_is_the_spec_engine
     let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
     assert_eq!(listed, ["[\"spec-engine\"]"]);
 }
+
+const RECORDED_AT_00: &str = "[[adequate]]\ninputs = \"sha256:00\"\nverdict = \"met\"\n";
+const RECORDED_AT_11_ON_TASK: &str = "[[adequate]]\ninputs = \"sha256:11\"\nverdict = \"met\"\n\n[[adequate]]\ninputs = \"sha256:00\"\nverdict = \"met\"\n";
+const RECORDED_AT_11_ON_MAIN: &str = "# Recorded on main\n[[adequate]]\ninputs = \"sha256:11\"\nverdict = \"met\"\n\n[[adequate]]\ninputs = \"sha256:00\"\nverdict = \"met\"\n";
+
+// spec: branch-update.derived-files/merge-takes-the-base-version
+#[test]
+fn with_the_merge_setting_a_ledger_entry_git_would_join_line_by_line_ends_as_the_base_has_it() {
+    let fixture = Fixture::new(&[(PART, Some(RECORDED_AT_00))]);
+    fixture.on_task("Record the refund validation", &[(PART, Some(RECORDED_AT_11_ON_TASK))]);
+    fixture.on_main(&[(PART, Some(RECORDED_AT_11_ON_MAIN))]);
+
+    let (_, planned) = fixture.refresh(BranchUpdate::Merge);
+
+    let new = fixture.remote_head("task");
+    assert_eq!(ready(&planned).taken, [PART]);
+    assert_eq!(fixture.text(&new, PART).as_deref(), Some(RECORDED_AT_11_ON_MAIN));
+}
+
+// spec: branch-update.derived-files/rebase-replays-the-task-commits
+#[test]
+fn with_the_rebase_setting_a_ledger_entry_git_would_join_line_by_line_ends_as_the_base_has_it() {
+    let fixture = Fixture::new(&[(PART, Some(RECORDED_AT_00)), (LIB, Some("fn refund() {}\n"))]);
+    fixture.on_task("Refund part of an order", &[(PART, Some(RECORDED_AT_11_ON_TASK)), (LIB, Some("fn refund() { part() }\n"))]);
+    fixture.on_main(&[(PART, Some(RECORDED_AT_11_ON_MAIN))]);
+
+    let (_, planned) = fixture.refresh(BranchUpdate::Rebase);
+
+    let new = fixture.remote_head("task");
+    assert_eq!(ready(&planned).taken, [PART]);
+    assert_eq!(fixture.text(&new, PART).as_deref(), Some(RECORDED_AT_11_ON_MAIN));
+    assert_eq!(fixture.text(&new, LIB).as_deref(), Some("fn refund() { part() }\n"));
+}
