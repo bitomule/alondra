@@ -544,7 +544,7 @@ again and commits its record before it delivers, or CI would find it pending:
 | The round holds | What follows |
 |---|---|
 | an item `unmet` | the work goes back to the implementer with the findings; the third round in a row asks the user: go on with the author's model, change the specs, or cancel |
-| only items it could not run | a new validator tries once more; then the user decides: validate again or cancel |
+| only items it could not run | a new validator tries once more; then an implementer takes the work with the findings, once; if a later round ends the same way, the user decides: validate again or cancel |
 
 What comes after a validated delivery (the user asks for changes, the pull request has conflicts)
 goes back to an implementer. A commit the pull request receives after the delivery withdraws it and

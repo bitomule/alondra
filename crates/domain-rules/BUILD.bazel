@@ -61,6 +61,7 @@ filegroup(
         "src/stall_tests.rs",
         "src/task_flow_tests.rs",
         "src/task_wait_tests.rs",
+        "src/validation_tests.rs",
     ],
     visibility = ["//:__pkg__"],
 )
