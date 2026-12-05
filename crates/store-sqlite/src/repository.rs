@@ -1611,7 +1611,7 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
     while let Some(row) = stored.next()? {
         let id: String = row.get(0)?;
         let end: Option<String> = row.get(5)?;
-        let worktree = TaskWorktree {
+        let mut worktree = TaskWorktree {
             origin: decode(Value::String(row.get(2)?))?,
             branch: row.get(3)?,
             discard: row.get::<_, i64>(4)? != 0,
@@ -1621,7 +1621,11 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
         if worktree.end.is_none() && never_a_worktree(Path::new(&path)) {
             continue;
         }
-        state.tasks.get_mut(&TaskId::from(id)).context("worktree task missing")?.worktrees.insert(path, worktree);
+        let task = state.tasks.get_mut(&TaskId::from(id)).context("worktree task missing")?;
+        if worktree.end.is_none() && task.state.terminal() && !Path::new(&path).exists() {
+            worktree.end = Some(WorktreeEnd::Removed);
+        }
+        task.worktrees.insert(path, worktree);
     }
     drop(stored);
     let mut grants = c.prepare("SELECT task_id, card, allows, uses FROM task_permission_grants")?;
