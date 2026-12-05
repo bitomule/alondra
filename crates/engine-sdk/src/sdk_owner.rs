@@ -2496,7 +2496,11 @@ impl Driver {
     }
 
     pub fn stop(&mut self) -> Result<(), Failed> {
-        self.worker.stop().map_err(adapter("stopping the SDK host"))
+        let stopped = self.worker.stop().map_err(adapter("stopping the SDK host"));
+        if self.native_session.is_none() && let Some(exit) = self.worker.host_exit() {
+            log!("the SDK host of {} {} before its Claude said anything; its last errors: {}", self.task, exit.how, if exit.errors.is_empty() { "none" } else { &exit.errors });
+        }
+        stopped
     }
 
     /// Once its host was asked to interrupt its turn and stop, reads and commits what the host still

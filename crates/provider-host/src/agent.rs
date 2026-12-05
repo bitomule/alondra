@@ -39,6 +39,7 @@ impl<P: NativeProvider> AgentWorker for HostWorker<P> {
     fn host_group(&self) -> Option<i32> { HostWorker::host_group(self) }
     fn runs_another_release(&self) -> bool { HostWorker::runs_another_release(self) }
     fn host_exited(&mut self) -> bool { HostWorker::host_exited(self) }
+    fn host_exit(&self) -> Option<alondra_engine_ports::agent_workers::HostExit> { HostWorker::host_exit(self) }
     fn prepare_control(&mut self, attempt: &ControlAttempt) -> Result<PreparedCommand, AdapterError> { HostWorker::prepare_control(self, attempt) }
     fn submit_control(&mut self, command: &CommittedControl) -> Result<Handoff, AdapterError> { HostWorker::submit_control(self, command) }
     fn stop(&mut self) -> Result<(), AdapterError> { HostWorker::stop(self) }
