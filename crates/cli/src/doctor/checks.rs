@@ -296,6 +296,37 @@ pub fn served(info: &Value, installed: Option<&str>, supervised: bool) -> Served
     Served::Running
 }
 
+/// How many polls in a row must give the same wrong answer before the wait stops: a daemon that
+/// already answers with another version, or outside launchd, is not going to change by waiting for
+/// the rest of `limit`. Counting polls, never time, keeps the verdict the same on a busy Mac.
+pub const SETTLED_POLLS: usize = 4;
+
+/// Polls until the daemon answers as expected. Only a daemon that does not answer at all waits for
+/// `limit`; one that answers wrongly is reported once `SETTLED_POLLS` polls agree.
+pub fn wait_until_served(
+    limit: Duration,
+    mut elapsed: impl FnMut() -> Duration,
+    mut poll: impl FnMut() -> Served,
+    mut pause: impl FnMut(),
+) -> Served {
+    let (mut last, mut agreeing) = (Served::Silent, 0);
+    while elapsed() < limit {
+        match poll() {
+            Served::Running => return Served::Running,
+            Served::Silent => agreeing = 0,
+            wrong => {
+                agreeing = if wrong == last { agreeing + 1 } else { 1 };
+                last = wrong;
+                if agreeing >= SETTLED_POLLS {
+                    return last;
+                }
+            }
+        }
+        pause();
+    }
+    last
+}
+
 /// macOS can keep a LaunchAgent from running with its switch in System Settings; only the person
 /// turns it back on.
 pub fn startup_item_check(view: &ServiceView) -> Option<Outcome> {

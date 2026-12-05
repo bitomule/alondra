@@ -1,6 +1,7 @@
 //! Stands in for `alondrad` and for launchd's KeepAlive in the doctor service tests: it holds the
 //! HOME lock, answers `/daemon` with a version, and on SIGUSR1 exits with 75 after starting the
-//! successor launchd would start.
+//! successor launchd would start. `--bind-delay-ms` holds the lock that long before it listens, as a
+//! Mac too busy to schedule it would.
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::os::unix::process::CommandExt;
@@ -24,6 +25,7 @@ struct Options {
     silent: bool,
     wait_lock: bool,
     ignore_usr1: bool,
+    bind_delay: Duration,
     successor_version: Option<String>,
     successor_unsupervised: bool,
 }
@@ -40,6 +42,7 @@ fn options(args: &[String]) -> Options {
         silent: has("--silent"),
         wait_lock: has("--wait-lock"),
         ignore_usr1: has("--ignore-usr1"),
+        bind_delay: Duration::from_millis(value("--bind-delay-ms").and_then(|ms| ms.parse().ok()).unwrap_or(0)),
         successor_version: value("--after-usr1"),
         successor_unsupervised: has("--successor-unsupervised"),
     }
@@ -115,6 +118,7 @@ fn main() {
         file
     });
     let listener = (!options.silent).then(|| {
+        std::thread::sleep(options.bind_delay);
         let started = Instant::now();
         loop {
             match TcpListener::bind(("127.0.0.1", options.port)) {

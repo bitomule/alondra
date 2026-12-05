@@ -1401,6 +1401,44 @@ fn a_started_service_must_answer_with_the_installed_version_under_launchd() {
     assert_eq!(served(&info("0.3.20", json!(true)), None, true), Served::Running);
 }
 
+/// A clock that only the pauses between polls move, so a verdict never depends on how busy the Mac is.
+fn waited(limit: Duration, answers: impl IntoIterator<Item = Served>) -> (Served, usize) {
+    let (clock, polls) = (std::cell::Cell::new(Duration::ZERO), std::cell::Cell::new(0));
+    let mut answers = answers.into_iter();
+    let verdict = wait_until_served(
+        limit,
+        || clock.get(),
+        || { polls.set(polls.get() + 1); answers.next().unwrap_or(Served::Silent) },
+        || clock.set(clock.get() + Duration::from_millis(500)),
+    );
+    (verdict, polls.get())
+}
+
+#[test]
+fn a_daemon_that_starts_after_a_long_silence_is_waited_for_until_the_limit() {
+    let silence = std::iter::repeat_n(Served::Silent, 59);
+    assert_eq!(waited(Duration::from_secs(30), silence.clone().chain([Served::Running])), (Served::Running, 60));
+    assert_eq!(waited(Duration::from_secs(30), silence.chain([Served::Silent, Served::Running])), (Served::Silent, 60));
+}
+
+#[test]
+fn a_daemon_that_answers_wrongly_is_named_after_a_few_polls_not_after_the_limit() {
+    let old = || Served::Version("0.3.19".into());
+    assert_eq!(waited(Duration::from_secs(3600), std::iter::repeat_with(old)).0, old());
+    assert_eq!(waited(Duration::from_secs(3600), std::iter::repeat_n(Served::OutsideLaunchd, 99)), (Served::OutsideLaunchd, SETTLED_POLLS));
+    let late = std::iter::repeat_n(Served::Silent, 20).chain(std::iter::repeat_n(old(), SETTLED_POLLS));
+    assert_eq!(waited(Duration::from_secs(3600), late), (old(), 20 + SETTLED_POLLS));
+}
+
+#[test]
+fn an_answer_that_changes_or_goes_quiet_does_not_settle_and_the_right_one_wins() {
+    let old = || Served::Version("0.3.19".into());
+    let flapping = [old(), old(), old(), Served::Silent, old(), old(), old(), Served::Running];
+    assert_eq!(waited(Duration::from_secs(3600), flapping), (Served::Running, 8));
+    let changing = [old(), Served::OutsideLaunchd, old(), Served::OutsideLaunchd, Served::Running];
+    assert_eq!(waited(Duration::from_secs(3600), changing), (Served::Running, 5));
+}
+
 #[test]
 fn the_login_item_is_off_only_when_service_management_says_it_needs_approval() {
     use super::login_item::startup_item_of;
