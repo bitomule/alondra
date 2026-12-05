@@ -392,8 +392,13 @@ impl Store {
     pub fn open(device_registry_path: &Path) -> Result<Self> {
         let path = device_registry_path.with_file_name(LIVE_ACTIVITY_FILE);
         let mut state: State = if path.exists() { serde_json::from_slice(&std::fs::read(&path)?)? } else { State::default() };
+        let stored = serde_json::to_vec(&state)?;
         state.phones.values_mut().for_each(Phone::forget_unanswered_start);
         state.phones.retain(|_, phone| phone.worth_keeping());
+        let normalized = serde_json::to_vec(&state)?;
+        if path.exists() && normalized != stored {
+            write_atomic(&path, &normalized)?;
+        }
         Ok(Self {
             path,
             state: Mutex::new(state),
@@ -1192,5 +1197,21 @@ mod tests {
         state["phones"]["0123456789abcdef"]["pairings"] = json!({});
         std::fs::write(store.path(), serde_json::to_vec(&state).unwrap()).unwrap();
         assert_eq!(Store::open(&registry).unwrap().phone("0123456789abcdef"), None);
+    }
+
+    #[test]
+    fn opening_the_store_removes_the_dropped_phones_tokens_from_the_file() {
+        let directory = crate::test_support::Directory::new();
+        let registry = directory.join("device-registry.json");
+        let store = Store::open(&registry).unwrap();
+        store.set_clock(T);
+        store.register("owner", "client-a", "mac-a", start_only("0123456789abcdef")).unwrap();
+        let mut state: Value = serde_json::from_slice(&std::fs::read(store.path()).unwrap()).unwrap();
+        state["phones"]["0123456789abcdef"]["pairings"] = json!({});
+        std::fs::write(store.path(), serde_json::to_vec(&state).unwrap()).unwrap();
+        assert!(std::fs::read_to_string(store.path()).unwrap().contains("0123456789abcdef"));
+        Store::open(&registry).unwrap();
+        let written: Value = serde_json::from_slice(&std::fs::read(store.path()).unwrap()).unwrap();
+        assert_eq!(written["phones"], json!({}));
     }
 }

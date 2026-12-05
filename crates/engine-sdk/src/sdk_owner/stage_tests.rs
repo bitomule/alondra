@@ -412,6 +412,41 @@ async fn an_author_whose_host_dies_before_its_change_of_role_starts_still_hands_
     slice.domain.stop_sdk_owners();
 }
 
+// 27 November to 4 December: six tasks owed a change of role their account could not start yet when
+// the author's host closed. Its owner could not put a host in its place, as the change of role holds
+// the execution, so it gave the task up as lost: once the change of role waited on a card of its own,
+// the user got a host-lost card on top of it for a host nobody was to replace.
+#[tokio::test]
+async fn an_author_whose_host_dies_while_it_owes_its_change_of_role_raises_no_lost_host_card() {
+    let slice = Slice::new();
+    let task: TaskId = TASK.into();
+    let (driver, author) = approved_author(&slice);
+    let group = driver.worker.host_group().unwrap();
+    let mut changes = Changes::of(&slice.domain);
+    let mut owner = Owner::spawn(driver);
+    changes.until("the author's rest", || rests(&slice.domain)).await;
+    for attempt in 1..=3 {
+        slice.run(&system(), &format!("refused-{attempt}"), Command::StageHandoverFailed { task_id: task.clone(), transition: None, refused: attempt == 3 });
+    }
+    slice.run(&system(), "refused", Command::RaiseStartProblem { task_id: task.clone(), problem: StartProblem::StageStartRefused { role: ExecutionRole::Implementer, error: "No account can start it".into() } });
+    waits_for_the_user(&slice.domain, 3);
+    slice.hosts.kill(group);
+    let thread = owner.thread.take().unwrap();
+    let left = tokio::time::timeout(std::time::Duration::from_secs(60), alondra_core::clock::spawn_blocking(move || thread.join())).await;
+    assert!(matches!(left, Ok(Ok(Ok(Ok(()))))), "the author's owner ends with its host: {left:?}");
+    drop(owner);
+    assert!(!slice.domain.owns_sdk_host(&author));
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "the change of role, not a lost host, is what the task waits for");
+    waits_for_the_user(&slice.domain, 3);
+    let card = slice.domain.state().unwrap().open_start_problem(&task).unwrap().id.clone();
+    slice.answer(&card.0, START_RETRY, None).unwrap();
+    assert!(request_stage(&slice.domain));
+    handed_over(&slice, &slice.domain).await;
+    assert_eq!(admissions(&slice.domain), 2);
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none());
+    slice.domain.stop_sdk_owners();
+}
+
 /// The change of role waits for the user: no look starts it, and its card offers to try again.
 fn waits_for_the_user(domain: &Arc<DomainRuntime>, attempts: u8) {
     let state = domain.state().unwrap();
@@ -448,13 +483,17 @@ async fn a_change_of_role_of_a_task_left_without_an_execution_asks_the_user() {
     slice.domain.stop_sdk_owners();
 }
 
+// 27 November to 4 December: changes of role whose account had no session or quota left when the
+// implementer was to start were refused for good, and the user got a card for a wait that ends by
+// itself. They wait for an account as an automatic launch does, and start once one is back.
 #[tokio::test]
-async fn an_implementer_whose_start_is_refused_for_good_asks_the_user_at_once() {
+async fn an_implementer_without_an_account_to_start_on_waits_for_one_without_a_card() {
     let slice = Slice::new();
     handing_over(&slice).await;
     gate(&slice.domain, 0);
     stopped_at(&slice, &slice.domain, Phase::ContextReady).await;
     let state = slice.domain.state().unwrap();
+    let waiting_catalog = state.model_catalogs.iter().find(|catalog| catalog.account == AccountKey::native(Provider::Claude)).cloned().unwrap();
     let mut accounts = state.accounts.clone();
     for account in accounts.iter_mut().filter(|account| account.provider == Provider::Claude && account.id.is_default()) {
         account.state = AccountState::SignedOut;
@@ -462,11 +501,32 @@ async fn an_implementer_whose_start_is_refused_for_good_asks_the_user_at_once() 
     slice.run(&system(), "sign-out", Command::RecordAccounts { accounts, reserve: state.account_reserve });
     gate(&slice.domain, 6);
     let home = slice.domain.home().to_path_buf();
-    crate::admission::pass(&*slice.domain, &home).await.unwrap();
-    crate::provider_transition::pass(&runtime(&slice.domain)).await;
-    assert_eq!(stage_steps(&slice).last().map(String::as_str), Some("aborted"), "{:?}", stage_steps(&slice));
-    waits_for_the_user(&slice.domain, 1);
+    for _ in 0..2 {
+        crate::admission::pass(&*slice.domain, &home).await.unwrap();
+        crate::provider_transition::pass(&runtime(&slice.domain)).await;
+    }
+    assert_eq!(stage_steps(&slice).last().map(String::as_str), Some("context_ready"), "{:?}", stage_steps(&slice));
+    let waiting = slice.domain.state().unwrap();
+    let handover = waiting.tasks[&TaskId::from(TASK)].stages.handover.clone().expect("the task still owes its implementer");
+    assert_eq!((handover.refused, handover.attempts), (false, 0), "a wait for an account is not an attempt");
+    assert!(waiting.open_start_problem(&TASK.into()).is_none(), "nothing asks the user");
     assert_eq!(admissions(&slice.domain), 1);
+    let mut accounts = waiting.accounts.clone();
+    for account in accounts.iter_mut().filter(|account| account.provider == Provider::Claude && account.id.is_default()) {
+        account.state = AccountState::SignedIn;
+    }
+    slice.run(&system(), "sign-in", Command::RecordAccounts { accounts, reserve: waiting.account_reserve });
+    for _ in 0..2 {
+        crate::admission::pass(&*slice.domain, &home).await.unwrap();
+        crate::provider_transition::pass(&runtime(&slice.domain)).await;
+    }
+    assert_eq!(stage_steps(&slice).last().map(String::as_str), Some("context_ready"), "the account's models are not read yet: {:?}", stage_steps(&slice));
+    slice.run(&system(), "models-read-again", Command::RecordModelCatalog { catalog: waiting_catalog });
+    crate::provider_transition::pass(&runtime(&slice.domain)).await;
+    crate::admission::pass(&*slice.domain, &home).await.unwrap();
+    handed_over(&slice, &slice.domain).await;
+    assert_eq!(admissions(&slice.domain), 2);
+    assert!(slice.domain.state().unwrap().open_start_problem(&TASK.into()).is_none());
     slice.domain.stop_sdk_owners();
 }
 

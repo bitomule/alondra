@@ -1072,7 +1072,7 @@ truth = ["sqlite:task_stages"]
 | any other role, or no stages | the same approval | approval recorded only; the decision is `Allow` |
 | handover due (`transition = None`, not `refused`) | `BeginStageHandover` [system, stamp matches, no pending selection, the role's selection allows the target] | `selection` = the role's, `pending_selection` = target, `transition` set |
 | the same | `BeginStageHandover` with `trial_arm` [the arm is `trial_arm_due` now, else `stale_trial`; the target runs the arm's model and effort] | as above; a task without `trial_arm` takes it and the trial's `taken + 1`; a task that already holds it (a return to the implementer) keeps it and counts nothing |
-| handover with `transition` | `StageHandoverFailed` naming it | `transition = None`, `attempts + 1`; `refused` once `attempts = 3`, or at once when the start is refused for good (`REFUSED_STARTS`) |
+| handover with `transition` | `StageHandoverFailed` naming it | `transition = None`, `attempts + 1`; `refused` once `attempts = 3`, or at once when the start is refused for good (`REFUSED_STARTS`). A start that waits for an account (`WAITS_FOR_ACCOUNT`) records nothing: the change stays begun |
 | handover due, the task has no execution, no deferred or refused move and no open start problem | `StageHandoverFailed` with no `transition` and `refused`, with its `StageStartRefused` start problem | `attempts + 1`, `refused` |
 | handover `refused` | the user answers `retry` on its `StageStartRefused` start problem | `attempts = 0`, `refused = false` |
 | any handover | the task is cancelled (`DomainState::cancel`) | `handover = None`; a handover whose `transition` had started also drops the task's `pending_selection` |
@@ -2046,6 +2046,11 @@ truth = ["memory", "sqlite:provider_execution_owners"]
   outage: that change takes the ended host over itself, so `record_host_lost` records nothing and puts no pause card. A
   pause card there refused every admission of the next execution (`Admit` refuses an open pause), and the change
   aborted. Test: `stage_tests::a_host_that_closes_while_the_task_hands_over_does_not_pause_it`.
+  The owner does not report it either: when the hold of that change (`provider_transition::holds_execution`) is all
+  that keeps it from putting a new host in place of its own (`Driver::host_to_replace_unheld`), it steps aside with
+  no `RecordHostLost`. Reported once the change of role waited on its own `StageStartRefused` card (`refused`), the
+  loss put a host-lost card on top of it for a host nobody was to replace. Test:
+  `sdk_owner::stage_tests::an_author_whose_host_dies_while_it_owes_its_change_of_role_raises_no_lost_host_card`.
 
 ### M-ENGINE-5 · `Owner` thread loop (explicit in code)
 
@@ -2161,6 +2166,12 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   `Refresh` ended `Aborted`: that execution resumes and ends on the lost-host card. An abort's
   `AbortTaskSelection` clears `fresh_session`, so the task never says a new session took over when
   none did.
+- **A move that defers its start** (`DeferTaskMove`, `store.deferred_move`): a task that rested when
+  it moved (`ready_in` false) is left at `Done` with no execution until a later `pass` starts it on
+  the new account once it is ready and the gate admits it (`start_moved`). Until then `start_failures::facts` reads it as
+  `Start::Launching`, so `holder()` gives it to the gate and `react()` raises no `NodeClosed` card
+  («Relaunch or cancel»). Only while the task has no execution and the last one admitted is the
+  move's source: once its node starts, the move no longer speaks for it.
 - **`Kind::Stage`** (M-LIFE-15): the change of role of a staged task. It may change account,
   provider and model. At `Draining` it waits until the source rests with nothing pending
   (`stage_drained`: no turn, no own work, no card it waits on, no doubt, no input sent to it) and
@@ -2171,7 +2182,12 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   attempt, and the packet names them; a file it cannot write aborts like any other error, never as
   a size refusal. An unknown window budgets 100,000 tokens (`UNKNOWN_WINDOW_TOKENS`); at `ContextReady` it starts its target only once the gate gives the task's
   next turn a slot (`may_take_turn`: slots and memory), else it waits there and looks again on the
-  next pass. Its abort records `StageHandoverFailed` and, after the third or at once when the
+  next pass. A start refused for want of an account (`WAITS_FOR_ACCOUNT`: `account_unavailable`,
+  `account_check_in_progress`, or `model_catalog_unavailable` for an account signed in again before
+  its models are read) is a wait, as in `auto_launch::settle`: it gives the gate's slot back
+  (`not_started`), stays at `ContextReady` with no attempt counted and no card, and tries again on
+  the next pass (`stage_tests::an_implementer_without_an_account_to_start_on_waits_for_one_without_a_card`).
+  Its abort records `StageHandoverFailed` and, after the third or at once when the
   start is refused for good (`REFUSED_STARTS`), raises `StageStartRefused` for the user.
   A change whose task is ending or ended (`task_ending`: its lifecycle `Finishing`, `Completed` or `Cancelled`, or
   the task with an `ending` or terminal) goes to `Aborted` at `Requested` or `Draining`, and a `Kind::Stage` one also
@@ -7365,7 +7381,7 @@ truth = ["file:live-activity.json"]
 ```
 
 - **Kind**: composite. **Defined in**: `Phone` `activity.rs:146-172`, `State` 174-185, plan `Phone::plan` 266-279,
-  `take` 549-576, `settle` 580-620.
+  `take` 580-607, `settle` 609-651.
 - **Source of truth**: `live-activity.json` plus memory behind a `Mutex`, separate from the registry. `scheduled`
   (in memory) avoids two grouped sends.
 - **States of `live`**: `None` / `Some(no update_token)` (started by the relay or by iOS with the app force-quit;
@@ -7373,13 +7389,13 @@ truth = ["file:live-activity.json"]
   any report with `active`), `pairings`, `held`, `ended`, `unsent`, `urgent_pending`, `last_*`.
 - **Events**: `register`/`unregister` (phone), `record` (Mac), `take` (records the send before APNs answers),
   `settle` (APNs response), `prune` (after revocations).
-- **Persistence**: everything; a write failure rolls back the in-memory change (`activity.rs:409-420`). Since G11
+- **Persistence**: everything; a write failure rolls back the in-memory change (`activity.rs:435-447`). Since G11
   the first `retry_owed` round, at start, and every round after it prune against the registry (F-SERVER-R4), and
   `Phone::start_unanswered` marks a start recorded before APNs answered: `Store::open` drops the activity it
   stands for (F-SERVER-R6).
 - **End of a phone**: a phone stays only while a pairing reaches it or its activity still has an update token to
   end (`Phone::worth_keeping`). `register` drops the phones a moved pairing leaves without one, `prune` those the
-  revocations leave, `take` and `settle` the one APNs is done with, and `Store::open` those already on disk;
+  revocations leave, `take` and `settle` the one APNs is done with, and `Store::open` those already on disk, rewriting the file so their tokens do not outlive the restart;
   `unregister` removes the phone outright. A phone therefore holds no tokens once no pairing and no end needs them.
 
 ### M-SERVER-R7 · Web login flow (OIDC)

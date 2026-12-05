@@ -2567,7 +2567,13 @@ impl Driver {
     /// replacement stops what is left of the host and waits for its exit before it reads the host's
     /// lock, so whether the host ended is a fact, never a guess.
     pub fn host_to_replace(&self) -> bool {
-        (self.host_closed || self.owner_failed || self.moves_to_this_release) && self.native_account_refusal.is_none() && (!self.replacement || self.untaken || self.requeued || self.host_closed && self.worker.watches_native()) && !self.gave_up_starting() && self.domain.state().resumes_left(&self.task) && !crate::provider_transition::holds_execution(&*self.domain,&self.task)
+        self.host_to_replace_unheld() && !crate::provider_transition::holds_execution(&*self.domain,&self.task)
+    }
+
+    /// Whether the owner would put a new host in place of its own if no change of the task's
+    /// selection or role held its execution.
+    fn host_to_replace_unheld(&self) -> bool {
+        (self.host_closed || self.owner_failed || self.moves_to_this_release) && self.native_account_refusal.is_none() && (!self.replacement || self.untaken || self.requeued || self.host_closed && self.worker.watches_native()) && !self.gave_up_starting() && self.domain.state().resumes_left(&self.task)
     }
 }
 
@@ -2761,6 +2767,10 @@ impl Owner {
                     break;
                 }
                 let backend = driver.domain.sdk().map(|(backend, _)| backend.clone());
+                if driver.host_to_replace_unheld() && crate::provider_transition::holds_execution(&*driver.domain, &driver.task) {
+                    log!("the host of {} closed while a change of its selection or role holds its execution: its owner steps aside and the change goes on", driver.task);
+                    break;
+                }
                 let Some(backend) = backend.filter(|_| driver.host_to_replace()) else {
                     lost_because = driver.native_account_refusal.clone().or_else(|| Some(if !driver.domain.state().resumes_left(&driver.task) {
                         format!("its session ended {} times in a row before a turn of it could finish", alondra_domain_model::RESUMES_WITHOUT_PROGRESS)
