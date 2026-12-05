@@ -528,11 +528,12 @@ card) is a delivery guarantee Alondra handles; this section is about their conte
   same result again in a moment.
 - If the merge fails (conflicts, failing checks, a review GitHub requires), Alondra hands the task
   back to you with the reason: fix it, push, and present the result again with the new head.
-- When resuming after a pause and catching up with main, review and commit all of the task's
-  existing work first; a WIP commit is fine. Then run `git fetch origin main` and
-  `git rebase origin/main`, resolving conflicts by hand. Preserve the work through every
-  conflict. Never use `git reset --hard`, `git checkout --`, `git restore` or `git clean` to
-  discard work in order to catch up with main.
+- When resuming after a pause, review and commit all of the task's existing work first; a WIP
+  commit is fine. For a task based on main, run `git fetch origin main` and
+  `git rebase origin/main`, resolving conflicts by hand. A stacked task keeps its assigned base
+  and stack: fetch and rebase on that base instead of retargeting it to main. Preserve the work
+  through every conflict. Never use `git reset --hard`, `git checkout --`, `git restore` or
+  `git clean` to discard work in order to catch up with main.
 - For other updates of your branch with its base (conflicts, or you need what landed there): use the method
   Alondra's message names, which the user picks in Settings («Update a PR's branch with main»).
   - Rebase, the default: `git fetch origin <base>`, `git rebase origin/<base>`, resolve, validate the
