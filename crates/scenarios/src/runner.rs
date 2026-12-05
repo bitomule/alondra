@@ -245,6 +245,8 @@ struct Context<'a> {
     config: alondra_core::config::Config,
     /// Holds the daemon's port for the whole scenario, restarts included.
     reserved: std::net::TcpListener,
+    /// How many nodes the user lets work at once, a setting every daemon of the case keeps.
+    node_limit: Option<u32>,
     /// The provider of the Claude nodes, when the case runs any.
     claude: Option<ClaudeEdge>,
     mac: CalmMac,
@@ -309,7 +311,7 @@ async fn execute(
     let pushes = RecordedPushes::default();
     let leaks = Arc::new(Mutex::new(Vec::new()));
     let native = native_transcripts(scenario)?;
-    write_accounts(&config.home, &scenario.world.accounts).map_err(|e| invalid(&e))?;
+    write_accounts(&config.home, &scenario.world.accounts, !scenario.world.separate_conversations, scenario.world.moving).map_err(|e| invalid(&e))?;
     let mut claude = None;
     let mut startup_probe = None;
     let (launcher, backend, peer) = if let Some((provider, transcripts)) = &native {
@@ -366,6 +368,7 @@ async fn execute(
         accepted,
         config,
         reserved,
+        node_limit: None,
         claude,
         mac,
         daemon: Some(daemon),
@@ -564,14 +567,23 @@ fn sdk_backend(
 
 /// The accounts of the scenario's world, as the user set them up in Settings: each but the
 /// default one has its own folder for Claude's configuration.
-fn write_accounts(home: &Path, accounts: &[String]) -> Result<(), String> {
+/// Registers the Claude `accounts`, each with a folder of its own; with `shared`, every folder
+/// reads the conversations of Claude's own, in the HOME the hosts run in; with `moving`, the user
+/// turned on moving a node to another account when its own runs out.
+fn write_accounts(home: &Path, accounts: &[String], shared: bool, moving: bool) -> Result<(), String> {
     use alondra_core::accounts::{AccountId, AccountsConfig, Provider, ProviderAccount};
     let mut settings = AccountsConfig::fresh();
     settings.connect(Provider::Claude);
+    settings.distribution.move_when_exhausted = moving;
+    let conversations = home.join(".claude").join("projects");
+    std::fs::create_dir_all(&conversations).map_err(|e| e.to_string())?;
     for id in accounts {
         let id = AccountId::parse(id)?;
         if let Some(folder) = alondra_core::accounts::folder(home, &id) {
-            std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+            std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+            if shared {
+                std::os::unix::fs::symlink(&conversations, folder.join("projects")).map_err(|e| e.to_string())?;
+            }
         }
         let mut name = id.as_str().to_owned();
         name[..1].make_ascii_uppercase();
@@ -951,12 +963,19 @@ impl Context<'_> {
             Step::ProviderUp => self.edge(index)?.set_outage(None),
             Step::LoginExpired { account } => self.edge(index)?.set_signed_in(account, false),
             Step::LoginRestored { account } => self.edge(index)?.set_signed_in(account, true),
+            Step::WeeklyLimit { account, resets_in } => {
+                let resets_at = alondra_core::now_millis() + i64::try_from(parse_duration(resets_in)?.as_millis()).unwrap_or(i64::MAX);
+                self.edge(index)?.set_weekly_limit(account, Some(resets_at));
+            }
+            Step::WeeklyUsage { account, used } => self.edge(index)?.set_weekly_used(account, *used),
+            Step::MoveTask { task, account } => self.move_task(index, task, account).await?,
             Step::HostExit { task } => {
                 self.edge(index)?.kill(task);
                 self.settle().await?;
             }
             Step::PressTask { task, action, option } => self.press_task(index, task, action, option.as_deref()).await?,
             Step::NodeLimit { count } => {
+                self.node_limit = Some(*count);
                 self.daemon().limit_nodes(*count);
                 self.settle().await?;
             }
@@ -1505,6 +1524,9 @@ impl Context<'_> {
             watch_starts(&daemon, &self.config.home);
         }
         self.daemon = Some(daemon);
+        if let Some(count) = self.node_limit {
+            self.daemon().limit_nodes(count);
+        }
         self.settle().await?;
         self.pass(Duration::from_secs(1), index).await
     }
@@ -1652,6 +1674,20 @@ impl Context<'_> {
             action["option_id"] = json!(option);
         }
         self.send_action(index, &view, &action, verb, json!({}), client, lang).await?;
+        self.settle().await
+    }
+
+    /// The user moves `task` to the Claude account `account` with the move the task's screen offers.
+    async fn move_task(&mut self, index: usize, task: &str, account: &str) -> Result<(), ScenarioError> {
+        let (client, lang) = ("ios", "en");
+        let screen = format!("task:{task}");
+        let view = self.view(&screen, client, lang).await?;
+        let Some(mut action) = find_action(&view, task, "move_task") else {
+            return Err(ScenarioError::ActionMissing { presentation: screen, action: "move_task".into(), view: checkpoint::render(&view) });
+        };
+        let key = alondra_core::accounts::AccountKey::new(alondra_core::accounts::Provider::Claude, alondra_core::accounts::AccountId::parse(account).map_err(|why| Self::failed(index, why))?);
+        action["option_id"] = key.wire_id().into();
+        self.send_action(index, &view, &action, "move_task", json!({}), client, lang).await?;
         self.settle().await
     }
 
@@ -1987,7 +2023,7 @@ impl Context<'_> {
                     return Err(failed(format!("the permission {request} of {task} answered {answer}"), actual));
                 }
             }
-            Expect::Hosts { task, started, running, sessions } => {
+            Expect::Hosts { task, started, running, sessions, last_account } => {
                 let edge = self.claude.as_ref().ok_or_else(|| ScenarioError::Invalid("a case with Codex or Antigravity nodes plays no Claude host".into()))?;
                 let hosts = edge.hosts_of(task);
                 let alive = hosts.iter().filter(|host| host.alive()).count();
@@ -1998,6 +2034,12 @@ impl Context<'_> {
                         format!("{started} hosts started for {task}, {running} running, {sessions} sessions"),
                         format!("{} started, {alive} running, {} sessions", hosts.len(), held.len()),
                     ));
+                }
+                if let Some(account) = last_account {
+                    let last = hosts.last().map(|host| host.account.clone());
+                    if last.as_deref() != Some(account.as_str()) {
+                        return Err(failed(format!("the last host of {task} ran on {account}"), last.map_or_else(|| "no host started".to_owned(), |last| format!("it ran on {last}"))));
+                    }
                 }
             }
             Expect::CacheWritten { task, max } => {

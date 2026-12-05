@@ -765,7 +765,7 @@ fn settings_list_the_claude_accounts_between_general_and_mcp_servers_and_run_the
     for shown in ["Settings", "ACCOUNTS", "Default  Signed in", "someone@work.example · max_20x · weight 8, set by you",
         "5 h 61 % · week 48 % · Reading age unknown · 1 node", "Personal  Signed out",
         "Open Terminal on the Mac, run CLAUDE_CONFIG_DIR=~/.alondra/accounts/personal claude and sign in with /login", "Old  Off", "Add a Claude account", "New work", "Most room first",
-        "Move a node when its account runs out  Off", "Continue with the next eligible account in your order when quota runs out",
+        "Move a node when its account runs out  Off", "A task held by its account's limit goes on in the same conversation",
         "1 Weight   2 Move up   3 Move down   4 Turn off", "MCP SERVERS"] {
         assert!(screen.contains(shown), "{shown}: {screen}");
     }

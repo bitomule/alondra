@@ -254,6 +254,9 @@ fn tui_shots() {
         let mut restarted = message_after_restart(lang);
         std::fs::write(out.join(format!("19-message-after-restart-{name}.html")), page(&mut restarted)).unwrap();
         std::fs::write(out.join(format!("19-message-after-restart-light-{name}.html")), light_page(&mut restarted)).unwrap();
+        let mut accounts = settings_accounts(lang);
+        std::fs::write(out.join(format!("21-settings-accounts-{name}.html")), themed_page(&mut accounts, DARK, TALL)).unwrap();
+        std::fs::write(out.join(format!("21-settings-accounts-light-{name}.html")), themed_page(&mut accounts, LIGHT, TALL)).unwrap();
         let mut limited = github_limited(lang);
         std::fs::write(out.join(format!("20-github-limit-{name}.html")), page(&mut limited)).unwrap();
         std::fs::write(out.join(format!("20-github-limit-light-{name}.html")), light_page(&mut limited)).unwrap();
@@ -272,6 +275,18 @@ fn tui_shots() {
         let html = page(&mut answered(lang, unknown));
         std::fs::write(out.join(format!("8-outcome-unknown-{name}.html")), html).unwrap();
     }
+}
+
+/// Settings with its accounts, down to the switch that lets a task held by its account's limit go on with another account.
+fn settings_accounts(lang: crate::i18n::Lang) -> App {
+    crate::i18n::set_for_this_thread(lang);
+    let (tx, _rx) = std::sync::mpsc::sync_channel(8);
+    let mut app = App::new(tx);
+    app.screen = Screen::Inbox;
+    app.on_key(KeyEvent::new(KeyCode::Char(','), KeyModifiers::NONE));
+    let fixture = if lang == crate::i18n::Lang::Es { "accounts-ios-es.json" } else { "accounts-ios.json" };
+    app.on_msg(Msg::ViewCard { key: "accounts".into(), result: Ok(serde_json::from_value(view_fixture(fixture)).unwrap()) });
+    app
 }
 
 /// The card of a final delivery as the daemon renders it: its summary first, then «Specs» with twenty-six scenarios folded.
