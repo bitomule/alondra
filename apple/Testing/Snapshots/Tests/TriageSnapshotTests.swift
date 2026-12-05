@@ -121,7 +121,7 @@ final class TriageSnapshotTests: XCTestCase {
 
     func test_connectingWithTheSavedQueue_es() throws {
         let store = try single(try Fixtures.spanishCard(Fixtures.questionID), spanish: true)
-        assertScreen([.light], language: .spanish, inWindow: true) { Harness(store: store, height: 320, connection: .connecting) }
+        assertScreen([.light, .dark], language: .spanish, inWindow: true) { Harness(store: store, height: 320, connection: .connecting) }
     }
 
     func test_theMacNotAnsweringWithTheSavedQueue() throws {
@@ -133,8 +133,22 @@ final class TriageSnapshotTests: XCTestCase {
 
     func test_theMacNotAnsweringWithTheSavedQueue_es() throws {
         let store = try single(try Fixtures.spanishCard(Fixtures.questionID), spanish: true)
-        assertScreen([.light], language: .spanish, inWindow: true) {
+        assertScreen([.light, .dark], language: .spanish, inWindow: true) {
             Harness(store: store, height: 320, connection: .unreachable(.macNotAnswering))
+        }
+    }
+
+    /// The Mac said the card is gone: the real reason, and no «try again» that could never work.
+    func test_aDefinitiveRefusalShowsItsRealReasonWithoutTryAgain() throws {
+        let message = SendFailure(APIError.server(status: 404, kind: nil, detail: nil, reasons: [])).message
+        let strings = try XCTUnwrap(Bundle.main.path(forResource: "es", ofType: "lproj").flatMap(Bundle.init(path:)))
+        for spanish in [false, true] {
+            let document = spanish ? try Fixtures.spanishCard(Fixtures.questionID) : try Fixtures.card(Fixtures.questionID)
+            let store = try single(document, spanish: spanish) {
+                $0.cards[id: Fixtures.questionID]?.actions.error = spanish
+                    ? strings.localizedString(forKey: message, value: nil, table: nil) : message
+            }
+            assertScreen([.light, .dark], language: language(spanish), inWindow: true) { Harness(store: store) }
         }
     }
 
@@ -577,7 +591,7 @@ final class TriageSnapshotTests: XCTestCase {
             }
             notices.send(.triage(.delegate(.answerNotConfirmed(message))))
             XCTAssertEqual(notices.notice?.event, .failure(message))
-            assertScreen([.light], language: language(spanish), inWindow: true) {
+            assertScreen([.light, .dark], language: language(spanish), inWindow: true) {
                 ZStack(alignment: .bottom) {
                     Harness(store: store)
                     NoticeToast(store: notices)
