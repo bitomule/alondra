@@ -95,6 +95,11 @@ test('the host announces its own version and capabilities and agy versions are r
 // spec: antigravity.sessions/session-stored-privately
 // spec: antigravity.sessions/close-is-orderly
 test('a node opens a new session, streams its prompt and observes the contract sequence', { timeout: 30000 }, async (t) => {
+  // assumption: agy offers the modes `default`, `accept-edits` and `plan`.
+  // assumption: agy signs in with `oauth-personal` or `oauth-business` through a browser, and answers `authenticate` only once that sign-in ends.
+  // assumption: agy names itself `Antigravity ACP Server` and gives its version as `agentInfo.version`.
+  // assumption: agy advertises closing a session.
+  // assumption: agy names a command's tool call `run_command`, with its `CommandLine`, and titles it with the command line.
   const f = fixture(t, { worker: { handoff_context: 'Handoff the daemon already gave this launch' }, config: { processGeneration: 'first-host' } });
   await f.session.offer(input(3), 'Fix the parser');
   const ended = await f.next(method('alondra/promptEnded'));
@@ -151,6 +156,7 @@ test('a node opens a new session, streams its prompt and observes the contract s
 // spec: antigravity.host-opening/refused-version-sends-nothing-else
 for (const [version, code] of [['1.5.11', 'native_version_unsupported'], ['unknown', 'native_version_unreadable'], ['', 'native_version_unreadable']]) {
   test(`agy reporting version "${version}" is refused with ${code} before any input is offered`, { timeout: 30000 }, async (t) => {
+    // assumption: agy names itself `Antigravity ACP Server` and gives its version as `agentInfo.version`.
     const f = fixture(t, { env: { ALONDRA_FAKE_AGY_VERSION: version } });
     await assert.rejects(f.session.offer(input(3), 'Never sent'), notOffered(code));
     await f.session.finished;
@@ -259,6 +265,7 @@ for (const [name, change] of [
   ['a session agy no longer holds', { env: { ALONDRA_FAKE_AGY_RESUME: 'unknown' } }],
 ]) {
   test(`a stored session is not resumed for ${name}: a new one starts with the handoff`, { timeout: 30000 }, async (t) => {
+    // assumption: agy refuses to resume a session it does not hold with the error -32603.
     const f = fixture(t, { env: { ALONDRA_FAKE_AGY_SYSTEM_PROMPT: '0' }, worker: { handoff_context: 'Context of the conversation so far' } });
     await f.session.offer(input(3), 'Start');
     await f.next(method('alondra/promptEnded'));
@@ -282,6 +289,7 @@ for (const [name, change] of [
 
 // spec: antigravity.permissions/long-session-keeps-answering
 test('a session answers far more requests than it keeps, and a request agy sends again gets the answer already given', { timeout: 30000 }, async (t) => {
+  // assumption: agy asks again for a permission with the same id and question, and takes the answer it gets.
   // The first turn alone asks more than the host keeps; its last request comes again after more than that many answers.
   const turn = (count, repeated) => [...Array.from({ length: count }, (_, n) => ({ permission: { command: `step ${n}`, ...(repeated.includes(n) ? { repeat: true } : {}) } })), { end: 'end_turn' }];
   const f = fixture(t, { script: [turn(300, [0, 299]), turn(100, [0])] });
@@ -332,6 +340,7 @@ test('a new session is kept only once the prompt carrying its instructions is se
 // spec: antigravity.permissions/never-an-always-option
 // spec: antigravity.permissions/stale-or-repeated-answer-refused
 test('an input offered during a turn is sent only after agy answers the prompt', { timeout: 30000 }, async (t) => {
+  // assumption: agy names a command's tool call `run_command`, with its `CommandLine`, and titles it with the command line.
   const always = [{ optionId: 'always', name: 'Always allow', kind: 'allow_always' }, { optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'deny', name: 'Deny', kind: 'reject_once' }];
   const f = fixture(t, { script: [[{ permission: { command: 'make test', options: always } }, { message: 'Done' }, { end: 'end_turn' }]] });
   await f.session.offer(input(3), 'First');
@@ -398,6 +407,7 @@ const AUTO_MODES = { ALONDRA_FAKE_AGY_MODES: 'default,auto,accept-edits,plan' };
 // spec: antigravity.permissions/own-tools-allowed-in-auto-mode
 // spec: antigravity.permissions/own-tools-asked-in-plan-mode
 test('an Alondra MCP tool is allowed without a card in auto mode and asked in plan mode', { timeout: 30000 }, async (t) => {
+  // assumption: agy offers the modes `default`, `accept-edits` and `plan`.
   // assumption: agy offers an `auto` mode.
   // assumption: agy names a tool of Alondra's MCP server `mcp_alondra_<tool>`.
   const tool = { permission: { name: 'mcp_alondra_present_result' } };
@@ -424,6 +434,7 @@ test('an Alondra MCP tool is allowed without a card in auto mode and asked in pl
 
 // spec: antigravity.permissions/own-tools-never-ask-the-user
 test('an Alondra MCP tool is allowed without a card when agy offers no auto mode', { timeout: 30000 }, async (t) => {
+  // assumption: agy offers the modes `default`, `accept-edits` and `plan`.
   // assumption: agy names a tool of Alondra's MCP server `mcp_alondra_<tool>`.
   const options = [{ optionId: 'always', name: 'Always allow', kind: 'allow_always' }, { optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'deny', name: 'Deny', kind: 'reject_once' }];
   const f = fixture(t, { script: [[{ permission: { name: 'mcp_alondra_present_result', options } }, { end: 'end_turn' }]] });
@@ -436,6 +447,7 @@ test('an Alondra MCP tool is allowed without a card when agy offers no auto mode
 
 // spec: antigravity.permissions/dont-ask-rejects-the-rest
 test('dontAsk runs in agy\'s default mode and rejects every request but Alondra\'s own tools without a card', { timeout: 30000 }, async (t) => {
+  // assumption: agy offers the modes `default`, `accept-edits` and `plan`.
   // assumption: agy offers an `auto` mode.
   // assumption: agy names a tool of Alondra's MCP server `mcp_alondra_<tool>`.
   const f = fixture(t, { env: AUTO_MODES, script: [[{ permission: { name: 'mcp_alondra_present_result' } }, { permission: { command: 'rm -rf build' } }, { end: 'end_turn' }]] });
@@ -846,6 +858,7 @@ for (const [silentOn, step, options] of [
 }
 
 test('a Cloud project account without a key authenticates with agent-platform and runs its prompt', { timeout: 30000 }, async (t) => {
+  // assumption: agy names its sign-in methods `oauth-personal`, `oauth-business` and `agent-platform`.
   // assumption: agy answers `authenticate` with `agent-platform` without opening a browser sign-in.
   const f = fixture(t, { settings: { access: 'cloud_project', project: 'fixture-project' } });
   await f.session.offer(input(3), 'Sent');

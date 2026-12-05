@@ -39,7 +39,6 @@ if (env.ALONDRA_FAKE_AGY_LOCKED_TMPDIR === '1' && env.TMPDIR) {
 // Diagnostics go to stderr, which the host drains and never keeps.
 process.stderr.write('fake agy diagnostics\n');
 
-if (args[0] === '--version') { writeSync(1, `${version}\n`); process.exit(0); }
 if (args[0] !== 'acp') { process.stderr.write('fake agy: unknown command\n'); process.exit(2); }
 
 const send = (message) => writeSync(1, JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
@@ -51,6 +50,7 @@ const state = { model: 'gemini-4-carbon', level: 'medium', mode: 'default', sess
 const MODELS = { 'gemini-4-carbon': 'Gemini 4 Carbon', 'gemini-4-neon': 'Gemini 4 Neon', 'fixture-model-extra': 'Fixture Extra' };
 const LEVELS = { 'gemini-4-carbon': ['low', 'medium', 'high'], 'gemini-4-neon': ['low', 'medium', 'high', 'xhigh'], 'fixture-model-extra': ['low', 'medium', 'extra'] };
 // assumption: agy offers an `auto` mode.
+// assumption: agy offers the modes `default`, `accept-edits` and `plan`.
 const MODES = (env.ALONDRA_FAKE_AGY_MODES ?? 'default,accept-edits,plan').split(',');
 const configOptions = () => [
   { id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: state.model, options: Object.entries(MODELS).map(([value, name]) => ({ value, name })) },
@@ -72,6 +72,7 @@ function answerRequest(id) {
   return new Promise((resolve) => waiting.set(String(id), resolve));
 }
 function executeCall(command) {
+  // assumption: agy names a command's tool call `run_command`, with its `CommandLine`, and titles it with the command line.
   const toolCallId = `call_${++state.tools}`;
   return { sessionUpdate: 'tool_call', toolCallId, name: 'run_command', args: { CommandLine: command }, status: 'pending', kind: 'execute', title: command, rawInput: { CommandLine: command } };
 }
@@ -116,7 +117,7 @@ async function runPrompt(id) {
       send({ id: request, method: 'session/request_permission', params: { sessionId: state.session, toolCall: call, options } });
       if (step.permission.wait === false) continue;
       await answered;
-      // agy asks again with the same id and the same question, and takes the answer it gets.
+      // assumption: agy asks again for a permission with the same id and question, and takes the answer it gets.
       if (step.permission.repeat) {
         const again = answerRequest(request);
         send({ id: request, method: 'session/request_permission', params: { sessionId: state.session, toolCall: call, options } });
@@ -145,20 +146,23 @@ function request(message) {
   const signedOut = env.ALONDRA_FAKE_AGY_AUTH === 'signed_out';
   switch (method) {
     case 'initialize': {
+      // assumption: agy advertises closing a session.
       const sessionCapabilities = { ...(env.ALONDRA_FAKE_AGY_NO_RESUME === '1' ? {} : { resume: {} }), ...(env.ALONDRA_FAKE_AGY_CLOSE === '0' ? {} : { close: {} }), load: {}, list: {}, additionalDirectories: {} };
       reply(id, {
         protocolVersion: Number(env.ALONDRA_FAKE_AGY_PROTOCOL ?? 1),
         agentCapabilities: {
           loadSession: true, promptCapabilities: { image: true, audio: false, embeddedContext: true }, sessionCapabilities, auth: { logout: {} },
-          _meta: { antigravity: { tier: true, ...(env.ALONDRA_FAKE_AGY_SYSTEM_PROMPT === '0' ? {} : { systemPrompt: { append: true } }) } },
+          _meta: { antigravity: { ...(env.ALONDRA_FAKE_AGY_SYSTEM_PROMPT === '0' ? {} : { systemPrompt: { append: true } }) } },
         },
+        // assumption: agy names itself `Antigravity ACP Server` and gives its version as `agentInfo.version`.
         agentInfo: { name: env.ALONDRA_FAKE_AGY_AGENT_NAME ?? 'Antigravity ACP Server', ...(version ? { version } : {}) },
+        // assumption: agy names its sign-in methods `oauth-personal`, `oauth-business` and `agent-platform`.
         authMethods: [{ id: 'oauth-personal', name: 'Google' }, { id: 'oauth-business', name: 'Gemini Enterprise' }, { id: 'gemini-api-key', name: 'Gemini API key' }, { id: 'agent-platform', name: 'Agent Platform' }],
       });
       return;
     }
     case 'authenticate':
-      // agy opens a browser sign-in for the OAuth methods and waits for it: never answered here.
+      // assumption: agy signs in with `oauth-personal` or `oauth-business` through a browser, and answers `authenticate` only once that sign-in ends.
       if (params.methodId === 'oauth-personal' || params.methodId === 'oauth-business') return;
       // agy takes any key here: Google refuses a bad one only once a prompt reaches it.
       // assumption: agy answers `authenticate` with `agent-platform` without opening a browser sign-in.
@@ -170,6 +174,7 @@ function request(message) {
       return;
     case 'session/resume':
       if (signedOut) { refuse(id, -32000, 'Authentication required'); return; }
+      // assumption: agy refuses to resume a session it does not hold with the error -32603.
       if (env.ALONDRA_FAKE_AGY_RESUME === 'unknown') { refuse(id, -32603, 'Internal error'); return; }
       state.session = params.sessionId;
       reply(id, opened());
