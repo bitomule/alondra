@@ -90,6 +90,75 @@ fn a_new_daemon_adopts_the_running_host_without_a_second_agy_or_prompt() {
     adopted.stop().unwrap();
 }
 
+// spec: antigravity.nodes/restarted-daemon-adopts-the-host
+/// A daemon that starts takes over the running host of a node whose account keeps the key its agy
+/// started with: the host goes on, and the node's next turn runs in that same agy, with no second
+/// start.
+#[tokio::test]
+async fn a_restarted_daemon_takes_over_a_keyed_host_and_its_next_turn_stays_in_the_same_agy() {
+    let turns_started = |domain: &DomainRuntime| domain.read().state().lifecycle_journal.get(&TaskId::from(TASK)).into_iter().flatten()
+        .filter(|record| matches!(record, alondra_domain_model::LifecycleRecord::TurnStarted { .. })).count();
+    let slice = Slice::new();
+    let studio = AccountId::parse("studio").unwrap();
+    let record = configured(&slice, &studio, Access::ApiKey, serde_json::json!([[{"permission": {}}, {"message": "First turn done"}, {"end": "end_turn"}]]));
+    let mut driver = launch(&slice, &studio);
+    drive_until(&slice, &mut driver, &record, |slice, _| !Slice::open_decision_cards(&slice.domain).is_empty());
+    let (agent, group) = (driver.agent().clone(), driver.worker.host_group().unwrap());
+    slice.run(&system(), "before-the-restart", Command::TellNode { task_id: TASK.into(), text: "Now the changelog".into(), from_user: true, answers: None });
+    let card = Slice::open_decision_cards(&slice.domain).remove(0);
+    drop(driver);
+    let restarted = slice.restart();
+    restarted.enable_sdk(slice.backend.clone());
+    adopt_all(&(restarted.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &slice.backend);
+    assert!(restarted.owns_sdk_host(&agent), "the new daemon took the host over");
+    assert!(alondra_process_group::members(group).unwrap().len() >= 2, "the host and its agy still run");
+    let mut changed = restarted.subscribe();
+    let card = restarted.state().unwrap().interactions.keys().find(|id| id.0 == card).cloned().unwrap();
+    answer(&restarted, &card, Hold::ALLOW);
+    changed.wait_for(|_| turns_started(&restarted) == 2 || !restarted.owns_sdk_host(&agent)).await.unwrap();
+    assert_eq!(turns_started(&restarted), 2, "the taken-over node ran its next turn; agy received {:?}", recorded(&record, "messages.jsonl"));
+    assert_eq!(recorded(&record, "starts.jsonl").len(), 1, "the next turn ran in the agy the host started, with the key it still has");
+    assert_eq!(received(&record, "initialize").len(), 1);
+    assert!(received(&record, "session/prompt")[1]["params"]["prompt"].to_string().contains("Now the changelog"));
+    restarted.stop_sdk_owners();
+}
+
+// spec: antigravity.nodes/restarted-daemon-adopts-the-host
+/// A Cloud project account that keeps no key runs on Google's application default credentials: a
+/// daemon that starts takes its running host over, and never reads it as a host whose key was
+/// removed.
+#[test]
+fn a_restarted_daemon_takes_over_a_cloud_project_host_without_a_key() {
+    let slice = Slice::new();
+    let studio = AccountId::parse("studio").unwrap();
+    let account = AccountKey::new(Provider::Antigravity, studio.clone());
+    let record = configured(&slice, &studio, Access::CloudProject, hold());
+    let file = alondra_core::accounts::provider_folder(&slice._home, &account).unwrap().join(alondra_core::antigravity_account::KEY_FILE);
+    std::fs::remove_file(&file).unwrap();
+    let state = slice.domain.state().unwrap();
+    let mut accounts = state.accounts.clone();
+    for status in accounts.iter_mut().filter(|status| status.provider == Provider::Antigravity && status.id == studio) {
+        status.antigravity.as_mut().unwrap().key_set = false;
+    }
+    slice.run(&system(), "signed-in-without-a-key", Command::RecordAccounts { accounts, reserve: state.account_reserve });
+    let mut driver = launch(&slice, &studio);
+    until_working(&slice, &mut driver, &record);
+    let agent = driver.agent().clone();
+    let processes = alondra_process_group::members(driver.worker.host_group().unwrap()).unwrap();
+    assert!(processes.len() >= 2, "the host and its agy run");
+    drop(driver);
+    let restarted = slice.restart();
+    restarted.enable_sdk(slice.backend.clone());
+    adopt_all(&(restarted.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &slice.backend);
+    assert!(restarted.owns_sdk_host(&agent), "the new daemon took the host over");
+    assert!(processes.iter().all(|process| alondra_process_group::alive(process).unwrap()), "the host and its agy go on");
+    let state = restarted.state().unwrap();
+    assert!(!state.interactions.values().any(|card| !card.withdrawn && card.system_card == Some(SystemCard::HostLost { signed_out: true })), "no sign-in is asked for");
+    assert_eq!(recorded(&record, "starts.jsonl").len(), 1);
+    assert!(recorded(&record, "starts.jsonl")[0].get("googleKeySha256").is_none_or(serde_json::Value::is_null), "its agy runs with no key");
+    restarted.stop_sdk_owners();
+}
+
 // spec: antigravity.nodes/dead-agy-resumes-the-session
 #[test]
 fn a_turn_whose_agy_died_resumes_the_same_session_in_a_new_host() {

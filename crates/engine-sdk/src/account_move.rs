@@ -250,13 +250,12 @@ async fn finish(domain: &Arc<dyn Runtime>, moving: &AccountMove) -> Result<(), S
         let backend = backend.clone();
         let plugin = domain.ports().plugins().node(domain.home()).ok_or("Alondra's node plugin, which the SDK node loads, was not found")?;
         let task = moving.task.clone();
-        let driver = alondra_core::clock::spawn_blocking(move || {
-            crate::sdk_owner::adopt(runtime, &backend, task, Some(&plugin))
+        alondra_core::clock::spawn_blocking(move || {
+            crate::sdk_owner::adopt(Arc::clone(&runtime), &backend, task, Some(&plugin)).map(|driver| crate::sdk_owner::hand_over(&runtime, driver))
         })
         .await
         .map_err(|error| format!("starting the SDK node stopped: {error}"))?
         .map_err(|crate::sdk_owner::Failed { why, .. }| format!("the SDK node did not start: {why}"))?;
-        domain.add_sdk_owner(crate::sdk_owner::Owner::spawn(driver));
     }
     if let Err(failure) = domain.engine().node_event(&moving.plan.node, NodeEvent::SessionClosed) {
         log!("could not close {} after its task moved to account {}: {failure}", moving.plan.node, moving.plan.to);

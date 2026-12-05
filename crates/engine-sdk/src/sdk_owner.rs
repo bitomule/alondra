@@ -190,14 +190,28 @@ pub(crate) fn take_over_unowned(domain: &Arc<dyn Runtime>, backend: &SdkBackend,
     Ok(())
 }
 
-/// Hands a host this daemon took over to an owner, unless its task's Antigravity account lost its
-/// key while no daemon held the host (the daemon that removed it ended before it stopped the
-/// host): that host is stopped, and the task waits for the account to be signed in again, as
-/// `Hosts::stop_signed_out` leaves it. Whether an owner now holds the host.
-fn hand_over(domain: &Arc<dyn Runtime>, mut driver: Driver) -> bool {
-    if !key_removed(&**domain, &driver.task) {
+/// Hands a host this daemon took over to an owner, unless its `agy` started with a key its
+/// Antigravity account no longer keeps (the key was removed while no owner of this daemon held the
+/// host, or by a daemon that ended before it stopped it): that host is stopped, and the task waits
+/// for the account to be signed in again, as `Hosts::stop_signed_out` leaves it. A removal that
+/// commits while the host is handed over is read again once its owner holds it. Whether an owner
+/// now holds the host.
+pub(crate) fn hand_over(domain: &Arc<dyn Runtime>, mut driver: Driver) -> bool {
+    let folder = driver.worker.state_directory().to_path_buf();
+    if !started_with_a_removed_key(&**domain, &driver.task, &folder) {
+        let (task, agent) = (driver.task.clone(), driver.agent.clone());
         domain.add_sdk_owner(Owner::spawn(driver));
-        return true;
+        if !started_with_a_removed_key(&**domain, &task, &folder) {
+            return true;
+        }
+        use alondra_engine_ports::hosts::SdkHosts as _;
+        return match Hosts.stop_signed_out(&**domain, &task, &agent, "the key of its account was removed") {
+            Ok(stopped) => !stopped,
+            Err(failed) => {
+                log!("the SDK host of {task}, whose account's key was removed as it was taken over, did not stop: {}", failed.why);
+                true
+            }
+        };
     }
     let task = driver.task.clone();
     // In hand from the stop until the loss is recorded: no takeover starts a host in between.
@@ -3429,14 +3443,24 @@ fn key_generation(domain: &dyn Runtime, task: &TaskId) -> Option<u64> {
         .map(|status| status.sign_ins)
 }
 
-/// Whether `task`'s account is an Antigravity account that takes a key and keeps none.
-fn key_removed(domain: &dyn Runtime, task: &TaskId) -> bool {
-    let read = domain.read();
-    let state = read.state();
-    let Some(account) = state.tasks.get(task).map(|task| task.account_key()) else { return false };
-    state.accounts.iter().find(|status| status.provider == account.provider && status.id == account.account)
-        .and_then(|status| status.antigravity.as_ref())
-        .is_some_and(|antigravity| antigravity.access.takes_key() && !antigravity.key_set)
+/// Whether the `agy` of the host in `folder` started with a key `task`'s Antigravity account no
+/// longer keeps. A host that started with a key names its generation in its folder
+/// (`Driver::keep_key_generation`); one whose folder names none started with a key only when its
+/// account cannot run without one (an API key account), never a Cloud project on Google's
+/// application default credentials.
+fn started_with_a_removed_key(domain: &dyn Runtime, task: &TaskId, folder: &std::path::Path) -> bool {
+    let access = {
+        let read = domain.read();
+        let state = read.state();
+        let Some(account) = state.tasks.get(task).map(|task| task.account_key()) else { return false };
+        let Some(antigravity) = state.accounts.iter().find(|status| status.provider == account.provider && status.id == account.account)
+            .and_then(|status| status.antigravity.as_ref()) else { return false };
+        if antigravity.key_set {
+            return false;
+        }
+        antigravity.access
+    };
+    folder.join(KEY_GENERATION).exists() || access.runs_only_with_a_key()
 }
 
 /// What the rest of the engine asks of the owners of the SDK hosts.

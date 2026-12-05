@@ -1941,7 +1941,7 @@ truth = ["sqlite:launch_queue", "sqlite:task_queue_pauses", "file:admission.json
 ```toml state-machine
 id = "M-ENGINE-4"
 code = ["crates/engine-sdk/src/sdk_owner.rs::Owners", "crates/engine-sdk/src/sdk_owner.rs::Driver", "crates/engine-sdk/src/sdk_owner.rs::take_over_unowned"]
-truth = ["memory", "sqlite:provider_execution_owners"]
+truth = ["memory", "sqlite:provider_execution_owners", "file:agy-key-generation.json"]
 ```
 
 - **Kind**: composite, implicit. **Defined in**: `Owners` (`sdk_owner.rs:2761-2797`), `Driver` (`:221-292`),
@@ -1992,11 +1992,15 @@ truth = ["memory", "sqlite:provider_execution_owners"]
   task in hand, stops the owner's host and its whole group (`stop_sdk_host`), and records
   `lost_on(…, signed_out: true)` before letting go, so no takeover starts a host in between; the task then waits on
   the same sign-in card, whose way out is the retake once the account has a key. A host this daemon does not own is
-  left alone (`false`). A daemon that dies between the commit and the stop finds the host on its next start:
-  `sdk_owner::hand_over`, which every takeover passes through (`adopt_all`, `take_again`, `take_over_unowned`,
-  `adopt_for_transition`), sees the account take a key and keep none (`key_removed`), and instead of giving the host an
-  owner holds the task in hand, marks the stop as Alondra's, stops the host and records the same
-  `lost_on(…, signed_out: true)`. Tests:
+  left alone (`false`). A host no owner of this daemon held when the key went (a daemon that died between the commit
+  and the stop finds it on its next start) is caught as it is taken over: `sdk_owner::hand_over`, which every
+  takeover passes through (`adopt_all`, `take_again`, `take_over_unowned`, `adopt_for_transition`,
+  `account_move::finish`, `bg_handover::finish`), asks `started_with_a_removed_key`: the account keeps no key and the
+  host's `agy` started with one, which its folder's `agy-key-generation.json` says, or, for a folder that names none,
+  an API key account, which cannot run without one (a Cloud project on Google's application default credentials
+  never reads as such). Instead of giving the host an owner it then holds the task in hand, marks the stop as
+  Alondra's, stops the host and records the same `lost_on(…, signed_out: true)`. A removal that commits while the
+  host is handed over is read again once its owner holds it, and `Hosts::stop_signed_out` stops it then. Tests:
   `sdk_owner::tests::antigravity_tests::removing_a_key_stops_the_accounts_running_node_and_its_task_waits_for_a_sign_in`,
   `sdk_owner::tests::antigravity_tests::a_key_removed_while_no_daemon_ran_stops_the_host_the_next_one_finds`;
   scenario `antigravity-key-removed-holds-its-task`.
@@ -2016,7 +2020,9 @@ truth = ["memory", "sqlite:provider_execution_owners"]
   so an input that waits for the renewal does not hold it back (nor the replacement of a host of another release).
   Tests:
   `sdk_owner::tests::antigravity_tests::a_replaced_key_reaches_the_next_turn_and_leaves_the_running_one_to_its_end`,
-  `sdk_owner::tests::antigravity_tests::a_key_replaced_before_a_restart_reaches_the_adopted_nodes_next_turn`.
+  `sdk_owner::tests::antigravity_tests::a_key_replaced_before_a_restart_reaches_the_adopted_nodes_next_turn`,
+  `sdk_owner::tests::antigravity_tests::a_restarted_daemon_takes_over_a_keyed_host_and_its_next_turn_stays_in_the_same_agy`
+  (the same key keeps the adopted agy), `sdk_owner::tests::antigravity_tests::a_restarted_daemon_takes_over_a_cloud_project_host_without_a_key`.
 
 - **Paths that create or adopt a host**:
   - `start_bound` / `launch_prepared` (`:481`, `:730`);

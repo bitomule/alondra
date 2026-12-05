@@ -140,6 +140,12 @@ impl Access {
         matches!(self, Access::ApiKey | Access::CloudProject)
     }
 
+    /// Whether the account cannot run without its key: an API key account. A Cloud project uses a
+    /// key only when one is set, else Google's application default credentials.
+    pub fn runs_only_with_a_key(self) -> bool {
+        matches!(self, Access::ApiKey)
+    }
+
     /// Whether the account names a Google Cloud project and location.
     pub fn takes_project(self) -> bool {
         matches!(self, Access::Enterprise | Access::CloudProject)

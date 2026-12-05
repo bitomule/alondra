@@ -32,7 +32,7 @@ pub fn configured_with(slice: &Slice, account: &AccountId, access: Access, key: 
     let mut accounts = state.accounts.clone();
     accounts.retain(|status| !(status.provider == Provider::Antigravity && status.id == *account));
     accounts.push(alondra_core::accounts::AccountStatus {
-        antigravity: Some(AntigravityStatus::of(&Settings::of(access), access.takes_key())), provider: Provider::Antigravity, id: account.clone(),
+        antigravity: Some(AntigravityStatus::of(&settings(access), access.takes_key())), provider: Provider::Antigravity, id: account.clone(),
         name: "Antigravity fixture".into(), state: alondra_core::accounts::AccountState::SignedIn, native_identity: None,
         email: Some("ana@example.com".into()), plan: None, billing: access.default_billing(), sign_ins: 0, profile: None,
     });
@@ -45,7 +45,7 @@ pub fn configured_with(slice: &Slice, account: &AccountId, access: Access, key: 
     let mut config = AccountsConfig::fresh();
     config.connect(Provider::Antigravity);
     if !account.is_default() {
-        config = config.changed(Provider::Antigravity, &AccountChange::Add { name: account.as_str().into(), antigravity: Some(Settings::of(access)) }).unwrap();
+        config = config.changed(Provider::Antigravity, &AccountChange::Add { name: account.as_str().into(), antigravity: Some(settings(access)) }).unwrap();
         let folder = alondra_core::accounts::provider_folder(&slice._home, &AccountKey::new(Provider::Antigravity, account.clone())).unwrap();
         std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&folder).unwrap();
         if access.takes_key() {
@@ -67,6 +67,12 @@ pub fn configured_with(slice: &Slice, account: &AccountId, access: Access, key: 
     backend.native = native; backend.native_sha256 = backend::digest(&backend.native).unwrap();
     backend.native_environment.extend(environment);
     std::fs::write(slice._home.join("antigravity-backend.json"), serde_json::to_vec(&backend).unwrap()).unwrap();
+}
+
+/// The settings of an account reached by `access`, with a project and location when it needs them.
+fn settings(access: Access) -> Settings {
+    let named = |value: &str| access.takes_project().then(|| value.to_owned());
+    Settings { project: named("fixture-project"), location: named("us-central1"), ..Settings::of(access) }
 }
 
 pub fn selection(account: &AccountId) -> TaskSelection {
