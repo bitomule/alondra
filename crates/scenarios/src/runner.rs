@@ -808,6 +808,7 @@ impl Context<'_> {
                 GithubChange::ApproveReview { number } => self.github.set_verdict(*number, alondra_domain_model::MergeVerdict::mergeable()),
                 GithubChange::Conflict { number } => self.github.set_merge_state(*number, alondra_engine_ports::github::MergeState::Conflicting),
                 GithubChange::Resolve { number } => self.github.set_merge_state(*number, alondra_engine_ports::github::MergeState::Clean),
+                GithubChange::RefuseMergesForLimit { wait } => self.github.refuse_merges_for_limit(crate::format::parse_duration(wait)?),
             },
             Step::Press { presentation, action, text, screen } => self.press(index, presentation, action, text.as_deref(), screen.as_deref().unwrap_or("home")).await?,
             Step::Answer { card, option, text } => self.answer(index, card, option, text.as_deref()).await?,

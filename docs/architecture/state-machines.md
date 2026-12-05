@@ -5215,11 +5215,22 @@ terminals = ["Merged"]
   `rules.rs:4728-4760` (`NotePrOpened`/`RecordOpenedPr`).
 - **Source of truth**: GitHub. **Copies and derivatives**: `DomainState.pull_requests` (table `pull_requests`; owners in
   `pull_request_tasks`; history in `pr_task_history`); `Task.pr_id`/`later_prs`; the server's in-memory PR details cache
-  (`daemon-server/src/client_routes/pr_details.rs`); whether GitHub would let each open PR merge, as last read
+  (`daemon-server/src/client_routes/pr_details.rs`); in the `gh` adapter's memory (`github-gh/src/cli.rs`, `GhCli`),
+  GitHub's spent limits per host and API (`github-gh/src/limit.rs::Limits`, until the reset GitHub gives, or
+  `UNTIMED_WAIT_SECS`, 60 s, when it gives none) and each repository's merge methods, kept an hour (`METHODS_FOR`: it
+  only paces that read; GitHub's answer still decides, and a change to the repository's settings is seen within the
+  hour); both are lost on restart and learned again from GitHub's next answers. The watcher, the details and the
+  verdicts each read a repository's open PRs with one GraphQL query of their own (`github-gh/src/batch.rs::read_many`,
+  up to 50 per query), so none of them decides on a read another one made. While GraphQL's limit is spent, the reads
+  of a single PR (the watcher's `observe` and `read_identity`, `Gh::read`, `status`, `is_draft`, `verdict`) and of the
+  merge methods go through REST (`github-gh/src/rest.rs`), which has no review decision and no commit of the base;
+  whether GitHub would let each open PR merge, as last read
   for the head it names (`DomainState.merge_verdicts`, `model.rs:1523`, table `merge_verdicts`, written only by
   `ObserveMergeVerdict`, `rules.rs:5369`, which refuses a verdict for a PR that is not Open or for another head); the reads of `Merger` and of the watcher. Three writers of
   observations have no order between them: the watcher (`domain_github::reconcile`, every 60 s and whenever the watched
-  set changes), the merger (`domain_merges::record_merged`/`observe_status`) and `catch_up_task` on delivery.
+  set changes), the merger (`domain_merges::record_merged`/`observe_status`) and `catch_up_task` on delivery. The
+  verdicts have two writers with no order between them either: the verdict round (M-GH-15) and the merger, which
+  records the verdict it reads before a merge (`domain_merges.rs`, `domain_verdicts::record`).
 - **Composite states that matter**: PR x the task's `OpenPrPending` (M-GH-4) x authorization (M-GH-2) x task state.
 
 | From | Event [guard] | To / effect |
@@ -5249,7 +5260,9 @@ terminals = ["Merged"]
   (`rules.rs:4668-4672`). This overlaps the stable pull request identity work and is not developed here (see H-GH-2).
 - **Invariants**: `state==Merged <=> merged_head.is_some()` (checked in `ObservePrState`); a PR has one live owner
   (checked in `RegisterPr`/`RecordOpenedPr`). **Assumed, not enforced**: that observations arrive in order. There is no
-  version token, so an old read applied late invalidates the acceptance (see H-GH-1).
+  version token, so an old read applied late invalidates the acceptance (see H-GH-1). Reading a repository's PRs
+  together does not widen that window: each round reads for itself when it runs (`domain_github.rs`,
+  `observe_by_repository`), and identity reads are judged by the time their read started.
 - **Persistence and restart**: everything lives in SQLite through domain commands. Re-applying an identical observation is
   a no-op (`apply` compares before writing, `domain_github.rs:315-318`).
 - **Concurrency**: commands are serialized in the domain with `expected_revision` read just before
@@ -5302,10 +5315,12 @@ truth = ["memory", "sqlite:branch_update"]
 - **Kind**: implicit, in memory. **Defined in**: `domain_merges.rs`. `due(state)` (`:38-74`) decides which PR is next. Per
   PR it keeps `waited`, `transient` (retries 30 s x 2^n, 6 attempts), `trouble`/`merge_trouble` (plus a problem card),
   `queued` (GitHub's merge queue), `action` (the "act on the checks" card), `pressed` and `bypass_refused`
-  (`domain_merges.rs:127-150`).
+  (`domain_merges.rs:127-150`); and `held`: until when GitHub's spent API limit holds a PR one of whose steps it
+  refused (`hold`, set from the reset GitHub gives, or the poll when it gives none). `merge_due` skips a held PR until
+  then, unless the user presses Merge again, which clears it like `waited`; the other PRs go on.
 - **Source of truth**: the domain for "what is due"; GitHub for the real state; everything else is lost on restart.
-- **Events and steps**: every domain commit wakes the loop (`domain.subscribe()`), or the pause (`poll`=60 s, or the
-  nearest retry). Steps of `step` (`domain_merges.rs:291-457`): read state; Merged: record; Closed or Open with another
+- **Events and steps**: every domain commit wakes the loop (`domain.subscribe()`), or the pause (`poll`=60 s, the
+  nearest retry, or the nearest reset of a held PR, `pause`). Steps of `step` (`domain_merges.rs:291-457`): read state; Merged: record; Closed or Open with another
   head: `Settled` **without recording anything**; conflict or failed checks: `hand_back` (system `Conflicts` feedback);
   checks that ask for action: card; pending/required checks: wait, or skip them if the user authorized and GitHub allows
   skipping; authorize (auto-merge) and claim; `still_due` right before `ready` and before `merge`; `merge` or
@@ -5313,11 +5328,40 @@ truth = ["memory", "sqlite:branch_update"]
 - **Rejected**: a command the domain rejects is logged and the step stays in `Wait` (`recorded`, `:658-669`).
 - **Since G7**: Closed or Open at another head is recorded before `Settled` (F-GH-9); a required review
   (`Status.review_required`) waits with one card (`review`, F-GH-7); GitHub's rate limit (`GhFailure::RateLimited`)
-  waits and never counts toward a card or a hand-back (F-GH-8).
-- **Concurrency**: one loop only (the `Merger` in `views/actions.rs:3981` is test-only). `still_due` is evaluated with no
+  waits and never counts toward a card or a hand-back (F-GH-8). Since the GitHub API limit work, a `gh pr merge` the
+  GraphQL limit refuses goes through REST at once (`github-gh/src/rest.rs`, `PUT .../pulls/{n}/merge` with the accepted
+  method and head, only while REST reports it open at that head and `clean`). When REST does not merge it, the failure
+  of `gh pr merge` stands and that PR is held until the reset GitHub gives (`held`); the merger steps nothing of it
+  before then, through REST or GraphQL, unless the user presses Merge again. Other PRs are stepped meanwhile: the
+  adapter answers a call to a spent API at once without sending it, and REST may still merge them.
+- **Concurrency**: one merge loop only (the `Merger` in `views/actions.rs:3981` is test-only); it also writes merge
+  verdicts, with no order against the verdict round (M-GH-15). `still_due` is evaluated with no
   `await` between it and `gh pr merge`; a cancellation that arrives during the `gh` call cannot be avoided.
 - **Persistence and restart**: `queued` is lost. A PR already in GitHub's merge queue goes through checks and
   `gh pr merge` again (which GitHub resolves). The retry counters are lost (6 attempts again).
+
+### M-GH-15 · Merge verdict round (`domain_verdicts::Reads`)
+
+```toml state-machine
+id = "M-GH-15"
+code = ["crates/engine-github/src/domain_verdicts.rs::Reads", "crates/engine-github/src/domain_verdicts.rs::refresh", "crates/engine-github/src/domain_verdicts.rs::run"]
+truth = ["memory"]
+```
+
+- **Kind**: implicit, in memory. One loop (`run`) reads what GitHub says of merging each delivered open PR at its
+  head and records it with `ObserveMergeVerdict` (the verdicts of M-GH-1). `Reads` keeps, per PR, when its verdict
+  was last read, and per host, until when GitHub's spent API limit holds the reads of that host's PRs.
+- **Events and steps**: every domain commit wakes it; otherwise it reads every delivered PR once per `every` (the PR
+  poll, 60 s). On a commit it reads only PRs with no verdict for their head, and those GitHub answered "unknown" at
+  most once per `every`. All due PRs are read together, with one query per repository made for this round
+  (`PrMerger::verdicts`); a read at another head than the PR's tells nothing of its head and records "unknown" for it,
+  read again within `every`. A read GitHub refuses for its limit records "unknown" and holds that host until the reset it gives
+  (or `every` when it gives none); the other hosts are read as before.
+- **Persistence and restart**: `Reads` is lost on restart: the first round reads every delivered PR again.
+- **Concurrency**: one verdict loop, and the merger also records the verdict it reads before a merge
+  (`domain_merges.rs`), with no order between them: a verdict either reads is recorded as it is, possibly over a newer
+  one, until the next read. A verdict is recorded only for the PR's current head (`ObserveMergeVerdict` refuses another
+  head or a PR no longer open).
 
 ### M-GH-4 · Open PR of a closed task (`OpenPrPending`, table `task_open_prs`)
 
@@ -5779,12 +5823,17 @@ Merge-button task: on top of that, GitHub's verdict on merging (`MergeVerdict`, 
 #### F-GH-8 · The GitHub API limit still raises technical cards: one per PR in the watcher and another per PR in the merger
 **Status**: FIXED in G7 (PR #606). `GhFailure::RateLimited` is GitHub's spent limit, told by typed signals
 only, never by `gh`'s words: an `HttpAnswer` that `rate_limited()` (429, or 403 with no requests left or a
-`retry-after`), or a GraphQL answer with an error of type `RATE_LIMITED` (`graphql_rate_limited`). `gh pr view`
-only prints text, so a failed read of the watcher or of the merger asks the same address through
-`gh api graphql --include` once, the call the watcher already made to tell a missing PR (`view_failure`,
-`limit_failure`, `github-gh/src/cli.rs`, `merges.rs`). It counts toward no card: the watcher logs it and reads again next
-round (reads and closes); the merger's `troubled` ignores it, and a merge, a `ready` or a read after a failed merge
-that hit it waits for the next poll instead of a retry that ends in a hand-back. Showing «waiting for the GitHub
+`retry-after`), or a GraphQL answer with an error of type `RATE_LIMIT` or `RATE_LIMITED` (`graphql_rate_limited`).
+`gh pr view` only prints text, so a failed single read of the watcher (`observe`) or a failed check of which PR
+answers at an address (`read_identity`) asks the same address through `gh api graphql --include` once, the call
+the watcher already made to tell a missing PR (`view_failure`, `github-gh/src/cli.rs`). Since the GitHub API limit
+work, any other failed GraphQL `gh` call, the merger's reads among them (`view_with_rest`, `merges.rs`), asks one
+`query{rateLimit}` at the host it went to (`limit_failure`, `cli.rs`). `Limits` (`github-gh/src/limit.rs`) keeps each
+host's GraphQL and REST limits apart until the reset GitHub gives, or `UNTIMED_WAIT_SECS` (60 s) when it gives none,
+and answers a call to a spent one at once; a call that names no host (inside a checkout) is held while its API is
+spent on any host. It counts toward no card: the watcher logs it and reads again next round (reads and closes);
+the merger's `troubled` ignores it and holds that PR until the reset (`hold`, M-GH-3; pressing Merge again steps it at
+once), so a merge, a `ready` or a read that hit it waits for the reset instead of a retry that ends in a hand-back. Showing «waiting for the GitHub
 API» on the task is not part of this fix. Tests: `domain_github::tests::githubs_api_limit_never_raises_a_card_in_the_watcher`,
 `domain_merges::tests::githubs_api_limit_never_raises_a_merge_card_or_hands_the_delivery_back`, and the
 classification in `github-gh` `cli_tests::githubs_rate_limit_is_told_apart_from_other_failures`. Ablation in the PR.

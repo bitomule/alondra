@@ -390,6 +390,12 @@ pub enum GithubChange {
     Conflict { number: u64 },
     /// The PR's conflicts are resolved: nothing the base requires is missing.
     Resolve { number: u64 },
+    /// GitHub refuses every merge for its spent API limit, through GraphQL and REST, for `for`
+    /// (a duration like 20m), and says when the limit resets.
+    RefuseMergesForLimit {
+        #[serde(rename = "for")]
+        wait: String,
+    },
 }
 
 #[derive(Debug, Deserialize)]
@@ -497,6 +503,7 @@ impl Scenario {
             match step {
                 Step::Advance { by } => drop(parse_duration(by)?),
                 Step::Rest { max } => drop(parse_duration(max)?),
+                Step::Github(GithubChange::RefuseMergesForLimit { wait }) => drop(parse_duration(wait)?),
                 _ => {}
             }
         }

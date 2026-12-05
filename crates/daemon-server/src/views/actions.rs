@@ -1460,6 +1460,10 @@ async fn close_on_github(state: &alondra_domain_model::DomainState, github: &dyn
         match github.pr_state(&pr.host, &pr.repository, number).await {
             Ok(alondra_domain_model::PrState::Merged) => return Err(refused_value(&Refusal::PrAlreadyMerged { number }, lang)),
             Ok(alondra_domain_model::PrState::Closed) => was_open = false,
+            Ok(alondra_domain_model::PrState::Open) | Err(_) if detail.rate_limited() => {
+                let resets = alondra_engine_ports::github::utc_minute(detail.resets_at().unwrap_or_else(|| alondra_engine_ports::github::now_secs() + 3600));
+                return Err(refused_value(&Refusal::GithubRateLimited { resets }, lang));
+            }
             Ok(alondra_domain_model::PrState::Open) | Err(_) => return Err(refused_value(&Refusal::GithubUnreachable, lang)),
         }
     }

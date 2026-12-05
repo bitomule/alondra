@@ -11,6 +11,7 @@ a-stopped-node-told-of-its-unpresented-pr-presents-it-and-the-merge-closes-its-t
 a-task-without-approved-specs-is-not-delivered-while-its-commit-lists-scenarios-as-not-validated	3.65
 a-task-without-stages-proposes-its-specs-on-its-plan-and-validates-them-itself	4.40
 a-validator-hands-a-conflicting-pull-request-to-the-implementer	5.88
+accepted-pull-requests-whose-merges-hit-the-github-limit-wait-for-the-reset	26.85
 an-implementer-who-writes-the-ledger-by-hand-cannot-deliver	6.34
 answer-waiting-for-a-slot-reaches-the-node-after-a-restart	1.76
 answering-one-pr-card-keeps-the-other	0.77

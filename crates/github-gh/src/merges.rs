@@ -2,7 +2,7 @@
 use crate::cli::GhCli;
 use crate::verdict::{CheckKind, classify, derive, explains_with_rules, gate};
 use alondra_domain_model::{MergeMethod, MergeVerdict, PrState, ProviderPrKey, PullRequest};
-use alondra_engine_ports::github::{Checks, GhFailure, HttpAnswer, MergeState, Pending, PrMerger, Status, pr_url};
+use alondra_engine_ports::github::{Checks, GhFailure, HttpAnswer, MergeState, Pending, PrMerger, Status, Verdicts, pr_url};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -16,7 +16,13 @@ fn merge_state(value: &Value) -> MergeState {
     }
 }
 
+/// The fields of a PR the merger reads before each step.
+const STATUS_FIELDS: &str = "state,headRefOid,headRefName,baseRefName,statusCheckRollup,mergeStateStatus,mergeable,reviewDecision,fullDatabaseId,id,url";
+const VERDICT_FIELDS: &str = "state,headRefOid,baseRefName,statusCheckRollup,mergeStateStatus,mergeable,reviewDecision,isDraft";
+
 impl GhCli {
+    /// `gh pr merge`, and through REST when GitHub's GraphQL limit refused it: the same method,
+    /// only at `head`.
     async fn gh_merge(&self, pr: &PullRequest, head: &str, method: MergeMethod, bypass: bool) -> Result<(), GhFailure> {
         let url = pr_url(&pr.host, &pr.repository, pr.number);
         let flag = match method {
@@ -26,7 +32,41 @@ impl GhCli {
         };
         let mut args = vec!["pr", "merge", &url, flag, "--match-head-commit", head];
         if bypass { args.push("--admin"); }
-        self.run(&args, None, Duration::from_secs(120)).await.map(|_| ())
+        let failure = match self.run(&args, None, Duration::from_secs(120)).await {
+            Ok(_) => return Ok(()),
+            Err(failure) if failure.rate_limited() => failure,
+            Err(failure) => return Err(failure),
+        };
+        match self.rest_merge(&pr.host, &pr.repository, pr.number, head, method).await {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(failure),
+            Err(rest) => Err(crate::limit::sooner(failure, rest)),
+        }
+    }
+
+    /// `gh pr view --json fields` of the PR, or through REST while GitHub's GraphQL limit is spent.
+    async fn view_with_rest(&self, pr: &PullRequest, fields: &str) -> Result<Value, GhFailure> {
+        let url = pr_url(&pr.host, &pr.repository, pr.number);
+        match self.run(&["pr", "view", &url, "--json", fields], None, Duration::from_secs(30)).await {
+            Ok(out) => serde_json::from_slice(&out).map_err(GhFailure::unreadable),
+            Err(failure) if failure.rate_limited() => self.rest_view(&pr.host, &pr.repository, pr.number).await
+                .map_err(|rest| crate::limit::sooner(failure, rest)),
+            Err(failure) => Err(failure),
+        }
+    }
+
+    /// The verdict for `pr` from what GitHub reports of it in `value`.
+    async fn verdict_of(&self, pr: &PullRequest, value: &Value) -> Result<MergeVerdict, GhFailure> {
+        let facts = alondra_engine_ports::github::pr_facts(value).map_err(GhFailure::Unreadable)?;
+        if facts.state != PrState::Open || facts.head != pr.head {
+            return Ok(MergeVerdict::Unknown);
+        }
+        let (required, bypassable) = if explains_with_rules(gate(value)) {
+            (self.required_checks(pr, &facts.base).await?, self.bypassable_checks(pr, &facts.base).await?)
+        } else {
+            (vec![], vec![])
+        };
+        Ok(derive(value, &required, &bypassable))
     }
 }
 
@@ -50,13 +90,7 @@ impl PrMerger for GhCli {
     }
     fn status<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Status> {
         Box::pin(async move {
-            let url = pr_url(&pr.host, &pr.repository, pr.number);
-            let out = match self.run(&["pr", "view", &url, "--json", "state,headRefOid,headRefName,baseRefName,statusCheckRollup,mergeStateStatus,mergeable,reviewDecision,fullDatabaseId,id,url"], None,
-                Duration::from_secs(30)).await {
-                Ok(out) => out,
-                Err(failure) => return Err(self.limit_failure(&pr.host, &pr.repository, pr.number, failure).await),
-            };
-            let value: Value = serde_json::from_slice(&out).map_err(GhFailure::unreadable)?;
+            let value = self.view_with_rest(pr, STATUS_FIELDS).await?;
             let facts = alondra_engine_ports::github::pr_facts(&value).map_err(GhFailure::Unreadable)?;
             Ok(Status { state: facts.state, head: facts.head, head_ref: value["headRefName"].as_str().unwrap_or_default().to_owned(), base: facts.base, checks: rollup(&value), passed: passed(&value),
                 merge_state: merge_state(&value), review_required: value["reviewDecision"].as_str() == Some("REVIEW_REQUIRED"), identity: facts.identity })
@@ -70,13 +104,8 @@ impl PrMerger for GhCli {
     }
     fn is_draft<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> {
         Box::pin(async move {
-            let url = pr_url(&pr.host, &pr.repository, pr.number);
-            let out = self.run(&["pr", "view", &url, "--json", "isDraft", "--jq", ".isDraft"], None, Duration::from_secs(30)).await?;
-            match String::from_utf8_lossy(&out).trim() {
-                "true" => Ok(true),
-                "false" => Ok(false),
-                other => Err(GhFailure::Unreadable(format!("GitHub did not say whether the PR is a draft: {other}"))),
-            }
+            let value = self.view_with_rest(pr, "isDraft").await?;
+            value["isDraft"].as_bool().ok_or_else(|| GhFailure::Unreadable(format!("GitHub did not say whether the PR is a draft: {}", value["isDraft"])))
         })
     }
     fn ready<'a>(&'a self, pr: &'a PullRequest, _expected: &'a ProviderPrKey) -> Pending<'a, ()> {
@@ -136,20 +165,38 @@ impl PrMerger for GhCli {
     }
     fn verdict<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, MergeVerdict> {
         Box::pin(async move {
-            let url = pr_url(&pr.host, &pr.repository, pr.number);
-            let out = self.run(&["pr", "view", &url, "--json",
-                "state,headRefOid,baseRefName,statusCheckRollup,mergeStateStatus,mergeable,reviewDecision,isDraft"], None, Duration::from_secs(30)).await?;
-            let value: Value = serde_json::from_slice(&out).map_err(GhFailure::unreadable)?;
-            let facts = alondra_engine_ports::github::pr_facts(&value).map_err(GhFailure::Unreadable)?;
-            if facts.state != PrState::Open || facts.head != pr.head {
-                return Ok(MergeVerdict::Unknown);
+            let value = self.view_with_rest(pr, VERDICT_FIELDS).await?;
+            self.verdict_of(pr, &value).await
+        })
+    }
+    /// One GraphQL query per repository, made for this round; a spent limit waits for its reset,
+    /// with no REST read.
+    fn verdicts<'a>(&'a self, prs: &'a [PullRequest]) -> Verdicts<'a> {
+        Box::pin(async move {
+            let mut repositories: Vec<(&str, &str)> = vec![];
+            for pr in prs {
+                if !repositories.contains(&(pr.host.as_str(), pr.repository.as_str())) {
+                    repositories.push((&pr.host, &pr.repository));
+                }
             }
-            let (required, bypassable) = if explains_with_rules(gate(&value)) {
-                (self.required_checks(pr, &facts.base).await?, self.bypassable_checks(pr, &facts.base).await?)
-            } else {
-                (vec![], vec![])
-            };
-            Ok(derive(&value, &required, &bypassable))
+            let mut read = BTreeMap::new();
+            for (host, repository) in repositories {
+                let of_repository: Vec<&PullRequest> = prs.iter().filter(|pr| pr.host == host && pr.repository == repository).collect();
+                let numbers: Vec<u64> = of_repository.iter().map(|pr| pr.number).collect();
+                for (number, _, value) in self.read_many(host, repository, &numbers).await {
+                    read.insert((host, repository, number), value);
+                }
+            }
+            let mut verdicts = Vec::with_capacity(prs.len());
+            for pr in prs {
+                let verdict = match read.remove(&(pr.host.as_str(), pr.repository.as_str(), pr.number)) {
+                    Some(Ok(value)) => self.verdict_of(pr, &value).await,
+                    Some(Err(failure)) => Err(failure),
+                    None => Ok(MergeVerdict::Unknown),
+                };
+                verdicts.push(verdict);
+            }
+            verdicts
         })
     }
     fn in_queue<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> {

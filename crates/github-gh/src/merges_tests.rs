@@ -126,3 +126,59 @@ async fn gh_reads_the_structured_default_branch_before_retargeting_a_pr() {
         assert!(matches!(gh.default_branch(&pr).await, Err(GhFailure::Unreadable(_))));
     }
 }
+
+/// A `gh` whose `gh pr merge` fails for GitHub's spent GraphQL limit, and whose REST API reports PR
+/// 7 of `ana/site` open at `HEAD` in `mergeable_state` and answers its merge with `put_status`.
+fn merge_with_graphql_spent(mergeable_state: &str, put_status: &str) -> (crate::test_support::Directory, GhCli, std::path::PathBuf, u64) {
+    let home = directory();
+    let (program, log, pr) = (home.join("gh"), home.join("calls"), home.join("pr.json"));
+    let reset = alondra_engine_ports::github::now_secs() + 1200;
+    std::fs::write(&pr, serde_json::json!({"state": "open", "head": {"sha": HEAD, "ref": "csv-export"}, "base": {"ref": "main"},
+        "mergeable": true, "mergeable_state": mergeable_state}).to_string()).unwrap();
+    std::fs::write(&program, format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> {log}\ncase \"$*\" in\n\
+        *rateLimit*) printf 'HTTP/2.0 200 OK\\r\\nX-Ratelimit-Remaining: 0\\r\\nX-Ratelimit-Reset: {reset}\\r\\n\\r\\n{{}}';;\n\
+        *\"-X PUT\"*) printf 'HTTP/2.0 {put_status}\\r\\nX-Ratelimit-Remaining: 4000\\r\\n\\r\\n{{\"merged\":true}}';;\n\
+        *\"repos/ana/site/pulls/7\") printf 'HTTP/2.0 200 OK\\r\\nX-Ratelimit-Remaining: 4000\\r\\n\\r\\n'; cat {pr};;\n\
+        *) echo 'GraphQL: API rate limit already exceeded for user ID 1.' >&2; exit 1;;\nesac\n", log = log.display(), pr = pr.display())).unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
+    (home, GhCli::at(program), log, reset)
+}
+
+fn site_pr() -> PullRequest {
+    PullRequest { id: "pr".into(), task_id: "t".into(), host: "github.com".into(), repository: "ana/site".into(),
+        number: 7, head: HEAD.into(), base: "main".into(), state: PrState::Open, merged_head: None,
+        allowed_methods: vec![MergeMethod::Squash], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(),
+        tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None }
+}
+
+// spec: legacy.github-api-limit/merge-through-rest-when-graphql-is-spent
+#[tokio::test]
+async fn a_merge_githubs_graphql_limit_refuses_goes_through_rest_with_the_same_method_at_the_same_head() {
+    let (_home, gh, log, _) = merge_with_graphql_spent("clean", "200 OK");
+    gh.merge(&site_pr(), &alondra_domain_model::ProviderPrKey("9007".into()), HEAD, MergeMethod::Squash).await.unwrap();
+    let calls = std::fs::read_to_string(&log).unwrap();
+    assert!(calls.contains(&format!("pr merge https://github.com/ana/site/pull/7 --squash --match-head-commit {HEAD}")), "gh pr merge goes first: {calls}");
+    assert!(calls.contains(&format!("api --include --hostname github.com -X PUT repos/ana/site/pulls/7/merge -f merge_method=squash -f sha={HEAD}")), "{calls}");
+}
+
+// spec: legacy.github-api-limit/merge-through-rest-when-graphql-is-spent
+#[tokio::test]
+async fn rest_merges_nothing_gh_would_not_merge_at_once_and_the_failure_of_gh_stands() {
+    for state in ["blocked", "unstable", "has_hooks", "behind", "dirty", "unknown", "draft"] {
+        let (_home, gh, log, reset) = merge_with_graphql_spent(state, "200 OK");
+        let failure = gh.merge(&site_pr(), &alondra_domain_model::ProviderPrKey("9007".into()), HEAD, MergeMethod::Squash).await.unwrap_err();
+        assert!(failure.rate_limited() && failure.resets_at() == Some(reset), "{state}: {failure:?}");
+        assert!(!std::fs::read_to_string(&log).unwrap().contains("-X PUT"), "a pull request {state} is not merged through REST");
+    }
+
+    let (_home, gh, _, _) = merge_with_graphql_spent("clean", "200 OK");
+    let failure = gh.merge(&site_pr(), &alondra_domain_model::ProviderPrKey("9007".into()), &"3".repeat(40), MergeMethod::Squash).await.unwrap_err();
+    assert!(failure.rate_limited(), "another head is not merged through REST: {failure:?}");
+
+    for refused in ["405 Method Not Allowed", "409 Conflict"] {
+        let (_home, gh, log, reset) = merge_with_graphql_spent("clean", refused);
+        let failure = gh.merge(&site_pr(), &alondra_domain_model::ProviderPrKey("9007".into()), HEAD, MergeMethod::Rebase).await.unwrap_err();
+        assert!(failure.rate_limited() && failure.resets_at() == Some(reset), "{refused}: {failure:?}");
+        assert!(std::fs::read_to_string(&log).unwrap().contains("-f merge_method=rebase"), "{refused}");
+    }
+}

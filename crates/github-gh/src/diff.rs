@@ -17,8 +17,12 @@ pub(crate) async fn head(gh: &GhCli, url: &str) -> Result<String, HeadError> {
 }
 
 pub(crate) async fn read(gh: &GhCli, url: &str) -> Result<PrDiff, DiffError> {
+    let args = ["pr", "diff", url];
+    if let Some(refusal) = gh.held(&args) {
+        return Err(DiffError::Start(refusal));
+    }
     let mut child = tokio::process::Command::new(gh.program())
-        .args(["pr", "diff", url])
+        .args(args)
         .stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true)
         .spawn().map_err(|error| DiffError::Start(GhFailure::Launch(error.kind(), error.to_string())))?;
     let stdout = child.stdout.take().expect("piped stdout");

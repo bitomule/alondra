@@ -842,7 +842,7 @@ async fn required_checks_are_read_from_githubs_http_status_and_its_rate_limit() 
     let none = api_gh(&home, "HTTP/2.0 200 OK", "HTTP/2.0 404 Not Found\\r\\nX-Ratelimit-Remaining: 4999");
     assert_eq!(none.required_checks(&pr, "main").await, Ok(vec![]));
     let limited = api_gh(&home, "HTTP/2.0 200 OK", "HTTP/2.0 403 Forbidden\\r\\nX-Ratelimit-Remaining: 0");
-    assert!(matches!(limited.required_checks(&pr, "main").await, Err(GhFailure::RateLimited(_))), "a rate limit is not «no rules»");
+    assert!(matches!(limited.required_checks(&pr, "main").await, Err(GhFailure::RateLimited(..))), "a rate limit is not «no rules»");
     let failing = api_gh(&home, "HTTP/2.0 502 Bad Gateway", "HTTP/2.0 404 Not Found");
     assert!(matches!(failing.required_checks(&pr, "main").await, Err(GhFailure::Http(502, _))));
 }
@@ -1313,11 +1313,11 @@ fn refused_with<T: std::fmt::Debug>(result: Result<T, StoreError>) -> String {
 async fn what_github_says_of_merging_is_recorded_and_decides_whether_the_delivery_can_be_accepted() {
     let (_home, domain, github) = presented("verdict", false);
     github.verdicts.lock().unwrap().insert(7, Ok(blocked(vec![MergeBlocker::ReviewRequired])));
-    crate::domain_verdicts::refresh(&*domain, &github, true).await.unwrap();
+    crate::domain_verdicts::refresh(&*domain, &github, true, Duration::from_secs(60), &mut Default::default()).await.unwrap();
     assert_eq!(domain.state().unwrap().merge_verdicts[&PrId::from("pr")].verdict, blocked(vec![MergeBlocker::ReviewRequired]));
     assert_eq!(refused_with(try_accept(&domain)), "merge_blocked");
     github.verdicts.lock().unwrap().insert(7, Ok(MergeVerdict::mergeable()));
-    crate::domain_verdicts::refresh(&*domain, &github, true).await.unwrap();
+    crate::domain_verdicts::refresh(&*domain, &github, true, Duration::from_secs(60), &mut Default::default()).await.unwrap();
     try_accept(&domain).unwrap();
 }
 
@@ -1326,7 +1326,7 @@ async fn a_merge_nobody_has_asked_github_about_is_unknown_and_stays_closed_while
     let (_home, domain, github) = presented_unread("verdict-unknown", false);
     assert_eq!(refused_with(try_accept(&domain)), "merge_unknown");
     github.verdicts.lock().unwrap().insert(7, Err("error connecting to api.github.com".into()));
-    crate::domain_verdicts::refresh(&*domain, &github, false).await.unwrap();
+    crate::domain_verdicts::refresh(&*domain, &github, false, Duration::from_secs(60), &mut Default::default()).await.unwrap();
     assert_eq!(domain.state().unwrap().merge_verdicts[&PrId::from("pr")].verdict, MergeVerdict::Unknown);
     assert_eq!(refused_with(try_accept(&domain)), "merge_unknown");
 }
@@ -1433,7 +1433,7 @@ async fn a_merge_github_holds_for_a_required_review_waits_for_it_with_the_accept
 /// hands the delivery back, however long it lasts.
 #[tokio::test]
 async fn githubs_api_limit_never_raises_a_merge_card_or_hands_the_delivery_back() {
-    let limit = || GhFailure::RateLimited("API rate limit exceeded for user ID 1.".into());
+    let limit = || GhFailure::RateLimited("API rate limit exceeded for user ID 1.".into(), None);
     let (_home, domain, github) = presented("rate-limited", false);
     accept(&domain);
     github.statuses.lock().unwrap().insert(7, Err(limit()));
@@ -1453,4 +1453,145 @@ async fn githubs_api_limit_never_raises_a_merge_card_or_hands_the_delivery_back(
     github.merges.lock().unwrap().remove(&7);
     merger.merge_due(&*domain, &github).await.unwrap();
     assert_eq!(github.merged.lock().unwrap().len(), 1, "once the limit resets it merges");
+}
+
+// spec: legacy.github-api-limit/rate-limited-merge-waits-for-the-reset
+/// A merge GitHub refuses for its spent limit waits for the reset GitHub gives: the PR is not read
+/// or merged again before it, nothing goes back to its node, no card is raised, and the merge goes
+/// through by itself once the limit resets.
+#[test]
+fn a_merge_refused_for_the_spent_limit_waits_for_its_reset_and_then_merges_by_itself() {
+    // The checks run outside the virtual runtime: what it measured is asserted once it has ended.
+    let seen = alondra_core::clock::VirtualRuntime::new(1_000_000).unwrap().block_on(async {
+        let resets = alondra_engine_ports::github::now_secs() + 20 * 60;
+        let (_home, domain, github) = presented("rate-limited-reset", false);
+        accept(&domain);
+        github.open(7, HEAD, Checks::Passed);
+        github.merges.lock().unwrap().insert(7, Err(GhFailure::RateLimited("API rate limit already exceeded for user ID 1.".into(), Some(resets))));
+        let mut merger = Merger::with(Duration::from_secs(60), Duration::from_secs(15 * 60));
+        let waits_at_first = merger.merge_due(&*domain, &github).await.unwrap();
+        let first_calls = github.calls.lock().unwrap().clone();
+        let reads = github.reads.load(std::sync::atomic::Ordering::SeqCst);
+        let mut waits = vec![];
+        for _ in 0..19 {
+            alondra_core::clock::advance(Duration::from_secs(60)).await;
+            waits.push(merger.merge_due(&*domain, &github).await.unwrap());
+        }
+        let calls_before_reset = github.calls.lock().unwrap().clone();
+        let reads_before_reset = github.reads.load(std::sync::atomic::Ordering::SeqCst) - reads;
+        let quiet_before_reset = problems(&domain).is_empty() && feedback(&domain).is_empty() && accepted(&domain);
+        github.merges.lock().unwrap().remove(&7);
+        alondra_core::clock::advance(Duration::from_secs(61)).await;
+        merger.merge_due(&*domain, &github).await.unwrap();
+        let merged = github.merged.lock().unwrap().len();
+        let quiet_after = problems(&domain).is_empty() && feedback(&domain).is_empty();
+        (waits_at_first, first_calls, waits, calls_before_reset, reads_before_reset, quiet_before_reset, merged, quiet_after)
+    });
+    let (waits_at_first, first_calls, waits, calls_before_reset, reads_before_reset, quiet_before_reset, merged, quiet_after) = seen;
+    assert!(waits_at_first && waits.iter().all(|waits| *waits), "it waits");
+    assert_eq!(first_calls, ["merge 7"], "one merge, refused for the limit");
+    assert_eq!(calls_before_reset, ["merge 7"], "no merge is tried again before the reset");
+    assert_eq!(reads_before_reset, 0, "nor is the PR read");
+    assert!(quiet_before_reset, "nothing goes back to its node and no card is raised");
+    assert_eq!(merged, 1, "once the limit resets it merges");
+    assert!(quiet_after);
+}
+
+// spec: legacy.github-api-limit/rate-limited-merge-waits-for-the-reset
+/// A merge whose read GitHub refused for its spent limit waits for the reset without reading the
+/// pull request again, and is looked at once when the user presses Merge again: the wait holds only
+/// that pull request, and only until someone asks for it.
+#[test]
+fn pressing_merge_again_steps_a_merge_that_waits_for_the_reset() {
+    let seen = alondra_core::clock::VirtualRuntime::new(1_000_000).unwrap().block_on(async {
+        let resets = alondra_engine_ports::github::now_secs() + 20 * 60;
+        let (_home, domain, github) = presented("rate-limited-pressed", false);
+        accept(&domain);
+        github.statuses.lock().unwrap().insert(7, Err(GhFailure::RateLimited("API rate limit already exceeded for user ID 1.".into(), Some(resets))));
+        let mut merger = Merger::with(Duration::from_secs(60), Duration::from_secs(15 * 60));
+        merger.merge_due(&*domain, &github).await.unwrap();
+        let reads = github.reads.load(std::sync::atomic::Ordering::SeqCst);
+        alondra_core::clock::advance(Duration::from_secs(120)).await;
+        merger.merge_due(&*domain, &github).await.unwrap();
+        let read_while_held = github.reads.load(std::sync::atomic::Ordering::SeqCst) - reads;
+        github.open(7, HEAD, Checks::Passed);
+        command(&domain, user(), "again", Command::AuthorizeMerge { authorization_id: "again".into(),
+            presentation_id: "d".into(), pr_id: "pr".into(), expected_head: HEAD.into(), method: MergeMethod::Merge, despite_pending_message: false });
+        merger.merge_due(&*domain, &github).await.unwrap();
+        (read_while_held, github.merged.lock().unwrap().len())
+    });
+    assert_eq!(seen.0, 0, "the held pull request is not read again on its own before the reset");
+    assert_eq!(seen.1, 1, "the new press merges it without waiting for the reset");
+}
+
+/// GitHub for a delivery while both of its limits are spent: every read answers the limit.
+struct SpentObserver;
+
+impl alondra_engine_ports::github::PrObserver for SpentObserver {
+    fn observe<'a>(&'a self, _host: &'a str, _repository: &'a str, _number: u64) -> alondra_engine_ports::github::Observed<'a> {
+        Box::pin(async { Err(GhFailure::RateLimited("API rate limit already exceeded for user ID 1.".into(), Some(1_800_000_000))) })
+    }
+}
+
+// spec: legacy.github-api-limit/delivery-while-the-limit-is-spent
+/// The final delivery's read of its pull request fails with GitHub's limit as a typed failure, with
+/// its reset, so the server tells the node the limit and its reset instead of GitHub being unreachable.
+#[tokio::test]
+async fn a_final_delivery_github_refuses_for_its_limit_fails_with_the_typed_limit_and_its_reset() {
+    let (_home, domain, _github) = presented_unread("delivery-spent", false);
+    let world = std::sync::Arc::new(crate::github_world::GithubWorld::new());
+    let github = alondra_engine_ports::github::GitHub::of(world);
+    let failed = crate::domain_github::catch_up_task_using(&*domain, &github, &SpentObserver, &"t".into(), true).await.unwrap_err();
+    let limit = failed.chain().find_map(|cause| cause.downcast_ref::<GhFailure>());
+    assert_eq!(limit.and_then(GhFailure::resets_at), Some(1_800_000_000), "{failed:#}");
+    assert!(limit.is_some_and(GhFailure::rate_limited), "{failed:#}");
+}
+
+/// A `gh` whose GraphQL limit is spent and whose REST API reports PR 7 of `owner/repo` open and
+/// clean at [`HEAD`]; REST's merge answers 200, and the PR then reads as merged. Only the shell's
+/// own commands run: the test may start no other program.
+fn graphql_spent_gh(home: &Home) -> (GhCli, std::path::PathBuf) {
+    let (program, log) = (home.0.join("gh"), home.0.join("calls"));
+    let pr = |state: &str, merged: bool| serde_json::json!({"id": 7, "node_id": "PR_7", "html_url": "https://github.com/owner/repo/pull/7", "number": 7,
+        "state": state, "merged": merged, "draft": false, "title": "Work", "body": "", "mergeable": true, "mergeable_state": "clean",
+        "head": {"ref": "work", "sha": HEAD}, "base": {"ref": "main", "sha": "2222222222222222222222222222222222222222"}}).to_string();
+    let (open, merged) = (pr("open", false), pr("closed", true));
+    let reset = alondra_engine_ports::github::now_secs() + 1200;
+    let ok = "printf 'HTTP/2.0 200 OK\\r\\nX-Ratelimit-Remaining: 4000\\r\\n\\r\\n'";
+    std::fs::write(&program, format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> {log}\ncase \"$*\" in\n\
+        *rateLimit*) printf 'HTTP/2.0 200 OK\\r\\nX-Ratelimit-Remaining: 0\\r\\nX-Ratelimit-Reset: {reset}\\r\\n\\r\\n%s' '{{\"data\":{{\"rateLimit\":{{\"remaining\":0}}}}}}';;\n\
+        *\"-X PUT\"*) : > {dir}/merged; {ok}; printf '%s' '{{\"merged\":true}}';;\n\
+        *check-runs*) {ok}; printf '%s' '{{\"check_runs\":[]}}';;\n\
+        *commits/*/status*) {ok}; printf '%s' '{{\"state\":\"success\",\"statuses\":[]}}';;\n\
+        *rules/branches*) {ok}; printf '[]';;\n\
+        *protection*) printf 'HTTP/2.0 404 Not Found\\r\\nX-Ratelimit-Remaining: 4000\\r\\n\\r\\n%s' '{{\"message\":\"Branch not protected\"}}';;\n\
+        *\"repos/owner/repo/pulls/7\") {ok}; if [ -f {dir}/merged ]; then printf '%s' '{merged}'; else printf '%s' '{open}'; fi;;\n\
+        *\"repos/owner/repo\") {ok}; printf '%s' '{{\"allow_squash_merge\":true,\"allow_merge_commit\":true,\"allow_rebase_merge\":false}}';;\n\
+        *) echo 'GraphQL: API rate limit already exceeded for user ID 1.' >&2; exit 1;;\nesac\n", log = log.display(), dir = home.0.display())).unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
+    (GhCli::at(program), log)
+}
+
+// spec: legacy.github-api-limit/merge-through-rest-when-graphql-is-spent
+/// An accepted pull request whose merge GitHub's GraphQL limit refuses is merged through REST at
+/// its head, recorded merged when REST reports it so, and no card reaches the user.
+#[tokio::test]
+async fn a_merge_the_graphql_limit_refuses_is_merged_through_rest_and_recorded_with_no_card() {
+    let (home, domain, _) = presented("rest-merge", false);
+    let (gh, log) = graphql_spent_gh(&home);
+    accept(&domain);
+    let mut merger = Merger::with(Duration::from_secs(3600), Duration::from_secs(3600));
+    for _ in 0..3 {
+        if task(&domain) == TaskState::Closing {
+            break;
+        }
+        merger.merge_due(&*domain, &gh).await.unwrap();
+    }
+    let calls = std::fs::read_to_string(&log).unwrap();
+    assert!(calls.lines().any(|call| call.contains("-X PUT repos/owner/repo/pulls/7/merge") && call.contains(&format!("-f sha={HEAD}"))), "{calls}");
+    let state = domain.state().unwrap();
+    let pr = &state.pull_requests[&PrId::from("pr")];
+    assert_eq!((pr.state, pr.merged_head.as_deref()), (PrState::Merged, Some(HEAD)), "REST's merge is recorded: {calls}");
+    assert_eq!(task(&domain), TaskState::Closing, "{:?}", state.tasks[&TaskId::from("t")]);
+    assert!(problems(&domain).is_empty() && feedback(&domain).is_empty(), "no card: {:?} {:?}", problems(&domain), feedback(&domain));
 }

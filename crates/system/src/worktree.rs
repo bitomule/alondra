@@ -170,16 +170,24 @@ pub async fn leftovers_in(dir: &Path) -> Option<String> {
     (!parts.is_empty()).then(|| format!("{} in {}", parts.join(" and "), dir.display()))
 }
 
-/// The remote's default branch as `origin/<name>`: origin/HEAD, else what GitHub names it.
+/// The remote's default branch as `origin/<name>`: origin/HEAD, else the branch the remote's HEAD
+/// names, asked of the remote itself with `git ls-remote`, which spends nothing of GitHub's API limit.
 pub(crate) async fn default_branch(dir: &Path) -> Option<String> {
     if let Some(head) = git(dir, &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]).await {
         return Some(head);
     }
-    let gh = Command::new("gh").current_dir(dir).args(["repo", "view", "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name"])
-        .kill_on_drop(true).output();
-    let out = clock::timeout(std::time::Duration::from_secs(20), gh).await.ok()?.ok()?;
-    let name = String::from_utf8_lossy(&out.stdout).trim().to_owned();
-    (out.status.success() && !name.is_empty()).then(|| format!("origin/{name}"))
+    let remote = Command::new("git").arg("-C").arg(dir).args(["ls-remote", "--symref", "origin", "HEAD"]).kill_on_drop(true).output();
+    let out = clock::timeout(std::time::Duration::from_secs(20), remote).await.ok()?.ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    remote_head(&String::from_utf8_lossy(&out.stdout)).map(|name| format!("origin/{name}"))
+}
+
+/// The branch `git ls-remote --symref <remote> HEAD` says the remote's HEAD points to.
+fn remote_head(listed: &str) -> Option<String> {
+    listed.lines().find_map(|line| line.strip_prefix("ref: refs/heads/")?.strip_suffix("\tHEAD").map(str::to_owned))
+        .filter(|name| !name.is_empty())
 }
 
 /// Whether the worktree's HEAD is on the remote's default branch, after fetching it; `None` when
@@ -884,6 +892,24 @@ mod tests {
     fn run(dir: &Path, args: &[&str]) {
         let out = std::process::Command::new("git").arg("-C").arg(dir).args(args).output().unwrap();
         assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    }
+
+    /// A checkout whose clone never set `origin/HEAD` learns the default branch from the remote
+    /// itself, with git and no call to GitHub's API.
+    #[tokio::test]
+    async fn without_origin_head_the_default_branch_is_the_one_the_remotes_head_names() {
+        let root = crate::test_support::Directory::new();
+        std::fs::create_dir_all(&*root).unwrap();
+        run(&root, &["init", "-q", "--bare", "-b", "trunk", "remote.git"]);
+        run(&root, &["init", "-q", "-b", "trunk", "repo"]);
+        let repo = root.join("repo");
+        run(&repo, &["-c", "user.email=test@example.invalid", "-c", "user.name=Test", "commit", "-q", "--allow-empty", "-m", "base"]);
+        run(&repo, &["remote", "add", "origin", root.join("remote.git").to_str().unwrap()]);
+        run(&repo, &["push", "-q", "origin", "trunk"]);
+        assert_eq!(git(&repo, &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]).await, None, "the fixture has no origin/HEAD");
+        assert_eq!(default_branch(&repo).await.as_deref(), Some("origin/trunk"));
+        assert_eq!(remote_head("ref: refs/heads/main\tHEAD\n0123456789abcdef0123456789abcdef01234567\tHEAD\n").as_deref(), Some("main"));
+        assert_eq!(remote_head("0123456789abcdef0123456789abcdef01234567\tHEAD\n"), None);
     }
 
     /// A worktree where `git status` takes `seconds`: git asks a file-system monitor hook, kept

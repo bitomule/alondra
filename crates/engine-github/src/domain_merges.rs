@@ -170,6 +170,9 @@ pub struct Merger {
     pressed: BTreeMap<PrId, AuthorizationId>,
     /// PRs whose merge past their required checks GitHub refused: they wait for the checks.
     bypass_refused: BTreeSet<PrId>,
+    /// PRs a step of which GitHub refused for its spent API limit, until it resets: none is
+    /// stepped again before then, unless the user presses Merge again.
+    held: BTreeMap<PrId, Instant>,
 }
 
 impl Default for Merger {
@@ -182,7 +185,7 @@ impl Merger {
     pub fn with(poll: Duration, give_up: Duration) -> Self {
         Self { poll, give_up, first_retry: FIRST_MERGE_RETRY, waited: BTreeMap::new(), transient: BTreeMap::new(),
             trouble: BTreeMap::new(), merge_trouble: BTreeMap::new(), queued: BTreeSet::new(), action: BTreeMap::new(), review: BTreeMap::new(),
-            pressed: BTreeMap::new(), bypass_refused: BTreeSet::new() }
+            pressed: BTreeMap::new(), bypass_refused: BTreeSet::new(), held: BTreeMap::new() }
     }
 
     /// Merges what is due. `true` while something waits, so the caller looks again.
@@ -191,6 +194,7 @@ impl Merger {
         let due = due(&*domain.state());
         let open: BTreeSet<_> = due.iter().map(|item| item.pr.id.clone()).collect();
         self.forget_all_but(domain, &open);
+        self.held.retain(|_, until| clock::instant() < *until);
         for item in due {
             let now = clock::instant();
             // A new authorization is the user pressing Merge again: it is looked at now, not after
@@ -199,8 +203,10 @@ impl Merger {
                 && self.pressed.insert(item.pr.id.clone(), authorization.clone()).is_some_and(|before| before != *authorization)
             {
                 self.waited.remove(&item.pr.id);
+                self.held.remove(&item.pr.id);
             }
-            if self.transient.get(&item.pr.id).is_some_and(|retry| now < retry.at)
+            if self.held.get(&item.pr.id).is_some_and(|until| now < *until)
+                || self.transient.get(&item.pr.id).is_some_and(|retry| now < retry.at)
                 || self.waited.get(&item.pr.id).is_some_and(|at| now.duration_since(*at) < self.poll)
             {
                 waiting = true;
@@ -226,7 +232,17 @@ impl Merger {
     /// How long the loop sleeps while something waits: the poll, or less when a merge retry is due sooner.
     pub fn pause(&self) -> Duration {
         let now = clock::instant();
-        self.transient.values().filter(|retry| retry.at > now).map(|retry| retry.at - now).fold(self.poll, Duration::min)
+        self.transient.values().map(|retry| retry.at).chain(self.held.values().copied())
+            .filter(|at| *at > now).map(|at| at - now).fold(self.poll, Duration::min)
+    }
+
+    /// GitHub refused a step of `pr` for its spent API limit: `pr` is not stepped again before it
+    /// resets, or before the poll when GitHub did not say when. Other PRs go on: while a limit is
+    /// spent the adapter sends no call of it to GitHub, and the other API may still answer for them.
+    fn hold(&mut self, pr: &PullRequest, failure: &GhFailure) {
+        let wait = failure.resets_at().map_or(self.poll, |reset| Duration::from_secs(reset.saturating_sub(alondra_engine_ports::github::now_secs()) + 1));
+        log!("GitHub's API limit is spent: merging {} waits {} s, until it resets ({failure})", pr.id, wait.as_secs());
+        self.held.insert(pr.id.clone(), clock::instant() + wait);
     }
 
     async fn retarget_stack(&mut self, domain: &dyn Runtime, github: &impl PrMerger, item: &Due, key: &ProviderPrKey, status: Status) -> Result<Option<Status>> {
@@ -557,12 +573,15 @@ impl Merger {
             return Ok(Step::Wait);
         }
         if failure.rate_limited() {
-            log!("GitHub's API limit is spent: merging {} waits for it ({failure})", pr.id);
+            self.hold(pr, failure);
             return Ok(Step::Wait);
         }
         let status = match github.status(pr).await {
             Ok(status) => status,
-            Err(read) if read.rate_limited() => return Ok(Step::Wait),
+            Err(read) if read.rate_limited() => {
+                self.hold(pr, &read);
+                return Ok(Step::Wait);
+            }
             Err(_) => return self.retry(domain, item, failure),
         };
         match status.state {
@@ -591,7 +610,10 @@ impl Merger {
             match github.required_checks(pr, &status.base).await {
                 Ok(required) if required.iter().any(|check| !status.passed.contains(check)) => return Ok(Step::Wait),
                 Ok(_) => {}
-                Err(read) if read.rate_limited() => return Ok(Step::Wait),
+                Err(read) if read.rate_limited() => {
+                    self.hold(pr, &read);
+                    return Ok(Step::Wait);
+                }
                 Err(_) => return self.retry(domain, item, failure),
             }
         }
@@ -617,6 +639,7 @@ impl Merger {
             return Ok(Step::Wait);
         }
         if failure.rate_limited() {
+            self.hold(&item.pr, failure);
             return Ok(Step::Wait);
         }
         if failure.timed_out() {
@@ -674,7 +697,7 @@ impl Merger {
     /// limit never does: it resets by itself.
     fn troubled(&mut self, domain: &dyn Runtime, pr: &PullRequest, failure: &GhFailure) {
         if failure.rate_limited() {
-            log!("GitHub's API limit is spent: {} is read again later ({failure})", pr.id);
+            self.hold(pr, failure);
             return;
         }
         let trouble = self.trouble.entry(pr.id.clone()).or_insert_with(|| Trouble { count: 0, since: clock::instant(), card: None });
@@ -694,6 +717,7 @@ impl Merger {
         self.transient.remove(pr);
         self.queued.remove(pr);
         self.bypass_refused.remove(pr);
+        self.held.remove(pr);
         let cards = [self.trouble.remove(pr).and_then(|t| t.card), self.merge_trouble.remove(pr).and_then(|t| t.card),
             self.action.remove(pr), self.review.remove(pr)];
         for card in cards.into_iter().flatten() {
@@ -703,7 +727,7 @@ impl Merger {
 
     fn forget_all_but(&mut self, domain: &dyn Runtime, due: &BTreeSet<PrId>) {
         let known: BTreeSet<PrId> = self.waited.keys().chain(self.pressed.keys()).chain(self.transient.keys()).chain(self.queued.iter())
-            .chain(self.bypass_refused.iter()).chain(self.trouble.keys()).chain(self.merge_trouble.keys())
+            .chain(self.bypass_refused.iter()).chain(self.held.keys()).chain(self.trouble.keys()).chain(self.merge_trouble.keys())
             .chain(self.action.keys()).chain(self.review.keys()).cloned().collect();
         for pr in known.difference(due) {
             self.forget(domain, pr);
@@ -711,7 +735,7 @@ impl Merger {
     }
 
     pub fn tracked(&self) -> usize {
-        self.waited.len() + self.pressed.len() + self.transient.len() + self.queued.len() + self.bypass_refused.len() + self.trouble.len()
+        self.waited.len() + self.pressed.len() + self.transient.len() + self.queued.len() + self.bypass_refused.len() + self.held.len() + self.trouble.len()
             + self.merge_trouble.len() + self.action.len() + self.review.len()
     }
 }
@@ -1017,6 +1041,14 @@ impl PrMerger for FakeGithub {
         self.calls.lock_or_recover("a test's fixture").push(format!("required {}", pr.number));
         let required = self.required.lock_or_recover("a test's fixture").get(&pr.number).cloned().unwrap_or(Ok(vec![]));
         Box::pin(async move { required })
+    }
+    /// One call for the round, as the real adapter reads them all together.
+    fn verdicts<'a>(&'a self, prs: &'a [PullRequest]) -> alondra_engine_ports::github::Verdicts<'a> {
+        let numbers: Vec<String> = prs.iter().map(|pr| pr.number.to_string()).collect();
+        self.calls.lock_or_recover("a test's fixture").push(format!("verdicts {}", numbers.join(" ")));
+        let verdicts = prs.iter().map(|pr| self.verdicts.lock_or_recover("a test's fixture").get(&pr.number).cloned()
+            .unwrap_or(Ok(MergeVerdict::mergeable()))).collect();
+        Box::pin(async move { verdicts })
     }
     fn verdict<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, MergeVerdict> {
         self.calls.lock_or_recover("a test's fixture").push(format!("verdict {}", pr.number));

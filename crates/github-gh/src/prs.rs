@@ -53,7 +53,27 @@ impl Gh for GhCli {
     }
 
     fn view<'a>(&'a self, url: &'a str) -> Read<'a, Option<Value>> {
-        Box::pin(async move { self.json(&["pr", "view", url, "--json", FIELDS]).await.ok() })
+        Box::pin(async move { self.read(url).await.ok() })
+    }
+
+    /// `gh pr view`, or through REST while GitHub's GraphQL limit is spent.
+    fn read<'a>(&'a self, url: &'a str) -> Read<'a, Result<Value, GhFailure>> {
+        Box::pin(async move {
+            match self.run(&["pr", "view", url, "--json", FIELDS], None, LIMIT).await {
+                Ok(out) => serde_json::from_slice(&out).map_err(GhFailure::unreadable),
+                Err(failure) if failure.rate_limited() => {
+                    let Some((host, repository, number)) = alondra_engine_ports::github::address(url) else { return Err(failure) };
+                    self.rest_view(&host, &repository, number).await.map_err(|rest| crate::limit::sooner(failure, rest))
+                }
+                Err(failure) => Err(failure),
+            }
+        })
+    }
+
+    /// One GraphQL query for the repository's pull requests; a spent limit waits for its reset,
+    /// with no REST read.
+    fn view_many<'a>(&'a self, host: &'a str, repository: &'a str, numbers: &'a [u64]) -> Read<'a, Vec<(u64, Result<Value, GhFailure>)>> {
+        Box::pin(async move { self.read_many(host, repository, numbers).await.into_iter().map(|(number, _, view)| (number, view)).collect() })
     }
 
     /// One search across every owner: a call per repo would cost one request each.

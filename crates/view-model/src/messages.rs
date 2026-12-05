@@ -58,7 +58,7 @@ impl OutcomeKind {
 impl Outcome {
     pub fn refused(refusal: &Refusal, lang: Lang) -> Self {
         let kind = match refusal {
-            Refusal::StorageUnavailable | Refusal::GithubUnreachable => OutcomeKind::Failed,
+            Refusal::StorageUnavailable | Refusal::GithubUnreachable | Refusal::GithubRateLimited { .. } => OutcomeKind::Failed,
             _ => OutcomeKind::Refused,
         };
         Self { kind, title: refusal_text(refusal, lang), body: None, next: None }
@@ -148,7 +148,7 @@ mod tests {
             Refusal::PrClosed { number: 1 }, Refusal::PrAlreadyMerged { number: 1 }, Refusal::PrSuperseded, Refusal::PrDetached, Refusal::PrUncheckable, Refusal::PrNotCheckedYet, Refusal::NewerResult, Refusal::UnansweredMessage, Refusal::PendingUserMessage, Refusal::UserMessageUnavailable, Refusal::AlreadyAnswered, Refusal::Withdrawn,
             Refusal::ClarificationPending, Refusal::TaskNotActive, Refusal::TaskClosing, Refusal::Changed, Refusal::NotForYou,
             Refusal::NodeUnreachable { node: "n".into() }, Refusal::NothingToInterrupt, Refusal::DeviceNotApproved, Refusal::StorageUnavailable,
-            Refusal::GithubUnreachable, Refusal::NoLongerAvailable, Refusal::DefaultAccountStays { name: "n".into() },
+            Refusal::GithubUnreachable, Refusal::GithubRateLimited { resets: "2027-01-15 08:00 UTC".into() }, Refusal::NoLongerAvailable, Refusal::DefaultAccountStays { name: "n".into() },
             Refusal::LastAccountOn { name: "n".into() }, Refusal::AccountInUse { name: "n".into() },
         ];
         for refusal in all {
