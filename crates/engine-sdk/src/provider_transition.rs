@@ -545,6 +545,10 @@ fn current_target_model(domain:&dyn Runtime,plan:&Plan)->Result<ModelSelection,D
     catalog.resolve(&alondra_core::model_selection::ModelCandidate{model:plan.target_model.model.model.clone(),reasoning_effort:plan.target_model.reasoning_effort.clone()})
         .map_err(|reason|DomainError::new("model_unavailable",reason))
 }
+/// The refusals of a new role's start that last only until an account has quota or a session again,
+/// and its models were read again: the change of role waits for one, as an automatic launch does, and
+/// tries again on the next look.
+const WAITS_FOR_ACCOUNT:[&str;3]=["account_unavailable","account_check_in_progress","model_catalog_unavailable"];
 /// The refusals the start of a moved task or of a new role gets again however often it is tried: its context does not
 /// fit the destination, its model is no longer offered there, or the account cannot take it until
 /// the user acts.
@@ -734,7 +738,14 @@ pub async fn advance(domain:&Arc<dyn Runtime>,task:&TaskId)->Result<Phase,Domain
                             abort_for_ended_task(&**domain,&change)?;
                             return Ok(Phase::Aborted)
                         }
-                        start_target(domain,plan,serde_json::from_value(change.facts.clone()).map_err(failure)?)?;
+                        match start_target(domain,plan,serde_json::from_value(change.facts.clone()).map_err(failure)?){
+                            Err(error) if plan.kind==Kind::Stage && WAITS_FOR_ACCOUNT.contains(&error.code.as_str())=>{
+                                log!("the change of role of {task} waits for an account to start its {} on: {}",plan.role.map_or("next agent",|role|role.as_str()),error.message);
+                                domain.gate().not_started(&alondra_engine_ports::admission::Key::Task(task.clone()));
+                                return Ok(Phase::ContextReady)
+                            }
+                            started=>started?,
+                        }
                         if plan.kind==Kind::Stage{record_stage_launch(&**domain,plan);}
                         return Ok(Phase::TargetAdmitted)
                     }
