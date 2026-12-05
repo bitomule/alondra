@@ -50,6 +50,7 @@ const defaultTurn = [{ thought: 'Thinking about it' }, { message: 'Hello from An
 const state = { model: 'gemini-4-carbon', level: 'medium', mode: 'default', session: env.ALONDRA_FAKE_AGY_SESSION_ID ?? 'fixture-acp-session-1', prompts: 0, requests: 0, tools: 0, ignoringTerm: false };
 const MODELS = { 'gemini-4-carbon': 'Gemini 4 Carbon', 'gemini-4-neon': 'Gemini 4 Neon', 'fixture-model-extra': 'Fixture Extra' };
 const LEVELS = { 'gemini-4-carbon': ['low', 'medium', 'high'], 'gemini-4-neon': ['low', 'medium', 'high', 'xhigh'], 'fixture-model-extra': ['low', 'medium', 'extra'] };
+// assumption: agy offers an `auto` mode.
 const MODES = (env.ALONDRA_FAKE_AGY_MODES ?? 'default,accept-edits,plan').split(',');
 const configOptions = () => [
   { id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: state.model, options: Object.entries(MODELS).map(([value, name]) => ({ value, name })) },
@@ -108,6 +109,7 @@ async function runPrompt(id) {
     if (step.permission) {
       const request = String(++state.requests);
       const options = step.permission.options ?? [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'deny', name: 'Deny', kind: 'reject_once' }];
+      // assumption: agy names a tool of Alondra's MCP server `mcp_alondra_<tool>`.
       const call = { ...executeCall(step.permission.command ?? 'make test'), ...(step.permission.name ? { name: step.permission.name, title: step.permission.name } : {}) };
       update(call);
       const answered = answerRequest(request);
@@ -128,6 +130,8 @@ async function runPrompt(id) {
       finish('cancelled');
       return;
     }
+    // assumption: agy answers a prompt with a JSON-RPC error carrying structured `data`.
+    // assumption: a used-up quota arrives as an error whose structured `data` has the shape a test gives it.
     if (step.error) { if (current === mine) current = undefined; refuse(id, step.error.code, step.error.message ?? 'fixture error', step.error.data); return; }
     if (step.end) { finish(step.end); return; }
   }
