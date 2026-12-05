@@ -7,7 +7,7 @@ use super::templates::Catalog;
 use super::time;
 
 /// At most this much of the log is read, however long the window.
-pub const READ_CAP: u64 = 64 * 1024 * 1024;
+pub const READ_CAP: u64 = 128 * 1024 * 1024;
 const CHUNK: u64 = 1024 * 1024;
 
 #[derive(Debug, Default, PartialEq, Eq)]
