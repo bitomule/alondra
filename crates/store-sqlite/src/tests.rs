@@ -2724,6 +2724,32 @@ fn a_continuation_and_the_worktree_it_was_handed_survive_a_restart() {
 }
 
 #[test]
+fn an_ended_task_whose_worktree_was_hidden_while_it_closed_loads_valid_once_the_folder_is_gone() {
+    let fixture = Fixture::new();
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    seeded(&mut store);
+    let root = crate::test_support::Directory::new();
+    let worktree = alondra_engine_doubles::worktrees::testing::task_worktree(&root, "goal");
+    execute(&mut store, &Actor::System, "worktree", Command::RecordTaskWorktree {
+        task_id: "task-1".into(), path: worktree.to_str().unwrap().into(), origin: WorktreeOrigin::Task, branch: Some("worktree-goal".into()),
+    });
+    std::fs::remove_dir_all(&worktree).unwrap();
+    std::fs::create_dir(&worktree).unwrap();
+    drop(store);
+
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    execute(&mut store, &user(), "cancel", Command::CancelTask { task_id: "task-1".into(), reason: None });
+    execute(&mut store, &Actor::System, "node-end", Command::RecordNodeEnd { task_id: "task-1".into(), end: NodeEnd::Closed, agent_id: Some("agent-1".into()) });
+    assert!(store.load().unwrap().tasks[&"task-1".into()].state.terminal());
+    std::fs::remove_dir(&worktree).unwrap();
+    drop(store);
+
+    let state = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap().load().unwrap();
+    state.validate().unwrap();
+    assert_eq!(state.tasks[&"task-1".into()].worktrees[worktree.to_str().unwrap()].end, Some(WorktreeEnd::Removed));
+}
+
+#[test]
 fn a_continuation_inherits_the_approved_checklist_and_existing_worktree_after_restart() {
     let root = crate::test_support::Directory::new();
     let worktree = alondra_engine_doubles::worktrees::testing::task_worktree(&root, "original");
