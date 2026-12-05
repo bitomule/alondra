@@ -353,6 +353,9 @@ async fn execute(
     alondrad::scenario_phone::prepare(&config.home).map_err(|e| invalid(&format!("{e:#}")))?;
     let domain = crate::engine::open(&config.home).map_err(|e| invalid(&format!("{e:#}")))?;
     let daemon = assemble::start_over(&config, domain, seams).await.map_err(|e| invalid(&format!("{e:#}")))?;
+    if scenario.world.start_watch {
+        watch_starts(&daemon, &config.home);
+    }
     let phone = Phone::pair(&daemon, std::net::SocketAddr::new(config.listen, config.port)).map_err(|e| invalid(&e))?;
     let destination = alondrad::scenario_phone::Phone::new(phone.device(), PHONE_SECRET).map_err(|e| invalid(&format!("{e:#}")))?;
     daemon.register_phone_push(&destination, PUSH_DESTINATION).await.map_err(|e| invalid(&format!("{e:#}")))?;
@@ -406,6 +409,24 @@ async fn execute(
     drop(home);
     context.outcome.timings.torn_down(tearing_down);
     Ok((context.outcome, result.err()))
+}
+
+/// Runs the daemon's watch over starts that went wrong after every change of the domain, as the
+/// loop of automatic launches runs it on a Mac.
+fn watch_starts(daemon: &assemble::Assembled, home: &Path) {
+    let domain = daemon.domain.clone();
+    let home = home.to_owned();
+    daemon.tasks.spawn(async move {
+        let mut changed = domain.subscribe();
+        loop {
+            if let Err(error) = alondra_engine_sdk::start_retries::react(&*domain, &home).await {
+                alondra_core::run_log::line(format_args!("the scenario's watch over starts failed: {error:#}"));
+            }
+            if changed.changed().await.is_err() {
+                return;
+            }
+        }
+    });
 }
 
 /// The home of the scenario's user, beside the daemon's: its projects are what the daemon sweeps.
@@ -934,7 +955,7 @@ impl Context<'_> {
                 self.edge(index)?.kill(task);
                 self.settle().await?;
             }
-            Step::PressTask { task, action } => self.press_task(index, task, action).await?,
+            Step::PressTask { task, action, option } => self.press_task(index, task, action, option.as_deref()).await?,
             Step::NodeLimit { count } => {
                 self.daemon().limit_nodes(*count);
                 self.settle().await?;
@@ -1415,7 +1436,7 @@ impl Context<'_> {
             selection.effective = Some(effective);
             options.selection = Some(selection);
         }
-        let mut prompt = title;
+        let mut prompt = title.clone();
         if staged {
             use alondra_core::model_selection::{ModelProfile, TaskSelection};
             let chosen = state.tasks.get(&task.to_owned().into()).and_then(|task| task.selection.clone()).or_else(|| options.selection.clone())
@@ -1429,6 +1450,12 @@ impl Context<'_> {
         })
         .await
         .map_err(|error| Self::failed(index, format!("the node did not start: {}", error.message)))?;
+        let request_id = state.tasks.get(&task.to_owned().into()).map(|task| task.request_id.0.clone()).unwrap_or_default();
+        alondra_daemon_engine::domain_orchestrator_tools::record(&*self.daemon().domain, alondra_engine_ports::journal::metrics::Decision {
+            task_id: task.to_owned(), request_id, agent_id: None, at: alondra_core::now_millis(),
+            kind: alondra_engine_ports::journal::metrics::DecisionKind::Launch, model: model.map(str::to_owned), effort: None,
+            approach: None, chosen_by: alondra_domain_model::ModelChooser::Orchestrator, reason: None, title, provider: Some(Provider::Claude), tags: None,
+        });
         self.settle().await?;
         if self.edge(index)?.running(task).is_none() {
             return Err(Self::failed(index, format!("the daemon started no host for {task}")));
@@ -1474,6 +1501,9 @@ impl Context<'_> {
         let seams = seams_of(&self.github, &self.pushes, &self.mac, launcher, backend, &self.leaks, user_home_of(&self.config.home), self.reserved.try_clone().map_err(|e| Self::failed(index, e))?);
         let domain = crate::engine::open(&self.config.home).map_err(|e| Self::failed(index, format!("{e:#}")))?;
         let daemon = assemble::start_over(&self.config, domain, seams).await.map_err(|e| Self::failed(index, format!("{e:#}")))?;
+        if self.scenario.world.start_watch {
+            watch_starts(&daemon, &self.config.home);
+        }
         self.daemon = Some(daemon);
         self.settle().await?;
         self.pass(Duration::from_secs(1), index).await
@@ -1605,16 +1635,22 @@ impl Context<'_> {
     }
 
     /// The user presses `verb` on the task's screen, whether the action names the task or its node.
-    async fn press_task(&mut self, index: usize, task: &str, verb: &str) -> Result<(), ScenarioError> {
+    async fn press_task(&mut self, index: usize, task: &str, verb: &str, option: Option<&str>) -> Result<(), ScenarioError> {
         let (client, lang) = ("ios", "en");
         let screen = format!("task:{task}");
         let view = self.view(&screen, client, lang).await?;
         let state = self.daemon().domain.state().map_err(|e| Self::failed(index, e))?;
         let node = state.tasks.get(&task.to_owned().into()).and_then(|task| task.agent_id.clone()).map(|agent| agent.0);
         let found = std::iter::once(task.to_owned()).chain(node).find_map(|subject| find_action(&view, &subject, verb));
-        let Some(action) = found else {
+        let Some(mut action) = found else {
             return Err(ScenarioError::ActionMissing { presentation: screen, action: verb.to_owned(), view: checkpoint::render(&view) });
         };
+        if let Some(option) = option {
+            if !action["options"].as_array().is_some_and(|options| options.iter().any(|offered| offered["id"] == option)) {
+                return Err(ScenarioError::ActionMissing { presentation: screen, action: format!("{verb} {option}"), view: checkpoint::render(&view) });
+            }
+            action["option_id"] = json!(option);
+        }
         self.send_action(index, &view, &action, verb, json!({}), client, lang).await?;
         self.settle().await
     }
