@@ -242,3 +242,15 @@ filegroup(
     ],
     visibility = ["//:__pkg__"],
 )
+
+filegroup(
+    name = "github_reads_files",
+    srcs = [
+        "src/client_routes.rs",
+        "src/client_routes/pr_details.rs",
+        "src/views/components.rs",
+        "src/views/feed.rs",
+        "src/views/live.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)

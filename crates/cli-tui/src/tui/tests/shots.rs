@@ -102,6 +102,22 @@ fn usage(lang: crate::i18n::Lang, sheet: bool) -> App {
     app
 }
 
+/// The home screen with its queue while GitHub limits reads: the header carries the line the views write.
+fn github_limited(lang: crate::i18n::Lang) -> App {
+    crate::i18n::set_for_this_thread(lang);
+    let (tx, _rx) = std::sync::mpsc::sync_channel(8);
+    let mut app = App::new(tx);
+    app.on_msg(Msg::home(Ok(serde_json::from_value(view_fixture("home-tui.json")).unwrap())));
+    app.reconcile();
+    let mut status = serde_json::to_value(super::parity::status_with(serde_json::json!([]))).unwrap();
+    status["github_limit"] = serde_json::json!({
+        "text": if lang == crate::i18n::Lang::Es { "GitHub limita las lecturas hasta las 16:20" } else { "GitHub limits reads until 16:20" },
+        "tone": "warning",
+    });
+    app.view_status = Some(serde_json::from_value(status).unwrap());
+    app
+}
+
 /// A crash report the final check refused, offering to build the rest without the file that failed.
 fn crash_report_refused(lang: crate::i18n::Lang) -> App {
     let mut app = tasks(lang);
@@ -238,6 +254,9 @@ fn tui_shots() {
         let mut restarted = message_after_restart(lang);
         std::fs::write(out.join(format!("19-message-after-restart-{name}.html")), page(&mut restarted)).unwrap();
         std::fs::write(out.join(format!("19-message-after-restart-light-{name}.html")), light_page(&mut restarted)).unwrap();
+        let mut limited = github_limited(lang);
+        std::fs::write(out.join(format!("20-github-limit-{name}.html")), page(&mut limited)).unwrap();
+        std::fs::write(out.join(format!("20-github-limit-light-{name}.html")), light_page(&mut limited)).unwrap();
         let html = page(&mut crash_report_refused(lang));
         std::fs::write(out.join(format!("12-crash-report-refused-{name}.html")), html).unwrap();
         let review = alondra_domain_model::Refusal::MergeBlocked { number: 12, blockers: vec![alondra_domain_model::MergeBlocker::ReviewRequired] };

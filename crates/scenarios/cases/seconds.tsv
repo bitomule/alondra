@@ -27,6 +27,7 @@ codex-turn-completed-unknown-status	0.24
 codex-turn-cut-and-resumed	0.98
 disk-wait-names-the-holders-and-frees-a-cancelled-task	2.80
 draft-pr-delivery-refused-until-ready	0.77
+github-rate-limit-waits-for-the-reset-without-a-card	1.20
 integrated-delivery-presented-again-is-a-report	2.62
 login-expired-holds-only-its-account	1.22
 manually-opened-pr-is-never-adopted	0.89

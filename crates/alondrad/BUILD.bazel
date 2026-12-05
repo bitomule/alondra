@@ -314,3 +314,11 @@ compiles_incrementally_test(
     size = "small",
     target_under_test = ":alondrad_test",
 )
+
+filegroup(
+    name = "github_reads_files",
+    srcs = [
+        "src/assemble.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
