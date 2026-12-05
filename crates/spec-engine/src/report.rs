@@ -9,11 +9,12 @@ use crate::{Item, Kind, Marker, Project, Recorded, Report, ReportStatus, State, 
 
 const FORMAT: u32 = 1;
 
-fn recorded_state(recorded: Option<&Recorded>, current: &str) -> State {
-    match recorded {
-        None => State::Missing,
-        Some(entry) if entry.inputs != current => State::Stale,
-        Some(entry) if entry.verdict == Some(Verdict::Unmet) => State::Unmet,
+/// Valid when the entry holds the current fingerprint, by the verdict recorded at it.
+fn recorded_state(records: &[Recorded], current: &str) -> State {
+    match records.iter().find(|record| record.inputs == current) {
+        _ if records.is_empty() => State::Missing,
+        None => State::Stale,
+        Some(record) if record.verdict == Some(Verdict::Unmet) => State::Unmet,
         Some(_) => State::Valid,
     }
 }

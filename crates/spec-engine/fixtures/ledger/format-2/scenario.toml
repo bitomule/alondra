@@ -1,0 +1,17 @@
+[[adequate]]
+inputs = "sha256:fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+verdict = "unmet"
+
+[[adequate]]
+inputs = "sha256:0f1e2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a6978"
+verdict = "met"
+
+[[judged]]
+inputs = "sha256:00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
+verdict = "met"
+evidence = ["sha256:a1b2c3d4e5f60718a1b2c3d4e5f60718a1b2c3d4e5f60718a1b2c3d4e5f60718"]
+
+[[judged]]
+inputs = "sha256:99aabbccddeeff0099aabbccddeeff0099aabbccddeeff0099aabbccddeeff00"
+verdict = "unmet"
+evidence = ["sha256:9a8b7c6d5e4f30219a8b7c6d5e4f30219a8b7c6d5e4f30219a8b7c6d5e4f3021", "sha256:1029384756afbecd1029384756afbecd1029384756afbecd1029384756afbecd"]
