@@ -118,13 +118,13 @@ pub(crate) fn confirm_unverified_at_the_same_address(domain: &mut DomainState, p
     if let PrRead::Address { repository } = read {
         addresses.push(repository);
     }
-    for other in domain.pull_requests.values_mut() {
-        if other.id != *pr_id && other.is_tracked() && other.identity.is_unverified() && other.head == head
-            && addresses.iter().any(|address| other.lives_at(&host, address, number))
-        {
-            other.identity = identity.clone();
-        }
-    }
+    domain.pull_requests.update_where(
+        |_, other| {
+            other.id != *pr_id && other.is_tracked() && other.identity.is_unverified() && other.head == head
+                && addresses.iter().any(|address| other.lives_at(&host, address, number))
+        },
+        |_, other| other.identity = identity.clone(),
+    );
 }
 /// Two tracked records of different pull requests never stand at one address: the one whose
 /// address was read last keeps it, and the other no longer knows where it lives, so it acts
@@ -229,11 +229,10 @@ pub(crate) fn join(domain: &mut DomainState, survivor: &PrId, loser: &PrId, effe
     pr.missing = missing;
     pr.review = review;
     let identity = pr.identity.clone();
-    for copy in domain.pull_requests.values_mut() {
-        if matches!(&copy.tracking, PrTracking::Superseded { by } if by == loser) {
-            copy.tracking = PrTracking::Superseded { by: survivor.clone() };
-        }
-    }
+    domain.pull_requests.update_where(
+        |_, copy| matches!(&copy.tracking, PrTracking::Superseded { by } if by == loser),
+        |_, copy| copy.tracking = PrTracking::Superseded { by: survivor.clone() },
+    );
     let lost = domain.pull_requests.get_mut(loser).unwrap();
     lost.tracking = PrTracking::Superseded { by: survivor.clone() };
     lost.identity = identity;
@@ -241,7 +240,7 @@ pub(crate) fn join(domain: &mut DomainState, survivor: &PrId, loser: &PrId, effe
         review.decisions.clear();
     }
     if let Some(owners) = domain.pr_task_history.get(loser).cloned() {
-        let history = domain.pr_task_history.entry(survivor.clone()).or_default();
+        let history = domain.pr_task_history.get_or_insert_with(survivor.clone(), Default::default);
         history.extend(owners);
         history.insert(kept.task_id.clone());
     }
@@ -274,75 +273,81 @@ pub(crate) fn move_references(domain: &mut DomainState, kept: &PullRequest, gone
     let addresses: BTreeSet<&String> = gone.aliases.iter().chain(&kept.aliases).chain([&gone.repository, &kept.repository]).collect();
     t.opened_prs.retain(|o| !(o.host == gone.host && o.number == gone.number && addresses.contains(&o.repository)));
     t.revision = next;
-    for i in domain.interactions.values_mut().filter(|i| i.scope == Scope::Task { task_id: task.clone() }) {
-        let mut changed = false;
-        if let InteractionPayload::Delivery { targets, feedback, .. } = &mut i.payload {
-            let mut moved: Vec<DeliveryTarget> = Vec::with_capacity(targets.len());
-            for target in targets.drain(..) {
-                let target = match target {
-                    DeliveryTarget::PullRequest { pr_id, head } if pr_id == *loser => {
-                        changed = true;
-                        DeliveryTarget::PullRequest { pr_id: survivor.clone(), head }
+    domain.interactions.update_where(
+        |_, i| matches!(&i.scope, Scope::Task { task_id } if task_id == task),
+        |_, i| {
+            let mut changed = false;
+            if let InteractionPayload::Delivery { targets, feedback, .. } = &mut i.payload {
+                let mut moved: Vec<DeliveryTarget> = Vec::with_capacity(targets.len());
+                for target in targets.drain(..) {
+                    let target = match target {
+                        DeliveryTarget::PullRequest { pr_id, head } if pr_id == *loser => {
+                            changed = true;
+                            DeliveryTarget::PullRequest { pr_id: survivor.clone(), head }
+                        }
+                        other => other,
+                    };
+                    let duplicate = moved.iter().any(|m| matches!((m, &target),
+                        (DeliveryTarget::PullRequest { pr_id: a, .. }, DeliveryTarget::PullRequest { pr_id: b, .. }) if a == b));
+                    if !duplicate {
+                        moved.push(target);
                     }
-                    other => other,
-                };
-                let duplicate = moved.iter().any(|m| matches!((m, &target),
-                    (DeliveryTarget::PullRequest { pr_id: a, .. }, DeliveryTarget::PullRequest { pr_id: b, .. }) if a == b));
-                if !duplicate {
-                    moved.push(target);
+                }
+                *targets = moved;
+                for f in feedback.iter_mut() {
+                    if let FeedbackTarget::PullRequest { pr_id, .. } = &mut f.target && pr_id == loser {
+                        *pr_id = survivor.clone();
+                        changed = true;
+                    }
                 }
             }
-            *targets = moved;
-            for f in feedback.iter_mut() {
-                if let FeedbackTarget::PullRequest { pr_id, .. } = &mut f.target && pr_id == loser {
+            if let Some(InteractionSubject::PullRequest { pr_id }) = &mut i.subject && pr_id == loser {
+                *pr_id = survivor.clone();
+                changed = true;
+            }
+            for block in i.card.blocks.iter_mut() {
+                if let CardTarget::PullRequest { pr_id } = block && pr_id == loser {
                     *pr_id = survivor.clone();
                     changed = true;
                 }
             }
-        }
-        if let Some(InteractionSubject::PullRequest { pr_id }) = &mut i.subject && pr_id == loser {
-            *pr_id = survivor.clone();
-            changed = true;
-        }
-        for block in i.card.blocks.iter_mut() {
-            if let CardTarget::PullRequest { pr_id } = block && pr_id == loser {
-                *pr_id = survivor.clone();
-                changed = true;
+            if changed {
+                i.revision = next;
             }
-        }
-        if changed {
-            i.revision = next;
-        }
-    }
-    for t in domain.tasks.values_mut() {
-        if let Some(stack) = &mut t.stack && stack.upstream_task == *task && stack.pr_id == *loser {
-            stack.pr_id = survivor.clone();
-        }
-    }
+        },
+    );
+    domain.tasks.update_where(
+        |_, t| t.stack.as_ref().is_some_and(|stack| stack.upstream_task == *task && stack.pr_id == *loser),
+        |_, t| {
+            if let Some(stack) = &mut t.stack {
+                stack.pr_id = survivor.clone();
+            }
+        },
+    );
     if let Some(readiness) = domain.stack_readiness.get_mut(task) && readiness.pr_id == *loser {
         readiness.pr_id = survivor.clone();
     }
     let presentations: BTreeSet<InteractionId> = domain.interactions.values()
         .filter(|i| i.scope == Scope::Task { task_id: task.clone() }).map(|i| i.id.clone()).collect();
-    for (presentation, marks) in domain.checklist_marks.iter_mut() {
-        if !presentations.contains(presentation) {
-            continue;
-        }
-        for evidence in marks.iter_mut().flat_map(|m| m.evidence.iter_mut()) {
-            if evidence.kind == EvidenceKind::Pr && evidence.value == loser.0 {
-                evidence.value = survivor.0.clone();
+    domain.checklist_marks.update_where(
+        |presentation, _| presentations.contains(presentation),
+        |_, marks| {
+            for evidence in marks.iter_mut().flat_map(|m| m.evidence.iter_mut()) {
+                if evidence.kind == EvidenceKind::Pr && evidence.value == loser.0 {
+                    evidence.value = survivor.0.clone();
+                }
             }
-        }
-    }
-    for a in domain.merge_authorizations.values_mut().filter(|a| a.pr_id == *loser) {
-        a.pr_id = survivor.clone();
-    }
+        },
+    );
+    domain.merge_authorizations.update_where(|_, a| a.pr_id == *loser, |_, a| a.pr_id = survivor.clone());
     let mut seen: BTreeSet<String> = BTreeSet::new();
-    let mut order: Vec<&mut MergeAuthorization> = domain.merge_authorizations.values_mut()
+    let mut order: Vec<_> = domain.merge_authorizations.values()
         .filter(|a| a.pr_id == *survivor && a.valid)
+        .map(|a| (a.at_revision, a.id.clone()))
         .collect();
-    order.sort_by_key(|a| (a.at_revision, a.id.clone()));
-    for a in order {
+    order.sort();
+    for (_, id) in order {
+        let a = domain.merge_authorizations.get_mut(&id).unwrap();
         if !seen.insert(a.head.clone()) && a.attempt == MergeAttemptState::Unclaimed {
             a.valid = false;
         }
@@ -388,13 +393,17 @@ pub(crate) fn known_pr<'a>(domain: &'a DomainState, host: &str, repository: &str
 /// Alondra could not check: the new record stands for it, so the old one leaves the task's
 /// pull requests and no delivery carries or waits for it.
 pub(crate) fn replace_unresolvable_records(domain: &mut DomainState, task_id: &TaskId, host: &str, repository: &str, number: u64) {
-    for earlier in domain.pull_requests.values_mut() {
-        if let PrIdentity::Unresolvable { since, .. } = earlier.identity
-            && earlier.task_id == *task_id && earlier.is_tracked() && earlier.answers_to(host, repository, number)
-        {
-            earlier.tracking = PrTracking::Detached { at: since };
-        }
-    }
+    domain.pull_requests.update_where(
+        |_, earlier| {
+            matches!(earlier.identity, PrIdentity::Unresolvable { .. })
+                && earlier.task_id == *task_id && earlier.is_tracked() && earlier.answers_to(host, repository, number)
+        },
+        |_, earlier| {
+            if let PrIdentity::Unresolvable { since, .. } = earlier.identity {
+                earlier.tracking = PrTracking::Detached { at: since };
+            }
+        },
+    );
     domain.invalidate(task_id);
 }
 /// What the node is told when a record Alondra could not check left its task.

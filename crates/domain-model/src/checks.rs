@@ -1188,31 +1188,19 @@ impl DomainState {
         if let Some(presentation) = self.tasks.get(task).and_then(|t| t.final_presentation.clone()) {
             self.decided(&presentation);
         }
-        for p in self.interactions.values_mut() {
-            if p.scope
-                == (Scope::Task {
-                    task_id: task.clone(),
-                })
-            {
-                if let InteractionPayload::Delivery {
-                    acceptance: Some(a),
-                    ..
-                } = &mut p.payload
-                {
-                    if a.valid {
-                        a.valid = false;
-                        p.revision = next;
-                    }
+        self.interactions.update_where(
+            |_, p| {
+                matches!(&p.scope, Scope::Task { task_id } if task_id == task)
+                    && matches!(&p.payload, InteractionPayload::Delivery { acceptance: Some(a), .. } if a.valid)
+            },
+            |_, p| {
+                if let InteractionPayload::Delivery { acceptance: Some(a), .. } = &mut p.payload {
+                    a.valid = false;
+                    p.revision = next;
                 }
-            }
-        }
-        for a in self
-            .merge_authorizations
-            .values_mut()
-            .filter(|a| &a.task_id == task)
-        {
-            a.valid = false;
-        }
+            },
+        );
+        self.merge_authorizations.update_where(|_, a| &a.task_id == task && a.valid, |_, a| a.valid = false);
         if let Some(s) = self.stack_readiness.get_mut(task) {
             s.ready = false;
         }
@@ -1226,20 +1214,20 @@ impl DomainState {
             path: &mut BTreeSet<TaskId>,
             done: &mut BTreeSet<TaskId>,
         ) -> Result<()> {
-            if done.contains(t) {
+            let task = s.task(t)?;
+            let edges = || task
+                .dependencies
+                .iter()
+                .chain(task.waiting_for_tasks.iter().filter(|id| !task.ended_task_waits.contains_key(*id)))
+                .chain(&task.delivered_dependencies)
+                .chain(task.stack.iter().map(|s| &s.upstream_task));
+            if edges().next().is_none() || done.contains(t) {
                 return Ok(());
             }
             if !path.insert(t.clone()) {
                 return fail("dependency_cycle", "Task dependencies contain a cycle");
             };
-            let task = s.task(t)?;
-            for d in task
-                .dependencies
-                .iter()
-                .chain(task.waiting_for_tasks.iter().filter(|id| !task.ended_task_waits.contains_key(*id)))
-                .chain(&task.delivered_dependencies)
-                .chain(task.stack.iter().map(|s| &s.upstream_task))
-            {
+            for d in edges() {
                 visit(s, d, path, done)?;
             }
             path.remove(t);
@@ -2180,9 +2168,8 @@ impl DomainState {
                         return fail("invalid_input", "Invalid delivery payload");
                     };
                     let t = self.task(task_id)?;
-                    let mut seen = BTreeSet::new();
-                    for target in targets {
-                        if !seen.insert(serde_json::to_string(target).unwrap()) {
+                    for (at, target) in targets.iter().enumerate() {
+                        if targets[..at].contains(target) {
                             return fail("invalid_input", "Duplicate target");
                         };
                         match target {
@@ -2294,14 +2281,13 @@ pub fn validate_options(options: &[QuestionOption]) -> Result<()> {
             "A question supports at most 32 stable options",
         );
     };
-    let mut ids = BTreeSet::new();
-    for option in options {
+    for (at, option) in options.iter().enumerate() {
         id(&option.id)?;
         nonempty(&option.label)?;
         if let Some(description) = &option.description {
             nonempty(description)?;
         }
-        if !ids.insert(&option.id) {
+        if options[..at].iter().any(|earlier| earlier.id == option.id) {
             return fail("invalid_input", "Duplicate option ID");
         };
     }

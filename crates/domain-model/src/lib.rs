@@ -27,6 +27,7 @@ mod problem_card;
 #[path = "problem_card_tests.rs"]
 mod problem_card_tests;
 mod journal;
+mod persistent_map;
 mod lifecycle;
 pub mod measure;
 mod node_machine;
@@ -69,6 +70,7 @@ pub use model::*;
 pub use api_failure::*;
 pub use provider_access::*;
 pub use journal::*;
+pub use persistent_map::{Changes, PersistentMap};
 pub use lifecycle::*;
 pub use node_machine::*;
 pub use ownership::*;

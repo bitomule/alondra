@@ -75,7 +75,8 @@ fn real_size() -> DomainState {
         state.interactions.insert(item.id.clone(), item);
     }
     state.revision = order + 1;
-    for task in state.tasks.values_mut() { task.revision = state.revision; }
+    let revision = state.revision;
+    state.tasks.update_all(|_, task| task.revision = revision);
     state.validate().unwrap();
     state
 }

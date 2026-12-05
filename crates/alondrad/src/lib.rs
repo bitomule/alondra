@@ -23,6 +23,7 @@ pub mod engine_opening;
 pub mod host_fixtures;
 
 pub mod assemble;
+pub mod measure_memory;
 pub mod preflight;
 mod sidecar;
 pub mod wiring;
@@ -79,7 +80,7 @@ pub fn main(seams: fn() -> assemble::Seams) -> Result<()> {
     match args.as_slice() {
         [flag] if flag == "--help" || flag == "-h" => {
             println!(
-                "Alondra daemon\n\nUsage: alondrad [OPTIONS]\n\nOptions:\n  -h, --help                       Print help\n  -V, --version                    Print version\n      --preflight                  Check that this binary can start on the configured HOME, without changing it\n      --check-database <path>       Audit a stopped HOME database without changing it\n      --test-service-push <device-id>\n                                   Send an encrypted diagnostic push to one paired device\n\nWithout options, starts the local domain daemon and configured service connector."
+                "Alondra daemon\n\nUsage: alondrad [OPTIONS]\n\nOptions:\n  -h, --help                       Print help\n  -V, --version                    Print version\n      --preflight                  Check that this binary can start on the configured HOME, without changing it\n      --check-database <path>       Audit a stopped HOME database without changing it\n      --measure-memory <path>       Print the memory the domain of a stopped HOME keeps, in total and by part, without changing it\n      --test-service-push <device-id>\n                                   Send an encrypted diagnostic push to one paired device\n\nWithout options, starts the local domain daemon and configured service connector."
             );
             return Ok(());
         }
@@ -90,6 +91,11 @@ pub fn main(seams: fn() -> assemble::Seams) -> Result<()> {
         [flag, path] if flag == "--check-database" && !path.is_empty() && !path.starts_with('-') => {
             database_check::run(Path::new(path))?;
             println!("database check ok: {path}");
+            return Ok(());
+        }
+        [flag, path] if flag == "--measure-memory" && !path.is_empty() && !path.starts_with('-') => {
+            let measured = measure_memory::run(&measure_memory::LIVE_BYTES, Path::new(path), &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules), &alondra_domain_rules::Rules, wiring::open_at)?;
+            print!("{measured}");
             return Ok(());
         }
         [flag] if flag == "--preflight" => {
@@ -618,7 +624,7 @@ fn diagnostic_device(args: Vec<String>) -> Result<Option<String>> {
             Ok(Some(device.clone()))
         }
         _ => {
-            anyhow::bail!("usage: alondrad [--help | --version | --preflight | --check-database <path> | --test-service-push <device-id>]")
+            anyhow::bail!("usage: alondrad [--help | --version | --preflight | --check-database <path> | --measure-memory <path> | --test-service-push <device-id>]")
         }
     }
 }

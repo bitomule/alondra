@@ -1,0 +1,18 @@
+//! The checks of the daemon's memory: a HOME of the size and shape of a real one, a counter of the
+//! bytes the process keeps allocated, and the scenarios of `specs/daemon-memory` run on them.
+#![cfg(test)]
+
+#[path = "../../test_support.rs"]
+mod test_support;
+
+mod allocation;
+mod boundary;
+mod command_cost;
+mod context_retention;
+mod ended_journals;
+mod home;
+mod measure;
+#[path = "../../alondrad/src/measure_memory.rs"]
+#[allow(dead_code)]
+mod measure_memory;
+mod runtime;

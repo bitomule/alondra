@@ -211,6 +211,11 @@ exports_files(
 )
 
 exports_files(
+    ["specs/daemon-memory/boundary.toml"],
+    visibility = ["//crates/memory-budget:__pkg__"],
+)
+
+exports_files(
     ["specs/task-specs-screen/boundary.toml", "specs/problem-cards/boundary.toml", "specs/view-protocol/boundary.toml"],
     visibility = ["//crates/views:__pkg__"],
 )

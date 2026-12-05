@@ -619,7 +619,7 @@ async fn a_merge_observed_twice_releases_the_worktrees_once() {
     world.close().await;
     assert_eq!(world.rig.task().state, TaskState::Done);
     assert_eq!(world.merged_ends(), 1);
-    let ends = world.rig.domain.state().unwrap().lifecycle_journal[&TaskId::from("t")].iter()
+    let ends = world.rig.domain.state().unwrap().lifecycle_journal.read(&TaskId::from("t")).unwrap().iter()
         .filter(|record| matches!(record, LifecycleRecord::WorkMerged { .. })).count();
     assert_eq!(ends, 1);
     assert_eq!(git::listings(&repository) - before, 1, "one release listed the repository");

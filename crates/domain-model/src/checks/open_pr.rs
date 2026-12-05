@@ -44,7 +44,7 @@ impl DomainState {
     pub fn release_pr(&mut self, pr: &PrId, to: &TaskId) {
         let Some(from) = self.pull_requests.get(pr).map(|pr| pr.task_id.clone()) else { return };
         self.invalidate(&from);
-        let owners = self.pr_task_history.entry(pr.clone()).or_default();
+        let owners = self.pr_task_history.get_or_insert_with(pr.clone(), Default::default);
         owners.insert(from.clone());
         owners.insert(to.clone());
         if let Some(old) = self.tasks.get_mut(&from) {
