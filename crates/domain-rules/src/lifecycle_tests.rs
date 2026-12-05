@@ -534,7 +534,7 @@ fn sdk_turn_named(s: &mut DomainState, id: &str, node: &str, turn: &str) -> Stri
 fn sdk_turn_on(s: &mut DomainState, id: &str, node: &str, turn: &str, account: Option<&str>) -> String {
     sdk_turn_on_provider(s,alondra_core::accounts::Provider::Claude,id,node,turn,account)
 }
-fn sdk_turn_on_provider(s: &mut DomainState, provider: alondra_core::accounts::Provider, id: &str, node: &str, turn: &str, account: Option<&str>) -> String {
+pub(super) fn sdk_turn_on_provider(s: &mut DomainState, provider: alondra_core::accounts::Provider, id: &str, node: &str, turn: &str, account: Option<&str>) -> String {
     task(s, id, None);
     must(s, Actor::System, Command::AdmitExecution { provider,
         task_id: id.into(), agent_id: node.into(), conversation: format!("conversation-{id}"), instance: format!("instance-{id}"), host: "sdk-host".into(), model: None,
@@ -867,7 +867,7 @@ fn a_turn_claude_opens_by_itself_withdraws_the_card_that_asked_how_it_goes_on() 
 fn telling_a_resting_node_how_to_go_on_retires_the_card_that_asked_it() {
     let mut s = world();
     let card = failed_turn(&mut s, "t", "a");
-    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: Some("fixture_error".into()) });
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: Some(SdkApiFailure { error: "billing_error".into(), ..Default::default() }), failed: None });
     assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::NeedsYou);
     must(&mut s, Actor::System, Command::TellNode { task_id: "t".into(), text: "Deliver the parser split".into(), from_user: false, answers: None });
     assert!(s.interactions[&InteractionId::from(card.as_str())].withdrawn, "the card no longer waits on the user");
@@ -879,7 +879,7 @@ fn telling_a_resting_node_how_to_go_on_retires_the_card_that_asked_it() {
 fn carrying_on_tells_the_task_how_to_go_on_and_cancelling_ends_it() {
     let mut s = world();
     let card = failed_turn(&mut s, "t", "a");
-    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: Some("fixture_error".into()) });
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: Some(SdkApiFailure { error: "billing_error".into(), ..Default::default() }), failed: None });
     must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card.as_str().into(), option_id: CARRY_ON.into(),
         inputs: BTreeMap::from([(ANSWER_TEXT.to_owned(), InputValue::Text("Add the tests first".into()))]) });
     let Some(LifecycleRecord::Answered { text: Some(text), .. }) = s.lifecycle_journal[&TaskId::from("t")].last().cloned() else { panic!("answered") };
@@ -889,7 +889,7 @@ fn carrying_on_tells_the_task_how_to_go_on_and_cancelling_ends_it() {
 
     let mut s = world();
     let card = failed_turn(&mut s, "u", "b");
-    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "u".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: Some("fixture_error".into()) });
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "u".into(), generation: 1, turn: "turn-1".into(), failure: Some(SdkApiFailure { error: "billing_error".into(), ..Default::default() }), failed: None });
     must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card.as_str().into(), option_id: CANCEL_TASK.into(), inputs: BTreeMap::new() });
     assert_eq!(lifecycle(&s, "u").0, TaskState::Closing);
     assert_eq!(lifecycle(&s, "u").3, Some(TaskEnding::Cancelling));
@@ -1350,18 +1350,18 @@ fn answer(s: &mut DomainState, card: &InteractionId, option: &str) {
 }
 
 #[test]
-fn a_host_that_ends_mid_turn_asks_once_how_the_task_goes_on() {
+fn a_host_that_ends_mid_turn_goes_to_the_orchestrator_once() {
     let mut s = world();
     sdk_turn(&mut s, "t", "a");
     let ended = must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false });
-    let card = s.interactions.keys().find(|id| id.0.starts_with(SESSION_ENDED_PREFIX)).expect("the interrupted task asks").clone();
-    assert_eq!(s.interactions[&card].card.effective_title(), "“Task t” was interrupted when its session closed: tell it how to go on");
-    assert_eq!(options(&s, &card), [CARRY_ON, CANCEL_TASK]);
-    assert!(ended.effects.iter().any(|e| matches!(e, DomainEffect::NotifyUser { interaction_id, .. } if *interaction_id == card)));
+    let cases: Vec<&Interaction> = s.interactions.values().filter(|i| i.id.0.starts_with(STALLED_PREFIX) && s.open(i)).collect();
+    assert_eq!(cases.len(), 1, "one case for the interrupted task");
+    let card = cases[0].id.clone();
+    assert_eq!(cases[0].recipient, Recipient::Orchestrator);
+    assert!(ended.effects.iter().any(|e| matches!(e, DomainEffect::NotifyOrchestrator { interaction_id: Some(id), .. } if *id == card)));
+    assert!(!ended.effects.iter().any(|e| matches!(e, DomainEffect::NotifyUser { .. })));
     assert!(!holds_slot(&s, "t"), "nothing of the ended host runs");
-    assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::NeedsYou);
-    answer(&mut s, &card, CARRY_ON);
-    assert!(matches!(s.lifecycle_journal[&TaskId::from("t")].last(), Some(LifecycleRecord::Answered { .. })), "the answer goes to the resumed session");
+    assert!(!s.interactions.keys().any(|id| id.0.starts_with(SESSION_ENDED_PREFIX)));
     assert_aggregate_rules(&s);
 }
 
@@ -1435,7 +1435,7 @@ fn a_cancelled_task_resends_what_its_ended_host_never_took_to_the_host_that_resu
 /// A task whose host ended while the user's answer to its turn card was handed and not yet read.
 fn doubtful(s: &mut DomainState, written: &str) -> (InteractionId, String) {
     let turn = failed_turn(s, "t", "a");
-    must(s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: Some("fixture_error".into()) });
+    must(s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: Some(SdkApiFailure { error: "billing_error".into(), ..Default::default() }), failed: None });
     must(s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: turn.as_str().into(), option_id: CARRY_ON.into(),
         inputs: BTreeMap::from([(ANSWER_TEXT.to_owned(), InputValue::Text(written.into()))]) });
     let Some(LifecycleRecord::Answered { input, text: Some(text), .. }) = s.lifecycle_journal[&TaskId::from("t")].last().cloned() else { panic!("answered") };
@@ -2016,9 +2016,9 @@ fn a_node_resting_on_a_delivery_in_review_with_work_declared_after_the_merge_may
 }
 
 // A session that ends again before a turn of it ended would only end the same way: the second
-// time the task asks the user, and says why.
+// time it goes to the orchestrator as a stopped node, saying why; the user is not asked.
 #[test]
-fn a_resumed_session_that_ends_again_before_a_turn_ends_asks_the_user_with_the_reason() {
+fn a_resumed_session_that_ends_again_before_a_turn_ends_goes_to_the_orchestrator_with_the_reason() {
     let mut s = world();
     sdk_turn(&mut s, "t", "a");
     must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: false });
@@ -2027,11 +2027,11 @@ fn a_resumed_session_that_ends_again_before_a_turn_ends_asks_the_user_with_the_r
         RuntimeObservation::TurnStarted { turn: "turn-2".into(), input },
     ] });
     let again = must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: false });
-    let card = s.interactions.keys().find(|id| id.0.starts_with(SESSION_ENDED_PREFIX)).expect("the task asks this time").clone();
-    assert_eq!(s.interactions[&card].card.why, SESSION_ENDED_AGAIN_WHY);
-    assert_eq!(options(&s, &card), [CARRY_ON, CANCEL_TASK]);
-    assert!(again.effects.iter().any(|e| matches!(e, DomainEffect::NotifyUser { interaction_id, .. } if *interaction_id == card)));
-    assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::NeedsYou);
+    let card = s.interactions.keys().find(|id| id.0.starts_with(STALLED_PREFIX)).expect("the stop is settled this time").clone();
+    assert_eq!(s.interactions[&card].recipient, Recipient::Orchestrator);
+    assert!(s.interactions[&card].body.contains("Its session closed again before it finished a turn"), "{}", s.interactions[&card].body);
+    assert!(again.effects.iter().any(|e| matches!(e, DomainEffect::NotifyOrchestrator { interaction_id: Some(id), .. } if *id == card)));
+    assert!(!again.effects.iter().any(|e| matches!(e, DomainEffect::NotifyUser { .. })));
     assert_aggregate_rules(&s);
 }
 
@@ -2099,7 +2099,7 @@ fn a_resumed_session_alondra_ends_again_goes_on_with_its_message_until_its_ends_
 fn a_message_the_ended_host_may_not_have_read_goes_again_to_the_resumed_session_flagged() {
     let mut s = world();
     let turn = failed_turn(&mut s, "t", "a");
-    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: Some("fixture_error".into()) });
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: Some(SdkApiFailure { error: "billing_error".into(), ..Default::default() }), failed: None });
     must(&mut s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: turn.as_str().into(), option_id: CARRY_ON.into(),
         inputs: BTreeMap::from([(ANSWER_TEXT.to_owned(), InputValue::Text("Add the tests first".into()))]) });
     let Some(LifecycleRecord::Answered { input, text: Some(text), .. }) = s.lifecycle_journal[&TaskId::from("t")].last().cloned() else { panic!("answered") };
@@ -2229,15 +2229,11 @@ fn a_task_whose_execution_is_lost_holds_on_a_card_with_the_reason_until_the_user
     let mut s = world();
     sdk_turn(&mut s, "t", "a");
     must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false });
-    let asked = s.interactions.keys().find(|id| id.0.starts_with(SESSION_ENDED_PREFIX)).expect("the task asks how to go on").clone();
-    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "launching the host that resumes the session failed".into(), quiet: false, signed_out: false, node: None });
+    let case = s.interactions.keys().find(|id| id.0.starts_with(STALLED_PREFIX)).expect("the orchestrator has the case").clone();
+    let lost = must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "launching the host that resumes the session failed".into(), quiet: false, signed_out: false, node: None });
     let open: Vec<&InteractionId> = s.interactions.values().filter(|i| s.open(i)).map(|i| &i.id).collect();
-    assert_eq!(open, [&asked], "the card it waited on becomes the one that says it could not resume: one card for the task");
-    assert_eq!(options(&s, &asked), [RETAKE, CANCEL_TASK]);
-    assert_eq!(s.interactions[&asked].card.content.as_ref().map(|content| content.body.as_str()), Some("Launching the host that resumes the session failed"));
-    answer(&mut s, &asked, RETAKE);
-    assert!(matches!(s.lifecycle_journal[&TaskId::from("t")].last(),
-        Some(LifecycleRecord::Answered { card, text: Some(text), .. }) if *card == asked && text.starts_with("Your session was cut off")));
+    assert_eq!(open, [&case], "the case the orchestrator settles stays the task's one card");
+    assert_eq!(notices(&lost), 0);
     assert_aggregate_rules(&s);
 
     let mut s = world();
@@ -2255,7 +2251,7 @@ fn a_task_whose_execution_is_lost_holds_on_a_card_with_the_reason_until_the_user
 /// A task whose node rests on its turn card, told `text` and waiting for Claude to read it.
 fn told(s: &mut DomainState, text: &str) -> String {
     let card = failed_turn(s, "t", "a");
-    must(s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: Some("fixture_error".into()) });
+    must(s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: Some(SdkApiFailure { error: "billing_error".into(), ..Default::default() }), failed: None });
     must(s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: card.as_str().into(), option_id: CARRY_ON.into(),
         inputs: BTreeMap::from([(ANSWER_TEXT.to_owned(), InputValue::Text(text.into()))]) });
     let Some(LifecycleRecord::Answered { input, .. }) = s.lifecycle_journal[&TaskId::from("t")].last().cloned() else { panic!("answered") };
@@ -2343,22 +2339,7 @@ fn non_actionable_force_stop_clears_host_work_even_when_the_boundary_arrives_fir
 }
 
 #[test]
-fn closing_a_recovery_card_ends_the_work_after_the_merge_and_the_task_finishes_with_its_node() {
-    let mut s = world();
-    working_after_the_merge(&mut s);
-    must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false });
-    let card = s.interactions.keys().find(|id| id.0.starts_with(SESSION_ENDED_PREFIX)).unwrap().clone();
-    answer(&mut s, &card, CLOSE_TASK);
-    assert!(!s.post_merge_owed(&s.tasks[&TaskId::from("t")]));
-    assert!(!s.open(&s.interactions[&card]));
-    assert_aggregate_rules(&s);
-    must(&mut s, Actor::System, Command::RecordNodeEnd { task_id: "t".into(), end: NodeEnd::Closed, agent_id: Some("a".into()) });
-    assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::Done);
-    assert_aggregate_rules(&s);
-}
-
-#[test]
-fn a_host_that_crashes_during_the_work_after_the_merge_resumes_it_or_asks() {
+fn a_host_that_crashes_during_the_work_after_the_merge_resumes_it_or_goes_to_the_orchestrator() {
     let mut s = world();
     working_after_the_merge(&mut s);
     let ended = must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: false });
@@ -2371,9 +2352,9 @@ fn a_host_that_crashes_during_the_work_after_the_merge_resumes_it_or_asks() {
     let mut s = world();
     working_after_the_merge(&mut s);
     must(&mut s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false });
-    let card = s.interactions.keys().find(|id| id.0.starts_with(SESSION_ENDED_PREFIX)).expect("no session takes its place: the user is asked").clone();
-    assert_eq!(s.interactions[&card].card.why, POST_MERGE_ENDED_WHY);
-    assert_eq!(options(&s, &card), [CARRY_ON, CLOSE_TASK]);
+    let card = s.interactions.keys().find(|id| id.0.starts_with(STALLED_PREFIX)).expect("no session takes its place: the orchestrator settles it").clone();
+    assert_eq!(s.interactions[&card].recipient, Recipient::Orchestrator);
+    assert!(s.interactions[&card].body.contains("release.sh publishes 0.3.0"), "{}", s.interactions[&card].body);
     assert_aggregate_rules(&s);
 }
 

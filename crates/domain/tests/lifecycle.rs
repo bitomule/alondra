@@ -1143,7 +1143,7 @@ fn a_turn_that_ends_without_a_wake_leaves_the_notifications_it_found_waiting() {
     fact(&mut task, RuntimeFact::TurnStarted { turn: turn("told"), trigger: Trigger::Input(input("told")) });
     fact(&mut task, RuntimeFact::TurnEnded { turn: turn("told"), unheard_card: "unheard-told".into(), wake: None, awaits: None, stalled: false });
     assert_eq!(task.activity(), ActivityView::Continuation);
-    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: Some(input("resumed")) });
+    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: Some(input("resumed")), stalled: false });
     assert_eq!(task.pending_inputs(), vec![&input("resumed")]);
 }
 
@@ -2495,7 +2495,7 @@ fn waiting_for_the_next_input() -> TaskLifecycle {
 fn a_host_that_ends_mid_turn_ends_its_turn_and_work_and_the_task_asks_how_to_go_on() {
     let mut task = running();
     fact(&mut task, RuntimeFact::WorkStarted { turn: turn("root"), work: work("background") });
-    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None });
+    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None, stalled: false });
     assert_eq!(task.activity(), ActivityView::Resting);
     assert!(!task.holds_slot(), "nothing of the ended host runs any more");
     assert_eq!(task.cards(), [(&card("session-ended"), WaitReason::Unheard)]);
@@ -2505,7 +2505,7 @@ fn a_host_that_ends_mid_turn_ends_its_turn_and_work_and_the_task_asks_how_to_go_
 fn a_host_that_ends_mid_turn_and_is_replaced_goes_on_with_its_resume_input_instead_of_a_card() {
     let mut task = running();
     fact(&mut task, RuntimeFact::WorkStarted { turn: turn("root"), work: work("background") });
-    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: Some(input("go-on")) });
+    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: Some(input("go-on")), stalled: false });
     assert!(task.cards().is_empty(), "no card asks the user");
     assert_eq!(task.pending_inputs(), [&input("go-on")]);
     assert_eq!(task.activity(), ActivityView::Starting, "the resumed session is told to go on");
@@ -2515,7 +2515,7 @@ fn a_host_that_ends_mid_turn_and_is_replaced_goes_on_with_its_resume_input_inste
 fn a_resume_input_with_nothing_to_explain_is_ignored() {
     let mut task = running();
     fact(&mut task, RuntimeFact::TurnEnded { turn: turn("root"), unheard_card: card("turn-card"), wake: None, awaits: None, stalled: false });
-    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: Some(input("go-on")) });
+    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: Some(input("go-on")), stalled: false });
     assert!(task.pending_inputs().is_empty(), "the task already waits on its card: nothing to go on with");
     assert_eq!(task.cards(), [(&card("turn-card"), WaitReason::Unheard)]);
 }
@@ -2523,7 +2523,7 @@ fn a_resume_input_with_nothing_to_explain_is_ignored() {
 #[test]
 fn a_doubtful_input_the_resumed_session_gets_again_is_settled_without_a_card() {
     let mut task = waiting_for_the_next_input();
-    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None });
+    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None, stalled: false });
     apply(&mut task, Event::ResendDoubtful { input: input("next"), resend: input("again") });
     assert_eq!(task.pending_inputs(), [&input("again")]);
     assert!(task.settled(&input("next")) && task.doubts().is_empty() && task.cards().is_empty());
@@ -2533,14 +2533,14 @@ fn a_doubtful_input_the_resumed_session_gets_again_is_settled_without_a_card() {
 fn a_host_that_ends_while_its_task_waits_on_a_card_adds_no_second_card() {
     let mut task = running();
     fact(&mut task, RuntimeFact::TurnEnded { turn: turn("root"), unheard_card: card("turn-card"), wake: None, awaits: None, stalled: false });
-    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None });
+    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None, stalled: false });
     assert_eq!(task.cards(), [(&card("turn-card"), WaitReason::Unheard)]);
 }
 
 #[test]
 fn a_doubtful_input_holds_the_task_until_the_user_sends_it_again_in_its_place() {
     let mut task = waiting_for_the_next_input();
-    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None });
+    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None, stalled: false });
     assert!(task.cards().is_empty(), "the input still explains the next step");
     apply(&mut task, Event::DoubtHandoff { card: card("doubt"), input: input("next") });
     assert_eq!(task.cards(), [(&card("doubt"), WaitReason::Doubt)]);
@@ -2558,7 +2558,7 @@ fn a_doubtful_input_holds_the_task_until_the_user_sends_it_again_in_its_place() 
 #[test]
 fn a_doubtful_input_taken_as_received_leaves_the_queue_unconsumed_and_the_task_asks_how_to_go_on() {
     let mut task = waiting_for_the_next_input();
-    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None });
+    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None, stalled: false });
     apply(&mut task, Event::DoubtHandoff { card: card("doubt"), input: input("next") });
     apply(&mut task, Event::SettleHandoff { card: card("doubt"), resend: None, unheard_card: card("unheard") });
     assert!(task.pending_inputs().is_empty());
@@ -2569,7 +2569,7 @@ fn a_doubtful_input_taken_as_received_leaves_the_queue_unconsumed_and_the_task_a
 #[test]
 fn cancelling_settles_every_open_doubt() {
     let mut task = waiting_for_the_next_input();
-    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None });
+    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None, stalled: false });
     apply(&mut task, Event::DoubtHandoff { card: card("doubt"), input: input("next") });
     apply(&mut task, Event::Finish { intent: FinishIntent::Cancel, cleanup: operation("cleanup"), post_merge: None });
     assert!(task.settled(&input("next")) && task.doubts().is_empty());
@@ -2579,7 +2579,7 @@ fn cancelling_settles_every_open_doubt() {
 fn a_launch_input_can_be_sent_again_but_never_taken_as_received() {
     let mut task = TaskLifecycle::planned(TaskId::from("task"), input("initial")).unwrap();
     admit(&mut task, "instance");
-    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None });
+    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None, stalled: false });
     apply(&mut task, Event::DoubtHandoff { card: card("doubt"), input: input("initial") });
     assert_eq!(
         task.apply(task.revision(), Event::SettleHandoff { card: card("doubt"), resend: None, unheard_card: card("unheard") }),
@@ -2592,7 +2592,7 @@ fn a_launch_input_can_be_sent_again_but_never_taken_as_received() {
 #[test]
 fn an_input_the_ended_host_never_took_is_sent_again_in_its_place_without_asking() {
     let mut task = waiting_for_the_next_input();
-    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None });
+    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None, stalled: false });
     apply(&mut task, Event::ResendUntaken { input: input("next"), resend: input("again") });
     assert_eq!(task.pending_inputs(), [&input("again")]);
     assert!(task.cards().is_empty());
@@ -2682,7 +2682,7 @@ fn a_turn_is_forced_to_stop_only_after_claude_accepted_its_interrupt_and_only_on
     control(&mut task, "force", Control::ForceStop { turn: turn("root") }).unwrap();
     assert_eq!(task.turn_stop(), Some(TurnStop::ForceRequested));
     assert_eq!(control(&mut task, "again", Control::ForceStop { turn: turn("root") }), Err(Refusal::DuplicateObligation));
-    fact(&mut task, RuntimeFact::HostEnded { unheard_card: "stopped".into(), resume: None });
+    fact(&mut task, RuntimeFact::HostEnded { unheard_card: "stopped".into(), resume: None, stalled: false });
     assert_eq!(task.turn_stop(), None, "Claude's exit ends the turn");
     assert_eq!(task.cards().len(), 1);
 }
@@ -3011,7 +3011,7 @@ fn a_policy_decision_without_an_available_execution_changes_nothing_but_its_curs
 #[test]
 fn a_replacement_settles_the_card_an_ended_host_left_but_never_an_open_question() {
     let mut task = running();
-    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None });
+    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None, stalled: false });
     apply(&mut task, Event::ExecutionReleased { input: input("replace") });
     admit(&mut task, "replacement");
     assert!(task.cards().is_empty(), "the new execution is how the task goes on");
@@ -3021,7 +3021,7 @@ fn a_replacement_settles_the_card_an_ended_host_left_but_never_an_open_question(
     let mut asked = running();
     apply(&mut asked, Event::Ask { card: card("question") });
     fact(&mut asked, RuntimeFact::TurnEnded { turn: turn("root"), unheard_card: card("turn-card"), wake: None, awaits: None, stalled: false });
-    fact(&mut asked, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None });
+    fact(&mut asked, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None, stalled: false });
     apply(&mut asked, Event::ExecutionReleased { input: input("replace") });
     let admitted = asked.apply(asked.revision(), Event::Admit {
         node: AgentId::from("node"),
@@ -3043,7 +3043,7 @@ fn what_someone_tells_the_node_joins_the_running_turn_or_waits_for_the_next_host
 
     let mut ended = running();
     fact(&mut ended, RuntimeFact::TurnEnded { turn: turn("root"), unheard_card: card("turn-card"), wake: None, awaits: None, stalled: false });
-    fact(&mut ended, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None });
+    fact(&mut ended, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None, stalled: false });
     apply(&mut ended, Event::Tell { input: input("later"), answers: None });
     assert_eq!(ended.pending_inputs(), [&input("later")], "it waits for the host that resumes the session");
 
@@ -3065,7 +3065,7 @@ fn what_the_node_is_told_answers_the_card_that_asked_how_it_goes_on_but_never_a_
 
     let mut gone = running();
     fact(&mut gone, RuntimeFact::TurnEnded { turn: turn("root"), unheard_card: card("turn-card"), wake: None, awaits: None, stalled: false });
-    fact(&mut gone, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None });
+    fact(&mut gone, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None, stalled: false });
     apply(&mut gone, Event::Tell { input: input("later"), answers: None });
     assert!(gone.cards().is_empty());
     assert_eq!(gone.pending_inputs(), [&input("later")], "it waits for the host that resumes the session");
@@ -3102,7 +3102,7 @@ proptest! {
                 4 => runtime(RuntimeFact::TurnEnded { turn: turn("root"), unheard_card: "unheard".into(), wake: None, awaits: None, stalled: false }),
                 5..=8 => Some(Event::Tell { input: named, answers: None }),
                 9 => Some(Event::ExecutionReleased { input: named }),
-                10 => runtime(RuntimeFact::HostEnded { unheard_card: "ended".into(), resume: None }),
+                10 => runtime(RuntimeFact::HostEnded { unheard_card: "ended".into(), resume: None, stalled: false }),
                 11 => Some(Event::DoubtHandoff { card: "doubt".into(), input: named }),
                 12 => Some(Event::SettleHandoff { card: "doubt".into(), resend: Some(named), unheard_card: "settled".into() }),
                 13 => Some(Event::SettleHandoff { card: "doubt".into(), resend: None, unheard_card: "settled".into() }),
@@ -3117,7 +3117,7 @@ proptest! {
                 22 => Some(Event::HandBack { delivery: "result".into(), input: named }),
                 23 => Some(Event::Finish { intent: FinishIntent::Cancel, cleanup: operation("cleanup"), post_merge: None }),
                 24 => Some(Event::Reopen { input: named }),
-                25 => runtime(RuntimeFact::HostEnded { unheard_card: "ended".into(), resume: Some(named) }),
+                25 => runtime(RuntimeFact::HostEnded { unheard_card: "ended".into(), resume: Some(named), stalled: false }),
                 26 => Some(Event::ResendDoubtful { input: first, resend: named }),
                 27 => Some(Event::ExecutionLeftForReview),
                 28 => Some(Event::DependenciesLanded),
@@ -3175,7 +3175,7 @@ fn merged_with_work_after_it() -> TaskLifecycle {
 #[test]
 fn a_host_that_ends_during_the_work_after_the_merge_asks_the_user_how_it_goes_on() {
     let mut task = merged_with_work_after_it();
-    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None });
+    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None, stalled: false });
     assert_eq!(task.phase(), TaskPhase::Delivered);
     assert_eq!(task.activity(), ActivityView::Resting);
     assert_eq!(task.cards(), [(&card("session-ended"), WaitReason::Unheard)], "the ended session can no longer say the work ended");
@@ -3183,14 +3183,14 @@ fn a_host_that_ends_during_the_work_after_the_merge_asks_the_user_how_it_goes_on
     let mut task = merged_with_work_after_it();
     fact(&mut task, RuntimeFact::TurnEnded { turn: turn("root"), unheard_card: card("turn-card"), wake: None, awaits: None, stalled: false });
     assert!(task.cards().is_empty(), "a resting node may still say the work ended");
-    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None });
+    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None, stalled: false });
     assert_eq!(task.cards(), [(&card("session-ended"), WaitReason::Unheard)], "once its session ends it cannot");
 }
 
 #[test]
 fn a_resumed_session_goes_on_with_the_work_after_the_merge_without_a_card() {
     let mut task = merged_with_work_after_it();
-    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: Some(input("resumed")) });
+    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: Some(input("resumed")), stalled: false });
     assert!(task.cards().is_empty());
     assert_eq!(task.pending_inputs(), [&input("resumed")]);
     assert_eq!(task.phase(), TaskPhase::Delivered);
@@ -3199,13 +3199,13 @@ fn a_resumed_session_goes_on_with_the_work_after_the_merge_without_a_card() {
 #[test]
 fn ending_the_work_after_the_merge_or_telling_the_node_settles_the_card_of_its_ended_session() {
     let mut task = merged_with_work_after_it();
-    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None });
+    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None, stalled: false });
     apply(&mut task, Event::PostMergeEnded { operation: operation("release"), fact: PostMergeFact::UserDecision });
     assert!(task.cards().is_empty());
     assert_eq!(task.post_merge(), None);
 
     let mut task = merged_with_work_after_it();
-    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None });
+    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None, stalled: false });
     apply(&mut task, Event::Tell { input: input("told"), answers: None });
     assert!(task.cards().is_empty());
     assert_eq!(task.pending_inputs(), [&input("told")]);
@@ -3229,7 +3229,7 @@ fn answering_a_reply_with_background_work() -> TaskLifecycle {
 #[test]
 fn a_host_that_ends_while_the_node_works_on_the_users_reply_resumes_its_session() {
     let mut task = answering_a_reply_with_background_work();
-    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: Some(input("resumed")) });
+    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: Some(input("resumed")), stalled: false });
     assert_eq!(task.phase(), TaskPhase::Delivered);
     assert!(task.cards().is_empty(), "no card asks the user");
     assert_eq!(task.pending_inputs(), [&input("resumed")], "the resumed session is told to go on");
@@ -3239,7 +3239,7 @@ fn a_host_that_ends_while_the_node_works_on_the_users_reply_resumes_its_session(
 #[test]
 fn a_host_that_ends_while_the_node_works_on_the_users_reply_without_a_resume_leaves_the_delivery_standing() {
     let mut task = answering_a_reply_with_background_work();
-    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None });
+    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None, stalled: false });
     assert_eq!((task.phase(), task.activity()), (TaskPhase::Delivered, ActivityView::Resting));
     assert!(task.cards().is_empty() && task.pending_inputs().is_empty(), "the delivery the user decides on is what stands");
 }
@@ -3249,7 +3249,7 @@ fn a_host_that_ends_on_a_delivery_at_rest_leaves_it_waiting_for_the_user() {
     let mut task = running();
     apply(&mut task, Event::Present { delivery: "delivery".into() });
     fact(&mut task, RuntimeFact::TurnEnded { turn: turn("root"), unheard_card: card("turn-card"), wake: None, awaits: None, stalled: false });
-    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: Some(input("resumed")) });
+    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: Some(input("resumed")), stalled: false });
     assert!(task.cards().is_empty() && task.pending_inputs().is_empty(), "nothing was cut: the delivery still waits on the user");
 }
 
@@ -3258,7 +3258,7 @@ fn a_host_that_ends_on_a_delivery_that_owes_nothing_after_the_merge_asks_nothing
     let mut task = running();
     apply(&mut task, Event::Present { delivery: "delivery".into() });
     apply(&mut task, Event::Accept { delivery: "delivery".into(), merge: None });
-    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None });
+    fact(&mut task, RuntimeFact::HostEnded { unheard_card: card("session-ended"), resume: None, stalled: false });
     assert!(task.cards().is_empty());
 }
 
@@ -3529,7 +3529,7 @@ fn a_takeover_its_host_never_answered_is_refused_and_the_same_input_goes_to_a_fr
     assert_eq!(task.activity(), ActivityView::Starting);
     fact(&mut task, RuntimeFact::TakenOver);
     assert_eq!(task.takeover(), Takeover::Pending);
-    fact(&mut task, RuntimeFact::HostEnded { unheard_card: "ended".into(), resume: None });
+    fact(&mut task, RuntimeFact::HostEnded { unheard_card: "ended".into(), resume: None, stalled: false });
     assert_eq!(task.takeover(), Takeover::Pending, "the end of the host is Alondra's own reading, not an answer");
     let stamp = task.execution().unwrap().clone();
     let cursor = task.cursor().unwrap() + 1;
@@ -3583,8 +3583,8 @@ fn fresh_host_takes_over(task: &mut TaskLifecycle, look: usize) -> Result<(), Re
     }
     if task.activity() != ActivityView::Starting {
         let resume = input(&format!("resumed-{look}"));
-        runtime(task, RuntimeFact::HostEnded { unheard_card: format!("ended-{look}").as_str().into(), resume: Some(resume) })
-            .or_else(|_| runtime(task, RuntimeFact::HostEnded { unheard_card: format!("ended-{look}").as_str().into(), resume: None }))?;
+        runtime(task, RuntimeFact::HostEnded { unheard_card: format!("ended-{look}").as_str().into(), resume: Some(resume), stalled: false })
+            .or_else(|_| runtime(task, RuntimeFact::HostEnded { unheard_card: format!("ended-{look}").as_str().into(), resume: None, stalled: false }))?;
     }
     if task.resource() == Some(ResourceEvidence::Reserved) {
         runtime(task, RuntimeFact::ResourceAvailable)?;
@@ -3717,7 +3717,7 @@ fn provider_fact(task: &TaskLifecycle, kind: u8, pick: u8, fresh: u32) -> Runtim
         14 => RuntimeFact::EffectObserved { operation: operation(&pool(&["effect", "other-effect"])) },
         15 => RuntimeFact::Notification,
         16 => RuntimeFact::HostStopped { unheard_card: fresh_card },
-        _ => RuntimeFact::HostEnded { unheard_card: fresh_card, resume: (pick % 2 == 0).then(some_input) },
+        _ => RuntimeFact::HostEnded { unheard_card: fresh_card, resume: (pick % 2 == 0).then(some_input), stalled: false },
     }
 }
 

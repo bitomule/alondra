@@ -472,7 +472,11 @@ impl Machine {
                     Fact::Runtime(observation) => runtime.push(observation),
                     Fact::TurnEnded(turn) => {
                         self.record_facts(&task, generation, std::mem::take(&mut runtime));
-                        self.record_turn_end(&task, generation, turn);
+                        self.record_turn_end(&task, generation, turn, None);
+                    }
+                    Fact::TurnFailed(turn) => {
+                        self.record_facts(&task, generation, std::mem::take(&mut runtime));
+                        self.record_turn_end(&task, generation, turn, Some("error_during_execution"));
                     }
                 }
             }
@@ -607,8 +611,8 @@ impl Machine {
         }
     }
 
-    fn record_turn_end(&mut self, task: &TaskId, generation: u64, turn: String) {
-        if self.run(Actor::System, Command::RecordTurnBoundary { task_id: task.clone(), generation, turn, failure: None, failed: None }).is_err() {
+    fn record_turn_end(&mut self, task: &TaskId, generation: u64, turn: String, failed: Option<&str>) {
+        if self.run(Actor::System, Command::RecordTurnBoundary { task_id: task.clone(), generation, turn, failure: None, failed: failed.map(str::to_owned) }).is_err() {
             return;
         }
         let woken = self.state().lifecycle_journal.get(task).and_then(|journal| journal.last().cloned())
@@ -1007,7 +1011,7 @@ impl Machine {
         let generation = self.world.hosts[task].generation;
         let node = Actor::Agent { agent_id: agent };
         let turn = self.world.next_turn(task);
-        if turn != Turn::Empty {
+        if !matches!(turn, Turn::Empty | Turn::Failed) {
             self.progress(task);
         }
         match turn {
@@ -1056,11 +1060,11 @@ impl Machine {
                 host.emit(Fact::Runtime(RuntimeObservation::WorkStarted { turn: running.id.clone(), work: work.clone() }));
                 host.work.push(Work { id: work, since: now, notifies: true });
             }
-            Turn::Empty => {}
+            Turn::Empty | Turn::Failed => {}
         }
         let host = self.world.host(task).expect("the host");
         host.turn = None;
-        host.emit(Fact::TurnEnded(running.id));
+        host.emit(if turn == Turn::Failed { Fact::TurnFailed(running.id) } else { Fact::TurnEnded(running.id) });
     }
 
     /// Work the session left running ends; the session opens a turn to take it up when it says so.

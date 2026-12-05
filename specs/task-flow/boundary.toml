@@ -48,6 +48,24 @@ tests = ["crates/domain-rules/src/stall_tests.rs"]
 timeout_minutes = 60
 
 [[suite]]
+id = "carry-on"
+run = ["bazelisk", "test", "//crates/domain-rules:domain_rules_test"]
+tests = ["crates/domain-rules/src/carry_on_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "carry-on-engine"
+run = ["bazelisk", "test", "//crates/engine-sdk:engine_sdk_engine_test"]
+tests = ["crates/engine-sdk/src/sdk_owner/carry_on_tests.rs"]
+timeout_minutes = 90
+
+[[suite]]
+id = "carry-on-histories"
+run = ["bazelisk", "test", "//crates/machine-model:machine_model_test"]
+tests = ["crates/machine-model/src/tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
 id = "views"
 run = ["bazelisk", "test", "//crates/views:views_test"]
 tests = ["crates/views/src/task_flow_tests.rs"]

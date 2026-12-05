@@ -4420,10 +4420,10 @@ pub(crate) fn apply(
             refuse_decision_request(domain, actor, task_id, *generation, *epoch, reason, lifecycles)?;
         }
         Command::RecordDecisionSettled { task_id, generation, epoch } => {
-            end_decision(domain, actor, task_id, *generation, *epoch, true, effects, lifecycles)?;
+            end_decision(domain, actor, task_id, *generation, *epoch, true, lifecycles)?;
         }
         Command::RecordDecisionAborted { task_id, generation, epoch } => {
-            end_decision(domain, actor, task_id, *generation, *epoch, false, effects, lifecycles)?;
+            end_decision(domain, actor, task_id, *generation, *epoch, false, lifecycles)?;
         }
         Command::RecordTaskCleanup { task_id } => {
             system(actor)?;

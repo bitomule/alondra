@@ -29,6 +29,8 @@ pub(super) enum Turn {
     /// The node delivers its pull request if it has one, its result otherwise.
     DeliverPr,
     Empty,
+    /// Claude Code ends the turn as failed.
+    Failed,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -80,6 +82,7 @@ pub(super) enum Action {
 pub(super) enum Fact {
     Runtime(RuntimeObservation),
     TurnEnded(String),
+    TurnFailed(String),
 }
 
 #[derive(Clone, Debug)]
@@ -225,6 +228,7 @@ pub(super) fn script() -> impl Strategy<Value = Vec<Turn>> {
         Just(Turn::OpenPr),
         Just(Turn::DeliverPr),
         Just(Turn::Empty),
+        Just(Turn::Failed),
     ];
     prop::collection::vec(turn, 1..6)
 }
