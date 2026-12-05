@@ -1,6 +1,7 @@
 a-branch-that-turns-specs-off-is-not-delivered	4.06
 a-continuation-delivers-what-its-original-validated	5.88
 a-continuation-takes-the-open-pull-request-and-the-original-never-comes-back	1.62
+a-delivered-pull-request-awaiting-review-is-brought-up-to-date	7.00
 a-delivery-is-checked-on-its-pull-requests-commit-not-the-worktree	5.63
 a-full-build-disk-holds-its-project-and-says-which	2.50
 a-node-waiting-on-a-cancelled-task-is-told-and-goes-on	3.28
@@ -9,14 +10,19 @@ a-presented-pull-request-whose-only-conflicts-are-ledgers-is-brought-up-to-date	
 a-presented-pull-request-with-a-real-conflict-is-refused-as-before	4.06
 a-stopped-node-told-of-its-unpresented-pr-presents-it-and-the-merge-closes-its-task	2.92
 a-task-without-approved-specs-is-not-delivered-while-its-commit-lists-scenarios-as-not-validated	3.65
+a-task-without-stages-of-level-full-is-validated-by-another-agent	5.00
 a-task-without-stages-proposes-its-specs-on-its-plan-and-validates-them-itself	4.40
 a-validator-hands-a-conflicting-pull-request-to-the-implementer	5.88
+an-accepted-pull-request-whose-ledger-expired-goes-back-naming-it	7.00
+an-accepted-pull-request-whose-only-conflicts-are-ledgers-is-merged-without-the-node	7.00
+an-accepted-pull-request-with-a-real-conflict-goes-back-as-before	7.00
 an-implementer-who-writes-the-ledger-by-hand-cannot-deliver	6.34
 answer-waiting-for-a-slot-reaches-the-node-after-a-restart	1.76
 answering-one-pr-card-keeps-the-other	0.77
 antigravity-signed-out-holds-its-task	0.68
 antigravity-turn-cut-and-resumed	1.04
 cancelling-a-staged-task-in-validation-ends-it	3.61
+captures-kept-next-to-the-spec-are-read-without-an-uncited-part	5.00
 claude-api-errors-raise-a-card-only-when-they-persist	1.09
 codex-turn-cut-and-resumed	0.98
 disk-wait-names-the-holders-and-frees-a-cancelled-task	2.80
@@ -39,6 +45,7 @@ report-held-by-a-changed-repository-asks-where-it-goes	0.30
 requesting-changes-on-a-delivery-takes-the-task-out-of-review	2.19
 restart-loses-a-host-and-a-retake-brings-it-back	1.98
 restart-mid-turn-keeps-the-work	1.61
+role-change-waits-for-the-account-limit-reset	5.00
 spec-diagrams-and-mockups-are-approved-written-and-validated	5.32
 spec-plan-approved-writes-the-specs-before-the-implementer	3.09
 spec-validation-by-a-new-agent-and-a-gate-no-cheat-passes	7.54
@@ -53,10 +60,5 @@ usage-limit-hours-later-starts-a-new-session	3.05
 user-message-survives-a-restart	1.62
 written-answer-waiting-for-a-slot-reads-as-the-answer	0.48
 task-close-paused-merged	5.0
-an-accepted-pull-request-whose-only-conflicts-are-ledgers-is-merged-without-the-node	7.00
-an-accepted-pull-request-whose-ledger-expired-goes-back-naming-it	7.00
-an-accepted-pull-request-with-a-real-conflict-goes-back-as-before	7.00
-a-delivered-pull-request-awaiting-review-is-brought-up-to-date	7.00
-role-change-waits-for-the-account-limit-reset	5.00
 delivered-task-whose-session-history-is-gone-starts-a-new-one	2.23
 a-record-alondra-could-not-check-leaves-once-it-adds-the-open-pull-request	3.30

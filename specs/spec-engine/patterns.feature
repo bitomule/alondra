@@ -2,7 +2,8 @@
 @decision:engine-reads-through-its-caller
 Feature: Path patterns choose files inside the repository
   Boundaries, suites and evidence name files with patterns. A pattern is a
-  path relative to the root of the repository, with "/" between segments,
+  path relative to the root of the repository (an evidence pattern is also
+  read from its component's folder, as "spec-engine.evidence" says), with "/" between segments,
   where "*" stands for any run of characters inside one segment and "**"
   for any number of whole segments, none included.
 

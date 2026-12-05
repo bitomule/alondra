@@ -120,6 +120,7 @@ filegroup(
         "src/model.rs",
         "src/ownership.rs",
         "src/refusal.rs",
+        "src/spec_evidence.rs",
         "src/stages.rs",
         "src/validation.rs",
     ],

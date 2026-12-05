@@ -55,6 +55,7 @@ filegroup(
         "docs/captures/tui-inline-images/*",
         "docs/on-your-mac.md",
     ]) + [
+        "docs/architecture/specs.md",
         "//tools:files",
         "//tools/sandbox:files",
         "plugin-orchestrator/skills/alondra-orchestrator/SKILL.md",

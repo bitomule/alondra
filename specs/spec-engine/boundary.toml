@@ -1,5 +1,5 @@
 id = "spec-engine"
-owns = ["crates/spec-engine/**"]
+owns = ["crates/spec-engine/**", "docs/architecture/specs.md"]
 regenerates = ["crates/spec-engine/src/**"]
 inputs = ["tools/public_surface.py"]
 depends_on = []

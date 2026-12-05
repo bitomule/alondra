@@ -7,7 +7,7 @@ its node stops. The specs under `specs/task-flow/` are the source of truth; wher
 disagrees with one, the spec wins.
 
 ## Specs in a task without stages
-<!-- section: task-flow.specs-without-stages-overview explains: task-flow.specs-without-stages, decision:one-agent-may-validate-its-own-specs -->
+<!-- section: task-flow.specs-without-stages-overview explains: task-flow.specs-without-stages, task-flow.full-level-validator, decision:a-full-level-task-is-validated-by-another-agent -->
 
 A task without stages is the cheaper way to work: one agent plans, builds and checks it. In a
 project with specs that agent may change specs too. It is told so when it starts: a spec, a
@@ -19,10 +19,29 @@ If the agent wrote specs before proposing them, its delivery is refused with spe
 refusal says how to go on: propose the files as they are and present a plan. It all happens in
 the same task and with the same agent; no new task is needed.
 
-Once the specs are approved, the same agent validates its work: it calls ready_for_validation,
-records each result with record_validation and delivers only when everything is validated, through
-the same gate as a task in stages. What it finds unmet comes back to itself. The delivery card
-says that the agent that did the work validated it; a task in stages says a separate agent did.
+Who validates the work depends on the level of the approved specs. At level light the same agent
+validates it: it calls ready_for_validation, records each result with record_validation and
+delivers only when everything is validated, through the same gate as a task in stages, and what
+it finds unmet comes back to itself. At level full, the level for work with a new boundary or a
+risk of concurrency, security or stored data, an agent never validates its own work: when it says
+the work is ready, Alondra starts a new agent in the same worktree as the round's validator and
+the first one ends its turn. What that validator finds unmet goes to a new agent that fixes it,
+and the next round goes to a validator again. The delivery card says which happened: «Validated
+by the same agent that did the work», or «Validated by a separate agent», as in a task in stages.
+
+## Captures are not specs
+<!-- section: task-flow.evidence-at-delivery-overview explains: task-flow.evidence-at-delivery, decision:approved-evidence-is-not-a-spec-change -->
+
+A judged scenario names its captures with an @evidence pattern, and those captures usually live
+next to the spec, in a captures folder of the component. They are the evidence of a judgment, not
+a spec, so the gate that refuses unapproved changes under the specs folder with specs_differ lets
+them through: an image that a pattern the user approved matches may be added, replaced or removed
+without a new approval. A pattern counts as approved when its feature file is as the user approved
+it for the task or as the base branch holds it; a pattern the agent added on its own exempts
+nothing. The exemption covers only images, never a feature file, a boundary, the settings, a
+decision, a reference page or an image a spec cites as a mockup or a diagram, even when the
+pattern reaches it. A changed capture still asks for its judgment again, because it changes the
+judgment's fingerprint.
 
 A task without stages that has no approved specs is checked too, in a project with specs: when the spec engine
 lists scenarios as not validated on its pull request's commit, its delivery is refused with
@@ -59,7 +78,7 @@ lets a validator judge it and record it, and the delivery then goes through with
 anything from the ledger. When a delivery is refused for such an entry and no round is open,
 the refusal says to ask for validation.
 
-In a task without stages the agent that validates is the one that did the work, so it is told
+In a task without stages of level light the agent that validates is the one that did the work, so it is told
 to fix what blocks the delivery and go on, with no new agent. That includes work it had to change
 after the commit its round validates, such as a build the base branch broke: it ends the round
 with end_validation saying what changed and why, and asks for validation on its new commit, which

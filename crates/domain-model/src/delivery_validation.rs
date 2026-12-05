@@ -105,11 +105,45 @@ impl CommitReading {
 }
 
 impl Task {
-    /// A task without stages that works in a project with specs: the agent that does its work
-    /// validates it, with the same round as a task in stages, when the user approved its specs or
-    /// when Alondra read a commit of it that the spec engine reads as a project with specs.
+    /// A task without stages that works in a project with specs, and whose work is not left to
+    /// another agent: the agent that does its work validates it, with the same round and the same
+    /// gate as a task in stages. With approved specs that is the level light, or any level once
+    /// its own agent validates an open round; without approved specs, a task that already has a
+    /// round or that Alondra read, on a commit, as a project with specs.
     pub fn validates_itself(&self) -> bool {
-        !self.stages.staged && (self.specs.approved.is_some() || !self.validation.rounds.is_empty() || self.reads_as_project_with_specs())
+        if self.stages.staged {
+            return false;
+        }
+        match &self.specs.approved {
+            Some(approved) => {
+                approved.level != crate::specs::SpecLevel::Full
+                    || self.validation.current().is_some_and(|round| round.state == RoundState::Validating)
+            }
+            None => !self.validation.rounds.is_empty() || self.reads_as_project_with_specs(),
+        }
+    }
+
+    /// A task without stages whose specs the user approved at level full: another agent validates
+    /// its work. It takes the roles of a task in stages when its agent says the work is ready.
+    pub fn validated_apart(&self) -> bool {
+        !self.stages.staged && self.specs.approved.is_some() && !self.validates_itself()
+    }
+
+    /// Gives a task without stages the roles of one in stages, so that another agent validates it.
+    pub fn take_roles(&mut self) {
+        if self.stages.staged {
+            return;
+        }
+        let chosen = self.selection.clone().unwrap_or_else(|| alondra_core::model_selection::TaskSelection::automatic(ExecutionRole::Implementer.profile()));
+        self.stages.selections = crate::TaskStages::role_selections(&chosen);
+        self.stages.staged = true;
+    }
+
+    /// Whether the execution that validated the last round is not the one that did the work: a
+    /// validator of its own role. A task that never had a round answers by whether it has stages.
+    pub fn validated_by_another_agent(&self) -> bool {
+        let Some(generation) = self.validation.rounds.last().and_then(|round| round.generation) else { return self.stages.staged };
+        self.stages.runs.iter().any(|run| run.generation == generation && run.role == Some(ExecutionRole::Validator))
     }
 
     fn reads_as_project_with_specs(&self) -> bool {
@@ -166,7 +200,7 @@ pub fn specs_differ_text(unapproved: &[String], other: &[String], staged: bool) 
     let way_out = if staged {
         "In a project with specs only the user changes them, turning them off included: commit each file as it was on the base branch, or as Alondra wrote it when the user approved it; a change the work needs goes through request_spec_change (implementer) or a new plan."
     } else {
-        "In a project with specs only the user changes them, turning them off included. To keep these changes, propose each file as your branch holds it with propose_specs and present a plan: the user approves them on the plan's card and you go on in this same task, then validate your work against them. Otherwise commit each file as it was on the base branch, or as Alondra wrote it when the user approved it."
+        "In a project with specs only the user changes them, turning them off included. To keep these changes, propose each file as your branch holds it with propose_specs and present a plan: the user approves them on the plan's card and you go on in this same task, then call ready_for_validation. Otherwise commit each file as it was on the base branch, or as Alondra wrote it when the user approved it."
     };
     format!("Nothing was presented: on the delivered commit {}. {way_out}", parts.join("; "))
 }
@@ -296,7 +330,7 @@ impl DeliveryCheck {
                 "Nothing was presented: the spec engine lists what is not validated on your commit ({}). Validate the work yourself: commit it, call ready_for_validation, then run and judge each item it lists, record each with record_validation, commit only the ledger and deliver again.",
                 listed(named(items).iter().chain(problems)))),
             Self::Listed { items, problems, .. } if !validator => ("validation_required", format!(
-                "Nothing was presented: the spec engine lists what is not validated on your commit ({}). In a task in stages a validator checks it: commit your work and call ready_for_validation.",
+                "Nothing was presented: the spec engine lists what is not validated on your commit ({}). Another agent validates this work: commit it and call ready_for_validation so that another agent validates it.",
                 listed(named(items).iter().chain(problems)))),
             Self::Listed { items, problems, .. } => ("validation_pending", format!(
                 "Nothing was presented: alondra spec validate is not clean on the delivered commit ({}). Validate each, record it with record_validation, commit only the ledger and deliver again.",
@@ -511,7 +545,7 @@ impl DomainState {
                 return Ok(());
             }
             DeliveryCheck::SpecChangeOpen => return Ok(()),
-            _ if !task.stages.staged => {
+            _ if !task.stages.staged && !task.validated_apart() => {
                 let Some(refusal) = check.refusal_to(Deliverer::of(task)) else { return Ok(()) };
                 let input = self.next_input(task_id);
                 let text = format!("Alondra did not deliver your open pull request: {}", refusal.message);
@@ -537,6 +571,7 @@ impl DomainState {
         if task.stages.handover.is_some() {
             return Ok(());
         }
+        task.take_roles();
         let to = next.to;
         task.stages.handover = Some(next);
         let input = self.next_input(task_id);

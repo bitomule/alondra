@@ -3,6 +3,7 @@ mod support;
 mod boundary;
 mod coverage;
 mod decisions;
+mod evidence;
 mod feature_format;
 mod fingerprints;
 mod ledger;

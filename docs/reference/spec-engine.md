@@ -28,6 +28,17 @@ how its tests run. The boundary only draws the line. Everything a new implementa
 (the public surface, what it may depend on, the stored data it must still read) is written as a
 scenario with a test, like any other behaviour.
 
+## Where the captures of a judgment live
+<!-- section: spec-engine.evidence-overview explains: spec-engine.evidence, decision:evidence-reads-from-the-component-folder-or-the-root -->
+
+A scenario judged on captures names them with `@evidence:` and a pattern. The usual place for
+those captures is next to the spec, in a `captures/` folder of the component, so the pattern is
+written as `captures/*.png`. The engine reads that pattern from the component's folder and also
+from the root of the repository, and takes every file either way finds, so patterns written from
+the root, such as the snapshots of an app, keep working unchanged. The folder of another
+component is never read this way. A capture the pattern finds belongs to its judgment: replacing
+it asks for that judgment again, and it is never reported as a file no spec cites.
+
 ## Knowing what is validated
 <!-- section: spec-engine.validation explains: spec-engine.fingerprints, spec-engine.ledger, spec-engine.validation, spec-engine.run-plan, decision:engine-reads-through-its-caller, decision:ledger-holds-fingerprints-only, decision:engine-never-runs-anything, decision:suite-level-pass -->
 

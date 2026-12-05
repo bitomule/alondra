@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::pattern::matches;
+use crate::pattern::evidence_matches;
 use crate::problem::{problem, too_large};
 use crate::{Code, LoadedSpec, Part, PartContent, PartKind, Problem, Scenario, Spec, fingerprint};
 
@@ -156,11 +156,7 @@ pub(crate) fn uncited(
     listed: &[String],
 ) -> Vec<Problem> {
     let prefix = format!("{specs_dir}/");
-    let evidence: Vec<&str> = specs
-        .iter()
-        .flat_map(|loaded| &loaded.spec.scenarios)
-        .filter_map(|scenario| scenario.judgment.as_ref()?.pattern.as_deref())
-        .collect();
+    let evidence = evidence_patterns(specs);
     listed
         .iter()
         .filter(|path| looks_like_part(path) && !parts.contains_key(*path) && !refused.contains(*path))
@@ -168,7 +164,27 @@ pub(crate) fn uncited(
             let inside = path.strip_prefix(prefix.as_str()).and_then(|rest| rest.split_once('/'));
             inside.is_some_and(|(folder, _)| folders.contains(folder))
         })
-        .filter(|path| !evidence.iter().any(|pattern| matches(pattern, path)))
+        .filter(|path| !evidence.iter().any(|(pattern, folder)| evidence_matches(pattern, folder, path)))
         .map(|path| problem(Code::UncitedPart, path, 0, "no @diagram: or @mockup: tag cites this file"))
         .collect()
+}
+
+/// Every `@evidence:` pattern of the specs with the folder of the component of its scenario.
+pub(crate) fn evidence_patterns(specs: &[LoadedSpec]) -> Vec<(&str, &str)> {
+    specs
+        .iter()
+        .flat_map(|loaded| {
+            let folder = loaded.path.rsplit_once('/').map_or("", |(folder, _)| folder);
+            loaded.spec.scenarios.iter().filter_map(move |scenario| Some((scenario.judgment.as_ref()?.pattern.as_deref()?, folder)))
+        })
+        .collect()
+}
+
+/// The committed files `pattern` names for a scenario of `loaded`, each once and in order.
+pub(crate) fn evidence_files<'a>(listed: &'a [String], loaded: &LoadedSpec, pattern: &str) -> Vec<&'a str> {
+    let folder = loaded.path.rsplit_once('/').map_or("", |(folder, _)| folder);
+    let mut files: Vec<&str> = listed.iter().map(String::as_str).filter(|path| evidence_matches(pattern, folder, path)).collect();
+    files.sort_unstable();
+    files.dedup();
+    files
 }

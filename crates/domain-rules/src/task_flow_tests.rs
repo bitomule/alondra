@@ -1550,7 +1550,7 @@ fn a_staged_original_never_changes_role_while_a_task_continues_it() {
 
 const BOUNDARY: &str = include_str!("../../../specs/task-flow/boundary.toml");
 /// Each file the component owns, by its path in the repository.
-const OWNED: [(&str, &str); 17] = [
+const OWNED: [(&str, &str); 18] = [
     ("crates/domain-rules/src/rules/pr_identity.rs", include_str!("rules/pr_identity.rs")),
     ("crates/domain-model/src/specs.rs", include_str!("../../domain-model/src/specs.rs")),
     ("crates/domain-rules/src/rules/spec_rules.rs", include_str!("rules/spec_rules.rs")),
@@ -1565,6 +1565,7 @@ const OWNED: [(&str, &str); 17] = [
     ("crates/domain-model/src/checks/stall.rs", include_str!("../../domain-model/src/checks/stall.rs")),
     ("crates/domain-model/src/checks/spec_rules.rs", include_str!("../../domain-model/src/checks/spec_rules.rs")),
     ("crates/domain-model/src/validation.rs", include_str!("../../domain-model/src/validation.rs")),
+    ("crates/domain-model/src/spec_evidence.rs", include_str!("../../domain-model/src/spec_evidence.rs")),
     ("crates/engine-ports/src/spec_reading.rs", include_str!("../../engine-ports/src/spec_reading.rs")),
     ("crates/daemon-server/src/validation_checks.rs", include_str!("../../daemon-server/src/validation_checks.rs")),
     ("crates/engine-github/src/pr_identity.rs", include_str!("../../engine-github/src/pr_identity.rs")),
@@ -1756,6 +1757,219 @@ fn a_refusal_names_the_first_twenty_files_and_counts_the_rest() {
     assert!(refused.message.contains(&all[..20].join(", ")), "{}", refused.message);
     assert!(refused.message.contains("and 25 more") && !refused.message.contains("tools/file-20.py"), "{}", refused.message);
     assert_eq!(the(&s, "t").validation.reading_of(HEAD, false).map(|reading| reading.uncovered_count), Some(45), "the reading keeps the count");
+}
+
+// ---- Work of level full is validated by an agent that did not do it ----
+
+/// `approved`, with the specs of level full: the stored task still has no stages.
+fn approved_full() -> DomainState {
+    let mut s = approved();
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().specs.approved.as_mut().unwrap().level = SpecLevel::Full;
+    s
+}
+/// `approved_full`, with the worktree its agent works in recorded.
+fn approved_full_in_a_worktree() -> DomainState {
+    let mut s = approved_full();
+    must(&mut s, Actor::System, Command::RecordTaskWorktree { task_id: "t".into(), path: WORKTREE.into(), origin: WorktreeOrigin::Task, branch: Some("worktree-t".into()) });
+    s
+}
+/// `approved_full_in_a_worktree`, whose agent `a` said the work was ready and whose validator `v` took over.
+fn full_validating() -> DomainState {
+    let mut s = approved_full_in_a_worktree();
+    must(&mut s, node("a"), ready());
+    next_stage(&mut s, "v", 2);
+    s
+}
+fn worktrees_of(s: &DomainState) -> Vec<String> {
+    the(s, "t").worktrees.keys().cloned().collect()
+}
+
+// spec: task-flow.full-level-validator/full-goes-to-another-agent
+#[test]
+fn saying_the_work_is_ready_hands_a_task_of_level_full_to_a_new_validator() {
+    let mut s = approved_full_in_a_worktree();
+    let told_before = told(&s).len();
+    must(&mut s, node("a"), ready());
+    let round = the(&s, "t").validation.current().cloned().expect("a round");
+    assert_eq!((round.head.as_str(), round.state, round.generation), (HEAD, RoundState::Requested, None));
+    assert_eq!(the(&s, "t").stages.handover.as_ref().map(|handover| handover.to), Some(ExecutionRole::Validator));
+
+    let again = exec(&mut s, node("a"), ready()).unwrap_err();
+    assert_eq!(again.code, "validation_needs_stages", "the agent that said it is ready holds no role of its own any more");
+    assert_eq!(the(&s, "t").validation.rounds.len(), 1, "it opens no second round");
+    assert_eq!(told(&s)[told_before..], [stage_input(ExecutionRole::Validator)], "only the new validator is told anything");
+
+    next_stage(&mut s, "v", 2);
+    let task = the(&s, "t");
+    assert_eq!((task.stages.runs.len(), task.stages.role()), (2, Some(ExecutionRole::Validator)));
+    assert_eq!(task.validation.current().map(|round| round.state), Some(RoundState::Validating));
+    assert_eq!(worktrees_of(&s), vec![WORKTREE.to_owned()], "the new execution works in the worktree of the first");
+}
+
+// spec: task-flow.full-level-validator/worker-cannot-record
+#[test]
+fn the_agent_that_did_the_work_of_a_task_of_level_full_records_nothing_in_the_round() {
+    let mut s = full_validating();
+    assert_eq!(the(&s, "t").validation.current().map(|round| round.state), Some(RoundState::Validating), "a validator runs the round");
+    let refused = exec(&mut s, node("a"), record(ValidationVerdict::Met)).unwrap_err();
+    assert_ne!(refused.code, "no_validation", "the round is open: the refusal is about who records");
+    assert!(the(&s, "t").validation.records.is_empty());
+}
+
+// spec: task-flow.full-level-validator/unmet-goes-to-a-new-agent
+#[test]
+fn work_the_validator_of_a_task_of_level_full_finds_unmet_goes_to_a_new_agent_that_fixes_it() {
+    let mut s = full_validating();
+    must(&mut s, node("v"), record(ValidationVerdict::Unmet));
+    must(&mut s, node("v"), Command::EndValidation { task_id: "t".into(), findings: "A full refund still pays 30 EUR".into() });
+    assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Failed);
+    assert_eq!(the(&s, "t").stages.handover.as_ref().map(|handover| handover.to), Some(ExecutionRole::Implementer));
+    assert_eq!(the(&s, "t").stages.handover.as_ref().map(|handover| handover.cause.clone()), Some(HandoverCause::ValidationFailed { round: 1 }), "what the new agent's context tells it to fix");
+    next_stage(&mut s, "w", 3);
+    assert_eq!((runs(&s), the(&s, "t").stages.role()), (3, Some(ExecutionRole::Implementer)));
+    assert_eq!(worktrees_of(&s), vec![WORKTREE.to_owned()], "the new execution works in the worktree of the others");
+    let told_to_say_ready = exec(&mut s, node("w"), record(ValidationVerdict::Met)).unwrap_err();
+    assert!(told_to_say_ready.message.contains("say it is ready with ready_for_validation"), "{}", told_to_say_ready.message);
+    must(&mut s, node("w"), ready());
+    assert_eq!(the(&s, "t").stages.handover.as_ref().map(|handover| handover.to), Some(ExecutionRole::Validator));
+    assert_eq!(the(&s, "t").validation.current().map(|round| (round.number, round.state)), Some((2, RoundState::Requested)));
+}
+
+// spec: task-flow.full-level-validator/delivery-waits-for-another-agent
+#[test]
+fn the_refusal_of_an_unvalidated_delivery_of_a_task_of_level_full_names_the_separate_validator() {
+    let mut s = approved_full();
+    must(&mut s, Actor::System, reading(vec![item(FULL, ValidationKind::Adequate)]));
+    let refused = exec(&mut s, node("a"), present("result-1")).unwrap_err();
+    assert_eq!(refused.code, "validation_required");
+    assert!(refused.message.contains("ready_for_validation") && refused.message.contains("another agent validates"), "{}", refused.message);
+    assert_eq!(the(&s, "t").final_presentation, None);
+}
+
+/// Alondra settles the open pull request of `s`, whose commit the engine lists as not validated.
+fn settles_an_unvalidated_pull_request(s: &mut DomainState) {
+    must(s, node("a"), Command::RegisterPr {
+        task_id: "t".into(), pr_id: PR.into(), host: "github.com".into(), repository: "example/repo".into(), number: 7,
+        head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
+    });
+    let mut read = covering(HEAD, true, vec![], 0, vec![]);
+    if let Command::RecordCommitReading { reading, .. } = &mut read {
+        reading.owed = vec![item(FULL, ValidationKind::Adequate)];
+    }
+    must(s, Actor::System, read);
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().open_pr = Some(OpenPrPending::Deliver { result: None, unvalidated: false });
+    let status = OpenPrStatus { state: PrState::Open, head: HEAD.into(), base: "main".into(), mergeable: PrMergeable::Clean, checks: PrChecks::Passed };
+    must(s, Actor::System, Command::SettleOpenPr { task_id: "t".into(), status });
+}
+
+#[test]
+fn an_unvalidated_open_pull_request_of_level_full_goes_to_a_validator_and_of_level_light_back_to_its_agent() {
+    let mut full = approved_full();
+    settles_an_unvalidated_pull_request(&mut full);
+    let task = the(&full, "t");
+    assert_eq!(task.validation.current().map(|round| (round.head.as_str(), round.state)), Some((HEAD, RoundState::Requested)));
+    assert_eq!(task.stages.handover.as_ref().map(|handover| handover.to), Some(ExecutionRole::Validator));
+    assert!(task.stages.staged && task.final_presentation.is_none());
+
+    let mut light = approved();
+    settles_an_unvalidated_pull_request(&mut light);
+    let task = the(&light, "t");
+    assert!(task.validation.current().is_none() && task.stages.handover.is_none() && !task.stages.staged && task.final_presentation.is_none());
+    assert!(told(&light).last().is_some_and(|text| text.starts_with("Alondra did not deliver your open pull request")), "{:?}", told(&light));
+}
+
+// ---- Captures named by an approved evidence pattern ----
+
+const CAPTURE_PNG: &str = "specs/billing/captures/sheet.png";
+
+fn evidence_spec(pattern: &str) -> String {
+    format!("{REFUNDS}\n  @id:shown @judged:capture @evidence:{pattern}\n  Scenario: The sheet shows what is left\n    Then it shows 20 EUR left\n")
+}
+
+/// A task whose approved spec asks for the captures `pattern` names: what its branch holds, the
+/// base it left and what the user approved.
+fn approved_evidence(pattern: &str) -> (Mem, Mem, specs::SpecFiles) {
+    let spec = evidence_spec(pattern);
+    (Mem::project().with(REFUNDS_PATH, &spec), Mem::project(), changes(&[(REFUNDS_PATH, Some(&spec))]))
+}
+
+/// The files `specs_differ` would name for that delivery.
+fn held_back(head: &Mem, base: &Mem, allowed: &specs::SpecFiles) -> Vec<String> {
+    specs::drift(head, base, allowed).expect("readable").into_iter().map(|drift| drift.path).collect()
+}
+
+// spec: task-flow.evidence-at-delivery/matching-capture-is-exempt
+#[test]
+fn captures_an_approved_pattern_matches_are_delivered() {
+    let (head, base, allowed) = approved_evidence("captures/*.png");
+    let head = head.with(CAPTURE_PNG, "sheet").with("specs/billing/captures/empty.png", "empty");
+    assert_eq!(held_back(&head, &base, &allowed), Vec::<String>::new());
+}
+
+// spec: task-flow.evidence-at-delivery/root-pattern-is-exempt
+#[test]
+fn captures_a_pattern_from_the_root_matches_are_delivered() {
+    let (head, base, allowed) = approved_evidence("specs/billing/captures/*.png");
+    assert_eq!(held_back(&head.with(CAPTURE_PNG, "sheet"), &base, &allowed), Vec::<String>::new());
+}
+
+// spec: task-flow.evidence-at-delivery/base-pattern-is-exempt
+#[test]
+fn captures_a_pattern_of_the_base_matches_are_replaced_or_removed() {
+    let base = Mem::project().with(REFUNDS_PATH, &evidence_spec("captures/*.png")).with(CAPTURE_PNG, "before");
+    let none = specs::SpecFiles::new();
+    assert_eq!(held_back(&base.clone().with(CAPTURE_PNG, "after"), &base, &none), Vec::<String>::new());
+    let mut removed = base.clone();
+    removed.0.remove(CAPTURE_PNG);
+    assert_eq!(held_back(&removed, &base, &none), Vec::<String>::new());
+}
+
+// spec: task-flow.evidence-at-delivery/unmatched-image-is-refused
+#[test]
+fn an_image_no_evidence_pattern_matches_is_refused() {
+    let (head, base, allowed) = approved_evidence("captures/*.png");
+    let head = head.with("specs/billing/notes/sketch.png", "sketch");
+    assert_eq!(held_back(&head, &base, &allowed), ["specs/billing/notes/sketch.png"]);
+}
+
+// spec: task-flow.evidence-at-delivery/unapproved-pattern-exempts-nothing
+#[test]
+fn a_pattern_the_user_did_not_approve_exempts_nothing() {
+    let head = Mem::project().with(REFUNDS_PATH, &evidence_spec("captures/*.png")).with(CAPTURE_PNG, "sheet");
+    assert_eq!(held_back(&head, &Mem::project(), &specs::SpecFiles::new()), [CAPTURE_PNG, REFUNDS_PATH]);
+    let (_, base, allowed) = approved_evidence("captures/*.png");
+    let widened = Mem::project().with(REFUNDS_PATH, &evidence_spec("**")).with("specs/billing/notes/sketch.png", "sketch");
+    assert_eq!(held_back(&widened, &base, &allowed), ["specs/billing/notes/sketch.png", REFUNDS_PATH], "a pattern widened after the approval");
+}
+
+// spec: task-flow.evidence-at-delivery/spec-files-never-exempt
+#[test]
+fn a_spec_file_a_pattern_reaches_is_refused() {
+    let examples = [("**", "specs/billing/other.feature"), ("**", "specs/billing/boundary.toml"), ("captures/**", "specs/billing/captures/notes.feature"),
+        ("*", "alondra.toml"), ("**", "docs/decisions/keep-ledger.md")];
+    for (pattern, path) in examples {
+        let (head, base, allowed) = approved_evidence(pattern);
+        let text = if path == "alondra.toml" { format!("{SETTINGS}\n") } else { "# changed\n".to_owned() };
+        assert_eq!(held_back(&head.with(path, &text), &base, &allowed), [path], "{pattern}");
+    }
+}
+
+// spec: task-flow.evidence-at-delivery/mockup-never-exempt
+#[test]
+fn an_image_a_spec_cites_as_a_mockup_or_a_diagram_is_refused() {
+    for tag in ["mockup", "diagram"] {
+        let spec = evidence_spec("captures/*.png").replace("@id:shown", &format!("@id:shown @{tag}:captures/sheet.png"));
+        let base = Mem::project().with(REFUNDS_PATH, &spec).with(CAPTURE_PNG, "approved");
+        assert_eq!(held_back(&base.clone().with(CAPTURE_PNG, "other"), &base, &specs::SpecFiles::new()), [CAPTURE_PNG], "@{tag}");
+    }
+}
+
+// spec: task-flow.evidence-at-delivery/approved-image-keeps-its-bytes
+#[test]
+fn an_image_the_user_approved_is_compared_with_what_was_approved() {
+    let (head, base, mut allowed) = approved_evidence("captures/*.png");
+    allowed.extend(changes(&[(CAPTURE_PNG, Some("approved"))]));
+    assert_eq!(held_back(&head.with(CAPTURE_PNG, "other"), &base, &allowed), [CAPTURE_PNG]);
 }
 
 // ---- A task keeps the components its specs touch ----

@@ -95,7 +95,7 @@ scenario, one or several per line.
 | Feature or scenario | `@mockup:<file>` | A mockup that illustrates it |
 | Scenario | `@id:<id>` | The identifier of the scenario. Exactly one |
 | Scenario | `@judged`, `@judged:capture`, `@judged:video` | A judgment, and the evidence it needs |
-| Scenario | `@evidence:<pattern>` | Committed captures the judgment looks at. Only with `@judged:capture` |
+| Scenario | `@evidence:<pattern>` | Committed captures the judgment looks at: a file matches when the pattern matches its path from the root of the repository or, for a file inside the folder of the scenario's component, its path from that folder (`captures/*.png`). Only with `@judged:capture` |
 | Scenario | `@boundary:surface`, `@boundary:data`, `@boundary:dependencies` | The scenario states a promise of the boundary |
 | Scenario | `@reserved` | Kept out of the packet handed to an implementer |
 
@@ -159,7 +159,7 @@ with a mistake further down is shown by a client as its source.
 | `too_many_parts` | a spec holds more than 16 `@diagram:` and `@mockup:` tags, feature and scenarios together | the feature file and the line of the seventeenth |
 | `missing_part` | the cited file is not listed | the feature file and the tag's line |
 | `too_large` | the cited file is over its limit | the feature file and the tag's line |
-| `uncited_part` | a `.mmd`, `.png`, `.jpg` or `.jpeg` file under `specs/<component>/` is cited by no tag and matched by no `@evidence:` pattern. Not reported while a feature file of that folder cannot be read | that file |
+| `uncited_part` | a `.mmd`, `.png`, `.jpg` or `.jpeg` file under `specs/<component>/` is cited by no tag and matched by no `@evidence:` pattern, read from the root or from the folder of the component of its scenario. Not reported while a feature file of that folder cannot be read | that file |
 
 `alondra spec list` gives each spec and each scenario its `parts`: `path` from the root, `kind`
 (`diagram` or `mockup`), `fingerprint`, `bytes`, and `width` and `height` (`null` for a diagram).
@@ -280,7 +280,7 @@ that nothing but the inputs below can change it:
 | Component | The path and the content hash of every listed file that matches `owns` or `inputs`, in path order, then the fingerprint of every component in `depends_on`, in id order |
 | Suite | The component, the suite id, its arguments, each of its `tests` patterns, and the path and content hash of every listed file that matches one of them, in path order |
 | Adequate | The canonical text of the scenario, the title, description and background of its spec, the path and content hash of every diagram and mockup of the feature and of the scenario, and the path and content hash of every test file that declares it |
-| Judged | The canonical text of the scenario, the path and content hash of every diagram and mockup of the scenario and, with `@evidence`, the path and content hash of every listed file that matches it; without it, the component |
+| Judged | The canonical text of the scenario, the path and content hash of every diagram and mockup of the scenario and, with `@evidence`, the path and content hash of every listed file that matches it from the root or from the folder of its component, each once; without it, the component |
 | Reference | The text of the section and, for everything it explains, the canonical text of the spec or the content hash of the boundary or decision file |
 
 ## States
@@ -365,13 +365,15 @@ approves them with it, and nothing changes them afterwards without the user's ap
 keeps them in the task (`TaskSpecs`, M-LIFE-16 of `docs/architecture/state-machines.md`) and reads
 every set with this engine over the task's worktree: never what an agent says about them.
 
-A task in stages proposes them through its author and validates them through a separate agent. A
-task without stages does both with its one agent (`task-flow.specs-without-stages`): its first
-input says so (`## Specs in this project`), it proposes the specs with `propose_specs` and a plan,
-the user approves them on that plan's card, and the same agent goes on, validates its work in a
-round of its own and passes the same gate. A delivery refused with `specs_differ` for files it
-already wrote tells it to propose them as the branch holds them and present a plan. Its delivery
-says that the agent that did the work validated it.
+A task in stages proposes them through its author and validates them through a separate agent. In
+a task without stages its one agent proposes and builds them (`task-flow.specs-without-stages`): its
+first input says so (`## Specs in this project`), it proposes the specs with `propose_specs` and a
+plan, the user approves them on that plan's card, and the same agent goes on. Who validates depends
+on the approved level. At level full another agent does, started by Alondra as in a task in stages
+(`task-flow.full-level-validator`); at any other level the same agent validates its work in a round
+of its own and passes the same gate. A delivery refused with `specs_differ` for files it already
+wrote tells it to propose them as the branch holds them and present a plan. Its delivery says which
+of the two validated it.
 
 ### Proposed with the plan
 
@@ -476,7 +478,10 @@ writes it and marks every decision it supersedes as superseded by it.
 
 A final delivery is refused with `specs_differ` when the branch holds a spec file changed from
 where it leaves its base branch without the user's approval, or an approved one otherwise than
-approved (every file is compared by its bytes, so a mockup counts like a spec); reference prose is reviewed with the delivery and the ledger is the validation's. It is
+approved (every file is compared by its bytes, so a mockup counts like a spec); reference prose is reviewed with the delivery and the ledger is the validation's. A `.png`, `.jpg` or `.jpeg` that an approved
+`@evidence:` pattern matches (its feature file held as approved, or as the base holds it) is the
+capture of a judgment and is not held back, unless a spec cites it as a mockup or a diagram or the
+user approved it as a file of the task. It is
 refused with `spec_settings_unreadable` when the settings cannot be read: a broken `alondra.toml`
 never turns specs off.
 
@@ -488,8 +493,9 @@ never turns specs off.
 
 ## Validation of a task
 
-In such a project the implementer of a task in stages never delivers work the engine still lists as
-not validated. A new agent, the validator, checks it, and Alondra counts only what that validator
+In such a project the implementer of a task in stages, like the agent of a task without stages whose
+approved specs are of level full, never delivers work the engine still lists as not validated. A new
+agent, the validator, checks it, and Alondra counts only what that validator
 recorded, each at the fingerprint Alondra itself read of the commit it validates (M-LIFE-17 and
 M-LIFE-18 of `docs/architecture/state-machines.md`).
 
@@ -534,7 +540,8 @@ task without stages whose specs the user approved, is
 read on its commit before it reaches the user, within the time the delivery review gives git. A
 task without stages and without approved specs delivers as before, refused only by `specs_differ`
 when its branch changes a spec, boundary or decision. In a task without stages,
-`validation_required` tells its agent to call `ready_for_validation` and validate the work itself:
+`validation_required` tells its agent to call `ready_for_validation`, so that another agent validates
+the work at level full, and otherwise to validate it itself:
 
 | Refusal | When |
 |---|---|
