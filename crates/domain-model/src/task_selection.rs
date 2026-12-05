@@ -107,6 +107,7 @@ impl DomainState {
         }
         if account.provider != task.account_key().provider || intent.requested.is_none() { intent.allow_model_substitution = true; }
         intent.account = Some(account.clone());
+        intent.account_pinned |= matches!(actor, Actor::User { .. });
         if intent.effective.as_ref().is_some_and(|effective| effective.model.provider != account.provider) { intent.effective = None; }
         let status = self.accounts.iter().find(|status| AccountKey::new(status.provider, status.id.clone()) == *account);
         intent.paid_account_grant = (matches!(actor, Actor::User { .. }) && status.is_some_and(|status| matches!(status.billing, AccountBilling::PayPerUse))).then(|| account.clone());

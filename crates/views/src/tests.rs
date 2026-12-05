@@ -8878,7 +8878,7 @@ fn the_accounts_screen_shows_each_account_and_offers_only_what_its_rules_allow()
     assert_eq!(policy.actions[0].options.iter().map(|option| option.id.as_str()).collect::<Vec<_>>(), ["chain"], "only the other way is offered");
     let moves = row("Move a node when its account runs out");
     assert_eq!(moves.badges[0].text, "Off", "off unless the user turns it on");
-    assert_eq!(moves.subtitle.as_deref(), Some("Continue with the next eligible account in your order when quota runs out"));
+    assert_eq!(moves.subtitle.as_deref(), Some("A task held by its account's limit goes on in the same conversation on another account with room, when waiting would lose its cache. Anthropic doesn't say whether switching accounts at the limit is allowed."));
     assert_eq!((labels(&moves), moves.actions[0].option_id.as_deref()), (vec!["Turn on".to_owned()], Some("on")));
 }
 

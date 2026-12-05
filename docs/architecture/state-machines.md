@@ -216,6 +216,8 @@ Related: issue #323 (new evidence).
   - `ReopenTask` never keeps the node: every reopened task is left with no node and no execution, goes back to the
     launch queue with its seniority, and the gate's SDK start resumes the saved session (`pending_reopening`). The
     domain no longer records a `claude-bg` execution on reopen.
+  - A task whose move to another account is done and owes its start (`Start::Moving`, M-ENGINE-7) is not
+    `Ownerless`: it waits for room with no card.
   - Evidence (tests, each ablated by hand; output in #552):
     `domain-model` `tests::a_released_task_keeps_who_starts_its_next_node_in_the_commit_that_releases_it`,
     `ownership_tests::a_released_task_with_no_record_of_its_closed_node_is_put_to_the_user`,
@@ -2150,7 +2152,7 @@ terminals = ["Done", "Undone"]
 
 ```toml state-machine
 id = "M-ENGINE-7"
-code = ["crates/engine-sdk/src/provider_transition.rs::advance", "crates/engine-sdk/src/provider_transition.rs::pass", "crates/engine-sdk/src/provider_transition.rs::Transitions", "crates/engine-ports/src/journal/provider_transition.rs::Phase"]
+code = ["crates/engine-sdk/src/provider_transition.rs::advance", "crates/engine-sdk/src/provider_transition.rs::pass", "crates/engine-sdk/src/provider_transition.rs::Transitions", "crates/engine-sdk/src/provider_transition.rs::destination", "crates/engine-ports/src/journal/provider_transition.rs::Phase"]
 truth = ["sqlite:provider_transition_steps", "memory", "sqlite:task_models", "sqlite:task_providers", "sqlite:task_selections", "sqlite:task_fresh_sessions"]
 states = "crates/engine-ports/src/journal/provider_transition.rs::Phase"
 variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmitted", "TargetReady", "Consumed", "Done", "Aborted", "Uncertain", "StartRefused"]
@@ -2177,10 +2179,11 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   none did.
 - **A move that defers its start** (`DeferTaskMove`, `store.deferred_move`): a task that rested when
   it moved (`ready_in` false) is left at `Done` with no execution until a later `pass` starts it on
-  the new account once it is ready and the gate admits it (`start_moved`). Until then `start_failures::facts` reads it as
-  `Start::Launching`, so `holder()` gives it to the gate and `react()` raises no `NodeClosed` card
-  («Relaunch or cancel»). Only while the task has no execution and the last one admitted is the
-  move's source: once its node starts, the move no longer speaks for it.
+  the new account once it is ready and the gate admits it (`start_moved`, once). Until then `start_failures::facts` reads it as
+  `Start::Moving` (`awaits_its_start`), which `holder()` maps to `Gate(Room)` (`domain-model/src/ownership.rs:303`), so
+  `react()` raises no `NodeClosed` card («Relaunch or cancel»). Only while the task has no execution and the last one
+  admitted is the move's source: once its node starts, the move no longer speaks for it. The deferred move is in SQLite
+  (`provider_transition_steps`), so a restart reads the same.
 - **`Kind::Stage`** (M-LIFE-15): the change of role of a staged task. It may change account,
   provider and model. At `Draining` it waits until the source rests with nothing pending
   (`stage_drained`: no turn, no own work, no card it waits on, no doubt, no input sent to it) and
@@ -2206,6 +2209,19 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   (`live_continuation`).
 - **Concurrency**: the `advancing` mutex serializes its own steps. It does **not** exclude retakes that were
   already running (F-ENGINE-12).
+- **`Kind::Move` that resumes its session** (a usage limit holds the task): the plan carries `resume_session`
+  (`provider_transition.rs:124`, `request_resume`). At `SourceFenced → ContextReady` it prepares no handoff:
+  `resumed_context` (`:173`, written at `:698`) holds no context, no digest and `MOVED_ON` as the new input, and the
+  target resumes the session the source ran in (`retained_handoff` returns it, `:260`; `sdk_owner.rs` `start_bound`
+  continues it). Alondra requests it by itself on two events, never on a timer: each `pass` (`:765`) asks
+  `waiting_to_go_on_elsewhere` (`:131`) for the tasks held by a usage limit or resumed while their account is out of
+  usage, and a user's resume of such a task asks `resume_elsewhere` (`:158`, from `sdk_owner.rs` `take_if_unowned`).
+  `destination` (`:145`) moves nothing while a change is pending, the move already owns the start
+  (`starts_elsewhere`) or the provider cannot resume on another account; otherwise it asks
+  `account_to_go_on` (`domain-model/src/provider_access.rs:501`) with the task as `DomainState::waiting_task` reads it
+  (its pinned account and model from the selection, and `moving_on` from `options.toml`'s
+  `distribution.move_when_exhausted`, read on each look like the distribution policy) and
+  `accounts_file::share_sessions`.
 
 ### M-ENGINE-8 · Obligation clock (implicit, in memory)
 
@@ -3699,7 +3715,7 @@ truth = ["file:wait.json"]
 
 ```toml state-machine
 id = "M-ENGINE-28"
-code = ["crates/domain-model/src/provider_access.rs::ProviderHold", "crates/domain-model/src/provider_access.rs::hold_on_claude", "crates/domain-model/src/lifecycle.rs::hold_after_failure", "crates/daemon-engine/src/provider_access.rs::Schedule"]
+code = ["crates/domain-model/src/provider_access.rs::ProviderHold", "crates/domain-model/src/provider_access.rs::hold_on_claude", "crates/domain-model/src/lifecycle.rs::hold_after_failure", "crates/daemon-engine/src/provider_access.rs::Schedule", "crates/domain-model/src/provider_access.rs::account_to_go_on"]
 truth = ["derived"]
 ```
 
@@ -3728,6 +3744,24 @@ At `68770a298`; this machine was outside the audited scope (M-ENGINE-9 pointed a
   (`has_room`). While a task the schedule sent since the latest refusal still runs its turn, the rest wait. The
   refusal time is the commit time of the revision that raised the hold's card (`Journal::revision_times`), so it
   survives a restart and reads the same for holds an earlier version stored.
+- **Way out by moving** (a Claude task, `account_to_go_on`, `provider_access.rs:501`): only while the user turned on
+  moving a node (`WaitingTask.moving_on`, `options.toml` `move_when_exhausted`, off by default; while off the hold keeps
+  only its other ways out), a task a usage limit holds goes on with another account of its provider when waiting would
+  lose its prompt cache: `waiting_keeps_the_cache`
+  (`:493`) keeps it waiting only when the cache expires after the limit resets; an unknown reset or an unknown last
+  request counts as a lost cache. The other account must have room, offer the task's pinned model, read the task's
+  conversations, and the task must not be pinned to its account (`TaskSelection.account_pinned`,
+  `core/src/model_selection.rs:184`, set by a user's move, `task_selection.rs:110`; stored with the selection, absent
+  in older rows reads `false`). The move is an M-ENGINE-7 `Kind::Move` that resumes the session; the hold ends when
+  the target starts.
+  - Q5 (restart): the cache's expiry is the task's last request (`engine-live/src/contexts.rs:208`), which the daemon
+    keeps in `context-readings.json` (`contexts.rs:19`, read back by `persisted_in` `:76`), and the reset is the hold's
+    or the meter's (`held_resets_at`, both in SQLite), so a restarted daemon decides the same.
+  - Q1 (source of truth): the option lives in `options.toml` only; `destination` reads it on each look, so turning it
+    on moves a held task on the next `pass` or resume, and turning it off leaves a move already requested to finish.
+  - Q7 (time): the comparison of two instants is the rule the user chose («move if the cache expires first»); it runs
+    only on a `pass` or a resume, never on its own timer, and a task it leaves waiting still has the reset or a reading
+    as its way out.
 - **What #540 changed**:
   - An outage card of a Claude task is **quiet** until Alondra's retry failed too: `quiet = provider is Claude && !retried_on_outage(task)`
     (`:347`, `retried_on_outage` `:171-175`: the task's last hold record is `Resumed` on an outage card and its turn

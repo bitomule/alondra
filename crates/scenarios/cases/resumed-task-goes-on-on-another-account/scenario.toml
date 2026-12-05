@@ -1,0 +1,96 @@
+# spec: usage-hold.move-to-another-account/resumed-task-moves
+name = "a paused task the user resumes while the week of its account is used up goes on in the same conversation on the other account with room"
+max_virtual = "60h"
+
+[world]
+accounts = ["default", "work"]
+moving = true
+
+[[step]]
+do = "request"
+text = "Write the API reference"
+task = "t1"
+title = "Write the API reference"
+
+[[step]]
+do = "node"
+task = "t1"
+account = "default"
+
+[[step]]
+do = "conversation"
+task = "t1"
+tokens = 50000
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "press_task"
+task = "t1"
+action = "pause"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "advance"
+by = "48h"
+
+[[step]]
+do = "weekly_usage"
+account = "work"
+used = 0.1
+
+[[step]]
+do = "weekly_limit"
+account = "default"
+resets_in = "72h"
+
+# The daemon reads the usage of every account each 15 minutes: by now a reading says the week of
+# "default" is used up.
+[[step]]
+do = "advance"
+by = "20m"
+
+# The pause stops the first host and starts another that waits for the next input.
+[[step]]
+do = "checkpoint"
+name = "two-hosts-before-the-resume"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 2
+running = 0
+sessions = 1
+last_account = "default"
+
+[[step]]
+do = "press_task"
+task = "t1"
+action = "resume"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "the-resumed-task-goes-on-on-work"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 3
+running = 1
+sessions = 1
+last_account = "work"
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t1"
+text = "Claude limit"
+present = false
