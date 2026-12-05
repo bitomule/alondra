@@ -43,8 +43,6 @@ if (env.ALONDRA_FAKE_AGY_LOCKED_TMPDIR === '1' && env.TMPDIR) {
   const locked = join(env.TMPDIR, 'locked');
   mkdirSync(locked, { recursive: true }); writeFileSync(join(locked, 'kept'), ''); chmodSync(locked, 0o500);
 }
-// Diagnostics go to stderr, which the host drains and never keeps.
-process.stderr.write('fake agy diagnostics\n');
 
 // The fake stands only for `agy acp`; a test that runs it as anything else made a mistake, which ends it.
 if (args[0] !== 'acp') { process.stderr.write('fake agy: only `acp` is faked\n'); process.exit(2); }
@@ -69,7 +67,8 @@ const configOptions = () => {
 const opened = () => ({
   ...(MODES.includes('auto') ? (assume("agy offers an `auto` mode."), {}) : {}),
   sessionId: state.session,
-  models: { availableModels: Object.entries(MODELS).map(([modelId, name]) => ({ modelId, name })), currentModelId: state.model },
+  // agy lists each model once per thinking level, as measured; the host reads its config options instead.
+  models: { availableModels: Object.entries(MODELS).flatMap(([model, name]) => LEVELS[model].map((level) => ({ modelId: `${model}-${level}`, name: `${name} (${level === 'xhigh' ? 'XHigh' : level[0].toUpperCase() + level.slice(1)})` }))), currentModelId: `${state.model}-${state.level}` },
   modes: { currentModeId: state.mode, availableModes: MODES.map((id) => ({ id, name: id })) },
   configOptions: configOptions(),
 });
@@ -95,6 +94,8 @@ async function runPrompt(id) {
   const mine = current;
   const finish = (stopReason) => {
     if (current === mine) current = undefined;
+    // agy reports its usage just before it answers a prompt that ends with `end_turn`, as measured.
+    if (stopReason !== 'end_turn') assume("agy reports its usage with `usage_update` before it answers a prompt that does not end with `end_turn`.");
     update({ sessionUpdate: 'usage_update', used: 162, size: 1048576 });
     reply(id, { stopReason });
   };
@@ -122,7 +123,7 @@ async function runPrompt(id) {
       const request = String(++state.requests);
       const options = step.permission.options ?? [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'deny', name: 'Deny', kind: 'reject_once' }];
       assume("agy asks a permission with `session/request_permission`, carrying the tool call and the options it offers, and goes on with the turn once it is answered.");
-      if (step.permission.name) assume("agy names a tool of Alondra's MCP server `mcp_alondra_<tool>`.");
+      if (step.permission.name) assume("agy names a tool of Alondra's MCP server `mcp_alondra_<tool>` and titles its call with that name.");
       const call = { ...executeCall(step.permission.command ?? 'make test'), ...(step.permission.name ? { name: step.permission.name, title: step.permission.name } : {}) };
       update(call);
       const answered = answerRequest(request);

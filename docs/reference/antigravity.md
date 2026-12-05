@@ -113,7 +113,7 @@ being enough, and with -32603 when no Application Default Credentials are found,
 the conversation across processes, is answered with the session's models, modes and config
 options, as `session/new` is, and is refused with -32603 for a session `agy` does not hold; the
 `_meta` system prompt append reaches the model; `usage_update` reports the context used; a
-thinking level is kept across a change of model when the new model offers it; the session modes
+thinking level is kept across a change of model when the new model offers it; each model is listed once per thinking level; the session modes
 are `default`, `accept-edits` and `plan`; `agy` ends when its input closes; and `initialize`
 answers as `agy` 1.5.17 did: protocol 1; loading, resuming, closing and listing sessions, and extra
 folders; images and embedded context in prompts; signing out; Antigravity's tier and system prompt
@@ -123,10 +123,11 @@ These are still assumptions that the fake encodes: an `auto` session mode, which
 offer; `session/set_mode` accepted for an offered mode and refused with -32602 for another; a
 permission asked with `session/request_permission`, carrying the tool call and its options, the
 turn going on once it is answered, and the same request asked again with the same id; a tool
-call's `name` shaped `mcp_alondra_<tool>`; a command's tool call named `run_command`, titled with
+call's `name` shaped `mcp_alondra_<tool>`, and its title that name; a command's tool call named `run_command`, titled with
 its command line and of `kind` `execute`, reported `pending`, then `in_progress`, then `completed`
 with the output and exit code in `rawOutput`; a prompt ended `cancelled` once `agy` receives
-`session/cancel`; errors with structured `data`, and the exact shape of a used-up quota;
+`session/cancel`; a `usage_update` before an answer that does not end with `end_turn`, as before an
+`end_turn` one; errors with structured `data`, and the exact shape of a used-up quota;
 `agent-platform` refused with -32602 when `GOOGLE_CLOUD_LOCATION` is missing (only its error text
 says so) and accepted once Application Default Credentials are found, without a browser; a resume
 of an account that is not signed in refused with -32000; a model or thinking level `agy` does not
