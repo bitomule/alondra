@@ -7385,7 +7385,7 @@ truth = ["file:live-activity.json"]
   stands for (F-SERVER-R6).
 - **End of a phone**: a phone stays only while a pairing reaches it or its activity still has an update token to
   end (`Phone::worth_keeping`). `register` drops the phones a moved pairing leaves without one, `prune` those the
-  revocations leave, `take` and `settle` the one APNs is done with, and `Store::open` those already on disk;
+  revocations leave, `take` and `settle` the one APNs is done with, and `Store::open` those already on disk, rewriting the file so their tokens do not outlive the restart;
   `unregister` removes the phone outright. A phone therefore holds no tokens once no pairing and no end needs them.
 
 ### M-SERVER-R7 · Web login flow (OIDC)
