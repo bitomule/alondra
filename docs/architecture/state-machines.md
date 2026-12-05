@@ -1574,8 +1574,10 @@ truth = ["sqlite:requests", "sqlite:cleared_requests", "sqlite:maintenance_reque
     `3fc0370ea` the reset of `cleared` was **not** written (the side table only got inserts), so a later full reload
     read the request as cleared and open and refused the whole database → F-STORE-7, fixed since by G3 (#520): the
     save now deletes the `cleared_requests` row.
-  - **Done card**: the reset leaves the request's «Done» card where it was; when the request closes again a second
-    one is written next to it (H-CARDS-5).
+  - **Done card**: the reset leaves the request's «Done» card where it was; when the request closes again
+    `tell_it_is_done` retires every earlier `RequestDone` card of the request before writing the new one, and writes
+    nothing when the outcome is the same (`rules.rs:570-580`), so the request keeps a single Done card (H-CARDS-5,
+    fixed).
   - Refreshed refs at `3fc0370ea`: `CloseRequest` `rules.rs:3523`; `close_request` `:1354-1376`;
     `close_delivered_plans` `:1380-1426`; `close_finished_messages` `:1321-1326`; `RequestTasksOver` `:2974-2981`;
     `withdraw_cancelled_requests` `:2283-2300`; `AdoptOpenPr` `:5270-5306`; `ClearCompleted` `:5735-5742`; `validate`
@@ -1797,6 +1799,7 @@ R8 only deduplicates notices (`repeated_notice`, `rules.rs:1073-1084`) and R5 on
 #### H-CARDS-5 · Second Done card after reopening a request
 `AdoptOpenPr` reopens the request and deletes its answer (`rules.rs:5276-5281`) but leaves its Done card; when it closes again, `write_system_card` appends `-` to the id and writes another (`rules.rs:1575-1577`). Cosmetic; missing: how the apps display it.
 **Re-checked after #536** (at `3fc0370ea`): still a hypothesis, with a second writer of the same reset. `reopen_requests_with_open_tasks` (`rules.rs:1307-1318`, run after every command at `:2971`) clears `closed` and `answer` of any closed request that holds an open task, and also leaves the Done card (nothing withdraws a `RequestDone` card when its request reopens; `tell_it_is_done` only skips when the orchestrator itself wrote an information card, `orchestrator_told` `:1448-1455`). The paths that reach it in a database this release wrote are still only `AdoptOpenPr` (`:5290-5293`); `ReopenTask` needs an open request (M-CARDS-10). Refreshed refs: `write_system_card` `:1584-1589`. Missing, as before: how the inbox and the apps show two Done cards of one request.
+**Fixed by #849**: the reopening still leaves the Done card, but when the request closes again `tell_it_is_done` retires every earlier unwithdrawn `RequestDone` card of the request before writing the replacement, and writes nothing when the outcome is identical (`rules.rs:570-580`); a request never shows two Done cards.
 
 ## Engine: admission, host ownership, machine watch and transports (`ENGINE`)
 
