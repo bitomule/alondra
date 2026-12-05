@@ -81,6 +81,13 @@ impl std::fmt::Display for Measurement {
     }
 }
 
+/// What `alondrad --measure-memory <home>` prints: the measurement of the HOME, one line per part.
+pub fn print(out: &mut dyn std::io::Write, counter: &Counter, home: &Path, files: &dyn JournalFiles, rules: &'static dyn alondra_domain_model::DomainRules, open: fn(&Path, &Path, &dyn JournalFiles) -> Result<DomainRuntime>) -> Result<()> {
+    let measured = run(counter, home, files, rules, open)?;
+    write!(out, "{measured}")?;
+    Ok(())
+}
+
 pub fn run(counter: &Counter, home: &Path, files: &dyn JournalFiles, rules: &'static dyn alondra_domain_model::DomainRules, open: fn(&Path, &Path, &dyn JournalFiles) -> Result<DomainRuntime>) -> Result<Measurement> {
     let home = fs::canonicalize(home).with_context(|| format!("reading {}", home.display()))?;
     let database = alondra_engine_ports::journal::active_path(&home);

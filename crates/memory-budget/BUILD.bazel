@@ -13,11 +13,6 @@ low_opt_rust_test(
     crate_name = "alondra_memory_budget",
     crate_root = "src/lib.rs",
     compile_data = ["//:specs/daemon-memory/boundary.toml"],
-    data = ["//crates/alondrad:alondrad"],
-    env = {
-        "ALONDRAD": "$(rootpath //crates/alondrad:alondrad)",
-        "TEST_EXECS": "$(rootpath //crates/alondrad:alondrad)",
-    },
     edition = "2024",
     version = VERSION,
     deps = all_crate_deps(normal = True) + [

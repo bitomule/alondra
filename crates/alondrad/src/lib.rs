@@ -94,8 +94,7 @@ pub fn main(seams: fn() -> assemble::Seams) -> Result<()> {
             return Ok(());
         }
         [flag, path] if flag == "--measure-memory" && !path.is_empty() && !path.starts_with('-') => {
-            let measured = measure_memory::run(&measure_memory::LIVE_BYTES, Path::new(path), &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules), &alondra_domain_rules::Rules, wiring::open_at)?;
-            print!("{measured}");
+            measure_memory::print(&mut std::io::stdout(), &measure_memory::LIVE_BYTES, Path::new(path), &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules), &alondra_domain_rules::Rules, wiring::open_at)?;
             return Ok(());
         }
         [flag] if flag == "--preflight" => {

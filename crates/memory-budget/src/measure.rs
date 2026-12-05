@@ -86,19 +86,16 @@ fn printed_bytes(output: &str, part: &str) -> i64 {
 
 // spec: daemon-memory.measure/measure-a-home-copy
 #[test]
-fn the_daemon_binary_prints_the_heap_of_a_home_by_part_and_starts_nothing() {
+fn the_daemon_command_prints_the_heap_of_a_home_by_part_and_starts_nothing() {
     let home = Home::built(&REALISTIC);
     let witness = home.copy();
     let files = files_of(&home);
+    let counter = Counter { live: allocation::live, counting: |_| {} };
+    let mut stdout = Vec::new();
 
-    let output = std::process::Command::new(std::env::var("ALONDRAD").expect("the daemon binary the test runs"))
-        .arg("--measure-memory")
-        .arg(home.path())
-        .output()
-        .unwrap();
+    measure_memory::print(&mut stdout, &counter, home.path(), &Sqlite(&alondra_domain_rules::Rules), &alondra_domain_rules::Rules, opened).unwrap();
 
-    let printed = String::from_utf8(output.stdout).unwrap();
-    assert!(output.status.success(), "{:?}: {}", output.status, String::from_utf8_lossy(&output.stderr));
+    let printed = String::from_utf8(stdout).unwrap();
     let lines: Vec<&str> = printed.lines().map(|line| line.split(':').next().unwrap()).collect();
     assert_eq!(lines, ["total", "tasks", "cards", "validations", "journals", "read index", "other"], "{printed:?}");
     for part in ["total", "tasks", "cards", "validations", "journals", "read index"] {
