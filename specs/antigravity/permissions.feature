@@ -98,3 +98,22 @@ Feature: agy's permission requests become the node's decisions
     When the node interrupts the turn
     Then the request is settled "cancelled" and agy's request is answered "cancelled"
     And a later answer to that request is refused
+
+  @id:own-tools-never-ask-the-user
+  Scenario: A node's call to Alondra's own tools never asks the user
+    Given a node in Alondra's default mode, whatever modes agy offers
+    When agy asks permission for one of Alondra's own tools
+    Then the host answers it with its allow once option and no decision reaches the user
+
+  @id:oversized-request-is-refused
+  Scenario: A permission request too large to keep is refused and the session goes on
+    Given a node in the middle of a turn
+    When agy asks a permission whose request takes more than 458752 bytes
+    Then the host answers it with its reject once option, or "cancelled" when it has none
+    And it reports "decision_too_large" and the session goes on
+
+  @id:long-session-keeps-answering
+  Scenario: A long session keeps asking and answering
+    Given a session in which the user answered 300 permission cards, never more than a few open at once
+    When agy asks for another permission
+    Then it reaches the user as a decision that can be answered, and the session goes on

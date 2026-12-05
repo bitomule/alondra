@@ -341,6 +341,13 @@ pub fn write_spec(spec: &Spec) -> String {
     feature::write(spec)
 }
 
+/// Two versions of the ledger entry at `path` joined into one: the newest fingerprint of each side
+/// in turn, ours first, each once, at most 8 per kind; where both judged one fingerprint, "unmet"
+/// wins. `invalid_ledger` when either side cannot be read, naming that side.
+pub fn join_entries(path: &str, ours: &[u8], theirs: &[u8]) -> Result<Vec<u8>, Problem> {
+    ledger::join(path, ours, theirs)
+}
+
 /// Whether a path pattern (`*` inside one segment, `**` across segments) matches a path.
 pub fn matches(pattern: &str, path: &str) -> bool {
     pattern::matches(pattern, path)
@@ -691,9 +698,15 @@ impl Project {
         fingerprint::of(self, subject, kind)
     }
 
-    /// What the ledger holds for a subject and a kind (`Suite`, `Adequate`, `Judged` or `Reference`).
+    /// The newest record the ledger holds for a subject and a kind (`Suite`, `Adequate`, `Judged`
+    /// or `Reference`).
     pub fn recorded(&self, subject: &str, kind: Kind) -> Option<Recorded> {
-        ledger::lookup(self, subject, kind).cloned()
+        ledger::lookup(self, subject, kind).first().cloned()
+    }
+
+    /// Every record the ledger holds for a subject and a kind, newest first.
+    pub fn records(&self, subject: &str, kind: Kind) -> Vec<Recorded> {
+        ledger::lookup(self, subject, kind).to_vec()
     }
 
     pub fn report(&self, results: Option<&TestResults>) -> Report {

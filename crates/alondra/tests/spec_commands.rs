@@ -133,3 +133,117 @@ fn both_commands_print_the_same_report_and_end_with_the_same_code_when_a_boundar
 
     assert_same(&root, 2);
 }
+
+const LEDGER_ENTRY: &str = "specs/ledger/billing/suites/unit.toml";
+
+fn fingerprint(value: char) -> String {
+    format!("sha256:{}", value.to_string().repeat(64))
+}
+
+fn suite_line(fingerprints: &[char]) -> String {
+    let quoted: Vec<String> = fingerprints.iter().map(|value| format!("\"{}\"", fingerprint(*value))).collect();
+    format!("inputs = [{}]\n", quoted.join(", "))
+}
+
+/// The common version, ours and theirs of a ledger entry, as files git would hand a merge driver.
+fn versions(theirs: &str) -> (test_support::Directory, [String; 3]) {
+    let folder = test_support::Directory::new();
+    std::fs::create_dir_all(&*folder).unwrap();
+    let mut paths = vec![];
+    for (name, content) in [("common", suite_line(&['a'])), ("ours", suite_line(&['b'])), ("theirs", theirs.to_owned())] {
+        let path = folder.join(name);
+        std::fs::write(&path, content).unwrap();
+        paths.push(path.display().to_string());
+    }
+    let [common, ours, theirs]: [String; 3] = paths.try_into().unwrap();
+    (folder, [common, ours, theirs])
+}
+
+fn merge_ledger(run: fn(&Path, &[&str]) -> (i32, String), folder: &Path, [common, ours, theirs]: &[String; 3]) -> (i32, String) {
+    run(folder, &["merge-ledger", common, ours, theirs, LEDGER_ENTRY])
+}
+
+// spec: spec-cli.merge-driver/driver-writes-the-joined-entry
+#[test]
+fn the_driver_writes_the_joined_entry_over_our_version() {
+    let (folder, files) = versions(&suite_line(&['c']));
+
+    let (code, out) = merge_ledger(inside, &folder, &files);
+
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(std::fs::read_to_string(&files[1]).unwrap(), suite_line(&['b', 'c']));
+}
+
+// spec: spec-cli.merge-driver/driver-leaves-an-unreadable-side
+#[test]
+fn the_driver_refuses_a_side_it_cannot_read_and_leaves_our_version_as_it_was() {
+    let (folder, files) = versions("inputs = [\n");
+
+    let (code, out) = merge_ledger(inside, &folder, &files);
+
+    assert_eq!(code, 1, "{out}");
+    assert!(out.starts_with(&format!("invalid_ledger: {LEDGER_ENTRY}: their version: ")), "{out}");
+    assert_eq!(std::fs::read_to_string(&files[1]).unwrap(), suite_line(&['b']));
+}
+
+// spec: spec-cli.merge-driver/same-from-both-commands
+#[test]
+fn both_commands_join_the_same_way() {
+    let (folder, alone_files) = versions(&suite_line(&['c', 'a']));
+    let (_inside_folder, inside_files) = versions(&suite_line(&['c', 'a']));
+
+    let (alone_code, alone_out) = merge_ledger(alone, &folder, &alone_files);
+    let (inside_code, inside_out) = merge_ledger(inside, &folder, &inside_files);
+
+    assert_eq!((alone_code, inside_code), (0, 0), "{alone_out}{inside_out}");
+    assert_eq!(std::fs::read(&alone_files[1]).unwrap(), std::fs::read(&inside_files[1]).unwrap());
+    assert_eq!(std::fs::read_to_string(&alone_files[1]).unwrap(), suite_line(&['b', 'c', 'a']));
+}
+
+fn git(root: &Path, args: &[&str]) -> String {
+    let output = std::process::Command::new("/usr/bin/git")
+        .arg("-C")
+        .arg(root)
+        .args(["-c", "user.name=Ana", "-c", "user.email=ana@example.com", "-c", "commit.gpgsign=false"])
+        .args(args)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()
+        .unwrap();
+    let said = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+    assert!(output.status.success(), "git {args:?} failed: {said}");
+    said
+}
+
+fn committed(root: &Path, files: &[(&str, String)], message: &str) {
+    for (path, content) in files {
+        let file = root.join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, content).unwrap();
+    }
+    git(root, &["add", "--all"]);
+    git(root, &["commit", "--quiet", "-m", message]);
+}
+
+// spec: spec-cli.merge-driver/git-merge-does-not-stop-on-the-ledger
+#[test]
+fn two_branches_that_each_recorded_the_same_suite_merge_without_a_conflict() {
+    let driver = std::path::PathBuf::from(env!("ALONDRA_SPEC_BINARY")).canonicalize().unwrap();
+    let root = test_support::Directory::new();
+    std::fs::create_dir_all(&*root).unwrap();
+    git(&root, &["init", "--quiet", "--initial-branch=main"]);
+    git(&root, &["config", "merge.alondra-ledger.name", "Join the entries of the specs ledger"]);
+    git(&root, &["config", "merge.alondra-ledger.driver", &format!("'{}' merge-ledger %O %A %B %P", driver.display())]);
+    committed(&root, &[(".gitattributes", "specs/ledger/** merge=alondra-ledger\n".to_owned()), (LEDGER_ENTRY, suite_line(&['a']))], "Start");
+    git(&root, &["branch", "two"]);
+    git(&root, &["switch", "--quiet", "--create", "one"]);
+    committed(&root, &[(LEDGER_ENTRY, suite_line(&['b', 'a'])), ("crates/billing/src/one.rs", "fn one() {}\n".to_owned())], "One");
+    git(&root, &["switch", "--quiet", "two"]);
+    committed(&root, &[(LEDGER_ENTRY, suite_line(&['c', 'a'])), ("crates/billing/src/two.rs", "fn two() {}\n".to_owned())], "Two");
+    git(&root, &["switch", "--quiet", "one"]);
+
+    git(&root, &["merge", "--no-edit", "two"]);
+
+    assert_eq!(std::fs::read_to_string(root.join(LEDGER_ENTRY)).unwrap(), suite_line(&['b', 'c', 'a']));
+    assert_eq!(git(&root, &["status", "--porcelain"]), "");
+}

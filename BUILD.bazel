@@ -47,6 +47,7 @@ exports_files(
 filegroup(
     name = "spec_files",
     srcs = glob([
+        ".gitattributes",
         "BUILD.bazel",
         "specs/**",
         "docs/decisions/**",
