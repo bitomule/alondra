@@ -32,6 +32,7 @@ struct State {
     during_antigravity_check: Option<Box<dyn FnOnce() + Send>>,
     probed: Vec<Option<PathBuf>>,
     threads_lost: bool,
+    threads_unanswered: bool,
     antigravity_checks: BTreeMap<Option<PathBuf>, CheckReport>,
     antigravity_usage: BTreeMap<Option<PathBuf>, Result<UsageOutcome, String>>,
     antigravity_probes: Vec<AntigravityProbe>,
@@ -86,6 +87,12 @@ impl Accounts {
     /// then it keeps every thread it ran, as the repository's fake Codex does.
     pub fn lose_codex_threads(&self) {
         self.state().threads_lost = true;
+    }
+
+    /// From now on Codex does not answer when asked whether it keeps a thread, as one that does
+    /// not start: nobody can tell whether the thread is there.
+    pub fn codex_threads_unanswered(&self) {
+        self.state().threads_unanswered = true;
     }
 
     /// What a check of the Antigravity account whose folder is `folder` (none: the default one)
@@ -338,7 +345,11 @@ impl Port for Accounts {
     }
 
     fn retained_codex_thread(&self, _: &Path, _: &BTreeMap<String, String>, _: &str, _: &Path) -> Result<bool, String> {
-        Ok(!self.state().threads_lost)
+        let state = self.state();
+        if state.threads_unanswered {
+            return Err("Codex probe did not answer in time".into());
+        }
+        Ok(!state.threads_lost)
     }
 
     fn recover_codex_sign_in(&self, profile: &Path, attempt: &str) {

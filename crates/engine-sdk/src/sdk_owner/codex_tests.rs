@@ -1197,6 +1197,17 @@ async fn a_codex_host_that_could_not_start_its_session_is_relaunched_and_the_nod
     owner.stop().unwrap();
 }
 
+/// The private mappings from each session to its Codex thread can no longer be read, by the daemon
+/// or a host: a folder stands where each file was. The daemon cannot tell whether the thread is
+/// still there, so its session resumes as before, and no host can open it.
+fn unreadable_thread_mappings(slice: &Slice) {
+    for saved in std::fs::read_dir(slice.backend.state_root.join("native-threads")).unwrap() {
+        let path = saved.unwrap().path();
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+    }
+}
+
 // 2026-11-09, after the update to 0.3.24: three Codex sessions that would not open ran out of
 // relaunches and each put a host-lost card in front of the user. A session that cannot open is a
 // technical end: its host is relaunched again and again, waiting longer each time, and nobody is
@@ -1209,9 +1220,7 @@ async fn a_codex_session_that_never_starts_is_relaunched_past_the_old_limit_with
     let mut driver = launch(&slice);
     while Slice::lifecycle(&*slice.domain).activity() != ActivityView::Working { driver.observe_written().unwrap(); }
     slice.kill_host_and_daemon(driver);
-    for saved in std::fs::read_dir(slice.backend.state_root.join("native-threads")).unwrap() {
-        std::fs::remove_file(saved.unwrap().path()).unwrap();
-    }
+    unreadable_thread_mappings(&slice);
     let restarted = slice.restart();
     restarted.enable_sdk(slice.backend.clone());
     let mut changed = restarted.subscribe();
@@ -1229,6 +1238,80 @@ async fn a_codex_session_that_never_starts_is_relaunched_past_the_old_limit_with
     drop(slice);
 }
 
+// spec: session-recovery.lost-conversation/lost-starts-new-session
+// Codex answers that it keeps no rollout of the session's thread: no host resumes it, and the task
+// goes on in a new thread of the same model and account, from its records, with no card.
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_codex_session_whose_rollout_codex_no_longer_keeps_goes_on_in_a_new_thread_without_a_card() {
+    let slice = Slice::new();
+    let task: TaskId = TASK.into();
+    let trace = configured(&slice, "hold");
+    let mut driver = launch(&slice);
+    while Slice::lifecycle(&*slice.domain).activity() != ActivityView::Working { driver.observe_written().unwrap(); }
+    slice.kill_host_and_daemon(driver);
+    std::fs::write(slice._home.join("codex-native.account.json"), r#"{"turnMode":"complete"}"#).unwrap();
+    let restarted = slice.restart();
+    restarted.enable_sdk(slice.backend.clone());
+    alondra_engine_doubles::accounts::of(restarted.ports()).lose_codex_threads();
+    let started = |method: &str| transcript(&trace).into_iter().filter(|message| message["method"] == method).count();
+    let (hosts, threads) = (started("initialize"), started("thread/start"));
+    let taken = adopt(restarted.clone(), &slice.backend, task.clone(), Some(&slice.plugin)).err().expect("no host resumes the lost thread");
+    assert!(taken.goes_on(), "{}", taken.why);
+    assert_eq!(started("initialize"), hosts, "no host was started to resume it");
+    assert!(restarted.store.lock().unwrap().provider_transition(&task).unwrap().is_some_and(|change| change.plan.id.starts_with("lost-")));
+
+    crate::domain_messages::tell_sdk_node(&*restarted, &task, crate::node_push::ALONDRA, "Run the failing test again", "tell-lost-codex", false).unwrap();
+    let (pulse, mut changed) = tokio::sync::watch::channel(0_u64);
+    restarted.before_owner_publish(move || pulse.send_modify(|count| *count += 1));
+    advance_until_moved(&slice, &restarted, &task, &mut changed).await;
+    let prompts = || transcript(&trace).into_iter().filter(|message| message["method"] == "turn/start").filter_map(|message| message["params"]["input"][0]["text"].as_str().map(str::to_owned)).collect::<Vec<_>>();
+    let mut published = restarted.subscribe();
+    tokio::time::timeout(std::time::Duration::from_secs(60), published.wait_for(|_| prompts().iter().any(|prompt| prompt.contains("Run the failing test again")))).await
+        .unwrap_or_else(|_| panic!("the new thread never got the input: {:?}", prompts())).unwrap();
+    assert_eq!(started("thread/start"), threads + 1, "one new thread");
+    assert!(resumed_threads(&trace).is_empty(), "the lost thread is never offered to a resume");
+    let prompts = prompts();
+    assert_eq!(prompts.iter().filter(|prompt| prompt.contains("Run the failing test again")).count(), 1, "{prompts:?}");
+    let first = &prompts[1];
+    assert!(first.contains("task-records.md") && first.contains("`git status`"), "the new thread's first input starts from the task's records: {prompts:?}");
+    let state = restarted.state().unwrap();
+    let moved = &state.tasks[&task];
+    assert_eq!(moved.account_key(), AccountKey::native(Provider::Codex), "the same account");
+    assert_eq!(moved.selection.as_ref().and_then(|selection| selection.effective.as_ref()).map(|model| model.model.model.as_str()), Some("fixture-model"), "the same model");
+    assert!(open_card(&restarted, HOST_LOST_PREFIX).is_none());
+    restarted.stop_sdk_owners();
+    drop(slice);
+}
+
+// spec: session-recovery.lost-conversation/unknown-resumes-as-before
+// Codex does not answer whether it keeps the thread: nothing is known of the conversation, so a host
+// resumes the same thread as before and no new session starts.
+#[cfg(not(feature = "real-hosts"))]
+#[test]
+fn a_codex_that_does_not_answer_about_its_thread_leaves_the_session_to_resume_it() {
+    let slice = Slice::new();
+    let task: TaskId = TASK.into();
+    let trace = configured(&slice, "hold");
+    let mut driver = launch(&slice);
+    while Slice::lifecycle(&*slice.domain).activity() != ActivityView::Working { driver.observe_written().unwrap(); }
+    slice.kill_host_and_daemon(driver);
+    std::fs::write(slice._home.join("codex-native.account.json"), r#"{"turnMode":"complete"}"#).unwrap();
+    let restarted = slice.restart();
+    restarted.enable_sdk(slice.backend.clone());
+    alondra_engine_doubles::accounts::of(restarted.ports()).codex_threads_unanswered();
+    let mut resumed = adopt(restarted.clone(), &slice.backend, task.clone(), Some(&slice.plugin)).expect("a host resumes the session");
+    assert!(restarted.store.lock().unwrap().latest_provider_transition(&task).unwrap().is_none(), "no new session is started");
+    crate::domain_messages::tell_sdk_node(&*restarted, &task, crate::node_push::ALONDRA, "Go on", "tell-unanswered-codex", false).unwrap();
+    slice.rest(&mut resumed);
+    let resumes = resumed_threads(&trace);
+    assert!(!resumes.is_empty(), "the same thread resumes");
+    assert!(resumes.iter().all(|resume| resume["params"]["threadId"] == "00000000-0000-4000-8000-000000000001"), "{resumes:?}");
+    assert_eq!(transcript(&trace).iter().filter(|message| message["method"] == "thread/start").count(), 1, "no new thread");
+    assert!(restarted.store.lock().unwrap().latest_provider_transition(&task).unwrap().is_none(), "no new session is started");
+    resumed.stop().unwrap();
+}
+
 // A turn whose hosts keep ending is never resumed in a loop: the domain counts its ends since a
 // turn last finished, durably, and past the limit the owner stops and the task shows the turn as
 // one Alondra could not resume.
@@ -1240,9 +1323,7 @@ async fn a_turn_whose_hosts_keep_ending_stops_on_a_card_once_its_resumes_run_out
     let mut driver = launch(&slice);
     while Slice::lifecycle(&*slice.domain).activity() != ActivityView::Working { driver.observe_written().unwrap(); }
     slice.kill_host_and_daemon(driver);
-    for saved in std::fs::read_dir(slice.backend.state_root.join("native-threads")).unwrap() {
-        std::fs::remove_file(saved.unwrap().path()).unwrap();
-    }
+    unreadable_thread_mappings(&slice);
     let restarted = slice.restart();
     restarted.enable_sdk(slice.backend.clone());
     let mut changed = restarted.subscribe();

@@ -211,6 +211,8 @@ struct Shared {
     closed: AtomicBool,
     starts: Mutex<Vec<NativeStart>>,
     prompts: Mutex<Vec<String>>,
+    /// Every prompt Claude took, by the task of the host that took it, in order.
+    taken: Mutex<Vec<(String, String)>>,
     /// The prompts each native session took, across the hosts that ran it.
     sessions: Mutex<BTreeMap<String, usize>>,
     /// The sessions Claude lost what it kept of, apart from the transcript in its profile.
@@ -383,6 +385,7 @@ impl ClaudeModel {
             closed: AtomicBool::new(false),
             starts: Mutex::default(),
             prompts: Mutex::default(),
+            taken: Mutex::default(),
             sessions: Mutex::default(),
             forgotten: Mutex::default(),
             decisions: Mutex::default(),
@@ -500,29 +503,6 @@ impl ClaudeModel {
             "cache_creation": {"ephemeral_5m_input_tokens": 0, "ephemeral_1h_input_tokens": written}}))
     }
 
-    /// Appends the prompt to the native transcript of `host`'s session, for a sized task, as Claude
-    /// Code writes it in its profile's project folder.
-    fn transcribe_sized(&self, host: &Host, prompt: &str) {
-        let cwd = host.bootstrap.native.cwd.to_string_lossy();
-        if cwd.is_empty() || !lock(&self.0.world).sized.contains(&host.task) {
-            return;
-        }
-        let environment = &host.bootstrap.native.env;
-        let Some(home) = environment.get("HOME") else { return };
-        let profile = alondra_core::claude_account::configured_profile(&|key: &str| environment.get(key).cloned());
-        let bucket: String = cwd.chars().map(|character| if character.is_ascii_alphanumeric() { character } else { '-' }).collect();
-        let folder = alondra_core::claude_account::config_folder(profile.as_deref(), Path::new(home)).join("projects").join(bucket);
-        let record = json!({"type": "user", "sessionId": host.session, "cwd": cwd, "timestamp": "2026-11-19T10:00:00.000Z", "message": {"role": "user", "content": prompt}});
-        let written = std::fs::create_dir_all(&folder).and_then(|()| {
-            use std::io::Write as _;
-            let mut file = std::fs::OpenOptions::new().create(true).append(true).open(folder.join(format!("{}.jsonl", host.session)))?;
-            writeln!(file, "{record}")
-        });
-        if let Err(error) = written {
-            self.troubled(format!("the transcript of {} could not be written: {error}", host.session));
-        }
-    }
-
     /// Whether no new host can start for `task`.
     pub fn unstartable(&self, task: &str) -> bool {
         lock(&self.0.world).unstartable.contains(task)
@@ -536,6 +516,11 @@ impl ClaudeModel {
     /// Every prompt Claude took, in order.
     pub fn prompts(&self) -> Vec<String> {
         lock(&self.0.prompts).clone()
+    }
+
+    /// Every prompt the hosts of `task` took, in order.
+    pub fn prompts_of(&self, task: &str) -> Vec<String> {
+        lock(&self.0.taken).iter().filter(|(of, _)| of == task).map(|(_, prompt)| prompt.clone()).collect()
     }
 
     /// Waits until the prompts Claude took `hold` what a test looks for, read again each time Claude
@@ -895,6 +880,7 @@ impl ClaudeModel {
             return;
         }
         lock(&self.0.prompts).push(prompt.clone());
+        lock(&self.0.taken).push((host.task.clone(), prompt.clone()));
         self.tick();
         *lock(&self.0.sessions).entry(host.session.to_lowercase()).or_default() += 1;
         match turns {
@@ -909,11 +895,7 @@ impl ClaudeModel {
     fn queue(&self, host: &Host, state: &mut State, input: String, prompt: String) {
         let queued = self.uuid();
         self.emit(host, state, "status", json!({"type": "command_lifecycle", "state": "queued", "uuid": queued, "command_uuid": input, "session_id": host.session}));
-        if lock(&self.0.world).sized.contains(&host.task) {
-            self.transcribe_sized(host, &prompt);
-        } else {
-            self.transcribe(host, &input, &prompt);
-        }
+        self.transcribe(host, &input, &prompt);
         state.prompts.insert(input.clone(), prompt.clone());
         state.queued.push_back((input, prompt));
         if state.turn.is_none() {

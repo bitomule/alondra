@@ -3,7 +3,7 @@
 use alondra_agent_application::{Normalization, ObservationMetadata, ObservationNormalizer};
 use alondra_agent_protocol::{Decision as WireDecision, Observation as WireObservation, SdkRelease};
 use alondra_engine_ports::Registry;
-use alondra_engine_ports::agent_workers::{AgentProvider, AgentProviders, AgentWorker, Provider, RecoveryRequest, WorkerConfiguration};
+use alondra_engine_ports::agent_workers::{AgentProvider, AgentProviders, AgentWorker, Provider, RecoveryRequest, Unrecoverable, WorkerConfiguration};
 use alondra_foundation::CommandId;
 use alondra_provider_contract::{AdapterError, Capability, OrderedObservation, ProviderBinding};
 use alondra_provider_host::{HostScope, HostSpec, HostWorker, NativeProvider};
@@ -75,7 +75,10 @@ impl AgentProvider for Antigravity {
     fn capabilities(&self) -> BTreeSet<Capability> { capabilities() }
     fn driver(&self) -> &'static str { "antigravity-acp" }
     fn instance_tag(&self) -> Option<&'static str> { Some("antigravity") }
-    fn recovery_evidence(&self, _: &RecoveryRequest<'_>) -> Result<(), String> { Ok(()) }
+    /// agy keeps its sessions where only its own host can ask for them: the host lists them before it
+    /// resumes one, and starts a new session from the task's records when the one it would resume
+    /// is not there (`agent-host/antigravity-session.ts`).
+    fn recovery_evidence(&self, _: &RecoveryRequest<'_>) -> Result<(), Unrecoverable> { Ok(()) }
     fn native_said(&self, _: &OrderedObservation, _: &mut Option<String>) -> Option<String> { None }
     fn decision_response(&self, kind: alondra_provider_contract::DecisionKind) -> alondra_provider_contract::DecisionResponse { crate::normalizer::decision_response(kind) }
     fn configured(&self, binding: ProviderBinding, configuration: WorkerConfiguration) -> Result<Box<dyn AgentWorker>, AdapterError> {

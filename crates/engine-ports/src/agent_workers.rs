@@ -157,6 +157,30 @@ pub struct RecoveryRequest<'a> {
     pub accounts: &'a dyn crate::accounts::Accounts,
 }
 
+/// Why a session cannot be resumed. `Gone`: the provider's own store answered that the saved
+/// conversation is no longer there, so no new process could ever resume it. `Unproven`: anything
+/// else, the check itself failing included, which says nothing of whether it is there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unrecoverable {
+    Gone(String),
+    Unproven(String),
+}
+
+impl Unrecoverable {
+    pub fn gone(&self) -> bool { matches!(self, Self::Gone(_)) }
+    pub fn into_reason(self) -> String { match self { Self::Gone(why) | Self::Unproven(why) => why } }
+}
+
+impl std::fmt::Display for Unrecoverable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self { Self::Gone(why) | Self::Unproven(why) => f.write_str(why) }
+    }
+}
+
+impl From<String> for Unrecoverable {
+    fn from(why: String) -> Self { Self::Unproven(why) }
+}
+
 /// One provider: how its workers are configured and how its host's frames and records read.
 pub trait AgentProvider: Send + Sync {
     fn provider(&self) -> Provider;
@@ -169,8 +193,9 @@ pub trait AgentProvider: Send + Sync {
     /// were named before a second provider existed, which a running host is still found by.
     fn instance_tag(&self) -> Option<&'static str>;
     /// Why a new native process cannot resume the session `request` names, or nothing when the
-    /// provider holds what it needs to.
-    fn recovery_evidence(&self, request: &RecoveryRequest<'_>) -> Result<(), String>;
+    /// provider holds what it needs to: with `require_history`, proof that its saved conversation
+    /// is still there. `Gone` only when the provider's own store answered that it is not.
+    fn recovery_evidence(&self, request: &RecoveryRequest<'_>) -> Result<(), Unrecoverable>;
     /// The log line of a step in the life of the native session that a host event shows: the
     /// session it runs, once per session, which it notes in `session`, an API error with the
     /// provider's own words, or the end of a turn. A provider whose events never show its session

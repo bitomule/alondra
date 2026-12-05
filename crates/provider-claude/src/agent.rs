@@ -3,7 +3,7 @@
 use alondra_agent_application::{Normalization, ObservationMetadata, ObservationNormalizer};
 use alondra_agent_protocol::{Decision as WireDecision, SdkRelease};
 use alondra_engine_ports::Registry;
-use alondra_engine_ports::agent_workers::{AgentProvider, AgentProviders, AgentWorker, Provider, RecoveryRequest, WorkerConfiguration};
+use alondra_engine_ports::agent_workers::{AgentProvider, AgentProviders, AgentWorker, Provider, RecoveryRequest, Unrecoverable, WorkerConfiguration};
 use alondra_foundation::CommandId;
 use alondra_provider_contract::{AdapterError, Capability, OrderedObservation, ProviderBinding};
 use alondra_provider_host::{Batches, HostScope, HostSpec, HostWorker, NativeProvider};
@@ -75,11 +75,15 @@ impl AgentProvider for Claude {
     fn capabilities(&self) -> BTreeSet<Capability> { capabilities() }
     fn driver(&self) -> &'static str { "claude-agent-sdk" }
     fn instance_tag(&self) -> Option<&'static str> { None }
-    fn recovery_evidence(&self, request: &RecoveryRequest<'_>) -> Result<(), String> {
-        if request.require_history && !alondra_engine_ports::claude_history::available(request.native_environment, request.session.native(), request.directory) {
-            return Err("The original Claude session history is unavailable in its native profile".into());
+    fn recovery_evidence(&self, request: &RecoveryRequest<'_>) -> Result<(), Unrecoverable> {
+        if !request.require_history {
+            return Ok(());
         }
-        Ok(())
+        match alondra_engine_ports::claude_history::located(request.native_environment, request.session.native(), request.directory) {
+            Ok(Some(_)) => Ok(()),
+            Ok(None) => Err(Unrecoverable::Gone("Claude Code's transcript of the session is gone from its native profile".into())),
+            Err(error) => Err(Unrecoverable::Unproven(format!("Claude Code's transcript of the session could not be looked for: {error}"))),
+        }
     }
     fn native_said(&self, observation: &OrderedObservation, session: &mut Option<String>) -> Option<String> {
         crate::context::sdk_message(observation).and_then(|message| crate::said::said(&message, session))

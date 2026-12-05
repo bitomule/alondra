@@ -438,9 +438,9 @@ pub enum Expect {
     NoPushes { #[serde(default)] delivery: Option<String> },
     /// The last icon badge pushed since the last checkpoint (the checkpoint sets `pushes`) is `count`.
     Badge { count: u64 },
-    /// The view `screen` as the iOS app reads it in English shows (or, with `present = false`, does
-    /// not show) this text.
-    ViewShows { screen: String, text: String, #[serde(default = "Expect::shown")] present: bool },
+    /// The view `screen` as the iOS app reads it in English, or in `lang` when it names one, shows
+    /// (or, with `present = false`, does not show) this text.
+    ViewShows { screen: String, text: String, #[serde(default = "Expect::shown")] present: bool, #[serde(default)] lang: Option<String> },
     /// What the daemon answered the permission `request` of the node of `task`: `allow`, `deny`,
     /// or `none` while it waits on the user's card.
     Answered { task: String, request: String, answer: String },
@@ -448,6 +448,8 @@ pub enum Expect {
     /// The folder of the worktree of `task` is gone from disk.
     WorktreeRemoved { task: String },
     WorktreeFile { task: String, path: String, #[serde(default)] text: Option<String>, #[serde(default)] png: Option<[u32; 2]> },
+    /// The prompts the hosts of `task` took include `text` exactly `times` times.
+    Prompted { task: String, text: String, times: usize },
     /// How many SDK hosts the daemon started for `task`, how many of them run now, and how many
     /// Claude sessions they held between them. Without `started`, any number of starts holds.
     Hosts { task: String, #[serde(default)] started: Option<usize>, running: usize, sessions: usize },

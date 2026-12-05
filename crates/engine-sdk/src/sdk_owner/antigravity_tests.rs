@@ -111,6 +111,49 @@ fn a_turn_whose_agy_died_resumes_the_same_session_in_a_new_host() {
     resumed.stop().unwrap();
 }
 
+/// agy no longer keeps the session of a task whose host ended, and lists its sessions (`listing`)
+/// or offers no listing: the new host opens a new agy session in the same worktree from what the
+/// daemon gives every relaunched host, the lost conversation's first input, then the input the task
+/// goes on with, once.
+fn agy_forgot_the_session(listing: bool) {
+    let slice = Slice::new();
+    let mut behaviour = BTreeMap::from([("ALONDRA_FAKE_AGY_FORGOTTEN".to_owned(), r#"["fixture-acp-session-1"]"#.to_owned())]);
+    if !listing { behaviour.insert("ALONDRA_FAKE_AGY_NO_LIST".into(), "1".into()); }
+    let script = serde_json::json!([[{"message": "Working on it"}, {"end": "end_turn"}], [{"message": "Going on"}, {"end": "end_turn"}]]);
+    let record = configured_as(&slice, &default_account(), Access::Google, script, behaviour);
+    let mut driver = launch(&slice, &default_account());
+    slice.settle(&mut driver);
+    slice.kill_host(&driver);
+    while driver.observe().is_ok() {}
+    assert!(driver.host_to_replace());
+    let mut resumed = driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap();
+    slice.run(&user(), "go-on", Command::TellNode { task_id: TASK.into(), text: "Run the failing test again".into(), from_user: true, answers: None });
+    drive_until(&slice, &mut resumed, &record, |slice, _| crate::sdk_owner::codex_tests::turns_started(&slice.domain) >= 2);
+    let opened = received(&record, "session/new");
+    assert_eq!(opened.len(), 2, "a new agy session: {opened:?}");
+    assert_eq!(opened[1]["params"]["cwd"], opened[0]["params"]["cwd"], "in the same worktree");
+    assert_eq!(received(&record, "session/resume").len(), if listing { 0 } else { 1 }, "agy is asked to resume only when it cannot list what it keeps");
+    let prompts: Vec<String> = received(&record, "session/prompt").iter().map(|prompt| prompt["params"]["prompt"].to_string()).collect();
+    let records = slice._home.join("files/tasks").join(TASK).join("task-records.md");
+    let first = prompts.last().unwrap();
+    assert!(first.contains(&records.display().to_string()) && first.contains("`git status`"), "the new session starts from the lost conversation's first input: {first}");
+    assert_eq!(prompts.iter().filter(|prompt| prompt.contains("Run the failing test again")).count(), 1, "{prompts:?}");
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "no card");
+    resumed.stop().unwrap();
+}
+
+// spec: session-recovery.lost-conversation/lost-starts-new-session
+#[test]
+fn an_agy_that_no_longer_lists_the_session_goes_on_in_a_new_session_from_the_lost_conversations_input() {
+    agy_forgot_the_session(true);
+}
+
+// spec: session-recovery.lost-conversation/antigravity-without-listing
+#[test]
+fn an_agy_without_a_listing_that_refuses_the_resume_goes_on_in_a_new_session_from_the_lost_conversations_input() {
+    agy_forgot_the_session(false);
+}
+
 /// An API key reaches only the agy of its account, from its file, through its environment: no
 /// file Alondra writes holds it.
 // spec: antigravity.nodes/key-reaches-only-its-agy
