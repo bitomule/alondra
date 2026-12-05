@@ -24,6 +24,12 @@ fn the_realistic_home_has_the_shape_of_a_real_one() {
     assert!((395_000..=397_000).contains(&events), "{events} journal events");
     let busiest = count(&database, "SELECT max(n) FROM (SELECT count(*) n FROM lifecycle_events GROUP BY task_id)");
     assert!((109_900..=110_100).contains(&busiest), "{busiest} events in the busiest task");
+    let ended_with_events = count(
+        &database,
+        "SELECT count(*) FROM (SELECT task_id FROM lifecycle_events GROUP BY task_id HAVING count(*) > 100000) busy \
+         JOIN tasks ON tasks.id = busy.task_id WHERE tasks.state IN('done','cancelled')",
+    );
+    assert_eq!(ended_with_events, 1, "the task with about 110,000 events is not an ended one");
     assert_eq!(count(&database, "SELECT count(*) FROM interactions WHERE id LIKE 'card-%'"), 8_000);
     assert_eq!(count(&database, "SELECT count(*) FROM task_validations"), 1_500);
     assert!(count(&database, "SELECT min(length(validation)) FROM task_validations") >= 40_000);
