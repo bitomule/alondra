@@ -12,23 +12,23 @@ impl App {
                 self.help_scroll = 0;
             }
             "inbox" | "bandeja" | "i" => {
-                self.reader = None;
+                self.close_reading();
                 self.show(Screen::Inbox);
             }
             "tasks" | "tareas" | "t" => {
-                self.reader = None;
+                self.close_reading();
                 self.show(Screen::Tasks);
             }
             "settings" | "ajustes" | "mcp" => {
-                self.reader = None;
+                self.close_reading();
                 self.open_mcp_servers(line == "mcp");
             }
             "report" | "informe" => {
-                self.reader = None;
+                self.close_reading();
                 self.open_crash_report("other");
             }
             "metrics" | "métricas" | "metricas" => {
-                self.reader = None;
+                self.close_reading();
                 self.open_metrics();
             }
             n if n.parse::<usize>().is_ok_and(|n| n > 0) && self.reader.is_none() => {

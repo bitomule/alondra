@@ -37,6 +37,9 @@ pub struct SpecMap {
     pub nodes: Vec<MapNode>,
     /// The node the map opens on.
     pub selected: String,
+    /// What the whole map allows: ask for a change on any element, and send the ones waiting.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub actions: Vec<Action>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,6 +135,8 @@ pub enum MapBlock {
     Lines { #[serde(default, skip_serializing_if = "Option::is_none")] label: Option<String>, lines: Vec<MapLine> },
     Steps { lanes: Vec<MapLane> },
     Result { result: SheetResult },
+    /// A change the user asked of the agent on this node, waiting to be sent.
+    Requested { label: String, text: String, #[serde(default, skip_serializing_if = "std::ops::Not::not")] orphaned: bool, #[serde(default, skip_serializing_if = "Vec::is_empty")] actions: Vec<Action> },
     #[serde(other)]
     Unknown,
 }

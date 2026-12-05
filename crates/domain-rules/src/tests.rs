@@ -3294,9 +3294,14 @@ fn variant_index(c: &Command) -> usize {
         Command::SettleBranchRefresh { .. } => 161,
         Command::DropBranchRefresh { .. } => 162,
         Command::RecordFreshSession { .. } => 163,
+        Command::AskRequestedChange { .. } => 164,
+        Command::EditRequestedChange { .. } => 165,
+        Command::RemoveRequestedChange { .. } => 166,
+        Command::SendRequestedChanges { .. } => 167,
+        Command::ApproveDroppingRequestedChanges { .. } => 168,
     }
 }
-const COMMAND_KINDS: usize = 164;
+const COMMAND_KINDS: usize = 169;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3524,6 +3529,11 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::RecordTaskSelection { task_id: ids.task.into(), selection: alondra_core::model_selection::TaskSelection::automatic(alondra_core::model_selection::ModelProfile::Implementation), pending: None }, false),
         (Command::RecordModelProfiles { profiles: Default::default(), version: "fixture".into() }, true),
         (Command::RecordImplementerTrial { trial: None }, true),
+        (Command::AskRequestedChange { task_id: ids.task.into(), change_id: "c1".into(), element: "summary".into(), title: "Summary".into(), text: "Change it".into(), at: 1 }, false),
+        (Command::EditRequestedChange { task_id: ids.task.into(), change_id: "c1".into(), text: "Change it again".into() }, false),
+        (Command::RemoveRequestedChange { task_id: ids.task.into(), change_id: "c1".into() }, false),
+        (Command::SendRequestedChanges { task_id: ids.task.into(), change_ids: vec!["c1".into()] }, false),
+        (Command::ApproveDroppingRequestedChanges { interaction_id: ids.interaction.into() }, false),
         (Command::SetModelProfile { provider: alondra_core::accounts::Provider::Codex, profile: alondra_core::model_selection::ModelProfile::Orchestrator,
             policy: alondra_core::model_selection::RoleModelPolicy::NativeDefault, expected_config_version: "fixture".into() }, false),
         (Command::ReplaceAccountConfiguration { accounts: alondra_core::accounts::AccountsConfig::fresh().to_toml(), expected_config_version: "fixture".into() }, false),

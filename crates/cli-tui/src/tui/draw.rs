@@ -95,6 +95,8 @@ fn draw_screen(f: &mut Frame, app: &mut App) {
     };
     if app.crash_report.is_some() {
         draw_crash_report(f, app, body);
+    } else if app.shell.is_some() {
+        super::spec_map::draw_shell(f, app, body);
     } else if app.reader.is_some() {
         draw_reader(f, app, body);
     } else if app.rules.is_some() {
@@ -1016,7 +1018,7 @@ fn draw_mcp_servers(f: &mut Frame, app: &mut App, area: Rect) {
 
 const PREVIEW_ROWS: u16 = 6;
 
-fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
+pub(super) fn draw_reader(f: &mut Frame, app: &mut App, area: Rect) {
     let still_there = app.reader.as_ref().is_some_and(|r| {
         app.card_view
             .as_ref()

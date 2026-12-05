@@ -49,10 +49,12 @@ filegroup(
     srcs = [
         "BUILD.bazel",
         "src/pr_identity_tests.rs",
+        "src/requested_changes_tests.rs",
         "src/rules.rs",
         "src/rules/continuation_rules.rs",
         "src/rules/open_pr.rs",
         "src/rules/pr_identity.rs",
+        "src/rules/requested_changes.rs",
         "src/rules/spec_rules.rs",
         "src/rules/stall.rs",
         "src/rules/validation_rules.rs",

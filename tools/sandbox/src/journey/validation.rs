@@ -10,6 +10,7 @@ use crate::{fake::{Fakes, native::{self, Order}, script::Step}, sandbox::Sandbox
 use alondra_spec_engine as engine;
 
 const TASK: &str = "t-validation";
+const AMENDED_TASK: &str = "t-amendment";
 const SETTINGS: &str = "format = 1\n\n[specs]\nenabled = true\nignore = [\"README.md\"]\n";
 const BOUNDARY: &str = "id = \"billing\"\nowns = [\"src/billing/**\"]\n\n[[suite]]\nid = \"unit\"\nrun = [\"cargo\", \"test\", \"--package\", \"billing\"]\ntests = [\"src/billing/tests/*.rs\"]\n";
 const BEFORE_PARTIAL: &str = "@spec:billing.partial\nFeature: Partial refunds\n  A customer gets back any amount up to what is left of the order.\n\n  @id:part\n  Scenario: Part of an order\n    Given a paid order of 30 EUR\n    When 10 EUR are refunded\n    Then the customer receives 10 EUR\n\n  @id:more-than-left\n  Scenario: More than what is left\n    Given a paid order of 30 EUR with 18 EUR refunded\n    When 20 EUR are refunded\n    Then the refund is refused with \"Only 12.00 EUR is left to refund\"\n\n  @id:stands-alone @boundary:dependencies\n  Scenario: Billing uses no other component\n    Given the billing code\n    When its dependencies are listed\n    Then none is another component\n";
@@ -95,16 +96,16 @@ fn project(fakes: &Fakes) -> Result<()> {
 }
 
 /// The node of the task once a session other than `before` runs it.
-fn next_node(report: &mut Report, fakes: &Fakes, before: &str, what: &str) -> Result<native::Session> {
+fn next_node(report: &mut Report, fakes: &Fakes, task: &str, before: &str, what: &str) -> Result<native::Session> {
     wait(report, what, || {
-        let session = fakes.session_of(TASK)?;
+        let session = fakes.session_of(task)?;
         let seen = format!("{:?}", session.as_ref().map(|session| session.short.clone()));
         let took = |session: &native::Session| fakes.received(&session.short).is_ok_and(|inputs| !inputs.is_empty());
         Ok((session.filter(|session| session.short != before && session.running() && session.capability().is_some() && took(session)), seen))
     })
 }
 
-fn turn(report: &mut Report, fakes: &Fakes, session: &native::Session, what: &str, steps: Vec<Step>) -> Result<()> {
+pub(super) fn turn(report: &mut Report, fakes: &Fakes, session: &native::Session, what: &str, steps: Vec<Step>) -> Result<()> {
     report.step(what, || {
         for outcome in native::order(fakes, session, &Order { steps: steps.clone(), end_turn: true })? {
             if !outcome.ok {
@@ -126,35 +127,42 @@ fn record(subject: &str, check: &str, reasoning: &str, nearest: Option<&str>) ->
     Step::Call { tool: "record_validation".into(), arguments }
 }
 
+/// A task in stages whose author proposed the specs of its plan, the user approved it and a new
+/// implementer took the work.
+fn approved(report: &mut Report, fakes: &Fakes, user: &User, request_id: &str, task: &str) -> Result<(native::Session, native::Session)> {
+    let mut script = task_script(request_id, task, "Refund part of an order");
+    script.tasks[0].staged = true;
+    request(report, fakes, user, &script, "Let customers get part of an order refunded")?;
+    let author = launched(report, fakes, task)?;
+    let specs = json!([
+        {"path": "specs/billing/partial.feature", "text": PARTIAL},
+        {"path": "specs/billing/refund-flow.mmd", "text": FLOW},
+        {"path": "specs/billing/refund-sheet.png", "source": SHOT},
+    ]);
+    turn(report, fakes, &author, "the author proposes the plan's specs and its first turn ends", vec![Step::Call { tool: "propose_specs".into(), arguments: json!({"task_id": task, "level": "light", "files": specs}) }])?;
+    std::thread::scope(|scope| {
+        let plan = scope.spawn(|| native::order(fakes, &author, &Order { steps: vec![Step::OwnTurn { said: "Plan".into() }, Step::LeavePlanMode { points: 1 }], end_turn: false }));
+        let card = wait(report, "the author's plan waits in Inbox", || card_in_inbox(user, &format!("decision-{task}-")))?;
+        let view = user.view(&format!("card:{card}"))?;
+        let approve = user.action(&view, "accept:").with_context(|| format!("the card offers no «Approve»: {view}"))?;
+        report.step("the user approves the plan", || user.press(approve["id"].as_str().unwrap_or_default(), None, None))?;
+        report.step("the approval reaches the author", || {
+            plan.join().map_err(|_| anyhow::anyhow!("the order panicked"))??;
+            Ok(())
+        })
+    })?;
+    act(report, fakes, &author, "the author's turn ends", &[Step::EndOwnTurn])?;
+    let implementer = next_node(report, fakes, task, &author.short, "a new implementer takes the task")?;
+    Ok((author, implementer))
+}
+
 pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
     let Ok(user) = report.step("a phone pairs with Mac 1 with the account", || User::paired(sandbox, "validation", 1, false)) else {
         return;
     };
     report.case("VAL1", "A task with specs is validated by a new agent and reaches the user with its specs, tests and evidence", |report| {
         report.step("the repository turns specs on for billing", || project(fakes))?;
-        let mut script = task_script("req-validation", TASK, "Refund part of an order");
-        script.tasks[0].staged = true;
-        request(report, fakes, &user, &script, "Let customers get part of an order refunded")?;
-        let author = launched(report, fakes, TASK)?;
-        let specs = json!([
-            {"path": "specs/billing/partial.feature", "text": PARTIAL},
-            {"path": "specs/billing/refund-flow.mmd", "text": FLOW},
-            {"path": "specs/billing/refund-sheet.png", "source": SHOT},
-        ]);
-        turn(report, fakes, &author, "the author proposes the plan's specs and its first turn ends", vec![Step::Call { tool: "propose_specs".into(), arguments: json!({"task_id": TASK, "level": "light", "files": specs}) }])?;
-        std::thread::scope(|scope| {
-            let plan = scope.spawn(|| native::order(fakes, &author, &Order { steps: vec![Step::OwnTurn { said: "Plan".into() }, Step::LeavePlanMode { points: 1 }], end_turn: false }));
-            let card = wait(report, "the author's plan waits in Inbox", || card_in_inbox(&user, &format!("decision-{TASK}-")))?;
-            let view = user.view(&format!("card:{card}"))?;
-            let approve = user.action(&view, "accept:").with_context(|| format!("the card offers no «Approve»: {view}"))?;
-            report.step("the user approves the plan", || user.press(approve["id"].as_str().unwrap_or_default(), None, None))?;
-            report.step("the approval reaches the author", || {
-                plan.join().map_err(|_| anyhow::anyhow!("the order panicked"))??;
-                Ok(())
-            })
-        })?;
-        act(report, fakes, &author, "the author's turn ends", &[Step::EndOwnTurn])?;
-        let implementer = next_node(report, fakes, &author.short, "a new implementer takes the task")?;
+        let (author, implementer) = approved(report, fakes, &user, "req-validation", TASK)?;
         turn(report, fakes, &implementer, "the implementer changes the code, opens its pull request and says it is ready", vec![
             Step::Commit { file: "src/billing/lib.rs".into(), text: AFTER.into() },
             Step::Commit { file: "README.md".into(), text: README.into() },
@@ -162,7 +170,7 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
             Step::Push, Step::OpenPr { number: 61, draft: false, checks: Default::default() }, Step::RegisterPr { number: 61 },
             Step::Call { tool: "ready_for_validation".into(), arguments: json!({"task_id": TASK}) },
         ])?;
-        let validator = next_node(report, fakes, &implementer.short, "a new validator takes the task")?;
+        let validator = next_node(report, fakes, TASK, &implementer.short, "a new validator takes the task")?;
         let mut steps = vec![
             record("billing/unit", "suite", "", None),
             record("billing.partial/part", "adequate", "The test refunds 10 of 30 EUR and checks both what comes back and the 20 EUR left.", Some("Refunding the amount without lowering what is left")),
@@ -214,6 +222,15 @@ pub fn run(report: &mut Report, sandbox: &Sandbox, fakes: &Fakes) {
             anyhow::ensure!(super::user::mentions(&view, "4 of 4 scenarios validated") || super::user::mentions(&view, "4 de 4 escenarios validados"), "{view}");
             Ok(())
         })
+    });
+    report.case("VAL2", "The implementer asks for a change to the approved specs and its author drafts it for the user", |report| {
+        let (_, implementer) = approved(report, fakes, &user, "req-amendment", AMENDED_TASK)?;
+        turn(report, fakes, &implementer, "the implementer asks for a change to the approved specs", vec![Step::Call { tool: "request_spec_change".into(), arguments: json!({
+            "task_id": AMENDED_TASK, "reason": "A refusal must say how much is left of the order, which the approved scenarios do not say."}) }])?;
+        let drafter = next_node(report, fakes, AMENDED_TASK, &implementer.short, "the author drafts the change")?;
+        let amended = PARTIAL.replace("and nothing more.", "and nothing more. A refusal says how much is left.");
+        turn(report, fakes, &drafter, "the author drafts the change of the specs", vec![Step::Call { tool: "propose_amendment".into(), arguments: json!({
+            "task_id": AMENDED_TASK, "amendment_id": "a1", "files": [{"path": "specs/billing/partial.feature", "text": amended}]}) }])
     });
 }
 

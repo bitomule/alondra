@@ -5,7 +5,7 @@ pub use alondra_engine_kernel_api::domain_store::{Journal, JournalFiles, OwnerJo
 /// The SQLite journal itself, for the tests that read its tables.
 #[cfg(test)]
 pub use alondra_store_sqlite::{DomainStore, statement_counts, testing};
-pub use owner_fixtures::{admit_through_sdk, admit_through_sdk_with_host};
+pub use owner_fixtures::{admit_through_sdk, admit_through_sdk_deciding, admit_through_sdk_with_host};
 #[path = "domain_store/runtime_owner.rs"]
 mod owner_fixtures;
 #[cfg(test)]

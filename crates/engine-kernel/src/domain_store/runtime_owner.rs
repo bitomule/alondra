@@ -21,6 +21,15 @@ pub fn admit_through_sdk(runtime: &crate::domain_runtime::DomainRuntime, task: &
 }
 
 pub fn admit_through_sdk_with_host(runtime: &crate::domain_runtime::DomainRuntime, task: &TaskId, agent: &str, host: &str) {
+    admit_through_sdk_offering(runtime, task, agent, host, [Capability::OfferInput]);
+}
+
+/// `admit_through_sdk` on a provider that also answers the decisions its turn asks the user for.
+pub fn admit_through_sdk_deciding(runtime: &crate::domain_runtime::DomainRuntime, task: &TaskId, agent: &str) {
+    admit_through_sdk_offering(runtime, task, agent, "fixture-service", [Capability::OfferInput, Capability::Decisions]);
+}
+
+fn admit_through_sdk_offering(runtime: &crate::domain_runtime::DomainRuntime, task: &TaskId, agent: &str, host: &str, capabilities: impl IntoIterator<Item = Capability>) {
     let state = runtime.state().unwrap();
     let admit = CommandEnvelope {
         protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: format!("admit-{task}").into(),
@@ -31,7 +40,7 @@ pub fn admit_through_sdk_with_host(runtime: &crate::domain_runtime::DomainRuntim
         },
     };
     let binding = ProviderBinding::new("composite-binding".into(), host.into(), "fixture-instance".into(), "fixture-config".into(),
-        1, 1, std::collections::BTreeSet::from([Capability::OfferInput]), "fixture-credential-reference".into(), 1).unwrap();
+        1, 1, capabilities.into_iter().collect(), "fixture-credential-reference".into(), 1).unwrap();
     runtime.own(AuthorityScope::new(state.data_epoch.clone()).unwrap(), |owner| {
         owner.stage_command(&Actor::System, &admit, Attached::None)?;
         owner.with_lifecycle(&mut |journal| {

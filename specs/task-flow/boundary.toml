@@ -7,9 +7,11 @@ owns = [
   "crates/domain-rules/src/rules/continuation_rules.rs",
   "crates/domain-rules/src/rules/stall.rs",
   "crates/domain-rules/src/rules/open_pr.rs",
+  "crates/domain-rules/src/rules/requested_changes.rs",
   "crates/domain-rules/src/stage_rules.rs",
   "crates/domain-model/src/stages.rs",
   "crates/domain-model/src/specs.rs",
+  "crates/domain-model/src/requested_changes.rs",
   "crates/domain-model/src/delivery_validation.rs",
   "crates/domain-model/src/validation.rs",
   "crates/domain-model/src/checks/open_pr.rs",
@@ -38,7 +40,7 @@ depends_on = ["spec-engine"]
 [[suite]]
 id = "rules"
 run = ["bazelisk", "test", "//crates/domain-rules:domain_rules_test"]
-tests = ["crates/domain-rules/src/task_flow_tests.rs", "crates/domain-rules/src/spec_tests.rs", "crates/domain-rules/src/pr_identity_tests.rs", "crates/domain-rules/src/task_wait_tests.rs"]
+tests = ["crates/domain-rules/src/task_flow_tests.rs", "crates/domain-rules/src/spec_tests.rs", "crates/domain-rules/src/pr_identity_tests.rs", "crates/domain-rules/src/requested_changes_tests.rs", "crates/domain-rules/src/task_wait_tests.rs"]
 timeout_minutes = 60
 
 [[suite]]

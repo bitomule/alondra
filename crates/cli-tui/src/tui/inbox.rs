@@ -311,8 +311,9 @@ impl App {
         selected: &Key,
         epoch: String,
     ) -> Flow {
+        let chosen_link = option.and_then(|option| option.link.as_ref()).or(action.link.as_ref());
         if action.id.is_empty()
-            && let Some(link) = action.link.as_ref()
+            && let Some(link) = chosen_link
         {
             match link {
                 alondra_view_model::Link::Url { url } => {
@@ -325,7 +326,12 @@ impl App {
                         ));
                     }
                 }
-                alondra_view_model::Link::View { key } => self.navigate_view(key),
+                alondra_view_model::Link::View { key } => {
+                    let extra = option.filter(|option| action.options.first().is_some_and(|first| first.id != option.id)).map(|option| option.label.clone());
+                    if !self.open_editor(key, extra) {
+                        self.navigate_view(key);
+                    }
+                }
                 alondra_view_model::Link::Unsupported
                 | alondra_view_model::Link::Local { local: alondra_view_model::LocalLink::Unsupported } => {
                     self.fail(super::view_render::update_to_use());
@@ -411,6 +417,7 @@ impl App {
                         acting: Some(acting.clone()),
                         review: None,
                         secret: *secret,
+                        fields: self.fields_of(action),
                     },
                     "",
                 );
@@ -422,6 +429,16 @@ impl App {
             }
         }
         Flow::Go
+    }
+
+    /// What a request for a change is about: the node selected on the map, by its id and its title.
+    fn fields_of(&self, action: &alondra_view_model::Action) -> std::collections::BTreeMap<String, String> {
+        use alondra_view_model::action_id::{ActionId, Verb};
+        let asks = ActionId::parse(&action.id).is_ok_and(|id| id.verb == Verb::RequestedChange && id.extra.as_deref() == Some("ask"));
+        let Some(shell) = self.shell.as_ref().filter(|_| asks) else { return Default::default() };
+        let Some(view) = self.card_view.as_ref().filter(|view| view.key == shell.key) else { return Default::default() };
+        let node = shell.map(view).and_then(|map| shell.map.node(map));
+        node.map(|node| [("element".to_owned(), node.id.clone()), ("title".to_owned(), node.title.clone())].into()).unwrap_or_default()
     }
 
     /// What the user wrote on the open card, which goes with the option they press: the comments

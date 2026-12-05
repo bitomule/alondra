@@ -1104,7 +1104,7 @@ truth = ["sqlite:task_stages"]
 
 ```toml state-machine
 id = "M-LIFE-16"
-code = ["crates/domain-model/src/specs.rs::TaskSpecs", "crates/domain-rules/src/rules/spec_rules.rs::propose_specs", "crates/domain-rules/src/rules/spec_rules.rs::approve_plan_specs", "crates/domain-rules/src/rules/spec_rules.rs::record_specs_written", "crates/domain-rules/src/rules/spec_rules.rs::request_spec_change", "crates/domain-rules/src/rules/spec_rules.rs::propose_amendment", "crates/domain-rules/src/rules/spec_rules.rs::settle_spec_card", "crates/engine-sdk/src/spec_writes.rs::write_due"]
+code = ["crates/domain-model/src/specs.rs::TaskSpecs", "crates/domain-rules/src/rules/spec_rules.rs::propose_specs", "crates/domain-rules/src/rules/spec_rules.rs::approve_plan_specs", "crates/domain-rules/src/rules/spec_rules.rs::record_specs_written", "crates/domain-rules/src/rules/spec_rules.rs::request_spec_change", "crates/domain-rules/src/rules/spec_rules.rs::propose_amendment", "crates/domain-rules/src/rules/spec_rules.rs::settle_spec_card", "crates/domain-rules/src/rules/requested_changes.rs::ask_requested_change", "crates/domain-rules/src/rules/requested_changes.rs::send_requested_changes", "crates/domain-rules/src/rules/requested_changes.rs::approve_dropping_requested_changes", "crates/engine-sdk/src/spec_writes.rs::write_due"]
 truth = ["sqlite:task_specs"]
 states = "crates/domain-model/src/specs.rs::AmendmentState"
 variants = ["Requested", "Proposed", "Approved", "Rejected"]
@@ -1122,7 +1122,11 @@ transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rej
   revision, level, mode, files, before, dirs, parts, unwritten}>` × `amendments` (each with its
   `AmendmentState` and Alondra's reading of it, `check`) × `proposed_decisions` (lasting decisions waiting on their own card) ×
   `decisions` (the user's answer on each decision, with their words) × `settings: Option<SpecProblem>`
-  (why the worktree's `alondra.toml` cannot be read, when Alondra last found it could not). Each
+  (why the worktree's `alondra.toml` cannot be read, when Alondra last found it could not). `requested: RequestedChanges`
+  (the changes the user asked of the agent on an element of the waiting plan or final delivery, each
+  tied to its element with the element's title, until they are sent together or dropped; at most
+  `MAX_REQUESTED_CHANGES` per task, a single list because a task's plan and delivery never wait at
+  the same time). Each
   reading (`draft.check`, an amendment's `check`) also holds `kept`: per component the changed specs
   touch, its boundary and up to `MAX_KEPT_SPECS` of its other specs; approving copies it to
   `approved.kept`, a later reading replacing a component's entry, so no screen reads the worktree
@@ -1141,6 +1145,12 @@ transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rej
 | amendment `Proposed` | the user answers its card `approve` / `reject` | `Approved` (merged into `approved`, its paths `unwritten` in a committed project; told by `RecordSpecsWritten` once they are written, or at once when nothing is owed to the worktree, as in a project that keeps its specs in Alondra; either way not while a change of role is owed and not started, whose packet says it) / `Rejected` (the working execution told once, with the user's words, unless a change of role is owed and not started) |
 | any | `ProposeDecision` [the author or a task without stages, decisions on, clean reading] | `proposed_decisions` + its card |
 | a proposed decision | the user answers its card | `Accepted` (its file and every superseded one joins `approved`) or `Rejected`, with the user's words |
+| the plan or the final delivery waits | `AskRequestedChange` [the user, the task is active, a new change id, the text is not empty and at most `MAX_REQUESTED_CHANGE_CHARS`, fewer than `MAX_REQUESTED_CHANGES` held] | the change joins `requested`; asking the same id again is refused `duplicate` |
+| a change in `requested` | `EditRequestedChange` / `RemoveRequestedChange` [the user, the change is held] | its text replaced / it leaves `requested`; one already sent or removed is refused `not_found` |
+| the plan or the final delivery waits, changes in `requested` | `SendRequestedChanges` [the user, every id is still held] | the listed changes leave `requested` and go as one numbered text: the plan's `request_changes` answer, or the delivery's feedback `Changes`; a second send of the same ids is refused `already_sent` |
+| the plan waits, changes in `requested` | the user approves | refused `requested_changes_unsent` while any are held; `ApproveDroppingRequestedChanges` clears `requested` and approves |
+| a new proposal while changes are held | `ProposeSpecs` / `ReviseSpecs` | each change whose spec, scenario or decision the proposal no longer holds is marked `orphaned`, and unmarked when it holds it again; it is still listed, edited and removed |
+| a task over | any | `requested` cleared |
 
 - **Engine**: `provider_transition::pass` first records what each concerned task's `alondra.toml`
   says (`spec_writes::note_settings`), then writes every owed file into the worktree of each task
@@ -1167,7 +1177,7 @@ transitions = ["Requested -> Proposed", "Proposed -> Approved", "Proposed -> Rej
   `spec_change_open` itself and reads nothing: the files of a drafted change on the branch are
   never refused as `specs_differ` while the user decides.
 - **Persistence and restart**: the whole record is one JSON row of `task_specs`, written by the
-  commit that changes it. A write cut by a restart is done again on the next pass: the files are
+  commit that changes it. The requested changes are part of that row, so the ones not yet sent survive a restart and a client that reconnects; none is decided by time. A write cut by a restart is done again on the next pass: the files are
   written whole, and only their fingerprints clear them.
 
 ### M-LIFE-17 · Rounds of validation (`ValidationRound`, added by the validation phase)

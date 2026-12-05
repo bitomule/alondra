@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 const DIM: Color = Color::DarkGray;
 const ACCENT: Color = Color::LightYellow;
 
-fn color(tone: Tone) -> Color {
+pub(super) fn color(tone: Tone) -> Color {
     match tone {
         Tone::Success => Color::Green,
         Tone::Warning => Color::Yellow,
@@ -23,7 +23,7 @@ fn color(tone: Tone) -> Color {
     }
 }
 
-fn glyph(icon: Icon) -> &'static str {
+pub(super) fn glyph(icon: Icon) -> &'static str {
     match icon {
         Icon::Check => "✓",
         Icon::Warning => "!",
@@ -257,5 +257,19 @@ pub fn decision_blocks(sheet: &DecisionSheet) -> Vec<Block> {
         drawing.references(references, quote);
     }
     drawing.push(Block::of_sheet(Kind::Frame { right: None }, 0, ""));
+    drawing.blocks
+}
+
+/// The blocks of a diagram, a mockup or a capture the way the reader draws them.
+pub fn part_blocks(part: &SheetPart, depth: usize) -> Vec<Block> {
+    let mut drawing = Drawing { folds: &BTreeSet::new(), blocks: vec![] };
+    drawing.part(part, depth);
+    drawing.blocks
+}
+
+/// The blocks of how a delivery validated a scenario: its checks, its tests and its judgments.
+pub fn result_blocks(result: &SheetResult, depth: usize) -> Vec<Block> {
+    let mut drawing = Drawing { folds: &BTreeSet::new(), blocks: vec![] };
+    drawing.result(result, None, depth);
     drawing.blocks
 }

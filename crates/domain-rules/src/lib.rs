@@ -87,6 +87,8 @@ mod read_index_tests;
 #[cfg(test)]
 mod refusal_tests;
 #[cfg(test)]
+mod requested_changes_tests;
+#[cfg(test)]
 mod request_outcome_tests;
 #[cfg(test)]
 mod request_over_tests;

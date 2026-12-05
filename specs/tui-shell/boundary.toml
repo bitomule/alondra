@@ -1,0 +1,28 @@
+id = "tui-shell"
+owns = [
+  "crates/cli-tui/src/tui.rs",
+  "crates/cli-tui/src/tui/bindings.rs",
+  "crates/cli-tui/src/tui/draw.rs",
+  "crates/cli-tui/src/tui/inbox.rs",
+  "crates/cli-tui/src/tui/view_render.rs",
+]
+depends_on = [
+  "account-usage",
+  "delivery-card",
+  "mac-inventory",
+  "new-request-composer",
+  "settings-screen",
+  "task-screens",
+  "task-specs-screen",
+  "tui-commands",
+  "tui-help-gauges",
+  "tui-images",
+  "tui-quit",
+  "view-protocol",
+]
+
+[[suite]]
+id = "tui"
+run = ["bazelisk", "test", "//crates/cli-tui:cli_tui_test"]
+tests = ["crates/cli-tui/src/tui/tests/shell.rs"]
+timeout_minutes = 60
