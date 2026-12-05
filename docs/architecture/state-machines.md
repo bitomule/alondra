@@ -7371,7 +7371,7 @@ truth = ["file:live-activity.json"]
 ```
 
 - **Kind**: composite. **Defined in**: `Phone` `activity.rs:146-172`, `State` 174-185, plan `Phone::plan` 266-279,
-  `take` 549-576, `settle` 580-620.
+  `take` 580-607, `settle` 609-651.
 - **Source of truth**: `live-activity.json` plus memory behind a `Mutex`, separate from the registry. `scheduled`
   (in memory) avoids two grouped sends.
 - **States of `live`**: `None` / `Some(no update_token)` (started by the relay or by iOS with the app force-quit;
@@ -7379,7 +7379,7 @@ truth = ["file:live-activity.json"]
   any report with `active`), `pairings`, `held`, `ended`, `unsent`, `urgent_pending`, `last_*`.
 - **Events**: `register`/`unregister` (phone), `record` (Mac), `take` (records the send before APNs answers),
   `settle` (APNs response), `prune` (after revocations).
-- **Persistence**: everything; a write failure rolls back the in-memory change (`activity.rs:409-420`). Since G11
+- **Persistence**: everything; a write failure rolls back the in-memory change (`activity.rs:435-447`). Since G11
   the first `retry_owed` round, at start, and every round after it prune against the registry (F-SERVER-R4), and
   `Phone::start_unanswered` marks a start recorded before APNs answered: `Store::open` drops the activity it
   stands for (F-SERVER-R6).
