@@ -189,7 +189,7 @@ impl World {
         let state = self.domain.state().unwrap();
         let message = self.domain.store.lock().unwrap().pending_messages().unwrap().into_iter()
             .find(|message| message.agent_id.as_deref() == Some(SESSION)).expect("the answer waits for the node");
-        let input = crate::node_push::stamped(crate::node_push::ALONDRA, alondra_core::now_millis(), &crate::domain_transport::render(&state, &message));
+        let input = crate::node_push::stamped(crate::node_push::ALONDRA, alondra_core::now_millis(), &crate::domain_transport::render(&self.home, &state, &message));
         let plan = crate::domain_store::HandoverPlan {
             session: SESSION.into(), cwd: self.worktree.to_str().unwrap().into(), name: "release-notes".into(),
             process: Some(self.bg.process), input, outbox: Some(message.id), returning: false,

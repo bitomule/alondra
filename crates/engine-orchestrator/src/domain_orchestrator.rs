@@ -277,7 +277,7 @@ fn choices_text(user: &str, home: &Path, choices: &crate::domain_store::RequestL
         lines.push(format!("  attached {}: {}", attachment.name, home.join(&attachment.content_reference).display()));
     }
     if !choices.attachments.is_empty() {
-        lines.push("  Put the attached files' paths in the mission of the Task that needs them so its Agent can open them.".into());
+        lines.push("  Put the attached files' paths in the mission of the Task that needs them, or in the message you send to the Task's node when you fold the Request into it, so its Agent can open them.".into());
     }
     lines.join("\n")
 }
@@ -473,7 +473,7 @@ impl Executor {
             }
         }
         for message in messages {
-            text.push_str(&format!("\n{}\n", self.domain.engine().render_message(&state, message)));
+            text.push_str(&format!("\n{}\n", self.domain.engine().render_message(&self.home, &state, message)));
             if let Some(case) = message.interaction_id.as_ref().and_then(|id| state.interactions.get(&InteractionId(id.clone()))) {
                 text.push_str(&crate::stall_context::context(&*self.domain, &state, case));
             }
@@ -2645,6 +2645,6 @@ mod tests {
         let text = choices_text("Ana", Path::new("/h"), &choices);
         assert!(text.contains("options: project App") && text.contains("Effort hard was chosen by Ana and is binding"), "{text}");
         assert!(text.contains("issue me/App#3: Crash on launch"), "{text}");
-        assert!(text.contains("attached shot.png: /h/files/att-1") && text.contains("paths in the mission"), "{text}");
+        assert!(text.contains("attached shot.png: /h/files/att-1") && text.contains("paths in the mission") && text.contains("when you fold the Request"), "{text}");
     }
 }
