@@ -824,7 +824,7 @@ dependencies = [
 
 [[package]]
 name = "alondra-memory-budget"
-version = "0.3.82"
+version = "0.3.83"
 dependencies = [
  "alondra-domain",
  "alondra-domain-model",
