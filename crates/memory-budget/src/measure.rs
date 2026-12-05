@@ -78,3 +78,34 @@ fn measuring_a_home_copy_prints_the_heap_by_part_and_changes_nothing() {
         assert!(same_bytes(&home.path().join(file), &witness.path().join(file)), "{file} changed");
     }
 }
+
+fn printed_bytes(output: &str, part: &str) -> i64 {
+    let line = output.lines().find_map(|line| line.strip_prefix(&format!("{part}: "))).unwrap_or_else(|| panic!("no {part} in {output:?}"));
+    line.parse().unwrap_or_else(|_| panic!("{part} is not a number in {output:?}"))
+}
+
+// spec: daemon-memory.measure/measure-a-home-copy
+#[test]
+fn the_daemon_binary_prints_the_heap_of_a_home_by_part_and_starts_nothing() {
+    let home = Home::built(&REALISTIC);
+    let witness = home.copy();
+    let files = files_of(&home);
+
+    let output = std::process::Command::new(std::env::var("ALONDRAD").expect("the daemon binary the test runs"))
+        .arg("--measure-memory")
+        .arg(home.path())
+        .output()
+        .unwrap();
+
+    let printed = String::from_utf8(output.stdout).unwrap();
+    assert!(output.status.success(), "{:?}: {}", output.status, String::from_utf8_lossy(&output.stderr));
+    let lines: Vec<&str> = printed.lines().map(|line| line.split(':').next().unwrap()).collect();
+    assert_eq!(lines, ["total", "tasks", "cards", "validations", "journals", "read index", "other"], "{printed:?}");
+    for part in ["total", "tasks", "cards", "validations", "journals", "read index"] {
+        assert!(printed_bytes(&printed, part) > 0, "{part} is empty in {printed:?}");
+    }
+    assert_eq!(files_of(&home), files, "the measurement left files in the HOME");
+    for file in files.iter().filter(|name| name.starts_with("domain.db")) {
+        assert!(same_bytes(&home.path().join(file), &witness.path().join(file)), "{file} changed");
+    }
+}
