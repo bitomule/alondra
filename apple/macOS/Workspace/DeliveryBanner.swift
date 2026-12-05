@@ -40,7 +40,10 @@ public struct MacNoticeToast: View {
 public struct UsageExhaustedWindowBanner: View {
     let usage: UsageExhausted?
     let sessionWait: Notice?
-    public init(usage: UsageExhausted?, sessionWait: Notice? = nil) { self.usage = usage; self.sessionWait = sessionWait }
+    let githubLimit: Notice?
+    public init(usage: UsageExhausted?, sessionWait: Notice? = nil, githubLimit: Notice? = nil) {
+        self.usage = usage; self.sessionWait = sessionWait; self.githubLimit = githubLimit
+    }
     public var body: some View {
         ZStack {
             if let usage {
@@ -51,9 +54,14 @@ public struct UsageExhaustedWindowBanner: View {
                 SessionWaitBanner(sessionWait)
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .transition(.move(edge: .top).combined(with: .opacity))
+            } else if let githubLimit {
+                GitHubLimitBanner(githubLimit)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
         .animation(.snappy, value: usage)
         .animation(.snappy, value: sessionWait)
+        .animation(.snappy, value: githubLimit)
     }
 }

@@ -128,9 +128,27 @@ public struct SessionWaitBanner: View {
 
     public init(_ notice: Notice) { self.notice = notice }
 
-    public var body: some View {
+    public var body: some View { NoticeLine(notice, symbol: "person.crop.circle.badge.exclamationmark") }
+}
+
+/// One line across the top while GitHub holds the daemon's reads until its limit resets.
+public struct GitHubLimitBanner: View {
+    private let notice: Notice
+
+    public init(_ notice: Notice) { self.notice = notice }
+
+    public var body: some View { NoticeLine(notice, symbol: "clock.badge.exclamationmark") }
+}
+
+private struct NoticeLine: View {
+    let notice: Notice
+    let symbol: String
+
+    init(_ notice: Notice, symbol: String) { self.notice = notice; self.symbol = symbol }
+
+    var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: "person.crop.circle.badge.exclamationmark").foregroundStyle(Palette.dawn)
+            Image(systemName: symbol).foregroundStyle(Palette.dawn)
             Text(verbatim: notice.text)
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Palette.ink)

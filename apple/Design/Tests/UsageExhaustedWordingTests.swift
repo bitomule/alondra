@@ -51,6 +51,7 @@ import Testing
         #expect(decoded.pausedByUser)
     }
 
+    // spec: github-reads.status-line/line-on-every-app
     @Test func theViewStatusDecodesTheFieldAndStaysAbsentWithout() throws {
         let base = #"{"version":"s1","summary":"x","badge":0,"counts":[],"gauges":[],"orchestrator":{"text":"idle","tone":"neutral"}"#
         let without = try JSONDecoder().decode(ViewStatus.self, from: Data((base + "}").utf8))
@@ -63,5 +64,10 @@ import Testing
         let waiting = try JSONDecoder().decode(ViewStatus.self, from: Data((base + wait).utf8))
         #expect(waiting.sessionWait?.text == "Esperando una sesión de Claude")
         #expect(waiting.usageExhausted == nil)
+        #expect(without.githubLimit == nil)
+        let limit = #","github_limit":{"text":"GitHub limita las lecturas hasta las 16:20","tone":"warning"}}"#
+        let limited = try JSONDecoder().decode(ViewStatus.self, from: Data((base + limit).utf8))
+        #expect(limited.githubLimit?.text == "GitHub limita las lecturas hasta las 16:20")
+        #expect(limited.sessionWait == nil)
     }
 }

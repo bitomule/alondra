@@ -855,6 +855,34 @@ final class TriageSnapshotTests: XCTestCase {
         assertScreen(language: .spanish, inWindow: true) { Harness(store: store) }
     }
 
+    private func githubLimitHome(spanish: Bool = false) throws -> ViewDocument {
+        try Fixtures.document(spanish ? "home-ios-es" : "home-ios") { object in
+            var sections = try XCTUnwrap(object["sections"] as? [[String: Any]])
+            sections[0]["card_ids"] = [Fixtures.questionID]
+            object["sections"] = sections
+            var status = try XCTUnwrap(object["status"] as? [String: Any])
+            status["github_limit"] = [
+                "text": spanish ? "GitHub limita las lecturas hasta las 16:20" : "GitHub limits reads until 16:20",
+                "tone": "warning",
+            ] as [String: Any]
+            object["status"] = status
+        }
+    }
+
+    func test_githubLimit() throws {
+        let store = try ScreenStores.triage(
+            queue: [Fixtures.questionID], cards: [try Fixtures.card(Fixtures.questionID)], home: try githubLimitHome()
+        )
+        assertScreen(inWindow: true) { Harness(store: store) }
+    }
+
+    func test_githubLimit_es() throws {
+        let store = try ScreenStores.triage(
+            queue: [Fixtures.questionID], cards: [try Fixtures.spanishCard(Fixtures.questionID)], home: try githubLimitHome(spanish: true)
+        )
+        assertScreen(language: .spanish, inWindow: true) { Harness(store: store) }
+    }
+
     func test_usageExhausted() throws {
         let store = try ScreenStores.triage(
             queue: [Fixtures.questionID], cards: [try Fixtures.card(Fixtures.questionID)], home: try exhaustedHome(in: 2 * 3600)
