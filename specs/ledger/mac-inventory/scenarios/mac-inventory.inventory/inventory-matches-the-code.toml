@@ -1,3 +1,4 @@
 [judged]
 inputs = "sha256:cb9a239a8a8aebf514e23d733a968ad41105af288a471ca2abdac5e875baced2"
 verdict = "met"
+evidence = ["sha256:49c5762c35027cd46ce1575c6c1901c0df0ba042a9212506bcc40ae4821accb4"]
