@@ -37,13 +37,19 @@ owns = [
   "docs/architecture/state-machines.md",
   "docs/captures/github-reads/*",
   "BUILD.bazel",
+  "apple/Contract/Sources/ViewModels.swift",
+  "apple/Design/Sources/UsageExhaustedBanner.swift",
+  "apple/Design/Tests/UsageExhaustedWordingTests.swift",
+  "apple/iOS/UI/Sources/Triage/TriageView.swift",
+  "apple/macOS/Workspace/DeliveryBanner.swift",
+  "apple/macOS/Workspace/MacServiceWorkspace.swift",
+  "apple/Testing/Snapshots/Tests/TriageSnapshotTests.swift",
+  "apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit*",
 ]
 inputs = [
   "crates/engine-github/src/domain_merges.rs",
   "crates/engine-github/src/open_pr_sweep.rs",
   "crates/views/src/status.rs",
-  "apple/iOS/UI/Sources/Triage/TriageView.swift",
-  "apple/macOS/Workspace/DeliveryBanner.swift",
 ]
 depends_on = ["task-flow"]
 
@@ -69,4 +75,10 @@ timeout_minutes = 60
 id = "scenarios"
 run = ["bazelisk", "test", "//crates/scenarios:scenarios_test"]
 tests = ["crates/scenarios/cases/github-rate-limit-waits-for-the-reset-without-a-card/scenario.toml"]
+timeout_minutes = 60
+
+[[suite]]
+id = "apps"
+run = ["bazelisk", "test", "//apple/Design:AlondraDesignTests"]
+tests = ["apple/Design/Tests/UsageExhaustedWordingTests.swift"]
 timeout_minutes = 60
