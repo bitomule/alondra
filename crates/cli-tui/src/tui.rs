@@ -3149,7 +3149,7 @@ impl App {
             &submit.data_epoch,
             &submit.action_id,
             None,
-            json!({"fields": fields}),
+            form.input(&text, &ids),
         );
         if let Err(error) = checked {
             self.composer = Some(c);

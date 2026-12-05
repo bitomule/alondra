@@ -4,6 +4,7 @@
 use crate::hosts::HostsOf as _;
 use crate::live::LiveOf as _;
 use crate::locks::Poisonable as _;
+use alondra_engine_kernel_api::domain_runtime::RuntimeRecords as _;
 use alondra_engine_ports::Runtime;
 use alondra_domain_model::{body_title, Agent, AgentId, Author, DomainError, DomainState, Interaction, InteractionPayload, NodePhase, Recipient, Scope, TaskActivity};
 use alondra_domain::{Capacity, LiveState, Step, Worker};
@@ -175,12 +176,25 @@ fn tasks(state: &DomainState) -> Vec<Value> {
     })).collect()
 }
 
-fn requests(state: &DomainState) -> Vec<Value> {
+fn requests(domain: &dyn Runtime, state: &DomainState) -> Vec<Value> {
     state.requests.values().map(|r| {
         let has_tasks = state.tasks.values().any(|t| t.request_id == r.id);
         let phase = if r.closed { "done" } else if has_tasks { "working" } else { "defining" };
-        json!({"id": r.id, "state": phase, "text": r.body, "title": r.title})
+        let mut row = json!({"id": r.id, "state": phase, "text": r.body, "title": r.title});
+        let files = if r.closed { vec![] } else { attached_files(domain, &r.id) };
+        if !files.is_empty() {
+            row["attachments"] = json!(files);
+        }
+        row
     }).collect()
+}
+
+/// The files the user attached to a Request, each with the path the orchestrator can read it at.
+fn attached_files(domain: &dyn Runtime, request: &alondra_domain_model::RequestId) -> Vec<Value> {
+    let Some(choices) = domain.request_launch(request).ok().flatten() else { return vec![] };
+    choices.attachments.iter()
+        .map(|attachment| json!({"name": attachment.name, "path": domain.home().join(&attachment.content_reference).display().to_string()}))
+        .collect()
 }
 
 /// The questions that wait on the user or the orchestrator.
@@ -201,7 +215,7 @@ pub fn tasks_in_progress(domain: &dyn Runtime, machine: Value, usage: Value) -> 
     let orchestrator_messages: Vec<Value> = pending.iter().filter(|m| m.recipient_kind == "orchestrator")
         .map(|m| json!({"id": m.id, "text": m.message, "handed_at": null})).collect();
     Ok(json!({"nodes": nodes, "open_questions": open_questions(&state), "reports": reports, "orchestrator_messages": orchestrator_messages,
-        "requests": requests(&state), "tasks": tasks(&state), "machine": machine, "usage": usage}))
+        "requests": requests(domain, &state), "tasks": tasks(&state), "machine": machine, "usage": usage}))
 }
 
 /// The Agent a name, short id or session id names.
