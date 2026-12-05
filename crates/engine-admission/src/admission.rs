@@ -173,6 +173,8 @@ struct Inner {
     refused: BTreeMap<String, u64>,
     /// A sandbox with fast timing: its fake nodes cost nothing, so the Mac never holds a start.
     ignores_mac: bool,
+    /// The sessions owed the word to carry on that a caller is telling now, outside the lock.
+    telling: BTreeSet<String>,
 }
 
 /// What holds the queue, without the numbers that change on every sample (free memory, load,
@@ -556,12 +558,43 @@ impl Admission {
         hold_of(&inner, head, &snapshot, now)?;
         log!("the admission gate lets {} start; {}; {}", key_text(&state, &key), snapshot.mac.memory_detail(snapshot.in_flight), snapshot.disk_detail.as_deref().unwrap_or("disk unavailable"));
         inner.asking.remove(&key);
+        let resumes = matches!(key, Key::Resume(_));
         if let Key::Resume(session) = &key {
             resume_locked(domain, &mut inner, session, now);
         }
         admit(domain, &state, &mut inner, key, now);
         self.save_with(domain, &mut inner);
+        drop(inner);
+        if resumes {
+            self.deliver_owed(domain);
+        }
         Ok(())
+    }
+
+    /// Tells the nodes the gate let back to carry on, without its lock: what a node is told can ask
+    /// the gate again, as a host that takes over a node whose host closed waits for a slot. What
+    /// could not be told stays owed for the next look.
+    fn deliver_owed(&self, domain: &dyn Runtime) {
+        let owed: Vec<(String, String)> = {
+            let mut inner = self.lock();
+            let owed: Vec<(String, String)> = inner.saved.pauses.owed.iter()
+                .filter(|(session, _)| !inner.telling.contains(*session))
+                .map(|(session, text)| (session.clone(), text.clone())).collect();
+            inner.telling.extend(owed.iter().map(|(session, _)| session.clone()));
+            owed
+        };
+        if owed.is_empty() {
+            return;
+        }
+        let told: Vec<bool> = owed.iter().map(|(session, text)| tell_to_go_on(domain, session, text)).collect();
+        let mut inner = self.lock();
+        for ((session, text), told) in owed.into_iter().zip(told) {
+            inner.telling.remove(&session);
+            if told && inner.saved.pauses.owed.get(&session) == Some(&text) {
+                inner.saved.pauses.owed.remove(&session);
+            }
+        }
+        self.save(&inner);
     }
 
     /// A start that no longer waits: its task ended, or its caller gave up on it.
@@ -821,7 +854,8 @@ fn lifecycle_revision(state: &DomainState, session: &str) -> Option<u64> {
     state.lifecycle_of(&open_task_of(state, session)?).ok().map(|lifecycle| lifecycle.revision())
 }
 
-/// A paused node's turn came: it is told to carry on, or brought back first if it is not connected.
+/// A paused node's turn came: it is owed the word to carry on, told once the gate's lock is free
+/// (`deliver_owed`), or brought back first if it is not connected.
 fn resume_locked(domain: &dyn Runtime, inner: &mut Inner, session: &str, now: Millis) {
     let Some(mut paused) = inner.saved.pauses.paused.remove(session) else { return };
     if let Reason::ApiError(retry) = &paused.reason && retry.outage {
@@ -834,10 +868,7 @@ fn resume_locked(domain: &dyn Runtime, inner: &mut Inner, session: &str, now: Mi
     if paused.reason == Reason::Disk {
         return;
     }
-    let text = crate::pauses::resume_text(&paused, now);
-    if !tell_to_go_on(domain, session, &text) {
-        inner.saved.pauses.owed.insert(session.to_owned(), text);
-    }
+    inner.saved.pauses.owed.insert(session.to_owned(), crate::pauses::resume_text(&paused, now));
 }
 
 /// The user accepted `task`'s PR and Alondra could not merge it: what is left is the last stretch of
@@ -868,10 +899,6 @@ fn waiting_input(domain: &dyn Runtime, task: &alondra_domain_model::TaskId) -> b
         .is_some_and(|lifecycle| !lifecycle.pending_inputs().is_empty())
 }
 
-/// Tells the nodes admitted back while unreachable to carry on, once they are connected again.
-fn deliver_owed(domain: &dyn Runtime, inner: &mut Inner) {
-    inner.saved.pauses.owed.retain(|session, text| !tell_to_go_on(domain, session, text));
-}
 
 /// An admission holds its slot for `IN_FLIGHT`, and a start past it while its task's launch is
 /// still under way: the slot is the launch's until its node exists or the launch ends.
@@ -1527,7 +1554,6 @@ pub async fn pass_at(domain: &dyn Runtime, home: &Path, now: Millis) -> anyhow::
         let state = domain.state();
         inner.asking.retain(|key, _| still_waits(&state, key));
         crate::pauses::look(domain, &state, &mut inner.saved.pauses, now);
-        deliver_owed(domain, &mut inner);
         note_at_work(domain, &mut inner, &state);
         granted = grant_turns(domain, &state, &mut inner, queued.clone(), now);
         let snapshot = snapshot_locked(domain, &state, &inner, queued, now);
@@ -1568,6 +1594,7 @@ pub async fn pass_at(domain: &dyn Runtime, home: &Path, now: Millis) -> anyhow::
         to_halt = crate::pauses::to_halt(domain, &state, &inner.saved.pauses);
         head
     };
+    gate.deliver_owed(domain);
     go_on(domain, &state, &granted);
     for (session, paused) in to_halt {
         crate::pauses::hold_sdk_turn(domain, &session, &paused);
