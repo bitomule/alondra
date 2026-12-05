@@ -1678,7 +1678,11 @@ impl DomainState {
         } else {
             self.turn_await(task).filter(|_| unexplained)
         };
-        let awaits = awaits.or_else(|| (unexplained && self.disk_short).then_some(TurnAwait::Machine));
+        let owes_work = {
+            let lifecycle = self.lifecycle(lifecycles, task)?;
+            lifecycle.phase() != TaskPhase::Delivered || self.owed_after_delivery(task, lifecycle).is_some()
+        };
+        let awaits = awaits.or_else(|| (unexplained && self.disk_short && owes_work).then_some(TurnAwait::Machine));
         let empty = unexplained && awaits.is_none();
         let wake = (empty && may_wake && self.lifecycle(lifecycles, task)?.hands_back_an_empty_turn()).then(|| self.next_input(task));
         if wake.is_none() && awaits.is_none() {
@@ -1843,6 +1847,9 @@ impl DomainState {
 
     /// The nodes whose turn ended empty while the disk had no room for one more build wait for the
     /// machine: once there is room, the same node is told so and goes on, with no wake counted.
+    /// A delivered task that owes nothing rests with nothing cut: its turn ending is no reason to
+    /// pause it nor to tell it later that there is room. One that owes work (what the user sent
+    /// back, an answer it took up, work after the merge) waits like a task in progress.
     pub fn resume_waiting_for_disk(&mut self, lifecycles: &mut Lifecycles) -> Result<()> {
         for task in self.waiting_for_disk() {
             let input = self.next_input(&task);
@@ -1887,6 +1894,12 @@ impl DomainState {
             || !lifecycle.cards().is_empty() || lifecycle.resource() != Some(ResourceEvidence::Available) {
             return None;
         }
+        self.owed_after_delivery(task, lifecycle)
+    }
+
+    /// What `task` owes after its delivery whatever its turn is doing: `owed_step` without the
+    /// conditions of a rest.
+    fn owed_after_delivery(&self, task: &TaskId, lifecycle: &TaskLifecycle) -> Option<EmptyTurn> {
         let since = self.since_delivery(task)?;
         if !self.tasks.get(task)?.pending_user_inputs.is_empty() {
             return Some(EmptyTurn::Unexplained);

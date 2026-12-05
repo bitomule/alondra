@@ -2293,7 +2293,7 @@ fn a_message_claude_never_reads_can_be_let_go_and_the_orchestrator_settles_how_i
 
 /// An SDK task whose node declared work after the merge and whose PR was accepted and merged while
 /// its turn runs that work.
-fn working_after_the_merge(s: &mut DomainState) {
+pub(super) fn working_after_the_merge(s: &mut DomainState) {
     sdk_turn(s, "t", "a");
     must(s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
