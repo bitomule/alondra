@@ -146,8 +146,11 @@ class DaemonFixtureTests(unittest.TestCase):
 
 
 class UpgradeMachine:
-    def __init__(self, readiness_delay=0.2, installs_launcher=True, readiness_delays=None, started_delays=None):
+    def __init__(self, readiness_delay=0.2, installs_launcher=True, readiness_delays=None, started_delays=None,
+                 silences=None, exits=None):
         self.now = 0.0
+        self.silences = silences or {}
+        self.exits = exits or {}
         self.readiness_delay = readiness_delay
         self.readiness_delays = readiness_delays or {}
         self.started_delays = started_delays or {}
@@ -177,7 +180,11 @@ class UpgradeMachine:
                                   port=int(kwargs['env']['ALONDRA_PORT']), ready=ready,
                                   started=ready + self.started_delays.get(version, 0),
                                   returncode=1 if mode == 'crash' else None)
-        process.poll = lambda: process.returncode
+        def poll():
+            if process.returncode is None and version in self.exits and self.now >= process.ready + self.exits[version]:
+                process.returncode = 1
+            return process.returncode
+        process.poll = poll
         def wait(timeout=None):
             self.finish_starting()
             if process.returncode is not None:
@@ -201,6 +208,9 @@ class UpgradeMachine:
                        if process.port == port and process.returncode is None)
         if self.now < process.ready:
             raise OSError('synthetic startup is not ready')
+        since, lasting = self.silences.get(process.version, (0, 0))
+        if process.ready + since <= self.now < process.ready + since + lasting:
+            raise TimeoutError('synthetic: the swapping Mac held the answer')
         status = {'version': process.version}
         if process.mode == 'reject' and process.inode not in (None, process.launch.stat().st_ino):
             status['preflight_rejected'] = {'reason': 'synthetic: bootstrap failed integrity audit'}
@@ -751,6 +761,29 @@ class UpgradeTests(Fixture):
         with machine.boundaries(), patch.object(u, 'STAY_UP', 1):
             timings = u.upgrade(self.rehearsal, 'case', self.home, old, new)
         self.assertGreaterEqual(timings['answered_ms'], 5000)
+        self.assertTrue(all(process.returncode is not None for process in machine.processes))
+
+    def test_a_new_daemon_a_swapping_mac_keeps_from_answering_for_a_while_passes(self):
+        old, new = self.old_and_new('relaunch')
+        machine = UpgradeMachine(silences={'1.0.1': (1, 20)})
+        with machine.boundaries(), patch.object(u, 'STAY_UP', 10):
+            timings = u.upgrade(self.rehearsal, 'case', self.home, old, new)
+        self.assertIn('answered_ms', timings)
+        self.assertGreaterEqual(machine.now, machine.processes[1].ready + 21)
+
+    def test_a_new_daemon_that_exits_after_answering_fails_with_its_exit(self):
+        old, new = self.old_and_new('relaunch')
+        machine = UpgradeMachine(exits={'1.0.1': 3})
+        with machine.boundaries(), patch.object(u, 'STAY_UP', 10), \
+             self.assertRaisesRegex(u.Failed, '1.0.1 exited 1 after the restart'):
+            u.upgrade(self.rehearsal, 'case', self.home, old, new)
+
+    def test_a_new_daemon_that_keeps_running_but_stops_answering_fails(self):
+        old, new = self.old_and_new('relaunch')
+        machine = UpgradeMachine(silences={'1.0.1': (1, u.SERVE_WITHIN * 10)})
+        with machine.boundaries(), patch.object(u, 'STAY_UP', 10), \
+             self.assertRaisesRegex(u.Failed, f'1.0.1 stopped answering for {u.SERVE_WITHIN} s after the restart while still running'):
+            u.upgrade(self.rehearsal, 'case', self.home, old, new)
         self.assertTrue(all(process.returncode is not None for process in machine.processes))
 
     def test_a_new_daemon_that_never_answers_fails(self):

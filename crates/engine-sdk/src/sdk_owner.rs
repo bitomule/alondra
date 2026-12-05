@@ -2809,9 +2809,16 @@ impl Owner {
                         }
                         driver = next;
                     }
-                    Err(Failed { why, .. }) => {
+                    Err(failed) => {
                         ending.store(true, Ordering::SeqCst);
-                        give_up(&*domain_of_owner, &task, &why, false, Some(&node));
+                        if !failed.no_space {
+                            give_up(&*domain_of_owner, &task, &failed.why, false, Some(&node));
+                        } else if runs_on(&domain_of_owner.state(), &task, &node) {
+                            end_dead_host_claims(&*domain_of_owner, &task, Some(&node));
+                            not_taken(&*domain_of_owner, &task, failed);
+                        } else {
+                            log!("the node {node} was not taken over, and {task} no longer runs on it: {failed}");
+                        }
                         return Ok(());
                     }
                 }
