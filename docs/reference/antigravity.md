@@ -107,25 +107,32 @@ The conformance transcripts and the fake `agy` the tests run are written by hand
 a real `agy` were measured: upstream errors from Google, including a refused key, arrive as the text
 of a turn that ends with `end_turn`, not as an error; `authenticate` with `gemini-api-key` accepts
 any key, and refuses with -32602 when no key reaches it; `authenticate` with `agent-platform`
-refuses at once with -32602 when `GOOGLE_CLOUD_PROJECT` or `GOOGLE_CLOUD_LOCATION` is missing, a
-quota project or a key not being enough, and with -32603 when no Application Default Credentials
-are found, even with a key; `session/new` of an account that is not signed in is refused with
--32000; `session/resume` keeps the conversation across processes, is answered with the session's
-models, modes and config options, as `session/new` is, and is refused with -32603 for a session
-`agy` does not hold; the `_meta` system prompt append reaches the model; `usage_update` reports
-the context used; the session modes are `default`, `accept-edits` and `plan`; and `initialize`
+refuses at once with -32602 when `GOOGLE_CLOUD_PROJECT` is missing, a quota project or a key not
+being enough, and with -32603 when no Application Default Credentials are found, even with a key;
+`session/new` of an account that is not signed in is refused with -32000; `session/resume` keeps
+the conversation across processes, is answered with the session's models, modes and config
+options, as `session/new` is, and is refused with -32603 for a session `agy` does not hold; the
+`_meta` system prompt append reaches the model; `usage_update` reports the context used; a
+thinking level is kept across a change of model when the new model offers it; the session modes
+are `default`, `accept-edits` and `plan`; `agy` ends when its input closes; and `initialize`
 answers as `agy` 1.5.17 did: protocol 1; loading, resuming, closing and listing sessions, and extra
 folders; images and embedded context in prompts; signing out; Antigravity's tier and system prompt
 append under `_meta`; the name `Antigravity ACP Server` with its version in `agentInfo.version`;
 and the sign-in methods `oauth-personal`, `oauth-business`, `gemini-api-key` and `agent-platform`.
 These are still assumptions that the fake encodes: an `auto` session mode, which 1.5.17 does not
-offer; a tool call's `name` shaped `mcp_alondra_<tool>`; a command's tool call named
-`run_command` and titled with its command line, with `kind` `execute`, and its end carrying the
-output and exit code in `rawOutput`; errors with structured `data`, and the exact shape of a
-used-up quota; `agent-platform` accepted once Application Default Credentials are found, without a
-browser, while the OAuth methods answer only after a browser sign-in; a resume of an account that
-is not signed in refused with -32000; a model or thinking level `agy` does not offer refused with
--32602; a thinking level kept across a change of model only when the new model offers it; a
-permission request asked again with the same id; and `agy` ending when its input closes. The fake
-marks each with an `// assumption:` comment where it makes it, a spec that rests on one says "when
-agy …", and a test that relies on one names it with the same comment.
+offer; `session/set_mode` accepted for an offered mode and refused with -32602 for another; a
+permission asked with `session/request_permission`, carrying the tool call and its options, the
+turn going on once it is answered, and the same request asked again with the same id; a tool
+call's `name` shaped `mcp_alondra_<tool>`; a command's tool call named `run_command`, titled with
+its command line and of `kind` `execute`, reported `pending`, then `in_progress`, then `completed`
+with the output and exit code in `rawOutput`; a prompt ended `cancelled` once `agy` receives
+`session/cancel`; errors with structured `data`, and the exact shape of a used-up quota;
+`agent-platform` refused with -32602 when `GOOGLE_CLOUD_LOCATION` is missing (only its error text
+says so) and accepted once Application Default Credentials are found, without a browser; a resume
+of an account that is not signed in refused with -32000; a model or thinking level `agy` does not
+offer refused with -32602; the thinking level falling back to `medium` when a new model does not
+offer it; a model offering a thinking level `extra`; and a process `agy` starts staying in its
+process group. The host never signs in with a browser method, loads or lists a session, so the
+fake does none of these. The fake calls `assume` with each claim where it makes it, which records
+the claim; a spec that rests on one says "when agy …", and each test names, with
+`// assumption:` comments, exactly the claims the fake recorded for it.

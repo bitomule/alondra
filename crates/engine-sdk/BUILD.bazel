@@ -227,6 +227,8 @@ rust_inputs_test(
 )
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__", "//deploy/brew:__pkg__"])
+# The host's tests read the assumptions this test names about the fake agy.
+exports_files(["src/sdk_owner/antigravity_tests.rs"], visibility = ["//agent-host:__pkg__"])
 
 # The crate's production sources: the crash report's log catalog reads them, and fails on a test
 # file among them; alondrad's lock policy test reads them too.

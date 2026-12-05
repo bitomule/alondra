@@ -22,7 +22,21 @@ function lines(path) {
   catch (error) { if (error.code === 'ENOENT') return []; throw error; }
 }
 
+const SOURCE = readFileSync(resolve('agent-host/antigravity-session.test.mjs'), 'utf8').split('\n');
+const namedAssumptions = (text) => [...text.matchAll(/^\s*\/\/ assumption: (.+)$/gm)].map((match) => match[1].trim());
+/** The text of the test whose code is at `line`: from its `test(` to the next one. */
+function testAt(line) {
+  let start = line - 1;
+  while (start > 0 && !/^\s*test\(/.test(SOURCE[start])) start -= 1;
+  let end = line;
+  while (end < SOURCE.length && !/^\s*test\(/.test(SOURCE[end])) end += 1;
+  return SOURCE.slice(start, end).join('\n');
+}
+
 function fixture(t, { env = {}, settings = {}, worker = {}, config = {}, script } = {}) {
+  // The test that asks for this fixture names, with `// assumption:` comments, the claims the fake makes for it.
+  const caller = new Error().stack.split('\n').filter((frame) => frame.includes('antigravity-session.test.mjs'))[1];
+  const named = new Set(namedAssumptions(testAt(Number(/:(\d+):\d+\)?$/.exec(caller)[1]))));
   const home = mkdtempSync(join(ROOT, 'agy-'));
   const record = join(home, 'record'); mkdirSync(record);
   const state = join(home, 'hosts', 'execution'); mkdirSync(state, { recursive: true, mode: 0o700 });
@@ -51,8 +65,11 @@ function fixture(t, { env = {}, settings = {}, worker = {}, config = {}, script 
   };
   const session = start();
   t.after(async () => {
-    try {  for (const each of sessions) { each.close(); await each.finished; } }
-    finally { rmSync(home, { recursive: true, force: true }); }
+    try {
+      for (const each of sessions) { each.close(); await each.finished; }
+      const made = new Set(lines(join(record, 'assumptions.jsonl')));
+      assert.deepEqual([...named].sort(), [...made].sort(), 'the test names exactly the assumptions the fake made for it');
+    } finally { rmSync(home, { recursive: true, force: true }); }
   });
   const next = async (predicate, from = 0) => {
     for (;;) {
@@ -95,11 +112,9 @@ test('the host announces its own version and capabilities and agy versions are r
 // spec: antigravity.sessions/session-stored-privately
 // spec: antigravity.sessions/close-is-orderly
 test('a node opens a new session, streams its prompt and observes the contract sequence', { timeout: 30000 }, async (t) => {
-  // assumption: agy reports a command with `kind` `execute`, and its end with the output and exit code in `rawOutput` and the output again as text content.
-  // assumption: agy ends when its input closes.
-  // assumption: agy signs in with `oauth-personal` or `oauth-business` through a browser, and answers `authenticate` only once that sign-in ends.
-  // assumption: agy names a command's tool call `run_command`, with its `CommandLine`, and titles it with the command line.
-  const f = fixture(t, { worker: { handoff_context: 'Handoff the daemon already gave this launch' }, config: { processGeneration: 'first-host' } });
+  // assumption: agy reports a command it runs as `pending`, then `in_progress`, then `completed` with the output and exit code in `rawOutput` and the output again as text content.
+  // assumption: agy reports a command's tool call with `kind` `execute`, names it `run_command` with its `CommandLine`, and titles it with the command line.
+  const f = fixture(t, { script: [[{ thought: 'Thinking about it' }, { message: 'Hello from Antigravity' }, { tool: 'echo hi' }, { end: 'end_turn' }]], worker: { handoff_context: 'Handoff the daemon already gave this launch' }, config: { processGeneration: 'first-host' } });
   await f.session.offer(input(3), 'Fix the parser');
   const ended = await f.next(method('alondra/promptEnded'));
   const messages = f.messages();
@@ -290,6 +305,8 @@ for (const [name, change] of [
 
 // spec: antigravity.permissions/long-session-keeps-answering
 test('a session answers far more requests than it keeps, and a request agy sends again gets the answer already given', { timeout: 30000 }, async (t) => {
+  // assumption: agy asks a permission with `session/request_permission`, carrying the tool call and the options it offers, and goes on with the turn once it is answered.
+  // assumption: agy reports a command's tool call with `kind` `execute`, names it `run_command` with its `CommandLine`, and titles it with the command line.
   // assumption: agy asks again for a permission with the same id and question, and takes the answer it gets.
   // The first turn alone asks more than the host keeps; its last request comes again after more than that many answers.
   const turn = (count, repeated) => [...Array.from({ length: count }, (_, n) => ({ permission: { command: `step ${n}`, ...(repeated.includes(n) ? { repeat: true } : {}) } })), { end: 'end_turn' }];
@@ -341,7 +358,8 @@ test('a new session is kept only once the prompt carrying its instructions is se
 // spec: antigravity.permissions/never-an-always-option
 // spec: antigravity.permissions/stale-or-repeated-answer-refused
 test('an input offered during a turn is sent only after agy answers the prompt', { timeout: 30000 }, async (t) => {
-  // assumption: agy names a command's tool call `run_command`, with its `CommandLine`, and titles it with the command line.
+  // assumption: agy asks a permission with `session/request_permission`, carrying the tool call and the options it offers, and goes on with the turn once it is answered.
+  // assumption: agy reports a command's tool call with `kind` `execute`, names it `run_command` with its `CommandLine`, and titles it with the command line.
   const always = [{ optionId: 'always', name: 'Always allow', kind: 'allow_always' }, { optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'deny', name: 'Deny', kind: 'reject_once' }];
   const f = fixture(t, { script: [[{ permission: { command: 'make test', options: always } }, { message: 'Done' }, { end: 'end_turn' }]] });
   await f.session.offer(input(3), 'First');
@@ -380,6 +398,8 @@ test('an input offered during a turn is sent only after agy answers the prompt',
 // spec: antigravity.permissions/deny-selects-reject-once
 // spec: antigravity.permissions/request-without-allow-or-reject-is-a-question
 test('a denied permission answers its reject_once option, and a question without either is asked as one', { timeout: 30000 }, async (t) => {
+  // assumption: agy asks a permission with `session/request_permission`, carrying the tool call and the options it offers, and goes on with the turn once it is answered.
+  // assumption: agy reports a command's tool call with `kind` `execute`, names it `run_command` with its `CommandLine`, and titles it with the command line.
   const question = [{ optionId: 'option-a', name: 'Use the new parser', kind: 'other' }, { optionId: 'option-b', name: 'Keep the old parser', kind: 'other' }];
   const f = fixture(t, { script: [[{ permission: {} }, { end: 'end_turn' }], [{ permission: { options: question } }, { end: 'end_turn' }], [{ permission: { options: question } }, { end: 'end_turn' }]] });
   await f.session.offer(input(3), 'First');
@@ -409,6 +429,9 @@ const AUTO_MODES = { ALONDRA_FAKE_AGY_MODES: 'default,auto,accept-edits,plan' };
 // spec: antigravity.permissions/own-tools-allowed-in-auto-mode
 // spec: antigravity.permissions/own-tools-asked-in-plan-mode
 test('an Alondra MCP tool is allowed without a card in auto mode and asked in plan mode', { timeout: 30000 }, async (t) => {
+  // assumption: agy accepts `session/set_mode` for a mode it offers, and refuses another with -32602.
+  // assumption: agy asks a permission with `session/request_permission`, carrying the tool call and the options it offers, and goes on with the turn once it is answered.
+  // assumption: agy reports a command's tool call with `kind` `execute`, names it `run_command` with its `CommandLine`, and titles it with the command line.
   // assumption: agy offers an `auto` mode.
   // assumption: agy names a tool of Alondra's MCP server `mcp_alondra_<tool>`.
   const tool = { permission: { name: 'mcp_alondra_present_result' } };
@@ -435,6 +458,8 @@ test('an Alondra MCP tool is allowed without a card in auto mode and asked in pl
 
 // spec: antigravity.permissions/own-tools-never-ask-the-user
 test('an Alondra MCP tool is allowed without a card when agy offers no auto mode', { timeout: 30000 }, async (t) => {
+  // assumption: agy asks a permission with `session/request_permission`, carrying the tool call and the options it offers, and goes on with the turn once it is answered.
+  // assumption: agy reports a command's tool call with `kind` `execute`, names it `run_command` with its `CommandLine`, and titles it with the command line.
   // assumption: agy names a tool of Alondra's MCP server `mcp_alondra_<tool>`.
   const options = [{ optionId: 'always', name: 'Always allow', kind: 'allow_always' }, { optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'deny', name: 'Deny', kind: 'reject_once' }];
   const f = fixture(t, { script: [[{ permission: { name: 'mcp_alondra_present_result', options } }, { end: 'end_turn' }]] });
@@ -447,6 +472,9 @@ test('an Alondra MCP tool is allowed without a card when agy offers no auto mode
 
 // spec: antigravity.permissions/dont-ask-rejects-the-rest
 test('dontAsk runs in agy\'s default mode and rejects every request but Alondra\'s own tools without a card', { timeout: 30000 }, async (t) => {
+  // assumption: agy accepts `session/set_mode` for a mode it offers, and refuses another with -32602.
+  // assumption: agy asks a permission with `session/request_permission`, carrying the tool call and the options it offers, and goes on with the turn once it is answered.
+  // assumption: agy reports a command's tool call with `kind` `execute`, names it `run_command` with its `CommandLine`, and titles it with the command line.
   // assumption: agy offers an `auto` mode.
   // assumption: agy names a tool of Alondra's MCP server `mcp_alondra_<tool>`.
   const f = fixture(t, { env: AUTO_MODES, script: [[{ permission: { name: 'mcp_alondra_present_result' } }, { permission: { command: 'rm -rf build' } }, { end: 'end_turn' }]] });
@@ -463,12 +491,28 @@ test('dontAsk runs in agy\'s default mode and rejects every request but Alondra\
 
 // spec: antigravity.permissions/oversized-request-is-refused
 test('a permission request too large to keep is answered by the host, reported, and the session goes on', { timeout: 30000 }, async (t) => {
-  const big = 'x'.repeat(160_000);
+  // assumption: agy asks a permission with `session/request_permission`, carrying the tool call and the options it offers, and goes on with the turn once it is answered.
+  // assumption: agy reports a command's tool call with `kind` `execute`, names it `run_command` with its `CommandLine`, and titles it with the command line.
+  const LIMIT = 458_752;
+  // A request grows by one byte per byte of its command, once for each place the card keeps it.
+  const probe = 'probe-command-0001';
+  const sample = fixture(t, { script: [[{ permission: { command: probe } }, { end: 'end_turn' }]] });
+  await sample.session.offer(input(3), 'Run it');
+  const sampled = await sample.next((event) => event.type === 'decision_requested');
+  const json = JSON.stringify(sampled.payload);
+  const copies = json.split(probe).length - 1;
+  assert.ok(copies > 0, 'the card keeps the command');
+  assert.equal(sample.session.respond(request(sampled, sample.events), { behavior: 'deny', message: 'No' }), true);
+  await sample.next(method('alondra/promptEnded'));
+  const fits = probe.length + Math.floor((LIMIT - Buffer.byteLength(json)) / copies);
+  const command = (length) => 'x'.repeat(length);
   const allowOnly = [{ optionId: 'allow', name: 'Allow', kind: 'allow_once' }];
-  const f = fixture(t, { script: [[{ permission: { command: big } }, { permission: { command: big, options: allowOnly } }, { permission: {} }, { end: 'end_turn' }]] });
+  const f = fixture(t, { script: [[{ permission: { command: command(fits + 1) } }, { permission: { command: command(fits + 1000), options: allowOnly } }, { permission: { command: command(fits) } }, { end: 'end_turn' }]] });
   await f.session.offer(input(3), 'Run it');
   const asked = await f.next((event) => event.type === 'decision_requested');
   assert.equal(asked.request_id, 'string:3', 'only the request that fits reaches a card');
+  const kept = Buffer.byteLength(JSON.stringify(asked.payload));
+  assert.ok(kept <= LIMIT && kept > LIMIT - copies, `the request that reaches a card is just under the limit (${kept} bytes)`);
   assert.equal(f.session.respond(request(asked, f.events), { behavior: 'allow', updated_input: { optionId: 'allow' } }), true);
   assert.equal((await f.next(method('alondra/promptEnded'))).payload.params.stopReason, 'end_turn');
   assert.equal(f.session.failure, undefined);
@@ -477,11 +521,20 @@ test('a permission request too large to keep is answered by the host, reported, 
   assert.deepEqual(responseTo(messages, '2').result, { outcome: { outcome: 'cancelled' } });
   const reported = f.events.filter((event) => event.type === 'sdk' && event.failures?.some((failure) => failure.code === 'decision_too_large'));
   assert.deepEqual(reported.map((event) => event.payload.request_id), ['string:1', 'string:2']);
-  assert(reported.every((event) => event.payload.reason === 'size' && event.payload.bytes > 458_752 && !JSON.stringify(event).includes(big)));
+  assert.ok(reported[0].payload.bytes > LIMIT && reported[0].payload.bytes <= LIMIT + copies, `a request just over the limit is refused (${reported[0].payload.bytes} bytes)`);
+  for (const event of reported) {
+    assert.equal(event.payload.reason, 'size');
+    assert.ok(event.payload.bytes > LIMIT);
+    assert.equal(JSON.stringify(event).includes(command(1000)), false, 'the report keeps none of the request');
+  }
 });
 
 // spec: antigravity.permissions/own-answers-are-not-counted
 test('answers the host gives by itself never use up the decisions a session can keep', { timeout: 30000 }, async (t) => {
+  // assumption: agy accepts `session/set_mode` for a mode it offers, and refuses another with -32602.
+  // assumption: agy asks a permission with `session/request_permission`, carrying the tool call and the options it offers, and goes on with the turn once it is answered.
+  // assumption: agy offers an `auto` mode.
+  // assumption: agy reports a command's tool call with `kind` `execute`, names it `run_command` with its `CommandLine`, and titles it with the command line.
   // assumption: agy names a tool of Alondra's MCP server `mcp_alondra_<tool>`.
   const tool = { permission: { name: 'mcp_alondra_present_result' } };
   const f = fixture(t, { env: AUTO_MODES, script: [[...Array.from({ length: 300 }, () => tool), { permission: {} }, { end: 'end_turn' }]] });
@@ -495,6 +548,9 @@ test('answers the host gives by itself never use up the decisions a session can 
 // spec: antigravity.sessions/interrupt-cancels-the-turn
 // spec: antigravity.permissions/interrupt-cancels-pending-request
 test('interrupting cancels the turn and its pending permission, and agy ends the prompt cancelled', { timeout: 30000 }, async (t) => {
+  // assumption: agy asks a permission with `session/request_permission`, carrying the tool call and the options it offers, and goes on with the turn once it is answered.
+  // assumption: agy ends a prompt with the stop reason `cancelled` once it receives `session/cancel`.
+  // assumption: agy reports a command's tool call with `kind` `execute`, names it `run_command` with its `CommandLine`, and titles it with the command line.
   const f = fixture(t, { script: [[{ permission: {} }, { end: 'end_turn' }], [{ message: 'Working' }, { hold: {} }]] });
   await f.session.offer(input(3), 'First');
   const asked = await f.next((event) => event.type === 'decision_requested');
@@ -517,6 +573,14 @@ test('interrupting cancels the turn and its pending permission, and agy ends the
   const second = await f.next((event) => method('alondra/promptEnded')(event) && event.payload.params.inputId === input(4));
   assert.equal(second.payload.params.stopReason, 'cancelled');
   assert.equal(f.session.failure, undefined);
+  // Each turn ends once, when agy answers its prompt: agy reports its usage just before that answer.
+  for (const id of [input(3), input(4)]) {
+    const ends = f.events.flatMap((event, at) => method('alondra/promptEnded')(event) && event.payload.params.inputId === id ? [at] : []);
+    assert.equal(ends.length, 1, 'one end per turn');
+    const turn = f.events[ends[0]].payload.params.turnId;
+    const usage = f.events.findIndex((event) => method('session/update')(event) && event.native?.turn_id === turn && event.payload.params.update.sessionUpdate === 'usage_update');
+    assert(usage >= 0 && usage < ends[0], 'the turn ends on agy\'s answer, after what agy sent before it');
+  }
 });
 
 // spec: antigravity.sessions/force-stop-kills-agy
@@ -540,6 +604,8 @@ test('when agy does not honour a cancel, force stop kills it after it ignores SI
 
 // spec: antigravity.sessions/agy-dies-mid-turn
 test('agy dying mid-turn cancels the pending decision and reports the lost transport after its last evidence', { timeout: 30000 }, async (t) => {
+  // assumption: agy asks a permission with `session/request_permission`, carrying the tool call and the options it offers, and goes on with the turn once it is answered.
+  // assumption: agy reports a command's tool call with `kind` `execute`, names it `run_command` with its `CommandLine`, and titles it with the command line.
   const f = fixture(t, { env: { ALONDRA_FAKE_AGY_EXIT_ON: 'session/set_config_option' }, script: [[{ message: 'Last words' }, { permission: {} }, { end: 'end_turn' }]] });
   await f.session.offer(input(3), 'Crash');
   await f.next((event) => event.type === 'decision_requested');
@@ -563,8 +629,7 @@ test('agy dying mid-turn cancels the pending decision and reports the lost trans
 
 // spec: antigravity.sessions/prompt-error-keeps-no-text
 test('a prompt agy answers with an error reports its code and structured data, never its message', { timeout: 30000 }, async (t) => {
-  // assumption: agy answers a prompt with a JSON-RPC error carrying structured `data`.
-  // assumption: a used-up quota arrives as an error whose structured `data` has the shape a test gives it.
+  // assumption: agy answers a prompt with a JSON-RPC error carrying structured `data`, such as a used-up quota in the shape a test gives it.
   const data = { status: 'RESOURCE_EXHAUSTED', httpStatus: 429, retryDelay: '30s' };
   const f = fixture(t, { script: [[{ error: { code: -32603, message: 'Quota text that must not be kept', data } }], [{ error: { code: -32603, message: 'Plain failure text', data: 'not an object' } }]] });
   await f.session.offer(input(3), 'First');
@@ -795,16 +860,19 @@ test('a TMPDIR the host cannot empty never keeps the end of the session from bei
 // spec: antigravity.host-opening/model-then-thinking-level
 // spec: antigravity.models/levels-and-efforts
 test('the model is applied before the thinking level, and a later model change applies both again', { timeout: 30000 }, async (t) => {
-  // assumption: agy keeps a thinking level across a change of model only when the new model offers it, and otherwise falls back to `medium`.
-  // assumption: agy offers an `auto` mode.
-  const f = fixture(t, { env: AUTO_MODES, worker: { model: 'gemini-4-neon', effort: 'xhigh' } });
+  // assumption: agy falls back to the thinking level `medium` when a new model does not offer the one it had.
+  // assumption: agy accepts `session/set_mode` for a mode it offers, and refuses another with -32602.
+  // assumption: agy offers a model whose thinking levels include one with the value `extra`.
+  const f = fixture(t, { settings: { initial_mode: 'plan' }, worker: { model: 'gemini-4-neon', effort: 'xhigh' } });
   const ready = await f.next(method('alondra/sessionReady'));
   assert.equal(ready.payload.params.model, 'gemini-4-neon');
   const options = () => f.messages().filter((message) => message.method === 'session/set_config_option').map((message) => message.params);
   const set = (configId, value) => ({ sessionId: 'fixture-acp-session-1', configId, value });
   assert.deepEqual(options(), [set('model', 'gemini-4-neon'), set('thought_level', 'xhigh')]);
   const opened = f.messages();
-  assert(opened.findLastIndex((message) => message.method === 'session/set_config_option') < opened.findIndex((message) => message.method === 'session/set_mode'));
+  const modeSet = opened.findIndex((message) => message.method === 'session/set_mode');
+  assert.deepEqual(opened[modeSet]?.params, { sessionId: 'fixture-acp-session-1', modeId: 'plan' }, 'a node that starts in plan mode sets a mode agy offers');
+  assert(opened.findLastIndex((message) => message.method === 'session/set_config_option') < modeSet, 'the model and the level come before the mode');
   await f.session.setModel('gemini-4-carbon');
   assert.deepEqual(options().slice(2), [set('model', 'gemini-4-carbon')], 'a level the model does not offer is not applied');
   await f.session.setModel('fixture-model-extra');
@@ -859,42 +927,60 @@ for (const [silentOn, step, options] of [
   });
 }
 
-// spec: antigravity.host-opening/cloud-project-signs-in-with-project-location-and-credentials
-for (const [name, settings, outcome] of [
-  ['a project, a location and a credentials file', { location: 'us-central1' }, 'runs'],
-  ['a project and a credentials file, but no location', {}, 'refused'],
-  ['a project and a location, but no default credentials found', { location: 'us-central1', credentials_file: '/Users/ana/no-such-service-account.json' }, 'refused'],
-]) {
-  test(`a Cloud project account without a key and with ${name} signs in with agent-platform: ${outcome === 'runs' ? 'the turn runs' : 'agy refuses it'}`, { timeout: 30000 }, async (t) => {
-    // assumption: agy accepts `agent-platform` once it finds Application Default Credentials, without opening a browser sign-in.
-    const credentialsFolder = mkdtempSync(join(ROOT, 'agy-adc-'));
-    t.after(() => rmSync(credentialsFolder, { recursive: true, force: true }));
-    const file = join(credentialsFolder, 'service-account.json'); writeFileSync(file, '{}', { mode: 0o600 });
-    const f = fixture(t, { settings: { access: 'cloud_project', project: 'fixture-project', credentials_file: file, ...settings } });
-    if (outcome === 'runs') {
-      await f.session.offer(input(3), 'Sent');
-      await f.next(method('alondra/promptEnded'));
-      assert.equal(prompts(f.messages()).length, 1);
-    } else {
-      await assert.rejects(f.session.offer(input(3), 'Never sent'), notOffered('native_initialization_failed'));
-      await f.session.finished;
-      assert.equal(f.session.failure, 'native_initialization_failed');
-      assert.equal(f.messages().some((message) => message.method === 'session/new' || message.method === 'session/prompt'), false);
-    }
-    assert.deepEqual(f.messages().filter((message) => message.method === 'authenticate').map((message) => message.params), [{ methodId: 'agent-platform' }]);
-    const values = f.starts()[0].values;
-    assert.equal(values.AGY_ADC_AUTH, 'true');
-    assert.equal(values.GOOGLE_CLOUD_PROJECT, 'fixture-project');
-    assert.equal(values.GOOGLE_CLOUD_LOCATION, settings.location);
-  });
+/** A Cloud project account without a key, its credentials file `credentials` unless settings name another. */
+function cloudProject(t, settings) {
+  const folder = mkdtempSync(join(ROOT, 'agy-adc-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const credentials = join(folder, 'service-account.json'); writeFileSync(credentials, '{}', { mode: 0o600 });
+  return { access: 'cloud_project', project: 'fixture-project', credentials_file: credentials, ...settings };
+}
+function signedInWithAgentPlatform(f, location) {
+  assert.deepEqual(f.messages().filter((message) => message.method === 'authenticate').map((message) => message.params), [{ methodId: 'agent-platform' }]);
+  const values = f.starts()[0].values;
+  assert.equal(values.AGY_ADC_AUTH, 'true');
+  assert.equal(values.GOOGLE_CLOUD_PROJECT, 'fixture-project');
+  assert.equal(values.GOOGLE_CLOUD_LOCATION, location);
+}
+async function refusedAtSignIn(f) {
+  await assert.rejects(f.session.offer(input(3), 'Never sent'), notOffered('native_initialization_failed'));
+  await f.session.finished;
+  assert.equal(f.session.failure, 'native_initialization_failed');
+  assert.equal(f.messages().some((message) => message.method === 'session/new' || message.method === 'session/prompt'), false);
 }
 
+// spec: antigravity.host-opening/cloud-project-signs-in-with-project-location-and-credentials
+test('a Cloud project account without a key and with a project, a location and a credentials file signs in with agent-platform: the turn runs', { timeout: 30000 }, async (t) => {
+  // assumption: agy accepts `agent-platform` once it finds Application Default Credentials, without opening a browser sign-in.
+  const f = fixture(t, { settings: cloudProject(t, { location: 'us-central1' }) });
+  await f.session.offer(input(3), 'Sent');
+  await f.next(method('alondra/promptEnded'));
+  assert.equal(prompts(f.messages()).length, 1);
+  signedInWithAgentPlatform(f, 'us-central1');
+});
+
+// spec: antigravity.host-opening/cloud-project-signs-in-with-project-location-and-credentials
+test('a Cloud project account without a key and with a project and a credentials file, but no location signs in with agent-platform: agy refuses it', { timeout: 30000 }, async (t) => {
+  // assumption: agy refuses `agent-platform` with -32602 when `GOOGLE_CLOUD_LOCATION` is missing, as its error text says.
+  const f = fixture(t, { settings: cloudProject(t, {}) });
+  await refusedAtSignIn(f);
+  signedInWithAgentPlatform(f, undefined);
+});
+
+// spec: antigravity.host-opening/cloud-project-signs-in-with-project-location-and-credentials
+test('a Cloud project account without a key and with a project and a location, but no default credentials found signs in with agent-platform: agy refuses it', { timeout: 30000 }, async (t) => {
+  const f = fixture(t, { settings: cloudProject(t, { location: 'us-central1', credentials_file: '/Users/ana/no-such-service-account.json' }) });
+  await refusedAtSignIn(f);
+  signedInWithAgentPlatform(f, 'us-central1');
+});
+
 // spec: antigravity.conformance/fake-agy-only-does-what-agy-does
+// Each test of the host checks, as its fixture ends, that it names exactly the claims the fake made for it.
 test('each assumption the fake agy marks is named inside a test that relies on it, and no test names one the fake does not mark', () => {
-  const marked = (text) => [...text.matchAll(/^\s*\/\/ assumption: (.+)$/gm)].map((match) => match[1].trim());
-  const made = new Set(marked(readFileSync(FAKE, 'utf8')));
-  const bodies = readFileSync(resolve('agent-host/antigravity-session.test.mjs'), 'utf8').split(/^(?=\s*test\()/m).slice(1);
-  const named = new Set(bodies.flatMap(marked));
+  const made = new Set([...readFileSync(FAKE, 'utf8').matchAll(/assume\("([^"]+)"\)/g)].map((match) => match[1]));
+  const bodies = SOURCE.join('\n').split(/^(?=\s*test\()/m).slice(1);
+  // The daemon's own tests of a real host run the fake too, and check what it made for them the same way.
+  const engine = readFileSync(resolve('crates/engine-sdk/src/sdk_owner/antigravity_tests.rs'), 'utf8');
+  const named = new Set([...bodies.flatMap(namedAssumptions), ...namedAssumptions(engine)]);
   assert.ok(made.size > 0, 'the fake marks what it assumes where it does it');
   for (const assumption of made) assert.ok(named.has(assumption), `no test names the fake's assumption "${assumption}"`);
   for (const assumption of named) assert.ok(made.has(assumption), `a test names "${assumption}", which the fake does not mark`);

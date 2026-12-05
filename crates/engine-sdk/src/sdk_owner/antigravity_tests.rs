@@ -70,6 +70,7 @@ fn stopping_a_node_ends_its_host_and_agy() {
 // spec: antigravity.sessions/force-stop-ends-agys-group
 #[test]
 fn a_force_stop_ends_agy_and_a_process_it_started_that_ignores_sigterm() {
+    // assumption: a process agy starts stays in agy's process group.
     let slice = Slice::new();
     let record = configured(&slice, &default_account(), Access::Google, serde_json::json!([[{"child": {}}, {"message": "Working on it"}, {"hold": {"ignoreCancel": true}}]]));
     let mut driver = launch(&slice, &default_account());
@@ -95,6 +96,8 @@ fn a_force_stop_ends_agy_and_a_process_it_started_that_ignores_sigterm() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     assert!(driver.host_to_replace(), "the host ended with its forced session");
+    let assumed: std::collections::BTreeSet<String> = recorded(&record, "assumptions.jsonl").into_iter().filter_map(|claim| claim.as_str().map(str::to_owned)).collect();
+    assert_eq!(assumed, std::collections::BTreeSet::from(["a process agy starts stays in agy's process group.".to_owned()]), "the fake made only the assumption this test names");
 }
 
 // spec: antigravity.nodes/restarted-daemon-adopts-the-host
