@@ -1944,8 +1944,8 @@ code = ["crates/engine-sdk/src/sdk_owner.rs::Owners", "crates/engine-sdk/src/sdk
 truth = ["memory", "sqlite:provider_execution_owners", "file:agy-key-generation.json"]
 ```
 
-- **Kind**: composite, implicit. **Defined in**: `Owners` (`sdk_owner.rs:2761-2797`), `Driver` (`:221-292`),
-  `Owner` (`:2501-2758`) and the owner generation in the store (`store-sqlite/src/owner.rs:742-757`;
+- **Kind**: composite, implicit. **Defined in**: `Owners` (`sdk_owner.rs:3113-3155`), `Driver` (`:277-376`),
+  `Owner` (`:2785-3048`) and the owner generation in the store (`store-sqlite/src/owner.rs:742-757`;
   `reserve_owner` does a compare-and-swap). Also the folder's `host.lock`, the `stopped-by-alondra` mark and
   `agy-key-generation.json`, the generation of the account's key the host's `agy` started with.
 - **States per task**:
@@ -2000,7 +2000,9 @@ truth = ["memory", "sqlite:provider_execution_owners", "file:agy-key-generation.
   an API key account, which cannot run without one (a Cloud project on Google's application default credentials
   never reads as such). Instead of giving the host an owner it then holds the task in hand, marks the stop as
   Alondra's, stops the host and records the same `lost_on(…, signed_out: true)`. A removal that commits while the
-  host is handed over is read again once its owner holds it, and `Hosts::stop_signed_out` stops it then. Tests:
+  host is handed over is read again once its owner holds it, and `Hosts::stop_signed_out` stops it then; `hand_over`
+  answers whether an owner still holds the host, so a host the removal's own stop ended first is never told as taken
+  over (its sign-in card stays open). Tests:
   `sdk_owner::tests::antigravity_tests::removing_a_key_stops_the_accounts_running_node_and_its_task_waits_for_a_sign_in`,
   `sdk_owner::tests::antigravity_tests::a_key_removed_while_no_daemon_ran_stops_the_host_the_next_one_finds`;
   scenario `antigravity-key-removed-holds-its-task`.
@@ -2012,10 +2014,11 @@ truth = ["memory", "sqlite:provider_execution_owners", "file:agy-key-generation.
   `releases` when the node may rest, or `renews_key`, which `host_to_replace` takes as a host to replace:
   `replace_ended_host` starts a host whose `agy` reads the new key and resumes the same session. Every host started
   (`start_bound`, `launch_admitted`, the replacement in `take_host_into`) names that generation in its folder
-  (`agy-key-generation.json`, `Driver::keep_key_generation`); a daemon that adopts a live host after a restart reads it
-  there (`Driver::adopted_key_generation`), so a key replaced before the restart renews the adopted host the same
-  way. A folder that names none (a host of an earlier release, or a file that could not be written) reads as an
-  older key: that host is renewed once its turn ends. The owner of an adopted host takes the task's first pending
+  (`agy-key-generation.json`, `Driver::keep_key_generation`), and a host whose folder cannot keep it does not start
+  (`end_launched`); a daemon that adopts a live host after a restart reads it there
+  (`Driver::adopted_key_generation`), so a key replaced before the restart renews the adopted host the same way. A
+  folder that names none, a host started by an earlier release, reads as an older key: that host is renewed once its
+  turn ends. The owner of an adopted host takes the task's first pending
   input as the one handed to it; `only_unsent_input` counts one whose permit the owner still holds as never handed,
   so an input that waits for the renewal does not hold it back (nor the replacement of a host of another release).
   Tests:
@@ -4767,7 +4770,7 @@ Inventory (helpers: `foundation/src/save.rs:9` `save::atomic` does fsync of the 
 | ~~`closed-task-nodes.json`~~ (until G2, #552) | — | Replaced by `Task.released` in `task_released_nodes`, written by the commit of `ReleaseTask`/`RecordNodeEnd` | A daemon that starts deletes the old file; a task whose entry it held is caught by `holder()` (F-STORE-4) |
 | `orchestrator.json` (`engine-orchestrator/src/domain_orchestrator.rs:125-131`) | tmp+rename without fsync | Yes, after the batch claim (`:509` → `:528`) | Yes, `repair_incomplete` (`domain_orchestrator/recovery.rs:26`); unreadable → retries every 5 s |
 | `admission.json` (`engine-admission/src/admission.rs:304-310`) | `save::atomic` | Partial (pauses in SQLite first) | `pauses.rs:111-133` prunes `owed/resumed` |
-| `sdk/<instance>/agy-key-generation.json` (`engine-sdk/src/sdk_owner.rs`, `Driver::keep_key_generation`) | `save::atomic`; an error is only logged | No | Read when a live host is adopted; missing or unreadable → the host reads as started with an older key and is renewed once its turn ends |
+| `antigravity/<instance>/agy-key-generation.json` (`engine-sdk/src/sdk_owner.rs`, `Driver::keep_key_generation`), only for a host whose account keeps a key | `save::atomic`; a host whose folder cannot keep it does not start (`end_launched`) | No | Read at every takeover (`hand_over` → `started_with_a_removed_key`: the account keeps no key and the file exists → the host is stopped and the task waits for a sign-in) and when a live host is adopted (`Driver::adopted_key_generation`: the account keeps a key and the file names another generation, or none, a host of an earlier release → renewed once its turn ends) |
 | `sdk/<instance>/launch-options.json` (`daemon-engine-model/src/launch.rs:136`) | `save::atomic` | Partial (`selection`), JSON before the commit (`engine-sdk/src/provider_transition.rs:472-473`) | Not confirmed |
 | `domain-capabilities.json` (`engine-kernel/src/domain_runtime/capabilities.rs:93-127`) | atomic with folder fsync | Derived; pruned against SQLite on load | Yes; unreadable → **does not start** |
 | `options.toml` + `options.pending` (`engine-kernel-api/src/settings_projection.rs`) | two phases with a receipt in SQLite | Yes | Yes, `provider_settings::recover_store` |

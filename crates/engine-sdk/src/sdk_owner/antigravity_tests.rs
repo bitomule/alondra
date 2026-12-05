@@ -91,6 +91,32 @@ fn a_new_daemon_adopts_the_running_host_without_a_second_agy_or_prompt() {
 }
 
 // spec: antigravity.nodes/restarted-daemon-adopts-the-host
+/// A daemon that starts takes over, as it takes over every running node, the host of a node on the
+/// default account, which signs in with Google and keeps no key: the same host goes on, with no
+/// second agy, no prompt sent again and no sign-in asked for.
+#[test]
+fn a_starting_daemon_takes_over_the_default_accounts_running_host() {
+    let slice = Slice::new();
+    let record = configured(&slice, &default_account(), Access::Google, hold());
+    let mut driver = launch(&slice, &default_account());
+    slice.until_working(&mut driver);
+    let agent = driver.agent().clone();
+    let processes = alondra_process_group::members(driver.worker.host_group().unwrap()).unwrap();
+    assert!(processes.len() >= 2, "the host and its agy run");
+    drop(driver);
+    let restarted = slice.restart();
+    restarted.enable_sdk(slice.backend.clone());
+    adopt_all(&(restarted.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &slice.backend);
+    assert!(restarted.owns_sdk_host(&agent), "the new daemon took the host over");
+    assert!(processes.iter().all(|process| alondra_process_group::alive(process).unwrap()), "the same host and agy go on");
+    let state = restarted.state().unwrap();
+    assert!(!state.interactions.values().any(|card| !card.withdrawn && card.system_card == Some(SystemCard::HostLost { signed_out: true })), "no sign-in is asked for");
+    assert_eq!(received(&record, "initialize").len(), 1, "no second agy");
+    assert_eq!(received(&record, "session/prompt").len(), 1, "no prompt sent again");
+    restarted.stop_sdk_owners();
+}
+
+// spec: antigravity.nodes/restarted-daemon-adopts-the-host
 /// A daemon that starts takes over the running host of a node whose account keeps the key its agy
 /// started with: the host goes on, and the node's next turn runs in that same agy, with no second
 /// start.

@@ -205,13 +205,11 @@ pub(crate) fn hand_over(domain: &Arc<dyn Runtime>, mut driver: Driver) -> bool {
             return true;
         }
         use alondra_engine_ports::hosts::SdkHosts as _;
-        return match Hosts.stop_signed_out(&**domain, &task, &agent, "the key of its account was removed") {
-            Ok(stopped) => !stopped,
-            Err(failed) => {
-                log!("the SDK host of {task}, whose account's key was removed as it was taken over, did not stop: {}", failed.why);
-                true
-            }
-        };
+        if let Err(failed) = Hosts.stop_signed_out(&**domain, &task, &agent, "the key of its account was removed") {
+            log!("the SDK host of {task}, whose account's key was removed as it was taken over, did not stop: {}", failed.why);
+        }
+        // The removal's own stop may have ended the host first: whether an owner holds it is the answer.
+        return domain.owns_sdk_host(&agent);
     }
     let task = driver.task.clone();
     // In hand from the stop until the loss is recorded: no takeover starts a host in between.
@@ -727,7 +725,11 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
         return Err(Failed::new("the daemon died after the admission's commit".into()));
     }
     let mut driver = Driver::new(domain, worker, scope, launch.task, agent);
-    driver.keep_key_generation();
+    if let Err(failed) = driver.keep_key_generation() {
+        let (directory, runtime) = (driver.worker.state_directory().to_path_buf(), Arc::clone(&driver.domain));
+        drop(driver);
+        return Err(end_launched(&*runtime, &directory, failed));
+    }
     driver.conversation = Some(session_refresh::Conversation { native_environment: backend.native_environment.clone(), directory: launch.directory.clone() });
     driver.new_session = start_kind(continuation.as_ref()) != StartKind::Resumed;
     let mut sealed = driver.sealed();
@@ -951,7 +953,11 @@ pub(crate) fn launch_admitted(domain: Arc<dyn Runtime>, backend: &SdkBackend, ta
     worker.install_owner(grant, adapter_state).map_err(adapter("starting the SDK host"))?;
     unadmitted.admitted();
     let mut driver = Driver::new(domain, worker, scope, task.clone(), agent);
-    driver.keep_key_generation();
+    if let Err(failed) = driver.keep_key_generation() {
+        let (directory, runtime) = (driver.worker.state_directory().to_path_buf(), Arc::clone(&driver.domain));
+        drop(driver);
+        return Err(end_launched(&*runtime, &directory, failed));
+    }
     driver.conversation = Some(session_refresh::Conversation { native_environment: backend.native_environment.clone(), directory: adoption.directory.clone() });
     driver.new_session = true;
     driver.log_host("started, as its admission's first host");
@@ -1249,7 +1255,11 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
     }
     unadmitted.admitted();
     let mut driver = Driver::new(domain, worker, scope, task, agent);
-    driver.keep_key_generation();
+    if let Err(failed) = driver.keep_key_generation() {
+        let (directory, runtime) = (driver.worker.state_directory().to_path_buf(), Arc::clone(&driver.domain));
+        drop(driver);
+        return Err(end_launched(&*runtime, &directory, failed));
+    }
     driver.conversation = Some(session_refresh::Conversation { native_environment: on_account.native_environment.clone(), directory: adoption.directory.clone() });
     driver.new_session = !resume;
     driver.replacement = true;
@@ -2299,14 +2309,14 @@ impl Driver {
     }
 
     /// Names, in the host's folder, the generation of the key its `agy` starts with: a daemon that
-    /// adopts the host after a restart reads it there. A file that cannot be written leaves that
-    /// daemon not knowing it, and it renews the host once its turn ends.
-    fn keep_key_generation(&self) {
-        let Some(generation) = self.key_generation else { return };
+    /// takes the host over after a restart reads it there. A host whose folder cannot keep it does
+    /// not start: with no file, a Cloud project's host would read as one on Google's application
+    /// default credentials, and a later daemon could not tell that its key was removed.
+    fn keep_key_generation(&self) -> Result<(), Failed> {
+        let Some(generation) = self.key_generation else { return Ok(()) };
         let file = self.worker.state_directory().join(KEY_GENERATION);
-        if let Err(error) = alondra_foundation::save::atomic(&file, generation.to_string().as_bytes()) {
-            log!("could not keep the key generation of the SDK host of {} in {}: {error}", self.task, file.display());
-        }
+        alondra_foundation::save::atomic(&file, generation.to_string().as_bytes())
+            .map_err(|error| Failed::written(format!("keeping the key generation of the host in {}: {error}", file.display()), &error))
     }
 
     /// An adopted host's `agy` started with the key generation its folder names, not the one the
