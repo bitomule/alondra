@@ -20,6 +20,15 @@ owns = [
   "crates/engine-github/src/pr_identity.rs",
 ]
 inputs = [
+  "crates/domain-rules/src/rules.rs",
+  "crates/domain-model/src/specs.rs",
+  "crates/daemon-server/src/spec_checks.rs",
+  "crates/domain-model/src/lib.rs",
+  "crates/domain-model/BUILD.bazel",
+  "crates/daemon-server/BUILD.bazel",
+  "docs/architecture/specs.md",
+  "docs/architecture/state-machines.md",
+  "tools/prose_decisions_allowlist.tsv",
   "crates/domain-model/src/lifecycle.rs",
   "crates/domain-model/src/ownership.rs",
   "crates/domain-model/src/refusal.rs",

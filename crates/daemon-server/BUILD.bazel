@@ -218,7 +218,11 @@ filegroup(
 
 filegroup(
     name = "task_flow_files",
-    srcs = ["src/validation_checks.rs"],
+    srcs = [
+        "BUILD.bazel",
+        "src/spec_checks.rs",
+        "src/validation_checks.rs",
+    ],
     visibility = ["//:__pkg__", "//crates/domain-rules:__pkg__"],
 )
 

@@ -501,7 +501,7 @@ writes it and marks every decision it supersedes as superseded by it.
 
 A final delivery is refused with `specs_differ` when the branch holds a spec file changed from
 where it leaves its base branch without the user's approval, or an approved one otherwise than
-approved (every file is compared by its bytes, so a mockup counts like a spec); reference prose is reviewed with the delivery and the ledger is the validation's. It is
+approved. A text file is compared by the change the task makes to it, using what it held before the proposal: Alondra merges that text, what the user approved and what the base branch holds now the way git merges lines, and the delivered file must be exactly the result, so a change of the base branch to other lines, however many times the task brings it in, needs no new approval (a base that already holds the approved change, or no longer holds a removed file, is no clash). Lines the base branch changed to something other than what was approved, or a file the task removes that the base branch changed, are refused as a clash, and a delivered file that differs from the result holds a change nobody approved; both name the file and its lines, and approving it again with an amendment keeps what the base branch holds then as the file's text before the proposal. A file that is not text, a mockup, is compared by its bytes. Reference prose is reviewed with the delivery and the ledger is the validation's. A delivery is
 refused with `spec_settings_unreadable` when the settings cannot be read: a broken `alondra.toml`
 never turns specs off.
 

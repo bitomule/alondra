@@ -57,6 +57,8 @@ filegroup(
         "docs/captures/github-reads/*",
         "docs/on-your-mac.md",
     ]) + [
+        "docs/architecture/specs.md",
+        "docs/architecture/state-machines.md",
         "//tools:files",
         "//tools/sandbox:files",
         "plugin-orchestrator/skills/alondra-orchestrator/SKILL.md",
