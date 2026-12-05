@@ -190,7 +190,7 @@ fn the_driver_refuses_a_side_it_cannot_read_and_leaves_our_version_as_it_was() {
 #[test]
 fn both_commands_join_the_same_way() {
     let (folder, alone_files) = versions(&suite_line(&['c', 'a']));
-    let (_, inside_files) = versions(&suite_line(&['c', 'a']));
+    let (_inside_folder, inside_files) = versions(&suite_line(&['c', 'a']));
 
     let (alone_code, alone_out) = merge_ledger(alone, &folder, &alone_files);
     let (inside_code, inside_out) = merge_ledger(inside, &folder, &inside_files);
