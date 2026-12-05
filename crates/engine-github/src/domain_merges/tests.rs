@@ -1313,11 +1313,11 @@ fn refused_with<T: std::fmt::Debug>(result: Result<T, StoreError>) -> String {
 async fn what_github_says_of_merging_is_recorded_and_decides_whether_the_delivery_can_be_accepted() {
     let (_home, domain, github) = presented("verdict", false);
     github.verdicts.lock().unwrap().insert(7, Ok(blocked(vec![MergeBlocker::ReviewRequired])));
-    crate::domain_verdicts::refresh(&*domain, &github, true).await.unwrap();
+    crate::domain_verdicts::refresh(&*domain, &github, true, &mut Default::default()).await.unwrap();
     assert_eq!(domain.state().unwrap().merge_verdicts[&PrId::from("pr")].verdict, blocked(vec![MergeBlocker::ReviewRequired]));
     assert_eq!(refused_with(try_accept(&domain)), "merge_blocked");
     github.verdicts.lock().unwrap().insert(7, Ok(MergeVerdict::mergeable()));
-    crate::domain_verdicts::refresh(&*domain, &github, true).await.unwrap();
+    crate::domain_verdicts::refresh(&*domain, &github, true, &mut Default::default()).await.unwrap();
     try_accept(&domain).unwrap();
 }
 
@@ -1326,7 +1326,7 @@ async fn a_merge_nobody_has_asked_github_about_is_unknown_and_stays_closed_while
     let (_home, domain, github) = presented_unread("verdict-unknown", false);
     assert_eq!(refused_with(try_accept(&domain)), "merge_unknown");
     github.verdicts.lock().unwrap().insert(7, Err("error connecting to api.github.com".into()));
-    crate::domain_verdicts::refresh(&*domain, &github, false).await.unwrap();
+    crate::domain_verdicts::refresh(&*domain, &github, false, &mut Default::default()).await.unwrap();
     assert_eq!(domain.state().unwrap().merge_verdicts[&PrId::from("pr")].verdict, MergeVerdict::Unknown);
     assert_eq!(refused_with(try_accept(&domain)), "merge_unknown");
 }
@@ -1433,7 +1433,7 @@ async fn a_merge_github_holds_for_a_required_review_waits_for_it_with_the_accept
 /// hands the delivery back, however long it lasts.
 #[tokio::test]
 async fn githubs_api_limit_never_raises_a_merge_card_or_hands_the_delivery_back() {
-    let limit = || GhFailure::RateLimited("API rate limit exceeded for user ID 1.".into());
+    let limit = || GhFailure::RateLimited(alondra_engine_ports::github_limit::RateLimit::primary("API rate limit exceeded for user ID 1."));
     let (_home, domain, github) = presented("rate-limited", false);
     accept(&domain);
     github.statuses.lock().unwrap().insert(7, Err(limit()));

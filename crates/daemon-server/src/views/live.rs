@@ -692,6 +692,7 @@ async fn gather_inner(
         }),
         waits_for_session,
         waits_for_room,
+        github_limited_until: alondra_engine_ports::github_limit::resumes_at(client.github_port().observer.limited(), now, lang == Lang::Es),
         launch_refusals,
         start_waits,
         pacing: client.api.admission.pacing(&*client.domain, now),
@@ -1376,13 +1377,13 @@ mod cache_tests {
             assert_eq!(one.join().unwrap(), two.join().unwrap());
         });
         let cold = observation.totals();
-        assert_eq!(cold.metrics[Metric::DigestSerializations as usize], 31, "the empty node tree needs no JSON serialization");
-        assert_eq!(cold.metrics[Metric::HashOperations as usize], 32);
+        assert_eq!(cold.metrics[Metric::DigestSerializations as usize], 32, "the empty node tree needs no JSON serialization");
+        assert_eq!(cold.metrics[Metric::HashOperations as usize], 33);
         let changed = first.clone().with_clock(Some(60_000));
         changed.digest();
         first.digest();
-        assert_eq!(observation.totals().metrics[Metric::DigestSerializations as usize], 32);
-        assert_eq!(observation.totals().metrics[Metric::HashOperations as usize], 34);
+        assert_eq!(observation.totals().metrics[Metric::DigestSerializations as usize], 33);
+        assert_eq!(observation.totals().metrics[Metric::HashOperations as usize], 35);
         assert_eq!(observation.totals().metrics[Metric::Materializations as usize], 0);
     }
 

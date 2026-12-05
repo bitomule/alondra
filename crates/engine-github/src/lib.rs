@@ -36,9 +36,12 @@ mod branch_refresh_flow_tests;
 pub mod domain_github;
 pub mod domain_merges;
 pub mod domain_verdicts;
+pub mod github_calls;
 pub mod github_world;
 pub mod open_pr_sweep;
 pub mod pr_identity;
+#[cfg(test)]
+mod github_reads_tests;
 pub use alondra_engine_ports::pr_images;
 #[cfg(test)]
 mod pr_images_tests;
