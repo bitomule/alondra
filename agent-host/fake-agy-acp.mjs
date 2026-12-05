@@ -146,21 +146,25 @@ function request(message) {
   const signedOut = env.ALONDRA_FAKE_AGY_AUTH === 'signed_out';
   switch (method) {
     case 'initialize': {
-      // assumption: agy advertises closing a session.
-      const sessionCapabilities = { ...(env.ALONDRA_FAKE_AGY_NO_RESUME === '1' ? {} : { resume: {} }), ...(env.ALONDRA_FAKE_AGY_CLOSE === '0' ? {} : { close: {} }) };
+      // agy answers `initialize` with this, as measured (docs/reference/antigravity.md); switches take parts out.
+      const sessionCapabilities = { ...(env.ALONDRA_FAKE_AGY_NO_RESUME === '1' ? {} : { resume: {} }), ...(env.ALONDRA_FAKE_AGY_CLOSE === '0' ? {} : { close: {} }), load: {}, list: {}, additionalDirectories: {} };
       reply(id, {
         protocolVersion: Number(env.ALONDRA_FAKE_AGY_PROTOCOL ?? 1),
         agentCapabilities: {
-          sessionCapabilities,
-          _meta: { antigravity: { ...(env.ALONDRA_FAKE_AGY_SYSTEM_PROMPT === '0' ? {} : { systemPrompt: { append: true } }) } },
+          loadSession: true, promptCapabilities: { image: true, audio: false, embeddedContext: true }, sessionCapabilities, auth: { logout: {} },
+          _meta: { antigravity: { tier: true, ...(env.ALONDRA_FAKE_AGY_SYSTEM_PROMPT === '0' ? {} : { systemPrompt: { append: true } }) } },
         },
-        // assumption: agy names itself `Antigravity ACP Server` and gives its version as `agentInfo.version`.
         agentInfo: { name: env.ALONDRA_FAKE_AGY_AGENT_NAME ?? 'Antigravity ACP Server', ...(version ? { version } : {}) },
+        authMethods: [
+          { id: 'oauth-personal', name: 'Log in with Google', description: 'Log in with your Google account' },
+          { id: 'oauth-business', name: 'Log in with Gemini Enterprise', description: 'Log in with your Gemini Enterprise account' },
+          { id: 'gemini-api-key', name: 'Gemini API key', description: 'Use an API key with Gemini Developer API' },
+          { id: 'agent-platform', name: 'Gemini Enterprise Agent Platform', description: 'Use Gemini Enterprise Agent Platform (formerly Vertex AI) with Application Default Credentials' },
+        ],
       });
       return;
     }
     case 'authenticate':
-      // assumption: agy names its sign-in methods `oauth-personal`, `oauth-business` and `agent-platform`.
       if (!['oauth-personal', 'oauth-business', 'gemini-api-key', 'agent-platform'].includes(params.methodId)) { refuse(id, -32602, 'Invalid params'); return; }
       // assumption: agy signs in with `oauth-personal` or `oauth-business` through a browser, and answers `authenticate` only once that sign-in ends.
       if (params.methodId === 'oauth-personal' || params.methodId === 'oauth-business') return;
@@ -198,6 +202,7 @@ function request(message) {
     case 'session/prompt':
       void runPrompt(id);
       return;
+    // The host never loads or lists a session: the fake answers neither, though agy offers both.
     default:
       refuse(id, -32601, 'Method not found');
   }

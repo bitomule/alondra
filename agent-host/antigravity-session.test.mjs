@@ -99,8 +99,6 @@ test('a node opens a new session, streams its prompt and observes the contract s
   // assumption: agy ends when its input closes.
   // assumption: agy offers the modes `default`, `accept-edits` and `plan`.
   // assumption: agy signs in with `oauth-personal` or `oauth-business` through a browser, and answers `authenticate` only once that sign-in ends.
-  // assumption: agy names itself `Antigravity ACP Server` and gives its version as `agentInfo.version`.
-  // assumption: agy advertises closing a session.
   // assumption: agy names a command's tool call `run_command`, with its `CommandLine`, and titles it with the command line.
   const f = fixture(t, { worker: { handoff_context: 'Handoff the daemon already gave this launch' }, config: { processGeneration: 'first-host' } });
   await f.session.offer(input(3), 'Fix the parser');
@@ -158,7 +156,6 @@ test('a node opens a new session, streams its prompt and observes the contract s
 // spec: antigravity.host-opening/refused-version-sends-nothing-else
 for (const [version, code] of [['1.5.11', 'native_version_unsupported'], ['unknown', 'native_version_unreadable'], ['', 'native_version_unreadable']]) {
   test(`agy reporting version "${version}" is refused with ${code} before any input is offered`, { timeout: 30000 }, async (t) => {
-    // assumption: agy names itself `Antigravity ACP Server` and gives its version as `agentInfo.version`.
     const f = fixture(t, { env: { ALONDRA_FAKE_AGY_VERSION: version } });
     await assert.rejects(f.session.offer(input(3), 'Never sent'), notOffered(code));
     await f.session.finished;
@@ -864,7 +861,6 @@ for (const [silentOn, step, options] of [
 }
 
 test('a Cloud project account without a key authenticates with agent-platform and runs its prompt', { timeout: 30000 }, async (t) => {
-  // assumption: agy names its sign-in methods `oauth-personal`, `oauth-business` and `agent-platform`.
   // assumption: agy answers `authenticate` with `agent-platform` without opening a browser sign-in.
   const f = fixture(t, { settings: { access: 'cloud_project', project: 'fixture-project' } });
   await f.session.offer(input(3), 'Sent');
