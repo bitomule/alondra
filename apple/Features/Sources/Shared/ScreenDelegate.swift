@@ -50,6 +50,13 @@ extension ViewsClient {
         return nil
     }
 
+    /// Returns true once the connection says the Mac is out of reach, which it only does after the
+    /// Mac has gone `ConnectionMachine.noticeAfter` without answering; false if nothing ever says so.
+    func waitUntilUnreachable() async -> Bool {
+        for await state in await connection() where state.isUnreachable { return true }
+        return false
+    }
+
     /// The notice for something the Mac has not confirmed in time, with the connection's cause.
     func lateNotice(_ late: LateNotice) async -> String {
         late.message(await currentConnection())
