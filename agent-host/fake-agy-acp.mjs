@@ -68,7 +68,8 @@ const opened = () => ({
   ...(MODES.includes('auto') ? (assume("agy offers an `auto` mode."), {}) : {}),
   sessionId: state.session,
   // agy lists each model once per thinking level, as measured; the host reads its config options instead.
-  models: { availableModels: Object.entries(MODELS).flatMap(([model, name]) => LEVELS[model].map((level) => ({ modelId: `${model}-${level}`, name: `${name} (${level === 'xhigh' ? 'XHigh' : level[0].toUpperCase() + level.slice(1)})` }))), currentModelId: `${state.model}-${state.level}` },
+  // The `extra` level a test model offers is listed only where that model is selected, in its config options.
+  models: { availableModels: Object.entries(MODELS).flatMap(([model, name]) => LEVELS[model].filter((level) => level !== 'extra').map((level) => ({ modelId: `${model}-${level}`, name: `${name} (${level === 'xhigh' ? 'XHigh' : level[0].toUpperCase() + level.slice(1)})` }))), currentModelId: `${state.model}-${state.level}` },
   modes: { currentModeId: state.mode, availableModes: MODES.map((id) => ({ id, name: id })) },
   configOptions: configOptions(),
 });
