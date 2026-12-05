@@ -1,0 +1,105 @@
+name = "a task that ended is reopened after the daemon restarts and goes on where it stopped: what it said last is still there"
+max_virtual = "3h"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "worktree"
+task = "t1"
+
+[[step]]
+do = "tell"
+task = "t1"
+text = "Separate the columns with semicolons"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "press_task"
+task = "t1"
+action = "cancel"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "ended"
+screens = ["tasks", "task:t1"]
+
+[[step.expect]]
+check = "task_state"
+task = "t1"
+state = "cancelled"
+
+[[step]]
+do = "advance"
+by = "1h"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "restart"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "restarted"
+screens = ["tasks", "task:t1"]
+
+[[step.expect]]
+check = "task_state"
+task = "t1"
+state = "cancelled"
+
+[[step]]
+do = "press_task"
+task = "t1"
+action = "reopen"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "reopened"
+screens = ["home", "tasks"]
+
+[[step.expect]]
+check = "task_state"
+task = "t1"
+state = "running"
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t1"
+text = "Working on it"

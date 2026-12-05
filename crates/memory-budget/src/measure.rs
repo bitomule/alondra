@@ -1,0 +1,80 @@
+use crate::allocation;
+use crate::home::{Home, REALISTIC};
+use crate::measure_memory::{self, Counter};
+use alondra_engine_kernel::domain_runtime::DomainRuntime;
+use alondra_engine_ports::journal::JournalFiles;
+use alondra_store_sqlite::Sqlite;
+use rusqlite::{Connection, OpenFlags};
+use std::io::Read;
+use std::path::Path;
+
+fn count(connection: &Connection, query: &str) -> i64 {
+    connection.query_row(query, [], |row| row.get(0)).unwrap()
+}
+
+// spec: daemon-memory.measure/realistic-home-shape
+#[test]
+fn the_realistic_home_has_the_shape_of_a_real_one() {
+    let home = Home::built(&REALISTIC);
+    let database = Connection::open_with_flags(home.database(), OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    assert_eq!(count(&database, "SELECT count(*) FROM tasks"), 2_300);
+    assert_eq!(count(&database, "SELECT count(*) FROM tasks WHERE state='running'"), 60);
+    assert_eq!(count(&database, "SELECT count(*) FROM tasks WHERE state IN('done','cancelled')"), 2_240);
+    let events = count(&database, "SELECT count(*) FROM lifecycle_events");
+    assert!((395_000..=397_000).contains(&events), "{events} journal events");
+    let busiest = count(&database, "SELECT max(n) FROM (SELECT count(*) n FROM lifecycle_events GROUP BY task_id)");
+    assert!((109_900..=110_100).contains(&busiest), "{busiest} events in the busiest task");
+    assert_eq!(count(&database, "SELECT count(*) FROM interactions WHERE id LIKE 'card-%'"), 8_000);
+    assert_eq!(count(&database, "SELECT count(*) FROM task_validations"), 1_500);
+    assert!(count(&database, "SELECT min(length(validation)) FROM task_validations") >= 40_000);
+    assert_eq!(count(&database, "SELECT count(*) FROM task_context_items"), 240_000);
+    assert_eq!(count(&database, "SELECT min(length(content)) FROM task_context_items"), 1_500);
+    assert_eq!(count(&database, "SELECT max(length(content)) FROM task_context_items"), 1_500);
+}
+
+fn same_bytes(a: &Path, b: &Path) -> bool {
+    let (mut a, mut b) = (std::fs::File::open(a).unwrap(), std::fs::File::open(b).unwrap());
+    let (mut left, mut right) = (vec![0; 1 << 20], vec![0; 1 << 20]);
+    loop {
+        let (read_left, read_right) = (a.read(&mut left).unwrap(), b.read(&mut right).unwrap());
+        if read_left != read_right || left[..read_left] != right[..read_right] {
+            return false;
+        }
+        if read_left == 0 {
+            return true;
+        }
+    }
+}
+
+fn files_of(home: &Home) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(home.path()).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
+    names.sort();
+    names
+}
+
+fn opened(home: &Path, database: &Path, files: &dyn JournalFiles) -> anyhow::Result<DomainRuntime> {
+    Ok(DomainRuntime::open_observed(home, database, files, None, vec![])?)
+}
+
+// spec: daemon-memory.measure/measure-a-home-copy
+#[test]
+fn measuring_a_home_copy_prints_the_heap_by_part_and_changes_nothing() {
+    let home = Home::built(&REALISTIC);
+    let witness = home.copy();
+    let files = files_of(&home);
+    let counter = Counter { live: allocation::live, counting: |_| {} };
+
+    let measured = measure_memory::run(&counter, home.path(), &Sqlite(&alondra_domain_rules::Rules), &alondra_domain_rules::Rules, opened).unwrap();
+
+    let parts: Vec<&str> = measured.parts.iter().map(|(name, _)| *name).collect();
+    assert_eq!(parts, ["tasks", "cards", "validations", "journals", "read index", "other"]);
+    assert!(measured.total > 0 && measured.parts.iter().all(|(_, bytes)| *bytes >= 0), "{measured}");
+    let printed = measured.to_string();
+    for part in ["total", "tasks", "cards", "validations", "journals", "read index"] {
+        assert!(printed.lines().any(|line| line.starts_with(&format!("{part}: "))), "no {part} in {printed:?}");
+    }
+    assert_eq!(files_of(&home), files, "the measurement left files in the HOME");
+    for file in files.iter().filter(|name| name.starts_with("domain.db")) {
+        assert!(same_bytes(&home.path().join(file), &witness.path().join(file)), "{file} changed");
+    }
+}

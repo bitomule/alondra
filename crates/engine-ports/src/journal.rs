@@ -187,7 +187,8 @@ pub trait Journal: Send {
     fn read_mark(&self) -> Result<(u64, Revision)>;
     /// Where this reader stands in what it reads; fails unless a read transaction is active.
     fn read_cursor(&self) -> Result<ReadCursor>;
-    fn reclaim_space(&self, pages: u32) -> Result<()>;
+    /// Gives back up to `pages` freed pages; true while some are left.
+    fn reclaim_space(&self, pages: u32) -> Result<bool>;
     fn reconcile_orchestrator_batch(&mut self, run: &str, continuation: bool) -> Result<()>;
     fn record_allowed_rule(&self, rule: &records::AllowedRule) -> Result<()>;
     fn record_batch_report(&mut self, run: &str, cursor: u64, evidence: &[u8], report: &BatchReport) -> Result<()>;

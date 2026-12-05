@@ -819,7 +819,7 @@ mod tests {
         let reads = alondra_domain_model::measure::cards_read() - before;
         assert!(reads <= state.interactions.len() as u64,
             "replanning read {reads} cards for {} tasks and {} historical cards", state.tasks.len(), state.interactions.len());
-        for task in state.tasks.values_mut() { task.archived = true; }
+        state.tasks.update_all(|_, task| { task.archived = true; });
         let before = alondra_domain_model::measure::cards_read();
         assert!(replans(&state, 0).is_empty());
         assert_eq!(alondra_domain_model::measure::cards_read() - before, 0,

@@ -927,12 +927,15 @@ impl DomainStore {
         scope: AuthorityScope,
         stage: impl FnOnce(&mut OwnerTransaction<'_>) -> std::result::Result<T, StoreError>,
     ) -> std::result::Result<(T, OwnerCommit), StoreError> {
-        let (value, committed) = {
+        let (value, mut committed) = {
             let mut owner = OwnerTransaction::begin(&self.conn, &self.cached, &self.protected, self.rules, &self.aggregates, scope)?;
             owner.decisions = self.decisions.clone();
             let value = stage(&mut owner)?;
             (value, owner.commit()?)
         };
+        if !committed.draft.state.ended_journals_in_memory().is_empty() {
+            Arc::make_mut(&mut committed.draft.state).release_ended_journals();
+        }
         self.remember(Arc::clone(&committed.draft.state), committed.draft.version);
         Ok((value, committed))
     }
@@ -944,21 +947,26 @@ impl DomainStore {
     /// Gives the disk back up to `pages` of the pages the retention freed, one per step of the
     /// pragma. A database created without incremental vacuum is rebuilt once to get it, and one
     /// whose rows retention shrank in place once they are all done; its write-ahead log is
-    /// truncated after the rebuild.
-    pub fn reclaim_space(&self, pages: u32) -> Result<()> {
+    /// truncated after the rebuild, and after the last freed page. Says whether freed pages are left.
+    pub fn reclaim_space(&self, pages: u32) -> Result<bool> {
         let before = self.allocated_space();
-        let reclaimed = (|| -> Result<()> {
+        let reclaimed = (|| -> Result<bool> {
             let mode: i64 = self.conn.pragma_query_value(None, "auto_vacuum", |row| row.get(0))?;
             if mode == 0 || self.owes_rebuild()? {
                 self.conn.execute_batch("PRAGMA auto_vacuum=INCREMENTAL; VACUUM;")?;
                 self.conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
                 self.rebuilt()?;
-            } else {
-                let mut vacuum = self.conn.prepare(&format!("PRAGMA incremental_vacuum({pages})"))?;
-                let mut freed = vacuum.query([])?;
-                while freed.next()?.is_some() {}
+                return Ok(false);
             }
-            Ok(())
+            let mut vacuum = self.conn.prepare(&format!("PRAGMA incremental_vacuum({pages})"))?;
+            let mut freed = vacuum.query([])?;
+            while freed.next()?.is_some() {}
+            drop(freed);
+            let left: i64 = self.conn.pragma_query_value(None, "freelist_count", |row| row.get(0))?;
+            if left == 0 {
+                self.conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+            }
+            Ok(left > 0)
         })();
         match before.zip(self.allocated_space()) {
             Some((before, after)) => log!("store disk recovery: allocated before {before} bytes, after {after} bytes, released {} bytes, grew {} bytes", before.saturating_sub(after), after.saturating_sub(before)),

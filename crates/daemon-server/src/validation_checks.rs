@@ -1460,7 +1460,7 @@ mod tests {
         assert_eq!(spec_reading::read_delivery(&repo, &state, &task_id, &tips).map(|readings| readings.len()), Ok(1), "its pull request's commit is read");
         let task = state.tasks.get_mut(&task_id).unwrap();
         task.validation.push_reading(alondra_domain_model::CommitReading { commit: sha('1'), worktree: false, specs: true, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0 });
-        let pr = state.pull_requests.values_mut().next().unwrap();
+        let pr = state.pull_requests.find_mut(|_, _| true).unwrap();
         pr.head = sha('9');
 
         let refused = spec_reading::read_delivery(&repo, &state, &task_id, &tips).unwrap_err();

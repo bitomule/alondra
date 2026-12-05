@@ -20,7 +20,7 @@ impl ReportedFailure {
         }
     }
 
-    fn of(record: &LifecycleRecord, cards: &std::collections::BTreeMap<InteractionId, Interaction>) -> Option<ReportedFailure> {
+    fn of(record: &LifecycleRecord, cards: &crate::PersistentMap<InteractionId, Interaction>) -> Option<ReportedFailure> {
         match record {
             LifecycleRecord::HostEnded { .. } => Some(ReportedFailure::SessionEnded),
             LifecycleRecord::InputDropped { .. } | LifecycleRecord::HandoffDoubted { .. } => Some(ReportedFailure::MessageNotDelivered),

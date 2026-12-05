@@ -440,7 +440,13 @@ pub(super) fn stage(
             params![sender, id, ciphertext_digest.as_slice(), result],
         )?;
     }
-    let next = if outcome.changed { Arc::new(next) } else { state };
+    let next = if outcome.changed {
+        let mut next = next;
+        next.release_ended_journals();
+        Arc::new(next)
+    } else {
+        state
+    };
     Ok(PreparedCommit {
         commit: Commit {
             state: next,

@@ -62,3 +62,4 @@ role-change-waits-for-the-account-limit-reset	5.00
 delivered-task-whose-session-history-is-gone-starts-a-new-one	2.23
 a-record-alondra-could-not-check-leaves-once-it-adds-the-open-pull-request	3.30
 moving-a-resting-task-to-another-account-leaves-no-card	2.00
+a-task-that-ended-is-reopened-after-a-restart-and-goes-on-where-it-stopped	4.25
