@@ -311,7 +311,7 @@ async fn execute(
     let pushes = RecordedPushes::default();
     let leaks = Arc::new(Mutex::new(Vec::new()));
     let native = native_transcripts(scenario)?;
-    write_accounts(&config.home, &scenario.world.accounts, !scenario.world.separate_conversations).map_err(|e| invalid(&e))?;
+    write_accounts(&config.home, &scenario.world.accounts, !scenario.world.separate_conversations, scenario.world.moving).map_err(|e| invalid(&e))?;
     let mut claude = None;
     let mut startup_probe = None;
     let (launcher, backend, peer) = if let Some((provider, transcripts)) = &native {
@@ -547,11 +547,13 @@ fn sdk_backend(
 /// The accounts of the scenario's world, as the user set them up in Settings: each but the
 /// default one has its own folder for Claude's configuration.
 /// Registers the Claude `accounts`, each with a folder of its own; with `shared`, every folder
-/// reads the conversations of Claude's own, in the HOME the hosts run in.
-fn write_accounts(home: &Path, accounts: &[String], shared: bool) -> Result<(), String> {
+/// reads the conversations of Claude's own, in the HOME the hosts run in; with `moving`, the user
+/// turned on moving a node to another account when its own runs out.
+fn write_accounts(home: &Path, accounts: &[String], shared: bool, moving: bool) -> Result<(), String> {
     use alondra_core::accounts::{AccountId, AccountsConfig, Provider, ProviderAccount};
     let mut settings = AccountsConfig::fresh();
     settings.connect(Provider::Claude);
+    settings.distribution.move_when_exhausted = moving;
     let conversations = home.join(".claude").join("projects");
     std::fs::create_dir_all(&conversations).map_err(|e| e.to_string())?;
     for id in accounts {

@@ -41,6 +41,10 @@ pub struct World {
     /// session another one started. By default they all read the same conversations.
     #[serde(default)]
     pub separate_conversations: bool,
+    /// The user turned on moving a node to another account when its own runs out. Off by default,
+    /// as on a new Mac.
+    #[serde(default)]
+    pub moving: bool,
     /// The release the daemon runs until an `update` installs this one.
     #[serde(default = "alondra_engine_sdk::sdk_owner::backend::this_release")]
     pub release: String,
@@ -123,6 +127,7 @@ impl Default for World {
             repository: Self::default_repository(),
             accounts: Self::default_accounts(),
             separate_conversations: false,
+            moving: false,
             release: alondra_engine_sdk::sdk_owner::backend::this_release(),
             context_window: None,
         }

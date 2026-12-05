@@ -6,6 +6,7 @@ max_virtual = "2h"
 
 [world]
 accounts = ["default", "work", "spare"]
+moving = true
 
 [[step]]
 do = "request"

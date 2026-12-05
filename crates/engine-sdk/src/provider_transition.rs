@@ -147,7 +147,7 @@ fn destination(domain:&dyn Runtime,state:&DomainState,task:&TaskId,resets_at:Opt
     if !matches!(current(domain,task),Ok(None)) || starts_elsewhere(domain,task) || !crate::sdk_owner::resumes_on_other_account(domain,held.provider){return None}
     let config=alondra_engine_kernel_api::accounts_file::config(domain.home()).ok()?;
     let cache_expires_at=domain.engine().last_request(task).map(|last|last.requested_at.saturating_add(last.cache_ms));
-    let waiting=state.waiting_task(task,resets_at,cache_expires_at)?;
+    let waiting=state.waiting_task(task,resets_at,cache_expires_at,config.distribution.move_when_exhausted)?;
     let shares=|other:&alondra_core::accounts::AccountId|alondra_engine_kernel_api::accounts_file::share_sessions(domain,&waiting.account.account,other);
     let to=alondra_domain_model::account_to_go_on(state,config.distribution.policy,&waiting,&shares,now,&alondra_daemon_engine_model::local_day(now))?;
     Some(AccountKey::new(waiting.account.provider,to))

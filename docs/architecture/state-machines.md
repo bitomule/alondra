@@ -2170,8 +2170,10 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   usage, and a user's resume of such a task asks `resume_elsewhere` (`:158`, from `sdk_owner.rs` `take_if_unowned`).
   `destination` (`:145`) moves nothing while a change is pending, the move already owns the start
   (`starts_elsewhere`) or the provider cannot resume on another account; otherwise it asks
-  `account_to_go_on` (`domain-model/src/provider_access.rs:499`) with the task as `DomainState::waiting_task` reads it
-  (its pinned account and model from the selection) and `accounts_file::share_sessions`.
+  `account_to_go_on` (`domain-model/src/provider_access.rs:501`) with the task as `DomainState::waiting_task` reads it
+  (its pinned account and model from the selection, and `moving_on` from `options.toml`'s
+  `distribution.move_when_exhausted`, read on each look like the distribution policy) and
+  `accounts_file::share_sessions`.
 - **A done move owns its task's start**: once the move is `Done` and its target waits for a slot, the start facts read
   `Start::Moving` (`daemon-engine/src/start_failures.rs:31`, `starts_after_its_move` `:59`: a deferred move with no
   execution admitted after it), and `holder()` maps it to `Gate(Room)` (`domain-model/src/ownership.rs:303`): the task
@@ -3675,9 +3677,11 @@ At `68770a298`; this machine was outside the audited scope (M-ENGINE-9 pointed a
   (`has_room`). While a task the schedule sent since the latest refusal still runs its turn, the rest wait. The
   refusal time is the commit time of the revision that raised the hold's card (`Journal::revision_times`), so it
   survives a restart and reads the same for holds an earlier version stored.
-- **Way out by moving** (a Claude task, `account_to_go_on`, `provider_access.rs:499`): a task a usage limit holds goes
-  on with another account of its provider when waiting would lose its prompt cache: `waiting_keeps_the_cache`
-  (`:491`) keeps it waiting only when the cache expires after the limit resets; an unknown reset or an unknown last
+- **Way out by moving** (a Claude task, `account_to_go_on`, `provider_access.rs:501`): only while the user turned on
+  moving a node (`WaitingTask.moving_on`, `options.toml` `move_when_exhausted`, off by default; while off the hold keeps
+  only its other ways out), a task a usage limit holds goes on with another account of its provider when waiting would
+  lose its prompt cache: `waiting_keeps_the_cache`
+  (`:493`) keeps it waiting only when the cache expires after the limit resets; an unknown reset or an unknown last
   request counts as a lost cache. The other account must have room, offer the task's pinned model, read the task's
   conversations, and the task must not be pinned to its account (`TaskSelection.account_pinned`,
   `core/src/model_selection.rs:184`, set by a user's move, `task_selection.rs:110`; stored with the selection, absent
@@ -3686,6 +3690,8 @@ At `68770a298`; this machine was outside the audited scope (M-ENGINE-9 pointed a
   - Q5 (restart): the cache's expiry is the task's last request (`engine-live/src/contexts.rs:208`), which the daemon
     keeps in `context-readings.json` (`contexts.rs:19`, read back by `persisted_in` `:76`), and the reset is the hold's
     or the meter's (`held_resets_at`, both in SQLite), so a restarted daemon decides the same.
+  - Q1 (source of truth): the option lives in `options.toml` only; `destination` reads it on each look, so turning it
+    on moves a held task on the next `pass` or resume, and turning it off leaves a move already requested to finish.
   - Q7 (time): the comparison of two instants is the rule the user chose («move if the cache expires first»); it runs
     only on a `pass` or a resume, never on its own timer, and a task it leaves waiting still has the reset or a reading
     as its way out.

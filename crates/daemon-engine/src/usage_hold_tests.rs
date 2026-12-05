@@ -415,7 +415,7 @@ fn accounts(accounts: &[(&str, f64)]) -> World {
 /// The task on "personal", refused at 10:00, whose last request was at `last` and whose limit
 /// resets at `resets`.
 fn waiting(last: Option<Millis>, resets: Option<Millis>) -> WaitingTask {
-    WaitingTask { account: claude("personal"), resets_at: resets, cache_expires_at: last.map(|last| last + HOUR), pinned_account: false, pinned_model: None }
+    WaitingTask { account: claude("personal"), resets_at: resets, cache_expires_at: last.map(|last| last + HOUR), pinned_account: false, pinned_model: None, moving_on: true }
 }
 
 fn goes_on(world: &World, task: &WaitingTask, shares: bool) -> Option<String> {
@@ -487,6 +487,17 @@ fn a_pinned_model_the_other_account_does_not_offer_keeps_the_task_waiting() {
     assert_eq!(goes_on(&world, &pinned, true), None);
     world.state.model_catalogs = vec![catalog("opus")];
     assert_eq!(goes_on(&world, &pinned, true).as_deref(), Some("work"));
+}
+
+// spec: usage-hold.move-to-another-account/moving-off-waits
+// spec: usage-hold.move-to-another-account/moving-off-resumed-waits
+#[test]
+fn with_moving_a_node_off_the_task_waits_on_its_account() {
+    let task = waiting(Some(at(9, 58)), Some(at(10, 0) + 3 * DAY));
+    let off = WaitingTask { moving_on: false, ..task.clone() };
+    let world = accounts(&[("personal", 1.0), ("work", 0.1)]);
+    assert_eq!(goes_on(&world, &off, true), None);
+    assert_eq!(goes_on(&world, &task, true).as_deref(), Some("work"));
 }
 
 // spec: usage-hold.move-to-another-account/separate-conversations-wait

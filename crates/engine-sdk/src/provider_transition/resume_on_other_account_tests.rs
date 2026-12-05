@@ -206,6 +206,25 @@ async fn a_held_task_waits_when_the_other_account_does_not_read_its_conversation
 }
 
 #[cfg(not(feature = "real-hosts"))]
+// spec: usage-hold.move-to-another-account/moving-off-waits
+// spec: usage-hold.move-to-another-account/moving-off-resumed-waits
+#[tokio::test]
+async fn with_moving_a_node_off_a_held_or_resumed_task_waits_on_its_account() {
+    let off = async {
+        let world = World::with_accounts(false);
+        world.launch_limited().await;
+        world
+    };
+    let world = held_by(off, 0.1, Some(alondra_core::now_millis() + 3 * DAY)).await;
+    stays_on_work(&world).await;
+    assert!(!crate::provider_transition::resume_elsewhere(&*world.domain, &TASK.into()), "resuming it leaves it on its account");
+    stays_on_work(&world).await;
+    world.set_moving(true);
+    look(&world).await;
+    assert!(world.domain.state().unwrap().tasks[&TaskId::from(TASK)].pending_selection.is_some(), "once the user turns moving on, the task goes on on the account with room");
+}
+
+#[cfg(not(feature = "real-hosts"))]
 async fn no_card_asks_to_relaunch(world: &World) {
     within("the start pass", crate::start_retries::react(&*world.domain, &world.home)).await.unwrap();
     let state = world.domain.state().unwrap();

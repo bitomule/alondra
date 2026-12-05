@@ -484,6 +484,8 @@ pub struct WaitingTask {
     pub pinned_account: bool,
     /// The model the user pinned the task to, which the other account has to offer.
     pub pinned_model: Option<alondra_core::model_selection::ModelKey>,
+    /// The user turned on moving a node to another account when its own runs out.
+    pub moving_on: bool,
 }
 
 /// Whether waiting for the reset keeps the task's prompt cache: it outlives the wait only when both
@@ -494,10 +496,10 @@ pub fn waiting_keeps_the_cache(task: &WaitingTask) -> bool {
 
 /// The account of the same provider a waiting task goes on with in its own conversation, if any:
 /// one that has room, offers its pinned model and reads the conversations of the task's account,
-/// as the user's distribution between accounts chooses among them. None while the task is pinned
-/// to its account or waiting keeps its cache.
+/// as the user's distribution between accounts chooses among them. None while the user has not
+/// turned on moving a node, the task is pinned to its account or waiting keeps its cache.
 pub fn account_to_go_on(state: &DomainState, policy: alondra_core::accounts::Policy, task: &WaitingTask, shares_conversations: &dyn Fn(&AccountId) -> bool, now: Millis, today: &str) -> Option<AccountId> {
-    if task.pinned_account || waiting_keeps_the_cache(task) {
+    if !task.moving_on || task.pinned_account || waiting_keeps_the_cache(task) {
         return None;
     }
     let provider = task.account.provider;
@@ -528,8 +530,9 @@ pub fn limit_resets_at(state: &DomainState, account: &AccountKey, now: Millis) -
 
 impl DomainState {
     /// `task` as the choice of another account sees it, waiting on its account's limit until
-    /// `resets_at`, with its prompt cache gone at `cache_expires_at`.
-    pub fn waiting_task(&self, task: &TaskId, resets_at: Option<Millis>, cache_expires_at: Option<Millis>) -> Option<WaitingTask> {
+    /// `resets_at`, with its prompt cache gone at `cache_expires_at`, and whether the user turned on
+    /// moving a node to another account (`moving_on`, from `options.toml`).
+    pub fn waiting_task(&self, task: &TaskId, resets_at: Option<Millis>, cache_expires_at: Option<Millis>, moving_on: bool) -> Option<WaitingTask> {
         let held = self.tasks.get(task)?;
         let selection = held.selection.as_ref();
         Some(WaitingTask {
@@ -538,6 +541,7 @@ impl DomainState {
             cache_expires_at,
             pinned_account: selection.is_some_and(|selection| selection.account_pinned),
             pinned_model: selection.filter(|selection| !selection.allow_model_substitution).and_then(|selection| selection.requested.clone()),
+            moving_on,
         })
     }
 }
