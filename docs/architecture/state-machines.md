@@ -1087,7 +1087,7 @@ truth = ["sqlite:task_stages"]
 | any other role, or no stages | the same approval | approval recorded only; the decision is `Allow` |
 | handover due (`transition = None`, not `refused`) | `BeginStageHandover` [system, stamp matches, no pending selection, the role's selection allows the target] | `selection` = the role's, `pending_selection` = target, `transition` set |
 | the same | `BeginStageHandover` with `trial_arm` [the arm is `trial_arm_due` now, else `stale_trial`; the target runs the arm's model and effort] | as above; a task without `trial_arm` takes it and the trial's `taken + 1`; a task that already holds it (a return to the implementer) keeps it and counts nothing |
-| handover with `transition` | `StageHandoverFailed` naming it | `transition = None`, `attempts + 1`; `refused` once `attempts = 3`, or at once when the start is refused for good (`REFUSED_STARTS`) |
+| handover with `transition` | `StageHandoverFailed` naming it | `transition = None`, `attempts + 1`; `refused` once `attempts = 3`, or at once when the start is refused for good (`REFUSED_STARTS`). A start that waits for an account (`WAITS_FOR_ACCOUNT`) records nothing: the change stays begun |
 | handover due, the task has no execution, no deferred or refused move and no open start problem | `StageHandoverFailed` with no `transition` and `refused`, with its `StageStartRefused` start problem | `attempts + 1`, `refused` |
 | handover `refused` | the user answers `retry` on its `StageStartRefused` start problem | `attempts = 0`, `refused = false` |
 | any handover | the task is cancelled (`DomainState::cancel`) | `handover = None`; a handover whose `transition` had started also drops the task's `pending_selection` |
@@ -2051,6 +2051,11 @@ truth = ["memory", "sqlite:provider_execution_owners"]
   outage: that change takes the ended host over itself, so `record_host_lost` records nothing and puts no pause card. A
   pause card there refused every admission of the next execution (`Admit` refuses an open pause), and the change
   aborted. Test: `stage_tests::a_host_that_closes_while_the_task_hands_over_does_not_pause_it`.
+  The owner does not report it either: when the hold of that change (`provider_transition::holds_execution`) is all
+  that keeps it from putting a new host in place of its own (`Driver::host_to_replace_unheld`), it steps aside with
+  no `RecordHostLost`. Reported once the change of role waited on its own `StageStartRefused` card (`refused`), the
+  loss put a host-lost card on top of it for a host nobody was to replace. Test:
+  `sdk_owner::stage_tests::an_author_whose_host_dies_while_it_owes_its_change_of_role_raises_no_lost_host_card`.
 
 ### M-ENGINE-5 · `Owner` thread loop (explicit in code)
 
@@ -2186,7 +2191,12 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   attempt, and the packet names them; a file it cannot write aborts like any other error, never as
   a size refusal. An unknown window budgets 100,000 tokens (`UNKNOWN_WINDOW_TOKENS`); at `ContextReady` it starts its target only once the gate gives the task's
   next turn a slot (`may_take_turn`: slots and memory), else it waits there and looks again on the
-  next pass. Its abort records `StageHandoverFailed` and, after the third or at once when the
+  next pass. A start refused for want of an account (`WAITS_FOR_ACCOUNT`: `account_unavailable`,
+  `account_check_in_progress`, or `model_catalog_unavailable` for an account signed in again before
+  its models are read) is a wait, as in `auto_launch::settle`: it gives the gate's slot back
+  (`not_started`), stays at `ContextReady` with no attempt counted and no card, and tries again on
+  the next pass (`stage_tests::an_implementer_without_an_account_to_start_on_waits_for_one_without_a_card`).
+  Its abort records `StageHandoverFailed` and, after the third or at once when the
   start is refused for good (`REFUSED_STARTS`), raises `StageStartRefused` for the user.
   A change whose task is ending or ended (`task_ending`: its lifecycle `Finishing`, `Completed` or `Cancelled`, or
   the task with an `ending` or terminal) goes to `Aborted` at `Requested` or `Draining`, and a `Kind::Stage` one also
