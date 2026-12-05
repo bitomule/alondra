@@ -48,7 +48,9 @@ STAY_UP = 10
 LAUNCHER_ANSWER_WITHIN = 10
 PREFLIGHT_TIMEOUT = 300
 READER_CASE = 'previous-doctor'
-CASES = ('live', 'empty-legacy-stores', 'tableless-legacy-store', 'outdated-launcher', 'fresh-previous', READER_CASE)
+FRESH_CASE = 'fresh-previous'
+CASES = ('live', 'empty-legacy-stores', 'tableless-legacy-store', 'outdated-launcher', FRESH_CASE, READER_CASE)
+LIVE_HOME_CASES = tuple(case for case in CASES if case not in (FRESH_CASE, READER_CASE))
 
 
 class Failed(RuntimeError):
@@ -462,7 +464,8 @@ def upgrade(rehearsal, case, home, old, new, while_running=None, previous_may_re
     """Homebrew's layout: launchd runs opt/alondra/bin/alondrad and brew upgrade repoints opt.
     `while_running` changes the HOME under the running daemon, as a stray tool did before 0.2.54.
     With `previous_may_refuse`, a previous release that exits while starting on this HOME (a store
-    it cannot read and the new release repairs) leaves the new release to start on it directly."""
+    it cannot read and the new release repairs) leaves the new release to start on it directly,
+    after `while_running` changed it as it would have under the running daemon."""
     root = rehearsal.work / case
     kegs = {}
     for ver, binary in ((old['version'], old['binary']), (new['version'], new['binary'])):
@@ -505,6 +508,8 @@ def upgrade(rehearsal, case, home, old, new, while_running=None, previous_may_re
     finally:
         daemon.stop()
     if refused:
+        if while_running:
+            while_running(home)
         link(opt, kegs[new['version']])
         return {'previous_refused': refused, **start_new(rehearsal, launch_path, home, log, kegs[new['version']], new)}
     return {'exited_after_swap_ms': exited_ms,
@@ -1796,10 +1801,10 @@ def rehearse(new_binary, previous_archive, live_home, work, old_version, new_keg
         (work / case).mkdir()
         mutate = MUTATIONS.get(case)
         try:
-            if case == 'fresh-previous':
-                fresh_previous(rehearsal, home, old)
-            else:
+            if case in LIVE_HOME_CASES:
                 rehearsal.copy(live_home, home)
+            else:
+                fresh_previous(rehearsal, home, old)
             checked = work / case / 'preflight-home'
             checked.mkdir()
             clone(home.iterdir(), checked)
@@ -1813,7 +1818,7 @@ def rehearse(new_binary, previous_archive, live_home, work, old_version, new_keg
                 raise Failed(f'preflight changed the HOME it checked: {", ".join(changed[:5])}')
             remove(checked)
             timings = {'preflight_ms': preflight_ms,
-                       **upgrade(rehearsal, case, home, old, new, mutate, previous_may_refuse=case == 'live')}
+                       **upgrade(rehearsal, case, home, old, new, mutate, previous_may_refuse=case in LIVE_HOME_CASES)}
         except Failed as error:
             raise Failed(f'case {case}: {error}') from None
         result['cases'][case] = timings

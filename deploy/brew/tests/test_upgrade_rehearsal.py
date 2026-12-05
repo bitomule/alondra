@@ -809,6 +809,17 @@ class UpgradeTests(Fixture):
         self.assertEqual([process.version for process in machine.processes], ['1.0.0', '1.0.1'])
         self.assertTrue(all(process.returncode is not None for process in machine.processes))
 
+    def test_a_previous_release_that_cannot_start_leaves_the_new_one_the_changed_home(self):
+        old, new = self.old_and_new('crash')
+        changed = []
+        machine = UpgradeMachine()
+        with machine.boundaries(), patch.object(u, 'STAY_UP', 1):
+            timings = u.upgrade(self.rehearsal, 'empty-legacy-stores', self.home, old, new, changed.append,
+                                previous_may_refuse=True)
+        self.assertIn('previous_refused', timings)
+        self.assertEqual(changed, [self.home])
+        self.assertEqual([process.version for process in machine.processes], ['1.0.0', '1.0.1'])
+
     def test_a_previous_release_that_cannot_start_fails_a_case_that_does_not_allow_it(self):
         old, new = self.old_and_new('crash')
         with UpgradeMachine().boundaries(), self.assertRaisesRegex(u.Failed, 'the daemon exited 1'):
@@ -852,6 +863,44 @@ class UpgradeTests(Fixture):
                 break
             time.sleep(0.05)
         self.assertEqual(leftover.returncode, 1, leftover.stdout)
+
+
+class RehearseTests(Fixture):
+    # 0.3.81 exited at start on a live HOME whose ended task kept a worktree; every case that starts
+    # the previous release on a copy of that HOME met it, not only the live one.
+    def test_every_case_on_a_copy_of_the_live_home_lets_the_previous_release_refuse_it(self):
+        upgrades, copies, fresh = {}, [], []
+        work = self.root / 'rehearsal'
+        work.mkdir()
+
+        def upgrade(rehearsal, case, home, old, new, while_running=None, previous_may_refuse=False):
+            upgrades[case] = previous_may_refuse
+            return {'previous_refused': 'the daemon exited 1', 'answered_ms': 1}
+
+        def copy(source, target):
+            copies.append(source)
+            target.mkdir()
+
+        def fresh_previous(rehearsal, home, old):
+            fresh.append(home)
+            home.mkdir()
+
+        with patch.object(u.pathlib.Path, 'home', return_value=self.protected), \
+                patch.object(u, 'unpack', return_value=self.root / 'alondrad'), \
+                patch.object(u, 'binary_version', side_effect=lambda binary: '1.0.0' if binary == self.root / 'alondrad' else '1.0.1'), \
+                patch.object(u.Rehearsal, 'preflight', return_value=1), \
+                patch.object(u.Rehearsal, 'copy', side_effect=copy), \
+                patch.object(u, 'fresh_previous', side_effect=fresh_previous), \
+                patch.object(u, 'previous_doctor', return_value={}), \
+                patch.object(u, 'upgrade', side_effect=upgrade):
+            result = u.rehearse(self.root / 'new', self.root / 'previous.tar.gz', self.live, work, '1.0.0')
+        self.assertEqual(sorted(upgrades), sorted(case for case in u.CASES if case != u.READER_CASE))
+        self.assertEqual({case for case, may in upgrades.items() if may}, set(u.LIVE_HOME_CASES))
+        self.assertEqual(set(u.LIVE_HOME_CASES), {'live', 'empty-legacy-stores', 'tableless-legacy-store', 'outdated-launcher'})
+        self.assertFalse(upgrades[u.FRESH_CASE])
+        self.assertEqual(copies, [self.live] * len(u.LIVE_HOME_CASES))
+        self.assertEqual(fresh, [work / u.FRESH_CASE / 'home'])
+        self.assertTrue(all(result['cases'][case]['previous_refused'] for case in u.LIVE_HOME_CASES))
 
 
 class HandoverReadTests(Fixture):
