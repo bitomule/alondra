@@ -49,6 +49,28 @@ object) hands it over without reading the file again, and the fingerprint is the
 A pattern or a segment with no star is compared as a whole, not letter by letter, because a
 repository of thousands of files is matched against every pattern of every component.
 
+## Entries that remember, and branches that join
+<!-- section: spec-engine.ledger-merge-overview explains: spec-engine.ledger, spec-engine.ledger-merge, spec-cli.merge-driver, decision:ledger-entries-keep-recent-fingerprints -->
+
+A ledger entry remembers the last 8 states it was validated at, newest first. Validating again at
+a new state puts it in front; a ninth pushes out the oldest. An entry counts as valid when one of
+the states it remembers is the current one, and for a judgment, the verdict given at that state is
+the one that counts.
+
+Because an entry remembers several states, two branches that validated the same suite no longer
+fight over one line. Their two versions join: the newest state of each branch in turn, never the
+same one twice, up to 8. If both judged the very same state and disagree, the objection wins.
+`alondra spec merge-ledger` does that join as a git merge driver, so a merge on your machine never
+stops on the ledger. A merge done on the code host does not run it, so the tool that brings a
+branch up to date there joins the entries the same way.
+
+Joining keeps what each branch proved, but proves nothing about the merged result. When both
+branches changed what a suite covers, the merged state is one neither validated, and the suite is
+stale until someone runs it again.
+
+Entries written by earlier builds, with a single state, still read; the next validation rewrites
+them in the new form.
+
 ## Settings, decisions and this reference
 <!-- section: spec-engine.documents explains: spec-engine.settings, spec-engine.decisions, spec-engine.reference, spec-engine.packet, decision:settings-in-one-committed-file, decision:three-levels-only-specs-rule -->
 
