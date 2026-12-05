@@ -74,7 +74,7 @@ impl Fake {
     }
 
     fn probe(&self, access: Access, behaviour: Value, folder: Option<&Path>, key: Option<&str>) -> ProbeSpec {
-        let inherited: BTreeMap<String, String> = [("PATH", "/usr/bin:/bin"), ("GEMINI_API_KEY", "inherited-must-not-reach")].into_iter().map(|(k, v)| (k.to_owned(), v.to_owned())).collect();
+        let inherited: BTreeMap<String, String> = [("PATH", "/usr/bin:/bin"), ("GEMINI_API_KEY", "inherited-must-not-reach"), ("GOOGLE_API_KEY", "inherited-must-not-reach")].into_iter().map(|(k, v)| (k.to_owned(), v.to_owned())).collect();
         let settings = Settings { access, project: access.takes_project().then(|| "demo-project".into()), ..Settings::default() };
         let mut launch: Launch = antigravity::launch(&inherited, &self.root, &settings, folder, key, true);
         launch.environment.insert("FAKE_AGY".into(), behaviour.to_string());
@@ -131,6 +131,7 @@ fn a_linked_account_folder_is_refused() {
     let home = root.join("alondra");
     fs::create_dir_all(home.join("provider-accounts/antigravity")).unwrap();
     fs::create_dir_all(root.join("elsewhere")).unwrap();
+    fs::set_permissions(root.join("elsewhere"), fs::Permissions::from_mode(0o700)).unwrap();
     std::os::unix::fs::symlink(root.join("elsewhere"), home.join("provider-accounts/antigravity/work")).unwrap();
     assert!(prepare(&home, &work(), &root.join("gemini")).is_err());
     assert!(set_key(&home, &work(), Some(&Secret::new("k".into()))).is_err());
@@ -201,6 +202,12 @@ fn a_linked_or_shared_key_file_is_never_read_or_written_through() {
     assert!(key(&home, &work()).is_err());
     assert!(set_key(&home, &work(), Some(&Secret::new("AIza".into()))).is_err());
     assert_eq!(fs::read_to_string(&outside).unwrap(), "not a key");
+    let private = root.join("private-key");
+    fs::write(&private, "AIza-outside").unwrap();
+    fs::set_permissions(&private, fs::Permissions::from_mode(0o600)).unwrap();
+    fs::remove_file(&path).unwrap();
+    std::os::unix::fs::symlink(&private, &path).unwrap();
+    assert!(key(&home, &work()).is_err(), "a link is refused even to a private file holding a valid key");
     fs::remove_file(&path).unwrap();
     fs::write(&path, "AIza").unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
@@ -216,6 +223,7 @@ fn a_secret_never_prints() {
 
 // spec: antigravity.account-check/no-prompt-no-sign-in
 // spec: antigravity.models/each-model-has-its-own-levels
+// spec: antigravity.models/catalog-from-select-options
 #[test]
 fn a_signed_in_google_account_reads_its_catalog_without_a_prompt_or_a_sign_in() {
     let fake = Fake::new();
@@ -226,6 +234,7 @@ fn a_signed_in_google_account_reads_its_catalog_without_a_prompt_or_a_sign_in() 
     let neon = models.iter().find(|model| model.model == "gemini-4-neon").unwrap();
     assert_eq!(neon.reasoning_efforts, ["low", "medium", "high", "xhigh"]);
     assert_eq!(neon.display_name, "Gemini 4 Neon");
+    assert_eq!(models.iter().map(|model| (model.model.as_str(), model.is_default)).collect::<Vec<_>>(), [("gemini-4-neon", false), ("gemini-4-carbon", true)], "the selected model is the default, not the first offered");
     assert_eq!(models.iter().find(|model| model.model == "gemini-4-carbon").unwrap().reasoning_efforts, ["low", "medium", "high"]);
     let methods = fake.methods();
     assert_eq!(methods, ["initialize", "session/new", "session/set_config_option", "session/close"]);
@@ -240,10 +249,32 @@ fn the_check_reports_signed_out_too_old_missing_and_another_agent() {
     let old = check(&fake.probe(Access::Google, json!({"version": "1.1.22"}), None, None));
     assert_eq!((old.version, old.check), (Some(Version(1, 1, 22)), Check::Unavailable(Unavailable::TooOld)));
     assert_eq!(check(&fake.probe(Access::Google, json!({"agent": "Other Agent"}), None, None)).check, Check::Unavailable(Unavailable::OtherAgent));
+    assert!(matches!(check(&fake.probe(Access::Google, json!({"agent": "antigravity-acp"}), None, None)).check, Check::SignedIn { .. }), "the check names agy by the host's rule");
     assert_eq!(check(&fake.probe(Access::Google, json!({"protocol": 2}), None, None)).check, Check::Unavailable(Unavailable::OtherAgent));
     let mut missing = fake.probe(Access::Google, json!({}), None, None);
     missing.executable = fake.root.join("not-installed");
     assert_eq!(check(&missing).check, Check::Unavailable(Unavailable::NotInstalled));
+}
+
+/// The check itself, run on an agy giving each version and name of `fixtures/antigravity-agents.json`,
+/// reaches the result the host's tests reach on the same rows.
+// spec: antigravity.account-check/the-check-and-the-host-accept-the-same-agy
+#[test]
+fn the_check_run_on_each_shared_agy_reaches_the_hosts_result() {
+    let rules: Value = serde_json::from_str(include_str!("../../core/fixtures/antigravity-agents.json")).unwrap();
+    let fake = Fake::new();
+    for agent in rules["agents"].as_array().unwrap() {
+        let (version, name) = (agent["version"].as_str().unwrap(), agent["name"].as_str().unwrap());
+        let report = check(&fake.probe(Access::Google, json!({"version": version, "agent": name}), None, None));
+        assert_eq!(report.version.map(|read| read.to_string()).as_deref(), agent["reads_as"].as_str(), "{version} {name}");
+        let result = match report.check {
+            Check::SignedIn { .. } => "accepted",
+            Check::Unavailable(Unavailable::TooOld) => "too_old",
+            Check::Unavailable(Unavailable::OtherAgent) => "other_agent",
+            other => panic!("{version} {name}: {other:?}"),
+        };
+        assert_eq!(result, agent["result"].as_str().unwrap(), "{version} {name}");
+    }
 }
 
 // spec: antigravity.account-check/key-account-signs-in-with-its-own-key
@@ -252,9 +283,22 @@ fn the_check_reports_signed_out_too_old_missing_and_another_agent() {
 fn a_key_account_authenticates_with_its_own_key_alone() {
     let fake = Fake::new();
     let folder = fake.root.join("account");
-    let report = check(&fake.probe(Access::ApiKey, json!({"signed_in": false}), Some(&folder), Some("AIza-own")));
+    let probe = fake.probe(Access::ApiKey, json!({"signed_in": false}), Some(&folder), Some("AIza-own"));
+    let report = check(&probe);
     assert!(matches!(report.check, Check::SignedIn { .. }), "{:?}", report.check);
     let trace = fake.trace();
+    // macOS gives every process `__CF_USER_TEXT_ENCODING`, and the fake's Python sets `LC_CTYPE`
+    // itself when it starts without a locale: neither comes from the daemon.
+    let set_by_the_child = ["__CF_USER_TEXT_ENCODING", "LC_CTYPE"];
+    let own: Vec<String> = std::env::vars().map(|(name, _)| name)
+        .filter(|name| !probe.launch.environment.contains_key(name) && !set_by_the_child.contains(&name.as_str())).collect();
+    assert!(!own.is_empty(), "the test process has variables of its own that agy must not get");
+    let started: Vec<_> = trace.iter().filter(|entry| entry["argv"].is_array()).collect();
+    assert!(started.len() >= 2, "both --version and acp were started: {started:?}");
+    for entry in started {
+        let reached: Vec<_> = own.iter().filter(|name| entry["env"].get(name.as_str()).is_some()).collect();
+        assert!(reached.is_empty(), "agy {} got the daemon's own {reached:?}", entry["argv"]);
+    }
     let started = trace.iter().find(|entry| entry["argv"][0] == "acp").unwrap();
     assert_eq!(started["env"]["GEMINI_API_KEY"], "AIza-own");
     assert_eq!(started["env"]["GEMINI_HOME"], folder.display().to_string());

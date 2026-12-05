@@ -71,6 +71,19 @@ Feature: Antigravity holds to the providers' conformance suite
     When it is played
     Then the facts include "Asked(D1, E1, Permission, live)", "Settled(E1, answered, continued)", "Asked(D2, E2, Question, message)" and "Settled(E2, unanswered, continued)" before "TurnEnded(T1, Completed, reusable)"
 
+  @id:fake-agy-only-does-what-agy-does
+  Scenario: The fake agy refuses nothing a real agy accepts
+    Given the fake agy the host's tests run
+    When it is asked to authenticate with "gemini-api-key" and any key
+    Then it accepts, as a real agy does
+    And each assumption the fake marks where it makes it is named again inside a test that relies on it, and no test names an assumption the fake does not mark
+
+  @id:unmeasured-behaviour-is-an-assumption @judged
+  Scenario: Every behaviour of the fake agy that was never measured on a real agy is marked as an assumption
+    Given the fake agy the host's tests run and the facts measured on a real agy
+    When the fake is read beside those facts
+    Then every behaviour of the fake that is not one of the measured facts is marked as an assumption where the fake makes it
+
   @id:usage-limit-reset-is-a-divergence
   Scenario: A used-up quota ends the turn completed, as Antigravity's known divergence
     Given the transcript "usage-limit-reset"
