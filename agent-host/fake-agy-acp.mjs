@@ -169,6 +169,8 @@ function request(message) {
       // assumption: agy signs in with `oauth-personal` or `oauth-business` through a browser, and answers `authenticate` only once that sign-in ends.
       if (params.methodId === 'oauth-personal' || params.methodId === 'oauth-business') return;
       // agy takes any key here: Google refuses a bad one only once a prompt reaches it.
+      // Without a key, agy refuses at once, as measured.
+      if (params.methodId === 'gemini-api-key' && !env.GEMINI_API_KEY && !params._meta?.apiKey) { refuse(id, -32602, 'GEMINI_API_KEY is not set; pass an API key in _meta.apiKey or set the GEMINI_API_KEY environment variable.'); return; }
       // assumption: agy answers `authenticate` with `agent-platform` without opening a browser sign-in.
       reply(id, {});
       return;

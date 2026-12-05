@@ -106,20 +106,20 @@ no other host until the user signs in and tries again.
 The conformance transcripts and the fake `agy` the tests run are written by hand. These facts about
 a real `agy` were measured: upstream errors from Google, including a refused key, arrive as the text
 of a turn that ends with `end_turn`, not as an error; `authenticate` with `gemini-api-key` accepts
-any key; `session/resume` keeps the conversation across processes; the `_meta` system prompt append
-reaches the model; `usage_update` reports the context used; and `initialize` answers as `agy` 1.5.17
-did: protocol 1; loading, resuming, closing and listing sessions, and extra folders; images and
-embedded context in prompts; signing out; Antigravity's tier and system prompt append under `_meta`;
-the name `Antigravity ACP Server` with its version in `agentInfo.version`; and the sign-in methods
-`oauth-personal`, `oauth-business`, `gemini-api-key` and `agent-platform`. These are still
-assumptions that the fake encodes: the session modes `default`, `accept-edits` and `plan`, and an
-`auto` one; a tool call's `name` shaped `mcp_alondra_<tool>`; a command's tool call named
-`run_command` and titled with its command line, with `kind` `execute`, and its end carrying the
-output and exit code in `rawOutput`; errors with structured `data`, and the exact shape of a used-up
-quota; `agent-platform` authenticating without a browser, while the OAuth methods answer only after
-a browser sign-in; a `session/resume` answered with the session's models, modes and config options,
-as `session/new` is; a thinking level kept across a change of model only when the new model offers
-it; a permission request asked again with the same id; a resume of a session `agy` does not hold
-refused with -32603; and `agy` ending when its input closes. The fake marks each with an `//
-assumption:` comment where it makes it, a spec that rests on one says "when agy …", and a test that
-relies on one names it with the same comment.
+any key, and refuses with -32602 when no key reaches it; `session/resume` keeps the conversation
+across processes; the `_meta` system prompt append reaches the model; `usage_update` reports the
+context used; and `initialize` answers as `agy` 1.5.17 did: protocol 1; loading, resuming, closing
+and listing sessions, and extra folders; images and embedded context in prompts; signing out;
+Antigravity's tier and system prompt append under `_meta`; the name `Antigravity ACP Server` with
+its version in `agentInfo.version`; and the sign-in methods `oauth-personal`, `oauth-business`,
+`gemini-api-key` and `agent-platform`. These are still assumptions that the fake encodes: the
+session modes `default`, `accept-edits` and `plan`, and an `auto` one; a tool call's `name` shaped
+`mcp_alondra_<tool>`; a command's tool call named `run_command` and titled with its command line,
+with `kind` `execute`, and its end carrying the output and exit code in `rawOutput`; errors with
+structured `data`, and the exact shape of a used-up quota; `agent-platform` authenticating without a
+browser, while the OAuth methods answer only after a browser sign-in; a `session/resume` answered
+with the session's models, modes and config options, as `session/new` is; a thinking level kept
+across a change of model only when the new model offers it; a permission request asked again with
+the same id; a resume of a session `agy` does not hold refused with -32603; and `agy` ending when
+its input closes. The fake marks each with an `// assumption:` comment where it makes it, a spec
+that rests on one says "when agy …", and a test that relies on one names it with the same comment.

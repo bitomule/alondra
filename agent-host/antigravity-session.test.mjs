@@ -235,9 +235,10 @@ test('a stored session of a signed-out account is refused, not replaced', { time
 // spec: antigravity.sessions/later-host-resumes
 test('a later host resumes the stored session silently, without instructions or handoff', { timeout: 30000 }, async (t) => {
   // assumption: agy answers `session/resume` with the session's models, modes and config options, as `session/new` does.
-  const f = fixture(t, { env: { ALONDRA_FAKE_AGY_SYSTEM_PROMPT: '0' }, worker: { handoff_context: 'Handoff for a session that could not resume' } });
+  const f = fixture(t, { worker: { handoff_context: 'Handoff for a session that could not resume' } });
   await f.session.offer(input(3), 'Start');
   await f.next(method('alondra/promptEnded'));
+  assert.deepEqual(f.messages().find((message) => message.method === 'session/new').params._meta, { antigravity: { systemPrompt: { append: 'Node instructions' } } }, 'agy offers appending, and the first session takes the instructions that way');
   f.session.close(); await f.session.finished;
   const from = f.events.length;
   const later = f.start({ resume: true, processGeneration: 'second-host' });
