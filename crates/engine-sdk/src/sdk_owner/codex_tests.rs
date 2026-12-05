@@ -2550,3 +2550,26 @@ async fn a_model_change_during_a_retake_waits_for_it_and_never_reads_the_host_as
     assert_eq!(transcript(&trace).iter().filter(|message| message["method"] == "initialize").count(), 1, "one native process ran the node throughout");
     slice.domain.stop_sdk_owners();
 }
+
+/// A move that ended before its target started owns the task's start: the start-problem pass reads
+/// it as waiting for the move, never as a node the user closed.
+// spec: problem-cards.moved-task-start/moved-task-waits-for-a-slot-without-a-card
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test]
+async fn a_moved_task_waiting_for_its_start_gets_no_relaunch_card(){
+    let slice=Slice::new();let task:TaskId=TASK.into();
+    let source=working_on_codex(&slice);
+    slice.domain.store().lock().unwrap().set_auto_launch(&task,crate::domain_store::AutoLaunchState::Launched,None,None,alondra_core::now_millis()).unwrap();
+    slice.domain.admission().ignore_mac();
+    let held=slice.domain.sdk_owners().retakes_held_after_waking.hold();
+    slice.domain.gate().pause_by_user(&source.0,alondra_core::now_millis()).unwrap();
+    slice.domain.subscribe().wait_for(|_|paused_by_the_user(&slice)).await.unwrap();
+    request_move(&slice);
+    assert_eq!(settled_move(&slice).await,"done");
+    drop(held);
+    let state=slice.domain.state().unwrap();
+    let mut facts=crate::engine::EngineOf::engine(&*slice.domain).start_facts(&state).unwrap();
+    facts.get_mut(&task).unwrap().held=false;
+    assert!(!state.react(&facts).contains(&alondra_domain_model::Reaction::Ask(task.clone(),alondra_domain_model::StartProblem::NodeClosed)),"{:?}",facts[&task]);
+    slice.domain.stop_sdk_owners();
+}

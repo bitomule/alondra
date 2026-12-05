@@ -1983,6 +1983,7 @@ pub(crate) fn apply(
                 && (selection.requested != original.requested
                     || selection.requested_reasoning_effort != original.requested_reasoning_effort
                     || selection.account != original.account
+                    || selection.account_pinned != original.account_pinned
                     || selection.paid_account_grant != original.paid_account_grant
                     || selection.allow_model_substitution != original.allow_model_substitution
                     || selection.substitution_was_edited != original.substitution_was_edited)

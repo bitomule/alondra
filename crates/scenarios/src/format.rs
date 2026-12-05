@@ -37,6 +37,14 @@ pub struct World {
     /// The Claude accounts set up in Settings, by id, each signed in: `default` is Claude's own.
     #[serde(default = "World::default_accounts")]
     pub accounts: Vec<String>,
+    /// The Claude accounts read the conversations of their own folder only: none resumes a
+    /// session another one started. By default they all read the same conversations.
+    #[serde(default)]
+    pub separate_conversations: bool,
+    /// The user turned on moving a node to another account when its own runs out. Off by default,
+    /// as on a new Mac.
+    #[serde(default)]
+    pub moving: bool,
     /// The release the daemon runs until an `update` installs this one.
     #[serde(default = "alondra_engine_sdk::sdk_owner::backend::this_release")]
     pub release: String,
@@ -123,6 +131,8 @@ impl Default for World {
             langs: Self::default_langs(),
             repository: Self::default_repository(),
             accounts: Self::default_accounts(),
+            separate_conversations: false,
+            moving: false,
             release: alondra_engine_sdk::sdk_owner::backend::this_release(),
             context_window: None,
             start_watch: false,
@@ -233,6 +243,13 @@ pub enum Step {
     LoginExpired { #[serde(default = "Step::default_account")] account: String },
     /// The user signed in to `account` again.
     LoginRestored { #[serde(default = "Step::default_account")] account: String },
+    /// The weekly limit of `account` refuses every turn on it, and resets `resets_in` from now; its
+    /// usage reading says its week is used up.
+    WeeklyLimit { account: String, resets_in: String },
+    /// The usage reading of `account` says it used `used` (0 to 1) of its week from now on.
+    WeeklyUsage { account: String, used: f64 },
+    /// The user moves `task` to `account` from the task's screen, as `alondra move` does.
+    MoveTask { task: String, account: String },
     /// The process of the SDK host of `task` dies.
     HostExit { task: String },
     /// The user presses `action` (`pause`, `resume`...) that the task's screen offers for `task` or
@@ -460,7 +477,8 @@ pub enum Expect {
     WorktreeFile { task: String, path: String, #[serde(default)] text: Option<String>, #[serde(default)] png: Option<[u32; 2]> },
     /// How many SDK hosts the daemon started for `task`, how many of them run now, and how many
     /// Claude sessions they held between them. Without `started`, any number of starts holds.
-    Hosts { task: String, #[serde(default)] started: Option<usize>, running: usize, sessions: usize },
+    /// With `last_account`, the last host started for `task` ran on that account.
+    Hosts { task: String, #[serde(default)] started: Option<usize>, running: usize, sessions: usize, #[serde(default)] last_account: Option<String> },
     /// The first request of the last host started for `task` wrote at most `max` tokens to the
     /// prompt cache.
     CacheWritten { task: String, max: u64 },
@@ -499,7 +517,7 @@ impl Scenario {
         parse_duration(&scenario.max_virtual)?;
         for step in &scenario.steps {
             match step {
-                Step::Advance { by } => drop(parse_duration(by)?),
+                Step::Advance { by } | Step::WeeklyLimit { resets_in: by, .. } => drop(parse_duration(by)?),
                 Step::Github(GithubChange::RateLimit { lasts }) => drop(parse_duration(lasts)?),
                 Step::Rest { max } => drop(parse_duration(max)?),
                 _ => {}

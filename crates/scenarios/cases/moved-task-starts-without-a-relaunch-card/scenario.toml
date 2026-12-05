@@ -1,0 +1,210 @@
+# spec: problem-cards.moved-task-start/moved-task-waits-for-a-slot-without-a-card
+# spec: problem-cards.moved-task-start/moved-task-starts-at-once
+# spec: problem-cards.moved-task-start/moved-task-start-survives-a-restart
+name = "a task the user moves to another account while every slot is taken waits for one without a card asking to relaunch it, and starts there by itself once a slot frees; one moved while a slot is free starts there at once"
+max_virtual = "2h"
+
+[world]
+accounts = ["default", "work", "spare"]
+moving = true
+
+[[step]]
+do = "request"
+text = "Write the API reference"
+task = "t1"
+title = "Write the API reference"
+
+[[step]]
+do = "node"
+task = "t1"
+account = "work"
+model = "demo-model"
+
+[[step]]
+do = "task"
+id = "t2"
+title = "Write the changelog"
+
+[[step]]
+do = "node"
+task = "t2"
+account = "default"
+model = "demo-model"
+
+[[step]]
+do = "conversation"
+task = "t2"
+tokens = 50000
+
+[[step]]
+do = "turn_end"
+task = "t2"
+
+# Its cache outlives this limit, so Alondra leaves it on "default" by itself.
+[[step]]
+do = "weekly_limit"
+account = "default"
+resets_in = "50m"
+
+[[step]]
+do = "turn_end"
+task = "t2"
+
+[[step]]
+do = "node_limit"
+count = 1
+
+[[step]]
+do = "move_task"
+task = "t2"
+account = "work"
+
+[[step]]
+do = "advance"
+by = "1m"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "the-moved-task-waits-for-a-slot-without-a-card"
+
+[[step.expect]]
+check = "no_cards"
+task = "t2"
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "Starts when there is room"
+
+[[step.expect]]
+check = "hosts"
+task = "t2"
+started = 1
+running = 0
+sessions = 1
+last_account = "default"
+
+[[step]]
+do = "restart"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "after-a-restart-the-moved-task-still-waits-without-a-card"
+
+[[step.expect]]
+check = "no_cards"
+task = "t2"
+
+[[step.expect]]
+check = "hosts"
+task = "t2"
+started = 1
+running = 0
+sessions = 1
+last_account = "default"
+
+[[step]]
+do = "node_limit"
+count = 2
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "the-moved-task-starts-on-work"
+
+[[step.expect]]
+check = "hosts"
+task = "t2"
+started = 2
+running = 1
+last_account = "work"
+sessions = 2
+
+[[step.expect]]
+check = "no_cards"
+task = "t2"
+
+[[step]]
+do = "node_limit"
+count = 5
+
+[[step]]
+do = "task"
+id = "t3"
+title = "Write the release notes"
+
+[[step]]
+do = "node"
+task = "t3"
+account = "spare"
+model = "demo-model"
+
+[[step]]
+do = "conversation"
+task = "t3"
+tokens = 50000
+
+[[step]]
+do = "turn_end"
+task = "t3"
+
+[[step]]
+do = "weekly_limit"
+account = "spare"
+resets_in = "50m"
+
+[[step]]
+do = "turn_end"
+task = "t3"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "the-second-task-waits-on-the-limit-of-spare"
+
+[[step.expect]]
+check = "hosts"
+task = "t3"
+started = 1
+running = 0
+last_account = "spare"
+sessions = 1
+
+[[step]]
+do = "move_task"
+task = "t3"
+account = "work"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "the-second-task-starts-on-work-at-once"
+
+[[step.expect]]
+check = "hosts"
+task = "t3"
+started = 2
+running = 1
+last_account = "work"
+sessions = 2
+
+[[step.expect]]
+check = "no_cards"
+task = "t3"
