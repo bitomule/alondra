@@ -153,8 +153,8 @@ impl<'a> Engine<'a> {
         self.port.settle_overdue(self.domain, now);
     }
 
-    pub fn render_message(&self, state: &DomainState, message: &OutboxMessage) -> String {
-        self.port.render_message(state, message)
+    pub fn render_message(&self, home: &Path, state: &DomainState, message: &OutboxMessage) -> String {
+        self.port.render_message(home, state, message)
     }
 
     pub fn last_words(&self, agent: &AgentId) -> Option<String> {

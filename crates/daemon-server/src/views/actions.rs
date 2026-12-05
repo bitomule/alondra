@@ -401,7 +401,7 @@ async fn execute_inner(
     if !matches!(request.client.as_str(), "ios" | "mac" | "tui") || !alondra_core::operation_id::valid_action_id(&request.command_id) {
         return Ok(error_value_lang(lang, "invalid_input", "invalid action request"));
     }
-    let attachments = match resolve_attachments(home, &request.input.attachments) {
+    let attachments = match resolve_attachments(home, &attached_ids(&request.input)) {
         Ok(attachments) => attachments,
         Err(_) => return Ok(rejected_field(lang, "attachments", "An attachment is no longer available")),
     };
@@ -2067,6 +2067,19 @@ fn with_result(mut reply: Value, lang: Lang, action: Option<&ActionId>, accepted
     };
     reply["result"] = json!(outcome);
     reply
+}
+
+/// The uploads an action carries: its `attachments`, plus the ones a form names in its own
+/// `attachments` field, where the TUI of earlier releases put them.
+fn attached_ids(input: &ActionInput) -> Vec<String> {
+    let mut ids = input.attachments.clone();
+    let named = input.fields.get("attachments").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str);
+    for id in named {
+        if !ids.iter().any(|seen| seen == id) {
+            ids.push(id.to_owned());
+        }
+    }
+    ids
 }
 
 fn resolve_attachments(
@@ -4441,11 +4454,36 @@ for line in sys.stdin:
             let message = domain.store().lock().unwrap().pending_messages().unwrap().into_iter()
                 .find(|message| message.interaction_id.as_deref() == Some("decide") && message.recipient_kind == recipient_kind)
                 .unwrap_or_else(|| panic!("{recipient_kind} is told the card was answered"));
-            let told = crate::domain_transport::render(&state, &message);
+            let told = crate::domain_transport::render(&home.0, &state, &message);
             assert!(told.ends_with("Hazlo tú"), "{recipient_kind}: {told}");
             if recipient_kind == "orchestrator" {
                 assert!(told.contains("(card decide)"), "the orchestrator knows which card: {told}");
             }
+        }
+    }
+
+    /// The user attaches a screenshot to a new request in the TUI and sends it: the request keeps the
+    /// file, whether the client names it in the action's `attachments` or, as the TUI of earlier
+    /// releases did, only in the form's `attachments` field.
+    #[tokio::test]
+    async fn a_new_request_keeps_the_files_attached_to_it() {
+        let (home, domain, client) = action_home();
+        let (id, _) = crate::uploads::store(&home.0, "shot.txt", b"the error on screen").unwrap();
+        for (command_id, fields_only) in [("5d1c8e0a-7b3f-4a62-8c19-0e4d2f6a9b31", true), ("9a7e3c52-1d64-4f08-b5a2-6c0e8d4f1a73", false)] {
+            let revision = domain.state().revision;
+            let action = ActionId::new(Verb::NewRequest, "view", revision, None).unwrap();
+            let mut request = action_request(&*domain, command_id, "en", action.to_string(), None,
+                json!({"text": "What is this error?", "attachments": [id.clone()]}));
+            request.client = "tui".into();
+            if !fields_only {
+                request.input.fields.remove("attachments");
+                request.input.attachments = vec![id.clone()];
+            }
+            let applied = execute_action(&*domain, &client, &home.0, "test-device", request, None, || Ok(())).await.unwrap();
+            assert_eq!(applied["outcome"], "applied", "{command_id}: {applied}");
+            let launch = domain.store().lock().unwrap().request_launch(&command_id.into()).unwrap().expect("the request kept its launch");
+            let names: Vec<&str> = launch.attachments.iter().map(|attachment| attachment.name.as_str()).collect();
+            assert_eq!(names, ["shot.txt"], "{command_id}: the file was lost on the way to the request");
         }
     }
 
@@ -4505,7 +4543,7 @@ for line in sys.stdin:
         assert_eq!(answer.inputs["text"], alondra_domain_model::InputValue::Text("STRIPE_KEY written to .env".into()));
         let message = domain.store().lock().unwrap().pending_messages().unwrap().into_iter()
             .find(|message| message.interaction_id.as_deref() == Some("secret")).expect("the node is told");
-        let told = crate::domain_transport::render(&state, &message);
+        let told = crate::domain_transport::render(&home.0, &state, &message);
         assert!(told.ends_with("STRIPE_KEY written to .env") && !told.contains(SECRET), "{told}");
         assert_eq!(files_holding(&home.0, SECRET.as_bytes()), Vec::<std::path::PathBuf>::new(), "the value is in no file of Alondra's");
     }
