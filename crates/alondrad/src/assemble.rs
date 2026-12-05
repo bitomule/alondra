@@ -400,11 +400,12 @@ pub(crate) async fn assemble_with(
     let (merger, pr_poll) = if config.fast_timing {
         (domain_merges::Merger::with(std::time::Duration::from_secs(2), std::time::Duration::from_secs(15 * 60)), std::time::Duration::from_secs(2))
     } else {
-        (domain_merges::Merger::default(), std::time::Duration::from_secs(60))
+        (domain_merges::Merger::default(), alondra_engine_ports::github::PR_POLL)
     };
     tasks.spawn(alondra_engine_github::domain_verdicts::run(merges_domain.clone(), Arc::new(seams.github.merger.clone()), pr_poll));
     tasks.spawn(domain_merges::run(merges_domain, Arc::new(seams.github.merger.clone()), merger));
     tasks.spawn(alondra_engine_github::open_pr_sweep::run(domain.clone(), config.home.clone(), seams.user_home.clone()));
+    tasks.spawn(alondra_engine_github::github_calls::run(domain.clone(), alondra_engine_ports::github_limit::daemon_calls()));
     let github = tasks.spawn(domain_github::run(
         domain,
         Arc::new(seams.github.observer.clone()),

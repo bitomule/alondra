@@ -208,6 +208,7 @@ components! {
     usage_exhausted: Option<LiveUsageExhausted> => scalar, present;
     waits_for_session: bool => scalar, present;
     waits_for_room: bool => scalar, present;
+    github_limited_until: Option<String> => scalar, present;
     launch_refusals: BTreeMap<String, LiveLaunchRefusal> => entries, present;
     start_waits: BTreeMap<String, LiveStartWait> => entries, present;
     pacing: Option<LivePacing> => scalar, present;

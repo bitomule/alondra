@@ -37,6 +37,8 @@ mod task_specs_screen_tests;
 mod spec_map_tests;
 #[path = "usage_hold_tests.rs"]
 mod usage_hold_tests;
+#[path = "github_limit_tests.rs"]
+mod github_limit_tests;
 
 fn inbox_badge(state: &DomainState) -> u32 {
     super::inbox_badge(&alondra_domain_model::ReadIndex::build(state))

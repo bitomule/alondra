@@ -407,6 +407,8 @@ pub enum GithubChange {
     Conflict { number: u64 },
     /// The PR's conflicts are resolved: nothing the base requires is missing.
     Resolve { number: u64 },
+    /// The account spends GitHub's rate limit: GitHub refuses every call for `lasts`, a duration.
+    RateLimit { lasts: String },
 }
 
 #[derive(Debug, Deserialize)]
@@ -438,6 +440,8 @@ pub enum Expect {
     /// The calls Alondra made to GitHub that change something, in order, as `gh` is typed.
     GhCalls { calls: Vec<String> },
     PrMergedInto { pr: u64, branch: String },
+    /// The calls that read pull requests GitHub got since the case started: at least `min`, at most `max`.
+    GithubReads { min: u64, max: u64 },
     /// Pull request `pr` of `repository` is `state` (`open`, `closed` or `merged`) on GitHub.
     PrStateIn { repository: String, pr: u64, state: alondra_domain_model::PrState },
     /// The searches of open PRs and reads of their branches the daemon made, in order.
@@ -514,6 +518,7 @@ impl Scenario {
         for step in &scenario.steps {
             match step {
                 Step::Advance { by } | Step::WeeklyLimit { resets_in: by, .. } => drop(parse_duration(by)?),
+                Step::Github(GithubChange::RateLimit { lasts }) => drop(parse_duration(lasts)?),
                 Step::Rest { max } => drop(parse_duration(max)?),
                 _ => {}
             }

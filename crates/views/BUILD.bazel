@@ -281,3 +281,13 @@ repo_tree()
     )
     for target in ["views_test", "domain_screens_test"]
 ]
+
+filegroup(
+    name = "github_reads_files",
+    srcs = [
+        "src/github_limit_tests.rs",
+        "src/status.rs",
+        "src/tests.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
