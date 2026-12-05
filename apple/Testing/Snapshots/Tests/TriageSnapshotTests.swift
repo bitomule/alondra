@@ -615,7 +615,7 @@ final class TriageSnapshotTests: XCTestCase {
                 state.cards[0].actions.action = action
                 state.cards[0].actions.text = spanish ? "Adelante con el cambio" : "Go ahead with the change"
                 state.cards[0].actions.inFlight = true
-                state.cards[0].actions.stalled = true
+                state.cards[0].actions.connection = .unreachable(.macNotAnswering)
                 state.cards[0].actions.stamp = spanish ? "Enviado" : "Sent"
             }
             let actions = Store(initialState: store.state.cards[0].actions) { ActionFeature() }

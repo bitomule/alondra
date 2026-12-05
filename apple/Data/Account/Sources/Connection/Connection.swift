@@ -250,7 +250,10 @@ public actor Connection {
             case let .routeChanged(route):
                 Task { await monitor.handle(.routeChanged(route)) }
             case .lost:
-                break
+                Task { await monitor.handle(.transportLost) }
+            case let .recovered(route):
+                guard let route else { return }
+                Task { await monitor.handle(.transportRecovered(route)) }
             }
         }
     }
