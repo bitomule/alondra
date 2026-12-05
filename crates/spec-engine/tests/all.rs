@@ -6,6 +6,7 @@ mod decisions;
 mod feature_format;
 mod fingerprints;
 mod ledger;
+mod ledger_merge;
 mod markers;
 mod packet;
 mod parts;

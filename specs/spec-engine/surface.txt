@@ -11,6 +11,7 @@ enum State { Valid, Missing, Stale, Unmet, Failed, Uncovered }
 enum Status { Proposed, Accepted, Rejected, Superseded, Deprecated }
 enum Verdict { Met, Unmet }
 fn evidence_kind(&str) -> EvidenceKind
+fn join_entries(&str, &[u8], &[u8]) -> Result<Vec<u8>, Problem>
 fn load(&dyn Files) -> Result<Project, Vec<Problem>>
 fn matches(&str, &str) -> bool
 fn part_path(&str, &str) -> String
@@ -35,6 +36,7 @@ impl Project: fn packet(&self, &str) -> Result<String, Problem>
 impl Project: fn part(&self, &str) -> Option<&Part>
 impl Project: fn plan(&self, &str, Option<&str>) -> Result<Vec<Run>, Problem>
 impl Project: fn recorded(&self, &str, Kind) -> Option<Recorded>
+impl Project: fn records(&self, &str, Kind) -> Vec<Recorded>
 impl Project: fn report(&self, Option<&TestResults>) -> Report
 impl Project: fn sections(&self) -> &[Section]
 impl Project: fn settings(&self) -> &Settings
