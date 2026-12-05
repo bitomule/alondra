@@ -35,8 +35,8 @@ Feature: A node's agy session lasts across hosts and turns
   Scenario Outline: A stored session is not resumed for another account, another access or a session agy lost
     Given a node whose first host ran a turn and was given a handoff of the conversation so far
     When a later host opens it with <change> and offers "Go on"
-    Then a new session is opened and "alondra/sessionReady" says "resumed" false
-    And the first prompt of the new session is the instructions, the handoff and "Go on", each separated by a blank line
+    Then a new session is opened with the instructions appended to its system prompt, and "alondra/sessionReady" says "resumed" false
+    And the first prompt of the new session is the handoff and "Go on", separated by a blank line
     And the stored session now names the later host's account and access
 
     Examples:
