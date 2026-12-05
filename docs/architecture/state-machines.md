@@ -1969,6 +1969,14 @@ truth = ["memory", "sqlite:provider_execution_owners"]
   `sdk_owner::tests::a_task_on_the_lost_host_card_is_not_taken_over_by_the_gate_until_the_user_answers`; scenario
   `restart-loses-a-host-and-a-retake-brings-it-back` (`retake-failed`).
 
+- **Waiting for space, from a takeover or a replacement**: a takeover (`not_taken`) or the `Owner`'s own
+  `replace_ended_host` whose failure is a full disk (`Failed::no_space`, an `ENOSPC` while binding the new host)
+  puts the task in `waiting_for_space` with no card. The `Owner` does it only while the task still runs on its node
+  (`runs_on`), after `end_dead_host_claims`; any other failure of the replacement goes to `give_up`. The machine
+  watch's sample that measures space again takes it over (`retake_waiting_for_space`) with a host that resumes the
+  same session. Tests: `sdk_owner::tests::a_takeover_the_full_disk_refused_waits_for_space_and_then_resumes_the_same_session`,
+  `sdk_owner::tests::a_replacement_the_full_disk_refused_waits_for_space_and_then_resumes_the_same_session`.
+
 - **Lost for want of a sign-in** (Antigravity): when the host's last batch carries the `authentication_required`
   code of `alondra/accountBlocked`, or of `alondra/inputRefused` before `agy` took the input
   (`provider-antigravity/src/context.rs::signed_out`), the `Driver` keeps `native_signed_out` for that host only
