@@ -11,6 +11,7 @@ inputs = [
   "deploy/brew/release.py",
   "deploy/brew/package-cli.sh",
   "deploy/brew/release.sh",
+  "deploy/brew/upgrade-rehearsal.py",
   "launchd/**",
   ".claude-plugin/**",
   "plugin/.claude-plugin/**",
