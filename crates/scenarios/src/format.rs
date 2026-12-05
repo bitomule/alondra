@@ -181,7 +181,12 @@ pub enum Step {
     CodexNode { task: String, transcripts: Vec<String> },
     /// The task starts on Antigravity, as `CodexNode` starts it on Codex: each host the daemon starts
     /// plays the next of `transcripts`, the frames the Antigravity host passes on from `agy acp`.
-    AntigravityNode { task: String, transcripts: Vec<String> },
+    /// With `account`, it runs on that named account, which reaches Google with the Gemini API key
+    /// it keeps; without, on the default account.
+    AntigravityNode { task: String, transcripts: Vec<String>, #[serde(default)] account: Option<String> },
+    /// The user sets `key` as the key of the named Antigravity account `account` from the accounts
+    /// screen, or removes its key without `key`, as the app does it.
+    AntigravityKey { account: String, #[serde(default)] key: Option<String> },
     /// Something happens on GitHub.
     Github(GithubChange),
     /// The user presses `action` (a verb of the action ids: `merge`, `accept`, `changes`...) on the

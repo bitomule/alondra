@@ -1,7 +1,9 @@
 //! Antigravity accounts as the daemon checks them. Each check starts the account's `agy` (never a
 //! prompt): when the account is added, when its key or access changes, when the user asks for it,
 //! and once a day; in between, what the last check saw stands, so no `agy` starts every round.
-//! A Google or Enterprise account's quota is read with `agy -p /usage` right after its check. A
+//! A Google or Enterprise account's quota is read with `agy -p /usage` right after its check, and a
+//! Gemini API key is first asked of Google's public Gemini API: one it refuses signs the account out
+//! without starting `agy`, which would take any key. A
 //! key goes from the client's action to the account's `0600` file and, from there, only to that
 //! account's `agy`: the domain records that the credential changed, never the key.
 use std::collections::BTreeMap;
@@ -9,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use alondra_core::accounts::{AccountKey, AccountState, AccountStatus, AccountsConfig, Provider};
-use alondra_core::antigravity_account::{self as antigravity, Check, CheckReport, Probe, Secret, Settings, Unavailable, UsageOutcome};
+use alondra_core::antigravity_account::{self as antigravity, Access, Check, CheckReport, KeyVerdict, Probe, Secret, Settings, Unavailable, UsageOutcome};
 use alondra_core::model_selection::AccountModelCatalog;
 use alondra_domain_model::Command;
 use alondra_engine_ports::accounts::Accounts;
@@ -19,7 +21,8 @@ use alondra_engine_ports::Runtime;
 use alondra_engine_kernel_api::sdk_backend::SdkOf as _;
 
 const DAY: alondra_core::Millis = 24 * 60 * 60 * 1000;
-/// How long a check that found no sign-in, or could not tell, stands before the next one.
+/// How long a check that found no sign-in, or could not tell, stands before the next one. A key
+/// Google refused is asked of it again only the next day, like a signed-in account's.
 const HOUR: alondra_core::Millis = 60 * 60 * 1000;
 
 /// How the daemon starts `agy`: found on the `PATH` its nodes get, in the HOME they run in.
@@ -100,6 +103,14 @@ impl Drop for Scratch {
     }
 }
 
+/// Which key `key` keeps, as a digest held only in memory: a check of another key is not this one's.
+fn key_digest(accounts: &dyn Accounts, home: &Path, key: &AccountKey) -> String {
+    match accounts.antigravity_key(home, key) {
+        Ok(Some(secret)) => Sha256::digest(secret.expose().as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect(),
+        Ok(None) | Err(_) => String::new(),
+    }
+}
+
 /// What each account was last checked with and when, by the daemon home it belongs to.
 static CHECKED: Mutex<BTreeMap<(PathBuf, AccountKey), (String, alondra_core::Millis)>> = Mutex::new(BTreeMap::new());
 
@@ -140,18 +151,29 @@ pub(crate) fn observe(domain: &dyn Runtime, home: &Path, config: &AccountsConfig
         let mut status = AccountStatus { provider: key.provider, id: key.account.clone(), name: account.name.clone(), state: AccountState::Disabled,
             native_identity: None, email: None, plan: prior.and_then(|prior| prior.plan.clone()), billing: account.billing.clone(), sign_ins: 0, profile: None,
             antigravity: Some(alondra_core::accounts::AntigravityStatus::of(&settings, key_set)) };
-        if !account.enabled { statuses.push(status); continue; }
+        if !account.enabled {
+            forget(home, &key);
+            statuses.push(status);
+            continue;
+        }
         let installed = agy.as_ref().map(Antigravity::installed).unwrap_or_default();
-        let fingerprint = format!("{}|{key_set}|{installed}", serde_json::to_string(&settings).unwrap_or_default());
+        let saved = port.as_ref().filter(|_| key_set).map(|port| key_digest(&**port, home, &key)).unwrap_or_default();
+        let fingerprint = format!("{}|{key_set}|{saved}|{installed}", serde_json::to_string(&settings).unwrap_or_default());
         let checked = CHECKED.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&(home.to_path_buf(), key.clone())).cloned();
-        let stands = |state: AccountState| if state == AccountState::SignedIn { DAY } else { HOUR };
-        let fresh = checked.is_some_and(|(seen, at)| seen == fingerprint && prior.is_some_and(|prior| now - at < stands(prior.state)))
+        let stands = |prior: &AccountStatus| {
+            let refused = prior.antigravity.as_ref().is_some_and(|status| status.key_refused);
+            if prior.state == AccountState::SignedIn || refused { DAY } else { HOUR }
+        };
+        let fresh = checked.as_ref().is_some_and(|(seen, at)| *seen == fingerprint && prior.is_some_and(|prior| now - *at < stands(prior)))
             && prior.is_some_and(|prior| !matches!(prior.state, AccountState::Unchecked | AccountState::Disabled));
         if fresh || !probe {
             match prior.filter(|prior| prior.state != AccountState::Disabled) {
                 Some(prior) => {
                     status.state = prior.state;
-                    if let (Some(now), Some(before)) = (status.antigravity.as_mut(), prior.antigravity.as_ref()) { now.unavailable = before.unavailable; }
+                    if let (Some(now), Some(before)) = (status.antigravity.as_mut(), prior.antigravity.as_ref()) {
+                        now.unavailable = before.unavailable;
+                        now.key_refused = before.key_refused && now.key_set;
+                    }
                 }
                 None => status.state = AccountState::Unchecked,
             }
@@ -159,9 +181,23 @@ pub(crate) fn observe(domain: &dyn Runtime, home: &Path, config: &AccountsConfig
             continue;
         }
         let folder = alondra_core::accounts::provider_folder(home, &key);
+        let present = folder.as_ref().is_none_or(|folder| folder.is_dir());
+        // Google is asked on a first check (after a start, a saved key or a check the user asked
+        // for) and then once a day: an hourly retry keeps what it last answered.
+        let asks_google = checked.as_ref().is_none_or(|(seen, at)| *seen != fingerprint || now - at >= DAY);
+        let refused = present && settings.access == Access::ApiKey && key_set && if asks_google {
+            port.as_ref().is_some_and(|port| key_refused(&**port, home, &key))
+        } else {
+            prior.and_then(|prior| prior.antigravity.as_ref()).is_some_and(|prior| prior.key_refused)
+        };
+        if let Some(antigravity) = status.antigravity.as_mut() { antigravity.key_refused = refused; }
         let report = match &agy {
-            _ if folder.as_ref().is_some_and(|folder| !folder.is_dir()) => CheckReport { version: None, check: Check::SignedOut },
-            _ if settings.access == alondra_core::antigravity_account::Access::ApiKey && !key_set => CheckReport { version: None, check: Check::SignedOut },
+            _ if !present => CheckReport { version: None, check: Check::SignedOut },
+            _ if settings.access == Access::ApiKey && !key_set => CheckReport { version: None, check: Check::SignedOut },
+            _ if refused => {
+                log!("Antigravity account {} is signed out: Google's public Gemini API refused its key", key.account);
+                CheckReport { version: None, check: Check::SignedOut }
+            }
             Some(agy) => agy.check(home, &key, &settings),
             None => CheckReport { version: None, check: Check::Unavailable(Unavailable::NotInstalled) },
         };
@@ -190,6 +226,16 @@ pub(crate) fn observe(domain: &dyn Runtime, home: &Path, config: &AccountsConfig
         statuses.push(status);
     }
     (statuses, found, checked_now)
+}
+
+/// Whether Google's public Gemini API refuses the Gemini API key the account keeps. A key it cannot
+/// tell about leaves the check to `agy`.
+fn key_refused(accounts: &dyn Accounts, home: &Path, key: &AccountKey) -> bool {
+    match accounts.antigravity_key(home, key) {
+        Ok(Some(secret)) => accounts.check_gemini_key(&secret) == KeyVerdict::Refused,
+        Ok(None) => false,
+        Err(why) => { log!("Antigravity account {} could not read its key to check it: {why}", key.account); false }
+    }
 }
 
 fn catalog(key: &AccountKey, models: Vec<alondra_core::model_selection::CatalogModel>, native_default: Option<String>, now: alondra_core::Millis) -> Option<AccountModelCatalog> {

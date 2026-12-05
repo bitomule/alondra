@@ -678,6 +678,107 @@ fn antigravity_accounts_are_checked_with_their_models_and_usage_only_when_due_an
     assert_eq!(orchestrator.code, "account_unavailable", "the orchestrator never runs on Antigravity");
 }
 
+// spec: antigravity.account-check/a-refused-key-signs-the-account-out
+/// A Gemini API key Google's public Gemini API refuses signs its account out, whether it is refused
+/// when the key is saved or at the account's daily check, and no task starts on the account until a
+/// key Google accepts is saved. The verdict is the double's: no test calls Google.
+#[test]
+fn a_gemini_key_google_refuses_signs_its_account_out_when_saved_and_at_its_daily_check() {
+    use alondra_core::antigravity_account::{Access, Check, CheckReport, KeyVerdict, Secret, Settings, Unavailable};
+    use alondra_core::model_selection::{ModelProfile, TaskSelection};
+    const DAY: alondra_core::Millis = 24 * 60 * 60 * 1000;
+    let f = fixture();
+    let bin = f.user_home.parent().unwrap().join("agy-bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    std::fs::write(bin.join("agy"), "#!/bin/sh\nexit 1\n").unwrap();
+    std::fs::set_permissions(bin.join("agy"), std::fs::Permissions::from_mode(0o700)).unwrap();
+    let domain = Arc::new(crate::wiring::open(&f.home).unwrap());
+    domain.enable_sdk(crate::sdk_backend::SdkBackend { provider: Provider::Claude, origin: None,
+        node: f.claude.executable.clone(), node_sha256: String::new(), host: f.claude.executable.clone(), host_sha256: String::new(),
+        native: f.claude.executable.clone(), native_sha256: String::new(), host_environment: BTreeMap::new(),
+        native_environment: BTreeMap::from([("HOME".into(), f.user_home.display().to_string()), ("PATH".into(), format!("{}:/usr/bin:/bin", bin.display()))]),
+        confinement: None, state_root: f.home.join("hosts"), io_timeout_seconds: 30, installed_native: false, release: crate::sdk_backend::this_release() });
+    let doubles = alondra_engine_doubles::accounts::of(domain.ports());
+    let mut config = AccountsConfig::fresh();
+    config.connect(Provider::Antigravity);
+    let config = config.changed(Provider::Antigravity, &AccountChange::Add { name: "Studio".into(), antigravity: Some(Settings::of(Access::ApiKey)) }).unwrap();
+    std::fs::write(alondra_core::options::path_in(&f.home), config.to_toml()).unwrap();
+    let studio = AccountKey::new(Provider::Antigravity, AccountId::parse("studio").unwrap());
+    let folder = doubles.prepare_antigravity(&f.home, &studio, &f.user_home.join(".gemini")).unwrap().unwrap();
+    doubles.answer_gemini_key("AIza-refused", KeyVerdict::Refused);
+    begin_initial_check(&*domain);
+    assert_eq!(check_current(&*domain, &f.home), alondra_engine_ports::native_probe::Outcome::Finished);
+    let user = Actor::User { user_id: "device:test".into() };
+    let status = |accounts: &[AccountStatus]| accounts.iter().find(|status| status.provider == studio.provider && status.id == studio.account).cloned().unwrap();
+    let refused = |status: &AccountStatus| status.antigravity.as_ref().unwrap().key_refused;
+    let studio_probes = || doubles.antigravity_probes().iter().filter(|probe| probe.launch.environment.get("GEMINI_HOME").map(PathBuf::from) == Some(folder.clone())).count();
+    let launch = || {
+        let mut pinned = TaskSelection::automatic(ModelProfile::Implementation);
+        pinned.account = Some(studio.clone());
+        pinned.paid_account_grant = Some(studio.clone());
+        select_for_launch(&*domain, &f.home, &pinned, alondra_core::now_millis())
+    };
+
+    set_credential_authorized(&*domain, &f.home, &user, &studio, Some(Secret::new("AIza-refused".into())), || Ok(())).unwrap();
+    assert_eq!(check_current(&*domain, &f.home), alondra_engine_ports::native_probe::Outcome::Finished);
+    let saved = status(&domain.read().state().accounts);
+    assert_eq!(saved.state, AccountState::SignedOut, "a key Google refuses as it is saved signs the account out");
+    assert!(refused(&saved), "and the account says its key was refused");
+    assert_eq!(studio_probes(), 0, "no agy starts with a key Google refused");
+    assert!(launch().is_err(), "no task starts on the account");
+
+    set_credential_authorized(&*domain, &f.home, &user, &studio, Some(Secret::new("AIza-accepted".into())), || Ok(())).unwrap();
+    assert_eq!(check_current(&*domain, &f.home), alondra_engine_ports::native_probe::Outcome::Finished);
+    let accepted = status(&domain.read().state().accounts);
+    assert_eq!(accepted.state, AccountState::SignedIn);
+    assert!(!refused(&accepted));
+    assert!(launch().is_ok(), "a key Google accepts lets tasks start on the account again");
+
+    doubles.answer_gemini_key("AIza-accepted", KeyVerdict::Refused);
+    let (checks, known, now) = (doubles.gemini_checks(), domain.read().state().accounts.clone(), alondra_core::now_millis());
+    let (later_today, _, _) = crate::antigravity_accounts::observe(&*domain, &f.home, &config, &known, now + DAY / 2, true);
+    assert_eq!((status(&later_today).state, doubles.gemini_checks()), (AccountState::SignedIn, checks), "the key is not asked of Google again within the day");
+    let (next_day, _, checked) = crate::antigravity_accounts::observe(&*domain, &f.home, &config, &known, now + DAY + 1, true);
+    assert_eq!(status(&next_day).state, AccountState::SignedOut, "the daily check signs out an account whose key Google now refuses");
+    assert!(refused(&status(&next_day)));
+    crate::antigravity_accounts::remember(&f.home, checked);
+    let asked = doubles.gemini_checks();
+    let (hours_later, _, _) = crate::antigravity_accounts::observe(&*domain, &f.home, &config, &next_day, now + DAY + 2 * 60 * 60 * 1000, true);
+    assert_eq!((status(&hours_later).state, refused(&status(&hours_later)), doubles.gemini_checks()), (AccountState::SignedOut, true, asked),
+        "a refused key is not asked of Google again until its next daily check");
+    let (day_after, _, checked) = crate::antigravity_accounts::observe(&*domain, &f.home, &config, &next_day, now + 2 * DAY + 2, true);
+    assert_eq!(doubles.gemini_checks(), asked + 1, "the next daily check asks Google again");
+    assert!(refused(&status(&day_after)));
+    crate::antigravity_accounts::remember(&f.home, checked);
+
+    let switched_off = config.changed(Provider::Antigravity, &AccountChange::Disable { account: studio.account.clone() }).unwrap();
+    let (off, _, _) = crate::antigravity_accounts::observe(&*domain, &f.home, &switched_off, &day_after, now + 2 * DAY + 3, true);
+    assert_eq!(status(&off).state, AccountState::Disabled);
+    let asked = doubles.gemini_checks();
+    let (back_on, _, checked) = crate::antigravity_accounts::observe(&*domain, &f.home, &config, &off, now + 2 * DAY + 4, true);
+    assert_eq!((status(&back_on).state, refused(&status(&back_on)), doubles.gemini_checks()), (AccountState::SignedOut, true, asked + 1),
+        "an account turned off and on again within the day asks Google again, and stays signed out on a refused key");
+    crate::antigravity_accounts::remember(&f.home, checked);
+
+    doubles.set_antigravity_key(&f.home, &studio, Some(&Secret::new("AIza-replaced".into()))).unwrap();
+    doubles.answer_gemini_key("AIza-replaced", KeyVerdict::Accepted);
+    let mut recorded = back_on.clone();
+    recorded.iter_mut().filter(|account| account.provider == studio.provider && account.id == studio.account).for_each(|account| account.state = AccountState::Unchecked);
+    let (replaced, _, _) = crate::antigravity_accounts::observe(&*domain, &f.home, &config, &recorded, now + 2 * DAY + 5, true);
+    assert_eq!((status(&replaced).state, refused(&status(&replaced)), doubles.gemini_checks()), (AccountState::SignedIn, false, asked + 2),
+        "a replaced key is asked of Google even when a check of the old key was remembered after the new one was saved");
+
+    doubles.answer_antigravity(Some(&folder), CheckReport { version: None, check: Check::Unavailable(Unavailable::NotInstalled) });
+    set_credential_authorized(&*domain, &f.home, &user, &studio, Some(Secret::new("AIza-later".into())), || Ok(())).unwrap();
+    assert_eq!(check_current(&*domain, &f.home), alondra_engine_ports::native_probe::Outcome::Finished);
+    let unavailable = domain.read().state().accounts.clone();
+    assert_eq!(status(&unavailable).state, AccountState::Unavailable);
+    let (asked, probes, at) = (doubles.gemini_checks(), studio_probes(), alondra_core::now_millis());
+    let (hour_later, _, _) = crate::antigravity_accounts::observe(&*domain, &f.home, &config, &unavailable, at + 2 * 60 * 60 * 1000, true);
+    assert_eq!((status(&hour_later).state, studio_probes(), doubles.gemini_checks()), (AccountState::Unavailable, probes + 1, asked),
+        "the hourly retry of an account that could not be checked starts agy and asks Google nothing");
+}
+
 // spec: antigravity.key/key-goes-only-with-the-written-change
 // spec: antigravity.key/re-added-account-starts-without-a-key
 #[test]

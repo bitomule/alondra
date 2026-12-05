@@ -1941,12 +1941,13 @@ truth = ["sqlite:launch_queue", "sqlite:task_queue_pauses", "file:admission.json
 ```toml state-machine
 id = "M-ENGINE-4"
 code = ["crates/engine-sdk/src/sdk_owner.rs::Owners", "crates/engine-sdk/src/sdk_owner.rs::Driver", "crates/engine-sdk/src/sdk_owner.rs::take_over_unowned"]
-truth = ["memory", "sqlite:provider_execution_owners"]
+truth = ["memory", "sqlite:provider_execution_owners", "file:agy-key-generation.json"]
 ```
 
-- **Kind**: composite, implicit. **Defined in**: `Owners` (`sdk_owner.rs:2761-2797`), `Driver` (`:221-292`),
-  `Owner` (`:2501-2758`) and the owner generation in the store (`store-sqlite/src/owner.rs:742-757`;
-  `reserve_owner` does a compare-and-swap). Also the folder's `host.lock` and the `stopped-by-alondra` mark.
+- **Kind**: composite, implicit. **Defined in**: `Owners` (`sdk_owner.rs:3113-3155`), `Driver` (`:277-376`),
+  `Owner` (`:2785-3048`) and the owner generation in the store (`store-sqlite/src/owner.rs:742-757`;
+  `reserve_owner` does a compare-and-swap). Also the folder's `host.lock`, the `stopped-by-alondra` mark and
+  `agy-key-generation.json`, the generation of the account's key the host's `agy` started with.
 - **States per task**:
 
 | State | Encoding |
@@ -1984,6 +1985,47 @@ truth = ["memory", "sqlite:provider_execution_owners"]
   (`domain-model/src/lifecycle.rs::record_host_lost`) marks the task's account signed out, so no new work starts on
   it, and words the host-lost card as a sign-in problem (`SystemCard::HostLost { signed_out: true }`); its way out
   is the same retake. A stored command or card without the field reads `false`.
+
+- **Lost because the user removed the account's key** (Antigravity): `accounts::set_credential_authorized` deletes
+  the key file, commits `RecordAccountCredential { set: false }`, and only then `stop_nodes_of` asks
+  `SdkHosts::stop_signed_out` for each unfinished task of the account. `sdk_owner::Hosts::stop_signed_out` holds the
+  task in hand, stops the owner's host and its whole group (`stop_sdk_host`), and records
+  `lost_on(…, signed_out: true)` before letting go, so no takeover starts a host in between; the task then waits on
+  the same sign-in card, whose way out is the retake once the account has a key. A host this daemon does not own is
+  left alone (`false`). A host no owner of this daemon held when the key went (a daemon that died between the commit
+  and the stop finds it on its next start) is caught as it is taken over: `sdk_owner::hand_over`, which every
+  takeover passes through (`adopt_all`, `take_again`, `take_over_unowned`, `adopt_for_transition`,
+  `account_move::finish`, `bg_handover::finish`), asks `started_with_a_removed_key`: the account keeps no key and the
+  host's `agy` started with one, which its folder's `agy-key-generation.json` says, or, for a folder that names none,
+  an API key account, which cannot run without one (a Cloud project on Google's application default credentials
+  never reads as such). Instead of giving the host an owner it then holds the task in hand, marks the stop as
+  Alondra's, stops the host and records the same `lost_on(…, signed_out: true)`. A removal that commits while the
+  host is handed over is read again once its owner holds it, and `Hosts::stop_signed_out` stops it then; `hand_over`
+  answers whether an owner still holds the host, so a host the removal's own stop ended first is never told as taken
+  over (its sign-in card stays open). Tests:
+  `sdk_owner::tests::antigravity_tests::removing_a_key_stops_the_accounts_running_node_and_its_task_waits_for_a_sign_in`,
+  `sdk_owner::tests::antigravity_tests::a_key_removed_while_no_daemon_ran_stops_the_host_the_next_one_finds`;
+  scenario `antigravity-key-removed-holds-its-task`.
+
+- **Renewed for a replaced key** (Antigravity): `Driver::new` reads the generation of the account's
+  credential (`AccountStatus::sign_ins`, which `RecordAccountCredential`, a new identity or a sign-in after a sign-out
+  move on) when the account keeps a key. While it differs from the current one (`key_replaced`), the driver hands
+  the host no new input; once the turn under way ended and the host has nothing unread, `renew_for_a_new_key` sets
+  `releases` when the node may rest, or `renews_key`, which `host_to_replace` takes as a host to replace:
+  `replace_ended_host` starts a host whose `agy` reads the new key and resumes the same session. Every host started
+  (`start_bound`, `launch_admitted`, the replacement in `take_host_into`) names that generation in its folder
+  (`agy-key-generation.json`, `Driver::keep_key_generation`), and a host whose folder cannot keep it does not start
+  (`end_launched`); a daemon that adopts a live host after a restart reads it there
+  (`Driver::adopted_key_generation`), so a key replaced before the restart renews the adopted host the same way. A
+  folder that names none, a host started by an earlier release, reads as an older key: that host is renewed once its
+  turn ends. The owner of an adopted host takes the task's first pending
+  input as the one handed to it; `only_unsent_input` counts one whose permit the owner still holds as never handed,
+  so an input that waits for the renewal does not hold it back (nor the replacement of a host of another release).
+  Tests:
+  `sdk_owner::tests::antigravity_tests::a_replaced_key_reaches_the_next_turn_and_leaves_the_running_one_to_its_end`,
+  `sdk_owner::tests::antigravity_tests::a_key_replaced_before_a_restart_reaches_the_adopted_nodes_next_turn`,
+  `sdk_owner::tests::antigravity_tests::a_restarted_daemon_takes_over_a_keyed_host_and_its_next_turn_stays_in_the_same_agy`
+  (the same key keeps the adopted agy), `sdk_owner::tests::antigravity_tests::a_restarted_daemon_takes_over_a_cloud_project_host_without_a_key`.
 
 - **Paths that create or adopt a host**:
   - `start_bound` / `launch_prepared` (`:481`, `:730`);
@@ -2358,6 +2400,10 @@ decides = "pace"
 [[timer]]
 name = "HOUR"
 where = "crates/daemon-engine/src/antigravity_accounts.rs"
+decides = "pace"
+[[timer]]
+name = "GEMINI_TIMEOUT"
+where = "crates/system/src/antigravity_account.rs"
 decides = "pace"
 [[timer]]
 name = "STOPPED_FOR_MS"
@@ -4724,6 +4770,7 @@ Inventory (helpers: `foundation/src/save.rs:9` `save::atomic` does fsync of the 
 | ~~`closed-task-nodes.json`~~ (until G2, #552) | — | Replaced by `Task.released` in `task_released_nodes`, written by the commit of `ReleaseTask`/`RecordNodeEnd` | A daemon that starts deletes the old file; a task whose entry it held is caught by `holder()` (F-STORE-4) |
 | `orchestrator.json` (`engine-orchestrator/src/domain_orchestrator.rs:125-131`) | tmp+rename without fsync | Yes, after the batch claim (`:509` → `:528`) | Yes, `repair_incomplete` (`domain_orchestrator/recovery.rs:26`); unreadable → retries every 5 s |
 | `admission.json` (`engine-admission/src/admission.rs:304-310`) | `save::atomic` | Partial (pauses in SQLite first) | `pauses.rs:111-133` prunes `owed/resumed` |
+| `antigravity/<instance>/agy-key-generation.json` (`engine-sdk/src/sdk_owner.rs`, `Driver::keep_key_generation`), only for a host whose account keeps a key | `save::atomic`; a host whose folder cannot keep it does not start (`end_launched`) | No | Read at every takeover (`hand_over` → `started_with_a_removed_key`: the account keeps no key and the file exists → the host is stopped and the task waits for a sign-in) and when a live host is adopted (`Driver::adopted_key_generation`: the account keeps a key and the file names another generation, or none, a host of an earlier release → renewed once its turn ends) |
 | `sdk/<instance>/launch-options.json` (`daemon-engine-model/src/launch.rs:136`) | `save::atomic` | Partial (`selection`), JSON before the commit (`engine-sdk/src/provider_transition.rs:472-473`) | Not confirmed |
 | `domain-capabilities.json` (`engine-kernel/src/domain_runtime/capabilities.rs:93-127`) | atomic with folder fsync | Derived; pruned against SQLite on load | Yes; unreadable → **does not start** |
 | `options.toml` + `options.pending` (`engine-kernel-api/src/settings_projection.rs`) | two phases with a receipt in SQLite | Yes | Yes, `provider_settings::recover_store` |
@@ -4799,6 +4846,10 @@ machine = "M-CLIENTS-R7"
 name = "direct-macs.json"
 writer = "crates/client-transport/src/direct_client.rs"
 machine = "M-CLIENTS-R7"
+[[file]]
+name = "agy-key-generation.json"
+writer = "crates/engine-sdk/src/sdk_owner.rs"
+machine = "M-ENGINE-4"
 [[file]]
 name = "domain-capabilities.json"
 writer = "crates/engine-kernel/src/domain_runtime/capabilities.rs"
@@ -6746,6 +6797,7 @@ variants = ["Unchecked", "SignedIn", "SignedOut", "Unavailable", "Disabled", "Po
 - **Source of truth**: `options.toml` (`enabled`, order, policy) plus the native probe. The domain stores the snapshot (`RecordAccounts`) and each probe replaces it whole.
 - **Transitions**: `PolicyRefused` is entered only by `RecordAccountPolicyRefused` (a provider refusing the account's native policy before any work) from `SignedIn`/`Unchecked`; `record_accounts` (`claude_access.rs`) keeps it while a probe reports `SignedIn`/`Unchecked` with the same identity and billing, and any other fact (another identity or billing, signed out, unavailable, turned off then on again) closes it; no timer does. Otherwise any state to any other on each probe; `Disabled` if `enabled=false`; `Unavailable` if the probe fails (`:166`, `:559`); `Unchecked` at startup or on re-enable (`:895-897`).
 - **Concurrency (fence)**: the probe commit compares `accounts`, configuration versions and `options.toml` with the snapshot taken before (`commit_probe`, `:333-345`); if they changed, `stale_probe` and it is repeated. It does not include usage (`account_usage`), on purpose: readings are ordered by measurement time in `record` (F-PROV-1, fixed).
+- **Antigravity**: produced by `antigravity_accounts::observe`. An `api_key` account whose key Google's public Gemini API refuses (HTTP 400, 401 or 403, `KeyVerdict::of_status`; any other answer, or none, leaves the check to `agy`) reads `SignedOut` with `AntigravityStatus::key_refused`, without starting `agy`. Google is asked on a first check (after a start, a saved key, which `set_credential_authorized` makes by calling `forget`, a check the user asked for, or the account turned back on: a disabled account's round calls `forget`) and then once a day (`asks_google` in `observe`). What a check was made with (`fingerprint`) holds the settings, a digest of the saved key (`key_digest`, in memory only) and the installed `agy`, so another key or another `agy` is a first check even when a round that checked the old key was remembered after the new one was saved; an hourly retry of an account that could not be checked keeps the last answer. A refused key's check stands a day (`DAY`), like a signed-in account's, while other signed-out or unavailable checks stand an hour (`HOUR`); the cache of checks (`CHECKED`) is memory, so the first probing round after a start checks every account again. The flag is carried over while the check stands and the account still keeps a key (`observe`), and is stored with the snapshot (`serde` default `false`). Its ways out: another key saved, the next daily check, a check the user asks for, or the account turned off and on again, each of which asks Google again. Test: `accounts::tests::a_gemini_key_google_refuses_signs_its_account_out_when_saved_and_at_its_daily_check`.
 - **Missing**: no native error of a node (401, "login expired") changes the state; that is the scope of the expired provider login work.
 
 ### M-PROV-13 · Usage and limit of each account

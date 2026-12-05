@@ -4,7 +4,7 @@
   "view": "accounts",
   "key": "accounts",
   "client": "ios",
-  "version": "v41dffd640058e473",
+  "version": "va2f6172441a641d8",
   "cursor": "cursor-1",
   "title": "Accounts",
   "status": {
@@ -218,7 +218,7 @@
               "attachments": false,
               "confirm": {
                 "title": "Remove the key of Studio?",
-                "message": "Alondra deletes the key from this Mac, and the account stays signed out until you set one again.",
+                "message": "Alondra deletes the key from this Mac and stops the nodes running on this account right away. The account stays signed out until you set a key again.",
                 "button": "Remove key"
               },
               "enabled": true,

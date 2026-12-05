@@ -138,3 +138,9 @@ Feature: The key of an Antigravity account from the Mac and iPhone apps
     Given the Mac's settings of an account with a key, one without, and one whose key was just saved and checked, in English and in Spanish
     When their captures are looked at
     Then each shows the key state, the secure field and its buttons, without text cut off or overlapping, and the Spanish one reads in Spanish
+
+  @id:remove-confirmation-says-running-nodes-stop
+  Scenario: The confirmation to remove a key says the account's running nodes stop
+    Given a named "api_key" account with a key
+    When the user is asked to confirm "Remove key"
+    Then the confirmation says that nodes running on the account stop now

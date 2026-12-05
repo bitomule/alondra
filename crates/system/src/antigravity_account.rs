@@ -375,3 +375,26 @@ pub fn usage(probe: &ProbeSpec) -> Result<UsageOutcome, String> {
 #[cfg(test)]
 #[path = "antigravity_account_tests.rs"]
 mod tests;
+
+/// Google's public Gemini API, asked for one model: what it answers says only whether it takes the
+/// key, which goes in a header so no URL or log holds it.
+const GEMINI_MODELS: &str = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1";
+const GEMINI_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// Asks the public Gemini API whether it takes `secret`, decided by the HTTP status alone.
+pub fn check_gemini_key(secret: &Secret) -> antigravity::KeyVerdict {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .tls_config(ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).build())
+        .timeout_global(Some(GEMINI_TIMEOUT))
+        .max_redirects(0)
+        .http_status_as_error(false)
+        .build()
+        .into();
+    match agent.get(GEMINI_MODELS).header("x-goog-api-key", secret.expose()).call() {
+        Ok(response) => antigravity::KeyVerdict::of_status(response.status().as_u16()),
+        Err(error) => {
+            log!("the public Gemini API did not answer the check of a key: {error}");
+            antigravity::KeyVerdict::Unknown
+        }
+    }
+}

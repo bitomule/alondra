@@ -312,3 +312,16 @@ fn the_host_and_the_daemon_share_the_credential_variables_and_the_key_file_rule(
         }
     }
 }
+
+/// Whether Google's public Gemini API takes a key is read from the HTTP status of its answer alone:
+/// a wrong, revoked or blocked key is refused, and a limit or an outage says nothing of the key.
+#[test]
+fn a_gemini_key_is_judged_by_the_status_of_the_answer_alone() {
+    for (status, verdict) in [
+        (200, KeyVerdict::Accepted),
+        (400, KeyVerdict::Refused), (401, KeyVerdict::Refused), (403, KeyVerdict::Refused),
+        (404, KeyVerdict::Unknown), (429, KeyVerdict::Unknown), (500, KeyVerdict::Unknown), (503, KeyVerdict::Unknown),
+    ] {
+        assert_eq!(KeyVerdict::of_status(status), verdict, "{status}");
+    }
+}

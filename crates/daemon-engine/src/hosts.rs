@@ -39,6 +39,10 @@ impl Hosts<'_> {
         self.port.stop(self.domain, agent)
     }
 
+    pub fn stop_signed_out(&self, task: &TaskId, agent: &AgentId, why: &str) -> Result<bool, Failed> {
+        self.port.stop_signed_out(self.domain, task, agent, why)
+    }
+
     pub fn requeue(&self, task: &TaskId) {
         self.port.requeue(self.domain, task);
     }

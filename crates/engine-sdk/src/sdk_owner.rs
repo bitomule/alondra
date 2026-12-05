@@ -186,8 +186,43 @@ pub(crate) fn take_over_unowned(domain: &Arc<dyn Runtime>, backend: &SdkBackend,
         return Ok(());
     }
     let driver = adopt(Arc::clone(domain), backend, task.clone(), plugin)?;
-    domain.add_sdk_owner(Owner::spawn(driver));
+    hand_over(domain, driver);
     Ok(())
+}
+
+/// Hands a host this daemon took over to an owner, unless its `agy` started with a key its
+/// Antigravity account no longer keeps (the key was removed while no owner of this daemon held the
+/// host, or by a daemon that ended before it stopped it): that host is stopped, and the task waits
+/// for the account to be signed in again, as `Hosts::stop_signed_out` leaves it. A removal that
+/// commits while the host is handed over is read again once its owner holds it. Whether an owner
+/// now holds the host.
+pub(crate) fn hand_over(domain: &Arc<dyn Runtime>, mut driver: Driver) -> bool {
+    let folder = driver.worker.state_directory().to_path_buf();
+    if !started_with_a_removed_key(&**domain, &driver.task, &folder) {
+        let (task, agent) = (driver.task.clone(), driver.agent.clone());
+        domain.add_sdk_owner(Owner::spawn(driver));
+        if !started_with_a_removed_key(&**domain, &task, &folder) {
+            return true;
+        }
+        use alondra_engine_ports::hosts::SdkHosts as _;
+        if let Err(failed) = Hosts.stop_signed_out(&**domain, &task, &agent, "the key of its account was removed") {
+            log!("the SDK host of {task}, whose account's key was removed as it was taken over, did not stop: {}", failed.why);
+        }
+        // The removal's own stop may have ended the host first: whether an owner holds it is the answer.
+        return domain.owns_sdk_host(&agent);
+    }
+    let task = driver.task.clone();
+    // In hand from the stop until the loss is recorded: no takeover starts a host in between.
+    let held = InHand::new(domain, &task);
+    mark_stopped_by_alondra(driver.worker.state_directory());
+    if let Err(failed) = driver.stop() {
+        log!("the SDK host of {task}, whose account's key was removed, did not stop: {}", failed.why);
+    }
+    drop(driver);
+    lost_on(&**domain, &task, "the key of its account was removed", true);
+    drop(held);
+    log!("{task} was not taken over: the key of its account was removed, and it waits for the account to be signed in again");
+    false
 }
 
 /// One execution's owner: its worker and the task whose dispatches and controls only it claims.
@@ -277,6 +312,12 @@ pub struct Driver {
     /// The node rests with nothing in its host: the host closes and no other takes its place until
     /// the task has something to do.
     pub releases: bool,
+    /// The generation of its account's key when this host started, for an Antigravity account that
+    /// keeps one: `agy` reads its key only as it starts.
+    key_generation: Option<u64>,
+    /// The account's key was replaced and the turn this host ran ended: a host that resumes the
+    /// session takes its place, and its `agy` starts with the new key.
+    renews_key: bool,
     /// This host resumes a released session and has not been handed its work yet: since when.
     resuming_since: Option<Instant>,
     /// This host resumes a released session that has not started a turn: what it was handed may
@@ -684,6 +725,11 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
         return Err(Failed::new("the daemon died after the admission's commit".into()));
     }
     let mut driver = Driver::new(domain, worker, scope, launch.task, agent);
+    if let Err(failed) = driver.keep_key_generation() {
+        let (directory, runtime) = (driver.worker.state_directory().to_path_buf(), Arc::clone(&driver.domain));
+        drop(driver);
+        return Err(end_launched(&*runtime, &directory, failed));
+    }
     driver.conversation = Some(session_refresh::Conversation { native_environment: backend.native_environment.clone(), directory: launch.directory.clone() });
     driver.new_session = start_kind(continuation.as_ref()) != StartKind::Resumed;
     let mut sealed = driver.sealed();
@@ -855,8 +901,7 @@ pub(crate) fn adopt_for_transition(domain: Arc<dyn Runtime>, backend:&SdkBackend
         return Ok(true);
     }
     let Some(driver) = take_host(Arc::clone(&domain),backend,task,plugin,true,false,false)? else { return Ok(false) };
-    domain.add_sdk_owner(Owner::spawn(driver));
-    Ok(true)
+    Ok(hand_over(&domain, driver))
 }
 
 pub fn adopt(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, plugin: Option<&std::path::Path>) -> Result<Driver, Failed> {
@@ -908,6 +953,11 @@ pub(crate) fn launch_admitted(domain: Arc<dyn Runtime>, backend: &SdkBackend, ta
     worker.install_owner(grant, adapter_state).map_err(adapter("starting the SDK host"))?;
     unadmitted.admitted();
     let mut driver = Driver::new(domain, worker, scope, task.clone(), agent);
+    if let Err(failed) = driver.keep_key_generation() {
+        let (directory, runtime) = (driver.worker.state_directory().to_path_buf(), Arc::clone(&driver.domain));
+        drop(driver);
+        return Err(end_launched(&*runtime, &directory, failed));
+    }
     driver.conversation = Some(session_refresh::Conversation { native_environment: backend.native_environment.clone(), directory: adoption.directory.clone() });
     driver.new_session = true;
     driver.log_host("started, as its admission's first host");
@@ -1072,6 +1122,7 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
             log!("the live SDK host of {task} runs the release before: it goes on, and once the node rests a host of this release takes its place");
         }
         let mut driver = Driver::new(domain, worker, scope, task.clone(), agent);
+        driver.adopted_key_generation();
         driver.conversation = Some(session_refresh::Conversation { native_environment: on_account.native_environment.clone(), directory: adoption.directory.clone() });
         if let Some(checkpoint)=checkpoint{driver.domain.engine().restore_live_scope(driver.worker.provider(),&driver.task,&driver.agent,&checkpoint);}
         driver.log_host("was adopted");
@@ -1204,6 +1255,11 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
     }
     unadmitted.admitted();
     let mut driver = Driver::new(domain, worker, scope, task, agent);
+    if let Err(failed) = driver.keep_key_generation() {
+        let (directory, runtime) = (driver.worker.state_directory().to_path_buf(), Arc::clone(&driver.domain));
+        drop(driver);
+        return Err(end_launched(&*runtime, &directory, failed));
+    }
     driver.conversation = Some(session_refresh::Conversation { native_environment: on_account.native_environment.clone(), directory: adoption.directory.clone() });
     driver.new_session = !resume;
     driver.replacement = true;
@@ -1222,7 +1278,9 @@ pub fn adopt_all(domain: &Arc<dyn Runtime>, backend: &SdkBackend) {
     for (task, taken) in take_all(domain, backend) {
         match taken {
             Ok(driver) => {
-                domain.add_sdk_owner(Owner::spawn(driver));
+                if !hand_over(domain, driver) {
+                    continue;
+                }
                 domain.sdk_owners().host_losses_told.lock_or_recover("the tasks told of a lost host").remove(&task);
                 close_host_lost_card(&**domain, &task);
                 log!("the SDK execution of {task} was taken over: the same native session goes on");
@@ -1624,7 +1682,9 @@ fn take_again(runtime: &Arc<dyn Runtime>, backend: &SdkBackend, task: &TaskId, r
     };
     match taken {
         Ok(driver) => {
-            runtime.add_sdk_owner(Owner::spawn(driver));
+            if !hand_over(runtime, driver) {
+                return;
+            }
             runtime.sdk_owners().host_losses_told.lock_or_recover("the tasks told of a lost host").remove(task);
             close_host_lost_card(&**runtime, task);
             log!("the SDK execution of {task} was taken over again: the same native session goes on");
@@ -1786,7 +1846,8 @@ impl Driver {
                 None
             }
         };
-        Self { bell, host_wait: WAKE, interrupt_grace: INTERRUPT_GRACE, settling: false, pause, in_hand: Some(InHand::new(&domain, &task)), capability: domain.agent_capability(&agent.0), domain, worker, scope, task, agent, permits: VecDeque::new(), controls: VecDeque::new(), awaiting: None, replacement: false, results: vec![], host_closed: false, owner_failed: false, native_account_refusal:None, native_signed_out: false, native_failure: None, identity_kept: false, native_session: None, moves_to_this_release: false, releases: false, resuming_since: None, resumes_released: false, conversation: None, new_session: false, untaken: false, requeued: false, relaunches: 0, silent_hosts: 0, plugin: None, opening_timeout: OPENING_TIMEOUT, opening_deadline: None, refused: BTreeSet::new(), refuse_offers: 0, fail_next_step: false, declines_next_release: false, panic_next_step: false, handoffs: Arc::default(), before_host_wait: None, before_handoff: None, before_release_ends: None }
+        let key_generation = key_generation(&*domain, &task);
+        Self { bell, host_wait: WAKE, interrupt_grace: INTERRUPT_GRACE, settling: false, pause, in_hand: Some(InHand::new(&domain, &task)), capability: domain.agent_capability(&agent.0), domain, worker, scope, task, agent, permits: VecDeque::new(), controls: VecDeque::new(), awaiting: None, replacement: false, results: vec![], host_closed: false, owner_failed: false, native_account_refusal:None, native_signed_out: false, native_failure: None, identity_kept: false, native_session: None, moves_to_this_release: false, releases: false, key_generation, renews_key: false, resuming_since: None, resumes_released: false, conversation: None, new_session: false, untaken: false, requeued: false, relaunches: 0, silent_hosts: 0, plugin: None, opening_timeout: OPENING_TIMEOUT, opening_deadline: None, refused: BTreeSet::new(), refuse_offers: 0, fail_next_step: false, declines_next_release: false, panic_next_step: false, handoffs: Arc::default(), before_host_wait: None, before_handoff: None, before_release_ends: None }
     }
 
     /// The runtime of the daemon that owns this host.
@@ -2247,6 +2308,61 @@ impl Driver {
         Ok(true)
     }
 
+    /// Names, in the host's folder, the generation of the key its `agy` starts with: a daemon that
+    /// takes the host over after a restart reads it there. A host whose folder cannot keep it does
+    /// not start: with no file, a Cloud project's host would read as one on Google's application
+    /// default credentials, and a later daemon could not tell that its key was removed.
+    fn keep_key_generation(&self) -> Result<(), Failed> {
+        let Some(generation) = self.key_generation else { return Ok(()) };
+        let file = self.worker.state_directory().join(KEY_GENERATION);
+        alondra_foundation::save::atomic(&file, generation.to_string().as_bytes())
+            .map_err(|error| Failed::written(format!("keeping the key generation of the host in {}: {error}", file.display()), &error))
+    }
+
+    /// An adopted host's `agy` started with the key generation its folder names, not the one the
+    /// account keeps now. A folder that names none (a host started by an earlier release, or whose
+    /// file could not be written) reads as an older key.
+    fn adopted_key_generation(&mut self) {
+        if self.key_generation.is_none() {
+            return;
+        }
+        let named = std::fs::read_to_string(self.worker.state_directory().join(KEY_GENERATION)).ok()
+            .and_then(|text| text.trim().parse::<u64>().ok());
+        self.key_generation = Some(named.unwrap_or(UNKNOWN_KEY_GENERATION));
+    }
+
+    /// Whether the account's key was replaced since this host's `agy` started: the host is handed no
+    /// new input, which its `agy` would run with the old key.
+    fn key_replaced(&self) -> bool {
+        self.key_generation.is_some_and(|started_with| key_generation(&*self.domain, &self.task).is_some_and(|now| now != started_with))
+    }
+
+    /// The account's key was replaced since this host's `agy` started. A turn under way goes on to
+    /// its end; then the host closes if the node rests, or one that resumes the same session takes
+    /// its place, and its `agy` starts with the new key. `true` while that holds the node.
+    fn renew_for_a_new_key(&mut self) -> Result<bool, Failed> {
+        if self.renews_key {
+            return Ok(true);
+        }
+        if !self.key_replaced() {
+            return Ok(false);
+        }
+        if self.expects_host()? && !self.only_unsent_input()? {
+            return Ok(false);
+        }
+        if self.worker.readable(Duration::ZERO).unwrap_or(true) {
+            self.observe()?;
+            return Ok(true);
+        }
+        if self.may_release_host() {
+            self.releases = true;
+        } else {
+            self.renews_key = true;
+        }
+        log!("the key of the account of {} was replaced and its turn ended: its agy starts again with the new key", self.task);
+        Ok(true)
+    }
+
     /// `idle_release` asked to close this host. What the host said last can move the task on, so
     /// all of it is read first: `false` until nothing is left to read and the answer is known. A
     /// host whose connection broke says nothing more here; the host that resumes the session reads
@@ -2308,9 +2424,12 @@ impl Driver {
         self.domain.execute_as_system(envelope).map(drop).map_err(|error| Failed::new(store_text(&error)))
     }
 
-    /// Whether all the lifecycle waits for is an input this owner has not handed to its host.
+    /// Whether all the lifecycle waits for is an input this owner has not handed to its host. An
+    /// adopted host's owner takes the first pending input as the one handed to it; an input it
+    /// still holds the permit of was never handed.
     fn only_unsent_input(&self) -> Result<bool, Failed> {
-        if self.awaiting.is_some() || !self.results.is_empty() {
+        let handed = self.awaiting.as_ref().is_some_and(|input| !self.permits.iter().any(|permit| permit.input() == input));
+        if handed || !self.results.is_empty() {
             return Ok(false);
         }
         let read = self.domain.read();
@@ -2358,7 +2477,7 @@ impl Driver {
             log!("the process of {} wrote nothing since it was handed an input and no event named it: it is stopped and a host that resumes the same session gets the input again, flagged as possibly received, when the gate gives it a slot", self.task);
             return Err(Failed::new("the process wrote nothing since it was handed an input".into()));
         }
-        if self.advance_idle_host_of_another_release()? {
+        if self.advance_idle_host_of_another_release()? || self.renew_for_a_new_key()? {
             return Ok(());
         }
         let deferred = self.legacy_plan_supersessions()?;
@@ -2371,7 +2490,7 @@ impl Driver {
         self.wake_completed_background_work()?;
         self.sealed();
         let paused = self.paused() || crate::provider_transition::holds_source_inputs(&*self.domain,&self.task,&self.agent.0) || crate::spec_writes::holds_inputs(&*self.domain,&self.task);
-        if !paused && !self.permits.is_empty() && self.may_start_turn() && let Some(permit) = self.permits.pop_front() {
+        if !paused && !self.permits.is_empty() && self.may_start_turn() && !self.key_replaced() && let Some(permit) = self.permits.pop_front() {
             return self.dispatch(permit);
         }
         if self.expects_host()? {
@@ -2567,7 +2686,7 @@ impl Driver {
     /// replacement stops what is left of the host and waits for its exit before it reads the host's
     /// lock, so whether the host ended is a fact, never a guess.
     pub fn host_to_replace(&self) -> bool {
-        (self.host_closed || self.owner_failed || self.moves_to_this_release) && self.native_account_refusal.is_none() && (!self.replacement || self.untaken || self.requeued || self.host_closed && self.worker.watches_native()) && !self.gave_up_starting() && self.domain.state().resumes_left(&self.task) && !crate::provider_transition::holds_execution(&*self.domain,&self.task)
+        (self.host_closed || self.owner_failed || self.moves_to_this_release || self.renews_key) && self.native_account_refusal.is_none() && (!self.replacement || self.untaken || self.requeued || self.renews_key || self.host_closed && self.worker.watches_native()) && !self.gave_up_starting() && self.domain.state().resumes_left(&self.task) && !crate::provider_transition::holds_execution(&*self.domain,&self.task)
     }
 }
 
@@ -2587,6 +2706,12 @@ impl Drop for Driver {
 /// one of a session that keeps closing; the folder, and the mark with it, is archived when a new
 /// host takes its place. A mark that cannot be written leaves the end counted as the session's.
 const STOPPED_BY_ALONDRA: &str = "stopped-by-alondra";
+/// The file of a host's folder that names the generation of its account's key its `agy` started
+/// with (`Driver::keep_key_generation`).
+const KEY_GENERATION: &str = "agy-key-generation.json";
+/// What an adopted host's `agy` started with when its folder names no generation: one no account
+/// reaches, so the host reads as started with an older key.
+const UNKNOWN_KEY_GENERATION: u64 = u64::MAX;
 const HALT_GRACE: Duration = Duration::from_secs(10);
 fn mark_stopped_by_alondra(state_directory: &std::path::Path) {
     if let Err(error) = std::fs::write(state_directory.join(STOPPED_BY_ALONDRA), b"") {
@@ -2706,7 +2831,7 @@ impl Owner {
             let told = || flag.load(Ordering::SeqCst);
             let mut lost_because = None;
             loop {
-                while !told() && !driver.moves_to_this_release && !driver.releases {
+                while !told() && !driver.moves_to_this_release && !driver.releases && !driver.renews_key {
                     if releasing.load(Ordering::SeqCst) {
                         match driver.settle_release() {
                             Ok(settled) => if settled { releasing.store(false, Ordering::SeqCst) },
@@ -3317,6 +3442,37 @@ pub fn drive_by_hand(domain: &dyn Runtime, agent: &AgentId) {
     domain.sdk_owners().driven_by_hand.lock_or_recover("the hosts driven by hand").insert(agent.clone());
 }
 
+/// The generation of the key of `task`'s account, when the account keeps one (only an Antigravity
+/// account's status carries a key).
+fn key_generation(domain: &dyn Runtime, task: &TaskId) -> Option<u64> {
+    let read = domain.read();
+    let state = read.state();
+    let account = state.tasks.get(task)?.account_key();
+    state.accounts.iter().find(|status| status.provider == account.provider && status.id == account.account)
+        .filter(|status| status.antigravity.as_ref().is_some_and(|antigravity| antigravity.key_set))
+        .map(|status| status.sign_ins)
+}
+
+/// Whether the `agy` of the host in `folder` started with a key `task`'s Antigravity account no
+/// longer keeps. A host that started with a key names its generation in its folder
+/// (`Driver::keep_key_generation`); one whose folder names none started with a key only when its
+/// account cannot run without one (an API key account), never a Cloud project on Google's
+/// application default credentials.
+fn started_with_a_removed_key(domain: &dyn Runtime, task: &TaskId, folder: &std::path::Path) -> bool {
+    let access = {
+        let read = domain.read();
+        let state = read.state();
+        let Some(account) = state.tasks.get(task).map(|task| task.account_key()) else { return false };
+        let Some(antigravity) = state.accounts.iter().find(|status| status.provider == account.provider && status.id == account.account)
+            .and_then(|status| status.antigravity.as_ref()) else { return false };
+        if antigravity.key_set {
+            return false;
+        }
+        antigravity.access
+    };
+    folder.join(KEY_GENERATION).exists() || access.runs_only_with_a_key()
+}
+
 /// What the rest of the engine asks of the owners of the SDK hosts.
 pub struct Hosts;
 
@@ -3331,6 +3487,18 @@ impl alondra_engine_ports::hosts::SdkHosts for Hosts {
 
     fn stop(&self, runtime: &dyn Runtime, agent: &AgentId) -> Result<(), Failed> {
         runtime.stop_sdk_host(agent)
+    }
+
+    fn stop_signed_out(&self, runtime: &dyn Runtime, task: &TaskId, agent: &AgentId, why: &str) -> Result<bool, Failed> {
+        if !runtime.owns_sdk_host(agent) {
+            return Ok(false);
+        }
+        // In hand from the stop until the loss is recorded: no takeover starts a host in between.
+        let held = runtime.sdk().map(|(_, owner)| InHand::new(&owner, task));
+        runtime.stop_sdk_host(agent)?;
+        lost_on(runtime, task, why, true);
+        drop(held);
+        Ok(true)
     }
 
     fn requeue(&self, runtime: &dyn Runtime, task: &TaskId) {
