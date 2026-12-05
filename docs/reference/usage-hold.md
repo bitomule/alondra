@@ -23,15 +23,19 @@ follow; if it refuses again, the rest keep waiting without starting a host.
 
 Room on an account of another provider leaves the held task where it is: new work starts there,
 and the held task waits for its own account. Room on another account of the same provider moves it
-only when waiting would lose its prompt cache anyway, as the next section says. Nodes started with
-`claude --bg` keep their own wait.
+only when the user turned on moving a node and waiting would lose its prompt cache anyway, as the
+next section says. Nodes started with `claude --bg` keep their own wait.
 
 ## When a held task goes on on another account
 <!-- section: usage-hold.move-to-another-account-overview explains: usage-hold.move-to-another-account, decision:a-usage-hold-moves-when-waiting-loses-the-cache -->
 
 A task held by its account's usage limit, or resumed by the user while its account is out of
-usage, goes on by itself on another account of the same provider that has room. It keeps its
-conversation: the execution on its account stops and one on the other account resumes the same
+usage, goes on by itself on another account of the same provider that has room, when the user
+turned on «Mover un nodo cuando su cuenta se agota» ("Move a node when its account runs out") in
+Settings › Accounts. That option is off unless the user turns it on, and the row says that
+Anthropic doesn't say whether switching accounts at the limit is allowed; while it is off the task
+waits for its own account. Moving a task by hand (`alondra move`) does not depend on it. It keeps
+its conversation: the execution on its account stops and one on the other account resumes the same
 native session, with no summary and no new conversation. That needs the provider's adapter to
 resume sessions under another account and both accounts to read the same conversations; without
 either, the task waits for its own account.
@@ -68,10 +72,11 @@ status header reads «Sin margen de uso · sigue cuando una cuenta tenga margen�
 has not started reads «Sin margen de uso · arranca cuando una cuenta tenga margen», and the notice
 to the phone reads «Sin margen de uso: sigue cuando una cuenta tenga margen». A usage reading with
 room on any account lets new work start; a task already held goes on with an account of its
-provider that has room, in its own conversation, when waiting would lose its prompt cache (as
-"When a held task goes on on another account" says), and otherwise keeps waiting for its own
-account. With no signed-in account at all (signed out, turned off or pay per use) the texts still
-say to check Accounts, and a known reset time is still shown as the hour the limit ends.
+provider that has room, in its own conversation, when the user turned on moving a node and waiting
+would lose its prompt cache (as "When a held task goes on on another account" says), and otherwise
+keeps waiting for its own account. With no signed-in account at all (signed out, turned off or pay
+per use) the texts still say to check Accounts, and a known reset time is still shown as the hour
+the limit ends.
 
 ## The card of a provider hold
 <!-- section: usage-hold.hold-card-overview explains: usage-hold.hold-card, decision:a-screen-treats-every-provider-alike -->

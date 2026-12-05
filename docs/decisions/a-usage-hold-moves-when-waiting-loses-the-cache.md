@@ -19,6 +19,7 @@ A usage hold of a task still ends on an event, never on a retry clock: the reset
 
 A held task also goes on, by itself, on another account of the same provider when all of these hold:
 
+- the user turned on "Move a node when its account runs out" in Settings, which is off unless they turn it on and warns that Anthropic doesn't say whether switching accounts at the limit is allowed;
 - the user pinned neither the task's account nor a model the other account does not offer;
 - the other account has room, and the user's distribution between accounts chooses it among the accounts with room;
 - the provider's adapter resumes its sessions under another account, and both accounts read the same conversations;
@@ -30,8 +31,8 @@ The same holds for a task the user resumed while its account is out of usage. Wh
 
 ## Consequences
 
-A Mac with several accounts of one provider keeps working while one of them is at a weekly limit, without the user moving tasks by hand and without losing the conversation of any of them. The first request on the other account rewrites the cache, which costs no more than resuming the conversation after its cache expired on its own account. Only providers whose adapter declares resuming on another account move by themselves; the others keep waiting for their account. A move the user asks for keeps its own rules.
+With that option on, a Mac with several accounts of one provider keeps working while one of them is at a weekly limit, without the user moving tasks by hand and without losing the conversation of any of them. The first request on the other account rewrites the cache, which costs no more than resuming the conversation after its cache expired on its own account. Only providers whose adapter declares resuming on another account move by themselves; the others keep waiting for their account. A move the user asks for keeps its own rules and does not depend on the option.
 
 ## Confirmation
 
-The scenarios of `usage-hold.move-to-another-account` start a held task on another account with the same native session when the cache expires before the reset, and keep it waiting when the cache outlives the wait, with a virtual clock. The scenarios of `usage-hold.resume-on-margin` still count the hosts started while a limit stands.
+The scenarios of `usage-hold.move-to-another-account` start a held task on another account with the same native session when the cache expires before the reset, and keep it waiting when the cache outlives the wait or the option is off, with a virtual clock. The scenarios of `usage-hold.resume-on-margin` still count the hosts started while a limit stands.

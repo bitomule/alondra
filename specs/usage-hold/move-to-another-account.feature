@@ -3,17 +3,20 @@
 Feature: A held task goes on in the same conversation on another account when waiting would lose its cache
   A task that its account's usage limit holds, or that the user resumed while its account is out
   of usage, goes on by itself on another account of the same provider that has room, without the
-  user moving it. It resumes the same native conversation there: the execution on its account
-  stops and one on the other account resumes that session, with no summary and no new
-  conversation. It moves only when its prompt cache would be gone by the time its account's limit
-  resets, so the move loses nothing that waiting would keep: the cache expires one cache lifetime
-  after the conversation's last request. A cache that already expired, an unknown last request
-  and an unknown reset time count as gone. If the cache would outlive the wait, the task waits on
-  its own account. The user's pinned account or model and the distribution between accounts
-  decide where it may go; a task whose conversation cannot be resumed on another account waits.
-  In every scenario the Claude accounts read the same conversations and Claude's adapter resumes
-  a session under another of its accounts, unless the scenario says otherwise, and a cache lasts
-  one hour after the last request.
+  user moving it, when the user turned on "Move a node when its account runs out" in Settings.
+  That option is off unless the user turns it on; while it is off the task waits on its own
+  account, and moving a task by hand does not depend on it. It resumes the same native
+  conversation there: the execution on its account stops and one on the other account resumes
+  that session, with no summary and no new conversation. It moves only when its prompt cache
+  would be gone by the time its account's limit resets, so the move loses nothing that waiting
+  would keep: the cache expires one cache lifetime after the conversation's last request. A cache
+  that already expired, an unknown last request and an unknown reset time count as gone. If the
+  cache would outlive the wait, the task waits on its own account. The user's pinned account or
+  model and the distribution between accounts decide where it may go; a task whose conversation
+  cannot be resumed on another account waits.
+  In every scenario the option is on, the Claude accounts read the same conversations and Claude's
+  adapter resumes a session under another of its accounts, unless the scenario says otherwise, and
+  a cache lasts one hour after the last request.
 
   @id:moves-when-the-cache-expires-before-the-reset
   Scenario: A cache that expires long before the reset lets the task go on on the other account
@@ -112,3 +115,23 @@ Feature: A held task goes on in the same conversation on another account when wa
     When the daemon restarts before a host started on "Work"
     Then exactly one host starts for the task after the restart, on "Work", resuming the same native session
     And no host starts for it on "Personal"
+
+  @id:moving-off-waits
+  Scenario: With the option to move a node off the held task waits on its own account
+    Given the user has not turned on "Move a node when its account runs out"
+    And a task on the Claude account "Personal" whose conversation's last request was at 09:58
+    And Claude refused it at 10:00 for the weekly limit of "Personal", which resets in 3 days
+    And a second Claude account "Work" whose usage reading measured at 10:00 shows 10 % used
+    When 6 hours pass
+    Then no host starts for the task in those 6 hours
+    And the task still waits on the usage limit of "Personal"
+
+  @id:moving-off-resumed-waits
+  Scenario: With the option to move a node off a task the user resumes while its account is out of usage waits
+    Given the user has not turned on "Move a node when its account runs out"
+    And a paused task on the Claude account "Personal" whose conversation's last request was 2 days ago
+    And a usage reading of "Personal" measured at 10:00 shows its weekly limit 100 % used, resetting in 3 days
+    And a second Claude account "Work" whose usage reading measured at 10:00 shows 10 % used
+    When the user resumes the task at 10:05
+    Then no host starts for the task on "Work"
+    And the task waits on the usage limit of "Personal"
