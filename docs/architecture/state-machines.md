@@ -5458,8 +5458,9 @@ truth = ["sqlite:task_worktree_records", "sqlite:task_worktrees", "sqlite:worktr
   `store-sqlite/owner.rs:723-731`), `PostToolUse` hook of EnterWorktree/isolated subagent (`task_worktrees.rs:57-90`),
   recovery of the provider's notes on close (`recover_noted`, `:92-115`), inheritance (`heir`, `:120-143`).
 - **Terminals**: `end` does not go back to None except through a new `RecordTaskWorktree`.
-- **Invariants**: assumed: "a worktree with `end=None` exists and belongs to a task". Only `release_all` / the close
-  enforces it.
+- **Invariants**: assumed: "a worktree with `end=None` exists and belongs to a task". `release_all` / the close
+  enforces it, and the store's load reads an open record of an ended task whose folder no longer exists as `Removed`
+  (`store-sqlite/src/repository.rs:1625`), so a folder deleted outside Alondra never leaves an ended task holding it.
 
 ### M-GH-9 · Deleting a worktree on disk and its branch (`crates/system/src/worktree.rs`)
 
