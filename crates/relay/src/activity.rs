@@ -311,6 +311,11 @@ impl Phone {
         }
     }
 
+    /// A phone no pairing reaches is kept only while its activity still has an end to receive.
+    fn worth_keeping(&self) -> bool {
+        !self.pairings.is_empty() || self.live.as_ref().is_some_and(|live| live.update_token.is_some())
+    }
+
     fn can_only_end(&self) -> bool {
         !self.active() && self.live.as_ref().is_some_and(|live| live.update_token.is_some())
     }
@@ -388,6 +393,7 @@ impl Store {
         let path = device_registry_path.with_file_name(LIVE_ACTIVITY_FILE);
         let mut state: State = if path.exists() { serde_json::from_slice(&std::fs::read(&path)?)? } else { State::default() };
         state.phones.values_mut().for_each(Phone::forget_unanswered_start);
+        state.phones.retain(|_, phone| phone.worth_keeping());
         Ok(Self {
             path,
             state: Mutex::new(state),
@@ -447,6 +453,7 @@ impl Store {
                     phone.reports.retain(|_, report| report.device_id != device_id);
                 }
             }
+            state.phones.retain(|id, phone| *id == registration.phone_id || phone.worth_keeping());
             state.ended.remove(device_id);
             let phone = state.phones.entry(registration.phone_id.clone()).or_insert_with(|| Phone {
                 owner_sub: owner_sub.to_owned(),
@@ -557,6 +564,8 @@ impl Store {
                 }
             }
             state.held.retain(|device_id, (mac_id, _)| pairing_is_live(device_id, mac_id));
+            state.phones.retain(|_, phone| phone.worth_keeping());
+            changed.retain(|phone_id| state.phones.contains_key(phone_id));
             Ok(changed)
         })
     }
@@ -585,7 +594,7 @@ impl Store {
             phone.unsent = false;
             let outgoing = (!pushes.is_empty())
                 .then(|| Outgoing { environment: phone.environment.clone(), pushes });
-            if phone.pairings.is_empty() && phone.live.is_none() {
+            if !phone.worth_keeping() {
                 state.phones.remove(phone_id);
             }
             Ok(outgoing)
@@ -629,7 +638,7 @@ impl Store {
                     _ => {}
                 }
             }
-            if phone.pairings.is_empty() && phone.live.is_none() {
+            if !phone.worth_keeping() {
                 state.phones.remove(phone_id);
             }
             Ok(())
@@ -1121,5 +1130,67 @@ mod tests {
             })
             .unwrap();
         assert!(store.owes(&phone_id));
+    }
+
+    fn start_only(phone_id: &str) -> Registration {
+        Registration {
+            phone_id: phone_id.into(),
+            start_token: Some("ab".repeat(40)),
+            update_token: None,
+            activity_id: None,
+            started_at_ms: None,
+            environment: "sandbox".into(),
+            frequent_updates: true,
+        }
+    }
+
+    #[test]
+    fn a_pairing_that_moves_to_another_phone_leaves_no_record_behind() {
+        let directory = crate::test_support::Directory::new();
+        let store = Store::open(&directory.join("device-registry.json")).unwrap();
+        store.set_clock(T);
+        store.register("owner", "client-a", "mac-a", start_only("phone-one-0000000")).unwrap();
+        store.register("owner", "client-a", "mac-a", start_only("phone-two-0000000")).unwrap();
+        assert_eq!(store.phone("phone-one-0000000"), None);
+        assert!(store.phone("phone-two-0000000").is_some());
+    }
+
+    #[test]
+    fn a_pairing_that_moves_keeps_the_record_whose_activity_still_has_to_end() {
+        let directory = crate::test_support::Directory::new();
+        let (store, phone_id) = live_store(&directory);
+        store.register("owner", "client-a", "mac-a", start_only("phone-two-0000000")).unwrap();
+        assert_eq!(store.owing(), [phone_id]);
+        assert!(store.take(phone_id).unwrap().is_some());
+        store.settle(phone_id, &[(Send::End, "cd".repeat(40), Outcome::Delivered)]).unwrap();
+        assert_eq!(store.phone(phone_id), None);
+    }
+
+    #[test]
+    fn a_revoked_phone_whose_activity_has_no_update_token_is_forgotten_with_its_tokens() {
+        let directory = crate::test_support::Directory::new();
+        let store = Store::open(&directory.join("device-registry.json")).unwrap();
+        store.set_clock(T);
+        let phone_id = store.register("owner", "client-a", "mac-a", start_only("0123456789abcdef")).unwrap();
+        mac_says(&store, true, false);
+        assert!(store.take(&phone_id).unwrap().is_some());
+        assert!(store.phone(&phone_id).unwrap().live.is_some());
+        assert_eq!(store.prune(|_, _| false).unwrap(), Vec::<String>::new());
+        assert_eq!(store.phone(&phone_id), None);
+        let written = std::fs::read_to_string(store.path()).unwrap();
+        assert!(!written.contains(&"ab".repeat(40)));
+    }
+
+    #[test]
+    fn opening_the_store_drops_phones_no_pairing_reaches() {
+        let directory = crate::test_support::Directory::new();
+        let registry = directory.join("device-registry.json");
+        let store = Store::open(&registry).unwrap();
+        store.set_clock(T);
+        store.register("owner", "client-a", "mac-a", start_only("0123456789abcdef")).unwrap();
+        let mut state: Value = serde_json::from_slice(&std::fs::read(store.path()).unwrap()).unwrap();
+        state["phones"]["0123456789abcdef"]["pairings"] = json!({});
+        std::fs::write(store.path(), serde_json::to_vec(&state).unwrap()).unwrap();
+        assert_eq!(Store::open(&registry).unwrap().phone("0123456789abcdef"), None);
     }
 }

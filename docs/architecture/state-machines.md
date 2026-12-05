@@ -5440,8 +5440,9 @@ truth = ["sqlite:task_worktree_records", "sqlite:task_worktrees", "sqlite:worktr
   `store-sqlite/owner.rs:723-731`), `PostToolUse` hook of EnterWorktree/isolated subagent (`task_worktrees.rs:57-90`),
   recovery of the provider's notes on close (`recover_noted`, `:92-115`), inheritance (`heir`, `:120-143`).
 - **Terminals**: `end` does not go back to None except through a new `RecordTaskWorktree`.
-- **Invariants**: assumed: "a worktree with `end=None` exists and belongs to a task". Only `release_all` / the close
-  enforces it.
+- **Invariants**: assumed: "a worktree with `end=None` exists and belongs to a task". `release_all` / the close
+  enforces it, and the store's load reads an open record of an ended task whose folder no longer exists as `Removed`
+  (`store-sqlite/src/repository.rs:1625`), so a folder deleted outside Alondra never leaves an ended task holding it.
 
 ### M-GH-9 · Deleting a worktree on disk and its branch (`crates/system/src/worktree.rs`)
 
@@ -7392,6 +7393,10 @@ truth = ["file:live-activity.json"]
   the first `retry_owed` round, at start, and every round after it prune against the registry (F-SERVER-R4), and
   `Phone::start_unanswered` marks a start recorded before APNs answered: `Store::open` drops the activity it
   stands for (F-SERVER-R6).
+- **End of a phone**: a phone stays only while a pairing reaches it or its activity still has an update token to
+  end (`Phone::worth_keeping`). `register` drops the phones a moved pairing leaves without one, `prune` those the
+  revocations leave, `take` and `settle` the one APNs is done with, and `Store::open` those already on disk;
+  `unregister` removes the phone outright. A phone therefore holds no tokens once no pairing and no end needs them.
 
 ### M-SERVER-R7 · Web login flow (OIDC)
 
