@@ -31,7 +31,7 @@ pub trait OrchestratorEngine: Send + Sync {
     /// Steps the daemon's one clock over what every live task is owed.
     fn settle_overdue(&self, runtime: &dyn Runtime, now: Millis);
     /// The text a recipient reads for `message`.
-    fn render_message(&self, state: &DomainState, message: &OutboxMessage) -> String;
+    fn render_message(&self, home: &Path, state: &DomainState, message: &OutboxMessage) -> String;
     /// What `agent`'s node last said, as its mod reported it.
     fn last_words(&self, runtime: &dyn Runtime, agent: &AgentId) -> Option<String>;
 }

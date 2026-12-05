@@ -88,7 +88,7 @@ impl OrchestratorEngine for Engine {
     /// No deadline of the engine is enforced in the double.
     fn settle_overdue(&self, _: &dyn Runtime, _: Millis) {}
 
-    fn render_message(&self, state: &DomainState, message: &OutboxMessage) -> String {
+    fn render_message(&self, _home: &Path, state: &DomainState, message: &OutboxMessage) -> String {
         message.interaction_id.as_ref()
             .and_then(|id| state.interactions.get(&id.as_str().into()))
             .filter(|interaction| interaction.recipient == alondra_domain_model::Recipient::Orchestrator)

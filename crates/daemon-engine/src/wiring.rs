@@ -159,8 +159,8 @@ impl OrchestratorEngine for Engine {
         crate::obligation_watch::pass(runtime, &mut runtime.live().obligations.lock_or_recover("the obligation watch"), now);
     }
 
-    fn render_message(&self, state: &DomainState, message: &OutboxMessage) -> String {
-        crate::domain_transport::render(state, message)
+    fn render_message(&self, home: &Path, state: &DomainState, message: &OutboxMessage) -> String {
+        crate::domain_transport::render(home, state, message)
     }
 
     fn last_words(&self, runtime: &dyn Runtime, agent: &AgentId) -> Option<String> {
