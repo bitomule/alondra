@@ -259,3 +259,5 @@ crates/spec-cli/src/i18n.rs	let value = value.trim().to_ascii_lowercase();	forma
 crates/engine-ports/src/github_limit.rs	let lower = text.to_ascii_lowercase();	format	GitHub documents its rate-limit refusals only by their message, which gh relays without the headers
 crates/engine-ports/src/github_limit.rs	let kind = match (lower.contains("secondary rate limit"), lower.contains("api rate limit")) {	format	GitHub documents its rate-limit refusals only by their message, which gh relays without the headers
 crates/scenarios/src/runner.rs	let told = edge.prompts().iter().filter(|prompt| prompt.contains(text.as_str())).count();	display	a scenario checks the text a node was told
+apple/Features/Sources/ViewsUI/OutcomeStyle.swift	case .forbidden(_, let detail?, _) where !detail.isEmpty:	display	Shows the Mac's own refusal text when it gave one; nothing is decided on its wording.
+apple/Features/Sources/ViewsUI/OutcomeStyle.swift	case .server(let status, _, let detail?, _) where (400..<500).contains(status) && !detail.isEmpty:	display	Shows the Mac's own refusal text for a definitive 4xx; the status decides, the text is only shown.
