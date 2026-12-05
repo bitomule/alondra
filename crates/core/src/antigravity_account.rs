@@ -13,8 +13,13 @@ use crate::model_selection::CatalogModel;
 
 /// The oldest `agy` with `session/resume`, per-session thinking levels and the ACP sign-in.
 pub const MINIMUM_VERSION: Version = Version(1, 5, 12);
-/// The name `agy acp` gives itself in `initialize`.
-pub const AGENT_NAME: &str = "Antigravity ACP Server";
+/// Whether the name `agy acp` gives itself in `initialize` is agy's: it holds "antigravity" in any
+/// case. agy has called itself "Antigravity ACP Server" and "antigravity-acp"; the Antigravity host
+/// accepts it by the same rule (`fixtures/antigravity-agents.json` holds the names both are tested
+/// against).
+pub fn names_antigravity(name: &str) -> bool {
+    name.to_lowercase().contains("antigravity")
+}
 /// The ACP protocol version Alondra speaks.
 pub const PROTOCOL_VERSION: u64 = 1;
 /// The JSON-RPC code ACP answers a session with when the account is not signed in.
@@ -259,6 +264,8 @@ pub fn launch(inherited: &BTreeMap<String, String>, user_home: &Path, settings: 
         }
         Access::CloudProject => {
             project(&mut environment);
+            // agy's `agent-platform` sign-in refuses without the project itself, not only its quota project.
+            if let Some(project) = &settings.project { environment.insert("GOOGLE_CLOUD_PROJECT".into(), project.clone()); }
             match key {
                 Some(key) => { environment.insert("GOOGLE_API_KEY".into(), key.to_owned()); }
                 None => {

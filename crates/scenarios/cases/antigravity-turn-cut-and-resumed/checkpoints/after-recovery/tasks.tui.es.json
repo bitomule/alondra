@@ -31,32 +31,10 @@
         {
           "children": [
             {
-              "actions": [
-                {
-                  "attachments": false,
-                  "confirm": {
-                    "button": "Pausar",
-                    "message": "Deja lo que está ejecutando ahora y conserva su tarea. Alondra no lo reanuda solo: solo tú.",
-                    "title": "¿Pausar este nodo?"
-                  },
-                  "enabled": true,
-                  "id": "pause:<node>@<revision>",
-                  "input": {
-                    "kind": "none"
-                  },
-                  "key": "p",
-                  "label": "Pausar",
-                  "presentation": "button",
-                  "resolves_card": false,
-                  "role": "neutral",
-                  "stamp": "En pausa",
-                  "style": "secondary"
-                }
-              ],
               "badges": [
                 {
-                  "text": "Trabajando",
-                  "tone": "accent"
+                  "text": "Pausada",
+                  "tone": "neutral"
                 },
                 {
                   "elapsed": {
@@ -67,21 +45,22 @@
                 }
               ],
               "depth": 1,
-              "icon": "mission",
+              "icon": "task",
               "id": "t1",
               "link": {
                 "key": "task:t1",
                 "kind": "view"
               },
               "struck": false,
+              "subtitle": "Turno interrumpido. Envía un mensaje para continuar.",
               "title": "Add the CSV export"
             }
           ],
           "depth": 0,
           "icon": "task",
-          "id": "block:working",
+          "id": "block:paused",
           "struck": false,
-          "title": "Trabajando",
+          "title": "En pausa",
           "trailing": {
             "kind": "text",
             "text": "1"
@@ -129,7 +108,7 @@
       {
         "id": "working",
         "label": "trabajando",
-        "value": 1
+        "value": 0
       },
       {
         "id": "needs_you",
@@ -139,7 +118,7 @@
       {
         "id": "paused",
         "label": "en pausa",
-        "value": 0
+        "value": 1
       },
       {
         "id": "other_waiting",
@@ -197,10 +176,10 @@
       "text": "No hay ninguna cuenta de proveedor disponible · revisa Cuentas",
       "tone": "warning"
     },
-    "summary": "1 tarea trabajando",
+    "summary": "0 tareas trabajando",
     "summary_parts": [
       {
-        "count": 1,
+        "count": 0,
         "id": "working",
         "one": "{count} tarea trabajando",
         "other": "{count} tareas trabajando"

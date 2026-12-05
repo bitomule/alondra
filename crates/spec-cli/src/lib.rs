@@ -20,13 +20,14 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TryRecvError, sync_channel};
 use std::time::{Duration, Instant};
 
-use alondra_spec_engine::{Code, Entry, Evidence, Files, Kind, Problem, Project, Report, ReportStatus, State, Verdict, load, read_results};
+use alondra_spec_engine::{Code, Entry, Evidence, Files, Kind, Problem, Project, Report, ReportStatus, State, Verdict, join_entries, load, read_results};
 use anyhow::{Context, Result, bail};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 
 const CLEAN: i32 = 0;
 const PENDING: i32 = 1;
 const UNREADABLE: i32 = 2;
+const NOT_JOINED: i32 = 1;
 
 const OUTPUT_LIMIT: usize = 8 * 1024 * 1024;
 const LEFTOVER_OUTPUT_WAIT: Duration = Duration::from_secs(2);
@@ -64,6 +65,18 @@ pub enum SpecCmd {
     Packet {
         #[arg(help = tr!("The id of the component", "El identificador del componente"))]
         component: String,
+    },
+    #[command(about = tr!("Join two versions of a ledger entry: git's merge driver for the ledger", "Une dos versiones de una entrada del ledger: el merge driver de git para el ledger"),
+        long_about = tr!("Join two versions of a ledger entry into one that keeps the fingerprints of both, and write it over our version. git runs it as the merge driver of the ledger, with %O %A %B %P. It exits with 0 when it joined them and 1 when a version cannot be read, leaving ours as it was.", "Une dos versiones de una entrada del ledger en una que guarda las huellas de ambas, y la escribe sobre nuestra versión. git lo ejecuta como merge driver del ledger, con %O %A %B %P. Sale con 0 si las unió y con 1 si una versión no se puede leer, y deja la nuestra como estaba."))]
+    MergeLedger {
+        #[arg(help = tr!("The version both started from; it is not read", "La versión de la que partieron ambas; no se lee"))]
+        common: PathBuf,
+        #[arg(help = tr!("Our version, which gets the joined entry", "Nuestra versión, que recibe la entrada unida"))]
+        ours: PathBuf,
+        #[arg(help = tr!("Their version", "Su versión"))]
+        theirs: PathBuf,
+        #[arg(help = tr!("The path of the entry in the repository", "La ruta de la entrada en el repositorio"))]
+        path: String,
     },
 }
 
@@ -106,9 +119,15 @@ fn standalone_command() -> clap::Command {
 }
 
 pub fn run(command: SpecCmd, json: bool) -> Result<()> {
-    let root = repository_root(&std::env::current_dir()?)?;
-    let paths = listed(&root)?;
-    match run_in(&root, paths, command, json, &mut std::io::stdout())? {
+    let code = match command {
+        SpecCmd::MergeLedger { ours, theirs, path, .. } => merge_ledger(&ours, &theirs, &path, &mut std::io::stdout())?,
+        command => {
+            let root = repository_root(&std::env::current_dir()?)?;
+            let paths = listed(&root)?;
+            run_in(&root, paths, command, json, &mut std::io::stdout())?
+        }
+    };
+    match code {
         CLEAN => Ok(()),
         code => std::process::exit(code),
     }
@@ -155,6 +174,9 @@ fn listed(root: &Path) -> Result<Vec<String>> {
 }
 
 pub fn run_in(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: &mut dyn Write) -> Result<i32> {
+    if let SpecCmd::MergeLedger { ours, theirs, path, .. } = &command {
+        return merge_ledger(ours, theirs, path, out);
+    }
     let checkout = Checkout { root: root.canonicalize()?, paths };
     if let SpecCmd::Validate { junit } = &command {
         let report = validated(&checkout, junit.as_deref());
@@ -172,7 +194,7 @@ pub fn run_in(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out
         }
     };
     match command {
-        SpecCmd::Validate { .. } => Ok(CLEAN),
+        SpecCmd::Validate { .. } | SpecCmd::MergeLedger { .. } => Ok(CLEAN),
         SpecCmd::Run { component, suite } => run_suites(&checkout.root, &project, &component, suite.as_deref(), out),
         SpecCmd::Record { subject, kind, verdict, evidence } => record(&checkout.root, &project, &subject, kind, verdict, &evidence, out),
         SpecCmd::List => {
@@ -436,6 +458,25 @@ fn record(root: &Path, project: &Project, subject: &str, kind: RecordKind, verdi
         }
         Ok(_) => Ok(UNREADABLE),
         Err(problem) => answered(Err::<(), _>(problem), out, |(), _| Ok(())),
+    }
+}
+
+/// Joins their version of a ledger entry into ours and writes it over ours. A version that cannot
+/// be read leaves ours untouched and ends with 1, which git takes as a conflict.
+fn merge_ledger(ours: &Path, theirs: &Path, path: &str, out: &mut dyn Write) -> Result<i32> {
+    let our_bytes = std::fs::read(ours).with_context(|| ours.display().to_string())?;
+    let their_bytes = std::fs::read(theirs).with_context(|| theirs.display().to_string())?;
+    match join_entries(path, &our_bytes, &their_bytes) {
+        Ok(joined) => {
+            if joined != our_bytes {
+                std::fs::write(ours, joined).with_context(|| ours.display().to_string())?;
+            }
+            Ok(CLEAN)
+        }
+        Err(problem) => {
+            writeln!(out, "{}: {}: {}", problem.code.as_str(), problem.path, problem.message)?;
+            Ok(NOT_JOINED)
+        }
     }
 }
 
