@@ -110,10 +110,13 @@ any key; `session/resume` keeps the conversation across processes; the `_meta` s
 reaches the model; and `usage_update` reports the context used. These are still assumptions that
 the fake encodes: the session modes `default`, `accept-edits` and `plan`, and an `auto` one; a tool
 call's `name` shaped `mcp_alondra_<tool>`; a command's tool call named `run_command` and titled with
-its command line; errors with structured `data`, and the exact shape of a used-up quota; the name
+its command line, with `kind` `execute`, and its end carrying the output and exit code in
+`rawOutput`; errors with structured `data`, and the exact shape of a used-up quota; the name
 `Antigravity ACP Server` with the version in `agentInfo.version`; the sign-in method ids
 `oauth-personal`, `oauth-business` and `agent-platform`; `agent-platform` authenticating without a
 browser, while the OAuth methods answer only after a browser sign-in; closing a session; a
-permission request asked again with the same id; and a resume of a session `agy` does not hold
-refused with -32603. The fake marks each with an `// assumption:` comment where it makes it, a spec
+`session/resume` answered with the session's models, modes and config options, as `session/new`
+is; a thinking level kept across a change of model only when the new model offers it; a
+permission request asked again with the same id; a resume of a session `agy` does not hold
+refused with -32603; and `agy` ending when its input closes. The fake marks each with an `// assumption:` comment where it makes it, a spec
 that rests on one says "when agy …", and a test that relies on one names it with the same comment.

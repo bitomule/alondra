@@ -95,6 +95,8 @@ test('the host announces its own version and capabilities and agy versions are r
 // spec: antigravity.sessions/session-stored-privately
 // spec: antigravity.sessions/close-is-orderly
 test('a node opens a new session, streams its prompt and observes the contract sequence', { timeout: 30000 }, async (t) => {
+  // assumption: agy reports a command with `kind` `execute`, and its end with the output and exit code in `rawOutput` and the output again as text content.
+  // assumption: agy ends when its input closes.
   // assumption: agy offers the modes `default`, `accept-edits` and `plan`.
   // assumption: agy signs in with `oauth-personal` or `oauth-business` through a browser, and answers `authenticate` only once that sign-in ends.
   // assumption: agy names itself `Antigravity ACP Server` and gives its version as `agentInfo.version`.
@@ -235,6 +237,7 @@ test('a stored session of a signed-out account is refused, not replaced', { time
 
 // spec: antigravity.sessions/later-host-resumes
 test('a later host resumes the stored session silently, without instructions or handoff', { timeout: 30000 }, async (t) => {
+  // assumption: agy answers `session/resume` with the session's models, modes and config options, as `session/new` does.
   const f = fixture(t, { env: { ALONDRA_FAKE_AGY_SYSTEM_PROMPT: '0' }, worker: { handoff_context: 'Handoff for a session that could not resume' } });
   await f.session.offer(input(3), 'Start');
   await f.next(method('alondra/promptEnded'));
@@ -358,6 +361,7 @@ test('an input offered during a turn is sent only after agy answers the prompt',
   const card = request(asked, f.events);
   assert.equal(f.session.respond(card, { behavior: 'allow', updated_input: { optionId: 'always' } }), false, 'Alondra never chooses an always option');
   assert.equal(f.session.respond({ ...card, epoch: card.epoch + 1 }, { behavior: 'allow', updated_input: { optionId: 'allow' } }), false);
+  assert.equal(f.session.respond({ ...card, epoch: card.epoch - 1 }, { behavior: 'allow', updated_input: { optionId: 'allow' } }), false, 'an answer from an older card is refused');
   assert.equal(f.session.respond(card, { behavior: 'allow', updated_input: { optionId: 'allow' } }), true);
   assert.equal(f.session.respond(card, { behavior: 'allow', updated_input: { optionId: 'allow' } }), false);
   const settled = await f.next((event) => event.type === 'decision_settled');
@@ -692,6 +696,7 @@ test('a key file is read only when it is a private regular file of the user', (t
 
 // spec: antigravity.key-file/same-credential-variables
 test('the host strips the variables the daemon strips', () => {
+  assert.deepEqual([...SHARED_RULES.credential_variables].sort(), ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_APPLICATION_CREDENTIALS', 'GOOGLE_CLOUD_PROJECT', 'GOOGLE_CLOUD_LOCATION', 'GOOGLE_CLOUD_QUOTA_PROJECT', 'GOOGLE_GENAI_USE_VERTEXAI', 'AGY_ACP_FORCE_FILE_STORAGE', 'AGY_ADC_AUTH', 'GOOGLE_GEMINI_BASE_URL', 'GEMINI_HOME', 'SSH_CONNECTION'].sort(), 'the twelve credential variables the scenario names');
   assert.deepEqual([...CREDENTIAL_ENVIRONMENT].sort(), [...SHARED_RULES.credential_variables].sort());
 });
 
@@ -795,6 +800,7 @@ test('a TMPDIR the host cannot empty never keeps the end of the session from bei
 // spec: antigravity.host-opening/model-then-thinking-level
 // spec: antigravity.models/levels-and-efforts
 test('the model is applied before the thinking level, and a later model change applies both again', { timeout: 30000 }, async (t) => {
+  // assumption: agy keeps a thinking level across a change of model only when the new model offers it, and otherwise falls back to `medium`.
   // assumption: agy offers an `auto` mode.
   const f = fixture(t, { env: AUTO_MODES, worker: { model: 'gemini-4-neon', effort: 'xhigh' } });
   const ready = await f.next(method('alondra/sessionReady'));
@@ -901,6 +907,7 @@ test('a stored session file with the wrong mode is refused, never resumed or rep
   await assert.rejects(later.offer(input(4), 'Never sent'), notOffered('native_initialization_failed'));
   await later.finished;
   assert.equal(statSync(mapping).mode & 0o777, 0o644, 'a mapping with the wrong mode is refused, never rewritten');
+  assert.equal(f.messages().some((message) => message.method === 'session/resume'), false, 'a session named by a file others can read is never resumed');
   assert.equal(f.messages().filter((message) => message.method === 'session/new').length, 1);
 });
 

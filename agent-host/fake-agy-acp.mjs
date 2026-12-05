@@ -39,7 +39,8 @@ if (env.ALONDRA_FAKE_AGY_LOCKED_TMPDIR === '1' && env.TMPDIR) {
 // Diagnostics go to stderr, which the host drains and never keeps.
 process.stderr.write('fake agy diagnostics\n');
 
-if (args[0] !== 'acp') { process.stderr.write('fake agy: unknown command\n'); process.exit(2); }
+// The fake stands only for `agy acp`; a test that runs it as anything else made a mistake, which ends it.
+if (args[0] !== 'acp') { process.stderr.write('fake agy: only `acp` is faked\n'); process.exit(2); }
 
 const send = (message) => writeSync(1, JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
 const reply = (id, result) => send({ id, result });
@@ -55,7 +56,6 @@ const MODES = (env.ALONDRA_FAKE_AGY_MODES ?? 'default,accept-edits,plan').split(
 const configOptions = () => [
   { id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: state.model, options: Object.entries(MODELS).map(([value, name]) => ({ value, name })) },
   { id: 'thought_level', name: 'Thinking', category: 'thought_level', type: 'select', currentValue: state.level, options: LEVELS[state.model].map((value) => ({ value, name: value === 'xhigh' ? 'Extra' : value })) },
-  { id: 'mode', name: 'Mode', category: 'mode', type: 'select', currentValue: state.mode, options: MODES.map((value) => ({ value, name: value })) },
 ];
 const opened = () => ({
   sessionId: state.session,
@@ -64,7 +64,6 @@ const opened = () => ({
   configOptions: configOptions(),
 });
 const update = (sessionUpdate) => send({ method: 'session/update', params: { sessionId: state.session, update: sessionUpdate } });
-const usage = { inputTokens: 120, outputTokens: 30, cachedReadTokens: 0, cachedWriteTokens: 0, thoughtTokens: 12, totalTokens: 162 };
 const waiting = new Map();
 let current;
 
@@ -72,6 +71,7 @@ function answerRequest(id) {
   return new Promise((resolve) => waiting.set(String(id), resolve));
 }
 function executeCall(command) {
+  // assumption: agy reports a command with `kind` `execute`, and its end with the output and exit code in `rawOutput` and the output again as text content.
   // assumption: agy names a command's tool call `run_command`, with its `CommandLine`, and titles it with the command line.
   const toolCallId = `call_${++state.tools}`;
   return { sessionUpdate: 'tool_call', toolCallId, name: 'run_command', args: { CommandLine: command }, status: 'pending', kind: 'execute', title: command, rawInput: { CommandLine: command } };
@@ -87,7 +87,7 @@ async function runPrompt(id) {
   const finish = (stopReason) => {
     if (current === mine) current = undefined;
     update({ sessionUpdate: 'usage_update', used: 162, size: 1048576 });
-    reply(id, { stopReason, usage });
+    reply(id, { stopReason });
   };
   for (const step of turn) {
     if (step.thought) update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: step.thought } });
@@ -147,21 +147,21 @@ function request(message) {
   switch (method) {
     case 'initialize': {
       // assumption: agy advertises closing a session.
-      const sessionCapabilities = { ...(env.ALONDRA_FAKE_AGY_NO_RESUME === '1' ? {} : { resume: {} }), ...(env.ALONDRA_FAKE_AGY_CLOSE === '0' ? {} : { close: {} }), load: {}, list: {}, additionalDirectories: {} };
+      const sessionCapabilities = { ...(env.ALONDRA_FAKE_AGY_NO_RESUME === '1' ? {} : { resume: {} }), ...(env.ALONDRA_FAKE_AGY_CLOSE === '0' ? {} : { close: {} }) };
       reply(id, {
         protocolVersion: Number(env.ALONDRA_FAKE_AGY_PROTOCOL ?? 1),
         agentCapabilities: {
-          loadSession: true, promptCapabilities: { image: true, audio: false, embeddedContext: true }, sessionCapabilities, auth: { logout: {} },
+          sessionCapabilities,
           _meta: { antigravity: { ...(env.ALONDRA_FAKE_AGY_SYSTEM_PROMPT === '0' ? {} : { systemPrompt: { append: true } }) } },
         },
         // assumption: agy names itself `Antigravity ACP Server` and gives its version as `agentInfo.version`.
         agentInfo: { name: env.ALONDRA_FAKE_AGY_AGENT_NAME ?? 'Antigravity ACP Server', ...(version ? { version } : {}) },
-        // assumption: agy names its sign-in methods `oauth-personal`, `oauth-business` and `agent-platform`.
-        authMethods: [{ id: 'oauth-personal', name: 'Google' }, { id: 'oauth-business', name: 'Gemini Enterprise' }, { id: 'gemini-api-key', name: 'Gemini API key' }, { id: 'agent-platform', name: 'Agent Platform' }],
       });
       return;
     }
     case 'authenticate':
+      // assumption: agy names its sign-in methods `oauth-personal`, `oauth-business` and `agent-platform`.
+      if (!['oauth-personal', 'oauth-business', 'gemini-api-key', 'agent-platform'].includes(params.methodId)) { refuse(id, -32602, 'Invalid params'); return; }
       // assumption: agy signs in with `oauth-personal` or `oauth-business` through a browser, and answers `authenticate` only once that sign-in ends.
       if (params.methodId === 'oauth-personal' || params.methodId === 'oauth-business') return;
       // agy takes any key here: Google refuses a bad one only once a prompt reaches it.
@@ -177,9 +177,11 @@ function request(message) {
       // assumption: agy refuses to resume a session it does not hold with the error -32603.
       if (env.ALONDRA_FAKE_AGY_RESUME === 'unknown') { refuse(id, -32603, 'Internal error'); return; }
       state.session = params.sessionId;
+      // assumption: agy answers `session/resume` with the session's models, modes and config options, as `session/new` does.
       reply(id, opened());
       return;
     case 'session/set_config_option':
+      // assumption: agy keeps a thinking level across a change of model only when the new model offers it, and otherwise falls back to `medium`.
       if (params.configId === 'model' && LEVELS[params.value]) { state.model = params.value; if (!LEVELS[state.model].includes(state.level)) state.level = 'medium'; }
       else if (params.configId === 'thought_level' && LEVELS[state.model].includes(params.value)) state.level = params.value;
       else { refuse(id, -32602, 'Invalid params'); return; }
@@ -210,4 +212,5 @@ input.on('line', (line) => {
   else if (typeof message.method === 'string') { if (message.method === 'session/cancel') current?.onCancel(); }
   else waiting.get(String(message.id))?.(message);
 });
+// assumption: agy ends when its input closes.
 input.on('close', () => { if (!state.ignoringTerm) process.exit(0); });
