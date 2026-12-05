@@ -168,6 +168,8 @@ struct Host {
 #[derive(Default)]
 struct Life {
     exit: Option<ExitStatus>,
+    /// What the host wrote on its error output.
+    errors: Vec<u8>,
     claimed: bool,
     footprint: u64,
     held: Vec<UnixStream>,
@@ -248,6 +250,10 @@ impl Served {
     }
     pub fn alive(&self) -> bool {
         self.0.alive()
+    }
+    /// The host writes `text` on its error output.
+    pub fn write_errors(&self, text: &[u8]) {
+        self.0.life().errors.extend_from_slice(text);
     }
     /// The host ends by itself with `status`, and its connections close.
     pub fn end(&self, status: ExitStatus) {
@@ -586,6 +592,9 @@ impl LaunchedHost for Launched {
     }
     fn diagnostic_tail(&self) -> Vec<DiagnosticCode> {
         Vec::new()
+    }
+    fn error_tail(&self) -> Vec<u8> {
+        self.host.life().errors.clone()
     }
     fn wait(&mut self) -> io::Result<ExitStatus> {
         Ok(self.host.wait())
