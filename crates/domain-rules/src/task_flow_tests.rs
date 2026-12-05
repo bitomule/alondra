@@ -1549,9 +1549,13 @@ fn a_delivery_that_owes_work_waits_for_the_disk_when_its_turn_ends() {
             RuntimeObservation::TurnStarted { turn: "turn-2".into(), input: told },
         ] });
         must(&mut s, Actor::System, Command::RecordDiskRoom { short: true });
+        let stops = |s: &DomainState| (s.lifecycle_of(&"t".into()).unwrap().empty_turns(), the(s, "t").stalls);
+        let before = stops(&s);
         must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-2".into(), failure: None, failed: None });
         assert!(matches!(last(&s, "t"), LifecycleRecord::TurnEnded { awaits: Some(_), .. }), "{case}: {:?}", last(&s, "t"));
         assert!(s.waits_for_disk(), "{case}");
+        assert_eq!(stops(&s), before, "{case}: the turn is not counted as a stop");
+        assert!(!s.interactions.values().any(is_stall_case), "{case}: no stall case is opened");
         assert_aggregate_rules(&s);
     }
 }
