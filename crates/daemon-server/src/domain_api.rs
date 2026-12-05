@@ -1290,7 +1290,15 @@ pub(crate) fn check_launch_plan(domain: &dyn Runtime, home: &std::path::Path, co
     match command {
         Command::CreateTask { request_id, launch: Some(plan), .. }
         | Command::SettleSuggestion { decision: SuggestionDecision::NewTask { request_id, launch: plan, .. }, .. } =>
-            tools.validate_launch_plan(domain, home, request_id, plan),
+        {
+            if plan.mission.as_deref().unwrap_or_default().lines().filter(|line| !line.trim().is_empty()).take(2).count() < 2 {
+                return Err(DomainError { subject: Some("launch.mission".into()), ..DomainError::new(
+                    "task_mission_required",
+                    "launch.mission needs at least two non-empty lines: describe the coherent work and how it will be verified; fold related findings into an open task instead of creating one task per finding",
+                ) });
+            }
+            tools.validate_launch_plan(domain, home, request_id, plan)
+        }
         Command::SettlePlanReview { task_id, outcome: alondra_domain_model::PlanReviewOutcome::PlanChanged { launch: plan, .. }, .. } => {
             let state = domain.state();
             let task = state.tasks.get(task_id).ok_or_else(|| DomainError::new("not_found", "task does not exist"))?;
