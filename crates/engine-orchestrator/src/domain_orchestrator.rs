@@ -643,8 +643,10 @@ impl Executor {
         let spawned_domain = Arc::clone(&self.domain);
         let spawned_capability = capability.expose_for_child_environment().to_owned();
         let mark_spawned = move || {
-            update(&home, spawned_domain.orchestrator(), mark_host_started)?;
+            // Counted before the record says the host started: whoever reads that record is then
+            // sure nothing of this start is still to be counted, as the watchdog's measure needs.
             spawned_domain.note_orchestrator_progress();
+            update(&home, spawned_domain.orchestrator(), mark_host_started)?;
             spawned_domain.orchestrator().injected.spawned(&spawned_capability);
             Ok(())
         };
