@@ -765,6 +765,33 @@ class UpgradeTests(Fixture):
         with UpgradeMachine().boundaries(), self.assertRaisesRegex(u.Failed, 'the daemon exited 1'):
             u.upgrade(self.rehearsal, 'case', self.home, old, new)
 
+    def test_a_previous_release_that_cannot_start_on_the_live_home_leaves_the_new_one_to_start_on_it(self):
+        old, new = self.old_and_new('crash')
+        machine = UpgradeMachine()
+        with machine.boundaries(), patch.object(u, 'STAY_UP', 1):
+            timings = u.upgrade(self.rehearsal, 'live', self.home, old, new, previous_may_refuse=True)
+        self.assertRegex(timings['previous_refused'], 'the daemon exited 1')
+        self.assertNotIn('exited_after_swap_ms', timings)
+        self.assertEqual((self.work / 'live/opt/alondra').readlink(), self.work / 'live/Cellar/alondra/1.0.1')
+        self.assertEqual([process.version for process in machine.processes], ['1.0.0', '1.0.1'])
+        self.assertTrue(all(process.returncode is not None for process in machine.processes))
+
+    def test_a_previous_release_that_cannot_start_fails_a_case_that_does_not_allow_it(self):
+        old, new = self.old_and_new('crash')
+        with UpgradeMachine().boundaries(), self.assertRaisesRegex(u.Failed, 'the daemon exited 1'):
+            u.upgrade(self.rehearsal, 'case', self.home, old, new)
+
+    def test_a_previous_release_that_never_answers_fails_even_where_it_may_refuse_the_home(self):
+        old, new = self.old_and_new('relaunch')
+        machine = UpgradeMachine(readiness_delays={'1.0.0': u.SERVE_WITHIN + 1})
+        with machine.boundaries(), self.assertRaisesRegex(u.Failed, f'did not answer as 1.0.0 within {u.SERVE_WITHIN} s'):
+            u.upgrade(self.rehearsal, 'live', self.home, old, new, previous_may_refuse=True)
+
+    def test_a_new_release_that_cannot_start_where_the_previous_refused_fails(self):
+        old, new = self.old_and_new('crash', new_mode='crash')
+        with UpgradeMachine().boundaries(), self.assertRaisesRegex(u.Failed, 'the daemon exited 1'):
+            u.upgrade(self.rehearsal, 'live', self.home, old, new, previous_may_refuse=True)
+
     def test_a_new_daemon_that_answers_as_another_version_fails(self):
         old, new = self.old_and_new('relaunch', new_answers_as='1.0.0')
         with UpgradeMachine().boundaries(), self.assertRaisesRegex(u.Failed, 'did not answer as 1.0.1'):
