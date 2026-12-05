@@ -69,5 +69,10 @@ import Testing
         let limited = try JSONDecoder().decode(ViewStatus.self, from: Data((base + limit).utf8))
         #expect(limited.githubLimit?.text == "GitHub limita las lecturas hasta las 16:20")
         #expect(limited.sessionWait == nil)
+        let allThree = #","usage_exhausted":{"scope":"this_mac","until":"2026-10-05T14:30:00.000+02:00","macs_exhausted":1,"macs_total":2},"session_wait":{"text":"Esperando una sesión de Claude","tone":"warning"},"github_limit":{"text":"GitHub limita las lecturas hasta las 16:20","tone":"warning"}}"#
+        let together = try JSONDecoder().decode(ViewStatus.self, from: Data((base + allThree).utf8))
+        #expect(together.usageExhausted?.scope == "this_mac")
+        #expect(together.sessionWait?.text == "Esperando una sesión de Claude")
+        #expect(together.githubLimit?.text == "GitHub limita las lecturas hasta las 16:20")
     }
 }
