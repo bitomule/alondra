@@ -7365,6 +7365,10 @@ truth = ["file:live-activity.json"]
   the first `retry_owed` round, at start, and every round after it prune against the registry (F-SERVER-R4), and
   `Phone::start_unanswered` marks a start recorded before APNs answered: `Store::open` drops the activity it
   stands for (F-SERVER-R6).
+- **End of a phone**: a phone stays only while a pairing reaches it or its activity still has an update token to
+  end (`Phone::worth_keeping`). `register` drops the phones a moved pairing leaves without one, `prune` those the
+  revocations leave, `take` and `settle` the one APNs is done with, and `Store::open` those already on disk;
+  `unregister` removes the phone outright. A phone therefore holds no tokens once no pairing and no end needs them.
 
 ### M-SERVER-R7 · Web login flow (OIDC)
 
