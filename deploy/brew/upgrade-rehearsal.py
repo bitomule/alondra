@@ -380,6 +380,24 @@ class Daemon:
             time.sleep(0.02)
         raise Failed(f'the daemon did not finish starting within {within} s: {last_line(self.log.read_text())}')
 
+    def stays_up(self, ver, within):
+        """Running and answering as `ver` for `within` s. A Mac that swaps can hold one answer past
+        the status timeout, so only an exit, another version or silence for SERVE_WITHIN fails."""
+        deadline = time.monotonic() + within
+        answered = time.monotonic()
+        while time.monotonic() < deadline or answered < deadline:
+            if self.process.poll() is not None:
+                raise Failed(f'{ver} exited {self.process.returncode} after the restart: {last_line(self.log.read_text())}')
+            status = self.status()
+            if status is not None:
+                if status.get('version') != ver:
+                    raise Failed(f'{ver} answered as {status.get("version")} after the restart')
+                answered = time.monotonic()
+            elif time.monotonic() - answered > SERVE_WITHIN:
+                raise Failed(f'{ver} stopped answering for {SERVE_WITHIN} s after the restart while still running: '
+                             f'{last_line(self.log.read_text())}')
+            time.sleep(0.5)
+
     def stop(self):
         if self.process.poll() is None:
             self.process.send_signal(signal.SIGTERM)
@@ -502,11 +520,7 @@ def start_new(rehearsal, launch_path, home, log, keg, new, port=None):
         started = time.monotonic()
         relaunched.wait_for_version(new['version'], SERVE_WITHIN)
         answered_ms = round((time.monotonic() - started) * 1000)
-        deadline = time.monotonic() + STAY_UP
-        while time.monotonic() < deadline:
-            if relaunched.process.poll() is not None or (relaunched.status() or {}).get('version') != new['version']:
-                raise Failed(f'{new["version"]} stopped answering after the restart: {last_line(log.read_text())}')
-            time.sleep(0.5)
+        relaunched.stays_up(new['version'], STAY_UP)
     finally:
         relaunched.stop()
     if bundled.exists():

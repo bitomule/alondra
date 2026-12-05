@@ -280,7 +280,7 @@ impl Fixture {
         self.producer(true, json!({"kind":"create_task", "task_id":id,
             "request_id":format!("request-{id}"), "title":format!("Task {id}"),
             "agent_id":null, "review_prs":review_prs,
-            "dependencies":[], "stack":null, "launch":{"name":format!("app/{id}"), "cwd":cwd, "model":"sonnet", "reason":"clear change"}})).await;
+            "dependencies":[], "stack":null, "launch":{"name":format!("app/{id}"), "cwd":cwd, "model":"sonnet", "reason":"clear change", "mission":"Implement the requested change.\nVerify its behavior with the relevant tests."}})).await;
         self.user(json!({"kind":"assign_task", "task_id":id, "agent_id":"agent-a"}));
     }
 
@@ -726,7 +726,7 @@ async fn http_the_orchestrator_creates_every_task_with_its_plan() {
         command
     };
     let cwd = fixture.home.to_str().unwrap().to_owned();
-    let plan = |name: &str| json!({"name": name, "cwd": cwd, "model": "sonnet", "reason": "clear change"});
+    let plan = |name: &str| json!({"name": name, "cwd": cwd, "model": "sonnet", "reason": "clear change", "mission": "Implement the requested change.\nVerify its behavior with the relevant tests."});
     let envelope = fixture.envelope(task("first", json!("agent-b"), json!([]), Value::Null));
     let orchestrator = fixture.orchestrator.clone();
     let (status, body) = fixture.post(&orchestrator, &envelope).await;
@@ -780,7 +780,7 @@ async fn http_a_pr_number_another_repository_already_used_is_registered_and_pres
     let cwd = fixture.home.to_str().unwrap().to_owned();
     fixture.producer(true, json!({"kind":"create_task", "task_id":"skills-task", "request_id":"request-skills",
         "title":"Task skills", "agent_id":null, "review_prs":false, "dependencies":[], "stack":null,
-        "launch":{"name":"app/skills", "cwd":cwd, "model":"sonnet", "reason":"clear change"}})).await;
+        "launch":{"name":"app/skills", "cwd":cwd, "model":"sonnet", "reason":"clear change", "mission":"Implement the requested change.\nVerify its behavior with the relevant tests."}})).await;
     fixture.user(json!({"kind":"assign_task", "task_id":"skills-task", "agent_id":"agent-b"}));
     let legacy: CommandEnvelope = serde_json::from_value(fixture.envelope(json!({"kind":"register_pr",
         "task_id":"skills-task", "pr_id":"pr-163", "host":"github.com", "repository":"acme/skills",
@@ -1087,7 +1087,7 @@ mod validation_calls {
             let cwd = self.home.to_str().unwrap().to_owned();
             self.producer(true, json!({"kind":"create_task", "task_id":TASK, "request_id":"request-vt", "title":"Refund part of an order",
                 "agent_id":"agent-a", "review_prs":false, "dependencies":[], "stack":null,
-                "launch":{"name":"app/vt", "cwd":cwd, "model":"sonnet", "reason":"clear change"}})).await;
+                "launch":{"name":"app/vt", "cwd":cwd, "model":"sonnet", "reason":"clear change", "mission":"Implement the requested change.\nVerify its behavior with the relevant tests."}})).await;
             self.run_as(Actor::System, Command::RecordTaskStages { task_id: TASK.into(), staged: false, reason: "Simple work".into(), selections: BTreeMap::new() });
             let (path, text) = ("specs/billing/partial.feature", FEATURE.replace("receives 10 EUR", "receives exactly 10 EUR"));
             let changes: SpecFiles = [(path.to_owned(), Some(text.as_str().into()))].into_iter().collect();
