@@ -766,7 +766,10 @@ truth = ["derived", "sqlite:task_stalls", "sqlite:disk_room"]
 - **Disk** (`DomainState.disk_short`, table `disk_room`): the machine watch records whether the disk has room for one
   more build (`RecordDiskRoom`, `engine-admission/src/machine_watch.rs::record_build_room`) when that changes or while
   a node waits for it. A turn that ends empty while it is short awaits the machine (`TurnAwait::Machine`) instead of
-  waking the node or opening a case, so neither counter moves; `RecordDiskRoom{short: false}` tells each such node
+  waking the node or opening a case, so neither counter moves, unless the task is delivered and owes nothing
+  (`owed_after_delivery` is `None`): it rests with nothing cut, and neither pauses nor is told later that there is
+  room. A delivery the user sent back, or one that runs work declared for after the merge, still owes work and waits
+  like a task in progress. `RecordDiskRoom{short: false}` tells each such node
   `DISK_ROOM_AGAIN` (`resume_waiting_for_disk`) and the same execution goes on. The fact survives a restart, and the
   watch records it again on its first sample with room while a node waits, so no wait is left with nothing to end it.
 
