@@ -7,12 +7,13 @@ use crate::locks::Poisonable as _;
 use crate::live::Relaunch;
 use alondra_engine_ports::Runtime;
 use crate::domain_store::{AutoLaunchReason, AutoLaunchState};
-use alondra_domain_model::{DomainState, NodeFact, Start, StartFacts, TaskId};
+use alondra_domain_model::{DomainState, LifecycleRecord, NodeFact, Start, StartFacts, TaskId};
 use anyhow::Result;
 use std::collections::BTreeMap;
 pub use alondra_engine_kernel_api::start_failures::{ended, failed, plan_changed, problem_of, raise};
 
-/// What the daemon knows of how every open task gets going.
+/// What the daemon knows of how every open task gets going. A task a move left without an execution
+/// waits for its start on the new account (`provider_transition::start_moved`) as a launch does.
 pub fn facts(domain: &dyn Runtime, state: &DomainState) -> Result<BTreeMap<TaskId, StartFacts>> {
     let store = domain.store().lock_or_exit("the domain store");
     let planned = store.planned_tasks()?;
@@ -26,9 +27,10 @@ pub fn facts(domain: &dyn Runtime, state: &DomainState) -> Result<BTreeMap<TaskI
         let auto = autos.iter().find(|row| row.task_id == task.id);
         let closed = task.released.as_ref().map(|node| node.relaunch);
         let relaunching = closed == Some(Relaunch::ByItself);
+        let moving = store.deferred_move(&task.id)?.is_some_and(|change| awaits_its_start(state, &task.id, change.plan.source.instance.as_str()));
         let start = match (retries.get(&task.id).filter(|(_, at)| *at > now), auto.map(|row| (row.state, row.reason))) {
             (Some((attempt, at)), _) => Start::Retry { attempt: *attempt, at: *at },
-            (None, _) if starts_after_its_move(&**store, state, &task.id)? => Start::Moving,
+            _ if moving => Start::Moving,
             (None, Some((AutoLaunchState::Blocked, Some(AutoLaunchReason::UsageExhausted)))) => Start::Ready,
             (None, Some((AutoLaunchState::Blocked, _))) => Start::Blocked,
             (None, Some((AutoLaunchState::Launching, _))) => Start::Launching,
@@ -54,13 +56,13 @@ pub fn facts(domain: &dyn Runtime, state: &DomainState) -> Result<BTreeMap<TaskI
     Ok(out)
 }
 
-/// Whether a move of the task is done and still owes its start on the new account: no execution
-/// has been admitted since the one it moved from.
-fn starts_after_its_move(store: &dyn alondra_engine_ports::journal::Journal, state: &DomainState, task: &TaskId) -> Result<bool> {
-    let Some(change) = store.deferred_move(task)? else { return Ok(false) };
+/// Whether a move whose start was deferred has yet to start the task on its new account: the task
+/// has no execution and none was admitted since the one the move took it from.
+fn awaits_its_start(state: &DomainState, task: &TaskId, source: &str) -> bool {
+    let idle = state.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.execution().is_none());
     let last = state.lifecycle_journal.get(task).and_then(|journal| journal.iter().rev().find_map(|record| match record {
-        alondra_domain_model::LifecycleRecord::Admitted { execution: Some(execution), .. } => Some(execution.instance.as_str()),
+        LifecycleRecord::Admitted { execution: Some(execution), .. } => Some(execution.instance.as_str()),
         _ => None,
     }));
-    Ok(last == Some(change.plan.source.instance.as_str()))
+    idle && last == Some(source)
 }
