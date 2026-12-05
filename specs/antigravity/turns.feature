@@ -174,3 +174,21 @@ Feature: What a node's agy says becomes the task's turns
     When a frame arrives one byte at a time or a command is written one byte at a time, past the deadline
     Then each fails with a timeout, and the frame reader refuses any later read
     But a socket timeout in real time keeps waiting while the daemon's clock is before the deadline
+
+  @id:prompt-without-stop-reason-fails-its-turn
+  Scenario Outline: A prompt agy ends without a usable stop reason fails its turn
+    Given a node whose input agy took as a prompt
+    When agy ends the prompt with <stop reason>
+    Then the input's turn ends failed and the node is idle
+
+    Examples:
+      | stop reason                     |
+      | no "stopReason"                 |
+      | an empty "stopReason"           |
+      | a "stopReason" of 65 characters |
+
+  @id:late-update-after-a-prompt-ended-opens-no-turn
+  Scenario: An update agy sends after its prompt ended belongs to that turn
+    Given a node whose prompt agy ended "cancelled"
+    When agy then sends a "tool_call_update" for that prompt
+    Then no turn opens by itself and the node stays idle
