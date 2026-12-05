@@ -67,7 +67,11 @@ public struct MacServiceWorkspace<AccountContent: View>: View {
                         .frame(maxWidth: 640)
                         .padding(.horizontal, 16).padding(.top, 10)
                     }
-                    UsageExhaustedWindowBanner(usage: presentation.sidebarDocument?.status.usageExhausted, sessionWait: presentation.sidebarDocument?.status.sessionWait)
+                    UsageExhaustedWindowBanner(
+                        usage: presentation.sidebarDocument?.status.usageExhausted,
+                        sessionWait: presentation.sidebarDocument?.status.sessionWait,
+                        githubLimit: presentation.sidebarDocument?.status.githubLimit
+                    )
                 }
             }
             .overlay(alignment: .bottom) { MacNoticeToast(store: store) }

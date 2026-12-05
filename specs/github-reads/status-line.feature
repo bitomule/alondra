@@ -4,7 +4,8 @@ Feature: While GitHub limits reads the terminal shows one quiet line
   While GitHub holds the daemon's calls, pull requests do not update and merges wait. The home
   header of the terminal says so in one line with the time the calls resume, in the reader's
   language, and the line goes away by itself at that time. It is not a card and sends no
-  notification. The iPhone and Mac apps get the same line in a later change.
+  notification. The iPhone and Mac apps show the same line the daemon wrote, under their header,
+  unless a more serious notice (usage limit, no Claude session) is already there.
 
   @id:line-during-the-limit
   Scenario: The header says until when GitHub limits reads
@@ -25,3 +26,17 @@ Feature: While GitHub limits reads the terminal shows one quiet line
     Given captures of the terminal's home screen, in Spanish and in English, while GitHub limits reads and tasks wait in the queue
     When a person reads its header
     Then the line is one short line, legible, and does not push the queue out of view
+
+  @id:line-on-every-app
+  Scenario: The apps keep the line the daemon wrote and show it without changing its words
+    Given a header status from the daemon carrying the line "GitHub limita las lecturas hasta las 16:20" with a warning tone
+    And another header status that carries none
+    When the apps decode both
+    Then the first keeps the line exactly as written and the second has no GitHub line
+    And the line is independent of the usage limit and session wait notices
+
+  @id:line-reads-well-on-the-iphone @judged:capture @evidence:apple/Testing/Snapshots/Tests/__Snapshots__/TriageSnapshotTests/test_githubLimit*.png
+  Scenario: The line reads well on the iPhone in both languages and appearances
+    Given captures of the iPhone's Waiting for You screen while GitHub limits reads, with a question waiting, in English and in Spanish, in light and dark
+    When a person reads them
+    Then the line is one short line under the header, legible, in the language of the screen, and does not push the card out of view

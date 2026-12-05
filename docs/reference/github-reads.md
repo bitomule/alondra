@@ -45,4 +45,5 @@ hour the daemon log has one line with the calls it made, by origin, and per pull
 
 While the calls are held, the home header of the terminal says «GitHub limita las lecturas hasta
 las 16:20» («GitHub limits reads until 16:20»), and the line goes away at that time. It is not a
-card and sends no notification. The iPhone and Mac apps get the same line in a later change.
+card and sends no notification. The iPhone and Mac apps show the same line the daemon wrote, under
+their header, unless a more serious notice (the usage limit, or no Claude session) is already there.

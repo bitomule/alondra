@@ -44,6 +44,10 @@ public struct TriageView: View {
                 SessionWaitBanner(wait)
                     .padding(.horizontal, 16).padding(.bottom, 10)
                     .transition(.move(edge: .top).combined(with: .opacity))
+            } else if let limit = store.status?.githubLimit {
+                GitHubLimitBanner(limit)
+                    .padding(.horizontal, 16).padding(.bottom, 10)
+                    .transition(.move(edge: .top).combined(with: .opacity))
             }
             if let error = store.loadError, indicators.cover == .none {
                 ContentUnavailableView {
