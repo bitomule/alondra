@@ -35,6 +35,7 @@ fn draw_screen(f: &mut Frame, app: &mut App) {
     let banner_text = app.view_status.as_ref().and_then(|status| {
         status.usage_exhausted.as_ref().map(|usage| super::usage_banner::banner_text(usage, now_millis()))
             .or_else(|| status.session_wait.as_ref().map(|notice| notice.text.clone()))
+            .or_else(|| status.github_limit.as_ref().map(|notice| notice.text.clone()))
     });
     let daemon_mark = app.here.as_ref().and_then(|here| super::identity::mark(here, app.daemon_identity.as_ref()));
     let [identity, banner, head, body, foot] = Layout::vertical([

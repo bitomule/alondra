@@ -578,6 +578,7 @@ fn connecting_claude_on_a_fresh_install_gives_the_orchestrator_a_model_claude_ad
 }
 
 // spec: antigravity.account-check/startup-check-runs-no-agy
+// spec: antigravity.account-check/key-account-signs-in-with-its-own-key
 // spec: antigravity.account-check/key-account-without-key-starts-no-agy
 // spec: antigravity.account-check/new-key-checks-again
 // spec: antigravity.account-check/checked-account-is-not-checked-again
@@ -598,7 +599,7 @@ fn antigravity_accounts_are_checked_with_their_models_and_usage_only_when_due_an
     domain.enable_sdk(crate::sdk_backend::SdkBackend { provider: Provider::Claude, origin: None,
         node: f.claude.executable.clone(), node_sha256: String::new(), host: f.claude.executable.clone(), host_sha256: String::new(),
         native: f.claude.executable.clone(), native_sha256: String::new(), host_environment: BTreeMap::new(),
-        native_environment: BTreeMap::from([("HOME".into(), f.user_home.display().to_string()), ("PATH".into(), format!("{}:/usr/bin:/bin", bin.display()))]),
+        native_environment: BTreeMap::from([("HOME".into(), f.user_home.display().to_string()), ("PATH".into(), format!("{}:/usr/bin:/bin", bin.display())), ("GEMINI_API_KEY".into(), "AIza-inherited".into())]),
         confinement: None, state_root: f.home.join("hosts"), io_timeout_seconds: 30, installed_native: false, release: crate::sdk_backend::this_release() });
     let doubles = alondra_engine_doubles::accounts::of(domain.ports());
     let mut config = AccountsConfig::fresh();
@@ -635,6 +636,14 @@ fn antigravity_accounts_are_checked_with_their_models_and_usage_only_when_due_an
     assert!(!measured.plan_exhausted(0), "a pool that ran out leaves the others working");
     assert!(!state.account_usage.iter().any(|usage| usage.provider == Provider::Antigravity && usage.account == studio.account), "an API key has no usage reading");
     assert_eq!(studio_probes(&doubles.antigravity_probes()), 1, "a new key checks the account again, which is never read for usage");
+    for probe in doubles.antigravity_probes().iter().filter(|probe| probe.launch.environment.get("GEMINI_HOME").map(PathBuf::from) == Some(folder.clone())) {
+        assert_eq!(probe.launch.args, ["--gemini-dir".to_owned(), folder.display().to_string()], "a named account is checked in its own folder; the system layer prepends acp");
+    }
+    let keys = doubles.antigravity_probes().iter().map(|probe| (probe.launch.environment.get("GEMINI_HOME").map(PathBuf::from) == Some(folder.clone()), probe.launch.environment.get("GEMINI_API_KEY").cloned())).collect::<Vec<_>>();
+    assert!(keys.iter().any(|(studio, _)| !studio), "the default account was checked too");
+    for (studio, key) in keys {
+        assert_eq!(key.as_deref(), studio.then_some("AIza-fixture"), "a key account's agy gets its own key, and the default account's none, not even one inherited");
+    }
     let mut named = TaskSelection::automatic(ModelProfile::Implementation);
     named.account = Some(studio.clone());
     named.paid_account_grant = Some(studio.clone());

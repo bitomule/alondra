@@ -78,6 +78,9 @@ pub struct LiveSnapshot {
     /// With `waits_for_session`: signed-in accounts are out of usage, so room on one ends the wait.
     #[serde(default)]
     pub waits_for_room: bool,
+    /// Until when GitHub holds the daemon's calls for a rate limit, on the reader's clock.
+    #[serde(default)]
+    pub github_limited_until: Option<String>,
     /// Why the last launch of a task that has not started was refused, by task id.
     #[serde(default)]
     pub launch_refusals: BTreeMap<String, LiveLaunchRefusal>,

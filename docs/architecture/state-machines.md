@@ -216,6 +216,8 @@ Related: issue #323 (new evidence).
   - `ReopenTask` never keeps the node: every reopened task is left with no node and no execution, goes back to the
     launch queue with its seniority, and the gate's SDK start resumes the saved session (`pending_reopening`). The
     domain no longer records a `claude-bg` execution on reopen.
+  - A task whose move to another account is done and owes its start (`Start::Moving`, M-ENGINE-7) is not
+    `Ownerless`: it waits for room with no card.
   - Evidence (tests, each ablated by hand; output in #552):
     `domain-model` `tests::a_released_task_keeps_who_starts_its_next_node_in_the_commit_that_releases_it`,
     `ownership_tests::a_released_task_with_no_record_of_its_closed_node_is_put_to_the_user`,
@@ -2131,7 +2133,7 @@ terminals = ["Done", "Undone"]
 
 ```toml state-machine
 id = "M-ENGINE-7"
-code = ["crates/engine-sdk/src/provider_transition.rs::advance", "crates/engine-sdk/src/provider_transition.rs::pass", "crates/engine-sdk/src/provider_transition.rs::Transitions", "crates/engine-ports/src/journal/provider_transition.rs::Phase"]
+code = ["crates/engine-sdk/src/provider_transition.rs::advance", "crates/engine-sdk/src/provider_transition.rs::pass", "crates/engine-sdk/src/provider_transition.rs::Transitions", "crates/engine-sdk/src/provider_transition.rs::destination", "crates/engine-ports/src/journal/provider_transition.rs::Phase"]
 truth = ["sqlite:provider_transition_steps", "memory", "sqlite:task_models", "sqlite:task_providers", "sqlite:task_selections", "sqlite:task_fresh_sessions"]
 states = "crates/engine-ports/src/journal/provider_transition.rs::Phase"
 variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmitted", "TargetReady", "Consumed", "Done", "Aborted", "Uncertain", "StartRefused"]
@@ -2158,10 +2160,11 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   none did.
 - **A move that defers its start** (`DeferTaskMove`, `store.deferred_move`): a task that rested when
   it moved (`ready_in` false) is left at `Done` with no execution until a later `pass` starts it on
-  the new account once it is ready and the gate admits it (`start_moved`). Until then `start_failures::facts` reads it as
-  `Start::Launching`, so `holder()` gives it to the gate and `react()` raises no `NodeClosed` card
-  («Relaunch or cancel»). Only while the task has no execution and the last one admitted is the
-  move's source: once its node starts, the move no longer speaks for it.
+  the new account once it is ready and the gate admits it (`start_moved`, once). Until then `start_failures::facts` reads it as
+  `Start::Moving` (`awaits_its_start`), which `holder()` maps to `Gate(Room)` (`domain-model/src/ownership.rs:303`), so
+  `react()` raises no `NodeClosed` card («Relaunch or cancel»). Only while the task has no execution and the last one
+  admitted is the move's source: once its node starts, the move no longer speaks for it. The deferred move is in SQLite
+  (`provider_transition_steps`), so a restart reads the same.
 - **`Kind::Stage`** (M-LIFE-15): the change of role of a staged task. It may change account,
   provider and model. At `Draining` it waits until the source rests with nothing pending
   (`stage_drained`: no turn, no own work, no card it waits on, no doubt, no input sent to it) and
@@ -2187,6 +2190,19 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   (`live_continuation`).
 - **Concurrency**: the `advancing` mutex serializes its own steps. It does **not** exclude retakes that were
   already running (F-ENGINE-12).
+- **`Kind::Move` that resumes its session** (a usage limit holds the task): the plan carries `resume_session`
+  (`provider_transition.rs:124`, `request_resume`). At `SourceFenced → ContextReady` it prepares no handoff:
+  `resumed_context` (`:173`, written at `:698`) holds no context, no digest and `MOVED_ON` as the new input, and the
+  target resumes the session the source ran in (`retained_handoff` returns it, `:260`; `sdk_owner.rs` `start_bound`
+  continues it). Alondra requests it by itself on two events, never on a timer: each `pass` (`:765`) asks
+  `waiting_to_go_on_elsewhere` (`:131`) for the tasks held by a usage limit or resumed while their account is out of
+  usage, and a user's resume of such a task asks `resume_elsewhere` (`:158`, from `sdk_owner.rs` `take_if_unowned`).
+  `destination` (`:145`) moves nothing while a change is pending, the move already owns the start
+  (`starts_elsewhere`) or the provider cannot resume on another account; otherwise it asks
+  `account_to_go_on` (`domain-model/src/provider_access.rs:501`) with the task as `DomainState::waiting_task` reads it
+  (its pinned account and model from the selection, and `moving_on` from `options.toml`'s
+  `distribution.move_when_exhausted`, read on each look like the distribution policy) and
+  `accounts_file::share_sessions`.
 
 ### M-ENGINE-8 · Obligation clock (implicit, in memory)
 
@@ -2273,6 +2289,9 @@ policy holds the deadlines on what a task owes and lists every timer of this tab
 | `TERMINATE_AFTER`/`KILL_AFTER` | `pauses.rs:20-21` | Signals to processes of paused `--bg` nodes |
 | `Timing.wait`, `RETRY` | `task_closer.rs:30-55` | Forced close of a `claude --bg` node after the cleanup wait; an SDK node closes on the rest of its turn after the request instead (M-LIFE-10) |
 | `INTERRUPT_GRACE` 10 s | `sdk_owner.rs` (`settle_interrupt`) | How long the owner waits for a host asked to interrupt its turn and stop to close, reading its interrupted result, before killing it |
+| GitHub's own time to resume (`x-ratelimit-reset` from its `Date`, or `retry-after`) | `engine-ports/src/github_limit.rs` (`RateLimit::of`) | Holds every `gh` of the daemon until the time the refusal named, and wakes the PR watcher then (M-GH-15). A time GitHub gives, not one Alondra decides |
+| `UNTIMED_FIRST_WAIT` 60 s doubled up to `UNTIMED_LONGEST_WAIT` 16 min | `engine-ports/src/github_limit.rs` (`GithubPause::refused`) | Holds every `gh` after a limit that names no time, a secondary one or one `gh` reports only in words, as GitHub's guidance asks (M-GH-15) |
+| `HOUR` 1 h | `engine-github/src/github_calls.rs` (`run`) | Writes the hour's count of GitHub calls to the daemon log; changes no state |
 | `io_timeout` of one handoff (since #505) | `sdk_owner.rs:340-349`, `:2812` at `3fc0370ea`; `provider-claude/src/adapter.rs:672-676` | How long a stop of an SDK owner waits for the input or control it is handing to the host before asking the host to end |
 
 At `68770a298`: `opening_deadline` is `OPENING_TIMEOUT` = 120 s, a constant of its own (`sdk_owner.rs:53`, armed at
@@ -2296,6 +2315,23 @@ that fix the design), `crates/engine-admission/src/disk_peaks.rs`, `crates/engin
 and port moves (#298, #300, #363, #366, #406, #434, #445, #447, #478, #496), with no earlier fix for what follows.
 
 ```toml timers
+[[timer]]
+name = "UNTIMED_FIRST_WAIT"
+where = "crates/engine-ports/src/github_limit.rs"
+decides = "state"
+machine = "M-GH-15"
+triggers = "how long every gh of the daemon is held after a GitHub rate limit that names no time, secondary or only in gh's words, doubled while it repeats (M-GH-15)"
+[[timer]]
+name = "UNTIMED_LONGEST_WAIT"
+where = "crates/engine-ports/src/github_limit.rs"
+decides = "state"
+machine = "M-GH-15"
+triggers = "the longest hold after repeated GitHub rate limits that name no time (M-GH-15)"
+[[timer]]
+name = "HOUR"
+where = "crates/engine-github/src/github_calls.rs"
+decides = "pace"
+triggers = "how often the daemon log gets the count of GitHub calls; no state depends on it"
 [[timer]]
 name = "LOOK_AT_THE_CLOCK_EVERY"
 where = "crates/agent-runtime/src/owned_host.rs"
@@ -2482,7 +2518,11 @@ where = "crates/daemon-server/src/claude_check.rs"
 decides = "pace"
 [[timer]]
 name = "DETAILS_INTERVAL"
-where = "crates/daemon-server/src/client_routes.rs"
+where = "crates/engine-ports/src/github.rs"
+decides = "pace"
+[[timer]]
+name = "PR_POLL"
+where = "crates/engine-ports/src/github.rs"
 decides = "pace"
 [[timer]]
 name = "CLEAN_CACHE_MILLIS"
@@ -3656,7 +3696,7 @@ truth = ["file:wait.json"]
 
 ```toml state-machine
 id = "M-ENGINE-28"
-code = ["crates/domain-model/src/provider_access.rs::ProviderHold", "crates/domain-model/src/provider_access.rs::hold_on_claude", "crates/domain-model/src/lifecycle.rs::hold_after_failure", "crates/daemon-engine/src/provider_access.rs::Schedule"]
+code = ["crates/domain-model/src/provider_access.rs::ProviderHold", "crates/domain-model/src/provider_access.rs::hold_on_claude", "crates/domain-model/src/lifecycle.rs::hold_after_failure", "crates/daemon-engine/src/provider_access.rs::Schedule", "crates/domain-model/src/provider_access.rs::account_to_go_on"]
 truth = ["derived"]
 ```
 
@@ -3685,6 +3725,24 @@ At `68770a298`; this machine was outside the audited scope (M-ENGINE-9 pointed a
   (`has_room`). While a task the schedule sent since the latest refusal still runs its turn, the rest wait. The
   refusal time is the commit time of the revision that raised the hold's card (`Journal::revision_times`), so it
   survives a restart and reads the same for holds an earlier version stored.
+- **Way out by moving** (a Claude task, `account_to_go_on`, `provider_access.rs:501`): only while the user turned on
+  moving a node (`WaitingTask.moving_on`, `options.toml` `move_when_exhausted`, off by default; while off the hold keeps
+  only its other ways out), a task a usage limit holds goes on with another account of its provider when waiting would
+  lose its prompt cache: `waiting_keeps_the_cache`
+  (`:493`) keeps it waiting only when the cache expires after the limit resets; an unknown reset or an unknown last
+  request counts as a lost cache. The other account must have room, offer the task's pinned model, read the task's
+  conversations, and the task must not be pinned to its account (`TaskSelection.account_pinned`,
+  `core/src/model_selection.rs:184`, set by a user's move, `task_selection.rs:110`; stored with the selection, absent
+  in older rows reads `false`). The move is an M-ENGINE-7 `Kind::Move` that resumes the session; the hold ends when
+  the target starts.
+  - Q5 (restart): the cache's expiry is the task's last request (`engine-live/src/contexts.rs:208`), which the daemon
+    keeps in `context-readings.json` (`contexts.rs:19`, read back by `persisted_in` `:76`), and the reset is the hold's
+    or the meter's (`held_resets_at`, both in SQLite), so a restarted daemon decides the same.
+  - Q1 (source of truth): the option lives in `options.toml` only; `destination` reads it on each look, so turning it
+    on moves a held task on the next `pass` or resume, and turning it off leaves a move already requested to finish.
+  - Q7 (time): the comparison of two instants is the rule the user chose («move if the cache expires first»); it runs
+    only on a `pass` or a resume, never on its own timer, and a task it leaves waiting still has the reset or a reading
+    as its way out.
 - **What #540 changed**:
   - An outage card of a Claude task is **quiet** until Alondra's retry failed too: `quiet = provider is Claude && !retried_on_outage(task)`
     (`:347`, `retried_on_outage` `:171-175`: the task's last hold record is `Resumed` on an outage card and its turn
@@ -5227,7 +5285,7 @@ terminals = ["Merged"]
   `pull_request_tasks`; history in `pr_task_history`); `Task.pr_id`/`later_prs`; the server's in-memory PR details cache
   (`daemon-server/src/client_routes/pr_details.rs`); whether GitHub would let each open PR merge, as last read
   for the head it names (`DomainState.merge_verdicts`, `model.rs:1523`, table `merge_verdicts`, written only by
-  `ObserveMergeVerdict`, `rules.rs:5369`, which refuses a verdict for a PR that is not Open or for another head); the reads of `Merger` and of the watcher. Three writers of
+  `ObserveMergeVerdict`, `rules.rs:5369`, which refuses a verdict for a PR that is not Open or for another head), read by `domain_verdicts::refresh` with one `PrMerger::verdicts` call per repository (the watcher's batched GraphQL read, each base's rules once per round) every 60 s counted from the last full round, a deadline a change of the domain does not move (`domain_verdicts::verdicts`), and on a change of the domain only for a PR without a verdict for its head not yet asked about at that head (`Rounds.asked`, in memory, cleared by each full round and lost on restart, which costs one read); the reads of `Merger` and of the watcher. Three writers of
   observations have no order between them: the watcher (`domain_github::reconcile`, every 60 s and whenever the watched
   set changes), the merger (`domain_merges::record_merged`/`observe_status`) and `catch_up_task` on delivery.
 - **Composite states that matter**: PR x the task's `OpenPrPending` (M-GH-4) x authorization (M-GH-2) x task state.
@@ -5342,7 +5400,11 @@ variants = ["Deliver", "Close"]
 - **Kind**: explicit. **Defined in**: `model.rs:263-272` (`Option<OpenPrPending>` with `Deliver{result}` /
   `Close{comment}`); rules in `rules/open_pr.rs`. Effectors in `domain_github.rs:117-201` (`reconcile`, `deliver_held`,
   `settle_status`) and their in-memory bookkeeping `ObservationFailures` (failed reads, rejected closes with doubled
-  wait, cards).
+  wait, cards). Since the GitHub reads change, the watcher follows only `engine-ports/src/github.rs::followed`: the open
+  PRs of tasks not `over()`, and those `owed` (this machine) a close or a delivery; a task that ended owing nothing is
+  never read again. It reads them with one `observe_many` per repository and round, and a rate limit (M-GH-15) ends the
+  round with nothing counted. The card «cannot read PR» closes on the first good read whenever it is open in the
+  domain, also one an earlier run raised (`ObservationFailures::recovered`).
 - **States**: None -> `Close` (any cancellation of a task with an open PR it has not delivered, by the user, the
   orchestrator or Alondra, `close_task`; decision `a-cancelled-task-closes-its-open-pull-request`) / `Deliver`
   (`AdoptOpenPr`, an unread delivery held by `hold_unvalidated_delivery`, or the user's `review-as-is` on a stopped
@@ -5354,6 +5416,34 @@ variants = ["Deliver", "Close"]
   `Closed` at once, which ends the `Close`: Alondra closes a cancelled task's PR once.
 - **Persistence and restart**: the pending value lives in SQLite; the failure counters and the doubled wait are lost
   (the attempt is repeated).
+
+### M-GH-15 · GitHub's rate-limit pause (`GithubPause`)
+
+```toml state-machine
+id = "M-GH-15"
+code = ["crates/engine-ports/src/github_limit.rs::GithubPause", "crates/engine-ports/src/github_limit.rs::RateLimit", "crates/github-gh/src/cli.rs::GhCli", "crates/engine-github/src/domain_github.rs::run"]
+truth = ["memory"]
+```
+
+- **Kind**: implicit, in memory, one per daemon (`github_limit::daemon_pause`): every `GhCli::new` shares it, because
+  the Mac's one GitHub account answers all of them. A `GhCli::at` of a test has a pause of its own.
+- **States**: free (`until` = None) -> held until `t` when an answer is refused for a limit with a time (`RateLimit::of`:
+  HTTP 200 or 403/429 with `x-ratelimit-remaining: 0` and no data, a `RATE_LIMITED` error, or 403/429 with `retry-after`
+  or the secondary message); a limit with none, secondary or only in `gh`'s words (`gh pr close`), holds for 60 s
+  doubled per repeat, at most 16 min, and counts as no failure. Held -> free once the clock passes `t` (`current`
+  clears it). A later refusal only moves `t` later, never earlier. An answered call resets the count of refusals
+  without a time.
+- **Effects**: while held, `GhCli::starting` refuses every `gh` with `RateLimited` before it starts, the PR diff read
+  (`github-gh/src/diff.rs`) included; the watcher's round returns at
+  once (`reconcile` asks `PrObserver::limited`) and `run` wakes at `t` (`until_github_answers`); the merger waits
+  (M-GH-3); the merge verdicts' loop (`domain_verdicts::run`) keeps the refused limit in `Rounds.held`, asks nothing
+  while it holds, keeps every recorded verdict and owes a full round to the first event after `t`; the header's `Status.github_limit` line shows `t` (no card, no push).
+- **Source of truth**: GitHub's refused answer itself, never its rate-limit endpoint (which can report another counter).
+  `t` counts from GitHub's `Date`, so a Mac clock that is off does not move it.
+- **Persistence and restart**: lost on restart; the first call after it is refused again and holds every call until the
+  same `t`. One call, at most, is the cost.
+- **Concurrency**: one mutex; each holder changes the pause in one assignment, so a panic leaves it consistent
+  (`lock_or_recover`).
 
 ### M-GH-5 · PRs seen opening and not yet read (`Task.opened_prs`)
 
@@ -6672,15 +6762,16 @@ truth = ["sqlite:lifecycle_decision_requests", "sqlite:lifecycle_controls", "sql
 
 ```toml state-machine
 id = "M-PROV-7"
-code = ["agent-host/session.ts", "agent-host/codex-session.ts"]
-truth = ["memory", "sqlite:provider_conversation_metadata", "sqlite:provider_conversations"]
+code = ["agent-host/session.ts", "agent-host/codex-session.ts", "agent-host/antigravity-session.ts"]
+truth = ["memory", "file:native-sessions", "sqlite:provider_conversation_metadata", "sqlite:provider_conversations"]
 ```
 
 - **Kind**: explicit in code, in memory.
 - **Claude** (`agent-host/session.ts:189-386`): `turnOpen`, set `inputs` (sends waiting for echo, max 64), `closing`, `seenResult`, `child`/`childEnded`. States: Opening (no `init`), Idle, Turn open (offer or root `assistant`), Idle (root `result`), Closing (`close()`), Finished (`finished` waits for the real exit of the native process, `:362-370`). `forceStop` = `close` + TERM + KILL with 2 s between steps (`:301-309`). Orchestrator: closes input after the first `result` with no pending sends (`:357`).
-- **Codex** (`agent-host/codex-session.ts:66-560`): `opening` (`initialize -> account -> thread_resume | thread_start`), `thread`, `turn`, `queue` (max 64), `starting`, `pumping`, `closed`/`closing`, `asked`/`answered` (plans), child states. Opening deadline is 90 s (`:14`, `:164`). A queued input starts only with no open turn (`pump`, `:424-458`); one offered while a turn runs or starts is confirmed at once with `alondra/inputQueued` (`offer`). The Antigravity host does the same for an input offered during a prompt.
+- **Codex** (`agent-host/codex-session.ts:66-560`): `opening` (`initialize -> account -> thread_resume | thread_start`), `thread`, `turn`, `queue` (max 64), `starting`, `pumping`, `closed`/`closing`, `asked`/`answered` (plans), child states. Opening deadline is 90 s (`:14`, `:164`). A queued input starts only with no open turn (`pump`, `:424-458`); one offered while a turn runs or starts is confirmed at once with `alondra/inputQueued` (`offer`).
+- **Antigravity** (`agent-host/antigravity-session.ts:215-813`): `opening` (`initialize -> authenticate` (when the access does not sign in by itself) `-> session_resume | session_new -> configure`, bounded by 90 s; a timeout names the step it stopped at), `turn` (one `session/prompt` at a time), `queue` (max 64, a prompt over 900 000 bytes refused), `asked` (requests agy waits on, max 64), `answered`, `closing`/`closed`, child states. An input offered during a prompt is confirmed at once with `alondra/inputQueued` and sent when agy answers the prompt (`pump`). Each turn ends with `promptEnded` (with agy's `stopReason`, or `null`) or `promptFailed`; either one settles what agy still asks `cancelled`, clears `answered` and starts the next queued input (`endTurn`). `answered` keeps the answers of the open turn only, so a request agy repeats gets the same answer, and past 256 the oldest is dropped instead of failing the session. A permission request too large for a card is refused at once with `reject_once` and reported as the `decision_too_large` failure, and the session goes on. A request for one of Alondra's own tools (`mcp_alondra_`) is allowed once in every mode but plan. `forceStop` cancels the turn, then `close`: `session/close` with 500 ms of grace, SIGTERM to agy and SIGKILL a second later; once the session ends, the host ends its own process group (`antigravity-main.ts`, `process.kill(0, 'SIGKILL')`), which agy and whatever it started share.
 - **Source of truth**: the native process; the host only carries a technical mirror.
-- **Persistence and restart**: nothing survives a host restart (the session resumes through `resume`/`thread_resume`).
+- **Persistence and restart**: nothing of the Claude or Codex host survives a host restart (the session resumes through `resume`/`thread_resume`). The Antigravity host keeps, beside its state folder, `native-sessions/<conversation>` (a `0600` file in a `0700` folder: agy's session id, the account, the access and agy's version), written when the session opens, or, for a new session that still owes the node its instructions (when agy cannot append them to its system prompt) or a handoff, once the prompt that carries them is sent; a later host of the node with the same account and access reads it to `session/resume` that session, and a file that is not private refuses the session instead of being replaced.
 
 ### M-PROV-8 · Life of each input
 
@@ -7371,7 +7462,7 @@ truth = ["file:live-activity.json"]
 ```
 
 - **Kind**: composite. **Defined in**: `Phone` `activity.rs:146-172`, `State` 174-185, plan `Phone::plan` 266-279,
-  `take` 549-576, `settle` 580-620.
+  `take` 580-607, `settle` 609-651.
 - **Source of truth**: `live-activity.json` plus memory behind a `Mutex`, separate from the registry. `scheduled`
   (in memory) avoids two grouped sends.
 - **States of `live`**: `None` / `Some(no update_token)` (started by the relay or by iOS with the app force-quit;
@@ -7379,13 +7470,13 @@ truth = ["file:live-activity.json"]
   any report with `active`), `pairings`, `held`, `ended`, `unsent`, `urgent_pending`, `last_*`.
 - **Events**: `register`/`unregister` (phone), `record` (Mac), `take` (records the send before APNs answers),
   `settle` (APNs response), `prune` (after revocations).
-- **Persistence**: everything; a write failure rolls back the in-memory change (`activity.rs:409-420`). Since G11
+- **Persistence**: everything; a write failure rolls back the in-memory change (`activity.rs:435-447`). Since G11
   the first `retry_owed` round, at start, and every round after it prune against the registry (F-SERVER-R4), and
   `Phone::start_unanswered` marks a start recorded before APNs answered: `Store::open` drops the activity it
   stands for (F-SERVER-R6).
 - **End of a phone**: a phone stays only while a pairing reaches it or its activity still has an update token to
   end (`Phone::worth_keeping`). `register` drops the phones a moved pairing leaves without one, `prune` those the
-  revocations leave, `take` and `settle` the one APNs is done with, and `Store::open` those already on disk;
+  revocations leave, `take` and `settle` the one APNs is done with, and `Store::open` those already on disk, rewriting the file so their tokens do not outlive the restart;
   `unregister` removes the phone outright. A phone therefore holds no tokens once no pairing and no end needs them.
 
 ### M-SERVER-R7 · Web login flow (OIDC)

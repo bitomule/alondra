@@ -47,6 +47,7 @@ exports_files(
 filegroup(
     name = "spec_files",
     srcs = glob([
+        ".gitattributes",
         "BUILD.bazel",
         "specs/**",
         "docs/decisions/**",
@@ -56,6 +57,7 @@ filegroup(
         "docs/architecture/state-machines.md",
         "plugin/skills/spec-validation/SKILL.md",
         "docs/captures/tui-inline-images/*",
+        "docs/captures/github-reads/*",
         "docs/on-your-mac.md",
     ]) + [
         "//tools:files",
@@ -159,6 +161,18 @@ filegroup(
         "//crates/scenarios:branch_update_files",
         "//crates/domain-rules:branch_update_files",
         "//crates/store-sqlite:branch_update_files",
+        "docs/architecture/state-machines.md",
+        "//crates/engine-ports:github_reads_files",
+        "//crates/github-gh:github_reads_files",
+        "//crates/engine-github:github_reads_files",
+        "//crates/daemon-server:github_reads_files",
+        "//crates/view-model:github_reads_files",
+        "//crates/views:github_reads_files",
+        "//crates/cli-tui:github_reads_files",
+        "//crates/alondrad:github_reads_files",
+        "//crates/scenarios:github_reads_files",
+        "//apple/iOS/UI:github_reads_files",
+        "//apple:github_reads_files",
     ],
     visibility = ["//crates/spec-engine:__pkg__"],
 )
@@ -203,6 +217,11 @@ exports_files(
 exports_files(
     ["specs/task-specs-screen/boundary.toml", "specs/problem-cards/boundary.toml", "specs/view-protocol/boundary.toml"],
     visibility = ["//crates/views:__pkg__"],
+)
+
+exports_files(
+    ["specs/github-reads/boundary.toml"],
+    visibility = ["//crates/engine-github:__pkg__"],
 )
 
 exports_files(

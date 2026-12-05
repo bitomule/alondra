@@ -201,6 +201,10 @@ pub struct Status {
     /// the top, written out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_wait: Option<Notice>,
+    /// Present while GitHub holds the daemon's calls for a rate limit: one quiet line saying until
+    /// when, never a card.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github_limit: Option<Notice>,
 }
 /// Claude usage has run out: no account of this Mac can work until `until`. `scope` says what
 /// `macs_exhausted` of `macs_total` covers:

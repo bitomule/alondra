@@ -7,6 +7,10 @@
 //! never reaches another pull request at the same address.
 use alondra_daemon_support::locks::Poisonable as _;
 use crate::domain_github::{Closed, GhFailure, Located, Observed, PrFacts, PrObserver, ReadIdentity};
+use alondra_engine_ports::github::ObservedMany;
+use alondra_engine_ports::github_limit::{LimitKind, RateLimit};
+use std::future::Future;
+use std::pin::Pin;
 use crate::domain_merges::{Checks, MergeState, Pending, PrMerger, Status};
 use crate::pr_images::{Failure, Fetch, GitHubImages};
 use alondra_domain_model::{MergeMethod, MergeVerdict, PrChecks, PrMergeable, PrState, ProviderLocator, ProviderPrKey, PullRequest, normalize_pr_repository};
@@ -71,6 +75,10 @@ struct World {
     /// Whether the base tip and head commit merge without conflicts, as git computed it once, or
     /// none when git could not tell.
     merges_cleanly: BTreeMap<(String, String), Option<bool>>,
+    /// Until when GitHub refuses every call for the account's rate limit.
+    limited_until: Option<alondra_domain_model::Millis>,
+    /// Every call that read pull requests, answered or refused: one per repository for a batch.
+    pr_reads: u64,
 }
 
 impl World {
@@ -210,6 +218,8 @@ impl GithubWorld {
             closes: Vec::new(),
             origin: None,
             merges_cleanly: BTreeMap::new(),
+            limited_until: None,
+            pr_reads: 0,
         }))
     }
 
@@ -395,6 +405,55 @@ impl GithubWorld {
         let repository = world.repository.clone();
         merge(&mut world, &repository, number);
     }
+    /// What GitHub reports of a pull request.
+    fn facts_of(&self, repository: &str, number: u64) -> Result<PrFacts, GhFailure> {
+        let mut world = self.world();
+        world.observations.push((repository.to_owned(), number));
+        world.lookup(repository, number).map(|(_, github)| PrFacts {
+            head: github.head.clone(),
+            base: github.base.clone(),
+            base_head: world.branches.get(&github.base).cloned(),
+            merged_head: (github.state == PrState::Merged).then(|| github.head.clone()),
+            state: github.state,
+            allowed_methods: github.methods.clone(),
+            mergeable: match github.merge_state {
+                MergeState::Clean => PrMergeable::Clean,
+                MergeState::Conflicting => PrMergeable::Conflicting,
+                MergeState::Computing => PrMergeable::Computing,
+                MergeState::Other => PrMergeable::Other,
+            },
+            checks: match &github.checks {
+                Checks::None => PrChecks::None,
+                Checks::Pending => PrChecks::Pending { names: Vec::new() },
+                Checks::Passed => PrChecks::Passed,
+                Checks::Failed(names) => PrChecks::Failed { names: names.clone() },
+                Checks::ActionRequired(names) => PrChecks::ActionRequired { names: names.clone() },
+            },
+            identity: world.identity(repository, number).ok(),
+        })
+    }
+
+    /// The account spends GitHub's rate limit: GitHub refuses every call for `lasts`, and names
+    /// when it lets them through again.
+    pub fn rate_limit(&self, lasts: std::time::Duration) {
+        self.world().limited_until = Some(alondra_core::clock::now_millis() + lasts.as_millis() as alondra_domain_model::Millis);
+    }
+
+    /// The calls that read pull requests GitHub got so far.
+    pub fn pr_reads(&self) -> u64 {
+        self.world().pr_reads
+    }
+
+    fn limit(&self) -> Option<RateLimit> {
+        let until = self.world().limited_until.filter(|until| *until > alondra_core::clock::now_millis())?;
+        Some(RateLimit { kind: LimitKind::Primary, resumes: Some(until), message: "API rate limit already exceeded for user ID 1.".into() })
+    }
+
+    fn refused<T: Send + 'static>(&self) -> Option<Pin<Box<dyn Future<Output = Result<T, GhFailure>> + Send + 'static>>> {
+        let limit = self.limit()?;
+        Some(Box::pin(std::future::ready(Err(GhFailure::RateLimited(limit)))))
+    }
+
     /// Someone else closes the PR on GitHub.
     pub fn close_externally(&self, number: u64) {
         self.change(number, |pr| pr.state = PrState::Closed);
@@ -497,6 +556,9 @@ fn merge(world: &mut World, repository: &str, number: u64) {
 
 impl PrMerger for GithubWorld {
     fn status<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, Status> {
+        if let Some(refused) = self.refused() {
+            return refused;
+        }
         let world = self.world();
         let status = world.lookup(&pr.repository, pr.number).map(|(_, github)| Status {
             state: github.state, head: github.head.clone(), head_ref: github.head_ref.clone(), base: github.base.clone(), checks: github.checks.clone(),
@@ -528,14 +590,23 @@ impl PrMerger for GithubWorld {
     }
 
     fn merge<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, head: &'a str, method: MergeMethod) -> Pending<'a, ()> {
+        if let Some(refused) = self.refused() {
+            return refused;
+        }
         Box::pin(std::future::ready(self.merge_as(pr, expected, head, method, false)))
     }
 
     fn merge_bypassing<'a>(&'a self, pr: &'a PullRequest, expected: &'a ProviderPrKey, head: &'a str, method: MergeMethod) -> Pending<'a, ()> {
+        if let Some(refused) = self.refused() {
+            return refused;
+        }
         Box::pin(std::future::ready(self.merge_as(pr, expected, head, method, true)))
     }
 
     fn bypassable_checks<'a>(&'a self, pr: &'a PullRequest, _base: &'a str) -> Pending<'a, Vec<String>> {
+        if let Some(refused) = self.refused() {
+            return refused;
+        }
         let bypassable = self.world().lookup(&pr.repository, pr.number).map(|(_, github)| github.bypassable.clone());
         Box::pin(async move { bypassable })
     }
@@ -559,16 +630,25 @@ impl PrMerger for GithubWorld {
     }
 
     fn required_checks<'a>(&'a self, pr: &'a PullRequest, _base: &'a str) -> Pending<'a, Vec<String>> {
+        if let Some(refused) = self.refused() {
+            return refused;
+        }
         let required = self.world().lookup(&pr.repository, pr.number).map(|(_, github)| github.required.clone());
         Box::pin(async move { required })
     }
 
     fn verdict<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, MergeVerdict> {
+        if let Some(refused) = self.refused() {
+            return refused;
+        }
         let verdict = self.world().lookup(&pr.repository, pr.number).map(|(_, github)| github.verdict.clone());
         Box::pin(async move { verdict })
     }
 
     fn can_merge<'a>(&'a self, pr: &'a PullRequest) -> Pending<'a, bool> {
+        if let Some(refused) = self.refused() {
+            return refused;
+        }
         let allowed = self.world().lookup(&pr.repository, pr.number).map(|(_, github)| !github.no_access);
         Box::pin(async move { allowed })
     }
@@ -581,34 +661,19 @@ impl PrObserver for GithubWorld {
     }
 
     fn observe<'a>(&'a self, _host: &'a str, repository: &'a str, number: u64) -> Observed<'a> {
-        let mut world = self.world();
-        world.observations.push((repository.to_owned(), number));
-        let facts = world.lookup(repository, number).map(|(_, github)| PrFacts {
-            head: github.head.clone(),
-            base: github.base.clone(),
-            base_head: world.branches.get(&github.base).cloned(),
-            merged_head: (github.state == PrState::Merged).then(|| github.head.clone()),
-            state: github.state,
-            allowed_methods: github.methods.clone(),
-            mergeable: match github.merge_state {
-                MergeState::Clean => PrMergeable::Clean,
-                MergeState::Conflicting => PrMergeable::Conflicting,
-                MergeState::Computing => PrMergeable::Computing,
-                MergeState::Other => PrMergeable::Other,
-            },
-            checks: match &github.checks {
-                Checks::None => PrChecks::None,
-                Checks::Pending => PrChecks::Pending { names: Vec::new() },
-                Checks::Passed => PrChecks::Passed,
-                Checks::Failed(names) => PrChecks::Failed { names: names.clone() },
-                Checks::ActionRequired(names) => PrChecks::ActionRequired { names: names.clone() },
-            },
-            identity: world.identity(repository, number).ok(),
-        });
+        if let Some(refused) = self.refused() {
+            self.world().pr_reads += 1;
+            return refused;
+        }
+        self.world().pr_reads += 1;
+        let facts = self.facts_of(repository, number);
         Box::pin(async move { facts })
     }
 
     fn close<'a>(&'a self, _host: &'a str, repository: &'a str, number: u64, expected: &'a ProviderPrKey, comment: &'a str) -> Closed<'a> {
+        if let Some(refused) = self.refused() {
+            return refused;
+        }
         let mut world = self.world();
         let closed = world.checked(repository, number, expected).map(|github| {
             if github.state == PrState::Open {
@@ -620,6 +685,21 @@ impl PrObserver for GithubWorld {
             world.closes.push((number, comment.to_owned()));
         }
         Box::pin(async move { closed })
+    }
+
+    /// One call for every pull request of the repository, as `gh` reads them.
+    fn observe_many<'a>(&'a self, _host: &'a str, repository: &'a str, numbers: &'a [u64]) -> ObservedMany<'a> {
+        if let Some(refused) = self.refused() {
+            self.world().pr_reads += 1;
+            return refused;
+        }
+        self.world().pr_reads += 1;
+        let read: Vec<_> = numbers.iter().map(|number| (*number, self.facts_of(repository, *number))).collect();
+        Box::pin(std::future::ready(Ok(read)))
+    }
+
+    fn limited(&self) -> Option<RateLimit> {
+        self.limit()
     }
 
     fn relocate<'a>(&'a self, _host: &'a str, locator: &'a ProviderLocator) -> Located<'a> {
@@ -656,6 +736,9 @@ fn rollup(checks: &Checks) -> Vec<Value> {
 
 impl Gh for GithubWorld {
     fn view<'a>(&'a self, url: &'a str) -> Read<'a, Option<Value>> {
+        if self.limit().is_some() {
+            return Box::pin(std::future::ready(None));
+        }
         Box::pin(async move { self.viewed(url) })
     }
     fn authored_open_prs(&self) -> Read<'_, Result<Vec<AuthoredPr>, GhFailure>> {

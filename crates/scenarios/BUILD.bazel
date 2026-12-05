@@ -97,6 +97,10 @@ filegroup(
         "cases/new-session-that-hit-the-limit-goes-on-itself/scenario.toml",
         "cases/usage-limit-hours-later-starts-a-new-session/scenario.toml",
         "cases/role-change-waits-for-the-account-limit-reset/scenario.toml",
+        "cases/held-task-goes-on-in-the-same-conversation-on-another-account/scenario.toml",
+        "cases/held-task-keeps-its-account-while-its-cache-outlives-the-limit/scenario.toml",
+        "cases/resumed-task-goes-on-on-another-account/scenario.toml",
+        "cases/held-task-waits-on-its-account-while-moving-is-off/scenario.toml",
     ],
     visibility = ["//:__pkg__"],
 )
@@ -130,7 +134,7 @@ rust_link_test(
 sh_test(
     name = "scenarios_test",
     size = "medium",
-    shard_count = 24,
+    shard_count = 25,
     srcs = ["run_scenarios.sh"],
     data = [":host_relay", ":scenarios_runner"] + glob(["cases/**"]),
     env = {"HOME": ".", "TEST_EXECS": "own-sandbox", "TZ": "UTC"} | RELAY_ENV,
@@ -267,6 +271,16 @@ filegroup(
         "cases/an-accepted-pull-request-whose-ledger-expired-goes-back-naming-it/scenario.toml",
         "cases/an-accepted-pull-request-with-a-real-conflict-goes-back-as-before/scenario.toml",
         "cases/a-delivered-pull-request-awaiting-review-is-brought-up-to-date/scenario.toml",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+filegroup(
+    name = "github_reads_files",
+    srcs = glob(["cases/github-rate-limit-waits-for-the-reset-without-a-card/**"]) + [
+        "cases/seconds.tsv",
+        "src/format.rs",
+        "src/runner.rs",
     ],
     visibility = ["//:__pkg__"],
 )

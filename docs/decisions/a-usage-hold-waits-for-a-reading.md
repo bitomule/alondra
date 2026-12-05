@@ -1,10 +1,10 @@
 +++
 id = "a-usage-hold-waits-for-a-reading"
 title = "A task held by a usage limit goes on on an event, never on a retry clock"
-status = "accepted"
+status = "superseded"
 date = "2026-11-30"
 supersedes = []
-superseded_by = ""
+superseded_by = "a-usage-hold-moves-when-waiting-loses-the-cache"
 +++
 
 ## Context

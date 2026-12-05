@@ -470,3 +470,78 @@ pub(crate) fn hold_text(provider: Provider, hold: ProviderHold) -> (&'static str
         (Provider::Antigravity, ProviderHold::Usage)=>("The Antigravity usage limit is reached: tasks wait for it","The tasks that run through Antigravity wait until the limit resets or the usage meter shows the account has room again. Alondra tries one then; when Antigravity answers, every waiting task goes on."),
     }
 }
+
+/// A task its account's usage limit keeps from going on, as the choice of another account sees it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WaitingTask {
+    pub account: AccountKey,
+    /// When the limit of `account` resets, when the provider said or its meter does.
+    pub resets_at: Option<Millis>,
+    /// When the prompt cache of its conversation expires: its last request plus how long the
+    /// provider keeps the cache.
+    pub cache_expires_at: Option<Millis>,
+    /// The user pinned the task to its account.
+    pub pinned_account: bool,
+    /// The model the user pinned the task to, which the other account has to offer.
+    pub pinned_model: Option<alondra_core::model_selection::ModelKey>,
+    /// The user turned on moving a node to another account when its own runs out.
+    pub moving_on: bool,
+}
+
+/// Whether waiting for the reset keeps the task's prompt cache: it outlives the wait only when both
+/// times are known and the cache expires after the reset.
+pub fn waiting_keeps_the_cache(task: &WaitingTask) -> bool {
+    matches!((task.cache_expires_at, task.resets_at), (Some(expires), Some(reset)) if expires > reset)
+}
+
+/// The account of the same provider a waiting task goes on with in its own conversation, if any:
+/// one that has room, offers its pinned model and reads the conversations of the task's account,
+/// as the user's distribution between accounts chooses among them. None while the user has not
+/// turned on moving a node, the task is pinned to its account or waiting keeps its cache.
+pub fn account_to_go_on(state: &DomainState, policy: alondra_core::accounts::Policy, task: &WaitingTask, shares_conversations: &dyn Fn(&AccountId) -> bool, now: Millis, today: &str) -> Option<AccountId> {
+    if !task.moving_on || task.pinned_account || waiting_keeps_the_cache(task) {
+        return None;
+    }
+    let provider = task.account.provider;
+    let offers = |account: &AccountId| task.pinned_model.as_ref().is_none_or(|model| state.model_catalogs.iter()
+        .find(|catalog| catalog.account == AccountKey::new(provider, account.clone()))
+        .is_some_and(|catalog| catalog.models.iter().any(|offered| offered.model == model.model)));
+    let others: Vec<_> = state.accounts.iter()
+        .filter(|account| account.provider == provider && account.id != task.account.account)
+        .filter(|account| offers(&account.id) && shares_conversations(&account.id))
+        .cloned().collect();
+    if others.is_empty() {
+        return None;
+    }
+    alondra_core::usage::choose_account(policy, provider, &others, &state.account_usage, state.account_reserve, now, today)
+}
+
+/// When the usage limit that holds `held` resets: what its provider said, else when its meter says
+/// the window it ran out of comes back.
+pub fn held_resets_at(state: &DomainState, held: &ProviderHeld, now: Millis) -> Option<Millis> {
+    held.resets_at.and_then(|seconds| Millis::try_from(seconds).ok()?.checked_mul(1000)).filter(|at| *at > now)
+        .or_else(|| limit_resets_at(state, &AccountKey::new(held.provider, held.account.clone()), now))
+}
+
+/// When the usage limit `account` ran out of comes back, as its meter says.
+pub fn limit_resets_at(state: &DomainState, account: &AccountKey, now: Millis) -> Option<Millis> {
+    state.account_usage.iter().find(|usage| usage.provider == account.provider && usage.account == account.account).and_then(|usage| usage.exhausted_until(now))
+}
+
+impl DomainState {
+    /// `task` as the choice of another account sees it, waiting on its account's limit until
+    /// `resets_at`, with its prompt cache gone at `cache_expires_at`, and whether the user turned on
+    /// moving a node to another account (`moving_on`, from `options.toml`).
+    pub fn waiting_task(&self, task: &TaskId, resets_at: Option<Millis>, cache_expires_at: Option<Millis>, moving_on: bool) -> Option<WaitingTask> {
+        let held = self.tasks.get(task)?;
+        let selection = held.selection.as_ref();
+        Some(WaitingTask {
+            account: held.account_key(),
+            resets_at,
+            cache_expires_at,
+            pinned_account: selection.is_some_and(|selection| selection.account_pinned),
+            pinned_model: selection.filter(|selection| !selection.allow_model_substitution).and_then(|selection| selection.requested.clone()),
+            moving_on,
+        })
+    }
+}
