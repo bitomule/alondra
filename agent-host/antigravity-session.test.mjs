@@ -496,9 +496,14 @@ test('a prompt agy answers with an error reports its code and structured data, n
   assert.equal(ended.payload.params.inputId, input(5));
 });
 
+// Each example is its own test, so each gets its own deadline and its own fake agy process: the work
+// is spawning that process and two prompts over a pipe, and it is not shared between examples.
 // spec: antigravity.host-opening/instructions-placement
-test('instructions go in session/new _meta when agy advertises it, and ahead of the first prompt otherwise', { timeout: 30000 }, async (t) => {
-  for (const [advertised, meta, text] of [['1', { antigravity: { systemPrompt: { append: 'Node instructions' } } }, 'Fix the parser'], ['0', undefined, 'Node instructions\n\nFix the parser']]) {
+for (const [title, advertised, meta, text] of [
+  ['in session/new _meta when agy advertises appending to its system prompt', '1', { antigravity: { systemPrompt: { append: 'Node instructions' } } }, 'Fix the parser'],
+  ['ahead of the first prompt when agy does not advertise it', '0', undefined, 'Node instructions\n\nFix the parser'],
+]) {
+  test(`instructions go ${title}`, { timeout: 30000 }, async (t) => {
     const f = fixture(t, { env: { ALONDRA_FAKE_AGY_SYSTEM_PROMPT: advertised } });
     await f.session.offer(input(3), 'Fix the parser');
     await f.next(method('alondra/promptEnded'));
@@ -507,8 +512,8 @@ test('instructions go in session/new _meta when agy advertises it, and ahead of 
     const messages = f.messages();
     assert.deepEqual(messages.find((message) => message.method === 'session/new').params._meta, meta);
     assert.deepEqual(prompts(messages).map((message) => message.params.prompt[0].text), [text, 'Then the tests']);
-  }
-});
+  });
+}
 
 // spec: antigravity.host-opening/alondra-mcp-server-given
 // spec: antigravity.host-opening/no-mcp-server-no-session

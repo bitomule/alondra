@@ -44,6 +44,11 @@ pub struct World {
     /// gives none today.
     #[serde(default)]
     pub context_window: Option<u64>,
+    /// The daemon looks, after every change, for open tasks whose start went wrong and puts them in
+    /// front of the user (`start_retries::react`), as its loop of automatic launches does on a Mac.
+    /// Off by default: a scenario's daemon starts no task by itself, and that loop only runs there.
+    #[serde(default)]
+    pub start_watch: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -134,6 +139,7 @@ impl Default for World {
             accounts: Self::default_accounts(),
             release: alondra_engine_sdk::sdk_owner::backend::this_release(),
             context_window: None,
+            start_watch: false,
         }
     }
 }
@@ -207,7 +213,7 @@ pub enum Step {
     /// The user presses `action` (a verb of the action ids: `merge`, `accept`, `changes`...) on the
     /// card of the presentation, as the app does it from the view.
     Press { presentation: String, action: String, #[serde(default)] text: Option<String>, #[serde(default)] screen: Option<String> },
-    /// The node of `task` starts on Claude, on `account`, as a launch in production starts it: the
+    /// The node of `task` starts on Claude, on `account`, as a launch in production starts it and records the decision to launch it: the
     /// daemon starts its SDK host, which takes the task's first input as a turn. With `model`, the
     /// task runs that model of the account's catalog, as a launch that resolved its selection. With
     /// `stages`, the orchestrator chose stages for the task in its launch plan: the node starts as
@@ -250,8 +256,8 @@ pub enum Step {
     /// The process of the SDK host of `task` dies.
     HostExit { task: String },
     /// The user presses `action` (`pause`, `resume`...) that the task's screen offers for `task` or
-    /// its node.
-    PressTask { task: String, action: String },
+    /// its node; `option` picks one of the action's options, as a menu does (`claude/work` of `move_task`).
+    PressTask { task: String, action: String, #[serde(default)] option: Option<String> },
     /// The user sets how many nodes work at once.
     NodeLimit { count: u32 },
     /// The Mac's own disk has `usable` GB from now on, `free` of them free right now (the rest
