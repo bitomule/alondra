@@ -143,7 +143,6 @@ impl World {
         self.hosts.starts()
     }
 
-    #[cfg(not(feature = "real-hosts"))]
     /// The prompts Claude got, besides the wake Alondra sends after a turn that ended empty.
     fn prompts(&self) -> Vec<String> {
         crate::sdk_owner::fixtures::not_wakes(self.hosts.prompts().into_iter())
