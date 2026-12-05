@@ -532,7 +532,7 @@ final class MacWorkspaceSnapshotTests: XCTestCase {
                 actions.action = card.reply
                 actions.text = spanish ? "Adelante con el cambio" : "Go ahead with the change"
                 actions.inFlight = true
-                actions.stalled = true
+                actions.connection = .unreachable(.macNotAnswering)
                 actions.stamp = spanish ? "Enviado" : "Sent"
             }
             assertWindow(size: CGSize(width: 680, height: 400), spanish: spanish) {

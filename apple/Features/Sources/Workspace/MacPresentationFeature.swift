@@ -327,7 +327,7 @@ public struct MacPresentationFeature: Sendable {
             case .action(.sending(let request)) where SpecEdits.handles(request):
                 let form = state.activeForm
                 state.$specEdits.withLock { $0.begin(request, form: form) }
-                return Optimistic.confirmation(of: request.deliveryCorrelationID, clock: clock,
+                return Optimistic.confirmation(of: request.deliveryCorrelationID, viewsClient: viewsClient,
                                                cancelID: CancelID.specEdit(request.deliveryCorrelationID), overdue: Action.specEditOverdue)
             case .action(.sent(let request)) where SpecEdits.handles(request):
                 state.actionPresented = false
@@ -641,8 +641,8 @@ public struct MacPresentationFeature: Sendable {
     /// An answer the daemon has not confirmed in time brings its card back and says so; until then
     /// it goes on being delivered without showing anything.
     private func confirmationTimer(_ id: String) -> Effect<Action> {
-        .run { [clock] send in
-            try await clock.sleep(for: Optimistic.confirmationTimeout)
+        .run { [viewsClient] send in
+            guard await viewsClient.waitUntilUnreachable(), !Task.isCancelled else { return }
             await send(.answerOverdue(id))
         }
         .cancellable(id: CancelID.confirmation(id), cancelInFlight: true)

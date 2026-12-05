@@ -14,6 +14,8 @@ public actor IrohCarrier: EnvelopeCarrier {
         case connectedOnDemand(ConnectionRoute?, after: Duration)
         case routeChanged(ConnectionRoute)
         case lost
+        /// Connected again after a `lost`.
+        case recovered(ConnectionRoute?)
     }
 
     private let dialer: any IrohDialer
@@ -41,6 +43,7 @@ public actor IrohCarrier: EnvelopeCarrier {
     private var prepared: IrohMacAddress?
     private var shut = false
     private var onDemandDial: Task<(any IrohLink)?, Never>?
+    private var wasLost = false
     private var inUse = 0
     private var linger: Task<Void, Never>?
 
@@ -319,6 +322,7 @@ public actor IrohCarrier: EnvelopeCarrier {
         guard let link, link === dropped else { return }
         self.link = nil
         currentRoute = nil
+        wasLost = true
         observer?(.lost)
         Task { await dropped.close() }
         if running { keepConnected() }
@@ -378,6 +382,7 @@ public actor IrohCarrier: EnvelopeCarrier {
             if link === watched {
                 link = nil
                 currentRoute = nil
+                wasLost = true
                 observer?(.lost)
             }
         }
@@ -386,6 +391,10 @@ public actor IrohCarrier: EnvelopeCarrier {
     private func adopt(_ connected: any IrohLink) {
         link = connected
         currentRoute = connected.path().route
+        if wasLost {
+            wasLost = false
+            observer?(.recovered(currentRoute))
+        }
         if let startedAt {
             observer?(.connected(currentRoute, after: startedAt.duration(to: clock.now)))
             self.startedAt = nil

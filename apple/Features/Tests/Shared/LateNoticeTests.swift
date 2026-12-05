@@ -17,11 +17,11 @@ final class LateNoticeTests: XCTestCase {
                        "Connecting to your Mac: still sending your answer to “Merge the PR?”.")
     }
 
-    func testAConnectedMacThatIsSlowOnlySaysItHasNotConfirmedYet() {
+    func testAConnectedMacThatReceivedItSaysItIsStillApplyingIt() {
         XCTAssertEqual(LateNotice.action("Cancel Task").message(.connected(.direct)),
-                       "Your Mac hasn’t confirmed it yet: still sending “Cancel Task”.")
+                       "Your Mac got “Cancel Task” and is still applying it.")
         XCTAssertEqual(LateNotice.answer("Merge the PR?").message(nil),
-                       "Your Mac hasn’t confirmed it yet: still sending your answer to “Merge the PR?”.")
+                       "Your Mac got your answer to “Merge the PR?” and is still applying it.")
     }
 
     func testWithoutANameItStillSaysWhatKindOfThingIsLate() {
