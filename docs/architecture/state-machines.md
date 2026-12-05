@@ -2151,6 +2151,12 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   `Refresh` ended `Aborted`: that execution resumes and ends on the lost-host card. An abort's
   `AbortTaskSelection` clears `fresh_session`, so the task never says a new session took over when
   none did.
+- **A move that defers its start** (`DeferTaskMove`, `store.deferred_move`): a task that rested when
+  it moved (`ready_in` false) is left at `Done` with no execution until a later `pass` starts it on
+  the new account once it is ready and the gate admits it (`start_moved`). Until then `start_failures::facts` reads it as
+  `Start::Launching`, so `holder()` gives it to the gate and `react()` raises no `NodeClosed` card
+  («Relaunch or cancel»). Only while the task has no execution and the last one admitted is the
+  move's source: once its node starts, the move no longer speaks for it.
 - **`Kind::Stage`** (M-LIFE-15): the change of role of a staged task. It may change account,
   provider and model. At `Draining` it waits until the source rests with nothing pending
   (`stage_drained`: no turn, no own work, no card it waits on, no doubt, no input sent to it) and
