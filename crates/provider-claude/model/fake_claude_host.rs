@@ -698,6 +698,7 @@ impl ClaudeModel {
         if host.resumes && lock(&self.0.forgotten).contains(&session) {
             state.native_ended = true;
             let said = format!("RuntimeError: No conversation found with session ID: {session}\n");
+            host.write_errors(&said);
             self.event(host, state, json!({"type": "sdk", "kind": "diagnostic", "native": {}, "payload": {"source": "stderr", "text": said, "truncated_at_bytes": 16_384}, "failures": []}));
             self.event(host, state, json!({"type": "process_exited", "exit_code": 1, "signal": null}));
             return;

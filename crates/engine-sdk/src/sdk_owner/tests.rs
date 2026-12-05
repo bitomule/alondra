@@ -4081,6 +4081,36 @@ async fn a_claude_that_never_starts_in_its_resumed_session_ends_on_the_lost_host
 }
 
 #[cfg(not(feature = "real-hosts"))]
+// 2026-12-04: three cards said Claude did not start in its session and nothing in alondrad.log said
+// how those hosts ended. A host that ends before its Claude said anything now leaves in the log how
+// it ended and the last lines it wrote on its error output.
+#[test]
+fn a_host_that_ends_before_its_claude_says_anything_logs_how_it_ended_and_its_last_errors() {
+    alondra_core::clock::VirtualRuntime::new(1_764_900_000_000).unwrap().block_on(host_that_ends_before_its_claude_says_anything());
+}
+
+async fn host_that_ends_before_its_claude_says_anything() {
+    let log = alondra_foundation::log::record_run();
+    let slice = Slice::new();
+    let mut driver = slice.launch_with("consume-and-hold");
+    slice.until_working(&mut driver);
+    let session = slice.starts()[0]["session"].as_str().unwrap().to_owned();
+    slice.kill_host_and_daemon(driver);
+    slice.hosts.forget(&session);
+    let restarted = slice.restart();
+    let resumed = slice.take_over(&restarted);
+    restarted.enable_sdk(slice.backend.clone());
+    let mut changed = restarted.subscribe();
+    let owner = Owner::spawn(resumed);
+    let reader = Arc::clone(&restarted);
+    changed.wait_for(|_| open_card(&reader, HOST_LOST_PREFIX).is_some()).await.unwrap();
+    drop(owner);
+    let ended: Vec<String> = log.lines().into_iter().filter(|line| line.contains("before its Claude said anything")).collect();
+    assert!(!ended.is_empty(), "{:?}", log.lines());
+    assert!(ended.iter().all(|line| line.contains("was ended by signal") && line.contains("No conversation found with session ID")), "{ended:?}");
+}
+
+#[cfg(not(feature = "real-hosts"))]
 // 30 November: the transcript of a node's session was gone, so every host given it ended before its
 // Claude started and the task got the card that says Alondra could not resume its session. The
 // input it went on with still waited for a slot: the gate gave it one at once and took the task over
