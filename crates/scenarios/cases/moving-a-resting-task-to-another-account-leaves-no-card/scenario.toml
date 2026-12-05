@@ -1,0 +1,113 @@
+name = "the user moves a task resting at its account's usage limit to another account while no node has room: it waits for room with no card, and its node starts on the new account once there is room"
+max_virtual = "2h"
+
+[world]
+accounts = ["default", "work"]
+start_watch = true
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "node"
+task = "t1"
+model = "demo-model"
+
+[[step]]
+do = "provider_down"
+tasks = ["t1"]
+error = "rate_limit"
+status = 429
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "provider_up"
+
+[[step]]
+do = "request"
+text = "Write the release notes"
+task = "t2"
+title = "Write the release notes"
+
+[[step]]
+do = "node"
+task = "t2"
+account = "work"
+model = "demo-model"
+
+[[step]]
+do = "node_limit"
+count = 1
+
+[[step]]
+do = "press_task"
+task = "t1"
+action = "move_task"
+option = "claude/work"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "moved-waiting-for-room"
+screens = ["home", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "no_cards"
+task = "t1"
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "start-problem-t1"
+present = false
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t1"
+text = "Waiting · 1st of 1 · 1 of 1 slots taken"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 1
+running = 0
+sessions = 1
+
+[[step]]
+do = "node_limit"
+count = 2
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "started-on-the-new-account"
+screens = ["home", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "no_cards"
+task = "t1"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 2
+running = 1
+sessions = 2

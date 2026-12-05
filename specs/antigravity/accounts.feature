@@ -20,6 +20,7 @@ Feature: Antigravity accounts and how each reaches Google
     And "GEMINI_API_KEY" is the account's key only for "api_key", and "GOOGLE_API_KEY" only for "cloud_project"
     And "AGY_ADC_AUTH" is set only for a "cloud_project" account without a key
     And "GOOGLE_CLOUD_QUOTA_PROJECT" and "GOOGLE_CLOUD_LOCATION" are set only for "enterprise" and "cloud_project"
+    And "GOOGLE_CLOUD_PROJECT" is set only for "cloud_project", to the account's project
 
   @id:service-account-file-only-with-adc
   Scenario: A cloud account names its service account file only when it signs in with application default credentials

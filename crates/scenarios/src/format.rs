@@ -44,6 +44,11 @@ pub struct World {
     /// gives none today.
     #[serde(default)]
     pub context_window: Option<u64>,
+    /// The daemon looks, after every change, for open tasks whose start went wrong and puts them in
+    /// front of the user (`start_retries::react`), as its loop of automatic launches does on a Mac.
+    /// Off by default: a scenario's daemon starts no task by itself, and that loop only runs there.
+    #[serde(default)]
+    pub start_watch: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -120,6 +125,7 @@ impl Default for World {
             accounts: Self::default_accounts(),
             release: alondra_engine_sdk::sdk_owner::backend::this_release(),
             context_window: None,
+            start_watch: false,
         }
     }
 }
@@ -187,7 +193,7 @@ pub enum Step {
     /// The user presses `action` (a verb of the action ids: `merge`, `accept`, `changes`...) on the
     /// card of the presentation, as the app does it from the view.
     Press { presentation: String, action: String, #[serde(default)] text: Option<String>, #[serde(default)] screen: Option<String> },
-    /// The node of `task` starts on Claude, on `account`, as a launch in production starts it: the
+    /// The node of `task` starts on Claude, on `account`, as a launch in production starts it and records the decision to launch it: the
     /// daemon starts its SDK host, which takes the task's first input as a turn. With `model`, the
     /// task runs that model of the account's catalog, as a launch that resolved its selection. With
     /// `stages`, the orchestrator chose stages for the task in its launch plan: the node starts as
@@ -230,8 +236,8 @@ pub enum Step {
     /// The process of the SDK host of `task` dies.
     HostExit { task: String },
     /// The user presses `action` (`pause`, `resume`...) that the task's screen offers for `task` or
-    /// its node.
-    PressTask { task: String, action: String },
+    /// its node; `option` picks one of the action's options, as a menu does (`claude/work` of `move_task`).
+    PressTask { task: String, action: String, #[serde(default)] option: Option<String> },
     /// The user sets how many nodes work at once.
     NodeLimit { count: u32 },
     /// The Mac's own disk has `usable` GB from now on, `free` of them free right now (the rest
@@ -384,6 +390,8 @@ pub enum GithubChange {
     Conflict { number: u64 },
     /// The PR's conflicts are resolved: nothing the base requires is missing.
     Resolve { number: u64 },
+    /// The account spends GitHub's rate limit: GitHub refuses every call for `lasts`, a duration.
+    RateLimit { lasts: String },
 }
 
 #[derive(Debug, Deserialize)]
@@ -415,6 +423,8 @@ pub enum Expect {
     /// The calls Alondra made to GitHub that change something, in order, as `gh` is typed.
     GhCalls { calls: Vec<String> },
     PrMergedInto { pr: u64, branch: String },
+    /// The calls that read pull requests GitHub got since the case started: at least `min`, at most `max`.
+    GithubReads { min: u64, max: u64 },
     /// Pull request `pr` of `repository` is `state` (`open`, `closed` or `merged`) on GitHub.
     PrStateIn { repository: String, pr: u64, state: alondra_domain_model::PrState },
     /// The searches of open PRs and reads of their branches the daemon made, in order.
@@ -490,6 +500,7 @@ impl Scenario {
         for step in &scenario.steps {
             match step {
                 Step::Advance { by } => drop(parse_duration(by)?),
+                Step::Github(GithubChange::RateLimit { lasts }) => drop(parse_duration(lasts)?),
                 Step::Rest { max } => drop(parse_duration(max)?),
                 _ => {}
             }

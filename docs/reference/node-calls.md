@@ -27,3 +27,17 @@ again.
 The component owns the daemon's domain API, the joining of slow calls and the node's MCP server. It
 reads a task's commits for a validation only through the task flow, the only component it depends
 on. Its tests run in two suites: the daemon's and the MCP server's.
+
+## Missions for new tasks
+<!-- section: node-calls.task-missions-overview explains: node-calls.task-missions, decision:explicit-task-missions -->
+
+Creating a task starts a node, a worktree and its own validation. Its mission must contain at
+least two non-empty lines explaining the coherent work and how it will be verified. An absent,
+blank or one-line mission is refused with `task_mission_required` on `launch.mission`, with a
+message asking the orchestrator to supply those lines and fold related findings into open work.
+The same rule applies when a suggestion becomes a task, including phase tasks, continuations
+and independent reviewers. Both LF and CRLF line endings are accepted.
+
+This is a structural check, not an assessment of the mission's quality. It infers no file or
+area ownership from prose. Launch plans already stored by older versions can still have their
+choices validated and be prepared for reopening without adding a mission.

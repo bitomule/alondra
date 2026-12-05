@@ -1,0 +1,74 @@
+//! Every followed pull request of one repository in one GraphQL call, with the repository's merge
+//! settings: one call a round instead of a `gh pr view` and a `gh repo view` per pull request.
+use alondra_engine_ports::github::{GhFailure, HttpAnswer};
+use serde_json::Value;
+
+/// What `gh pr view --json` reads of a pull request, the details the apps show included.
+const PR_FIELDS: &str = "state headRefOid headRefName baseRefName baseRefOid mergeable mergeStateStatus fullDatabaseId id url \
+    title body additions deletions changedFiles isDraft reviewDecision \
+    commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{__typename \
+    ...on StatusContext{context state targetUrl createdAt} \
+    ...on CheckRun{name status conclusion startedAt completedAt detailsUrl}}}}}}}";
+
+/// One alias per pull request, `p<number>`, beside the repository's merge settings.
+pub fn query(numbers: &[u64]) -> String {
+    let prs: String = numbers.iter().map(|number| format!("p{number}:pullRequest(number:{number}){{{PR_FIELDS}}} ")).collect();
+    format!("query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed {prs}}}}}")
+}
+
+/// What one batch read answered: the repository's merge settings, and each pull request asked for
+/// in the shape `gh pr view --json` gives it, or why GitHub did not report it.
+#[derive(Debug)]
+pub struct Batch {
+    pub repository: Value,
+    pub prs: Vec<(u64, Result<Value, GhFailure>)>,
+}
+
+/// Reads GitHub's answer to [`query`]. A pull request GitHub has nothing for is `NotFound` on its
+/// own; the others of the repository are read as usual. A repository GitHub has nothing for makes
+/// every one of them `NotFound`.
+pub fn read(answer: &HttpAnswer, numbers: &[u64]) -> Result<Batch, GhFailure> {
+    if !answer.success() {
+        return Err(answer.failure());
+    }
+    let value: Value = serde_json::from_slice(&answer.body).map_err(GhFailure::unreadable)?;
+    let errors = value["errors"].as_array().cloned().unwrap_or_default();
+    let missing = |path: &[&str]| errors.iter()
+        .find(|error| error["type"].as_str() == Some("NOT_FOUND")
+            && error["path"].as_array().is_some_and(|at| at.iter().map(|part| part.as_str().unwrap_or_default()).eq(path.iter().copied())))
+        .map(|error| error["message"].as_str().unwrap_or("GitHub has nothing at this address").to_owned());
+    let repository = &value["data"]["repository"];
+    if repository.is_null() {
+        return match missing(&["repository"]) {
+            Some(message) => Ok(Batch { repository: Value::Null, prs: numbers.iter().map(|number| (*number, Err(GhFailure::NotFound(message.clone())))).collect() }),
+            None => Err(GhFailure::Unreadable(errors.first().and_then(|error| error["message"].as_str())
+                .unwrap_or("GitHub did not report the repository").to_owned())),
+        };
+    }
+    let prs = numbers.iter().map(|number| {
+        let alias = format!("p{number}");
+        let pr = match &repository[alias.as_str()] {
+            Value::Null => Err(match missing(&["repository", &alias]) {
+                Some(message) => GhFailure::NotFound(message),
+                None => GhFailure::Unreadable(format!("GitHub did not report pull request {number}")),
+            }),
+            pr => Ok(flatten(pr)),
+        };
+        (*number, pr)
+    }).collect();
+    Ok(Batch { repository: repository.clone(), prs })
+}
+
+/// The latest commit's checks as `statusCheckRollup`, as `gh pr view --json` gives them.
+fn flatten(pr: &Value) -> Value {
+    let mut pr = pr.as_object().cloned().unwrap_or_default();
+    let rollup = pr.remove("commits")
+        .and_then(|commits| commits["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["nodes"].as_array().cloned())
+        .unwrap_or_default();
+    pr.insert("statusCheckRollup".into(), Value::Array(rollup));
+    Value::Object(pr)
+}
+
+#[cfg(test)]
+#[path = "batch_tests.rs"]
+mod tests;

@@ -764,7 +764,10 @@ truth = ["derived", "sqlite:task_stalls", "sqlite:disk_room"]
 - **Disk** (`DomainState.disk_short`, table `disk_room`): the machine watch records whether the disk has room for one
   more build (`RecordDiskRoom`, `engine-admission/src/machine_watch.rs::record_build_room`) when that changes or while
   a node waits for it. A turn that ends empty while it is short awaits the machine (`TurnAwait::Machine`) instead of
-  waking the node or opening a case, so neither counter moves; `RecordDiskRoom{short: false}` tells each such node
+  waking the node or opening a case, so neither counter moves, unless the task is delivered and owes nothing
+  (`owed_after_delivery` is `None`): it rests with nothing cut, and neither pauses nor is told later that there is
+  room. A delivery the user sent back, or one that runs work declared for after the merge, still owes work and waits
+  like a task in progress. `RecordDiskRoom{short: false}` tells each such node
   `DISK_ROOM_AGAIN` (`resume_waiting_for_disk`) and the same execution goes on. The fact survives a restart, and the
   watch records it again on its first sample with room while a node waits, so no wait is left with nothing to end it.
 
@@ -1069,7 +1072,7 @@ truth = ["sqlite:task_stages"]
 | any other role, or no stages | the same approval | approval recorded only; the decision is `Allow` |
 | handover due (`transition = None`, not `refused`) | `BeginStageHandover` [system, stamp matches, no pending selection, the role's selection allows the target] | `selection` = the role's, `pending_selection` = target, `transition` set |
 | the same | `BeginStageHandover` with `trial_arm` [the arm is `trial_arm_due` now, else `stale_trial`; the target runs the arm's model and effort] | as above; a task without `trial_arm` takes it and the trial's `taken + 1`; a task that already holds it (a return to the implementer) keeps it and counts nothing |
-| handover with `transition` | `StageHandoverFailed` naming it | `transition = None`, `attempts + 1`; `refused` once `attempts = 3`, or at once when the start is refused for good (`REFUSED_STARTS`) |
+| handover with `transition` | `StageHandoverFailed` naming it | `transition = None`, `attempts + 1`; `refused` once `attempts = 3`, or at once when the start is refused for good (`REFUSED_STARTS`). A start that waits for an account (`WAITS_FOR_ACCOUNT`) records nothing: the change stays begun |
 | handover due, the task has no execution, no deferred or refused move and no open start problem | `StageHandoverFailed` with no `transition` and `refused`, with its `StageStartRefused` start problem | `attempts + 1`, `refused` |
 | handover `refused` | the user answers `retry` on its `StageStartRefused` start problem | `attempts = 0`, `refused = false` |
 | any handover | the task is cancelled (`DomainState::cancel`) | `handover = None`; a handover whose `transition` had started also drops the task's `pending_selection` |
@@ -1615,6 +1618,7 @@ truth = ["sqlite:task_dependencies", "sqlite:task_waits", "sqlite:lifecycle_depe
 
 - **Kind**: implicit. **Defined in**: `Task.dependencies` (objective, "landed"), `delivered_dependencies` (reviewer waits for the delivery), `waiting_for_tasks` + `ended_task_waits` (wait declared by a node, ends with any final state; each ended wait is a `Landed` with the persisted `reason` a cancellation gave and `told`, whether the node was told, `checks.rs:333-346`, both serde defaults so older rows decode), `stack` (`StackDependency`), `blocks` (reviewer). Acyclic graph (`dependency_graph`, `rules.rs:1865-1898`; `blocks_graph` `:1900-1934`). Derived state `WaitingDependency` (`lifecycle.rs:2613-2650` `state_within_phase`).
 - **Commands**: `CreateTask` (`rules.rs:3584-3697`, orchestrator only, with `launch` and `priority`, F-ORCH-8 fixed; refuses a cancelled dependency, F-CARDS-6 fixed), `SetDependencies` (`:3771`, refuses a cancelled dependency), `SetRelations` (`:3790`, rejects cancelled tasks), `WaitForTasks` (`:3747`), `DeclarePostMergeWork{waits_for}` (`wait_targets`, `:1778-1820`, rejects cancelled), `SetPriority` (`:3824`).
+- **Creation preflight**: `daemon-server/src/domain_api.rs::check_launch_plan` requires `launch.mission` to contain at least two non-empty lines before a new task or a suggestion's new task is stored. Missing, blank or one-line missions are refused with `task_mission_required` on `launch.mission`; existing saved launch plans remain usable for validation and reopening. The check reads no file ownership from prose and changes no lifecycle state.
 - **Dependent of a cancelled task**: only a task that has not started owes a re-plan: `cancelled_dependency` (`ownership.rs:320-326`) → `Owed::Replan` only if the task has not started and has no node (`ownership.rs:352-354`), and the orchestrator's dependency-cancelled notice skips a started task (`dependency_cancelled`, `engine-orchestrator/src/orchestrator_inbox.rs:503-510`); it gets a reminder at every rest caused by other work, at most `REPLAN_REMINDERS` (3) (M-ORCH-7, F-ORCH-2 fixed). A started task never keeps a cancelled task as a wait: `take_cancelled_out_of_waits` (`rules.rs:797-845`, run after every command) takes it out of its `dependencies` and of its open `waiting_for_tasks`, and records it in `ended_task_waits` as a `Landed` with `cancelled` and the `reason` of the `CancelTask`/`SettlePlanReview{Cancelled}` that cancelled it. When another task continues the cancelled one (`continues`, past continuations cancelled too), the wait moves onto it: the dependency or declared wait now names the continuation, the node is told at once that its task now waits for it (the entry is recorded `told`), and the move is undone, leaving the plain end, if it would make a cycle. When the continuation is already over, the wait ends with its result too. Otherwise the end reaches the node with the rest of what it waited for: `resume_waiting_nodes` (`rules.rs:724-761`) tells a task whose dependencies, declared waits or untold ended waits (`untold_waits`) are over with `dependencies_done_notice`, and marks every `ended_task_waits` entry `told`. A node whose turn ends on a wait nothing holds any more is woken with `EmptyTurn::WaitEnded` (M-LIFE-4). A state stored by an older version with a cancelled task still in a started task's waits is repaired by the next command, since the sweep reads the whole state. When the orchestrator changes a started task's dependencies (`SetDependencies` with its `reason`), `tell_changed_dependencies` (`rules.rs:847-883`) tells the node what was added and removed and why, records the removed ones as told, and `resume_waiting_nodes` skips that task in the same step. A new dependency on a task already cancelled is refused (F-CARDS-6, fixed).
 - **Cancellation** (`cancel`, `rules.rs:2191-2235`; `close_task`, `rules/open_pr.rs:29-52`): `invalidate`, withdraws closing/start problems, unanswered questions and cards held by the lifecycle; `Finished{Cancelling}`; `NotifyAgent`. It does not touch dependents itself: the started ones are handled by the `take_cancelled_out_of_waits` sweep of the same transition, the ones not started by the orchestrator (re-plan).
 
@@ -1972,6 +1976,14 @@ truth = ["memory", "sqlite:provider_execution_owners"]
   `sdk_owner::tests::a_task_on_the_lost_host_card_is_not_taken_over_by_the_gate_until_the_user_answers`; scenario
   `restart-loses-a-host-and-a-retake-brings-it-back` (`retake-failed`).
 
+- **Waiting for space, from a takeover or a replacement**: a takeover (`not_taken`) or the `Owner`'s own
+  `replace_ended_host` whose failure is a full disk (`Failed::no_space`, an `ENOSPC` while binding the new host)
+  puts the task in `waiting_for_space` with no card. The `Owner` does it only while the task still runs on its node
+  (`runs_on`), after `end_dead_host_claims`; any other failure of the replacement goes to `give_up`. The machine
+  watch's sample that measures space again takes it over (`retake_waiting_for_space`) with a host that resumes the
+  same session. Tests: `sdk_owner::tests::a_takeover_the_full_disk_refused_waits_for_space_and_then_resumes_the_same_session`,
+  `sdk_owner::tests::a_replacement_the_full_disk_refused_waits_for_space_and_then_resumes_the_same_session`.
+
 - **Lost for want of a sign-in** (Antigravity): when the host's last batch carries the `authentication_required`
   code of `alondra/accountBlocked`, or of `alondra/inputRefused` before `agy` took the input
   (`provider-antigravity/src/context.rs::signed_out`), the `Driver` keeps `native_signed_out` for that host only
@@ -2028,6 +2040,11 @@ truth = ["memory", "sqlite:provider_execution_owners"]
   outage: that change takes the ended host over itself, so `record_host_lost` records nothing and puts no pause card. A
   pause card there refused every admission of the next execution (`Admit` refuses an open pause), and the change
   aborted. Test: `stage_tests::a_host_that_closes_while_the_task_hands_over_does_not_pause_it`.
+  The owner does not report it either: when the hold of that change (`provider_transition::holds_execution`) is all
+  that keeps it from putting a new host in place of its own (`Driver::host_to_replace_unheld`), it steps aside with
+  no `RecordHostLost`. Reported once the change of role waited on its own `StageStartRefused` card (`refused`), the
+  loss put a host-lost card on top of it for a host nobody was to replace. Test:
+  `sdk_owner::stage_tests::an_author_whose_host_dies_while_it_owes_its_change_of_role_raises_no_lost_host_card`.
 
 ### M-ENGINE-5 · `Owner` thread loop (explicit in code)
 
@@ -2143,6 +2160,12 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   `Refresh` ended `Aborted`: that execution resumes and ends on the lost-host card. An abort's
   `AbortTaskSelection` clears `fresh_session`, so the task never says a new session took over when
   none did.
+- **A move that defers its start** (`DeferTaskMove`, `store.deferred_move`): a task that rested when
+  it moved (`ready_in` false) is left at `Done` with no execution until a later `pass` starts it on
+  the new account once it is ready and the gate admits it (`start_moved`). Until then `start_failures::facts` reads it as
+  `Start::Launching`, so `holder()` gives it to the gate and `react()` raises no `NodeClosed` card
+  («Relaunch or cancel»). Only while the task has no execution and the last one admitted is the
+  move's source: once its node starts, the move no longer speaks for it.
 - **`Kind::Stage`** (M-LIFE-15): the change of role of a staged task. It may change account,
   provider and model. At `Draining` it waits until the source rests with nothing pending
   (`stage_drained`: no turn, no own work, no card it waits on, no doubt, no input sent to it) and
@@ -2153,7 +2176,12 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   attempt, and the packet names them; a file it cannot write aborts like any other error, never as
   a size refusal. An unknown window budgets 100,000 tokens (`UNKNOWN_WINDOW_TOKENS`); at `ContextReady` it starts its target only once the gate gives the task's
   next turn a slot (`may_take_turn`: slots and memory), else it waits there and looks again on the
-  next pass. Its abort records `StageHandoverFailed` and, after the third or at once when the
+  next pass. A start refused for want of an account (`WAITS_FOR_ACCOUNT`: `account_unavailable`,
+  `account_check_in_progress`, or `model_catalog_unavailable` for an account signed in again before
+  its models are read) is a wait, as in `auto_launch::settle`: it gives the gate's slot back
+  (`not_started`), stays at `ContextReady` with no attempt counted and no card, and tries again on
+  the next pass (`stage_tests::an_implementer_without_an_account_to_start_on_waits_for_one_without_a_card`).
+  Its abort records `StageHandoverFailed` and, after the third or at once when the
   start is refused for good (`REFUSED_STARTS`), raises `StageStartRefused` for the user.
   A change whose task is ending or ended (`task_ending`: its lifecycle `Finishing`, `Completed` or `Cancelled`, or
   the task with an `ending` or terminal) goes to `Aborted` at `Requested` or `Draining`, and a `Kind::Stage` one also
@@ -2249,6 +2277,9 @@ policy holds the deadlines on what a task owes and lists every timer of this tab
 | `TERMINATE_AFTER`/`KILL_AFTER` | `pauses.rs:20-21` | Signals to processes of paused `--bg` nodes |
 | `Timing.wait`, `RETRY` | `task_closer.rs:30-55` | Forced close of a `claude --bg` node after the cleanup wait; an SDK node closes on the rest of its turn after the request instead (M-LIFE-10) |
 | `INTERRUPT_GRACE` 10 s | `sdk_owner.rs` (`settle_interrupt`) | How long the owner waits for a host asked to interrupt its turn and stop to close, reading its interrupted result, before killing it |
+| GitHub's own time to resume (`x-ratelimit-reset` from its `Date`, or `retry-after`) | `engine-ports/src/github_limit.rs` (`RateLimit::of`) | Holds every `gh` of the daemon until the time the refusal named, and wakes the PR watcher then (M-GH-15). A time GitHub gives, not one Alondra decides |
+| `UNTIMED_FIRST_WAIT` 60 s doubled up to `UNTIMED_LONGEST_WAIT` 16 min | `engine-ports/src/github_limit.rs` (`GithubPause::refused`) | Holds every `gh` after a limit that names no time, a secondary one or one `gh` reports only in words, as GitHub's guidance asks (M-GH-15) |
+| `HOUR` 1 h | `engine-github/src/github_calls.rs` (`run`) | Writes the hour's count of GitHub calls to the daemon log; changes no state |
 | `io_timeout` of one handoff (since #505) | `sdk_owner.rs:340-349`, `:2812` at `3fc0370ea`; `provider-claude/src/adapter.rs:672-676` | How long a stop of an SDK owner waits for the input or control it is handing to the host before asking the host to end |
 
 At `68770a298`: `opening_deadline` is `OPENING_TIMEOUT` = 120 s, a constant of its own (`sdk_owner.rs:53`, armed at
@@ -2272,6 +2303,23 @@ that fix the design), `crates/engine-admission/src/disk_peaks.rs`, `crates/engin
 and port moves (#298, #300, #363, #366, #406, #434, #445, #447, #478, #496), with no earlier fix for what follows.
 
 ```toml timers
+[[timer]]
+name = "UNTIMED_FIRST_WAIT"
+where = "crates/engine-ports/src/github_limit.rs"
+decides = "state"
+machine = "M-GH-15"
+triggers = "how long every gh of the daemon is held after a GitHub rate limit that names no time, secondary or only in gh's words, doubled while it repeats (M-GH-15)"
+[[timer]]
+name = "UNTIMED_LONGEST_WAIT"
+where = "crates/engine-ports/src/github_limit.rs"
+decides = "state"
+machine = "M-GH-15"
+triggers = "the longest hold after repeated GitHub rate limits that name no time (M-GH-15)"
+[[timer]]
+name = "HOUR"
+where = "crates/engine-github/src/github_calls.rs"
+decides = "pace"
+triggers = "how often the daemon log gets the count of GitHub calls; no state depends on it"
 [[timer]]
 name = "LOOK_AT_THE_CLOCK_EVERY"
 where = "crates/agent-runtime/src/owned_host.rs"
@@ -2458,7 +2506,11 @@ where = "crates/daemon-server/src/claude_check.rs"
 decides = "pace"
 [[timer]]
 name = "DETAILS_INTERVAL"
-where = "crates/daemon-server/src/client_routes.rs"
+where = "crates/engine-ports/src/github.rs"
+decides = "pace"
+[[timer]]
+name = "PR_POLL"
+where = "crates/engine-ports/src/github.rs"
 decides = "pace"
 [[timer]]
 name = "CLEAN_CACHE_MILLIS"
@@ -5203,7 +5255,7 @@ terminals = ["Merged"]
   `pull_request_tasks`; history in `pr_task_history`); `Task.pr_id`/`later_prs`; the server's in-memory PR details cache
   (`daemon-server/src/client_routes/pr_details.rs`); whether GitHub would let each open PR merge, as last read
   for the head it names (`DomainState.merge_verdicts`, `model.rs:1523`, table `merge_verdicts`, written only by
-  `ObserveMergeVerdict`, `rules.rs:5369`, which refuses a verdict for a PR that is not Open or for another head); the reads of `Merger` and of the watcher. Three writers of
+  `ObserveMergeVerdict`, `rules.rs:5369`, which refuses a verdict for a PR that is not Open or for another head), read by `domain_verdicts::refresh` with one `PrMerger::verdicts` call per repository (the watcher's batched GraphQL read, each base's rules once per round) every 60 s counted from the last full round, a deadline a change of the domain does not move (`domain_verdicts::verdicts`), and on a change of the domain only for a PR without a verdict for its head not yet asked about at that head (`Rounds.asked`, in memory, cleared by each full round and lost on restart, which costs one read); the reads of `Merger` and of the watcher. Three writers of
   observations have no order between them: the watcher (`domain_github::reconcile`, every 60 s and whenever the watched
   set changes), the merger (`domain_merges::record_merged`/`observe_status`) and `catch_up_task` on delivery.
 - **Composite states that matter**: PR x the task's `OpenPrPending` (M-GH-4) x authorization (M-GH-2) x task state.
@@ -5318,7 +5370,11 @@ variants = ["Deliver", "Close"]
 - **Kind**: explicit. **Defined in**: `model.rs:263-272` (`Option<OpenPrPending>` with `Deliver{result}` /
   `Close{comment}`); rules in `rules/open_pr.rs`. Effectors in `domain_github.rs:117-201` (`reconcile`, `deliver_held`,
   `settle_status`) and their in-memory bookkeeping `ObservationFailures` (failed reads, rejected closes with doubled
-  wait, cards).
+  wait, cards). Since the GitHub reads change, the watcher follows only `engine-ports/src/github.rs::followed`: the open
+  PRs of tasks not `over()`, and those `owed` (this machine) a close or a delivery; a task that ended owing nothing is
+  never read again. It reads them with one `observe_many` per repository and round, and a rate limit (M-GH-15) ends the
+  round with nothing counted. The card «cannot read PR» closes on the first good read whenever it is open in the
+  domain, also one an earlier run raised (`ObservationFailures::recovered`).
 - **States**: None -> `Close` (any cancellation of a task with an open PR it has not delivered, by the user, the
   orchestrator or Alondra, `close_task`; decision `a-cancelled-task-closes-its-open-pull-request`) / `Deliver`
   (`AdoptOpenPr`, an unread delivery held by `hold_unvalidated_delivery`, or the user's `review-as-is` on a stopped
@@ -5330,6 +5386,34 @@ variants = ["Deliver", "Close"]
   `Closed` at once, which ends the `Close`: Alondra closes a cancelled task's PR once.
 - **Persistence and restart**: the pending value lives in SQLite; the failure counters and the doubled wait are lost
   (the attempt is repeated).
+
+### M-GH-15 · GitHub's rate-limit pause (`GithubPause`)
+
+```toml state-machine
+id = "M-GH-15"
+code = ["crates/engine-ports/src/github_limit.rs::GithubPause", "crates/engine-ports/src/github_limit.rs::RateLimit", "crates/github-gh/src/cli.rs::GhCli", "crates/engine-github/src/domain_github.rs::run"]
+truth = ["memory"]
+```
+
+- **Kind**: implicit, in memory, one per daemon (`github_limit::daemon_pause`): every `GhCli::new` shares it, because
+  the Mac's one GitHub account answers all of them. A `GhCli::at` of a test has a pause of its own.
+- **States**: free (`until` = None) -> held until `t` when an answer is refused for a limit with a time (`RateLimit::of`:
+  HTTP 200 or 403/429 with `x-ratelimit-remaining: 0` and no data, a `RATE_LIMITED` error, or 403/429 with `retry-after`
+  or the secondary message); a limit with none, secondary or only in `gh`'s words (`gh pr close`), holds for 60 s
+  doubled per repeat, at most 16 min, and counts as no failure. Held -> free once the clock passes `t` (`current`
+  clears it). A later refusal only moves `t` later, never earlier. An answered call resets the count of refusals
+  without a time.
+- **Effects**: while held, `GhCli::starting` refuses every `gh` with `RateLimited` before it starts, the PR diff read
+  (`github-gh/src/diff.rs`) included; the watcher's round returns at
+  once (`reconcile` asks `PrObserver::limited`) and `run` wakes at `t` (`until_github_answers`); the merger waits
+  (M-GH-3); the merge verdicts' loop (`domain_verdicts::run`) keeps the refused limit in `Rounds.held`, asks nothing
+  while it holds, keeps every recorded verdict and owes a full round to the first event after `t`; the header's `Status.github_limit` line shows `t` (no card, no push).
+- **Source of truth**: GitHub's refused answer itself, never its rate-limit endpoint (which can report another counter).
+  `t` counts from GitHub's `Date`, so a Mac clock that is off does not move it.
+- **Persistence and restart**: lost on restart; the first call after it is refused again and holds every call until the
+  same `t`. One call, at most, is the cost.
+- **Concurrency**: one mutex; each holder changes the pause in one assignment, so a panic leaves it consistent
+  (`lock_or_recover`).
 
 ### M-GH-5 · PRs seen opening and not yet read (`Task.opened_prs`)
 
@@ -5406,8 +5490,9 @@ truth = ["sqlite:task_worktree_records", "sqlite:task_worktrees", "sqlite:worktr
   `store-sqlite/owner.rs:723-731`), `PostToolUse` hook of EnterWorktree/isolated subagent (`task_worktrees.rs:57-90`),
   recovery of the provider's notes on close (`recover_noted`, `:92-115`), inheritance (`heir`, `:120-143`).
 - **Terminals**: `end` does not go back to None except through a new `RecordTaskWorktree`.
-- **Invariants**: assumed: "a worktree with `end=None` exists and belongs to a task". Only `release_all` / the close
-  enforces it.
+- **Invariants**: assumed: "a worktree with `end=None` exists and belongs to a task". `release_all` / the close
+  enforces it, and the store's load reads an open record of an ended task whose folder no longer exists as `Removed`
+  (`store-sqlite/src/repository.rs:1625`), so a folder deleted outside Alondra never leaves an ended task holding it.
 
 ### M-GH-9 · Deleting a worktree on disk and its branch (`crates/system/src/worktree.rs`)
 
@@ -6647,15 +6732,16 @@ truth = ["sqlite:lifecycle_decision_requests", "sqlite:lifecycle_controls", "sql
 
 ```toml state-machine
 id = "M-PROV-7"
-code = ["agent-host/session.ts", "agent-host/codex-session.ts"]
-truth = ["memory", "sqlite:provider_conversation_metadata", "sqlite:provider_conversations"]
+code = ["agent-host/session.ts", "agent-host/codex-session.ts", "agent-host/antigravity-session.ts"]
+truth = ["memory", "file:native-sessions", "sqlite:provider_conversation_metadata", "sqlite:provider_conversations"]
 ```
 
 - **Kind**: explicit in code, in memory.
 - **Claude** (`agent-host/session.ts:189-386`): `turnOpen`, set `inputs` (sends waiting for echo, max 64), `closing`, `seenResult`, `child`/`childEnded`. States: Opening (no `init`), Idle, Turn open (offer or root `assistant`), Idle (root `result`), Closing (`close()`), Finished (`finished` waits for the real exit of the native process, `:362-370`). `forceStop` = `close` + TERM + KILL with 2 s between steps (`:301-309`). Orchestrator: closes input after the first `result` with no pending sends (`:357`).
-- **Codex** (`agent-host/codex-session.ts:66-560`): `opening` (`initialize -> account -> thread_resume | thread_start`), `thread`, `turn`, `queue` (max 64), `starting`, `pumping`, `closed`/`closing`, `asked`/`answered` (plans), child states. Opening deadline is 90 s (`:14`, `:164`). A queued input starts only with no open turn (`pump`, `:424-458`); one offered while a turn runs or starts is confirmed at once with `alondra/inputQueued` (`offer`). The Antigravity host does the same for an input offered during a prompt.
+- **Codex** (`agent-host/codex-session.ts:66-560`): `opening` (`initialize -> account -> thread_resume | thread_start`), `thread`, `turn`, `queue` (max 64), `starting`, `pumping`, `closed`/`closing`, `asked`/`answered` (plans), child states. Opening deadline is 90 s (`:14`, `:164`). A queued input starts only with no open turn (`pump`, `:424-458`); one offered while a turn runs or starts is confirmed at once with `alondra/inputQueued` (`offer`).
+- **Antigravity** (`agent-host/antigravity-session.ts:215-813`): `opening` (`initialize -> authenticate` (when the access does not sign in by itself) `-> session_resume | session_new -> configure`, bounded by 90 s; a timeout names the step it stopped at), `turn` (one `session/prompt` at a time), `queue` (max 64, a prompt over 900 000 bytes refused), `asked` (requests agy waits on, max 64), `answered`, `closing`/`closed`, child states. An input offered during a prompt is confirmed at once with `alondra/inputQueued` and sent when agy answers the prompt (`pump`). Each turn ends with `promptEnded` (with agy's `stopReason`, or `null`) or `promptFailed`; either one settles what agy still asks `cancelled`, clears `answered` and starts the next queued input (`endTurn`). `answered` keeps the answers of the open turn only, so a request agy repeats gets the same answer, and past 256 the oldest is dropped instead of failing the session. A permission request too large for a card is refused at once with `reject_once` and reported as the `decision_too_large` failure, and the session goes on. A request for one of Alondra's own tools (`mcp_alondra_`) is allowed once in every mode but plan. `forceStop` cancels the turn, then `close`: `session/close` with 500 ms of grace, SIGTERM to agy and SIGKILL a second later; once the session ends, the host ends its own process group (`antigravity-main.ts`, `process.kill(0, 'SIGKILL')`), which agy and whatever it started share.
 - **Source of truth**: the native process; the host only carries a technical mirror.
-- **Persistence and restart**: nothing survives a host restart (the session resumes through `resume`/`thread_resume`).
+- **Persistence and restart**: nothing of the Claude or Codex host survives a host restart (the session resumes through `resume`/`thread_resume`). The Antigravity host keeps, beside its state folder, `native-sessions/<conversation>` (a `0600` file in a `0700` folder: agy's session id, the account, the access and agy's version), written when the session opens, or, for a new session that still owes the node its instructions (when agy cannot append them to its system prompt) or a handoff, once the prompt that carries them is sent; a later host of the node with the same account and access reads it to `session/resume` that session, and a file that is not private refuses the session instead of being replaced.
 
 ### M-PROV-8 · Life of each input
 
@@ -7346,7 +7432,7 @@ truth = ["file:live-activity.json"]
 ```
 
 - **Kind**: composite. **Defined in**: `Phone` `activity.rs:146-172`, `State` 174-185, plan `Phone::plan` 266-279,
-  `take` 549-576, `settle` 580-620.
+  `take` 580-607, `settle` 609-651.
 - **Source of truth**: `live-activity.json` plus memory behind a `Mutex`, separate from the registry. `scheduled`
   (in memory) avoids two grouped sends.
 - **States of `live`**: `None` / `Some(no update_token)` (started by the relay or by iOS with the app force-quit;
@@ -7354,10 +7440,14 @@ truth = ["file:live-activity.json"]
   any report with `active`), `pairings`, `held`, `ended`, `unsent`, `urgent_pending`, `last_*`.
 - **Events**: `register`/`unregister` (phone), `record` (Mac), `take` (records the send before APNs answers),
   `settle` (APNs response), `prune` (after revocations).
-- **Persistence**: everything; a write failure rolls back the in-memory change (`activity.rs:409-420`). Since G11
+- **Persistence**: everything; a write failure rolls back the in-memory change (`activity.rs:435-447`). Since G11
   the first `retry_owed` round, at start, and every round after it prune against the registry (F-SERVER-R4), and
   `Phone::start_unanswered` marks a start recorded before APNs answered: `Store::open` drops the activity it
   stands for (F-SERVER-R6).
+- **End of a phone**: a phone stays only while a pairing reaches it or its activity still has an update token to
+  end (`Phone::worth_keeping`). `register` drops the phones a moved pairing leaves without one, `prune` those the
+  revocations leave, `take` and `settle` the one APNs is done with, and `Store::open` those already on disk, rewriting the file so their tokens do not outlive the restart;
+  `unregister` removes the phone outright. A phone therefore holds no tokens once no pairing and no end needs them.
 
 ### M-SERVER-R7 · Web login flow (OIDC)
 

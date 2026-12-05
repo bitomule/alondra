@@ -17,6 +17,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use alondra_engine_ports::github::GitHub;
+use alondra_engine_ports::github_limit::{Origin, counted_as};
 pub use alondra_engine_ports::github::{Closed, GhFailure, HttpAnswer, Located, Observed, PrFacts, PrObserver, ReadIdentity, pr_url};
 use crate::pr_identity::{identify, read_start, relocate};
 
@@ -24,28 +25,76 @@ pub fn execute_system(domain: &dyn alondra_engine_ports::Runtime, command: Comma
     alondra_engine_kernel_api::domain_runtime::RuntimeRecords::execute_system_command(domain, command)
 }
 
-/// Only registered, open PRs need periodic observation. One final observation
-/// records a remote close or merge, then removes the PR from this set.
-fn watched(state: &DomainState) -> Vec<PullRequest> {
-    state.pull_requests.values().filter(|pr| pr.is_tracked() && pr.state == PrState::Open).cloned().collect()
+/// The pull requests Alondra follows on GitHub: the registered, open ones of tasks still alive, and
+/// those of ended tasks Alondra still owes a close or a delivery. One final observation records a
+/// remote close or merge, then removes the PR from this set; a task that ended owing nothing is no
+/// longer read, even while its PR stays open on GitHub.
+pub fn watched(state: &DomainState) -> Vec<PullRequest> {
+    alondra_engine_ports::github::followed(state)
+}
+
+/// What GitHub reported of each pull request read in one round.
+type Reads = BTreeMap<PrId, Result<PrFacts, GhFailure>>;
+
+/// Reads `prs` with one call per repository. A rate limit stops the round: GitHub would refuse the
+/// rest too.
+async fn read_together(observer: &impl PrObserver, prs: &[PullRequest]) -> Result<Reads, GhFailure> {
+    let mut repositories: BTreeMap<(&str, &str), Vec<&PullRequest>> = BTreeMap::new();
+    for pr in prs {
+        repositories.entry((pr.host.as_str(), pr.repository.as_str())).or_default().push(pr);
+    }
+    let mut reads = Reads::new();
+    for ((host, repository), prs) in repositories {
+        let numbers: Vec<u64> = prs.iter().map(|pr| pr.number).collect();
+        match observer.observe_many(host, repository, &numbers).await {
+            Ok(read) => {
+                let mut read: BTreeMap<u64, Result<PrFacts, GhFailure>> = read.into_iter().collect();
+                for pr in prs {
+                    let facts = read.remove(&pr.number)
+                        .unwrap_or_else(|| Err(GhFailure::Unreadable(format!("GitHub did not report {repository}#{}", pr.number))));
+                    reads.insert(pr.id.clone(), facts);
+                }
+            }
+            Err(limit) if limit.rate_limited() => return Err(limit),
+            Err(failure) => reads.extend(prs.iter().map(|pr| (pr.id.clone(), Err(failure.clone())))),
+        }
+    }
+    Ok(reads)
+}
+
+/// The round's read of `pr`, or a read of its own when the round did not read it.
+async fn read_of(observer: &impl PrObserver, reads: &Reads, pr: &PullRequest) -> Result<PrFacts, GhFailure> {
+    match reads.get(&pr.id) {
+        Some(read) => read.clone(),
+        None => observer.observe(&pr.host, &pr.repository, pr.number).await,
+    }
 }
 
 /// What the watcher waits on: the open PRs and the ones a node was seen opening.
 fn awaited(state: &DomainState) -> BTreeSet<PrId> {
-    let opened = state.tasks.values().flat_map(|task| &task.opened_prs).map(|pr| hosted_pr_id(&pr.host, &pr.repository, pr.number));
+    let opened = noted(state).map(|(_, pr)| hosted_pr_id(&pr.host, &pr.repository, pr.number));
     watched(state).into_iter().map(|pr| pr.id).chain(opened).collect()
 }
 
 fn reading_prs(state: &DomainState) -> BTreeSet<(TaskId, OpenedPr)> {
-    state.tasks.values().flat_map(|task| task.opened_prs.iter().cloned().map(|pr| (task.id.clone(), pr))).collect()
+    noted(state).map(|(task, pr)| (task.clone(), pr.clone())).collect()
 }
 
-/// Reads from GitHub each PR a node was seen opening, of `task` or of every task, and makes it its
-/// task's. One GitHub cannot report stays noted: its delivery waits, and the next round tries again.
+/// The PRs nodes were seen opening that Alondra still reads: those of tasks that have not ended,
+/// and of ended tasks Alondra still owes a close or a delivery. A task that ended owing nothing is
+/// no longer Alondra's business.
+fn noted(state: &DomainState) -> impl Iterator<Item = (&TaskId, &OpenedPr)> {
+    state.tasks.values().filter(|task| !task.state.terminal() || task.open_pr.is_some())
+        .flat_map(|task| task.opened_prs.iter().map(move |pr| (&task.id, pr)))
+}
+
+/// Reads from GitHub each PR a node was seen opening that Alondra still reads, of `task` or of every
+/// task, and makes it its task's. One GitHub cannot report stays noted: its delivery waits, and the
+/// next round tries again.
 pub async fn read_opened(domain: &dyn Runtime, observer: &impl PrObserver, task: Option<&TaskId>) -> Result<()> {
     let state = domain.state();
-    let opened: Vec<(TaskId, OpenedPr)> = state.tasks.values().filter(|t| task.is_none_or(|task| *task == t.id))
-        .flat_map(|t| t.opened_prs.iter().map(|pr| (t.id.clone(), pr.clone()))).collect();
+    let opened: Vec<(TaskId, OpenedPr)> = noted(&state).filter(|(id, _)| task.is_none_or(|task| task == *id))
+        .map(|(id, pr)| (id.clone(), pr.clone())).collect();
     for (task_id, pr) in opened {
         let started = read_start();
         let facts = match observer.observe(&pr.host, &pr.repository, pr.number).await {
@@ -157,29 +206,33 @@ pub async fn catch_up_task_using(domain: &dyn alondra_engine_ports::Runtime, git
 pub async fn reconcile(
     domain: &dyn Runtime, observer: &impl PrObserver, failures: &mut ObservationFailures,
 ) -> Result<()> {
-    read_held(domain, observer).await?;
-    deliver_held(domain, observer).await?;
+    if observer.limited().is_some() {
+        return Ok(());
+    }
+    let state = domain.state();
+    let due: Vec<PullRequest> = watched(&state).into_iter()
+        .filter(|pr| failures.gone_read_due(pr) || matches!(pending(&state, pr), Some(OpenPrPending::Deliver { .. })))
+        .collect();
+    let started = read_start();
+    let Ok(reads) = read_together(observer, &due).await else { return Ok(()) };
+    read_held(domain, observer, &reads).await?;
+    deliver_held(domain, observer, &reads).await?;
     read_opened(domain, observer, None).await?;
     let state = domain.state();
     failures.forget_untracked(domain, &state);
     for pr in watched(&state) {
-        if !failures.gone_read_due(&pr) {
-            continue;
-        }
-        let started = read_start();
-        let facts = match observer.observe(&pr.host, &pr.repository, pr.number).await {
-            Ok(facts) => facts,
+        let Some(read) = reads.get(&pr.id) else { continue };
+        let facts = match read {
+            Ok(facts) => facts.clone(),
             Err(reason) => {
-                identify(domain, &pr, &pr.repository, started, Err(&reason))?;
-                if reason.rate_limited() {
-                    log!("GitHub's API limit is spent: {}#{} is read again next round ({reason})", pr.repository, pr.number);
-                } else if !reason.not_found() {
+                identify(domain, &pr, &pr.repository, started, Err(reason))?;
+                if !reason.rate_limited() && !reason.not_found() {
                     failures.failed(domain, &pr, &reason.to_string());
                 }
                 continue;
             }
         };
-        failures.recovered(domain, &pr);
+        failures.recovered(domain, &domain.state(), &pr);
         let Some((pr, key)) = identify(domain, &pr, &pr.repository, started, Ok((facts.identity.as_ref(), &facts.head)))? else {
             log!("{}#{} did not answer as the pull request Alondra has there: nothing of it is recorded or changed", pr.repository, pr.number);
             continue;
@@ -197,7 +250,10 @@ pub async fn reconcile(
                     let closed = PrFacts { state: PrState::Closed, merged_head: None, ..facts.clone() };
                     apply(domain, &*domain.state(), &pr, &closed)?;
                 }
-                Err(reason) if reason.rate_limited() => log!("GitHub's API limit is spent: closing {}#{} waits for the next round ({reason})", pr.repository, pr.number),
+                Err(reason) if reason.rate_limited() => {
+                    log!("GitHub's rate limit holds closing {}#{} until GitHub lets calls through ({reason})", pr.repository, pr.number);
+                    break;
+                }
                 Err(reason) => failures.close_failed(domain, &pr, &reason.to_string()),
             }
         }
@@ -208,23 +264,19 @@ pub async fn reconcile(
 
 /// What Alondra still does with `pr` because its task was closed while it was open.
 fn pending<'a>(state: &'a DomainState, pr: &PullRequest) -> Option<&'a OpenPrPending> {
-    let task = state.tasks.get(&pr.task_id)?;
-    task.open_pr.as_ref().filter(|pending| match pending {
-        OpenPrPending::Close { .. } => task.pr_ids().any(|id| *id == pr.id),
-        OpenPrPending::Deliver { .. } => state.open_pr_of(&task.id).is_some_and(|open| open.id == pr.id),
-    })
+    alondra_engine_ports::github::owed(state, pr)
 }
 
 /// A delivery Alondra holds for a task in stages waits until Alondra has read the commits of its
 /// pull requests with the spec engine: they are read here, and the delivery goes out once the
 /// domain's guard of its validation admits it.
-async fn read_held(domain: &dyn Runtime, observer: &impl PrObserver) -> Result<()> {
+async fn read_held(domain: &dyn Runtime, observer: &impl PrObserver, reads: &Reads) -> Result<()> {
     let Some(port) = domain.ports().spec_worktrees() else { return Ok(()) };
     let state = domain.state();
     for task in state.tasks.values().filter(|task| matches!(task.open_pr, Some(OpenPrPending::Deliver { .. }))) {
         let mut tips = std::collections::BTreeMap::new();
         for pr in state.open_prs(task).filter(|pr| task.validation.reading_of(&pr.head, false).is_none()) {
-            let Ok(facts) = observer.observe(&pr.host, &pr.repository, pr.number).await else { continue };
+            let Ok(facts) = read_of(observer, reads, pr).await else { continue };
             let (Some(tip), Ok(default_branch)) = (facts.base_head, observer.default_branch_of(&pr.host, &pr.repository).await) else { continue };
             tips.insert(pr.id.clone(), alondra_engine_ports::spec_reading::GitHubBase { branch: facts.base, tip, default_branch });
         }
@@ -240,11 +292,14 @@ async fn read_held(domain: &dyn Runtime, observer: &impl PrObserver) -> Result<(
 
 /// A close an older build left waiting for GitHub reaches the user now: as GitHub reports the PR
 /// when it answers, as Alondra last knew it when it does not.
-async fn deliver_held(domain: &dyn Runtime, observer: &impl PrObserver) -> Result<()> {
+async fn deliver_held(domain: &dyn Runtime, observer: &impl PrObserver, reads: &Reads) -> Result<()> {
     let state = domain.state();
     for pr in watched(&state).into_iter().filter(|pr| matches!(pending(&state, pr), Some(OpenPrPending::Deliver { .. }))) {
         let started = read_start();
-        let read = observer.observe(&pr.host, &pr.repository, pr.number).await;
+        let read = read_of(observer, reads, &pr).await;
+        if read.as_ref().is_err_and(GhFailure::rate_limited) {
+            return Ok(());
+        }
         let checked = match &read {
             Ok(facts) => identify(domain, &pr, &pr.repository, started, Ok((facts.identity.as_ref(), &facts.head)))?,
             Err(reason) => identify(domain, &pr, &pr.repository, started, Err(reason))?,
@@ -311,11 +366,17 @@ struct CloseFailure {
 }
 
 impl ObservationFailures {
+    /// The failed reads and the failed closes counted for `pr` in a row.
+    #[cfg(test)]
+    pub(crate) fn counted(&self, pr: &PrId) -> (u32, u32) {
+        (self.0.get(pr).copied().unwrap_or(0), self.1.get(pr).map_or(0, |close| close.count))
+    }
+
     /// A record that joined another or that the user removed is never read again: what its reads
     /// and closes failed is forgotten, with the problems they raised.
     fn forget_untracked(&mut self, domain: &dyn Runtime, state: &DomainState) {
         for pr in state.pull_requests.values().filter(|pr| !pr.is_tracked()) {
-            self.recovered(domain, pr);
+            self.recovered(domain, state, pr);
             self.closed(domain, pr);
         }
     }
@@ -337,10 +398,13 @@ impl ObservationFailures {
         true
     }
 
-    fn recovered(&mut self, domain: &dyn Runtime, pr: &PullRequest) {
-        let reported = self.0.remove(&pr.id).is_some_and(|count| count >= OBSERVATION_FAILURES_BEFORE_PROBLEM);
-        if reported {
-            let _ = domain.withdraw_problem(&format!("problem-pr-unreadable-{}", pr.slug()).into());
+    /// GitHub reported `pr`: its card saying Alondra cannot read it closes, also one an earlier
+    /// run of the daemon raised, whose failures this one never counted.
+    fn recovered(&mut self, domain: &dyn Runtime, state: &DomainState, pr: &PullRequest) {
+        self.0.remove(&pr.id);
+        let card = alondra_domain_model::InteractionId::from(format!("problem-pr-unreadable-{}", pr.slug()));
+        if state.interactions.get(&card).is_some_and(|open| state.open(open)) {
+            let _ = domain.withdraw_problem(&card);
         }
     }
 
@@ -462,7 +526,12 @@ fn apply(domain: &dyn Runtime, state: &DomainState, pr: &PullRequest, facts: &Pr
     Ok(())
 }
 
+/// The PR watcher, its calls to GitHub counted as its own.
 pub async fn run(domain: Arc<dyn Runtime>, observer: Arc<impl PrObserver>, poll: Duration) -> Result<()> {
+    counted_as(Origin::Watcher, watch(domain, observer, poll)).await
+}
+
+async fn watch(domain: Arc<dyn Runtime>, observer: Arc<impl PrObserver>, poll: Duration) -> Result<()> {
     let mut changed = domain.subscribe();
     let mut failures = ObservationFailures::default();
     loop {
@@ -488,6 +557,7 @@ pub async fn run(domain: Arc<dyn Runtime>, observer: Arc<impl PrObserver>, poll:
             tokio::select! {
                 change = changed.changed() => { change?; }
                 _ = interval.tick() => { reconcile(&*domain, &*observer, &mut failures).await?; }
+                () = until_github_answers(&*observer) => { reconcile(&*domain, &*observer, &mut failures).await?; }
             }
             open = awaited(&*domain.state());
             if open.is_empty() {
@@ -503,6 +573,14 @@ pub async fn run(domain: Arc<dyn Runtime>, observer: Arc<impl PrObserver>, poll:
             known_reading = reading_prs(&*domain.state());
             known_pending = pending_prs(&*domain.state());
         }
+    }
+}
+
+/// Ends when GitHub lets calls through again after a rate limit; never while none holds them.
+async fn until_github_answers(observer: &impl PrObserver) {
+    match observer.limited().and_then(|limit| limit.left()) {
+        Some(left) => clock::sleep(left).await,
+        None => std::future::pending().await,
     }
 }
 
@@ -583,7 +661,7 @@ pub mod tests {
         command(domain, Actor::System, "node-end", Command::RecordNodeEnd { task_id: "t".into(), end: NodeEnd::Closed, agent_id: None });
     }
 
-    fn command(domain: &DomainRuntime, actor: Actor, id: &str, command: Command) {
+    pub(crate) fn command(domain: &DomainRuntime, actor: Actor, id: &str, command: Command) {
         for (n, observation) in domain.state().unwrap().mergeable_observations(&command).into_iter().enumerate() {
             let seen = domain.state().unwrap();
             domain.execute(&Actor::System, &CommandEnvelope {
@@ -609,14 +687,14 @@ pub mod tests {
     pub const HEAD: &str = "0123456789abcdef0123456789abcdef01234567";
     const OTHER: &str = "89abcdef0123456789abcdef0123456789abcdef";
 
-    fn facts(head: &str, state: PrState) -> PrFacts {
+    pub(crate) fn facts(head: &str, state: PrState) -> PrFacts {
         PrFacts { head: head.into(), base: "main".into(), base_head: None, state,
             merged_head: (state == PrState::Merged).then(|| head.to_owned()), allowed_methods: vec![],
             mergeable: PrMergeable::Computing, checks: PrChecks::None, identity: None }
     }
 
     /// A Task with a registered PR, a presented final and the user's merge authorization.
-    fn authorized(domain: &DomainRuntime) {
+    pub(crate) fn authorized(domain: &DomainRuntime) {
         command(domain, Actor::System, "agent", Command::RegisterAgent { agent_id: "a".into(), name: "A".into(), at: 0 });
         command(domain, Actor::User { user_id: "u".into() }, "request", Command::CreateRequest { request_id: "r".into(), body: "Work".into(), auto_merge: false, maintenance: false, message: false });
         command(domain, Actor::Orchestrator { generation: 0 }, "task", Command::CreateTask { priority: Default::default(), plan_items: None, continues: None,
@@ -763,8 +841,8 @@ pub mod tests {
         let program = fixture.0.join("gh");
         std::fs::write(&program, format!("#!/bin/sh\ncase \"$*\" in\n\
             *\"--json url,state\"*) printf '%s' '{{\"url\":\"https://github.com/owner/site/pull/6\",\"state\":\"OPEN\"}}' ;;\n\
-            *\"repo view\"*) printf '%s' '{{\"mergeCommitAllowed\":false,\"squashMergeAllowed\":true,\"rebaseMergeAllowed\":false}}' ;;\n\
-            *) printf '%s' '{{\"state\":\"OPEN\",\"headRefOid\":\"{HEAD}\",\"baseRefName\":\"main\"}}' ;;\nesac\n")).unwrap();
+            *graphql*) printf 'HTTP/2.0 200 OK\\r\\n\\r\\n%s' '{{\"data\":{{\"repository\":{{\"mergeCommitAllowed\":false,\"squashMergeAllowed\":true,\"rebaseMergeAllowed\":false,\"p6\":{{\"state\":\"OPEN\",\"headRefOid\":\"{HEAD}\",\"baseRefName\":\"main\"}},\"p7\":{{\"state\":\"OPEN\",\"headRefOid\":\"{HEAD}\",\"baseRefName\":\"main\"}}}}}}}}' ;;\n\
+            *) echo 'unexpected gh call' >&2; exit 1 ;;\nesac\n")).unwrap();
         std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         let gh = GhCli::at(program).without_limits();
 
@@ -779,7 +857,7 @@ pub mod tests {
         let (fixture, domain) = open("closed-before-result");
         authorized(&domain);
         let program = fixture.0.join("gh");
-        std::fs::write(&program, format!("#!/bin/sh\nprintf '%s' '{{\"fullDatabaseId\":\"7\",\"id\":\"PR_7\",\"url\":\"https://github.com/owner/repo/pull/7\",\"headRefName\":\"work\",\"state\":\"CLOSED\",\"headRefOid\":\"{HEAD}\",\"baseRefName\":\"main\"}}'\n")).unwrap();
+        std::fs::write(&program, format!("#!/bin/sh\nprintf 'HTTP/2.0 200 OK\\r\\n\\r\\n%s' '{{\"data\":{{\"repository\":{{\"squashMergeAllowed\":true,\"p7\":{{\"fullDatabaseId\":\"7\",\"id\":\"PR_7\",\"url\":\"https://github.com/owner/repo/pull/7\",\"headRefName\":\"work\",\"state\":\"CLOSED\",\"headRefOid\":\"{HEAD}\",\"baseRefName\":\"main\"}}}}}}}}'\n")).unwrap();
         std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         catch_up_task(&domain, &github(GhCli::at(program).without_limits()), &"t".into(), true).await.unwrap();
         assert_eq!(domain.state().unwrap().pull_requests[&"pr".into()].state, PrState::Closed);
@@ -1093,7 +1171,7 @@ pub mod tests {
     }
 
     /// The task `t` of PR #7, registered and never presented.
-    fn registered(domain: &DomainRuntime) {
+    pub(crate) fn registered(domain: &DomainRuntime) {
         command(domain, Actor::System, "agent", Command::RegisterAgent { agent_id: "a".into(), name: "A".into(), at: 0 });
         command(domain, Actor::User { user_id: "u".into() }, "request", Command::CreateRequest { request_id: "r".into(), body: "Work".into(), auto_merge: false, maintenance: false, message: false });
         command(domain, Actor::Orchestrator { generation: 0 }, "task", Command::CreateTask { priority: Default::default(), plan_items: None, continues: None,
@@ -1177,7 +1255,7 @@ pub mod tests {
         let observer = FakeObserver::new();
         for answer in [Err("API rate limit already exceeded".into()), Ok(no_base_commit)] {
             observer.set(7, answer);
-            read_held(&domain, &observer).await.unwrap();
+            read_held(&domain, &observer, &Reads::new()).await.unwrap();
             assert!(domain.state().unwrap().tasks[&"t".into()].validation.readings.is_empty(), "a read GitHub failed is not a reading of the commit");
         }
     }
@@ -1278,7 +1356,7 @@ pub mod tests {
     }
 
     /// The task `t` the user cancelled with its PR open, whose node has ended: Alondra is to close the PR.
-    fn cancelled_with_its_pr_open(domain: &DomainRuntime) {
+    pub(crate) fn cancelled_with_its_pr_open(domain: &DomainRuntime) {
         registered(domain);
         command(domain, Actor::User { user_id: "u".into() }, "cancel", Command::CancelTask { task_id: "t".into(), reason: None });
         command(domain, Actor::System, "node-end", Command::RecordNodeEnd { task_id: "t".into(), end: alondra_domain_model::NodeEnd::Closed, agent_id: None });
@@ -1403,7 +1481,7 @@ pub mod tests {
     /// F-GH-8: GitHub's spent API limit resets by itself: no read and no close raises a card.
     #[tokio::test]
     async fn githubs_api_limit_never_raises_a_card_in_the_watcher() {
-        let limit = GhFailure::RateLimited("API rate limit exceeded for user ID 1.".into());
+        let limit = GhFailure::RateLimited(alondra_engine_ports::github_limit::RateLimit::primary("API rate limit exceeded for user ID 1."));
         let problems = |domain: &DomainRuntime| domain.state().unwrap().interactions.values()
             .filter(|card| card.card.kind == alondra_domain_model::CardKind::Problem).count();
         let (_fixture, domain) = open("rate-limited-read");

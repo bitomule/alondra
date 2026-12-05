@@ -79,8 +79,8 @@ fn plan(request: &RefreshRequest) -> Result<Planned, String> {
     let mut taken = BTreeSet::new();
     let new_head = match request.method {
         BranchUpdate::Merge => {
-            let merged = merge(root, None, &request.head, &base_tip)?;
             let fork = line(&git(root, &["merge-base", &request.head, &base_tip])?);
+            let merged = merge(root, None, &request.head, &base_tip)?.with(derived.ledger_apart(root, &fork, &request.head, &base_tip)?);
             let task = TaskChange { from: &fork, to: &request.head };
             let tree = match resolve(root, &merged, &base_tip, &task, &derived, &mut taken)? {
                 Ok(tree) => tree,
@@ -94,7 +94,7 @@ fn plan(request: &RefreshRequest) -> Result<Planned, String> {
             let commits = git(root, &["rev-list", "--reverse", "--topo-order", "--no-merges", &format!("{base_tip}..{}", request.head)])?;
             for commit in String::from_utf8_lossy(&commits).lines().filter(|line| !line.is_empty()) {
                 let parent = format!("{commit}^");
-                let merged = merge(root, Some(&parent), &onto, commit)?;
+                let merged = merge(root, Some(&parent), &onto, commit)?.with(derived.ledger_apart(root, &parent, &onto, commit)?);
                 let task = TaskChange { from: &parent, to: commit };
                 let tree = match resolve(root, &merged, &onto, &task, &derived, &mut taken)? {
                     Ok(tree) => tree,
@@ -128,6 +128,13 @@ fn at_head(root: &Path, head: &str) -> Result<(), String> {
 struct Merged {
     tree: String,
     conflicted: Vec<String>,
+}
+
+impl Merged {
+    fn with(self, more: BTreeSet<String>) -> Self {
+        let conflicted: BTreeSet<String> = self.conflicted.into_iter().chain(more).collect();
+        Self { tree: self.tree, conflicted: conflicted.into_iter().collect() }
+    }
 }
 
 fn merge(root: &Path, base: Option<&str>, ours: &str, theirs: &str) -> Result<Merged, String> {
@@ -232,6 +239,19 @@ impl Derived {
 
     fn ledger(&self, path: &str) -> bool {
         self.ledger.as_deref().is_some_and(|ledger| path.starts_with(ledger))
+    }
+
+    /// The ledger entries `ours` and `theirs` both changed from `fork`, each its own way. Git joins
+    /// two versions of an entry line by line and can leave a fingerprint twice in it, or more than
+    /// the engine keeps, so they count as in conflict even when git merged them.
+    fn ledger_apart(&self, root: &Path, fork: &str, ours: &str, theirs: &str) -> Result<BTreeSet<String>, String> {
+        let Some(ledger) = self.ledger.as_deref() else { return Ok(BTreeSet::new()) };
+        let changed = |from: &str, to: &str| -> Result<BTreeSet<String>, String> {
+            let listed = git(root, &["diff", "--no-renames", "--name-only", "-z", from, to, "--", ledger])?;
+            Ok(listed.split(|byte| *byte == 0).filter(|field| !field.is_empty()).map(|field| String::from_utf8_lossy(field).into_owned()).collect())
+        };
+        let (by_ours, by_theirs, apart) = (changed(fork, ours)?, changed(fork, theirs)?, changed(ours, theirs)?);
+        Ok(by_ours.intersection(&by_theirs).filter(|path| apart.contains(*path)).cloned().collect())
     }
 
     fn attributed(&self, root: &Path, paths: &[String]) -> Result<BTreeSet<String>, String> {

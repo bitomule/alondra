@@ -4081,6 +4081,36 @@ async fn a_claude_that_never_starts_in_its_resumed_session_ends_on_the_lost_host
 }
 
 #[cfg(not(feature = "real-hosts"))]
+// 2026-12-04: three cards said Claude did not start in its session and nothing in alondrad.log said
+// how those hosts ended. A host that ends before its Claude said anything now leaves in the log how
+// it ended and the last lines it wrote on its error output.
+#[test]
+fn a_host_that_ends_before_its_claude_says_anything_logs_how_it_ended_and_its_last_errors() {
+    alondra_core::clock::VirtualRuntime::new(1_764_900_000_000).unwrap().block_on(host_that_ends_before_its_claude_says_anything());
+}
+
+async fn host_that_ends_before_its_claude_says_anything() {
+    let log = alondra_foundation::log::record_run();
+    let slice = Slice::new();
+    let mut driver = slice.launch_with("consume-and-hold");
+    slice.until_working(&mut driver);
+    let session = slice.starts()[0]["session"].as_str().unwrap().to_owned();
+    slice.kill_host_and_daemon(driver);
+    slice.hosts.forget(&session);
+    let restarted = slice.restart();
+    let resumed = slice.take_over(&restarted);
+    restarted.enable_sdk(slice.backend.clone());
+    let mut changed = restarted.subscribe();
+    let owner = Owner::spawn(resumed);
+    let reader = Arc::clone(&restarted);
+    changed.wait_for(|_| open_card(&reader, HOST_LOST_PREFIX).is_some()).await.unwrap();
+    drop(owner);
+    let ended: Vec<String> = log.lines().into_iter().filter(|line| line.contains("before its Claude said anything")).collect();
+    assert!(!ended.is_empty(), "{:?}", log.lines());
+    assert!(ended.iter().all(|line| line.contains("was ended by signal") && line.contains("No conversation found with session ID")), "{ended:?}");
+}
+
+#[cfg(not(feature = "real-hosts"))]
 // 30 November: the transcript of a node's session was gone, so every host given it ended before its
 // Claude started and the task got the card that says Alondra could not resume its session. The
 // input it went on with still waited for a slot: the gate gave it one at once and took the task over
@@ -4248,6 +4278,45 @@ async fn a_takeover_the_full_disk_refused_waits_for_space_and_then_resumes_the_s
     assert!(open_card(&restarted, HOST_LOST_PREFIX).is_none());
     until_told_resumed(&slice);
     restarted.stop_sdk_owners();
+    let starts = slice.starts();
+    assert_eq!(starts.last().unwrap()["resume"].as_str(), Some(session.as_str()), "the same session is resumed: {starts:?}");
+}
+
+// A host dies under its running owner while the disk is full: the host that would resume its
+// session cannot be bound, and the owner used to give the task up as lost, with its card. The
+// task now waits for space with no card, and goes on in the same session once there is room.
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_replacement_the_full_disk_refused_waits_for_space_and_then_resumes_the_same_session() {
+    let slice = Slice::new();
+    slice.domain.enable_sdk(slice.backend.clone());
+    let driver = slice.launch_working();
+    let session = slice.starts()[0]["session"].as_str().unwrap().to_owned();
+    let (agent, group) = (driver.agent().clone(), driver.worker.host_group().unwrap());
+    let task = TaskId::from(TASK);
+    slice.domain.full_disk.store(true, std::sync::atomic::Ordering::SeqCst);
+    slice.domain.sdk_owners().held.lock().unwrap().push(Owner::spawn(driver));
+    slice.hosts.kill(group);
+    let settled = Instant::now() + Duration::from_secs(60);
+    while !slice.domain.sdk_owners().waiting_for_space.lock().unwrap().contains(&task) && open_card(&slice.domain, HOST_LOST_PREFIX).is_none() {
+        assert!(Instant::now() < settled, "the owner neither waited for space nor gave the task up");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "a full disk is not the task's failure: no card");
+    assert_ne!(slice.domain.state().unwrap().tasks[&task].state, TaskState::NeedsYou);
+    assert!(slice.domain.sdk_owners().waiting_for_space.lock().unwrap().contains(&task), "the replacement waits for space");
+    slice.domain.full_disk.store(false, std::sync::atomic::Ordering::SeqCst);
+    let disk = |free: u64| alondra_core::Machine { disk_total: 500_000_000_000, disk_available: free, ..alondra_core::Machine::default() };
+    crate::machine_watch::look(&*slice.domain, disk(900_000_000));
+    for _ in 0..crate::machine_watch::HEALTHY_SAMPLES {
+        crate::machine_watch::look(&*slice.domain, disk(400_000_000_000));
+    }
+    slice.domain.join_retakes();
+    assert!(slice.domain.owns_sdk_host(&agent), "the sample that measured space took the execution over");
+    assert!(slice.domain.sdk_owners().waiting_for_space.lock().unwrap().is_empty());
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none());
+    until_told_resumed(&slice);
+    slice.domain.stop_sdk_owners();
     let starts = slice.starts();
     assert_eq!(starts.last().unwrap()["resume"].as_str(), Some(session.as_str()), "the same session is resumed: {starts:?}");
 }

@@ -112,7 +112,10 @@ low_opt_rust_test(
     timeout = "moderate",
     srcs = ["tests/spec_commands.rs", "//crates:test_support.rs"],
     crate_root = "tests/spec_commands.rs",
+    data = [":alondra-spec"],
     edition = "2024",
+    env = {"TEST_EXECS": "$(rootpath :alondra-spec) /bin/sh /usr/bin/git"},
+    rustc_env = {"ALONDRA_SPEC_BINARY": "$(rootpath :alondra-spec)"},
     deps = all_crate_deps(normal = True, normal_dev = True) + [
         "//crates/cli:cli",
         "//crates/spec-cli:spec_cli",

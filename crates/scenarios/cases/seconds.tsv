@@ -21,6 +21,7 @@ claude-api-errors-raise-a-card-only-when-they-persist	1.09
 codex-turn-cut-and-resumed	0.98
 disk-wait-names-the-holders-and-frees-a-cancelled-task	2.80
 draft-pr-delivery-refused-until-ready	0.77
+github-rate-limit-waits-for-the-reset-without-a-card	1.20
 integrated-delivery-presented-again-is-a-report	2.62
 login-expired-holds-only-its-account	1.22
 manually-opened-pr-is-never-adopted	0.89
@@ -60,3 +61,4 @@ a-delivered-pull-request-awaiting-review-is-brought-up-to-date	7.00
 role-change-waits-for-the-account-limit-reset	5.00
 delivered-task-whose-session-history-is-gone-starts-a-new-one	2.23
 a-record-alondra-could-not-check-leaves-once-it-adds-the-open-pull-request	3.30
+moving-a-resting-task-to-another-account-leaves-no-card	2.00

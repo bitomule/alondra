@@ -99,3 +99,12 @@ filegroup(
     ],
     visibility = ["//:__pkg__"],
 )
+
+filegroup(
+    name = "github_reads_files",
+    srcs = [
+        "src/components.rs",
+        "src/live.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)

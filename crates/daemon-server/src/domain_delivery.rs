@@ -129,7 +129,7 @@ fn tell_sdk_node(domain: &dyn Runtime, message: &OutboxMessage) -> std::result::
         .or_else(|| state.tasks.values().find(|t| t.agent_id.as_ref().is_some_and(|node| node.0 == agent) && !t.state.terminal()).map(|t| t.id.clone()))
         .or_else(|| messages.successor(domain, &AgentId(agent.clone())).map(|(task, _)| task))
         .ok_or((State::Discarded, "no_task"))?;
-    let text = messages.render(&state, message);
+    let text = messages.render(domain.home(), &state, message);
     let from_user = messages.from_user(&state, message);
     let answers = answered_card(&state, &task, message);
     let author = if from_user || answers.is_some() {

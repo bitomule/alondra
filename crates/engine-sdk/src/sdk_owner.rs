@@ -2491,7 +2491,11 @@ impl Driver {
     }
 
     pub fn stop(&mut self) -> Result<(), Failed> {
-        self.worker.stop().map_err(adapter("stopping the SDK host"))
+        let stopped = self.worker.stop().map_err(adapter("stopping the SDK host"));
+        if self.native_session.is_none() && let Some(exit) = self.worker.host_exit() {
+            log!("the SDK host of {} {} before its Claude said anything; its last errors: {}", self.task, exit.how, if exit.errors.is_empty() { "none" } else { &exit.errors });
+        }
+        stopped
     }
 
     /// Once its host was asked to interrupt its turn and stop, reads and commits what the host still
@@ -2563,7 +2567,13 @@ impl Driver {
     /// replacement stops what is left of the host and waits for its exit before it reads the host's
     /// lock, so whether the host ended is a fact, never a guess.
     pub fn host_to_replace(&self) -> bool {
-        (self.host_closed || self.owner_failed || self.moves_to_this_release) && self.native_account_refusal.is_none() && (!self.replacement || self.untaken || self.requeued || self.host_closed && self.worker.watches_native()) && !self.gave_up_starting() && self.domain.state().resumes_left(&self.task) && !crate::provider_transition::holds_execution(&*self.domain,&self.task)
+        self.host_to_replace_unheld() && !crate::provider_transition::holds_execution(&*self.domain,&self.task)
+    }
+
+    /// Whether the owner would put a new host in place of its own if no change of the task's
+    /// selection or role held its execution.
+    fn host_to_replace_unheld(&self) -> bool {
+        (self.host_closed || self.owner_failed || self.moves_to_this_release) && self.native_account_refusal.is_none() && (!self.replacement || self.untaken || self.requeued || self.host_closed && self.worker.watches_native()) && !self.gave_up_starting() && self.domain.state().resumes_left(&self.task)
     }
 }
 
@@ -2757,6 +2767,10 @@ impl Owner {
                     break;
                 }
                 let backend = driver.domain.sdk().map(|(backend, _)| backend.clone());
+                if driver.host_to_replace_unheld() && crate::provider_transition::holds_execution(&*driver.domain, &driver.task) {
+                    log!("the host of {} closed while a change of its selection or role holds its execution: its owner steps aside and the change goes on", driver.task);
+                    break;
+                }
                 let Some(backend) = backend.filter(|_| driver.host_to_replace()) else {
                     lost_because = driver.native_account_refusal.clone().or_else(|| Some(if !driver.domain.state().resumes_left(&driver.task) {
                         format!("its session ended {} times in a row before a turn of it could finish", alondra_domain_model::RESUMES_WITHOUT_PROGRESS)
@@ -2804,9 +2818,16 @@ impl Owner {
                         }
                         driver = next;
                     }
-                    Err(Failed { why, .. }) => {
+                    Err(failed) => {
                         ending.store(true, Ordering::SeqCst);
-                        give_up(&*domain_of_owner, &task, &why, false, Some(&node));
+                        if !failed.no_space {
+                            give_up(&*domain_of_owner, &task, &failed.why, false, Some(&node));
+                        } else if runs_on(&domain_of_owner.state(), &task, &node) {
+                            end_dead_host_claims(&*domain_of_owner, &task, Some(&node));
+                            not_taken(&*domain_of_owner, &task, failed);
+                        } else {
+                            log!("the node {node} was not taken over, and {task} no longer runs on it: {failed}");
+                        }
                         return Ok(());
                     }
                 }

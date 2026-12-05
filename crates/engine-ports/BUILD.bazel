@@ -95,3 +95,13 @@ filegroup(
     ],
     visibility = ["//:__pkg__"],
 )
+
+filegroup(
+    name = "github_reads_files",
+    srcs = [
+        "src/github_limit.rs",
+        "src/github.rs",
+        "src/lib.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)

@@ -146,8 +146,11 @@ class DaemonFixtureTests(unittest.TestCase):
 
 
 class UpgradeMachine:
-    def __init__(self, readiness_delay=0.2, installs_launcher=True, readiness_delays=None, started_delays=None):
+    def __init__(self, readiness_delay=0.2, installs_launcher=True, readiness_delays=None, started_delays=None,
+                 silences=None, exits=None):
         self.now = 0.0
+        self.silences = silences or {}
+        self.exits = exits or {}
         self.readiness_delay = readiness_delay
         self.readiness_delays = readiness_delays or {}
         self.started_delays = started_delays or {}
@@ -177,7 +180,11 @@ class UpgradeMachine:
                                   port=int(kwargs['env']['ALONDRA_PORT']), ready=ready,
                                   started=ready + self.started_delays.get(version, 0),
                                   returncode=1 if mode == 'crash' else None)
-        process.poll = lambda: process.returncode
+        def poll():
+            if process.returncode is None and version in self.exits and self.now >= process.ready + self.exits[version]:
+                process.returncode = 1
+            return process.returncode
+        process.poll = poll
         def wait(timeout=None):
             self.finish_starting()
             if process.returncode is not None:
@@ -201,6 +208,9 @@ class UpgradeMachine:
                        if process.port == port and process.returncode is None)
         if self.now < process.ready:
             raise OSError('synthetic startup is not ready')
+        since, lasting = self.silences.get(process.version, (0, 0))
+        if process.ready + since <= self.now < process.ready + since + lasting:
+            raise TimeoutError('synthetic: the swapping Mac held the answer')
         status = {'version': process.version}
         if process.mode == 'reject' and process.inode not in (None, process.launch.stat().st_ino):
             status['preflight_rejected'] = {'reason': 'synthetic: bootstrap failed integrity audit'}
@@ -753,6 +763,29 @@ class UpgradeTests(Fixture):
         self.assertGreaterEqual(timings['answered_ms'], 5000)
         self.assertTrue(all(process.returncode is not None for process in machine.processes))
 
+    def test_a_new_daemon_a_swapping_mac_keeps_from_answering_for_a_while_passes(self):
+        old, new = self.old_and_new('relaunch')
+        machine = UpgradeMachine(silences={'1.0.1': (1, 20)})
+        with machine.boundaries(), patch.object(u, 'STAY_UP', 10):
+            timings = u.upgrade(self.rehearsal, 'case', self.home, old, new)
+        self.assertIn('answered_ms', timings)
+        self.assertGreaterEqual(machine.now, machine.processes[1].ready + 21)
+
+    def test_a_new_daemon_that_exits_after_answering_fails_with_its_exit(self):
+        old, new = self.old_and_new('relaunch')
+        machine = UpgradeMachine(exits={'1.0.1': 3})
+        with machine.boundaries(), patch.object(u, 'STAY_UP', 10), \
+             self.assertRaisesRegex(u.Failed, '1.0.1 exited 1 after the restart'):
+            u.upgrade(self.rehearsal, 'case', self.home, old, new)
+
+    def test_a_new_daemon_that_keeps_running_but_stops_answering_fails(self):
+        old, new = self.old_and_new('relaunch')
+        machine = UpgradeMachine(silences={'1.0.1': (1, u.SERVE_WITHIN * 10)})
+        with machine.boundaries(), patch.object(u, 'STAY_UP', 10), \
+             self.assertRaisesRegex(u.Failed, f'1.0.1 stopped answering for {u.SERVE_WITHIN} s after the restart while still running'):
+            u.upgrade(self.rehearsal, 'case', self.home, old, new)
+        self.assertTrue(all(process.returncode is not None for process in machine.processes))
+
     def test_a_new_daemon_that_never_answers_fails(self):
         old, new = self.old_and_new('relaunch')
         machine = UpgradeMachine(readiness_delays={'1.0.1': u.SERVE_WITHIN + 1})
@@ -764,6 +797,44 @@ class UpgradeTests(Fixture):
         old, new = self.old_and_new('relaunch', new_mode='crash')
         with UpgradeMachine().boundaries(), self.assertRaisesRegex(u.Failed, 'the daemon exited 1'):
             u.upgrade(self.rehearsal, 'case', self.home, old, new)
+
+    def test_a_previous_release_that_cannot_start_on_the_live_home_leaves_the_new_one_to_start_on_it(self):
+        old, new = self.old_and_new('crash')
+        machine = UpgradeMachine()
+        with machine.boundaries(), patch.object(u, 'STAY_UP', 1):
+            timings = u.upgrade(self.rehearsal, 'live', self.home, old, new, previous_may_refuse=True)
+        self.assertRegex(timings['previous_refused'], 'the daemon exited 1')
+        self.assertNotIn('exited_after_swap_ms', timings)
+        self.assertEqual((self.work / 'live/opt/alondra').readlink(), self.work / 'live/Cellar/alondra/1.0.1')
+        self.assertEqual([process.version for process in machine.processes], ['1.0.0', '1.0.1'])
+        self.assertTrue(all(process.returncode is not None for process in machine.processes))
+
+    def test_a_previous_release_that_cannot_start_leaves_the_new_one_the_changed_home(self):
+        old, new = self.old_and_new('crash')
+        changed = []
+        machine = UpgradeMachine()
+        with machine.boundaries(), patch.object(u, 'STAY_UP', 1):
+            timings = u.upgrade(self.rehearsal, 'empty-legacy-stores', self.home, old, new, changed.append,
+                                previous_may_refuse=True)
+        self.assertIn('previous_refused', timings)
+        self.assertEqual(changed, [self.home])
+        self.assertEqual([process.version for process in machine.processes], ['1.0.0', '1.0.1'])
+
+    def test_a_previous_release_that_cannot_start_fails_a_case_that_does_not_allow_it(self):
+        old, new = self.old_and_new('crash')
+        with UpgradeMachine().boundaries(), self.assertRaisesRegex(u.Failed, 'the daemon exited 1'):
+            u.upgrade(self.rehearsal, 'case', self.home, old, new)
+
+    def test_a_previous_release_that_never_answers_fails_even_where_it_may_refuse_the_home(self):
+        old, new = self.old_and_new('relaunch')
+        machine = UpgradeMachine(readiness_delays={'1.0.0': u.SERVE_WITHIN + 1})
+        with machine.boundaries(), self.assertRaisesRegex(u.Failed, f'did not answer as 1.0.0 within {u.SERVE_WITHIN} s'):
+            u.upgrade(self.rehearsal, 'live', self.home, old, new, previous_may_refuse=True)
+
+    def test_a_new_release_that_cannot_start_where_the_previous_refused_fails(self):
+        old, new = self.old_and_new('crash', new_mode='crash')
+        with UpgradeMachine().boundaries(), self.assertRaisesRegex(u.Failed, 'the daemon exited 1'):
+            u.upgrade(self.rehearsal, 'live', self.home, old, new, previous_may_refuse=True)
 
     def test_a_new_daemon_that_answers_as_another_version_fails(self):
         old, new = self.old_and_new('relaunch', new_answers_as='1.0.0')
@@ -792,6 +863,44 @@ class UpgradeTests(Fixture):
                 break
             time.sleep(0.05)
         self.assertEqual(leftover.returncode, 1, leftover.stdout)
+
+
+class RehearseTests(Fixture):
+    # 0.3.81 exited at start on a live HOME whose ended task kept a worktree; every case that starts
+    # the previous release on a copy of that HOME met it, not only the live one.
+    def test_every_case_on_a_copy_of_the_live_home_lets_the_previous_release_refuse_it(self):
+        upgrades, copies, fresh = {}, [], []
+        work = self.root / 'rehearsal'
+        work.mkdir()
+
+        def upgrade(rehearsal, case, home, old, new, while_running=None, previous_may_refuse=False):
+            upgrades[case] = previous_may_refuse
+            return {'previous_refused': 'the daemon exited 1', 'answered_ms': 1}
+
+        def copy(source, target):
+            copies.append(source)
+            target.mkdir()
+
+        def fresh_previous(rehearsal, home, old):
+            fresh.append(home)
+            home.mkdir()
+
+        with patch.object(u.pathlib.Path, 'home', return_value=self.protected), \
+                patch.object(u, 'unpack', return_value=self.root / 'alondrad'), \
+                patch.object(u, 'binary_version', side_effect=lambda binary: '1.0.0' if binary == self.root / 'alondrad' else '1.0.1'), \
+                patch.object(u.Rehearsal, 'preflight', return_value=1), \
+                patch.object(u.Rehearsal, 'copy', side_effect=copy), \
+                patch.object(u, 'fresh_previous', side_effect=fresh_previous), \
+                patch.object(u, 'previous_doctor', return_value={}), \
+                patch.object(u, 'upgrade', side_effect=upgrade):
+            result = u.rehearse(self.root / 'new', self.root / 'previous.tar.gz', self.live, work, '1.0.0')
+        self.assertEqual(sorted(upgrades), sorted(case for case in u.CASES if case != u.READER_CASE))
+        self.assertEqual({case for case, may in upgrades.items() if may}, set(u.LIVE_HOME_CASES))
+        self.assertEqual(set(u.LIVE_HOME_CASES), {'live', 'empty-legacy-stores', 'tableless-legacy-store', 'outdated-launcher'})
+        self.assertFalse(upgrades[u.FRESH_CASE])
+        self.assertEqual(copies, [self.live] * len(u.LIVE_HOME_CASES))
+        self.assertEqual(fresh, [work / u.FRESH_CASE / 'home'])
+        self.assertTrue(all(result['cases'][case]['previous_refused'] for case in u.LIVE_HOME_CASES))
 
 
 class HandoverReadTests(Fixture):
