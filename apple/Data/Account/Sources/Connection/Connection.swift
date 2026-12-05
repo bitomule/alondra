@@ -252,8 +252,7 @@ public actor Connection {
             case .lost:
                 Task { await monitor.handle(.transportLost) }
             case let .recovered(route):
-                guard let route else { return }
-                Task { await monitor.handle(.transportRecovered(route)) }
+                Task { await monitor.handle(.transportRecovered(route ?? .irohRelay)) }
             }
         }
     }

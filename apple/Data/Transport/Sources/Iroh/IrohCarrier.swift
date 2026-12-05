@@ -322,8 +322,10 @@ public actor IrohCarrier: EnvelopeCarrier {
         guard let link, link === dropped else { return }
         self.link = nil
         currentRoute = nil
-        wasLost = true
-        observer?(.lost)
+        if running {
+            wasLost = true
+            observer?(.lost)
+        }
         Task { await dropped.close() }
         if running { keepConnected() }
     }
