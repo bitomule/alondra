@@ -2152,8 +2152,8 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   `AbortTaskSelection` clears `fresh_session`, so the task never says a new session took over when
   none did.
 - **A move that defers its start** (`DeferTaskMove`, `store.deferred_move`): a task that rested when
-  it moved, or that the gate has no slot for, is left at `Done` with no execution until a later
-  `pass` starts it on the new account. Until then `start_failures::facts` reads it as
+  it moved (`ready_in` false) is left at `Done` with no execution until a later `pass` starts it on
+  the new account once it is ready and the gate admits it (`start_moved`). Until then `start_failures::facts` reads it as
   `Start::Launching`, so `holder()` gives it to the gate and `react()` raises no `NodeClosed` card
   («Relaunch or cancel»). Only while the task has no execution and the last one admitted is the
   move's source: once its node starts, the move no longer speaks for it.
