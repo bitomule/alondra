@@ -95,6 +95,24 @@ pub enum NativeLiveness {
     Lost,
 }
 
+/// How a host ended and the last thing it wrote on its error output.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HostExit {
+    pub how: String,
+    pub errors: String,
+}
+impl HostExit {
+    pub fn of(status: std::process::ExitStatus, errors: &[u8]) -> Self {
+        use std::os::unix::process::ExitStatusExt as _;
+        let how = match (status.code(), status.signal()) {
+            (Some(code), _) => format!("exited with code {code}"),
+            (None, Some(signal)) => format!("was ended by signal {signal}"),
+            (None, None) => "ended".to_owned(),
+        };
+        Self { how, errors: String::from_utf8_lossy(errors).trim().to_owned() }
+    }
+}
+
 /// The worker of one execution: it owns the connection to its host.
 pub trait AgentWorker: Send {
     fn state_directory(&self) -> &Path;
@@ -122,6 +140,11 @@ pub trait AgentWorker: Send {
     fn supports_plan_supersession(&self) -> bool;
     fn runs_another_release(&self) -> bool;
     fn host_exited(&mut self) -> bool;
+    /// How the host this worker launched ended, once it was stopped; `None` while it has not, or
+    /// for a worker that cannot tell.
+    fn host_exit(&self) -> Option<HostExit> {
+        None
+    }
     /// Whether the native process runs, for a provider whose native runs as a process of its own;
     /// `None` for one whose native lives inside its host.
     fn native_liveness(&mut self) -> Result<Option<NativeLiveness>, AdapterError>;
