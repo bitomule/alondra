@@ -97,7 +97,6 @@ test('the host announces its own version and capabilities and agy versions are r
 test('a node opens a new session, streams its prompt and observes the contract sequence', { timeout: 30000 }, async (t) => {
   // assumption: agy reports a command with `kind` `execute`, and its end with the output and exit code in `rawOutput` and the output again as text content.
   // assumption: agy ends when its input closes.
-  // assumption: agy offers the modes `default`, `accept-edits` and `plan`.
   // assumption: agy signs in with `oauth-personal` or `oauth-business` through a browser, and answers `authenticate` only once that sign-in ends.
   // assumption: agy names a command's tool call `run_command`, with its `CommandLine`, and titles it with the command line.
   const f = fixture(t, { worker: { handoff_context: 'Handoff the daemon already gave this launch' }, config: { processGeneration: 'first-host' } });
@@ -219,6 +218,7 @@ test('a signed-out account refuses the input as never offered and blocks the acc
 
 // spec: antigravity.sessions/signed-out-resume-refused
 test('a stored session of a signed-out account is refused, not replaced', { timeout: 30000 }, async (t) => {
+  // assumption: agy refuses to resume a session of an account that is not signed in with -32000, as it refuses `session/new`.
   const f = fixture(t);
   await f.next(method('alondra/sessionReady'));
   f.session.close(); await f.session.finished;
@@ -234,7 +234,6 @@ test('a stored session of a signed-out account is refused, not replaced', { time
 
 // spec: antigravity.sessions/later-host-resumes
 test('a later host resumes the stored session silently, without instructions or handoff', { timeout: 30000 }, async (t) => {
-  // assumption: agy answers `session/resume` with the session's models, modes and config options, as `session/new` does.
   const f = fixture(t, { worker: { handoff_context: 'Handoff for a session that could not resume' } });
   await f.session.offer(input(3), 'Start');
   await f.next(method('alondra/promptEnded'));
@@ -266,8 +265,7 @@ for (const [name, change] of [
   ['a session agy no longer holds', { env: { ALONDRA_FAKE_AGY_RESUME: 'unknown' } }],
 ]) {
   test(`a stored session is not resumed for ${name}: a new one starts with the handoff`, { timeout: 30000 }, async (t) => {
-    // assumption: agy refuses to resume a session it does not hold with the error -32603.
-    const f = fixture(t, { env: { ALONDRA_FAKE_AGY_SYSTEM_PROMPT: '0' }, worker: { handoff_context: 'Context of the conversation so far' } });
+    const f = fixture(t, { worker: { handoff_context: 'Context of the conversation so far' } });
     await f.session.offer(input(3), 'Start');
     await f.next(method('alondra/promptEnded'));
     f.session.close(); await f.session.finished;
@@ -280,8 +278,10 @@ for (const [name, change] of [
     await f.next(method('alondra/promptEnded'), from);
     const messages = f.messages();
     assert.equal(messages.filter((message) => message.method === 'session/resume').length, change.env ? 1 : 0);
-    assert.equal(messages.filter((message) => message.method === 'session/new').length, 2);
-    assert.deepEqual(prompts(messages).at(-1).params.prompt, [{ type: 'text', text: 'Node instructions\n\nContext of the conversation so far\n\nGo on' }]);
+    const opened = messages.filter((message) => message.method === 'session/new');
+    assert.equal(opened.length, 2);
+    assert.deepEqual(opened[1].params._meta, { antigravity: { systemPrompt: { append: 'Node instructions' } } });
+    assert.deepEqual(prompts(messages).at(-1).params.prompt, [{ type: 'text', text: 'Context of the conversation so far\n\nGo on' }]);
     const mapping = JSON.parse(readFileSync(join(f.home, 'hosts', 'native-sessions', SESSION), 'utf8'));
     assert.equal(mapping.account, change.accountId ?? 'default');
     assert.equal(mapping.access, settings.access);
@@ -409,7 +409,6 @@ const AUTO_MODES = { ALONDRA_FAKE_AGY_MODES: 'default,auto,accept-edits,plan' };
 // spec: antigravity.permissions/own-tools-allowed-in-auto-mode
 // spec: antigravity.permissions/own-tools-asked-in-plan-mode
 test('an Alondra MCP tool is allowed without a card in auto mode and asked in plan mode', { timeout: 30000 }, async (t) => {
-  // assumption: agy offers the modes `default`, `accept-edits` and `plan`.
   // assumption: agy offers an `auto` mode.
   // assumption: agy names a tool of Alondra's MCP server `mcp_alondra_<tool>`.
   const tool = { permission: { name: 'mcp_alondra_present_result' } };
@@ -436,7 +435,6 @@ test('an Alondra MCP tool is allowed without a card in auto mode and asked in pl
 
 // spec: antigravity.permissions/own-tools-never-ask-the-user
 test('an Alondra MCP tool is allowed without a card when agy offers no auto mode', { timeout: 30000 }, async (t) => {
-  // assumption: agy offers the modes `default`, `accept-edits` and `plan`.
   // assumption: agy names a tool of Alondra's MCP server `mcp_alondra_<tool>`.
   const options = [{ optionId: 'always', name: 'Always allow', kind: 'allow_always' }, { optionId: 'allow', name: 'Allow', kind: 'allow_once' }, { optionId: 'deny', name: 'Deny', kind: 'reject_once' }];
   const f = fixture(t, { script: [[{ permission: { name: 'mcp_alondra_present_result', options } }, { end: 'end_turn' }]] });
@@ -449,7 +447,6 @@ test('an Alondra MCP tool is allowed without a card when agy offers no auto mode
 
 // spec: antigravity.permissions/dont-ask-rejects-the-rest
 test('dontAsk runs in agy\'s default mode and rejects every request but Alondra\'s own tools without a card', { timeout: 30000 }, async (t) => {
-  // assumption: agy offers the modes `default`, `accept-edits` and `plan`.
   // assumption: agy offers an `auto` mode.
   // assumption: agy names a tool of Alondra's MCP server `mcp_alondra_<tool>`.
   const f = fixture(t, { env: AUTO_MODES, script: [[{ permission: { name: 'mcp_alondra_present_result' } }, { permission: { command: 'rm -rf build' } }, { end: 'end_turn' }]] });
@@ -669,9 +666,9 @@ test('each access builds its own environment and inherits no Google credential',
   assert.deepEqual(credentials(environmentFor({ access: 'enterprise', account_folder: folder, project: 'fixture-project', location: 'global' })), { GEMINI_HOME: folder, AGY_ACP_FORCE_FILE_STORAGE: '1', SSH_CONNECTION: '127.0.0.1 0 127.0.0.1 0', GOOGLE_CLOUD_QUOTA_PROJECT: 'fixture-project', GOOGLE_CLOUD_LOCATION: 'global' });
   assert.deepEqual(credentials(environmentFor({ access: 'enterprise' }, 'default')), {});
   assert.deepEqual(credentials(environmentFor({ access: 'api_key', account_folder: folder, key_file: key })), { GEMINI_HOME: folder, GEMINI_API_KEY: KEY });
-  assert.deepEqual(credentials(environmentFor({ access: 'cloud_project', account_folder: folder, key_file: key, project: 'fixture-project', location: 'us-central1' })), { GEMINI_HOME: folder, GOOGLE_API_KEY: KEY, GOOGLE_CLOUD_QUOTA_PROJECT: 'fixture-project', GOOGLE_CLOUD_LOCATION: 'us-central1' });
-  assert.deepEqual(credentials(environmentFor({ access: 'cloud_project', account_folder: folder, project: 'fixture-project', location: 'us-central1', credentials_file: '/Users/ana/service-account.json' })), { GEMINI_HOME: folder, AGY_ADC_AUTH: 'true', GOOGLE_CLOUD_QUOTA_PROJECT: 'fixture-project', GOOGLE_CLOUD_LOCATION: 'us-central1', GOOGLE_APPLICATION_CREDENTIALS: '/Users/ana/service-account.json' });
-  assert.deepEqual(credentials(environmentFor({ access: 'cloud_project', project: 'fixture-project' }, 'default')), { AGY_ADC_AUTH: 'true', GOOGLE_CLOUD_QUOTA_PROJECT: 'fixture-project' });
+  assert.deepEqual(credentials(environmentFor({ access: 'cloud_project', account_folder: folder, key_file: key, project: 'fixture-project', location: 'us-central1' })), { GEMINI_HOME: folder, GOOGLE_API_KEY: KEY, GOOGLE_CLOUD_PROJECT: 'fixture-project', GOOGLE_CLOUD_QUOTA_PROJECT: 'fixture-project', GOOGLE_CLOUD_LOCATION: 'us-central1' });
+  assert.deepEqual(credentials(environmentFor({ access: 'cloud_project', account_folder: folder, project: 'fixture-project', location: 'us-central1', credentials_file: '/Users/ana/service-account.json' })), { GEMINI_HOME: folder, AGY_ADC_AUTH: 'true', GOOGLE_CLOUD_PROJECT: 'fixture-project', GOOGLE_CLOUD_QUOTA_PROJECT: 'fixture-project', GOOGLE_CLOUD_LOCATION: 'us-central1', GOOGLE_APPLICATION_CREDENTIALS: '/Users/ana/service-account.json' });
+  assert.deepEqual(credentials(environmentFor({ access: 'cloud_project', project: 'fixture-project' }, 'default')), { AGY_ADC_AUTH: 'true', GOOGLE_CLOUD_PROJECT: 'fixture-project', GOOGLE_CLOUD_QUOTA_PROJECT: 'fixture-project' });
   assert.throws(() => environmentFor({ access: 'other' }), /native_initialization_failed/);
 });
 
@@ -816,6 +813,7 @@ test('the model is applied before the thinking level, and a later model change a
 
 // spec: antigravity.host-opening/refused-option-fails-opening
 test('a session/set_config_option agy refuses fails the opening session', { timeout: 30000 }, async (t) => {
+  // assumption: agy refuses a model or a thinking level it does not offer with -32602.
   const f = fixture(t, { worker: { model: 'fixture-model-unknown' } });
   await assert.rejects(f.session.offer(input(3), 'Never sent'), notOffered('native_initialization_failed'));
   await f.session.finished;
@@ -861,15 +859,35 @@ for (const [silentOn, step, options] of [
   });
 }
 
-test('a Cloud project account without a key authenticates with agent-platform and runs its prompt', { timeout: 30000 }, async (t) => {
-  // assumption: agy answers `authenticate` with `agent-platform` without opening a browser sign-in.
-  const f = fixture(t, { settings: { access: 'cloud_project', project: 'fixture-project' } });
-  await f.session.offer(input(3), 'Sent');
-  await f.next(method('alondra/promptEnded'));
-  assert.deepEqual(f.messages().filter((message) => message.method === 'authenticate').map((message) => message.params), [{ methodId: 'agent-platform' }]);
-  assert.equal(f.starts()[0].values.AGY_ADC_AUTH, 'true');
-  assert.equal(prompts(f.messages()).length, 1);
-});
+// spec: antigravity.host-opening/cloud-project-signs-in-with-project-location-and-credentials
+for (const [name, settings, outcome] of [
+  ['a project, a location and a credentials file', { location: 'us-central1' }, 'runs'],
+  ['a project and a credentials file, but no location', {}, 'refused'],
+  ['a project and a location, but no default credentials found', { location: 'us-central1', credentials_file: '/Users/ana/no-such-service-account.json' }, 'refused'],
+]) {
+  test(`a Cloud project account without a key and with ${name} signs in with agent-platform: ${outcome === 'runs' ? 'the turn runs' : 'agy refuses it'}`, { timeout: 30000 }, async (t) => {
+    // assumption: agy accepts `agent-platform` once it finds Application Default Credentials, without opening a browser sign-in.
+    const credentialsFolder = mkdtempSync(join(ROOT, 'agy-adc-'));
+    t.after(() => rmSync(credentialsFolder, { recursive: true, force: true }));
+    const file = join(credentialsFolder, 'service-account.json'); writeFileSync(file, '{}', { mode: 0o600 });
+    const f = fixture(t, { settings: { access: 'cloud_project', project: 'fixture-project', credentials_file: file, ...settings } });
+    if (outcome === 'runs') {
+      await f.session.offer(input(3), 'Sent');
+      await f.next(method('alondra/promptEnded'));
+      assert.equal(prompts(f.messages()).length, 1);
+    } else {
+      await assert.rejects(f.session.offer(input(3), 'Never sent'), notOffered('native_initialization_failed'));
+      await f.session.finished;
+      assert.equal(f.session.failure, 'native_initialization_failed');
+      assert.equal(f.messages().some((message) => message.method === 'session/new' || message.method === 'session/prompt'), false);
+    }
+    assert.deepEqual(f.messages().filter((message) => message.method === 'authenticate').map((message) => message.params), [{ methodId: 'agent-platform' }]);
+    const values = f.starts()[0].values;
+    assert.equal(values.AGY_ADC_AUTH, 'true');
+    assert.equal(values.GOOGLE_CLOUD_PROJECT, 'fixture-project');
+    assert.equal(values.GOOGLE_CLOUD_LOCATION, settings.location);
+  });
+}
 
 // spec: antigravity.conformance/fake-agy-only-does-what-agy-does
 test('each assumption the fake agy marks is named inside a test that relies on it, and no test names one the fake does not mark', () => {

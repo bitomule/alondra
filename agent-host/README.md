@@ -165,7 +165,7 @@ credential it could inherit (`GEMINI_API_KEY`, `GOOGLE_API_KEY`, `GOOGLE_APPLICA
 | a named account | `GEMINI_HOME` and `--gemini-dir`, its folder; for Google and Enterprise also `AGY_ACP_FORCE_FILE_STORAGE=1` and `SSH_CONNECTION=127.0.0.1 0 127.0.0.1 0`, so its sign-in stays in its folder |
 | API key | `GEMINI_API_KEY` |
 | Enterprise | `GOOGLE_CLOUD_QUOTA_PROJECT` and `GOOGLE_CLOUD_LOCATION` when set |
-| Cloud project | with a key, `GOOGLE_API_KEY`; otherwise `AGY_ADC_AUTH=true` and `GOOGLE_APPLICATION_CREDENTIALS` when a credentials file is set; and the project and location |
+| Cloud project | with a key, `GOOGLE_API_KEY`; otherwise `AGY_ADC_AUTH=true` and `GOOGLE_APPLICATION_CREDENTIALS` when a credentials file is set; and `GOOGLE_CLOUD_PROJECT` and `GOOGLE_CLOUD_QUOTA_PROJECT` set to the project, and `GOOGLE_CLOUD_LOCATION`: agy refuses `agent-platform` without the project and the location |
 
 A key is read from the account's key file, opened without following links and refused unless it is
 a small regular `0600` file of the user's; a missing key is `authentication_required`. The key goes

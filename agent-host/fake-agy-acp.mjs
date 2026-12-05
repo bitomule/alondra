@@ -8,20 +8,23 @@
 // one names it with the same comment (docs/reference/antigravity.md).
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, chmodSync, mkdirSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
 const env = process.env;
 const args = process.argv.slice(2);
 const version = env.ALONDRA_FAKE_AGY_VERSION ?? '1.5.14';
-const RECORDED_VALUES = ['TMPDIR', 'GEMINI_HOME', 'AGY_CLI_DISABLE_AUTO_UPDATE', 'AGY_ACP_FORCE_FILE_STORAGE', 'AGY_ADC_AUTH', 'SSH_CONNECTION', 'GOOGLE_CLOUD_QUOTA_PROJECT', 'GOOGLE_CLOUD_LOCATION', 'GOOGLE_APPLICATION_CREDENTIALS', 'ALONDRA_WAIT_FILE'];
+const RECORDED_VALUES = ['TMPDIR', 'GEMINI_HOME', 'AGY_CLI_DISABLE_AUTO_UPDATE', 'AGY_ACP_FORCE_FILE_STORAGE', 'AGY_ADC_AUTH', 'SSH_CONNECTION', 'GOOGLE_CLOUD_PROJECT', 'GOOGLE_CLOUD_QUOTA_PROJECT', 'GOOGLE_CLOUD_LOCATION', 'GOOGLE_APPLICATION_CREDENTIALS', 'ALONDRA_WAIT_FILE'];
 
 function record(name, value) {
   if (env.ALONDRA_FAKE_AGY_RECORD) appendFileSync(join(env.ALONDRA_FAKE_AGY_RECORD, name), JSON.stringify(value) + '\n');
 }
 const matches = (name) => env[name] === undefined ? null : env[name] === env.ALONDRA_FAKE_AGY_EXPECTED_KEY;
 const digest = (name) => env[name] === undefined ? null : createHash('sha256').update(env[name]).digest('hex');
+// Where Google's client libraries look for Application Default Credentials: the file
+// GOOGLE_APPLICATION_CREDENTIALS names, else gcloud's own under HOME.
+const defaultCredentials = () => (env.GOOGLE_APPLICATION_CREDENTIALS && existsSync(env.GOOGLE_APPLICATION_CREDENTIALS)) || (env.HOME && existsSync(join(env.HOME, '.config', 'gcloud', 'application_default_credentials.json')));
 let tmpdirMode = null;
 try { if (env.TMPDIR) { const meta = statSync(env.TMPDIR); tmpdirMode = meta.isDirectory() ? meta.mode & 0o777 : null; } } catch { tmpdirMode = null; }
 record('starts.jsonl', {
@@ -51,7 +54,7 @@ const state = { model: 'gemini-4-carbon', level: 'medium', mode: 'default', sess
 const MODELS = { 'gemini-4-carbon': 'Gemini 4 Carbon', 'gemini-4-neon': 'Gemini 4 Neon', 'fixture-model-extra': 'Fixture Extra' };
 const LEVELS = { 'gemini-4-carbon': ['low', 'medium', 'high'], 'gemini-4-neon': ['low', 'medium', 'high', 'xhigh'], 'fixture-model-extra': ['low', 'medium', 'extra'] };
 // assumption: agy offers an `auto` mode.
-// assumption: agy offers the modes `default`, `accept-edits` and `plan`.
+// agy 1.5.17 offers the modes `default`, `accept-edits` and `plan`, as measured.
 const MODES = (env.ALONDRA_FAKE_AGY_MODES ?? 'default,accept-edits,plan').split(',');
 const configOptions = () => [
   { id: 'model', name: 'Model', category: 'model', type: 'select', currentValue: state.model, options: Object.entries(MODELS).map(([value, name]) => ({ value, name })) },
@@ -171,26 +174,37 @@ function request(message) {
       // agy takes any key here: Google refuses a bad one only once a prompt reaches it.
       // Without a key, agy refuses at once, as measured.
       if (params.methodId === 'gemini-api-key' && !env.GEMINI_API_KEY && !params._meta?.apiKey) { refuse(id, -32602, 'GEMINI_API_KEY is not set; pass an API key in _meta.apiKey or set the GEMINI_API_KEY environment variable.'); return; }
-      // assumption: agy answers `authenticate` with `agent-platform` without opening a browser sign-in.
+      if (params.methodId === 'agent-platform') {
+        // Without the project and the location agy refuses at once, whatever credentials it has, as measured.
+        if (!env.GOOGLE_CLOUD_PROJECT || !env.GOOGLE_CLOUD_LOCATION) { refuse(id, -32602, 'A project and location from GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION or from settings.json gcp.project and gcp.location (with Application Default Credentials) must be set for Agent Platform authentication.'); return; }
+        // Without Application Default Credentials it refuses too, even with a key, as measured.
+        if (!defaultCredentials()) { refuse(id, -32603, "Couldn't sign in: failed to load Application Default Credentials: google: could not find default credentials."); return; }
+      }
+      // assumption: agy accepts `agent-platform` once it finds Application Default Credentials, without opening a browser sign-in.
       reply(id, {});
       return;
     case 'session/new':
+      // Not signed in, agy refuses a new session with -32000, as measured.
       if (signedOut) { refuse(id, -32000, 'Authentication required'); return; }
       reply(id, opened());
       return;
     case 'session/resume':
+      // assumption: agy refuses to resume a session of an account that is not signed in with -32000, as it refuses `session/new`.
       if (signedOut) { refuse(id, -32000, 'Authentication required'); return; }
-      // assumption: agy refuses to resume a session it does not hold with the error -32603.
+      // agy refuses to resume a session it does not hold with -32603, as measured.
       if (env.ALONDRA_FAKE_AGY_RESUME === 'unknown') { refuse(id, -32603, 'Internal error'); return; }
       state.session = params.sessionId;
-      // assumption: agy answers `session/resume` with the session's models, modes and config options, as `session/new` does.
+      // agy answers `session/resume` with the session's models, modes and config options, as `session/new` does, as measured.
       reply(id, opened());
       return;
     case 'session/set_config_option':
       // assumption: agy keeps a thinking level across a change of model only when the new model offers it, and otherwise falls back to `medium`.
       if (params.configId === 'model' && LEVELS[params.value]) { state.model = params.value; if (!LEVELS[state.model].includes(state.level)) state.level = 'medium'; }
       else if (params.configId === 'thought_level' && LEVELS[state.model].includes(params.value)) state.level = params.value;
-      else { refuse(id, -32602, 'Invalid params'); return; }
+      else {
+        // assumption: agy refuses a model or a thinking level it does not offer with -32602.
+        refuse(id, -32602, 'Invalid params'); return;
+      }
       reply(id, { configOptions: configOptions() });
       return;
     case 'session/set_mode':

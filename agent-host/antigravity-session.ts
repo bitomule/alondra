@@ -171,6 +171,8 @@ export function antigravityEnvironment(config: HostConfiguration, temporary: str
         const credentials = absolutePath(settings.credentials_file);
         if (credentials) env.GOOGLE_APPLICATION_CREDENTIALS = credentials;
       }
+      // agy's `agent-platform` sign-in refuses without the project itself, not only its quota project.
+      if (project) env.GOOGLE_CLOUD_PROJECT = project;
       place();
       break;
     case 'google':

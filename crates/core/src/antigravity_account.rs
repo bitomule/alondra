@@ -264,6 +264,8 @@ pub fn launch(inherited: &BTreeMap<String, String>, user_home: &Path, settings: 
         }
         Access::CloudProject => {
             project(&mut environment);
+            // agy's `agent-platform` sign-in refuses without the project itself, not only its quota project.
+            if let Some(project) = &settings.project { environment.insert("GOOGLE_CLOUD_PROJECT".into(), project.clone()); }
             match key {
                 Some(key) => { environment.insert("GOOGLE_API_KEY".into(), key.to_owned()); }
                 None => {

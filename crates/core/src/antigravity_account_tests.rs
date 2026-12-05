@@ -38,6 +38,7 @@ fn every_launch_drops_the_inherited_credentials_and_sets_only_the_accounts_own()
             assert_eq!(env.get("AGY_ADC_AUTH").is_some(), access == Access::CloudProject && key.is_none());
             assert_eq!(env.get("GOOGLE_CLOUD_QUOTA_PROJECT").is_some(), takes_project, "{access:?}");
             assert_eq!(env.get("GOOGLE_CLOUD_LOCATION").is_some(), takes_project, "{access:?}");
+            assert_eq!(env.get("GOOGLE_CLOUD_PROJECT").map(String::as_str), (access == Access::CloudProject).then_some("demo-project"), "{access:?}");
         }
     }
 }
