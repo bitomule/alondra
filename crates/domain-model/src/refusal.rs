@@ -89,6 +89,7 @@ pub enum Refusal {
 /// Every code the domain gives a refusal with no context of its own. The test of this module
 /// holds the list to the codes `rules.rs` can produce.
 pub const INTERNAL_CODES: &[&str] = &[
+    "absorption_cycle", "invalid_absorption", "task_absorbed", "request_outcome_mismatch", "open_pr",
     "active_account_immutable",
     "invalid_input", "not_found", "forbidden", "post_merge_running", "worktrees_open", "conflict", "invalid_action_for_kind", "acceptance_stale",
     "stack_not_ready", "dependency_cycle", "task_not_active", "question_already_answered", "stale_revision",
@@ -105,12 +106,12 @@ pub const INTERNAL_CODES: &[&str] = &[
     "plan_review_pending", "plan_review_not_found", "not_in_plan_review", "plan_review_settled",
     "plan_items_unknown", "plan_items_take_all", "plan_items_unavailable", "task_waiting", "continuation_request",
     "model_catalog_changed", "model_catalog_unavailable", "stall_needs_outcome", "stall_settled", "stall_limit", "plan_refused_needs_outcome",
-    "close_outcome_required", "close_outcome_mismatch", "close_answer_required", "role_forbids_tool", "selection_pending", "stale_selection",
+    "close_outcome_required", "close_outcome_mismatch", "close_answer_required", "role_forbids_tool", "selection_pending", "stale_selection", "stale_trial",
     "specs_disabled", "spec_settings_unreadable", "specs_unreadable", "specs_need_stages", "specs_approved", "plan_open", "no_specs",
     "plan_not_open", "stale_specs", "no_approved_specs", "spec_change_pending", "no_spec_change", "decisions_disabled", "decision_pending",
     "specs_unwritten", "evidence_unknown_scenario", "validation_needs_stages", "handover_pending", "validation_exhausted", "worktree_unreadable",
     "nothing_to_validate", "no_validation", "unknown_subject", "validation_stuck", "validation_open", "validation_unmet",
-    "validation_pending", "delivery_open", "task_continued", "open_pr_delivered",
+    "validation_pending", "delivery_open", "task_continued", "open_pr_delivered", "spec_decision_open",
 ];
 
 impl Refusal {

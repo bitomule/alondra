@@ -402,7 +402,7 @@ final class TriageCardFeatureTests: XCTestCase {
     }
 
     @MainActor
-    func testAFailedReplyKeepsItsWordsAndReportsUpward() async throws {
+    func testAFailedReplyKeepsItsWordsAndShowsTheErrorWithoutAToast() async throws {
         struct Offline: Error {}
         var state = TriageCardFeature.State(id: Fixtures.questionID)
         state.screen.document = try Fixtures.card(Fixtures.questionID)
@@ -415,8 +415,8 @@ final class TriageCardFeatureTests: XCTestCase {
         await store.send(.replyChanged("Ship the warmer one"))
         await store.send(.replySent(reply))
         await store.receive(\.actions.undelivered)
-        await store.receive(\.actions.delegate.failed)
         XCTAssertEqual(store.state.reply, "Ship the warmer one")
+        XCTAssertNotNil(store.state.actions.error)
         XCTAssertNil(store.state.stamp)
         XCTAssertFalse(store.state.actions.inFlight, "the card can be answered again")
     }

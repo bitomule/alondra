@@ -46,3 +46,13 @@ to the phone reads «Sin margen de uso: sigue cuando una cuenta tenga margen». 
 room on any account lets new work start; a task already held keeps waiting for its own account.
 With no signed-in account at all (signed out, turned off or pay per use) the texts still say to
 check Accounts, and a known reset time is still shown as the hour the limit ends.
+
+## The card of a provider hold
+<!-- section: usage-hold.hold-card-overview explains: usage-hold.hold-card, decision:a-screen-treats-every-provider-alike -->
+
+When tasks wait because their provider's session ended, its service fails or its usage limit is reached, the card says it in one wording for every provider and only the name changes. It counts the tasks that wait on the same hold, names the account when the Mac has more than one of that provider, and for a failing service quotes what the provider said.
+
+## A change of role while the account is at its limit
+<!-- section: usage-hold.role-change-overview explains: usage-hold.role-change, decision:a-usage-hold-waits-for-a-reading -->
+
+When the user approves the plan of a task in stages, the next agent needs an account with room. If the only account that can serve it has just reached its 5-hour limit, and it said when it resets, the task waits for that account: its host may close meanwhile, and that is no problem for the user, so no card is raised. The change of role starts by itself once the reset passes. Alondra uses no clock of its own for this; the reset time the account announced is the event that sends the task on.

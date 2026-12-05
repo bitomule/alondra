@@ -412,6 +412,41 @@ async fn an_author_whose_host_dies_before_its_change_of_role_starts_still_hands_
     slice.domain.stop_sdk_owners();
 }
 
+// 27 November to 4 December: six tasks owed a change of role their account could not start yet when
+// the author's host closed. Its owner could not put a host in its place, as the change of role holds
+// the execution, so it gave the task up as lost: once the change of role waited on a card of its own,
+// the user got a host-lost card on top of it for a host nobody was to replace.
+#[tokio::test]
+async fn an_author_whose_host_dies_while_it_owes_its_change_of_role_raises_no_lost_host_card() {
+    let slice = Slice::new();
+    let task: TaskId = TASK.into();
+    let (driver, author) = approved_author(&slice);
+    let group = driver.worker.host_group().unwrap();
+    let mut changes = Changes::of(&slice.domain);
+    let mut owner = Owner::spawn(driver);
+    changes.until("the author's rest", || rests(&slice.domain)).await;
+    for attempt in 1..=3 {
+        slice.run(&system(), &format!("refused-{attempt}"), Command::StageHandoverFailed { task_id: task.clone(), transition: None, refused: attempt == 3 });
+    }
+    slice.run(&system(), "refused", Command::RaiseStartProblem { task_id: task.clone(), problem: StartProblem::StageStartRefused { role: ExecutionRole::Implementer, error: "No account can start it".into() } });
+    waits_for_the_user(&slice.domain, 3);
+    slice.hosts.kill(group);
+    let thread = owner.thread.take().unwrap();
+    let left = tokio::time::timeout(std::time::Duration::from_secs(60), alondra_core::clock::spawn_blocking(move || thread.join())).await;
+    assert!(matches!(left, Ok(Ok(Ok(Ok(()))))), "the author's owner ends with its host: {left:?}");
+    drop(owner);
+    assert!(!slice.domain.owns_sdk_host(&author));
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "the change of role, not a lost host, is what the task waits for");
+    waits_for_the_user(&slice.domain, 3);
+    let card = slice.domain.state().unwrap().open_start_problem(&task).unwrap().id.clone();
+    slice.answer(&card.0, START_RETRY, None).unwrap();
+    assert!(request_stage(&slice.domain));
+    handed_over(&slice, &slice.domain).await;
+    assert_eq!(admissions(&slice.domain), 2);
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none());
+    slice.domain.stop_sdk_owners();
+}
+
 /// The change of role waits for the user: no look starts it, and its card offers to try again.
 fn waits_for_the_user(domain: &Arc<DomainRuntime>, attempts: u8) {
     let state = domain.state().unwrap();
@@ -448,13 +483,17 @@ async fn a_change_of_role_of_a_task_left_without_an_execution_asks_the_user() {
     slice.domain.stop_sdk_owners();
 }
 
+// 27 November to 4 December: changes of role whose account had no session or quota left when the
+// implementer was to start were refused for good, and the user got a card for a wait that ends by
+// itself. They wait for an account as an automatic launch does, and start once one is back.
 #[tokio::test]
-async fn an_implementer_whose_start_is_refused_for_good_asks_the_user_at_once() {
+async fn an_implementer_without_an_account_to_start_on_waits_for_one_without_a_card() {
     let slice = Slice::new();
     handing_over(&slice).await;
     gate(&slice.domain, 0);
     stopped_at(&slice, &slice.domain, Phase::ContextReady).await;
     let state = slice.domain.state().unwrap();
+    let waiting_catalog = state.model_catalogs.iter().find(|catalog| catalog.account == AccountKey::native(Provider::Claude)).cloned().unwrap();
     let mut accounts = state.accounts.clone();
     for account in accounts.iter_mut().filter(|account| account.provider == Provider::Claude && account.id.is_default()) {
         account.state = AccountState::SignedOut;
@@ -462,11 +501,32 @@ async fn an_implementer_whose_start_is_refused_for_good_asks_the_user_at_once() 
     slice.run(&system(), "sign-out", Command::RecordAccounts { accounts, reserve: state.account_reserve });
     gate(&slice.domain, 6);
     let home = slice.domain.home().to_path_buf();
-    crate::admission::pass(&*slice.domain, &home).await.unwrap();
-    crate::provider_transition::pass(&runtime(&slice.domain)).await;
-    assert_eq!(stage_steps(&slice).last().map(String::as_str), Some("aborted"), "{:?}", stage_steps(&slice));
-    waits_for_the_user(&slice.domain, 1);
+    for _ in 0..2 {
+        crate::admission::pass(&*slice.domain, &home).await.unwrap();
+        crate::provider_transition::pass(&runtime(&slice.domain)).await;
+    }
+    assert_eq!(stage_steps(&slice).last().map(String::as_str), Some("context_ready"), "{:?}", stage_steps(&slice));
+    let waiting = slice.domain.state().unwrap();
+    let handover = waiting.tasks[&TaskId::from(TASK)].stages.handover.clone().expect("the task still owes its implementer");
+    assert_eq!((handover.refused, handover.attempts), (false, 0), "a wait for an account is not an attempt");
+    assert!(waiting.open_start_problem(&TASK.into()).is_none(), "nothing asks the user");
     assert_eq!(admissions(&slice.domain), 1);
+    let mut accounts = waiting.accounts.clone();
+    for account in accounts.iter_mut().filter(|account| account.provider == Provider::Claude && account.id.is_default()) {
+        account.state = AccountState::SignedIn;
+    }
+    slice.run(&system(), "sign-in", Command::RecordAccounts { accounts, reserve: waiting.account_reserve });
+    for _ in 0..2 {
+        crate::admission::pass(&*slice.domain, &home).await.unwrap();
+        crate::provider_transition::pass(&runtime(&slice.domain)).await;
+    }
+    assert_eq!(stage_steps(&slice).last().map(String::as_str), Some("context_ready"), "the account's models are not read yet: {:?}", stage_steps(&slice));
+    slice.run(&system(), "models-read-again", Command::RecordModelCatalog { catalog: waiting_catalog });
+    crate::provider_transition::pass(&runtime(&slice.domain)).await;
+    crate::admission::pass(&*slice.domain, &home).await.unwrap();
+    handed_over(&slice, &slice.domain).await;
+    assert_eq!(admissions(&slice.domain), 2);
+    assert!(slice.domain.state().unwrap().open_start_problem(&TASK.into()).is_none());
     slice.domain.stop_sdk_owners();
 }
 
@@ -527,6 +587,26 @@ async fn an_author_that_rested_before_its_change_of_role_started_hands_the_imple
     let prompt = implementer_prompt(&slice);
     assert!(prompt.contains("Current input:\nCarry on with this Alondra task as its implementer"), "the implementer's first input is its stage: {prompt}");
     assert!(!prompt.contains("Your turn ended without a result"), "the reminder meant for the author never reaches the implementer: {prompt}");
+    slice.domain.stop_sdk_owners();
+}
+
+// spec: stage-handover.packet/record-by-path
+#[tokio::test]
+async fn the_implementer_starts_from_the_tasks_record_without_a_word_of_the_authors_conversation() {
+    let slice = Slice::new();
+    handing_over(&slice).await;
+    let said = "I will start with the refund model";
+    slice.observer().execute("INSERT INTO task_context_items(task_id,generation,cursor,native_id,source,content,omitted_bytes,digest) VALUES(?1,1,1,'author-said','assistant',?2,0,zeroblob(32))",
+        rusqlite::params![TASK, said]).unwrap();
+    let retained: String = slice.observer().query_row("SELECT content FROM task_context_items WHERE task_id=?1 AND source='assistant' AND native_id='author-said'", [TASK], |row| row.get(0)).unwrap();
+    assert_eq!(retained, said, "the author's conversation holds what it wrote");
+    handed_over(&slice, &slice.domain).await;
+    let prompt = implementer_prompt(&slice);
+    let record = task_file(&slice, "task-records.md");
+    let records = std::fs::read_to_string(&record).expect("the task's record is written to the task's folder");
+    assert!(prompt.contains(&record.display().to_string()), "the packet names the record: {prompt}");
+    assert!(!records.contains(said), "the record holds no word of the conversation: {records}");
+    assert!(!prompt.contains(said), "the implementer never gets the author's conversation: {prompt}");
     slice.domain.stop_sdk_owners();
 }
 
@@ -669,3 +749,110 @@ async fn trying_again_a_handover_refused_for_its_size_starts_the_implementer() {
     assert!(implementer_prompt(&slice).contains("You are the implementer of this task"));
     slice.domain.stop_sdk_owners();
 }
+
+fn orchestrator() -> Actor {
+    Actor::Orchestrator { generation: 0 }
+}
+
+fn cancel(slice: &Slice, id: &str) -> alondra_domain_model::CommandOutcome {
+    slice.try_run(&orchestrator(), id, Command::CancelTask { task_id: TASK.into(), reason: None }).unwrap()
+}
+
+/// Looks at the change of role until the daemon dies right after it reached `died`.
+async fn died_after(slice: &Slice, died: Phase) {
+    *slice.domain.selection_changes().crash_at.lock().unwrap() = Some(died);
+    let mut changes = Changes::of(&slice.domain);
+    let crashed = async {
+        loop {
+            match look(&slice.domain).await {
+                Err(error) => return error,
+                Ok(Phase::Draining) => changes.next().await,
+                Ok(other) => panic!("the change of role went past {died:?} to {other:?}"),
+            }
+        }
+    };
+    let error = tokio::time::timeout(std::time::Duration::from_secs(60), crashed).await.unwrap_or_else(|_| panic!("the daemon never died at {died:?}"));
+    assert_eq!(error.message, "the daemon died");
+    assert_eq!(stage_steps(slice).last().map(String::as_str), Some(died.key()));
+    *slice.domain.selection_changes().crash_at.lock().unwrap() = None;
+}
+
+// spec: task-flow.cancel/started-change-aborted
+#[tokio::test]
+async fn a_cancel_aborts_a_change_of_role_in_any_phase_before_the_new_agent_is_admitted() {
+    for reached in [Phase::Requested, Phase::Draining, Phase::SourceFenced, Phase::ContextReady] {
+        let slice = Slice::new();
+        let task: TaskId = TASK.into();
+        let (driver, author) = approved_author(&slice);
+        assert!(request_stage(&slice.domain));
+        match reached {
+            Phase::Requested => drop(driver),
+            Phase::Draining => {
+                drop(driver);
+                gate(&slice.domain, 0);
+                assert_eq!(look(&slice.domain).await.unwrap(), Phase::Draining, "the author has not ended its turn");
+            }
+            _ => {
+                let mut changes = Changes::of(&slice.domain);
+                slice.domain.add_sdk_owner(Owner::spawn(driver));
+                changes.until("the author's rest", || rests(&slice.domain)).await;
+                died_after(&slice, reached).await;
+            }
+        }
+        assert_eq!(stage_steps(&slice).last().map(String::as_str), Some(reached.key()));
+        cancel(&slice, &format!("cancel-{}", reached.key()));
+        gate(&slice.domain, 6);
+        assert_eq!(look(&slice.domain).await.unwrap(), Phase::Aborted, "at {reached:?}");
+        assert_eq!(stage_steps(&slice).last().map(String::as_str), Some("aborted"));
+        assert_eq!(admissions(&slice.domain), 1, "no agent is admitted after the cancel at {reached:?}");
+        let state = slice.domain.state().unwrap();
+        let held = &state.tasks[&task];
+        assert_eq!((held.agent_id.as_ref(), held.wrap_up.close_cancelled), (Some(&author), true), "the author's node is the one Alondra closes");
+        assert!(matches!(reached, Phase::Requested | Phase::Draining) || ended_since_admitted(&slice.domain), "the author's host already ended");
+        assert_eq!(held.stages.handover, None);
+        assert!(!request_stage(&slice.domain), "no change of role starts again");
+        slice.domain.stop_sdk_owners();
+    }
+}
+
+// spec: task-flow.cancel/admitted-agent-stopped
+#[tokio::test]
+async fn a_cancel_after_the_new_agent_was_admitted_closes_the_new_agent() {
+    let slice = Slice::new();
+    let task: TaskId = TASK.into();
+    let author = handing_over(&slice).await;
+    gate(&slice.domain, 0);
+    stopped_at(&slice, &slice.domain, Phase::ContextReady).await;
+    gate(&slice.domain, 6);
+    let home = slice.domain.home().to_path_buf();
+    crate::admission::pass(&*slice.domain, &home).await.unwrap();
+    assert_eq!(look(&slice.domain).await.unwrap(), Phase::TargetAdmitted);
+    let admitted = slice.domain.state().unwrap().tasks[&task].agent_id.clone().expect("the new agent");
+    assert_ne!(admitted, author);
+    let outcome = cancel(&slice, "cancel-admitted");
+    let state = slice.domain.state().unwrap();
+    assert_eq!(state.tasks[&task].ending, Some(alondra_domain_model::TaskEnding::Cancelling));
+    assert_eq!((state.tasks[&task].agent_id.as_ref(), state.tasks[&task].wrap_up.close_cancelled), (Some(&admitted), true), "Alondra closes the new agent");
+    assert!(outcome.effects.iter().any(|effect| matches!(effect, alondra_domain_model::DomainEffect::NotifyAgent { agent_id, .. } if *agent_id == admitted)), "{:?}", outcome.effects);
+    assert_eq!(admissions(&slice.domain), 2);
+    slice.domain.stop_sdk_owners();
+}
+
+// spec: task-flow.cancel/restart-keeps-cancel
+#[tokio::test]
+async fn a_cancel_before_a_restart_still_aborts_the_change_of_role_once_alondra_resumes_it() {
+    let slice = Slice::new();
+    handing_over(&slice).await;
+    died_after(&slice, Phase::ContextReady).await;
+    cancel(&slice, "cancel-before-restart");
+    slice.domain.stop_sdk_owners();
+    slice.domain.selection_changes().die();
+    let domain = slice.restart();
+    ready(&slice, &domain);
+    assert_eq!(look(&domain).await.unwrap(), Phase::Aborted);
+    assert_eq!(stage_steps(&slice).last().map(String::as_str), Some("aborted"));
+    assert_eq!(admissions(&domain), 1, "no agent is admitted after the restart");
+    domain.stop_sdk_owners();
+}
+#[path = "implementer_trial_tests.rs"]
+mod implementer_trial_tests;

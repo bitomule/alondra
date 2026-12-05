@@ -2,6 +2,8 @@ id = "delivery-card"
 owns = [
   "crates/views/src/card.rs",
   "crates/views/src/spec_delivery.rs",
+  "crates/views/src/spec_sheet.rs",
+  "crates/view-model/src/spec_sheet.rs",
   "crates/cli-tui/src/tui/sheet.rs",
   "apple/Design/Sources/Specs/SheetScenarioView.swift",
 ]

@@ -48,7 +48,7 @@ fn merged() -> DomainState {
     must(&mut s, node(), Command::StartTask { task_id: TASK.into() });
     must(&mut s, node(), Command::RegisterPr {
         task_id: TASK.into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
-        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     must(&mut s, node(), Command::DeclarePostMergeWork { task_id: TASK.into(), reason: Some("publish the release".into()), waits_for: vec![] });
     must(&mut s, node(), Command::PresentResult {

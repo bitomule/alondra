@@ -399,6 +399,10 @@ impl<P: NativeProvider> HostWorker<P> {
             _ => false,
         }
     }
+    /// How the host this worker stopped ended, with the last it wrote on its error output.
+    pub fn host_exit(&self) -> Option<alondra_engine_ports::agent_workers::HostExit> {
+        self.adapter.exit.clone()
+    }
     /// The host owns exactly one direct child, its native process. Other native work is descended
     /// from that process. Keep its birth identity so another child cannot replace it as evidence of
     /// life after it exits; adopted hosts use their authenticated endpoint identity.
@@ -477,7 +481,9 @@ impl<P: NativeProvider> HostWorker<P> {
         let Some(host) = self.adapter.host.as_mut() else {
             return Ok(());
         };
-        host.stop(native, lost).map_err(|_| AdapterError::Disconnected)
+        let exit = host.stop(native, lost).map_err(|_| AdapterError::Disconnected)?;
+        if exit.is_some() { self.adapter.exit = exit; }
+        Ok(())
     }
     pub fn poll(&mut self) -> Result<Option<OrderedObservation>, AdapterError> {
         if let Some(pending) = &self.pending {
@@ -579,14 +585,15 @@ impl Host {
             Host::Adopted(host, _) => host.stopper(),
         }
     }
-    fn stop(&mut self, native: Option<alondra_process_group::Member>, lost: bool) -> std::io::Result<()> {
+    fn stop(&mut self, native: Option<alondra_process_group::Member>, lost: bool) -> std::io::Result<Option<alondra_engine_ports::agent_workers::HostExit>> {
         match self {
             Host::Launched(host) => {
                 if lost && !host.stopper().request_graceful_stop(Duration::from_secs(5))? { host.stopper().kill()?; }
                 host.request_stop()?;
-                host.wait().map(|_| ())
+                let status = host.wait()?;
+                Ok(Some(alondra_engine_ports::agent_workers::HostExit::of(status, &host.error_tail())))
             }
-            Host::Adopted(host, _) => host.stop_with_anchor(native, lost),
+            Host::Adopted(host, _) => host.stop_with_anchor(native, lost).map(|()| None),
         }
     }
 }
@@ -607,6 +614,7 @@ pub struct HostAdapter<P: NativeProvider> {
     native_expected: bool,
     native_process: Option<alondra_process_group::Member>,
     native_lost: bool,
+    exit: Option<alondra_engine_ports::agent_workers::HostExit>,
 }
 /// Checks the configuration and makes the private control material of one host.
 pub(super) fn control_of(configuration: &WorkerConfiguration) -> Result<ControlIdentity, AdapterError> {
@@ -650,6 +658,7 @@ impl<P: NativeProvider> HostAdapter<P> {
             native_expected: false,
             native_process: None,
             native_lost: false,
+            exit: None,
         })
     }
     pub fn configuration(&self) -> &WorkerConfiguration {

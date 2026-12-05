@@ -19,6 +19,8 @@ pub const DISCARD_TICKED: &str = Hold::ACCEPT;
 pub const DISCARD_TICKED_LABEL: &str = "Delete the ticked";
 /// The form field that holds the tasks whose worktrees the user ticked to delete.
 pub const TICKED_FIELD: &str = "delete";
+pub const DISCARD_WORK_LABEL: &str = "Discard the work";
+pub const KEEP_WORKTREES_LABEL: &str = "Keep the worktrees";
 const TITLE_SHOWN: usize = 40;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -27,6 +29,33 @@ pub struct CancelledWorktree {
     pub title: String,
     pub files: usize,
     pub paths: Vec<String>,
+    /// What each worktree holds. Empty on the cards an older release raised, which count files only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub holds: Vec<Holding>,
+}
+
+/// The unsaved work of one worktree.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Holding {
+    pub path: String,
+    pub files: usize,
+    pub commits: usize,
+}
+
+impl Holding {
+    fn text(&self, lang: Lang) -> String {
+        let files = (self.files > 0).then(|| if self.files == 1 {
+            t!(lang, "1 uncommitted file", "1 fichero sin guardar en un commit").to_owned()
+        } else {
+            tf!(lang, "{files} uncommitted files", "{files} ficheros sin guardar en un commit", files = self.files)
+        });
+        let commits = (self.commits > 0).then(|| if self.commits == 1 {
+            t!(lang, "1 commit not pushed", "1 commit sin subir").to_owned()
+        } else {
+            tf!(lang, "{commits} commits not pushed", "{commits} commits sin subir", commits = self.commits)
+        });
+        files.into_iter().chain(commits).collect::<Vec<_>>().join(t!(lang, " and ", " y "))
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -55,11 +84,21 @@ impl DiscardWorktrees {
         self.tasks.len() > 1
     }
 
+    /// The one task of a card that says what each of its worktrees holds.
+    fn ended(&self) -> Option<&CancelledWorktree> {
+        match self.tasks.as_slice() {
+            [only] if !only.holds.is_empty() => Some(only),
+            _ => None,
+        }
+    }
+
     /// With several tasks the user ticks the ones to delete on the card's form, or deletes or
     /// keeps them all; the recommended answer never deletes.
     pub fn options(&self) -> (Vec<QuestionOption>, &'static str) {
         let option = |id: &str, label: &str| QuestionOption { id: id.into(), label: label.into(), description: None };
-        let options = if self.several() {
+        let options = if self.ended().is_some() {
+            vec![option(DISCARD, DISCARD_WORK_LABEL), option(KEEP, KEEP_WORKTREES_LABEL)]
+        } else if self.several() {
             vec![option(DISCARD_TICKED, DISCARD_TICKED_LABEL), option(DISCARD, DISCARD_ALL_LABEL), option(KEEP, KEEP_ALL_LABEL)]
         } else {
             vec![option(DISCARD, DISCARD_LABEL), option(KEEP, KEEP_LABEL)]
@@ -101,6 +140,13 @@ impl DiscardWorktrees {
 
     /// What the card says it needs and why, in `lang`.
     pub fn text(&self, lang: Lang) -> (String, String) {
+        if let Some(task) = self.ended() {
+            let need = tf!(lang, "Discard or keep the unsaved work of “{title}”", "Descarta o conserva el trabajo sin guardar de «{title}»",
+                title = clip(&task.title, TITLE_SHOWN));
+            let why = t!(lang, "The task ended and its worktrees hold work that is nowhere else. Alondra keeps no copy of what you discard.",
+                "La tarea terminó y sus worktrees tienen trabajo que no está en ningún otro sitio. Alondra no guarda copia de lo que descartes.");
+            return (clip(&need, CardSpec::NEED_MAX), why.into());
+        }
         let need = match self.tasks.as_slice() {
             [only] => tf!(lang,
                 "Task “{title}” had unsaved changes in {files}: delete them?",
@@ -119,6 +165,15 @@ impl DiscardWorktrees {
 
     /// The card's detail: each task with its files, and what each option does.
     pub fn detail(&self, lang: Lang) -> String {
+        if let Some(task) = self.ended() {
+            let list: String = task.holds.iter().map(|holding| format!("- `{}`: {}\n", holding.path, holding.text(lang))).collect();
+            return tf!(lang,
+                "**Unsaved work:**\n\n{list}\n**Discard the work:** deletes these worktrees with that work; there is no copy to recover it from.\n\n\
+**Keep the worktrees:** leaves them on disk and Alondra does not ask again.",
+                "**Trabajo sin guardar:**\n\n{list}\n**Descartar el trabajo:** borra estos worktrees con ese trabajo; no hay copia para recuperarlo.\n\n\
+**Conservar los worktrees:** se quedan en el disco y Alondra no vuelve a preguntar.",
+                list = list);
+        }
         let list: String = self.tasks.iter()
             .map(|task| format!("- **{}**: {}\n", task.title, files_text(lang, task.files)))
             .collect();
@@ -150,6 +205,8 @@ pub fn option_text(id: &str, label: &str, lang: Lang) -> Option<(&'static str, &
     let deletes = t!(lang, "Deletes the worktree and its unsaved changes for good", "Borra el worktree y sus cambios sin guardar para siempre");
     let keeps = t!(lang, "Leaves everything as it is and does not ask again", "Lo deja todo como está y no vuelve a preguntar");
     Some(match (id, label) {
+        (DISCARD, DISCARD_WORK_LABEL) => (t!(lang, "Discard the work", "Descartar el trabajo"), deletes),
+        (KEEP, KEEP_WORKTREES_LABEL) => (t!(lang, "Keep the worktrees", "Conservar los worktrees"), keeps),
         (DISCARD_TICKED, DISCARD_TICKED_LABEL) => (
             t!(lang, "Delete the ticked", "Borrar las marcadas"),
             t!(lang, "Deletes the worktrees ticked above for good and keeps the rest", "Borra para siempre las carpetas marcadas arriba y conserva las demás"),
@@ -167,7 +224,7 @@ mod tests {
     use super::*;
 
     fn task(id: &str, files: usize) -> CancelledWorktree {
-        CancelledWorktree { task_id: id.into(), title: format!("Title of {id}"), files, paths: vec![format!("/repo/.claude/worktrees/{id}")] }
+        CancelledWorktree { task_id: id.into(), title: format!("Title of {id}"), files, paths: vec![format!("/repo/.claude/worktrees/{id}")], holds: vec![] }
     }
 
     #[test]

@@ -776,7 +776,7 @@ async fn a_delivery_behind_its_pr_goes_back_to_the_sdk_node_with_what_changed() 
     let node = Actor::Agent { agent_id: driver.agent().clone() };
     slice.run(&node, "register", Command::RegisterPr {
         task_id: TASK.into(), pr_id: "pr-notes".into(), host: "github.example.invalid".into(), repository: "synthetic/notes".into(),
-        number: 7, head: "head-a".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number: 7, head: "head-a".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     slice.run(&node, "deliver", Command::PresentResult {
         checklist: Vec::new(), attachments: vec![], task_id: TASK.into(), interaction_id: "final".into(), body: "Done".into(),
@@ -816,7 +816,7 @@ async fn a_node_fixing_conflicts_is_not_told_again_when_its_push_withdraws_the_d
     let node = Actor::Agent { agent_id: driver.agent().clone() };
     slice.run(&node, "register", Command::RegisterPr {
         task_id: TASK.into(), pr_id: "pr-notes".into(), host: "github.example.invalid".into(), repository: "synthetic/notes".into(),
-        number: 7, head: "head-a".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number: 7, head: "head-a".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     let targets = vec![DeliveryTarget::PullRequest { pr_id: "pr-notes".into(), head: "head-a".into() }];
     slice.run(&node, "deliver", Command::PresentResult {
@@ -3157,49 +3157,46 @@ fn a_response_to_a_request_claude_no_longer_waits_on_is_rejected_and_never_reach
     driver.stop().unwrap();
 }
 
-/// The stopped node's case is the orchestrator's, never a card of the user's: the orchestrator
-/// closes the task from it with its result, which the case keeps.
+/// The stopped node's case is the orchestrator's, never a card of the user's, and a stop is never
+/// closed: the orchestrator's close is refused, and the task and its case stay as they were.
 #[cfg(not(feature = "real-hosts"))]
-fn assert_the_orchestrator_closes_it_from_its_case(slice: &Slice) {
+fn assert_the_orchestrator_cannot_close_it_from_its_case(slice: &Slice) {
     let (case, _) = Slice::read_cards(&*slice.domain).into_iter().find(|(card, settled)| !settled && card.starts_with(STALLED_PREFIX)).expect("an open case");
     let state = slice.domain.state().unwrap();
     let open_for_user = |state: &DomainState| state.interactions.values()
         .filter(|card| card.recipient == alondra_domain_model::Recipient::User && card.scope == alondra_domain_model::Scope::Task { task_id: TASK.into() } && state.open(card))
         .count();
     assert_eq!(open_for_user(&state), 0, "no card asks the user how it goes on");
-    let result = "The release notes were never written.";
-    let close = Command::SettleStall { case_id: case.as_str().into(), task_id: TASK.into(), outcome: StallOutcome::Close { result: result.into() } };
+    let close = Command::SettleStall { case_id: case.as_str().into(), task_id: TASK.into(), outcome: StallOutcome::Close { result: "The release notes were never written.".into() } };
     let orchestrator = Actor::Orchestrator { generation: state.orchestrator_generation };
-    assert!(slice.domain.execute_with(&orchestrator, &envelope(&state, "orchestrator-closes", close), None, None, || Ok(())).unwrap().changed);
-    let state = slice.domain.state().unwrap();
-    let task = &state.tasks[&TaskId::from(TASK)];
-    assert!(task.over(), "the task ends");
-    assert_eq!(task.stall_closing, Some(alondra_domain_model::StallClosing::Settled { result: result.into() }));
-    assert!(matches!(&state.interactions[&case.as_str().into()].payload, InteractionPayload::Question { answer: Some(answer), .. } if answer.option_id == STALL_CLOSE),
-        "the case keeps the orchestrator's outcome");
-    assert_eq!(open_for_user(&state), 0, "nobody asked the user");
+    let refused = slice.domain.execute_with(&orchestrator, &envelope(&state, "orchestrator-closes", close), None, None, || Ok(())).unwrap_err();
+    assert!(matches!(&refused, StoreError::Domain(error) if error.code == "stall_never_closes"), "{refused:?}");
+    let after = slice.domain.state().unwrap();
+    assert!(!after.tasks[&TaskId::from(TASK)].over(), "the task goes on");
+    assert!(after.open(&after.interactions[&case.as_str().into()]), "the case still waits for an instruction");
+    assert_eq!(open_for_user(&after), 0, "nobody asked the user");
 }
 
 #[cfg(not(feature = "real-hosts"))]
 #[test]
-fn the_orchestrator_closes_a_stopped_sdk_task_from_its_case() {
+fn the_orchestrator_cannot_close_a_stopped_sdk_task_from_its_case() {
     let slice = Slice::new();
     let mut driver = slice.launch();
     slice.settle(&mut driver);
-    assert_the_orchestrator_closes_it_from_its_case(&slice);
+    assert_the_orchestrator_cannot_close_it_from_its_case(&slice);
     driver.stop().unwrap();
 }
 
 
 #[cfg(not(feature = "real-hosts"))]
 #[test]
-fn the_orchestrator_closes_a_task_stopped_after_an_approved_plan_from_its_case() {
+fn the_orchestrator_cannot_close_a_task_stopped_after_an_approved_plan_from_its_case() {
     let slice = Slice::new();
     let (mut driver, card) = slice.asked("decide:plan");
     slice.answer(&card, Hold::APPROVE, None).unwrap();
     slice.rest(&mut driver);
     assert_eq!(slice.control_rows()[0].2, "handed");
-    assert_the_orchestrator_closes_it_from_its_case(&slice);
+    assert_the_orchestrator_cannot_close_it_from_its_case(&slice);
     driver.stop().unwrap();
 }
 
@@ -3313,7 +3310,7 @@ async fn closing_a_task_whose_pr_merged_ends_its_host_with_no_failure_of_its_own
     let node = Actor::Agent { agent_id: agent.clone() };
     slice.run(&node, "register", Command::RegisterPr {
         task_id: TASK.into(), pr_id: "pr-notes".into(), host: "github.example.invalid".into(), repository: "synthetic/notes".into(),
-        number: 7, head: "head-a".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number: 7, head: "head-a".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     deliver_and_accept(&slice, &agent, vec![DeliveryTarget::PullRequest { pr_id: "pr-notes".into(), head: "head-a".into() }]);
     slice.run(&Actor::System, "merged", Command::ObservePrState {
@@ -4084,6 +4081,36 @@ async fn a_claude_that_never_starts_in_its_resumed_session_ends_on_the_lost_host
 }
 
 #[cfg(not(feature = "real-hosts"))]
+// 2026-12-04: three cards said Claude did not start in its session and nothing in alondrad.log said
+// how those hosts ended. A host that ends before its Claude said anything now leaves in the log how
+// it ended and the last lines it wrote on its error output.
+#[test]
+fn a_host_that_ends_before_its_claude_says_anything_logs_how_it_ended_and_its_last_errors() {
+    alondra_core::clock::VirtualRuntime::new(1_764_900_000_000).unwrap().block_on(host_that_ends_before_its_claude_says_anything());
+}
+
+async fn host_that_ends_before_its_claude_says_anything() {
+    let log = alondra_foundation::log::record_run();
+    let slice = Slice::new();
+    let mut driver = slice.launch_with("consume-and-hold");
+    slice.until_working(&mut driver);
+    let session = slice.starts()[0]["session"].as_str().unwrap().to_owned();
+    slice.kill_host_and_daemon(driver);
+    slice.hosts.forget(&session);
+    let restarted = slice.restart();
+    let resumed = slice.take_over(&restarted);
+    restarted.enable_sdk(slice.backend.clone());
+    let mut changed = restarted.subscribe();
+    let owner = Owner::spawn(resumed);
+    let reader = Arc::clone(&restarted);
+    changed.wait_for(|_| open_card(&reader, HOST_LOST_PREFIX).is_some()).await.unwrap();
+    drop(owner);
+    let ended: Vec<String> = log.lines().into_iter().filter(|line| line.contains("before its Claude said anything")).collect();
+    assert!(!ended.is_empty(), "{:?}", log.lines());
+    assert!(ended.iter().all(|line| line.contains("was ended by signal") && line.contains("No conversation found with session ID")), "{ended:?}");
+}
+
+#[cfg(not(feature = "real-hosts"))]
 // 30 November: the transcript of a node's session was gone, so every host given it ended before its
 // Claude started and the task got the card that says Alondra could not resume its session. The
 // input it went on with still waited for a slot: the gate gave it one at once and took the task over
@@ -4251,6 +4278,45 @@ async fn a_takeover_the_full_disk_refused_waits_for_space_and_then_resumes_the_s
     assert!(open_card(&restarted, HOST_LOST_PREFIX).is_none());
     until_told_resumed(&slice);
     restarted.stop_sdk_owners();
+    let starts = slice.starts();
+    assert_eq!(starts.last().unwrap()["resume"].as_str(), Some(session.as_str()), "the same session is resumed: {starts:?}");
+}
+
+// A host dies under its running owner while the disk is full: the host that would resume its
+// session cannot be bound, and the owner used to give the task up as lost, with its card. The
+// task now waits for space with no card, and goes on in the same session once there is room.
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_replacement_the_full_disk_refused_waits_for_space_and_then_resumes_the_same_session() {
+    let slice = Slice::new();
+    slice.domain.enable_sdk(slice.backend.clone());
+    let driver = slice.launch_working();
+    let session = slice.starts()[0]["session"].as_str().unwrap().to_owned();
+    let (agent, group) = (driver.agent().clone(), driver.worker.host_group().unwrap());
+    let task = TaskId::from(TASK);
+    slice.domain.full_disk.store(true, std::sync::atomic::Ordering::SeqCst);
+    slice.domain.sdk_owners().held.lock().unwrap().push(Owner::spawn(driver));
+    slice.hosts.kill(group);
+    let settled = Instant::now() + Duration::from_secs(60);
+    while !slice.domain.sdk_owners().waiting_for_space.lock().unwrap().contains(&task) && open_card(&slice.domain, HOST_LOST_PREFIX).is_none() {
+        assert!(Instant::now() < settled, "the owner neither waited for space nor gave the task up");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "a full disk is not the task's failure: no card");
+    assert_ne!(slice.domain.state().unwrap().tasks[&task].state, TaskState::NeedsYou);
+    assert!(slice.domain.sdk_owners().waiting_for_space.lock().unwrap().contains(&task), "the replacement waits for space");
+    slice.domain.full_disk.store(false, std::sync::atomic::Ordering::SeqCst);
+    let disk = |free: u64| alondra_core::Machine { disk_total: 500_000_000_000, disk_available: free, ..alondra_core::Machine::default() };
+    crate::machine_watch::look(&*slice.domain, disk(900_000_000));
+    for _ in 0..crate::machine_watch::HEALTHY_SAMPLES {
+        crate::machine_watch::look(&*slice.domain, disk(400_000_000_000));
+    }
+    slice.domain.join_retakes();
+    assert!(slice.domain.owns_sdk_host(&agent), "the sample that measured space took the execution over");
+    assert!(slice.domain.sdk_owners().waiting_for_space.lock().unwrap().is_empty());
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none());
+    until_told_resumed(&slice);
+    slice.domain.stop_sdk_owners();
     let starts = slice.starts();
     assert_eq!(starts.last().unwrap()["resume"].as_str(), Some(session.as_str()), "the same session is resumed: {starts:?}");
 }

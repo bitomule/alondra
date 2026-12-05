@@ -431,8 +431,7 @@ fn unsettled(state: &DomainState, suggestion: &Interaction, read: &dyn Fn(&str) 
 pub const UNSETTLED_DISCARD: &str = "The orchestrator did not settle this suggestion after a reminder, so Alondra discarded it. Raise it again if it still matters.";
 
 /// A delivered node's case left unsettled keeps the delivery with the user; any other gets the
-/// node back to work while it has attempts left, or while a message of the user's waits for it,
-/// and closes the task after.
+/// node back to work while it has attempts left, and waits for the user after.
 fn stalled(state: &DomainState, case: &Interaction, task: &Task, read: &dyn Fn(&str) -> bool) -> Step {
     let reminders = reminded(state, STALL_NOTICE_PREFIX, InboxCard::StallNotice, &case.id.0, read);
     if reminders.read > 0 {
@@ -446,7 +445,7 @@ fn stalled(state: &DomainState, case: &Interaction, task: &Task, read: &dyn Fn(&
         id,
         card,
         text: format!(
-            "{}case {} about the stopped node of Task “{}” ({}) is still unsettled. Settle it now with settle_stall: instruct with one concrete next step, or close with the result. If this turn ends with it still unsettled, Alondra settles it itself: the node is told to go on, or, after {STALL_ATTEMPTS} cases, the task closes without a result of yours. Never ask the user about it.\nCase: {}",
+            "{}case {} about the stopped node of Task “{}” ({}) is still unsettled. Settle it now with settle_stall: instruct with one concrete next step. If this turn ends with it still unsettled, Alondra settles it itself: the node is told to go on, or, after {STALL_ATTEMPTS} cases, its task waits for the user. Never ask the user about it.\nCase: {}",
             reminder_of(reminders.next), case.id, task.title, task.id, quoted(case)),
     }
 }
@@ -497,9 +496,10 @@ fn unreviewed(state: &DomainState, id: &InteractionId, held: Vec<TaskId>, read: 
     held.into_iter().map(|task| Step::ReleaseUnreviewed { review: id.clone(), task, note: note.clone() }).collect()
 }
 
-/// A task that waits for a cancelled task is the orchestrator's to decide: cancel it, re-point it
-/// or let it start without the dependency. Once it no longer waits for that task, a card from
-/// before still asking the user about it is withdrawn.
+/// A task that has not started and waits for a cancelled task is the orchestrator's to decide:
+/// cancel it, re-point it or let it start without the dependency. A started task never is: Alondra
+/// takes the cancelled task out of its waits and tells its node. Once it no longer waits for that
+/// task, a card from before still asking the user about it is withdrawn.
 fn dependency_cancelled(state: &DomainState, problems: &StartProblems<'_>, task: &Task, rest: u64) -> Option<Step> {
     if let Some(card) = problems.open(&task.id)
         && let Some(StartProblem::DependencyCancelled { dependency }) = alondra_domain_model::start_problem::from_body(&card.body)
@@ -507,7 +507,7 @@ fn dependency_cancelled(state: &DomainState, problems: &StartProblems<'_>, task:
     {
         return Some(Step::Withdraw { question: card.id.clone() });
     }
-    let dependency = problems.replanned_for(task)?;
+    let dependency = problems.replanned_for(task).filter(|_| !task.started)?;
     let subject = format!("{}--{dependency}", task.id);
     let (id, card) = inbox_card(DEPENDENCY_CANCELLED_NOTICE_PREFIX, InboxCard::DependencyCancelledNotice, &subject, rest as u32);
     let told = numbered(state, InboxCard::DependencyCancelledNotice, &subject).len();

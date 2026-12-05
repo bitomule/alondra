@@ -341,7 +341,7 @@ fn merged_pr_store(fixture: &Fixture) -> DomainStore {
     run(&mut store, &agent(), "start", Command::StartTask { task_id: "task-1".into() });
     run(&mut store, &agent(), "pr", Command::RegisterPr {
         task_id: "task-1".into(), pr_id: "pr-1".into(), host: "github.com".into(), repository: "owner/repository".into(),
-        number: 7, head: "aaa".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number: 7, head: "aaa".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     run(&mut store, &user(), "cancel", Command::CancelTask { task_id: "task-1".into(), reason: None });
     run(&mut store, &Actor::System, "end", Command::RecordNodeEnd { task_id: "task-1".into(), end: NodeEnd::Closed, agent_id: Some("agent-1".into()) });

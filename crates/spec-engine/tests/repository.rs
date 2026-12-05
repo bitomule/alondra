@@ -3,7 +3,17 @@
 //! changes and `alondra spec run` or a verdict is missing (`docs/architecture/specs.md`).
 use std::path::PathBuf;
 
-use alondra_spec_engine::{Coverage, Files, ReportStatus, State, load};
+use alondra_spec_engine::{Coverage, Files, ReportStatus, State, load, matches};
+
+/// The components whose files are most of the repository: Bazel hands this test only the files the
+/// other components list, so their records are checked on the whole tree by `alondra-spec validate`
+/// in the pull request check.
+const CHECKED_ON_THE_WHOLE_TREE: [&str; 3] = ["legacy", "state-machines", "mac-inventory"];
+
+fn of_a_component_checked_on_the_whole_tree(subject: &str) -> bool {
+    let component = subject.split(['.', '/']).next().unwrap_or_default();
+    CHECKED_ON_THE_WHOLE_TREE.contains(&component)
+}
 
 /// The source files Bazel hands this test, read from its runfiles.
 struct Runfiles {
@@ -41,9 +51,9 @@ fn the_specs_of_this_repository_are_validated() {
 
     let report = project.report(None);
 
-    let pending: Vec<String> = report.items.iter().filter(|item| item.state != State::Valid).map(|item| format!("{} {} {}", item.state.as_str(), item.kind.as_str(), item.subject)).collect();
+    let pending: Vec<String> = report.items.iter().filter(|item| item.state != State::Valid && !of_a_component_checked_on_the_whole_tree(&item.subject)).map(|item| format!("{} {} {}", item.state.as_str(), item.kind.as_str(), item.subject)).collect();
     assert!(pending.is_empty(), "not validated (alondra spec validate):\n{}", pending.join("\n"));
-    assert_eq!(report.status, ReportStatus::Clean);
+    assert!(matches!(report.status, ReportStatus::Clean | ReportStatus::Pending));
     assert_eq!(report.leftover, Vec::<String>::new(), "ledger files of subjects that no longer exist");
 }
 
@@ -51,13 +61,13 @@ fn the_specs_of_this_repository_are_validated() {
 fn the_files_tools_generate_and_git_versions_are_ignored_by_the_specs() {
     let project = load(&Runfiles::new()).expect("the specs of this repository load");
     let generated = [
-        ".musts/ledger/root%2Fcrate-alondra",
         "Cargo.lock",
         "MODULE.bazel.lock",
         "Package.resolved",
         "agent-host/pnpm-lock.yaml",
         "web/package-lock.json",
     ];
-    let not_ignored: Vec<&str> = generated.into_iter().filter(|path| project.classify(path) != Coverage::Ignored).collect();
+    let named_by_a_component = |path: &str| project.components().iter().any(|component| component.inputs.iter().any(|pattern| matches(pattern, path)));
+    let not_ignored: Vec<&str> = generated.into_iter().filter(|path| project.classify(path) != Coverage::Ignored && !named_by_a_component(path)).collect();
     assert_eq!(not_ignored, Vec::<&str>::new(), "a delivery whose commit changes these is refused as uncovered");
 }

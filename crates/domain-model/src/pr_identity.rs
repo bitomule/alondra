@@ -116,7 +116,8 @@ pub enum PrRead {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PrAddressVerdict {
     /// The read reached this record's pull request, which now lives at `current_repository`.
-    Confirmed { key: ProviderPrKey, locator: ProviderLocator, current_repository: String },
+    /// `branch` is the branch the pull request comes from, when the read said it.
+    Confirmed { key: ProviderPrKey, locator: ProviderLocator, current_repository: String, #[serde(default, skip_serializing_if = "Option::is_none")] branch: Option<String> },
     /// The address leads to a different pull request.
     NamesAnotherPr,
     /// A definitive answer that nothing is there, or that Alondra has no access to it.

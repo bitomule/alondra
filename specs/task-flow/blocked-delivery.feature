@@ -121,3 +121,11 @@ Feature: A validator hands back validated work it cannot deliver
     Then round 1 ends with state "blocked" and the task hands over to a new implementer
     And the task's count of failed rounds is 0
     And no card asks the user how the task goes on
+
+  @id:base-missing-is-refused
+  Scenario: Asking for validation on a base the worktree lacks is refused
+    Given a task whose pull request targets "main", where GitHub reports a tip of "main" that its worktree does not hold and cannot fetch
+    When the agent calls "ready_for_validation"
+    Then the call is refused with "base_missing"
+    And the refusal tells the agent to run "git fetch origin main" and rebase
+    And no round opens listing every ledger entry as changed by the branch

@@ -61,4 +61,37 @@ filegroup(
     visibility = ["//:__pkg__", "//crates/domain-rules:__pkg__"],
 )
 
+# What the component task-close owns here, for the test that validates the repository's specs.
+filegroup(
+    name = "task_close_files",
+    srcs = [
+        "src/spec_worktrees.rs",
+        "src/task_worktrees.rs",
+        "src/worktrees.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 repo_tree()
+
+# What the component disk-gate reads here, for the test that validates the repository's specs.
+filegroup(
+    name = "disk_gate_files",
+    srcs = [
+        "src/machine_tests.rs",
+        "BUILD.bazel",
+        "src/admission.rs",
+        "src/disk.rs",
+        "src/domain_api.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+filegroup(
+    name = "branch_update_files",
+    srcs = [
+        "src/branch_refresh.rs",
+        "src/registry.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)

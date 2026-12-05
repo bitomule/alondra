@@ -14,6 +14,7 @@ mod keys;
 mod leave;
 mod mcp_sign_in;
 pub(crate) mod md;
+mod pictures;
 mod optimistic;
 mod restore;
 mod rules;
@@ -25,6 +26,8 @@ mod title;
 mod updated;
 mod usage_banner;
 mod usage_sheet;
+mod outbox;
+mod unsent;
 mod version_watch;
 mod view_feed;
 mod view_render;
@@ -64,8 +67,14 @@ mod task_screens_tests;
 #[path = "tui/tests/new_request_composer.rs"]
 mod new_request_composer_tests;
 #[cfg(test)]
+#[path = "tui/tests/images.rs"]
+mod images_tests;
+#[cfg(test)]
 #[path = "tui/tests/commands.rs"]
 mod commands_tests;
+#[cfg(test)]
+#[path = "tui/tests/unsent.rs"]
+mod unsent_tests;
 #[cfg(test)]
 mod views_tests;
 
@@ -122,6 +131,7 @@ fn view_action_result(value: serde_json::Value) -> std::result::Result<ViewActio
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::stdout;
+use std::path::Path;
 use std::sync::mpsc::{self, Receiver, SyncSender};
 use std::time::{Duration, Instant};
 
@@ -231,6 +241,8 @@ enum ModalThen {
         label: String,
     },
     Quit,
+    /// Opens the message that was not sent in the composer, as the user wrote it.
+    EditDraft(u64),
 }
 
 /// A device asking to use Alondra on this Mac, as `/devices/pending` lists it.
@@ -661,6 +673,11 @@ enum Msg {
         key: Option<Key>,
         result: Result<String, String>,
     },
+    /// The answer to a message kept in `unsent` until its Mac confirms it.
+    MessageSent {
+        id: u64,
+        result: Result<String, (Delivery, String)>,
+    },
     File {
         route: String,
         result: Result<files::FileBody, String>,
@@ -770,6 +787,9 @@ pub struct App {
     #[cfg(test)]
     spawned: std::cell::RefCell<Vec<Option<String>>>,
     target: MacTarget,
+    unsent: unsent::Unsent,
+    /// The clock difference with the direct Mac the user was last told about.
+    skew_told: Option<i64>,
     /// Every Mac this terminal is connected to, when there is more than one.
     pub macs: Vec<MacTab>,
     /// Devices waiting for this Mac to let them in; only the instance for this Mac asks.
@@ -791,14 +811,10 @@ pub struct App {
     /// Stored files by content route: text to read, an image to draw, or bytes to leave to the Mac.
     pub files: HashMap<String, Result<files::FileBody, String>>,
     loading: HashSet<String>,
-    /// How images are drawn in this terminal: Kitty graphics in Ghostty and Kitty, iTerm2 or sixel
-    /// where supported, colour half-blocks elsewhere. Found once, when the TUI starts.
-    pub picker: Option<ratatui_image::picker::Picker>,
+    /// The images of the cards on screen and the composer's previews.
+    pub pictures: pictures::Pictures,
     /// Whether the reader writes its links as terminal hyperlinks.
     pub hyperlinks: bool,
-    pub images: HashMap<String, ratatui_image::protocol::StatefulProtocol>,
-    /// The preview of each image attached in the composer, by chip.
-    pub previews: HashMap<u64, ratatui_image::protocol::StatefulProtocol>,
     /// What each thread of the selected agent does, as its own route last said.
     pub threads: Option<(AgentId, Vec<Activity>)>,
     threads_asked: Option<(AgentId, Revision, i64)>,
@@ -868,8 +884,9 @@ pub fn run() -> Result<()> {
         .map(|target| {
             let (tx, rx) = mpsc::sync_channel::<Msg>(64);
             let mut app = App::with_target(tx, target);
-            app.picker = Some(picker.clone());
+            app.pictures = pictures::Pictures::new(Some(picker.clone()));
             app.hyperlinks = std::env::var("TERM").map_or(true, |term| term != "dumb");
+            app.open_outbox(&crate::client::config().home);
             app.start_view_feed();
             (app, rx)
         })
@@ -1273,6 +1290,8 @@ impl App {
             #[cfg(test)]
             spawned: Default::default(),
             target,
+            unsent: Default::default(),
+            skew_told: None,
             macs: Vec::new(),
             pairing: Vec::new(),
             pairing_answered: HashSet::new(),
@@ -1287,10 +1306,8 @@ impl App {
             daemon_identity: None,
             files: HashMap::new(),
             loading: HashSet::new(),
-            picker: cfg!(test).then(ratatui_image::picker::Picker::halfblocks),
+            pictures: pictures::Pictures::new(cfg!(test).then(ratatui_image::picker::Picker::halfblocks)),
             hyperlinks: false,
-            images: HashMap::new(),
-            previews: HashMap::new(),
             threads: None,
             threads_asked: None,
             histories: HashMap::new(),
@@ -1706,6 +1723,7 @@ impl App {
                 self.run_view_action_confirmed(&action, option, &selected, epoch);
             }
             ModalThen::Quit => self.pending_flow = Some(Flow::QuitNow),
+            ModalThen::EditDraft(id) => self.edit_draft(id),
             ModalThen::Changed {
                 request,
                 action_id,
@@ -1858,24 +1876,127 @@ impl App {
 
     /// Sends a message to an agent or the orchestrator. Only a reply that reads the item takes it
     /// out of the inbox; anything else it is about stays until its agent acts.
-    fn message(&mut self, key: Option<Key>, message: ops::Message, ok: String) {
-        let (path, body) = (message.path(), message.body());
-        if let Some(k) = key.clone().filter(|_| message.mark_read) {
+    /// The message is kept until its Mac confirms it, so a failure never loses what was written.
+    fn message(&mut self, draft: unsent::Draft) {
+        if let Some(k) = draft.key.clone().filter(|_| draft.message.mark_read) {
             self.hide(k);
         }
-        self.op(key, path, body, ok);
+        let id = self.unsent.keep(draft);
+        self.action_sent();
+        self.send_draft(id);
+    }
+
+    fn send_draft(&mut self, id: u64) {
+        let Some(draft) = self.unsent.get(id) else { return };
+        let (path, body, ok) = (draft.message.path(), draft.message.body(), draft.ok.clone());
+        #[cfg(test)]
+        self.posted.borrow_mut().push((path.clone(), body.clone()));
+        let mac = self.remote_mac();
+        self.spawn(move |tx, target| {
+            let result = Client::for_target(target, Duration::from_secs(15))
+                .post(&path, &body)
+                .map(|v| crate::delivery::response_notice(&v, mac.as_deref()).unwrap_or(ok))
+                .map_err(|e| (crate::client::delivery(&e), format!("{e:#}")));
+            let _ = tx.send(Msg::MessageSent { id, result });
+        });
+    }
+
+    fn message_sent(&mut self, id: u64, result: Result<String, (Delivery, String)>) {
+        match result {
+            Ok(text) => {
+                let key = self.unsent.take(id).and_then(|draft| draft.key);
+                self.posted_ok(key, text);
+            }
+            Err((Delivery::Unsent, _)) if self.unsent.not_sent(id, now_millis()) => {}
+            Err((delivery, error)) => self.not_sent(id, delivery, error),
+        }
+    }
+
+    /// The message comes back as a draft, with the whole error, before anything else the user
+    /// is shown.
+    fn not_sent(&mut self, id: u64, delivery: Delivery, error: String) {
+        self.unsent.fail(id, unsent::Failure { unanswered: delivery == Delivery::Unanswered, error: error.clone() });
+        let Some(draft) = self.unsent.get(id) else { return };
+        let name = draft.name.clone();
+        if draft.message.mark_read {
+            self.show_again(draft.key.clone());
+        }
+        let title = if delivery == Delivery::Unanswered {
+            trf!("Your message to {name} may not have arrived", "Puede que tu mensaje a {name} no haya llegado")
+        } else {
+            trf!("Your message to {name} was not sent", "Tu mensaje a {name} no se ha enviado")
+        };
+        let kept = if delivery == Delivery::Unanswered {
+            tr!(
+                "Your text is kept. Check whether it arrived before sending it again.",
+                "Tu texto se ha guardado. Comprueba si llegó antes de enviarlo de nuevo."
+            )
+        } else {
+            tr!("Your text is kept: open it to send it again.", "Tu texto se ha guardado: ábrelo para enviarlo de nuevo.")
+        };
+        let modal = Modal {
+            title,
+            body: format!("{error}\n\n{kept}"),
+            button: tr!("Edit and send again", "Editar y reenviar").to_owned(),
+            cancel: Some(tr!("discard the message", "descartar el mensaje").to_owned()),
+            destructive: false,
+            then: ModalThen::EditDraft(id),
+        };
+        self.flash = None;
+        if self.typing() || self.modal.is_some() {
+            self.deferred_modal = Some(modal);
+        } else {
+            self.ask(modal);
+        }
+    }
+
+    /// Takes up what an earlier run left for this Mac: what never left goes out again on the next
+    /// tick, and a message that came back as a draft is shown again.
+    fn open_outbox(&mut self, home: &Path) {
+        self.unsent.open(home, self.mac_id(), now_millis());
+        self.show_unseen_draft();
+    }
+
+    fn show_unseen_draft(&mut self) {
+        let Some(id) = self.unsent.unseen() else { return };
+        let Some(failure) = self.unsent.get(id).and_then(|draft| draft.failed.clone()) else { return };
+        let delivery = if failure.unanswered { Delivery::Unanswered } else { Delivery::Answered(None) };
+        self.not_sent(id, delivery, failure.error);
+    }
+
+    fn edit_draft(&mut self, id: u64) {
+        let Some(draft) = self.unsent.take(id) else { return };
+        let mut message = draft.message;
+        let text = std::mem::take(&mut message.text);
+        message.attachments.clear();
+        self.composer = Some(Composer {
+            target: Target::Message { key: draft.key, message, name: draft.name, title: draft.title },
+            input: TextInput::with(&text),
+            chips: draft.chips,
+            form: None,
+        });
+        self.show_unseen_draft();
+    }
+
+    /// Esc on a modal: a message brought back as a draft is discarded with it.
+    pub(super) fn cancel_modal(&mut self) {
+        if let Some(Modal { then: ModalThen::EditDraft(id), .. }) = self.modal.take() {
+            self.unsent.take(id);
+            self.show_unseen_draft();
+        }
     }
 
     /// Loads a stored file once, by its content route.
     fn fetch(&mut self, route: &str) {
-        if self.files.contains_key(route) || !self.loading.insert(route.to_string()) {
+        if self.files.contains_key(route) || self.pictures.has(route) || !self.loading.insert(route.to_string()) {
             return;
         }
         let route = route.to_string();
+        let load = self.pictures.loader();
         self.spawn(move |tx, target| {
             let result = Client::for_target(target, Duration::from_secs(30))
                 .content(&route)
-                .map(files::FileBody::classify)
+                .map(load)
                 .map_err(|e| format!("{e:#}"));
             let _ = tx.send(Msg::File { route, result });
         });
@@ -1911,7 +2032,7 @@ impl App {
             bytes,
             upload: Upload::Sending,
         };
-        let preview = self.picker.is_some() && chip.image();
+        let preview = self.pictures.graphics() && chip.image();
         c.chips.push(chip);
         self.spawn(move |tx, target| {
             if preview && let Ok(image) = image::open(&path) {
@@ -1958,7 +2079,7 @@ impl App {
             for r in self.reviews.values_mut() {
                 r.chips.retain(|c| c.seq != seq);
             }
-            self.previews.remove(&seq);
+            self.pictures.forget_preview(seq);
             self.fail(trf!(
                 "Could not attach {name}: {e}",
                 "No se pudo adjuntar {name}: {e}"
@@ -1999,7 +2120,7 @@ impl App {
         {
             view_render::placeholders(view);
         }
-        if matches!(m, Msg::Posted { .. }) {
+        if matches!(m, Msg::Posted { .. } | Msg::MessageSent { .. }) {
             self.action_answered();
         }
         match m {
@@ -2201,16 +2322,9 @@ impl App {
                     }
                 }
             }
+            Msg::MessageSent { id, result } => self.message_sent(id, result),
             Msg::Posted { key, result } => match result {
-                Ok(text) => {
-                    if let Some(k) = key {
-                        self.reviews.remove(&k);
-                        if self.reader.as_ref().is_some_and(|reader| reader.key == k) {
-                            self.reader = None;
-                        }
-                    }
-                    self.flash(text);
-                }
+                Ok(text) => self.posted_ok(key, text),
                 Err(e) => {
                     self.fail(trf!(
                         "Not confirmed: {e}. Check before repeating.",
@@ -2221,11 +2335,15 @@ impl App {
             Msg::McpOpened { card, server, result } => self.mcp_opened(card, server, result),
             Msg::File { route, result } => {
                 self.loading.remove(&route);
-                if let (Ok(files::FileBody::Image(img)), Some(picker)) = (&result, &self.picker) {
-                    self.images
-                        .insert(route.clone(), picker.new_resize_protocol((**img).clone()));
+                match result {
+                    Ok(files::FileBody::Image { image, pixels }) => self.pictures.arrived(&route, image, pixels),
+                    result => {
+                        if let Err(error) = &result {
+                            self.pictures.failed(&route, error);
+                        }
+                        self.files.insert(route.clone(), result);
+                    }
                 }
-                self.files.insert(route.clone(), result);
                 if self.reader.as_ref().is_some_and(|r| {
                     r.parts.iter().any(|p| p.key().as_deref() == Some(route.as_str()))
                 }) {
@@ -2233,11 +2351,7 @@ impl App {
                 }
             }
             Msg::Uploaded { seq, result } => self.uploaded(seq, result),
-            Msg::Preview { seq, image } => {
-                if let Some(p) = self.picker.as_ref() {
-                    self.previews.insert(seq, p.new_resize_protocol(image));
-                }
-            }
+            Msg::Preview { seq, image } => self.pictures.add_preview(seq, image),
             Msg::FormView {
                 view,
                 project,
@@ -2386,8 +2500,21 @@ impl App {
         }
     }
 
+    fn posted_ok(&mut self, key: Option<Key>, text: String) {
+        if let Some(k) = key {
+            self.reviews.remove(&k);
+            if self.reader.as_ref().is_some_and(|reader| reader.key == k) {
+                self.reader = None;
+            }
+        }
+        self.flash(text);
+    }
+
     /// Sends again what is due and brings back the cards whose answer is overdue.
     fn tick_answers(&mut self, now: i64) -> bool {
+        for id in self.unsent.due(now) {
+            self.send_draft(id);
+        }
         for request in self.optimistic.due(now) {
             self.post_action(request);
         }
@@ -2522,6 +2649,21 @@ impl App {
         Some(std::borrow::Cow::Owned(shown))
     }
 
+    /// Once a direct Mac's late answer showed this computer's clock is off, the user is told how
+    /// far and how to fix it; the requests already go out sealed on the Mac's clock.
+    fn tell_clock_skew(&mut self) -> bool {
+        let MacTarget::Direct(connection) = &self.target else { return false };
+        let Some(skew) = connection.clock_skew() else { return false };
+        let notable = alondra_client_port::transport::NOTABLE_SKEW_MS;
+        if self.skew_told.is_some_and(|told| (told - skew).abs() < notable) {
+            return false;
+        }
+        let text = alondra_client_port::transport::skew_text(connection.name(), skew);
+        self.skew_told = Some(skew);
+        self.notice(text);
+        true
+    }
+
     fn on_timers(&mut self) -> bool {
         let now = now_millis();
         let mut dirty = false;
@@ -2534,6 +2676,7 @@ impl App {
             dirty = true;
         }
         dirty |= self.tick_answers(now);
+        dirty |= self.tell_clock_skew();
         if matches!(self.target, MacTarget::Local)
             && let Some(notice) = alondra_client_port::transport::transport().local_notice()
         {
@@ -2860,7 +3003,7 @@ impl App {
             KeyCode::Enter => self.submit(),
             KeyCode::Backspace if c.input.text().is_empty() && !c.chips.is_empty() => {
                 if let Some(chip) = c.chips.pop() {
-                    self.previews.remove(&chip.seq);
+                    self.pictures.forget_preview(chip.seq);
                 }
             }
             _ => {
@@ -2903,7 +3046,7 @@ impl App {
         let attachments = dropped::stored(&c.chips);
         if !matches!(c.target, Target::Comment { .. } | Target::General { .. }) {
             for chip in &c.chips {
-                self.previews.remove(&chip.seq);
+                self.pictures.forget_preview(chip.seq);
             }
         }
         match c.target {
@@ -2942,7 +3085,7 @@ impl App {
                 key,
                 mut message,
                 name,
-                ..
+                title,
             } => {
                 message.text = text;
                 message.attachments = attachments;
@@ -2954,7 +3097,8 @@ impl App {
                 } else {
                     trf!("Sent to {name}", "Enviado a {name}")
                 };
-                self.message(key, message, ok);
+                let draft = unsent::Draft::new(key, message, name, title, c.chips.clone(), ok, now_millis());
+                self.message(draft);
             }
             Target::Form { .. } => {}
             Target::McpReturn { card, server, .. } => self.mcp_give_back(&card, &server, text),
@@ -3005,7 +3149,7 @@ impl App {
             &submit.data_epoch,
             &submit.action_id,
             None,
-            json!({"fields": fields}),
+            form.input(&text, &ids),
         );
         if let Err(error) = checked {
             self.composer = Some(c);
@@ -3013,7 +3157,7 @@ impl App {
             return;
         }
         for chip in &c.chips {
-            self.previews.remove(&chip.seq);
+            self.pictures.forget_preview(chip.seq);
         }
         self.submit_view_request(request, None);
     }
@@ -3193,7 +3337,6 @@ impl App {
         let Some(r) = self.reader.as_mut() else {
             return;
         };
-        let drawn = self.picker.as_ref().filter(|p| files::graphics(p.protocol_type()).is_some());
         let mut blocks = vec![];
         for part in &r.parts {
             match part {
@@ -3214,19 +3357,12 @@ impl App {
                         blocks.push(Block::para(&files::not_read(*kind, *size)).opening(opens));
                         continue;
                     }
+                    if *kind == Some(alondra_view_model::AttachmentKind::Image) || (self.pictures.has(route) && !self.files.contains_key(route)) {
+                        blocks.push(Block::attached_image(name, route, *size));
+                        continue;
+                    }
                     match self.files.get(route) {
                         Some(Ok(files::FileBody::Text(text))) => blocks.extend(md::parse(text)),
-                        Some(Ok(body @ files::FileBody::Image(img))) if drawn.is_some() && self.images.contains_key(route) => {
-                            let (font_w, font_h) = drawn.map_or((10, 20), |picker| {
-                                let font = picker.font_size();
-                                (font.width, font.height)
-                            });
-                            let cells = |px: u32, cell: u16| u16::try_from(px.div_ceil(u32::from(cell.max(1)))).unwrap_or(u16::MAX);
-                            blocks.push(
-                                Block::image(&files::not_text(body, *size), cells(img.width(), font_w), cells(img.height(), font_h))
-                                    .opening(opens),
-                            );
-                        }
                         Some(Ok(body)) => blocks.push(Block::para(&files::not_text(body, *size)).opening(opens)),
                         Some(Err(e)) => blocks.push(Block::para(&trf!(
                             "Could not load the file: {e}",

@@ -1,6 +1,9 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Alondra restarted while doing this and can’t confirm whether it finished. Check whether the change is there; if it isn’t, try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Alondra se reinició mientras lo hacía y no sabe si llegó a hacerse. Mira si el cambio está; si no, repítelo."}}}},
+    "Your Mac couldn’t confirm whether this was done. Check whether the change is there; if it isn’t, try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac no pudo confirmar si se hizo. Mira si el cambio está; si no, repítelo."}}}},
+    "Your Mac is still doing this · Retrying…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac aún lo está haciendo · Reintentando…"}}}},
     "Allow Local Network access for Alondra in iPhone Settings, then try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Permite el acceso a la red local de Alondra en los Ajustes del iPhone y vuelve a intentarlo."}}}},
     "Alondra’s relay": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Relay de Alondra"}}}},
     "Alerts on your Mac": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Avisos en tu Mac"}}}},
@@ -140,7 +143,6 @@
     "Connecting to your Mac: still sending your answer to “%@”.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Conectando con tu Mac: se sigue enviando tu respuesta a «%@»."}}}},
     "Your Mac hasn’t confirmed it yet: still sending your answer to “%@”.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac aún no la ha confirmado: se sigue enviando tu respuesta a «%@»."}}}},
     "Couldn’t send · Retrying…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No se pudo enviar · Reintentando…"}}}},
-    "Your Mac hasn’t confirmed it yet · Retrying…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac aún no lo ha confirmado · Reintentando…"}}}},
     "Retry now": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Reintentar ahora"}}}},
     "Permissions allowed always": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Permisos permitidos siempre"}}}},
     "Nodes in each repo run these commands without asking. Remove one and the next call asks again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Los nodos de cada repo ejecutan estos comandos sin preguntar. Si quitas uno, la siguiente llamada vuelve a preguntar."}}}},
@@ -336,6 +338,8 @@
     "This device is no longer approved. Approve it again from the Mac.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Este dispositivo ya no está aprobado. Vuelve a aprobarlo desde el Mac."}}}},
     "This changed while you were looking. It’s updated now; try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Esto cambió mientras lo mirabas. Ya está actualizado; vuelve a intentarlo."}}}},
     "Your answer wasn’t sent: this card is no longer on your Mac.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu respuesta no se envió: esta tarjeta ya no está en tu Mac."}}}},
+    "Your Mac received it after it expired, so nothing was done. Try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac lo recibió cuando ya había caducado, así que no se ha hecho nada. Inténtalo de nuevo."}}}},
+    "The clock of your Mac and this device differ by %lld s, so your Mac refused it as expired. Turn on Set Automatically in Date & Time settings on both. Nothing was done.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El reloj de tu Mac y el de este dispositivo difieren en %lld s, así que tu Mac lo rechazó por caducado. Activa «Ajustar automáticamente» en los ajustes de Fecha y hora de ambos. No se ha hecho nada."}}}},
     "Couldn’t reach your Mac. Nothing was sent; try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No se pudo contactar con tu Mac. No se envió nada; inténtalo de nuevo."}}}},
     "Couldn’t load this from your Mac. Try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No se pudo cargar desde tu Mac. Vuelve a intentarlo."}}}},
     "This PR is no longer open": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Este PR ya no está abierto"}}}},

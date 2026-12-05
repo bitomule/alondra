@@ -310,7 +310,7 @@ fn the_pull_requests_own_view_shows_its_branch() {
     let live = LiveSnapshot { pull_requests: vec![read_pr("Fix the crash on launch", false)], ..LiveSnapshot::default() };
     let view = render(&state, &live, Client::Tui, Lang::Es, "pull_request:pr-693", "");
     let branch = values(&view, "Rama");
-    assert!(branch.iter().any(|value| value.starts_with("fix-crash")), "{:?}", facts(&view));
+    assert_eq!(branch, ["fix-crash"], "{:?}", facts(&view));
 }
 
 // spec: task-screens.pull-request-rows/title-and-state
@@ -445,23 +445,33 @@ fn model_and_reason(view: &View, labels: [&str; 2]) -> Vec<(String, String)> {
 // spec: task-screens.model-line/requested-provider-could-not-take-it
 #[test]
 fn a_task_its_requested_provider_could_not_take_keeps_the_reason_beside_the_model_line() {
-    let codex_could_not = routed_with(CODEX_COULD_NOT, "claude-opus-5-5", on_claude_2());
-    let mut claude_could_not = routed_with(CLAUDE_COULD_NOT, "gpt-5.5-codex",
-        vec![account(Provider::Codex, "codex-1", "Codex 1", AccountState::SignedIn),
-            account(Provider::Claude, "default", "default", AccountState::SignedIn)]);
-    claude_could_not.0.account_usage = vec![full_week("default")];
-    for ((state, live), model, account, spanish, english) in [
-        (codex_could_not, "Opus", "Claude 2", "Codex desactivado", "Codex is disabled"),
-        (claude_could_not, "GPT-5.5 Codex", "Codex 1", "Claude sin margen, vuelve en 2 d", "Claude has no room, back in 2 d"),
-    ] {
-        let es = detail(&state, &live, Client::Tui, Lang::Es);
-        let en = detail(&state, &live, Client::Tui, Lang::En);
-        assert_eq!(model_and_reason(&es, ["Modelo", "Motivo"]),
-            [("Modelo".into(), format!("{model} · alto")), ("Motivo".into(), format!("{spanish}: va en {account}"))]);
-        assert_eq!(model_and_reason(&en, ["Model", "Reason"]),
-            [("Model".into(), format!("{model} · high")), ("Reason".into(), format!("{english}: running on {account}"))]);
-        let all: Vec<String> = facts(&es).into_iter().map(|(name, _)| name).collect();
-        assert!(["Modelo efectivo", "Modelo solicitado", "Modelo pendiente"].iter().all(|label| !all.iter().any(|name| name == label)), "{all:?}");
+    const NEUTRAL: &str = "Requested model on the first compatible account";
+    for recorded in [false, true] {
+        let mut codex_could_not = routed_with(if recorded { NEUTRAL } else { CODEX_COULD_NOT }, "claude-opus-5-5", on_claude_2());
+        let mut claude_could_not = routed_with(if recorded { NEUTRAL } else { CLAUDE_COULD_NOT }, "gpt-5.5-codex",
+            vec![account(Provider::Codex, "codex-1", "Codex 1", AccountState::SignedIn),
+                account(Provider::Claude, "default", "default", AccountState::SignedIn)]);
+        claude_could_not.0.account_usage = vec![full_week("default")];
+        if recorded {
+            for (world, provider) in [(&mut codex_could_not, Provider::Codex), (&mut claude_could_not, Provider::Claude)] {
+                for task in world.0.tasks.values_mut() {
+                    if let Some(selection) = task.selection.as_mut() { selection.unavailable_provider = Some(provider); }
+                }
+            }
+        }
+        for ((state, live), model, account, spanish, english) in [
+            (codex_could_not, "Opus", "Claude 2", "Codex desactivado", "Codex is disabled"),
+            (claude_could_not, "GPT-5.5 Codex", "Codex 1", "Claude sin margen, vuelve en 2 d", "Claude has no room, back in 2 d"),
+        ] {
+            let es = detail(&state, &live, Client::Tui, Lang::Es);
+            let en = detail(&state, &live, Client::Tui, Lang::En);
+            assert_eq!(model_and_reason(&es, ["Modelo", "Motivo"]),
+                [("Modelo".into(), format!("{model} · alto")), ("Motivo".into(), format!("{spanish}: va en {account}"))], "recorded: {recorded}");
+            assert_eq!(model_and_reason(&en, ["Model", "Reason"]),
+                [("Model".into(), format!("{model} · high")), ("Reason".into(), format!("{english}: running on {account}"))], "recorded: {recorded}");
+            let all: Vec<String> = facts(&es).into_iter().map(|(name, _)| name).collect();
+            assert!(["Modelo efectivo", "Modelo solicitado", "Modelo pendiente"].iter().all(|label| !all.iter().any(|name| name == label)), "{all:?}");
+        }
     }
 }
 
@@ -582,4 +592,124 @@ const BOUNDARY: &str = include_str!("../../../specs/task-screens/boundary.toml")
 fn the_task_screens_depend_on_no_other_component() {
     let listed: Vec<&str> = BOUNDARY.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
     assert_eq!(listed, ["[]"]);
+}
+
+fn open_worktree(state: &mut DomainState, task: &str, path: &str, origin: alondra_domain_model::WorktreeOrigin) {
+    state.tasks.get_mut(&task.into()).unwrap().worktrees.insert(path.into(), alondra_domain_model::TaskWorktree {
+        origin, branch: None, discard: false, end: None,
+    });
+}
+
+fn worktrees_of(state: &DomainState, live: &LiveSnapshot, client: Client, task: &str) -> Vec<String> {
+    fn find(rows: &[Row], task: &str) -> Option<Vec<String>> {
+        rows.iter().find_map(|row| if row.id == task { Some(row.worktrees.clone()) } else { find(&row.children, task) })
+    }
+    find(&active_blocks(state, live, client, Lang::En), task).unwrap_or_else(|| panic!("{task} is in the active list"))
+}
+
+// spec: task-screens.task-worktrees/every-origin
+#[test]
+fn a_live_task_lists_its_worktrees_whatever_made_them() {
+    use alondra_domain_model::WorktreeOrigin::{Entered, Inherited, Subagent, Task};
+    let mut state = quiet();
+    for (path, origin) in [("/w/task", Task), ("/w/inherited", Inherited), ("/w/subagent", Subagent), ("/w/entered", Entered)] {
+        open_worktree(&mut state, "t-1", path, origin);
+    }
+    for client in CLIENTS {
+        assert_eq!(worktrees_of(&state, &LiveSnapshot::default(), client, "t-1"),
+            ["/w/entered", "/w/inherited", "/w/subagent", "/w/task"], "{client:?}");
+    }
+}
+
+// spec: task-screens.task-worktrees/paused-or-waiting-task
+#[test]
+fn a_paused_task_and_a_waiting_task_still_list_their_worktrees() {
+    use alondra_domain_model::WorktreeOrigin::Task;
+    let mut state = quiet();
+    add_task(&mut state, "t-after", "Wait for the parser", TaskState::WaitingDependency);
+    state.tasks.get_mut(&"t-after".into()).unwrap().dependencies = ["t-1".into()].into();
+    open_worktree(&mut state, "t-1", "/w/paused", Task);
+    open_worktree(&mut state, "t-after", "/w/waiting", Task);
+    let live = pacing_live(vec![], vec![paused_at("2026-11-30T09:00:00.000+00:00", LivePauseReason::User)], None);
+    assert_eq!(worktrees_of(&state, &live, Client::Tui, "t-1"), ["/w/paused"]);
+    assert_eq!(worktrees_of(&state, &live, Client::Tui, "t-after"), ["/w/waiting"]);
+}
+
+// spec: task-screens.task-worktrees/ended-worktree-not-listed
+#[test]
+fn a_worktree_that_has_ended_is_not_listed() {
+    use alondra_domain_model::{WorktreeEnd, WorktreeOrigin::{Subagent, Task}};
+    let mut state = quiet();
+    open_worktree(&mut state, "t-1", "/w/open", Task);
+    open_worktree(&mut state, "t-1", "/w/removed", Subagent);
+    state.tasks.get_mut(&"t-1".into()).unwrap().worktrees.get_mut("/w/removed").unwrap().end = Some(WorktreeEnd::Removed);
+    assert_eq!(worktrees_of(&state, &LiveSnapshot::default(), Client::Tui, "t-1"), ["/w/open"]);
+}
+
+// spec: task-screens.task-worktrees/ended-task-lists-none
+#[test]
+fn a_task_that_has_ended_lists_no_worktree() {
+    use alondra_domain_model::WorktreeOrigin::Task;
+    let mut state = quiet();
+    add_task(&mut state, "t-live", "Still working", TaskState::Running);
+    open_worktree(&mut state, "t-1", "/w/left", Task);
+    for ended in [TaskState::Done, TaskState::Cancelled] {
+        set_state(&mut state, "t-1", ended);
+        let view = render(&state, &LiveSnapshot::default(), Client::Tui, Lang::En, "tasks?section=finished&after=0", "");
+        let json = serde_json::to_string(&view).unwrap();
+        assert!(!json.contains("/w/left") && !json.contains("worktrees"), "{ended:?}: {json}");
+    }
+}
+
+// spec: task-screens.task-worktrees/status-json-carries-them
+#[test]
+fn the_row_a_status_json_task_entry_is_made_of_carries_the_worktrees() {
+    use alondra_domain_model::WorktreeOrigin::Task;
+    let mut state = quiet();
+    open_worktree(&mut state, "t-1", "/w/task", Task);
+    let blocks = active_blocks(&state, &LiveSnapshot::default(), Client::Tui, Lang::En);
+    let row = blocks.iter().flat_map(|block| &block.children).chain(&blocks).find(|row| row.id == "t-1").expect("t-1 row");
+    assert_eq!(serde_json::to_value(row).unwrap()["worktrees"], serde_json::json!(["/w/task"]));
+}
+
+/// The first task, in stages, whose only execution ran on `provider` with `account` if given, a named account
+/// when it has one.
+fn one_run(provider: Provider, named_account: Option<(&str, &str)>) -> DomainState {
+    use alondra_domain_model::{ExecutionRole, ModelChooser, TaskModel, TaskRun, TaskStages};
+    let mut state = quiet();
+    if let Some((id, name)) = named_account {
+        state.accounts = vec![account(provider, id, name, AccountState::SignedIn)];
+    }
+    state.tasks.get_mut(&"t-1".into()).unwrap().stages = TaskStages {
+        staged: true,
+        runs: vec![TaskRun { generation: 1, agent: "author-agent".into(), role: Some(ExecutionRole::Author), provider,
+            account: named_account.map(|(id, _)| AccountId::parse(id).unwrap()),
+            model: Some(TaskModel { model: "sonnet".into(), chosen_by: ModelChooser::Orchestrator }) }],
+        ..TaskStages::default()
+    };
+    state
+}
+
+fn first_run(state: &DomainState) -> String {
+    let view = render(state, &LiveSnapshot::default(), Client::Tui, Lang::En, "task:t-1", "");
+    view.sections.iter().flat_map(|section| &section.items).find_map(|item| match item {
+        Item::Facts(facts) => facts.items.iter().find(|fact| fact.label.starts_with("1. ")).map(|fact| fact.value.clone()),
+        _ => None,
+    }).expect("the first execution is listed")
+}
+
+// spec: task-screens.run-list/names-the-provider
+#[test]
+fn an_execution_with_no_recorded_account_still_names_its_provider() {
+    for (provider, name) in [(Provider::Claude, "Claude"), (Provider::Codex, "Codex"), (Provider::Antigravity, "Antigravity")] {
+        assert_eq!(first_run(&one_run(provider, None)), format!("Sonnet · {name}"));
+    }
+}
+
+// spec: task-screens.run-list/names-the-account
+#[test]
+fn an_execution_on_a_named_account_says_which() {
+    for (provider, name) in [(Provider::Claude, "Claude"), (Provider::Codex, "Codex"), (Provider::Antigravity, "Antigravity")] {
+        assert_eq!(first_run(&one_run(provider, Some(("work", "Trabajo")))), format!("Sonnet · {name} · Trabajo"));
+    }
 }

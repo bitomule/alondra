@@ -346,11 +346,13 @@ pub fn native_launch(domain: &dyn Runtime, home: &Path, task: &alondra_domain_mo
     let select = |selection: &TaskSelection, provider| crate::accounts::select_for_node_with_tools(domain, home, selection,
         active.as_ref(), provider, &denied_tools, alondra_core::now_millis());
     let codex = || { let mut codex = initial.clone(); codex.requested = None; codex.requested_reasoning_effort = None; codex.effective = None; codex };
+    let mut unavailable = None;
     let mut decision = if provisional {
         match select(&codex(), Some(Provider::Codex)) {
             Ok(mut decision) => { decision.reason = format!("Provisional Sonnet-level routing to Codex. {}", decision.reason); Ok(decision) }
             Err(error) if matches!(error.code.as_str(), "account_unavailable" | "model_unavailable") => {
                 select(&initial, Some(Provider::Claude)).map(|mut decision| {
+                    unavailable = Some(Provider::Codex);
                     decision.reason = format!("Codex cannot serve this Sonnet-level task: {}. {}", error.message, decision.reason); decision
                 })
             }
@@ -359,7 +361,10 @@ pub fn native_launch(domain: &dyn Runtime, home: &Path, task: &alondra_domain_mo
     } else if automatic && matches!(family.as_deref(), Some("opus" | "fable")) {
         match select(&initial, Some(Provider::Claude)) {
             Err(claude) if claude.code == "account_unavailable" => select(&codex(), Some(Provider::Codex))
-                .map(|mut decision| { decision.reason = format!("No Claude account has margin for this {}-level task: {}. {}", family.as_deref().unwrap_or_default(), claude.message, decision.reason); decision })
+                .map(|mut decision| {
+                    unavailable = Some(Provider::Claude);
+                    decision.reason = format!("No Claude account has margin for this {}-level task: {}. {}", family.as_deref().unwrap_or_default(), claude.message, decision.reason); decision
+                })
                 .map_err(|_| claude),
             result => result,
         }
@@ -384,6 +389,7 @@ pub fn native_launch(domain: &dyn Runtime, home: &Path, task: &alondra_domain_mo
     if reselecting { intent.account = Some(decision.account.clone()); }
     intent.effective = Some(decision.selection.clone());
     intent.reason = Some(decision.reason.clone());
+    intent.unavailable_provider = unavailable;
     let read = domain.read();
     let snapshot = read.state();
     decision.reason.push_str(&format!(" Quota: {}", alondra_view_model::accounts::decision_quota_summary(&snapshot.accounts, &snapshot.account_usage, Some(alondra_core::now_millis()), alondra_view_model::Lang::En)));
@@ -512,6 +518,7 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
         let mut selection = moved.tasks[&task.id].selection.clone().expect("a move records its selection");
         selection.effective = selected.effective.clone();
         selection.reason = selected.reason.clone();
+        selection.unavailable_provider = selected.unavailable_provider;
         resolved.selection = Some(selection);
     }
     let provider = native.as_ref().map_or(alondra_core::accounts::Provider::Claude, |(_, account, _)| account.provider);
@@ -1136,13 +1143,32 @@ pub struct NodeBody {
     node: String,
 }
 
-/// Aborts the turn an Agent's session is running, to stop a call it is stuck in; its mod does it.
+/// Aborts the turn an Agent's session is running, to stop a call it is stuck in: Alondra itself for
+/// a session of the Agent SDK, its mod for a Claude Code session. An agent whose stage of its task
+/// already ended has no turn left: the refusal names the agent the task runs now.
 pub fn interrupt(domain: &dyn Runtime, body: NodeBody) -> Result<Value, DomainError> {
     let current = state(domain)?;
     let agent_id = agent(&current, &body.node)?;
-    domain.live().pushes.interrupt(&agent_id.0)
-        .map_err(|_| DomainError::new("session_unreachable", "the node is not connected to Alondra: its session is stopped or its Claude Code mod is not running. Nothing was sent"))?;
-    Ok(json!({"interrupted": agent_id.0}))
+    if alondra_engine_ports::hosts::runs_through_sdk(&current, &agent_id) {
+        let envelope = alondra_domain_model::CommandEnvelope {
+            protocol_version: alondra_domain_model::PROTOCOL_VERSION,
+            data_epoch: current.data_epoch.clone(),
+            command_id: format!("interrupt-{}-{}", agent_id.0, alondra_foundation::random_hex(8)).into(),
+            expected_revision: current.revision,
+            command: alondra_domain_model::Command::InterruptTurn { agent_id: agent_id.clone() },
+        };
+        domain.system_command(envelope)?;
+        return Ok(json!({"interrupted": agent_id.0}));
+    }
+    if domain.live().pushes.interrupt(&agent_id.0).is_ok() {
+        return Ok(json!({"interrupted": agent_id.0}));
+    }
+    if let Some(task) = current.tasks.values().find(|task| task.agent_id.as_ref() != Some(&agent_id) && task.stages.runs.iter().any(|run| run.agent == agent_id)) {
+        let now = task.agent_id.as_ref().map_or_else(|| "no agent".to_owned(), |now| format!("agent {now}"));
+        return Err(DomainError::new("agent_ended", format!(
+            "{agent_id}'s stage of task {} ended, so it has no turn to interrupt: the task runs {now} now. Nothing was sent", task.id)));
+    }
+    Err(DomainError::new("session_unreachable", "the node is not connected to Alondra: its session is stopped or its Claude Code mod is not running. Nothing was sent"))
 }
 
 #[cfg(test)]

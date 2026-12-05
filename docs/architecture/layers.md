@@ -28,7 +28,7 @@ the application: they talk through ports, and the roots wire them together.
 
 | Layer | Packages |
 |---|---|
-| foundation | `foundation` (with the clock, the daemon's log, its locks and atomic saves), `process-group`, `host` (Bonjour, the Claude Code install and its updater, the record of failed starts, the Homebrew install and the user the process runs as: what the CLI, the server and the clients reach by themselves), `e2e`, `scenarios-transcript`, `spec-engine` (specs, boundaries, decisions and what is validated, read from the files its caller hands it) |
+| foundation | `foundation` (with the clock, the daemon's log, its locks and atomic saves), `process-group`, `host` (Bonjour, the Claude Code install and its updater, the record of failed starts, the Homebrew install and the user the process runs as: what the CLI, the server and the clients reach by themselves), `e2e`, `scenarios-transcript`, `spec-engine` (specs, boundaries, decisions and what is validated, read from the files its caller hands it), `spec-cli` (the `alondra spec` commands, which `alondra-spec` runs alone) |
 | domain | `domain`, `domain-model` (the domain's state, its reads and the guards the screens share), `core` (mixed: its config, options and home lock still read and write Alondra's home) |
 | domain-rules | `domain-rules` (what each command changes, behind the model's `DomainRules` port: the root hands it to the store when it opens it) |
 | ports | `engine-ports`, `provider-contract`, `view-model`, `client-port`, `store`, `agent-application`, `daemon-engine-model` (the launch data, options and replies the engine and its adapters share), `daemon-support` (the domain's authority, its content files, the hook texts and the schedules the engine and its adapters share), `engine-kernel-api` (what the engine's pieces use of the kernel, written on `dyn Runtime`: the journal's records, the SDK backend, handovers, launches, accounts, start failures, the capture of metrics, sessions, the settings projection, the observers of commits and their seals) |
@@ -82,7 +82,7 @@ are declared as before.
   any branch of a `select`, on a `testonly` library that builds a production crate again, on an
   unused exception, and on a test outside the root that reaches a crate or binary of the root (a
   second `genquery` gives every rule with what it reads, and the test follows them). It runs in
-  MUSTS (`crate-layers`) and CI.
+  `bazelisk test //...`, the suite of the `legacy` component.
 
 Why this combination, for Bazel 8.4:
 

@@ -198,7 +198,7 @@ pub trait MessagesApi: Send + Sync {
     /// The task and node a `claude --bg` session moved to the Agent SDK continues as.
     fn successor(&self, runtime: &dyn Runtime, agent: &AgentId) -> Option<(TaskId, AgentId)>;
     /// The text a node reads for an outbox message.
-    fn render(&self, state: &DomainState, message: &OutboxMessage) -> String;
+    fn render(&self, home: &Path, state: &DomainState, message: &OutboxMessage) -> String;
     /// Whether the user wrote the outbox message.
     fn from_user(&self, state: &DomainState, message: &OutboxMessage) -> bool;
 }
@@ -343,6 +343,12 @@ pub trait AdmissionApi: Send + Sync {
     fn set_node_limit(&self, home: &Path, limit: NodeLimit) -> Result<(), &'static str>;
     /// `session`'s node said it waits for the machine during its turn `turn`.
     fn declare_machine_wait(&self, runtime: &dyn Runtime, session: &str, resource: Option<MachineResource>, reason: &str, turn: u64, now: Millis);
+    /// The node of `session` found no room to write `path`: the gate watches its volume while the
+    /// node's task is open.
+    fn name_full_path(&self, runtime: &dyn Runtime, session: &str, path: std::path::PathBuf);
+    /// The disk bar while a volume besides the Mac's own disk that open tasks write to is low;
+    /// none while every one has room.
+    fn low_disk_bar(&self, runtime: &dyn Runtime, lang: alondra_view_model::Lang) -> Option<alondra_view_model::Gauge>;
 }
 
 /// The orchestrator as the user sees and steers it, which `engine-orchestrator` provides.

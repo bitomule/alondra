@@ -72,3 +72,24 @@ fn a_hold_of_an_earlier_daemon_without_holders_still_reads() {
     let sent = serde_json::to_value(LiveHold::Disk { free: 4 * GB, needed: 5 * GB, holders: vec![holder("t-a", "Alpha", GB)] }).unwrap();
     assert_eq!(sent["holders"][0], serde_json::json!({"task_id": "t-a", "title": "Alpha", "bytes": GB}));
 }
+
+/// "Echo" waits alone for the full volume "Build".
+fn echo_waits_for_a_build_disk() -> (DomainState, LiveSnapshot) {
+    let (state, mut live) = echo_waits(0, 0, vec![]);
+    live.pacing.as_mut().unwrap().queued[0].hold = LiveHold::BuildDisk { free: 32_000_000, needed: 5 * GB, name: "Build".into(), via: "~/code/app/bazel-out".into() };
+    (state, live)
+}
+
+// spec: disk-gate.build-volume-shown/line-names-volume-and-folder
+#[test]
+fn the_line_of_a_task_a_build_disk_holds_names_the_disk_and_the_way_to_it() {
+    let (state, live) = echo_waits_for_a_build_disk();
+    reads(&state, &live, Lang::En, "1st of 1 · Disk “Build” · 32 MB free of 5.0 GB needed · reached through ~/code/app/bazel-out");
+}
+
+// spec: disk-gate.build-volume-shown/line-names-volume-and-folder-spanish
+#[test]
+fn the_line_of_a_task_a_build_disk_holds_names_the_disk_and_the_way_to_it_in_spanish() {
+    let (state, live) = echo_waits_for_a_build_disk();
+    reads(&state, &live, Lang::Es, "1.º de 1 · Disco «Build» · 32 MB libres de 5,0 GB necesarios · se llega por ~/code/app/bazel-out");
+}

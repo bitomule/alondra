@@ -180,11 +180,14 @@ pub struct TaskSelection {
     pub account: Option<AccountKey>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub native_tool_denials: Option<Vec<String>>,
+    /// The provider the task asked for first when none of its accounts could take it and the task runs elsewhere.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unavailable_provider: Option<Provider>,
 }
 
 impl TaskSelection {
     pub fn automatic(profile: ModelProfile) -> Self {
-        Self { reason: None, paid_account_grant: None, requested: None, requested_reasoning_effort: None, effective: None, profile, allow_model_substitution: true, substitution_was_edited: false, account: None, native_tool_denials: None }
+        Self { reason: None, paid_account_grant: None, requested: None, requested_reasoning_effort: None, effective: None, profile, allow_model_substitution: true, substitution_was_edited: false, account: None, native_tool_denials: None, unavailable_provider: None }
     }
 
     pub fn authorize_paid_account(&mut self, accounts: &[crate::accounts::AccountStatus]) {
@@ -207,7 +210,62 @@ impl TaskSelection {
     fn bound_model(&self) -> Option<&ModelKey> {
         self.requested.as_ref().or_else(|| (!self.allow_model_substitution).then(|| self.effective.as_ref().map(|effective| &effective.model)).flatten())
     }
+
+    /// Whether the user named the model by hand, or kept the one running with no substitute.
+    pub fn model_chosen_by_hand(&self) -> bool {
+        self.requested.is_some() || !self.allow_model_substitution
+    }
 }
+
+/// One arm of an implementer trial: the model and effort its implementers run on.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct TrialArm {
+    pub provider: Provider,
+    pub model: String,
+    #[serde(default)]
+    pub reasoning_effort: String,
+}
+
+impl TrialArm {
+    /// The selection an implementer of this arm runs with: its model at its effort, nothing else.
+    pub fn selection(&self, intent: &TaskSelection) -> TaskSelection {
+        TaskSelection {
+            requested: Some(ModelKey { provider: self.provider, model: self.model.clone() }),
+            requested_reasoning_effort: Some(self.reasoning_effort.clone()),
+            allow_model_substitution: false,
+            ..intent.clone()
+        }
+    }
+
+    pub fn runs(&self, selection: &ModelSelection) -> bool {
+        selection.model.provider == self.provider && selection.model.model == self.model
+            && selection.reasoning_effort.as_deref() == Some(self.reasoning_effort.as_str())
+    }
+}
+
+/// The trial the user configured: its arms take the tasks with approved specs in turn, up to `tasks`.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ImplementerTrial {
+    pub tasks: u32,
+    pub arms: Vec<TrialArm>,
+}
+
+impl ImplementerTrial {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.arms.len() < 2 { return Err("An implementer trial has at least two arms".into()); }
+        if self.tasks == 0 { return Err("An implementer trial takes at least one task".into()); }
+        let mut models = std::collections::BTreeSet::new();
+        for arm in &self.arms {
+            if arm.model.trim().is_empty() || arm.model.len() > 512 || arm.model.chars().any(char::is_control) { return Err("Each arm of the implementer trial names a valid model".into()); }
+            if arm.reasoning_effort.trim().is_empty() || arm.reasoning_effort.len() > 64 || arm.reasoning_effort.chars().any(char::is_control) { return Err("Each arm of the implementer trial names its reasoning effort".into()); }
+            if !models.insert((arm.provider, arm.model.as_str())) { return Err("Each arm of the implementer trial names a different model".into()); }
+        }
+        Ok(())
+    }
+}
+
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct SelectionDecision {
@@ -289,6 +347,7 @@ mod tests {
         advertised
     }
 
+    // spec: antigravity.models/shared-model-name-is-ambiguous
     #[test]
     fn a_model_without_provider_belongs_to_the_one_connected_provider_that_knows_it() {
         let both = [Provider::Claude, Provider::Codex];

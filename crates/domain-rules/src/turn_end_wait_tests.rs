@@ -151,18 +151,19 @@ fn a_message_to_the_orchestrator_withdrawn_unanswered_leaves_the_turn_empty() {
     goes_to_the_orchestrator(&s, &ended, &second);
 }
 
-/// The tasks the node waited on are no longer its dependencies, and nobody told it: the turn is
-/// empty after all, and the node is woken.
+/// The orchestrator took away the task the node waited on: its node is told what changed in the
+/// same step, so the turn is not woken as empty, and what it is told ends the wait.
 #[test]
-fn a_dependency_taken_away_while_the_node_waits_for_it_leaves_the_turn_empty() {
+fn a_dependency_taken_away_while_the_node_waits_for_it_is_told_to_the_node() {
     let mut s = world();
     task(&mut s, "d", None);
     let card = InteractionId::from(sdk_turn(&mut s, "t", "a").as_str());
     must(&mut s, orchestrator(), Command::SetDependencies { task_id: "t".into(), dependencies: BTreeSet::from(["d".into()]), stack: None, reason: None });
     end_turn(&mut s, "turn-1");
     let cleared = must(&mut s, orchestrator(), Command::SetDependencies { task_id: "t".into(), dependencies: BTreeSet::new(), stack: None, reason: None });
-    wakes(&s, &cleared, &card);
-    assert_aggregate_rules(&s);
+    assert!(told(&cleared));
+    awaits(&s, &card, alondra_domain::Await::Tasks(alondra_domain::Several::new(["d".into()]).unwrap()));
+    resumes(&mut s, &card);
 }
 
 /// 24 October: “Informe: qué aprender del IDE de BB” started two subagents in the background and
@@ -279,7 +280,7 @@ fn a_turn_of_the_work_after_the_merge_ends_without_a_card() {
     let targets = || vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "head1".into() }];
     must(&mut s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
-        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     must(&mut s, node("a"), Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("publish the release".into()), waits_for: vec![] });
     must(&mut s, node("a"), Command::PresentResult {
@@ -348,7 +349,7 @@ fn the_26_october_turn_that_ended_with_its_pr_registered_and_unpresented_wakes_t
     ] });
     must(&mut s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1265,
-        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     let pause = Pause { reason: PauseReason::Usage, since: 5, cut: None, turn_since: None, cleanup: PauseCleanup::Done, released: false };
     must(&mut s, Actor::System, Command::MoveNode { agent_id: "a".into(), event: NodeEvent::Paused { pause }});
@@ -364,9 +365,9 @@ fn the_26_october_turn_that_ended_with_its_pr_registered_and_unpresented_wakes_t
     let LifecycleRecord::TurnEnded { wake: Some(_), text: Some(text), .. } = super::lifecycle_tests::last(&s, "t") else {
         panic!("the empty turn wakes the node: {:?}", super::lifecycle_tests::last(&s, "t"));
     };
-    assert_eq!(text, EmptyTurn::UnpresentedPr { number: 1265 }.wake_text());
-    assert!(text.contains("#1265") && text.contains("present_result"), "{text}");
-    assert_eq!(s.empty_turn(&"t".into()), EmptyTurn::UnpresentedPr { number: 1265 });
+    assert_eq!(text, EmptyTurn::UnpresentedPr { pr: "owner/repo#1265".into() }.wake_text());
+    assert!(text.contains("owner/repo#1265") && text.contains("present_result"), "{text}");
+    assert_eq!(s.empty_turn(&"t".into()), EmptyTurn::UnpresentedPr { pr: "owner/repo#1265".into() });
     assert_eq!(lifecycle(&s).activity(), alondra_domain::ActivityView::Starting);
     assert_aggregate_rules(&s);
 }
@@ -392,11 +393,10 @@ fn declare_task_wait(s: &mut DomainState, tasks: &[&str]) -> CommandOutcome {
 
 fn cancel_wait_target(s: &mut DomainState, target: &str) -> CommandOutcome {
     let cancelled = must(s, user(), Command::CancelTask { task_id: target.into(), reason: None });
-    if s.tasks[&TaskId::from(target)].state.terminal() {
-        return cancelled;
+    if !s.tasks[&TaskId::from(target)].state.terminal() {
+        assert!(!told(&must(s, Actor::System, Command::RecordTaskCleanup { task_id: target.into() })), "the cancel itself told the node");
     }
-    assert!(!told(&cancelled), "cancellation has not finished its cleanup yet");
-    must(s, Actor::System, Command::RecordTaskCleanup { task_id: target.into() })
+    cancelled
 }
 
 #[test]
@@ -408,10 +408,9 @@ fn cancellation_ends_a_declared_wait_and_tells_the_node_once() {
     declare_task_wait(&mut s, &["d"]);
     end_turn(&mut s, "turn-1");
     let cancelled = must(&mut s, user(), Command::CancelTask { task_id: "d".into(), reason: None });
-    assert!(!told(&cancelled));
-    assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::WaitingDependency);
+    assert!(told(&cancelled), "the cancel itself tells the node");
     let ended = must(&mut s, Actor::System, Command::RecordNodeEnd { task_id: "d".into(), end: NodeEnd::Closed, agent_id: Some("b".into()) });
-    assert!(told(&ended));
+    assert!(!told(&ended), "the node is told once");
     assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::Running);
     assert!(pending(&s).is_empty());
     let again = must(&mut s, Actor::System, Command::ReviewWaits);

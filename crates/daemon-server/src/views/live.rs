@@ -502,10 +502,7 @@ async fn gather_inner(
 ) -> Snapshot {
     let state = snapshot.state();
     client.view_observation.add(if clock_only { Metric::GatherSampler } else { Metric::GatherShared }, 1);
-    let (exhausted, waits_for_session, waits_for_room) = match client.api.live.usage(&*client.domain) {
-        Some(standing) if standing.no_session => (None, true, standing.no_usage),
-        standing => (standing, false, false),
-    };
+    let (exhausted, waits_for_session, waits_for_room) = alondra_engine_ports::orchestrator::Exhausted::header_reading(client.api.live.usage(&*client.domain));
     let waiting = waiting_to_start(client, state);
     let read = Stored::read(client, state, &waiting, keys, clock_only);
     let (launches, refusals, retries) = (read.launches, read.refusals, read.retries);
@@ -607,6 +604,13 @@ async fn gather_inner(
         ))
     } else { vec![] };
     drop(published);
+    let mut gauges = gauges;
+    if let Some(bar) = client.api.admission.low_disk_bar(&*client.domain, lang) {
+        match gauges.iter_mut().find(|gauge| gauge.id == bar.id) {
+            Some(own) => *own = bar,
+            None => gauges.push(bar),
+        }
+    }
     let request_times = if clock_only { BTreeMap::new() } else { read.request_times
         .into_iter()
         .map(|(id, at)| (id.0, timestamp(at)))
@@ -1544,7 +1548,7 @@ mod cache_tests {
             execute(&*domain, Actor::Agent { agent_id: "pr-agent".into() }, "register-pr", Command::RegisterPr {
                 task_id: "pr-task".into(), pr_id: "pr".into(), host: "github.com".into(),
                 repository: "demo/reports".into(), number: 7, head: "export-report".into(),
-                base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash],
+                base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None,
             });
             let read = domain.read();
             let state = read.state();
@@ -2437,7 +2441,7 @@ mod tests {
             state: PrState::Open,
             merged_head: None,
             allowed_methods: vec![],
-            review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None,
+            review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None,
         }
     }
 
@@ -2507,7 +2511,7 @@ mod tests {
     fn a_minute_of_ram_and_cpu_wiggle_keeps_the_published_set() {
         let machine = |memory_free: u32, cpu: f32| alondra_core::Machine { at: 0, memory_total: 100,
             memory_available: 50, memory_free_percent: Some(memory_free), memory_pressure: None, compressor: None, load: [0.0; 3], cpus: 8,
-            cpu_usage: cpu, disk_total: 1_000, disk_available: 120, disk_purgeable: 0, unreliable: false };
+            cpu_usage: cpu, disk_total: 1_000, disk_available: 120, disk_purgeable: 0, unreliable: false, memory_holders: None };
         let usage = |today: f64| vec![provider(Provider::Claude, vec![line("Principal", AccountStand::CanWork, Some(30.0), None, Some((today, 15.0)))])];
         let sample = |m: &alondra_core::Machine, u: &[ProviderUsage]| (gauges(m, u, Lang::En, NOW), gauges(m, u, Lang::Es, NOW));
         let start = alondra_core::clock::instant();
@@ -2526,7 +2530,7 @@ mod tests {
     fn machine_gauges_measure_cpu_after_memory_like_the_header_did() {
         let mut machine = alondra_core::Machine { at: 0, memory_total: 100, memory_available: 50,
             memory_free_percent: Some(50), memory_pressure: None, compressor: None, load: [0.0; 3], cpus: 8, cpu_usage: 34.4,
-            disk_total: 100, disk_available: 50, disk_purgeable: 0, unreliable: false };
+            disk_total: 100, disk_available: 50, disk_purgeable: 0, unreliable: false, memory_holders: None };
         let english = gauges(&machine, &[], Lang::En, 0);
         assert_eq!(english.iter().map(|gauge| gauge.id.as_str()).collect::<Vec<_>>(), ["memory", "cpu", "disk"]);
         let cpu = &english[1];

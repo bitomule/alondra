@@ -44,6 +44,7 @@ impl GithubSeams {
     /// Gives the registry this GitHub, as the daemon does before it serves.
     pub fn wire(&self, registry: &alondra_engine_ports::Registry) {
         registry.provide(Arc::new(self.port()));
+        registry.provide::<dyn alondra_engine_ports::branch_refresh::DeliveredUpdates>(Arc::new(alondra_engine_github::branch_refresh_flow::Updates));
     }
 }
 
@@ -223,6 +224,19 @@ pub async fn assemble(config: &Config, state: Arc<domain_bootstrap::DomainDaemon
         log!("the previous daemon stopped in the middle of {actions} local action(s); they are marked interrupted");
     }
     let domain = domain_runtime::DomainRuntime::shared(state.domain());
+    // The user folders the daemon was put together with: what a task's worktree can never be, and
+    // where its projects are listed. A sandbox never lists the user's own projects, whose
+    // worktrees an ending task of its invented world could otherwise delete.
+    let default_root = if config.sandbox { config.home.join("Projects") } else { seams.user_home.join("Projects") };
+    let projects_root = alondra_engine_ports::options::options_at(&config.home).ok()
+        .filter(|options| options.projects_root.is_some())
+        .map_or(default_root, |options| options.projects_root(&seams.user_home));
+    {
+        use alondra_daemon_server::locks::Poisonable as _;
+        let mut store = domain.store.lock_or_exit("the domain store");
+        let rules = store.protected().protecting(alondra_engine_ports::worktrees::Protected { home: seams.user_home.clone(), projects_root });
+        store.protect(rules);
+    }
     if real {
         // Before any SDK execution is taken over: a host that replaces one that ended loads this plugin.
         match alondra_system::plugins::node_source(&watcher::claude_home()).zip(alondra_host::brew::own_cli()) {
@@ -361,6 +375,7 @@ pub(crate) async fn assemble_with(
         config.home.clone(),
         config.wake,
     ));
+    tasks.spawn(snooze_clock::run(domain.clone()));
     if config.wake {
         tasks.spawn(auto_launch::run(domain.clone(), config.home.clone()));
     }

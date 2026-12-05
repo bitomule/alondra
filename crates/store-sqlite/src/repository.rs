@@ -308,7 +308,7 @@ fn changed<'a, K: Ord, V: PartialEq>(
 fn task_row(t: &Task) -> Result<Map<String, Value>> {
     let mut row = object(t)?;
     row.remove("pending_user_inputs");
-    strip(&mut row, &["waiting_for_tasks", "ended_task_waits", "dependencies", "stack", "documents", "model", "wrap_up", "delivered_dependencies", "blocks", "verdict", "review_rounds", "later_prs", "opened_prs", "priority", "paused_in_queue", "ending", "stalls", "stall_closing", "open_pr", "released", "stages", "specs", "validation", "worktrees", "account", "provider", "selection", "pending_selection", "move_refused", "allowed", "project", "continues", "created_revision"]);
+    strip(&mut row, &["waiting_for_tasks", "ended_task_waits", "dependencies", "stack", "documents", "model", "wrap_up", "delivered_dependencies", "blocks", "verdict", "review_rounds", "later_prs", "opened_prs", "priority", "paused_in_queue", "ending", "stalls", "stall_closing", "open_pr", "released", "stages", "specs", "validation", "worktrees", "account", "provider", "selection", "pending_selection", "move_refused", "fresh_session", "allowed", "project", "continues", "created_revision"]);
     // The column's check predates the two states that split `in_review`; the state is derived
     // from the facts when the store is read, so either of them is kept as the old value.
     if matches!(t.state, TaskState::AwaitingBlocker | TaskState::ForYourReview) {
@@ -361,6 +361,10 @@ fn save_wrap_up(c: &Connection, t: &Task) -> Result<()> {
          close_cancelled=excluded.close_cancelled,node_end=excluded.node_end",
         params![t.id.0, w.asked_at.map(|r| r as i64), w.cleaned_at.map(|r| r as i64), w.close_cancelled as i64, node_end],
     )?;
+    exec(c, "DELETE FROM task_merged_ends WHERE task_id=?1", [&t.id.0])?;
+    if !w.work_merged.is_empty() {
+        exec(c, "INSERT INTO task_merged_ends(task_id,pull_requests) VALUES(?1,?2)", params![t.id.0, serde_json::to_string(&w.work_merged)?])?;
+    }
     exec(c, "DELETE FROM task_cleanup_turns WHERE task_id=?1", [&t.id.0])?;
     if let Some(turn) = w.cleanup_turn {
         let turn = serde_json::to_value(turn)?.as_str().context("cleanup turn is a string")?.to_owned();
@@ -730,6 +734,7 @@ fn ensure_nothing_removed(before: &DomainState, after: &DomainState) -> Result<(
     kept("request", &before.requests, &after.requests)?;
     kept("agent", &before.agents, &after.agents)?;
     kept("task", &before.tasks, &after.tasks)?;
+    kept("task absorption", &before.task_absorptions, &after.task_absorptions)?;
     kept("document", &before.documents, &after.documents)?;
     kept("document revision", &before.document_revisions, &after.document_revisions)?;
     kept("pull request", &before.pull_requests, &after.pull_requests)?;
@@ -737,6 +742,7 @@ fn ensure_nothing_removed(before: &DomainState, after: &DomainState) -> Result<(
     kept("merge authorization", &before.merge_authorizations, &after.merge_authorizations)?;
     kept("stack readiness", &before.stack_readiness, &after.stack_readiness)?;
     kept("merge verdict", &before.merge_verdicts, &after.merge_verdicts)?;
+    kept("branch refresh", &before.branch_refreshes, &after.branch_refreshes)?;
     kept("hook hold", &before.holds, &after.holds)?;
     for (source, checklist) in before.checklists.iter().filter(|(id, _)| !after.checklists.contains_key(*id)) {
         let mut recipients = after.tasks.values().filter(|task|
@@ -973,6 +979,12 @@ pub(super) fn save_changes(
             }
         }
     }
+    for (source, destination) in &after.task_absorptions {
+        if before.task_absorptions.get(source) != Some(destination) {
+            exec(c, "INSERT INTO task_absorptions(task_id,into_task) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET into_task=excluded.into_task",
+                params![source.0, destination.0])?;
+        }
+    }
     for (x, _) in changed(&before.documents, &after.documents) {
         upsert(c, "documents", &["id"], object(x)?)?;
     }
@@ -1023,6 +1035,12 @@ pub(super) fn save_changes(
         if before.merge_verdicts.get(pr) != Some(observed) {
             exec(c, "INSERT INTO merge_verdicts(pr_id,head,verdict) VALUES(?1,?2,?3) ON CONFLICT(pr_id) DO UPDATE SET head=excluded.head, verdict=excluded.verdict",
                 params![pr.0, observed.head, serde_json::to_string(&observed.verdict)?])?;
+        }
+    }
+    for (pr, refresh) in &after.branch_refreshes {
+        if before.branch_refreshes.get(pr) != Some(refresh) {
+            exec(c, "INSERT INTO branch_refreshes(pr_id,from_head,to_head,state) VALUES(?1,?2,?3,?4) ON CONFLICT(pr_id) DO UPDATE SET from_head=excluded.from_head, to_head=excluded.to_head, state=excluded.state",
+                params![pr.0, refresh.from_head, refresh.to_head, refresh.state.as_str()])?;
         }
     }
     for (t, prior) in &tasks {
@@ -1083,6 +1101,10 @@ pub(super) fn save_changes(
         exec(c, "INSERT INTO branch_update(singleton,method) VALUES(1,?1) ON CONFLICT(singleton) DO UPDATE SET method=excluded.method",
             params![after.branch_update.id()])?;
     }
+    if before.disk_short != after.disk_short {
+        exec(c, "INSERT INTO disk_room(singleton,short) VALUES(1,?1) ON CONFLICT(singleton) DO UPDATE SET short=excluded.short", params![after.disk_short])?;
+    }
+    crate::sdd_record::write_trial(c, before.implementer_trial.as_ref(), after.implementer_trial.as_ref())?;
     if before.account_usage != after.account_usage {
         let key = |usage: &alondra_core::usage::AccountUsage| (usage.provider.as_str(), usage.account.as_str().to_owned());
         for gone in before.account_usage.iter().filter(|old| !after.account_usage.iter().any(|new| key(new) == key(old))) {
@@ -1498,6 +1520,15 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
     }
     drop(stored);
     drop(verdicts);
+    let mut refreshes = c.prepare("SELECT pr_id, from_head, to_head, state FROM branch_refreshes")?;
+    let mut stored = refreshes.query([])?;
+    while let Some(row) = stored.next()? {
+        let (pr, text): (String, String) = (row.get(0)?, row.get(3)?);
+        let refresh_state = alondra_domain_model::BranchRefreshState::parse(&text).ok_or_else(|| anyhow::anyhow!("branch refresh of {pr} is {text}"))?;
+        state.branch_refreshes.insert(pr.clone().into(), alondra_domain_model::BranchRefresh { pr_id: pr.into(), from_head: row.get(1)?, to_head: row.get(2)?, state: refresh_state });
+    }
+    drop(stored);
+    drop(refreshes);
     let mut models = c.prepare("SELECT task_id, model, chosen_by FROM task_models")?;
     let mut stored = models.query([])?;
     while let Some(row) = stored.next()? {
@@ -1528,6 +1559,12 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
         state.tasks.get_mut(&TaskId::from(id)).context("continuing task missing")?.continues = Some(TaskId::from(row.get::<_, String>(1)?));
     }
     drop(stored);
+    let mut absorptions = c.prepare("SELECT task_id, into_task FROM task_absorptions")?;
+    let mut stored = absorptions.query([])?;
+    while let Some(row) = stored.next()? {
+        state.task_absorptions.insert(TaskId::from(row.get::<_, String>(0)?), TaskId::from(row.get::<_, String>(1)?));
+    }
+    drop(stored);
     let mut accounts = c.prepare("SELECT task_id, account FROM task_accounts")?;
     let mut stored = accounts.query([])?;
     while let Some(row) = stored.next()? {
@@ -1548,8 +1585,17 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
             node: node.map(|n| decode(Value::String(n))).transpose()?,
             post_merge_work: None,
             cleanup_turn: None,
+            work_merged: vec![],
         };
         state.tasks.get_mut(&TaskId::from(id)).context("wrap-up task missing")?.wrap_up = wrap_up;
+    }
+    drop(stored);
+    let mut merged_ends = c.prepare("SELECT task_id, pull_requests FROM task_merged_ends")?;
+    let mut stored = merged_ends.query([])?;
+    while let Some(row) = stored.next()? {
+        let id: String = row.get(0)?;
+        let pull_requests = serde_json::from_str(&row.get::<_, String>(1)?)?;
+        state.tasks.get_mut(&TaskId::from(id)).context("merged end task missing")?.wrap_up.work_merged = pull_requests;
     }
     drop(stored);
     let mut cleanup_turns = c.prepare("SELECT task_id, turn FROM task_cleanup_turns")?;
@@ -1565,7 +1611,7 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
     while let Some(row) = stored.next()? {
         let id: String = row.get(0)?;
         let end: Option<String> = row.get(5)?;
-        let worktree = TaskWorktree {
+        let mut worktree = TaskWorktree {
             origin: decode(Value::String(row.get(2)?))?,
             branch: row.get(3)?,
             discard: row.get::<_, i64>(4)? != 0,
@@ -1575,7 +1621,11 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
         if worktree.end.is_none() && never_a_worktree(Path::new(&path)) {
             continue;
         }
-        state.tasks.get_mut(&TaskId::from(id)).context("worktree task missing")?.worktrees.insert(path, worktree);
+        let task = state.tasks.get_mut(&TaskId::from(id)).context("worktree task missing")?;
+        if worktree.end.is_none() && task.state.terminal() && !Path::new(&path).exists() {
+            worktree.end = Some(WorktreeEnd::Removed);
+        }
+        task.worktrees.insert(path, worktree);
     }
     drop(stored);
     let mut grants = c.prepare("SELECT task_id, card, allows, uses FROM task_permission_grants")?;
@@ -1732,6 +1782,11 @@ pub(super) fn load_rows(c: &Connection) -> Result<DomainState> {
     if stored && let Some(method) = c.query_row("SELECT method FROM branch_update WHERE singleton=1", [], |r| r.get::<_, String>(0)).optional()? {
         state.branch_update = alondra_domain_model::BranchUpdate::parse(&method).with_context(|| format!("an unknown branch update {method:?}"))?;
     }
+    let stored: bool = c.query_row("SELECT count(*) FROM sqlite_schema WHERE type='table' AND name='disk_room'", [], |r| r.get::<_, i64>(0))? == 1;
+    if stored {
+        state.disk_short = c.query_row("SELECT short FROM disk_room WHERE singleton=1", [], |r| r.get::<_, bool>(0)).optional()?.unwrap_or(false);
+    }
+    state.implementer_trial = crate::sdd_record::read_trial(c)?;
     let mut usage = c.prepare("SELECT usage FROM account_usage ORDER BY rowid")?;
     for row in usage.query_map([], |r| r.get::<_, String>(0))? {
         state.account_usage.push(serde_json::from_str(&row?)?);

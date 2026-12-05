@@ -104,6 +104,8 @@ pub struct OptionsFile {
     /// (the built-in ones pass themselves).
     pub models: BTreeMap<String, String>,
     pub model_profiles: crate::model_selection::ModelProfiles,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub implementer_trial: Option<crate::model_selection::ImplementerTrial>,
     pub defaults: BTreeMap<String, Choice>,
     pub option: Vec<UserOption>,
     pub projects: BTreeMap<String, ProjectOptions>,
@@ -120,7 +122,7 @@ impl Default for OptionsFile {
         Self {
             pr_sweep_ignore_branch_prefixes: vec!["release-plz-".into()],
             projects_root: None, worktrees_root: None, effort: Default::default(), models: Default::default(),
-            model_profiles: Default::default(), defaults: Default::default(), option: vec![],
+            model_profiles: Default::default(), implementer_trial: None, defaults: Default::default(), option: vec![],
             projects: Default::default(), issues: Default::default(), max_working_nodes: Default::default(),
             accounts: Default::default(),
         }
@@ -453,6 +455,7 @@ impl OptionsFile {
             }
         }
         crate::model_selection::validate_profiles(&self.model_profiles)?;
+        if let Some(trial) = &self.implementer_trial { trial.validate()?; }
         for (level, flags) in &self.effort {
             if !MAPPED.contains(&level.as_str()) {
                 return Err(format!("effort {level}: the levels with a mapping are light, normal and hard; auto leaves the choice to the orchestrator"));
@@ -1176,6 +1179,7 @@ mod node_limit_tests {
         assert!(with_node_limit("[defaults\n", NodeLimit::Fixed(2)).is_err());
     }
 
+    // spec: antigravity.models/request-offers-antigravity-accounts
     #[test]
     fn a_request_is_offered_the_antigravity_accounts_beside_the_claude_ones() {
         use crate::accounts::{AccountChange, Provider};

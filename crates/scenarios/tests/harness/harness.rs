@@ -91,7 +91,7 @@ fn a_view_that_changed_is_a_checkpoint_diff_naming_the_screen_client_and_languag
     assert!(tampered.contains("changed"), "the accepted file has no view key to change");
     std::fs::write(&file, tampered).unwrap();
     match run(&scenario(SMALL), Some(case.path())) {
-        Err(ScenarioError::CheckpointDiff { checkpoint, differences }) => {
+        Err(ScenarioError::CheckpointDiff { checkpoint, differences, .. }) => {
             assert_eq!(checkpoint, "asked");
             assert_eq!(differences.keys().map(String::as_str).collect::<Vec<_>>(), ["home.ios.es.json"]);
         }
@@ -103,6 +103,29 @@ fn a_view_that_changed_is_a_checkpoint_diff_naming_the_screen_client_and_languag
 fn a_checkpoint_nobody_accepted_is_a_diff() {
     let case = tempfile::tempdir().unwrap();
     assert!(matches!(run(&scenario(SMALL), Some(case.path())), Err(ScenarioError::CheckpointDiff { .. })));
+}
+
+#[test]
+fn a_checkpoint_diff_names_what_the_daemon_logged_before_it() {
+    let case = tempfile::tempdir().unwrap();
+    let result = run_with(&scenario(SMALL), Some(case.path()), |_| alondra_core::run_log::line(format_args!("closing t1 failed, trying again in 10 s: the worktree could not be released")));
+    match result {
+        Err(ScenarioError::CheckpointDiff { daemon_log, .. }) => {
+            assert!(daemon_log.iter().any(|line| line.contains("closing t1 failed, trying again in 10 s")), "{daemon_log:?}");
+        }
+        other => panic!("expected a checkpoint diff, found {:?}", other.map(|_| ())),
+    }
+}
+
+#[test]
+fn a_run_records_only_its_own_daemon_log() {
+    let case = tempfile::tempdir().unwrap();
+    let first = run_with(&scenario(SMALL), Some(case.path()), |_| alondra_core::run_log::line(format_args!("only the first run logged this")));
+    let second = run_with(&scenario(SMALL), Some(case.path()), |_| {});
+    for (result, expected) in [(first, true), (second, false)] {
+        let Err(ScenarioError::CheckpointDiff { daemon_log, .. }) = result else { panic!("expected a checkpoint diff") };
+        assert_eq!(daemon_log.iter().any(|line| line.contains("only the first run logged this")), expected);
+    }
 }
 
 #[test]
@@ -463,4 +486,50 @@ screens = ["task:t1"]
     let at_once = run(&scenario(text), None).expect("the scenario runs");
     let late = alondra_scenarios::runner::run_with_slow_host_starts(&scenario(text), std::time::Duration::from_millis(1_500), 1).expect("a host that starts late starts its node");
     assert_eq!(at_once.checkpoints, late.checkpoints);
+}
+
+const UPDATE_REPLACES_HOSTS: &str = r#"
+name = "an update replaces the hosts"
+max_virtual = "1h"
+
+[world]
+release = "0.3.4"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "update"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "after-the-update"
+screens = ["home", "task:t1"]
+"#;
+
+/// The daemon that starts over takes its hosts over at the instant it starts, whatever real time
+/// that takes: a host that starts late leaves the resumed turn's message where one that starts at
+/// once leaves it, not a virtual second after.
+#[test]
+fn a_restarted_daemon_takes_its_hosts_over_at_the_instant_it_starts() {
+    let slowly = alondra_scenarios::runner::run_with_slow_host_starts(&scenario(UPDATE_REPLACES_HOSTS), std::time::Duration::from_millis(1_500), 1).expect("the scenario runs");
+    let (_, files) = &slowly.checkpoints[0];
+    let task = &files["task-t1.tui.en.json"];
+    assert!(task.contains("2026-11-15T09:00:40.000+00:00"), "the resumed turn's message is stamped at the update's instant: {task}");
+    assert!(!task.contains("2026-11-15T09:00:41.000+00:00"), "the daemon was left to take its hosts over after a virtual second passed");
 }

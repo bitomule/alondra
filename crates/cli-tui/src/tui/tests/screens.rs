@@ -85,7 +85,7 @@ fn task(id: &str, request: &str, agent: Option<&str>, title: &str, state: TaskSt
         documents: BTreeMap::new(),
         archived: false,
         model: None,
-        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, account: None, allowed: Default::default(), project: None,
+        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, account: None, allowed: Default::default(), project: None,
     }
 }
 
@@ -1487,7 +1487,7 @@ fn card_with_attachments() -> views::View {
 
 fn reader_with_attachments(protocol: ratatui_image::picker::ProtocolType) -> App {
     let mut app = card_screen(card_with_attachments(), crate::i18n::Lang::Es);
-    app.picker.as_mut().unwrap().set_protocol_type(protocol);
+    app.pictures.picker.as_mut().unwrap().set_protocol_type(protocol);
     app.open_reader();
     app.on_msg(Msg::File { route: SHOT.into(), result: Ok(files::FileBody::classify(files::png(64, 32))) });
     app
@@ -1510,7 +1510,7 @@ fn a_terminal_without_a_graphics_protocol_shows_the_image_as_a_line_that_opens_i
     assert!(!screen.contains("\x1b_G") && !screen.contains('▀'), "nothing is drawn in its place: {screen}");
     let reader = app.reader.as_ref().unwrap();
     assert!(reader.blocks.iter().any(|block| block.plain() == "📷 shot.png"));
-    assert!(!reader.blocks.iter().any(|block| matches!(block.kind, md::Kind::Image { .. })));
+    assert!(!reader.blocks.iter().any(|block| matches!(block.kind, md::Kind::Image { shown: md::Shown::Sized { .. }, .. })));
     let line = reader.blocks.iter().find(|block| block.targets.iter().any(|t| t.url == SHOT)).unwrap();
     assert_eq!(line.plain(), "Imagen 64×32 · 340 KB · v la abre en Vista Previa");
 }
@@ -1518,7 +1518,7 @@ fn a_terminal_without_a_graphics_protocol_shows_the_image_as_a_line_that_opens_i
 #[test]
 fn a_video_is_one_line_with_its_kind_and_size_and_is_only_downloaded_when_opened() {
     let mut app = reader_with_attachments(ratatui_image::picker::ProtocolType::Kitty);
-    assert!(app.loading.contains(SHOT) || app.files.contains_key(SHOT));
+    assert!(app.loading.contains(SHOT) || app.pictures.has(SHOT));
     assert!(!app.loading.contains(CLIP) && !app.files.contains_key(CLIP), "opening the card downloads no video");
     let screen = rendered(&mut app, 120, 40);
     assert!(screen.contains("Vídeo · 12.4 MB"), "{screen}");

@@ -354,7 +354,12 @@ Pick the tool by what you need:
 - Do not end your turn while your task is open with no result, no question, no work of your own
   running and nothing you wait on through an Alondra tool: Alondra wakes you once with the reason,
   and if your next turn ends the same way, the orchestrator decides how your task goes on: it
-  tells you what to do, or closes the task.
+  tells you what to do, or closes the task. A card on your task's specs that waits for the user
+  (the change you drafted with `propose_amendment`, a decision you proposed) already is that wait:
+  end your turn and ask nothing about it. While it is open a blocking question or request to the
+  user is refused with `spec_decision_open`; ask anything else without blocking. A change of the
+  specs is decided only on its card: never ask the user about it with a question of your own,
+  before or after they decide. Alondra tells you their decision.
 - `create_document` / `revise_document`: a file the user reviews. Copy it into Alondra's files
   folder (`files/` in Alondra's home, `$ALONDRA_HOME`) and pass that path with its
   SHA256; each revision is reviewed as it is. Creating it shows the user nothing by itself.
@@ -409,7 +414,9 @@ Pick the tool by what you need:
   explanation in its `why` or `content`, or `withdraw` it.
 - There is no tool to authorize anything. Permission prompts reach the user from Claude Code.
 - `wait_for_machine`: you are stopped by the Mac's memory, a full disk or the CPU; say which
-  with `resource` (`memory`, `disk`, `cpu`, or `build_queue` for a queue that is stuck). The
+  with `resource` (`memory`, `disk`, `cpu`, or `build_queue` for a queue that is stuck). When a
+  write failed because a disk is full, pass `disk` and `path`, the absolute path that could not
+  be written, whichever disk it is on: Alondra brings you back only once that disk has room. The
   subscription's usage (weekly or 5-hour limits, tokens, a usage warning) is never a reason to
   wait or stop, and no `resource` names it: Alondra paces usage itself and the user decides
   whether to keep going, so keep working. If something you
@@ -521,7 +528,13 @@ card) is a delivery guarantee Alondra handles; this section is about their conte
   same result again in a moment.
 - If the merge fails (conflicts, failing checks, a review GitHub requires), Alondra hands the task
   back to you with the reason: fix it, push, and present the result again with the new head.
-- Updating your branch with its base (conflicts, or you need what landed there): use the method
+- When resuming after a pause, review and commit all of the task's existing work first; a WIP
+  commit is fine. For a task based on main, run `git fetch origin main` and
+  `git rebase origin/main`, resolving conflicts by hand. A stacked task keeps its assigned base
+  and stack: fetch and rebase on that base instead of retargeting it to main. Preserve the work
+  through every conflict. Never use `git reset --hard`, `git checkout --`, `git restore` or
+  `git clean` to discard work in order to catch up with main.
+- For other updates of your branch with its base (conflicts, or you need what landed there): use the method
   Alondra's message names, which the user picks in Settings («Update a PR's branch with main»).
   - Rebase, the default: `git fetch origin <base>`, `git rebase origin/<base>`, resolve, validate the
     rebased tree as above, then `git push --force-with-lease` to your own task's branch only. That push is part
@@ -551,6 +564,15 @@ it. Alondra resumes you with their results when every named task finishes or is 
 Tasks already ended do not hold the wait. A cancelled task is reported as cancelled, not as
 successful work. An unknown task or a cycle is refused: correct the ids before declaring the wait.
 After your PR merged, use `post_merge_work` with `waits_for` for work after that merge instead.
+
+The only waits Alondra keeps are `wait_for_tasks`, `post_merge_work` with `waits_for`, and the
+dependencies the orchestrator sets. A text never holds or ends one: `alondra report-wait`, or a
+message saying you wait, only shows what you do. However the wait ends, Alondra tells you in the
+same step: the task done (with its result and merged pull request), cancelled (Alondra takes it out
+of what your task waits for and says why it was cancelled and whether its pull request merged; go
+on without it or ask the orchestrator for what replaces it), continued by another task (your wait
+moves to that task), or changed by the orchestrator (with its reason). A turn that ends waiting for
+something nothing can end any more is an empty turn, and Alondra wakes you as for any other.
 
 A wait only holds back your work: it never holds back the merge of a PR you already presented.
 While your task waits, Alondra turns down a plan you present and the user cannot approve one.

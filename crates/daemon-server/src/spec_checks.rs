@@ -5,7 +5,8 @@
 use alondra_engine_ports::Runtime;
 use alondra_domain_model::specs::{self, KeptImages as _, Overlay, SpecCheck, SpecFile, SpecFiles, SpecLevel, SpecMode, MAX_MOCKUP_BYTES};
 use alondra_engine_ports::kept_images::HomeImages;
-use alondra_domain_model::{Command, DomainError, DomainState, Task, TaskId};
+use alondra_engine_ports::spec_worktrees::SpecWorktrees;
+use alondra_domain_model::{Command, Deliverer, DeliveryCheck, DomainError, DomainState, Task, TaskId};
 
 fn unreadable(error: impl std::fmt::Display) -> DomainError {
     DomainError::new("worktree_unreadable", format!(
@@ -110,13 +111,20 @@ pub(crate) fn stamp(domain: &dyn Runtime, command: &mut Command) -> Result<(), D
     Ok(())
 }
 
-/// Why the final delivery of `task` cannot be taken for its specs, if it cannot: in any worktree
-/// of the task, the settings cannot be read, the branch changed a spec, boundary or decision the
-/// user never approved, or holds an approved one otherwise than approved. A worktree git cannot
-/// read is refused too, unless what it committed shows a project without specs.
 pub(crate) fn delivery_refusal(domain: &dyn Runtime, state: &DomainState, task_id: &TaskId) -> Option<DomainError> {
-    let port = domain.ports().spec_worktrees()?;
+    delivery_refusal_with(domain.ports().spec_worktrees()?.as_ref(), state, task_id)
+}
+
+/// Why the final delivery of `task` cannot be taken for its specs, if it cannot: a decision about
+/// its specs still waits, which the domain says first; or, in any worktree of the task, the
+/// settings cannot be read, the branch changed a spec, boundary or decision the user never
+/// approved, or holds an approved one otherwise than approved. A worktree git cannot read is
+/// refused too, unless what it committed shows a project without specs.
+pub(crate) fn delivery_refusal_with(port: &dyn SpecWorktrees, state: &DomainState, task_id: &TaskId) -> Option<DomainError> {
     let task = state.tasks.get(task_id)?;
+    if task.spec_change_open() {
+        return DeliveryCheck::SpecChangeOpen.refusal_to(Deliverer::of(task));
+    }
     let allowed = state.allowed_specs(task);
     let mut unapproved = vec![];
     let mut other = vec![];

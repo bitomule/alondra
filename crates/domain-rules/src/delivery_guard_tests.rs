@@ -231,7 +231,7 @@ fn uncovered(s: &DomainState, delivery: &InteractionId, validator: bool) -> Opti
 fn with_pr() -> DomainState {
     let mut s = implementing();
     must(&mut s, node("b"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "ana/app".into(),
-        number: 1, head: HEADS[0].into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash] });
+        number: 1, head: HEADS[0].into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
     s
 }
 
@@ -261,6 +261,13 @@ proptest! {
     }
 }
 
+/// Alondra delivers the open pull request for the node, as a close an older version recorded asks.
+fn deliver_for_the_node(s: &mut DomainState) {
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().open_pr = Some(OpenPrPending::Deliver { result: None, unvalidated: false });
+    let status = OpenPrStatus { state: PrState::Open, head: HEADS[0].into(), base: "main".into(), mergeable: PrMergeable::Computing, checks: PrChecks::None };
+    must(s, Actor::System, Command::SettleOpenPr { task_id: "t".into(), status });
+}
+
 #[test]
 fn a_hand_written_ledger_never_passes_however_the_task_is_delivered() {
     let mut s = with_pr();
@@ -270,7 +277,7 @@ fn a_hand_written_ledger_never_passes_however_the_task_is_delivered() {
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading });
     present(&mut s, "r1", vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: HEADS[0].into() }]);
     assert!(task(&s).final_presentation.is_none(), "the implementer's delivery is refused");
-    must(&mut s, Actor::Orchestrator { generation: 0 }, Command::CancelTask { task_id: "t".into(), reason: None });
+    deliver_for_the_node(&mut s);
     assert!(task(&s).final_presentation.is_none(), "Alondra does not deliver it for the node either");
     let round = task(&s).validation.current().expect("a validator checks what nobody recorded");
     assert_eq!((round.head.as_str(), round.items.len()), (HEADS[0], 1));
@@ -280,7 +287,7 @@ fn a_hand_written_ledger_never_passes_however_the_task_is_delivered() {
 #[test]
 fn an_unread_pull_request_is_held_and_delivered_once_alondra_read_it_covered() {
     let mut s = with_pr();
-    must(&mut s, Actor::Orchestrator { generation: 0 }, Command::CancelTask { task_id: "t".into(), reason: None });
+    deliver_for_the_node(&mut s);
     assert!(matches!(task(&s).open_pr, Some(OpenPrPending::Deliver { .. })), "held until Alondra reads the commit");
     assert!(task(&s).final_presentation.is_none());
     let reading = CommitReading { commit: HEADS[0].into(), worktree: false, specs: true, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![], base: Some(BASE.into()), tip: Some(BASE.into()), pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0 };
@@ -315,7 +322,7 @@ fn a_branch_that_turns_specs_off_is_never_delivered_by_the_node_nor_for_it() {
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading });
     present(&mut s, "r1", vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: HEADS[0].into() }]);
     assert!(task(&s).final_presentation.is_none(), "the node's delivery is refused");
-    must(&mut s, Actor::Orchestrator { generation: 0 }, Command::CancelTask { task_id: "t".into(), reason: None });
+    deliver_for_the_node(&mut s);
     assert!(task(&s).final_presentation.is_none(), "Alondra does not deliver it for the node either");
     assert_eq!(task(&s).stages.handover.as_ref().map(|h| h.to), Some(ExecutionRole::Implementer));
 }
@@ -323,7 +330,7 @@ fn a_branch_that_turns_specs_off_is_never_delivered_by_the_node_nor_for_it() {
 #[test]
 fn a_held_commit_alondra_cannot_read_goes_back_to_the_implementer_instead_of_waiting_forever() {
     let mut s = with_pr();
-    must(&mut s, Actor::Orchestrator { generation: 0 }, Command::CancelTask { task_id: "t".into(), reason: None });
+    deliver_for_the_node(&mut s);
     assert!(matches!(task(&s).open_pr, Some(OpenPrPending::Deliver { .. })), "held until Alondra reads the commit");
     let reading = CommitReading { commit: HEADS[0].into(), worktree: false, specs: true, owed: vec![],
         problems: vec![format!("Alondra could not read commit {}: the task has no worktree left to read it in", HEADS[0])],
@@ -340,7 +347,7 @@ fn a_held_commit_alondra_cannot_read_goes_back_to_the_implementer_instead_of_wai
 fn a_delivery_does_not_survive_its_pull_request_changing_base() {
     let mut s = implementing();
     must(&mut s, node("b"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "ana/app".into(),
-        number: 1, head: HEADS[0].into(), base: "side".into(), allowed_methods: vec![MergeMethod::Squash] });
+        number: 1, head: HEADS[0].into(), base: "side".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
     let reading = |pr_base: &str| CommitReading { commit: HEADS[0].into(), worktree: false, specs: false, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![],
         base: Some(HEADS[1].into()), tip: Some(HEADS[1].into()), pr_base: Some(pr_base.into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0 };
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: reading("side") });
@@ -374,4 +381,22 @@ fn a_reading_made_for_another_base_branch_does_not_cover_the_pull_request() {
     assert_eq!(exec(&mut s, actor.clone(), delivery("r1")).unwrap_err().code, "validation_unread", "read against side, delivered to main");
     must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading: CommitReading { pr_base: Some("main".into()), ..reading } });
     exec(&mut s, actor, delivery("r2")).expect("read against main, delivered to main");
+}
+
+#[test]
+fn a_task_without_stages_that_waits_for_the_users_decision_on_its_specs_is_not_told_about_its_unread_pull_request() {
+    let mut s = with_pr();
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().stages.staged = false;
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.exhausted = Some("spec-validation-t-1".into());
+    let reading = CommitReading { commit: HEADS[0].into(), worktree: false, specs: true, owed: vec![],
+        problems: vec!["GitHub did not report the base branch of its pull request".into()],
+        ledger: vec![], stray: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0 };
+    must(&mut s, Actor::System, Command::RecordCommitReading { task_id: "t".into(), reading });
+    let told_before = super::spec_tests::told(&s).len();
+    for _ in 0..3 {
+        deliver_for_the_node(&mut s);
+        assert!(task(&s).final_presentation.is_none(), "alondra delivers nothing while the user decides");
+    }
+    assert_eq!(super::spec_tests::told(&s).len(), told_before, "the node is not woken while the user's decision is open");
+    assert!(task(&s).open_pr.is_none(), "nothing is retried while the user decides");
 }

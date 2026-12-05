@@ -56,6 +56,16 @@ impl Registry {
         self.port::<dyn crate::spec_worktrees::SpecWorktrees>()
     }
 
+    /// Brings a task's branch up to date with its base when only derived files conflict; absent
+    /// where nothing does.
+    pub fn delivered_updates(&self) -> Option<Arc<dyn crate::branch_refresh::DeliveredUpdates>> {
+        self.port::<dyn crate::branch_refresh::DeliveredUpdates>()
+    }
+
+    pub fn branch_refresher(&self) -> Option<Arc<dyn crate::branch_refresh::BranchRefresher>> {
+        self.port::<dyn crate::branch_refresh::BranchRefresher>()
+    }
+
     /// The provider accounts as the Mac keeps them.
     pub fn accounts(&self) -> Arc<dyn Accounts> {
         self.port::<dyn Accounts>().expect("the root gives the registry the Mac's accounts")

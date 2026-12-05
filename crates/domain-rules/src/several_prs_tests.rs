@@ -7,13 +7,13 @@ use super::*;
 use std::collections::BTreeSet;
 
 const AGENT: &str = "a";
-const TASK: &str = "t";
-const PUBLIC: &str = "github.com/bitomule/alondra#17";
+pub(crate) const TASK: &str = "t";
+pub(crate) const PUBLIC: &str = "github.com/bitomule/alondra#17";
 const CLOUD: &str = "github.com/acme/storefront#6";
-const FIRST_HEAD: &str = "1111111111111111111111111111111111111111";
+pub(crate) const FIRST_HEAD: &str = "1111111111111111111111111111111111111111";
 const CLOUD_HEAD: &str = "6666666666666666666666666666666666666666";
 
-fn exec(s: &mut DomainState, actor: Actor, command: Command) -> Result<CommandOutcome, DomainError> {
+pub(crate) fn exec(s: &mut DomainState, actor: Actor, command: Command) -> Result<CommandOutcome, DomainError> {
     s.seed_mergeable_for(&command);
     s.execute(&actor, &CommandEnvelope {
         protocol_version: PROTOCOL_VERSION, data_epoch: s.data_epoch.clone(), command_id: format!("c-{}", s.revision).into(),
@@ -21,22 +21,22 @@ fn exec(s: &mut DomainState, actor: Actor, command: Command) -> Result<CommandOu
     })
 }
 
-fn must(s: &mut DomainState, actor: Actor, command: Command) {
+pub(crate) fn must(s: &mut DomainState, actor: Actor, command: Command) {
     let shown = format!("{command:?}");
     if let Err(error) = exec(s, actor, command) {
         panic!("{shown} was refused: {error}");
     }
 }
 
-fn node() -> Actor {
+pub(crate) fn node() -> Actor {
     Actor::Agent { agent_id: AGENT.into() }
 }
 
-fn user() -> Actor {
+pub(crate) fn user() -> Actor {
     Actor::User { user_id: "u".into() }
 }
 
-fn at_work() -> DomainState {
+pub(crate) fn at_work() -> DomainState {
     let mut s = DomainState::new("epoch");
     must(&mut s, Actor::System, Command::RegisterAgent { agent_id: AGENT.into(), name: "Node".into(), at: 0 });
     must(&mut s, user(), Command::CreateRequest { request_id: "r".into(), body: "Work".into(), auto_merge: false, maintenance: false, message: false });
@@ -232,10 +232,10 @@ fn turn_ends(s: &mut DomainState) {
     must(s, Actor::System, Command::RecordTurnBoundary { task_id: TASK.into(), generation: 1, turn: TURN.into(), failure: None, failed: None });
 }
 
-fn register(s: &mut DomainState, repository: &str, number: u64, head: &str) {
+pub(crate) fn register(s: &mut DomainState, repository: &str, number: u64, head: &str) {
     must(s, node(), Command::RegisterPr {
         task_id: TASK.into(), pr_id: hosted_pr_id("github.com", repository, number), host: "github.com".into(), repository: repository.into(),
-        number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
 }
 
@@ -262,7 +262,7 @@ fn observed(pr: &str, head: &str, state: PrState) -> Command {
     }
 }
 
-fn observe(s: &mut DomainState, pr: &str, head: &str, state: PrState) {
+pub(crate) fn observe(s: &mut DomainState, pr: &str, head: &str, state: PrState) {
     must(s, Actor::System, observed(pr, head, state));
 }
 
@@ -274,7 +274,7 @@ fn cards(s: &DomainState) -> Vec<String> {
     }).collect()
 }
 
-fn result(id: &str, targets: Vec<DeliveryTarget>, is_final: bool) -> Command {
+pub(crate) fn result(id: &str, targets: Vec<DeliveryTarget>, is_final: bool) -> Command {
     Command::PresentResult {
         checklist: Vec::new(), attachments: vec![], task_id: TASK.into(), interaction_id: id.into(), body: "Done".into(),
         targets, is_final, nothing_to_review: false, card: CardSpec::delivery("Review the result", &[], is_final),
@@ -285,7 +285,7 @@ fn text() -> Vec<DeliveryTarget> {
     vec![DeliveryTarget::Text { text: "What you need to do: merge storefront PR #6".into() }]
 }
 
-fn pr(id: &str, head: &str) -> DeliveryTarget {
+pub(crate) fn pr(id: &str, head: &str) -> DeliveryTarget {
     DeliveryTarget::PullRequest { pr_id: id.into(), head: head.into() }
 }
 
@@ -487,7 +487,7 @@ fn a_pr_registered_after_the_delivery_holds_the_task_open_and_tells_the_node() {
     let task = &s.tasks[&TASK.into()];
     assert!(!s.finished(task), "the other PR is still open");
     assert_eq!(s.undelivered_pr(task).map(|pr| pr.number), Some(6));
-    assert_eq!(s.empty_turn(&TASK.into()), EmptyTurn::UnpresentedPr { number: 6 });
+    assert_eq!(s.empty_turn(&TASK.into()), EmptyTurn::UnpresentedPr { pr: "acme/storefront#6".into() });
 }
 
 #[test]
@@ -511,7 +511,7 @@ fn a_noted_pr_is_read_once_and_a_pr_of_another_task_stays_there() {
     must(&mut s, Actor::Agent { agent_id: "b".into() }, Command::StartTask { task_id: "other".into() });
     let taken = exec(&mut s, Actor::Agent { agent_id: "b".into() }, Command::RegisterPr {
         task_id: "other".into(), pr_id: CLOUD.into(), host: "github.com".into(), repository: "acme/storefront".into(),
-        number: 6, head: CLOUD_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number: 6, head: CLOUD_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     }).unwrap_err();
     assert_eq!(taken.code, "pr_owned_by_other_task");
 }
@@ -527,7 +527,7 @@ fn the_node_can_register_a_pr_alondra_only_noted_and_a_closed_pr_is_not_correcte
     merged(&mut s, CLOUD, CLOUD_HEAD);
     let moved = Command::RegisterPr {
         task_id: TASK.into(), pr_id: CLOUD.into(), host: "github.com".into(), repository: "acme/storefront".into(),
-        number: 6, head: FIRST_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number: 6, head: FIRST_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     };
     assert_eq!(refusal(&mut s, moved), "pr_not_open");
 }

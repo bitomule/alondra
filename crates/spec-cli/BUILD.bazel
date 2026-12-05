@@ -1,0 +1,57 @@
+load("//tools/layers:crates.bzl", "foundation_crate")
+load("//bazel/rules:tree.bzl", "repo_tree")
+load("@crates//:defs.bzl", "all_crate_deps")
+load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
+load("//bazel/rules:rust_sources.bzl", "production_sources")
+load("//:version.bzl", "VERSION")
+
+# The `alondra spec` commands, which the terminal runs and which `alondra-spec` runs alone.
+foundation_crate(
+    name = "spec_cli",
+    srcs = production_sources(exclude = ["src/bin/**"]),
+    crate_name = "alondra_spec_cli",
+    version = VERSION,
+    deps = all_crate_deps(normal = True) + ["//crates/spec-engine:spec_engine"],
+)
+
+low_opt_rust_test(
+    name = "spec_cli_test",
+    size = "small",
+    timeout = "moderate",
+    srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
+    crate_name = "alondra_spec_cli",
+    crate_root = "src/lib.rs",
+    edition = "2024",
+    deps = ["//crates/spec-engine:spec_engine"] + all_crate_deps(normal = True, normal_dev = True),
+)
+
+low_opt_rust_test(
+    name = "boundary_test",
+    size = "small",
+    srcs = ["tests/boundary.rs"],
+    crate_root = "tests/boundary.rs",
+    data = ["BUILD.bazel", "Cargo.toml"],
+    edition = "2024",
+    rustc_env = {"CARGO_MANIFEST_DIR": "crates/spec-cli"},
+)
+
+# The binary of `alondra-spec`, built by the root that ships it.
+exports_files(["src/bin/alondra-spec.rs"], visibility = ["//crates/alondra:__pkg__"])
+
+# Every source, for the tests that read what a person sees.
+filegroup(
+    name = "sources",
+    srcs = glob(["src/**/*.rs"]),
+    visibility = ["//crates/alondra:__pkg__"],
+)
+
+exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
+
+# What the component spec-cli owns, for the test that validates the repository's specs.
+filegroup(
+    name = "spec_cli_files",
+    srcs = glob(["**"], exclude = ["**/.DS_Store"]),
+    visibility = ["//:__pkg__"],
+)
+
+repo_tree()

@@ -157,7 +157,7 @@ pub fn lift_blocks(sections: &mut Vec<Section>) {
             })).into_iter().chain(children.into_iter().map(Item::Row)).collect(),
             card_ids: vec![],
             card_waits: vec![],
-            more: None, style: None, actions: vec![],
+            more: None, style: None, actions: vec![], tab: None, only: None,
         }
     });
     sections.splice(at..at, blocks);
@@ -192,6 +192,7 @@ pub fn rows(view: &View) -> Vec<(&Row, bool)> {
                 | Item::Actions(_)
                 | Item::SpecSheet(_)
                 | Item::DecisionSheet(_)
+                | Item::SpecMap(_)
                 | Item::Unknown => {}
             }
         }
@@ -426,13 +427,54 @@ pub fn card_task_id(card: &Card) -> Option<alondra_domain_model::TaskId> {
 }
 
 /// The detail starts with its title; the pane frame carries the card's kind.
+/// The images of a document being built, for the pane that draws them.
+pub struct Art<'a> {
+    pictures: &'a mut super::pictures::Pictures,
+    /// Where each image goes, by line of the document.
+    pub places: Vec<super::md::Place>,
+}
+
+impl<'a> Art<'a> {
+    pub fn new(pictures: &'a mut super::pictures::Pictures) -> Self {
+        Art { pictures, places: vec![] }
+    }
+}
+
+/// Appends a card's Markdown to `out`, reserving the room its images take when `art` draws them.
+fn markdown(out: &mut Vec<Line<'static>>, text: &str, width: usize, art: Option<&mut Art>, color: Option<Color>) {
+    let mut blocks = super::md::parse(text);
+    let at = out.len();
+    let rendered = match art {
+        Some(art) => {
+            art.pictures.arrange(&mut blocks, width.saturating_sub(1), super::pictures::Host::Detail);
+            let rendered = super::md::render(&blocks, width);
+            art.places.extend(super::md::places(&blocks, &rendered.ranges).into_iter().map(|mut place| {
+                place.line += at;
+                place
+            }));
+            rendered
+        }
+        None => super::md::render(&blocks, width),
+    };
+    out.extend(rendered.lines.into_iter().map(|line| match color {
+        Some(color) => grey(line, color),
+        None => line,
+    }));
+}
+
 pub fn card_lines(card: &Card, width: usize) -> Vec<Line<'static>> {
-    let mut out = super::md::wrap(super::md::inline(&card.title, Style::new().add_modifier(Modifier::BOLD)), width, vec![], vec![]);
+    let mut out = vec![];
+    push_card(&mut out, card, width, None);
+    out
+}
+
+fn push_card(out: &mut Vec<Line<'static>>, card: &Card, width: usize, mut art: Option<&mut Art>) {
+    out.extend(super::md::wrap(super::md::inline(&card.title, Style::new().add_modifier(Modifier::BOLD)), width, vec![], vec![]));
     if let Some(need) = card.need.as_ref().filter(|_| card.title_is_separate) {
-        out.extend(super::md::render(&super::md::parse(need), width).lines);
+        markdown(out, need, width, art.as_deref_mut(), None);
     }
     if let Some(why) = card.why.as_ref().or(card.subtitle.as_ref()) {
-        out.extend(super::md::render(&super::md::parse(why), width).lines.into_iter().map(|line| grey(line, Color::Gray)));
+        markdown(out, why, width, art.as_deref_mut(), Some(Color::Gray));
     }
     let mut metadata = vec![];
     if let Some(state) = pr_state(card) {
@@ -455,7 +497,7 @@ pub fn card_lines(card: &Card, width: usize) -> Vec<Line<'static>> {
         out.push(Line::from(Span::styled(label_text_at(badge, alondra_core::now_millis()), label_style(badge))));
     }
     if let Some(body) = &card.body {
-        out.extend(super::md::render(&super::md::parse(&body.text), width).lines);
+        markdown(out, &body.text, width, art, None);
     }
     if !card.attachments.is_empty() {
         out.push(Line::default());
@@ -465,7 +507,6 @@ pub fn card_lines(card: &Card, width: usize) -> Vec<Line<'static>> {
             Style::new().fg(DIM),
         )));
     }
-    out
 }
 
 pub const BUTTONS: usize = 9;
@@ -679,7 +720,12 @@ pub fn folded_sections(view: &View) -> bool {
 
 /// The view as one document; `open_checks` shows the checks a summary folds and `open_folds` the
 /// sections the daemon sends folded.
+#[cfg(test)]
 pub fn document_lines(view: &View, width: usize, open_checks: bool, open_folds: bool) -> Vec<Line<'static>> {
+    document_lines_with(view, width, open_checks, open_folds, None)
+}
+
+pub fn document_lines_with(view: &View, width: usize, open_checks: bool, open_folds: bool, mut art: Option<&mut Art>) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
     if let Some(title) = view.title.as_ref().filter(|_| view.view != "card" || typed_card(view).is_none()) {
         lines.push(Line::from(Span::styled(
@@ -719,16 +765,14 @@ pub fn document_lines(view: &View, width: usize, open_checks: bool, open_folds: 
         }
         for item in &section.items {
             match item {
-                Item::Card(card) => lines.extend(card_lines(card, width)),
+                Item::Card(card) => push_card(&mut lines, card, width, art.as_deref_mut()),
                 Item::Row(row) => {
                     lines.extend(row_lines(row, width, false, row.depth > 0));
                     for child in shown_rows(row, &BTreeSet::new()) {
                         lines.extend(row_lines(&fold_marked(child, &BTreeSet::new()), width, false, true));
                     }
                 }
-                Item::Markdown(markdown) => {
-                    lines.extend(super::md::render(&super::md::parse(&markdown.text), width).lines)
-                }
+                Item::Markdown(text) => markdown(&mut lines, &text.text, width, art.as_deref_mut(), None),
                 Item::ContentRef(content) if content.kind == alondra_view_model::ContentKind::Diff => {}
                 Item::ContentRef(content) => lines.push(Line::from(vec![
                     Span::styled("▤ ", Style::new().fg(Color::Cyan)),
@@ -828,7 +872,7 @@ pub fn document_lines(view: &View, width: usize, open_checks: bool, open_folds: 
                 ))),
                 Item::SpecSheet(sheet) => lines.extend(super::md::render(&super::sheet::spec_blocks(sheet, &BTreeSet::new()), width).lines),
                 Item::DecisionSheet(sheet) => lines.extend(super::md::render(&super::sheet::decision_blocks(sheet), width).lines),
-                Item::Actions(_) | Item::Unknown => {}
+                Item::Actions(_) | Item::SpecMap(_) | Item::Unknown => {}
             }
         }
     }
@@ -854,7 +898,7 @@ pub fn placeholders(view: &mut View) {
             Item::Form(form) => supported_form(form),
             Item::Notice(notice) => supported_notice(notice),
             Item::Actions(bar) => bar.actions.iter_mut().for_each(supported_action),
-            Item::ContentRef(_) | Item::Timeline(_) | Item::SpecSheet(_) | Item::DecisionSheet(_) => {}
+            Item::ContentRef(_) | Item::Timeline(_) | Item::SpecSheet(_) | Item::DecisionSheet(_) | Item::SpecMap(_) => {}
         }
     }
     view.empty.iter_mut().chain(&mut view.notices).chain(&mut view.status.update).for_each(supported_notice);
@@ -877,6 +921,7 @@ fn unknown_row(n: usize) -> Row {
         children: vec![],
         folded: false,
         actions: vec![],
+        worktrees: vec![],
     }
 }
 

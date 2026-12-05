@@ -965,18 +965,13 @@ impl Machine {
         let Some(interaction) = state.interactions.get(card) else { return false };
         let orchestrator = Actor::Orchestrator { generation: 0 };
         if is_stall_case(interaction) {
-            let outcome = if state.tasks.get(task).is_some_and(|task| task.stalls > STALL_ATTEMPTS) {
-                StallOutcome::Close { result: "It stopped again with nothing to show.".into() }
-            } else {
-                StallOutcome::Instruct { text: text.into() }
-            };
-            let closes = matches!(outcome, StallOutcome::Close { .. });
+            if state.tasks.get(task).is_some_and(|task| task.stalls > STALL_ATTEMPTS) {
+                return false;
+            }
+            let outcome = StallOutcome::Instruct { text: text.into() };
             let settled = self.run(orchestrator, Command::SettleStall { case_id: card.clone(), task_id: task.clone(), outcome });
             if settled.is_ok() {
                 self.progress(task);
-            }
-            if closes && settled.is_ok() {
-                self.judge_close(task, "the orchestrator's close of a stall");
             }
             return settled.is_ok();
         }
@@ -1029,7 +1024,7 @@ impl Machine {
                     let number = self.world.id("pr").trim_start_matches("pr-").parse().expect("a number");
                     let _ = self.run(node, Command::RegisterPr {
                         task_id: task.clone(), pr_id: format!("github.com/acme/app#{number}").into(), host: "github.com".into(), repository: "acme/app".into(), number,
-                        head: PR_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+                        head: PR_HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
                     });
                 }
             }
@@ -1376,13 +1371,9 @@ impl Machine {
         if let Step::Tell { id, .. } | Step::Remind { id, .. } = step && self.state().interactions.contains_key(&InteractionId(id.clone())) {
             return;
         }
-        let closes = matches!(step, Step::SettleStall { outcome: StallOutcome::Unsettled, .. });
         let task = if let Step::SettleStall { task, .. } = step { Some(task.clone()) } else { None };
         if self.run(Actor::System, command).is_ok() && let Some(task) = task {
             self.progress(&task);
-            if closes {
-                self.judge_close(&task, "Alondra's close of an unsettled stall");
-            }
         }
     }
 }

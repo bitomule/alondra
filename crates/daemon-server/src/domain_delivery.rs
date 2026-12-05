@@ -129,7 +129,7 @@ fn tell_sdk_node(domain: &dyn Runtime, message: &OutboxMessage) -> std::result::
         .or_else(|| state.tasks.values().find(|t| t.agent_id.as_ref().is_some_and(|node| node.0 == agent) && !t.state.terminal()).map(|t| t.id.clone()))
         .or_else(|| messages.successor(domain, &AgentId(agent.clone())).map(|(task, _)| task))
         .ok_or((State::Discarded, "no_task"))?;
-    let text = messages.render(&state, message);
+    let text = messages.render(domain.home(), &state, message);
     let from_user = messages.from_user(&state, message);
     let answers = answered_card(&state, &task, message);
     let author = if from_user || answers.is_some() {
@@ -910,7 +910,7 @@ mod tests {
         state.pull_requests.insert("pr-1".into(), alondra_domain_model::PullRequest {
             id: "pr-1".into(), task_id: "task-a".into(), host: "github.com".into(), repository: "example/parser".into(),
             number: 1, head: "abc".into(), base: "main".into(), state: PrState::Open,
-            merged_head: None, allowed_methods: vec![], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None,
+            merged_head: None, allowed_methods: vec![], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None,
         });
         state.tasks.insert("task-a".into(), Task {
             id: "task-a".into(), request_id: "request-a".into(), agent_id: None,
@@ -918,7 +918,7 @@ mod tests {
             started: true, review_prs: false, created_revision: 0, pending_user_inputs: Default::default(), final_presentation: None, pr_id: None,
             later_prs: vec![],
             opened_prs: Default::default(),
-            dependencies: BTreeSet::new(), stack: None, documents: Default::default(), archived: false, model: None, waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), account: None, provider: Default::default(), selection: None, pending_selection: None, move_refused: None, allowed: Default::default(), project: None,
+            dependencies: BTreeSet::new(), stack: None, documents: Default::default(), archived: false, model: None, waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), account: None, provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, allowed: Default::default(), project: None,
         });
         let options = vec![
             QuestionOption {

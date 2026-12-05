@@ -11,6 +11,7 @@ mod test_support;
 extern crate alondra_foundation;
 
 pub mod antigravity_account;
+pub mod branch_refresh;
 pub mod claude_account;
 pub mod claude_trust;
 pub mod codex_account;
@@ -43,7 +44,7 @@ use alondra_engine_ports::processes::{Process, Processes};
 use alondra_engine_ports::sign_in_returns::SignInReturns;
 use alondra_engine_ports::disk::{Disk, Space};
 use alondra_engine_ports::machine::MachineProbe;
-use alondra_engine_ports::worktrees::{Git, LaunchError, Protected, Repository, TaskWorktree, WorktreeOrigin, Workplace, Worktrees};
+use alondra_engine_ports::worktrees::{Git, Held, LaunchError, Listed, Protected, Repository, TaskWorktree, WorktreeOrigin, Workplace, Worktrees};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -57,6 +58,7 @@ pub fn wire(registry: &Registry, claude_home: fn() -> PathBuf) {
 pub fn wire_with(registry: &Registry, claude_home: fn() -> PathBuf, rehearsal: bool) {
     registry.provide::<dyn Worktrees>(Arc::new(GitWorktrees { claude_home }));
     registry.provide::<dyn alondra_engine_ports::spec_worktrees::SpecWorktrees>(Arc::new(spec_worktree::GitSpecWorktrees));
+    registry.provide::<dyn alondra_engine_ports::branch_refresh::BranchRefresher>(Arc::new(branch_refresh::GitBranchRefresher));
     if rehearsal {
         registry.provide::<dyn Disk>(Arc::new(rehearsal::RoomyDisk));
         registry.provide::<dyn MachineProbe>(Arc::new(rehearsal::RoomyMac));
@@ -181,6 +183,12 @@ impl Disk for Disks {
     fn space(&self, path: &Path) -> Option<Space> {
         disk::space(path)
     }
+    fn volume(&self, path: &Path) -> Option<alondra_engine_ports::disk::Volume> {
+        disk::volume(path)
+    }
+    fn links(&self, folder: &Path) -> Vec<PathBuf> {
+        disk::links(folder)
+    }
 }
 
 pub struct GitWorktrees {
@@ -233,6 +241,15 @@ impl Worktrees for GitWorktrees {
     fn unsaved<'a>(&'a self, top: &'a Path) -> Git<'a, Result<Option<String>, String>> {
         Box::pin(worktree::unsaved(top))
     }
+    fn list<'a>(&'a self, repository: &'a Path) -> Git<'a, Result<Vec<Listed>, String>> {
+        Box::pin(worktree::list(repository))
+    }
+    fn held<'a>(&'a self, top: &'a Path, saved: &'a [String]) -> Git<'a, Result<Held, String>> {
+        Box::pin(worktree::held(top, saved))
+    }
+    fn remove_linked<'a>(&'a self, top: &'a Path) -> Git<'a, Result<TaskWorktree, String>> {
+        Box::pin(worktree::remove_linked(top))
+    }
     fn isolate<'a>(&'a self, cwd: &'a Path, slug: &'a str, known: Option<&'a Path>, pr_head: Option<&'a str>, root: Option<&'a WorktreesRoot>) -> Git<'a, Result<Workplace, LaunchError>> {
         Box::pin(launch_worktree::isolate_in(cwd, slug, known, pr_head, root))
     }
@@ -282,6 +299,8 @@ mod tests {
         CLAUDE_HOME.get().cloned().unwrap_or_default()
     }
 
+    // spec: antigravity.key-file/one-rule-for-daemon-and-host
+    // spec: antigravity.key-file/refused-file-reads-as-no-key
     #[test]
     fn the_macs_accounts_keep_the_contract_the_doubles_keep() {
         let scratch = crate::test_support::Directory::new();
@@ -362,3 +381,7 @@ mod tests {
         assert!(registry.missing().iter().all(|port| !matches!(*port, "Accounts" | "Disk" | "MachineProbe" | "Plugins" | "Processes" | "ScheduleClock" | "SignInReturns" | "Worktrees")), "{:?}", registry.missing());
     }
 }
+
+#[cfg(test)]
+#[path = "task_close_tests.rs"]
+mod task_close_tests;

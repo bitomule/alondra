@@ -132,7 +132,7 @@ fn the_screens_show_one_sign_in_card_and_name_the_wait_of_the_other_task() {
     };
     let home = render("home");
     assert!(home.contains("\"id\":\"waiting\",\"title\":\"Te espera\",\"count\":1,"), "one card in Waiting for You: {home}");
-    assert!(home.contains("La sesión de Claude Code caducó y esperan 2 tareas."), "{home}");
+    assert!(home.contains("La sesión de Claude caducó y esperan 2 tareas."), "{home}");
     let other = render("task:u");
     assert!(other.contains("Te necesita") && other.contains("Espera a que inicies sesión en Claude"), "{other}");
 }
@@ -561,7 +561,7 @@ fn working_after_the_merge(s: &mut DomainState) {
     sdk_turn(s, "t", "a");
     must(s, node("a"), Command::RegisterPr {
         task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
-        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     must(s, node("a"), Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("release.sh publishes 0.3.0".into()), waits_for: vec![] });
     let targets = vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "head1".into() }];

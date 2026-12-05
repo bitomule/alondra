@@ -4,7 +4,6 @@
 use crate::engine::EngineOf as _;
 use crate::AdmissionOf as _;
 use alondra_domain_model::SystemCard;
-#[cfg(test)]
 use alondra_core::machine_incident::MACHINE_FIXED_LABEL;
 use crate::locks::Poisonable as _;
 use alondra_core::machine_incident::{ MACHINE_FIXED_OPTION, MACHINE_PREFIX, MachineCard, MachineCause, MachineResource};
@@ -16,7 +15,6 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// One machine incident is open at a time, so its card has one cause.
-#[cfg(test)]
 const MACHINE_CAUSE: &str = "machine";
 use std::sync::{Arc, Mutex};
 
@@ -67,6 +65,11 @@ struct Record {
     node_cost: crate::node_cost::NodeCost,
     #[serde(skip)]
     nodes_failed: bool,
+    /// The card that says memory holds a queue no node works on; an earlier daemon's is withdrawn as a stray.
+    #[serde(skip)]
+    memory_card: Option<String>,
+    #[serde(default, skip_serializing_if = "crate::build_volumes::Named::is_empty")]
+    named: crate::build_volumes::Named,
     /// What a node of each project takes on the disk at its peak.
     #[serde(default)]
     peaks: crate::disk_peaks::Estimates,
@@ -189,6 +192,9 @@ fn card_for(cause: MachineCause, machine: &Machine, waiting: &[Waiter]) -> Machi
         resource: (cause == MachineCause::Declared).then(|| waiting.first().and_then(|waiter| waiter.resource)).flatten(),
         minutes: None,
         still: false,
+        wired: 0,
+        swap: 0,
+        others: vec![],
     }
 }
 
@@ -263,6 +269,8 @@ pub struct MachineWatch {
     save_failures: crate::save::Failures,
     changed: tokio::sync::Notify,
     disk: Arc<dyn Disk>,
+    readings: Mutex<crate::build_volumes::Readings>,
+    checkouts: Mutex<crate::build_volumes::Checkouts>,
 }
 
 /// A watch saved nowhere, over the doubled disks of a test.
@@ -277,7 +285,7 @@ impl MachineWatch {
     fn reading(disk: Arc<dyn Disk>) -> Self {
         Self { launch_space: Mutex::default(), launches_on_measured_disk: Default::default(), record: Mutex::default(), file: None,
             save_failures: crate::save::Failures::default(), changed: tokio::sync::Notify::new(), sampled: tokio::sync::Notify::new(),
-            sample_threads: Mutex::new(None), disk,
+            sample_threads: Mutex::new(None), disk, readings: Mutex::default(), checkouts: Mutex::default(),
         }
     }
 
@@ -302,6 +310,14 @@ impl MachineWatch {
         crate::locks::poison(&self.record);
     }
 
+    fn memory_card(&self) -> Option<String> {
+        self.record().memory_card.clone()
+    }
+
+    fn set_memory_card(&self, card: Option<String>) {
+        self.record().memory_card = card;
+    }
+
     /// From now on keeps the thread that takes each sample.
     pub fn record_sample_threads(&self) {
         self.sample_threads.lock_or_recover("the sampling threads").get_or_insert_default();
@@ -321,6 +337,78 @@ impl MachineWatch {
         let written = serde_json::to_vec(record).map_err(std::io::Error::from)
             .and_then(|bytes| crate::save::atomic(file, &bytes));
         self.save_failures.record(file, written);
+    }
+
+    /// A holder that panics leaves only readings, taken again after the next sample.
+    fn readings(&self) -> std::sync::MutexGuard<'_, crate::build_volumes::Readings> {
+        self.readings.lock_or_recover("the disk readings")
+    }
+
+    /// A holder that panics leaves whole entries, read again after the next sample.
+    fn checkouts(&self) -> std::sync::MutexGuard<'_, crate::build_volumes::Checkouts> {
+        self.checkouts.lock_or_recover("the tasks' checkouts")
+    }
+
+    /// Reads the folders the open tasks are launched from, from the store: never under the gate's lock.
+    pub(crate) fn learn_checkouts(&self, domain: &dyn Runtime, state: &alondra_domain_model::DomainState) {
+        let stale = self.checkouts().stale(state);
+        if stale.is_empty() {
+            return;
+        }
+        let folders: Vec<(TaskId, Option<PathBuf>)> = {
+            let store = domain.live_read();
+            stale.into_iter().map(|task| {
+                let folder = store.launch_plan(&task).ok().flatten().map(|plan| PathBuf::from(plan.cwd));
+                (task, folder)
+            }).collect()
+        };
+        let mut checkouts = self.checkouts();
+        for (task, folder) in folders {
+            checkouts.learned(task, folder);
+        }
+    }
+
+    pub(crate) fn writers<'a>(&self, state: &'a alondra_domain_model::DomainState) -> crate::build_volumes::Writers<'a> {
+        crate::build_volumes::Writers::of(state, self.checkouts().folders())
+    }
+
+    /// The node of `task` found no room to write `path`.
+    pub(crate) fn name_path(&self, task: TaskId, path: PathBuf) {
+        let mut record = self.record();
+        record.named.add(task, path);
+        self.save(&record);
+        drop(record);
+        self.readings().forget();
+    }
+
+    fn forget_named(&self, over: &dyn Fn(&TaskId) -> bool) {
+        let mut record = self.record();
+        if record.named.forget(over) {
+            self.save(&record);
+        }
+    }
+
+    /// For each of `tasks`, the low volumes besides the Mac's own that it writes to, the one with
+    /// least free first.
+    pub(crate) fn low_volumes<'a>(&self, writers: &crate::build_volumes::Writers<'_>, tasks: impl Iterator<Item = &'a TaskId>, worktrees_root: Option<&Path>) -> Vec<(&'a TaskId, Vec<crate::build_volumes::LowVolume>)> {
+        let named = self.record().named.clone();
+        // The open tasks of a project write to the same places, but for the paths their nodes named.
+        let mut seen: BTreeMap<(&str, &[PathBuf]), Vec<crate::build_volumes::LowVolume>> = BTreeMap::new();
+        let mut readings = self.readings();
+        tasks.map(|task| {
+            let mut read = || readings.low(&*self.disk, &writers.places(task, worktrees_root, &named));
+            let low = match writers.project_of_open(task) {
+                Some(project) => seen.entry((project, named.of(task))).or_insert_with(read).clone(),
+                None => read(),
+            };
+            (task, low)
+        }).collect()
+    }
+
+    /// The low volume the folder a launch works in, or a link of it, leads to.
+    fn low_volume_of(&self, folder: &Path) -> Option<crate::build_volumes::LowVolume> {
+        let places = crate::build_volumes::Places { searched: vec![folder.to_path_buf()], plain: vec![] };
+        self.readings().low(&*self.disk, &places).into_iter().next()
     }
 
     /// A node said it waits for the machine; the watcher looks at once.
@@ -348,6 +436,8 @@ impl MachineWatch {
             return None;
         }
         record.sampled_at = machine.at;
+        self.readings().forget();
+        self.checkouts().outdate();
         record.swap.sample(machine.compressor, now);
         let disk = disk_space(machine);
         if valid_disk(disk) { record.disk = Some(disk); }
@@ -542,6 +632,11 @@ impl MachineWatch {
     /// task's folder is on is low right now. That folder's disk is read once, at the launch; only
     /// the Mac's own disk is watched.
     pub(crate) fn refuse_launch(&self, cwd: &Path) -> Option<String> {
+        if !self.disk_low() && let Some(low) = self.low_volume_of(cwd) {
+            self.changed.notify_one();
+            return Some(format!("The disk “{}” is nearly full ({} free, reached through {}): Alondra starts no node that writes there until there is space again",
+                low.name, alondra_core::machine_incident::bytes_text(low.space.shown_free(), Lang::En), low.via_text()));
+        }
         let space = self.space_where_it_works(cwd);
         let low_here = space.is_some_and(|space| space.low(false));
         if !self.disk_low() && !low_here {
@@ -636,6 +731,87 @@ fn fixed(domain: &dyn Runtime, incident: Option<&Incident>) -> bool {
         Some(InteractionPayload::Question { answer: Some(answer), .. }) if answer.option_id == MACHINE_FIXED_OPTION)
 }
 
+/// What to do with the card that asks the user to free memory.
+#[derive(Debug, PartialEq)]
+pub(crate) enum MemoryStep {
+    Raise { still: bool },
+    Withdraw,
+    Forget,
+    Nothing,
+}
+
+/// Whether the card the watch raised is still open, was answered, or there is none.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum MemoryCard {
+    None,
+    Open,
+    Answered,
+}
+
+/// Memory holding a queue no node works on opens one card; the gate admitting again closes it. The
+/// user's answer closes it too, and a queue still held then gets a new card saying so.
+pub(crate) fn memory_step(held: bool, card: MemoryCard) -> MemoryStep {
+    match (held, card) {
+        (true, MemoryCard::None) => MemoryStep::Raise { still: false },
+        (true, MemoryCard::Answered) => MemoryStep::Raise { still: true },
+        (false, MemoryCard::Open) => MemoryStep::Withdraw,
+        (false, MemoryCard::Answered) => MemoryStep::Forget,
+        _ => MemoryStep::Nothing,
+    }
+}
+
+fn memory_card_state(domain: &dyn Runtime, id: Option<&String>) -> MemoryCard {
+    use alondra_domain_model::{InteractionId, InteractionPayload};
+    let Some(id) = id else { return MemoryCard::None };
+    match domain.state().interactions.get(&InteractionId(id.clone())).map(|card| (&card.payload, card.withdrawn)) {
+        Some((InteractionPayload::Question { answer: Some(_), .. }, _)) => MemoryCard::Answered,
+        Some((InteractionPayload::Question { answer: None, .. }, false)) => MemoryCard::Open,
+        _ => MemoryCard::None,
+    }
+}
+
+fn raise_memory_card(domain: &dyn Runtime, machine: &Machine, still: bool, now: Millis) -> Option<String> {
+    let holders = machine.memory_holders.clone().unwrap_or_default();
+    let card = MachineCard {
+        cause: MachineCause::MemoryHeld,
+        still,
+        wired: holders.wired,
+        swap: machine.compressor.map_or(0, |compressor| compressor.swap_used),
+        others: holders.others,
+        ..card_for(MachineCause::MemoryHeld, machine, &[])
+    };
+    let (need, why) = card.text(Lang::En);
+    let id = format!("{MACHINE_PREFIX}memory-{now}");
+    let option = alondra_domain_model::QuestionOption { id: MACHINE_FIXED_OPTION.into(), label: MACHINE_FIXED_LABEL.into(), description: None };
+    match domain.raise_worded_problem(&id, Some(SystemCard::Machine), MACHINE_CAUSE, need, why, card.to_body(), vec![option], None) {
+        Ok(_) => Some(id),
+        Err(error) => {
+            log!("could not put the memory card in front of the user: {error:?}");
+            None
+        }
+    }
+}
+
+/// Puts the card in front of the user while memory holds a queue no node of Alondra works on, and
+/// takes it away when the gate starts work again. Driven by what the gate measures, never by a timer.
+fn reconcile_memory_card(domain: &dyn Runtime, machine: &Machine, now: Millis) {
+    let watch = domain.machine_watch();
+    let held = domain.admission().memory_holds_idle_queue(domain, now);
+    let id = watch.memory_card();
+    let state = memory_card_state(domain, id.as_ref());
+    match memory_step(held, state) {
+        MemoryStep::Raise { still } => watch.set_memory_card(raise_memory_card(domain, machine, still, now)),
+        MemoryStep::Withdraw => {
+            if let Some(id) = id {
+                let _ = domain.withdraw_problem(&alondra_domain_model::InteractionId(id));
+            }
+            watch.set_memory_card(None);
+        }
+        MemoryStep::Forget => watch.set_memory_card(None),
+        MemoryStep::Nothing => {}
+    }
+}
+
 /// Carries out one step's actions.
 async fn act(domain: &std::sync::Arc<dyn Runtime>, _alerts: &impl Alerts, actions: Vec<Action>) {
     for action in actions {
@@ -670,6 +846,8 @@ pub fn pace(domain: &dyn Runtime, machine: &Machine) -> bool {
         Ok(footprints) => watch.measure_node_memory(now_millis(), footprints),
         Err(error) => watch.nodes_unavailable(&error),
     }
+    let state = domain.state();
+    watch.forget_named(&|task| state.tasks.get(task).is_none_or(|task| task.over()));
     let mac = watch.mac();
     let working = crate::admission::working_projects(domain, &domain.state());
     let usable = disk_space(machine).usable();
@@ -707,6 +885,7 @@ pub fn look(domain: &dyn Runtime, machine: Machine) -> Vec<Action> {
         if watch.under_floor() {
             crate::admission::hold_for_disk(domain, now_millis());
         }
+        record_build_room(domain, now_millis());
     }
     let previous = watch.incident();
     let fixed = fixed(domain, previous.as_ref());
@@ -722,7 +901,22 @@ pub fn look(domain: &dyn Runtime, machine: Machine) -> Vec<Action> {
     }
     domain.admission().poke();
     domain.machine_watch().sampled.notify_one();
+    reconcile_memory_card(domain, &machine, now_millis());
     actions
+}
+
+/// Tells the domain whether the disk has room for one more build, on top of what the nodes at work
+/// may still take, when that changed or while a node a turn left without room still waits for it.
+pub fn record_build_room(domain: &dyn Runtime, now: Millis) {
+    let state = domain.state();
+    let working = crate::admission::reserving_tasks(&state, crate::admission::working_tasks(domain, &state).iter());
+    let short = domain.machine_watch().disk_room(&working, None, now).is_some();
+    if short == state.disk_short && (short || !state.waits_for_disk()) {
+        return;
+    }
+    if let Err(error) = crate::admission::system_command(domain, alondra_domain_model::Command::RecordDiskRoom { short }) {
+        log!("the room for one more build on the disk was not recorded: {error}");
+    }
 }
 
 /// Whether the sample measured the disk with room, past the line it is low at, and no disk
@@ -767,7 +961,7 @@ mod tests {
 
     fn machine(disk_free: u64, memory_free: u32) -> Machine {
         Machine { at: 0, memory_total: 16 * GB, memory_available: 8 * GB, memory_free_percent: Some(memory_free), memory_pressure: None, compressor: None, load: [1.0; 3], cpus: 8,
-            cpu_usage: 10.0, disk_total: 500 * GB, disk_available: disk_free, disk_purgeable: 0, unreliable: false }
+            cpu_usage: 10.0, disk_total: 500 * GB, disk_available: disk_free, disk_purgeable: 0, unreliable: false, memory_holders: None }
     }
 
     fn purging(free: u64, purgeable: u64) -> Machine {

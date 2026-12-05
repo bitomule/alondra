@@ -4,7 +4,7 @@ format = 1
 enabled = true
 committed = true
 dir = "specs"
-ignore = [".musts/**", "Cargo.toml", "version.bzl", "Cargo.lock", "MODULE.bazel.lock", "Package.resolved", "agent-host/pnpm-lock.yaml", "web/package-lock.json"]
+ignore = ["Cargo.lock", "MODULE.bazel.lock", "Package.resolved", "agent-host/pnpm-lock.yaml", "web/package-lock.json"]
 
 [decisions]
 enabled = true

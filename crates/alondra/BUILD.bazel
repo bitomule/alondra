@@ -79,11 +79,11 @@ root_binary(
 # The spec commands alone, for a continuous integration run that needs nothing else of the terminal.
 root_binary(
     name = "alondra-spec",
-    srcs = ["src/bin/alondra-spec.rs"],
-    crate_root = "src/bin/alondra-spec.rs",
+    srcs = ["//crates/spec-cli:src/bin/alondra-spec.rs"],
+    crate_root = "//crates/spec-cli:src/bin/alondra-spec.rs",
     version = VERSION,
     visibility = ["//visibility:public"],
-    deps = crate_deps(["anyhow"]) + ["//crates/cli:cli"],
+    deps = crate_deps(["anyhow"]) + ["//crates/spec-cli:spec_cli"],
 )
 
 # Cargo integration tests. Paths are runfiles-relative: Bazel runs tests from the
@@ -106,6 +106,19 @@ root_binary(
     "version": "$(rootpath :alondra)",
 }.items()]
 
+# `alondra spec` and `alondra-spec` run the same commands.
+low_opt_rust_test(
+    name = "spec_commands_test",
+    timeout = "moderate",
+    srcs = ["tests/spec_commands.rs", "//crates:test_support.rs"],
+    crate_root = "tests/spec_commands.rs",
+    edition = "2024",
+    deps = all_crate_deps(normal = True, normal_dev = True) + [
+        "//crates/cli:cli",
+        "//crates/spec-cli:spec_cli",
+    ],
+)
+
 # The sources of every crate of the binary, for the tests that read what a person sees.
 CLI_SOURCES = glob(["src/**/*.rs"]) + [
     "//crates/cli:sources",
@@ -114,6 +127,7 @@ CLI_SOURCES = glob(["src/**/*.rs"]) + [
     "//crates/cli-tui:sources",
     "//crates/client-port:sources",
     "//crates/client-transport:sources",
+    "//crates/spec-cli:sources",
 ]
 
 [low_opt_rust_test(
@@ -175,4 +189,17 @@ rust_inputs_test(
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
 
+# The test of the component spec-cli that lives beside the binaries it runs.
+filegroup(
+    name = "spec_cli_files",
+    srcs = ["tests/spec_commands.rs"],
+    visibility = ["//:__pkg__"],
+)
+
 repo_tree()
+
+filegroup(
+    name = "task_screens_files",
+    srcs = ["tests/cli_api.rs"],
+    visibility = ["//:__pkg__"],
+)

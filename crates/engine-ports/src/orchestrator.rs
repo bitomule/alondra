@@ -31,7 +31,7 @@ pub trait OrchestratorEngine: Send + Sync {
     /// Steps the daemon's one clock over what every live task is owed.
     fn settle_overdue(&self, runtime: &dyn Runtime, now: Millis);
     /// The text a recipient reads for `message`.
-    fn render_message(&self, state: &DomainState, message: &OutboxMessage) -> String;
+    fn render_message(&self, home: &Path, state: &DomainState, message: &OutboxMessage) -> String;
     /// What `agent`'s node last said, as its mod reported it.
     fn last_words(&self, runtime: &dyn Runtime, agent: &AgentId) -> Option<String>;
 }
@@ -49,6 +49,17 @@ pub struct Exhausted {
     /// With `no_session`: a signed-in subscription account is out of usage, so a reading with room ends the wait.
     #[serde(default)]
     pub no_usage: bool,
+}
+
+impl Exhausted {
+    /// What the status header reads of the standing pause: the usage shown while it ends by a time, whether
+    /// it waits for an account to be available, and whether that is because a signed-in one is out of usage.
+    pub fn header_reading(standing: Option<Self>) -> (Option<Self>, bool, bool) {
+        match standing {
+            Some(standing) if standing.no_session => (None, true, standing.no_usage),
+            standing => (standing, false, false),
+        }
+    }
 }
 
 /// Why no work starts for want of an account, while it waits for one. A holder that panics leaves it

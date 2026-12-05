@@ -70,31 +70,25 @@ or in the private repository that keeps it, never here.
   `Undefined symbols ... .llvm.<hash>`, run `make clean-incremental`. A release (`--config=release`)
   and CI compile from scratch.
 - Web (`web/`): `npm ci --include=dev`, `npm run typecheck`, `npm run build`, `npm run test:e2e`.
-- `musts validate` is the done-check before committing. Bazel downloads the pinned `musts` and puts it
-  on PATH (`bazel/env/README.md`): nothing to install. It asks only for
-  the checks whose `paths` a change touches (`MUSTS.yml`); a change that only touches prose or images
-  no test loads must leave it empty, otherwise a `paths` entry is wrong: fix `MUSTS.yml`.
-  Iterate with `bazelisk test <target>`, then `musts run` once when the change is done, never right
-  after a `bazelisk test` of the same tree. `musts` 0.12.0 remembers failures: `musts run` does not rerun a
-  check that failed on unchanged files, so pass `--force` to run it again, and it prints only the last 6000
-  characters of a failure with the log path. Commit `.musts/ledger/` (one file per check, `musts` 0.10.1 or later
-  migrates the old `ledger.lock.yaml` itself) and any `MODULE.bazel.lock` change with the code.
-  A conflict in `.musts/ledger/` is resolved by taking the base's files and validating again, never
-  by deleting the ledger. `musts` 0.11.1 decides what is validated from the committed ledger alone,
-  so `musts validate` must be empty on the exact commit you push, as CI sees it.
+- `alondra spec validate` is the done-check before committing: it must list nothing on the exact
+  commit you push, as CI sees it (`## Specs` below). Most of the repository belongs to the component
+  `legacy`, whose suite `all-tests` is `bazelisk test //...`; `alondra spec run legacy` records it.
+  A test that must not run there carries the tag `manual` in its BUILD file, never an exclusion in
+  the suite. Iterate with `bazelisk test <target>`, then record once when the change is done. Commit
+  `specs/ledger/` and any `MODULE.bazel.lock` change with the code. A conflict in `specs/ledger/` is
+  resolved by taking the base's files and validating again, never by deleting the ledger.
 - **Iterating on a failure: run the test, not the binary.** Pass the test's name or module path to
   the test binary, `bazelisk test //crates/daemon-engine:daemon_engine_test --test_arg=domain_merges::`
   (several `--test_arg` filters are allowed), instead of the whole target. Each crate has one test
   target. A run you mean to record never has a filter.
-- `musts run bazel-test-root` runs `bazel test`, and Bazel serves unchanged tests from its own test cache
-  (`musts` 0.11.1 or later): after a `bazelisk test` of the same tree it finishes without rerunning, and
-  its output says how many tests came from the cache. Never pass `--test_filter` or tag/size filters to
-  a run you mean to record.
+- `alondra spec run legacy` runs `bazelisk test //...`, and Bazel serves unchanged tests from its own
+  test cache: after a `bazelisk test` of the same tree it finishes without rerunning. Never pass
+  `--test_filter` or tag/size filters to a run you mean to record.
 - **One Bazel queue serves every checkout of the Mac, one pass at a time**: each pass, and each
   minute it runs, holds every other checkout back. Iterate without blocking it
   (`docs/running-tests.md`, "Iterating without blocking the queue"):
   - One full validation per delivery: iterate on the targets of the crates you change, then run
-    `musts run bazel-test-root` once, right before delivering. Only a later code change reopens it;
+    `alondra spec run legacy` once, right before delivering. Only a later code change reopens it;
     a prose or comment edit does not.
   - Rebase only when it is needed: the delivery comes back for a conflict, or once right before that
     full validation. Never on every move of `main`. After a rebase, `bazelisk build` the crates you
@@ -111,9 +105,6 @@ or in the private repository that keeps it, never here.
     unless the task is to measure. An ablation runs only the test that must fail.
   - Subagents never run Bazel: the task's own session builds and validates. Stacked PRs are
     revalidated only when one of them comes back.
-- A new test, fixture or `BUILD.bazel` change keeps each check's `paths` equal to what its targets
-  read: `make musts-scopes` fails on a missing path, and
-  `python3 tools/musts_scopes.py propose <check>` prints the paths Bazel asks for.
 - Brew packaging scripts: `python3 -m unittest discover -s deploy/brew/tests`; `bash -n` for changed
   shell scripts; `ruby -c deploy/brew/alondra.rb.in` for formula changes.
 
@@ -190,7 +181,7 @@ or in the private repository that keeps it, never here.
 
 - GitHub Actions runs the repository's checks on every pull request to `main`, the owner's and
   Alondra's included, as an additional check that stops broken code entering `main`. It does not
-  replace local validation with musts and Bazel, and does not change Alondra's merge behavior.
+  replace local validation with specs and Bazel, and does not change Alondra's merge behavior.
   Whether the check is required is a branch-protection setting the maintainer decides.
 - CI has no secrets, distribution signing or publishing, and never uses `pull_request_target`.
   Keep token permissions read-only, pin actions by full commit SHA and preserve GitHub's manual

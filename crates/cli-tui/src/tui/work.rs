@@ -602,6 +602,16 @@ impl OptionsForm {
         None
     }
 
+    /// The input of the action that submits the form. The daemon resolves the files attached to an
+    /// action from its `attachments`, never from a field, so they travel there beside the fields.
+    pub fn input(&self, text: &str, attachments: &[String]) -> Value {
+        let mut input = json!({"fields": self.submitted(text, attachments)});
+        if !attachments.is_empty() {
+            input["attachments"] = json!(attachments);
+        }
+        input
+    }
+
     pub fn submitted(&self, text: &str, attachments: &[String]) -> Value {
         let mut out = serde_json::Map::new();
         for field in &self.fields {
@@ -779,6 +789,15 @@ mod tests {
         form.focus = Some(at(&form, "active"));
         keys(&mut form, &[KeyCode::Enter]);
         assert_eq!(form.values["active"], json!(false));
+    }
+
+    #[test]
+    fn the_input_of_a_submit_carries_the_attached_files_where_the_daemon_reads_them() {
+        let form = new_request();
+        let input = form.input("What is this error?", &["att-1".into()]);
+        assert_eq!(input["attachments"], json!(["att-1"]));
+        assert_eq!(input["fields"]["text"], json!("What is this error?"));
+        assert!(form.input("What is this error?", &[]).get("attachments").is_none());
     }
 
     #[test]

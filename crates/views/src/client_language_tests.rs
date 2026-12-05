@@ -15,7 +15,7 @@ pub(super) fn system_fixture(kind: SystemCardKind) -> DomainState {
         K::PaceResume => (SystemCard::PaceResume { day: "2026-11-07".into() }, String::new()),
         K::Machine => (SystemCard::Machine, alondra_core::machine_incident::MachineCard {
             cause: alondra_core::machine_incident::MachineCause::Disk, disk_free: 1_000_000_000, nodes: vec![], reason: None,
-            resource: None, minutes: None, still: false, purgeable: 0,
+            resource: None, minutes: None, still: false, purgeable: 0, wired: 0, swap: 0, others: vec![],
         }.to_body()),
         K::LocalNetwork => (SystemCard::LocalNetwork, alondra_domain_model::local_network_card::LocalNetworkCard { launcher: true, still: false }.to_body()),
         K::ReportHeld => (SystemCard::ReportHeld { report: "r-20261120-1a2b3c4d".into() }, alondra_domain_model::report_held_card::ReportHeldCard {
@@ -45,8 +45,11 @@ pub(super) fn system_fixture(kind: SystemCardKind) -> DomainState {
         K::CloseProblem => (SystemCard::CloseProblem, alondra_domain_model::close_problem::CloseProblem {
             title: "Publicar la versión".into(), cancelled: false, stop: alondra_domain_model::close_problem::CloseStop::Working, detail: String::new(),
         }.to_body()),
+        K::MergedUnproven => (SystemCard::MergedUnproven, alondra_domain_model::close_problem::MergedUnproven {
+            title: "Publicar la versión".into(), pull_requests: vec!["example/repo#12".into()], points: vec!["2".into(), "3".into()],
+        }.to_body()),
         K::DiscardWorktrees => (SystemCard::DiscardWorktrees, alondra_domain_model::discard_worktrees::DiscardWorktrees { tasks: vec![
-            alondra_domain_model::discard_worktrees::CancelledWorktree { task_id: "t-1".into(), title: "Publicar la versión".into(), files: 1, paths: vec!["src/main.rs".into()] },
+            alondra_domain_model::discard_worktrees::CancelledWorktree { task_id: "t-1".into(), title: "Publicar la versión".into(), files: 1, paths: vec!["src/main.rs".into()], holds: vec![] },
         ] }.to_body()),
         K::OpenPrDelivery => (SystemCard::OpenPrDelivery, alondra_domain_model::open_pr_delivery::OpenPrDelivery {
             title: "Publicar la versión".into(), repository: "example/repo".into(), number: 12,
@@ -58,7 +61,7 @@ pub(super) fn system_fixture(kind: SystemCardKind) -> DomainState {
         }.to_body()),
         K::StuckProblem => (SystemCard::StuckProblem, alondra_domain_model::orchestrator_cards::StuckProblem { failures: 3, error: String::new() }.to_body()),
         K::RequestDone => (SystemCard::RequestDone, alondra_domain_model::request_outcome::DoneCard {
-            request_id: "r-1".into(), summary: Some("Publicada la versión 1.2, build 34, en TestFlight".into()), tasks: vec![],
+            request_id: "r-1".into(), withdrawn: false, summary: Some("Publicada la versión 1.2, build 34, en TestFlight".into()), tasks: vec![],
         }.to_body()),
         K::RequestTasks => (SystemCard::RequestTasks, alondra_domain_model::request_outcome::TasksCard {
             request_id: "r-1".into(), more: false, tasks: vec![alondra_domain_model::request_outcome::AnnouncedTask {
@@ -127,6 +130,7 @@ fn fixture_options(kind: SystemCardKind, body: &str) -> Vec<QuestionOption> {
         LaunchProblem => vec![option(alondra_domain_model::LAUNCH_RETRY_OPTION, "Try again"), option("seen", "Skip it")],
         StartProblem => alondra_domain_model::start_problem::options(&alondra_domain_model::start_problem::from_body(body).unwrap(), Lang::En),
         CloseProblem => alondra_domain_model::close_problem::CloseProblem::from_body(body).unwrap().options().0,
+        MergedUnproven => alondra_domain_model::close_problem::MergedUnproven::from_body(body).unwrap().options(),
         DiscardWorktrees => alondra_domain_model::discard_worktrees::DiscardWorktrees::from_body(body).unwrap().options().0,
         BatchProblem => vec![option(alondra_domain_model::orchestrator_batch::BATCH_CONTINUE, alondra_domain_model::orchestrator_batch::BATCH_CONTINUE_LABEL), option(alondra_domain_model::orchestrator_batch::BATCH_RETRY, alondra_domain_model::orchestrator_batch::BATCH_RETRY_LABEL)],
         StuckProblem => vec![option(alondra_domain_model::orchestrator_cards::STUCK_RETRY, alondra_domain_model::orchestrator_cards::STUCK_RETRY_LABEL)],
@@ -161,6 +165,7 @@ fn stored_title(kind: SystemCardKind) -> &'static str {
         StartProblem => "Relaunch “Publicar la versión” or cancel it",
         PostMergeProblem => "Decide whether to close the session",
         CloseProblem => "Alondra can't close the session of “Publicar la versión”",
+        MergedUnproven => "Close or resume “Publicar la versión”: its work is merged",
         DiscardWorktrees => "Delete the worktree of “Publicar la versión”?",
         OpenPrDelivery => "Review PR #12 of “Publicar la versión”",
         LaunchProblem => "Scheduled task \"Publicar la versión\" could not start",
@@ -189,14 +194,14 @@ fn an_outage_card_names_its_cause_and_quotes_claude_code() {
     let offline = "API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)";
     let (title, why) = card(Some("connection_failed"), Some(offline), Lang::Es);
     assert_eq!(title, "Este Mac no llega a la API de Claude: una tarea espera");
-    assert_eq!(why, format!("Claude Code dice: «{offline}». Revisa la conexión a internet y el DNS de este Mac. Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas."));
+    assert_eq!(why, format!("Claude dice: «{offline}». Revisa la conexión a internet y el DNS de este Mac. Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas."));
     let (title, why) = card(Some("connection_failed"), Some(offline), Lang::En);
     assert_eq!(title, "This Mac cannot reach Claude's API: a task waits");
-    assert!(why.starts_with(&format!("Claude Code says: “{offline}”. Check this Mac's internet connection and DNS.")), "{why}");
+    assert!(why.starts_with(&format!("Claude says: “{offline}”. Check this Mac's internet connection and DNS.")), "{why}");
     let overloaded = "API Error: 529 Overloaded";
     let (title, why) = card(Some("overloaded"), Some(overloaded), Lang::Es);
     assert_eq!(title, "La API de Claude falla: una tarea espera");
-    assert_eq!(why, format!("Claude Code dice: «{overloaded}». Volvió a fallar cuando Alondra lo reintentó. Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas."));
+    assert_eq!(why, format!("Claude dice: «{overloaded}». Volvió a fallar cuando Alondra lo reintentó. Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas."));
     let (title, why) = card(None, None, Lang::Es);
     assert_eq!((title.as_str(), why.as_str()), ("La API de Claude falla: una tarea espera",
         "Volvió a fallar cuando Alondra lo reintentó. Alondra prueba una tarea cada 2 minutos; cuando Claude responda, siguen todas."), "a card stored before Claude Code's words were kept");

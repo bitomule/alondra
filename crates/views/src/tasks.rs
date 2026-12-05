@@ -69,6 +69,7 @@ pub(super) fn presented_row(task: &Task, presentation: &task_state::Presentation
     row.badges.extend(common::scheduled_mark(task, context));
     row.badges.extend(task.project.as_ref().map(|project| super::Label { text: project.clone(), tone: Tone::Neutral, elapsed: None }));
     row.badges.extend(state_mark(task, presentation, context));
+    row.worktrees = live_worktrees(task);
     row.actions.extend(relaunch_action(task, context));
     row.actions.extend(super::pacing::task_actions(task, context));
     match context.client {
@@ -99,6 +100,13 @@ pub(super) fn presented_row(task: &Task, presentation: &task_state::Presentation
         value: waiting_count(task, context) as u32,
     });
     row
+}
+
+fn live_worktrees(task: &Task) -> Vec<String> {
+    if task.state.terminal() {
+        return vec![];
+    }
+    task.open_worktrees().map(|(path, _)| path.clone()).collect()
 }
 
 fn waiting_count(task: &Task, context: &RenderContext<'_>) -> usize {
@@ -942,6 +950,9 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
             link: None,
         });
     }
+    if let Some(cause) = task.fresh_session {
+        model_readings.push(Fact { kind: None, label: t!(context.lang, "Session", "Sesión").into(), value: fresh_session(cause, context.lang).into(), tone: None, link: None });
+    }
     facts.push(Fact {
         kind: Some(FactKind::Request),
         label: t!(context.lang, "Request", "Solicitud").into(),
@@ -1043,7 +1054,7 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
         view.sections.push(section);
     }
     let prs: Vec<_> = merge_order(context, task).into_iter()
-        .flat_map(|owner| context.index.prs_of_task(&owner.id).iter().filter_map(|id| context.domain.pull_requests.get(id))
+        .flat_map(|owner| context.index.prs_of_task(&owner.id).iter().filter_map(|id| context.domain.pull_requests.get(id)).filter(|pr| pr.is_tracked())
             .map(move |pr| (owner, pr)))
         .map(|(owner, pr)| {
             let details = context.live.pull_requests.iter().find(|details| details.id == pr.id.0);
@@ -1241,8 +1252,7 @@ fn move_action(task: &Task, context: &RenderContext<'_>) -> Option<super::Action
             id: key.wire_id(),
             label: format!("{} · {}", crate::accounts::provider_name(account.provider), crate::accounts::name(account, lang)),
             description: Some(t!(lang, "A new node there carries on with the same plan, worktree and branch", "Un nodo nuevo allí sigue con el mismo plan, worktree y rama").into()),
-            style: Style::Secondary, input: super::Input::None, key: None,
-        })
+            style: Style::Secondary, input: super::Input::None, key: None, link: None })
     }).collect();
     if options.is_empty() {
         return None;
@@ -1382,36 +1392,44 @@ pub(super) fn without_launch_diagnostic(reason: &str) -> &str {
     boundary.map_or(reason, |at| &reason[..at])
 }
 
-const CODEX_UNAVAILABLE: &str = "Codex cannot serve this Sonnet-level task: No enabled compatible account is signed in with available quota; open Accounts to connect or refresh it. ";
-const CODEX_ROUTING: &str = "Provisional Sonnet-level routing to Codex. ";
-const CLAUDE_UNAVAILABLE: &str = "No Claude account has margin for this ";
-
 enum SystemSelection { AsRequested, Substituted, Unavailable(alondra_core::accounts::Provider) }
 
 const AS_REQUESTED: [&str; 3] = ["Requested model on the first compatible account", "Task profile on the first compatible account", "Automatic account selection."];
 const SUBSTITUTED: &str = "Requested model unavailable; authorized model substitution";
 
-// Match complete system templates, never words inside an authored explanation.
+fn strip_provider_prefix<'a>(reason: &'a str, prefix: impl Fn(&str) -> String) -> Option<(alondra_core::accounts::Provider, &'a str)> {
+    alondra_core::accounts::Provider::ALL.iter()
+        .find_map(|provider| reason.strip_prefix(prefix(super::accounts::provider_name(*provider)).as_str()).map(|rest| (*provider, rest)))
+}
+
+fn ends_in_a_system_template(rest: &str) -> bool {
+    AS_REQUESTED.iter().chain([&SUBSTITUTED]).any(|template| rest.strip_suffix(template).is_some_and(|error| error.ends_with(". ")))
+}
+
+/// The sentences the daemon wrote before a selection recorded the provider that could not take the task,
+/// matched whole, never words inside an authored explanation.
 fn system_selection(reason: &str) -> Option<SystemSelection> {
-    use alondra_core::accounts::Provider;
     if AS_REQUESTED.contains(&reason) { return Some(SystemSelection::AsRequested); }
     if reason == SUBSTITUTED { return Some(SystemSelection::Substituted); }
-    if let Some(rest) = reason.strip_prefix(CODEX_ROUTING) { return system_selection(rest); }
-    if let Some(rest) = reason.strip_prefix(CODEX_UNAVAILABLE) {
-        return system_selection(rest).map(|_| SystemSelection::Unavailable(Provider::Codex));
+    if let Some((_, rest)) = strip_provider_prefix(reason, |name| format!("Provisional Sonnet-level routing to {name}. ")) { return system_selection(rest); }
+    if let Some((provider, rest)) = strip_provider_prefix(reason, |name| format!("{name} cannot serve this Sonnet-level task: ")) {
+        return ends_in_a_system_template(rest).then_some(SystemSelection::Unavailable(provider));
     }
-    let (family, rest) = reason.strip_prefix(CLAUDE_UNAVAILABLE)?.split_once("-level task: ")?;
-    let routed = AS_REQUESTED.iter().chain([&SUBSTITUTED])
-        .any(|template| rest.strip_suffix(template).is_some_and(|error| error.ends_with(". ")));
-    (matches!(family, "opus" | "fable") && routed).then_some(SystemSelection::Unavailable(Provider::Claude))
+    let (provider, rest) = strip_provider_prefix(reason, |name| format!("No {name} account has margin for this "))?;
+    let (family, rest) = rest.split_once("-level task: ")?;
+    (!family.is_empty() && family.chars().all(|letter| letter.is_ascii_lowercase()) && ends_in_a_system_template(rest)).then_some(SystemSelection::Unavailable(provider))
+}
+
+fn selection_kind(selection: &alondra_core::model_selection::TaskSelection, reason: &str) -> Option<SystemSelection> {
+    selection.unavailable_provider.map(SystemSelection::Unavailable).or_else(|| system_selection(reason))
 }
 
 /// One sentence, only when the task runs on something other than what was asked for. The full
 /// diagnostic stays in the stored decision and quota numbers stay in the Accounts view.
-fn selection_sentence(reason: &str, effective: Option<&str>, task: &TaskId, context: &RenderContext<'_>) -> Option<String> {
-    let reason = without_launch_diagnostic(reason);
+fn selection_sentence(selection: &alondra_core::model_selection::TaskSelection, effective: Option<&str>, task: &TaskId, context: &RenderContext<'_>) -> Option<String> {
+    let reason = without_launch_diagnostic(selection.reason.as_deref()?);
     let lang = context.lang;
-    let Some(kind) = system_selection(reason) else { return Some(reason.into()) };
+    let Some(kind) = selection_kind(selection, reason) else { return Some(reason.into()) };
     let running_on = || context.domain.tasks.get(task).and_then(|task| account_text(task, context)).or_else(|| effective.map(str::to_owned));
     match kind {
         SystemSelection::AsRequested => None,
@@ -1454,11 +1472,11 @@ fn model_fact(task: &Task, running: Option<&str>, context: &RenderContext<'_>) -
 fn unavailable_provider_fact(task: &Task, context: &RenderContext<'_>) -> Option<Fact> {
     let selection = context.index.task_selection(&task.id)?;
     let reason = without_launch_diagnostic(selection.reason.as_deref()?);
-    if !matches!(system_selection(reason), Some(SystemSelection::Unavailable(_))) {
+    if !matches!(selection_kind(selection, reason), Some(SystemSelection::Unavailable(_))) {
         return None;
     }
     let provider = super::accounts::provider_name(task.provider);
-    let value = selection_sentence(reason, Some(provider), &task.id, context)?;
+    let value = selection_sentence(selection, Some(provider), &task.id, context)?;
     Some(Fact { kind: None, label: t!(context.lang, "Reason", "Motivo").into(), value, tone: None, link: None })
 }
 
@@ -1489,7 +1507,7 @@ fn task_model_presentation(task: &TaskId, context: &RenderContext<'_>) -> Option
             "User changed model selection" | "User requested a selection change" => t!(context.lang, "Model change requested", "Cambio de modelo solicitado").into(),
             _ => pending.reason.clone(),
         }),
-        None => selection.reason.as_deref().and_then(|reason| selection_sentence(reason, effective.as_deref(), task, context)),
+        None => selection_sentence(selection, effective.as_deref(), task, context),
     };
     Some(super::TaskModelPresentation {
         requested, effective,
@@ -1545,11 +1563,14 @@ fn stage_facts(task: &Task, context: &RenderContext<'_>) -> Vec<Fact> {
         if let Some(model) = &run.model {
             parts.push(alondra_core::model_label::launched_model_label(&model.model));
         }
-        if let Some(account) = &run.account {
-            parts.push(format!("{} · {}", super::accounts::provider_name(run.provider), account.as_str()));
-        } else if !run.provider.is_claude() {
-            parts.push(super::accounts::provider_name(run.provider).to_owned());
-        }
+        let provider = super::accounts::provider_name(run.provider);
+        parts.push(match &run.account {
+            Some(account) => {
+                let named = context.index.accounts().iter().find(|status| status.provider == run.provider && status.id == *account);
+                format!("{provider} · {}", named.map_or_else(|| account.as_str().to_owned(), |status| status.name.clone()))
+            }
+            None => provider.to_owned(),
+        });
         if let Some(&cents) = costs.and_then(|costs| costs.get(&run.agent.0)) {
             parts.push(super::task_node::cost(cents, lang));
         }
@@ -1563,3 +1584,14 @@ fn stage_facts(task: &Task, context: &RenderContext<'_>) -> Vec<Fact> {
 
 /// The most executions a task's detail lists: the latest ones.
 const MAX_SHOWN_RUNS: usize = 12;
+
+/// Why the task went on in a new session: Claude no longer had the history of its earlier one.
+fn fresh_session(cause: alondra_core::claude_account::MissingHistory, lang: super::Lang) -> &'static str {
+    use alondra_core::claude_account::MissingHistory;
+    match cause {
+        MissingHistory::ProfileFolderMissing => t!(lang, "New session: the account's Claude folder no longer exists", "Sesión nueva: la carpeta de Claude de la cuenta ya no existe"),
+        MissingHistory::ProfileRecreated => t!(lang, "New session: the account's Claude folder was created again and lost the earlier one", "Sesión nueva: la carpeta de Claude de la cuenta se creó de nuevo y perdió la anterior"),
+        MissingHistory::ProfileNotShared => t!(lang, "New session: the account keeps its Claude sessions apart from the shared folder", "Sesión nueva: la cuenta guarda sus sesiones de Claude aparte de la carpeta compartida"),
+        MissingHistory::TranscriptDeleted => t!(lang, "New session: the history of the earlier one was deleted", "Sesión nueva: el historial de la anterior se borró"),
+    }
+}

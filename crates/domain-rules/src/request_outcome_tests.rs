@@ -48,7 +48,7 @@ fn done(s: &mut DomainState, task_id: &str, pr: Option<u64>) {
     let id = format!("final-{task_id}");
     ok(s, Actor::Agent { agent_id: node.as_str().into() }, Command::PresentResult {
         checklist: vec![], attachments: vec![], task_id: task_id.into(), interaction_id: id.as_str().into(), body: "The design".into(),
-        targets: text(), is_final: true, nothing_to_review: false, card: CardSpec::delivery("Review the design", &text(), true),
+        targets: text(), is_final: true, nothing_to_review: false, card: CardSpec::delivery("The design", &text(), true),
     });
     ok(s, user(), Command::AcceptDelivery { presentation_id: id.as_str().into(), targets: text() });
     ok(s, Actor::System, Command::RecordNodeEnd { task_id: task_id.into(), end: NodeEnd::Closed, agent_id: None });
@@ -63,7 +63,7 @@ fn merged(s: &mut DomainState, task_id: &str, number: u64) {
     s.pull_requests.insert(id.clone(), PullRequest {
         id: id.clone(), task_id: task_id.into(), host: "github.com".into(), repository: "owner/repo".into(), number,
         head: "head1".into(), base: "main".into(), state: PrState::Merged, merged_head: Some("head1".into()),
-        allowed_methods: vec![MergeMethod::Squash], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None,
+        allowed_methods: vec![MergeMethod::Squash], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None,
     });
     s.tasks.get_mut(&task_id.into()).unwrap().pr_id = Some(id);
 }
@@ -162,7 +162,7 @@ fn a_request_whose_tasks_are_done_tells_the_user_it_is_done() {
     let card = the_card(&s, "r");
     assert_eq!(card.id.0, DoneCard::id("r"));
     assert_eq!((card.author.clone(), card.card.effective_title()), (Author::System, "Done"));
-    assert_eq!(card.card.why, "Both accounts work and the switch is in Settings.");
+    assert_eq!(card.card.why, "Task design: The design\nTask build: The design");
     let body = DoneCard::from_body(&card.body).unwrap();
     assert_eq!(body.tasks.iter().map(|t| (t.id.as_str(), t.cancelled, t.pr)).collect::<Vec<_>>(),
         [("design", false, None), ("build", false, Some(1290))]);
@@ -179,7 +179,7 @@ fn a_request_with_cancelled_tasks_says_how_much_was_done() {
     cancel(&mut s, "build");
     close(&mut s, "r", None, None);
     let card = the_card(&s, "r");
-    assert_eq!((card.card.effective_title(), card.card.why.as_str()), ("Done in part: 1 of 2 tasks was cancelled", "Review the design"));
+    assert_eq!((card.card.effective_title(), card.card.why.as_str()), ("Done in part: 1 of 2 tasks was cancelled", "Only part of its work was finished; the rest was cancelled."));
 
     let mut s = state();
     asked(&mut s, user(), "r", false);
@@ -187,7 +187,7 @@ fn a_request_with_cancelled_tasks_says_how_much_was_done() {
     cancel(&mut s, "design");
     close(&mut s, "r", Some("Not needed after all"), None);
     let card = the_card(&s, "r");
-    assert_eq!((card.card.effective_title(), card.card.why.as_str()), ("Not done: its task was cancelled", "Not needed after all"));
+    assert_eq!((card.card.effective_title(), card.card.why.as_str()), ("Not done: its task was cancelled", "Nothing of it was finished."));
 }
 
 #[test]
@@ -527,11 +527,11 @@ fn the_orchestrator_never_closes_a_request_of_the_user_without_an_answer_the_use
         request_id: "r-work".into(), answer: answer.map(Into::into), withdrawn: true, title: None, headline: Some("Not needed after all".into()),
         folded_into: None, covered_by: vec![], outcome: Some(CloseOutcome::Withdrawn),
     };
-    let error = exec(&mut s, orchestrator(), withdraw(None)).unwrap_err();
-    assert_eq!(error.code, "close_answer_required", "a withdrawn request with tasks of its own is told why too");
-    exec(&mut s, orchestrator(), withdraw(Some("The design changed and this work no longer applies."))).unwrap();
-    assert_eq!(the_card(&s, "r-work").card.effective_title(), "Not needed after all", "the card says why, never that it is done");
-    assert!(DoneCard::from_body(&the_card(&s, "r-work").body).is_none());
+    exec(&mut s, orchestrator(), withdraw(None)).unwrap();
+    let error = exec(&mut s, orchestrator(), withdraw(Some("The design changed and this work no longer applies."))).unwrap_err();
+    assert_eq!(error.code, "no_effect", "free text cannot replace a recorded task outcome");
+    assert_eq!(the_card(&s, "r-work").card.effective_title(), "Request withdrawn");
+    assert!(DoneCard::from_body(&the_card(&s, "r-work").body).unwrap().withdrawn);
 }
 
 /// The orchestrator always says what came of a Request it closes, and the domain checks it against
@@ -675,4 +675,373 @@ fn a_task_stored_before_creation_was_recorded_reads_as_created_at_zero() {
     stored.as_object_mut().unwrap().remove("created_revision");
     let task: Task = serde_json::from_value(stored).unwrap();
     assert_eq!(task.created_revision, 0);
+}
+
+#[test]
+fn six_cancelled_card_tasks_cannot_report_unwritten_fixes() {
+    let cases = [
+        ("t-card-without-decision", "La tarjeta ya muestra el resultado sin pedir una decisión."),
+        ("t-question-card-short-buttons", "Las opciones de las tarjetas de pregunta usan ahora etiquetas breves."),
+        ("t-pr-registered-in-other-repo", "La tarea ha terminado: el PR ya se registra en el repositorio correcto."),
+        ("t-cards-spanish-i18n-test", "Las tarjetas ya se muestran en español."),
+        ("t-done-card-carries-result", "La tarea ha terminado: la tarjeta «Hecho» ya incluye el resultado."),
+        ("t-question-card-not-review", "Las tarjetas de pregunta ya no se muestran como revisión."),
+    ];
+    let mut s = state();
+    asked(&mut s, user(), "contracts", false);
+    task(&mut s, "t-card-type-contracts", "contracts");
+    let mut false_results = Vec::new();
+    for (id, claim) in cases {
+        asked(&mut s, user(), id, false);
+        task(&mut s, id, id);
+        ok(&mut s, orchestrator(), Command::CancelTask { task_id: id.into(), reason: None });
+        close(&mut s, id, Some(claim), None);
+        let card = the_card(&s, id);
+        let result = DoneCard::from_body(&card.body).unwrap();
+        if result.summary.as_deref().is_some_and(|summary| summary.contains(claim)) || card.card.why.contains(claim) {
+            false_results.push(id);
+        }
+        assert!(result.tasks[0].cancelled);
+        assert!(s.requests[&id.into()].answer.is_none());
+    }
+    assert!(false_results.is_empty(), "cancelled tasks published unwritten fixes: {false_results:?}");
+}
+
+#[test]
+fn legacy_cancelled_outcomes_do_not_display_an_unverified_summary() {
+    let body = serde_json::json!({
+        "request_id": "r",
+        "summary": "La tarea ha terminado: la tarjeta «Hecho» ya incluye el resultado.",
+        "tasks": [{"id": "t", "title": "Mostrar el resultado", "cancelled": true, "pr": null}]
+    }).to_string();
+    let card = DoneCard::from_body(&body).unwrap();
+    for lang in [alondra_core::text::Lang::En, alondra_core::text::Lang::Es] {
+        let (_, why) = card.text(lang);
+        assert!(!why.contains("La tarea ha terminado"));
+    }
+}
+
+#[test]
+fn grouped_cancellations_cannot_claim_unblocking_delivery_or_obsolete_work() {
+    let cases = [
+        ("request-done-8669f8d4", 1, "Ya no queda bloqueada"),
+        ("request-done-99cc5300", 3, "Terminaron todas las tareas y el plan quedó entregado"),
+        ("request-done-9ac15f0f", 1, "El arreglo está hecho, incluida la fila de espera de la cola de Bazel"),
+    ];
+    for (request, count, claim) in cases {
+        let mut s = state();
+        asked(&mut s, user(), request, false);
+        for index in 0..count {
+            let id = format!("{request}-{index}");
+            task(&mut s, &id, request);
+            if count == 3 && index == 0 {
+                done(&mut s, &id, None);
+            } else {
+                ok(&mut s, orchestrator(), Command::CancelTask { task_id: id.into(), reason: None });
+            }
+        }
+        close(&mut s, request, Some(claim), Some("Trabajo terminado"));
+        let interaction = the_card(&s, request);
+        let outcome = DoneCard::from_body(&interaction.body).unwrap();
+        assert!(outcome.tasks.iter().any(|task| task.cancelled));
+        assert!(outcome.summary.is_none());
+        assert!(s.requests[&request.into()].answer.is_none());
+        for lang in [alondra_core::text::Lang::En, alondra_core::text::Lang::Es] {
+            let (title, body) = outcome.text(lang);
+            assert!(!title.contains(claim));
+            assert!(!body.contains(claim));
+        }
+        let mut legacy = outcome;
+        legacy.summary = Some(claim.into());
+        assert!(legacy.full_summary().is_none());
+        for lang in [alondra_core::text::Lang::En, alondra_core::text::Lang::Es] {
+            assert!(!legacy.text(lang).1.contains(claim));
+        }
+    }
+}
+
+fn absorb(source: &str, target: &str) -> Command {
+    serde_json::from_value(serde_json::json!({
+        "kind": "absorb_task", "task_id": source, "into_task": target
+    })).unwrap()
+}
+
+#[test]
+fn absorbed_requests_follow_the_receiving_task_instead_of_closing_as_done() {
+    let ids = [
+        "t-card-without-decision", "t-question-card-short-buttons", "t-pr-registered-in-other-repo",
+        "t-cards-spanish-i18n-test", "t-done-card-carries-result", "t-question-card-not-review",
+    ];
+    let mut s = state();
+    asked(&mut s, user(), "contracts", false);
+    task(&mut s, "t-card-type-contracts", "contracts");
+    s.tasks.get_mut(&TaskId::from("t-card-type-contracts")).unwrap().title = "Contratos de tipos de tarjeta".into();
+    for id in ids {
+        asked(&mut s, user(), id, false);
+        task(&mut s, id, id);
+        ok(&mut s, orchestrator(), absorb(id, "t-card-type-contracts"));
+        assert!(!s.requests[&id.into()].closed);
+        assert!(s.tasks[&id.into()].cancelled());
+        let card = the_card(&s, id);
+        let result = DoneCard::from_body(&card.body).unwrap();
+        let (title, why) = result.text(alondra_core::text::Lang::Es);
+        assert!(title.contains("continúa"), "{title}");
+        assert!(why.contains("Contratos de tipos de tarjeta"), "{why}");
+        let rendered = localized_outcome_text(&s, &card.id, alondra_core::text::Lang::Es);
+        assert!(rendered.contains("El trabajo continúa en otra tarea"), "{rendered}");
+        assert_eq!(result.tasks[0].absorbed_into.as_ref().unwrap().id, "t-card-type-contracts");
+        assert!(!rendered.contains("Not done") && !rendered.contains("Still pending"), "{rendered}");
+        let before = s.clone();
+        let error = exec(&mut s, orchestrator(), Command::CloseRequest { covered_by: vec![], folded_into: None, outcome: Some(CloseOutcome::TasksEnded),
+            request_id: id.into(), answer: Some("La tarea ha terminado y el arreglo está hecho.".into()),
+            withdrawn: false, title: None, headline: None,
+        }).unwrap_err();
+        assert_eq!(error.code, "task_not_active");
+        assert_eq!(s, before);
+    }
+    done(&mut s, "t-card-type-contracts", Some(1290));
+    for id in ids {
+        close(&mut s, id, Some("Invented result"), None);
+        assert!(s.requests[&id.into()].closed);
+        let latest = cards(&s, id).into_iter().filter(|i| !i.withdrawn).max_by_key(|i| i.order).unwrap();
+        let result = DoneCard::from_body(&latest.body).unwrap();
+        assert!(!result.summary.as_deref().unwrap_or("").contains("Invented result"));
+        let (_, line) = DoneCard::task_line(&result.tasks[0], alondra_core::text::Lang::Es);
+        assert!(line.contains("1290"), "{line}");
+        assert!(line.contains("Contratos de tipos de tarjeta"), "{line}");
+    }
+}
+
+fn localized_outcome_text(s: &DomainState, id: &InteractionId, lang: alondra_core::text::Lang) -> String {
+    let card = DoneCard::from_body(&s.interactions[id].body).unwrap();
+    let (title, body) = card.text(lang);
+    let facts: Vec<_> = card.tasks.iter().map(|task| DoneCard::task_line(task, lang)).collect();
+    serde_json::to_string(&(title, body, facts)).unwrap()
+}
+
+#[test]
+fn request_outcomes_name_every_merged_pr_with_its_repository() {
+    let mut s = state();
+    asked(&mut s, user(), "r", false);
+    task(&mut s, "t", "r");
+    done(&mut s, "t", Some(1290));
+    merged(&mut s, "t", 1291);
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().later_prs.push("pr-1290".into());
+    s.pull_requests.get_mut(&PrId::from("pr-1291")).unwrap().repository = "owner/another-repo".into();
+    close(&mut s, "r", Some("Invented result"), None);
+    let result = DoneCard::from_body(&the_card(&s, "r").body).unwrap();
+    let (_, value) = DoneCard::task_line(&result.tasks[0], alondra_core::text::Lang::Es);
+    assert!(value.contains("github.com/owner/repo#1290"), "{value}");
+    assert!(value.contains("github.com/owner/another-repo#1291"), "{value}");
+    assert!(!result.summary.as_deref().unwrap_or("").contains("Invented result"));
+}
+
+#[test]
+fn a_request_outcome_cannot_publish_a_title_or_body_inconsistent_with_its_state() {
+    let mut s = state();
+    asked(&mut s, user(), "r", false);
+    task(&mut s, "t", "r");
+    ok(&mut s, orchestrator(), Command::CancelTask { task_id: "t".into(), reason: None });
+    close(&mut s, "r", None, None);
+    let original = the_card(&s, "r");
+    for change_title in [true, false] {
+        let mut card = original.card.clone();
+        card.system = Some(SystemCard::RequestDone);
+        let mut body = DoneCard::from_body(&original.body).unwrap();
+        if change_title {
+            card.title = Some("Hecho".into());
+        } else {
+            body.summary = Some("El arreglo ya está hecho.".into());
+        }
+        let before = s.clone();
+        let error = exec(&mut s, Actor::System, Command::PublishInformation {
+            interaction_id: "forged-outcome".into(), scope: original.scope.clone(), recipient: Recipient::User,
+            attachments: vec![], body: body.to_body(), card,
+        }).unwrap_err();
+        assert_eq!(error.code, "request_outcome_mismatch");
+        assert_eq!(s, before);
+    }
+}
+
+#[test]
+fn absorptions_reject_missing_targets_self_reference_and_reopening_the_source() {
+    let mut s = state();
+    asked(&mut s, user(), "r", false);
+    task(&mut s, "a", "r");
+    task(&mut s, "b", "r");
+    for command in [absorb("a", "a"), absorb("a", "missing")] {
+        let before = s.clone();
+        assert!(exec(&mut s, orchestrator(), command).is_err());
+        assert_eq!(s, before);
+    }
+    ok(&mut s, orchestrator(), absorb("a", "b"));
+    for command in [absorb("b", "a"), Command::ReopenTask { task_id: "a".into() }] {
+        let before = s.clone();
+        assert!(exec(&mut s, orchestrator(), command).is_err());
+        assert_eq!(s, before);
+    }
+    let encoded = serde_json::to_value(&s).unwrap();
+    let restored: DomainState = serde_json::from_value(encoded.clone()).unwrap();
+    assert_eq!(restored.task_absorptions.get(&TaskId::from("a")), Some(&TaskId::from("b")));
+    let mut older = encoded;
+    older.as_object_mut().unwrap().remove("task_absorptions");
+    let restored: DomainState = serde_json::from_value(older).unwrap();
+    assert!(restored.task_absorptions.is_empty());
+}
+
+#[test]
+fn a_cancelled_receiving_task_never_completes_the_absorbed_work() {
+    let mut s = state();
+    asked(&mut s, user(), "r", false);
+    task(&mut s, "a", "r");
+    asked(&mut s, user(), "receiver", false);
+    task(&mut s, "b", "receiver");
+    ok(&mut s, orchestrator(), absorb("a", "b"));
+    ok(&mut s, orchestrator(), Command::CancelTask { task_id: "b".into(), reason: None });
+    close(&mut s, "r", Some("El arreglo está hecho."), None);
+    let card = cards(&s, "r").into_iter().filter(|i| !i.withdrawn).max_by_key(|i| i.order).unwrap();
+    let body = DoneCard::from_body(&card.body).unwrap();
+    assert!(body.tasks[0].cancelled);
+    assert!(body.summary.is_none());
+    assert_eq!(body.text(alondra_core::text::Lang::Es),
+        ("No se hizo: se canceló su tarea".into(), "No se terminó nada de ella.".into()));
+}
+
+#[test]
+fn mixed_absorbed_and_original_work_never_calls_a_pending_task_done() {
+    let mut s = state();
+    asked(&mut s, user(), "r", false);
+    task(&mut s, "a", "r");
+    task(&mut s, "b", "r");
+    asked(&mut s, user(), "receiver", false);
+    task(&mut s, "c", "receiver");
+    ok(&mut s, orchestrator(), absorb("a", "c"));
+    let result = DoneCard::from_body(&the_card(&s, "r").body).unwrap();
+    let sibling = result.tasks.iter().find(|task| task.id == "b").unwrap();
+    assert_eq!(DoneCard::task_line(sibling, alondra_core::text::Lang::Es).0, "Pendiente");
+    let (title, why) = result.text(alondra_core::text::Lang::Es);
+    assert_eq!(title, "El trabajo sigue pendiente");
+    assert!(why.contains("Task b") && why.contains("Task c"), "{why}");
+    done(&mut s, "c", None);
+    let latest = cards(&s, "r").into_iter().filter(|i| !i.withdrawn).max_by_key(|i| i.order).unwrap();
+    let result = DoneCard::from_body(&latest.body).unwrap();
+    let (_, why) = result.text(alondra_core::text::Lang::Es);
+    assert!(why.contains("Task b"), "{why}");
+    assert!(!why.contains("en ."), "{why}");
+}
+
+#[test]
+fn absorbed_work_waits_for_every_continuation_not_just_the_first_one() {
+    let mut s = state();
+    asked(&mut s, user(), "original", false);
+    task(&mut s, "a", "original");
+    asked(&mut s, user(), "receiver", false);
+    task(&mut s, "b", "receiver");
+    ok(&mut s, orchestrator(), absorb("a", "b"));
+    for id in ["c", "d"] {
+        ok(&mut s, orchestrator(), Command::CreateTask { priority: Default::default(),
+            task_id: id.into(), request_id: "receiver".into(), title: id.into(), continues: Some("b".into()),
+            plan_items: None, agent_id: None, review_prs: false, dependencies: BTreeSet::new(), stack: None,
+            launch: Some(LaunchPlan::new("node", "/tmp/project")),
+        });
+    }
+    ok(&mut s, orchestrator(), Command::CancelTask { task_id: "b".into(), reason: None });
+    done(&mut s, "c", None);
+    let before = s.clone();
+    let error = exec(&mut s, orchestrator(), Command::CloseRequest { covered_by: vec![], folded_into: None, outcome: Some(CloseOutcome::TasksEnded),
+        request_id: "original".into(), answer: None, withdrawn: false, title: None, headline: None,
+    }).unwrap_err();
+    assert_eq!(error.code, "task_not_active");
+    assert_eq!(s, before);
+    done(&mut s, "d", None);
+    close(&mut s, "original", None, None);
+    assert!(s.requests[&"original".into()].closed);
+}
+
+#[test]
+fn reopening_receiving_work_makes_a_closed_absorbed_request_pending_again() {
+    let mut s = state();
+    asked(&mut s, user(), "original", false);
+    task(&mut s, "a", "original");
+    asked(&mut s, user(), "receiver", false);
+    task(&mut s, "b", "receiver");
+    ok(&mut s, orchestrator(), absorb("a", "b"));
+    done(&mut s, "b", None);
+    close(&mut s, "original", None, None);
+    assert!(s.requests[&"original".into()].closed);
+    ok(&mut s, user(), Command::ReopenTask { task_id: "b".into() });
+    assert!(!s.requests[&"original".into()].closed);
+    assert!(s.requests[&"original".into()].answer.is_none());
+    let card = cards(&s, "original").into_iter().filter(|i| !i.withdrawn).max_by_key(|i| i.order).unwrap();
+    assert!(DoneCard::from_body(&card.body).unwrap().tasks[0].pending);
+    let node: AgentId = "second-node".into();
+    ok(&mut s, Actor::System, Command::RegisterAgent { agent_id: node.clone(), name: "node".into(), at: 0 });
+    ok(&mut s, orchestrator(), Command::AssignTask { task_id: "b".into(), agent_id: node.clone(), model: None });
+    ok(&mut s, Actor::Agent { agent_id: node }, Command::PresentResult {
+        task_id: "b".into(), interaction_id: "second-result".into(), body: "Updated result".into(),
+        targets: text(), is_final: true, nothing_to_review: false, attachments: vec![], checklist: vec![],
+        card: CardSpec::delivery("Review the updated result", &text(), true),
+    });
+    ok(&mut s, user(), Command::AcceptDelivery { presentation_id: "second-result".into(), targets: text() });
+    ok(&mut s, Actor::System, Command::RecordNodeEnd { task_id: "b".into(), end: NodeEnd::Closed, agent_id: None });
+    close(&mut s, "original", None, None);
+    assert!(s.requests[&"original".into()].closed);
+}
+
+#[test]
+fn an_active_original_task_stays_pending_after_its_continuation_finishes() {
+    let mut s = state();
+    asked(&mut s, user(), "r", false);
+    task(&mut s, "a", "r");
+    task(&mut s, "b", "r");
+    asked(&mut s, user(), "receiver", false);
+    task(&mut s, "z", "receiver");
+    ok(&mut s, orchestrator(), absorb("a", "z"));
+    ok(&mut s, orchestrator(), Command::CreateTask { priority: Default::default(),
+        task_id: "c".into(), request_id: "r".into(), title: "Continuation".into(), continues: Some("b".into()),
+        plan_items: None, agent_id: None, review_prs: false, dependencies: BTreeSet::new(), stack: None,
+        launch: Some(LaunchPlan::new("node", "/tmp/project")),
+    });
+    done(&mut s, "c", None);
+    done(&mut s, "z", None);
+    let card = cards(&s, "r").into_iter().filter(|i| !i.withdrawn).max_by_key(|i| i.order).unwrap();
+    let result = DoneCard::from_body(&card.body).unwrap();
+    assert!(result.tasks.iter().any(|task| task.id == "b" && task.pending));
+    assert_eq!(result.text(alondra_core::text::Lang::Es).0, "El trabajo sigue pendiente");
+    assert_eq!(result.tasks.iter().filter(|task| task.id == "c").count(), 1);
+}
+
+#[test]
+fn two_sources_absorbed_into_one_task_keep_both_sources_and_one_delivery_summary() {
+    let mut s = state();
+    asked(&mut s, user(), "r", false);
+    for id in ["a", "b"] { task(&mut s, id, "r"); }
+    asked(&mut s, user(), "receiver", false);
+    task(&mut s, "c", "receiver");
+    for id in ["a", "b"] { ok(&mut s, orchestrator(), absorb(id, "c")); }
+    done(&mut s, "c", None);
+    close(&mut s, "r", None, None);
+    let card = cards(&s, "r").into_iter().filter(|i| !i.withdrawn).max_by_key(|i| i.order).unwrap();
+    let result = DoneCard::from_body(&card.body).unwrap();
+    let sources: BTreeSet<_> = result.tasks.iter().map(|task| task.id.as_str()).collect();
+    assert_eq!(sources, BTreeSet::from(["a", "b"]));
+    assert_eq!(result.summary.as_deref().unwrap().matches("The design").count(), 1);
+}
+
+#[test]
+fn withdrawing_a_request_with_cancelled_tasks_cannot_publish_a_fabricated_fix() {
+    let mut s = state();
+    asked(&mut s, user(), "r", false);
+    task(&mut s, "t", "r");
+    ok(&mut s, orchestrator(), Command::CancelTask { task_id: "t".into(), reason: None });
+    ok(&mut s, orchestrator(), Command::CloseRequest {
+        request_id: "r".into(), answer: Some("El arreglo ya está hecho".into()), headline: Some("Hecho".into()),
+        withdrawn: true, outcome: Some(CloseOutcome::Withdrawn), title: None, folded_into: None, covered_by: vec![],
+    });
+    let card = the_card(&s, "r");
+    let outcome = DoneCard::from_body(&card.body).unwrap();
+    assert!(outcome.withdrawn && outcome.tasks[0].cancelled);
+    assert_eq!(outcome.text(alondra_core::text::Lang::Es).0, "Petición retirada");
+    assert!(!card.body.contains("El arreglo ya está hecho"));
+    assert!(s.requests[&"r".into()].answer.is_none());
 }

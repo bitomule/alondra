@@ -73,6 +73,7 @@ const TASK_MODELS: &str = "CREATE TABLE IF NOT EXISTS task_models(task_id TEXT P
 /// sign-in; created on every open like task_models.
 const TASK_ACCOUNTS: &str = "CREATE TABLE IF NOT EXISTS task_accounts(task_id TEXT PRIMARY KEY REFERENCES tasks(id), account TEXT NOT NULL CHECK(length(account)>0));";
 /// What GitHub last said of merging each PR, for the head it names; created on every open like task_models.
+const BRANCH_REFRESHES: &str = "CREATE TABLE IF NOT EXISTS branch_refreshes(pr_id TEXT PRIMARY KEY, from_head TEXT NOT NULL CHECK(length(from_head)>0), to_head TEXT NOT NULL CHECK(length(to_head)>0), state TEXT NOT NULL CHECK(state IN ('planned','pushed','settled','dropped')));";
 const MERGE_VERDICTS: &str = "CREATE TABLE IF NOT EXISTS merge_verdicts(pr_id TEXT PRIMARY KEY, head TEXT NOT NULL CHECK(length(head)>0), verdict TEXT NOT NULL CHECK(json_valid(verdict)));";
 const TASK_USER_INPUTS: &str = "CREATE TABLE IF NOT EXISTS task_user_inputs(task_id TEXT PRIMARY KEY REFERENCES tasks(id), inputs TEXT NOT NULL CHECK(json_valid(inputs)));";
 /// The project each Task belongs to, set when it was created; created on every open like task_models.
@@ -85,7 +86,11 @@ const REQUEST_FOLDS: &str = "CREATE TABLE IF NOT EXISTS request_folds(request_id
 /// The revision the orchestrator's current batch started from.
 const ORCHESTRATOR_BATCH: &str = "CREATE TABLE IF NOT EXISTS orchestrator_batch(singleton INTEGER PRIMARY KEY CHECK(singleton=1), base INTEGER NOT NULL CHECK(base>0));";
 pub(crate) const TASK_CONTINUATIONS: &str = "CREATE TABLE IF NOT EXISTS task_continuations(task_id TEXT PRIMARY KEY REFERENCES tasks(id), continues TEXT NOT NULL REFERENCES tasks(id));";
+const TASK_ABSORPTIONS: &str = "CREATE TABLE IF NOT EXISTS task_absorptions(task_id TEXT PRIMARY KEY REFERENCES tasks(id), into_task TEXT NOT NULL REFERENCES tasks(id), CHECK(task_id<>into_task));";
 const TASK_PROJECTS: &str = "CREATE TABLE IF NOT EXISTS task_projects(task_id TEXT PRIMARY KEY REFERENCES tasks(id), project TEXT NOT NULL CHECK(length(trim(project))>0));";
+/// The head branch GitHub names for each pull request, by which a task's worktrees made without
+/// Alondra are found. Kept outside the domain state, like task_models.
+const PR_BRANCHES: &str = "CREATE TABLE IF NOT EXISTS pr_branches(pr_id TEXT PRIMARY KEY, branch TEXT NOT NULL);";
 const MODEL_METRICS: &str = include_str!("model_metrics.sql");
 /// How many turn ends in a row Alondra held back for a Task, since its node last delivered or
 /// asked (`marker`, the order of that card). Kept outside the domain state, like task_models.
@@ -114,6 +119,7 @@ CREATE TABLE IF NOT EXISTS account_usage(provider TEXT NOT NULL, account TEXT NO
 CREATE TABLE IF NOT EXISTS account_distribution(singleton INTEGER PRIMARY KEY CHECK(singleton=1), policy TEXT NOT NULL CHECK(policy IN('margin','chain')), move_when_exhausted INTEGER NOT NULL CHECK(move_when_exhausted IN(0,1)));";
 /// How this Mac merges PRs, as the user set it in Settings; no row is the default, squash.
 const MERGE_METHOD: &str = "CREATE TABLE IF NOT EXISTS merge_method(singleton INTEGER PRIMARY KEY CHECK(singleton=1), method TEXT NOT NULL CHECK(method IN('squash','merge','rebase')));";
+const DISK_ROOM: &str = "CREATE TABLE IF NOT EXISTS disk_room(singleton INTEGER PRIMARY KEY CHECK(singleton=1), short INTEGER NOT NULL CHECK(short IN(0,1)));";
 /// How nodes bring their PR's base into their branch, as the user set it in Settings; no row is the default, rebase.
 const BRANCH_UPDATE: &str = "CREATE TABLE IF NOT EXISTS branch_update(singleton INTEGER PRIMARY KEY CHECK(singleton=1), method TEXT NOT NULL CHECK(method IN('rebase','merge')));";
 /// What each node said last as a turn of it ended; created on every open like task_models.
@@ -181,6 +187,8 @@ const TASK_POST_MERGE_WORK: &str = "CREATE TABLE IF NOT EXISTS task_post_merge_w
 /// created on every open like task_relations.
 const TASK_POST_MERGE_TURNS: &str = "CREATE TABLE IF NOT EXISTS task_post_merge_turns(\
  task_id TEXT PRIMARY KEY REFERENCES task_post_merge_work(task_id));";
+/// The pull requests whose merge ended a task, kept beside its wrap-up.
+const TASK_MERGED_ENDS: &str = "CREATE TABLE IF NOT EXISTS task_merged_ends(task_id TEXT PRIMARY KEY REFERENCES tasks(id), pull_requests TEXT NOT NULL);";
 /// How the node's turns went since Alondra asked it to clean up, kept beside the task's wrap-up;
 /// created on every open like task_relations.
 const TASK_CLEANUP_TURNS: &str = "CREATE TABLE IF NOT EXISTS task_cleanup_turns(\
@@ -696,11 +704,14 @@ impl DomainStore {
         tx.execute_batch(batch_effects::SCHEMA)?;
         tx.execute_batch(TASK_PROJECTS)?;
         tx.execute_batch(TASK_CONTINUATIONS)?;
+        tx.execute_batch(TASK_ABSORPTIONS)?;
         tx.execute_batch(TASK_CREATIONS)?;
         tx.execute_batch(TASK_USER_INPUTS)?;
         tx.execute_batch(MERGE_VERDICTS)?;
+        tx.execute_batch(BRANCH_REFRESHES)?;
         tx.execute_batch(NODE_LAST_WORDS)?;
         tx.execute_batch(STOPPED_NODES)?;
+        tx.execute_batch(PR_BRANCHES)?;
         tx.execute_batch(MODEL_METRICS)?;
         tx.execute_batch(sdd_record::SCHEMA)?;
         model_metrics::add_routing_columns(&tx)?;
@@ -734,6 +745,7 @@ impl DomainStore {
         tx.execute_batch(TASK_POST_MERGE_WORK)?;
         tx.execute_batch(TASK_POST_MERGE_TURNS)?;
         tx.execute_batch(TASK_CLEANUP_TURNS)?;
+        tx.execute_batch(TASK_MERGED_ENDS)?;
         tx.execute_batch(TASK_PRIORITIES)?;
         tx.execute_batch(TASK_QUEUE_PAUSES)?;
         tx.execute_batch(TASK_STALLS)?;
@@ -748,6 +760,7 @@ impl DomainStore {
         tx.execute_batch(ACCOUNTS)?;
         tx.execute_batch(MERGE_METHOD)?;
         tx.execute_batch(BRANCH_UPDATE)?;
+        tx.execute_batch(DISK_ROOM)?;
         tx.execute_batch(LAUNCH_QUEUE)?;
         tx.execute_batch(TASK_CLOSINGS)?;
         tx.execute_batch(POST_MERGE_CHECKS)?;
@@ -1323,6 +1336,16 @@ impl DomainStore {
     pub fn task_worktree(&self, task_id: &TaskId) -> Result<Option<String>> {
         Ok(self.conn.query_row("SELECT dir FROM task_worktrees WHERE task_id=?1", [&task_id.0], |row| row.get(0)).optional()?)
     }
+    pub fn pr_branches(&self) -> Result<std::collections::BTreeMap<alondra_domain_model::PrId, String>> {
+        let mut query = self.conn.prepare("SELECT pr_id,branch FROM pr_branches")?;
+        let rows = query.query_map([], |row| Ok((alondra_domain_model::PrId(row.get(0)?), row.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+    pub fn record_pr_branch(&mut self, pr: &alondra_domain_model::PrId, branch: &str) -> Result<()> {
+        self.conn.execute("INSERT INTO pr_branches(pr_id,branch) VALUES(?1,?2) ON CONFLICT(pr_id) DO UPDATE SET branch=excluded.branch WHERE branch<>excluded.branch",
+            params![pr.0, branch])?;
+        Ok(())
+    }
     pub fn task_worktrees(&self) -> Result<Vec<(TaskId, String)>> {
         let mut query = self.conn.prepare("SELECT task_id,dir FROM task_worktrees ORDER BY task_id")?;
         let rows = query.query_map([], |row| Ok((TaskId(row.get(0)?), row.get(1)?)))?;
@@ -1551,7 +1574,7 @@ impl DomainStore {
         let tx = self.conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         let (state, _, _) = state_in(&self.cached, &tx)?;
         let Some(task) = state.tasks.get(task_id) else { return Ok(false) };
-        if !task.cancelled() && (!task.pending_user_inputs.is_empty() || !state.finished(task) || !state.in_cleanup(task)) {
+        if !task.cancelled() && task.wrap_up.work_merged.is_empty() && (!task.pending_user_inputs.is_empty() || !state.finished(task) || !state.in_cleanup(task)) {
             return Ok(false);
         }
         let claimed = tx.execute("UPDATE task_closings SET rm_started_at=?2 WHERE task_id=?1", params![task_id.0, now])? == 1;
@@ -1971,6 +1994,8 @@ mod tests;
 mod write_cost_tests;
 #[cfg(test)]
 mod pr_identity_tests;
+#[cfg(test)]
+mod branch_refresh_tests;
 pub mod retention_fixtures;
 #[path = "load_bench.rs"]
 pub mod load_bench;

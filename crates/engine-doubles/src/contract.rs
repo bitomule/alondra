@@ -19,13 +19,16 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-/// A missing path has no space; a real folder has sane space.
+/// A missing path has no space; a real folder has sane space, and a path that does not exist yet
+/// is on the volume of the folder it would be in.
 pub fn disk(disk: &dyn Disk) {
     let scratch = Directory::new();
     std::fs::create_dir_all(&scratch).unwrap();
     assert_eq!(disk.space(&scratch.join("missing")), None, "a missing path has no space");
     let space = disk.space(&scratch).expect("a real folder is on a volume");
     assert!(space.total > 0 && space.free <= space.total && space.usable() >= space.free, "{space:?}");
+    let volume = disk.volume(&scratch).expect("a real folder is on a volume that takes builds");
+    assert_eq!(disk.volume(&scratch.join("missing/file")).map(|missing| missing.mount), Some(volume.mount));
 }
 
 /// A sample of the Mac holds gauges that fit together: memory within what it has, the own disk's
@@ -261,6 +264,39 @@ pub fn saved_work(worktrees: &dyn Worktrees, saving: &Saving) {
     assert_eq!(ready(worktrees.unsaved(&pushed)).unwrap(), None, "pushed work is saved");
     assert!(matches!(ready(worktrees.discard_worktree(&pushed, false)).unwrap(), TaskWorktree::Removed { .. }));
     assert!(!(saving.branch_exists)(&repo, "worktree-u"), "a branch whose commits a remote has goes with its worktree");
+}
+
+/// How a contract test makes a task's worktree and commits in it, returning the commit's id.
+pub struct Squashing<'a> {
+    pub task_worktree: &'a dyn Fn(&Path, &str) -> PathBuf,
+    pub local_commit: &'a dyn Fn(&Path) -> String,
+}
+
+/// The worktrees git lists include a task's until it is removed; a commit that no remote has but a
+/// saved head names, as a squash-merged pull request's head does, is not held; a linked worktree
+/// removed is no longer listed and the main checkout always is.
+pub fn squash_merged_and_removed(worktrees: &dyn Worktrees, squashing: &Squashing) {
+    let scratch = Directory::new();
+    let dir = (squashing.task_worktree)(&scratch, "t");
+    let repo = scratch.join("repo");
+    let listed = |repository: &Path| -> Vec<(PathBuf, bool)> {
+        ready(worktrees.list(repository)).unwrap().into_iter()
+            .map(|entry| (entry.path.canonicalize().unwrap_or(entry.path), entry.main)).collect()
+    };
+    let top = dir.canonicalize().unwrap();
+    assert!(listed(&repo).contains(&(top.clone(), false)), "git lists the task's worktree as a linked one");
+    assert!(listed(&repo).iter().any(|(_, main)| *main), "and the main checkout");
+
+    let tip = (squashing.local_commit)(&dir);
+    assert_eq!(ready(worktrees.held(&dir, &[])).unwrap().commits, 1, "a commit no remote has is held");
+    assert!(ready(worktrees.held(&dir, &[tip])).unwrap().nothing(), "a commit a saved head names is not held");
+
+    assert!(matches!(ready(worktrees.remove_linked(&repo)).unwrap(), TaskWorktree::NotAlondras), "a main checkout is never removed");
+    assert!(matches!(ready(worktrees.remove_linked(&dir)).unwrap(), TaskWorktree::Removed { .. }));
+    assert!(!dir.exists());
+    assert!(!listed(&repo).iter().any(|(path, _)| *path == top), "git no longer lists a removed worktree");
+    assert!(listed(&repo).iter().any(|(_, main)| *main), "the main checkout stays listed");
+    assert!(matches!(ready(worktrees.remove_linked(&dir)).unwrap(), TaskWorktree::Absent));
 }
 
 /// How a contract test makes a task's worktree in a repository with no remote, commits in it, and

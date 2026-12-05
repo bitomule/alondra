@@ -887,6 +887,10 @@ pub(super) enum EventRecord {
         cleanup: String,
         post_merge: Option<String>,
     },
+    WorkMerged {
+        cleanup: String,
+        pull_requests: Vec<String>,
+    },
     DrainObserved {
         obligation: DrainRecord,
     },
@@ -1055,6 +1059,10 @@ impl From<&Event> for EventRecord {
                 cleanup: cleanup.as_str().to_owned(),
                 post_merge: post_merge.as_ref().map(|value| value.as_str().to_owned()),
             },
+            Event::WorkMerged { cleanup, pull_requests } => Self::WorkMerged {
+                cleanup: cleanup.as_str().to_owned(),
+                pull_requests: pull_requests.clone(),
+            },
             Event::DrainObserved { obligation } => Self::DrainObserved {
                 obligation: DrainRecord::from(obligation),
             },
@@ -1164,6 +1172,7 @@ impl EventRecord {
             Self::EndPause { .. } => "EndPause",
             Self::RecoveryEnded { .. } => "RecoveryEnded",
             Self::Finish { .. } => "Finish",
+            Self::WorkMerged { .. } => "WorkMerged",
             Self::DrainObserved { .. } => "DrainObserved",
             Self::PostMergeDeclared { .. } => "PostMergeDeclared",
             Self::PostMergeEnded { .. } => "PostMergeEnded",
@@ -1286,6 +1295,10 @@ impl EventRecord {
                 post_merge: post_merge
                     .map(|value| OperationId::new(value).map_err(Error::from))
                     .transpose()?,
+            },
+            EventRecord::WorkMerged { cleanup, pull_requests } => Event::WorkMerged {
+                cleanup: OperationId::new(cleanup).map_err(Error::from)?,
+                pull_requests,
             },
             EventRecord::DrainObserved { obligation } => Event::DrainObserved {
                 obligation: obligation.decode()?,
@@ -1602,6 +1615,13 @@ mod tests {
                 intent: FinishIntent::Complete,
                 cleanup: OperationId::new("cleanup").unwrap(),
                 post_merge: Some(OperationId::new("post_merge").unwrap()),
+            },
+        );
+        roundtrip(
+            &current,
+            Event::WorkMerged {
+                cleanup: OperationId::new("cleanup").unwrap(),
+                pull_requests: vec!["example/repo#7".into()],
             },
         );
         roundtrip(

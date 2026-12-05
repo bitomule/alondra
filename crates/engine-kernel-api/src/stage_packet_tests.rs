@@ -83,7 +83,7 @@ fn hand_over(s: &mut DomainState, task: &str, agent: &str, generation: u64) {
     let pending = PendingTaskSelection { account: AccountKey::native(Provider::Claude),
         model: ModelSelection { model: ModelKey { provider: Provider::Claude, model: "sonnet".into() }, reasoning_effort: None, catalog_revision: "catalog".into() },
         reason: "The next role takes the task over".into() };
-    must(s, Actor::System, Command::BeginStageHandover { task_id: task.into(), expected_selection, transition: format!("stage-{generation}"), pending });
+    must(s, Actor::System, Command::BeginStageHandover { task_id: task.into(), expected_selection, transition: format!("stage-{generation}"), pending, trial_arm: None });
     must(s, Actor::System, Command::RecordHostEnded { task_id: task.into(), generation: generation - 1, resumes: false, ended_work: vec![], by_alondra: true });
     admit(s, task, agent, generation);
 }
@@ -176,6 +176,53 @@ fn specs_a_project_keeps_out_of_the_repository_go_to_the_tasks_folder() {
     assert!(packet.contains(&format!("{FOLDER}/specs/specs/billing/partial.feature")), "{packet}");
     assert!(packet.contains("do not commit them"), "{packet}");
     assert!(!packet.contains("Part of an order"), "{packet}");
+}
+
+/// The implementer at `generation` asks for a change with `reason`, a new author drafts it as
+/// `text` of partial refunds, a new implementer takes over and the user decides it with `words`
+/// (no decision when `option` is `None`). The generation of the implementer at work after it.
+fn change(s: &mut DomainState, generation: u64, id: &str, reason: &str, text: &str, option: Option<&str>, words: &str) -> u64 {
+    let implementer = format!("i{generation}");
+    must(s, node(&implementer), Command::RequestSpecChange { task_id: "t-refund".into(), reason: reason.into() });
+    let author = format!("a{}", generation + 1);
+    hand_over(s, "t-refund", &author, generation + 1);
+    let check = SpecCheck { mode: SpecMode::Committed, ..Default::default() };
+    must(s, node(&author), Command::ProposeAmendment { task_id: "t-refund".into(), amendment_id: id.into(), files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(text.into()))], check });
+    hand_over(s, "t-refund", &format!("i{}", generation + 2), generation + 2);
+    if let Some(option) = option {
+        let inputs = BTreeMap::from([(ANSWER_TEXT.to_owned(), InputValue::Text(words.into()))]);
+        must(s, user(), Command::AnswerQuestion { attachments: vec![], interaction_id: InteractionId(format!("spec-amendment-t-refund-{id}")), option_id: option.into(), inputs });
+        if !s.tasks[&task_id("t-refund")].specs.due().is_empty() {
+            written(s, "t-refund");
+        }
+    }
+    generation + 2
+}
+
+// spec: stage-handover.packet/every-change-of-specs
+#[test]
+fn the_packet_says_where_every_change_of_the_specs_stands() {
+    let mut s = authoring("t-refund", "Let customers get part of an order refunded");
+    propose(&mut s, "t-refund", SpecMode::Committed, &[(PARTIAL_PATH, PARTIAL)]);
+    approve(&mut s, "t-refund", PLAN);
+    written(&mut s, "t-refund");
+    hand_over(&mut s, "t-refund", "i2", 2);
+    let zero = format!("{PARTIAL}\n  @id:zero\n  Scenario: Nothing to refund\n    Given a paid order of 30 EUR\n    When 0 EUR are refunded\n    Then the refund is refused\n");
+    let generation = change(&mut s, 2, "a1", "A refund of zero is not covered", &zero, Some("approve"), "Yes, refuse zero");
+    let shipping = zero.replace("Part of an order comes back.", "Part of an order comes back, shipping too.");
+    let generation = change(&mut s, generation, "a2", "Shipping comes back too", &shipping, Some("reject"), "Zero never happens");
+    change(&mut s, generation, "a3", "A refund in two parts", &shipping, None, "");
+    let packet = packet(&s, "t-refund", ExecutionRole::Implementer);
+    let line = |id: &str| packet.lines().find(|line| line.starts_with(&format!("- {id} "))).unwrap_or_else(|| panic!("no line for {id}: {packet}")).to_owned();
+    let approved = line("a1");
+    assert!(approved.contains("approved") && approved.contains("Yes, refuse zero") && approved.contains("Its files are in the worktree") && approved.contains(PARTIAL_PATH), "{approved}");
+    let rejected = line("a2");
+    assert!(rejected.contains("rejected") && rejected.contains("Zero never happens") && rejected.contains("stay as they are"), "{rejected}");
+    assert!(packet.contains("## A change of specs waits for the user (a3)") && packet.contains("Alondra tells you what the user decided"), "{packet}");
+    let record = file(&s, "t-refund", RECORD_FILE);
+    for (id, words) in [("a1", "Yes, refuse zero"), ("a2", "Zero never happens")] {
+        assert!(record.lines().any(|line| line.contains(&format!("spec-amendment-t-refund-{id}")) && line.contains(words)), "the record holds the answer on {id}: {record}");
+    }
 }
 
 // spec: stage-handover.packet/failed-validations-whole

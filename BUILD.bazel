@@ -1,6 +1,8 @@
 load("//bazel/rules:tree.bzl", "repo_tree")
 exports_files(["Cargo.toml", "Cargo.lock", "clippy.toml"])
 
+exports_files(["MODULE.bazel"], visibility = ["//tools:__pkg__"])
+
 exports_files(["LICENSE.md", "THIRD_PARTY_NOTICES.md", "version.bzl"], visibility = ["//deploy/brew:__pkg__"])
 
 # What `//tools:licenses_test` reads: the license, its notices and the lockfiles they come from.
@@ -31,16 +33,13 @@ exports_files(
 )
 
 exports_files(
-    [
-        ".mustsignore",
-        "MUSTS.yml",
-    ],
-    visibility = ["//tools:__pkg__"],
+    ["alondra.toml", "specs/spec-engine/surface.txt"],
+    visibility = ["//crates/spec-engine:__pkg__", "//tools:__pkg__"],
 )
 
 exports_files(
-    ["alondra.toml", "specs/spec-engine/surface.txt"],
-    visibility = ["//crates/spec-engine:__pkg__"],
+    ["specs/legacy/boundary.toml"],
+    visibility = ["//tools:__pkg__"],
 )
 
 # What `alondra.toml` names: the specs with their ledger, the decisions and the reference prose,
@@ -56,7 +55,12 @@ filegroup(
         "docs/architecture/specs.md",
         "docs/architecture/state-machines.md",
         "plugin/skills/spec-validation/SKILL.md",
+        "docs/captures/tui-inline-images/*",
+        "docs/on-your-mac.md",
     ]) + [
+        "//tools:files",
+        "//tools/sandbox:files",
+        "plugin-orchestrator/skills/alondra-orchestrator/SKILL.md",
         "//apple/Testing/MacSnapshots:account_usage_captures",
         "//apple:account_usage_files",
         "//crates/cli-tui:account_usage_files",
@@ -68,20 +72,45 @@ filegroup(
         "//apple/Testing/MacSnapshots:delivery_card_files",
         "//apple/Testing/Snapshots:delivery_card_files",
         "//crates/cli-tui:delivery_card_files",
+        "//crates/alondra:spec_cli_files",
+        "//crates/spec-cli:spec_cli_files",
         "//crates/cli:sdd_record_files",
         "//crates/core:sdd_record_files",
         "//crates/domain-model:sdd_record_files",
+        "//crates/domain-rules:sdd_record_files",
+        "//crates/engine-kernel:sdd_record_files",
+        "//crates/engine-sdk:sdd_record_files",
         "//crates/store-sqlite:sdd_record_files",
+        "//crates/view-model:delivery_card_files",
+        "//crates/cli-mcp:node_calls_files",
+        "//crates/daemon-server:node_calls_files",
         "//crates/daemon-server:task_flow_files",
         "//crates/domain-model:task_flow_files",
+        "//crates/engine-github:task_flow_files",
+        "//crates/engine-orchestrator:task_flow_files",
         "//crates/engine-ports:task_flow_files",
         "//crates/engine-admission:disk_gate_files",
+        "//crates/core:disk_gate_files",
+        "//crates/view-model:disk_gate_files",
+        "//crates/domain-model:disk_gate_files",
+        "//crates/cli-mcp:disk_gate_files",
+        "plugin/skills/alondra/SKILL.md",
+        "//crates/system:disk_gate_files",
+        "//crates/engine-doubles:disk_gate_files",
+        "//crates/engine-ports:disk_gate_files",
+        "//crates/scenarios:disk_gate_files",
+        "//crates/daemon-server:disk_gate_files",
         "//crates/domain-rules:task_flow_files",
+        "//crates/provider-claude:task_flow_files",
         "//crates/scenarios:task_flow_files",
         "//crates/engine-kernel-api:stage_handover_files",
         "//crates/engine-sdk:stage_handover_files",
+        "//crates/engine-sdk:spec_writes_files",
+        "//crates/engine-sdk:task_flow_files",
         "//crates/store:stage_handover_files",
         "//crates/views:account_usage_files",
+        "//crates/daemon-engine:account_usage_files",
+        "//crates/engine-sdk:account_usage_files",
         "//crates/daemon-engine:usage_hold_files",
         "//crates/domain-model:usage_hold_files",
         "//crates/domain-rules:usage_hold_files",
@@ -90,6 +119,7 @@ filegroup(
         "//crates/views:delivery_card_files",
         "//crates/cli-tui:settings_screen_files",
         "//crates/cli-tui:tui_help_gauges_files",
+        "//crates/cli-tui:tui_images_files",
         "//crates/cli-tui:tui_quit_files",
         "//crates/view-model:metrics_report_files",
         "//crates/views:metrics_report_files",
@@ -99,12 +129,36 @@ filegroup(
         "//crates/views:task_screens_files",
         "//crates/cli-tui:new_request_composer_files",
         "//crates/cli-tui:task_screens_files",
+        "//crates/alondra:task_screens_files",
         "//crates/cli-tui:tui_commands_files",
         "//crates/views:task_specs_screen_files",
         "//crates/domain-model:problem_cards_files",
         "//crates/domain-rules:problem_cards_files",
         "//crates/views:problem_cards_files",
+        "docs/architecture/worktrees.md",
+        "docs/architecture/task-states.md",
+        "//crates/domain:task_close_files",
+        "//crates/domain-model:task_close_files",
+        "//crates/domain-rules:task_close_files",
+        "//crates/engine-github:task_close_files",
+        "//crates/engine-ports:task_close_files",
+        "//crates/engine-sdk:task_close_files",
+        "//crates/engine-worktrees:task_close_files",
+        "//crates/scenarios:task_close_files",
+        "//crates/system:task_close_files",
+        "//crates/views:view_protocol_files",
+        "//crates/view-model:view_protocol_files",
+        "//crates/view-model:task_specs_screen_files",
         "//crates/system:spec_reading_files",
+        "//crates/system:branch_update_files",
+        "//crates/engine-ports:branch_update_files",
+        "//crates/engine-doubles:branch_update_files",
+        "//crates/daemon-server:branch_update_files",
+        "//crates/domain-model:branch_update_files",
+        "//crates/engine-github:branch_update_files",
+        "//crates/scenarios:branch_update_files",
+        "//crates/domain-rules:branch_update_files",
+        "//crates/store-sqlite:branch_update_files",
     ],
     visibility = ["//crates/spec-engine:__pkg__"],
 )
@@ -122,7 +176,7 @@ exports_files(
 )
 
 exports_files(
-    ["docs/architecture/cards.md", "specs/task-flow/boundary.toml"],
+    ["docs/architecture/cards.md", "specs/task-close/boundary.toml", "specs/task-flow/boundary.toml"],
     visibility = ["//crates/domain-rules:__pkg__"],
 )
 
@@ -137,12 +191,17 @@ exports_files(
 )
 
 exports_files(
+    ["specs/spec-writes/boundary.toml"],
+    visibility = ["//crates/engine-sdk:__pkg__"],
+)
+
+exports_files(
     ["specs/account-usage/boundary.toml"],
     visibility = ["//crates/views:__pkg__"],
 )
 
 exports_files(
-    ["specs/task-specs-screen/boundary.toml", "specs/problem-cards/boundary.toml"],
+    ["specs/task-specs-screen/boundary.toml", "specs/problem-cards/boundary.toml", "specs/view-protocol/boundary.toml"],
     visibility = ["//crates/views:__pkg__"],
 )
 
@@ -162,12 +221,17 @@ exports_files(
 )
 
 exports_files(
+    ["specs/branch-update/boundary.toml"],
+    visibility = ["//crates/system:__pkg__"],
+)
+
+exports_files(
     ["specs/metrics-report/boundary.toml", "specs/settings-screen/boundary.toml"],
     visibility = ["//crates/views:__pkg__"],
 )
 
 exports_files(
-    ["specs/tui-quit/boundary.toml", "specs/tui-help-gauges/boundary.toml"],
+    ["specs/tui-quit/boundary.toml", "specs/tui-help-gauges/boundary.toml", "specs/tui-images/boundary.toml"],
     visibility = ["//crates/cli-tui:__pkg__"],
 )
 
@@ -244,4 +308,9 @@ exports_files(
         "specs/tui-commands/boundary.toml",
     ],
     visibility = ["//crates/cli-tui:__pkg__", "//crates/views:__pkg__"],
+)
+
+exports_files(
+    ["specs/node-calls/boundary.toml"],
+    visibility = ["//crates/daemon-server:__pkg__"],
 )

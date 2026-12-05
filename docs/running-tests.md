@@ -338,7 +338,7 @@ does not. A test that passes its limit fails as `TIMEOUT`. `.bazelrc` sets the l
 | `eternal` | 900 | no test uses it |
 
 Take the limit from a run on a busy machine and leave at least three times the time measured, so
-load never fails a good test. `python3 tools/test_durations.py .musts/bep.json` prints what each
+load never fails a good test. `python3 tools/test_durations.py .bazel-bep.json` prints what each
 target took in the last `bazelisk test`; a result read from a cache keeps its original duration, so a
 run that reuses everything still prints what each target costs.
 
@@ -415,6 +415,8 @@ a Mac. The world decides what the provider answers:
   over; the tasks of `lose` lose theirs, and no new host starts for them until `host_can_start`.
   `update` installs this release's own host files over a daemon of `[world] release`; a host of a
   release this one does not adopt is ended and replaced by one that resumes its session.
+- `history_lost` deletes the transcripts of a task's Claude sessions from the profile: a host that
+  resumes one fails with «No conversation found» before Claude starts, as Claude Code does.
 - `check = "hosts"` counts the hosts started for a task, those running, and the Claude sessions
   they held.
 - `write_home` writes files of the daemon's home (`[[step.file]]`, a path inside it and its text),

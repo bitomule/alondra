@@ -7,6 +7,7 @@ use crate::domain_store::StoreError;
 use alondra_domain_model::{Command, DomainState, PrAddressVerdict, PrIdentity, PrRead, ProviderPrKey, PullRequest};
 use alondra_engine_ports::github::{GhFailure, PrObserver, ReadIdentity};
 use anyhow::Result;
+use alondra_daemon_support::locks::Poisonable as _;
 use std::collections::BTreeSet;
 
 /// What one read of a pull request answered: which pull request and at which head, or why not.
@@ -23,18 +24,19 @@ pub fn task_branches(state: &DomainState, pr: &PullRequest) -> BTreeSet<String> 
 /// - a record with a key is the pull request that answered only with that key;
 /// - without one, an answer from another address is GitHub's redirect of a moved or renamed
 ///   repository, whose pull request of that number is the same one;
-/// - at the same address, it is the record's pull request only from one of its task's branches
-///   or at the head the record has; otherwise the name was reused by another pull request.
+/// - at the same address, it is the record's pull request only from one of its task's branches,
+///   from the branch the record keeps, or at the head the record has; otherwise the name was
+///   reused by another pull request.
 pub fn verdict(pr: &PullRequest, branches: &BTreeSet<String>, read_repository: &str, answer: Answer<'_>) -> PrAddressVerdict {
     let (read, head) = match answer {
         Err(failure) if failure.not_found() => return PrAddressVerdict::NotFound,
         Err(_) | Ok((None, _)) => return PrAddressVerdict::Unreachable,
         Ok((Some(read), head)) => (read, head),
     };
-    let confirmed = PrAddressVerdict::Confirmed { key: read.key.clone(), locator: read.locator.clone(), current_repository: read.repository.clone() };
+    let confirmed = PrAddressVerdict::Confirmed { key: read.key.clone(), locator: read.locator.clone(), current_repository: read.repository.clone(), branch: Some(read.head_ref.clone()) };
     let same = match pr.identity.key() {
         Some(key) => *key == read.key,
-        None => read.repository != read_repository || branches.contains(&read.head_ref) || head == pr.head,
+        None => read.repository != read_repository || branches.contains(&read.head_ref) || pr.branch.as_ref() == Some(&read.head_ref) || head == pr.head,
     };
     if same { confirmed } else { PrAddressVerdict::NamesAnotherPr }
 }
@@ -42,10 +44,11 @@ pub fn verdict(pr: &PullRequest, branches: &BTreeSet<String>, read_repository: &
 /// A confirmation the record already holds exactly: sending it again would only move the time
 /// of its last read.
 fn settled(pr: &PullRequest, read_repository: &str, verdict: &PrAddressVerdict) -> bool {
-    let PrAddressVerdict::Confirmed { key, locator, current_repository } = verdict else { return false };
+    let PrAddressVerdict::Confirmed { key, locator, current_repository, branch } = verdict else { return false };
     pr.identity == PrIdentity::Verified { key: key.clone(), locator: locator.clone() }
         && pr.repository == *current_repository && read_repository == pr.repository
         && pr.missing.is_none() && pr.relocation_asked_at.is_none()
+        && (pr.branch.is_some() || branch.as_deref().is_none_or(str::is_empty))
 }
 
 /// A verdict that would change nothing the domain keeps: no answer, a confirmation it already
@@ -71,7 +74,11 @@ pub fn identify(domain: &dyn Runtime, pr: &PullRequest, read_repository: &str, s
     let state = domain.state();
     let pr_id = state.surviving_pr(&pr.id).clone();
     let Some(known) = state.pull_requests.get(&pr_id).filter(|known| known.is_tracked()) else { return Ok(None) };
+    let head_ref = answer.ok().and_then(|(read, _)| read).map(|read| read.head_ref.clone()).filter(|branch| !branch.is_empty());
     let verdict = verdict(known, &task_branches(&state, known), read_repository, answer);
+    if matches!(verdict, PrAddressVerdict::Confirmed { .. }) && let Some(branch) = &head_ref {
+        domain.store().lock_or_exit("the domain store").record_pr_branch(&pr_id, branch)?;
+    }
     if !pointless(known, read_repository, started, &verdict) {
         let read = PrRead::Address { repository: read_repository.to_owned() };
         match domain.execute_system_command(Command::ObservePrAddress { pr_id: pr_id.clone(), read, read_started_at: started, verdict: verdict.clone() }) {
@@ -110,7 +117,7 @@ pub async fn relocate(domain: &dyn Runtime, observer: &impl PrObserver, asked: &
         }
         let started = read_start().max(at.saturating_add(1));
         let verdict = match observer.relocate(&pr.host, locator).await {
-            Ok(found) if found.key == *key => PrAddressVerdict::Confirmed { key: found.key, locator: found.locator, current_repository: found.repository },
+            Ok(found) if found.key == *key => PrAddressVerdict::Confirmed { key: found.key, locator: found.locator, current_repository: found.repository, branch: Some(found.head_ref) },
             Ok(_) => PrAddressVerdict::NamesAnotherPr,
             Err(failure) if failure.not_found() => PrAddressVerdict::NotFound,
             Err(failure) => {

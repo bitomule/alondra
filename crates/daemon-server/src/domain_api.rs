@@ -76,6 +76,7 @@ pub fn routes<H: DomainHost>() -> Router<Arc<H>> {
         ("/tasks/{id}/document-links", "POST"), ("/tasks/{id}/pull-requests", "POST"),
         ("/tasks/{id}/results", "POST"), ("/tasks/{id}/stack-readiness", "POST"),
         ("/tasks/{id}/completion", "POST"), ("/tasks/{id}/cancellation", "POST"),
+        ("/tasks/{id}/absorption", "POST"),
         ("/tasks/{id}/reopening", "POST"), ("/tasks/{id}/plan-review", "POST"), ("/tasks/{id}/stall-settlement", "POST"),
         ("/tasks/{id}/cleanup", "POST"), ("/tasks/{id}/post-merge-work", "PUT"), ("/tasks/{id}/mcp-wait", "PUT"), ("/tasks/{id}/task-wait", "PUT"),
         ("/tasks/{id}/specs", "POST"), ("/tasks/{id}/spec-changes", "POST"), ("/tasks/{id}/spec-amendments", "POST"), ("/tasks/{id}/decisions", "POST"),
@@ -685,6 +686,7 @@ pub(crate) fn resource_envelope(
         ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/stack-readiness") => ("publish_stack_readiness", Some(("task_id", task?))),
         ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/completion") => ("complete_task", Some(("task_id", task?))),
         ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/cancellation") => ("cancel_task", Some(("task_id", task?))),
+        ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/absorption") => ("absorb_task", Some(("task_id", task?))),
         ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/reopening") => ("reopen_task", Some(("task_id", task?))),
         ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/plan-review") => ("settle_plan_review", Some(("task_id", task?))),
         ("POST", p) if p.starts_with("/tasks/") && p.ends_with("/stall-settlement") => ("settle_stall", Some(("task_id", task?))),
@@ -783,7 +785,7 @@ pub(crate) fn is_resource_mutation_path(method: &str, path: &str) -> bool {
         | ("POST", ["requests", _, "close"] | ["requests", _, "title"] | ["requests", _, "tasks"])
         | ("POST", ["tasks", _, "verdict"] | ["tasks", _, "start"] | ["tasks", _, "documents"] | ["tasks", _, "document-links"]
             | ["tasks", _, "pull-requests"] | ["tasks", _, "results"] | ["tasks", _, "stack-readiness"]
-            | ["tasks", _, "completion"] | ["tasks", _, "cancellation"] | ["tasks", _, "reopening"] | ["tasks", _, "cleanup"]
+            | ["tasks", _, "completion"] | ["tasks", _, "cancellation"] | ["tasks", _, "absorption"] | ["tasks", _, "reopening"] | ["tasks", _, "cleanup"]
             | ["interactions", _, "answers"] | ["interactions", _, "withdrawal"] | ["interactions", _, "clarification"]
             | ["interactions", _, "feedback"] | ["interactions", _, "acceptance"] | ["interactions", _, "merge-authorizations"]) => true,
         ("PUT", ["tasks", _, "assignee"] | ["tasks", _, "post-merge-work"] | ["tasks", _, "mcp-wait"] | ["tasks", _, "task-wait"] | ["tasks", _, "dependencies"] | ["tasks", _, "relations"] | ["tasks", _, "priority"]
@@ -880,6 +882,17 @@ async fn execute_command<H: DomainHost>(
             }
             return answered(delivered);
         }
+        if let Some(call) = validation_call(&principal, &envelope.command) {
+            let fingerprint = validation_fingerprint(&token, &envelope.command);
+            let reviews = host.clone();
+            let started = clock::instant();
+            let answer = reviews.delivery_reviews().validate(fingerprint, move || producer_command(host, principal, token, envelope)).await;
+            match &answer {
+                Ok(_) => log!("{call}: answered stored after {} ms", alondra_core::clock::since(started).as_millis()),
+                Err(error) => log!("{call}: answered {} after {} ms", error.code, alondra_core::clock::since(started).as_millis()),
+            }
+            return answered(answer);
+        }
         return answered(producer_command(host, principal, token, envelope).await);
     }
     if headers.contains_key("x-alondra-session")
@@ -898,7 +911,7 @@ async fn execute_command<H: DomainHost>(
     let mut envelope = envelope;
     work.run(move || {
         if let Err(refusal) = crate::spec_checks::stamp(host.domain(), &mut envelope.command)
-            .and_then(|()| crate::validation_checks::stamp(host.domain(), &mut envelope.command, &Default::default())) {
+            .and_then(|()| crate::validation_checks::stamp(host.domain(), host.delivery_reviews().readings(), &mut envelope.command, &Default::default())) {
             return domain_error(refusal);
         }
         let home = host.home().to_owned();
@@ -929,6 +942,27 @@ fn final_delivery_stored(domain: &dyn Runtime, interaction: &InteractionId) -> b
     domain.state().interactions.contains_key(interaction)
 }
 
+/// How the daemon's log names a node's validation call, `None` for any other call.
+fn validation_call(principal: &Principal, command: &Command) -> Option<String> {
+    match (principal, command) {
+        (Principal::Agent { .. }, Command::ReadyForValidation { task_id, .. }) => Some(format!("ready_for_validation of {task_id}")),
+        (Principal::Agent { .. }, Command::RecordValidation { task_id, subject, check, .. }) =>
+            Some(format!("record_validation of {task_id} ({} {})", subject.trim(), check.as_str())),
+        _ => None,
+    }
+}
+
+/// Who sent a validation call and what it asks, without the command id each send carries: the
+/// same call sent again joins the one under way.
+fn validation_fingerprint(token: &str, command: &Command) -> String {
+    use sha2::{Digest, Sha256};
+    let mut digest = Sha256::new();
+    digest.update(token.as_bytes());
+    digest.update([0]);
+    digest.update(serde_json::to_vec(command).unwrap_or_default());
+    digest.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 /// Who sent a final delivery and what it holds: a call sent again only joins the delivery its
 /// own session started with the same command.
 fn delivery_fingerprint(token: &str, envelope: &CommandEnvelope) -> String {
@@ -954,7 +988,7 @@ impl Steps {
         let delivery = match (principal, command) {
             (Principal::Agent { .. }, Command::PresentResult { interaction_id, task_id, is_final: true, .. }) =>
                 Some(format!("present_result {interaction_id} of {task_id}")),
-            _ => None,
+            _ => validation_call(principal, command),
         };
         if let Some(delivery) = &delivery {
             log!("{delivery}: checking");
@@ -1099,13 +1133,19 @@ async fn checked_producer_command<H: DomainHost>(
             steps.step("reading the base branches of the task's pull requests on GitHub", async { Ok::<_, DomainError>(client.base_heads(task_id).await) }).await?,
         _ => Default::default(),
     };
-    let work = host.api().runtime.work(host.domain(), Lane::Producer).clone();
     let mut envelope = envelope;
+    if matches!(envelope.command, Command::ReadyForValidation { .. } | Command::RecordValidation { .. }) {
+        let (reading, mut command) = (host.clone(), envelope.command.clone());
+        let stamped = steps.step("reading the task's commit with git", alondra_core::clock::spawn_blocking(move || {
+            crate::validation_checks::stamp(reading.domain(), reading.delivery_reviews().readings(), &mut command, &tips).map(|()| command)
+        })).await.unwrap_or_else(|_| Err(storage()))?;
+        envelope.command = stamped;
+    }
+    let work = host.api().runtime.work(host.domain(), Lane::Producer).clone();
     steps.step("storing it", work.run(move || {
         check_launch_plan(host.domain(), host.home(), &envelope.command)?;
         host.api().tools.stamp_project(host.domain(), host.home(), &mut envelope.command);
         crate::spec_checks::stamp(host.domain(), &mut envelope.command)?;
-        crate::validation_checks::stamp(host.domain(), &mut envelope.command, &tips)?;
         let kept = crate::result_files::keep(host.home(), &mut envelope.command)?;
         let executed = host.api().runtime.execute_bearer_answered(host.domain(), &token, &envelope, Box::new(|state| {
             reviewed.as_ref().map_or(Ok(()), |reviewed| reviewed.verify(state))
@@ -1166,7 +1206,7 @@ pub(crate) fn encrypted_command_runtime(
             );
         }
     };
-    if let Err(refusal) = crate::spec_checks::stamp(domain, &mut envelope.command).and_then(|()| crate::validation_checks::stamp(domain, &mut envelope.command, &Default::default())) {
+    if let Err(refusal) = crate::spec_checks::stamp(domain, &mut envelope.command).and_then(|()| crate::validation_checks::stamp(domain, &Default::default(), &mut envelope.command, &Default::default())) {
         return Ok(json!({"status":422,"body":refusal}));
     }
     let result = domain.execute(
@@ -1250,7 +1290,15 @@ pub(crate) fn check_launch_plan(domain: &dyn Runtime, home: &std::path::Path, co
     match command {
         Command::CreateTask { request_id, launch: Some(plan), .. }
         | Command::SettleSuggestion { decision: SuggestionDecision::NewTask { request_id, launch: plan, .. }, .. } =>
-            tools.validate_launch_plan(domain, home, request_id, plan),
+        {
+            if plan.mission.as_deref().unwrap_or_default().lines().filter(|line| !line.trim().is_empty()).take(2).count() < 2 {
+                return Err(DomainError { subject: Some("launch.mission".into()), ..DomainError::new(
+                    "task_mission_required",
+                    "launch.mission needs at least two non-empty lines: describe the coherent work and how it will be verified; fold related findings into an open task instead of creating one task per finding",
+                ) });
+            }
+            tools.validate_launch_plan(domain, home, request_id, plan)
+        }
         Command::SettlePlanReview { task_id, outcome: alondra_domain_model::PlanReviewOutcome::PlanChanged { launch: plan, .. }, .. } => {
             let state = domain.state();
             let task = state.tasks.get(task_id).ok_or_else(|| DomainError::new("not_found", "task does not exist"))?;
@@ -1412,7 +1460,7 @@ mod tests {
         let command = envelope(&host, "continue-api", Command::CreateTask { priority: Default::default(),
             task_id: "continued".into(), request_id: "request-a".into(), title: "DO_NOT_LOG_COMMAND_BODY".into(), agent_id: None,
             review_prs: false, dependencies: Default::default(), stack: None, plan_items: None, continues: Some("task-a".into()),
-            launch: Some(serde_json::from_value(json!({"name":"node", "cwd":path, "model":"sonnet", "reason":"fixture"})).unwrap()),
+            launch: Some(serde_json::from_value(json!({"name":"node", "cwd":path, "model":"sonnet", "reason":"fixture", "mission":"Implement the requested change.\nVerify its behavior with the relevant tests."})).unwrap()),
         });
         let observer = rusqlite::Connection::open(alondra_engine_ports::journal::active_path(&host.home)).unwrap();
         observer.execute_batch("CREATE TRIGGER fail_continuation BEFORE INSERT ON task_checklists WHEN NEW.task_id='continued'
@@ -1457,7 +1505,7 @@ mod tests {
         let envelope = CommandEnvelope {
             protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: "task".into(), expected_revision: state.revision,
             command: Command::CreateTask { priority: Default::default(), plan_items: None, continues: None, task_id: "task".into(), request_id: "request".into(), title: "Work".into(), agent_id: None,
-                review_prs: false, dependencies: Default::default(), stack: None, launch: Some(serde_json::from_value(json!({"name":"node", "cwd":directory.to_string_lossy(), "model":"sonnet", "reason":"fixture"})).unwrap()) },
+                review_prs: false, dependencies: Default::default(), stack: None, launch: Some(serde_json::from_value(json!({"name":"node", "cwd":directory.to_string_lossy(), "model":"sonnet", "reason":"fixture", "mission":"Implement the requested change.\nVerify its behavior with the relevant tests."})).unwrap()) },
         };
         let driver = std::thread::current().id();
         let threads = Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -1748,6 +1796,11 @@ mod tests {
         assign["agent_id"] = json!("node-1");
         let adapted = resource_envelope_from_path("PUT", "/tasks/task-1/assignee", assign).unwrap();
         assert_eq!(adapted.command, Command::AssignTask { task_id: "task-1".into(), agent_id: "node-1".into(), model: None });
+        let mut absorb = meta.clone();
+        absorb["into_task"] = json!("task-2");
+        let adapted = resource_envelope_from_path("POST", "/tasks/task-1/absorption", absorb).unwrap();
+        assert_eq!(adapted.command, Command::AbsorbTask { task_id: "task-1".into(), into_task: "task-2".into() });
+        assert!(is_resource_mutation_path("POST", "/tasks/task-1/absorption"));
         let adapted = resource_envelope_from_path("POST", "/tasks/task-1/cleanup", meta.clone()).unwrap();
         assert_eq!(adapted.command, Command::ConfirmCleanup { task_id: "task-1".into(), discard: Vec::new() });
         let mut declare = meta.clone();

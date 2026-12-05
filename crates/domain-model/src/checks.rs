@@ -11,10 +11,12 @@ pub mod open_pr;
 pub mod pr_identity;
 pub use pr_identity::{PR_DETACHED, PR_SUPERSEDED, detached_notice, joined_elsewhere_notice};
 pub mod effect;
+pub mod request_outcomes;
+pub use request_outcomes::{outcome_tasks, validate_absorptions};
 pub use effect::command_name;
 pub use open_pr::cancelled_pr_comment;
 pub mod stall;
-pub use stall::{STALL_ATTEMPTS, STALL_CLOSE, STALL_INSTRUCT, STALL_TEXT_MAX, STALLED_PREFIX, StallOutcome, UNSETTLED_AFTER_MERGE, UNSETTLED_DELIVERY, UNSETTLED_INSTRUCT, UNSETTLED_UNANSWERED, is_stall_case, stalled_card_id};
+pub use stall::{STALL_ATTEMPTS, STALL_CLOSE, STALL_INSTRUCT, STALL_TEXT_MAX, STALLED_PREFIX, UNSETTLED_RESPONDER, StallOutcome, UNSETTLED_AFTER_MERGE, UNSETTLED_DELIVERY, UNSETTLED_INSTRUCT, NOT_VALIDATED_RESULT, REVIEWED_AS_IS, STOPPED_CANCEL, STOPPED_GO_ON, STOPPED_REVIEW_AS_IS, is_stall_case, is_stopped_card, stalled_card_id};
 pub(in crate) use stall::{stalled_before, stalled_in_place_of};
 pub mod turn_result;
 pub use turn_result::TurnResult;
@@ -335,11 +337,25 @@ pub struct Landed {
     pub cancelled: bool,
     pub result: Option<String>,
     pub merged_pr: Option<String>,
+    /// Why it was cancelled, when whoever cancelled it said so; none in what older versions stored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// The node of the waiting task was told this wait ended, or that it no longer waits for it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub told: bool,
 }
 impl Landed {
     pub fn describe(&self) -> String {
         if self.cancelled {
-            return format!("### “{}”\nIt was cancelled: nothing of it landed.", self.title);
+            let why = match self.reason.as_deref().map(str::trim).filter(|reason| !reason.is_empty()) {
+                Some(reason) => format!("It was cancelled: {}.", reason.trim_end_matches('.')),
+                None => "It was cancelled, with no reason given.".to_owned(),
+            };
+            let landed = match &self.merged_pr {
+                Some(pr) => format!("Its pull request {pr} merged: what it changed is on the default branch."),
+                None => "Nothing of it landed.".to_owned(),
+            };
+            return format!("### “{}”\n{why} {landed}\n{CANCELLED_WAIT_TAKEN_OUT}", self.title);
         }
         let mut entry = format!("### “{}”\n{}", self.title, self.result.as_deref().unwrap_or("No final result was recorded for it."));
         if let Some(pr) = &self.merged_pr {
@@ -348,11 +364,13 @@ impl Landed {
         entry
     }
 }
+/// What a node is told of a cancelled task Alondra took out of what its task waits for.
+pub const CANCELLED_WAIT_TAKEN_OUT: &str = "Alondra took it out of what your task waits for: go on without it, or ask the orchestrator for what replaces it.";
 /// What a node that waited on other Tasks is told when they are done.
 pub fn dependencies_done_notice(landed: &[Landed], update: BranchUpdate) -> String {
     let names: Vec<String> = landed.iter().map(|l| format!("“{}”", l.title)).collect();
     let details: Vec<String> = landed.iter().map(Landed::describe).collect();
-    format!("What you were waiting for is done: {}. Go on with your task; if you need what it changed, first update your \
+    format!("What you were waiting for is over: {}.\nGo on with your task; if you need what it changed, first update your \
 branch: {}.\n\n{}", names.join(", "), update.from_default_branch(), details.join("\n\n"))
 }
 /// What a node whose work after the merge waited on other Tasks is told when that wait is over.
@@ -1415,13 +1433,17 @@ impl DomainState {
     /// waits, blocking or not. A suggestion goes to the orchestrator, not the user: it outlives the
     /// task and holds nothing back. Alondra's own cards (problems, held prompts) are about what Alondra
     /// does with the task, which they would otherwise hold back themselves.
-    /// Ends a task the user, the orchestrator or Alondra stopped: its cards leave in silence and a
-    /// node it had is told to stop and is closed.
+    /// Ends a task the user, the orchestrator or Alondra stopped: its cards leave in silence, a
+    /// change of role it owes or started is dropped, and a node it had is told to stop and is closed.
     pub fn cancel(&mut self, task_id: &TaskId, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
         if !self.task(task_id)?.pending_user_inputs.is_empty() {
             return fail("pending_user_message", "A user message still needs a final delivery before the task can be cancelled");
         }
         self.invalidate(task_id);
+        let t = self.tasks.get_mut(task_id).expect("found above");
+        if t.stages.handover.take().is_some_and(|handover| handover.transition.is_some()) {
+            t.pending_selection = None;
+        }
         let closing_cards: Vec<InteractionId> = self.interactions.values().filter(|i| {
             matches!(i.system_card, Some(SystemCard::CloseProblem | SystemCard::SessionEnded | SystemCard::HostLost { .. } | SystemCard::HandoffDoubt))
                 && i.scope == (Scope::Task { task_id: task_id.clone() })
@@ -1649,6 +1671,14 @@ impl DomainState {
             }
         }
     }
+    /// The open tasks whose pull requests are all merged or closed, at least one merged: what the
+    /// daemon's start asks `Command::ReviewWaits` about.
+    pub fn merged_work_candidates(&self) -> Vec<TaskId> {
+        self.tasks.values()
+            .filter(|t| !t.over() && t.ending.is_none() && !t.archived && self.merged_pr(t).is_some() && self.open_prs(t).next().is_none())
+            .map(|t| t.id.clone())
+            .collect()
+    }
     /// The tasks kept waiting whose waits are over: what `Command::ReviewWaits` moves on.
     pub fn ended_waits(&self) -> Vec<TaskId> {
         let cards = TaskCards::new(self);
@@ -1698,6 +1728,7 @@ impl DomainState {
             | Command::PresentResult { task_id, .. }
             | Command::PublishStackReadiness { task_id, .. }
             | Command::CompleteTask { task_id, .. }
+            | Command::AbsorbTask { task_id, .. }
             | Command::CancelTask { task_id, .. }
             | Command::AdoptOpenPr { task_id, .. }
             | Command::ClosePrOfCancelledTask { task_id, .. }
@@ -1719,6 +1750,7 @@ impl DomainState {
             | Command::RecordClaudeHold { task_id, .. }
             | Command::RecordHostEnded { task_id, .. }
             | Command::DeferTaskMove { task_id, .. }
+            | Command::RecordFreshSession { task_id, .. }
             | Command::AbortTaskSelection { task_id, .. }
             | Command::RecordTaskStages { task_id, .. }
             | Command::ProposeSpecs { task_id, .. }
@@ -1811,6 +1843,9 @@ impl DomainState {
             ),
             Command::ObservePrState { pr_id, .. }
             | Command::ObserveMergeVerdict { pr_id, .. }
+            | Command::RecordBranchRefresh { pr_id, .. }
+            | Command::SettleBranchRefresh { pr_id }
+            | Command::DropBranchRefresh { pr_id }
             | Command::ObservePrMergeMethods { pr_id, .. }
             | Command::ObservePrAddress { pr_id, .. }
             | Command::DetachPr { pr_id, .. } => Some(
@@ -1876,6 +1911,7 @@ impl DomainState {
     /// Structural validation is also required after loading relational rows.
     /// Historical presentations retain old document revisions and heads deliberately.
     pub fn validate(&self) -> Result<()> {
+        validate_absorptions(self)?;
         id(&self.data_epoch.0)?;
         if self.revision > MAX_REVISION || self.orchestrator_generation > MAX_REVISION {
             return fail("invalid_input", "Unsafe revision or generation");

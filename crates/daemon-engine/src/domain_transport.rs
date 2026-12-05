@@ -422,7 +422,7 @@ fn pending_lines(domain: &dyn Runtime, session: &str, sent: &mut BTreeSet<i64>) 
     Ok(pending.into_iter().zip(origins).map(|(message, origin)| {
         sent.insert(message.id);
         let (at, actor) = origin.unwrap_or_else(|| (alondra_core::now_millis(), String::new()));
-        let text = crate::node_push::stamped(&crate::node_push::author_of(&actor), at, &render(&state, &message));
+        let text = crate::node_push::stamped(&crate::node_push::author_of(&actor), at, &render(domain.home(), &state, &message));
         crate::node_push::message_line(&crate::node_push::outbox_id(message.id), &text, from_user(&state, &message))
     }).collect())
 }
@@ -728,9 +728,9 @@ fn question_label(question: &str) -> String {
 
 /// What was answered to each of the cards asked together, in the order asked: the node is given
 /// them all at once, when the last is in, each naming its card.
-fn grouped_answers(state: &DomainState, interaction: &alondra_domain_model::Interaction) -> String {
+fn grouped_answers(home: &std::path::Path, state: &DomainState, interaction: &alondra_domain_model::Interaction) -> String {
     let lines: Vec<String> = state.group_members(interaction).into_iter().enumerate().map(|(index, member)| {
-        let said = alondra_domain_model::answer_said(member).unwrap_or_default();
+        let said = alondra_domain_model::answer_said_at(member, Some(home)).unwrap_or_default();
         format!("{}. {} (card {}) → {said}", index + 1, member.card.effective_title(), member.id)
     }).collect();
     format!("{} answered your {} cards:\n{}{}", answerer(interaction), lines.len(), lines.join("\n"), attribution(interaction))
@@ -769,7 +769,7 @@ fn settled_text(decision: &SuggestionDecision) -> String {
 
 /// Producer-facing delivery contains only the message written for the Agent.
 /// Delivery identity, interaction data and authorization remain in Alondra.
-pub fn render(state: &DomainState, message: &OutboxMessage) -> String {
+pub fn render(home: &std::path::Path, state: &DomainState, message: &OutboxMessage) -> String {
     let interaction = message.interaction_id.as_ref()
         .and_then(|id| state.interactions.get(&InteractionId(id.clone())));
     let Some(interaction) = interaction else { return message.message.clone() };
@@ -796,9 +796,9 @@ pub fn render(state: &DomainState, message: &OutboxMessage) -> String {
         return settled_text(decision);
     }
     if interaction.card.group.is_some() {
-        return grouped_answers(state, interaction);
+        return grouped_answers(home, state, interaction);
     }
-    let said = alondra_domain_model::answer_said(interaction).unwrap_or_default();
+    let said = alondra_domain_model::answer_said_at(interaction, Some(home)).unwrap_or_default();
     match &interaction.author {
         Author::Orchestrator { .. } => {
             let question = question_label(&interaction.body);
@@ -836,6 +836,10 @@ mod tests {
 
     /// An Agent with a Task, a question and the User's answer queued for it.
     fn answered_question(domain: &Arc<dyn Runtime>, agent: &str) {
+        answered_question_with(domain, agent, vec![]);
+    }
+
+    fn answered_question_with(domain: &Arc<dyn Runtime>, agent: &str, attachments: Vec<alondra_domain_model::AttachmentRef>) {
         domain.reports().loaded_in(agent);
         command(domain, Actor::System, &format!("register-{agent}"), Command::RegisterAgent {
             agent_id: agent.into(), name: agent.into(), at: 0
@@ -855,7 +859,7 @@ mod tests {
             options: vec![QuestionOption { id: "yes".into(), label: "Yes".into(), description: None }], card: alondra_domain_model::CardSpec::derived(alondra_domain_model::CardKind::Provide, "Answer the question"),
         });
         command(domain, Actor::User { user_id: "u".into() }, &format!("answer-{agent}"), Command::AnswerQuestion {
-            attachments: vec![], interaction_id: format!("question-{agent}").into(),
+            attachments, interaction_id: format!("question-{agent}").into(),
             option_id: "yes".into(), inputs: Default::default(),
         });
     }
@@ -875,7 +879,7 @@ mod tests {
         let message = domain.store().lock().unwrap().pending_messages().unwrap().into_iter()
             .find(|message| message.interaction_id.as_deref() == Some("question-agent-a"))
             .unwrap();
-        let rendered = render(&state, &message);
+        let rendered = render(domain.home(), &state, &message);
         assert_eq!(rendered, "Answer to your card question-agent-a (Answer the question): Yes.");
         assert!(!rendered.contains("data_epoch"));
         assert!(!rendered.contains("protocol"));
@@ -904,7 +908,7 @@ mod tests {
         let state = domain.state();
         let message = domain.store().lock().unwrap().pending_messages().unwrap().into_iter()
             .find(|message| message.interaction_id.as_deref() == Some("question-1")).unwrap();
-        let delivered = render(&state, &message);
+        let delivered = render(domain.home(), &state, &message);
         assert!(delivered.contains("Which API should I use?"), "{delivered}");
         assert!(delivered.contains("New API (new_api)"), "{delivered}");
         let parse_answer = |text: &str| {
@@ -936,7 +940,7 @@ mod tests {
         let state = domain.state();
         let message = domain.store().lock().unwrap().pending_messages().unwrap().into_iter()
             .find(|message| message.interaction_id.as_deref() == Some("question-agent-a")).unwrap();
-        assert_eq!(render(&state, &message), "Answer to your card question-agent-a (Answer the question): Yes.");
+        assert_eq!(render(domain.home(), &state, &message), "Answer to your card question-agent-a (Answer the question): Yes.");
 
         command(&domain, Actor::Orchestrator { generation: 0 }, "orchestrator-question", Command::AskQuestion {
             attachments: vec![], interaction_id: "orchestrator-question".into(),
@@ -952,7 +956,22 @@ mod tests {
         let message = domain.store().lock().unwrap().pending_messages().unwrap().into_iter()
             .find(|message| message.interaction_id.as_deref() == Some("orchestrator-question")
                 && message.recipient_kind == "orchestrator").unwrap();
-        assert_eq!(render(&state, &message), "About \"Ship this?\" (card orchestrator-question, request \"Work\"): Yes.");
+        assert_eq!(render(domain.home(), &state, &message), "About \"Ship this?\" (card orchestrator-question, request \"Work\"): Yes.");
+    }
+
+    /// The user answers a node's card with a screenshot: the node works in its own folder, so it is
+    /// told the path the file opens at, not one relative to Alondra's folder.
+    #[test]
+    fn a_card_answers_attached_file_reaches_the_node_by_a_path_it_can_open() {
+        let fixture = Fixture::new();
+        let domain = fixture.open();
+        answered_question_with(&domain, "agent-a", vec![alondra_domain_model::AttachmentRef {
+            id: "att-1".into(), name: "shot.png".into(), content_digest: "d".repeat(64),
+            content_reference: "files/uploads/att-1/shot.png".into(), bytes: 3 }]);
+        let message = outbox_message(&domain, "question-agent-a", "agent");
+        let told = render(domain.home(), &domain.state(), &message);
+        let path = domain.home().join("files/uploads/att-1/shot.png");
+        assert!(told.contains(&format!("“shot.png” at {}", path.display())), "{told}");
     }
 
     #[test]
@@ -983,7 +1002,7 @@ mod tests {
         let message = domain.store().lock().unwrap().pending_messages().unwrap().into_iter()
             .find(|message| message.interaction_id.as_deref() == Some("question")
                 && message.recipient_kind == "agent").unwrap();
-        assert_eq!(render(&state, &message), "Answer to your card question (Answer the question): New API. Keep the old response format");
+        assert_eq!(render(domain.home(), &state, &message), "Answer to your card question (Answer the question): New API. Keep the old response format");
     }
 
     /// Request 9a5996ed (5 Oct): every answer reached the node inside Claude Code's plugin notice,
@@ -1028,7 +1047,7 @@ mod tests {
 
     fn rendered_for(domain: &Arc<dyn Runtime>, id: &str, recipient_kind: &str) -> String {
         let state = domain.state();
-        render(&state, &outbox_message(domain, id, recipient_kind))
+        render(domain.home(), &state, &outbox_message(domain, id, recipient_kind))
     }
 
     #[test]
@@ -1322,7 +1341,7 @@ mod tests {
         command(&domain, Actor::Agent { agent_id: "session-a".into() }, "pr", Command::RegisterPr {
             task_id: "task-session-a".into(), pr_id: "pr".into(), host: "github.com".into(),
             repository: "owner/repo".into(), number: 7, head: head.into(), base: "main".into(),
-            allowed_methods: vec![MergeMethod::Squash],
+            allowed_methods: vec![MergeMethod::Squash], branch: None,
         });
         command(&domain, Actor::Agent { agent_id: "session-a".into() }, "present", Command::PresentResult {
             checklist: Vec::new(),
@@ -1645,7 +1664,7 @@ mod tests {
         command(&domain, agent_actor(), "pr", Command::RegisterPr {
             task_id: "task".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
             number: 7, head: "0123456789abcdef0123456789abcdef01234567".into(), base: "main".into(),
-            allowed_methods: vec![MergeMethod::Squash],
+            allowed_methods: vec![MergeMethod::Squash], branch: None,
         });
         let state = domain.state();
         assert_eq!(unregistered_pr_text(&state, "github.com", "Owner/Repo", 7), None);

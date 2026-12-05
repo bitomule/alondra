@@ -5,7 +5,7 @@ use std::path::Path;
 
 pub const FILE: &str = "alondrad.log";
 pub const ROTATED: &str = "alondrad.log.1";
-pub const ROTATE_AT: u64 = 10 * 1024 * 1024;
+pub const ROTATE_AT: u64 = 48 * 1024 * 1024;
 
 /// The last `lines` lines of the log, continuing into `alondrad.log.1` when the current file
 /// holds fewer, reading at most `max_bytes` from the two.
@@ -46,6 +46,11 @@ mod tests {
 
     fn numbered(range: std::ops::RangeInclusive<u32>) -> String {
         range.map(|n| format!("line {n}\n")).collect()
+    }
+
+    #[test]
+    fn the_log_rotates_at_48_mb() {
+        assert_eq!(ROTATE_AT, 48 * 1024 * 1024);
     }
 
     #[test]

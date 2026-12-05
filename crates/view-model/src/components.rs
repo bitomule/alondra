@@ -152,6 +152,9 @@ pub struct View {
     pub summary: Option<String>,
     pub status: Status,
     pub sections: Vec<Section>,
+    /// The tabs a view is read in; a section with a `tab` belongs to that one, any other to all.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tabs: Vec<Tab>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub empty: Option<Notice>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -311,6 +314,33 @@ pub struct Section {
     /// What its header offers over the whole section, such as clearing the completed work.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actions: Vec<Action>,
+    /// The tab of the view it belongs to; without one it belongs to every tab.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tab: Option<String>,
+    /// The daemon's own mark of a section only some clients get; never sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub only: Option<Only>,
+}
+impl Section {
+    /// The section built only for the clients `only` names.
+    pub fn only(mut self, only: Only) -> Self {
+        self.only = Some(only);
+        self
+    }
+}
+/// Which clients a section is built for, before the capabilities of each client pick.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Only {
+    /// Clients that draw the map of the specs.
+    SpecMap,
+    /// Clients that do not.
+    NoSpecMap,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tab {
+    pub id: String,
+    pub title: String,
 }
 /// A section of rows a client lays out as a settings list: each row a status symbol in its first
 /// label's tone, the label as a chip, its subtitle, its first action as a button and the rest in a
@@ -339,6 +369,7 @@ pub enum Item {
     Notice(Notice),
     Actions(ActionBar),
     SpecSheet(Box<crate::SpecSheet>),
+    SpecMap(Box<crate::SpecMap>),
     DecisionSheet(Box<crate::DecisionSheet>),
     /// A kind of item added by a newer daemon: an older client draws a row asking to update
     /// instead of failing the whole view. Never sent.
@@ -539,6 +570,9 @@ pub struct Row {
     pub folded: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub actions: Vec<Action>,
+    /// The folders of the worktrees a live task still holds, whatever made them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub worktrees: Vec<String>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -743,6 +777,9 @@ pub struct ActionOption {
     pub input: Input,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
+    /// The screen choosing it opens, when it does not answer the action.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<Link>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]

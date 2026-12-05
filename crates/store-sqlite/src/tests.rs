@@ -93,7 +93,7 @@ fn feedback_targets_roundtrip_and_older_databases_default_to_the_whole_delivery(
     let head = "1".repeat(40);
     execute(&mut store, &agent(), "register", Command::RegisterPr {
         task_id: "task-1".into(), pr_id: pr.clone(), host: "github.com".into(), repository: "acme/widgets".into(), number: 7,
-        head: head.clone(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash],
+        head: head.clone(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None,
     });
     let targets = vec![DeliveryTarget::PullRequest { pr_id: pr.clone(), head: head.clone() }];
     execute(&mut store, &agent(), "present", Command::PresentResult {
@@ -139,7 +139,7 @@ fn a_pr_noted_from_a_commands_output_is_dropped_once_and_the_real_pr_is_delivere
     let head = "1".repeat(40);
     execute(&mut store, &agent(), "register", Command::RegisterPr {
         task_id: "task-1".into(), pr_id: pr.clone(), host: "github.com".into(), repository: "acme/widgets".into(), number: 7,
-        head: head.clone(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash],
+        head: head.clone(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None,
     });
     execute(&mut store, &Actor::System, "fixture-pr", Command::NotePrOpened {
         task_id: "task-1".into(), host: "github.com".into(), repository: "acme/app".into(), number: 12,
@@ -410,7 +410,7 @@ fn lifetime_pr_sql_constraints_reject_a_repeated_pr_reparent_delete_and_bad_targ
             number: 1,
             head: "aaa".into(),
             base: "main".into(),
-            allowed_methods: vec![MergeMethod::Squash],
+            allowed_methods: vec![MergeMethod::Squash], branch: None,
         },
     );
     store
@@ -565,6 +565,52 @@ fn encrypted_resolution_has_a_durable_receipt_and_fences_stale_or_changed_decisi
         false, ("phone-a", "work-c", &[23u8; 32])).unwrap();
     assert_eq!(discarded["state"], "discarded");
     assert!(restarted.pending_messages().unwrap().iter().all(|m| m.id != agent_message.id));
+}
+
+#[test]
+fn older_databases_gain_an_empty_absorption_table_without_losing_tasks() {
+    let fixture = Fixture::new();
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    seeded(&mut store);
+    let expected = store.load().unwrap();
+    store.conn.execute_batch("DROP TABLE task_absorptions").unwrap();
+    drop(store);
+    for _ in 0..2 {
+        let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+        assert_eq!(store.load().unwrap(), expected);
+        assert_eq!(store.conn.query_row("SELECT count(*) FROM task_absorptions", [], |row| row.get::<_, i64>(0)).unwrap(), 0);
+    }
+}
+
+#[test]
+fn absorbed_tasks_keep_their_receiver_and_pending_request_after_reopening_sqlite() {
+    let fixture = Fixture::new();
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    seeded(&mut store);
+    let manager = Actor::Orchestrator { generation: 0 };
+    execute(&mut store, &manager, "receiver-request", Command::CreateRequest {
+        request_id: "receiver-request".into(), body: "Complete the shared work".into(),
+        auto_merge: false, maintenance: false, message: false,
+    });
+    execute(&mut store, &manager, "receiver-task", Command::CreateTask {
+        task_id: "receiver".into(), request_id: "receiver-request".into(), title: "Shared work".into(),
+        priority: Default::default(), plan_items: None, continues: None, agent_id: None,
+        review_prs: false, dependencies: BTreeSet::new(), stack: None,
+        launch: Some(LaunchPlan::new("node", "/synthetic/project")),
+    });
+    execute(&mut store, &manager, "absorb", Command::AbsorbTask {
+        task_id: "task-1".into(), into_task: "receiver".into(),
+    });
+    let expected = store.load().unwrap();
+    drop(store);
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    let loaded = store.load().unwrap();
+    assert_eq!(loaded.task_absorptions.get(&TaskId::from("task-1")), Some(&TaskId::from("receiver")));
+    assert!(!loaded.requests[&RequestId::from("request-1")].closed);
+    let outcomes = alondra_domain_model::checks::outcome_tasks(&loaded, &loaded.tasks[&TaskId::from("task-1")]);
+    assert_eq!(outcomes.iter().map(|task| task.id.clone()).collect::<Vec<_>>(), vec![TaskId::from("receiver")]);
+    assert!(!outcomes[0].over());
+    assert_eq!(loaded, expected);
 }
 
 #[test]
@@ -979,7 +1025,7 @@ fn restart_preserves_decisions_documents_and_relations() {
             number: 1,
             head: "aaa".into(),
             base: "main".into(),
-            allowed_methods: vec![MergeMethod::Squash],
+            allowed_methods: vec![MergeMethod::Squash], branch: None,
         },
     );
     execute(
@@ -1268,7 +1314,7 @@ fn a_cleared_request_its_ended_task_takes_back_loads_open_after_a_restart() {
     let (pr, head) = ("github.com/acme/widgets#7".to_owned(), "a".repeat(40));
     execute(&mut store, &agent(), "register", Command::RegisterPr {
         task_id: "task-1".into(), pr_id: pr.as_str().into(), host: "github.com".into(), repository: "acme/widgets".into(), number: 7,
-        head: head.clone(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash],
+        head: head.clone(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None,
     });
     execute(&mut store, &user(), "cancel", Command::CancelTask { task_id: "task-1".into(), reason: None });
     execute(&mut store, &user(), "close", Command::CloseRequest { covered_by: vec![], outcome: None, request_id: "request-1".into(), answer: None, withdrawn: false, title: None, headline: None, folded_into: None });
@@ -1326,7 +1372,7 @@ fn document_package(store: &mut DomainStore, pr: bool) -> Vec<DeliveryTarget> {
                 number: 1,
                 head: "aaa".into(),
                 base: "main".into(),
-                allowed_methods: vec![MergeMethod::Squash, MergeMethod::Rebase],
+                allowed_methods: vec![MergeMethod::Squash, MergeMethod::Rebase], branch: None,
             },
         );
         targets.push(DeliveryTarget::PullRequest {
@@ -1397,7 +1443,7 @@ fn second_merge_authorization_from_the_same_snapshot_is_stale() {
     execute(&mut store, &Actor::System, "pr-1-identity", Command::ObservePrAddress {
         pr_id: "pr-1".into(), read: alondra_domain_model::PrRead::Address { repository: "acme/widgets".into() }, read_started_at: 1_000,
         verdict: alondra_domain_model::PrAddressVerdict::Confirmed { key: alondra_domain_model::ProviderPrKey("1".into()),
-            locator: alondra_domain_model::ProviderLocator("PR_1".into()), current_repository: "acme/widgets".into() },
+            locator: alondra_domain_model::ProviderLocator("PR_1".into()), current_repository: "acme/widgets".into(), branch: None },
     });
     execute(&mut store, &Actor::System, "pr-1-merge-verdict", Command::ObserveMergeVerdict {
         pr_id: "pr-1".into(), head: "aaa".into(), verdict: alondra_domain_model::MergeVerdict::mergeable(),
@@ -1931,7 +1977,7 @@ fn a_tasks_wrap_up_survives_a_restart() {
     drop(store);
     let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
     let wrap_up = store.load().unwrap().tasks[&"task-1".into()].wrap_up.clone();
-    assert_eq!(wrap_up, WrapUp { asked_at: None, cleaned_at: None, close_cancelled: true, node: Some(NodeEnd::KeptByUser), post_merge_work: None, cleanup_turn: None });
+    assert_eq!(wrap_up, WrapUp { asked_at: None, cleaned_at: None, close_cancelled: true, node: Some(NodeEnd::KeptByUser), post_merge_work: None, cleanup_turn: None, work_merged: vec![] });
 
     execute(&mut store, &user(), "reopen", Command::ReopenTask { task_id: "task-1".into() });
     drop(store);
@@ -2678,6 +2724,32 @@ fn a_continuation_and_the_worktree_it_was_handed_survive_a_restart() {
 }
 
 #[test]
+fn an_ended_task_whose_worktree_was_hidden_while_it_closed_loads_valid_once_the_folder_is_gone() {
+    let fixture = Fixture::new();
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    seeded(&mut store);
+    let root = crate::test_support::Directory::new();
+    let worktree = alondra_engine_doubles::worktrees::testing::task_worktree(&root, "goal");
+    execute(&mut store, &Actor::System, "worktree", Command::RecordTaskWorktree {
+        task_id: "task-1".into(), path: worktree.to_str().unwrap().into(), origin: WorktreeOrigin::Task, branch: Some("worktree-goal".into()),
+    });
+    std::fs::remove_dir_all(&worktree).unwrap();
+    std::fs::create_dir(&worktree).unwrap();
+    drop(store);
+
+    let mut store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();
+    execute(&mut store, &user(), "cancel", Command::CancelTask { task_id: "task-1".into(), reason: None });
+    execute(&mut store, &Actor::System, "node-end", Command::RecordNodeEnd { task_id: "task-1".into(), end: NodeEnd::Closed, agent_id: Some("agent-1".into()) });
+    assert!(store.load().unwrap().tasks[&"task-1".into()].state.terminal());
+    std::fs::remove_dir(&worktree).unwrap();
+    drop(store);
+
+    let state = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap().load().unwrap();
+    state.validate().unwrap();
+    assert_eq!(state.tasks[&"task-1".into()].worktrees[worktree.to_str().unwrap()].end, Some(WorktreeEnd::Removed));
+}
+
+#[test]
 fn a_continuation_inherits_the_approved_checklist_and_existing_worktree_after_restart() {
     let root = crate::test_support::Directory::new();
     let worktree = alondra_engine_doubles::worktrees::testing::task_worktree(&root, "original");
@@ -2792,7 +2864,7 @@ fn reply_windows_roundtrip_and_legacy_rows_keep_the_last_reply_only() {
         execute(&mut store, &agent(), &format!("register-{index}"), Command::RegisterPr {
             task_id: "task-1".into(), pr_id: pr.clone(), host: "github.com".into(), repository: "acme/widgets".into(),
             number: 7 + index as u64, head: head.clone(), base: "main".into(),
-            allowed_methods: vec![alondra_domain_model::MergeMethod::Squash],
+            allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None,
         });
     }
     execute(&mut store, &agent(), "present", Command::PresentResult {

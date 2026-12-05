@@ -291,7 +291,7 @@ fn a_task_owing_work_after_its_merge_starts_on_the_account_it_moved_to_off_a_usa
     let targets = || vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "head1".into() }];
     must(&mut s, Actor::Agent { agent_id: "a".into() }, Command::RegisterPr {
         task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(), number: 1,
-        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     must(&mut s, Actor::Agent { agent_id: "a".into() }, Command::DeclarePostMergeWork { task_id: "t".into(), reason: Some("publish the release".into()), waits_for: vec![] });
     must(&mut s, Actor::Agent { agent_id: "a".into() }, Command::PresentResult {
@@ -382,6 +382,7 @@ fn a_task_whose_account_used_up_its_session_is_out_of_quota_while_its_turn_still
 }
 
 /// Antigravity accounts run nodes: a task moves to one whose catalog offers a model.
+// spec: antigravity.nodes/task-moves-to-antigravity
 #[test]
 fn a_task_moves_to_an_antigravity_account() {
     let mut s = on_codex();
@@ -399,6 +400,7 @@ fn a_task_moves_to_an_antigravity_account() {
 
 /// The key of a named Antigravity account changes while other commits land: its record is judged
 /// on the domain as it stands, so it never fails as stale after the key was already written.
+// spec: antigravity.nodes/key-change-recorded-against-the-current-state
 #[test]
 fn a_credential_change_is_recorded_whatever_committed_since_it_was_read() {
     let mut s = on_codex();

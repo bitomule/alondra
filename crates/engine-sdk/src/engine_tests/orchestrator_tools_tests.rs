@@ -161,7 +161,7 @@ fn automatic_opus_fable_and_risky_sonnet_stay_on_claude_while_claude_has_margin(
         assert_eq!(account.provider, Provider::Claude);
     }
 }
-fn opus_and_fable_world() -> Fixture {
+pub(super) fn opus_and_fable_world() -> Fixture {
     use alondra_core::accounts::Provider;
     let f = bare_world(); connect_claude_and_codex(&f);
     for mut catalog in f.domain.state().unwrap().model_catalogs.clone() {
@@ -174,7 +174,7 @@ fn opus_and_fable_world() -> Fixture {
     f
 }
 
-fn exhaust_claude(f: &Fixture) {
+pub(super) fn exhaust_claude(f: &Fixture) {
     use alondra_core::usage::{UsageReading, WindowKind, WindowReading};
     let now = alondra_core::now_millis();
     command(&f.domain, Actor::System, Command::RecordAccountUsage {
@@ -530,8 +530,9 @@ async fn a_node_on_a_task_takes_no_other_but_still_gets_plain_messages() {
 }
 
 
+// spec: task-flow.interrupt/mod-session
 #[tokio::test]
-async fn an_interrupt_is_a_line_for_the_connected_agent_and_is_refused_for_one_that_is_not() {
+async fn an_interrupt_is_a_line_for_the_connected_agent() {
     super::wired();
     let f = bare_world();
     let node = Node::connect(f.domain.clone(), "agent-b");
@@ -539,10 +540,104 @@ async fn an_interrupt_is_a_line_for_the_connected_agent_and_is_refused_for_one_t
     assert_eq!(interrupt(&*f.domain, named()).unwrap(), json!({"interrupted": "agent-b"}));
     tokio::task::yield_now().await;
     assert_eq!(node.interrupts(), 1);
+}
+
+// spec: task-flow.interrupt/mod-disconnected
+#[tokio::test]
+async fn an_interrupt_is_refused_for_a_claude_code_session_without_its_mod() {
+    super::wired();
+    let f = bare_world();
+    let node = Node::connect(f.domain.clone(), "agent-b");
     command(&f.domain, Actor::System, Command::RegisterAgent { agent_id: "agent-a".into(), name: "Instance A".into(), at: 0 });
     let gone: NodeBody = serde_json::from_value(json!({"node": "agent-a"})).unwrap();
     assert_eq!(interrupt(&*f.domain, gone).unwrap_err().code, "session_unreachable");
-    assert_eq!(node.interrupts(), 1);
+    assert_eq!(node.interrupts(), 0);
+}
+
+fn stages(f: &Fixture) {
+    use alondra_core::model_selection::{ModelProfile, TaskSelection};
+    command(&f.domain, Actor::System, Command::RecordTaskStages { task_id: "t".into(), staged: true, reason: "It changes the editor".into(),
+        selections: alondra_domain_model::TaskStages::role_selections(&TaskSelection::automatic(ModelProfile::Implementation)) });
+}
+/// Task `t` in stages, whose first agent the orchestrator launched through the Agent SDK, once its
+/// turn reads as `working` or not.
+async fn staged_sdk_agent(f: &Fixture, turns: alondra_claude_host_model::Turns, working: bool) -> AgentId {
+    stages(f);
+    f.sdk().model.set_turns(turns);
+    let agent = agent_of(&launch(&*f.domain, &f.home, launch_body(f, json!({"model": "sonnet"})), |_| None).await.unwrap());
+    let reached = || {
+        let state = f.domain.state().unwrap();
+        let lifecycle = state.lifecycle_of(&"t".into()).unwrap();
+        lifecycle.resource() == Some(alondra_domain::ResourceEvidence::Available) && lifecycle.turn().is_some() == working
+            && alondra_engine_ports::hosts::runs_through_sdk(&state, &agent)
+    };
+    let mut changed = f.domain.subscribe();
+    let waited = async { while !reached() { changed.changed().await.unwrap() } };
+    if tokio::time::timeout(std::time::Duration::from_secs(60), waited).await.is_err() {
+        panic!("the turn of {agent} never read as working: {working}");
+    }
+    agent
+}
+fn interrupt_of(node: &AgentId) -> NodeBody {
+    serde_json::from_value(json!({"node": node.0})).unwrap()
+}
+
+// spec: task-flow.interrupt/sdk-agent
+#[tokio::test]
+async fn the_validator_of_a_staged_task_is_interrupted_through_alondra() {
+    super::wired();
+    let f = world();
+    let agent = staged_sdk_agent(&f, alondra_claude_host_model::Turns::Played, true).await;
+    let turn = f.domain.state().unwrap().lifecycle_of(&"t".into()).unwrap().turn().map(|turn| turn.as_str().to_owned());
+    assert_eq!(interrupt(&*f.domain, interrupt_of(&agent)).unwrap(), json!({"interrupted": agent.0}));
+    let state = f.domain.state().unwrap();
+    assert!(state.lifecycle_journal[&TaskId::from("t")].iter().any(|record|
+        matches!(record, alondra_domain_model::LifecycleRecord::ControlRequested { operation: alondra_domain_model::ControlRecord::Interrupt { turn: asked }, .. } if *asked == turn)),
+        "the running turn is interrupted: {:?}", state.lifecycle_journal[&TaskId::from("t")].last());
+}
+
+// spec: task-flow.interrupt/sdk-agent-resting
+#[tokio::test]
+async fn an_agent_of_the_agent_sdk_with_no_turn_running_has_nothing_to_interrupt() {
+    super::wired();
+    let f = world();
+    let agent = staged_sdk_agent(&f, alondra_claude_host_model::Turns::Played, true).await;
+    command(&f.domain, Actor::Agent { agent_id: agent.clone() }, Command::AskQuestion {
+        attachments: vec![], interaction_id: "q-colours".into(), scope: alondra_domain_model::Scope::Task { task_id: "t".into() },
+        recipient: alondra_domain_model::Recipient::User, body: "Which theme comes first?".into(), blocking: true,
+        options: vec![alondra_domain_model::QuestionOption { id: "dark".into(), label: "Dark theme first".into(), description: None },
+            alondra_domain_model::QuestionOption { id: "light".into(), label: "Light theme first".into(), description: None }],
+        card: alondra_domain_model::CardSpec::new(alondra_domain_model::CardKind::Decide, "Choose the first theme").why("The colours start with one theme"),
+    });
+    f.sdk().model.end_turn("t", None).unwrap();
+    let resting = || f.domain.state().unwrap().lifecycle_of(&"t".into()).unwrap().turn().is_none();
+    let mut changed = f.domain.subscribe();
+    let waited = async { while !resting() { changed.changed().await.unwrap() } };
+    if tokio::time::timeout(std::time::Duration::from_secs(60), waited).await.is_err() {
+        panic!("the turn of {agent} never ended");
+    }
+    let refused = interrupt(&*f.domain, interrupt_of(&agent)).unwrap_err();
+    assert_eq!((refused.code.as_str(), refused.refusal), ("conflict", Some(alondra_domain_model::Refusal::NothingToInterrupt)), "{}", refused.message);
+}
+
+// spec: task-flow.interrupt/ended-stage-agent
+#[tokio::test]
+async fn an_agent_whose_stage_ended_is_refused_naming_the_agent_the_task_runs_now() {
+    super::wired();
+    let f = world();
+    stages(&f);
+    let ended = sdk_node_on_the_task(&f, &f.project).await;
+    f.domain.stop_sdk_host(&ended).unwrap();
+    let (backend, runtime) = f.domain.sdk().unwrap();
+    crate::sdk_owner::end_unowned_host(runtime, backend, "t".into()).unwrap();
+    crate::node_exit::take_out(&*f.domain, &ended.0, "the stage ended", Some(f.project.to_str().unwrap().into()), crate::live::Relaunch::AskUser).unwrap();
+    answer_ended_cards(&f);
+    let now = agent_of(&launch(&*f.domain, &f.home, launch_body(&f, json!({"model": "sonnet"})), |_| None).await.unwrap());
+    let runs: Vec<AgentId> = f.domain.state().unwrap().tasks[&TaskId::from("t")].stages.runs.iter().map(|run| run.agent.clone()).collect();
+    assert_eq!(runs, [ended.clone(), now.clone()], "both agents took the task in stages");
+    let refused = interrupt(&*f.domain, interrupt_of(&ended)).unwrap_err();
+    assert_eq!(refused.code, "agent_ended");
+    assert!(refused.message.contains(&now.0), "{}", refused.message);
 }
 
 #[test]
@@ -681,7 +776,7 @@ async fn worktrees_root_subdirectory_launch_records_the_root_for_reopen_and_canc
     f.domain.stop_sdk_owners();
     command(&f.domain, user(), Command::CancelTask { task_id: "t".into(), reason: None });
     let task = f.domain.state().unwrap().tasks[&TaskId::from("t")].clone();
-    crate::cancelled_worktrees::release_cancelled(&*f.domain, &task).await.unwrap();
+    crate::ended_worktrees::release_all(&*f.domain, &task).await.unwrap();
     assert!(!owned.exists(), "cancellation removes the whole worktree, including its subdirectory");
     assert!(!f.project.join(".git/worktrees/t").exists(), "the repository forgets it");
 }
@@ -746,7 +841,7 @@ async fn worktrees_root_retains_volume_identity_on_the_daemon_disk_after_options
     assert!(!volume.exists(), "checking never replaces the missing volume");
     assert!(Path::new(admin.trim().strip_prefix("gitdir: ").unwrap()).exists());
     let task = f.domain.state().unwrap().tasks[&TaskId::from("t")].clone();
-    assert!(crate::task_worktrees::release_all(&*f.domain, &task).await.unwrap_err().downcast_ref::<crate::task_worktrees::Unreachable>().is_some());
+    assert!(crate::ended_worktrees::release_all(&*f.domain, &task).await.unwrap_err().downcast_ref::<crate::task_worktrees::Unreachable>().is_some());
     assert!(f.domain.state().unwrap().tasks[&TaskId::from("t")].open_worktrees().next().is_some());
     std::fs::rename(f.root.join("unmounted"), &volume).unwrap();
     std::fs::write(&record, original).unwrap();
@@ -894,7 +989,7 @@ async fn a_launch_of_a_follow_up_task_carries_the_earlier_result_and_pull_reques
     let author = Actor::Agent { agent_id: "agent-b".into() };
     give(&f, "t", "agent-b");
     command(&f.domain, author.clone(), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(),
-        repository: "me/app".into(), number: 12, head: "head1".into(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash] });
+        repository: "me/app".into(), number: 12, head: "head1".into(), base: "main".into(), allowed_methods: vec![alondra_domain_model::MergeMethod::Squash], branch: None });
     let targets = || vec![alondra_domain_model::DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "head1".into() }];
     command(&f.domain, author, Command::PresentResult { checklist: Vec::new(), attachments: vec![], task_id: "t".into(), interaction_id: "final".into(),
         body: "  The colours live in one file now.  ".into(), targets: targets(), is_final: true, nothing_to_review: false,

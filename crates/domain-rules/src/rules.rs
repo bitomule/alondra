@@ -18,13 +18,17 @@ mod continuation_rules;
 #[path = "decisions.rs"]
 mod decisions;
 mod effect;
+mod request_outcomes;
+use request_outcomes::*;
 #[path = "mcp.rs"]
 mod mcp;
 #[path = "mcp_wait.rs"]
 mod mcp_wait;
+mod merged_work;
 #[path = "node_machine.rs"]
 mod node_machine;
 mod open_pr;
+mod branch_refresh_rules;
 mod plan_review;
 mod pr_identity;
 mod scheduled_launch;
@@ -35,7 +39,7 @@ mod validation_rules;
 mod stage_rules;
 mod stall;
 
-pub(crate) use self::{account_login::*, account_settings::*, provider_access::*, compaction::*, continuation_rules::*, decisions::*, effect::*, mcp::*, mcp_wait::*, node_machine::*, open_pr::*, plan_review::*, pr_identity::*, scheduled_launch::*, snooze::*, spec_rules::*, stage_rules::*, stall::*, validation_rules::*};
+pub(crate) use self::{account_login::*, account_settings::*, provider_access::*, compaction::*, continuation_rules::*, decisions::*, effect::*, mcp::*, mcp_wait::*, merged_work::*, node_machine::*, open_pr::*, plan_review::*, pr_identity::*, scheduled_launch::*, snooze::*, spec_rules::*, stage_rules::*, stall::*, validation_rules::*};
 
 type Result<T, E = DomainError> = std::result::Result<T, E>;
 
@@ -399,16 +403,13 @@ pub(crate) fn check_close_outcome(domain: &DomainState, actor: &Actor, request_i
         _ => Ok(()),
     }
 }
-/// A Request the user made is never closed by the orchestrator in silence. One whose Tasks
-/// ended gets its Done card from them; any other, settled with no Task of its own (answered,
-/// covered or folded), and any it withdraws, Tasks or none, has `answer` tell the user, who
-/// reads it on the Request's card. A message, a maintenance message and a Request a node
-/// raised need none.
-pub(crate) fn check_close_answer(domain: &DomainState, actor: &Actor, request_id: &RequestId, answer: Option<&str>, withdrawn: bool) -> Result<()> {
+/// A request without tasks needs the orchestrator's answer. A request with tasks derives its
+/// outcome, including withdrawal, from their recorded states and accepted deliveries.
+pub(crate) fn check_close_answer(domain: &DomainState, actor: &Actor, request_id: &RequestId, answer: Option<&str>, _withdrawn: bool) -> Result<()> {
     let Some(request) = domain.requests.get(request_id) else { return Ok(()) };
     let has_tasks = domain.tasks.values().any(|task| &task.request_id == request_id);
     let answers_the_user = matches!(actor, Actor::Orchestrator { .. }) && request.origin.the_user_asked() && !request.maintenance && !request.message
-        && (!has_tasks || withdrawn);
+        && !has_tasks;
     if answers_the_user && answer.is_none() {
         return refuse("close_answer_required", "answer",
             "The user made this Request: say in answer what came of it, or why it no longer applies; the user reads it on the Request's card");
@@ -429,22 +430,24 @@ pub(crate) fn check_cover(domain: &DomainState, covered_by: &[TaskId], withdrawn
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn close_request(domain: &mut DomainState, request_id: &RequestId, answer: Option<&String>, withdrawn: bool, title: Option<&String>, headline: Option<&str>,
     created: &mut Vec<String>, effects: &mut Vec<DomainEffect>) -> Result<()> {
+    let has_tasks = domain.tasks.values().any(|t| &t.request_id == request_id);
+    let derived = has_tasks.then(|| request_outcome(domain, request_id).summary).flatten();
+    let answer = if has_tasks { derived.as_ref() } else { answer };
     let request = domain
         .requests
         .get_mut(request_id)
         .ok_or_else(|| DomainError::new("not_found", "Request missing"))?;
+    let was_withdrawn = request.withdrawn;
     request.closed = true;
     request.withdrawn = withdrawn;
-    if answer.is_some() {
+    if has_tasks || answer.is_some() {
         request.answer = answer.cloned();
     }
     if title.is_some() {
         request.title = title.cloned();
     }
-    let tell = !request.maintenance && (!request.withdrawn || answer.is_some()) && request.origin.the_user_asked();
-    let has_tasks = domain.tasks.values().any(|t| &t.request_id == request_id);
-    // A withdrawn Request is told why it no longer applies, never that it is done.
-    if tell && has_tasks && !withdrawn {
+    let tell = !(withdrawn && was_withdrawn) && !request.maintenance && (has_tasks || !request.withdrawn || answer.is_some()) && request.origin.the_user_asked();
+    if tell && has_tasks {
         tell_it_is_done(domain, request_id, answer.map(String::as_str), created, effects)?;
     } else if let Some(answer) = answer.filter(|_| tell) {
         tell_the_answer(domain, request_id, answer, headline, created, effects)?;
@@ -507,7 +510,11 @@ pub(crate) fn open_requests_with_every_task_over(domain: &DomainState) -> BTreeS
     let mut open: BTreeSet<&RequestId> = BTreeSet::new();
     let mut ended: BTreeSet<&RequestId> = BTreeSet::new();
     for task in domain.tasks.values() {
-        if task.over() { &mut ended } else { &mut open }.insert(&task.request_id);
+        // Continuations belong to this request and are visited by this loop; only an absorption
+        // needs to resolve work outside it.
+        let successors_over = !domain.task_absorptions.contains_key(&task.id)
+            || outcome_tasks(domain, task).iter().all(|task| task.over());
+        if task.over() && successors_over { &mut ended } else { &mut open }.insert(&task.request_id);
     }
     ended.into_iter()
         .filter(|id| !open.contains(id) && domain.requests.get(*id).is_some_and(|r| !r.closed))
@@ -551,29 +558,26 @@ pub(crate) fn tell_the_answer(domain: &mut DomainState, request: &RequestId, ans
     tell_the_user(domain, format!("{request}-answer"), request, answer.into(), card, None, created, effects)
 }
 /// A request of the user closed once all its tasks are over tells them how it ended.
-pub(crate) fn tell_it_is_done(domain: &mut DomainState, request: &RequestId, summary: Option<&str>,
+pub(crate) fn tell_it_is_done(domain: &mut DomainState, request: &RequestId, _summary: Option<&str>,
     created: &mut Vec<String>, effects: &mut Vec<DomainEffect>) -> Result<()> {
+    if domain.requests.get(request).is_none_or(|r| r.maintenance || !r.origin.the_user_asked()) {
+        return Ok(());
+    }
     if orchestrator_told(domain, request) {
         return Ok(());
     }
-    let mut tasks: Vec<&Task> = domain.tasks.values().filter(|t| &t.request_id == request).collect();
-    let carried_on: BTreeSet<&TaskId> = tasks.iter().filter_map(|t| t.continues.as_ref()).collect();
-    tasks.retain(|t| !carried_on.contains(&t.id));
-    tasks.sort_by_key(|t| t.revision);
-    let done = alondra_domain_model::request_outcome::DoneCard {
-        request_id: request.0.clone(),
-        summary: summary.map(str::trim).filter(|s| !s.is_empty()).map(String::from),
-        tasks: tasks.iter().map(|t| alondra_domain_model::request_outcome::DoneTask {
-            id: t.id.0.clone(),
-            title: t.title.clone(),
-            cancelled: t.cancelled(),
-            pr: domain.merged_pr(t).map(|pr| pr.number),
-            result: t.final_presentation.as_ref().and_then(|id| domain.interactions.get(id))
-                .and_then(|delivery| delivery.card.content.as_ref().map(|content| content.body.as_str())
-                    .filter(|body| !body.trim().is_empty()).or(Some(delivery.body.as_str())))
-                .map(str::trim).filter(|body| !body.is_empty()).map(String::from),
-        }).collect(),
-    };
+    let done = request_outcome(domain, request);
+    if domain.interactions.values().any(|i| !i.withdrawn
+        && i.system_card == Some(SystemCard::RequestDone)
+        && i.scope == Scope::Orchestrator { request_id: Some(request.clone()) }
+        && alondra_domain_model::request_outcome::DoneCard::from_body(&i.body).as_ref() == Some(&done)) {
+        return Ok(());
+    }
+    let previous: Vec<_> = domain.interactions.values().filter(|i| !i.withdrawn
+        && i.system_card == Some(SystemCard::RequestDone)
+        && i.scope == Scope::Orchestrator { request_id: Some(request.clone()) })
+        .map(|i| i.id.clone()).collect();
+    for id in previous { domain.retire(&id); }
     let (need, why) = done.text(alondra_core::text::Lang::En);
     let card = CardSpec::new(CardKind::Know, need).why(why);
     retire_unread_tasks_cards(domain, request);
@@ -717,15 +721,17 @@ pub(crate) fn notify(
     Ok(())
 }
 /// A node that waited on other Tasks goes on by itself once they are done: nobody has to
-/// tell it, and it is told once, by the command that ended the wait.
-pub(crate) fn resume_waiting_nodes(domain: &mut DomainState, before: &DomainState, effects: &mut Vec<DomainEffect>) {
+/// tell it, and it is told once, by the command that ended the wait. `told` was already told
+/// what changed by the command itself.
+pub(crate) fn resume_waiting_nodes(domain: &mut DomainState, before: &DomainState, told: Option<&TaskId>, effects: &mut Vec<DomainEffect>) {
     let revision = domain.revision + 1;
     let mut restamped = vec![];
+    let mut notified = vec![];
     for t in domain.tasks.values() {
         let waited = before.tasks.get(&t.id).is_some_and(|b| b.state == TaskState::WaitingDependency);
         let declared_wait = before.tasks.get(&t.id).is_some_and(|b|
             b.waiting_for_tasks.iter().any(|id| !b.ended_task_waits.contains_key(id)));
-        if !waited || (t.dependencies.is_empty() && !declared_wait) {
+        if !waited || told == Some(&t.id) || (t.dependencies.is_empty() && !declared_wait && untold_waits(t).next().is_none()) {
             continue;
         }
         let landed = landed_dependencies(domain, t);
@@ -742,12 +748,141 @@ pub(crate) fn resume_waiting_nodes(domain: &mut DomainState, before: &DomainStat
             _ => continue,
         };
         let _ = notify(domain, &t.id, None, &message, effects);
+        notified.push(t.id.clone());
     }
     for id in restamped {
         if let Some(work) = domain.tasks.get_mut(&id).and_then(|t| t.wrap_up.post_merge_work.as_mut()) {
             work.declared_at = revision;
         }
     }
+    for id in notified {
+        for ended in domain.tasks.get_mut(&id).unwrap().ended_task_waits.values_mut() {
+            ended.told = true;
+        }
+    }
+}
+/// The waits of `t` that ended outside what it still lists, cancelled tasks Alondra took out,
+/// whose end its node has not been told.
+fn untold_waits(t: &Task) -> impl Iterator<Item = &Landed> {
+    t.ended_task_waits.iter()
+        .filter(|(id, ended)| !ended.told && !t.dependencies.contains(*id) && !t.waiting_for_tasks.contains(*id))
+        .map(|(_, ended)| ended)
+}
+/// Why `cancelled` was cancelled, when the command that cancelled it says so.
+fn cancel_reason(command: &Command, cancelled: &TaskId) -> Option<String> {
+    match command {
+        Command::CancelTask { task_id, reason } if task_id == cancelled => reason.clone(),
+        Command::SettlePlanReview { task_id, outcome: PlanReviewOutcome::Cancelled { reason }, .. } if task_id == cancelled => Some(reason.clone()),
+        _ => None,
+    }
+}
+/// The task that goes on with the work of the cancelled `task`: the one that continues it, past
+/// those in the chain that were cancelled too.
+fn continuation<'a>(domain: &'a DomainState, task: &TaskId) -> Option<&'a Task> {
+    let mut current = task.clone();
+    for _ in 0..domain.tasks.len() {
+        let next = domain.tasks.values().find(|t| t.continues.as_ref() == Some(&current))?;
+        if !next.cancelled() {
+            return Some(next);
+        }
+        current = next.id.clone();
+    }
+    None
+}
+/// What the node of a task that still waits is told to do.
+const END_TURN_TO_WAIT: &str = "End your turn; Alondra tells you when that wait is over.";
+/// A cancelled task never stays as a wait of a started task: Alondra takes it out of its
+/// dependencies and of the waits its node declared, and the end of that wait reaches the node
+/// with the rest of what it waited for. When another task continues the cancelled one, the wait
+/// moves onto it, or ends with its result when it is already over. A state an older version
+/// stored with such a wait is repaired by the first command that reads it.
+pub(crate) fn take_cancelled_out_of_waits(domain: &mut DomainState, command: &Command, effects: &mut Vec<DomainEffect>) {
+    let waits: BTreeSet<(TaskId, TaskId)> = domain.tasks.values()
+        .filter(|t| t.started && !t.state.terminal())
+        .flat_map(|t| t.dependencies.iter().chain(t.waiting_for_tasks.iter().filter(|id| !t.ended_task_waits.contains_key(*id)))
+            .filter(|id| domain.tasks.get(*id).is_some_and(Task::cancelled))
+            .map(|id| (t.id.clone(), id.clone())))
+        .collect();
+    for (waiting, cancelled) in waits {
+        let ended = Landed { reason: cancel_reason(command, &cancelled), ..task_wait_result(domain, &domain.tasks[&cancelled]) };
+        let next = continuation(domain, &cancelled).filter(|next| next.id != waiting)
+            .map(|next| (next.id.clone(), DomainState::task_wait_finished(next).then(|| task_wait_result(domain, next))));
+        domain.invalidate(&waiting);
+        let t = domain.tasks.get_mut(&waiting).unwrap();
+        let depended = t.dependencies.remove(&cancelled);
+        let declared = t.waiting_for_tasks.remove(&cancelled);
+        match next {
+            Some((next, None)) => {
+                let before = domain.clone();
+                let t = domain.tasks.get_mut(&waiting).unwrap();
+                if depended {
+                    t.dependencies.insert(next.clone());
+                }
+                if declared {
+                    t.waiting_for_tasks.insert(next.clone());
+                    t.ended_task_waits.remove(&next);
+                }
+                if domain.dependency_graph().is_err() {
+                    *domain = before;
+                    domain.tasks.get_mut(&waiting).unwrap().ended_task_waits.insert(cancelled, ended);
+                    continue;
+                }
+                let title = domain.tasks[&next].title.clone();
+                let message = format!("“{}” was cancelled and “{title}” continues it: your task now waits for “{title}”. {END_TURN_TO_WAIT}", ended.title);
+                domain.tasks.get_mut(&waiting).unwrap().ended_task_waits.insert(cancelled, Landed { told: true, ..ended });
+                let _ = notify(domain, &waiting, None, &message, effects);
+            }
+            Some((next, Some(over))) => {
+                t.ended_task_waits.insert(cancelled, Landed { told: true, ..ended });
+                if !t.dependencies.contains(&next) && !t.waiting_for_tasks.contains(&next) {
+                    t.ended_task_waits.insert(next, over);
+                }
+            }
+            None => {
+                t.ended_task_waits.insert(cancelled, ended);
+            }
+        }
+    }
+}
+/// The node of a started task whose dependencies the orchestrator changed is told what changed
+/// and why, in the same step: the task it was told of.
+pub(crate) fn tell_changed_dependencies(domain: &mut DomainState, before: &DomainState, command: &Command, effects: &mut Vec<DomainEffect>) -> Option<TaskId> {
+    let Command::SetDependencies { task_id, reason, .. } = command else { return None };
+    let (old, new) = (before.tasks.get(task_id)?, domain.tasks.get(task_id)?);
+    if !new.started || new.agent_id.is_none() {
+        return None;
+    }
+    let removed: Vec<TaskId> = old.dependencies.difference(&new.dependencies).cloned().collect();
+    let added: Vec<TaskId> = new.dependencies.difference(&old.dependencies).cloned().collect();
+    if removed.is_empty() && added.is_empty() {
+        return None;
+    }
+    let names = |ids: &[TaskId]| ids.iter().map(|id| format!("“{}”", domain.tasks.get(id).map_or(id.0.as_str(), |t| t.title.as_str())))
+        .collect::<Vec<_>>().join(", ");
+    let mut change = vec![];
+    if !removed.is_empty() {
+        change.push(format!("it no longer waits for {}", names(&removed)));
+    }
+    if !added.is_empty() {
+        let also = if old.dependencies.intersection(&new.dependencies).next().is_some() { "also " } else { "" };
+        change.push(format!("it now {also}waits for {}", names(&added)));
+    }
+    let why = match reason.as_deref().map(str::trim).filter(|reason| !reason.is_empty()) {
+        Some(reason) => format!("Why: {}.", reason.trim_end_matches('.')),
+        None => "It gave no reason.".to_owned(),
+    };
+    let next = if domain.unmet_dependency_ids(new).is_empty() { "Go on with your task." } else { END_TURN_TO_WAIT };
+    let message = format!("The orchestrator changed what your task waits for: {}. {why}\n{next}", change.join("; "));
+    let titles: Vec<(TaskId, String)> = removed.iter().map(|id| (id.clone(), domain.tasks.get(id).map_or_else(|| id.0.clone(), |t| t.title.clone()))).collect();
+    let t = domain.tasks.get_mut(task_id).unwrap();
+    for (id, title) in titles.into_iter().filter(|(id, _)| !t.waiting_for_tasks.contains(id)) {
+        t.ended_task_waits.entry(id).or_insert_with(|| Landed { title, cancelled: false, result: None, merged_pr: None, reason: None, told: true }).told = true;
+    }
+    for id in added.iter().filter(|id| !t.waiting_for_tasks.contains(*id)) {
+        t.ended_task_waits.remove(id);
+    }
+    let _ = notify(domain, task_id, None, &message, effects);
+    Some(task_id.clone())
 }
 /// The Tasks a node's work after its merge waits on, from the Tasks or pull requests it named.
 pub(crate) fn wait_targets(domain: &DomainState, task: &TaskId, targets: &[WaitTarget], with_reason: bool) -> Result<BTreeSet<TaskId>> {
@@ -801,12 +936,16 @@ pub(crate) fn task_wait_result(domain: &DomainState, task: &Task) -> Landed {
         cancelled: task.cancelled(),
         result: task.final_presentation.as_ref().and_then(|p| domain.interactions.get(p)).map(|p| result_excerpt(&p.body).text),
         merged_pr: domain.merged_pr(task).map(|pr| format!("https://{}/{}/pull/{}", pr.host, pr.repository, pr.number)),
+        reason: None,
+        told: false,
     }
 }
-/// Each Task `t` depends on, with what it left: its final result and its merged PR.
+/// Each Task `t` depends on, with what it left: its final result and its merged PR, and the
+/// cancelled ones Alondra took out of its waits since its node was last told.
 pub(crate) fn landed_dependencies(domain: &DomainState, t: &Task) -> Vec<Landed> {
     t.dependencies.iter().chain(t.waiting_for_tasks.iter().filter(|id| !t.dependencies.contains(*id)))
         .filter_map(|id| t.ended_task_waits.get(id).cloned().or_else(|| domain.tasks.get(id).map(|dep| task_wait_result(domain, dep))))
+        .chain(untold_waits(t).cloned())
         .collect()
 }
 /// Moves one phase of an approved plan to a new Task: the points leave the Task that held
@@ -961,7 +1100,7 @@ pub(crate) fn settle_post_merge_problem(domain: &mut DomainState, card: &Interac
 }
 /// What the user chose on a start problem card that the domain does itself: cancel the task, or
 /// let it start without the cancelled task it waited for. "Try again" is the daemon's to do.
-pub(crate) fn settle_start_problem(domain: &mut DomainState, actor: &Actor, card: &InteractionId, option: &str, effects: &mut Vec<DomainEffect>, created: &mut Vec<String>, lifecycles: &mut Lifecycles) -> Result<()> {
+pub(crate) fn settle_start_problem(domain: &mut DomainState, actor: &Actor, card: &InteractionId, option: &str, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
     let Some(i) = domain.interactions.get(card).filter(|i| i.system_card == Some(SystemCard::StartProblem) && i.author == Author::System) else { return Ok(()) };
     let Scope::Task { task_id } = i.scope.clone() else { return Ok(()) };
     let Ok(problem) = serde_json::from_str::<StartProblem>(&i.body) else { return Ok(()) };
@@ -969,7 +1108,7 @@ pub(crate) fn settle_start_problem(domain: &mut DomainState, actor: &Actor, card
         return Ok(());
     }
     match (option, problem) {
-        (START_CANCEL, _) => domain.close_task(actor, &task_id, None, effects, created, lifecycles)?,
+        (START_CANCEL, _) => domain.close_task(actor, &task_id, effects, lifecycles)?,
         (START_RETRY, StartProblem::StageStartRefused { .. }) => retry_stage_handover(domain, &task_id),
         (START_WITHOUT, StartProblem::DependencyCancelled { dependency }) => {
             domain.invalidate(&task_id);
@@ -995,6 +1134,7 @@ pub(crate) fn withdraw_cancelled_requests(domain: &mut DomainState, before: &Dom
         .map(|t| t.request_id.clone())
         .collect();
     for request_id in requests {
+        if domain.tasks.values().any(|t| t.request_id == request_id && domain.task_absorptions.contains_key(&t.id)) { continue; }
         if !domain.tasks.values().filter(|t| t.request_id == request_id).all(Task::cancelled) {
             continue;
         }
@@ -1344,7 +1484,12 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
     let mut lifecycles = Lifecycles::new();
     count_progress(&mut next, actor, &envelope.command);
     apply(&mut next, actor, &envelope.command, &mut effects, &mut created, &mut lifecycles)?;
+    let told = tell_changed_dependencies(&mut next, domain, &envelope.command, &mut effects);
+    take_cancelled_out_of_waits(&mut next, &envelope.command, &mut effects);
     next.end_lapsed_awaits(&mut effects, &mut lifecycles)?;
+    if !matches!(envelope.command, Command::CompactEndedTasks { .. }) {
+        retire_replaced_pr_records(&mut next, &mut effects, &mut lifecycles)?;
+    }
     withdraw_released_stalls(&mut next, &mut lifecycles)?;
     hand_back_replaced_deliveries(&mut next, &mut lifecycles)?;
     withdraw_deliveries_asked_after(&mut next, &mut effects, &mut lifecycles)?;
@@ -1368,14 +1513,19 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
     next.record_start_waits(&mut lifecycles)?;
     next.derive_states();
     if cancel_orphan_reviewers(&mut next, &mut effects, &mut lifecycles)? {
+        take_cancelled_out_of_waits(&mut next, &envelope.command, &mut effects);
         next.derive_states();
     }
+    keep_merged_question_current(&mut next, &mut effects, &mut created, &mut lifecycles)?;
     retire_cards_of_ended_tasks(&mut next, &mut effects)?;
     reconcile_snoozed_cards(&mut next, domain, &mut effects);
     forget_what_ended_tasks_allowed(&mut next);
     reopen_requests_with_open_tasks(&mut next);
     close_finished_messages(&mut next);
     close_delivered_plans(&mut next, domain, &mut created, &mut effects)?;
+    refresh_absorbed_outcomes(&mut next, domain, &mut created, &mut effects)?;
+    validate_absorptions(&next)?;
+    validate_new_request_outcomes(&next, domain)?;
     let ended_before = open_requests_with_every_task_over(domain);
     for request_id in open_requests_with_every_task_over(&next).into_iter().filter(|id| !ended_before.contains(id)) {
         let mut tasks = next.tasks.values().filter(|t| t.request_id == request_id);
@@ -1390,7 +1540,6 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
             effects.push(DomainEffect::NotifyUser { task_id: Some(task_id), interaction_id: card.interaction });
         }
     }
-    resume_waiting_nodes(&mut next, domain, &mut effects);
     let waited: BTreeSet<TaskId> = next.tasks.values().flat_map(|t| t.waiting_for_tasks.iter()
         .filter(move |id| !t.ended_task_waits.contains_key(*id)).cloned()).collect();
     let completed: BTreeMap<TaskId, Landed> = waited.iter().filter_map(|id| next.tasks.get(id))
@@ -1402,6 +1551,7 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
             }
         }
     }
+    resume_waiting_nodes(&mut next, domain, told.as_ref(), &mut effects);
     wrap_up_step(&mut next, &mut effects);
     // Compacting an ended task changes nothing a screen shows of it, so the buttons it already
     // shows, which carry its revision, stay valid.
@@ -1733,7 +1883,10 @@ pub(crate) fn apply(
             system(actor)?;
             domain.schedule.interrupt_on_restart();
         }
-        Command::ReviewWaits => system(actor)?,
+        Command::ReviewWaits => {
+            system(actor)?;
+            review_all_merged_work(domain, effects, created, lifecycles)?;
+        }
         Command::BeginAccountLogin { account, attempt, started_at } => begin_account_login(domain, actor, account, attempt, *started_at)?,
         Command::CancelAccountLogin { account, attempt } => cancel_account_login(domain, actor, account, attempt)?,
         Command::RecordAccountLogin { login } => record_account_login(domain, actor, login)?,
@@ -1869,6 +2022,9 @@ pub(crate) fn apply(
             domain.model_profiles.clone_from(profiles);
             domain.model_profiles_version.clone_from(version);
         }
+        Command::RecordImplementerTrial { trial } => {
+            record_implementer_trial(domain, actor, trial.as_ref())?;
+        }
         Command::SetModelProfile { provider, profile, policy, expected_config_version } => {
             domain.model_profile_guard(actor, *provider, *profile, policy, expected_config_version)?;
             domain.model_profiles.entry(*provider).or_default().insert(*profile, policy.clone());
@@ -1953,7 +2109,7 @@ pub(crate) fn apply(
             if domain
                 .tasks
                 .values()
-                .any(|t| &t.request_id == request_id && !t.over())
+                .any(|t| &t.request_id == request_id && (!t.over() || outcome_tasks(domain, t).iter().any(|task| !task.over())))
             {
                 return fail("task_not_active", "Request still has unfinished Tasks");
             };
@@ -2003,6 +2159,13 @@ pub(crate) fn apply(
                 return fail("not_found", "Agent missing");
             }
             domain.last_words.insert(agent_id.clone(), clip(text.trim(), LAST_WORDS_MAX));
+        }
+        Command::RecordDiskRoom { short } => {
+            system(actor)?;
+            domain.disk_short = *short;
+            if !*short {
+                domain.resume_waiting_for_disk(lifecycles)?;
+            }
         }
         Command::AdvanceOrchestratorGeneration { generation } => {
             system(actor)?;
@@ -2098,7 +2261,7 @@ pub(crate) fn apply(
                     documents: BTreeMap::new(),
                     archived: false,
                     model: None,
-                    waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
+                    waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
                 },
             );
             domain.dependency_graph()?;
@@ -2464,6 +2627,7 @@ pub(crate) fn apply(
             card,
         } => {
             validate_options(options)?;
+            refuse_blocking_during_spec_decision(domain, actor, scope, recipient, *blocking)?;
             let payload = if matches!(c, Command::AskQuestion { .. }) {
                 InteractionPayload::Question {
                     options: options.clone(),
@@ -2506,6 +2670,7 @@ pub(crate) fn apply(
             }
         }
         Command::AskQuestions { interaction_id, scope, recipient, blocking, why, questions, language } => {
+            refuse_blocking_during_spec_decision(domain, actor, scope, recipient, *blocking)?;
             for (card_id, mut card, options) in group_cards(interaction_id, why, questions)? {
                 card.language = *language;
                 validate_options(&options)?;
@@ -2701,6 +2866,7 @@ pub(crate) fn apply(
             if !matches!(actor, Actor::System | Actor::Orchestrator { .. }) {
                 return refuse("forbidden", "card.kind", "Only Alondra and the orchestrator raise a problem: describe it with ask instead");
             }
+            refuse_problem_during_spec_decision(domain, actor, scope)?;
             validate_options(options)?;
             domain.insert_interaction(
                 actor,
@@ -2841,12 +3007,13 @@ pub(crate) fn apply(
                 && !decide_sdk_card(domain, interaction_id, lifecycles)?
                 && !domain.settle_host_lost(interaction_id, option_id, written.as_deref(), lifecycles)?
             {
-                domain.answer_lifecycle_card(actor, interaction_id, option_id, written.as_deref(), effects, created, lifecycles)?;
+                domain.answer_lifecycle_card(actor, interaction_id, option_id, written.as_deref(), effects, lifecycles)?;
             }
-            settle_start_problem(domain, actor, interaction_id, option_id, effects, created, lifecycles)?;
+            settle_start_problem(domain, actor, interaction_id, option_id, effects, lifecycles)?;
             settle_spec_card(domain, interaction_id, option_id, written.as_deref(), lifecycles)?;
-            settle_validation_card(domain, actor, interaction_id, option_id, written.as_deref(), effects, created, lifecycles)?;
+            settle_validation_card(domain, actor, interaction_id, option_id, written.as_deref(), effects, lifecycles)?;
             settle_post_merge_problem(domain, interaction_id, option_id, lifecycles)?;
+            settle_merged_unproven(domain, interaction_id, option_id, effects, lifecycles)?;
             settle_plan_review_problem(domain, interaction_id, option_id, lifecycles)?;
             if matches!(actor, Actor::User { .. }) {
                 hold_for_plan_review(domain, interaction_id, effects, lifecycles)?;
@@ -2877,7 +3044,7 @@ pub(crate) fn apply(
             settle_plan_review(domain, actor, review_id, task_id, outcome, effects, created, lifecycles)?;
         }
         Command::SettleStall { case_id, task_id, outcome } => {
-            settle_stall(domain, actor, case_id, task_id, outcome, effects, created, lifecycles)?;
+            settle_stall(domain, actor, case_id, task_id, outcome, effects, lifecycles)?;
         }
         Command::CreateDocument {
             task_id,
@@ -3064,7 +3231,9 @@ pub(crate) fn apply(
             head: sha,
             base,
             allowed_methods,
+            branch,
         } => {
+            let branch = &branch.clone().filter(|branch| !branch.is_empty());
             role_allows(domain, actor, task_id, RoleTool::RegisterPr)?;
             if !domain.assigned(actor, task_id)?.blocks.is_empty() {
                 return refuse(
@@ -3140,6 +3309,7 @@ pub(crate) fn apply(
                     adopted.aliases = earlier.aliases.clone();
                     adopted.address_read_at = earlier.address_read_at;
                     adopted.identity = earlier.identity.clone();
+                    adopted.branch = earlier.branch.clone().or_else(|| branch.clone());
                     adopt_pr(domain, adopted)?;
                     if review.is_some() {
                         domain.pull_requests.get_mut(&taken).unwrap().review = review;
@@ -3160,6 +3330,9 @@ pub(crate) fn apply(
                 corrected.head = sha.clone();
                 corrected.base = base.clone();
                 corrected.allowed_methods = allowed_methods.clone();
+                if corrected.branch.is_none() {
+                    corrected.branch = branch.clone();
+                }
                 return Ok(());
             };
             let pr_id = match domain.pull_requests.get(pr_id) {
@@ -3175,8 +3348,11 @@ pub(crate) fn apply(
                 ),
                 None => pr_id.clone(),
             };
-            adopt_pr(domain, PullRequest::registered(pr_id.clone(), task_id.clone(), host.clone(), repository.clone(), *number,
-                sha.clone(), base.clone(), PrState::Open, None, allowed_methods.clone()))?;
+            replace_unresolvable_records(domain, task_id, host, repository, *number);
+            let mut registered = PullRequest::registered(pr_id.clone(), task_id.clone(), host.clone(), repository.clone(), *number,
+                sha.clone(), base.clone(), PrState::Open, None, allowed_methods.clone());
+            registered.branch = branch.clone();
+            adopt_pr(domain, registered)?;
             created.push(pr_id.0.clone());
         }
         Command::NotePrChanges { task_id } => {
@@ -3552,6 +3728,7 @@ pub(crate) fn apply(
             };
             domain.stack_ready_for_merge(&a.pr_id)?;
             if let Some(InteractionPayload::Delivery { targets, .. }) = domain.interactions.get(&a.presentation_id).map(|i| &i.payload)
+                && !domain.waived(&a.task_id, &a.presentation_id)
                 && let Some(refusal) = domain.delivery_check(&a.task_id, targets).refusal(None)
             {
                 return Err(refusal);
@@ -3616,7 +3793,9 @@ pub(crate) fn apply(
             let newly_closed = p.state == PrState::Open && *state == PrState::Closed;
             let number = p.number;
             let staged = domain.tasks.get(&task).is_some_and(Task::gated);
-            if p.head != *sha || (staged && p.base != *base) {
+            let (changed, base_moved) = (p.head != *sha, staged && p.base != *base);
+            let announced = branch_refresh_rules::observed(domain, pr_id, sha, *state);
+            if (changed && !announced) || base_moved {
                 domain.invalidate(&task);
             }
             let p = domain.pull_requests.get_mut(pr_id).unwrap();
@@ -3652,6 +3831,9 @@ pub(crate) fn apply(
                 let notice = if newly_merged { merged_notice(number, left) } else { closed_notice(number, left) };
                 notify(domain, &task, None, &notice, effects)?;
             }
+            if *state != PrState::Open && !discarded {
+                review_merged_work(domain, &task, effects, created, lifecycles)?;
+            }
         }
         Command::ObserveMergeVerdict { pr_id, head: sha, verdict } => {
             system(actor)?;
@@ -3664,6 +3846,18 @@ pub(crate) fn apply(
                 return fail("stale_head", "The verdict is about another head");
             }
             domain.merge_verdicts.insert(pr_id.clone(), ObservedVerdict { head: sha.clone(), verdict: verdict.clone() });
+        }
+        Command::RecordBranchRefresh { pr_id, from_head, to_head } => {
+            system(actor)?;
+            branch_refresh_rules::record(domain, pr_id, from_head, to_head)?;
+        }
+        Command::SettleBranchRefresh { pr_id } => {
+            system(actor)?;
+            branch_refresh_rules::settle(domain, pr_id)?;
+        }
+        Command::DropBranchRefresh { pr_id } => {
+            system(actor)?;
+            branch_refresh_rules::drop_planned(domain, pr_id)?;
         }
         Command::ObservePrMergeMethods {
             pr_id,
@@ -3748,8 +3942,23 @@ pub(crate) fn apply(
         }
         Command::CancelTask { task_id, .. } => {
             domain.cancel_guard(actor, task_id)?;
-            domain.close_task(actor, task_id, None, effects, created, lifecycles)?;
+            domain.close_task(actor, task_id, effects, lifecycles)?;
         }
+            Command::AbsorbTask { task_id, into_task } => {
+                domain.manager(actor)?;
+                domain.active(task_id)?;
+                domain.active(into_task)?;
+                domain.not_ending(into_task)?;
+                if task_id == into_task || outcome_tasks(domain, domain.task(into_task)?).iter().any(|task| task.id == *task_id) {
+                    return refuse("absorption_cycle", "into_task", "A task cannot absorb itself or form a cycle");
+                }
+                if domain.open_pr_of(task_id).is_some() {
+                    return refuse("open_pr", "task_id", "Resolve the original task's open PR before moving its work");
+                }
+                domain.cancel_guard(actor, task_id)?;
+                domain.close_task(actor, task_id, effects, lifecycles)?;
+                domain.task_absorptions.insert(task_id.clone(), into_task.clone());
+            }
         Command::SettleOpenPr { task_id, status } => {
             settle_open_pr(domain, actor, task_id, status, None, effects, created, lifecycles)?;
         }
@@ -3791,7 +4000,7 @@ pub(crate) fn apply(
             t.stall_closing = None;
             t.wrap_up = WrapUp::default();
             t.final_presentation = None;
-            t.open_pr = Some(OpenPrPending::Deliver { result });
+            t.open_pr = Some(OpenPrPending::Deliver { result, unvalidated: false });
             domain.decide(lifecycles, task_id, LifecycleRecord::Reopened { input: domain.next_input(task_id) })?;
             settle_open_pr(domain, actor, task_id, status, Some(pr_id), effects, created, lifecycles)?;
         }
@@ -3901,11 +4110,6 @@ pub(crate) fn apply(
             }
             domain.end_post_merge(task_id, fact, lifecycles)?;
             let task = domain.tasks.get_mut(task_id).unwrap();
-            if matches!(end, NodeEnd::KeptByUser | NodeEnd::UsersOwn) {
-                for worktree in task.worktrees.values_mut().filter(|w| w.end.is_none()) {
-                    worktree.end = Some(WorktreeEnd::KeptByUser);
-                }
-            }
             task.wrap_up.node = Some(*end);
             if domain.tasks[task_id].ending() {
                 domain.drain(task_id, lifecycles, |_| true)?;
@@ -4009,6 +4213,12 @@ pub(crate) fn apply(
             leave_hold_for_the_move(domain, task_id, account, lifecycles)?;
             domain.tasks.get_mut(task_id).expect("checked above").pending_selection = None;
         }
+        Command::RecordFreshSession { task_id, cause } => {
+            system(actor)?;
+            domain.not_ending(task_id)?;
+            domain.active(task_id)?;
+            domain.tasks.get_mut(task_id).expect("checked above").fresh_session = Some(*cause);
+        }
         Command::RecordHostReleased { task_id, generation } => {
             system(actor)?;
             domain.task(task_id)?;
@@ -4023,8 +4233,8 @@ pub(crate) fn apply(
         Command::RecordTaskStages { task_id, staged, reason, selections } => {
             record_task_stages(domain, actor, task_id, *staged, reason, selections)?;
         }
-        Command::BeginStageHandover { task_id, expected_selection, transition, pending } => {
-            begin_stage_handover(domain, actor, task_id, expected_selection, transition, pending)?;
+        Command::BeginStageHandover { task_id, expected_selection, transition, pending, trial_arm } => {
+            begin_stage_handover(domain, actor, task_id, expected_selection, transition, pending, trial_arm.as_ref())?;
         }
         Command::StageHandoverFailed { task_id, transition, refused } => {
             stage_handover_failed(domain, actor, task_id, transition.as_deref(), *refused)?;
@@ -4073,6 +4283,7 @@ pub(crate) fn apply(
             let task = domain.tasks.get_mut(task_id).expect("checked above");
             task.selection = selection.clone();
             task.pending_selection = None;
+            task.fresh_session = None;
             if refused.is_some() { task.move_refused = refused.clone(); }
         }
         Command::RecordDoubtfulHandoff { task_id, generation, input, text, resumes, .. } => {
@@ -4251,15 +4462,19 @@ pub(crate) fn apply(
             system(actor)?;
             let t = domain.task(task_id)?;
             match t.worktrees.get(path) {
-                None if *end == WorktreeEnd::Removed && t.state.terminal() => {
+                // A worktree found only when the task ends is recorded with how it ended.
+                None if *end != WorktreeEnd::HandedOver && (t.state.terminal() || t.ending() || t.wrap_up.asked_at.is_some()) => {
                     domain.tasks.get_mut(task_id).unwrap().worktrees.insert(path.clone(), TaskWorktree {
-                        origin: WorktreeOrigin::Task, branch: None, discard: false, end: Some(WorktreeEnd::Removed),
+                        origin: WorktreeOrigin::Task, branch: None, discard: false, end: Some(*end),
                     });
                     return Ok(());
                 }
                 None => return fail("not_found", &format!("{path} is not a worktree of task {}", task_id.0)),
                 Some(known) if known.end == Some(*end) => return Ok(()),
                 Some(known) if *end == WorktreeEnd::Removed && matches!(known.end, Some(WorktreeEnd::KeptByUser | WorktreeEnd::UsersOwn)) => {}
+                // Kept only because an older release left the session open: nobody chose to keep it.
+                Some(known) if known.end == Some(WorktreeEnd::KeptByUser) && t.wrap_up.node == Some(NodeEnd::KeptByUser)
+                    && matches!(end, WorktreeEnd::UsersOwn | WorktreeEnd::HandedOver) => {}
                 Some(known) if known.end.is_some() => return fail("conflict", "The worktree already ended"),
                 Some(_) => {}
             }

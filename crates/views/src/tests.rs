@@ -33,6 +33,8 @@ mod account_usage_tests;
 mod task_screens_tests;
 #[path = "task_specs_screen_tests.rs"]
 mod task_specs_screen_tests;
+#[path = "spec_map_tests.rs"]
+mod spec_map_tests;
 #[path = "usage_hold_tests.rs"]
 mod usage_hold_tests;
 
@@ -84,7 +86,7 @@ fn fixture() -> DomainState {
             documents: BTreeMap::new(),
             archived: false,
             model: None,
-            waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, account: None, allowed: Default::default(), project: None,
+            waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, account: None, allowed: Default::default(), project: None,
         },
     );
     for (index, kind) in ["question", "information", "delivery"].iter().enumerate() {
@@ -442,7 +444,7 @@ fn a_question_about_a_pr_is_its_own_card_and_no_card_holds_another() {
             state: PrState::Open,
             merged_head: None,
             allowed_methods: vec![],
-            review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None,
+            review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None,
         },
     );
     state.interactions.insert(
@@ -518,7 +520,7 @@ fn pr_fixture() -> DomainState {
             state: PrState::Open,
             merged_head: None,
             allowed_methods: vec![],
-            review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None,
+            review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None,
         },
     );
     state.interactions.insert(
@@ -1844,7 +1846,7 @@ fn pull_request_detail_uses_live_title_body_and_branch_names() {
         id: "pr-1".into(), task_id: "t-1".into(), host: "github.com".into(),
         repository: "owner/repo".into(), number: 154, head: "0123456789abcdef".into(),
         base: "main".into(), state: PrState::Open, merged_head: None,
-        allowed_methods: vec![], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None,
+        allowed_methods: vec![], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None,
     });
     let mut live = LiveSnapshot::default();
     live.pull_requests.push(LivePullRequest {
@@ -3672,7 +3674,7 @@ fn a_machine_card_offers_its_fix_and_no_reply_to_the_orchestrator_on_any_client(
     use alondra_domain_model::CardKind;
     use alondra_core::machine_incident::{MACHINE_FIXED_LABEL, MACHINE_FIXED_OPTION, MachineCard, MachineCause};
     let mut state = fixture();
-    let disk = MachineCard { cause: MachineCause::Disk, disk_free: 3_000_000_000, nodes: vec![], reason: None, resource: None, minutes: None, still: false, purgeable: 0 };
+    let disk = MachineCard { cause: MachineCause::Disk, disk_free: 3_000_000_000, nodes: vec![], reason: None, resource: None, minutes: None, still: false, purgeable: 0, wired: 0, swap: 0, others: vec![] };
     let (need, why) = disk.text(Lang::En);
     state.interactions.insert("machine-1000".into(), Interaction { system_card: Some(alondra_domain_model::SystemCard::Machine),
         attachments: vec![], id: "machine-1000".into(), scope: Scope::Orchestrator { request_id: None },
@@ -5846,7 +5848,7 @@ fn presented_pr() -> DomainState {
     for (actor, command) in [
         (agent.clone(), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(),
             repository: "owner/repo".into(), number: 1, head: "head1".into(), base: "main".into(),
-            allowed_methods: vec![MergeMethod::Squash] }),
+            allowed_methods: vec![MergeMethod::Squash], branch: None }),
         (agent, Command::PresentResult { checklist: Vec::new(), attachments: vec![], task_id: "t".into(), interaction_id: "d".into(),
             body: "Ready".into(), targets: vec![DeliveryTarget::PullRequest { pr_id: "pr".into(), head: "head1".into() }],
             is_final: true, nothing_to_review: false, card: alondra_domain_model::CardSpec::delivery("Review the result", &[], true) }),
@@ -8843,12 +8845,12 @@ fn the_accounts_screen_shows_each_account_and_offers_only_what_its_rules_allow()
     let labels = |row: &Row| row.actions.iter().map(|action| action.label.clone()).collect::<Vec<_>>();
 
     let default = row("Default");
-    assert_eq!(default.subtitle.as_deref(), Some("Claude · someone@example.org · max · weight 5, by plan\n5 h 12 % · week 34 %"));
+    assert_eq!(default.subtitle.as_deref(), Some("Claude · someone@example.org · max · weight 5, by plan\n5 h 12 % · week 34 % · Reading age unknown"));
     assert_eq!(default.badges[0].text, "Signed in");
     assert_eq!(labels(&default), ["Weight", "Move down", "Turn off", "Rename", "Refresh models"], "the Mac's own sign-in is never removed, and it is first");
 
     let work = row("Work");
-    assert_eq!(work.subtitle.as_deref(), Some("Claude · someone@work.example · max_20x · weight 8, set by you\n5 h 61 % · week 48 % · 1 node"));
+    assert_eq!(work.subtitle.as_deref(), Some("Claude · someone@work.example · max_20x · weight 8, set by you\n5 h 61 % · week 48 % · Reading age unknown · 1 node"));
     assert_eq!(labels(&work), ["Weight", "Move up", "Move down", "Turn off", "Rename", "Refresh models", "Remove"]);
     let remove = work.actions.iter().find(|action| action.label == "Remove").unwrap();
     assert!(!remove.enabled, "a node runs on it");
@@ -9830,6 +9832,8 @@ fn codex_hold_cards_use_qualified_account_names_and_native_sign_in_guidance() {
     ].map(|(provider, name)| AccountStatus { antigravity: None, provider, id: AccountId::parse("work").unwrap(), name: name.into(), state: AccountState::SignedOut,
         native_identity: None, email: None, plan: None, billing: AccountBilling::default(), sign_ins: 0,
         profile: Some(if provider == Provider::Codex { "~/.alondra/provider-accounts/codex/work" } else { "~/.alondra/accounts/work" }.into()) }).to_vec();
+    state.accounts.push(AccountStatus { antigravity: None, provider: Provider::Codex, id: AccountId::default_account(), name: "Codex personal".into(), state: AccountState::SignedIn,
+        native_identity: None, email: None, plan: None, billing: AccountBilling::default(), sign_ins: 0, profile: None });
     let mut interaction = state.interactions[&"i-1".into()].clone();
     state.interactions.clear();
     interaction.id = "claude-signed-out-t-1".into();
@@ -10021,7 +10025,7 @@ fn outcome_state() -> DomainState {
         state.pull_requests.insert(id.clone(), PullRequest {
             id: id.clone(), task_id: task.into(), host: "github.com".into(), repository: "owner/alondra".into(), number,
             head: "head1".into(), base: "main".into(), state: PrState::Merged, merged_head: Some("head1".into()),
-            allowed_methods: vec![MergeMethod::Squash], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None,
+            allowed_methods: vec![MergeMethod::Squash], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None,
         });
         state.tasks.get_mut(&task.into()).unwrap().pr_id = Some(id);
     }
@@ -10099,8 +10103,8 @@ fn an_outcome_card_names_its_request_above_and_not_in_its_headline() {
         _ => None,
     }).flatten().collect();
     assert_eq!(facts, [
-        ("Hecha: Guardar varias cuentas de Claude · PR #1290".to_owned(), Some(Link::View { key: "task:t-store".into() })),
-        ("Hecha: Cambiar de cuenta en Ajustes · PR #1291".to_owned(), Some(Link::View { key: "task:t-switch".into() })),
+        ("Hecha: Guardar varias cuentas de Claude · github.com/owner/alondra#1290".to_owned(), Some(Link::View { key: "task:t-store".into() })),
+        ("Hecha: Cambiar de cuenta en Ajustes · github.com/owner/alondra#1291".to_owned(), Some(Link::View { key: "task:t-switch".into() })),
         ("Cancelada: Documentar las cuentas".to_owned(), Some(Link::View { key: "task:t-docs".into() })),
     ]);
 }
@@ -10984,6 +10988,7 @@ fn a_running_task_waiting_for_the_user_under_a_closed_request_is_listed_as_worki
     }
 }
 
+// spec: antigravity.apps/accounts-show-access-key-and-sign-in
 #[test]
 fn antigravity_accounts_show_their_access_key_and_sign_in_and_never_the_key() {
     use alondra_core::accounts::{AccountBilling, AccountId, AccountState, AccountStatus, AntigravityStatus, Provider};
@@ -11016,10 +11021,10 @@ fn antigravity_accounts_show_their_access_key_and_sign_in_and_never_the_key() {
         let reason = |row: &Row| row.account.as_ref().and_then(|account| account.reason.clone()).unwrap_or_default();
         let es = lang == Lang::Es;
         let default = row("default");
-        assert_eq!(default.subtitle.as_deref(), Some(if es { "Antigravity · Cuenta de Google\ngemini-4-neon-high 40 %" } else { "Antigravity · Google account\ngemini-4-neon-high 40 %" }));
+        assert_eq!(default.subtitle.as_deref(), Some(if es { "Antigravity · Cuenta de Google\ngemini-4-neon-high 40 % · Antigüedad de lectura desconocida" } else { "Antigravity · Google account\ngemini-4-neon-high 40 % · Reading age unknown" }));
         assert!(!labels(&default).iter().any(|label| label.contains("key") || label.contains("clave")), "a Google account takes no key");
         let studio = row("studio");
-        assert_eq!(studio.subtitle.as_deref(), Some(if es { "Antigravity · Clave de API de Gemini · Clave puesta\nse paga por uso" } else { "Antigravity · Gemini API key · Key set\nbilled per use" }));
+        assert_eq!(studio.subtitle.as_deref(), Some(if es { "Antigravity · Clave de API de Gemini · Clave puesta\nCuota desconocida · se paga por uso" } else { "Antigravity · Gemini API key · Key set\nQuota unknown · billed per use" }));
         let key = studio.actions.iter().find(|action| action.label == if es { "Cambiar clave" } else { "Replace key" }).unwrap();
         assert!(matches!(key.input, Input::Text { secret: true, .. }), "the key is typed in a secret field");
         assert!(key.id.starts_with("account_credential:studio@") && key.id.ends_with("~antigravity"), "{}", key.id);
@@ -11050,6 +11055,7 @@ fn antigravity_accounts_show_their_access_key_and_sign_in_and_never_the_key() {
 
 /// The key field of the account settings in the apps: an API key account with a key and one without, and a
 /// Cloud project account without one.
+// spec: antigravity.apps/key-views-match-goldens
 #[test]
 fn antigravity_key_views_match_goldens() {
     use alondra_core::accounts::{AccountId, AccountKey, AccountState, AccountStatus, AntigravityStatus, Provider};
@@ -11074,5 +11080,50 @@ fn antigravity_key_views_match_goldens() {
         (Client::Mac, Lang::Es, "accounts-antigravity-mac-es.json", include_str!("../../../fixtures/views/cards/accounts-antigravity-mac-es.json")),
     ] {
         assert_golden(filename, &render(&state, &live, client, lang, "accounts", "2026-09-30T10:00:00Z"), expected);
+    }
+}
+
+#[test]
+fn a_task_that_went_on_in_a_new_session_says_why_in_each_language() {
+    use alondra_core::claude_account::MissingHistory;
+    let (mut state, live) = advertised_model_controls_fixture();
+    let task = state.tasks.values_mut().find(|task| !task.state.terminal()).unwrap();
+    let id = task.id.clone();
+    let quiet = serde_json::to_string(&render(&state, &live, Client::Ios, Lang::En, &format!("task:{id}"), "")).unwrap();
+    assert!(!quiet.contains("New session"), "{quiet}");
+    state.tasks.get_mut(&id).unwrap().fresh_session = Some(MissingHistory::TranscriptDeleted);
+    let english = serde_json::to_string(&render(&state, &live, Client::Ios, Lang::En, &format!("task:{id}"), "")).unwrap();
+    assert!(english.contains("New session: the history of the earlier one was deleted"), "{english}");
+    let spanish = serde_json::to_string(&render(&state, &live, Client::Ios, Lang::Es, &format!("task:{id}"), "")).unwrap();
+    assert!(spanish.contains("Sesión nueva: el historial de la anterior se borró"), "{spanish}");
+}
+
+#[test]
+fn absorbed_pending_outcomes_link_the_receiver_without_claiming_success() {
+    use alondra_domain_model::request_outcome::{After, DoneCard};
+    let mut state = outcome_state();
+    let interaction = state.interactions.get_mut(&OUTCOME_DONE_CARD.into()).unwrap();
+    let mut outcome = DoneCard::from_body(&interaction.body).unwrap();
+    outcome.tasks.truncate(1);
+    outcome.tasks[0].pending = true;
+    outcome.tasks[0].cancelled = false;
+    outcome.tasks[0].absorbed_into = Some(After { id: "t-switch".into(), title: "Contratos de tarjetas".into() });
+    outcome.tasks[0].result = Some("El arreglo ya está hecho".into());
+    outcome.summary = Some("Terminaron todas las tareas y el plan quedó entregado".into());
+    interaction.body = outcome.to_body();
+    for client in [Client::Ios, Client::Mac, Client::Tui] {
+        let view = render(&state, &LiveSnapshot::default(), client, Lang::Es,
+            &format!("card:{OUTCOME_DONE_CARD}"), "2026-10-26T10:00:00Z");
+        let text = serde_json::to_string(&view).unwrap();
+        assert!(text.contains("El trabajo continúa en otra tarea"), "{text}");
+        assert!(text.contains("Contratos de tarjetas"), "{text}");
+        assert!(!text.contains("El arreglo ya está hecho"), "{text}");
+        assert!(!text.contains("Terminaron todas las tareas"), "{text}");
+        let facts: Vec<_> = view.sections.iter().flat_map(|section| &section.items)
+            .filter_map(|item| match item { Item::Facts(facts) => Some(&facts.items), _ => None })
+            .flatten().collect();
+        assert_eq!(facts.len(), 1);
+        assert_eq!(facts[0].link, Some(Link::View { key: "task:t-switch".into() }));
+        assert_ne!(facts[0].tone, Some(Tone::Success));
     }
 }

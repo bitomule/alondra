@@ -162,6 +162,10 @@ pub enum Command {
         agent_id: AgentId,
         text: String,
     },
+    /// Whether the Mac's disk has less room than one more build needs, as the daemon measured it.
+    RecordDiskRoom {
+        short: bool,
+    },
     AdvanceOrchestratorGeneration {
         generation: u64,
     },
@@ -403,6 +407,9 @@ pub enum Command {
         head: String,
         base: String,
         allowed_methods: Vec<MergeMethod>,
+        /// The branch the PR comes from, only a hint: the first good read of GitHub gives it too.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        branch: Option<String>,
     },
     /// GitHub has this PR open for the branch of one of the task's worktrees: Alondra keeps it
     /// until GitHub says what it is. A command's text or output never notes a PR.
@@ -510,6 +517,20 @@ pub enum Command {
         head: String,
         verdict: crate::MergeVerdict,
     },
+    /// Alondra is about to push `to_head` to the branch of `pr_id`, which is at `from_head`.
+    RecordBranchRefresh {
+        pr_id: PrId,
+        from_head: String,
+        to_head: String,
+    },
+    /// What the pushed update left to decide was decided.
+    SettleBranchRefresh {
+        pr_id: PrId,
+    },
+    /// The planned update was never pushed.
+    DropBranchRefresh {
+        pr_id: PrId,
+    },
     ObservePrMergeMethods {
         pr_id: PrId,
         allowed_methods: Vec<MergeMethod>,
@@ -544,6 +565,10 @@ pub enum Command {
         /// Why the task is cancelled, shown beside it and told to its node.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<String>,
+    },
+    AbsorbTask {
+        task_id: TaskId,
+        into_task: TaskId,
     },
     /// What GitHub reports of the open pull request of a task someone closed without delivering
     /// it: Alondra delivers it, records its merge, or lets the task be cancelled once it is closed.
@@ -837,6 +862,10 @@ pub enum Command {
         profiles: alondra_core::model_selection::ModelProfiles,
         version: String,
     },
+    /// The implementer trial the options configure now; none when they configure none.
+    RecordImplementerTrial {
+        trial: Option<alondra_core::model_selection::ImplementerTrial>,
+    },
     SetModelProfile {
         provider: alondra_core::accounts::Provider,
         profile: alondra_core::model_selection::ModelProfile,
@@ -863,6 +892,12 @@ pub enum Command {
         task_id: TaskId,
         account: alondra_core::accounts::AccountKey,
     },
+    /// Claude cannot resume the task's session, whose history is gone (`cause`): a new session on
+    /// the same account takes the task over from its record, and the task keeps why.
+    RecordFreshSession {
+        task_id: TaskId,
+        cause: alondra_core::claude_account::MissingHistory,
+    },
     /// The orchestrator's choice of stages for the task, recorded as its first node starts: with
     /// stages, the selection each role starts with, apart from the task's own.
     RecordTaskStages {
@@ -880,6 +915,9 @@ pub enum Command {
         expected_selection: String,
         transition: String,
         pending: alondra_core::model_selection::PendingTaskSelection,
+        /// The arm of the implementer trial `pending` runs, when the task takes one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        trial_arm: Option<alondra_core::model_selection::TrialArm>,
     },
     /// The author proposes the specs that go with its plan. Alondra fills `check` with what the
     /// engine reads of the task's worktree with them; whatever the agent sends there is replaced.

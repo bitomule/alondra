@@ -19,6 +19,7 @@ pub mod disk_peaks;
 use alondra_engine_kernel::{domain_runtime, domain_runtime::DomainRuntime, domain_store};
 
 pub mod admission;
+mod build_volumes;
 mod engine;
 pub mod machine_hooks;
 pub mod machine_state;
@@ -99,6 +100,14 @@ impl alondra_engine_ports::domain_api::AdmissionApi for Gate {
 
     fn declare_machine_wait(&self, runtime: &dyn Runtime, session: &str, resource: Option<alondra_core::machine_incident::MachineResource>, reason: &str, turn: u64, now: Millis) {
         runtime.machine_watch().declare(session, resource, reason, turn, now);
+    }
+
+    fn name_full_path(&self, runtime: &dyn Runtime, session: &str, path: std::path::PathBuf) {
+        admission::name_full_path(runtime, session, path);
+    }
+
+    fn low_disk_bar(&self, runtime: &dyn Runtime, lang: alondra_view_model::Lang) -> Option<alondra_view_model::Gauge> {
+        build_volumes::disk_bar(&admission::low_disks(runtime), lang)
     }
 }
 
@@ -194,11 +203,19 @@ mod wiring {
     use std::sync::Arc;
 
     pub fn open(home: &std::path::Path) -> anyhow::Result<super::DomainRuntime> {
+        open_reading(home, None)
+    }
+
+    /// `open`, over `disks` in place of the doubled disks: the watch keeps those it finds first.
+    pub fn open_reading(home: &std::path::Path, disks: Option<Arc<dyn alondra_engine_ports::disk::Disk>>) -> anyhow::Result<super::DomainRuntime> {
         alondra_foundation::durability::relax();
         alondra_engine_kernel::TEST_JOURNAL.get_or_init(|| &alondra_store_sqlite::Sqlite(&alondra_domain_rules::Rules));
         let domain = super::DomainRuntime::open_unwired_at(home, &crate::domain_store::active_path(home))?;
         alondra_engine_doubles::machine::wire(domain.ports(), alondra_daemon_support::watcher::claude_home);
         crate::wire(domain.ports());
+        if let Some(disks) = disks {
+            domain.ports().provide::<dyn alondra_engine_ports::disk::Disk>(disks);
+        }
         domain.ports().provide::<dyn alondra_engine_ports::hosts::SdkHosts>(Arc::new(alondra_engine_doubles::hosts::NoHosts));
         Engine::wire(domain.ports());
         crate::for_tests(&domain);

@@ -29,7 +29,7 @@ pub(super) fn templates() -> DomainState {
     });
     super::commit(&mut state, Actor::Agent { agent_id: "delivery-agent".into() }, Command::RegisterPr {
         task_id: "delivery-task".into(), pr_id: "template-pr".into(), host: "github.com".into(), repository: "synthetic/fixture".into(),
-        number: 1, head: "fixture-head".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number: 1, head: "fixture-head".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     let targets = vec![DeliveryTarget::PullRequest { pr_id: "template-pr".into(), head: "fixture-head".into() }];
     let card = CardSpec::delivery("Review synthetic result", &targets, true);

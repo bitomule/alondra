@@ -668,6 +668,14 @@ impl Clock {
     }
 }
 
+/// Names the virtual run the calling thread belongs to; `None` under the system clock.
+pub fn run_key() -> Option<usize> {
+    match Clock::current() {
+        Clock::Virtual { work, .. } => Some(std::ptr::from_ref(work) as usize),
+        Clock::System => None,
+    }
+}
+
 pub fn now_millis() -> Millis {
     Clock::current().now_millis()
 }

@@ -233,6 +233,9 @@ pub struct Task {
     pub pending_selection: Option<alondra_core::model_selection::PendingTaskSelection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub move_refused: Option<alondra_core::model_selection::MoveRefused>,
+    /// Why a new session took the task over: Claude no longer had the history of the one before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fresh_session: Option<alondra_core::claude_account::MissingHistory>,
     /// What the user allowed for the rest of the task from its permission cards, by the card each
     /// was allowed on. It is forgotten when the task ends.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -298,13 +301,18 @@ pub enum StallClosing {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum OpenPrPending {
-    /// The orchestrator or Alondra closed the task: Alondra reads the PR on GitHub and delivers it
-    /// to the user, with what the orchestrator wrote of the work, if anything.
+    /// Alondra holds the delivery of the PR until it reads its commit, or reads the PR on GitHub for
+    /// a close an older version recorded or a PR someone reopened, and then delivers it to the
+    /// user, with what the orchestrator wrote of the work, if anything. A cancel replaces it.
     Deliver {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         result: Option<String>,
+        /// The user chose to review it as it is: it reaches them without the guard of its validation.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        unvalidated: bool,
     },
-    /// The user cancelled the task: Alondra closes the PR on GitHub with this comment.
+    /// The task was cancelled before it delivered the PR: Alondra closes it on GitHub with this
+    /// comment.
     Close { comment: String },
 }
 /// What GitHub reports of a pull request when Alondra decides what to do with it: its JSON
@@ -472,6 +480,10 @@ pub struct WrapUp {
     /// The task was cancelled while it had a node, so Alondra closes that node.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub close_cancelled: bool,
+    /// The pull requests, as `owner/repo#7`, whose merge ended the task without its node: Alondra
+    /// closes that node without asking it to clean up.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub work_merged: Vec<String>,
     /// What became of the node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub node: Option<NodeEnd>,
@@ -688,6 +700,10 @@ pub struct PullRequest {
     /// confirms it: a repeated read asks once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relocation_asked_at: Option<Millis>,
+    /// The branch the pull request comes from: a hint from the node that registered it, then the
+    /// one the first good read of GitHub gave. A new head on it is still the same pull request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
 }
 fn unread(at: &Millis) -> bool {
     *at == 0
@@ -699,7 +715,7 @@ impl PullRequest {
         state: PrState, merged_head: Option<String>, allowed_methods: Vec<MergeMethod>) -> Self {
         PullRequest {
             id, task_id, host, repository, number, head, base, state, merged_head, allowed_methods, review: None,
-            aliases: BTreeSet::new(), address_read_at: 0, identity: PrIdentity::Unverified, tracking: PrTracking::Tracked, missing: None, relocation_asked_at: None,
+            aliases: BTreeSet::new(), address_read_at: 0, identity: PrIdentity::Unverified, tracking: PrTracking::Tracked, missing: None, relocation_asked_at: None, branch: None,
         }
     }
     pub fn is_tracked(&self) -> bool {
@@ -825,6 +841,13 @@ impl Answer {
 /// What an answered card's answer says in words: the option chosen, the values filled in and
 /// the files attached. `None` when the card has no answer.
 pub fn answer_said(interaction: &Interaction) -> Option<String> {
+    answer_said_at(interaction, None)
+}
+
+/// What the answer said. With the folder Alondra keeps its files in, an attached file is named by
+/// the path it opens at, which a node working in another folder can read; without it, by its
+/// stored reference.
+pub fn answer_said_at(interaction: &Interaction, home: Option<&std::path::Path>) -> Option<String> {
     let (options, answer) = match &interaction.payload {
         InteractionPayload::Question { options, answer: Some(answer) }
         | InteractionPayload::ActionRequest { options, answer: Some(answer) } => (options, answer),
@@ -843,7 +866,8 @@ pub fn answer_said(interaction: &Interaction) -> Option<String> {
         None => values.join("; "),
     };
     for attachment in &answer.attachments {
-        text.push_str(&format!(" Open the attached file “{}” at {}.", attachment.name, attachment.content_reference));
+        let at = home.map_or_else(|| attachment.content_reference.clone(), |home| home.join(&attachment.content_reference).display().to_string());
+        text.push_str(&format!(" Open the attached file “{}” at {at}.", attachment.name));
     }
     Some(text.trim_start().to_owned())
 }
@@ -1542,6 +1566,9 @@ pub struct DomainState {
     pub requests: BTreeMap<RequestId, Request>,
     pub agents: BTreeMap<AgentId, Agent>,
     pub tasks: BTreeMap<TaskId, Task>,
+    /// Work moved to another task; the original request follows that task's outcome.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub task_absorptions: BTreeMap<TaskId, TaskId>,
     pub documents: BTreeMap<DocumentId, Document>,
     pub document_revisions: BTreeMap<DocumentRevisionId, DocumentRevision>,
     pub document_reviews: Vec<DocumentReview>,
@@ -1553,6 +1580,9 @@ pub struct DomainState {
     /// Whether the provider would let each open PR merge, as last read for the head it names.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub merge_verdicts: BTreeMap<PrId, crate::ObservedVerdict>,
+    /// The update of each pull request with its base that Alondra made itself, the last one.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub branch_refreshes: BTreeMap<PrId, crate::BranchRefresh>,
     pub stack_readiness: BTreeMap<TaskId, StackReadiness>,
     #[serde(default)]
     pub schedule: ScheduleState,
@@ -1620,6 +1650,13 @@ pub struct DomainState {
     /// How nodes bring their PR's base into their branch, as the user set it in Settings.
     #[serde(default, skip_serializing_if = "BranchUpdate::is_default")]
     pub branch_update: BranchUpdate,
+    /// Whether the Mac's disk has less room than one more build needs, as the daemon last measured
+    /// it: a turn that ends empty then pauses its node until there is room.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub disk_short: bool,
+    /// The implementer trial the options configured, with how many tasks it has taken.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub implementer_trial: Option<crate::TrialState>,
 }
 impl DomainState {
     pub fn new(epoch: impl Into<DataEpoch>) -> Self {
@@ -1632,6 +1669,7 @@ impl DomainState {
             requests: BTreeMap::new(),
             agents: BTreeMap::new(),
             tasks: BTreeMap::new(),
+            task_absorptions: BTreeMap::new(),
             documents: BTreeMap::new(),
             document_revisions: BTreeMap::new(),
             document_reviews: vec![],
@@ -1640,6 +1678,7 @@ impl DomainState {
             interactions: BTreeMap::new(),
             merge_authorizations: BTreeMap::new(),
             merge_verdicts: BTreeMap::new(),
+            branch_refreshes: BTreeMap::new(),
             stack_readiness: BTreeMap::new(),
             schedule: ScheduleState::default(),
             holds: BTreeMap::new(),
@@ -1664,6 +1703,8 @@ impl DomainState {
             account_usage: Vec::new(),
             merge_method: MergeMethod::default(),
             branch_update: BranchUpdate::default(),
+            disk_short: false,
+            implementer_trial: None,
         }
     }
     /// The orchestrator has neither defined it into Tasks nor closed it.

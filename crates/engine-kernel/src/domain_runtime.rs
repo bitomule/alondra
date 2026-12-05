@@ -408,11 +408,13 @@ impl DomainRuntime {
         Ok(runtime)
     }
     /// Ends every wait the store keeps whose waits are over, such as one whose dependency a newer
-    /// release counts as landed: the task goes on, saved, and its node is told or it starts.
+    /// release counts as landed: the task goes on, saved, and its node is told or it starts. A task
+    /// whose work is merged ends too.
     fn review_waits(&self) -> Result<()> {
         let state = self.state()?;
         let ended = state.ended_waits();
-        if ended.is_empty() {
+        let merged = state.merged_work_candidates();
+        if ended.is_empty() && merged.is_empty() {
             return Ok(());
         }
         let envelope = CommandEnvelope {
@@ -422,14 +424,16 @@ impl DomainRuntime {
             expected_revision: 0,
             command: Command::ReviewWaits,
         };
-        let names = ended.iter().map(|task| task.0.as_str()).collect::<Vec<_>>().join(", ");
+        let names = ended.iter().chain(&merged).map(|task| task.0.as_str()).collect::<Vec<_>>().join(", ");
         match self.execute_as_system(envelope) {
             Ok(_) => {
-                log!("what {names} waited for is done: each goes on");
+                log!("reviewed the waits and the merged work of {names}");
                 Ok(())
             }
+            // Every task with merged work was already asked about or keeps waiting.
+            Err(StoreError::Domain(error)) if ended.is_empty() && error.code == "no_effect" => Ok(()),
             Err(StoreError::Domain(error)) => {
-                log!("could not end the waits of {names}: {}", error.message);
+                log!("could not review the waits of {names}: {}", error.message);
                 Ok(())
             }
             Err(error) => Err(error.into()),
@@ -1198,6 +1202,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::PresentResult { task_id, .. }
         | Command::PublishStackReadiness { task_id, .. }
         | Command::CompleteTask { task_id, .. }
+        | Command::AbsorbTask { task_id, .. }
         | Command::CancelTask { task_id, .. }
         | Command::AdoptOpenPr { task_id, .. }
         | Command::ClosePrOfCancelledTask { task_id, .. }
@@ -1249,6 +1254,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RaiseStartProblem { task_id, .. }
         | Command::RecordTaskSelection { task_id, .. }
         | Command::DeferTaskMove { task_id, .. }
+        | Command::RecordFreshSession { task_id, .. }
         | Command::AbortTaskSelection { task_id, .. }
         | Command::RecordTaskStages { task_id, .. }
         | Command::BeginStageHandover { task_id, .. }
@@ -1310,6 +1316,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
             .get(authorization_id)
             .map(|authorization| authorization.task_id.clone()),
         Command::ObservePrState { pr_id, .. } | Command::ObservePrMergeMethods { pr_id, .. } | Command::ObserveMergeVerdict { pr_id, .. }
+        | Command::RecordBranchRefresh { pr_id, .. } | Command::SettleBranchRefresh { pr_id } | Command::DropBranchRefresh { pr_id }
         | Command::ObservePrAddress { pr_id, .. } | Command::DetachPr { pr_id, .. } => {
             state.pull_requests.get(pr_id).map(|pr| pr.task_id.clone())
         }
@@ -1333,6 +1340,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RegisterAgent { .. }
         | Command::MoveNode { .. }
         | Command::RecordLastWords { .. }
+        | Command::RecordDiskRoom { .. }
         | Command::AdvanceOrchestratorGeneration { .. }
         | Command::BindOrchestratorSession { .. }
         | Command::HoldHook { .. }
@@ -1356,6 +1364,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RecordAccountCredential { .. }
         | Command::RecordModelCatalog { .. }
         | Command::RecordModelProfiles { .. }
+        | Command::RecordImplementerTrial { .. }
         | Command::SetModelProfile { .. }
         | Command::SetMergeMethod { .. }
         | Command::SetBranchUpdate { .. } => None,

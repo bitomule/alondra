@@ -1,29 +1,75 @@
 #!/usr/bin/env python3
-"""Every default test under //tools is a target of some bazel/test check in MUSTS.yml."""
-import importlib.util
+"""The tests //... leaves out are the ones listed beside this test, and the rest owner runs the rest."""
 import os
 from pathlib import Path
+import re
 import unittest
 
-spec = importlib.util.spec_from_file_location("musts_scopes", Path(os.environ["MUSTS_MANIFEST"]).resolve().parents[0] / "tools" / "musts_scopes.py")
-scopes = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(scopes)
+ROOT = Path(os.environ["TEST_SRCDIR"]) / os.environ["TEST_WORKSPACE"]
 
 
-def unchecked(default_tests, manifest):
-    named = {target for check in scopes.parse_checks(manifest).values() for target in check["targets"]}
-    return sorted(set(default_tests) - named)
+def targets(text):
+    return sorted(line.strip() for line in text.splitlines() if line.strip() and not line.startswith("#"))
 
 
-class ToolsTestsCheckedTests(unittest.TestCase):
-    def test_a_test_no_check_names_is_reported(self):
-        manifest = "checks:\n  one:\n    uses: bazel/test\n    paths:\n      - \"a\"\n    with:\n      targets:\n        - //tools:a_test\n"
-        self.assertEqual(unchecked(["//tools:a_test", "//tools:b_test"], manifest), ["//tools:b_test"])
+def differences(tagged, listed):
+    problems = [f'{target} is tagged "manual" and missing from the list' for target in sorted(set(tagged) - set(listed))]
+    problems += [f'{target} is listed but not tagged "manual"' for target in sorted(set(listed) - set(tagged))]
+    return problems
 
-    def test_every_default_tools_test_is_in_a_check(self):
-        default_tests = [line for line in Path(os.environ["DEFAULT_TESTS"]).read_text().split() if line.startswith("//tools")]
-        self.assertGreater(len(default_tests), 20)
-        self.assertEqual(unchecked(default_tests, Path(os.environ["MUSTS_MANIFEST"]).read_text()), [])
+
+def strings(text):
+    return re.findall(r'"([^"]*)"', text)
+
+
+def boundary_of_legacy():
+    return (ROOT / "specs/legacy/boundary.toml").read_text()
+
+
+def ignored_by_the_specs():
+    text = (ROOT / "alondra.toml").read_text()
+    return strings(re.search(r"^ignore = \[(.*)\]$", text, re.MULTILINE).group(1))
+
+
+class ManualTests(unittest.TestCase):
+    # spec: legacy.all-tests/manual-tests-are-listed
+    def test_the_tests_tagged_manual_are_the_listed_ones(self):
+        tagged = targets(Path(os.environ["MANUAL_TESTS"]).read_text())
+        listed = targets(Path(os.environ["MANUAL_TESTS_LIST"]).read_text())
+        self.assertEqual(differences(tagged, listed), [])
+        self.assertEqual(len(listed), 16)
+        self.assertIn("//crates/alondrad:codex_adoption_process_test", listed)
+        self.assertIn("//crates/engine-sdk:engine_sdk_host_test", listed)
+
+    # spec: legacy.all-tests/a-new-manual-test-is-reported
+    def test_a_test_tagged_manual_that_the_list_does_not_name_is_reported(self):
+        self.assertEqual(differences(["//tools:example_test"], []), ['//tools:example_test is tagged "manual" and missing from the list'])
+
+    # spec: legacy.all-tests/a-listed-test-that-runs-is-reported
+    def test_a_listed_test_that_is_no_longer_tagged_manual_is_reported(self):
+        self.assertEqual(differences([], ["//tools:example_test"]), ['//tools:example_test is listed but not tagged "manual"'])
+
+
+class TheRest(unittest.TestCase):
+    # spec: legacy.all-tests/runs-every-test
+    def test_the_suite_is_bazelisk_test_of_the_whole_repository(self):
+        suite = boundary_of_legacy().split("[[suite]]")[1]
+        self.assertEqual(strings(re.search(r"^run = \[(.*)\]$", suite, re.MULTILINE).group(1)), ["bazelisk", "test", "//..."])
+
+    # spec: legacy.boundary/names-no-dependency
+    def test_the_rest_owner_owns_the_rest_and_names_no_dependency(self):
+        header = boundary_of_legacy().split("[[suite]]")[0]
+        keys = re.findall(r"^(\w+) *=", header, re.MULTILINE)
+        self.assertIn("owns_rest = true", header)
+        self.assertNotIn("owns", keys)
+        self.assertEqual(re.search(r"^depends_on = (\[.*\])$", header, re.MULTILINE).group(1), "[]")
+
+    # spec: legacy.boundary/version-files-are-part-of-the-rest
+    def test_only_generated_files_are_ignored(self):
+        self.assertEqual(
+            ignored_by_the_specs(),
+            ["Cargo.lock", "MODULE.bazel.lock", "Package.resolved", "agent-host/pnpm-lock.yaml", "web/package-lock.json"],
+        )
 
 
 if __name__ == "__main__":

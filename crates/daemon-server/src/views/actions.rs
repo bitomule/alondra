@@ -401,7 +401,7 @@ async fn execute_inner(
     if !matches!(request.client.as_str(), "ios" | "mac" | "tui") || !alondra_core::operation_id::valid_action_id(&request.command_id) {
         return Ok(error_value_lang(lang, "invalid_input", "invalid action request"));
     }
-    let attachments = match resolve_attachments(home, &request.input.attachments) {
+    let attachments = match resolve_attachments(home, &attached_ids(&request.input)) {
         Ok(attachments) => attachments,
         Err(_) => return Ok(rejected_field(lang, "attachments", "An attachment is no longer available")),
     };
@@ -2069,6 +2069,19 @@ fn with_result(mut reply: Value, lang: Lang, action: Option<&ActionId>, accepted
     reply
 }
 
+/// The uploads an action carries: its `attachments`, plus the ones a form names in its own
+/// `attachments` field, where the TUI of earlier releases put them.
+fn attached_ids(input: &ActionInput) -> Vec<String> {
+    let mut ids = input.attachments.clone();
+    let named = input.fields.get("attachments").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str);
+    for id in named {
+        if !ids.iter().any(|seen| seen == id) {
+            ids.push(id.to_owned());
+        }
+    }
+    ids
+}
+
 fn resolve_attachments(
     home: &std::path::Path,
     ids: &[String],
@@ -3706,7 +3719,7 @@ for line in sys.stdin:
             apply_seed_command(domain, Actor::System, &format!("checked-{}", pr.id), Command::ObservePrAddress { pr_id: pr.id.clone(),
                 read: alondra_domain_model::PrRead::Address { repository: pr.repository.clone() }, read_started_at: 1_000,
                 verdict: alondra_domain_model::PrAddressVerdict::Confirmed { key: crate::domain_merges::fake_key(pr.number),
-                    locator: alondra_domain_model::ProviderLocator(format!("PR_{}", pr.number)), current_repository: pr.repository.clone() } });
+                    locator: alondra_domain_model::ProviderLocator(format!("PR_{}", pr.number)), current_repository: pr.repository.clone(), branch: None } });
         }
     }
 
@@ -3727,7 +3740,7 @@ for line in sys.stdin:
         });
         apply_seed_command(domain, agent.clone(), "register-pr", Command::RegisterPr {
             task_id: "task".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "me/app".into(),
-            number: 7, head: "0123456789abcdef".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+            number: 7, head: "0123456789abcdef".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
         });
         apply_seed_command(domain, agent, "present", Command::PresentResult {
             checklist: Vec::new(),
@@ -3817,7 +3830,7 @@ for line in sys.stdin:
             id: id.into(), task_id: "t-1".into(), host: "github.com".into(),
             repository: "bitomule/alondra".into(), number: 154,
             head: "bbbbbbbb2222".into(), base: "main".into(), state: PrState::Open,
-            merged_head: None, allowed_methods: vec![MergeMethod::Merge], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None,
+            merged_head: None, allowed_methods: vec![MergeMethod::Merge], review: None, aliases: Default::default(), address_read_at: 0, identity: Default::default(), tracking: Default::default(), missing: None, relocation_asked_at: None, branch: None,
         });
         let reviewed = ActionId::new(Verb::Changes, id, 1, Some("aaaaaaaa".into())).unwrap();
         let reply = changed_pr_head(&state, &reviewed, Lang::Es).unwrap();
@@ -3999,7 +4012,7 @@ for line in sys.stdin:
         for (id, repository, number, head) in [("app", "me/app", 7, "0123456789abcdef"), ("site", "me/site", 6, "fedcba9876543210")] {
             apply_seed_command(domain, agent.clone(), id, Command::RegisterPr {
                 task_id: "task".into(), pr_id: alondra_domain_model::hosted_pr_id("github.com", repository, number), host: "github.com".into(), repository: repository.into(),
-                number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+                number, head: head.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
             });
         }
         let site = alondra_domain_model::hosted_pr_id("github.com", "me/site", 6);
@@ -4057,7 +4070,7 @@ for line in sys.stdin:
         let agent = Actor::Agent { agent_id: "agent-a".into() };
         apply_seed_command(&*domain, agent.clone(), "docs", Command::RegisterPr {
             task_id: "task".into(), pr_id: docs.clone(), host: "github.com".into(), repository: "me/docs".into(),
-            number: 3, head: "abcdefabcdefabcd".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+            number: 3, head: "abcdefabcdefabcd".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
         });
         apply_seed_command(&*domain, agent, "present-again", Command::PresentResult {
             checklist: Vec::new(), attachments: vec![], task_id: "task".into(), interaction_id: "result-2".into(), body: "Ready".into(),
@@ -4122,7 +4135,7 @@ for line in sys.stdin:
         for (pr, repository, number) in prs {
             commands.push((agent.clone(), Command::RegisterPr {
                 task_id: "task".into(), pr_id: (*pr).clone(), host: "github.com".into(), repository: (*repository).into(),
-                number: *number, head: "0123456789abcdef".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash] }));
+                number: *number, head: "0123456789abcdef".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None }));
         }
         commands.push((agent, Command::PresentResult {
             checklist: Vec::new(), attachments: vec![], task_id: "task".into(), interaction_id: "result".into(), body: "Ready".into(),
@@ -4143,7 +4156,7 @@ for line in sys.stdin:
         let (kept, copy) = (alondra_domain_model::hosted_pr_id("github.com", "ana/lumo", 42), alondra_domain_model::hosted_pr_id("github.com", "lumo-org/lumo", 42));
         let mut commands = task_with_prs(&[(&kept, "ana/lumo", 42), (&copy, "lumo-org/lumo", 42)]);
         commands.push(observed(&kept, "ana/lumo", PrAddressVerdict::Confirmed { key: ProviderPrKey("key-a".into()),
-            locator: ProviderLocator("locator-a".into()), current_repository: "lumo-org/lumo".into() }));
+            locator: ProviderLocator("locator-a".into()), current_repository: "lumo-org/lumo".into(), branch: None }));
         let state = state_after(commands);
         assert_eq!(state.pull_requests[&copy].tracking, alondra_domain_model::PrTracking::Superseded { by: kept.clone() });
         (state, kept, copy)
@@ -4242,7 +4255,7 @@ for line in sys.stdin:
 
         let mut commands = task_with_prs(&[(&pr, "me/app", 7)]);
         commands.push(observed(&pr, "me/app", alondra_domain_model::PrAddressVerdict::Confirmed { key: alondra_domain_model::ProviderPrKey("key-a".into()),
-            locator: alondra_domain_model::ProviderLocator("locator-a".into()), current_repository: "me/app".into() }));
+            locator: alondra_domain_model::ProviderLocator("locator-a".into()), current_repository: "me/app".into(), branch: None }));
         let read = state_after(commands);
         let elsewhere = AnotherPrThere(Default::default());
         let looked_for = std::sync::Mutex::new(Vec::new());
@@ -4441,11 +4454,36 @@ for line in sys.stdin:
             let message = domain.store().lock().unwrap().pending_messages().unwrap().into_iter()
                 .find(|message| message.interaction_id.as_deref() == Some("decide") && message.recipient_kind == recipient_kind)
                 .unwrap_or_else(|| panic!("{recipient_kind} is told the card was answered"));
-            let told = crate::domain_transport::render(&state, &message);
+            let told = crate::domain_transport::render(&home.0, &state, &message);
             assert!(told.ends_with("Hazlo tú"), "{recipient_kind}: {told}");
             if recipient_kind == "orchestrator" {
                 assert!(told.contains("(card decide)"), "the orchestrator knows which card: {told}");
             }
+        }
+    }
+
+    /// The user attaches a screenshot to a new request in the TUI and sends it: the request keeps the
+    /// file, whether the client names it in the action's `attachments` or, as the TUI of earlier
+    /// releases did, only in the form's `attachments` field.
+    #[tokio::test]
+    async fn a_new_request_keeps_the_files_attached_to_it() {
+        let (home, domain, client) = action_home();
+        let (id, _) = crate::uploads::store(&home.0, "shot.txt", b"the error on screen").unwrap();
+        for (command_id, fields_only) in [("5d1c8e0a-7b3f-4a62-8c19-0e4d2f6a9b31", true), ("9a7e3c52-1d64-4f08-b5a2-6c0e8d4f1a73", false)] {
+            let revision = domain.state().revision;
+            let action = ActionId::new(Verb::NewRequest, "view", revision, None).unwrap();
+            let mut request = action_request(&*domain, command_id, "en", action.to_string(), None,
+                json!({"text": "What is this error?", "attachments": [id.clone()]}));
+            request.client = "tui".into();
+            if !fields_only {
+                request.input.fields.remove("attachments");
+                request.input.attachments = vec![id.clone()];
+            }
+            let applied = execute_action(&*domain, &client, &home.0, "test-device", request, None, || Ok(())).await.unwrap();
+            assert_eq!(applied["outcome"], "applied", "{command_id}: {applied}");
+            let launch = domain.store().lock().unwrap().request_launch(&command_id.into()).unwrap().expect("the request kept its launch");
+            let names: Vec<&str> = launch.attachments.iter().map(|attachment| attachment.name.as_str()).collect();
+            assert_eq!(names, ["shot.txt"], "{command_id}: the file was lost on the way to the request");
         }
     }
 
@@ -4505,7 +4543,7 @@ for line in sys.stdin:
         assert_eq!(answer.inputs["text"], alondra_domain_model::InputValue::Text("STRIPE_KEY written to .env".into()));
         let message = domain.store().lock().unwrap().pending_messages().unwrap().into_iter()
             .find(|message| message.interaction_id.as_deref() == Some("secret")).expect("the node is told");
-        let told = crate::domain_transport::render(&state, &message);
+        let told = crate::domain_transport::render(&home.0, &state, &message);
         assert!(told.ends_with("STRIPE_KEY written to .env") && !told.contains(SECRET), "{told}");
         assert_eq!(files_holding(&home.0, SECRET.as_bytes()), Vec::<std::path::PathBuf>::new(), "the value is in no file of Alondra's");
     }
@@ -4515,6 +4553,10 @@ for line in sys.stdin:
     /// (Alondra's home with its journal and logs, the user's home, the hosts' state) and the
     /// accounts screen hold no trace of it. One that comes through the relay waits, as a local one
     /// does, for the account settings another change holds. Removing it removes the file.
+    // spec: antigravity.apps/route-saves-the-key-to-its-file-only
+    // spec: antigravity.apps/route-removes-the-key
+    // spec: antigravity.apps/route-refuses-a-key-for-the-default-account
+    // spec: antigravity.key-file/key-reaches-only-its-agy
     #[tokio::test]
     async fn an_antigravity_key_goes_to_its_file_and_its_own_agy_only() {
         use std::os::unix::fs::PermissionsExt as _;
@@ -4814,7 +4856,7 @@ async fn replaying_changes_from_an_older_pr_card_applies_once_to_the_current_del
     let head = "1".repeat(40);
     apply_seed_command(&*domain, node.clone(), "register-pr", Command::RegisterPr {
         task_id: "task".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "acme/widgets".into(),
-        number: 7, head: head.clone(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number: 7, head: head.clone(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
     let present = |interaction: &str, text: &str| Command::PresentResult {
         checklist: vec![], attachments: vec![], task_id: "task".into(), interaction_id: interaction.into(), body: text.into(),

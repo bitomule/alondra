@@ -1,8 +1,10 @@
 # The task flow
 
 How a task in a project with specs gets its specs approved and validated, by one agent or in
-stages, and how a task that continues another takes over its work. The specs under
-`specs/task-flow/` are the source of truth; where this page disagrees with one, the spec wins.
+stages, how a task that continues another takes over its work, how a task ends when it is
+cancelled, how a node that waits for another task is told its wait ended, and what happens when
+its node stops. The specs under `specs/task-flow/` are the source of truth; where this page
+disagrees with one, the spec wins.
 
 ## Specs in a task without stages
 <!-- section: task-flow.specs-without-stages-overview explains: task-flow.specs-without-stages, decision:one-agent-may-validate-its-own-specs -->
@@ -21,6 +23,12 @@ Once the specs are approved, the same agent validates its work: it calls ready_f
 records each result with record_validation and delivers only when everything is validated, through
 the same gate as a task in stages. What it finds unmet comes back to itself. The delivery card
 says that the agent that did the work validated it; a task in stages says a separate agent did.
+
+A task without stages that has no approved specs is checked too, in a project with specs: when the spec engine
+lists scenarios as not validated on its pull request's commit, its delivery is refused with
+validation_required naming them, and the same agent calls ready_for_validation and validates them
+itself, as the repository's own check of specs requires. When the engine lists nothing, or the project
+does not use specs, it is delivered as before.
 
 ## When a validator cannot deliver validated work
 <!-- section: task-flow.blocked-delivery-overview explains: task-flow.blocked-delivery, decision:a-validator-judges-only-the-code-against-its-specs -->
@@ -70,9 +78,10 @@ The orchestrator may create a task that continues another when the first cannot 
 The new task takes the original's open worktrees, its checklist and its open pull requests in the
 same step, so each pull request always has one live owner. From then on cancelling the original
 raises no card and closes nothing on GitHub, the original cannot register the pull request again,
-and it never gets a new agent while the task that continues it is not finished. The sweep that
-looks for pull requests nobody owns counts the continuing task as the owner of the branch it
-inherited. A continuation is refused while the original's delivery waits for the user.
+and it never gets a new agent while the task that continues it is not finished: neither a node the
+orchestrator launches nor the next stage of a task in stages. The sweep that looks for pull
+requests nobody owns counts the continuing task as the owner of the branch it inherited. A
+continuation is refused while the original's delivery waits for the user.
 
 The validations come along too. When the ledger of the continuing task's commit holds an entry
 that a validator of the original recorded, or of any task before it in the chain of
@@ -95,10 +104,145 @@ Alondra reads the delivered commit again when it starts, from the task's worktre
 gone, from the project's repository, and joins it with the validations it saved. When the commit
 cannot be read, the daemon's log says why and the card keeps saying the evidence is not available.
 
+## The components a task keeps
+<!-- section: task-flow.kept-components-overview explains: task-flow.kept-components, decision:a-task-keeps-the-components-its-specs-touch -->
+
+Each time a task's specs are proposed, edited or changed, Alondra keeps with them, for each
+component they touch, its boundary and the title and number of scenarios of up to 50 of its other
+specs, read from the worktree with the change over it. Approving keeps them with the approved
+specs. The screens of the task's specs draw the components from there, so they still draw after
+the worktree is gone; a task stored before this reads with none.
+
+## How a round reads its commits
+<!-- section: task-flow.round-readings-overview explains: task-flow.round-readings -->
+
+Each validation recorded in a round needs the fingerprint of its subject on the round's commit and
+what the spec engine lists there against the branch's base. Alondra computes both itself from
+git's objects, never from what the agent sends. A commit never changes, so Alondra reads each one
+once and reuses that reading for every call that needs it: a round of any number of judgments
+reads its commit once and its base once. Two calls that need the same commit at the same time share
+one reading. A reading git could not finish is not kept, so the next call tries again. Alondra
+keeps the readings of the last 8 commits it read.
+
+## Waiting for a decision on the specs
+<!-- section: task-flow.spec-decision-wait-overview explains: task-flow.spec-decision-wait, decision:a-spec-decision-is-a-wait-for-the-user -->
+
+A change of a task's approved specs, a decision proposed for them, and the question of how to go
+on after a validation could not succeed reach the user on a card of Alondra's own. While such a
+card waits for an answer, the task waits for the user, as it does for a question of its agent or
+its plan. An agent that ends its turn then is not woken, the orchestrator gets no case about it,
+and the agent's host may close while its session waits.
+
+The card already is the wait, so nothing else records it. A blocking question or request of the
+agent to the user is refused with spec_decision_open, and so is a problem the orchestrator raises
+about the task. An agent that needs to ask something else asks without blocking. When the user
+decides, the agent is told and goes on, and the task's count of cases about a stopped node starts
+again from zero. A card withdrawn without an answer ends the wait like any other question
+withdrawn unanswered: the turn counts as empty after all.
+
+## How the agent hears of a decision on its specs
+<!-- section: task-flow.approval-notice-overview explains: task-flow.approval-notice -->
+
+Whatever the user decides on a task's specs (a plan with specs, a change the agent asked for, a
+lasting decision of the author), the agent working on the task hears of it once. An approval that
+adds files is told when Alondra has written them into the worktree, in one message that carries the
+user's words, names the files and says to commit them exactly as they are. An agent told earlier
+would look for files that are not there yet: on 30 November one implementer found its approved
+scenario missing, could not get its work validated and asked for the same change again. A rejection,
+or anything that writes no file, is told at once.
+
+A change of role complicates when the message can go. If the change of role has not started, the
+new agent's packet says what the user decided, and no message is sent. Once it started, its packet
+may already be written, so the message goes to the new agent after its packet. While approved files
+are still owed, ready_for_validation and request_spec_change are refused with specs_unwritten: the
+agent ends its turn, Alondra writes the files and tells it to commit them.
+
+## Cancelling a task
+<!-- section: task-flow.cancel-overview explains: task-flow.cancel, decision:a-cancelled-task-closes-its-open-pull-request -->
+
+A cancel always ends the task, whoever sends it, and it is always on purpose. When the
+orchestrator cancels a task, the agent working on it is stopped and its host ends. A change of
+role the task owed is dropped, and one already under way is aborted before a new agent takes the
+task; if the new agent had already started, it is stopped too. No agent of any stage starts for
+the task afterwards, and a restart of Alondra in the middle keeps it that way.
+
+An open pull request the task had not delivered is closed on GitHub with the comment "Cancelled in
+Alondra" and the task's title, as when the user cancels; its branch stays. It never reaches the
+user as a delivery through a cancel, validated or not. The reply says the task is cancelled and
+names the pull request it closes. A pull request the original of a continuation still holds when
+it is cancelled, even one it registered after it was continued, goes to the task that continues it.
+
+A cancel that cannot apply is refused with a code and changes nothing: the task is already ending
+(task_not_active), its pull request waits for the user's review (open_pr_delivered), or a message
+of the user is still unanswered (pending_user_message).
+
+## A node that stops
+<!-- section: task-flow.stall-overview explains: task-flow.stall, decision:a-stopped-node-is-never-closed -->
+
+A node stops when its turn ends with no result, no question and nothing it waits on through an
+Alondra tool. Alondra wakes it with what its task lacks, read from the task's state: a pull request
+it registered and did not present, a validation it did not record. Two nodes in the same state get
+the same wake, whatever they wrote.
+
+When the turn ends while the disk has less room than one more build needs, the stop is not counted:
+the node is paused for the disk and the same node resumes, told what happened, once there is room.
+A node whose task already delivered and owes nothing is not paused: it rests with nothing cut, and
+it is not told later that there is room. A delivery the user sent back, or one still running work
+declared for after the merge, owes work and is paused like any other node.
+
+The orchestrator answers the case of a stopped node only with an instruction; it cannot close it,
+and a cancel is its own call with cancel_task. Past the limit of stops, Alondra stops the node and
+the task waits for the user on a card with what it lacks and the node's last message. Nothing is
+cancelled, closed or delivered and no validator starts until the user chooses to let it go on, to
+review the pull request as it is (its card says it was not validated) or to cancel. A node that
+stops while its delivery already waits for the user leaves that delivery card as it is.
+
+## A node that waits for another task
+<!-- section: task-flow.task-wait-overview explains: task-flow.task-wait, decision:a-wait-always-has-something-that-ends-it -->
+
+A task waits for another only through what the domain records: a dependency the orchestrator
+sets, or a wait its node declares with wait_for_tasks. What a node writes, in a message or with
+report-wait, never holds or ends a wait.
+
+Whatever ends the wait, the node of a task that already started is told in the same step. When
+the other task is done, the node gets its final result and its merged pull request. When it is
+cancelled, Alondra takes it out of what the task waits for by itself and tells the node why it was
+cancelled, and whether its pull request had merged all the same; the node decides how to go on, or
+asks the orchestrator for what replaces it. When another task continues the cancelled one, the
+wait moves onto that task and the node is told it now waits for it. When the orchestrator changes
+the dependencies of a started task, its node is told what changed and the reason the orchestrator
+gave. A task waiting for several others is told once, when the last one ends, with all of them.
+
+A task that has not started keeps a cancelled dependency until the orchestrator re-plans it, and
+the orchestrator is told so, as before.
+
+A turn that ended waiting for tasks of which none still holds an open wait is an empty turn: the
+node is woken with what ended the wait, and the wakes and the case for the orchestrator follow as
+for any node that stops. A state stored by an older version with such a node, or with a started
+task depending on a cancelled one, is repaired the first time Alondra handles a command after
+reading it.
+
+## Interrupting the agent of a task
+<!-- section: task-flow.interrupt-overview explains: task-flow.interrupt -->
+
+The orchestrator's interrupt stops the turn the agent of a task is running. An agent that runs
+through the Agent SDK, as every stage of a task in stages does, is interrupted through Alondra
+itself; a Claude Code session is interrupted through Alondra's mod, and refused with
+session_unreachable when its mod is not connected. Naming an agent whose stage already ended is
+refused with agent_ended, naming the agent the task runs now; an agent of the Agent SDK with no
+turn running is refused because there is nothing to interrupt.
+
 ## What the rules may reach
 <!-- section: task-flow.boundary-overview explains: task-flow.boundary, boundary:task-flow -->
 
-The component owns the domain's rules for stages, specs, validation and continuations. They decide
-on the domain's state alone and read a worktree only through the spec engine and the domain's
-ports, the only component they depend on being the spec engine. Their tests are in one file per
-suite: the rules suite and the views suite.
+The component owns the domain's rules for stages, specs, validation, continuations, the close of
+a task's pull request and the settlement of stalled nodes, the specs a task keeps, and the code
+that tells, from one answer of GitHub, whether it is the pull request a task's record names
+(`crates/engine-github/src/pr_identity.rs`). The rules decide on the domain's state alone and read
+a worktree only through the spec engine and the domain's ports, the only component they depend on
+being the spec engine. Their tests are the files each suite of the boundary lists: the rules,
+views and reading suites, the stalls suite of the rules, the stages and disk pauses suites of the
+Agent SDK's owner, the orchestrator tools suite of the whole engine, and the adapter suite for the
+pull request identity code, and the scenarios suite, a run of the whole system for what the user
+sees when changes are requested on a delivery and when a node is told that the task it waited for
+was cancelled.

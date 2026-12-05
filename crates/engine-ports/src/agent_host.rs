@@ -50,6 +50,10 @@ pub trait LaunchedHost: Send {
     fn process_id(&self) -> u32;
     fn stopper(&self) -> HostStop;
     fn diagnostic_tail(&self) -> Vec<DiagnosticCode>;
+    /// The last bytes the host wrote on its error output.
+    fn error_tail(&self) -> Vec<u8> {
+        Vec::new()
+    }
     /// Waits for the host and every process left in its group to exit, then reaps it.
     fn wait(&mut self) -> io::Result<ExitStatus>;
 }
@@ -183,6 +187,9 @@ impl<O> OwnedHost<O> {
     }
     pub fn diagnostic_tail(&self) -> Vec<DiagnosticCode> {
         self.host.diagnostic_tail()
+    }
+    pub fn error_tail(&self) -> Vec<u8> {
+        self.host.error_tail()
     }
     pub fn wait(&mut self) -> io::Result<ExitStatus> {
         self.host.wait()

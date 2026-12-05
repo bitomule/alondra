@@ -68,7 +68,7 @@ fn tools(role: Role, user: &str) -> Value {
     list.push(json!({"name": "open_cards", "description": format!("The cards {whose} still has open in front of {user} or the orchestrator: id, kind, title, need, the slot it holds, whether it blocks and whether a Claude Code hook holds it. Read them before sending a card about something you already asked: send the new one with replaces set to the old card's id, or withdraw it. A new plan, final result or problem with the same cause replaces the open one in its slot by itself."),
         "inputSchema": {"type": "object", "properties": {"task_id": {"type": "string", "description": task_help}}, "required": if role == Role::Node { json!(["task_id"]) } else { json!([]) }, "additionalProperties": false}}));
     if role == Role::Node {
-        list.push(json!({"name": "wait_for_machine", "description": "Declare that you are stopped waiting for the Mac's resources (memory, a full disk, the CPU), also when something you ran died for lack of memory. Not for your turn in a build queue: waiting there is normal; build_queue is for a queue that is stuck. Never for the subscription's usage (weekly or 5-hour limits, tokens): there is no resource for it, because Alondra paces usage itself, so keep working. When a turn ends on a usage limit, never wait for it with sleep, cron or a background loop either: end your turn, and Alondra wakes you when Claude answers again. End your turn after it: Alondra tells you to carry on when the Mac has room for you.", "inputSchema": {"type": "object", "properties": {"resource": {"type": "string", "enum": ["memory", "disk", "cpu", "build_queue"], "description": "The resource of the Mac you wait for."}, "reason": {"type": "string", "description": "What you wait for, in a few words in the user's language; the user reads it on your row."}}, "required": ["resource", "reason"]}}));
+        list.push(json!({"name": "wait_for_machine", "description": "Declare that you are stopped waiting for the Mac's resources (memory, a full disk, the CPU), also when something you ran died for lack of memory. Not for your turn in a build queue: waiting there is normal; build_queue is for a queue that is stuck. Never for the subscription's usage (weekly or 5-hour limits, tokens): there is no resource for it, because Alondra paces usage itself, so keep working. When a turn ends on a usage limit, never wait for it with sleep, cron or a background loop either: end your turn, and Alondra wakes you when Claude answers again. End your turn after it: Alondra tells you to carry on when the Mac has room for you. When a write failed because a disk is full, pass resource disk and path, the full path that could not be written, whichever disk it is on: Alondra watches that disk until it has room and your task is open.", "inputSchema": {"type": "object", "properties": {"resource": {"type": "string", "enum": ["memory", "disk", "cpu", "build_queue"], "description": "The resource of the Mac you wait for."}, "path": {"type": "string", "description": "Only with resource disk: the absolute path of the file or folder that could not be written for lack of space."}, "reason": {"type": "string", "description": "What you wait for, in a few words in the user's language; the user reads it on your row."}}, "required": ["resource", "reason"]}}));
     } else {
         list.push(
         json!({"name": "schedule_create", "description": format!("Create a durable scheduled Alondra task for {user}. Use this instead of CronCreate for work that should continue beyond this Claude session. Times use the Mac's local timezone. Ask only if the mission, project or time cannot be inferred from the conversation."), "inputSchema": {"type": "object", "properties": {
@@ -436,7 +436,7 @@ fn node_domain_tools(user: &str) -> Vec<Value> {
             "register_pr",
             "register_pr",
             "Add a PR to your Task, in any repository. A task owns every PR it opens, but Alondra never takes one from a command or its output, gh pr create included: call this right after opening a PR. At a final delivery Alondra also adds the PR GitHub has open for the branch of each of your task's worktrees.",
-            json!({"task_id":{"type":"string"},"host":{"type":"string"},"repository":{"type":"string"},"number":{"type":"integer","minimum":1},"head":{"type":"string","description":"The full 40-character commit sha you pushed (git rev-parse HEAD after git push), never a branch name"},"base":{"type":"string"},"allowed_methods":{"type":"array","items":{"type":"string","enum":["merge","squash","rebase"]},"minItems":1}}),
+            json!({"task_id":{"type":"string"},"host":{"type":"string"},"repository":{"type":"string"},"number":{"type":"integer","minimum":1},"head":{"type":"string","description":"The full 40-character commit sha you pushed (git rev-parse HEAD after git push), never a branch name"},"base":{"type":"string"},"allowed_methods":{"type":"array","items":{"type":"string","enum":["merge","squash","rebase"]},"minItems":1},"branch":{"type":"string","description":"Optional: the branch the PR comes from. Only a hint; Alondra reads it from GitHub too"}}),
             vec![
                 "task_id",
                 "host",
@@ -580,8 +580,8 @@ fn orchestrator_domain_tools(user: &str) -> Vec<Value> {
         ),
         (
             "close_request",
-            "Close a Request: one that needs no Task with its answer, one whose Tasks are all over with what came of it, or mark it withdrawn. For a Request the user made, Alondra writes the user's card from it: headline (at most 90 characters, in the user's language) is the card's title and already says the answer; Alondra supplies the short reading request. answer is the complete content below it, never an opening heading repeating headline. Correct: headline=The build is green, answer=All required checks passed. Incorrect: headline=The build is green, answer=# The build is green followed by the answer; once its Tasks are over, the card says Done and answer is its summary. A maintenance message, and a Request a node or you raised, get no card. folded_into names the open Task that already covers this Request: it then gets no Task of its own; send what is new to that Task's node (or set_launch_plan when it has not started) and close with folded_into, its headline and answer telling the user which Task carries it. A Request that needs no Task because Tasks that exist already did or do its work, over or archived ones included, is closed with covered_by naming each of them; the domain refuses an id no Task has. outcome says what came of it, and the domain refuses one the Request contradicts: answered (it needed no Task), covered (with covered_by), folded (with folded_into), withdrawn (with withdrawn), tasks_ended (every Task of its own ended). A Request the user made, settled with no Task of its own, always carries answer, also when withdrawn: the user reads it on its card.",
-            json!({"request_id":{"type":"string"},"answer":{"type":"string","minLength":1,"description":"The complete answer content; never repeat headline as an opening heading"},"headline":{"type":"string","minLength":1,"maxLength":90,"pattern":r"^[^\r\n]+$","description":"The answer card subject, shown once above answer; do not repeat it as an opening heading in answer"},"withdrawn":{"type":"boolean"},"title":{"type":"string","minLength":1,"description":"Optional Request metadata; without headline the card uses a bounded single-line rendering of this title"},"folded_into":{"type":"string","minLength":1,"description":"The id (t-…) of the open Task that already covers this Request; the domain refuses a Task that is over or a Request with Tasks of its own"},"covered_by":{"type":"array","items":{"type":"string","minLength":1},"minItems":1,"description":"The ids (t-…) of the existing Tasks, of any state, whose work already answers this Request; the domain refuses an id no Task has"},"outcome":{"type":"string","enum":["answered","covered","folded","withdrawn","tasks_ended"],"description":"What came of the Request: answered (no Task needed), covered (covered_by names the Tasks), folded (folded_into names the Task), withdrawn, tasks_ended (every Task of its own ended)"}}),
+            "For a Request with Tasks, the domain derives the outcome and withdrawal card from their recorded states and accepted deliveries; answer and headline cannot replace those facts. Close a Request: one that needs no Task with its answer, one whose Tasks are all over with what came of it, or mark it withdrawn. For a Request the user made, Alondra writes the user's card from it: headline (at most 90 characters, in the user's language) is the card's title and already says the answer; Alondra supplies the short reading request. answer is the complete content below it, never an opening heading repeating headline. Correct: headline=The build is green, answer=All required checks passed. Incorrect: headline=The build is green, answer=# The build is green followed by the answer; once its Tasks are over, the card says Done and answer is its summary. A maintenance message, and a Request a node or you raised, get no card. folded_into names the open Task that already covers this Request: it then gets no Task of its own; send what is new to that Task's node (or set_launch_plan when it has not started) and close with folded_into, its headline and answer telling the user which Task carries it. A Request that needs no Task because Tasks that exist already did or do its work, over or archived ones included, is closed with covered_by naming each of them; the domain refuses an id no Task has. outcome says what came of it, and the domain refuses one the Request contradicts: answered (it needed no Task), covered (with covered_by), folded (with folded_into), withdrawn (with withdrawn), tasks_ended (every Task of its own ended). A Request the user made, settled with no Task of its own, always carries answer, also when withdrawn: the user reads it on its card.",
+            json!({"request_id":{"type":"string"},"answer":{"type":"string","minLength":1,"description":"Only for a Request without Tasks: the complete answer content; never repeat headline as an opening heading"},"headline":{"type":"string","minLength":1,"maxLength":90,"pattern":r"^[^\r\n]+$","description":"The answer card subject, shown once above answer; do not repeat it as an opening heading in answer"},"withdrawn":{"type":"boolean"},"title":{"type":"string","minLength":1,"description":"Optional Request metadata; without headline the card uses a bounded single-line rendering of this title"},"folded_into":{"type":"string","minLength":1,"description":"The id (t-…) of the open Task that already covers this Request; the domain refuses a Task that is over or a Request with Tasks of its own"},"covered_by":{"type":"array","items":{"type":"string","minLength":1},"minItems":1,"description":"The ids (t-…) of the existing Tasks, of any state, whose work already answers this Request; the domain refuses an id no Task has"},"outcome":{"type":"string","enum":["answered","covered","folded","withdrawn","tasks_ended"],"description":"What came of the Request: answered (no Task needed), covered (covered_by names the Tasks), folded (folded_into names the Task), withdrawn, tasks_ended (every Task of its own ended)"}}),
             vec!["request_id", "outcome"],
         ),
         (
@@ -671,11 +671,10 @@ fn orchestrator_domain_tools(user: &str) -> Vec<Value> {
         ),
         (
             "settle_stall",
-            "Settle the case of a node that stopped with nothing explaining its next step (no result, no question, no work of its own): the message about it gives its case_id, the task, its mission, the node's last words and its worktree. It is never a question for the user. instruct: text is one concrete next step the node gets, and it goes on with its task; close: the task ends without a delivery, and result says what got done and what did not (the user reads it on the task). After three instructions since the task last moved on, close is the only outcome.",
-            json!({"case_id":{"type":"string"},"task_id":{"type":"string"},"outcome":{"type":"object","required":["kind"],"properties":{
-                "kind":{"type":"string","enum":["instruct","close"]},
-                "text":{"type":"string","description":"instruct: required, the instruction the node gets"},
-                "result":{"type":"string","description":"close: required, in the user's language: what got done and what did not"}}}}),
+            "Settle the case of a node that stopped with nothing explaining its next step (no result, no question, no work of its own): the message about it gives its case_id, the task, its mission, the node's last words and its worktree. It is never a question for the user. instruct: text is one concrete next step the node gets, and it goes on with its task. A stop never closes a task: close is refused with stall_never_closes, and a task is cancelled on purpose with cancel_task. If the node stops again after three instructions since the task last moved on, its task waits for the user.",
+            json!({"case_id":{"type":"string"},"task_id":{"type":"string"},"outcome":{"type":"object","required":["kind","text"],"properties":{
+                "kind":{"type":"string","enum":["instruct"]},
+                "text":{"type":"string","description":"the instruction the node gets"}}}}),
             vec!["case_id", "task_id", "outcome"],
         ),
         (
@@ -689,6 +688,12 @@ fn orchestrator_domain_tools(user: &str) -> Vec<Value> {
             "Cancel an active Task when its Request no longer needs it. Say why in reason: the task shows it. A Task that waited for a cancelled Task is yours to decide (cancel it, re-point it or let it start without the dependency), never the user's.",
             json!({"task_id":{"type":"string"},"reason":{"type":"string"}}),
             vec!["task_id"],
+        ),
+        (
+            "absorb_task",
+            "Move a Task's unfinished work into another active Task. The original Task is cancelled, but its Request stays pending and names the receiving Task until that work ends. Use this instead of cancel_task when combining work; never describe absorption as a completed fix.",
+            json!({"task_id":{"type":"string"},"into_task":{"type":"string"}}),
+            vec!["task_id", "into_task"],
         ),
         (
             "reopen_task",
@@ -848,6 +853,7 @@ fn call_orchestrator(client: &Client, name: &str, args: &Value) -> Result<String
         | "settle_stall"
         | "link_task_document"
         | "cancel_task"
+        | "absorb_task"
         | "reopen_task"
         | "launch"
         | "send"
@@ -864,6 +870,16 @@ fn call_orchestrator(client: &Client, name: &str, args: &Value) -> Result<String
         _ => {
             anyhow::bail!("incompatible_protocol: this tool is unavailable to the orchestrator MCP")
         }
+    }
+}
+
+const HANDED_OVER: &str = "Noted. End your turn now: the next agent of this task takes it over from what Alondra writes for it.";
+
+/// What the agent reads when Alondra accepted its validation call, given what Alondra answered.
+fn validation_answer(name: &str, answer: String) -> String {
+    match name {
+        "record_validation" => "Recorded at the fingerprint Alondra read of the commit you validate. Record the rest; once every validation is met, commit only the ledger, push and deliver with present_result.".to_owned(),
+        _ => format!("{answer}\n\n{HANDED_OVER}"),
     }
 }
 
@@ -915,6 +931,7 @@ fn execute_tool(client: &Client, name: &str, args: &Value) -> Result<String> {
         | "publish_stack_readiness"
         | "record_verdict"
         | "cancel_task"
+        | "absorb_task"
         | "reopen_task"
         | "cleanup_done"
         | "post_merge_work"
@@ -927,14 +944,11 @@ fn execute_tool(client: &Client, name: &str, args: &Value) -> Result<String> {
             submit(client, &domain_bearer()?, name, args)?;
             "The decision waits for the user on its own card. Carry on; Alondra tells you what the user decided.".to_owned()
         }
-        "request_spec_change" | "propose_amendment" | "ready_for_validation" | "end_validation" => {
+        "request_spec_change" | "propose_amendment" | "end_validation" => {
             submit(client, &domain_bearer()?, name, args)?;
-            "Noted. End your turn now: the next agent of this task takes it over from what Alondra writes for it.".to_owned()
+            HANDED_OVER.to_owned()
         }
-        "record_validation" => {
-            submit(client, &domain_bearer()?, name, args)?;
-            "Recorded at the fingerprint Alondra read of the commit you validate. Record the rest; once every validation is met, commit only the ledger, push and deliver with present_result.".to_owned()
-        }
+        "ready_for_validation" | "record_validation" => validation_answer(name, submit(client, &domain_bearer()?, name, args)?),
         "wait_for_mcp" => {
             submit(client, &domain_bearer()?, name, args)?;
             let server = args.get("server").and_then(Value::as_str).unwrap_or("the server");
@@ -1005,10 +1019,11 @@ fn execute_tool(client: &Client, name: &str, args: &Value) -> Result<String> {
             let reason = args.get("reason").and_then(Value::as_str).unwrap_or("");
             let resource: alondra_core::machine_incident::MachineResource = serde_json::from_value(args.get("resource").cloned().unwrap_or(Value::Null))
                 .map_err(|_| anyhow::anyhow!("invalid_input: resource must be one of memory, disk, cpu or build_queue. Call wait_for_machine again with it"))?;
+            let path = waiting_path(args, resource)?;
             client.domain_post(
                 "/agents/waiting-machine",
                 &bearer,
-                &json!({"resource": resource, "reason": reason}),
+                &json!({"resource": resource, "reason": reason, "path": path}),
             )?;
             "Noted: you are waiting for the machine. End your turn now; Alondra tells you to carry on when the Mac has room for you.".to_string()
         }
@@ -1123,6 +1138,30 @@ impl std::fmt::Display for Unconfirmed {
 
 impl std::error::Error for Unconfirmed {}
 
+/// The validation calls Alondra joins when the same node sends them again with the same
+/// arguments, so sending one again never records it twice.
+const VALIDATION_CALLS: [&str; 2] = ["ready_for_validation", "record_validation"];
+
+/// A validation call that every send left without a sure answer: lost, or still under way.
+#[derive(Debug)]
+struct ValidationUnsure {
+    tool: String,
+    sends: usize,
+}
+
+impl std::fmt::Display for ValidationUnsure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Alondra may not have recorded this {} yet: after {} sends it was still reading the task's commit with git, or its answer did not arrive. Send the same {} again with the same arguments: it joins the work under way, answers with its outcome, and never records it twice.", self.tool, self.sends, self.tool)
+    }
+}
+
+impl std::error::Error for ValidationUnsure {}
+
+/// Whether Alondra answered that the validation call is still under way.
+fn validation_pending(error: &anyhow::Error) -> bool {
+    error.downcast_ref::<crate::client::Refused>().is_some_and(|crate::client::Refused(refused)| refused.code == "validation_pending")
+}
+
 /// Whether the call left without an answer that says what became of it: a refusal is an answer.
 fn answer_lost(error: &anyhow::Error) -> bool {
     error.downcast_ref::<crate::client::Refused>().is_none()
@@ -1132,7 +1171,8 @@ fn answer_lost(error: &anyhow::Error) -> bool {
 
 fn send_command(client: &Client, bearer: &str, name: &str, args: &Value) -> Result<String> {
     let card = stable_card(name, args);
-    let sends = if card.is_some() { CARD_SENDS } else { 1 };
+    let validation = VALIDATION_CALLS.contains(&name);
+    let sends = if card.is_some() || validation { CARD_SENDS } else { 1 };
     let call = format!("{name} {}", card.unwrap_or("-"));
     let mut send = 1;
     loop {
@@ -1146,17 +1186,22 @@ fn send_command(client: &Client, bearer: &str, name: &str, args: &Value) -> Resu
             Err(error) => error,
         };
         let lost = answer_lost(&error);
-        calls_log::line(&format!("{call}: {} after {} ms: {error:#}", if lost { "no answer" } else { "refused" }, started.elapsed().as_millis()));
-        if !lost {
+        let pending = validation && validation_pending(&error);
+        let heard = if lost { "no answer" } else if pending { "still under way" } else { "refused" };
+        calls_log::line(&format!("{call}: {heard} after {} ms: {error:#}", started.elapsed().as_millis()));
+        if !lost && !pending {
             return Err(error);
         }
         if send == sends {
             return Err(match card {
                 Some(_) => error.context(Unconfirmed { tool: name.to_owned(), sends }),
+                None if validation => error.context(ValidationUnsure { tool: name.to_owned(), sends }),
                 None => error,
             });
         }
-        std::thread::sleep(CARD_RESEND_PAUSE);
+        if lost {
+            std::thread::sleep(CARD_RESEND_PAUSE);
+        }
         send += 1;
     }
 }
@@ -1241,6 +1286,9 @@ fn explain(error: &anyhow::Error) -> String {
     }
     if let Some(unconfirmed) = error.downcast_ref::<Unconfirmed>() {
         return unconfirmed.to_string();
+    }
+    if let Some(unsure) = error.downcast_ref::<ValidationUnsure>() {
+        return unsure.to_string();
     }
     if let Some(crate::client::Refused(refused)) = error.downcast_ref() {
         let guidance = match refused.code.as_str() {
@@ -1343,6 +1391,7 @@ fn domain_envelope(name: &str, args: &Value, data_epoch: &str, command_id: &str)
         "present_result" => "present_result",
         "publish_stack_readiness" => "publish_stack_readiness",
         "cancel_task" => "cancel_task",
+        "absorb_task" => "absorb_task",
         "reopen_task" => "reopen_task",
         _ => anyhow::bail!("unknown domain tool: {name}"),
     };
@@ -1686,6 +1735,15 @@ fn validate_domain_bearer(bearer: &str) -> Result<()> {
         anyhow::bail!("incompatible_protocol: invalid domain producer capability");
     }
     Ok(())
+}
+
+/// The path `wait_for_machine` names, which goes only with a full disk and must be absolute.
+fn waiting_path(args: &Value, resource: alondra_core::machine_incident::MachineResource) -> Result<Option<String>> {
+    let Some(path) = args.get("path").and_then(Value::as_str) else { return Ok(None) };
+    if resource != alondra_core::machine_incident::MachineResource::Disk || !std::path::Path::new(path).is_absolute() {
+        anyhow::bail!("invalid_input: path must be an absolute path, sent only with resource disk. Call wait_for_machine again with it");
+    }
+    Ok(Some(path.to_owned()))
 }
 
 fn flag(args: &Value, key: &str) -> bool {
@@ -2153,6 +2211,12 @@ mod tests {
     fn the_node_leaves_a_usage_limit_to_alondra_instead_of_waiting_it_out() {
         assert!(instructions(Role::Node, "Ana").contains("Never wait out a usage limit yourself: end your turn."));
         let catalog = tools(Role::Node, "Ana");
+        let disk = alondra_core::machine_incident::MachineResource::Disk;
+        assert_eq!(super::waiting_path(&json!({"path": "/Volumes/Build/out/server.pid"}), disk).unwrap().as_deref(), Some("/Volumes/Build/out/server.pid"));
+        for (args, resource) in [(json!({"path": "out/server.pid"}), disk), (json!({"path": "/out"}), alondra_core::machine_incident::MachineResource::Memory)] {
+            let refused = super::waiting_path(&args, resource).unwrap_err().to_string();
+            assert!(refused.starts_with("invalid_input: path must be an absolute path"), "{refused}");
+        }
         let wait = catalog.as_array().unwrap().iter().find(|t| t["name"] == "wait_for_machine").unwrap();
         assert!(wait["description"].as_str().unwrap().contains("never wait for it with sleep, cron or a background loop either: end your turn, and Alondra wakes you when Claude answers again"));
         assert_eq!(wait["inputSchema"]["required"], json!(["resource", "reason"]));
@@ -2371,6 +2435,7 @@ mod tests {
         for c in [&node,&orchestrator] { for hidden in ["domain_command","register_agent","observe_agent","authorize_merge","mark_read","submit_feedback","accept_delivery","observe_pr_state","create_schedule"] { assert!(!c.contains(hidden),"{hidden}"); } }
         for n in ["register_pr","present_result","create_document","record_verdict"] { assert!(node.contains(n),"{n}"); }
         assert!(orchestrator.contains("set_relations") && !node.contains("set_relations"), "only the orchestrator relates tasks");
+        assert!(orchestrator.contains("absorb_task") && !node.contains("absorb_task"), "only the orchestrator moves work between tasks");
         assert!(!orchestrator.contains("record_verdict"), "only a node gives a verdict");
         for n in ["complete_task","claim_merge_authorization"] { assert!(!node.contains(n),"{n}: Alondra merges and completes"); }
         for n in ["create_request","close_request","create_task","assign_task","set_dependencies","link_task_document"] { assert!(orchestrator.contains(n),"{n}"); }
@@ -3376,6 +3441,7 @@ mod card_tool_tests {
     /// What the daemon does with each connection, in order.
     enum Daemon {
         Answers(&'static str),
+        Refuses(&'static str),
         CutsTheConnection,
     }
 
@@ -3406,6 +3472,10 @@ mod card_tool_tests {
                 match step {
                     Daemon::Answers(json) => {
                         let reply = format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{json}", json.len());
+                        stream.write_all(reply.as_bytes()).unwrap();
+                    }
+                    Daemon::Refuses(json) => {
+                        let reply = format!("HTTP/1.1 409 Conflict\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{json}", json.len());
                         stream.write_all(reply.as_bytes()).unwrap();
                     }
                     Daemon::CutsTheConnection => drop(stream),
@@ -3440,6 +3510,79 @@ mod card_tool_tests {
         assert!(lines[0].ends_with("ask card-1: sent (1 of 3)"), "{log}");
         assert!(lines[1].contains("ask card-1: no answer after ") && lines[2].ends_with("ask card-1: sent (2 of 3)")
             && lines[3].contains("ask card-1: answered in "), "{log}");
+    }
+
+    const EPOCH: &str = r#"{"data_epoch":"epoch"}"#;
+    const PENDING: &str = r#"{"code":"validation_pending","message":"Nothing is recorded yet: Alondra is still reading the task's commit with git."}"#;
+
+    fn suite_met() -> Value {
+        json!({"task_id":"t-1","subject":"billing/unit","check":"suite","verdict":"met"})
+    }
+
+    /// How many commands the daemon received: every send asks for the epoch first.
+    fn commands(bodies: &[String]) -> usize {
+        bodies.iter().filter(|body| !body.is_empty()).count()
+    }
+
+    // spec: node-calls.resends/pending-is-sent-again
+    #[test]
+    fn a_validation_answered_still_under_way_is_sent_again_until_it_is_recorded() {
+        let (base, daemon) = scripted_daemon(vec![
+            Daemon::Answers(EPOCH), Daemon::Refuses(PENDING), Daemon::Answers(EPOCH), Daemon::Refuses(PENDING),
+            Daemon::Answers(EPOCH), Daemon::Answers(r#"{"effect":["Validation recorded."]}"#),
+        ]);
+
+        let answer = submit(&crate::test_client(base), &"a".repeat(64), "record_validation", &suite_met());
+
+        let told = validation_answer("record_validation", answer.expect("sent until it was recorded"));
+        assert!(told.starts_with("Recorded at the fingerprint Alondra read of the commit you validate"), "{told}");
+        assert_eq!(commands(&daemon.join().unwrap()), 3, "the same record was sent three times");
+    }
+
+    // spec: node-calls.resends/lost-answer-is-sent-again
+    #[test]
+    fn a_validation_whose_answer_is_lost_is_sent_again() {
+        let (base, daemon) = scripted_daemon(vec![
+            Daemon::Answers(EPOCH), Daemon::CutsTheConnection,
+            Daemon::Answers(EPOCH), Daemon::Answers(r#"{"effect":["Round 1 of validation opened on the commit."]}"#),
+        ]);
+
+        let answer = submit(&crate::test_client(base), &"a".repeat(64), "ready_for_validation", &json!({"task_id":"t-1"}));
+
+        let told = validation_answer("ready_for_validation", answer.expect("sent again after the lost answer"));
+        assert!(told.starts_with("Round 1 of validation opened on the commit."), "the agent hears the second send's answer: {told}");
+        assert_eq!(commands(&daemon.join().unwrap()), 2, "sent twice");
+    }
+
+    // spec: node-calls.resends/three-sends-without-a-sure-answer
+    #[test]
+    fn a_validation_without_a_sure_answer_after_three_sends_says_sending_it_again_is_safe() {
+        let (base, daemon) = scripted_daemon(vec![
+            Daemon::Answers(EPOCH), Daemon::CutsTheConnection, Daemon::Answers(EPOCH), Daemon::Refuses(PENDING),
+            Daemon::Answers(EPOCH), Daemon::CutsTheConnection,
+        ]);
+
+        let error = submit(&crate::test_client(base), &"a".repeat(64), "record_validation", &suite_met()).unwrap_err();
+
+        let told = explain(&error);
+        assert!(told.starts_with("Alondra may not have recorded this record_validation yet"), "{told}");
+        assert!(told.contains("Send the same record_validation again with the same arguments") && told.contains("never records it twice"), "{told}");
+        assert!(!told.contains("unconfirmed") && !told.contains("durable outcome"), "{told}");
+        assert_eq!(commands(&daemon.join().unwrap()), 3);
+    }
+
+    // spec: node-calls.resends/refusal-is-not-sent-again
+    #[test]
+    fn a_refused_validation_is_sent_once() {
+        let (base, daemon) = scripted_daemon(vec![
+            Daemon::Answers(EPOCH), Daemon::Refuses(r#"{"code":"unknown_subject","message":"The spec engine has no suite validation of billing/unit"}"#),
+        ]);
+
+        let error = submit(&crate::test_client(base), &"a".repeat(64), "record_validation", &suite_met()).unwrap_err();
+
+        assert_eq!(commands(&daemon.join().unwrap()), 1);
+        let told = explain(&error);
+        assert!(told.starts_with("Alondra refused it [unknown_subject]"), "{told}");
     }
 
     #[test]

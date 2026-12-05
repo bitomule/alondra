@@ -1,0 +1,87 @@
+name = "a node that waits for a full build disk is not told there is room until that disk has it: its task names the disk and the path, also after a restart, and it comes back by itself once the disk has room"
+max_virtual = "2h"
+
+[[step]]
+do = "request"
+text = "Write the release notes"
+task = "t1"
+title = "Write the release notes"
+
+[[step]]
+do = "node"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+# The Mac's own disk has plenty of room; the volume the build writes to has 32 MB.
+[[step]]
+do = "build_disk"
+name = "Build"
+free = 0.032
+
+[[step]]
+do = "wait_for_disk"
+task = "t1"
+path = "/Volumes/Build/output/server.pid"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "advance"
+by = "30m"
+
+[[step]]
+do = "checkpoint"
+name = "waits-for-the-build-disk"
+screens = ["tasks", "task:t1"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t1"
+text = "Disk “Build” · 32 MB free of 5.0 GB needed · reached through /Volumes/Build/output/server.pid"
+
+[[step.expect]]
+check = "view_shows"
+screen = "tasks"
+text = "Disk “Build” · 32 MB free of 5.0 GB needed"
+
+[[step]]
+do = "restart"
+
+[[step]]
+do = "advance"
+by = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "still-waits-after-a-restart"
+screens = ["task:t1"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t1"
+text = "Disk “Build” · 32 MB free of 5.0 GB needed"
+
+[[step]]
+do = "build_disk"
+name = "Build"
+free = 40.0
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "checkpoint"
+name = "back-once-there-is-room"
+screens = ["tasks", "task:t1"]
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t1"
+text = "Disk “Build”"
+present = false

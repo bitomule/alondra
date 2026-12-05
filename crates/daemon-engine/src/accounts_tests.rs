@@ -577,6 +577,14 @@ fn connecting_claude_on_a_fresh_install_gives_the_orchestrator_a_model_claude_ad
     assert_eq!(kept[&Provider::Claude][&ModelProfile::Orchestrator], chosen, "a later connection keeps the user's choice");
 }
 
+// spec: antigravity.account-check/startup-check-runs-no-agy
+// spec: antigravity.account-check/key-account-without-key-starts-no-agy
+// spec: antigravity.account-check/new-key-checks-again
+// spec: antigravity.account-check/checked-account-is-not-checked-again
+// spec: antigravity.account-check/check-now
+// spec: antigravity.usage/checked-account-records-its-usage
+// spec: antigravity.accounts/orchestrator-never-on-antigravity
+// spec: antigravity.accounts/node-runs-on-the-account-it-names
 #[test]
 fn antigravity_accounts_are_checked_with_their_models_and_usage_only_when_due_and_run_no_node() {
     use alondra_core::antigravity_account::{Access, Check, CheckReport, Settings, Unavailable, UsageOutcome, Version};
@@ -627,24 +635,33 @@ fn antigravity_accounts_are_checked_with_their_models_and_usage_only_when_due_an
     assert!(!measured.plan_exhausted(0), "a pool that ran out leaves the others working");
     assert!(!state.account_usage.iter().any(|usage| usage.provider == Provider::Antigravity && usage.account == studio.account), "an API key has no usage reading");
     assert_eq!(studio_probes(&doubles.antigravity_probes()), 1, "a new key checks the account again, which is never read for usage");
+    let mut named = TaskSelection::automatic(ModelProfile::Implementation);
+    named.account = Some(studio.clone());
+    named.paid_account_grant = Some(studio.clone());
+    let chosen = select_for_launch(&*domain, &f.home, &named, 100).unwrap();
+    assert_eq!((&chosen.account, chosen.selection.model.model.as_str()), (&studio, "fixture-gemini"), "a node runs on the Antigravity account it names");
+    let automatic = select_for_launch(&*domain, &f.home, &TaskSelection::automatic(ModelProfile::Implementation), 100).unwrap();
+    assert_eq!(automatic.account, native, "left to choose, the node would run on the default account");
 
     let started = doubles.antigravity_probes().len();
     assert_eq!(check_current(&*domain, &f.home), alondra_engine_ports::native_probe::Outcome::Finished);
     assert_eq!(doubles.antigravity_probes().len(), started, "an account checked today starts no agy again");
 
     crate::antigravity_accounts::forget(&f.home, &native);
-    let (file, known) = (config.clone(), domain.read().state().accounts.clone());
-    let round = || {
+    let options = alondra_core::options::path_in(&f.home);
+    doubles.during_next_antigravity_check(move || {
+        use std::io::Write as _;
+        std::fs::OpenOptions::new().append(true).open(&options).unwrap().write_all(b"\n# concurrent settings edit\n").unwrap();
+    });
+    let round = |expected: alondra_engine_ports::native_probe::Outcome| {
         let before = doubles.antigravity_probes().len();
-        let (_, _, checked) = crate::antigravity_accounts::observe(&*domain, &f.home, &file, &known, alondra_core::now_millis(), true);
-        (doubles.antigravity_probes().len() - before, checked)
+        assert_eq!(check_current(&*domain, &f.home), expected);
+        doubles.antigravity_probes().len() - before
     };
-    let (discarded, _) = round();
-    assert!(discarded > 0);
-    let (again, checked) = round();
-    assert_eq!(again, discarded, "a round the domain never recorded leaves its accounts to check again");
-    crate::antigravity_accounts::remember(&f.home, checked);
-    assert_eq!(round().0, 0, "a recorded round is not run again");
+    let discarded = round(alondra_engine_ports::native_probe::Outcome::Stale);
+    assert!(discarded > 0, "the round the settings edit made stale checked the account");
+    assert_eq!(round(alondra_engine_ports::native_probe::Outcome::Finished), discarded, "a round the domain never recorded is run again in full");
+    assert_eq!(round(alondra_engine_ports::native_probe::Outcome::Finished), 0, "a recorded round is not run again");
     doubles.answer_antigravity(Some(&folder), CheckReport { version: Some(Version(1, 1, 22)), check: Check::Unavailable(Unavailable::TooOld) });
     check_now(&*domain, &f.home);
     assert!(doubles.antigravity_probes().len() > started, "asking for a check checks again");
@@ -661,6 +678,8 @@ fn antigravity_accounts_are_checked_with_their_models_and_usage_only_when_due_an
     assert_eq!(orchestrator.code, "account_unavailable", "the orchestrator never runs on Antigravity");
 }
 
+// spec: antigravity.key/key-goes-only-with-the-written-change
+// spec: antigravity.key/re-added-account-starts-without-a-key
 #[test]
 fn an_antigravity_key_goes_only_with_the_change_that_drops_it_and_a_re_added_account_starts_without_one() {
     use alondra_core::antigravity_account::{Access, Secret, Settings};
@@ -697,6 +716,7 @@ fn an_antigravity_key_goes_only_with_the_change_that_drops_it_and_a_re_added_acc
 
 /// A Gemini API key and an Agent Platform key are not the same key: an account that changes from
 /// one access to the other drops its key with the change, and keeps it while its access stays.
+// spec: antigravity.key/access-change-drops-the-key
 #[test]
 fn an_antigravity_key_goes_when_the_account_moves_between_api_key_and_cloud_project() {
     use alondra_core::antigravity_account::{Access, Secret, Settings};
@@ -723,6 +743,7 @@ fn an_antigravity_key_goes_when_the_account_moves_between_api_key_and_cloud_proj
 
 /// The key is written before its change is committed; when the domain refuses the change, the
 /// folder gets back what it held, so no node or check runs on a key the domain never recorded.
+// spec: antigravity.key/domain-refusal-rolls-back
 #[test]
 fn a_key_change_the_domain_refuses_leaves_the_folder_as_it_was() {
     use alondra_core::antigravity_account::{Access, Secret, Settings};

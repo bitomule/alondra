@@ -153,7 +153,7 @@ incremental_rust_test(
     name = "engine_sdk_engine_test",
     size = "large",
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs", "//crates/daemon-engine:fixtures"],
-    compile_data = SDK_TEST_COMPILE_DATA,
+    compile_data = SDK_TEST_COMPILE_DATA + ["//:specs/spec-writes/boundary.toml"],
     crate_features = ["whole-engine"],
     crate_name = "alondra_engine_sdk",
     crate_root = "src/lib.rs",
@@ -236,11 +236,64 @@ filegroup(
     visibility = ["//crates/alondra:__pkg__", "//crates/cli-report:__pkg__", "//crates/alondrad:__pkg__", "//crates/daemon-server:__pkg__"],
 )
 
+# What the component sdd-record reads here and its sdk suite, for the test that validates the
+# repository's specs.
+filegroup(
+    name = "sdd_record_files",
+    srcs = [
+        "src/provider_transition.rs",
+        "src/sdk_owner/implementer_trial_tests.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 # What the component stage-handover owns here, its sdk suite, for the test that validates the
 # repository's specs.
+# The engine suite of the component account-usage, for the test that validates the repository's specs.
+filegroup(
+    name = "account_usage_files",
+    srcs = ["src/engine_tests/unavailable_provider_tests.rs"],
+    visibility = ["//:__pkg__"],
+)
+
 filegroup(
     name = "stage_handover_files",
     srcs = ["src/sdk_owner/stage_tests.rs"],
+    visibility = ["//:__pkg__"],
+)
+
+# What the component spec-writes owns, reads and tests here, its engine suite, for the test that
+# validates the repository's specs.
+filegroup(
+    name = "spec_writes_files",
+    srcs = [
+        "src/sdk_owner.rs",
+        "src/spec_writes.rs",
+        "src/spec_writes_tests.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+# What the component task-close owns here, for the test that validates the repository's specs.
+filegroup(
+    name = "task_close_files",
+    srcs = [
+        "src/task_closer.rs",
+        "src/task_closer/task_close_tests.rs",
+        "src/task_closer/tests.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+# The stages, orchestrator tools and disk pauses suites of the component task-flow, for the test that validates
+# the repository's specs.
+filegroup(
+    name = "task_flow_files",
+    srcs = [
+        "src/engine_tests/orchestrator_tools_tests.rs",
+        "src/sdk_owner/pause_tests.rs",
+        "src/sdk_owner/stage_tests.rs",
+    ],
     visibility = ["//:__pkg__"],
 )
 

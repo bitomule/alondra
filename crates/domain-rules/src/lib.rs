@@ -17,6 +17,8 @@ mod answered_card_tests;
 #[cfg(test)]
 mod attention_tests;
 #[cfg(test)]
+mod task_close_tests;
+#[cfg(test)]
 mod task_flow_tests;
 #[cfg(test)]
 mod card_contract_tests;
@@ -41,6 +43,8 @@ mod decision_tests;
 #[cfg(test)]
 mod invariants_tests;
 #[cfg(test)]
+mod implementer_trial_tests;
+#[cfg(test)]
 mod journal_tests;
 #[cfg(test)]
 mod lifecycle_cache_tests;
@@ -50,6 +54,8 @@ mod lifecycle_tests;
 pub(crate) mod mcp_wait_tests;
 #[cfg(test)]
 mod move_tests;
+#[cfg(test)]
+mod fresh_session_tests;
 #[cfg(test)]
 mod node_machine_tests;
 #[cfg(test)]
@@ -93,6 +99,8 @@ mod settled_delivery_tests;
 #[cfg(test)]
 pub(crate) mod several_prs_tests;
 #[cfg(test)]
+mod branch_refresh_tests;
+#[cfg(test)]
 mod situation_tests;
 #[cfg(test)]
 mod spec_tests;
@@ -114,6 +122,8 @@ mod system_card_tests;
 mod tests;
 #[cfg(test)]
 mod transition_cost_tests;
+#[cfg(test)]
+mod task_wait_tests;
 #[cfg(test)]
 mod turn_end_wait_tests;
 #[cfg(test)]

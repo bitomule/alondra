@@ -1,16 +1,12 @@
-//! A node that stops with nothing explaining its next step is Alondra's to fix, never the user's:
-//! its first three stops in a row go back to it at once, the next one is a case the orchestrator
-//! settles with a closed outcome, and past the limit the only outcome is a task closed with a result.
+//! A task an older version closed for its node's stops still says so, with what got done.
 use alondra_domain_model::*;
-use alondra_views as views;
-use alondra_domain::EMPTY_TURN_WAKES;
-use proptest::prelude::*;
 use std::collections::BTreeSet;
 use alondra_domain_rules::Apply as _;
 
-/// The task says on every client that it closed without a delivery, with what got done.
+/// The task an older version closed for its stops says on every client that it closed without a
+/// delivery, with what got done.
 #[test]
-fn a_task_closed_for_its_stops_says_so_with_its_result_on_every_client() {
+fn a_task_an_older_version_closed_for_its_stops_says_so_with_its_result_on_every_client() {
     use alondra_core::text::Lang;
     use alondra_views::{Client, RenderContext, Transport, build, live::LiveSnapshot};
     let render = |s: &DomainState, client: Client, lang: Lang| {
@@ -19,10 +15,15 @@ fn a_task_closed_for_its_stops_says_so_with_its_result_on_every_client() {
         serde_json::to_string(&build("task:t", RenderContext { domain: s, index: &index, live: &live, client, lang,
             transport: Transport::Loopback, cursor: "test", rendered_at: "" }).unwrap()).unwrap()
     };
-    let mut s = first_case();
-    settle(&mut s, orchestrator(), StallOutcome::Close { result: "Half the fix is on branch fix/queue.".into() }).unwrap();
-    let mut unsettled = first_case();
-    settle(&mut unsettled, Actor::System, StallOutcome::Unsettled).unwrap();
+    let stored = |closing: StallClosing| {
+        let mut s = world();
+        sdk_turn(&mut s, "t", "a");
+        must(&mut s, orchestrator(), Command::CancelTask { task_id: "t".into(), reason: None });
+        s.tasks.get_mut(&TaskId::from("t")).unwrap().stall_closing = Some(closing);
+        serde_json::from_value::<DomainState>(serde_json::to_value(&s).unwrap()).expect("the state an older version stored still reads")
+    };
+    let s = stored(StallClosing::Settled { result: "Half the fix is on branch fix/queue.".into() });
+    let unsettled = stored(StallClosing::Unsettled);
     for client in [Client::Ios, Client::Mac, Client::Tui] {
         let en = render(&s, client, Lang::En);
         assert!(en.contains("Cancelled") && en.contains("Half the fix is on branch fix/queue."), "{client:?}: {en}");
@@ -35,55 +36,6 @@ fn a_task_closed_for_its_stops_says_so_with_its_result_on_every_client() {
 
 fn orchestrator() -> Actor {
     Actor::Orchestrator { generation: 0 }
-}
-
-fn lifecycle(s: &DomainState) -> std::sync::Arc<alondra_domain::TaskLifecycle> {
-    s.lifecycle_of(&"t".into()).unwrap()
-}
-
-fn end_empty(s: &mut DomainState, turn: &str) -> CommandOutcome {
-    must(s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: turn.into(), failure: None, failed: None })
-}
-
-/// Starts `turn` with what the node was told last, the wake or the orchestrator's instruction.
-fn start(s: &mut DomainState, turn: &str) {
-    let input = lifecycle(s).pending_inputs().first().map(|input| input.as_str().to_owned()).expect("something to start the turn with");
-    must(s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![
-        RuntimeObservation::TurnStarted { turn: turn.into(), input: input.into() },
-    ] });
-}
-
-fn open_case(s: &DomainState) -> Option<InteractionId> {
-    s.interactions.values().find(|i| is_stall_case(i) && s.open(i)).map(|i| i.id.clone())
-}
-
-fn settle(s: &mut DomainState, actor: Actor, outcome: StallOutcome) -> Result<CommandOutcome, DomainError> {
-    let case = open_case(s).expect("an open case");
-    exec(s, actor, Command::SettleStall { case_id: case, task_id: "t".into(), outcome })
-}
-
-/// The node of task `t` stopped and was handed back its turn `EMPTY_TURN_WAKES` times in a row,
-/// and stopped again: the first case is open.
-fn first_case() -> DomainState {
-    let mut s = world();
-    sdk_turn(&mut s, "t", "a");
-    end_empty(&mut s, "turn-1");
-    assert_eq!(stops_until_a_case(&mut s), u32::from(EMPTY_TURN_WAKES));
-    s
-}
-
-/// The node of task `t` starts with what it was told and stops, again and again, until a case
-/// opens: how many of those stops were handed back to it.
-fn stops_until_a_case(s: &mut DomainState) -> u32 {
-    let mut handed_back = 0;
-    while open_case(s).is_none() {
-        assert!(matches!(last(s, "t"), LifecycleRecord::TurnEnded { wake: Some(_), .. } | LifecycleRecord::Answered { .. }), "{:?}", last(s, "t"));
-        handed_back += u32::from(matches!(last(s, "t"), LifecycleRecord::TurnEnded { .. }));
-        let turn = format!("turn-at-{}", s.revision);
-        start(s, &turn);
-        end_empty(s, &turn);
-    }
-    handed_back
 }
 
 pub(super) fn user() -> Actor {

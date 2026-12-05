@@ -16,7 +16,7 @@ use std::fs;
 use std::io::Write as _;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -30,6 +30,8 @@ const PAIRING_WAIT: Duration = Duration::from_secs(130);
 const IROH_RETRY: Duration = Duration::from_secs(60);
 /// What a path waits for an answer beyond the request's own timeout.
 const REPLY_SLACK: Duration = Duration::from_secs(5);
+/// An envelope this close to its expiry is not sent: it would reach the Mac already expired.
+const EXPIRY_MARGIN_MS: u64 = 1_000;
 
 /// How long a sealed request stays valid. The same bytes go to every path in turn, and the Mac
 /// refuses them once expired, so they must outlive what the paths before the last one can spend:
@@ -224,8 +226,26 @@ fn not_accepted(name: &str) -> anyhow::Error {
     })
 }
 
+/// The Mac received the envelope after it expired and ran nothing; `mac_now_ms` is its clock then.
+#[derive(Debug)]
+struct Late {
+    mac_now_ms: Option<u64>,
+}
+
+impl std::fmt::Display for Late {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the request reached the Mac after it expired")
+    }
+}
+
+impl std::error::Error for Late {}
+
+fn late_of(answer: &Result<(u16, Value)>) -> Option<&Late> {
+    answer.as_ref().err().and_then(|error| error.downcast_ref::<Late>())
+}
+
 /// What a refusal the Mac gave, over iroh or sealed over HTTP, means for the request.
-fn refused(name: &str, code: &str, detail: Option<String>) -> Result<(u16, Value)> {
+fn refused(name: &str, code: &str, detail: Option<String>, mac_now_ms: Option<u64>) -> Result<(u16, Value)> {
     match code {
         "unauthorized" => Err(not_accepted(name)),
         "idempotency_conflict" => Ok((409, json!({"error": "idempotency_conflict"}))),
@@ -233,13 +253,7 @@ fn refused(name: &str, code: &str, detail: Option<String>) -> Result<(u16, Value
             "{name} is busy and did not take the request; try again in a moment",
             "{name} está ocupado y no ha aceptado la petición; vuelve a intentarlo en un momento"
         )))),
-        "expired" => Err(anyhow::Error::new(Answered {
-            status: 401,
-            message: trf!(
-                "{name} refused the request because this computer's clock and the Mac's do not match; check the date and time on both",
-                "{name} ha rechazado la petición porque el reloj de este ordenador y el del Mac no coinciden; revisa la fecha y la hora en los dos"
-            ),
-        })),
+        "expired" => Err(anyhow::Error::new(Late { mac_now_ms })),
         _ => Err(anyhow::Error::new(Answered { status: 400, message: detail.unwrap_or_else(|| code.to_owned()) })),
     }
 }
@@ -317,6 +331,10 @@ impl alondra_client_port::transport::DirectMac for Connection {
     fn route_kind(&self) -> Option<RouteKind> {
         self.route().map(|(_, kind)| kind)
     }
+
+    fn clock_skew(&self) -> Option<i64> {
+        Connection::clock_skew(self)
+    }
 }
 
 /// A live connection to one paired Mac: over iroh when it can, else the HTTP route that last
@@ -327,6 +345,8 @@ pub struct Connection {
     current: Mutex<Option<String>>,
     iroh: Mutex<Iroh>,
     learned: AtomicBool,
+    /// The Mac's clock minus this one's, once a late answer said what the Mac's clock reads.
+    clock_offset_ms: AtomicI64,
 }
 
 impl Connection {
@@ -341,7 +361,21 @@ impl Connection {
             current: Mutex::new(None),
             iroh: Mutex::new(Iroh { link: IrohLink::Untried, backoff: Default::default(), relay: Default::default() }),
             learned: AtomicBool::new(false),
+            clock_offset_ms: AtomicI64::new(0),
         }
+    }
+
+    /// How far the Mac's clock is from this one's, once it is far enough to tell the user.
+    pub fn clock_skew(&self) -> Option<i64> {
+        Some(self.clock_offset_ms.load(Ordering::Relaxed)).filter(|offset| offset.abs() >= alondra_client_port::transport::NOTABLE_SKEW_MS)
+    }
+
+    fn mac_now(&self) -> u64 {
+        now_ms().saturating_add_signed(self.clock_offset_ms.load(Ordering::Relaxed))
+    }
+
+    fn expired(&self, expires_at_ms: u64) -> bool {
+        self.mac_now() + EXPIRY_MARGIN_MS >= expires_at_ms
     }
 
     pub fn mac(&self) -> &DirectMac {
@@ -446,9 +480,9 @@ impl Connection {
                 self.iroh_down();
                 OverIroh::NotSent
             }
-            Ok(Reply::Refused { error, detail }) => {
+            Ok(Reply::Refused { error, detail, mac_now_ms }) => {
                 if let Some(observer) = observer { observer.received(); }
-                OverIroh::Answered(refused(name, &error, detail))
+                OverIroh::Answered(refused(name, &error, detail, mac_now_ms))
             }
             Err(failed) => {
                 let mut iroh = self.iroh.lock().expect("iroh lock poisoned");
@@ -496,23 +530,23 @@ impl Connection {
         }
     }
 
-    fn seal(&self, method: &str, path: &str, body: Option<&Value>, timeout: Duration) -> Result<(String, Vec<u8>)> {
-        let request_id = format!("op-{}", B64.encode(random::<16>()?));
-        let plaintext = serde_json::to_vec(&json!({"method": method, "path": path, "body": body}))?;
+    /// Seals one request to expire on the Mac's clock, as far as this terminal knows it.
+    fn seal(&self, request_id: &str, plaintext: &[u8], timeout: Duration) -> Result<(Vec<u8>, u64)> {
+        let expires_at_ms = self.mac_now() + validity(timeout).as_millis() as u64;
         let envelope = Envelope::seal_random(
             EnvelopeContext {
                 route: &self.mac.mac_id,
                 sender: &self.mac.device_id,
                 recipient: &self.mac.mac_id,
-                request_id: &request_id,
+                request_id,
                 kind: "request",
-                expires_at_ms: now_ms() + validity(timeout).as_millis() as u64,
+                expires_at_ms,
             },
-            &plaintext,
+            plaintext,
             &SigningKey::from_slice(&B64.decode(&self.mac.signing_key)?)?,
             &PublicKey::from_sec1_bytes(&B64.decode(&self.mac.mac_agreement_key)?)?,
         )?;
-        Ok((request_id, serde_json::to_vec(&envelope)?))
+        Ok((serde_json::to_vec(&envelope)?, expires_at_ms))
     }
 
     fn open(&self, bytes: &[u8], request_id: &str) -> Result<(u16, Value)> {
@@ -548,24 +582,73 @@ impl Connection {
         self.request_observed(method, path, body, timeout, None)
     }
 
+    /// A request that reached the Mac after it expired ran nothing and left its ID free: it is
+    /// sealed again, once, with the same ID and an expiry on the clock the Mac reported.
     pub(crate) fn request_observed(&self, method: &str, path: &str, body: Option<&Value>, timeout: Duration, observer: Option<&crate::client::availability::ResponseObserver>) -> Result<(u16, Value)> {
-        let (request_id, bytes) = self.seal(method, path, body, timeout)?;
-        let sent = match self.over_iroh(&bytes, &request_id, timeout, observer) {
-            OverIroh::Answered(answer) => return answer,
-            OverIroh::NotSent => false,
-            OverIroh::Lost => true,
-        };
-        let answer = self.over_http(&request_id, &bytes, timeout, sent, observer);
+        let request_id = format!("op-{}", B64.encode(random::<16>()?));
+        let plaintext = serde_json::to_vec(&json!({"method": method, "path": path, "body": body}))?;
+        let mut answer = self.deliver(&request_id, &plaintext, timeout, observer)?;
+        if let Some(late) = late_of(&answer) {
+            if let Some(mac_now) = late.mac_now_ms {
+                self.clock_offset_ms.store(mac_now as i64 - now_ms() as i64, Ordering::Relaxed);
+            }
+            answer = self.deliver(&request_id, &plaintext, timeout, observer)?;
+            if late_of(&answer).is_some() {
+                answer = Err(self.too_late());
+            }
+        }
         if answer.is_ok() {
             self.learn_dial_once();
         }
         answer
     }
 
-    fn over_http(&self, request_id: &str, bytes: &[u8], timeout: Duration, mut sent: bool, observer: Option<&crate::client::availability::ResponseObserver>) -> Result<(u16, Value)> {
+    fn deliver(&self, request_id: &str, plaintext: &[u8], timeout: Duration, observer: Option<&crate::client::availability::ResponseObserver>) -> Result<Result<(u16, Value)>> {
+        let (mut bytes, mut expires_at_ms) = self.seal(request_id, plaintext, timeout)?;
+        let sent = match self.over_iroh(&bytes, request_id, timeout, observer) {
+            OverIroh::Answered(answer) => return Ok(answer),
+            OverIroh::NotSent => false,
+            OverIroh::Lost => true,
+        };
+        if !sent && self.expired(expires_at_ms) {
+            (bytes, expires_at_ms) = self.seal(request_id, plaintext, timeout)?;
+        }
+        Ok(self.over_http(request_id, &bytes, expires_at_ms, timeout, sent, observer))
+    }
+
+    /// The Mac got the request too late twice: nothing ran, and the clock, when it is the cause,
+    /// is named.
+    fn too_late(&self) -> anyhow::Error {
+        let name = &self.mac.name;
+        let text = match self.clock_skew() {
+            Some(offset) => alondra_client_port::transport::skew_text(name, offset),
+            None => trf!(
+                "{name} received the request after it expired; nothing was done",
+                "{name} recibió la petición cuando ya había caducado; no se ha hecho nada"
+            ),
+        };
+        anyhow::Error::new(Unsent(text))
+    }
+
+    fn over_http(&self, request_id: &str, bytes: &[u8], expires_at_ms: u64, timeout: Duration, mut sent: bool, observer: Option<&crate::client::availability::ResponseObserver>) -> Result<(u16, Value)> {
         let deadline = Instant::now() + timeout;
         let name = &self.mac.name;
         for route in self.candidates() {
+            if self.expired(expires_at_ms) {
+                // The same bytes would reach the Mac expired; a request that may have run is
+                // not sealed again under its ID.
+                return Err(if sent {
+                    anyhow::Error::new(Unanswered(trf!(
+                        "{name} did not answer before the request expired; check it before repeating an action",
+                        "{name} no respondió antes de que caducara la petición; compruébalo antes de repetir una acción"
+                    )))
+                } else {
+                    anyhow::Error::new(Unsent(trf!(
+                        "{name} did not answer before the request expired",
+                        "{name} no respondió antes de que caducara la petición"
+                    )))
+                });
+            }
             let known = self.current.lock().expect("route lock poisoned").as_deref() == Some(route.as_str());
             if !known && !self.validate(&route)? {
                 continue;
@@ -586,7 +669,8 @@ impl Connection {
             };
             if let Some(observer) = observer { observer.received(); }
             let status = response.status().as_u16();
-            let text = response.body_mut().with_config().limit(2 * 1024 * 1024).read_to_vec()?;
+            // A body over the limit or cut short is no answer: the next route may give one.
+            let text = response.body_mut().with_config().limit(2 * 1024 * 1024).read_to_vec().unwrap_or_default();
             if status == 200
                 && let Ok(answer) = self.open(&text, request_id)
             {
@@ -598,7 +682,7 @@ impl Connection {
                 && let Some(code) = sealed["refusal"].as_str()
             {
                 *self.current.lock().expect("route lock poisoned") = Some(route.clone());
-                return refused(name, code, sealed["detail"].as_str().map(str::to_owned));
+                return refused(name, code, sealed["detail"].as_str().map(str::to_owned), sealed["body"]["mac_now_ms"].as_u64());
             }
             sent = true;
             *self.current.lock().expect("route lock poisoned") = None;

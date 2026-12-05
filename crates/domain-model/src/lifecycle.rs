@@ -369,6 +369,8 @@ pub enum LifecycleRecord {
     },
     Accepted { delivery: InteractionId },
     Finished { intent: TaskEnding, cleanup: String, post_merge: Option<String> },
+    /// The task ended as delivered because its work merged in `pull_requests`.
+    WorkMerged { cleanup: String, pull_requests: Vec<String> },
     Drained { obligation: Drained },
     /// The node declared work it runs after its PR merges; only `PostMergeEnded` ends it.
     PostMergeDeclared { operation: String },
@@ -747,6 +749,9 @@ fn event(task: &TaskId, record: &LifecycleRecord, lifecycle: &TaskLifecycle) -> 
             cleanup: operation_id(task, cleanup)?,
             post_merge: post_merge.as_deref().map(|op| operation_id(task, op)).transpose()?,
         },
+        LifecycleRecord::WorkMerged { cleanup, pull_requests } => {
+            Event::WorkMerged { cleanup: operation_id(task, cleanup)?, pull_requests: pull_requests.clone() }
+        }
         LifecycleRecord::Drained { obligation } => Event::DrainObserved {
             obligation: match obligation {
                 Drained::Execution { instance } => DrainObligation::Execution(
@@ -1051,6 +1056,9 @@ fn record_of(task: &TaskId, event: &Event, texts: &BTreeMap<InputId, String>, li
             cleanup: cleanup.as_str().into(),
             post_merge: post_merge.as_ref().map(|op| op.as_str().into()),
         },
+        Event::WorkMerged { cleanup, pull_requests } => {
+            LifecycleRecord::WorkMerged { cleanup: cleanup.as_str().into(), pull_requests: pull_requests.clone() }
+        }
         Event::DrainObserved { obligation } => LifecycleRecord::Drained { obligation: drained(obligation)? },
         Event::PostMergeDeclared { operation } => LifecycleRecord::PostMergeDeclared { operation: operation.as_str().into() },
         Event::PostMergeEnded { operation, fact } => {
@@ -1250,7 +1258,7 @@ impl DomainState {
             .any(|record| matches!(record, LifecycleRecord::Told { input, .. }
                 if input.strip_prefix(&prefix).and_then(|at| at.parse::<u64>().ok()).is_some_and(|at| at >= revision))))
     }
-    pub(super) fn next_operation(&self, kind: &str, task: &TaskId) -> String {
+    pub fn next_operation(&self, kind: &str, task: &TaskId) -> String {
         format!("{kind}:{task}:{}", self.revision + 1)
     }
 
@@ -1660,6 +1668,11 @@ impl DomainState {
         } else {
             self.turn_await(task).filter(|_| unexplained)
         };
+        let owes_work = {
+            let lifecycle = self.lifecycle(lifecycles, task)?;
+            lifecycle.phase() != TaskPhase::Delivered || self.owed_after_delivery(task, lifecycle).is_some()
+        };
+        let awaits = awaits.or_else(|| (unexplained && self.disk_short && owes_work).then_some(TurnAwait::Machine));
         let empty = unexplained && awaits.is_none();
         let wake = (empty && self.lifecycle(lifecycles, task)?.hands_back_an_empty_turn()).then(|| self.next_input(task));
         if wake.is_none() && awaits.is_none() {
@@ -1667,6 +1680,7 @@ impl DomainState {
         }
         let wakes = self.lifecycle(lifecycles, task)?.empty_turns() + 1;
         let text = wake.as_ref().map(|_| self.empty_turn(task).wake_text_at(wakes));
+        let stalled = stalled && !self.stops_for_the_user(task);
         self.decide(lifecycles, task, LifecycleRecord::TurnEnded { turn: turn.into(), unheard_card: card.clone(), text, wake, awaits, stalled })?;
         if empty && self.idle_after_merge(task, lifecycles)? {
             self.end_post_merge(task, PostMergeEnd::TurnEnded, lifecycles)?;
@@ -1770,13 +1784,16 @@ impl DomainState {
     /// reaches the node and moves the task on.
     fn turn_await(&self, task: &TaskId) -> Option<TurnAwait> {
         let node = self.tasks.get(task)?.agent_id.clone()?;
+        if let Some(card) = self.open_spec_decision(task) {
+            return Some(TurnAwait::User { card: card.clone() });
+        }
         if let Some(card) = self.node_waits_on(task, &node, &Recipient::User, self.revision) {
             return Some(TurnAwait::User { card: card.clone() });
         }
         if let Some(card) = self.node_waits_on(task, &node, &Recipient::Orchestrator, self.revision) {
             return Some(TurnAwait::Orchestrator { card: card.clone() });
         }
-        let unmet: Vec<TaskId> = self.unmet_dependency_ids(self.tasks.get(task)?).into_iter().cloned().collect();
+        let unmet: Vec<TaskId> = self.unmet_dependency_ids(self.tasks.get(task)?).into_iter().cloned().collect::<BTreeSet<_>>().into_iter().collect();
         (!unmet.is_empty()).then_some(TurnAwait::Tasks { tasks: unmet })
     }
 
@@ -1804,8 +1821,13 @@ impl DomainState {
             let executing = lifecycle.phase() == TaskPhase::InProgress && lifecycle.cards().is_empty() && lifecycle.dependencies().is_empty();
             let wake = if executing { self.wake_for(&task, lifecycles)? } else { None };
             let wakes = self.lifecycle(lifecycles, &task)?.empty_turns() + 1;
-            let text = wake.as_ref().map(|_| self.empty_turn(&task).wake_text_at(wakes));
-            self.decide(lifecycles, &task, LifecycleRecord::AwaitEnded { unheard_card: card.clone(), text, wake, stalled: true })?;
+            let why = match &awaits {
+                Await::Tasks(waited) => self.wait_ended(waited.iter()),
+                _ => self.empty_turn(&task),
+            };
+            let text = wake.as_ref().map(|_| why.wake_text_at(wakes));
+            let stalled = !self.stops_for_the_user(&task);
+            self.decide(lifecycles, &task, LifecycleRecord::AwaitEnded { unheard_card: card.clone(), text, wake, stalled })?;
             if self.lifecycle(lifecycles, &task)?.cards().iter().any(|(required, _)| **required == card) {
                 self.open_stall(&task, card, effects)?;
             }
@@ -1813,10 +1835,43 @@ impl DomainState {
         Ok(())
     }
 
+    /// The nodes whose turn ended empty while the disk had no room for one more build wait for the
+    /// machine: once there is room, the same node is told so and goes on, with no wake counted.
+    /// A delivered task that owes nothing rests with nothing cut: its turn ending is no reason to
+    /// pause it nor to tell it later that there is room. One that owes work (what the user sent
+    /// back, an answer it took up, work after the merge) waits like a task in progress.
+    pub fn resume_waiting_for_disk(&mut self, lifecycles: &mut Lifecycles) -> Result<()> {
+        for task in self.waiting_for_disk() {
+            let input = self.next_input(&task);
+            self.decide(lifecycles, &task, LifecycleRecord::Told { input, text: Some(DISK_ROOM_AGAIN.into()), answers: None })?;
+        }
+        Ok(())
+    }
+
+    /// The open tasks whose node waits for room on the disk since its turn ended without it.
+    fn waiting_for_disk(&self) -> Vec<TaskId> {
+        self.lifecycle_journal.keys()
+            .filter(|task| self.tasks.get(*task).is_some_and(|t| !t.state.terminal()))
+            .filter(|task| self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.awaits() == Some(&Await::Machine)))
+            .cloned().collect()
+    }
+
+    /// Whether a node waits for room on the disk since its turn ended without it.
+    pub fn waits_for_disk(&self) -> bool {
+        !self.waiting_for_disk().is_empty()
+    }
+
     /// Why a turn of `task` that ended with nothing explaining its next step is empty.
+    /// It is read from the task's state alone, never from what the node wrote: a validator owes
+    /// the results of its round, any other node the pull request it registered and did not present.
     pub fn empty_turn(&self, task: &TaskId) -> EmptyTurn {
         let Some(t) = self.tasks.get(task) else { return EmptyTurn::Unexplained };
-        self.undelivered_pr(t).map_or(EmptyTurn::Unexplained, |pr| EmptyTurn::UnpresentedPr { number: pr.number })
+        if t.stages.role() == Some(ExecutionRole::Validator)
+            && let Some(round) = t.validation.open_round()
+            && round.items.iter().all(|item| item.state == crate::validation::ValidationState::Running) {
+            return EmptyTurn::UnrecordedValidation { task: task.clone(), round: round.number };
+        }
+        self.undelivered_pr(t).map_or(EmptyTurn::Unexplained, |pr| EmptyTurn::UnpresentedPr { pr: format!("{}#{}", pr.repository, pr.number) })
     }
 
     /// The step the node of `task` still owes its delivery while it rests: the answer to its own
@@ -1829,6 +1884,12 @@ impl DomainState {
             || !lifecycle.cards().is_empty() || lifecycle.resource() != Some(ResourceEvidence::Available) {
             return None;
         }
+        self.owed_after_delivery(task, lifecycle)
+    }
+
+    /// What `task` owes after its delivery whatever its turn is doing: `owed_step` without the
+    /// conditions of a rest.
+    fn owed_after_delivery(&self, task: &TaskId, lifecycle: &TaskLifecycle) -> Option<EmptyTurn> {
         let since = self.since_delivery(task)?;
         if !self.tasks.get(task)?.pending_user_inputs.is_empty() {
             return Some(EmptyTurn::Unexplained);
@@ -1931,7 +1992,8 @@ impl DomainState {
     /// Whether `card` is a case about a stopped node that Alondra settled itself, for nobody settled it.
     fn left_unsettled(&self, card: &InteractionId) -> bool {
         self.interactions.get(card).is_some_and(|i| is_stall_case(i) && matches!(&i.payload,
-            InteractionPayload::Question { answer: Some(answer), .. } if answer.option_id == STALL_CLOSE))
+            InteractionPayload::Question { answer: Some(answer), .. }
+                if answer.option_id == STALL_CLOSE || (answer.responder == UNSETTLED_RESPONDER && answer.inputs.is_empty())))
     }
 
     /// Whether what a turn ended waiting for ended with nothing told to the node.
@@ -1942,14 +2004,44 @@ impl DomainState {
                 _ => true,
             }),
             Await::Machine | Await::Instruction => false,
-            Await::Tasks(tasks) => self.tasks.get(task).is_none_or(|t| !tasks.iter().any(|dependency|
-                t.dependencies.contains(dependency) || t.waiting_for_tasks.contains(dependency) || t.delivered_dependencies.contains(dependency) || t.stack.iter().any(|s| s.upstream_task == *dependency))),
+            Await::Tasks(tasks) => self.tasks.get(task).is_none_or(|t| self.unmet_dependency_ids(t).is_empty()
+                && !tasks.iter().any(|waited| Self::wait_end_told(t, waited))),
         }
+    }
+
+    /// Whether the node of `t` was told, or is to be told by what still holds it, the end of its
+    /// wait for `waited`: a dependency, a relation or a declared wait still listed, a recorded end
+    /// its node was told, or a cancelled task Alondra took out, whose end goes with the rest. A
+    /// declared wait whose end was recorded and never told holds nothing.
+    fn wait_end_told(t: &Task, waited: &TaskId) -> bool {
+        let related = t.dependencies.contains(waited) || t.delivered_dependencies.contains(waited) || t.stack.iter().any(|s| s.upstream_task == *waited);
+        match t.ended_task_waits.get(waited) {
+            Some(ended) => ended.told || related || !t.waiting_for_tasks.contains(waited),
+            None => related || t.waiting_for_tasks.contains(waited),
+        }
+    }
+
+    /// Why a turn that ended waiting for `waited` is empty: nothing holds that wait any more.
+    fn wait_ended<'a>(&self, waited: impl IntoIterator<Item = &'a TaskId>) -> EmptyTurn {
+        let mut titles = vec![];
+        let mut why = vec![];
+        for id in waited {
+            let task = self.tasks.get(id);
+            let title = format!("“{}”", task.map_or(id.0.as_str(), |t| t.title.as_str()));
+            why.push(match task {
+                Some(t) if t.cancelled() => format!("{title} was cancelled"),
+                Some(t) if Self::task_wait_finished(t) || self.landed(t) => format!("{title} is over"),
+                _ => format!("{title} is no longer something your task waits for"),
+            });
+            titles.push(title);
+        }
+        EmptyTurn::WaitEnded { waited: titles.join(", "), why: why.join("; ") }
     }
 
     /// What a live task is doing, or who it waits on, from its lifecycle alone. A delivery whose PR
     /// merged waits on nobody while its node runs the work it declared for after the merge, and one
-    /// under review while its node takes up what it was told after it.
+    /// the user sent back (changes, conflicts, a question or a reply) waits on nobody while its node
+    /// works on what it was told, in a turn or in work of its own that outlived the turn.
     pub fn live_state(&self, task: &TaskId) -> Option<LiveState> {
         let lifecycle = self.lifecycle_of(task).ok()?;
         if lifecycle.awaits() == Some(&Await::Instruction) && lifecycle.cards().is_empty() {
@@ -1959,7 +2051,7 @@ impl DomainState {
         if let Some(worker) = lifecycle.working_on_delivery() {
             return Some(LiveState::Working(if after_merge && worker == Worker::Turn { Worker::AfterMerge } else { worker }));
         }
-        if self.task_handed_back(task) == Some(Instruction::Reply) && let Some(worker) = lifecycle.working_on_reply() {
+        if self.task_handed_back(task).is_some() && let Some(worker) = lifecycle.working_on_reply() {
             return Some(LiveState::Working(worker));
         }
         let live = lifecycle.live()?;
@@ -2027,15 +2119,28 @@ impl DomainState {
 
     /// The user answered `card`, one the lifecycle of the task requires: cancelling ends the
     /// task, any other answer tells it how to go on. False for a card the lifecycle does not hold.
-    pub fn answer_lifecycle_card(&mut self, actor: &Actor, card: &InteractionId, option: &str, written: Option<&str>, effects: &mut Vec<DomainEffect>, created: &mut Vec<String>, lifecycles: &mut Lifecycles) -> Result<bool> {
+    pub fn answer_lifecycle_card(&mut self, actor: &Actor, card: &InteractionId, option: &str, written: Option<&str>, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<bool> {
         let Some(Scope::Task { task_id }) = self.interactions.get(card).map(|i| i.scope.clone()) else { return Ok(false) };
         if !self.lifecycle_journal.contains_key(&task_id) || !self.lifecycle(lifecycles, &task_id)?.cards().iter().any(|(held, _)| *held == card) {
             return Ok(false);
         }
-        if option == CANCEL_TASK {
-            self.close_task(actor, &task_id, None, effects, created, lifecycles)?;
+        let stopped = self.interactions.get(card).is_some_and(super::checks::is_stopped_card);
+        if option == CANCEL_TASK || (stopped && option == super::checks::STOPPED_CANCEL) {
+            self.close_task(actor, &task_id, effects, lifecycles)?;
             return Ok(true);
         }
+        if stopped && option == super::checks::STOPPED_REVIEW_AS_IS {
+            if self.undelivered_pr(&self.tasks[&task_id]).is_none() {
+                return Err(DomainError::new("invalid_input", "The task has no open pull request left to review: let it go on, or cancel it"));
+            }
+            self.tasks.get_mut(&task_id).expect("found above").open_pr = Some(OpenPrPending::Deliver {
+                result: Some(super::checks::NOT_VALIDATED_RESULT.into()), unvalidated: true });
+            self.invalidate(&task_id);
+            let record = LifecycleRecord::Answered { card: card.clone(), input: self.next_input(&task_id), text: Some(super::checks::REVIEWED_AS_IS.into()) };
+            self.decide(lifecycles, &task_id, record)?;
+            return Ok(true);
+        }
+        let option = if stopped && option == super::checks::STOPPED_GO_ON { CARRY_ON } else { option };
         let after_merge = self.work_after_merge(&task_id, self.lifecycle(lifecycles, &task_id)?);
         if option == CLOSE_TASK && after_merge.is_some() {
             self.require_checklist_proof(&self.tasks[&task_id])?;
@@ -2252,7 +2357,7 @@ impl DomainState {
             .ok_or_else(|| DomainError::new("conflict", format!("Task {task} has no execution to lose")))?;
         self.sdk_execution(task, generation, lifecycles)?;
         self.validator_lost(task);
-        if self.tasks.get(task).is_some_and(|task| task.pending_selection.is_some()) {
+        if self.tasks.get(task).is_some_and(|task| task.pending_selection.is_some() || task.stages.handover.as_ref().is_some_and(|handover| !handover.refused)) {
             return Ok(());
         }
         let cards: Vec<(InteractionId, WaitReason)> = self.lifecycle(lifecycles, task)?.cards().into_iter().map(|(card, reason)| (card.clone(), reason)).collect();
@@ -2396,7 +2501,8 @@ impl DomainState {
             return self.decide(lifecycles, task, record);
         }
         let unheard_card = InteractionId(format!("{STALLED_PREFIX}{}", card.0.trim_start_matches(DROPPED_PREFIX)));
-        self.decide(lifecycles, task, LifecycleRecord::DroppedDiscarded { card: card.clone(), unheard_card: unheard_card.clone(), stalled: true })?;
+        let stalled = !self.stops_for_the_user(task);
+        self.decide(lifecycles, task, LifecycleRecord::DroppedDiscarded { card: card.clone(), unheard_card: unheard_card.clone(), stalled })?;
         if self.lifecycle(lifecycles, task)?.cards().iter().any(|(held, _)| **held == unheard_card) {
             self.open_stall(task, unheard_card, effects)?;
         }
@@ -2760,7 +2866,7 @@ impl DomainState {
     /// A task whose PR merged: its node still works on what comes after, or waits for what that
     /// work needs from other Tasks, until its session is over.
     fn after_merge_state(&self, t: &Task) -> TaskState {
-        if (t.wrap_up.post_merge_work.is_none() && self.checklist_owed(t).is_empty()) || self.node_session_closed(t) {
+        if !t.wrap_up.work_merged.is_empty() || (t.wrap_up.post_merge_work.is_none() && self.checklist_owed(t).is_empty()) || self.node_session_closed(t) {
             TaskState::Closing
         } else if self.waiting_after_merge(t).is_some() {
             TaskState::WaitingDependency
@@ -2801,7 +2907,7 @@ impl DomainState {
         });
         if self.stack_ready(t).is_err() || (goes_on && self.waits_are_over(t).is_err()) {
             TaskState::WaitingDependency
-        } else if cards.blockers(&t.id) {
+        } else if cards.blockers(&t.id) || self.open_spec_decision(&t.id).is_some() {
             TaskState::NeedsYou
         } else if let Some(p) = t.final_presentation.as_ref().and_then(|p| self.interactions.get(p)) {
             if (self.settled(t, p) || self.accepted(p)) && cards.unanswered(&t.id) {
@@ -2960,22 +3066,30 @@ pub const TURN_ENDED_TWICE_WHY: &str = "A turn of it ended without a result, a q
 pub enum EmptyTurn {
     /// Nothing explains the task's next step.
     Unexplained,
-    /// The node registered pull request `number`, still open, and never presented it.
-    UnpresentedPr { number: u64 },
+    /// The node registered pull request `pr` (`owner/repo#number`), still open, and never presented it.
+    UnpresentedPr { pr: String },
+    /// The validator of round `round` of `task` recorded no result of it.
+    UnrecordedValidation { task: TaskId, round: u32 },
     /// The node presented its delivery, asked the user on `card` what `need` says, was told the
     /// answer, `said`, and rested on it.
     UnactedAnswer { card: InteractionId, need: String, said: String },
     /// The node's PR merged and it rests with the work it said runs after the merge, `reason`, owed.
     AfterMerge { reason: String },
+    /// The turn ended waiting for the tasks `waited` names, and nothing holds that wait any more,
+    /// for what `why` says of each.
+    WaitEnded { waited: String, why: String },
 }
 impl EmptyTurn {
     /// What the node is told the first time Alondra hands it back its turn after one that ended empty.
     pub fn wake_text(&self) -> String {
         match self {
             Self::Unexplained => WAKE_INSTRUCTION.to_owned(),
-            Self::UnpresentedPr { number } => format!("Your turn ended and you registered pull request #{number} without presenting it: present it with `present_result` (is_final true, the pull request in targets) and end your turn. {WAKE_LIMIT}"),
+            Self::UnpresentedPr { pr } => format!("Your pull request {pr} is open and not presented: present it with present_result, or ask the user with ask. {WAKE_LIMIT}"),
+            Self::UnrecordedValidation { task, round } => format!("You validate round {round} of task {task} and have recorded no result: record each one with record_validation, then deliver or send the work back with end_validation. {WAKE_LIMIT}"),
             Self::UnactedAnswer { card, need, said } => format!("You asked “{need}” (card {card}) and the user answered: “{said}”. That answer is final and already yours: act on it now. If your delivery changes, present it again with `present_result`; if it stands as it is, present it again as it is. {WAKE_LIMIT}"),
             Self::AfterMerge { reason } => format!("{} {WAKE_LIMIT}", post_merge_carry_on_instruction(reason)),
+            Self::WaitEnded { waited, why } => format!("Your turn ended waiting for {waited}, and nothing holds that wait any more: {why}. \
+Go on with your task, or wait again with wait_for_tasks naming what you need.\n{WAKE_LIMIT}"),
         }
     }
     /// What the node is told on the `wake`th wake in a row, counted from 1.
@@ -2989,17 +3103,21 @@ impl EmptyTurn {
     pub fn stall_text(&self) -> String {
         match self {
             Self::Unexplained => "Nothing Alondra knows of explains it.".to_owned(),
-            Self::UnpresentedPr { number } => format!("It registered pull request #{number}, still open, and never presented it."),
+            Self::UnpresentedPr { pr } => format!("It registered pull request {pr}, still open, and never presented it."),
+            Self::UnrecordedValidation { round, .. } => format!("It validates round {round} and has recorded no result of it."),
             Self::UnactedAnswer { card, need, said } => format!("Its delivery waits for the user's review. After presenting it, it asked the user “{need}” (card {card}), the user answered “{said}”. It took that answer and rested without acting on it."),
             Self::AfterMerge { reason } => format!("Its PR is merged and it rests with the work it said runs after the merge (“{reason}”) still owed."),
+            Self::WaitEnded { waited, why } => format!("Its turn ended waiting for {waited}, and nothing holds that wait any more: {why}."),
         }
     }
 }
+/// What a node whose turn ended while the disk had no room for one more build is told once there is room.
+pub const DISK_ROOM_AGAIN: &str = "Your last turn ended while the disk had no room for one more build, so Alondra paused you. There is room again: carry on with your task and run again what was cut.";
 /// What a node is told when its host ended and left it owing what the user sent back.
 pub const STRANDED_INSTRUCTION: &str = "Nothing is running for your task, and the user still waits for what they sent back on your delivery. Check where you were and go on with it, then present your result again. Whatever you ran in the background ended and will not report back: run again what you still need.";
-pub const WAKE_INSTRUCTION: &str = "Your turn ended without a result, a question or work of your own running, and your task is still open. Deliver your result with `present_result`, ask the user with `ask`, or, if you wait for something, wait on it through its Alondra tool (`wait_for_machine`, `wait_for_tasks`, or `post_merge_work` with `waits_for`) and end your turn. If your turns keep ending this way, Alondra reminds you up to 3 times in a row; after that the orchestrator decides how your task goes on, and it may close it.";
+pub const WAKE_INSTRUCTION: &str = "Your turn ended without a result, a question or work of your own running, and your task is still open. Deliver your result with `present_result`, ask the user with `ask`, or, if you wait for something, wait on it through its Alondra tool (`wait_for_machine`, `wait_for_tasks`, or `post_merge_work` with `waits_for`) and end your turn. If your turns keep ending this way, Alondra reminds you up to 3 times in a row; after that the orchestrator tells you how to go on.";
 /// What a wake says follows when the node's turns keep ending empty.
-const WAKE_LIMIT: &str = "If your turns keep ending this way, Alondra reminds you up to 3 times in a row; after that the orchestrator decides how your task goes on, and it may close it.";
+const WAKE_LIMIT: &str = "If your turns keep ending this way, Alondra reminds you up to 3 times in a row; after that the orchestrator tells you how to go on.";
 
 pub const REFUSED_WHY: &str = "Claude Code cannot use the Claude API until this is fixed outside Alondra. Fix it, then tell the task to go on, or cancel it.";
 pub const INTERRUPTED_WHY: &str = "You stopped its turn. Tell it to carry on, write what to do, or cancel the task.";

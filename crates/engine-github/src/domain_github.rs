@@ -626,7 +626,7 @@ pub mod tests {
         });
         command(domain, Actor::Agent { agent_id: "a".into() }, "pr", Command::RegisterPr {
             task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-            number: 7, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+            number: 7, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
         });
         verified(domain, 7);
         command(domain, Actor::Agent { agent_id: "a".into() }, "present", Command::PresentResult {
@@ -647,7 +647,7 @@ pub mod tests {
         command(domain, Actor::System, &format!("verify-{number}"), Command::ObservePrAddress {
             pr_id: domain.state().unwrap().pull_requests.values().find(|pr| pr.number == number).unwrap().id.clone(),
             read: alondra_domain_model::PrRead::Address { repository: "owner/repo".into() }, read_started_at: crate::pr_identity::read_start(),
-            verdict: alondra_domain_model::PrAddressVerdict::Confirmed { key: read.key, locator: read.locator, current_repository: read.repository },
+            verdict: alondra_domain_model::PrAddressVerdict::Confirmed { key: read.key, locator: read.locator, current_repository: read.repository, branch: None },
         });
     }
 
@@ -661,7 +661,7 @@ pub mod tests {
         });
         let register = Command::RegisterPr {
             task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-            number: 7, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+            number: 7, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
         };
         command(domain, Actor::Agent { agent_id: "a".into() }, "pr", register.clone());
         command(domain, Actor::Agent { agent_id: "a".into() }, "present", Command::PresentResult {
@@ -965,7 +965,7 @@ pub mod tests {
                 number: 8,
                 head: HEAD.into(),
                 base: "main".into(),
-                allowed_methods: vec![MergeMethod::Squash],
+                allowed_methods: vec![MergeMethod::Squash], branch: None,
             },
         );
 
@@ -1103,7 +1103,7 @@ pub mod tests {
         });
         command(domain, Actor::Agent { agent_id: "a".into() }, "pr", Command::RegisterPr {
             task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-            number: 7, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+            number: 7, head: HEAD.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
         });
     }
 
@@ -1113,22 +1113,24 @@ pub mod tests {
         let domain = crate::unwired(&fixture.0).unwrap();
         registered(&domain);
         drop(domain);
-        let held = serde_json::to_string(&OpenPrPending::Deliver { result: None }).unwrap();
+        let held = serde_json::to_string(&OpenPrPending::Deliver { result: None, unvalidated: false }).unwrap();
         rusqlite::Connection::open(crate::domain_store::active_path(&fixture.0)).unwrap()
             .execute("INSERT INTO task_open_prs(task_id,pending) VALUES('t',?1)", [held]).unwrap();
         let domain = crate::unwired(&fixture.0).unwrap();
-        assert_eq!(domain.state().unwrap().tasks[&"t".into()].open_pr, Some(OpenPrPending::Deliver { result: None }));
+        assert_eq!(domain.state().unwrap().tasks[&"t".into()].open_pr, Some(OpenPrPending::Deliver { result: None, unvalidated: false }));
         domain
     }
 
     #[tokio::test]
-    async fn the_orchestrators_close_of_a_task_with_its_pr_open_delivers_it_without_github() {
-        let (_fixture, domain) = open("open-pr-deliver-now");
+    async fn the_orchestrators_cancel_of_a_task_with_its_pr_open_closes_it_without_delivering_it() {
+        let (_fixture, domain) = open("open-pr-cancel-now");
         registered(&domain);
         command(&domain, Actor::Orchestrator { generation: 0 }, "cancel", Command::CancelTask { task_id: "t".into(), reason: None });
         let state = domain.state().unwrap();
         let t = &state.tasks[&"t".into()];
-        assert_eq!((t.state, t.open_pr.clone()), (TaskState::ForYourReview, None), "delivered in the close itself");
+        assert_eq!((t.state, t.open_pr.clone()), (TaskState::Closing, Some(OpenPrPending::Close { comment: "Cancelled in Alondra: Task".into() })),
+            "cancelled in the same command, with its PR to close on GitHub");
+        assert!(t.final_presentation.is_none(), "nothing is delivered");
     }
 
     #[tokio::test]
@@ -1144,6 +1146,40 @@ pub mod tests {
         assert_eq!((t.state, t.open_pr.clone()), (TaskState::ForYourReview, None), "an unreadable GitHub holds nothing");
         let card = alondra_domain_model::open_pr_delivery::OpenPrDelivery::from_body(&state.interactions[t.final_presentation.as_ref().unwrap()].body).unwrap();
         assert_eq!(card.readiness, alondra_domain_model::open_pr_delivery::PrReadiness::Unconfirmed);
+    }
+
+    /// A worktree that only says it exists: a reading that went further would reach a method that panics.
+    struct OnlyAWorktree;
+    impl alondra_engine_ports::spec_worktrees::SpecWorktrees for OnlyAWorktree {
+        fn own(&self, _: &DomainState, _: &TaskId) -> Option<std::path::PathBuf> { Some("/worktree".into()) }
+        fn repository(&self, _: &DomainState, _: &TaskId) -> Option<std::path::PathBuf> { unimplemented!() }
+        fn all(&self, _: &DomainState, _: &TaskId) -> Vec<std::path::PathBuf> { unimplemented!() }
+        fn head(&self, _: &std::path::Path) -> Result<alondra_engine_ports::spec_worktrees::SpecSource, String> { unimplemented!() }
+        fn base(&self, _: &std::path::Path) -> Result<alondra_engine_ports::spec_worktrees::SpecSource, String> { unimplemented!() }
+        fn head_commit(&self, _: &std::path::Path) -> Result<String, String> { unimplemented!() }
+        fn commit(&self, _: &std::path::Path, _: &str) -> Result<alondra_engine_ports::spec_worktrees::SpecSource, String> { unimplemented!() }
+        fn base_commit(&self, _: &std::path::Path, _: &str) -> Result<String, String> { unimplemented!() }
+        fn merge_base(&self, _: &std::path::Path, _: &str, _: &str) -> Result<String, String> { unimplemented!() }
+        fn changed(&self, _: &std::path::Path, _: &str, _: &str) -> Result<Vec<String>, String> { unimplemented!() }
+        fn uncommitted(&self, _: &std::path::Path) -> Result<Vec<String>, String> { unimplemented!() }
+        fn settings(&self, _: &std::path::Path) -> Result<Option<Vec<u8>>, String> { unimplemented!() }
+        fn file(&self, _: &std::path::Path, _: &str, _: usize) -> Result<Vec<u8>, String> { unimplemented!() }
+        fn write(&self, _: &std::path::Path, _: &alondra_engine_ports::spec_worktrees::FileBytes) -> Result<std::collections::BTreeMap<String, String>, String> { unimplemented!() }
+    }
+
+    #[tokio::test]
+    async fn a_held_delivery_whose_pull_request_github_cannot_report_records_no_reading_to_retry_later() {
+        let (fixture, domain) = open("held-read-github-down");
+        drop(domain);
+        let domain = held_by_an_older_build(&fixture);
+        domain.ports().provide::<dyn alondra_engine_ports::spec_worktrees::SpecWorktrees>(Arc::new(OnlyAWorktree));
+        let no_base_commit = PrFacts { base_head: None, ..facts(HEAD, PrState::Open) };
+        let observer = FakeObserver::new();
+        for answer in [Err("API rate limit already exceeded".into()), Ok(no_base_commit)] {
+            observer.set(7, answer);
+            read_held(&domain, &observer).await.unwrap();
+            assert!(domain.state().unwrap().tasks[&"t".into()].validation.readings.is_empty(), "a read GitHub failed is not a reading of the commit");
+        }
     }
 
     #[tokio::test]
@@ -1332,7 +1368,7 @@ pub mod tests {
             review_prs: true, dependencies: BTreeSet::new(), stack: None, launch: Some(alondra_domain_model::LaunchPlan::new("node", "/tmp")) });
         command(&domain, Actor::Agent { agent_id: "b".into() }, "pr-2", Command::RegisterPr {
             task_id: "t2".into(), pr_id: "a-pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-            number: 1, head: OTHER.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash] });
+            number: 1, head: OTHER.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
         let reopening = domain.clone();
         let observer = Hooked { github: FakeObserver::new(), on: 1, unreadable_after_close: false,
             hook: std::sync::Mutex::new(Some(Box::new(move || command(&reopening, Actor::User { user_id: "u".into() }, "reopen",

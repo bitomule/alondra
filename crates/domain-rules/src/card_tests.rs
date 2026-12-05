@@ -240,7 +240,7 @@ fn present(id: &str, targets: Vec<DeliveryTarget>, is_final: bool, card: CardSpe
 fn register_pr(s: &mut DomainState) {
     ok(s, agent(), Command::RegisterPr {
         task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number: 7, head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number: 7, head: "head1".into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
 }
 fn pr_target() -> Vec<DeliveryTarget> {
@@ -617,11 +617,12 @@ fn closing_a_request_a_node_raised_tells_the_user_nothing() {
     ok(&mut s, orchestrator(), settle("p", new_task("t-readme", "r-readme")));
     assert_eq!(s.requests[&"r-readme".into()].origin, RequestOrigin::Node { agent_id: "a".into() });
     ok(&mut s, orchestrator(), Command::CancelTask { task_id: "t-readme".into(), reason: None });
-    let out = ok(&mut s, orchestrator(), Command::CloseRequest { covered_by: vec![], outcome: Some(CloseOutcome::TasksEnded),
-        request_id: "r-readme".into(), answer: Some("Fixed by PR #1153".into()), withdrawn: false, title: None, headline: None, folded_into: None });
+    let error = exec(&mut s, orchestrator(), Command::CloseRequest { covered_by: vec![], outcome: Some(CloseOutcome::TasksEnded),
+        request_id: "r-readme".into(), answer: Some("Fixed by PR #1153".into()), withdrawn: false, title: None, headline: None, folded_into: None }).unwrap_err();
     assert_eq!(answer_cards(&s, "r-readme"), 0);
-    assert!(!out.effects.iter().any(|e| matches!(e, DomainEffect::NotifyUser { .. })), "{:?}", out.effects);
-    assert_eq!(s.requests[&"r-readme".into()].answer.as_deref(), Some("Fixed by PR #1153"));
+    assert_eq!(error.code, "no_effect", "the fabricated answer must not change an already closed request");
+    assert!(s.tasks[&"t-readme".into()].cancelled());
+    assert_eq!(s.requests[&"r-readme".into()].answer, None);
 }
 
 #[test]
@@ -999,7 +1000,7 @@ fn inbox_ids(s: &DomainState) -> Vec<String> {
 fn register_pr_of(s: &mut DomainState, actor: Actor, task: &str, pr: &str, number: u64) {
     ok(s, actor, Command::RegisterPr {
         task_id: task.into(), pr_id: pr.into(), host: "github.com".into(), repository: "owner/repo".into(),
-        number, head: format!("head-{pr}"), base: "main".into(), allowed_methods: vec![MergeMethod::Squash],
+        number, head: format!("head-{pr}"), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None,
     });
 }
 fn present_pr(s: &mut DomainState, actor: Actor, task: &str, id: &str, pr: &str) {

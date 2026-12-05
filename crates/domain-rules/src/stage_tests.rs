@@ -51,7 +51,7 @@ fn pending() -> PendingTaskSelection {
 }
 fn begin(s: &mut DomainState, transition: &str) -> Result<CommandOutcome, DomainError> {
     let expected_selection = s.task_selection_stamp(&"t".into()).unwrap();
-    exec(s, Actor::System, Command::BeginStageHandover { task_id: "t".into(), expected_selection, transition: transition.into(), pending: pending() })
+    exec(s, Actor::System, Command::BeginStageHandover { task_id: "t".into(), expected_selection, transition: transition.into(), pending: pending(), trial_arm: None })
 }
 fn stages(s: &DomainState) -> &TaskStages {
     &s.tasks[&TaskId::from("t")].stages
@@ -136,6 +136,21 @@ fn a_host_that_closes_while_the_task_hands_over_does_not_pause_it() {
     assert_aggregate_rules(&s);
 }
 
+/// No account has room, so the change of role is due but cannot begin: the closed host is the
+/// task waiting for the account, not an outage that asks the user.
+#[test]
+fn a_host_that_closes_while_the_change_of_role_waits_for_an_account_raises_no_card() {
+    let mut s = running(Some(true));
+    approve(&mut s);
+    must(&mut s, Actor::System, Command::RecordDecisionSettled { task_id: "t".into(), generation: 1, epoch: 7 });
+    must(&mut s, Actor::System, Command::RecordTurnBoundary { task_id: "t".into(), generation: 1, turn: "turn-1".into(), failure: None, failed: None });
+    assert!(stages(&s).handover.as_ref().is_some_and(StageHandover::due), "the change of role is due and has not begun");
+    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its new host stopped before it could take the task's next message".into(), quiet: false, signed_out: false, node: Some("a".into()) });
+    assert!(s.lifecycle_journal[&TaskId::from("t")].iter().all(|record| !matches!(record, LifecycleRecord::Paused { .. })), "the task waits, it is not paused");
+    assert!(open_problem_cards(&s).is_empty(), "no card asks the user about a task that waits for its account");
+    assert_aggregate_rules(&s);
+}
+
 #[test]
 fn a_change_of_role_that_keeps_failing_waits_for_the_user_who_can_try_again() {
     let mut s = running(Some(true));
@@ -143,7 +158,7 @@ fn a_change_of_role_that_keeps_failing_waits_for_the_user_who_can_try_again() {
     for attempt in 1..=MAX_STAGE_ATTEMPTS {
         let id = format!("stage-{attempt}");
         let expected_selection = s.task_selection_stamp(&"t".into()).unwrap();
-        must(&mut s, Actor::System, Command::BeginStageHandover { task_id: "t".into(), expected_selection, transition: id.clone(), pending: pending() });
+        must(&mut s, Actor::System, Command::BeginStageHandover { task_id: "t".into(), expected_selection, transition: id.clone(), pending: pending(), trial_arm: None });
         must(&mut s, Actor::System, Command::AbortTaskSelection { task_id: "t".into(), selection: None, refused: None });
         must(&mut s, Actor::System, Command::StageHandoverFailed { task_id: "t".into(), transition: Some(id), refused: false });
     }
