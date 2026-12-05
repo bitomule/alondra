@@ -4252,6 +4252,45 @@ async fn a_takeover_the_full_disk_refused_waits_for_space_and_then_resumes_the_s
     assert_eq!(starts.last().unwrap()["resume"].as_str(), Some(session.as_str()), "the same session is resumed: {starts:?}");
 }
 
+// A host dies under its running owner while the disk is full: the host that would resume its
+// session cannot be bound, and the owner used to give the task up as lost, with its card. The
+// task now waits for space with no card, and goes on in the same session once there is room.
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_replacement_the_full_disk_refused_waits_for_space_and_then_resumes_the_same_session() {
+    let slice = Slice::new();
+    slice.domain.enable_sdk(slice.backend.clone());
+    let driver = slice.launch_working();
+    let session = slice.starts()[0]["session"].as_str().unwrap().to_owned();
+    let (agent, group) = (driver.agent().clone(), driver.worker.host_group().unwrap());
+    let task = TaskId::from(TASK);
+    slice.domain.full_disk.store(true, std::sync::atomic::Ordering::SeqCst);
+    slice.domain.sdk_owners().held.lock().unwrap().push(Owner::spawn(driver));
+    slice.hosts.kill(group);
+    let settled = Instant::now() + Duration::from_secs(60);
+    while !slice.domain.sdk_owners().waiting_for_space.lock().unwrap().contains(&task) && open_card(&slice.domain, HOST_LOST_PREFIX).is_none() {
+        assert!(Instant::now() < settled, "the owner neither waited for space nor gave the task up");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "a full disk is not the task's failure: no card");
+    assert_ne!(slice.domain.state().unwrap().tasks[&task].state, TaskState::NeedsYou);
+    assert!(slice.domain.sdk_owners().waiting_for_space.lock().unwrap().contains(&task), "the replacement waits for space");
+    slice.domain.full_disk.store(false, std::sync::atomic::Ordering::SeqCst);
+    let disk = |free: u64| alondra_core::Machine { disk_total: 500_000_000_000, disk_available: free, ..alondra_core::Machine::default() };
+    crate::machine_watch::look(&*slice.domain, disk(900_000_000));
+    for _ in 0..crate::machine_watch::HEALTHY_SAMPLES {
+        crate::machine_watch::look(&*slice.domain, disk(400_000_000_000));
+    }
+    slice.domain.join_retakes();
+    assert!(slice.domain.owns_sdk_host(&agent), "the sample that measured space took the execution over");
+    assert!(slice.domain.sdk_owners().waiting_for_space.lock().unwrap().is_empty());
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none());
+    until_told_resumed(&slice);
+    slice.domain.stop_sdk_owners();
+    let starts = slice.starts();
+    assert_eq!(starts.last().unwrap()["resume"].as_str(), Some(session.as_str()), "the same session is resumed: {starts:?}");
+}
+
 /// The nodes of 2026-10-22: five nodes of the Agent SDK wait inside their turn for the user to
 /// approve a plan or answer a question, one works, and a High task waits in the queue with a limit
 /// of 6. They hold no slot, so it starts, and the gate, the log's "waiting on the user" and the

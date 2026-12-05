@@ -1290,7 +1290,15 @@ pub(crate) fn check_launch_plan(domain: &dyn Runtime, home: &std::path::Path, co
     match command {
         Command::CreateTask { request_id, launch: Some(plan), .. }
         | Command::SettleSuggestion { decision: SuggestionDecision::NewTask { request_id, launch: plan, .. }, .. } =>
-            tools.validate_launch_plan(domain, home, request_id, plan),
+        {
+            if plan.mission.as_deref().unwrap_or_default().lines().filter(|line| !line.trim().is_empty()).take(2).count() < 2 {
+                return Err(DomainError { subject: Some("launch.mission".into()), ..DomainError::new(
+                    "task_mission_required",
+                    "launch.mission needs at least two non-empty lines: describe the coherent work and how it will be verified; fold related findings into an open task instead of creating one task per finding",
+                ) });
+            }
+            tools.validate_launch_plan(domain, home, request_id, plan)
+        }
         Command::SettlePlanReview { task_id, outcome: alondra_domain_model::PlanReviewOutcome::PlanChanged { launch: plan, .. }, .. } => {
             let state = domain.state();
             let task = state.tasks.get(task_id).ok_or_else(|| DomainError::new("not_found", "task does not exist"))?;
@@ -1452,7 +1460,7 @@ mod tests {
         let command = envelope(&host, "continue-api", Command::CreateTask { priority: Default::default(),
             task_id: "continued".into(), request_id: "request-a".into(), title: "DO_NOT_LOG_COMMAND_BODY".into(), agent_id: None,
             review_prs: false, dependencies: Default::default(), stack: None, plan_items: None, continues: Some("task-a".into()),
-            launch: Some(serde_json::from_value(json!({"name":"node", "cwd":path, "model":"sonnet", "reason":"fixture"})).unwrap()),
+            launch: Some(serde_json::from_value(json!({"name":"node", "cwd":path, "model":"sonnet", "reason":"fixture", "mission":"Implement the requested change.\nVerify its behavior with the relevant tests."})).unwrap()),
         });
         let observer = rusqlite::Connection::open(alondra_engine_ports::journal::active_path(&host.home)).unwrap();
         observer.execute_batch("CREATE TRIGGER fail_continuation BEFORE INSERT ON task_checklists WHEN NEW.task_id='continued'
@@ -1497,7 +1505,7 @@ mod tests {
         let envelope = CommandEnvelope {
             protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: "task".into(), expected_revision: state.revision,
             command: Command::CreateTask { priority: Default::default(), plan_items: None, continues: None, task_id: "task".into(), request_id: "request".into(), title: "Work".into(), agent_id: None,
-                review_prs: false, dependencies: Default::default(), stack: None, launch: Some(serde_json::from_value(json!({"name":"node", "cwd":directory.to_string_lossy(), "model":"sonnet", "reason":"fixture"})).unwrap()) },
+                review_prs: false, dependencies: Default::default(), stack: None, launch: Some(serde_json::from_value(json!({"name":"node", "cwd":directory.to_string_lossy(), "model":"sonnet", "reason":"fixture", "mission":"Implement the requested change.\nVerify its behavior with the relevant tests."})).unwrap()) },
         };
         let driver = std::thread::current().id();
         let threads = Arc::new(std::sync::Mutex::new(Vec::new()));
