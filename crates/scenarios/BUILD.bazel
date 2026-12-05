@@ -90,17 +90,6 @@ rust_inputs_test(
     test_sources = False,
 )
 
-# What the component task-flow tests here, for the test that validates the repository's specs.
-filegroup(
-    name = "task_flow_files",
-    srcs = [
-        "BUILD.bazel",
-        "cases/a-validator-takes-what-it-could-not-run-to-the-implementer/scenario.toml",
-        "cases/seconds.tsv",
-    ],
-    visibility = ["//:__pkg__"],
-)
-
 # What the component usage-hold tests here, for the test that validates the repository's specs.
 filegroup(
     name = "usage_hold_files",
@@ -255,10 +244,13 @@ filegroup(
 filegroup(
     name = "task_flow_files",
     srcs = [
+        "BUILD.bazel",
         "src/format.rs",
         "src/runner.rs",
         "cases/requesting-changes-on-a-delivery-takes-the-task-out-of-review/scenario.toml",
         "cases/a-node-waiting-on-a-cancelled-task-is-told-and-goes-on/scenario.toml",
+        "cases/a-validator-takes-what-it-could-not-run-to-the-implementer/scenario.toml",
+        "cases/seconds.tsv",
     ],
     visibility = ["//:__pkg__"],
 )
