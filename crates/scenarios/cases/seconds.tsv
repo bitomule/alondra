@@ -40,6 +40,7 @@ moved-task-starts-without-a-relaunch-card	3.09
 new-session-that-hit-the-limit-goes-on-itself	2.47
 one-task-refused-while-others-work-asks-after-the-probe	0.55
 orchestrator-leaves-a-task-question-to-its-node	0.29
+orchestrator-skips-a-case	0.40
 output-naming-a-pr-registers-nothing	0.26
 own-worktree-file-changes-ask-nothing	1.99
 paused-node-coming-back-can-be-paused-again	0.76
