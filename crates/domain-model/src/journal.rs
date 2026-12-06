@@ -216,8 +216,16 @@ impl Journals {
     pub fn is_released(&self, task: &TaskId) -> bool {
         self.released.contains_key(task)
     }
-    /// Lets go of the records of `task`'s journal, whose events the store keeps. Whether it had any.
+    /// Whether the records of a journal let go of can be read back.
+    pub fn can_release(&self) -> bool {
+        self.source.is_some()
+    }
+    /// Lets go of the records of `task`'s journal, whose events the store keeps. Whether it did:
+    /// without a store to read them back from, the records stay where they are.
     pub fn release(&mut self, task: &TaskId) -> bool {
+        if !self.can_release() {
+            return false;
+        }
         let Some(journal) = self.resident.remove(task) else { return false };
         self.released.insert(task.clone(), journal.len());
         true
@@ -300,5 +308,47 @@ impl Extend<(TaskId, Journal)> for Journals {
         for (task, journal) in journals {
             self.insert(task, journal);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Stored(Vec<LifecycleRecord>);
+    impl JournalSource for Stored {
+        fn read(&self, _: &TaskId) -> Result<Vec<LifecycleRecord>, DomainError> {
+            Ok(self.0.clone())
+        }
+    }
+
+    fn planned() -> Vec<LifecycleRecord> {
+        vec![LifecycleRecord::Planned { input: "first".into() }]
+    }
+
+    #[test]
+    fn a_journal_with_no_store_to_read_it_back_stays_in_memory() {
+        let task = TaskId::from("ended");
+        let mut journals = Journals::new();
+        journals.insert(task.clone(), planned());
+
+        assert!(!journals.release(&task));
+
+        assert!(!journals.is_released(&task));
+        assert_eq!(journals.get(&task).map(Journal::len), Some(1));
+    }
+
+    #[test]
+    fn a_journal_with_a_store_is_released_and_read_back() {
+        let task = TaskId::from("ended");
+        let mut journals = Journals::new();
+        journals.read_from(Arc::new(Stored(planned())));
+        journals.insert(task.clone(), planned());
+
+        assert!(journals.release(&task));
+        assert!(journals.get(&task).is_none());
+        journals.restore(&task).unwrap();
+
+        assert_eq!(journals.get(&task).map(Journal::len), Some(1));
     }
 }

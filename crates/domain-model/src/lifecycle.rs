@@ -1338,14 +1338,17 @@ impl DomainState {
 
     /// Lets go of the records of every done or cancelled task's journal that are still in memory:
     /// its lifecycle says where it ended and the store keeps its events, which a reopening reads
-    /// back. Only for a state whose journals the store already holds.
+    /// back. Only for a state with a store to read them back from.
     pub fn release_ended_journals(&mut self) {
         for task in self.ended_journals_in_memory() {
             self.lifecycle_journal.release(&task);
         }
     }
-    /// The done or cancelled tasks whose journal records are still in memory.
+    /// The done or cancelled tasks whose journal records are still in memory and could be read back.
     pub fn ended_journals_in_memory(&self) -> Vec<TaskId> {
+        if !self.lifecycle_journal.can_release() {
+            return Vec::new();
+        }
         self.lifecycle_journal.keys()
             .filter(|task| self.lifecycles.0.get(*task).is_some_and(|lifecycle| matches!(lifecycle.phase(), TaskPhase::Completed | TaskPhase::Cancelled)))
             .cloned().collect()

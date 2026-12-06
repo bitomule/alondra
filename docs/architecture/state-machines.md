@@ -1402,23 +1402,23 @@ truth = ["sqlite:lifecycle_events"]
 ```
 
 - **Kind**: explicit, per task. A task's journal is `Resident` (its records are in memory) or `Released` (only its count is; its records are read from the store when something needs them). **Defined in**: `domain-model/src/journal.rs:147-231`.
-- **Source of truth**: `lifecycle_events` in SQLite, always. Memory holds either a copy of the records (`resident`) or their count (`released`, `journal.rs:147-152`); a released journal is restored only if it reads back exactly the count it released (`Journals::restore`, `journal.rs:221-231`).
+- **Source of truth**: `lifecycle_events` in SQLite, always. Memory holds either a copy of the records (`resident`) or their count (`released`, `journal.rs:147-152`); a released journal is restored only if it reads back exactly the count it released (`Journals::restore`, `journal.rs:240-251`). A journal is released only when the state has a store to read it back from (`Journals::can_release`, `journal.rs:220-222`).
 - **Moves**:
 
 | From | Event [guard] | To / effect |
 |---|---|---|
 | none | `plan_lifecycle` (a task is created) | Resident |
-| Resident | `release_ended_journals` [its lifecycle's phase is Completed or Cancelled] | Released; called after each committed command (`store-sqlite/src/command.rs:445`), after each owner commit (`owner.rs:937`) and once on load (`repository.rs:1234`), and only where a store already holds the events (`journal.rs` `source` is set) |
+| Resident | `release_ended_journals` [its lifecycle's phase is Completed or Cancelled, and the state has a source: `read_from` was called] | Released; called after each committed command (`store-sqlite/src/command.rs:443-446`), after each owner commit (`owner.rs:975-977`) and once on load (`repository.rs:1233-1236`). The source is set only on load, for a database that lives in a file (`StoredJournals::of`, `stored_journals.rs:16-20`, returns none for one in memory); without it `ended_journals_in_memory` (`lifecycle.rs:1348-1355`) finds nothing and `Journals::release` (`journal.rs:223-232`) leaves the records where they are |
 | Released | `push` / `journal_of` (a command adds a record: `Reopen`, `AdoptOpenPr`) | Resident, after `JournalSource::read` returns exactly the released count; otherwise the command fails with a `lifecycle_journal` error and the journal stays Released |
 | Released | `lifecycle_of`, `records`, `contains_key`, `is_released` | unchanged: the kept lifecycle answers while `revision+1` equals the count; no records are read |
 
-- **No state without a way out**: both states leave the other by the rows above; there is no third state, and a Released journal with no source or a wrong count is an error that fails the one command and changes nothing (`journal.rs:221-231`).
-- **Old answers are not applied again**: a read-back journal is not trusted over the count: `restore` refuses a different number of records (`journal.rs:226-228`); `Journals::grown` compares counts, so the store writes only the records that are new (`store-sqlite/src/repository.rs:1097`).
+- **No state without a way out**: both states leave the other by the rows above; there is no third state, and a journal is never Released without a source (`journal.rs:223-232`), so a database in memory keeps every journal Resident and a Reopen needs no read-back; a Released journal whose read-back returns a wrong count is an error that fails the one command and changes nothing (`journal.rs:240-251`). The source is never removed once set, so the `released and has no store` error (`journal.rs:175`, `:242`) cannot be reached by a journal this code released.
+- **Old answers are not applied again**: a read-back journal is not trusted over the count: `restore` refuses a different number of records (`journal.rs:243-246`); `Journals::grown` compares counts, so the store writes only the records that are new (`store-sqlite/src/repository.rs:1097`).
 - **Persistence and restart**: nothing about residency is stored. The store keeps every event; after a restart every ended task is Released again on load (`repository.rs:1230-1236`) and a Reopen reads it back.
 - **Concurrency**: the store writes with its single writer connection. `StoredJournals::read` opens its own read-only connection (`stored_journals.rs:25-31`) with a 5-second busy timeout and reads events committed before the journal was released, so it never waits for the writer and sees a consistent snapshot of rows that only a command on that same task could change; and that command holds the domain while it reads. Two commands never apply at once.
-- **What walks journals**: `Journals::keys()`, `iter()` and `Serialize` yield only resident journals. Every production caller of them looks for open tasks (`lifecycle.rs:1843`, `:1890`, `store-sqlite/repository.rs:1097`) or journals that grew (`rules.rs:1425`), and a done or cancelled task is neither; `len`, `contains_key` and `records` count both kinds. No production code serializes a `DomainState`: it persists in tables, so the released journals are not lost anywhere; JSON round trips exist only in tests, where no store is the source and nothing is released.
+- **What walks journals**: `Journals::keys()`, `iter()`, iterating the `Journals` itself and `Serialize` yield only resident journals; `len`, `contains_key` and `records` count both kinds. Every production walker is one of: a walker of open tasks, which a done or cancelled task is not (`lifecycle.rs:1855` `end_lapsed_awaits`, `:1902` `waiting_for_disk`, `provider_access.rs:212` `claude_held`, which skips a task that is over); a walker of journals that grew (`rules.rs:1425`, `store-sqlite/repository.rs:1097`, both through `grown`); a check that a journal was not lost, which asks `contains_key` and so counts both kinds (`repository.rs:781-786`); or a walker of a state just loaded or built, before `release_ended_journals` runs on it (`lifecycle.rs:1423` `read_endings`, `:1460` `validate_loaded`, `:1470` `validate_journal`), plus the one that skips a released journal on purpose (`lifecycle.rs:1314`, `kept_lifecycles_agree_with_journals`) and the tests' own (`lifecycle.rs:1305`). No production code serializes a `DomainState`: it persists in tables, so the released journals are not lost anywhere; JSON round trips exist only in tests, where no store is the source and nothing is released.
 - **Time decides nothing**: a journal is released by the phase of its task, never by age.
-- **Review** (`state-machines-review.md`): one truth (`lifecycle_events`); two states and the moves above; the way out is the read-back; the count check refuses a stale read; a restart releases again; concurrency as above; no timer.
+- **Review** (`state-machines-review.md`): one truth (`lifecycle_events`); two states and the moves above; the way out is the read-back, and a journal is released only where there is a store to read it back from; the count check refuses a stale read; a restart releases again; concurrency as above; no timer.
 
 ### M-STORE-15 · Saved tool outputs of ended tasks (`task_context_items`)
 
@@ -4704,11 +4704,30 @@ truth = ["derived"]
   (`own_projected`), `crates/domain-model/src/read_index.rs:457` (`pair`, `stale_revision`).
 - **Source of truth**: SQLite; in-memory derivative `snapshot: RwLock<Arc<ReadSnapshot>>`; store cache
   (`Cached{state,data_version,total_changes}`).
-- **Transition**: SQLite commit → (under the store mutex) `publish` builds the index and replaces the `Arc`; readers
-  get a coherent `Arc`. `live::Facts::observe` invalidates if the reader's `max(revision)` > the published revision
+- **Transition**: SQLite commit → (under the store mutex) `publish` builds the index of the new state on the one of
+  the revision before it (`ReadSnapshot::build_after`, `read_index/node_changes.rs:134-143`, calls
+  `ReadIndex::build_after`, `read_index.rs:177-179`) and replaces the `Arc`; readers get a coherent `Arc`. The build
+  starts from the earlier index's parts (`inherit`, `read_index.rs:180-198`) and works out again only what moved
+  between the two states: the tasks, pull requests, cards and agents that differ (`Builder::moved`) and, for the task
+  readings, those `Builder::unsettled` names. A reading of an ended task is kept only when nothing it reads from
+  changed (`Builder::kept`, `read_index.rs:838-852`); the schedule is shared when the states' schedules are equal.
+  When the data epoch differs there is no earlier index to build on and it is built whole (`read_index.rs:178`).
+  `live::Facts::observe` invalidates if the reader's `max(revision)` > the published revision
   (`crates/daemon-server/src/views/live.rs:180-187`).
 - **Result**: no mix of revisions served and no lost revision found: all publications happen under the same mutex and
   in commit order; a repeated command returns the same `Arc` (`ptr_eq`).
+- **No state without a way out**: every revision's index is built from the previous published one or whole; a kept
+  reading is never final, because the next build re-checks it against the state it is built from.
+- **Old answers are not applied again**: a reading kept from the earlier index is served only when `kept` finds the
+  task ended, not among the unsettled tasks (those the revision changed, those a changed card belongs to), with no
+  waiting card, plan refusal, open dependency or blocker, the same lifecycle as before and unchanged pull requests;
+  any other task is read again. The test support builds the index whole for every state it checks and requires it to
+  equal the incremental one (`read_index.rs:1279-1289`), so a stale kept reading fails there.
+- **Persistence and restart**: nothing is stored: the index is derived; after a restart the first index is built whole
+  from the loaded state (`ReadSnapshot::build`, `domain_runtime.rs:385`), and the earlier one is never trusted across an epoch.
+- **Concurrency**: publications happen under the store mutex in commit order, so each index builds on the one of the
+  revision just before it; readers hold an `Arc` and never see a half-built index.
+- **Time decides nothing**: no timer takes part in the build.
 
 ### M-STORE-4 · Host dispatches (`lifecycle_dispatches`) and certainty (`provider_receipt_proofs`)
 
