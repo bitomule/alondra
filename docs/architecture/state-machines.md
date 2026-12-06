@@ -2211,9 +2211,9 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   already running (F-ENGINE-12).
 - **`Kind::Move` that resumes its session** (a usage limit holds the task): the plan carries `resume_session`
   (`provider_transition.rs:124`, `request_resume`). At `SourceFenced → ContextReady` it prepares no handoff:
-  `resumed_context` (`:173`, written at `:698`) holds no context, no digest and `MOVED_ON` as the new input, and the
+  `resumed_context` (`:173`, written at `:728`) holds no context, no digest and `MOVED_ON` as the new input, and the
   target resumes the session the source ran in (`retained_handoff` returns it, `:260`; `sdk_owner.rs` `start_bound`
-  continues it). Alondra requests it by itself on two events, never on a timer: each `pass` (`:765`) asks
+  continues it). Alondra requests it by itself on two events, never on a timer: each `pass` (`:780`) asks
   `waiting_to_go_on_elsewhere` (`:131`) for the tasks held by a usage limit or resumed while their account is out of
   usage, and a user's resume of such a task asks `resume_elsewhere` (`:158`, from `sdk_owner.rs` `take_if_unowned`).
   `destination` (`:145`) moves nothing while a change is pending, the move already owns the start
