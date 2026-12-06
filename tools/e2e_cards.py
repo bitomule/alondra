@@ -166,13 +166,13 @@ class Node:
         return {"kind": "task", "task_id": self.task}
 
     def ask(self, interaction, need, options):
-        return ("ask", {"interaction_id": interaction, "scope": self.scope(), "recipient": {"kind": "user"}, "title": need, "need": need,
+        return ("ask", {"interaction_id": interaction, "scope": self.scope(), "recipient": {"kind": "user"}, "title": need, "need": need, "language": "en",
                         "why": "The release waits for this.", "blocking": False,
                         "options": [{"id": o, "label": o.capitalize(), "description": f"Go with {o}"} for o in options]})
 
     def action(self, interaction, need):
         """A request_action card with its default buttons, Done and I can't do it."""
-        return ("request_action", {"interaction_id": interaction, "scope": self.scope(), "recipient": {"kind": "user"}, "title": need, "need": need,
+        return ("request_action", {"interaction_id": interaction, "scope": self.scope(), "recipient": {"kind": "user"}, "title": need, "need": need, "language": "en",
                                    "why": "The release waits for this.", "verify": "I check it myself", "blocking": False,
                                    "steps": ["Open the developer console", "Do it"]})
 
