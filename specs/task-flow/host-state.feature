@@ -57,6 +57,13 @@ Feature: A host says its own state, and a state that contradicts the lifecycle r
     When its host says its native process exited
     Then the lifecycle records no contradiction
 
+  @id:host-being-replaced
+  Scenario: A host already being replaced contradicts nothing more
+    Given task "t" whose node runs turn "turn-1"
+    And its host said its stream ended, so the lifecycle asked for a host that resumes the session
+    When the same host says its native process exited before it ends
+    Then the lifecycle records no other contradiction
+
   @id:host-unreliable
   Scenario: A host whose storage is uncertain is replaced
     Given task "t" whose node runs turn "turn-1"

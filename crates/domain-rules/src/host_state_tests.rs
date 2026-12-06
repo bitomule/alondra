@@ -148,6 +148,17 @@ fn a_host_that_ends_after_the_user_asked_to_stop_its_turn_contradicts_nothing() 
     assert!(contradictions(&s).is_empty(), "the end of a stopped turn's process is what the lifecycle waits for");
 }
 
+// spec: task-flow.host-state/host-being-replaced
+#[test]
+fn a_host_already_being_replaced_contradicts_nothing_more() {
+    let mut s = world();
+    sdk_turn(&mut s, T, "a");
+    host_state(&mut s, report(NativeRecord::StreamEnded, true, &[], &[]), None);
+    host_state(&mut s, report(NativeRecord::Exited, false, &[], &[]), None);
+    assert_eq!(contradictions(&s), [(ContradictionRecord::StreamEndedMidTurn, RecoveryRecord::ReplaceHost)]);
+    assert_eq!(lifecycle(&s).recoveries(), 1);
+}
+
 // spec: task-flow.host-state/host-unreliable
 #[test]
 fn a_host_whose_storage_is_uncertain_is_replaced() {

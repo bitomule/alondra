@@ -6697,11 +6697,12 @@ truth = ["memory"]
 | Waiting for final ACK | `sessionEnd` set: the session finished and the ACK of the last cursor is awaited, with 5 s/6 s deadlines (1 s/2 s if it failed) (`:317-334`) |
 | Stopping | `stopping = true`, shared `stopPromise` (`:419-445`) |
 
-- **Transitions**: No session to With session (first valid order). With session to Waiting for final ACK to Stopping (native end, only with the Codex or failure hooks). Any to Stopping (`SIGTERM`, `SIGINT`, `stop()`). Any to Unavailable (journal I/O).
-- **Rejected**: `start` with a session already open, with another `cwd`, or with `journal_base` set (`:201`) throws an **untyped exception**, which becomes `sdk_action_uncertain` and a destroyed socket (`:303-305`, `:151`). `offer`/`interrupt`/`close` without a session behave the same (`:214`, `:228`, `:237`). Orchestrator: any action except `start`/`interrupt`/`close` gets `rejected single_turn` (`:189-191`).
+- **Transitions**: No session to With session (first valid order). With session to Waiting for final ACK to Stopping (native end: Claude's host and Codex's both end with their session, `endsWithSession`; another host only when the session failed, `endsWithFailedSession`). Any to Stopping (`SIGTERM`, `SIGINT`, `stop()`). Any to Unavailable (journal I/O).
+- **Rejected**: `start` with a session already open, with another `cwd`, or with `journal_base` set (`:201`) throws an **untyped exception**, which becomes `sdk_action_uncertain` and a destroyed socket (`:303-305`, `:151`). `offer`/`interrupt`/`close` without a session behave the same (`:214`, `:228`, `:237`). Orchestrator: any action except `start`/`interrupt`/`close`/`report` gets `rejected single_turn` (`:189-191`).
 - **Terminals**: Stopping (the process exits). Unavailable has no exit: it blocks effects until stop.
 - **Persistence and restart**: a host restarted over the same outbox stays in Recovering forever. In practice every new host gets another folder, so this does not happen.
 - **Concurrency**: one JS thread. Orders are serialized in the `operations` promise (`:149-153`); ACKs and `attach` are not (processed on arrival).
+- **What it tells its owner**: a host that announces `host_state` journals its state (`reportState`: whether a turn runs, how far its native process got, the inputs it holds and was handed, its open decisions, whether it is idle) right after it grants an `attach`, and on the `report` action, in any state that takes orders; with no session it reports `unstarted`. The state changes none of the states above.
 
 ### M-PROV-3 · Owner lane and generation
 

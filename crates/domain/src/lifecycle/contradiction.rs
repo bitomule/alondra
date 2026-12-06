@@ -125,10 +125,11 @@ impl TaskLifecycle {
     }
 
     /// The contradiction the host's own account `state` shows against what the lifecycle expects,
-    /// if any. A turn whose stop the lifecycle asked for expects the host to end.
+    /// if any. A turn whose stop the lifecycle asked for expects the host to end, and a host being
+    /// replaced is already on its way out.
     pub fn contradiction_of(&self, state: &HostState) -> Option<Contradiction> {
         let execution = self.session()?;
-        if matches!(self.state, State::Finishing(_)) || execution.host_released {
+        if matches!(self.state, State::Finishing(_)) || execution.host_released || self.replacing {
             return None;
         }
         let gone = matches!(state.native, Native::Exited | Native::SpawnFailed);
