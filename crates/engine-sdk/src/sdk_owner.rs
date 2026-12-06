@@ -1668,6 +1668,69 @@ pub fn halt(domain: &dyn Runtime, task: TaskId, agent: AgentId) {
     })));
 }
 
+fn block_recovery_allowed(state: &DomainState, task: &TaskId, agent: &AgentId) -> bool {
+    runs_on(state, task, agent)
+        && matches!(state.live_state(task), Some(alondra_domain::LiveState::Working(_)))
+        && state.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.cards().is_empty())
+}
+
+fn block_recovery_unheld(state: &DomainState, task: &TaskId, agent: &AgentId) -> bool {
+    runs_on(state, task, agent)
+        && state.tasks.get(task).is_some_and(|task| !task.over())
+        && state.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.cards().is_empty()
+            && lifecycle.execution().is_some()
+            && !matches!(lifecycle.live(), Some(alondra_domain::LiveState::WaitingUser(_)
+                | alondra_domain::LiveState::WaitingTask(_) | alondra_domain::LiveState::WaitingCapacity(_))))
+}
+
+fn block_recovery_held(domain: &dyn Runtime, task: &TaskId, agent: &AgentId) -> bool {
+    domain.gate().held_by_user(task) || domain.gate().paused(&agent.0).is_some()
+        || crate::provider_transition::holds_execution(domain, task)
+        || crate::account_move::holds_execution(domain, task)
+}
+
+/// The sample belongs to one host identity: a replacement is never stopped on its evidence.
+pub fn recover_blocked(domain: &dyn Runtime, task: TaskId, agent: AgentId, expected: alondra_process_group::Member, message: &'static str) -> bool {
+    recover_blocked_after(domain, task, agent, expected, message, |_| {})
+}
+
+fn recover_blocked_after(domain: &dyn Runtime, task: TaskId, agent: AgentId, expected: alondra_process_group::Member, message: &'static str, after_stop: impl FnOnce(&dyn Runtime) + Send + 'static) -> bool {
+    if !block_recovery_allowed(&domain.state(), &task, &agent)
+        || !domain.owns_sdk_host(&agent)
+        || block_recovery_held(domain, &task, &agent)
+    {
+        return false;
+    }
+    let Some((backend, runtime)) = domain.sdk() else { return false };
+    let backend = backend.clone();
+    let mut retakes = domain.sdk_owners().retakes.lock_or_recover("the retakes");
+    retakes.retain(|(_, retake)| !retake.is_finished());
+    if retakes.iter().any(|(taking, _)| *taking == task) { return false; }
+    retakes.push((task.clone(), Retake::spawn(runtime, move |runtime| {
+        if !block_recovery_allowed(&runtime.state(), &task, &agent)
+            || block_recovery_held(&**runtime, &task, &agent) { return; }
+        let owner = {
+            let mut owners = runtime.sdk_owners().held.lock_or_recover("the SDK owners");
+            let Some(at) = owners.iter().position(|owner| owner.agent() == &agent
+                && owner.host().is_some_and(|host| host.process().ok().flatten() == Some(expected))) else { return };
+            owners.remove(at)
+        };
+        let mut owner = owner;
+        if let Err(failed) = owner.halt() {
+            return log!("the sampled SDK host of {task} did not stop cleanly: {failed}");
+        }
+        after_stop(&**runtime);
+        if !block_recovery_unheld(&runtime.state(), &task, &agent)
+            || block_recovery_held(&**runtime, &task, &agent) { return; }
+        let command = format!("blocked-cli-{}", alondra_foundation::random_hex(16));
+        if let Err(error) = runtime.engine().tell_node(&task, message, &command) {
+            log!("could not tell {task} why its CLI was stopped: {error}");
+        }
+        take_again(runtime, &backend, &task, Retaking::Told);
+    })));
+    true
+}
+
 /// A takeover, a halt or a close of a host, on a thread of its own. It reads as finished once its
 /// work is done and before it wakes the waiters on the domain: one that looks again then never
 /// finds it under way only because its thread has not returned yet, with nothing left to wake it.
@@ -3394,6 +3457,16 @@ impl alondra_engine_ports::hosts::SdkHosts for Hosts {
 
     fn node_footprints(&self, runtime: &dyn Runtime) -> std::io::Result<BTreeMap<AgentId, u64>> {
         runtime.node_footprints()
+    }
+
+    fn node_groups_by_agent(&self, runtime: &dyn Runtime) -> Vec<(AgentId, i32)> {
+        runtime.sdk_owners().held.lock_or_recover("the SDK owners").iter()
+            .filter_map(|owner| owner.host().and_then(|host| host.process_group()).map(|group| (owner.agent().clone(), group)))
+            .collect()
+    }
+
+    fn recover_blocked(&self, runtime: &dyn Runtime, task: TaskId, agent: AgentId, host: alondra_process_group::Member, message: &'static str) -> bool {
+        recover_blocked(runtime, task, agent, host, message)
     }
 
     fn stop(&self, runtime: &dyn Runtime, agent: &AgentId) -> Result<(), Failed> {

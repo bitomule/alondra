@@ -3,6 +3,9 @@
 //! processes to exit that reaps nothing. The supervisor decides; this only asks.
 #![deny(unsafe_op_in_unsafe_fn)]
 pub mod owner;
+#[cfg(test)]
+#[path = "../../test_support.rs"]
+mod test_support;
 
 use std::collections::BTreeSet;
 use std::ffi::{c_int, c_void};
@@ -140,6 +143,19 @@ fn process_footprint(pid: i32) -> io::Result<Option<u64>> {
     }
     // SAFETY: the kernel filled the whole structure.
     Ok(Some(unsafe { usage.assume_init() }.ri_phys_footprint))
+}
+
+/// Cumulative CPU nanoseconds charged to this exact process, or unknown if it exited or
+/// its PID was reused. Failed measurements never stand for zero CPU.
+pub fn cpu_time(member: &Member) -> io::Result<Option<u64>> {
+    if !alive(member)? { return Ok(None); }
+    let mut usage = MaybeUninit::<libc::rusage_info_v2>::zeroed();
+    // SAFETY: RUSAGE_INFO_V2 writes exactly the rusage_info_v2 buffer supplied here.
+    let result = unsafe { libc::proc_pid_rusage(member.pid, libc::RUSAGE_INFO_V2, usage.as_mut_ptr().cast::<libc::rusage_info_t>()) };
+    if result != 0 { return Err(io::Error::last_os_error()); }
+    // SAFETY: the kernel filled the whole structure on success.
+    let usage = unsafe { usage.assume_init() };
+    Ok(alive(member)?.then_some(usage.ri_user_time.saturating_add(usage.ri_system_time)))
 }
 
 /// The group the process `pid` names belongs to right now; none once it is gone.
@@ -316,6 +332,30 @@ struct FileInfo {
 struct VnodeDescriptor {
     _file: FileInfo,
     vnode: libc::vnode_info,
+}
+
+#[repr(C)]
+struct VnodePathDescriptor {
+    _file: FileInfo,
+    vnode: libc::vnode_info_path,
+}
+
+/// The regular file a command writes to stdout, as the kernel sees it. This does not open or
+/// walk the path: output in a protected folder must not itself trigger a privacy dialog.
+pub fn stdout_file(member: &Member) -> io::Result<Option<(std::path::PathBuf, u64)>> {
+    if !alive(member)? { return Ok(None); }
+    let mut info = MaybeUninit::<VnodePathDescriptor>::zeroed();
+    let size = c_int::try_from(size_of::<VnodePathDescriptor>()).expect("vnode path descriptor fits");
+    // SAFETY: flavor 2 (PROC_PIDFDVNODEPATHINFO) writes this exact structure for stdout (fd 1).
+    let written = unsafe { libc::proc_pidfdinfo(member.pid, 1, 2, info.as_mut_ptr().cast::<c_void>(), size) };
+    if written != size { return Ok(None); }
+    // SAFETY: a complete structure was written on success.
+    let info = unsafe { info.assume_init() };
+    let path: Vec<u8> = info.vnode.vip_path.into_iter().flatten().take_while(|byte| *byte != 0).map(|byte| byte as u8).collect();
+    use std::os::unix::ffi::OsStringExt;
+    let path = std::path::PathBuf::from(std::ffi::OsString::from_vec(path));
+    let bytes = info.vnode.vip_vi.vi_stat.vst_size;
+    Ok(alive(member)?.then_some((path, u64::try_from(bytes).unwrap_or_default())))
 }
 
 const PROC_PIDFDVNODEINFO: c_int = 1;
@@ -538,6 +578,30 @@ mod tests {
             kill_child(self.pid());
             self.0.wait().unwrap();
         }
+    }
+
+    #[test]
+    fn command_output_and_cpu_belong_to_the_same_process_identity() {
+        use std::io::BufRead;
+        let directory = crate::test_support::Directory::new();
+        std::fs::create_dir_all(&directory).unwrap();
+        let output = directory.join("job.output");
+        let file = std::fs::File::create(&output).unwrap();
+        let mut child = Spawned(Command::new("/bin/sh").args(["-c", "printf test; printf 'ready\\n' >&2; read line"])
+            .stdin(Stdio::piped()).stdout(file).stderr(Stdio::piped()).spawn().unwrap());
+        let mut ready = String::new();
+        std::io::BufReader::new(child.0.stderr.take().unwrap()).read_line(&mut ready).unwrap();
+        assert_eq!(ready, "ready\n");
+        let member = process(child.pid()).unwrap().unwrap();
+        let (path, bytes) = stdout_file(&member).unwrap().expect("stdout is the job's regular output file");
+        assert_eq!(path.file_name(), output.file_name());
+        assert_eq!(bytes, 4);
+        assert!(cpu_time(&member).unwrap().is_some());
+        let reused = Member { started: (member.started.0 + 1, member.started.1), ..member };
+        assert_eq!(cpu_time(&reused).unwrap(), None);
+        assert_eq!(stdout_file(&reused).unwrap(), None);
+        drop(child);
+        assert_eq!(cpu_time(&member).unwrap(), None);
     }
 
     /// A shell whose job, a `sleep` of a group of its own, has its PID read back.

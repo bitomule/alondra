@@ -242,6 +242,7 @@ pub fn apply(domain: &dyn Runtime, task: &TaskId, action: Action) -> Result<(), 
 }
 
 pub async fn run(domain: Arc<dyn Runtime>) {
+    tokio::spawn(crate::silent_blocks::run(Arc::clone(&domain)));
     loop {
         let domain = Arc::clone(&domain);
         let passed = alondra_core::clock::spawn_blocking(move || pass(&*domain, &mut domain.live().obligations.lock_or_recover("the obligation watch"), now_millis())).await;
