@@ -247,3 +247,64 @@ fn two_branches_that_each_recorded_the_same_suite_merge_without_a_conflict() {
     assert_eq!(std::fs::read_to_string(root.join(LEDGER_ENTRY)).unwrap(), suite_line(&['b', 'c', 'a']));
     assert_eq!(git(&root, &["status", "--porcelain"]), "");
 }
+
+const DRIVER_KEY: &str = "merge.alondra-ledger.driver";
+
+fn clone_with_git() -> test_support::Directory {
+    let root = test_support::Directory::new();
+    std::fs::create_dir_all(&*root).unwrap();
+    git(&root, &["init", "--quiet", "--initial-branch=main"]);
+    root
+}
+
+fn program(folder: &Path, name: &str, script: &str) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let path = folder.join(name);
+    std::fs::write(&path, script).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    path
+}
+
+fn configured(root: &Path) -> String {
+    let output = std::process::Command::new("/usr/bin/git").arg("-C").arg(root).args(["config", "--get", DRIVER_KEY]).output().unwrap();
+    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
+// spec: spec-cli.merge-driver/register-writes-the-program-it-was-given
+#[test]
+fn registering_writes_the_program_it_was_given_into_the_clone_configuration() {
+    // The test's own executable is the one program a test may run; its `--help` ends with 0 like `spec merge-ledger --help` does.
+    let root = clone_with_git();
+    let alondra = std::env::current_exe().unwrap();
+
+    let (code, out) = inside(&root, &["register-merge-driver", &alondra.display().to_string()]);
+
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(configured(&root), format!("{} spec merge-ledger %O %A %B %P", alondra.display()));
+}
+
+// spec: spec-cli.merge-driver/register-refuses-a-program-that-does-not-exist
+#[test]
+fn registering_refuses_a_program_that_does_not_exist_and_keeps_the_registered_driver() {
+    let root = clone_with_git();
+    git(&root, &["config", DRIVER_KEY, "/usr/bin/true spec merge-ledger %O %A %B %P"]);
+
+    let (code, out) = inside(&root, &["register-merge-driver", "/nonexistent/alondra"]);
+
+    assert_eq!(code, 1, "{out}");
+    assert!(out.starts_with("invalid_driver: /nonexistent/alondra: "), "{out}");
+    assert_eq!(configured(&root), "/usr/bin/true spec merge-ledger %O %A %B %P");
+}
+
+// spec: spec-cli.merge-driver/register-refuses-a-program-without-merge-ledger
+#[test]
+fn registering_refuses_a_program_that_cannot_join_ledger_entries() {
+    let root = clone_with_git();
+    let other = program(&root, "other", "#!/bin/sh\nexit 2\n");
+
+    let (code, out) = inside(&root, &["register-merge-driver", &other.display().to_string()]);
+
+    assert_eq!(code, 1, "{out}");
+    assert!(out.starts_with(&format!("invalid_driver: {}: ", other.display())), "{out}");
+    assert_eq!(configured(&root), "");
+}

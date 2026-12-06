@@ -49,7 +49,7 @@ Each `bazelisk test` writes its build events to `.bazel-bep.json` at the root of
 Rustc and clippy keep about 7 GB of incremental state for this repository's libraries and binaries in
 `rustc-incremental*` inside Bazel's output base, which `bazelisk clean --expunge` deletes; a release
 compiles from scratch. `make install` copies the three executables into `~/.local/bin` unless overridden; it is distinct
-from the Homebrew installation. `make ledger-merge-driver` writes `merge.alondra-ledger.name` and `merge.alondra-ledger.driver` into the git configuration of the clone it runs in (`.git/config`), so that git starts `<bin>/alondra spec merge-ledger` on the merges that change `specs/ledger/**`; nothing else runs it. See [Makefile](../Makefile) and [source installation](building-from-source.md).
+from the Homebrew installation. `make ledger-merge-driver` runs that program's `alondra spec register-merge-driver`, which refuses a program that does not exist, and writes `merge.alondra-ledger.name` and `merge.alondra-ledger.driver` into the git configuration of the clone it runs in (`.git/config`), so that git starts `<program> spec merge-ledger` (the installed `alondra`, `brew --prefix alondra`/bin by default, or `DRIVER=`) on the merges that change `specs/ledger/**`; nothing else runs it. See [Makefile](../Makefile) and [source installation](building-from-source.md).
 
 ## Files read and written
 

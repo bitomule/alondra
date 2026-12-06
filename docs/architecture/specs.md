@@ -291,7 +291,9 @@ Joining certifies nothing about the merged tree: an entry that holds neither sid
 of the merged files is stale.
 
 `.gitattributes` declares `specs/ledger/** merge=alondra-ledger`, and `make ledger-merge-driver`
-registers that driver in the clone's git configuration as `alondra spec merge-ledger %O %A %B %P`,
+registers that driver in the clone's git configuration as `<program> spec merge-ledger %O %A %B %P`
+(`alondra spec register-merge-driver <program>`, which refuses a program that does not exist or does
+not answer `spec merge-ledger`; `alondra doctor` warns when the registered one is gone),
 so a merge on the machine never stops on the ledger. A merge done by the code host does not run it.
 
 ## Fingerprints
@@ -335,6 +337,7 @@ alondra spec record <subject> --kind adequate|judged|reference --verdict met|unm
 alondra spec list
 alondra spec packet <component>
 alondra spec merge-ledger <common> <ours> <theirs> <path>  0 joined into <ours>, 1 a side cannot be read
+alondra spec register-merge-driver <program>        0 registered, 1 the program does not answer `spec merge-ledger`
 ```
 
 `validate` never runs a command, starts an agent or writes a file.
