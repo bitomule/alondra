@@ -256,6 +256,7 @@ crates/domain-model/src/specs.rs	match line.trim_end().strip_prefix("## ") {	for
 crates/daemon-server/src/views/spec_actions.rs	uploaded.to_lowercase().replace(char::is_whitespace, "-")	format	Normalizes the name of an uploaded image into a file name a spec tag can cite; nothing is decided from it.
 crates/views/src/tasks.rs	(Some(model), Some(effort)) => (t!(lang, "Model", "Modelo"), format!("{model} · {}", effort.to_lowercase())),	display	text split or cased for display
 crates/spec-cli/src/i18n.rs	let value = value.trim().to_ascii_lowercase();	format	locale identifier
+crates/scenarios/src/format.rs	name.push(c.to_ascii_lowercase());	format	snake_case name of a step variant, as a scenario writes it
 crates/engine-ports/src/github_limit.rs	let lower = text.to_ascii_lowercase();	format	GitHub documents its rate-limit refusals only by their message, which gh relays without the headers
 crates/engine-ports/src/github_limit.rs	let kind = match (lower.contains("secondary rate limit"), lower.contains("api rate limit")) {	format	GitHub documents its rate-limit refusals only by their message, which gh relays without the headers
 crates/scenarios/src/runner.rs	let told = edge.prompts().iter().filter(|prompt| prompt.contains(text.as_str())).count();	display	a scenario checks the text a node was told
