@@ -784,7 +784,12 @@ mod tests {
         let head = implemented(&repo);
         let state = blocked_then_implementer(&repo, &head);
         let delivered_commit = repo.commit('2', ledger_for(&repo, &head).with("specs/billing/notes.feature", NOTES));
-        let state = presented(&repo, state, &delivered_commit, "result-1");
+        let mut state = presented(&repo, state, &delivered_commit, "result-1");
+        let records = &mut state.tasks.get_mut(&TaskId::from("t")).unwrap().validation.records;
+        for subject in ["billing.partial/part", "billing.partial/alone"] {
+            records.push(ValidationRecord { subject: subject.into(), kind: ValidationKind::Adequate, inputs: "sha256:an-older-commit".into(), verdict: ValidationVerdict::Unmet, round: 2, generation: 5,
+                reasoning: Some("Saved at another fingerprint".into()), nearest_wrong: None, output: None, evidence: vec![], revision: 2 });
+        }
         *repo.gone.lock().unwrap() = true;
         *repo.no_base.lock().unwrap() = true;
 
@@ -1076,6 +1081,18 @@ mod tests {
         let (unpassed, _) = stamped(&repo);
 
         assert_eq!(unpassed, ["billing/unit"]);
+    }
+
+    // spec: task-flow.suites-before-validation/every-suite-named-at-once
+    #[test]
+    fn a_commit_is_stamped_with_every_suite_without_a_pass_at_once() {
+        let two_suites = format!("{BOUNDARY}\n[[suite]]\nid = \"wide\"\nrun = [\"true\"]\ntests = [\"crates/billing/wide/*.rs\"]\n");
+        let repo = Repo::new(base().with("specs/billing/boundary.toml", &two_suites).with("crates/billing/wide/all.rs", "#[test]\nfn all() {}\n"));
+        let c1 = implemented(&repo);
+
+        assert_eq!(stamped(&repo).0, ["billing/unit", "billing/wide"]);
+        suite_run(&repo, &c1, '2');
+        assert_eq!(stamped(&repo).0, ["billing/wide"]);
     }
 
     // spec: task-flow.suites-before-validation/stale-run-is-refused

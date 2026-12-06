@@ -27,7 +27,19 @@ fn judgments_not_recorded_yet_do_not_fail_the_check() {
 fn a_suite_without_a_pass_fails_the_check() {
     let found = failures(&billing(), &[]);
 
-    assert!(found.iter().any(|line| line.ends_with("suite billing/unit")), "{found:#?}");
+    assert!(found.iter().any(|line| line == "missing suite billing/unit"), "{found:#?}");
+}
+
+// spec: spec-engine.repository-check/stale-suite-fails
+#[test]
+fn a_suite_whose_pass_is_at_an_older_fingerprint_fails_the_check() {
+    let mut tree = with_suite_passed(billing());
+    assert!(!failures(&tree, &[]).iter().any(|line| line.ends_with("suite billing/unit")));
+
+    tree.put("crates/billing/src/lib.rs", "pub fn refund() { todo!() }\n");
+    let found = failures(&tree, &[]);
+
+    assert!(found.iter().any(|line| line == "stale suite billing/unit"), "{found:#?}");
 }
 
 // spec: spec-engine.repository-check/unmet-judgment-fails

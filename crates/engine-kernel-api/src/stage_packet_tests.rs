@@ -333,6 +333,7 @@ fn every_packet_of_work_sent_back_says_what_to_do_when_a_scenario_clashes_with_a
 
     assert!(packet.contains("When a scenario asks for something a rule of the repository forbids"), "{packet}");
     assert!(packet.contains("do not try another way: ask for a change of specs with request_spec_change, or ask the user with ask"), "{packet}");
+    assert!(packet.contains("A scenario a validator finds unmet in two rounds is the same case: ready_for_validation is then refused with repeated_failure"), "{packet}");
 }
 
 // spec: stage-handover.repeated-failure/suites-before-asking

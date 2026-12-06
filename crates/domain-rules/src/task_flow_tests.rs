@@ -2509,15 +2509,29 @@ fn two_different_scenarios_that_each_failed_once_do_not_hold_the_round() {
 #[test]
 fn rounds_saved_by_an_earlier_build_count_the_same() {
     let mut s = failed_twice(PART, PART, |_| {});
-    let item = |inputs: &str| serde_json::json!({ "subject": PART, "kind": "adequate", "inputs": inputs, "state": "unmet" });
-    let suite = serde_json::json!({ "subject": UNIT, "kind": "suite", "inputs": format!("sha256:{UNIT}-suite"), "state": "met" });
-    let stored = serde_json::json!([
-        { "number": 1, "head": C1, "implemented": C1, "items": [item(&format!("sha256:{PART}-adequate")), suite], "state": "failed", "generation": 3, "findings": "Not met" },
-        { "number": 2, "head": C2, "implemented": C2, "items": [item(&format!("sha256:{PART}-adequate")), suite], "state": "failed", "generation": 5, "findings": "Not met" },
+    let adequate = format!("sha256:{PART}-adequate");
+    let suite = format!("sha256:{UNIT}-suite");
+    let items = serde_json::json!([
+        { "subject": PART, "kind": "adequate", "inputs": adequate, "state": "unmet" },
+        { "subject": UNIT, "kind": "suite", "inputs": suite, "state": "met" },
     ]);
-    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.rounds = serde_json::from_value(stored).expect("rounds as an earlier build stored them");
+    let ended = the(&s, "t").validation.records.iter().filter(|record| record.round == 2).map(|record| record.revision).max().expect("round 2 recorded");
+    let record = |subject: &str, kind: &str, inputs: &str, verdict: &str, round: u32, generation: u64, revision: u64| serde_json::json!(
+        { "subject": subject, "kind": kind, "inputs": inputs, "verdict": verdict, "round": round, "generation": generation, "revision": revision });
+    let column = serde_json::json!({
+        "rounds": [
+            { "number": 1, "head": C1, "implemented": C1, "items": items, "state": "failed", "generation": 3, "findings": "Not met" },
+            { "number": 2, "head": C2, "implemented": C2, "items": items, "state": "failed", "generation": 5, "findings": "Not met" },
+        ],
+        "records": [
+            record(PART, "adequate", &adequate, "unmet", 2, 5, ended), record(UNIT, "suite", &suite, "met", 2, 5, ended),
+        ],
+        "failed": 2,
+    });
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation = serde_json::from_value(column).expect("the validation column as an earlier build stored it");
+    let mut started: DomainState = serde_json::from_value(serde_json::to_value(&s).unwrap()).expect("the state Alondra loads when it starts");
 
-    let refused = ready_again(&mut s, "i3").unwrap_err();
+    let refused = ready_again(&mut started, "i3").unwrap_err();
 
     assert_eq!(refused.code, "repeated_failure");
     assert!(refused.message.contains(PART), "{}", refused.message);

@@ -168,9 +168,12 @@ fn amendment_state(amendment: &alondra_domain_model::SpecAmendment, unwritten: &
     Some(format!("- {} («{}»): {state}", amendment.id, amendment.reason))
 }
 
-/// What an implementer whose work came back does when a scenario asks for what a rule forbids.
+/// What an implementer whose work came back does when a scenario asks for what a rule forbids,
+/// or fails in two rounds.
 const RULE_CLASH: &str = "When a scenario asks for something a rule of the repository forbids (a test that may not start a program, a layer a test may not reach), \
-    do not try another way: ask for a change of specs with request_spec_change, or ask the user with ask.";
+    do not try another way: ask for a change of specs with request_spec_change, or ask the user with ask. \
+    A scenario a validator finds unmet in two rounds is the same case: ready_for_validation is then refused with repeated_failure \
+    until, after the later of those rounds, you ask for a change of specs the user decides or ask the user a question the user answers.";
 
 /// What an implementer does before it asks for validation again.
 const SUITES_FIRST: &str = "Before ready_for_validation, run `alondra spec run <component>` for every component the work changed, and `alondra spec run legacy` last, \
