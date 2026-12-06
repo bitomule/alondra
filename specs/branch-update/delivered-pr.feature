@@ -1,12 +1,13 @@
 @spec:branch-update.delivered-pr
 @decision:derived-files-take-the-base-version
+@decision:branch-update-joins-the-ledger
 @decision:a-branch-update-is-recorded-before-it-is-pushed
 Feature: A delivered or accepted pull request that conflicts only in derived files is brought up to date
   Alondra brings up to date by itself a pull request already in the user's hands that conflicts
   with its base, when every file in conflict is derived, as it does when a node presents it. The
   user decided on 2 December that an accepted pull request brought up to date with nothing
   expired is merged without asking again: what only came from the base needs no new look.
-  Should an entry taken from the base no longer hold, the node is woken with only that list to
+  Should an entry no longer hold after the join, the node is woken with only that list to
   validate. A conflict in any other file goes back to the node as before. A pull request stacked
   on another, or that targets a branch other than the repository's default, is left as before
   for now.
@@ -18,16 +19,25 @@ Feature: A delivered or accepted pull request that conflicts only in derived fil
   @id:accepted-merges-without-the-node
   Scenario: An accepted pull request whose only conflicts are ledgers is merged at its new head without the node
     Given the user accepted the delivery and authorized its merge
-    And the ledger entry taken from "main" holds the fingerprint of the suite's inputs on the updated branch
+    And the ledger entry on the updated branch holds the fingerprint of the suite's inputs there
     When Alondra looks at the pull request to merge it
-    Then the remote branch is at a new head that holds the version of "main" of the ledger entry
+    Then the remote branch is at a new head whose ledger entry joins the versions of "main" and of the branch
     And pull request 7 is merged at that new head
+    And the node got no message and the user got no card
+
+  @id:accepted-joined-entry-merges-without-the-node
+  Scenario: An accepted pull request whose own fingerprint survives the join is merged without the node
+    Given the user accepted the delivery and authorized its merge
+    And "main" recorded the ledger entry of the suite "billing/unit" at a fingerprint of its own
+    And only the branch's version of that entry holds the fingerprint of the suite's inputs on the updated branch
+    When Alondra looks at the pull request to merge it
+    Then pull request 7 is merged at the new head, whose entry holds the branch's fingerprint first and then that of "main"
     And the node got no message and the user got no card
 
   @id:accepted-with-expired-goes-back-listing-them
   Scenario: An accepted pull request with an expired entry goes back to the node naming only that entry
     Given the user accepted the delivery and authorized its merge
-    And the ledger entry taken from "main" for the suite "billing/unit" holds a fingerprint other than that of the suite's inputs on the updated branch
+    And neither version of the ledger entry of the suite "billing/unit" holds the fingerprint of the suite's inputs on the updated branch
     When Alondra looks at the pull request to merge it
     Then pull request 7 is not merged
     And the node is told to validate exactly the suite "billing/unit" again and has no conflict to resolve
@@ -43,7 +53,7 @@ Feature: A delivered or accepted pull request that conflicts only in derived fil
   @id:awaiting-review-is-brought-up-to-date
   Scenario: A delivered pull request the user has not decided on is brought up to date and stays on their screen
     Given the user has not decided on the delivery
-    And the ledger entry taken from "main" holds the fingerprint of the suite's inputs on the updated branch
+    And the ledger entry on the updated branch holds the fingerprint of the suite's inputs there
     When Alondra reads that pull request 7 conflicts with "main"
     Then the delivery targets pull request 7 at the new head of the branch
     And the node got no message

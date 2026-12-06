@@ -6,6 +6,7 @@ owns = [
   "crates/domain-model/src/branch_refreshes.rs",
   "crates/domain-rules/src/rules/branch_refresh_rules.rs",
   "crates/engine-github/src/branch_refresh_flow.rs",
+  "crates/system/src/ledger_driver.rs",
 ]
 inputs = [
   ".gitattributes",
@@ -21,6 +22,7 @@ inputs = [
   "crates/scenarios/src/runner.rs",
   "crates/store-sqlite/src/lib.rs",
   "crates/store-sqlite/src/repository.rs",
+  "crates/system/src/launch_worktree.rs",
   "crates/system/src/lib.rs",
   "crates/system/src/spec_worktree.rs",
 ]
@@ -29,7 +31,10 @@ depends_on = ["spec-engine"]
 [[suite]]
 id = "git"
 run = ["bazelisk", "test", "//crates/system:system_test"]
-tests = ["crates/system/src/branch_refresh_tests.rs"]
+tests = [
+  "crates/system/src/branch_refresh_tests.rs",
+  "crates/system/src/ledger_driver_tests.rs",
+]
 timeout_minutes = 60
 
 [[suite]]
@@ -43,6 +48,8 @@ tests = [
   "crates/scenarios/cases/an-accepted-pull-request-whose-ledger-expired-goes-back-naming-it/scenario.toml",
   "crates/scenarios/cases/an-accepted-pull-request-with-a-real-conflict-goes-back-as-before/scenario.toml",
   "crates/scenarios/cases/a-delivered-pull-request-awaiting-review-is-brought-up-to-date/scenario.toml",
+  "crates/scenarios/cases/a-presented-pull-request-whose-joined-ledger-still-holds-is-delivered/scenario.toml",
+  "crates/scenarios/cases/an-accepted-pull-request-whose-joined-ledger-still-holds-is-merged-without-the-node/scenario.toml",
 ]
 timeout_minutes = 60
 
