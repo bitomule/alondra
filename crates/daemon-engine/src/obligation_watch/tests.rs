@@ -140,6 +140,14 @@ fn only_an_enforced_deadline_is_acted_on() {
 // spec: task-flow.lost-signal/no-wake-deadline
 #[test]
 fn a_notice_no_turn_took_up_is_never_on_the_clock() {
+    let every_owed = [
+        Owed::Start, Owed::HandInput, Owed::ReadInput, Owed::HandDecision, Owed::Wake, Owed::Turn, Owed::OwnWork,
+        Owed::Answer, Owed::Replan, Owed::Merge, Owed::Close, Owed::Room(Capacity::Gate), Owed::Room(Capacity::Machine),
+        Owed::Room(Capacity::Disk), Owed::Room(Capacity::Usage), Owed::Room(Capacity::ClaudeApi), Owed::Tasks, Owed::User,
+    ];
+    let with_deadline: Vec<Owed> = every_owed.into_iter().filter(|owed| obligation_policy::deadline(owed).is_some()).collect();
+    assert_eq!(with_deadline, [Owed::HandInput], "only a handed input has a deadline");
+    assert!(!obligation_policy::enforced(&Owed::Wake));
     let mut watch = Watch::default();
     acted(&mut watch, owes(Party::Alondra, Owed::Wake, 1), 0);
     assert_eq!(acted(&mut watch, owes(Party::Alondra, Owed::Wake, 1), 24 * HOUR), vec![]);

@@ -782,6 +782,15 @@ truth = ["derived", "sqlite:task_stalls", "sqlite:disk_room"]
   `TurnClosedByHost` (`CloseTurn`), `InputVanished` (`HandAgain`: the pending input goes again with its text),
   `NeverOpened`, `StreamEndedMidTurn` and `NativeGone` (`ReplaceHost`); `StorageUncertain` evidence of an adopted
   host is `HostUnreliable` (`ReplaceHost`). The second and third in a row escalate as above.
+  Four signals that a clock or a sweep used to wait out are contradictions of the same count, each recorded by a
+  command only Alondra sends: `RecordOwnerEnded` (the thread that owns a working node's host panicked or stopped:
+  `OwnerEnded`, `TakeOver`, a new owner adopts or replaces the host; at rest it records nothing),
+  `RecordForceUnapplied` (the stop control's receipt refused a forced stop the user asked for: `ForceUnapplied`,
+  `ReplaceHost`, and the owner kills the host's processes; with no forced stop asked it records nothing),
+  `RecordProviderIdle` (the provider is idle while the node's finished work waits for a turn to take up its
+  notice: `WakeUntaken`, `Wake`, the node is told `WORK_ENDED` once) and, through `RecordHostState`, a decision the
+  user answered that the host no longer lists by its epoch (`DecisionGone`, `AbortDecision`: the decision ends as
+  aborted and the turn goes on). A decision the user has not answered is never gone.
 - **Disk** (`DomainState.disk_short`, table `disk_room`): the machine watch records whether the disk has room for one
   more build (`RecordDiskRoom`, `engine-admission/src/machine_watch.rs::record_build_room`) when that changes or while
   a node waits for it. A turn that ends empty while it is short awaits the machine (`TurnAwait::Machine`) instead of

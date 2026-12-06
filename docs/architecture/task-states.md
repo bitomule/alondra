@@ -192,7 +192,10 @@ replaced are never one. Claude's host ends with its session, as Codex's does.
 | `NeverOpened` | The native process failed to start, exited or ended its stream before the session opened | Detected and recovered: a new host |
 | `StreamEndedMidTurn`, `NativeGone` | The stream ended, or the native process exited, while a turn runs or the node works | Detected and recovered: a new host that resumes the session |
 | `HostUnreliable` | An adopted host whose storage is marked `uncertain` (`StorageUncertain`) | Detected and recovered: a new host that resumes the session |
-| A lost force stop, an owner that panicked, a wake nobody took, a decision the provider never settled | The control's receipt, the owner's end, the provider's idle | Planned |
+| `OwnerEnded` | The thread that owns the host of a working node panicked or stopped (`RecordOwnerEnded`) | Detected and recovered: a new owner takes the host over (`TakeOver`) |
+| `ForceUnapplied` | The stop control's receipt says the host did not take the forced stop the user asked for (`RecordForceUnapplied`) | Detected and recovered: the host's processes are killed and a new host resumes the session |
+| `WakeUntaken` | The provider says it is idle while the node's finished work waits for a turn to take up its notice (`RecordProviderIdle`) | Detected and recovered: the node is told its work ended, once (`Wake`) |
+| `DecisionGone` | The host no longer lists, by its epoch, a decision the user answered | Detected and recovered: the decision ends as aborted and the turn goes on (`AbortDecision`) |
 
 Two deadlines remain for a native process that is alive and says nothing at all, where no event
 exists: the session that never opens and `HandInput`. Each logs when it fires.
