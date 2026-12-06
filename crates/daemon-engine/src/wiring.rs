@@ -330,7 +330,12 @@ impl SdkEngine for Engine {
 
     fn feed(&self, runtime: &dyn Runtime, provider: Provider, agent: &AgentId, observation: &alondra_provider_contract::OrderedObservation) {
         let Some(message) = read(live_message(runtime.ports(), provider, observation)) else { return };
-        crate::reports(runtime).host_said(runtime, provider, agent, &message);
+        let reports = crate::reports(runtime);
+        let before = reports.session(runtime, &agent.0).map_or(0, |session| session.successful_turns);
+        reports.host_said(runtime, provider, agent, &message);
+        if reports.session(runtime, &agent.0).is_some_and(|session| session.successful_turns > before) {
+            runtime.live().api_watch.network_answered(provider);
+        }
     }
 
     fn host_ended(&self, runtime: &dyn Runtime, agent: &AgentId) {

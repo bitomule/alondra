@@ -78,3 +78,4 @@ adopted-host-has-no-turn	1.35
 unapplied-evidence-asks-the-host	0.21
 claude-stream-ends-without-result	0.19
 host-storage-uncertain	1.37
+bounded-api-recovery	1.22

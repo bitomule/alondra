@@ -2063,6 +2063,12 @@ truth = ["memory", "sqlite:provider_execution_owners"]
   loss put a host-lost card on top of it for a host nobody was to replace. Test:
   `sdk_owner::stage_tests::an_author_whose_host_dies_while_it_owes_its_change_of_role_raises_no_lost_host_card`.
 
+Silent filesystem recovery (M-ENGINE-31) uses the same retake ownership. It removes only the owner
+whose host matches the sampled process birth identity, stops it, and then queues the specific reason
+before the same native session resumes. A user or capacity hold is checked before scheduling, before
+stopping and after stopping; a pause arriving during the stop owns the next resume. The per-task retake
+reservation prevents two samples from replacing the same host concurrently.
+
 ### M-ENGINE-5 · `Owner` thread loop (explicit in code)
 
 ```toml state-machine
@@ -3134,6 +3140,37 @@ decides = "pace"
 name = "EXCHANGE"
 where = "crates/system/src/sign_in_returns.rs"
 decides = "pace"
+[[timer]]
+name = "SAMPLE_AFTER"
+where = "crates/daemon-support/src/silent_work.rs"
+decides = "io"
+machine = "M-ENGINE-31"
+triggers = "after 60 seconds without observed progress, permits a one-second process sample"
+[[timer]]
+name = "PRIVACY_AFTER"
+where = "crates/daemon-support/src/silent_work.rs"
+decides = "state"
+machine = "M-ENGINE-31"
+triggers = "after five minutes, two dominant filesystem samples may stop the matching CLI host"
+[[timer]]
+name = "BACKGROUND_AFTER"
+where = "crates/daemon-support/src/silent_work.rs"
+decides = "state"
+machine = "M-ENGINE-31"
+triggers = "after thirty minutes without output and with less than two CPU seconds, sends one job warning"
+[[timer]]
+name = "silent work pass and I/O bounds"
+where = "crates/daemon-engine/src/silent_blocks.rs"
+decides = "io"
+machine = "M-ENGINE-31"
+triggers = "a pass every 30 seconds; each sample lasts one second with a five-second timeout; HTTP has a ten-second timeout"
+[[timer]]
+name = "network recovery expiry"
+where = "crates/engine-ports/src/api.rs"
+decides = "state"
+machine = "M-ENGINE-31"
+triggers = "six hours since the outage stops automatic continuations even if fewer than five were sent"
+
 ```
 
 ### M-ENGINE-11 · Machine incident (explicit: `Option<Incident>` + `step_with_disk_measurement`)
@@ -3605,9 +3642,12 @@ truth = ["memory"]
   `ToolEnd` empties it only if the id matches (`:329-333`).
 - **SDK/Codex**: `sdk_live::observe` and `codex_live::observe` translate messages into the same `Reported`; `ended`
   clears tool, background and readings (`sdk_live.rs:238-249`, `codex_live.rs:136-141`).
-- **What it decides**: only for bg nodes (`stopped_without_delivering`, `driven_by_user`, `node_revival` by `halt`).
-  For SDK nodes it is display text: the state and label come from the domain
-  (`daemon-server/src/views/live.rs:709-717`); `Reported` supplies tool, summary and background counts.
+- **What it decides**: the state and label of SDK nodes come from the domain; `Reported` supplies tool,
+  summary and background counts. Silent-work detection (M-ENGINE-31) also reads these observations as
+  progress evidence. `successful_turns` increases only on a verified successful root result (Claude), or a
+  completed active root turn without an error (Codex); child results and repeated Codex completions do not
+  increase it. `SdkEngine::feed` compares that sequence around `host_said` and resets the provider's automatic
+  network-recovery budget only when it increases. A local tool hook or a connectivity probe cannot reset it.
 - **Persistence and restart**: lost. A bg node becomes a "node" again when its mod reconnects (retry with doubling
   wait up to 30 s, `register.ts:4-5`, `:213-219`). An adopted SDK node does not know the tool or background work it
   had in progress until the next message that names them.
@@ -3742,7 +3782,10 @@ At `68770a298`; this machine was outside the audited scope (M-ENGINE-9 pointed a
   card; `claude_answered` resumes every task the same wait held once the model answers (for Codex only the task
   that answered); the user's answer to the card resumes that task (`settle_claude_card`).
 - **Probe schedule** (memory only, lost on restart): one wait per (provider, hold, account). An outage is probed
-  every `OUTAGE_PROBE` = 2 min; a sign-in never. A usage limit has no retry interval: it is probed only on an
+  every `OUTAGE_PROBE` = 2 min, subject to M-ENGINE-31's shared provider budget. Claude and Codex first need
+  a successful unauthenticated HEAD connectivity check; an HTTP 4xx still proves transport connectivity,
+  whereas an HTTP 5xx or transport failure delays the retry. Providers without a known connectivity
+  endpoint keep their native metadata probe. A sign-in is never retried. A usage limit has no retry interval: it is probed only on an
   event, the reset time its provider gave passing (once, when it is later than the latest refusal) or a reading of
   that account measured after the latest refusal, and after the schedule's last send, that shows room
   (`has_room`). While a task the schedule sent since the latest refusal still runs its turn, the rest wait. The
@@ -8289,3 +8332,41 @@ truth = ["memory"]
 
 #### H-CLIENTS-A2 · On removing a Mac, its pending answers stay encrypted on disk
 `forgetMac` to `stop` to `Connection.deactivate` does not delete `action-intents` nor `operations` of that scope (`AccountSession.swift:275-283`, `ApprovedSessionRegistry.swift:92-95`). Missing: checking whether something purges them at startup. Only disk space, S3.
+
+
+### M-ENGINE-31 · Silent work and bounded connectivity recovery (implicit, memory only)
+
+```toml state-machine
+id = "M-ENGINE-31"
+code = ["crates/daemon-engine/src/silent_blocks.rs::Watched", "crates/daemon-support/src/silent_work.rs::Inactivity", "crates/daemon-support/src/silent_work.rs::ConnectionWatch", "crates/engine-ports/src/api.rs::NetworkRecovery"]
+truth = ["memory"]
+```
+
+- **Truth and transitions**: the daemon keeps one watch per node, one sample tracker per process birth
+  identity and one warning tracker per background job id and start time. Output or two CPU seconds of
+  progress reset the inactivity baseline; unknown measurements, decreasing CPU and a backwards clock
+  restart it. User, capacity and dependency waits are excluded. Completing the task drops its watch.
+- **Privacy block**: after a minute without progress, the sampler accepts only numeric call-graph rows of
+  the main thread and exact filesystem syscall symbols. Two consecutive samples with at least 90% in one
+  such call, and five minutes without progress, produce `MacOsPrivacyDialog`. A failed or healthy sample
+  clears the consecutive count. Immediately before recovery, the daemon checks output, CPU, identity and
+  eligibility again. This is evidence of a possible permission dialog, not proof of the user's answer.
+- **Recovery through M-ENGINE-4**: `recover_blocked` reserves one retake per task, rechecks typed holds and
+  removes only the owner whose host still has the sampled birth identity, under the owners' lock. It stops
+  that host before telling the node the specific reason and taking over the same session. A stop failure,
+  replacement identity or a user pause that arrives during stopping cannot receive an automatic reason or
+  continuation. The existing user resume or lifecycle recovery owns what happens after that pause.
+- **Background warning**: after thirty minutes with no output and less than two CPU seconds, the node
+  receives a warning; the command keeps running. Only successful notification acknowledges it, once for
+  that job. File metadata attributes a job's own descendants without counting an active sibling. When
+  attribution is unavailable, the whole CLI tree is a conservative fallback only for a single background
+  job; ambiguous multi-job measurements delay the warning. Temporary holds preserve acknowledgements.
+- **Network**: a disconnected-to-reachable edge offers one continuation. The provider-wide `ApiWatch`
+  budget is shared with the existing outage schedule: at most five continuations, and none six hours after
+  the outage began. Failed notification refunds only its own outage generation. The silent node also keeps
+  its own edge and attempt count. A successful root result resets recovery; tools, child results and HTTP
+  probes do not. Exhausting the budget leaves existing provider holds and manual controls available.
+- **Concurrency and restart**: the sampler is a single loop; reports and the provider budget are mutex
+  protected, and host recovery uses the owners and retakes locks. There is no new file or stored format:
+  detector baselines, warning acknowledgements and retry budgets restart fresh with the daemon. Time only
+  schedules measurements and bounds automatic recovery; stopping still needs the two filesystem samples.
