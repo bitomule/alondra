@@ -750,6 +750,8 @@ pub struct App {
     pub sel: Option<Key>,
     sel_idx: usize,
     pub list_scroll: usize,
+    list_was_empty: Option<bool>,
+    list_emptiness_changed: bool,
     pub detail_scroll: usize,
     settle_until: i64,
     /// What the user did that no view shows yet: one rule for every action this terminal sends.
@@ -922,10 +924,31 @@ fn background_sync_error(error: &anyhow::Error, prefix: &str) -> Msg {
 
 fn draw(terminal: &mut DefaultTerminal, app: &mut App) -> Result<()> {
     execute!(stdout(), BeginSynchronizedUpdate)?;
-    let res = terminal.draw(|f| draw::draw(f, app));
+    let res = paint(terminal, app);
     execute!(stdout(), EndSynchronizedUpdate)?;
-    res?;
+    res
+}
+
+/// Ratatui only writes the cells that differ from its last frame, so a cell the terminal changed
+/// behind its back stays wrong while nothing redraws it, and an empty list redraws almost nothing.
+/// Whenever the list turns into its empty state or back, the screen is cleared and drawn whole.
+fn paint<B: ratatui::backend::Backend>(terminal: &mut ratatui::Terminal<B>, app: &mut App) -> Result<()>
+where
+    B::Error: Send + Sync + 'static,
+{
+    terminal.draw(|f| draw::draw(f, app))?;
+    if std::mem::take(&mut app.list_emptiness_changed) {
+        terminal.clear()?;
+        terminal.draw(|f| draw::draw(f, app))?;
+    }
     Ok(())
+}
+
+impl App {
+    pub(super) fn note_list_empty(&mut self, empty: bool) {
+        self.list_emptiness_changed |= self.list_was_empty.is_some_and(|was| was != empty);
+        self.list_was_empty = Some(empty);
+    }
 }
 
 /// Back from an agent's session: its last frame is still on screen and ratatui does not know,
@@ -1266,6 +1289,8 @@ impl App {
             sel: None,
             sel_idx: 0,
             list_scroll: 0,
+            list_was_empty: None,
+            list_emptiness_changed: false,
             detail_scroll: 0,
             settle_until: 0,
             optimistic: Default::default(),
