@@ -778,6 +778,10 @@ truth = ["derived", "sqlite:task_stalls", "sqlite:disk_room"]
   delivery resets it. What the provider reported and Alondra could not apply (a turn end the domain refused, an
   observation discarded whole, a result the normalizer could not read, a lost transport) is recorded as
   `EvidenceUnapplied` through `RecordUnappliedEvidence`, which only Alondra sends; it changes nothing else.
+  A host's own state (`HostState`, `contradiction_of`, recorded with `RecordHostState`) is checked the same way:
+  `TurnClosedByHost` (`CloseTurn`), `InputVanished` (`HandAgain`: the pending input goes again with its text),
+  `NeverOpened`, `StreamEndedMidTurn` and `NativeGone` (`ReplaceHost`); `StorageUncertain` evidence of an adopted
+  host is `HostUnreliable` (`ReplaceHost`). The second and third in a row escalate as above.
 - **Disk** (`DomainState.disk_short`, table `disk_room`): the machine watch records whether the disk has room for one
   more build (`RecordDiskRoom`, `engine-admission/src/machine_watch.rs::record_build_room`) when that changes or while
   a node waits for it. A turn that ends empty while it is short awaits the machine (`TurnAwait::Machine`) instead of

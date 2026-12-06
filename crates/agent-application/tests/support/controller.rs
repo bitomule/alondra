@@ -34,6 +34,7 @@ pub fn record_facts(
             | ObservedFact::McpSignIn { .. }
             | ObservedFact::McpToolFailed
             | ObservedFact::Reconciled { .. }
+            | ObservedFact::HostState(_)
             | ObservedFact::Usage(_) => continue,
             ObservedFact::ContinuationRequested { .. } | ObservedFact::TurnEnded { .. } | ObservedFact::InputDropped { .. } | ObservedFact::Asked { .. } | ObservedFact::Settled { .. } | ObservedFact::Unapplied { .. } => {
                 return Err(Error::RequiresDomainCommand);

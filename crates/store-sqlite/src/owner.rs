@@ -40,6 +40,25 @@ pub struct OwnerTransaction<'connection> {
 
 
 /// A fact the domain records for an SDK execution, as its command carries it.
+fn host_report(report: &alondra_provider_contract::HostReport) -> alondra_domain_model::HostReport {
+    use alondra_domain_model::NativeRecord;
+    use alondra_provider_contract::NativeProcess;
+    alondra_domain_model::HostReport {
+        turn_open: report.turn_open,
+        native: match report.native {
+            NativeProcess::Unstarted => NativeRecord::Unstarted,
+            NativeProcess::Running => NativeRecord::Running,
+            NativeProcess::StreamEnded => NativeRecord::StreamEnded,
+            NativeProcess::Exited => NativeRecord::Exited,
+            NativeProcess::SpawnFailed => NativeRecord::SpawnFailed,
+        },
+        outstanding_inputs: report.outstanding_inputs.clone(),
+        offered_inputs: report.offered_inputs.clone(),
+        open_decisions: report.open_decisions.clone(),
+        idle: report.idle,
+    }
+}
+
 fn observed(fact: &RuntimeFact) -> std::result::Result<RuntimeObservation, StoreError> {
     Ok(match fact {
         RuntimeFact::ResourceAvailable => RuntimeObservation::ResourceAvailable,
@@ -312,6 +331,15 @@ impl<'connection> OwnerTransaction<'connection> {
                 ObservedFact::Unapplied { evidence } => {
                     flush(&mut commands, &mut technical);
                     commands.push(Command::RecordUnappliedEvidence { task_id: task_id.clone(), generation, evidence: (*evidence).into() });
+                }
+                ObservedFact::HostState(report) => {
+                    flush(&mut commands, &mut technical);
+                    let handed = self.draft.state.lifecycle_of(&task_id)?.handed_input().cloned();
+                    let handed = match handed {
+                        Some(input) => self.pending_handoffs(&task_id)?.into_iter().find(|(pending, _)| *pending.id() == input).map(|(pending, _)| pending.text().to_owned()),
+                        None => None,
+                    };
+                    commands.push(Command::RecordHostState { task_id: task_id.clone(), generation, state: host_report(report), handed });
                 }
                 ObservedFact::TurnEnded { turn, outcome, disposition } => {
                     turn_ended = true;

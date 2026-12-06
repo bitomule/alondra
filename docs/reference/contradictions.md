@@ -20,3 +20,25 @@ question, work of the node's own, an input, a card or a delivery) starts the cou
 gets no card from this and is never asked to retry something Alondra can do alone, with one
 exception every stopped node shares: once the orchestrator already had three cases about the task
 since it last moved on, the next case goes to the user instead.
+
+## A host that says its own state
+<!-- section: task-flow.host-state-overview explains: task-flow.host-state -->
+
+A provider's host also says what it holds, as a fact like any other: whether a turn runs, how far
+its native process got (not started, running, its stream ended, exited, or it failed to start), the
+inputs it holds, the last inputs it was handed, the decisions it has open and whether it is idle.
+It says so whenever that changes, as soon as its owner attaches to it (after a daemon restart too),
+and when its owner asks with `report`, which Alondra does each time it records something it could
+not apply. Only a host that announces the `host_state` capability is asked: a host started by an
+earlier release keeps working as before.
+
+When that state contradicts the task's lifecycle, the lifecycle recovers by that fact alone, with
+the same count of contradictions in a row. A host that runs no turn while the lifecycle holds one
+open has that turn ended and the node woken. An input the host says it was handed and no longer
+holds goes again with the same text under a new id. A native process that never got ready, a
+stream that ended in the middle of a turn, or a process that exited while it worked gets a new host
+that resumes the session. A host adopted after a restart whose storage is marked uncertain is
+replaced the same way. A second contradiction in a row gives the node a new host, and a third one
+gives the orchestrator a stall case. A process that exits after the user asked to stop its turn is
+what the lifecycle waits for, never a contradiction. Claude's host now ends with its session, as
+Codex's does, so a session that ended leaves no host behind holding nothing.

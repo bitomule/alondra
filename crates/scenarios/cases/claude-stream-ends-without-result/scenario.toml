@@ -1,0 +1,37 @@
+# spec: task-flow.host-state/claude-stream-ends-without-result
+name = "a claude stream that ends in the middle of a turn gets the node a new host that resumes its session, with no card"
+max_virtual = "30m"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "claude_node"
+task = "t1"
+transcripts = ["stream-ends-mid-turn.ndjson", "new-host-resumes.ndjson"]
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "resumed"
+screens = ["home", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "transcripts_played"
+
+[[step.expect]]
+check = "no_user_card"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 2
+running = 1
+sessions = 1
