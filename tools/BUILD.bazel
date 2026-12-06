@@ -292,6 +292,21 @@ sh_test(
 )
 
 sh_test(
+    name = "public_web_guard_test",
+    srcs = ["tests/test_public_web_guard.py"],
+    data = [
+        "public_web_guard.py",
+        "//:AGENTS.md",
+    ],
+    env = {"TEST_EXECS": "/usr/bin/git"},
+    size = "small",
+    tags = [
+        "external",
+        "local",
+    ],
+)
+
+sh_test(
     name = "public_build_inputs_test",
     srcs = ["tests/test_public_build_inputs.py"],
     data = [

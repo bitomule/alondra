@@ -12,3 +12,4 @@
 //tests/sandbox:scenarios	Opt-in sandbox: real daemons, relay and loopback ports, with the user's HOME and PATH.
 //tests/sandbox:sdk_journey	Opt-in sandbox: real daemons, relay and loopback ports, with the user's HOME and PATH.
 //tests/sandbox:seed	Opt-in sandbox: real daemons, relay and loopback ports, with the user's HOME and PATH.
+//tools:public_web_guard_test	Reads the git state of the checkout (what the change touches under web/): that history is no declared input.
