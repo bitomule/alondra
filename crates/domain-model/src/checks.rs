@@ -692,7 +692,7 @@ impl DomainState {
             }
         }
         self.recipient(to)?;
-        NewCard { card, system: card.system.as_ref(), payload: &payload, author: &author, to, blocking, held }
+        NewCard { card, system: card.system.as_ref(), payload: &payload, author: &author, to, blocking, held, body, attachments }
             .check()
             .map_err(DomainError::of_breach)?;
         if let (Author::Orchestrator { .. }, Scope::Task { .. }, Recipient::User, Source::Question | Source::Action) = (&author, scope, to, source) {
@@ -755,7 +755,7 @@ impl DomainState {
         let held = self.holds.contains_key(&card.id);
         NewCard {
             card: &card.card, system: card.system_card.as_ref(), payload: &card.payload, author: &card.author,
-            to: &card.recipient, blocking: card.blocking, held,
+            to: &card.recipient, blocking: card.blocking, held, body: &card.body, attachments: &card.attachments,
         }.check().map_err(DomainError::of_breach)?;
         self.interactions.insert(card.id.clone(), card);
         Ok(())

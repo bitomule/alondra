@@ -2762,7 +2762,7 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
     let shown = front_content(interaction);
     let content = shown.as_deref().filter(|content| !without_included_files(&content.body).trim().is_empty());
     if reviewed_revision(interaction).is_some() {
-        out.extend(content.map(|content| markdown(without_included_files(&content.body).to_owned())));
+        out.extend(content.map(|content| markdown(short_commits(without_included_files(&content.body)))));
         out.extend(kept_at(interaction, lang));
         return out;
     }
@@ -2813,7 +2813,7 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
         && matches!(interaction.system_card, Some(SystemCard::RequestDone))
         && let Some(card) = alondra_domain_model::request_outcome::DoneCard::from_body(&interaction.body)
     {
-        out.extend(card.full_summary().map(|summary| markdown(summary.into())));
+        out.extend(card.full_summary().map(|summary| markdown(short_commits(summary))));
         let only_the_subject = matches!(card.tasks.as_slice(), [task] if !task.cancelled && !task.pending && task.absorbed_into.is_none() && names_the_subject(interaction, domain, &task.title));
         let tasks: Vec<Fact> = card.tasks.iter().map(|task| {
             let (label, value) = alondra_domain_model::request_outcome::DoneCard::task_line(task, lang);
@@ -2823,7 +2823,7 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
         if !only_the_subject && !tasks.is_empty() {
             out.push(Item::Facts(Facts { items: tasks }));
         }
-        out.extend(card.tasks.iter().filter(|task| !task.cancelled && !task.pending).filter_map(|task| task.result.as_ref()).map(|result| markdown(result.clone())));
+        out.extend(card.tasks.iter().filter(|task| !task.cancelled && !task.pending).filter_map(|task| task.result.as_ref()).map(|result| markdown(short_commits(result))));
         return out;
     }
     if interaction.author == Author::System
@@ -2850,18 +2850,18 @@ fn main_content_items(item: &InboxItem, context: &RenderContext<'_>) -> Vec<Item
     } else if let Some(content) = content {
         let body = without_included_files(&content.body);
         if plan_held {
-            out.push(commentable_markdown(body.to_owned()));
+            out.push(commentable_markdown(short_commits(body)));
             return out;
         }
         if proposed_plan(interaction).is_some() {
-            out.push(commentable_markdown(body.to_owned()));
+            out.push(commentable_markdown(short_commits(body)));
             out.extend(kept_at(interaction, lang));
             return out;
         }
         out.push(markdown(match content.kind {
             DomainContent::Command => fenced(body, ""),
             DomainContent::Diff if summary::diff_stats(body).is_some() => fenced(body, "diff"),
-            _ => body.to_owned(),
+            _ => short_commits(body),
         }));
     }
     out.extend(kept_at(interaction, lang));
@@ -2921,7 +2921,7 @@ pub(super) fn documents(interaction: &Interaction, domain: &DomainState, lang: L
             label: t!(lang, "Report", "Informe").into(),
             title: t!(lang, "Findings", "Conclusiones").into(),
             key: format!("document:{id}.report"),
-            markdown: Some(report.to_owned()),
+            markdown: Some(short_commits(report)),
         });
     }
     let cited = content.iter().flat_map(|content| included_files(&content.body)).chain(plan.into_iter().flat_map(included_files));
@@ -2978,6 +2978,46 @@ fn live_pr<'a>(pr: &PullRequest, context: &'a RenderContext<'_>) -> Option<&'a s
     context.live.pull_requests.iter().find(|detail| detail.id == pr.id.0)
 }
 
+/// A full commit id is noise to read: its first seven characters name it. Links, paths and code
+/// blocks keep it whole.
+fn short_commits(text: &str) -> String {
+    let mut fence: Option<&str> = None;
+    text.split_inclusive('\n').map(|line| {
+        let trimmed = line.trim_start();
+        if let Some(open) = fence {
+            if trimmed.starts_with(open) {
+                fence = None;
+            }
+            return line.to_owned();
+        }
+        if let Some(marker) = ["```", "~~~"].into_iter().find(|marker| trimmed.starts_with(marker)) {
+            fence = Some(marker);
+            return line.to_owned();
+        }
+        line.split_inclusive(char::is_whitespace).map(short_commit_word).collect()
+    }).collect()
+}
+
+fn short_commit_word(word: &str) -> String {
+    if word.contains("://") {
+        return word.to_owned();
+    }
+    let hex = |c: char| c.is_ascii_hexdigit();
+    let mut out = String::with_capacity(word.len());
+    let mut rest = word;
+    while let Some(start) = rest.find(|c: char| c.is_ascii_alphanumeric()) {
+        out.push_str(&rest[..start]);
+        let tail = &rest[start..];
+        let end = tail.find(|c: char| !c.is_ascii_alphanumeric()).unwrap_or(tail.len());
+        let run = &tail[..end];
+        let in_path = out.ends_with('/') || tail[end..].starts_with('/');
+        out.push_str(if run.len() == 40 && run.chars().all(hex) && !in_path { &run[..7] } else { run });
+        rest = &tail[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Task ids are internal: wherever a node wrote one, the reader sees the task's title.
 fn humanize_task_ids(text: &str, domain: &DomainState) -> String {
     let is_id_char = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
@@ -2995,7 +3035,7 @@ fn humanize_task_ids(text: &str, domain: &DomainState) -> String {
         rest = &tail[end..];
     }
     out.push_str(rest);
-    out
+    short_commits(&out)
 }
 
 /// One line for everything the PR table used to say: repository, branches, size and checks.
@@ -3038,7 +3078,7 @@ fn pr_sections(item: &InboxItem, context: &RenderContext<'_>) -> Option<Vec<supe
         .then(|| alondra_domain_model::open_pr_delivery::OpenPrDelivery::from_body(&interaction.body)).flatten();
     let report = match open_pr {
         Some(card) => Some(card.detail(lang)),
-        None => content.map(|content| without_pr_link(&content.body, pr)),
+        None => content.map(|content| short_commits(&without_pr_link(&content.body, pr))),
     }.filter(|text| !text.is_empty());
     let live = live_pr(pr, context);
     let body = live.and_then(|detail| detail.body.as_deref()).unwrap_or_default();

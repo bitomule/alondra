@@ -135,7 +135,7 @@ impl Fitting {
         Fitting { card, system, payload, author, to, held: creator == Creator::Hook }
     }
     fn check(&self, blocking: bool) -> Result<CardType, ContractBreach> {
-        NewCard { card: &self.card, system: self.system.as_ref(), payload: &self.payload, author: &self.author, to: &self.to, blocking, held: self.held }.check()
+        NewCard { card: &self.card, system: self.system.as_ref(), payload: &self.payload, author: &self.author, to: &self.to, blocking, held: self.held, body: "", attachments: &[] }.check()
     }
 }
 fn recipient(reader: Reader) -> Recipient {
@@ -300,7 +300,7 @@ fn every_card_alondra_writes_keeps_its_contract() {
     let cards = [alondra_domain_model::decision_cancelled_card("d".into(), &task, "Build it", 1)];
     for card in cards {
         let checked = NewCard { card: &card.card, system: card.system_card.as_ref(), payload: &card.payload, author: &card.author,
-            to: &card.recipient, blocking: card.blocking, held: false }.check();
+            to: &card.recipient, blocking: card.blocking, held: false, body: &card.body, attachments: &card.attachments }.check();
         assert!(checked.is_ok(), "{:?}: {checked:?}", card.system_card);
     }
 }
@@ -316,6 +316,55 @@ fn a_delivery_of_alondra_without_title_or_text_is_refused() {
         let breach = card.check(false).unwrap_err();
         assert_eq!((breach.rule, breach.field.as_str()), (ContractRule::Required, field));
     }
+}
+
+fn attachment() -> AttachmentRef {
+    AttachmentRef { id: "shot".into(), name: "listing.png".into(), content_digest: "a".repeat(64), content_reference: "files/listing.png".into(), bytes: 3 }
+}
+fn ask_with(body: &str, kind: ContentKind, attachments: Vec<AttachmentRef>) -> Command {
+    Command::AskQuestion {
+        attachments, interaction_id: "visuals".into(), scope: Scope::Task { task_id: "t".into() },
+        recipient: Recipient::User, body: body.into(), blocking: false,
+        card: CardSpec::new(CardKind::Decide, "Approve the visuals").why("The listing waits").content(kind, body),
+        options: vec![option("a"), option("b")],
+    }
+}
+
+/// Case 8 of the audit: the visuals cards repeated their attached images as Mac paths, and the
+/// Live Activity ones as raw URLs.
+#[test]
+fn a_card_never_cites_a_local_or_external_image() {
+    for cited in [
+        "Compare `/Users/ana/.alondra/files/listing-1.png` with the current one",
+        "See ~/shots/listing.jpg.",
+        "![new](https://raw.githubusercontent.com/o/r/b/island.png)",
+        "The island: https://raw.githubusercontent.com/o/r/b/island.png?raw=true",
+        "![new](docs/shots/listing.png)",
+        "<img src=\"https://example.com/a\">",
+        "[the capture](file:///Users/ana/a.webp)",
+    ] {
+        let mut s = fixture();
+        let error = refused(&mut s, agent(), ask_with(cited, ContentKind::Report, vec![attachment()]));
+        assert_eq!(error.code, "card_contract", "{cited}");
+        assert_eq!((breach(&error).rule, breach(&error).field.as_str()), (ContractRule::CitedImage, "card.content.body"), "{cited}");
+    }
+}
+
+#[test]
+fn a_card_names_its_attachments_and_the_copies_alondra_serves() {
+    let stored = format!("![new](/files?path=files/images/{}.png)", "a".repeat(64));
+    for said in [stored.as_str(), "listing.png is attached; Assets/icon.png changed", "```sh\nopen /Users/ana/a.png\n```", "Read https://example.com/page and /Users/ana/notes.md"] {
+        let mut s = fixture();
+        ok(&mut s, agent(), ask_with(said, ContentKind::Report, vec![attachment()]));
+    }
+}
+
+#[test]
+fn attachments_content_carries_attachments() {
+    let mut s = fixture();
+    let error = refused(&mut s, agent(), ask_with("The two captures", ContentKind::Attachments, vec![]));
+    assert_eq!((breach(&error).rule, breach(&error).field.as_str()), (ContractRule::Required, "attachments"));
+    ok(&mut s, agent(), ask_with("The two captures", ContentKind::Attachments, vec![attachment()]));
 }
 
 /// The catalog the repository documents is the one the domain checks.

@@ -62,7 +62,10 @@ it, which fields it carries, and that a card that asks for something offers at l
 that changes something (opening a link never counts). A card that breaks it is refused with code
 `card_contract`, the field, and the rule it broke in `contract.rule`: `creator` (not yours to send),
 `reader` (it goes to someone else), `kind`, `no_decision` (add a real option, or make it an `ask`),
-`read_only` (a notice never blocks), `required` (add the field) or `shape` (its length or lines).
+`read_only` (a notice never blocks), `required` (add the field), `shape` (its length or lines) or
+`cited_image`. Images go in `attachments`, and the card shows them: never write an image's Mac path
+or external URL in a card's text, and a `content` of kind `attachments` needs at least one attached.
+Only a result may show an image of your worktree inline, by its relative path.
 
 ## Never deploy
 

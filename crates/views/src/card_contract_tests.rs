@@ -90,3 +90,25 @@ fn a_card_that_is_only_read_is_listed_apart_and_never_counts_on_the_icon() {
     let index = alondra_domain_model::ReadIndex::build(&s);
     assert_eq!(inbox_badge(&index), 1, "the result asks for something");
 }
+
+/// Case 10 of the audit: the delivery quoted its commit whole, forty characters.
+#[test]
+fn a_card_shows_a_commit_short_and_keeps_it_whole_in_links_and_code() {
+    let head = "0123456789abcdef0123456789abcdef01234567";
+    let report = format!("Head {head} (`{head}`).\n\nhttps://github.com/o/r/commit/{head}\n\n```\ngit show {head}\n```");
+    let mut s = fixture();
+    let card = CardSpec::new(CardKind::Review, "The fix").why(&format!("Built at {head}")).content(ContentKind::Report, report.clone());
+    ok(&mut s, Actor::Agent { agent_id: "a".into() }, Command::PresentResult {
+        checklist: Vec::new(), attachments: vec![], task_id: "t".into(), interaction_id: "result".into(),
+        body: report, targets: vec![DeliveryTarget::Text { text: "Fixed".into() }],
+        is_final: true, nothing_to_review: false, card,
+    });
+    let card = card_of(&s, "result");
+    assert_eq!(card.why.as_deref(), Some("Built at 0123456"));
+    let index = alondra_domain_model::ReadIndex::build(&s);
+    let live = LiveSnapshot::default();
+    let view = build("card:result", context(&s, &index, &live, Client::Ios)).unwrap();
+    let shown = serde_json::to_string(&view.sections).unwrap();
+    assert!(shown.contains("Head 0123456 (`0123456`)."), "{shown}");
+    assert!(shown.contains(&format!("commit/{head}")) && shown.contains(&format!("git show {head}")), "{shown}");
+}

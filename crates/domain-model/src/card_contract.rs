@@ -2,9 +2,10 @@
 //! The catalog of every card Alondra can put in front of someone, and the contract each type
 //! keeps: who creates it, who reads it, what it carries, what its reader can do with it, what it
 //! refers to and when it goes away by itself. A card is checked against its contract before it
-//! exists, by the type the command and its fields give it, never by its words; a card that breaks
-//! its contract is refused with a `ContractBreach` naming the rule and the field.
-use super::{Author, CardKind, CardSpec, InteractionPayload, Recipient, SystemCard};
+//! exists, by the type the command and its fields give it, never by its words. The only thing read
+//! in its text is an image it cites instead of attaching. A card that breaks its contract is
+//! refused with a `ContractBreach` naming the rule and the field.
+use super::{AttachmentRef, Author, CardKind, CardSpec, ContentKind, InteractionPayload, Recipient, SystemCard, cited_image, without_included_files};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -263,6 +264,8 @@ pub enum ContractRule {
     Shape,
     PrNotOpen,
     CitedPrNotTarget,
+    /// Its words cite an image by a path of the Mac or an external URL.
+    CitedImage,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -423,6 +426,8 @@ pub struct NewCard<'a> {
     pub to: &'a Recipient,
     pub blocking: bool,
     pub held: bool,
+    pub body: &'a str,
+    pub attachments: &'a [AttachmentRef],
 }
 
 impl NewCard<'_> {
@@ -473,7 +478,29 @@ impl NewCard<'_> {
             Response::Reads | Response::Either if read_only && self.blocking => return breach(at, ContractRule::ReadOnly, "blocking"),
             _ => {}
         }
+        if card.content.as_ref().is_some_and(|content| content.kind == ContentKind::Attachments) && self.attachments.is_empty() {
+            return breach(at, ContractRule::Required, "attachments");
+        }
+        if let Some(field) = self.citing_an_image() {
+            return breach(at, ContractRule::CitedImage, field);
+        }
         Ok(card_type)
+    }
+
+    /// The field where a node or the orchestrator cites an image to the user. A hook's card holds
+    /// the tool's own input, and a diff or a command is read as code.
+    fn citing_an_image(&self) -> Option<&'static str> {
+        let written = matches!(creator(self.author, self.held), Creator::Node | Creator::Orchestrator);
+        if !written || *self.to != Recipient::User {
+            return None;
+        }
+        let card = self.card;
+        let code = card.content.as_ref().is_some_and(|content| matches!(content.kind, ContentKind::Diff | ContentKind::Command));
+        let content = card.content.as_ref().filter(|_| !code).map(|content| without_included_files(&content.body));
+        [("card.content.body", content), ("body", (!code).then_some(self.body)), ("plan", card.plan.as_deref()), ("card.why", Some(card.why.as_str()))]
+            .into_iter()
+            .find(|(_, text)| text.and_then(|text| cited_image(without_included_files(text))).is_some())
+            .map(|(field, _)| field)
     }
 
     /// Alondra's own Problem that asks for something done outside it and withdraws itself once
@@ -498,6 +525,7 @@ impl ContractBreach {
             ContractRule::Shape => format!("{named} breaks the shape of this field"),
             ContractRule::PrNotOpen => format!("{named} cannot deliver a closed pull request: remove the closed PR target"),
             ContractRule::CitedPrNotTarget => format!("{named} cites a pull request it does not deliver: include that registered PR in targets, or remove the citation"),
+            ContractRule::CitedImage => format!("{named} shows its images from attachments: attach the image there and remove its Mac path or URL from the text (an image of your worktree in a result is written with its relative path)"),
         }
     }
 }

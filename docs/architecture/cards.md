@@ -32,6 +32,17 @@ the error: the card type, the rule it broke and the field.
 The type of a card comes from the command and its fields (its system kind, whether a hook holds
 it, its payload and its kind), never from its words.
 
+## Attachments and images
+
+A card whose content is `attachments` carries at least one (`required`, field `attachments`).
+
+A card a node or the orchestrator writes to the user shows images from its attachments, or from
+the copy Alondra keeps of an image of the worktree. Its body, content, plan and `why` cite no
+image by a Mac path or an external URL, whether shown or only written (`cited_image`). Code blocks,
+`diff` and `command` content, included files, pull request descriptions, Claude Code's own held
+prompts and Alondra's cards are not checked. Reading a card, a full commit id shows its first seven
+characters.
+
 ## Deliveries and pull requests
 
 ### How a task gets its pull requests
