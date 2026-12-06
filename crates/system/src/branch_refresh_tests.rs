@@ -367,3 +367,35 @@ fn with_the_rebase_setting_a_ledger_entry_git_would_join_line_by_line_ends_as_th
     assert_eq!(fixture.text(&new, PART).as_deref(), Some(RECORDED_AT_11_ON_MAIN));
     assert_eq!(fixture.text(&new, LIB).as_deref(), Some("fn refund() { part() }\n"));
 }
+
+/// The task merges `main` and settles the conflict in `path` by hand, as a node does.
+fn merge_main_resolving(fixture: &Fixture, path: &str, text: &str) {
+    run(&fixture.task, &["fetch", "--quiet", "origin", "main"]);
+    let merged = Command::new("git").current_dir(&fixture.task).args(["merge", "--no-edit", "origin/main"])
+        .env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1").output().unwrap();
+    assert!(!merged.status.success(), "the merge conflicts");
+    change(&fixture.task, &[(path, Some(text))]);
+    run(&fixture.task, &["add", "-A"]);
+    run(&fixture.task, &["commit", "--quiet", "--no-edit"]);
+    run(&fixture.task, &["push", "--quiet", "origin", "task"]);
+}
+
+// spec: branch-update.derived-files/rebase-after-merged-base-takes-a-merge-commit
+#[test]
+fn with_the_rebase_setting_a_branch_that_merged_the_base_by_hand_is_brought_up_to_date_when_only_ledgers_conflict() {
+    let fixture = Fixture::new(&[(UNIT, Some("unit base\n")), (LIB, Some("fn refund() {}\n"))]);
+    fixture.on_task("Refund part of an order", &[(LIB, Some("fn refund() { task() }\n"))]);
+    fixture.on_main(&[(LIB, Some("fn refund() { main() }\n"))]);
+    merge_main_resolving(&fixture, LIB, "fn refund() { main(); task() }\n");
+    fixture.on_task("Record the refund validation", &[(UNIT, Some("unit task\n"))]);
+    let main = fixture.on_main(&[(UNIT, Some("unit main\n"))]);
+
+    let (_, planned) = fixture.refresh(BranchUpdate::Rebase);
+
+    let new = fixture.remote_head("task");
+    assert_eq!(ready(&planned).new_head, new);
+    assert_eq!(ready(&planned).taken, [UNIT]);
+    assert_eq!(fixture.text(&new, UNIT).as_deref(), Some("unit main\n"));
+    assert_eq!(fixture.text(&new, LIB).as_deref(), Some("fn refund() { main(); task() }\n"));
+    assert_eq!(run(&fixture.remote, &["merge-base", &main, &new]), main);
+}

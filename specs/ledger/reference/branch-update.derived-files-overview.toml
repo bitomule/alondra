@@ -1,3 +1,7 @@
-[reference]
+[[reference]]
+inputs = "sha256:fb38b21a8866711731fc441113d7394fa00b81eab34993ebbe10fe064f68cc4e"
+verdict = "met"
+
+[[reference]]
 inputs = "sha256:2523e9b76ae7dddee5d1408420b4bad0e68a9cdc1a7c9aced8afc4f543c539b2"
 verdict = "met"

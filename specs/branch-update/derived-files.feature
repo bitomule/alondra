@@ -38,6 +38,17 @@ Feature: A branch whose only conflicts are derived files is brought up to date w
     And in that commit "crates/billing/src/lib.rs" holds the text it had on "task"
     And the task's worktree is clean and at that commit
 
+  @id:rebase-after-merged-base-takes-a-merge-commit
+  Scenario: With the rebase setting a branch that already merged its base is brought up to date with a merge commit
+    Given the setting to update a branch with its base is "rebase"
+    And "task" changed "crates/billing/src/lib.rs" and then merged an earlier "main" that changed the same lines, settling that conflict by hand in the merge commit
+    And after it "task" has a commit that changed "specs/ledger/billing/suites/unit.toml"
+    And "main" moved on and changed "specs/ledger/billing/suites/unit.toml" in a different way
+    When Alondra brings "task" up to date with "main"
+    Then the remote "task" is at a new commit that has the head of "main" as an ancestor
+    And in that commit "specs/ledger/billing/suites/unit.toml" holds the text it has on "main"
+    And in that commit "crates/billing/src/lib.rs" holds the text settled by hand in the merge commit
+
   @id:deletions-and-additions-end-as-the-base
   Scenario: A ledger entry deleted by the base or added on both sides ends as the base has it
     Given the setting to update a branch with its base is "merge"
