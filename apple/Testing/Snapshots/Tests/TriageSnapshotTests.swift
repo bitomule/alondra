@@ -19,6 +19,7 @@ final class TriageSnapshotTests: XCTestCase {
         var height: CGFloat = 852
         var tabBarHeight: CGFloat = 0
         var connection = ConnectionState.connected(.irohRelay)
+        var notices: StoreOf<AppFeature>?
         @Namespace private var zoom
 
         var body: some View {
@@ -26,6 +27,9 @@ final class TriageSnapshotTests: XCTestCase {
                 TriageView(store: store, zoom: zoom)
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         if tabBarHeight > 0 { Color.red.frame(height: tabBarHeight) }
+                    }
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        if let notices { NoticeToast(store: notices) }
                     }
                     .connectionLostOverlay(connection, hasSavedData: store.screen.document != nil, retry: {},
                                            signIn: nil, settings: {}, pairAgain: nil, localNetworkSettings: nil)
@@ -116,25 +120,25 @@ final class TriageSnapshotTests: XCTestCase {
 
     func test_connectingWithTheSavedQueue() throws {
         let store = try single(try Fixtures.card(Fixtures.questionID))
-        assertScreen([.light, .dark], inWindow: true) { Harness(store: store, height: 320, connection: .connecting) }
+        assertScreen([.light, .dark], inWindow: true) { Harness(store: store, connection: .connecting) }
     }
 
     func test_connectingWithTheSavedQueue_es() throws {
         let store = try single(try Fixtures.spanishCard(Fixtures.questionID), spanish: true)
-        assertScreen([.light, .dark], language: .spanish, inWindow: true) { Harness(store: store, height: 320, connection: .connecting) }
+        assertScreen([.light, .dark], language: .spanish, inWindow: true) { Harness(store: store, connection: .connecting) }
     }
 
     func test_theMacNotAnsweringWithTheSavedQueue() throws {
         let store = try single(try Fixtures.card(Fixtures.questionID))
         assertScreen([.light, .dark], inWindow: true) {
-            Harness(store: store, height: 320, connection: .unreachable(.macNotAnswering))
+            Harness(store: store, connection: .unreachable(.macNotAnswering))
         }
     }
 
     func test_theMacNotAnsweringWithTheSavedQueue_es() throws {
         let store = try single(try Fixtures.spanishCard(Fixtures.questionID), spanish: true)
         assertScreen([.light, .dark], language: .spanish, inWindow: true) {
-            Harness(store: store, height: 320, connection: .unreachable(.macNotAnswering))
+            Harness(store: store, connection: .unreachable(.macNotAnswering))
         }
     }
 
@@ -539,10 +543,7 @@ final class TriageSnapshotTests: XCTestCase {
             let notices = Store(initialState: app) { EmptyReducer<AppFeature.State, AppFeature.Action>() }
             let store = try single(spanish ? try Fixtures.spanishCard(Fixtures.questionID) : try Fixtures.card(Fixtures.questionID), spanish: spanish)
             assertScreen([.light], language: language(spanish), inWindow: true) {
-                ZStack(alignment: .bottom) {
-                    Harness(store: store)
-                    NoticeToast(store: notices)
-                }
+                Harness(store: store, notices: notices)
             }
         }
     }
@@ -560,10 +561,7 @@ final class TriageSnapshotTests: XCTestCase {
             let waiting = spanish ? try Fixtures.spanishCard(Fixtures.informationID) : try Fixtures.card(Fixtures.informationID)
             let store = try single(waiting, spanish: spanish)
             assertScreen([.light], language: language(spanish), inWindow: true) {
-                ZStack(alignment: .bottom) {
-                    Harness(store: store)
-                    NoticeToast(store: notices)
-                }
+                Harness(store: store, notices: notices)
             }
         }
     }
@@ -592,10 +590,7 @@ final class TriageSnapshotTests: XCTestCase {
             notices.send(.triage(.delegate(.answerNotConfirmed(message))))
             XCTAssertEqual(notices.notice?.event, .failure(message))
             assertScreen([.light, .dark], language: language(spanish), inWindow: true) {
-                ZStack(alignment: .bottom) {
-                    Harness(store: store)
-                    NoticeToast(store: notices)
-                }
+                Harness(store: store, notices: notices)
             }
         }
     }
