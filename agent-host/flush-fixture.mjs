@@ -108,7 +108,8 @@ try {
   await cleared.promise;
   assert.equal(host.owner, lane);
   assert.equal(host.journal.ownerGeneration, 1);
-  assert.equal(host.journal.cursor, 0);
+  assert.equal(host.journal.cursor, 1, 'an attached owner is told the host state first');
+  assert.equal(host.journal.events.get(1).body.observation.type, 'host_state');
   assert.equal(host.journal.commands.size, 0);
   assert.equal(lane.flushing, false);
   let writeRequests = 0;
@@ -116,7 +117,7 @@ try {
   originalWrite = lane.channel.write;
   lane.channel.write = function (frame) {
     const result = originalWrite.call(this, frame);
-    if (frame.body.type === 'event' && frame.body.cursor === 1) { writeRequests++; eventWrite = result; }
+    if (frame.body.type === 'event' && frame.body.cursor === 2) { writeRequests++; eventWrite = result; }
     return result;
   };
   cleared = deferred();
@@ -124,18 +125,18 @@ try {
   host.flush(lane);
   await cleared.promise;
   assert.equal(injected, true);
-  assert.equal(host.journal.cursor, 1, 'the injected observation must be durably journaled before the send assertion');
+  assert.equal(host.journal.cursor, 2, 'the injected observation must be durably journaled before the send assertion');
   const persisted = journalFrames();
-  assert.equal(persisted.length, 2);
+  assert.equal(persisted.length, 3);
   assert.equal(persisted[0].body.type, 'attached');
-  assert.deepEqual(persisted[1], host.journal.events.get(1));
+  assert.deepEqual(persisted[2], host.journal.events.get(2));
   if (writeRequests !== 1) process.stderr.write(`Fixture observation arrived with flushing=${flushingAtInjection}; write requests=${writeRequests}\n`);
   assert.equal(writeRequests, 1,
     'a microtask observation after an empty drain must request its frame without another trigger');
   await eventWrite;
-  const delivered = await next((frame) => frame.body.type === 'event' && frame.body.cursor === 1);
-  assert.deepEqual(delivered, persisted[1], 'the real framed Unix peer must receive the exact journaled event');
-  assert.equal(lane.sentCursor, 1);
+  const delivered = await next((frame) => frame.body.type === 'event' && frame.body.cursor === 2);
+  assert.deepEqual(delivered, persisted[2], 'the real framed Unix peer must receive the exact journaled event');
+  assert.equal(lane.sentCursor, 2);
   assert.equal(host.journal.acknowledged, 0, 'wire delivery is not daemon SQL acknowledgement');
   assert.equal(nativeSpawns, 0);
   assert.equal(host.session, undefined);

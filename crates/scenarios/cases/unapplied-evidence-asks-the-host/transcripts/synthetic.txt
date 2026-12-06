@@ -1,1 +1,3 @@
 Your turn ended without a result
+Add the CSV export
+could not read how your last turn ended
