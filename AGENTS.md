@@ -19,9 +19,9 @@ Never include:
 - **Plans, business reports and tracker ids** of a private tracker.
 
 **`web/` is frozen.** A change to this repository never touches `web/`, even for a one-line fix: a
-task that needs a website change does it where its mission says. `python3 tools/public_web_guard.py` and
-`//tools:public_web_guard_test` (part of `all-tests`, so a ledger cannot be recorded) fail while the
-change touches `web/`.
+task that needs a website change does it where its mission says. `//tools:public_web_guard_test`
+(part of `all-tests`, so a ledger cannot be recorded) fails while `web/` differs from the digest
+pinned in `tools/web_frozen.sha256`; never update that digest to make it pass.
 
 Use synthetic values: `ana@example.com`, `/Users/ana`, `203.0.113.7`, `2001:db8::7`,
 `00000000-0000-0000-0000-000000000001`. Private context goes on the cards Alondra sends to the user

@@ -1,47 +1,35 @@
 #!/usr/bin/env python3
-"""A change to this public repository never touches `web/`: `web/` is frozen in this repository."""
-import os
-import subprocess
+"""`web/` is frozen in this public repository: its content must stay the one pinned in `web_frozen.sha256`."""
+import hashlib
 import sys
 from pathlib import Path
 
-PUBLIC_WEB_PREFIX = "web/"
-DEFAULT_BASE = "origin/main"
+PINNED = "web_frozen.sha256"
+FROZEN = "web"
 
 
-def git(repository, *arguments):
-    return subprocess.run(
-        ["git", "-C", str(repository), *arguments],
-        check=True, capture_output=True, text=True,
-    ).stdout
+def digest(frozen):
+    tree = hashlib.sha256()
+    for path in sorted(p for p in frozen.rglob("*") if p.is_file()):
+        tree.update(path.relative_to(frozen).as_posix().encode() + b"\0")
+        tree.update(hashlib.sha256(path.read_bytes()).digest())
+    return tree.hexdigest()
 
 
-def changed_files(repository, base):
-    fork_point = git(repository, "merge-base", base, "HEAD").strip()
-    return git(repository, "diff", "--name-only", fork_point).splitlines()
-
-
-def public_web_changes(files):
-    return [name for name in files if name.startswith(PUBLIC_WEB_PREFIX)]
-
-
-def refusal(files):
-    listed = "\n".join(f"  {name}" for name in files)
+def refusal():
     return (
-        "This change touches web/, which this repository no longer changes.\n"
-        "Website changes are made where the task's mission says, never here; remove these files from the change:\n"
-        f"{listed}\n"
+        "web/ changed, and this repository no longer changes it.\n"
+        "Website changes are made where the task's mission says, never here; restore web/ to what main has.\n"
     )
 
 
-def main(repository, base):
-    offending = public_web_changes(changed_files(repository, base))
-    if offending:
-        sys.stderr.write(refusal(offending))
-        return 1
-    return 0
+def main(root, pinned):
+    if digest(root / FROZEN) == pinned.read_text().strip():
+        return 0
+    sys.stderr.write(refusal())
+    return 1
 
 
 if __name__ == "__main__":
-    workspace = Path(os.environ.get("PUBLIC_WEB_GUARD_REPOSITORY", ".")).resolve()
-    sys.exit(main(workspace, os.environ.get("PUBLIC_WEB_GUARD_BASE", DEFAULT_BASE)))
+    repository = Path(__file__).resolve().parent.parent
+    sys.exit(main(repository, repository / "tools" / PINNED))
