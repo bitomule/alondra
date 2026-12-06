@@ -165,8 +165,9 @@ impl DomainState {
         let Some(t) = self.tasks.get_mut(task) else { return Ok(()) };
         t.stalls += 1;
         let (number, title) = (t.stalls, t.title.clone());
-        let delivered = !matches!(why, EmptyTurn::Unexplained | EmptyTurn::UnpresentedPr { .. } | EmptyTurn::UnrecordedValidation { .. } | EmptyTurn::WaitEnded { .. }
+        let delivered = !matches!(why, EmptyTurn::Unexplained | EmptyTurn::UnpresentedPr { .. } | EmptyTurn::UnrecordedValidation { .. } | EmptyTurn::Contradicted(_) | EmptyTurn::WaitEnded { .. }
             | EmptyTurn::SessionEnded { after_merge: None, .. } | EmptyTurn::Failed { .. });
+        let contradicted = matches!(why, EmptyTurn::Contradicted(_));
         let waits_for_review = self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.phase() == alondra_domain::TaskPhase::Delivered);
         if number > STALL_ATTEMPTS && !waits_for_review && self.lifecycle_of(task).is_ok_and(|lifecycle| lifecycle.card_owner(&card) == Some(alondra_domain::Owner::User)) {
             return self.stop_for_the_user(task, card, &why, effects);
@@ -178,8 +179,13 @@ impl DomainState {
             ""
         };
         let outcomes = format!("This is case {number} of {STALL_ATTEMPTS} since the task last moved on. Settle it with instruct: one concrete next step the node gets. A stop never closes a task: a task is cancelled on purpose with cancel_task. If it stops again after case {STALL_ATTEMPTS}, its task waits for the user.");
+        let stop = if contradicted {
+            format!("The node of Task “{title}” ({task}) cannot go on by itself. {why}")
+        } else {
+            format!("The node of Task “{title}” ({task}) stopped with nothing that explains its next step: no result, no question, no work of its own running and nothing it waits for. {why} Alondra already handed it back its turn {EMPTY_TURN_WAKES} times in a row with what happened.")
+        };
         let body = format!(
-            "The node of Task “{title}” ({task}) stopped with nothing that explains its next step: no result, no question, no work of its own running and nothing it waits for. {why} Alondra already handed it back its turn {EMPTY_TURN_WAKES} times in a row with what happened. \
+            "{stop} \
              This is never a question for the user: read its mission, its last words and its worktree below, and settle it with settle_stall(case_id: \"{card}\", task_id: \"{task}\", outcome). {outcomes}{delivery}");
         let need = fit_title(&title, CardSpec::TITLED_NEED_MAX, |title| format!("“{title}” stopped without a result or a question: settle how it goes on"));
         self.insert_system_card(Interaction {

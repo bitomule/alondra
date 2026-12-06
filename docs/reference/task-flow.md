@@ -231,15 +231,20 @@ turn running is refused because there is nothing to interrupt.
 <!-- section: task-flow.boundary-overview explains: task-flow.boundary, boundary:task-flow -->
 
 The component owns the domain's rules for stages, specs, validation, continuations, the close of
-a task's pull request and the settlement of stalled nodes, the specs a task keeps, and the code
+a task's pull request, the settlement of stalled nodes and the recovery from contradictions (a
+turn end or a host loss the lifecycle could not apply, `crates/domain-model/src/checks/contradiction.rs`), the specs a task keeps, and the code
 that tells, from one answer of GitHub, whether it is the pull request a task's record names
 (`crates/engine-github/src/pr_identity.rs`). The rules decide on the domain's state alone and read
 a worktree only through the spec engine and the domain's ports, the only component they depend on
 being the spec engine. Their tests are the files each suite of the boundary lists: the rules,
-views and reading suites, the stalls suite of the rules, the stages and disk pauses suites of the
-Agent SDK's owner, the orchestrator tools suite of the whole engine, the adapter suite for the
-pull request identity code, the carry-on suites (the rules' `carry_on_tests.rs`, the Agent SDK
-owner's `carry_on_tests.rs` for a service restart, and the simulated task histories of the machine
-model), and the scenarios suite, a run of the whole system for what the user
-sees when changes are requested on a delivery and when a node is told that the task it waited for
-was cancelled.
+views and reading suites, the stalls and contradictions suites of the rules, the contradiction journal suite of the
+store's codec, the stages, disk
+pauses and contradiction owner suites of the Agent SDK's owner, the orchestrator tools suite of the
+whole engine, the adapter suite for the pull request identity code, the carry-on suites (the rules'
+`carry_on_tests.rs`, the Agent SDK owner's `carry_on_tests.rs` for a service restart, and the
+simulated task histories of the machine model), and the scenarios suite, runs
+of the whole system for what the user sees when changes are requested on a delivery, when a node
+is told that the task it waited for was cancelled, and for each
+contradiction: a turn end Claude or Codex reports in a way Alondra cannot read, one the domain
+refuses, three in a row that wake the node, give it a new host and open the orchestrator's case,
+and the merge of a resting node's delivery.

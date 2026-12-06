@@ -49,6 +49,7 @@ impl Canon {
                 format!("Reconciled({}, live=[{}])", if *idle { "idle" } else { "busy" }, live.join(", "))
             }
             ObservedFact::ModelAnswered => "ModelAnswered".into(),
+            ObservedFact::Unapplied { evidence } => format!("Unapplied({evidence:?})"),
             ObservedFact::Asked { request, epoch, kind, response, .. } => {
                 let response = match response {
                     DecisionResponse::Live => "live",

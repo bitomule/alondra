@@ -22,6 +22,8 @@ antigravity-signed-out-holds-its-task	0.68
 antigravity-turn-cut-and-resumed	1.04
 cancelling-a-staged-task-in-validation-ends-it	3.61
 claude-api-errors-raise-a-card-only-when-they-persist	1.09
+claude-result-dropped-turn-closes	0.33
+codex-turn-completed-unknown-status	0.24
 codex-turn-cut-and-resumed	0.98
 disk-wait-names-the-holders-and-frees-a-cancelled-task	2.80
 draft-pr-delivery-refused-until-ready	0.77
@@ -32,6 +34,7 @@ held-task-waits-on-its-account-while-moving-is-off	8.28
 integrated-delivery-presented-again-is-a-report	2.62
 login-expired-holds-only-its-account	1.22
 manually-opened-pr-is-never-adopted	0.89
+merge-of-resting-node-takes-over-once	13.75
 merge-waits-for-the-review-github-requires	0.57
 moved-task-starts-without-a-relaunch-card	3.09
 new-session-that-hit-the-limit-goes-on-itself	2.47
@@ -58,7 +61,9 @@ stack-undeclared-retargeted-before-merge	1.97
 staged-task-hands-the-approved-plan-to-a-new-implementer	2.00
 staged-task-restarted-after-the-approval-starts-one-implementer	2.03
 task-close-paused-merged	5.0
+three-contradictions-open-a-case	0.27
 transferred-repository-keeps-one-card	1.92
+turn-end-refused-by-domain	0.19
 update-replaces-hosts-it-cannot-adopt	1.57
 usage-limit-closes-merged-delivery	1.50
 usage-limit-hours-later-starts-a-new-session	3.05

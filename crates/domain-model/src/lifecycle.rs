@@ -511,6 +511,10 @@ pub enum LifecycleRecord {
     /// The request at `epoch` ended without a decision reaching Claude. `unheard_card` is the card
     /// the aggregate requires when nothing else explains the task's next step.
     DecisionAborted { epoch: u64, unheard_card: InteractionId },
+    /// The provider reported `evidence` that Alondra could not apply, and it contradicted nothing.
+    EvidenceUnapplied { evidence: UnappliedEvidence },
+    /// The lifecycle disagreed with its host or provider and took `recovery`.
+    Contradicted { contradiction: ContradictionRecord, recovery: RecoveryRecord },
 }
 
 impl LifecycleRecord {
@@ -819,6 +823,8 @@ fn event(task: &TaskId, record: &LifecycleRecord, lifecycle: &TaskLifecycle) -> 
         LifecycleRecord::DecisionContinued { epoch } => runtime(RuntimeFact::ContinuationConsumed {
             continuation: decision_continuation(lifecycle.generation(), *epoch),
         })?,
+        LifecycleRecord::EvidenceUnapplied { evidence } => Event::EvidenceUnapplied { evidence: (*evidence).into() },
+        LifecycleRecord::Contradicted { contradiction, recovery } => Event::Contradicted { contradiction: (*contradiction).into(), recovery: (*recovery).into() },
         LifecycleRecord::DecisionAborted { epoch, unheard_card } => runtime(RuntimeFact::CallbackAborted {
             callback: decision_callback(lifecycle.generation(), *epoch),
             unheard_card: unheard_card.clone(),
@@ -1088,6 +1094,8 @@ fn record_of(task: &TaskId, event: &Event, texts: &BTreeMap<InputId, String>, li
             operation: record_of_control(kind),
         },
         Event::Compact { input } => LifecycleRecord::Compacted { input: input.as_str().into() },
+        Event::EvidenceUnapplied { evidence } => LifecycleRecord::EvidenceUnapplied { evidence: (*evidence).into() },
+        Event::Contradicted { contradiction, recovery } => LifecycleRecord::Contradicted { contradiction: (*contradiction).into(), recovery: (*recovery).into() },
         Event::Runtime { fact: RuntimeFact::Ask { card, callback, reason }, .. } => LifecycleRecord::DecisionAsked {
             card: card.clone(),
             epoch: epoch_of(task, lifecycle, callback.as_str())?,
@@ -1603,7 +1611,7 @@ impl DomainState {
         }
         let (end, failed) = failed_as_stop(self.observed_turn_end(task, turn, failure, failed));
         let unexplained = end.is_none() && failure.is_none();
-        self.finish_observed_turn(task, generation, turn, end, failed, unexplained, effects, lifecycles)
+        self.finish_observed_turn(task, generation, turn, end, failed, unexplained, None, true, effects, lifecycles)
     }
 
     /// The wait `failure` asks for, when it asks for one.
@@ -1658,12 +1666,14 @@ impl DomainState {
         }
         let (end, failed) = failed_as_stop(self.observed_turn_end(task, turn, failure, failed).or_else(|| failure.map(TurnEnd::Refused)));
         let unexplained = end.is_none() && failure.is_none();
-        self.finish_observed_turn(task, generation, turn, end, failed, unexplained, effects, lifecycles)
+        self.finish_observed_turn(task, generation, turn, end, failed, unexplained, None, true, effects, lifecycles)
     }
 
+    /// The end of `turn`. An empty one is explained by `cause`, else by what the task owes, and
+    /// hands the node back its turn only when `may_wake`: otherwise it opens the case at once.
     #[allow(clippy::too_many_arguments)]
-    fn finish_observed_turn(&mut self, task: &TaskId, generation: u64, turn: &str,
-        end: Option<TurnEnd<'_>>, failed: Option<EmptyTurn>, unexplained: bool, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+    pub(crate) fn finish_observed_turn(&mut self, task: &TaskId, generation: u64, turn: &str,
+        end: Option<TurnEnd<'_>>, failed: Option<EmptyTurn>, unexplained: bool, cause: Option<EmptyTurn>, may_wake: bool, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
         let stalled = end.is_none();
         let card = if stalled { stalled_card_id(task, generation, turn) } else { turn_ended_card_id(task, generation, turn) };
         let paused = self.tasks.get(task).and_then(|task| task.agent_id.as_ref())
@@ -1679,18 +1689,18 @@ impl DomainState {
         };
         let awaits = awaits.or_else(|| (unexplained && self.disk_short && owes_work).then_some(TurnAwait::Machine));
         let empty = unexplained && awaits.is_none();
-        let wake = (empty && self.lifecycle(lifecycles, task)?.hands_back_an_empty_turn()).then(|| self.next_input(task));
+        let wake = (empty && may_wake && self.lifecycle(lifecycles, task)?.hands_back_an_empty_turn()).then(|| self.next_input(task));
         if wake.is_none() && awaits.is_none() {
             self.consume_notifications_read(task, generation, lifecycles)?;
         }
         let wakes = self.lifecycle(lifecycles, task)?.empty_turns() + 1;
-        let text = wake.as_ref().map(|_| failed.clone().unwrap_or_else(|| self.empty_turn(task)).wake_text_at(wakes));
+        let text = wake.as_ref().map(|_| cause.clone().or_else(|| failed.clone()).unwrap_or_else(|| self.empty_turn(task)).wake_text_at(wakes));
         let stalled = stalled && !self.stops_for_the_user(task);
         self.decide(lifecycles, task, LifecycleRecord::TurnEnded { turn: turn.into(), unheard_card: card.clone(), text, wake, awaits, stalled })?;
-        if empty && self.idle_after_merge(task, lifecycles)? {
+        if empty && cause.is_none() && self.idle_after_merge(task, lifecycles)? {
             self.end_post_merge(task, PostMergeEnd::TurnEnded, lifecycles)?;
         }
-        let owed = if empty { self.owed_step(task, self.lifecycle(lifecycles, task)?) } else { None };
+        let owed = if empty && cause.is_none() { self.owed_step(task, self.lifecycle(lifecycles, task)?) } else { None };
         if let Some(owed) = &owed {
             let wake = self.wake_for(task, lifecycles)?;
             let wakes = self.lifecycle(lifecycles, task)?.empty_turns() + 1;
@@ -1705,7 +1715,7 @@ impl DomainState {
         if self.lifecycle(lifecycles, task)?.cards().iter().any(|(required, _)| **required == card) {
             match end {
                 None => {
-                    let why = owed.or(failed).unwrap_or_else(|| self.empty_turn(task));
+                    let why = owed.or(cause).or(failed).unwrap_or_else(|| self.empty_turn(task));
                     self.open_stall_on(task, card, why, effects)?;
                 }
                 Some(end) => {
@@ -3087,6 +3097,8 @@ pub enum EmptyTurn {
     UnactedAnswer { card: InteractionId, need: String, said: String },
     /// The node's PR merged and it rests with the work it said runs after the merge, `reason`, owed.
     AfterMerge { reason: String },
+    /// The lifecycle disagreed with what the node's host or provider reported.
+    Contradicted(alondra_domain::Contradiction),
     /// The turn ended waiting for the tasks `waited` names, and nothing holds that wait any more,
     /// for what `why` says of each.
     WaitEnded { waited: String, why: String },
@@ -3106,6 +3118,8 @@ impl EmptyTurn {
             Self::UnrecordedValidation { task, round } => format!("You validate round {round} of task {task} and have recorded no result: record each one with record_validation, then deliver or send the work back with end_validation. {WAKE_LIMIT}"),
             Self::UnactedAnswer { card, need, said } => format!("You asked “{need}” (card {card}) and the user answered: “{said}”. That answer is final and already yours: act on it now. If your delivery changes, present it again with `present_result`; if it stands as it is, present it again as it is. {WAKE_LIMIT}"),
             Self::AfterMerge { reason } => format!("{} {WAKE_LIMIT}", post_merge_carry_on_instruction(reason)),
+            Self::Contradicted(alondra_domain::Contradiction::TurnEndUnapplied) => format!("Alondra could not read how your last turn ended, so it ended that turn for you. Check where you were and go on with your task: deliver your result with `present_result`, ask the user with `ask`, or wait through its Alondra tool. {WAKE_LIMIT}"),
+            Self::Contradicted(alondra_domain::Contradiction::HostLost) => format!("Your session was taken over by a new host. Check where you were and go on with your task; whatever you ran in the background ended and will not report back. {WAKE_LIMIT}"),
             Self::WaitEnded { waited, why } => format!("Your turn ended waiting for {waited}, and nothing holds that wait any more: {why}. \
 Go on with your task, or wait again with wait_for_tasks naming what you need.\n{WAKE_LIMIT}"),
             Self::SessionEnded { after_merge: Some(reason), .. } => format!("Your session was cut off when its host stopped. {} {WAKE_LIMIT}", post_merge_carry_on_instruction(reason)),
@@ -3128,6 +3142,8 @@ Go on with your task, or wait again with wait_for_tasks naming what you need.\n{
             Self::UnrecordedValidation { round, .. } => format!("It validates round {round} and has recorded no result of it."),
             Self::UnactedAnswer { card, need, said } => format!("Its delivery waits for the user's review. After presenting it, it asked the user “{need}” (card {card}), the user answered “{said}”. It took that answer and rested without acting on it."),
             Self::AfterMerge { reason } => format!("Its PR is merged and it rests with the work it said runs after the merge (“{reason}”) still owed."),
+            Self::Contradicted(alondra_domain::Contradiction::TurnEndUnapplied) => "Its provider kept ending turns in a way Alondra could not apply: Alondra ended the turn and woke the node, then gave it a new host that resumed its session, and it happened again.".to_owned(),
+            Self::Contradicted(alondra_domain::Contradiction::HostLost) => "No host stays with it: Alondra gave it new hosts that resumed its session and it lost them again.".to_owned(),
             Self::WaitEnded { waited, why } => format!("Its turn ended waiting for {waited}, and nothing holds that wait any more: {why}."),
             Self::SessionEnded { again, after_merge } => {
                 let ended = if *again {
@@ -3162,7 +3178,7 @@ pub const NATIVE_CONTEXT_EXCEEDED_WHY: &str = "Codex reports that this request e
 pub const FAILED_CODE_MAX: usize = 40;
 
 /// Why a root turn ended with a card for the user: something only they decide.
-enum TurnEnd<'a> {
+pub(crate) enum TurnEnd<'a> {
     Interrupted,
     Refused(&'a SdkApiFailure),
     /// Claude Code ended it as failed with this code.
