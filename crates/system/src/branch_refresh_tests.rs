@@ -380,7 +380,7 @@ fn merge_main_resolving(fixture: &Fixture, path: &str, text: &str) {
     run(&fixture.task, &["push", "--quiet", "origin", "task"]);
 }
 
-// spec: branch-update.derived-files/rebase-replays-the-task-commits
+// spec: branch-update.derived-files/rebase-after-merged-base-takes-a-merge-commit
 #[test]
 fn with_the_rebase_setting_a_branch_that_merged_the_base_by_hand_is_brought_up_to_date_when_only_ledgers_conflict() {
     let fixture = Fixture::new(&[(UNIT, Some("unit base\n")), (LIB, Some("fn refund() {}\n"))]);
