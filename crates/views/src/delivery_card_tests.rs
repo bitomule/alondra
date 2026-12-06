@@ -2,7 +2,7 @@
 //! sections, how each scenario reads folded and the line of files the specs ignore.
 use super::*;
 use alondra_domain_model::{
-    DeliveredCapture, DeliveredScenario, DeliveredSpec, DeliveredValidation, DeliveredVerdict, RoundItem, RoundState, ValidationKind, ValidationRound, ValidationState,
+    DeclaringTest, DeliveredCapture, DeliveredScenario, DeliveredSpec, DeliveredValidation, DeliveredVerdict, RoundItem, RoundState, ValidationKind, ValidationRound, ValidationState,
     ValidationVerdict,
 };
 
@@ -343,5 +343,32 @@ fn the_delivery_card_the_captures_show_matches_its_golden() {
     }
     for (spanish, (filename, expected)) in [(false, golden!("home-delivery-specs-tui.json")), (true, golden!("home-delivery-specs-es-tui.json"))] {
         assert_golden(filename, &captured_view("home", spanish, Client::Tui), expected);
+    }
+}
+
+fn weight(view: &View) -> usize {
+    serde_json::to_vec(view).unwrap().len()
+}
+
+fn card_head(view: &View) -> serde_json::Value {
+    let card = view.sections.iter().flat_map(|section| &section.items).find_map(|item| match item { Item::Card(card) => Some(card), _ => None }).expect("the card");
+    serde_json::to_value((&card.need, &card.actions)).unwrap()
+}
+
+#[test]
+fn a_delivery_with_a_huge_report_and_many_scenarios_still_opens_with_its_actions() {
+    let huge = "Report line that keeps going with some words.\n".repeat(40_000);
+    let scenarios: Vec<DeliveredScenario> = (0..1500).map(|n| {
+        let mut scenario = validated(&format!("s{n}"));
+        scenario.tests = (0..12).map(|t| DeclaringTest { path: format!("crates/x/src/t{t}.rs"), line: t, name: Some(format!("test {t} of {n}")), suites: (0..10).map(|s| format!("suite-{s}")).collect() }).collect();
+        scenario
+    }).collect();
+    let state = delivered(&huge, scenarios, 0, vec![]);
+    let mut live = LiveSnapshot::default();
+    live.pull_requests.push(LivePullRequest { id: "pr-1".into(), body: Some(huge.clone()), url: Some("https://github.com/example/repo/pull/1".into()), fetched: true, ..Default::default() });
+    let small = card_head(&card(&delivered("Summary", vec![validated("s0")], 0, vec![]), Client::Tui, Lang::Es));
+    for (view, name) in [(card(&state, Client::Tui, Lang::Es), "plain"), (render(&state, &live, Client::Ios, Lang::Es, "card:i-3", ""), "ios")] {
+        assert!(weight(&view) < 300 * 1024, "{name}: {} bytes", weight(&view));
+        assert_eq!(card_head(&view), small, "{name}: the card itself is never cut");
     }
 }
