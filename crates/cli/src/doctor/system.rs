@@ -114,6 +114,10 @@ pub trait System {
     /// Writes the projects folder into `options.toml`, creating the folder if missing.
     fn set_projects(&self, folder: &Path) -> Result<()>;
     fn exists(&self, path: &Path) -> bool;
+    /// The `merge.alondra-ledger.driver` of the clone the command runs in, when it registers one.
+    fn ledger_driver(&self) -> Option<String> {
+        None
+    }
     fn mac(&self) -> MacInfo;
     fn health(&self) -> Result<Value, String>;
     fn devices(&self) -> Option<Vec<Value>>;
@@ -441,6 +445,13 @@ impl System for Real {
 
     fn exists(&self, path: &Path) -> bool {
         path.is_file()
+    }
+
+    fn ledger_driver(&self) -> Option<String> {
+        let folder = self.cwd();
+        output("git", &["-C", &folder.display().to_string(), "config", "--get", "merge.alondra-ledger.driver"], Duration::from_secs(5))
+            .map(|line| line.trim().to_owned())
+            .filter(|line| !line.is_empty())
     }
 
     fn mac(&self) -> MacInfo {

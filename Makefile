@@ -167,9 +167,10 @@ setup: brew-guard install
 	ALONDRA_BIN=$(BIN) $(BIN)/alondra doctor --fix --no-input
 
 # Lets git join two versions of a specs ledger entry instead of stopping on them (.gitattributes).
+DRIVER ?= $(shell brew --prefix alondra 2>/dev/null)/bin/alondra
+
 ledger-merge-driver:
-	git config merge.alondra-ledger.name "Join the entries of the specs ledger"
-	git config merge.alondra-ledger.driver "$(BIN)/alondra spec merge-ledger %O %A %B %P"
+	$(DRIVER) spec register-merge-driver $(DRIVER)
 
 no-holds:
 	@holds=$$(curl -s --max-time 3 http://127.0.0.1:47800/v1/health | sed -n 's/.*"holds":\([0-9]*\).*/\1/p'); \
