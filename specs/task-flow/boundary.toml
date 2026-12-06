@@ -61,6 +61,24 @@ tests = ["crates/domain-rules/src/host_state_tests.rs"]
 timeout_minutes = 60
 
 [[suite]]
+id = "lost-signals"
+run = ["bazelisk", "test", "//crates/domain-rules:domain_rules_test"]
+tests = ["crates/domain-rules/src/lost_signal_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "no-wake-deadline"
+run = ["bazelisk", "test", "//crates/daemon-engine:daemon_engine_test"]
+tests = ["crates/daemon-engine/src/obligation_watch/tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "wake-on-idle"
+run = ["bazelisk", "test", "//crates/engine-sdk:engine_sdk_engine_test"]
+tests = ["crates/engine-sdk/src/sdk_owner/untaken_tests.rs"]
+timeout_minutes = 90
+
+[[suite]]
 id = "claude-host-state"
 run = ["bazelisk", "test", "//agent-host:sdk_test"]
 tests = ["agent-host/session.test.mjs"]
@@ -129,5 +147,5 @@ timeout_minutes = 60
 [[suite]]
 id = "scenarios"
 run = ["bazelisk", "test", "//crates/scenarios:scenarios_test"]
-tests = ["crates/scenarios/cases/requesting-changes-on-a-delivery-takes-the-task-out-of-review/scenario.toml", "crates/scenarios/cases/a-node-waiting-on-a-cancelled-task-is-told-and-goes-on/scenario.toml", "crates/scenarios/cases/claude-result-dropped-turn-closes/scenario.toml", "crates/scenarios/cases/turn-end-refused-by-domain/scenario.toml", "crates/scenarios/cases/codex-turn-completed-unknown-status/scenario.toml", "crates/scenarios/cases/three-contradictions-open-a-case/scenario.toml", "crates/scenarios/cases/merge-of-resting-node-takes-over-once/scenario.toml", "crates/scenarios/cases/claude-stream-ends-without-result/scenario.toml", "crates/scenarios/cases/adopted-host-has-no-turn/scenario.toml", "crates/scenarios/cases/held-input-vanished/scenario.toml", "crates/scenarios/cases/host-storage-uncertain/scenario.toml", "crates/scenarios/cases/unapplied-evidence-asks-the-host/scenario.toml", "crates/scenarios/cases/orchestrator-skips-a-case/scenario.toml"]
+tests = ["crates/scenarios/cases/requesting-changes-on-a-delivery-takes-the-task-out-of-review/scenario.toml", "crates/scenarios/cases/a-node-waiting-on-a-cancelled-task-is-told-and-goes-on/scenario.toml", "crates/scenarios/cases/claude-result-dropped-turn-closes/scenario.toml", "crates/scenarios/cases/turn-end-refused-by-domain/scenario.toml", "crates/scenarios/cases/codex-turn-completed-unknown-status/scenario.toml", "crates/scenarios/cases/three-contradictions-open-a-case/scenario.toml", "crates/scenarios/cases/merge-of-resting-node-takes-over-once/scenario.toml", "crates/scenarios/cases/claude-stream-ends-without-result/scenario.toml", "crates/scenarios/cases/adopted-host-has-no-turn/scenario.toml", "crates/scenarios/cases/held-input-vanished/scenario.toml", "crates/scenarios/cases/host-storage-uncertain/scenario.toml", "crates/scenarios/cases/unapplied-evidence-asks-the-host/scenario.toml", "crates/scenarios/cases/orchestrator-skips-a-case/scenario.toml", "crates/scenarios/cases/owner-panics-mid-turn/scenario.toml", "crates/scenarios/cases/work-ended-nobody-woke/scenario.toml", "crates/scenarios/cases/force-stop-control-lost/scenario.toml"]
 timeout_minutes = 60
