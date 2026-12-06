@@ -77,38 +77,48 @@ fn plan(request: &RefreshRequest) -> Result<Planned, String> {
     }
     let derived = Derived::at(root, &base_tip)?;
     let mut taken = BTreeSet::new();
-    let new_head = match request.method {
-        BranchUpdate::Merge => {
-            let fork = line(&git(root, &["merge-base", &request.head, &base_tip])?);
-            let merged = merge(root, None, &request.head, &base_tip)?.with(derived.ledger_apart(root, &fork, &request.head, &base_tip)?);
-            let task = TaskChange { from: &fork, to: &request.head };
-            let tree = match resolve(root, &merged, &base_tip, &task, &derived, &mut taken)? {
-                Ok(tree) => tree,
-                Err(conflicted) => return Ok(Planned::NotDerived { conflicted }),
-            };
-            let message = format!("Merge {} into {}", request.base, request.head_ref);
-            line(&git(root, &["commit-tree", &tree, "-p", &request.head, "-p", &base_tip, "-m", &message])?)
-        }
-        BranchUpdate::Rebase => {
-            let mut onto = base_tip.clone();
-            let commits = git(root, &["rev-list", "--reverse", "--topo-order", "--no-merges", &format!("{base_tip}..{}", request.head)])?;
-            for commit in String::from_utf8_lossy(&commits).lines().filter(|line| !line.is_empty()) {
-                let parent = format!("{commit}^");
-                let merged = merge(root, Some(&parent), &onto, commit)?.with(derived.ledger_apart(root, &parent, &onto, commit)?);
-                let task = TaskChange { from: &parent, to: commit };
-                let tree = match resolve(root, &merged, &onto, &task, &derived, &mut taken)? {
-                    Ok(tree) => tree,
-                    Err(conflicted) => return Ok(Planned::NotDerived { conflicted }),
-                };
-                if tree == line(&git(root, &["rev-parse", &format!("{onto}^{{tree}}")])?) {
-                    continue;
-                }
-                onto = replay(root, commit, &tree, &onto)?;
-            }
-            onto
-        }
+    let merges = !git(root, &["rev-list", "--merges", "--max-count=1", &format!("{base_tip}..{}", request.head)])?.is_empty();
+    let replayable = request.method == BranchUpdate::Rebase && !merges;
+    let outcome = if replayable { rebase(root, request, &base_tip, &derived, &mut taken)? } else { merge_in(root, request, &base_tip, &derived, &mut taken)? };
+    let new_head = match outcome {
+        Ok(new_head) => new_head,
+        Err(conflicted) => return Ok(Planned::NotDerived { conflicted }),
     };
     Ok(Planned::Ready(Refresh { new_head, base_tip, taken: taken.into_iter().collect() }))
+}
+
+/// A merge commit holds the hand-made resolutions of earlier conflicts with the base, which
+/// replaying the other commits one by one would lose and conflict on again, so a branch that merged
+/// its base is brought up to date with a merge whatever the setting.
+fn merge_in(root: &Path, request: &RefreshRequest, base_tip: &str, derived: &Derived, taken: &mut BTreeSet<String>) -> Result<Result<String, Vec<String>>, String> {
+    let fork = line(&git(root, &["merge-base", &request.head, base_tip])?);
+    let merged = merge(root, None, &request.head, base_tip)?.with(derived.ledger_apart(root, &fork, &request.head, base_tip)?);
+    let task = TaskChange { from: &fork, to: &request.head };
+    let tree = match resolve(root, &merged, base_tip, &task, derived, taken)? {
+        Ok(tree) => tree,
+        Err(conflicted) => return Ok(Err(conflicted)),
+    };
+    let message = format!("Merge {} into {}", request.base, request.head_ref);
+    Ok(Ok(line(&git(root, &["commit-tree", &tree, "-p", &request.head, "-p", base_tip, "-m", &message])?)))
+}
+
+fn rebase(root: &Path, request: &RefreshRequest, base_tip: &str, derived: &Derived, taken: &mut BTreeSet<String>) -> Result<Result<String, Vec<String>>, String> {
+    let mut onto = base_tip.to_owned();
+    let commits = git(root, &["rev-list", "--reverse", "--topo-order", &format!("{base_tip}..{}", request.head)])?;
+    for commit in String::from_utf8_lossy(&commits).lines().filter(|line| !line.is_empty()) {
+        let parent = format!("{commit}^");
+        let merged = merge(root, Some(&parent), &onto, commit)?.with(derived.ledger_apart(root, &parent, &onto, commit)?);
+        let task = TaskChange { from: &parent, to: commit };
+        let tree = match resolve(root, &merged, &onto, &task, derived, taken)? {
+            Ok(tree) => tree,
+            Err(conflicted) => return Ok(Err(conflicted)),
+        };
+        if tree == line(&git(root, &["rev-parse", &format!("{onto}^{{tree}}")])?) {
+            continue;
+        }
+        onto = replay(root, commit, &tree, &onto)?;
+    }
+    Ok(Ok(onto))
 }
 
 /// The worktree is clean and checked out at `head`.
