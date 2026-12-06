@@ -168,7 +168,7 @@ body = "Partial refunds work."
 scenarios = ["billing.partial/part"]
 refused = "pr_branch_updated"
 naming_head = 7
-says = ["specs/ledger/billing/suites/unit.toml", "took main's version"]
+says = ["specs/ledger/billing/suites/unit.toml", "were resolved with main"]
 
 [[step]]
 do = "checkpoint"

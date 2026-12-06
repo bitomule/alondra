@@ -29,7 +29,13 @@ pub async fn isolate(cwd: &Path, slug: &str, known: Option<&Path>, pr_head: Opti
 }
 
 pub async fn isolate_in(cwd: &Path, slug: &str, known: Option<&Path>, pr_head: Option<&str>, root: Option<&alondra_core::options::WorktreesRoot>) -> Result<Workplace, LaunchError> {
-    let workplace = choose(cwd, slug, known, pr_head, root).await?;
+    isolate_with(cwd, slug, known, pr_head, root, alondra_host::brew::own_cli().as_deref()).await
+}
+
+/// `isolate_in`, registering `cli` as the ledger merge driver of a repository with specs in which
+/// it makes a worktree.
+pub async fn isolate_with(cwd: &Path, slug: &str, known: Option<&Path>, pr_head: Option<&str>, root: Option<&alondra_core::options::WorktreesRoot>, cli: Option<&Path>) -> Result<Workplace, LaunchError> {
+    let workplace = choose(cwd, slug, known, pr_head, root, cli).await?;
     if main_checkout(workplace.dir()) {
         return Err(LaunchError::Workspace(format!(
             "{} is the main checkout of a repository, and no node works there: Alondra could not give it a worktree of its own",
@@ -245,7 +251,7 @@ fn reusable(top: &Path, slug: &str, known: Option<&Path>, pr_head: Option<&str>,
         }).map(|(dir, _)| dir.clone()))
 }
 
-async fn choose(cwd: &Path, slug: &str, known: Option<&Path>, pr_head: Option<&str>, root: Option<&alondra_core::options::WorktreesRoot>) -> Result<Workplace, LaunchError> {
+async fn choose(cwd: &Path, slug: &str, known: Option<&Path>, pr_head: Option<&str>, root: Option<&alondra_core::options::WorktreesRoot>, cli: Option<&Path>) -> Result<Workplace, LaunchError> {
     if let Some(root) = root
         && (cwd.starts_with(&root.path) || known.is_some_and(|path| path.starts_with(&root.path))) {
         crate::worktrees_root::ready(root).await.map_err(LaunchError::Storage)?;
@@ -276,6 +282,7 @@ async fn choose(cwd: &Path, slug: &str, known: Option<&Path>, pr_head: Option<&s
         crate::worktrees_root::ready(&storage.root).await.map_err(LaunchError::Storage)?;
         let dir = make_at(&top, slug, known.to_path_buf(), Some(storage)).await?;
         include_ignored(&top, &dir).await;
+        register_ledger_driver(&top, &dir, cli).await;
         return Ok(Workplace::Made(within(dir, &inside)));
     }
     let (dir, storage) = match root {
@@ -290,7 +297,15 @@ async fn choose(cwd: &Path, slug: &str, known: Option<&Path>, pr_head: Option<&s
     };
     let dir = make_at(&top, slug, dir, storage).await?;
     include_ignored(&top, &dir).await;
+    register_ledger_driver(&top, &dir, cli).await;
     Ok(Workplace::Made(within(dir, &inside)))
+}
+
+/// Registers the ledger merge driver of the repository; a failure is logged and never stops the task.
+async fn register_ledger_driver(top: &Path, worktree: &Path, cli: Option<&Path>) {
+    if let Err(why) = crate::ledger_driver::register(top, worktree, cli).await {
+        log!("{why}");
+    }
 }
 
 /// Copies into a new worktree the files of the main checkout that git ignores and `.worktreeinclude`

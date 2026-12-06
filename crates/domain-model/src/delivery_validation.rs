@@ -196,12 +196,12 @@ pub fn presentation_conflicts(state: &DomainState, task_id: &TaskId, url: &str, 
 }
 
 /// Why the presentation is refused once Alondra brought the conflicting pull request `url` up to
-/// date with `base` at `head`, taking `base`'s version of the derived files `taken`.
+/// date with `base` at `head`, resolving the derived files `taken` in conflict with `base`.
 pub fn presentation_brought_up_to_date(url: &str, base: &str, head: &str, taken: &[String]) -> DomainError {
     DomainError::new("pr_branch_updated", format!("{url} conflicted with {base} only in derived files ({}), so Alondra brought its branch up to date \
-        with {base} itself and took {base}'s version of them: the branch and your worktree are now at {head}. Nothing was presented and there is \
-        nothing to resolve: present the PR again with present_result and head {head}. If an entry taken from {base} no longer holds there, the \
-        presentation lists it to validate again.", listed(taken)))
+        with {base} itself: the derived files in conflict were resolved with {base}, and the branch and your worktree are now at {head}. Nothing was \
+        presented and there is nothing to resolve: present the PR again with present_result and head {head}. If a ledger entry no longer holds there, \
+        the presentation lists it to validate again.", listed(taken)))
 }
 
 fn validator_conflicts_text(url: &str, base: &str) -> String {

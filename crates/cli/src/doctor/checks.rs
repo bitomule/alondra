@@ -650,20 +650,10 @@ fn run_service(env: &Env) -> Option<Outcome> {
     Some(service_check(&env.sys.service()))
 }
 
-/// The program of the merge driver a clone registered, from its git configuration line
-/// (`<program> spec merge-ledger %O %A %B %P`); the program may be single-quoted.
-pub fn driver_program(driver: &str) -> Option<String> {
-    let driver = driver.trim();
-    if let Some(quoted) = driver.strip_prefix('\'') {
-        return quoted.split_once('\'').map(|(program, _)| program.to_owned());
-    }
-    driver.split_whitespace().next().map(str::to_owned)
-}
-
 /// A clone whose registered merge driver runs a program that is not there: git cannot join the
 /// ledger and stops on it. A clone with no driver, or one whose program exists, says nothing.
 pub fn ledger_driver_check(driver: Option<&str>, exists: impl Fn(&Path) -> bool) -> Option<Outcome> {
-    let program = driver_program(driver?)?;
+    let program = alondra_host::ledger_driver::program(driver?)?;
     if exists(Path::new(&program)) {
         return None;
     }

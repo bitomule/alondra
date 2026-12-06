@@ -189,13 +189,15 @@ fn resolve(root: &Path, merged: &Merged, side: &str, task: &TaskChange, derived:
     }
     let index = line(&git(root, &["rev-parse", "--path-format=absolute", "--git-path", "alondra-refresh-index"])?);
     let _ = std::fs::remove_file(&index);
-    let result = rewrite(root, &index, merged, side, task);
+    let result = rewrite(root, &index, merged, side, task, derived);
     let _ = std::fs::remove_file(&index);
     taken.extend(merged.conflicted.iter().cloned());
     result.map(Ok)
 }
 
-fn rewrite(root: &Path, index: &str, merged: &Merged, side: &str, task: &TaskChange) -> Result<String, String> {
+/// Every conflicted path as `side` has it, except what the task deleted, which stays deleted, and
+/// the ledger entries both versions of which the engine can read, which become their join.
+fn rewrite(root: &Path, index: &str, merged: &Merged, side: &str, task: &TaskChange, derived: &Derived) -> Result<String, String> {
     let env = [("GIT_INDEX_FILE", index)];
     with_env(root, &["read-tree", &merged.tree], &env)?;
     for path in &merged.conflicted {
@@ -207,7 +209,11 @@ fn rewrite(root: &Path, index: &str, merged: &Merged, side: &str, task: &TaskCha
         let entry = String::from_utf8_lossy(&entry);
         match entry.split_once('\t').map(|(meta, _)| meta.split(' ').collect::<Vec<_>>()) {
             Some(meta) if meta.len() == 3 => {
-                let info = format!("{},{},{path}", meta[0], meta[2]);
+                let object = match derived.ledger(path) {
+                    true => joined_blob(root, index, path, task.to, side)?.unwrap_or_else(|| meta[2].to_owned()),
+                    false => meta[2].to_owned(),
+                };
+                let info = format!("{},{object},{path}", meta[0]);
                 with_env(root, &["update-index", "--add", "--cacheinfo", &info], &env)?;
             }
             _ => {
@@ -216,6 +222,22 @@ fn rewrite(root: &Path, index: &str, merged: &Merged, side: &str, task: &TaskCha
         }
     }
     Ok(line(&with_env(root, &["write-tree"], &env)?))
+}
+
+/// The object of the ledger entry at `path` that the engine joins out of the task's version (first)
+/// and the base's, or `None` when either is missing or the engine cannot read it.
+fn joined_blob(root: &Path, index: &str, path: &str, task: &str, base: &str) -> Result<Option<String>, String> {
+    let version = |revision: &str| -> Result<Option<Vec<u8>>, String> {
+        let run = run_git(root, &["cat-file", "blob", &format!("{revision}:{path}")], &[], LOCAL_LIMIT)?;
+        Ok(run.success.then_some(run.stdout))
+    };
+    let (Some(ours), Some(theirs)) = (version(task)?, version(base)?) else { return Ok(None) };
+    let Ok(joined) = specs::engine::join_entries(path, &ours, &theirs) else { return Ok(None) };
+    let staged = format!("{index}.joined");
+    std::fs::write(&staged, joined).map_err(|error| format!("the joined entry could not be written: {error}"))?;
+    let written = with_env(root, &["hash-object", "-w", "--no-filters", "--", &staged], &[]);
+    let _ = std::fs::remove_file(&staged);
+    written.map(|object| Some(line(&object)))
 }
 
 /// `commit` again with `tree` on top of `parent`, with its author, date and message.

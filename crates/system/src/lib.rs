@@ -19,6 +19,7 @@ pub mod codex_credentials;
 pub mod disk;
 pub mod hook_socket;
 pub mod launch_worktree;
+pub mod ledger_driver;
 pub mod local_network;
 pub mod machine;
 pub mod plugins;
