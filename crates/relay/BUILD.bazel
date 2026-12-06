@@ -31,7 +31,7 @@ low_opt_rust_test(
     size = "small",
     visibility = ["//apple/Data/Feed:__pkg__"],
     srcs = glob(["src/**/*.rs"], exclude = ["src/main.rs"]) + ["//crates:test_support.rs"],
-    compile_data = glob(["migrations/*.sql", "tests/fixtures/**"]) + ["//fixtures/push", "//:docs/architecture/push-fields.md", "//:web/react-router.config.ts"],
+    compile_data = glob(["migrations/*.sql", "tests/fixtures/**"]) + ["//fixtures/push", "//:docs/architecture/push-fields.md"],
     crate_name = "alondra_relay",
     crate_root = "src/lib.rs",
     edition = "2024",
