@@ -36,7 +36,15 @@ impl DomainState {
     pub fn task_failure(&self, task: &TaskId) -> Option<ReportedFailure> {
         let mut paused = false;
         let mut failure = None;
-        for record in self.lifecycle_journal.get(task)? {
+        let read;
+        let journal = match self.lifecycle_journal.get(task) {
+            Some(resident) => resident,
+            None => {
+                read = self.lifecycle_journal.read(task).ok()?;
+                &read
+            }
+        };
+        for record in journal {
             match record {
                 LifecycleRecord::Paused { card, .. } if self.interactions.get(card).is_some_and(|card| matches!(card.system_card, Some(SystemCard::NodePause { pause: NodePauseKind::User, .. }))) => paused = true,
                 LifecycleRecord::Resumed { .. } | LifecycleRecord::PauseEnded { .. } => paused = false,
