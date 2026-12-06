@@ -3101,7 +3101,8 @@ impl EmptyTurn {
             Self::UnactedAnswer { card, need, said } => format!("You asked “{need}” (card {card}) and the user answered: “{said}”. That answer is final and already yours: act on it now. If your delivery changes, present it again with `present_result`; if it stands as it is, present it again as it is. {WAKE_LIMIT}"),
             Self::AfterMerge { reason } => format!("{} {WAKE_LIMIT}", post_merge_carry_on_instruction(reason)),
             Self::Contradicted(alondra_domain::Contradiction::TurnEndUnapplied) => format!("Alondra could not read how your last turn ended, so it ended that turn for you. Check where you were and go on with your task: deliver your result with `present_result`, ask the user with `ask`, or wait through its Alondra tool. {WAKE_LIMIT}"),
-            Self::Contradicted(alondra_domain::Contradiction::HostLost) => format!("Your session was taken over by a new host. Check where you were and go on with your task; whatever you ran in the background ended and will not report back. {WAKE_LIMIT}"),
+            Self::Contradicted(alondra_domain::Contradiction::TurnClosedByHost) => format!("Your session had no turn running while Alondra still counted your last turn as running, so it ended that turn for you. Check where you were and go on with your task: deliver your result with `present_result`, ask the user with `ask`, or wait through its Alondra tool. {WAKE_LIMIT}"),
+            Self::Contradicted(_) => format!("Your session was taken over by a new host. Check where you were and go on with your task; whatever you ran in the background ended and will not report back. {WAKE_LIMIT}"),
             Self::WaitEnded { waited, why } => format!("Your turn ended waiting for {waited}, and nothing holds that wait any more: {why}. \
 Go on with your task, or wait again with wait_for_tasks naming what you need.\n{WAKE_LIMIT}"),
         }
@@ -3123,6 +3124,12 @@ Go on with your task, or wait again with wait_for_tasks naming what you need.\n{
             Self::AfterMerge { reason } => format!("Its PR is merged and it rests with the work it said runs after the merge (“{reason}”) still owed."),
             Self::Contradicted(alondra_domain::Contradiction::TurnEndUnapplied) => "Its provider kept ending turns in a way Alondra could not apply: Alondra ended the turn and woke the node, then gave it a new host that resumed its session, and it happened again.".to_owned(),
             Self::Contradicted(alondra_domain::Contradiction::HostLost) => "No host stays with it: Alondra gave it new hosts that resumed its session and it lost them again.".to_owned(),
+            Self::Contradicted(alondra_domain::Contradiction::NeverOpened) => "Its session never opens: its provider's process failed to start or ended before it was ready, again with a new host.".to_owned(),
+            Self::Contradicted(alondra_domain::Contradiction::InputVanished) => "Its host keeps losing the message Alondra hands it: Alondra handed it again and gave it a new host, and the message was lost again.".to_owned(),
+            Self::Contradicted(alondra_domain::Contradiction::StreamEndedMidTurn) => "Its provider keeps ending its session in the middle of a turn: Alondra gave it new hosts that resumed its session and it happened again.".to_owned(),
+            Self::Contradicted(alondra_domain::Contradiction::NativeGone) => "Its provider's process keeps exiting while it works: Alondra gave it new hosts that resumed its session and it happened again.".to_owned(),
+            Self::Contradicted(alondra_domain::Contradiction::HostUnreliable) => "Its host keeps failing to record what it does: Alondra gave it new hosts that resumed its session and it happened again.".to_owned(),
+            Self::Contradicted(alondra_domain::Contradiction::TurnClosedByHost) => "Its session keeps running no turn while Alondra counts one as running: Alondra ended the turn and woke the node, then gave it a new host that resumed its session, and it happened again.".to_owned(),
             Self::WaitEnded { waited, why } => format!("Its turn ended waiting for {waited}, and nothing holds that wait any more: {why}."),
         }
     }

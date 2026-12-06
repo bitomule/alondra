@@ -222,6 +222,9 @@ struct Peer {
     seen: Arc<Mutex<Seen>>,
     activity: Activity,
     hosts: usize,
+    /// What starts the provider's hosts, and the provider: a daemon that starts over takes them up.
+    launcher: Launcher,
+    provider: alondra_core::accounts::Provider,
 }
 
 /// Only a hang ends a wait for the hosts: a run whose hosts stop short of their transcripts fails
@@ -324,7 +327,7 @@ async fn execute(
         let (seen, activity) = (peer.seen.clone(), peer.activity.clone());
         let launcher = Launcher::new(peer);
         let backend = native_backend(&config.home, *provider).map_err(|e| invalid(&e))?;
-        (launcher, Backend::Given(Some(backend)), Some(Peer { seen, activity, hosts: transcripts.len() }))
+        (launcher.clone(), Backend::Given(Some(backend)), Some(Peer { seen, activity, hosts: transcripts.len(), launcher, provider: *provider }))
     } else {
         let edge = ClaudeEdge::new(&config.home, leaks.clone());
         edge.set_context_window(scenario.world.context_window);
@@ -1036,8 +1039,8 @@ impl Context<'_> {
             Step::NodeEnd { task } => {
                 self.command(index, Actor::System, Command::RecordNodeEnd { task_id: task.clone().into(), end: NodeEnd::Closed, agent_id: Some(agent_of(task).into()) })?;
             }
-            Step::Restart { lose, full_disk } => self.restart(index, lose, full_disk, None).await?,
-            Step::Update => self.restart(index, &[], &[], Some(alondra_engine_sdk::sdk_owner::backend::this_release())).await?,
+            Step::Restart { lose, full_disk, uncertain } => self.restart(index, lose, full_disk, uncertain, None).await?,
+            Step::Update => self.restart(index, &[], &[], &[], Some(alondra_engine_sdk::sdk_owner::backend::this_release())).await?,
             Step::HostCanStart { task } => self.edge(index)?.set_startable(task, true),
             Step::HistoryLost { task } => self.edge(index)?.forget_history(task).map_err(|why| Self::failed(index, why))?,
             Step::WriteHome { files } => {
@@ -1528,7 +1531,7 @@ impl Context<'_> {
     /// an update installs one (its hosts are files of their own), and takes the hosts over. The
     /// hosts of `lose` die with the first daemon, and no new one can start for their tasks; those of
     /// `full_disk` die leaving their last event in their journal twice.
-    async fn restart(&mut self, index: usize, lose: &[String], full_disk: &[String], release: Option<String>) -> Result<(), ScenarioError> {
+    async fn restart(&mut self, index: usize, lose: &[String], full_disk: &[String], uncertain: &[String], release: Option<String>) -> Result<(), ScenarioError> {
         if let Some(old) = self.daemon.take() {
             old.tasks.abort();
             let domain = old.domain.clone();
@@ -1538,6 +1541,9 @@ impl Context<'_> {
         for _ in 0..64 {
             tokio::task::yield_now().await;
         }
+        for task in uncertain {
+            self.edge(index)?.mark_storage_uncertain(task);
+        }
         for task in lose {
             let edge = self.edge(index)?;
             if full_disk.contains(task) {
@@ -1546,13 +1552,14 @@ impl Context<'_> {
             edge.kill(task);
             edge.set_startable(task, false);
         }
-        let backend = match (&self.claude, self.peer.is_some()) {
+        let backend = match (&self.claude, &self.peer) {
             (Some(edge), _) => {
                 let release = release.unwrap_or_else(|| self.scenario.world.release.clone());
                 let launcher = Launcher::new(edge.clone());
                 Some(claude_backend(&self.config.home, &release, edge.io_timeout_seconds()).map(|backend| (launcher, backend)).map_err(|e| Self::failed(index, e))?)
             }
-            (None, _) => None,
+            (None, Some(peer)) => Some((peer.launcher.clone(), native_backend(&self.config.home, peer.provider).map_err(|e| Self::failed(index, e))?)),
+            (None, None) => None,
         };
         let (launcher, backend) = match backend {
             Some((launcher, backend)) => (launcher, Backend::Given(Some(backend))),

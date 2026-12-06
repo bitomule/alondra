@@ -629,6 +629,15 @@ impl ClaudeModel {
         lock(&self.0.sessions).insert(session.to_lowercase(), prompts);
     }
 
+    /// The host of `task` cannot tell whether what it last wrote landed, and marks its folder
+    /// `uncertain`, as its journal does; it lives on.
+    pub fn mark_storage_uncertain(&self, task: &str) {
+        let Some(host) = self.running(task) else { return };
+        if let Err(why) = std::fs::write(host.bootstrap.state_dir.join("uncertain"), b"") {
+            self.troubled(format!("marking the storage of {task}'s host uncertain: {why}"));
+        }
+    }
+
     /// The process of `task`'s host dies, with whatever it started.
     pub fn kill(&self, task: &str) {
         if let Some(host) = self.running(task) {

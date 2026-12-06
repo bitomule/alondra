@@ -174,6 +174,12 @@ impl Normalization {
         }
         Ok(Self { facts, checkpoint, context: vec![] })
     }
+    /// The same checkpoint with `fact` after the facts it holds.
+    pub fn with_fact(mut self, fact: Observation) -> std::result::Result<Self, AdapterError> {
+        if self.facts.len() >= 256 { return Err(AdapterError::InvalidObservation); }
+        self.facts.push(fact);
+        Ok(self)
+    }
 
     /// Public final messages and tool results; private reasoning and transport metadata never
     /// belong here. The application stores these before committing this checkpoint.
@@ -329,6 +335,9 @@ pub enum ObservedFact {
     Unapplied {
         evidence: alondra_domain::Evidence,
     },
+    /// The host's own account of its session: the domain checks it against what the task's record
+    /// expects, and recovers when they disagree.
+    HostState(alondra_provider_contract::HostReport),
     /// Claude asks for the decision its host persisted at `epoch`: the domain asks the user or
     /// decides it by its own rules.
     Asked {
@@ -385,6 +394,7 @@ impl ObservedFact {
             | Self::McpToolFailed
             | Self::ContinuationRequested { .. }
             | Self::Reconciled { .. }
+            | Self::HostState(_)
             | Self::Usage(_) => 0,
             Self::Settled { answered: true, continued: true, .. } => 2,
             _ => 1,
@@ -461,6 +471,7 @@ fn domain_fact(fact: &Observation) -> Result<ObservedFact> {
         Observation::Usage(report) => return Ok(ObservedFact::Usage(report.clone())),
         Observation::TransportLost | Observation::ResourceReleased => return Ok(ObservedFact::Unapplied { evidence: alondra_domain::Evidence::Transport }),
         Observation::UnreadTurnEnd => return Ok(ObservedFact::Unapplied { evidence: alondra_domain::Evidence::TurnEnd }),
+        Observation::HostState(report) => return Ok(ObservedFact::HostState(report.clone())),
     }))
 }
 

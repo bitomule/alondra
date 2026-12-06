@@ -4236,6 +4236,11 @@ pub(crate) fn apply(
             domain.task(task_id)?;
             domain.record_unapplied_evidence(task_id, *generation, *evidence, effects, lifecycles)?;
         }
+        Command::RecordHostState { task_id, generation, state, handed } => {
+            system(actor)?;
+            domain.task(task_id)?;
+            domain.record_host_state(task_id, *generation, state, handed.as_deref(), effects, lifecycles)?;
+        }
         Command::RecordTaskStages { task_id, staged, reason, selections } => {
             record_task_stages(domain, actor, task_id, *staged, reason, selections)?;
         }

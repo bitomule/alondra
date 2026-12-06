@@ -50,6 +50,7 @@ impl Canon {
             }
             ObservedFact::ModelAnswered => "ModelAnswered".into(),
             ObservedFact::Unapplied { evidence } => format!("Unapplied({evidence:?})"),
+            ObservedFact::HostState(report) => format!("HostState({:?}, turn_open={})", report.native, report.turn_open),
             ObservedFact::Asked { request, epoch, kind, response, .. } => {
                 let response = match response {
                     DecisionResponse::Live => "live",

@@ -73,3 +73,8 @@ written-answer-waiting-for-a-slot-reads-as-the-answer	0.48
 delivered-task-whose-session-history-is-gone-starts-a-new-one	2.23
 a-record-alondra-could-not-check-leaves-once-it-adds-the-open-pull-request	3.30
 moving-a-resting-task-to-another-account-leaves-no-card	2.00
+held-input-vanished	0.16
+adopted-host-has-no-turn	1.35
+unapplied-evidence-asks-the-host	0.21
+claude-stream-ends-without-result	0.19
+host-storage-uncertain	1.37

@@ -1098,6 +1098,7 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
             }
         }
         driver.sealed();
+        driver.check_storage()?;
         let read = driver.domain.read();
         driver.awaiting = read.state().lifecycle_of(&task).ok()
             .filter(|lifecycle| !lifecycle.held_by_pause())
@@ -2041,10 +2042,13 @@ impl Driver {
 
     /// The provider explicitly refused an input: the domain already sent the same text again as a
     /// new input, with no card. When the provider refuses that one too, the owner fails: a host
-    /// that resumes the same session takes this one's place.
+    /// that resumes the same session takes this one's place. An input the host lost and the
+    /// lifecycle hands again itself was never refused.
     fn provider_refusals_since(&mut self, journaled: usize) -> Result<(), Failed> {
-        let resent: Vec<(String, String)> = self.domain.read().state().lifecycle_journal.get(&self.task).into_iter().flat_map(|journal| journal.since(journaled))
-            .filter_map(|record| match record {
+        let records: Vec<LifecycleRecord> = self.domain.read().state().lifecycle_journal.get(&self.task).into_iter().flat_map(|journal| journal.since(journaled)).cloned().collect();
+        let resent: Vec<(String, String)> = records.iter().enumerate()
+            .filter_map(|(at, record)| match record {
+                LifecycleRecord::HandoffResent { .. } if at > 0 && matches!(records[at - 1], LifecycleRecord::Contradicted { recovery: RecoveryRecord::HandAgain, .. }) => None,
                 LifecycleRecord::HandoffResent { input, resent, .. } => Some((input.clone(), resent.clone())),
                 _ => None,
             })
@@ -2158,7 +2162,46 @@ impl Driver {
         if !unrecorded.is_empty() {
             log!("the SDK owner of {} keeps its host after an observation omitted lifecycle reactions: {}", self.task, unrecorded.join("; "));
         }
+        self.ask_state_after_unapplied(journaled, generation, batch.cursor)?;
         Ok(acceptance)
+    }
+
+    /// What the provider reported and the lifecycle could not apply has the host asked for its own
+    /// state: that report is the next fact to check.
+    fn ask_state_after_unapplied(&mut self, journaled: usize, generation: u64, cursor: u64) -> Result<(), Failed> {
+        let unapplied = self.domain.read().state().lifecycle_journal.get(&self.task).into_iter().flat_map(|journal| journal.since(journaled))
+            .any(|record| matches!(record, LifecycleRecord::EvidenceUnapplied { .. } | LifecycleRecord::Contradicted { contradiction: ContradictionRecord::TurnEndUnapplied, .. }));
+        if !unapplied {
+            return Ok(());
+        }
+        match self.worker.request_state(&format!("report:{generation}:{cursor}")) {
+            Ok(true) => log!("the lifecycle of {} could not apply what its provider reported: its host was asked for its state", self.task),
+            Ok(false) => {}
+            Err(error) => log!("the host of {} was not asked for its state: {error:?}", self.task),
+        }
+        Ok(())
+    }
+
+    /// The host this owner adopted marked its own storage uncertain: what it records can no
+    /// longer be trusted, which the lifecycle takes as a contradiction.
+    fn check_storage(&mut self) -> Result<(), Failed> {
+        if !self.worker.state_directory().join("uncertain").try_exists().unwrap_or(false) {
+            return Ok(());
+        }
+        let Some(generation) = self.domain.read().state().lifecycle_of(&self.task).ok().and_then(|lifecycle| lifecycle.execution().map(|stamp| stamp.generation())) else { return Ok(()) };
+        log!("the adopted host of {} marked its storage uncertain", self.task);
+        let task = self.task.clone();
+        self.domain.own(self.scope.clone(), |owner| {
+            let envelope = CommandEnvelope {
+                protocol_version: alondra_domain_model::PROTOCOL_VERSION,
+                data_epoch: owner.state().data_epoch.clone(),
+                command_id: format!("uncertain:{task}:{generation}").as_str().into(),
+                expected_revision: 0,
+                command: Command::RecordUnappliedEvidence { task_id: task.clone(), generation, evidence: alondra_domain_model::UnappliedEvidence::StorageUncertain },
+            };
+            owner.stage_command(&Actor::System, &envelope, crate::domain_store::Attached::None).map(|_| ())
+        }).map_err(failed("recording the uncertain storage of the adopted host"))?;
+        Ok(())
     }
 
     /// A provider that opens no turn for its own work that ended has the node told at once. One

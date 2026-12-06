@@ -1095,6 +1095,15 @@ pub enum Command {
         generation: u64,
         evidence: UnappliedEvidence,
     },
+    /// The host of the Task's SDK execution of `generation` reported its own state. `handed` is the
+    /// text of the input the lifecycle waits for that host to read, when the store handed it.
+    RecordHostState {
+        task_id: TaskId,
+        generation: u64,
+        state: HostReport,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        handed: Option<String>,
+    },
     RecordInterruptAccepted {
         task_id: TaskId,
         generation: u64,

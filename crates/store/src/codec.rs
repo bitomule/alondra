@@ -977,6 +977,7 @@ pub(super) enum EvidenceRecord {
     TurnEnd,
     Transport,
     Unreadable,
+    StorageUncertain,
 }
 impl From<Evidence> for EvidenceRecord {
     fn from(evidence: Evidence) -> Self {
@@ -984,6 +985,7 @@ impl From<Evidence> for EvidenceRecord {
             Evidence::TurnEnd => Self::TurnEnd,
             Evidence::Transport => Self::Transport,
             Evidence::Unreadable => Self::Unreadable,
+            Evidence::StorageUncertain => Self::StorageUncertain,
         }
     }
 }
@@ -993,6 +995,7 @@ impl From<EvidenceRecord> for Evidence {
             EvidenceRecord::TurnEnd => Self::TurnEnd,
             EvidenceRecord::Transport => Self::Transport,
             EvidenceRecord::Unreadable => Self::Unreadable,
+            EvidenceRecord::StorageUncertain => Self::StorageUncertain,
         }
     }
 }
@@ -1002,12 +1005,24 @@ impl From<EvidenceRecord> for Evidence {
 pub(super) enum ContradictionRecord {
     TurnEndUnapplied,
     HostLost,
+    NeverOpened,
+    InputVanished,
+    StreamEndedMidTurn,
+    NativeGone,
+    HostUnreliable,
+    TurnClosedByHost,
 }
 impl From<Contradiction> for ContradictionRecord {
     fn from(contradiction: Contradiction) -> Self {
         match contradiction {
             Contradiction::TurnEndUnapplied => Self::TurnEndUnapplied,
             Contradiction::HostLost => Self::HostLost,
+            Contradiction::NeverOpened => Self::NeverOpened,
+            Contradiction::InputVanished => Self::InputVanished,
+            Contradiction::StreamEndedMidTurn => Self::StreamEndedMidTurn,
+            Contradiction::NativeGone => Self::NativeGone,
+            Contradiction::HostUnreliable => Self::HostUnreliable,
+            Contradiction::TurnClosedByHost => Self::TurnClosedByHost,
         }
     }
 }
@@ -1016,6 +1031,12 @@ impl From<ContradictionRecord> for Contradiction {
         match contradiction {
             ContradictionRecord::TurnEndUnapplied => Self::TurnEndUnapplied,
             ContradictionRecord::HostLost => Self::HostLost,
+            ContradictionRecord::NeverOpened => Self::NeverOpened,
+            ContradictionRecord::InputVanished => Self::InputVanished,
+            ContradictionRecord::StreamEndedMidTurn => Self::StreamEndedMidTurn,
+            ContradictionRecord::NativeGone => Self::NativeGone,
+            ContradictionRecord::HostUnreliable => Self::HostUnreliable,
+            ContradictionRecord::TurnClosedByHost => Self::TurnClosedByHost,
         }
     }
 }
@@ -1026,6 +1047,7 @@ pub(super) enum RecoveryRecord {
     CloseTurn,
     ReplaceHost,
     OpenCase,
+    HandAgain,
 }
 impl From<Recovery> for RecoveryRecord {
     fn from(recovery: Recovery) -> Self {
@@ -1033,6 +1055,7 @@ impl From<Recovery> for RecoveryRecord {
             Recovery::CloseTurn => Self::CloseTurn,
             Recovery::ReplaceHost => Self::ReplaceHost,
             Recovery::OpenCase => Self::OpenCase,
+            Recovery::HandAgain => Self::HandAgain,
         }
     }
 }
@@ -1042,6 +1065,7 @@ impl From<RecoveryRecord> for Recovery {
             RecoveryRecord::CloseTurn => Self::CloseTurn,
             RecoveryRecord::ReplaceHost => Self::ReplaceHost,
             RecoveryRecord::OpenCase => Self::OpenCase,
+            RecoveryRecord::HandAgain => Self::HandAgain,
         }
     }
 }
@@ -1579,14 +1603,19 @@ mod tests {
         assert_eq!(decoded.decode(current).unwrap(), event);
     }
     // spec: task-flow.contradiction/records-read-back
+    // spec: task-flow.host-state/records-read-back
     #[test]
     fn contradiction_events_read_back_from_the_journal_as_written() {
         let current = aggregate();
-        for evidence in [Evidence::TurnEnd, Evidence::Transport, Evidence::Unreadable] {
+        for evidence in [Evidence::TurnEnd, Evidence::Transport, Evidence::Unreadable, Evidence::StorageUncertain] {
             roundtrip(&current, Event::EvidenceUnapplied { evidence });
         }
-        for contradiction in [Contradiction::TurnEndUnapplied, Contradiction::HostLost] {
-            for recovery in [Recovery::CloseTurn, Recovery::ReplaceHost, Recovery::OpenCase] {
+        let contradictions = [
+            Contradiction::TurnEndUnapplied, Contradiction::HostLost, Contradiction::NeverOpened, Contradiction::InputVanished,
+            Contradiction::StreamEndedMidTurn, Contradiction::NativeGone, Contradiction::HostUnreliable, Contradiction::TurnClosedByHost,
+        ];
+        for contradiction in contradictions {
+            for recovery in [Recovery::CloseTurn, Recovery::ReplaceHost, Recovery::OpenCase, Recovery::HandAgain] {
                 roundtrip(&current, Event::Contradicted { contradiction, recovery });
             }
         }
