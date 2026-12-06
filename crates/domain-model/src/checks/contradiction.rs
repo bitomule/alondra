@@ -104,6 +104,6 @@ impl DomainState {
         self.decide(lifecycles, task, LifecycleRecord::Contradicted { contradiction: contradiction.into(), recovery: recovery.into() })?;
         let Some(turn) = turn.filter(|_| recovery.ends_turn()) else { return Ok(()) };
         let cause = EmptyTurn::Contradicted(contradiction);
-        self.finish_observed_turn(task, generation, &turn, None, true, Some(cause), recovery == Recovery::CloseTurn, effects, lifecycles)
+        self.finish_observed_turn(task, generation, &turn, None, None, true, Some(cause), recovery == Recovery::CloseTurn, effects, lifecycles)
     }
 }

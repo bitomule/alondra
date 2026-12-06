@@ -740,19 +740,16 @@ fn technical_turn_end_preserves_work_and_decisions_and_repeats_as_evidence() {
 }
 
 #[test]
-fn technical_failed_turn_ends_preserve_the_outcome_without_automatic_wakes() {
-    for native in [false, true] {
-        let mut s = world();
-        sdk_turn(&mut s, "t", "a");
-        if native { s.tasks.get_mut(&TaskId::from("t")).unwrap().provider = alondra_core::accounts::Provider::Codex; }
-        let before = s.lifecycle_of(&"t".into()).unwrap().pending_inputs().into_iter().cloned().collect::<Vec<_>>();
-        must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1,
-            facts: vec![RuntimeObservation::TurnEnded { turn: "turn-1".into(), failure: None,
-                failed: Some(if native { "codex_request_rejected" } else { "error_during_execution" }.into()) }] });
-        assert!(matches!(last(&s, "t"), LifecycleRecord::TurnEnded { wake: None, stalled: false, .. }));
-        assert_eq!(s.lifecycle_of(&"t".into()).unwrap().pending_inputs().into_iter().cloned().collect::<Vec<_>>(), before);
-        assert_aggregate_rules(&s);
-    }
+fn technical_turn_ends_the_user_must_fix_preserve_the_outcome_without_automatic_wakes() {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().provider = alondra_core::accounts::Provider::Codex;
+    let before = s.lifecycle_of(&"t".into()).unwrap().pending_inputs().into_iter().cloned().collect::<Vec<_>>();
+    must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1,
+        facts: vec![RuntimeObservation::TurnEnded { turn: "turn-1".into(), failure: None, failed: Some("codex_request_rejected".into()) }] });
+    assert!(matches!(last(&s, "t"), LifecycleRecord::TurnEnded { wake: None, stalled: false, .. }));
+    assert_eq!(s.lifecycle_of(&"t".into()).unwrap().pending_inputs().into_iter().cloned().collect::<Vec<_>>(), before);
+    assert_aggregate_rules(&s);
     let mut s = world();
     sdk_turn(&mut s, "t", "a");
     must(&mut s, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1,

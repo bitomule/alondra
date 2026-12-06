@@ -240,7 +240,9 @@ being the spec engine. Their tests are the files each suite of the boundary list
 views and reading suites, the stalls and contradictions suites of the rules, the contradiction journal suite of the
 store's codec, the stages, disk
 pauses and contradiction owner suites of the Agent SDK's owner, the orchestrator tools suite of the
-whole engine, the adapter suite for the pull request identity code, and the scenarios suite, runs
+whole engine, the adapter suite for the pull request identity code, the carry-on suites (the rules'
+`carry_on_tests.rs`, the Agent SDK owner's `carry_on_tests.rs` for a service restart, and the
+simulated task histories of the machine model), and the scenarios suite, runs
 of the whole system for what the user sees when changes are requested on a delivery, when a node
 is told that the task it waited for was cancelled, and for each
 contradiction: a turn end Claude or Codex reports in a way Alondra cannot read, one the domain
