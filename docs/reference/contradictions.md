@@ -21,6 +21,11 @@ gets no card from this and is never asked to retry something Alondra can do alon
 exception every stopped node shares: once the orchestrator already had three cases about the task
 since it last moved on, the next case goes to the user instead.
 
+The case has no deadline either. When a turn of the orchestrator ends with the case unsettled,
+the case goes back to it once as a reminder; when the turn that read that reminder ends with it
+still unsettled, Alondra settles it itself and tells the node to go on. Only turns of the
+orchestrator ending move it forward, never elapsed time.
+
 ## A host that says its own state
 <!-- section: task-flow.host-state-overview explains: task-flow.host-state -->
 

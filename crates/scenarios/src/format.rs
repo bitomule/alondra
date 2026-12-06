@@ -109,6 +109,10 @@ impl Step {
         })
     }
 
+    fn one() -> u32 {
+        1
+    }
+
     fn server_error() -> String {
         "server_error".into()
     }
@@ -218,6 +222,9 @@ pub enum Step {
     /// The domain refuses the next turn end a host reports, whole: neither the end of the turn nor
     /// the runtime fact that would record it alone is applied.
     RefuseTurnEnd,
+    /// `turns` turns of the orchestrator end handled, one after the other: each read every message
+    /// waiting for it, and what it still owes the nodes is settled, as the daemon does after each.
+    OrchestratorTurnEnds { #[serde(default = "Step::one")] turns: u32 },
     /// Something happens on GitHub.
     Github(GithubChange),
     /// The user presses `action` (a verb of the action ids: `merge`, `accept`, `changes`...) on the
@@ -492,9 +499,9 @@ pub enum Expect {
     /// No card whose id starts with `prefix` was ever opened, not even one withdrawn since:
     /// `host-lost` is the card that tells the user a session could not be resumed.
     NoCardOpened { prefix: String },
-    /// The orchestrator has a case open to settle how the stopped node of `task` goes on: a card
-    /// only it reads.
-    StallCase { task: String },
+    /// The orchestrator has a case open (or, with `open = false`, none) to settle how the stopped
+    /// node of `task` goes on: a card only it reads.
+    StallCase { task: String, #[serde(default = "Expect::shown")] open: bool },
     /// The view `screen` as the iOS app reads it in English shows (or, with `present = false`, does
     /// not show) this text.
     ViewShows { screen: String, text: String, #[serde(default = "Expect::shown")] present: bool },

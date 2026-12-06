@@ -157,10 +157,13 @@ impl Seen {
         self.remaining.len() == hosts && self.unplayed() == 0 && self.unacknowledged.iter().all(|left| *left == 0)
     }
 
-    /// Every host started so far waits for something only a later step of the scenario makes the
-    /// daemon do, and had what it said committed.
+    /// Some host started so far waits for something only a later step of the scenario makes the
+    /// daemon do, every other one played its transcript to its end, and the daemon committed what
+    /// each said.
     pub fn waiting_for_a_step(&self) -> bool {
-        !self.waiting.is_empty() && self.waiting.iter().all(Option::is_some) && self.unacknowledged.iter().all(|left| *left == 0)
+        self.waiting.iter().any(Option::is_some)
+            && self.waiting.iter().zip(&self.remaining).all(|(waiting, left)| waiting.is_some() || *left == 0)
+            && self.unacknowledged.iter().all(|left| *left == 0)
     }
 
     /// The step `name` ran: the hosts that waited for it wait for the daemon again.
