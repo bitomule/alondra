@@ -1,4 +1,5 @@
 use super::*;
+use crate::metrics::fold::{RoundFacts, TaskFacts, fold_task};
 
 const NOW: Millis = 1_000 * DAY_MS;
 
@@ -32,6 +33,7 @@ fn task(days_ago: i64, model: &str, cost: Option<i64>) -> TaskRow {
         pr_merged: true,
         pr_lines: Some(200),
         spend: Some(Spend { cost_micros: cost, tokens: Tokens { input: 10, output: 1_000, cache_read: 1_000_000, cache_write: 50_000 } }),
+        validation: None,
     }
 }
 
@@ -246,4 +248,102 @@ fn comparisons_keep_their_boundaries_when_the_current_millisecond_is_included() 
         assert_eq!(report.by_model.iter().map(|group| (group.name.as_str(), group.figures.sums.tasks)).collect::<Vec<_>>(),
             [("current", 2)], "{text}");
     }
+}
+
+const VALIDATION_FIGURES: [Metric; 3] = [Metric::ValidationSentBack, Metric::SentBackFailingSuite, Metric::ScenariosFailedTwice];
+
+fn round(sent_back: bool, failing_suite: bool, unmet_scenarios: &[&str]) -> RoundFacts {
+    RoundFacts { sent_back, failing_suite, unmet_scenarios: unmet_scenarios.iter().map(|scenario| (*scenario).to_owned()).collect() }
+}
+
+/// A task that ended `days_ago` after going through `rounds` of validation.
+fn validated(days_ago: i64, rounds: Vec<RoundFacts>) -> TaskRow {
+    let facts = TaskFacts { history: vec![(0, "running".into()), (10, "done".into())], validation: Some(rounds), ..TaskFacts::default() };
+    TaskRow { validation: fold_task(&facts).unwrap().validation, ..task(days_ago, "sonnet", Some(1)) }
+}
+
+fn figure(report: &MetricsReport, metric: Metric) -> Option<f64> {
+    report.value(metric).unwrap().value
+}
+
+// spec: metrics-report.validation-rounds/sent-back-per-task
+#[test]
+fn rounds_sent_back_are_averaged_over_the_tasks_that_went_through_validation() {
+    let (failed, blocked, interrupted) = (round(true, false, &[]), round(false, false, &[]), round(false, false, &[]));
+    let tasks = vec![
+        validated(1, vec![round(false, false, &[])]),
+        validated(2, vec![failed.clone(), round(false, false, &[])]),
+        validated(3, vec![failed.clone(), failed.clone(), blocked]),
+        validated(4, vec![failed.clone(), failed.clone(), interrupted, failed]),
+        validated(5, vec![]),
+        task(6, "sonnet", Some(1)),
+    ];
+    let report = report(&inputs(tasks, vec![]), &query("period=7d&compare=none"));
+    assert_eq!(report.figures.sums.tasks, 6);
+    assert_eq!(figure(&report, Metric::ValidationSentBack), Some(1.5), "6 rounds over 4 validated tasks; one never validated and one folded before are not counted");
+}
+
+// spec: metrics-report.validation-rounds/share-with-a-failing-suite
+#[test]
+fn the_share_of_rounds_sent_back_with_a_failing_suite_is_of_the_rounds_sent_back() {
+    let tasks = vec![
+        validated(1, vec![round(true, true, &[]), round(true, false, &[]), round(true, false, &[]), round(false, true, &[])]),
+        validated(2, vec![round(true, false, &[]), round(true, true, &[]), round(true, false, &[])]),
+    ];
+    let report = report(&inputs(tasks, vec![]), &query("period=7d&compare=none"));
+    assert_eq!((report.figures.sums.sent_back, report.figures.sums.sent_back_failing_suite), (6, 2));
+    assert_eq!(figure(&report, Metric::SentBackFailingSuite), Some(2.0 / 6.0 * 100.0));
+    assert_eq!(Metric::SentBackFailingSuite.unit(), Unit::Percent);
+}
+
+// spec: metrics-report.validation-rounds/scenarios-failed-twice
+#[test]
+fn scenarios_that_failed_twice_add_up_over_the_tasks() {
+    let tasks = vec![
+        validated(1, vec![round(true, false, &["billing.refunds/full", "billing.partial/part"]), round(true, false, &["billing.refunds/full"])]),
+        validated(2, vec![round(true, false, &["billing.refunds/full"]), round(true, false, &["billing.refunds/full"]), round(true, false, &["billing.refunds/full"])]),
+    ];
+    let report = report(&inputs(tasks, vec![]), &query("period=7d&compare=none"));
+    assert_eq!(figure(&report, Metric::ScenariosFailedTwice), Some(2.0));
+}
+
+// spec: metrics-report.validation-rounds/nothing-sent-back
+#[test]
+fn a_week_where_no_round_came_back_sends_back_none_and_has_no_share() {
+    let tasks = (1..=3).map(|days_ago| validated(days_ago, vec![round(false, false, &[])])).collect();
+    let report = report(&inputs(tasks, vec![]), &query("period=7d&compare=none"));
+    assert_eq!(figure(&report, Metric::ValidationSentBack), Some(0.0));
+    assert_eq!(figure(&report, Metric::SentBackFailingSuite), None, "no round to take a share of");
+    assert_eq!(figure(&report, Metric::ScenariosFailedTwice), Some(0.0));
+    assert!(VALIDATION_FIGURES.iter().all(|metric| metric.better() == Better::Lower));
+}
+
+// spec: metrics-report.validation-rounds/weeks-saved-before
+#[test]
+fn a_week_saved_before_the_validation_figures_knows_none_of_them_and_moves_nothing() {
+    let mut saved = serde_json::to_value(week(10, 4, 1_000_000)).unwrap();
+    let sums = saved["sums"].as_object_mut().unwrap();
+    for field in ["validation_known", "validated", "sent_back", "sent_back_failing_suite", "scenarios_failed_twice"] {
+        assert!(sums.remove(field).is_some(), "{field}");
+    }
+    let saved: WeekRow = serde_json::from_value(saved).unwrap();
+    let tasks = vec![
+        validated(1, vec![round(true, false, &[]), round(false, false, &[])]),
+        validated(2, vec![round(true, false, &[]), round(true, false, &[]), round(false, false, &[])]),
+    ];
+    let report = report(&inputs(tasks, vec![saved]), &query("period=7d&compare=previous"));
+    let before = report.previous.unwrap();
+    assert_eq!(before.sums.tasks, 4, "the saved week is the period before");
+    for metric in VALIDATION_FIGURES {
+        assert_eq!(before.value(metric), None, "{metric:?}");
+        assert_eq!(report.value(metric).unwrap().previous, None, "{metric:?}");
+    }
+    let rounds = report.value(Metric::ValidationSentBack).unwrap();
+    assert_eq!((rounds.value, rounds.change, rounds.better), (Some(1.5), None, None));
+}
+
+#[test]
+fn the_validation_figures_come_right_after_the_change_rounds() {
+    let at = Metric::ALL.iter().position(|metric| *metric == Metric::ChangeRounds).unwrap();
+    assert_eq!(Metric::ALL[at + 1..at + 4], VALIDATION_FIGURES);
 }

@@ -312,6 +312,42 @@ fn a_folded_task_keeps_the_provider_of_its_last_launch_and_the_kind_it_was_tagge
 }
 
 #[test]
+fn a_folded_task_keeps_how_much_of_its_validation_came_back_and_its_week_adds_it_up() {
+    use alondra_core::metrics::fold::ValidationCounts;
+    let fixture = Fixture::new();
+    let mut store = done_task(&fixture);
+    let unmet = |kind, subject: &str| RoundItem { subject: subject.into(), kind, inputs: "fingerprint".into(), state: ValidationState::Unmet, reason: None };
+    let round = |number, state, items| ValidationRound {
+        number, head: "head".into(), implemented: "head".into(), items, scope: vec![], state, generation: None, findings: None, retried: false,
+    };
+    let validation = TaskValidation {
+        rounds: vec![
+            round(1, RoundState::Failed, vec![unmet(ValidationKind::Suite, "billing/unit"), unmet(ValidationKind::Adequate, "billing.refunds/full")]),
+            round(2, RoundState::Blocked, vec![]),
+            round(3, RoundState::Interrupted, vec![unmet(ValidationKind::Suite, "billing/unit"), unmet(ValidationKind::Judged, "billing.partial/part")]),
+            round(4, RoundState::Failed, vec![unmet(ValidationKind::Judged, "billing.refunds/full"), unmet(ValidationKind::Judged, "billing.partial/part")]),
+            round(5, RoundState::Delivered, vec![]),
+        ],
+        ..TaskValidation::default()
+    };
+    store.conn.execute("INSERT INTO task_validations(task_id,validation) VALUES('task-1',?1)", [serde_json::to_string(&validation).unwrap()]).unwrap();
+    assert_eq!(store.fold_ended_tasks(64).unwrap(), 1);
+    let counts = ValidationCounts { rounds: 5, sent_back: 2, sent_back_failing_suite: 1, scenarios_failed_twice: 1 };
+    assert_eq!(store.metrics_inputs(1).unwrap().tasks[0].validation, Some(counts),
+        "a blocked or interrupted round is not sent back, and what it found unmet is not counted");
+
+    let now = 10 * DAY_MS + TASKS_MS;
+    assert_eq!(pass(&mut store, tasks_into_weeks, now, 64), 1);
+    let sums = store.metrics_inputs(now).unwrap().weeks[0].sums;
+    assert_eq!((sums.validation_known, sums.validated, sums.sent_back, sums.sent_back_failing_suite, sums.scenarios_failed_twice), (1, 1, 2, 1, 1));
+
+    let never = Fixture::new();
+    let mut store = done_task(&never);
+    store.fold_ended_tasks(64).unwrap();
+    assert_eq!(store.metrics_inputs(1).unwrap().tasks[0].validation, Some(ValidationCounts::default()), "a task never validated is known to have no round");
+}
+
+#[test]
 fn a_folded_task_takes_at_most_400_bytes() {
     let fixture = Fixture::new();
     let store = DomainStore::open(&fixture.path(), &alondra_domain_rules::Rules).unwrap();

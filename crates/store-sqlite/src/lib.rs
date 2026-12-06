@@ -715,6 +715,7 @@ impl DomainStore {
         tx.execute_batch(MODEL_METRICS)?;
         tx.execute_batch(sdd_record::SCHEMA)?;
         model_metrics::add_routing_columns(&tx)?;
+        model_metrics::add_validation_columns(&tx)?;
         repository::add_snooze_columns(&tx)?;
         repository::add_merge_override_column(&tx)?;
         repository::add_shortened_column(&tx)?;

@@ -401,6 +401,7 @@ fn metrics_inputs() -> MetricsInputs {
             queued_ms: 60_000, blocked_ms: 0, sessions: 2, steps: 150, subagent_steps: 20, looks: 60, polls: 7, pr_merged: n % 5 != 0,
             pr_lines: (n % 7 != 0).then_some(200), spend: Some(Spend { cost_micros: (n % 4 != 3).then_some(2_000_000 + n),
                 tokens: Tokens { input: 10_000, output: 90_000, cache_read: 30_000_000, cache_write: 400_000 } }),
+            validation: None,
         }
     }).collect();
     let (mut weeks, mut days) = (vec![], vec![]);

@@ -447,6 +447,20 @@ impl TaskValidation {
         self.delivered.drain(..over);
     }
 
+    /// What the metrics report counts of each round: a scenario is checked by its tests and by a
+    /// judgment, and only a round its validator failed was sent back.
+    pub fn round_facts(&self) -> Vec<alondra_core::metrics::fold::RoundFacts> {
+        self.rounds.iter().map(|round| {
+            let unmet = round.items.iter().filter(|item| item.state == ValidationState::Unmet);
+            alondra_core::metrics::fold::RoundFacts {
+                sent_back: round.state == RoundState::Failed,
+                failing_suite: unmet.clone().any(|item| item.kind == ValidationKind::Suite),
+                unmet_scenarios: unmet.filter(|item| matches!(item.kind, ValidationKind::Adequate | ValidationKind::Judged))
+                    .map(|item| item.subject.clone()).collect(),
+            }
+        }).collect()
+    }
+
     /// The validator ended before it finished its round: what it owed is incomplete, what it
     /// recorded stays.
     pub fn interrupted(&mut self, reason: &str) -> bool {

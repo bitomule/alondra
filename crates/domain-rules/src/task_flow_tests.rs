@@ -2116,7 +2116,11 @@ fn the_agent_that_ends_its_turn_after_proposing_a_decision_waits_for_the_user() 
 fn the_agent_that_ends_its_turn_after_its_validation_ran_out_waits_for_the_user() {
     let mut s = approved();
     register_pr(&mut s, "a");
-    for _ in 0..crate::validation::MAX_VALIDATION_ROUNDS {
+    for round in 0..crate::validation::MAX_VALIDATION_ROUNDS {
+        if round == 2 {
+            must(&mut s, node("a"), blocking_question("q-refund", false));
+            answer(&mut s, "q-refund".into(), "ok", Some("Keep the full refund")).unwrap();
+        }
         must(&mut s, node("a"), ready());
         must(&mut s, node("a"), record(ValidationVerdict::Unmet));
         must(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "A full refund still pays 30 EUR".into() });

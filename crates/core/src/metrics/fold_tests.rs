@@ -31,6 +31,7 @@ fn rounds_of_changes_and_the_users_feedback_are_rework_and_interventions() {
         change_rounds: vec![false, true],
         user_feedback: 2,
         decisions: vec![launch("a", Some("sonnet"), None)],
+        validation: None,
     };
     let metrics = fold_task(&facts).unwrap();
     assert!(!metrics.clean);
@@ -87,4 +88,53 @@ fn a_cancelled_task_ends_but_an_open_one_does_not() {
     assert_eq!((metrics.started_at, metrics.queued_ms), (None, 7));
     assert_eq!(fold_task(&TaskFacts { history: history(&[(0, "running")]), ..TaskFacts::default() }), None);
     assert_eq!(fold_task(&TaskFacts::default()), None);
+}
+
+fn sent_back(failing_suite: bool, unmet_scenarios: &[&str]) -> RoundFacts {
+    RoundFacts { sent_back: true, failing_suite, unmet_scenarios: unmet_scenarios.iter().map(|scenario| (*scenario).to_owned()).collect() }
+}
+
+/// A round its validator delivered, blocked or left interrupted: never sent back, whatever it found.
+fn not_sent_back(failing_suite: bool, unmet_scenarios: &[&str]) -> RoundFacts {
+    RoundFacts { sent_back: false, ..sent_back(failing_suite, unmet_scenarios) }
+}
+
+fn validated(rounds: Vec<RoundFacts>) -> TaskFacts {
+    TaskFacts { history: history(&[(0, "running"), (10, "done")]), validation: Some(rounds), ..TaskFacts::default() }
+}
+
+// spec: metrics-report.validation-rounds/sent-back-per-task
+#[test]
+fn only_the_rounds_its_validator_failed_count_as_sent_back() {
+    let tasks = [
+        vec![not_sent_back(false, &[])],
+        vec![sent_back(false, &[]), not_sent_back(false, &[])],
+        vec![sent_back(false, &[]), sent_back(false, &[]), not_sent_back(true, &["billing.refunds/full"])],
+        vec![sent_back(false, &[]), not_sent_back(false, &[]), sent_back(false, &[]), sent_back(false, &[]), not_sent_back(false, &[])],
+    ];
+    let counts: Vec<(i64, i64)> = tasks.into_iter().map(|rounds| fold_task(&validated(rounds)).unwrap().validation.unwrap())
+        .map(|counts| (counts.rounds, counts.sent_back)).collect();
+    assert_eq!(counts, [(1, 0), (2, 1), (3, 2), (5, 3)]);
+    assert_eq!(fold_task(&validated(vec![])).unwrap().validation, Some(ValidationCounts::default()), "a task never validated");
+    let unread = TaskFacts { validation: None, ..validated(vec![]) };
+    assert_eq!(fold_task(&unread).unwrap().validation, None, "what could not be read stays unknown");
+}
+
+// spec: metrics-report.validation-rounds/share-with-a-failing-suite
+#[test]
+fn a_round_sent_back_with_a_failing_suite_counts_only_when_it_was_sent_back() {
+    let rounds = [sent_back(true, &[]), sent_back(false, &["billing.refunds/full"]), not_sent_back(true, &[]), sent_back(true, &["billing.refunds/full"])];
+    let counts = validation_counts(&rounds);
+    assert_eq!((counts.sent_back, counts.sent_back_failing_suite), (3, 2));
+}
+
+// spec: metrics-report.validation-rounds/scenarios-failed-twice
+#[test]
+fn a_scenario_unmet_in_two_rounds_sent_back_of_the_same_task_failed_twice() {
+    let first = validation_counts(&[sent_back(false, &["billing.refunds/full", "billing.partial/part"]), sent_back(false, &["billing.refunds/full"])]);
+    let second = validation_counts(&[sent_back(false, &["billing.refunds/full"]), sent_back(false, &["billing.refunds/full"]), sent_back(false, &["billing.refunds/full"])]);
+    assert_eq!((first.scenarios_failed_twice, second.scenarios_failed_twice), (1, 1), "three rounds are still one scenario");
+    assert_eq!(first.scenarios_failed_twice + second.scenarios_failed_twice, 2);
+    let same_round = validation_counts(&[sent_back(false, &["billing.refunds/full", "billing.refunds/full"]), not_sent_back(false, &["billing.refunds/full"])]);
+    assert_eq!(same_round.scenarios_failed_twice, 0, "twice in one round, or in a round not sent back, is not twice");
 }

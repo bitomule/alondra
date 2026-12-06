@@ -1,5 +1,7 @@
 //! How each figure of the metrics report and its change read.
-use alondra_core::metrics::report::{Figures, Group, Metric, Sums, Unit, Value, change};
+use alondra_core::metrics::fold::{Outcome, validation_counts};
+use alondra_core::metrics::report::{DAY_MS, Figures, Group, Metric, MetricsInputs, Query, Sums, TaskRow, Unit, Value, WeekRow, change, report};
+use alondra_domain_model::{RoundItem, RoundState, TaskValidation, ValidationKind, ValidationRound, ValidationState};
 
 use crate::Lang;
 use crate::metrics::{compared, group_summary, label, shown};
@@ -80,6 +82,125 @@ fn spanish_keeps_a_thousand_million_tokens_and_more_in_millions() {
     for (tokens, lang, text) in cases {
         assert_eq!(shown(Unit::Tokens, tokens, lang), text);
     }
+}
+
+const NOW: i64 = 20_752 * DAY_MS;
+const VALIDATION_FIGURES: [Metric; 3] = [Metric::ValidationSentBack, Metric::SentBackFailingSuite, Metric::ScenariosFailedTwice];
+
+fn item(kind: ValidationKind, subject: &str) -> RoundItem {
+    RoundItem { subject: subject.into(), kind, inputs: "fingerprint".into(), state: ValidationState::Unmet, reason: None }
+}
+
+fn round(number: u32, state: RoundState, items: Vec<RoundItem>) -> ValidationRound {
+    ValidationRound { number, head: "head".into(), implemented: "head".into(), items, scope: vec![], state, generation: None, findings: None, retried: false }
+}
+
+/// A task that ended `days_ago` with the rounds of validation it went through, as its fold keeps them.
+fn ended(days_ago: i64, rounds: Vec<ValidationRound>) -> TaskRow {
+    let validation = TaskValidation { rounds, ..TaskValidation::default() };
+    TaskRow {
+        project: Some("alondra".into()), model: Some("sonnet".into()), effort: None, approach: None, provider: None, kind: None,
+        outcome: Outcome::Done, started_at: None, finished_at: NOW - days_ago * DAY_MS, clean: true, change_rounds: 0, reviewer_rounds: 0,
+        interventions: 0, reopened: false, relaunched: false, work_ms: 0, waiting_user_ms: 0, queued_ms: 0, blocked_ms: 0, sessions: 0,
+        steps: 0, subagent_steps: 0, looks: 0, polls: 0, pr_merged: false, pr_lines: None, spend: None,
+        validation: Some(validation_counts(&validation.round_facts())),
+    }
+}
+
+/// Each validation figure of the report as it reads: its label and its value.
+fn read(tasks: Vec<TaskRow>, weeks: Vec<WeekRow>, query: &str, lang: Lang) -> Vec<(&'static str, String)> {
+    let inputs = MetricsInputs { now: NOW, tasks, weeks, ..MetricsInputs::default() };
+    let report = report(&inputs, &Query::parse(query).unwrap());
+    VALIDATION_FIGURES.iter().map(|metric| (label(*metric, lang), compared(report.value(*metric).unwrap(), lang))).collect()
+}
+
+// spec: metrics-report.validation-rounds/sent-back-per-task
+#[test]
+fn rounds_sent_back_per_validated_task_read_as_an_average_in_each_language() {
+    use RoundState::*;
+    let failed = |number| round(number, Failed, vec![item(ValidationKind::Suite, "billing/unit")]);
+    let tasks = || vec![
+        ended(1, vec![round(1, Delivered, vec![])]),
+        ended(2, vec![failed(1), round(2, Delivered, vec![])]),
+        ended(3, vec![failed(1), failed(2), round(3, Blocked, vec![])]),
+        ended(4, vec![failed(1), failed(2), round(3, Interrupted, vec![item(ValidationKind::Suite, "billing/unit")]), failed(4)]),
+    ];
+    assert_eq!(read(tasks(), vec![], "period=7d&compare=none", Lang::En)[0], ("Validation rounds sent back per validated task (average)", "1.5".into()));
+    assert_eq!(read(tasks(), vec![], "period=7d&compare=none", Lang::Es)[0], ("Rondas de validación devueltas por tarea validada (media)", "1,5".into()));
+}
+
+// spec: metrics-report.validation-rounds/share-with-a-failing-suite
+#[test]
+fn the_share_sent_back_with_a_failing_suite_reads_as_a_percentage_in_each_language() {
+    use RoundState::*;
+    let tasks = || vec![
+        ended(1, vec![
+            round(1, Failed, vec![item(ValidationKind::Suite, "billing/unit")]),
+            round(2, Failed, vec![item(ValidationKind::Adequate, "billing.refunds/full")]),
+            round(3, Failed, vec![item(ValidationKind::Judged, "billing.partial/part")]),
+        ]),
+        ended(2, vec![
+            round(1, Failed, vec![item(ValidationKind::Suite, "billing/unit"), item(ValidationKind::Adequate, "billing.refunds/full")]),
+            round(2, Interrupted, vec![item(ValidationKind::Suite, "billing/unit")]),
+            round(3, Failed, vec![]),
+            round(4, Failed, vec![item(ValidationKind::Reference, "billing/overview")]),
+        ]),
+    ];
+    assert_eq!(read(tasks(), vec![], "period=7d&compare=none", Lang::En)[1], ("Sent back with a failing suite", "33%".into()));
+    assert_eq!(read(tasks(), vec![], "period=7d&compare=none", Lang::Es)[1], ("Devueltas con una suite fallando", "33 %".into()));
+}
+
+// spec: metrics-report.validation-rounds/scenarios-failed-twice
+#[test]
+fn scenarios_unmet_in_two_rounds_of_the_same_task_read_as_a_count_in_each_language() {
+    use RoundState::*;
+    let tasks = || vec![
+        ended(1, vec![
+            round(1, Failed, vec![item(ValidationKind::Adequate, "billing.refunds/full"), item(ValidationKind::Judged, "billing.partial/part")]),
+            round(2, Failed, vec![item(ValidationKind::Adequate, "billing.refunds/full")]),
+        ]),
+        ended(2, vec![
+            round(1, Failed, vec![item(ValidationKind::Judged, "billing.refunds/full")]),
+            round(2, Failed, vec![item(ValidationKind::Adequate, "billing.refunds/full")]),
+            round(3, Failed, vec![item(ValidationKind::Adequate, "billing.refunds/full"), item(ValidationKind::Judged, "billing.refunds/full")]),
+        ]),
+    ];
+    assert_eq!(read(tasks(), vec![], "period=7d&compare=none", Lang::En)[2], ("Scenarios that failed twice", "2".into()));
+    assert_eq!(read(tasks(), vec![], "period=7d&compare=none", Lang::Es)[2], ("Escenarios que fallaron dos veces", "2".into()));
+}
+
+// spec: metrics-report.validation-rounds/nothing-sent-back
+#[test]
+fn a_week_where_no_round_came_back_reads_zero_and_no_share() {
+    let tasks = (1..=3).map(|days_ago| ended(days_ago, vec![round(1, RoundState::Delivered, vec![])])).collect();
+    let figures = read(tasks, vec![], "period=7d&compare=none", Lang::En);
+    assert_eq!(figures[..2], [
+        ("Validation rounds sent back per validated task (average)", "0".to_owned()),
+        ("Sent back with a failing suite", "—".to_owned()),
+    ]);
+}
+
+// spec: metrics-report.validation-rounds/weeks-saved-before
+#[test]
+fn a_week_saved_before_these_figures_reads_unknown_and_this_week_shows_no_change() {
+    let saved: WeekRow = serde_json::from_value(serde_json::json!({
+        "week": NOW - 10 * DAY_MS, "project": "alondra", "model": "sonnet", "effort": "", "approach": "",
+        "sums": {
+            "tasks": 4, "done": 4, "clean": 2, "change_rounds": 3, "reviewer_rounds": 1, "interventions": 5, "reopened": 0, "relaunched": 0,
+            "work_ms": 7_200_000, "waiting_user_ms": 600_000, "queued_ms": 60_000, "blocked_ms": 0, "measured": 4, "sessions": 6,
+            "steps": 400, "subagent_steps": 40, "looks": 100, "polls": 10, "merged_prs": 3, "pr_lines": 600, "lined_prs": 3,
+            "cost_micros": 8_000_000, "costed": 4, "merged_cost_micros": 6_000_000, "lined_cost_micros": 6_000_000,
+            "tokens": {"input": 1_000, "output": 20_000, "cache_read": 3_000_000, "cache_write": 90_000}
+        }
+    })).unwrap();
+    let saved_week = read(vec![], vec![saved.clone()], "period=30d&compare=none", Lang::En);
+    assert_eq!(saved_week.iter().map(|(_, value)| value.as_str()).collect::<Vec<_>>(), ["—", "—", "—"]);
+    let this_week = vec![
+        ended(1, vec![round(1, RoundState::Failed, vec![]), round(2, RoundState::Delivered, vec![])]),
+        ended(2, vec![round(1, RoundState::Failed, vec![]), round(2, RoundState::Failed, vec![]), round(3, RoundState::Delivered, vec![])]),
+    ];
+    let compared = read(this_week, vec![saved], "period=7d&compare=previous", Lang::En);
+    assert_eq!(compared[0], ("Validation rounds sent back per validated task (average)", "1.5".into()));
 }
 
 const METRICS_REPORT_BOUNDARY: &str = include_str!("../../../specs/metrics-report/boundary.toml");
