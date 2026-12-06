@@ -82,7 +82,7 @@ to the relay.
 
 ## The control plane
 
-`crates/relay` and `web/` are the optional server: accounts, a device registry,
+`crates/relay` is the optional server: accounts, a device registry,
 pairing invitations, push notifications through APNs and the admission check for the iroh relay.
 It stores accounts and device public keys, not content.
 

@@ -4,6 +4,7 @@ mod test_support;
 
 mod activity;
 mod auth;
+mod deadlines;
 pub mod jwt;
 mod management;
 mod operator;
@@ -58,7 +59,13 @@ struct Server {
     test_directory: Option<crate::test_support::Directory>,
 }
 
+const BODY_READ_DEADLINE: Duration = Duration::from_secs(10);
+
 fn router(server: Arc<Server>) -> Router {
+    router_with_body_deadline(server, BODY_READ_DEADLINE)
+}
+
+fn router_with_body_deadline(server: Arc<Server>, body_deadline: Duration) -> Router {
     Router::new()
         .merge(management::http::routes())
         .merge(management::waitlist::routes())
@@ -92,7 +99,7 @@ fn router(server: Arc<Server>) -> Router {
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .layer(middleware::from_fn_with_state(server.clone(),web_session::middleware))
         .layer(middleware::from_fn_with_state(
-            server.clone(),
+            (server.clone(), body_deadline),
             limit_and_headers,
         ))
         .with_state(server)
@@ -340,10 +347,17 @@ async fn revoke_mac(
 }
 
 async fn limit_and_headers(
-    State(server): State<Arc<Server>>,
+    State((server, body_deadline)): State<(Arc<Server>, Duration)>,
     request: Request<Body>,
     next: Next,
 ) -> Response {
+    let (parts, body) = request.into_parts();
+    let body = match tokio::time::timeout(body_deadline, axum::body::to_bytes(body, MAX_BODY_BYTES)).await {
+        Ok(Ok(body)) => body,
+        Ok(Err(_)) => return error(StatusCode::PAYLOAD_TOO_LARGE, "body_too_large").into_response(),
+        Err(_) => return error(StatusCode::REQUEST_TIMEOUT, "request_timeout").into_response(),
+    };
+    let request = Request::from_parts(parts, Body::from(body));
     let permit = match server.requests.clone().try_acquire_owned() {
         Ok(permit) => permit,
         Err(_) => return error(StatusCode::SERVICE_UNAVAILABLE, "server_busy").into_response(),
@@ -1027,13 +1041,13 @@ pub async fn run() -> anyhow::Result<()> {
     });
     println!("alondra-relay listening on {listen}");
     let public = axum::serve(
-        listener,
-        router(server.clone()).into_make_service_with_connect_info::<std::net::SocketAddr>(),
+        deadlines::BoundedListener::new(listener, deadlines::PUBLIC_CONNECTIONS),
+        router(server.clone()).into_make_service_with_connect_info::<deadlines::Peer>(),
     );
     match operator_listener {
         Some(operator_listener) => {
             println!("alondra-relay operator API listening on {}", operator_listen.unwrap_or_default());
-            tokio::try_join!(public, axum::serve(operator_listener, operator::router(server)))?;
+            tokio::try_join!(public, axum::serve(deadlines::BoundedListener::new(operator_listener, deadlines::PUBLIC_CONNECTIONS), operator::router(server).into_make_service_with_connect_info::<deadlines::Peer>()))?;
         }
         None => public.await?,
     }
@@ -1045,6 +1059,7 @@ mod http_tests {
     include!("pg_fault_tests.rs");
     include!("activity_http_tests.rs");
     include!("operator_tests.rs");
+    include!("deadlines_tests.rs");
     use super::*;
     use alondra_e2e::{Context, Envelope, sign_http_challenge};
     use sha2::{Digest, Sha256};
@@ -1137,6 +1152,12 @@ mod http_tests {
         test_server_with_iroh_access(mac_key,apns_endpoint,management,Some(TEST_IROH_ACCESS_TOKEN.into())).await
     }
 
+    const TEST_BODY_DEADLINE: Duration = Duration::from_secs(2);
+    const TEST_CONNECTIONS: deadlines::ConnectionLimits = deadlines::ConnectionLimits {
+        max_open: 64,
+        idle: Duration::from_secs(30),
+        lifetime: Duration::from_secs(60),
+    };
     const TEST_IROH_ACCESS_TOKEN: &str = "test-iroh-access-token-0123456789abcdef";
     const TEST_IROH_RELAY: &str = "https://iroh.example.com";
 
@@ -1189,8 +1210,8 @@ mod http_tests {
         let serving = server.clone();
         let join = tokio::spawn(async move {
             axum::serve(
-                listener,
-                router(serving).into_make_service_with_connect_info::<std::net::SocketAddr>(),
+                deadlines::BoundedListener::new(listener, TEST_CONNECTIONS),
+                router_with_body_deadline(serving, TEST_BODY_DEADLINE).into_make_service_with_connect_info::<deadlines::Peer>(),
             )
             .await
             .unwrap();

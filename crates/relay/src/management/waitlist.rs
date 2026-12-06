@@ -15,7 +15,7 @@ use axum::{
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::HashMap;
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -187,8 +187,8 @@ struct JoinBody {
 async fn join(State(server): State<Arc<Server>>, request: Request<Body>) -> Response {
     let peer = request
         .extensions()
-        .get::<ConnectInfo<SocketAddr>>()
-        .map(|info| info.0.ip());
+        .get::<ConnectInfo<crate::deadlines::Peer>>()
+        .map(|info| info.0.0.ip());
     let client = server.waitlist.client(request.headers(), peer);
     if let Err(wait) = server.waitlist.admit(client, Instant::now()) {
         let mut response = public_error(StatusCode::TOO_MANY_REQUESTS, "rate_limited");
