@@ -18,11 +18,6 @@ Never include:
   service (hosts, servers, accounts, deploy steps).
 - **Plans, business reports and tracker ids** of a private tracker.
 
-**`web/` is frozen.** A change to this repository never touches `web/`, even for a one-line fix: a
-task that needs a website change does it where its mission says. `//tools:public_web_guard_test`
-(part of `all-tests`, so a ledger cannot be recorded) fails while `web/` differs from the digest
-pinned in `tools/web_frozen.sha256`; never update that digest to make it pass.
-
 Use synthetic values: `ana@example.com`, `/Users/ana`, `203.0.113.7`, `2001:db8::7`,
 `00000000-0000-0000-0000-000000000001`. Private context goes on the cards Alondra sends to the user
 or in the private repository that keeps it, never here.
@@ -74,7 +69,6 @@ or in the private repository that keeps it, never here.
   compiler error that names its incremental state, or a crate's own rlib fails to link with
   `Undefined symbols ... .llvm.<hash>`, run `make clean-incremental`. A release (`--config=release`)
   and CI compile from scratch.
-- Web: `web/` is frozen, never built or changed here.
 - `alondra spec validate` is the done-check before committing: it must list nothing on the exact
   commit you push, as CI sees it (`## Specs` below). Most of the repository belongs to the component
   `legacy`, whose suite `all-tests` is `bazelisk test //...`; `alondra spec run legacy` records it.
@@ -117,10 +111,11 @@ or in the private repository that keeps it, never here.
 
 - `crates/`: the Rust workspace (`alondrad` daemon, `alondra` CLI and TUI, `relay`, domain, store and
   provider crates). `agent-host/`: the Agent SDK host nodes run through.
-- `apple/`: the iOS and Mac apps and their shared modules. `web/`: the web client.
+- `apple/`: the iOS and Mac apps and their shared modules.
 - `plugin/`, `plugin-orchestrator/`: the Claude Code plugins for nodes and the orchestrator.
 - `tools/`: scripts, the e2e sandbox and the checks run by `//tools:*`. `deploy/`: Brew packaging and
   release. `tests/`: system and native suites.
+- The website is not in this repository: never add a `web/` folder or website code here.
 - Design notes in `docs/architecture/`; `docs/building-from-source.md`, `docs/running-tests.md`.
 
 ## Tests

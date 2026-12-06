@@ -292,17 +292,6 @@ sh_test(
 )
 
 sh_test(
-    name = "public_web_guard_test",
-    srcs = ["tests/test_public_web_guard.py"],
-    data = [
-        "public_web_guard.py",
-        "web_frozen.sha256",
-        "//:web_frozen",
-    ],
-    size = "small",
-)
-
-sh_test(
     name = "public_build_inputs_test",
     srcs = ["tests/test_public_build_inputs.py"],
     data = [

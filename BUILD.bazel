@@ -3,12 +3,6 @@ exports_files(["Cargo.toml", "Cargo.lock", "clippy.toml"])
 
 exports_files(["MODULE.bazel"], visibility = ["//tools:__pkg__"])
 
-filegroup(
-    name = "web_frozen",
-    srcs = glob(["web/**"]),
-    visibility = ["//tools:__pkg__"],
-)
-
 exports_files(["LICENSE.md", "THIRD_PARTY_NOTICES.md", "version.bzl"], visibility = ["//deploy/brew:__pkg__"])
 
 # What `//tools:licenses_test` reads: the license, its notices and the lockfiles they come from.
@@ -22,10 +16,6 @@ filegroup(
         "Cargo.lock",
         "MODULE.bazel",
         "Package.resolved",
-        "web/package.json",
-        "web/package-lock.json",
-        "web/app/public/fonts/OFL-archivo.txt",
-        "web/app/public/fonts/OFL-martian-mono.txt",
     ],
     visibility = ["//tools:__pkg__"],
 )
@@ -189,7 +179,7 @@ exports_files(
 exports_files([".bazelrc", ".bazeliskrc", ".gitignore", "MODULE.bazel.lock", "docs/running-tests.md"], visibility = ["//tools:__pkg__"])
 
 exports_files(
-    ["docs/architecture/push-fields.md", "web/react-router.config.ts"],
+    ["docs/architecture/push-fields.md"],
     visibility = ["//crates/relay:__pkg__"],
 )
 
