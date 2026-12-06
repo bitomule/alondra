@@ -3,11 +3,12 @@
 Feature: The repository's check of its own specs fails only on what an implementer can fix
   A test of "bazelisk test //..." loads this repository's specs with the branch's own engine. It
   fails when the specs or the ledger do not load, when a ledger file matches nothing, when a suite
-  has no pass at its current fingerprint, or when a judgment is recorded unmet at its current
-  fingerprint. A judgment with no record at its current fingerprint does not fail it: only the
-  validator records judgments, and a delivery is refused without them. So the whole repository's
-  suite can pass before validation. The components checked on the whole tree (legacy,
-  state-machines and mac-inventory) are left out as before.
+  has no pass at its current fingerprint, when a scenario is declared by no test or its test is in
+  no suite, or when a judgment is recorded unmet at its current fingerprint. A judgment with no
+  record at its current fingerprint does not fail it: only the validator records judgments, and a
+  delivery is refused without them. So the whole repository's suite can pass before validation.
+  The components checked on the whole tree (legacy, state-machines and mac-inventory) are left out
+  as before.
 
   @id:missing-judgment-passes
   Scenario: Judgments not recorded yet do not fail the check
