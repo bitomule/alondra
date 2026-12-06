@@ -373,6 +373,10 @@ pub enum Step {
     /// worktree, the ledger entry `alondra spec run` and `alondra spec record` would write with
     /// verdict met, and commits it with `message`.
     SpecLedger { task: String, message: String },
+    /// The node of `task` runs `alondra spec run` for every suite the spec engine lists as not
+    /// passed in its worktree, each passing: it writes the entry each run writes and commits them
+    /// with `message`. With every suite passed it writes and commits nothing.
+    SpecRun { task: String, message: String },
     /// The node of `task` writes `files` in its worktree and commits them, with `message`; a file
     /// without text is removed.
     Commit { task: String, files: Vec<ProposedFile>, message: String },

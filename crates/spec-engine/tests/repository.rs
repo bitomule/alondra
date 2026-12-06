@@ -1,19 +1,17 @@
-//! The specs of this repository, validated: every scenario is declared by a test or is a judgment,
-//! and the ledger holds the current fingerprint of everything. It fails when a component with specs
-//! changes and `alondra spec run` or a verdict is missing (`docs/architecture/specs.md`).
+//! The specs of this repository, checked with the branch's own engine: they load, every suite holds
+//! a pass at its current fingerprint, every scenario is declared by a test or is a judgment, no
+//! judgment is recorded unmet and no ledger file is of nothing. Judgments not recorded yet are left
+//! to the validator (`docs/architecture/specs.md`).
 use std::path::PathBuf;
 
-use alondra_spec_engine::{Coverage, Files, ReportStatus, State, load, matches};
+use alondra_spec_engine::{Coverage, Files, load, matches};
+
+mod repository_check;
 
 /// The components whose files are most of the repository: Bazel hands this test only the files the
 /// other components list, so their records are checked on the whole tree by `alondra-spec validate`
 /// in the pull request check.
 const CHECKED_ON_THE_WHOLE_TREE: [&str; 3] = ["legacy", "state-machines", "mac-inventory"];
-
-fn of_a_component_checked_on_the_whole_tree(subject: &str) -> bool {
-    let component = subject.split(['.', '/']).next().unwrap_or_default();
-    CHECKED_ON_THE_WHOLE_TREE.contains(&component)
-}
 
 /// The source files Bazel hands this test, read from its runfiles.
 struct Runfiles {
@@ -42,19 +40,17 @@ impl Files for Runfiles {
 
 #[test]
 fn the_specs_of_this_repository_are_validated() {
-    let project = match load(&Runfiles::new()) {
+    let runfiles = Runfiles::new();
+    let project = match load(&runfiles) {
         Ok(project) => project,
         Err(problems) => panic!("the specs of this repository do not load: {problems:#?}"),
     };
     assert!(project.settings().specs.enabled, "alondra.toml does not turn specs on");
     assert!(!project.specs().is_empty(), "no spec was found: the runfiles are missing the specs folder");
 
-    let report = project.report(None);
+    let failures = repository_check::failures(&runfiles, &CHECKED_ON_THE_WHOLE_TREE);
 
-    let pending: Vec<String> = report.items.iter().filter(|item| item.state != State::Valid && !of_a_component_checked_on_the_whole_tree(&item.subject)).map(|item| format!("{} {} {}", item.state.as_str(), item.kind.as_str(), item.subject)).collect();
-    assert!(pending.is_empty(), "not validated (alondra spec validate):\n{}", pending.join("\n"));
-    assert!(matches!(report.status, ReportStatus::Clean | ReportStatus::Pending));
-    assert_eq!(report.leftover, Vec::<String>::new(), "ledger files of subjects that no longer exist");
+    assert!(failures.is_empty(), "not validated (alondra spec validate):\n{}", failures.join("\n"));
 }
 
 #[test]

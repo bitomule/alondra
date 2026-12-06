@@ -460,6 +460,75 @@ impl TaskValidation {
     }
 }
 
+/// A scenario a validator found unmet in the last round of a task, which failed, and in an earlier
+/// failed round: trying a third way blind wastes another round.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RepeatedFailure {
+    /// `<spec>/<scenario>`.
+    pub subject: String,
+    /// The failed rounds where it was unmet, oldest first.
+    pub rounds: Vec<u32>,
+}
+
+impl RepeatedFailure {
+    /// Its rounds as a reader says them: "1 and 2", "1, 2 and 3".
+    pub fn rounds_text(&self) -> String {
+        let numbers: Vec<String> = self.rounds.iter().map(u32::to_string).collect();
+        match numbers.split_last() {
+            Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+            _ => numbers.join(""),
+        }
+    }
+}
+
+fn unmet_scenario(round: &ValidationRound, subject: &str) -> bool {
+    round.items.iter().any(|item| item.subject == subject && matches!(item.kind, ValidationKind::Adequate | ValidationKind::Judged) && item.state == ValidationState::Unmet)
+}
+
+/// The scenarios unmet in the last round of `validation`, when it failed, that an earlier failed
+/// round also found unmet.
+fn repeated(validation: &TaskValidation) -> Vec<RepeatedFailure> {
+    let Some(last) = validation.current().filter(|round| round.state == RoundState::Failed) else { return vec![] };
+    let mut found: Vec<RepeatedFailure> = vec![];
+    for item in last.items.iter().filter(|item| unmet_scenario(last, &item.subject)) {
+        if found.iter().any(|seen| seen.subject == item.subject) {
+            continue;
+        }
+        let rounds: Vec<u32> = validation.rounds.iter().filter(|round| round.state == RoundState::Failed && unmet_scenario(round, &item.subject)).map(|round| round.number).collect();
+        if rounds.len() >= 2 {
+            found.push(RepeatedFailure { subject: item.subject.clone(), rounds });
+        }
+    }
+    found
+}
+
+impl crate::DomainState {
+    /// The scenarios that hold the next round of `task_id` back: unmet in two failed rounds, the
+    /// later one its last, while since that round ended its agent neither asked for a change of
+    /// specs the user decided (approved or not) nor asked the user a question the user answered.
+    /// It reads only what every round keeps, so rounds saved by an earlier build count the same.
+    pub fn repeated_failures(&self, task_id: &crate::TaskId) -> Vec<RepeatedFailure> {
+        let Some(task) = self.tasks.get(task_id) else { return vec![] };
+        let found = repeated(&task.validation);
+        if found.is_empty() {
+            return found;
+        }
+        let last = task.validation.current().expect("a repeated failure has a last round").number;
+        let ended = task.validation.records.iter().filter(|record| record.round == last).map(|record| record.revision).max().unwrap_or_default();
+        let after = |card: &crate::InteractionId| self.interactions.get(card).is_some_and(|card| card.order > ended);
+        let decided_change = task.specs.amendments.iter()
+            .any(|amendment| matches!(amendment.state, crate::AmendmentState::Approved | crate::AmendmentState::Rejected) && amendment.card.as_ref().is_some_and(after));
+        let answered = self.interactions.values().any(|card| {
+            card.scope == crate::Scope::Task { task_id: task_id.clone() }
+                && matches!(card.author, crate::Author::Agent { .. })
+                && card.recipient == crate::Recipient::User
+                && matches!(card.payload, crate::InteractionPayload::Question { answer: Some(_), .. })
+                && card.order > ended
+        });
+        if decided_change || answered { vec![] } else { found }
+    }
+}
+
 /// The end of `text`, at most `limit` characters.
 pub fn tail(text: &str, limit: usize) -> String {
     let count = text.chars().count();

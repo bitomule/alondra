@@ -70,7 +70,7 @@ fn item(subject: &str, kind: ValidationKind) -> ValidationItem {
     ValidationItem { subject: subject.into(), kind, inputs: format!("sha256:{subject}-{}", kind.as_str()) }
 }
 fn ready() -> Command {
-    Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![item(FULL, ValidationKind::Adequate)], scope: vec![] }
+    Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![item(FULL, ValidationKind::Adequate)], scope: vec![], unpassed: vec![] }
 }
 fn record(verdict: ValidationVerdict) -> Command {
     Command::RecordValidation {
@@ -267,7 +267,7 @@ fn a_task_without_approved_specs_is_not_delivered_while_its_commit_lists_scenari
 fn a_task_without_approved_specs_validates_what_the_engine_lists_itself() {
     let mut s = unstaged_with_pr(true, vec![item(LEGACY, ValidationKind::Adequate)]);
     exec(&mut s, node("a"), present_unstaged_pr("result-1")).unwrap_err();
-    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![item(LEGACY, ValidationKind::Adequate)], scope: vec![] });
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![item(LEGACY, ValidationKind::Adequate)], scope: vec![], unpassed: vec![] });
     let round = the(&s, "t").validation.current().cloned().expect("a round");
     assert_eq!((round.head.as_str(), round.state), (HEAD, RoundState::Validating), "the same agent validates it");
     assert_eq!(the(&s, "t").stages.handover, None);
@@ -277,7 +277,7 @@ fn a_task_without_approved_specs_validates_what_the_engine_lists_itself() {
 #[test]
 fn a_task_without_approved_specs_keeps_validating_itself_when_its_readings_are_gone() {
     let mut s = unstaged_with_pr(true, vec![item(LEGACY, ValidationKind::Adequate)]);
-    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![item(LEGACY, ValidationKind::Adequate)], scope: vec![] });
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![item(LEGACY, ValidationKind::Adequate)], scope: vec![], unpassed: vec![] });
     s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.readings.clear();
     assert!(the(&s, "t").validates_itself() && !the(&s, "t").gated(), "its own round keeps it validating itself");
 }
@@ -720,7 +720,7 @@ fn work_the_original_validated_is_delivered_by_the_task_that_continues_it() {
     assert_eq!(ledger.len(), 1, "the commit's ledger holds the entry the original recorded");
     let items = s.to_validate(&"t".into(), vec![], &ledger);
     assert!(items.is_empty(), "the entry the original recorded counts for the task that continues it: {items:?}");
-    let ready = Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items, scope: vec![] };
+    let ready = Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items, scope: vec![], unpassed: vec![] };
     assert_eq!(exec(&mut s, node("a"), ready).unwrap_err().code, "nothing_to_validate");
     must(&mut s, node("a"), present_done("result-1"));
     delivered(&s);
@@ -813,7 +813,7 @@ fn staged_validating() -> DomainState {
     let mut s = implementing();
     must(&mut s, node("b"), Command::RegisterPr { task_id: "t".into(), pr_id: "pr".into(), host: "github.com".into(), repository: "owner/repo".into(),
         number: 1, head: C1.into(), base: "main".into(), allowed_methods: vec![MergeMethod::Squash], branch: None });
-    must(&mut s, node("b"), Command::ReadyForValidation { task_id: "t".into(), head: C1.into(), items: round_items(), scope: vec![] });
+    must(&mut s, node("b"), Command::ReadyForValidation { task_id: "t".into(), head: C1.into(), items: round_items(), scope: vec![], unpassed: vec![] });
     next_stage(&mut s, "c", 3);
     s
 }
@@ -905,7 +905,7 @@ fn after_the_update_only_what_the_spec_engine_lists_is_validated_again() {
     let ledger: Vec<LedgerEntry> = round_items().into_iter().map(entry).collect();
     let items = s.to_validate(&"t".into(), vec![changed.clone()], &ledger);
     assert_eq!(items, [changed.clone()], "round 1's records keep billing.partial/part out, and billing/unit is listed at its new fingerprint only");
-    must(&mut s, node("i"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items, scope: vec![] });
+    must(&mut s, node("i"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items, scope: vec![], unpassed: vec![] });
     let task = the(&s, "t");
     let round = task.validation.current().unwrap();
     assert_eq!((round.number, round.head.as_str()), (2, C2));
@@ -923,7 +923,7 @@ fn blocked_rounds_do_not_count_toward_the_limit_of_failed_rounds() {
     for round in 2..=4u32 {
         generation += 1;
         next_stage(&mut s, &format!("i{round}"), generation);
-        must(&mut s, node(&format!("i{round}")), Command::ReadyForValidation { task_id: "t".into(), head: C1.into(), items: round_items(), scope: vec![] });
+        must(&mut s, node(&format!("i{round}")), Command::ReadyForValidation { task_id: "t".into(), head: C1.into(), items: round_items(), scope: vec![], unpassed: vec![] });
         generation += 1;
         next_stage(&mut s, &format!("v{round}"), generation);
         if round < 4 {
@@ -966,7 +966,7 @@ fn the_agent_of_a_task_without_stages_that_changed_its_work_during_its_round_is_
     let mut s = approved();
     must(&mut s, node("a"), ready());
     must(&mut s, node("a"), record(ValidationVerdict::Met));
-    let fixed = Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: vec![item(FULL, ValidationKind::Adequate)], scope: vec![] };
+    let fixed = Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: vec![item(FULL, ValidationKind::Adequate)], scope: vec![], unpassed: vec![] };
     let refused = exec(&mut s, node("a"), fixed.clone()).unwrap_err();
     assert_eq!(refused.code, "validation_open");
     for wanted in ["If you changed your work after the commit this round validates, for a reason outside your specs",
@@ -985,7 +985,7 @@ fn asking_for_validation_lists_the_ledger_entries_no_validator_recorded_as_the_d
     let mut s = approved();
     let full = item(FULL, ValidationKind::Adequate);
     let unit_c1 = ValidationItem { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c1".into() };
-    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![full.clone(), unit_c1.clone()], scope: vec![] });
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![full.clone(), unit_c1.clone()], scope: vec![], unpassed: vec![] });
     must(&mut s, node("a"), record(ValidationVerdict::Met));
     must(&mut s, node("a"), Command::RecordValidation {
         task_id: "t".into(), subject: UNIT.into(), check: ValidationKind::Suite, verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None,
@@ -1007,7 +1007,7 @@ fn asking_for_validation_lists_the_ledger_entries_no_validator_recorded_as_the_d
     assert_eq!(refused.code, "ledger_unrecorded");
     assert_eq!(s.delivery_check(&"t".into(), &[DeliveryTarget::Text { text: "Done".into() }]).to_validate(), Some((HEAD.to_owned(), vec![unit.clone()])),
         "the delivery needs exactly what asking for validation lists");
-    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: listed, scope: vec![] });
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: C2.into(), items: listed, scope: vec![], unpassed: vec![] });
     let round = the(&s, "t").validation.current().cloned().unwrap();
     assert_eq!((round.number, round.head.as_str()), (2, C2));
     assert_eq!(round.items.iter().map(|item| (item.subject.as_str(), item.kind, item.inputs.as_str())).collect::<Vec<_>>(), [(UNIT, ValidationKind::Suite, "sha256:unit-c2")]);
@@ -1019,7 +1019,7 @@ fn recording_the_unrecorded_entry_a_round_lists_lets_its_delivery_through() {
     let mut s = approved();
     let unit = ValidationItem { subject: UNIT.into(), kind: ValidationKind::Suite, inputs: "sha256:unit-c2".into() };
     let full = item(FULL, ValidationKind::Adequate);
-    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![full.clone(), unit.clone()], scope: vec![] });
+    must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![full.clone(), unit.clone()], scope: vec![], unpassed: vec![] });
     must(&mut s, node("a"), Command::RecordValidation {
         task_id: "t".into(), subject: UNIT.into(), check: ValidationKind::Suite, verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None,
         output: None, evidence: vec![], inputs: unit.inputs.clone(), listed: Some(vec![full.clone(), unit.clone()]),
@@ -1124,7 +1124,7 @@ fn staged_items() -> Vec<ValidationItem> {
 /// `staged_with_pr`, whose implementer said its work is ready: the task owes a new validator.
 fn owes_validator() -> DomainState {
     let mut s = staged_with_pr();
-    must(&mut s, node("b"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: staged_items(), scope: vec!["README.md".into()] });
+    must(&mut s, node("b"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: staged_items(), scope: vec!["README.md".into()], unpassed: vec![] });
     s
 }
 fn pending_input(s: &DomainState) -> String {
@@ -2314,4 +2314,207 @@ fn presenting_again_puts_the_task_back_in_review_with_the_new_delivery() {
     assert_eq!(s.tasks[&TaskId::from("t")].final_presentation, Some("d2".into()));
     assert_eq!(overview(&s).1, Some("waiting_user".into()));
     assert_aggregate_rules(&s);
+}
+
+// ---- Work reaches a validator only with its suites passed ----
+
+fn ready_with(head: &str, items: Vec<ValidationItem>, unpassed: &[&str]) -> Command {
+    Command::ReadyForValidation { task_id: "t".into(), head: head.into(), items, scope: vec![], unpassed: unpassed.iter().map(|suite| (*suite).to_owned()).collect() }
+}
+
+// spec: task-flow.suites-before-validation/refused-while-a-suite-has-no-pass
+// spec: task-flow.suites-before-validation/stale-run-is-refused
+#[test]
+fn a_suite_without_a_pass_on_the_commit_holds_the_round_back() {
+    let mut s = implementing();
+
+    let refused = exec(&mut s, node("b"), ready_with(C1, round_items(), &[UNIT])).unwrap_err();
+
+    assert_eq!(refused.code, "suites_not_passed");
+    assert!(refused.message.contains("- billing/unit: alondra spec run billing --suite unit"), "{}", refused.message);
+    let task = the(&s, "t");
+    assert_eq!((task.validation.rounds.len(), task.validation.failed), (0, 0));
+    assert_eq!(task.stages.handover, None, "no validator takes it");
+}
+
+// spec: task-flow.suites-before-validation/every-suite-named-at-once
+#[test]
+fn every_suite_without_a_pass_is_named_in_one_refusal() {
+    let mut s = implementing();
+
+    let refused = exec(&mut s, node("b"), ready_with(C1, round_items(), &[UNIT, "legacy/all-tests"])).unwrap_err();
+
+    assert_eq!(refused.code, "suites_not_passed");
+    for wanted in ["alondra spec run billing --suite unit", "alondra spec run legacy --suite all-tests", &format!("on {C1}"), "Run each on this commit",
+        "commit the ledger entries the runs write", "A suite that fails writes no entry"] {
+        assert!(refused.message.contains(wanted), "the refusal says «{wanted}»: {}", refused.message);
+    }
+}
+
+// spec: task-flow.suites-before-validation/accepted-with-every-suite-passed
+#[test]
+fn with_every_suite_passed_the_round_opens_and_still_lists_the_suite() {
+    let mut s = implementing();
+
+    must(&mut s, node("b"), ready_with(C1, round_items(), &[]));
+
+    let round = the(&s, "t").validation.current().cloned().expect("round 1 opens");
+    assert_eq!((round.number, round.head.as_str()), (1, C1));
+    let listed: Vec<(&str, ValidationKind)> = round.items.iter().map(|item| (item.subject.as_str(), item.kind)).collect();
+    assert_eq!(listed, [(PART, ValidationKind::Adequate), (UNIT, ValidationKind::Suite)], "the validator runs the suite again");
+}
+
+// spec: task-flow.suites-before-validation/task-without-stages-too
+#[test]
+fn an_agent_that_validates_its_own_work_is_held_back_the_same_way() {
+    let mut s = approved();
+
+    let refused = exec(&mut s, node("a"), ready_with(HEAD, vec![item(FULL, ValidationKind::Adequate)], &[UNIT])).unwrap_err();
+
+    assert_eq!(refused.code, "suites_not_passed");
+    assert!(refused.message.contains("billing/unit"), "{}", refused.message);
+    assert!(the(&s, "t").validation.rounds.is_empty());
+}
+
+// ---- A scenario that failed in two rounds goes back only after a change of specs or an answer ----
+
+/// `validator` records `unmet` unmet and the suite met, and sends the work back.
+fn fail_with(s: &mut DomainState, validator: &str, unmet: &str) {
+    must(s, node(validator), judged(unmet, ValidationKind::Adequate, ValidationVerdict::Unmet));
+    must(s, node(validator), judged(UNIT, ValidationKind::Suite, ValidationVerdict::Met));
+    must(s, node(validator), Command::EndValidation { task_id: "t".into(), findings: format!("{unmet} is not met") });
+}
+
+/// `staged_validating`, whose validators failed round 1 with `first` unmet and round 2 with
+/// `second` unmet; its implementer `i3` (generation 6) has the work. `between` runs while `i2`
+/// has the work, before round 2.
+fn failed_twice(first: &str, second: &str, between: impl FnOnce(&mut DomainState)) -> DomainState {
+    let mut s = staged_validating();
+    fail_with(&mut s, "c", first);
+    next_stage(&mut s, "i2", 4);
+    between(&mut s);
+    must(&mut s, node("i2"), ready_with(C2, vec![item(second, ValidationKind::Adequate), item(UNIT, ValidationKind::Suite)], &[]));
+    next_stage(&mut s, "v2", 5);
+    fail_with(&mut s, "v2", second);
+    next_stage(&mut s, "i3", 6);
+    s
+}
+
+fn ready_again(s: &mut DomainState, implementer: &str) -> Result<CommandOutcome, DomainError> {
+    exec(s, node(implementer), ready_with(C2, round_items(), &[]))
+}
+
+fn ask_user(s: &mut DomainState, implementer: &str, id: &str) {
+    must(s, node(implementer), blocking_question(id, false));
+}
+
+// spec: task-flow.repeated-failure/refused-after-two-failed-rounds
+#[test]
+fn the_same_scenario_unmet_in_two_rounds_holds_the_next_round_back() {
+    let mut s = failed_twice(PART, PART, |_| {});
+
+    let refused = ready_again(&mut s, "i3").unwrap_err();
+
+    assert_eq!(refused.code, "repeated_failure");
+    for wanted in [PART, "rounds 1 and 2", "request_spec_change", "ask"] {
+        assert!(refused.message.contains(wanted), "the refusal names «{wanted}»: {}", refused.message);
+    }
+    assert_eq!(the(&s, "t").validation.rounds.len(), 2);
+}
+
+/// `failed_twice` on `PART`, whose implementer then asked for a change of specs the user decided
+/// with `option`; its implementer `i4` has the work.
+fn decided_change(option: &str) -> DomainState {
+    let mut s = failed_twice(PART, PART, |_| {});
+    must(&mut s, node("i3"), Command::RequestSpecChange { task_id: "t".into(), reason: ZERO.into() });
+    next_stage(&mut s, "a3", 7);
+    let (zero, check) = with_zero(&s);
+    let id = the(&s, "t").specs.amendments.last().expect("asked above").id.clone();
+    must(&mut s, node("a3"), Command::ProposeAmendment { task_id: "t".into(), amendment_id: id.clone(), files: vec![SpecFile::of(PARTIAL_PATH.into(), Some(zero.as_str().into()))], check });
+    next_stage(&mut s, "i4", 8);
+    let card = the(&s, "t").specs.amendment(&id).and_then(|amendment| amendment.card.clone()).expect("the change waits on its card");
+    answer(&mut s, card, option, None).unwrap();
+    if !the(&s, "t").specs.due().is_empty() {
+        write_due(&mut s);
+    }
+    s
+}
+
+// spec: task-flow.repeated-failure/decided-spec-change-lets-it-through
+#[test]
+fn a_change_of_specs_the_user_decided_lets_the_work_go_back() {
+    for option in [APPROVE, REJECT] {
+        let mut s = decided_change(option);
+
+        ready_again(&mut s, "i4").unwrap_or_else(|refused| panic!("{option}: {refused:?}"));
+
+        let round = the(&s, "t").validation.current().cloned().unwrap();
+        assert_eq!((round.number, round.state), (3, RoundState::Requested), "{option}");
+    }
+}
+
+// spec: task-flow.repeated-failure/answered-question-lets-it-through
+#[test]
+fn an_answer_of_the_user_lets_the_work_go_back() {
+    let mut s = failed_twice(PART, PART, |_| {});
+    ask_user(&mut s, "i3", "q-after");
+    answer(&mut s, "q-after".into(), "ok", Some("Test it through the domain")).unwrap();
+
+    ready_again(&mut s, "i3").unwrap();
+
+    assert_eq!(the(&s, "t").validation.current().unwrap().number, 3);
+}
+
+// spec: task-flow.repeated-failure/unanswered-question-holds
+#[test]
+fn a_question_the_user_has_not_answered_yet_does_not() {
+    let mut s = failed_twice(PART, PART, |_| {});
+    ask_user(&mut s, "i3", "q-open");
+
+    let refused = ready_again(&mut s, "i3").unwrap_err();
+
+    assert_eq!(refused.code, "repeated_failure");
+    assert!(refused.message.contains(PART), "{}", refused.message);
+}
+
+// spec: task-flow.repeated-failure/answer-before-the-second-failure-does-not-count
+#[test]
+fn an_answer_given_before_the_second_failure_does_not_count() {
+    let mut s = failed_twice(PART, PART, |s| {
+        ask_user(s, "i2", "q-before");
+        answer(s, "q-before".into(), "ok", None).unwrap();
+    });
+
+    let refused = ready_again(&mut s, "i3").unwrap_err();
+
+    assert_eq!(refused.code, "repeated_failure");
+    assert!(refused.message.contains(PART), "{}", refused.message);
+}
+
+// spec: task-flow.repeated-failure/different-scenarios-do-not-add-up
+#[test]
+fn two_different_scenarios_that_each_failed_once_do_not_hold_the_round() {
+    let mut s = failed_twice(PART, FULL, |_| {});
+
+    ready_again(&mut s, "i3").unwrap();
+
+    assert_eq!(the(&s, "t").validation.current().unwrap().number, 3);
+}
+
+// spec: task-flow.repeated-failure/rounds-saved-before-count
+#[test]
+fn rounds_saved_by_an_earlier_build_count_the_same() {
+    let mut s = failed_twice(PART, PART, |_| {});
+    let item = |inputs: &str| serde_json::json!({ "subject": PART, "kind": "adequate", "inputs": inputs, "state": "unmet" });
+    let suite = serde_json::json!({ "subject": UNIT, "kind": "suite", "inputs": format!("sha256:{UNIT}-suite"), "state": "met" });
+    let stored = serde_json::json!([
+        { "number": 1, "head": C1, "implemented": C1, "items": [item(&format!("sha256:{PART}-adequate")), suite], "state": "failed", "generation": 3, "findings": "Not met" },
+        { "number": 2, "head": C2, "implemented": C2, "items": [item(&format!("sha256:{PART}-adequate")), suite], "state": "failed", "generation": 5, "findings": "Not met" },
+    ]);
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().validation.rounds = serde_json::from_value(stored).expect("rounds as an earlier build stored them");
+
+    let refused = ready_again(&mut s, "i3").unwrap_err();
+
+    assert_eq!(refused.code, "repeated_failure");
+    assert!(refused.message.contains(PART), "{}", refused.message);
 }

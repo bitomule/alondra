@@ -147,12 +147,21 @@ fn suite_line(fingerprints: &[char]) -> String {
     format!("inputs = [{}]\n", quoted.join(", "))
 }
 
-/// The common version, ours and theirs of a ledger entry, as files git would hand a merge driver.
+/// The settings of a checkout whose ledger keeps the last fingerprints, as the merge driver joins it.
+const FORMAT_2_SETTINGS: &str = "format = 2\n\n[specs]\nenabled = true\n";
+
+/// The common version, ours and theirs of a ledger entry, as files git would hand a merge driver
+/// at the top of a checkout of format 2.
 fn versions(theirs: &str) -> (test_support::Directory, [String; 3]) {
+    versions_in(FORMAT_2_SETTINGS, suite_line(&['b']), theirs)
+}
+
+fn versions_in(settings: &str, ours: String, theirs: &str) -> (test_support::Directory, [String; 3]) {
     let folder = test_support::Directory::new();
     std::fs::create_dir_all(&*folder).unwrap();
+    std::fs::write(folder.join("alondra.toml"), settings).unwrap();
     let mut paths = vec![];
-    for (name, content) in [("common", suite_line(&['a'])), ("ours", suite_line(&['b'])), ("theirs", theirs.to_owned())] {
+    for (name, content) in [("common", suite_line(&['a'])), ("ours", ours), ("theirs", theirs.to_owned())] {
         let path = folder.join(name);
         std::fs::write(&path, content).unwrap();
         paths.push(path.display().to_string());
@@ -236,7 +245,7 @@ fn two_branches_that_each_recorded_the_same_suite_merge_without_a_conflict() {
     git(&root, &["init", "--quiet", "--initial-branch=main"]);
     git(&root, &["config", "merge.alondra-ledger.name", "Join the entries of the specs ledger"]);
     git(&root, &["config", "merge.alondra-ledger.driver", &format!("'{}' merge-ledger %O %A %B %P", driver.display())]);
-    committed(&root, &[(".gitattributes", "specs/ledger/** merge=alondra-ledger\n".to_owned()), (LEDGER_ENTRY, suite_line(&['a']))], "Start");
+    committed(&root, &[("alondra.toml", FORMAT_2_SETTINGS.to_owned()), (".gitattributes", "specs/ledger/** merge=alondra-ledger\n".to_owned()), (LEDGER_ENTRY, suite_line(&['a']))], "Start");
     git(&root, &["branch", "two"]);
     git(&root, &["switch", "--quiet", "--create", "one"]);
     committed(&root, &[(LEDGER_ENTRY, suite_line(&['b', 'a'])), ("crates/billing/src/one.rs", "fn one() {}\n".to_owned())], "One");
@@ -350,4 +359,82 @@ fn doctor_reads_the_driver_of_the_clone_it_runs_in() {
     assert_eq!(warned.iter().map(|c| (c.id, c.status)).collect::<Vec<_>>(), vec![("ledger-driver", Status::Warn)]);
     assert!(warned[0].detail.contains("/nonexistent/alondra"), "{}", warned[0].detail);
     assert!(silent.is_empty(), "{silent:?}");
+}
+
+/// A git checkout of `repository()`, whose `alondra.toml` has `format = 1`: a branch made before
+/// format 2 existed.
+fn checkout_of_format_1() -> test_support::Directory {
+    let root = repository(&boundary(""));
+    git(&root, &["init", "--quiet", "--initial-branch=main"]);
+    git(&root, &["add", "--all"]);
+    git(&root, &["commit", "--quiet", "-m", "Start"]);
+    root
+}
+
+/// The state `alondra-spec validate --json` reports for `subject` and `kind`.
+fn reported(root: &Path, subject: &str, kind: &str) -> String {
+    let (_, out) = alone(root, &["--json", "validate"]);
+    let report: serde_json::Value = serde_json::from_str(&out).unwrap_or_else(|_| panic!("{out}"));
+    let item = report["items"].as_array().unwrap().iter().find(|item| item["subject"] == subject && item["kind"] == kind).unwrap_or_else(|| panic!("{out}"));
+    item["state"].as_str().unwrap().to_owned()
+}
+
+/// Every file of the checkout's ledger, read by the reader of format 1 a branch made before format
+/// 2 has.
+fn read_by_format_1(root: &Path) -> Vec<(String, alondra_spec_format_1_reader::Read)> {
+    paths(root)
+        .into_iter()
+        .filter(|path| path.starts_with("specs/ledger/"))
+        .map(|path| {
+            let bytes = std::fs::read(root.join(&path)).unwrap();
+            let read = alondra_spec_format_1_reader::read_entry("specs", &path, &bytes).unwrap_or_else(|| panic!("{path} names nothing")).unwrap_or_else(|problem| panic!("{path}: {problem:?}"));
+            (path, read)
+        })
+        .collect()
+}
+
+// spec: spec-cli.declared-format/run-on-a-checkout-of-format-1
+#[test]
+fn a_suite_run_on_a_branch_made_before_format_2_writes_format_1() {
+    let root = checkout_of_format_1();
+
+    let (code, out) = alone(&root, &["run", "billing", "--suite", "unit"]);
+
+    assert_eq!(code, 0, "{out}");
+    let entry = std::fs::read_to_string(root.join(LEDGER_ENTRY)).unwrap();
+    let read = read_by_format_1(&root);
+    assert_eq!(read.len(), 1, "{read:#?}");
+    let inputs = read[0].1.suite.as_ref().unwrap().inputs.clone();
+    assert_eq!(entry, format!("inputs = \"{inputs}\"\n"));
+    assert_eq!(reported(&root, "billing/unit", "suite"), "valid");
+}
+
+// spec: spec-cli.declared-format/record-on-a-checkout-of-format-1
+#[test]
+fn a_judgment_recorded_on_a_branch_made_before_format_2_writes_one_table() {
+    let root = checkout_of_format_1();
+
+    let (code, out) = alone(&root, &["record", "billing.refunds/full", "--kind", "adequate", "--verdict", "met"]);
+
+    assert_eq!(code, 0, "{out}");
+    let entry = std::fs::read_to_string(root.join("specs/ledger/billing/scenarios/billing.refunds/full.toml")).unwrap();
+    assert_eq!(entry.matches("[adequate]").count(), 1, "{entry}");
+    assert!(!entry.contains("[["), "{entry}");
+    let read = read_by_format_1(&root);
+    let adequate = read[0].1.adequate.clone().unwrap();
+    assert_eq!(adequate.verdict.map(|verdict| verdict.as_str()), Some("met"));
+    assert_eq!(entry, format!("[adequate]\ninputs = \"{}\"\nverdict = \"met\"\n", adequate.inputs));
+    assert_eq!(reported(&root, "billing.refunds/full", "adequate"), "valid");
+}
+
+// spec: spec-cli.declared-format/merge-driver-on-a-checkout-of-format-1
+#[test]
+fn the_merge_driver_in_a_checkout_of_format_1_keeps_our_fingerprint() {
+    let one = |value: char| format!("inputs = \"{}\"\n", fingerprint(value));
+    let (folder, files) = versions_in(SETTINGS, one('b'), &one('c'));
+
+    let (code, out) = merge_ledger(inside, &folder, &files);
+
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(std::fs::read_to_string(&files[1]).unwrap(), one('b'));
 }

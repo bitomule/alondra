@@ -1,0 +1,61 @@
+use alondra_spec_engine::{Kind, Verdict};
+
+use crate::repository_check::failures;
+use crate::support::{Tree, billing, project, rich};
+
+const SUITE_ENTRY: &str = "specs/ledger/billing/suites/unit.toml";
+
+fn with_suite_passed(mut tree: Tree) -> Tree {
+    let entry = project(&tree).suite_passed("billing", "unit").unwrap();
+    tree.apply(&entry);
+    tree
+}
+
+// spec: spec-engine.repository-check/missing-judgment-passes
+#[test]
+fn judgments_not_recorded_yet_do_not_fail_the_check() {
+    let tree = with_suite_passed(rich());
+    let report = project(&tree).report(None);
+    assert!(report.items.iter().any(|item| item.subject == "billing.refunds/full" && item.kind == Kind::Adequate && item.state.as_str() == "missing"));
+    assert!(report.items.iter().any(|item| item.subject == "billing.overview" && item.kind == Kind::Reference && item.state.as_str() == "missing"));
+
+    assert_eq!(failures(&tree, &[]), Vec::<String>::new());
+}
+
+// spec: spec-engine.repository-check/stale-suite-fails
+#[test]
+fn a_suite_without_a_pass_fails_the_check() {
+    let found = failures(&billing(), &[]);
+
+    assert!(found.iter().any(|line| line.ends_with("suite billing/unit")), "{found:#?}");
+}
+
+// spec: spec-engine.repository-check/unmet-judgment-fails
+#[test]
+fn a_judgment_recorded_unmet_fails_the_check() {
+    let mut tree = with_suite_passed(billing());
+    let entry = project(&tree).verdict("billing.refunds/full", Kind::Adequate, Verdict::Unmet, &[]).unwrap();
+    tree.apply(&entry);
+
+    assert_eq!(failures(&tree, &[]), ["unmet adequate billing.refunds/full"]);
+}
+
+// spec: spec-engine.repository-check/unreadable-ledger-fails
+#[test]
+fn a_ledger_the_branch_cannot_read_fails_the_check() {
+    let tree = with_suite_passed(billing()).with(SUITE_ENTRY, "inputs = [\n");
+
+    let found = failures(&tree, &[]);
+
+    assert_eq!(found.len(), 1, "{found:#?}");
+    assert!(found[0].starts_with(&format!("the specs do not load: invalid_ledger {SUITE_ENTRY}: ")), "{found:#?}");
+}
+
+// spec: spec-engine.repository-check/leftover-fails
+#[test]
+fn a_ledger_file_of_nothing_fails_the_check() {
+    let gone = "specs/ledger/billing/scenarios/billing.refunds/gone.toml";
+    let tree = with_suite_passed(billing()).with(gone, "[adequate]\ninputs = \"sha256:5f2b9c0e7a14d3368b1e4f0a9c7d2e5b8a3f6c1d0e9b8a7f6e5d4c3b2a190807\"\nverdict = \"met\"\n");
+
+    assert_eq!(failures(&tree, &[]), [format!("a ledger file of nothing: {gone}")]);
+}

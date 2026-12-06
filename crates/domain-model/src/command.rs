@@ -978,8 +978,10 @@ pub enum Command {
     },
     /// The implementer of a task in stages says its work is ready to validate. Alondra fills
     /// `head` (the commit of its worktree), `items` (what the spec engine lists as not validated on
-    /// it, at the fingerprints Alondra read) and `scope` (files the branch changed outside the
-    /// task's components); whatever the agent sends there is replaced.
+    /// it, at the fingerprints Alondra read), `scope` (files the branch changed outside the
+    /// task's components) and `unpassed` (the suites, `<component>/<suite>`, whose ledger entry on
+    /// that commit holds no pass at their current fingerprint); whatever the agent sends there is
+    /// replaced.
     ReadyForValidation {
         task_id: TaskId,
         #[serde(default)]
@@ -988,6 +990,8 @@ pub enum Command {
         items: Vec<crate::ValidationItem>,
         #[serde(default)]
         scope: Vec<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        unpassed: Vec<String>,
     },
     /// The validator records what one validation found. Alondra fills `inputs` with the
     /// fingerprint it reads of the subject on the commit the round validates, and `listed` with

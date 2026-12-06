@@ -3447,7 +3447,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::RequestSpecChange { task_id: ids.task.into(), reason: "Missing case".into() }, false),
         (Command::ProposeAmendment { task_id: ids.task.into(), amendment_id: "a1".into(), files: vec![], check: Default::default() }, false),
         (Command::ProposeDecision { task_id: ids.task.into(), decision: Default::default(), files: Default::default(), check: Default::default() }, false),
-        (Command::ReadyForValidation { task_id: ids.task.into(), head: "a".repeat(40), items: vec![], scope: vec![] }, false),
+        (Command::ReadyForValidation { task_id: ids.task.into(), head: "a".repeat(40), items: vec![], scope: vec![], unpassed: vec![] }, false),
         (Command::RecordValidation { task_id: ids.task.into(), subject: "billing/unit".into(), check: crate::ValidationKind::Suite, verdict: crate::ValidationVerdict::Met,
             reasoning: None, nearest_wrong: None, output: None, evidence: vec![], inputs: "sha256:0".into(), listed: None }, false),
         (Command::EndValidation { task_id: ids.task.into(), findings: "It fails".into() }, false),

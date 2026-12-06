@@ -243,7 +243,7 @@ fn every_failed_validation_reaches_the_implementer_whole() {
     let mut generation = 2;
     for round in 1..=2 {
         let implementer = assigned(&s, "t-refund");
-        must(&mut s, implementer, Command::ReadyForValidation { task_id: "t-refund".into(), head: HEAD.into(), items: items(round), scope: vec![] });
+        must(&mut s, implementer, Command::ReadyForValidation { task_id: "t-refund".into(), head: HEAD.into(), items: items(round), scope: vec![], unpassed: vec![] });
         generation += 1;
         hand_over(&mut s, "t-refund", &format!("v{generation}"), generation);
         let validator = node(&format!("v{generation}"));
@@ -272,7 +272,7 @@ fn an_implementer_gets_why_a_validator_could_not_deliver_validated_work() {
     let mut generation = 2;
     for round in 1..=2 {
         let implementer = assigned(&s, "t-refund");
-        must(&mut s, implementer, Command::ReadyForValidation { task_id: "t-refund".into(), head: HEAD.into(), items: items(round), scope: vec![] });
+        must(&mut s, implementer, Command::ReadyForValidation { task_id: "t-refund".into(), head: HEAD.into(), items: items(round), scope: vec![], unpassed: vec![] });
         generation += 1;
         hand_over(&mut s, "t-refund", &format!("v{generation}"), generation);
         let validator = node(&format!("v{generation}"));
@@ -289,6 +289,61 @@ fn an_implementer_gets_why_a_validator_could_not_deliver_validated_work() {
     let at: Vec<usize> = steps.iter().map(|step| packet.find(step).unwrap_or_else(|| panic!("the packet says «{step}»: {packet}"))).collect();
     assert!(at.windows(2).all(|pair| pair[0] < pair[1]), "the steps come in order: {packet}");
     assert!(!packet.contains("sent your work back"), "a blocked round is not a failed one: {packet}");
+}
+
+/// A task in stages whose validators failed `rounds` rounds in a row with `billing.partial/part`
+/// unmet, its implementer at work again.
+fn failed_rounds(rounds: u32) -> DomainState {
+    let mut s = authoring("t-refund", "Let customers get part of an order refunded");
+    propose(&mut s, "t-refund", SpecMode::Uncommitted, &[(PARTIAL_PATH, PARTIAL)]);
+    approve(&mut s, "t-refund", PLAN);
+    hand_over(&mut s, "t-refund", "b", 2);
+    let part = |round: u32| ValidationItem { subject: "billing.partial/part".into(), kind: ValidationKind::Adequate, inputs: format!("sha256:part-{round}") };
+    let mut generation = 2;
+    for round in 1..=rounds {
+        let implementer = assigned(&s, "t-refund");
+        must(&mut s, implementer, Command::ReadyForValidation { task_id: "t-refund".into(), head: HEAD.into(), items: vec![part(round)], scope: vec![], unpassed: vec![] });
+        generation += 1;
+        hand_over(&mut s, "t-refund", &format!("v{generation}"), generation);
+        let validator = node(&format!("v{generation}"));
+        must(&mut s, validator.clone(), Command::RecordValidation { task_id: "t-refund".into(), subject: "billing.partial/part".into(), check: ValidationKind::Adequate,
+            verdict: ValidationVerdict::Unmet, reasoning: Some("The test refunds 30 EUR, not 10 EUR".into()), nearest_wrong: None, output: None, evidence: vec![], inputs: part(round).inputs, listed: None });
+        must(&mut s, validator, Command::EndValidation { task_id: "t-refund".into(), findings: "The refunded amount is never checked".into() });
+        generation += 1;
+        hand_over(&mut s, "t-refund", &format!("i{generation}"), generation);
+    }
+    s
+}
+
+// spec: stage-handover.repeated-failure/second-failure-named
+#[test]
+fn a_scenario_unmet_in_two_rounds_is_named_with_the_way_out() {
+    let twice = packet(&failed_rounds(2), "t-refund", ExecutionRole::Implementer);
+
+    assert!(twice.contains("billing.partial/part failed in rounds 1 and 2"), "{twice}");
+    assert!(twice.contains("ready_for_validation is refused until you ask for a change of specs with request_spec_change, or ask the user with ask"), "{twice}");
+    let once = packet(&failed_rounds(1), "t-refund", ExecutionRole::Implementer);
+    assert!(!once.contains("failed in rounds"), "one failed round names no repeated failure: {once}");
+}
+
+// spec: stage-handover.repeated-failure/rule-clash-says-ask
+#[test]
+fn every_packet_of_work_sent_back_says_what_to_do_when_a_scenario_clashes_with_a_rule() {
+    let packet = packet(&failed_rounds(1), "t-refund", ExecutionRole::Implementer);
+
+    assert!(packet.contains("When a scenario asks for something a rule of the repository forbids"), "{packet}");
+    assert!(packet.contains("do not try another way: ask for a change of specs with request_spec_change, or ask the user with ask"), "{packet}");
+}
+
+// spec: stage-handover.repeated-failure/suites-before-asking
+#[test]
+fn the_packet_says_to_pass_the_suites_before_asking_for_validation() {
+    let packet = packet(&failed_rounds(1), "t-refund", ExecutionRole::Implementer);
+
+    let steps = ["Before ready_for_validation", "`alondra spec run <component>` for every component the work changed", "`alondra spec run legacy` last",
+        "on the final commit you hand over", "commit the ledger entries they write"];
+    let at: Vec<usize> = steps.iter().map(|step| packet.find(step).unwrap_or_else(|| panic!("the packet says «{step}»: {packet}"))).collect();
+    assert!(at.windows(2).all(|pair| pair[0] < pair[1]), "in order: {packet}");
 }
 
 /// The agent that works on `task` now.
