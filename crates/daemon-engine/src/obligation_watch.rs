@@ -1,8 +1,9 @@
 //! The one clock over what every live task is owed. It measures how long each step lasts, logs
 //! the steps past their deadline, and acts on those whose deadline `obligation_policy` enforces:
 //! an input handed to a process that then wrote nothing for too long is given to a host that
-//! resumes the same session, flagged as possibly received already, and a node whose work ended
-//! with no turn to take up its notice is told. What the orchestrator owes has no deadline: it is
+//! resumes the same session, flagged as possibly received already. A node whose work ended with no
+//! turn to take up its notice is told when its provider says it is idle, by that fact alone
+//! (`RecordProviderIdle`), never by this clock. What the orchestrator owes has no deadline: it is
 //! settled by state when a turn of the orchestrator ends (`orchestrator_inbox`). Nothing it does
 //! opens a card. The daemon keeps one clock, in `Live`: its own loop and every pass of the
 //! orchestrator step that one.
@@ -12,7 +13,6 @@ use crate::live::LiveOf as _;
 use alondra_core::clock;
 use alondra_engine_ports::Runtime;
 use crate::locks::Poisonable as _;
-use crate::untaken;
 use alondra_store::AuthorityScope;
 use alondra_domain_model::obligation_policy::{self, Millis};
 use alondra_domain_model::{DomainState, TaskId};
@@ -58,15 +58,12 @@ pub enum Action {
     /// The hung process is stopped: a host that resumes the same session takes its place, and the
     /// input goes again flagged as possibly received, once the gate gives the task a slot.
     Requeue,
-    /// The node is told its work ended.
-    Wake,
 }
 
 /// The action for a step past its deadline.
 pub fn action(owed: &Owed) -> Option<Action> {
     match owed {
         Owed::HandInput => Some(Action::Requeue),
-        Owed::Wake => Some(Action::Wake),
         _ => None,
     }
 }
@@ -225,13 +222,6 @@ pub fn apply(domain: &dyn Runtime, task: &TaskId, action: Action) -> Result<(), 
     let scope = AuthorityScope::new(state.data_epoch.clone()).map_err(|error| format!("{error:?}"))?;
     let agent = state.tasks.get(task).and_then(|task| task.agent_id.clone());
     match action {
-        Action::Wake => {
-            let Some(agent) = agent else { return Ok(()) };
-            let (told, _) = domain.own(scope, |owner| untaken::wake(owner, task, &agent)).map_err(|error| error.to_string())?;
-            if told {
-                log!("the work of {task}'s own ended and no turn took up its notice: Alondra tells its node");
-            }
-        }
         Action::Requeue => {
             if agent.is_some_and(|agent| domain.hosts().owns(&agent)) {
                 domain.hosts().requeue(task);

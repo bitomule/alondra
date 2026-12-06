@@ -111,7 +111,7 @@ fn the_hourly_summary_counts_every_finished_step() {
 }
 
 fn every_deadline() -> Watch {
-    Watch::enforcing(|owed| matches!(owed, Owed::HandInput | Owed::Wake))
+    Watch::enforcing(|owed| matches!(owed, Owed::HandInput))
 }
 
 fn acted(watch: &mut Watch, obligations: Vec<(TaskId, Obligation)>, now: Millis) -> Vec<(TaskId, Action)> {
@@ -130,12 +130,19 @@ fn a_hung_process_is_given_up_for_a_host_that_resumes_the_session_after_a_deadli
 
 #[test]
 fn only_an_enforced_deadline_is_acted_on() {
-    let mut watch = Watch::enforcing(|owed| matches!(owed, Owed::Wake));
+    let mut watch = Watch::enforcing(|_| false);
     acted(&mut watch, hand_input(1), 0);
     assert_eq!(acted(&mut watch, hand_input(1), 301 * S), vec![], "a deadline the policy does not enforce is only reported");
+}
+
+/// A node whose own work ended and that no turn took up waits on its provider's word, never on
+/// the clock: however long it waits, the watch does nothing for it.
+// spec: task-flow.lost-signal/no-wake-deadline
+#[test]
+fn a_notice_no_turn_took_up_is_never_on_the_clock() {
     let mut watch = Watch::default();
     acted(&mut watch, owes(Party::Alondra, Owed::Wake, 1), 0);
-    assert_eq!(acted(&mut watch, owes(Party::Alondra, Owed::Wake, 1), 121 * S), vec![("t-1".into(), Action::Wake)]);
+    assert_eq!(acted(&mut watch, owes(Party::Alondra, Owed::Wake, 1), 24 * HOUR), vec![]);
 }
 
 /// What the orchestrator owes has no deadline: no clock reminds it or settles it, however long it

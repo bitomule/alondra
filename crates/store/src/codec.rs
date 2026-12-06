@@ -1011,6 +1011,10 @@ pub(super) enum ContradictionRecord {
     NativeGone,
     HostUnreliable,
     TurnClosedByHost,
+    OwnerEnded,
+    ForceUnapplied,
+    WakeUntaken,
+    DecisionGone,
 }
 impl From<Contradiction> for ContradictionRecord {
     fn from(contradiction: Contradiction) -> Self {
@@ -1023,6 +1027,10 @@ impl From<Contradiction> for ContradictionRecord {
             Contradiction::NativeGone => Self::NativeGone,
             Contradiction::HostUnreliable => Self::HostUnreliable,
             Contradiction::TurnClosedByHost => Self::TurnClosedByHost,
+            Contradiction::OwnerEnded => Self::OwnerEnded,
+            Contradiction::ForceUnapplied => Self::ForceUnapplied,
+            Contradiction::WakeUntaken => Self::WakeUntaken,
+            Contradiction::DecisionGone => Self::DecisionGone,
         }
     }
 }
@@ -1037,6 +1045,10 @@ impl From<ContradictionRecord> for Contradiction {
             ContradictionRecord::NativeGone => Self::NativeGone,
             ContradictionRecord::HostUnreliable => Self::HostUnreliable,
             ContradictionRecord::TurnClosedByHost => Self::TurnClosedByHost,
+            ContradictionRecord::OwnerEnded => Self::OwnerEnded,
+            ContradictionRecord::ForceUnapplied => Self::ForceUnapplied,
+            ContradictionRecord::WakeUntaken => Self::WakeUntaken,
+            ContradictionRecord::DecisionGone => Self::DecisionGone,
         }
     }
 }
@@ -1048,6 +1060,9 @@ pub(super) enum RecoveryRecord {
     ReplaceHost,
     OpenCase,
     HandAgain,
+    TakeOver,
+    Wake,
+    AbortDecision,
 }
 impl From<Recovery> for RecoveryRecord {
     fn from(recovery: Recovery) -> Self {
@@ -1056,6 +1071,9 @@ impl From<Recovery> for RecoveryRecord {
             Recovery::ReplaceHost => Self::ReplaceHost,
             Recovery::OpenCase => Self::OpenCase,
             Recovery::HandAgain => Self::HandAgain,
+            Recovery::TakeOver => Self::TakeOver,
+            Recovery::Wake => Self::Wake,
+            Recovery::AbortDecision => Self::AbortDecision,
         }
     }
 }
@@ -1066,6 +1084,9 @@ impl From<RecoveryRecord> for Recovery {
             RecoveryRecord::ReplaceHost => Self::ReplaceHost,
             RecoveryRecord::OpenCase => Self::OpenCase,
             RecoveryRecord::HandAgain => Self::HandAgain,
+            RecoveryRecord::TakeOver => Self::TakeOver,
+            RecoveryRecord::Wake => Self::Wake,
+            RecoveryRecord::AbortDecision => Self::AbortDecision,
         }
     }
 }
@@ -1604,6 +1625,7 @@ mod tests {
     }
     // spec: task-flow.contradiction/records-read-back
     // spec: task-flow.host-state/records-read-back
+    // spec: task-flow.lost-signal/records-read-back
     #[test]
     fn contradiction_events_read_back_from_the_journal_as_written() {
         let current = aggregate();
@@ -1613,9 +1635,10 @@ mod tests {
         let contradictions = [
             Contradiction::TurnEndUnapplied, Contradiction::HostLost, Contradiction::NeverOpened, Contradiction::InputVanished,
             Contradiction::StreamEndedMidTurn, Contradiction::NativeGone, Contradiction::HostUnreliable, Contradiction::TurnClosedByHost,
+            Contradiction::OwnerEnded, Contradiction::ForceUnapplied, Contradiction::WakeUntaken, Contradiction::DecisionGone,
         ];
         for contradiction in contradictions {
-            for recovery in [Recovery::CloseTurn, Recovery::ReplaceHost, Recovery::OpenCase, Recovery::HandAgain] {
+            for recovery in [Recovery::CloseTurn, Recovery::ReplaceHost, Recovery::OpenCase, Recovery::HandAgain, Recovery::TakeOver, Recovery::Wake, Recovery::AbortDecision] {
                 roundtrip(&current, Event::Contradicted { contradiction, recovery });
             }
         }

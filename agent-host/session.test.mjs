@@ -65,6 +65,7 @@ try {
     return { observations, decision, init, session, interruptReceipt: interruption ? await interruption : undefined };
     } finally { session.close(); await session.finished; }
   }
+  // spec: task-flow.lost-signal/hosts-name-decisions-by-epoch
   const callbackEvents = [];
   const callbacks = new PermissionCallbacks((event) => { callbackEvents.push(event); return callbackEvents.length; });
   const identity = (event, epoch) => ({ request_id: event.request_id, epoch, kind: event.kind, tool_use_id: event.tool_use_id ?? null, asked: event.payload });
@@ -73,6 +74,7 @@ try {
   const first = callbacks.request('Bash', {}, request);
   const duplicate = callbacks.request('Bash', {}, request);
   assert.equal(callbackEvents.length, 1, 'duplicate must not replace or re-publish the first callback');
+  assert.deepEqual(callbacks.waiting(), ['1'], 'the host names an open decision by the epoch Alondra gave it');
   assert.equal((await duplicate).behavior, 'deny');
   assert.equal(callbacks.respond(identity(callbackEvents[0], 2), { behavior: 'allow', updated_input: {} }), false, 'another epoch reaches nothing');
   assert.equal(callbacks.respond({ ...identity(callbackEvents[0], 1), kind: 'question' }, { behavior: 'allow', updated_input: {} }), false, 'another kind reaches nothing');
@@ -83,6 +85,7 @@ try {
   assert.equal(callbacks.respond(identity(callbackEvents[0], 1), { behavior: 'allow', updated_input: { command: 'ls' } }), true);
   assert.deepEqual(await first, { behavior: 'allow', updatedInput: { command: 'ls' } });
   assert.deepEqual(callbackEvents[1], { type: 'decision_settled', request_id: 'duplicate', epoch: 1, outcome: 'answered' });
+  assert.deepEqual(callbacks.waiting(), [], 'an answered decision is no longer open');
   const replacement = callbacks.request('Bash', {}, { ...request, signal: new AbortController().signal });
   oldAbort.abort();
   assert.equal(callbacks.respond(identity(callbackEvents[2], 1), { behavior: 'deny', message: 'replacement' }), false, 'the answered epoch never answers its replacement');

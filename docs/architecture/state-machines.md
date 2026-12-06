@@ -958,7 +958,7 @@ truth = ["memory"]
 - **Since #516** (at `68770a298`): the model's orchestrator ends a handled turn every ten minutes of its clock unless the usage limit holds it, and reads every reminder (`orchestrator_inbox::owed(&state, &|_| true)`, `machine-model/src/lib.rs` `turn_ended`). It never models an orchestrator that cannot end a turn handled (failing launches, an ambiguous batch), so the gap of F-ORCH-3 is outside what it checks.
 - **At G12** (`b479c4f7c`): the model now drives merge authorization (`merge_authorized`: claim, confirm, observe
   merged) and calls the pure decisions of the gate, the owners and the move (`admission::turns_to_grant`,
-  `admission::ordered`, `sdk_owner::due_unowned`, `provider_transition::ready_in`), still around its own slots and
+  `admission::ordered`, `provider_transition::ready_in`), still around its own slots and
   hosts. Every other step above is still not driven. They are listed as what the model does not cover in the
   module doc of `machine-model/src/lib.rs` and in `task-states.md` ([Rules](task-states.md#rules)), which no longer
   says «no known gaps»: `KNOWN_GAPS` keeps its meaning, rules the code does not apply yet, and stays empty.
@@ -2816,12 +2816,6 @@ decides = "state"
 machine = "M-LIFE-5"
 triggers = "gives up a node's process holding a handed input as hung"
 [[timer]]
-name = "WAKE"
-where = "crates/domain-model/src/obligation_policy.rs"
-decides = "state"
-machine = "M-LIFE-5"
-triggers = "wakes a node that owes a wake"
-[[timer]]
 name = "STRIKE_GAP"
 where = "crates/domain-model/src/pr_identity.rs"
 decides = "pace"
@@ -3013,10 +3007,6 @@ where = "crates/engine-sdk/src/sdk_owner.rs"
 decides = "state"
 machine = "M-ENGINE-4"
 triggers = "a new host is launched only after the wait for its failure count"
-[[timer]]
-name = "UNOWNED_TAKE_EVERY"
-where = "crates/engine-sdk/src/sdk_owner.rs"
-decides = "pace"
 [[timer]]
 name = "WAKE"
 where = "crates/engine-sdk/src/sdk_owner.rs"

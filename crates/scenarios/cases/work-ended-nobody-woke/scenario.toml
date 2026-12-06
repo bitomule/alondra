@@ -1,0 +1,37 @@
+# spec: task-flow.lost-signal/work-ended-nobody-woke
+name = "background work whose notice no turn took up wakes the node as soon as claude says it is idle, with no card and no deadline"
+max_virtual = "30m"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "claude_node"
+task = "t1"
+transcripts = ["notice-no-turn-took-up.ndjson"]
+
+[[step]]
+do = "rest"
+max = "1m"
+
+[[step]]
+do = "checkpoint"
+name = "woken-by-idle"
+screens = ["home", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "transcripts_played"
+
+[[step.expect]]
+check = "no_user_card"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 1
+running = 1
+sessions = 1

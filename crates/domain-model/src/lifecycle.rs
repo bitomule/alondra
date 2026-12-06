@@ -3130,10 +3130,16 @@ Go on with your task, or wait again with wait_for_tasks naming what you need.\n{
             Self::Contradicted(alondra_domain::Contradiction::NativeGone) => "Its provider's process keeps exiting while it works: Alondra gave it new hosts that resumed its session and it happened again.".to_owned(),
             Self::Contradicted(alondra_domain::Contradiction::HostUnreliable) => "Its host keeps failing to record what it does: Alondra gave it new hosts that resumed its session and it happened again.".to_owned(),
             Self::Contradicted(alondra_domain::Contradiction::TurnClosedByHost) => "Its session keeps running no turn while Alondra counts one as running: Alondra ended the turn and woke the node, then gave it a new host that resumed its session, and it happened again.".to_owned(),
+            Self::Contradicted(alondra_domain::Contradiction::OwnerEnded) => "What runs its host in Alondra keeps stopping: Alondra took its session over again, then gave it a new host that resumed it, and it stopped again.".to_owned(),
+            Self::Contradicted(alondra_domain::Contradiction::ForceUnapplied) => "Its host keeps refusing the forced stop the user asked for: Alondra ended its host and gave it a new one that resumed its session, and it happened again.".to_owned(),
+            Self::Contradicted(alondra_domain::Contradiction::WakeUntaken) => "Its own work keeps ending with no turn taking it up: Alondra told the node and then gave it a new host that resumed its session, and it happened again.".to_owned(),
+            Self::Contradicted(alondra_domain::Contradiction::DecisionGone) => "Its host keeps dropping the decisions the user answered: Alondra ended the decision, then gave it a new host that resumed its session, and it happened again.".to_owned(),
             Self::WaitEnded { waited, why } => format!("Its turn ended waiting for {waited}, and nothing holds that wait any more: {why}."),
         }
     }
 }
+/// What a node is told when work of its own ended and no turn took up its notice.
+pub const WORK_ENDED: &str = "Managed native work finished. Inspect its public result, preserve completed work, and continue this task through Alondra.";
 /// What a node whose turn ended while the disk had no room for one more build is told once there is room.
 pub const DISK_ROOM_AGAIN: &str = "Your last turn ended while the disk had no room for one more build, so Alondra paused you. There is room again: carry on with your task and run again what was cut.";
 /// What a node is told when its host ended and left it owing what the user sent back.
