@@ -795,6 +795,22 @@ impl Context<'_> {
             Step::CodexNode { task, .. } => self.start_native_node(index, task, alondra_core::accounts::Provider::Codex).await?,
             Step::AntigravityNode { task, .. } => self.start_native_node(index, task, alondra_core::accounts::Provider::Antigravity).await?,
             Step::RefuseTurnEnd => alondra_daemon_engine::domain_store::refuse_next(alondra_daemon_engine::domain_store::Refuse::WholeTurnEnd),
+            Step::OrchestratorTurnEnds { turns } => {
+                let domain: &dyn alondra_engine_ports::Runtime = &*self.daemon().domain;
+                for _ in 0..*turns {
+                    {
+                        let mut store = domain.store().lock().map_err(|error| ScenarioError::Invalid(error.to_string()))?;
+                        let pending = store.pending_messages().map_err(|error| ScenarioError::Invalid(error.to_string()))?;
+                        for message in pending.into_iter().filter(|message| message.recipient_kind == "orchestrator") {
+                            if let Some(claim) = store.claim_message(message.id).map_err(|error| ScenarioError::Invalid(error.to_string()))? {
+                                store.finish_message(claim.attempt_id, claim.version, alondra_core::delivery::State::Handed, None)
+                                    .map_err(|error| ScenarioError::Invalid(error.to_string()))?;
+                            }
+                        }
+                    }
+                    alondra_engine_orchestrator::orchestrator_inbox::settle(domain);
+                }
+            }
             Step::Github(change) => match change {
                 GithubChange::OpenPr { number, head, base, draft } => {
                     let commit = self.github.open_pr(*number, head, base);
@@ -2176,7 +2192,7 @@ impl Context<'_> {
                     return Err(failed(format!("no card {prefix}…"), format!("{opened:?}")));
                 }
             }
-            Expect::StallCase { task } => {
+            Expect::StallCase { task, open: expected } => {
                 use alondra_domain_model::{InteractionPayload, Recipient, Scope, SystemCard};
                 let state = self.daemon().domain.state().map_err(|e| ScenarioError::Invalid(e.to_string()))?;
                 let open = state.interactions.values().any(|card| {
@@ -2186,9 +2202,10 @@ impl Context<'_> {
                         && !card.withdrawn
                         && matches!(card.payload, InteractionPayload::Question { answer: None, .. })
                 });
-                if !open {
+                if open != *expected {
                     let cards: Vec<String> = state.interactions.values().map(|card| format!("{} {:?} {:?}", card.id.0, card.system_card, card.recipient)).collect();
-                    return Err(failed(format!("an open case of {task} for the orchestrator"), format!("{cards:?}")));
+                    let wanted = if *expected { "an open case" } else { "no open case" };
+                    return Err(failed(format!("{wanted} of {task} for the orchestrator"), format!("{cards:?}")));
                 }
             }
             Expect::TaskState { task, state } => {
