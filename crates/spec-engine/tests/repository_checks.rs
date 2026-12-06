@@ -1,7 +1,7 @@
 use alondra_spec_engine::{Kind, Verdict};
 
 use crate::repository_check::failures;
-use crate::support::{Tree, billing, project, rich};
+use crate::support::{OVERVIEW_PATH, Tree, billing, project, rich};
 
 const SUITE_ENTRY: &str = "specs/ledger/billing/suites/unit.toml";
 
@@ -18,6 +18,26 @@ fn judgments_not_recorded_yet_do_not_fail_the_check() {
     let report = project(&tree).report(None);
     assert!(report.items.iter().any(|item| item.subject == "billing.refunds/full" && item.kind == Kind::Adequate && item.state.as_str() == "missing"));
     assert!(report.items.iter().any(|item| item.subject == "billing.overview" && item.kind == Kind::Reference && item.state.as_str() == "missing"));
+
+    assert_eq!(failures(&tree, &[]), Vec::<String>::new());
+}
+
+// spec: spec-engine.repository-check/missing-judgment-passes
+#[test]
+fn judgments_recorded_at_an_older_fingerprint_do_not_fail_the_check() {
+    let mut tree = with_suite_passed(rich());
+    for (subject, kind) in [("billing.refunds/full", Kind::Adequate), ("billing.overview", Kind::Reference)] {
+        let entry = project(&tree).verdict(subject, kind, Verdict::Met, &[]).unwrap();
+        tree.apply(&entry);
+    }
+    tree.edit("crates/billing/tests/full.rs", "{}", "{ assert!(true) }");
+    tree.edit(OVERVIEW_PATH, "paid.", "paid, in full or in part.");
+    let tree = with_suite_passed(tree);
+
+    let report = project(&tree).report(None);
+    let state = |subject: &str, kind: Kind| report.items.iter().find(|item| item.subject == subject && item.kind == kind).map(|item| item.state.as_str());
+    assert_eq!(state("billing.refunds/full", Kind::Adequate), Some("stale"));
+    assert_eq!(state("billing.overview", Kind::Reference), Some("stale"));
 
     assert_eq!(failures(&tree, &[]), Vec::<String>::new());
 }
