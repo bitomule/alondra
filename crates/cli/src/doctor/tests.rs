@@ -1455,24 +1455,3 @@ fn the_doctor_checks_that_agy_is_installed_and_recent_enough_once_antigravity_is
     let env = Env { sys: &sys, deep: false, first_run: false, yes: false, select: Selection::All };
     assert!(diagnose(&env).iter().all(|outcome| outcome.id != "antigravity"), "nothing is checked of a provider not connected");
 }
-
-// spec: spec-cli.merge-driver/doctor-warns-of-a-driver-that-does-not-exist
-#[test]
-fn a_registered_ledger_driver_whose_program_does_not_exist_is_a_warning_with_its_repair() {
-    let driver = "/nonexistent/alondra spec merge-ledger %O %A %B %P";
-
-    let c = ledger_driver_check(Some(driver), |_| false).unwrap();
-
-    assert_eq!((c.id, c.status), ("ledger-driver", Status::Warn));
-    assert!(c.detail.contains("/nonexistent/alondra"), "{}", c.detail);
-    assert!(matches!(&c.fix, Some(Fix::Manual(command)) if command == "make ledger-merge-driver"), "{:?}", c.fix);
-    let quoted = ledger_driver_check(Some("'/Users/ana/my tools/alondra' spec merge-ledger %O %A %B %P"), |path| path != Path::new("/Users/ana/my tools/alondra")).unwrap();
-    assert!(quoted.detail.contains("/Users/ana/my tools/alondra"), "{}", quoted.detail);
-}
-
-// spec: spec-cli.merge-driver/doctor-warns-of-a-driver-that-does-not-exist
-#[test]
-fn the_ledger_driver_check_is_absent_without_a_driver_or_when_its_program_exists() {
-    assert!(ledger_driver_check(None, |_| false).is_none());
-    assert!(ledger_driver_check(Some("/opt/alondra spec merge-ledger %O %A %B %P"), |_| true).is_none());
-}

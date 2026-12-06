@@ -7,6 +7,7 @@ mod test_support;
 use std::path::Path;
 
 use alondra_cli::args::{Cmd, parse};
+use alondra_cli::doctor::{Fix, Status, ledger_driver_check};
 use alondra_spec_cli::{run_in, standalone_in};
 
 const SETTINGS: &str = "format = 1\n\n[specs]\nenabled = true\n";
@@ -307,4 +308,25 @@ fn registering_refuses_a_program_that_cannot_join_ledger_entries() {
     assert_eq!(code, 1, "{out}");
     assert!(out.starts_with(&format!("invalid_driver: {}: ", other.display())), "{out}");
     assert_eq!(configured(&root), "");
+}
+
+// spec: spec-cli.merge-driver/doctor-warns-of-a-driver-that-does-not-exist
+#[test]
+fn a_registered_ledger_driver_whose_program_does_not_exist_is_a_warning_with_its_repair() {
+    let driver = "/nonexistent/alondra spec merge-ledger %O %A %B %P";
+
+    let c = ledger_driver_check(Some(driver), |_| false).unwrap();
+
+    assert_eq!((c.id, c.status), ("ledger-driver", Status::Warn));
+    assert!(c.detail.contains("/nonexistent/alondra"), "{}", c.detail);
+    assert!(matches!(&c.fix, Some(Fix::Manual(command)) if command == "make ledger-merge-driver"), "{:?}", c.fix);
+    let quoted = ledger_driver_check(Some("'/Users/ana/my tools/alondra' spec merge-ledger %O %A %B %P"), |path| path != Path::new("/Users/ana/my tools/alondra")).unwrap();
+    assert!(quoted.detail.contains("/Users/ana/my tools/alondra"), "{}", quoted.detail);
+}
+
+// spec: spec-cli.merge-driver/doctor-warns-of-a-driver-that-does-not-exist
+#[test]
+fn the_ledger_driver_check_is_absent_without_a_driver_or_when_its_program_exists() {
+    assert!(ledger_driver_check(None, |_| false).is_none());
+    assert!(ledger_driver_check(Some("/opt/alondra spec merge-ledger %O %A %B %P"), |_| true).is_none());
 }
