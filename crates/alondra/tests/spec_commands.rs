@@ -7,7 +7,8 @@ mod test_support;
 use std::path::Path;
 
 use alondra_cli::args::{Cmd, parse};
-use alondra_cli::doctor::{Fix, Status, ledger_driver_check};
+use alondra_cli::doctor::system::Real;
+use alondra_cli::doctor::{Env, Fix, Selection, Status, diagnose, ledger_driver_check};
 use alondra_spec_cli::{run_in, standalone_in};
 
 const SETTINGS: &str = "format = 1\n\n[specs]\nenabled = true\n";
@@ -329,4 +330,24 @@ fn a_registered_ledger_driver_whose_program_does_not_exist_is_a_warning_with_its
 fn the_ledger_driver_check_is_absent_without_a_driver_or_when_its_program_exists() {
     assert!(ledger_driver_check(None, |_| false).is_none());
     assert!(ledger_driver_check(Some("/opt/alondra spec merge-ledger %O %A %B %P"), |_| true).is_none());
+}
+
+// spec: spec-cli.merge-driver/doctor-warns-of-a-driver-that-does-not-exist
+#[test]
+fn doctor_reads_the_driver_of_the_clone_it_runs_in() {
+    let missing = clone_with_git();
+    git(&missing, &["config", DRIVER_KEY, "/nonexistent/alondra spec merge-ledger %O %A %B %P"]);
+    let without = clone_with_git();
+    let diagnosis = |folder: &Path| {
+        std::env::set_current_dir(folder).unwrap();
+        let sys = Real::new();
+        diagnose(&Env { sys: &sys, deep: false, first_run: false, yes: false, select: Selection::Only(vec!["ledger-driver".into()]) })
+    };
+
+    let warned = diagnosis(&missing);
+    let silent = diagnosis(&without);
+
+    assert_eq!(warned.iter().map(|c| (c.id, c.status)).collect::<Vec<_>>(), vec![("ledger-driver", Status::Warn)]);
+    assert!(warned[0].detail.contains("/nonexistent/alondra"), "{}", warned[0].detail);
+    assert!(silent.is_empty(), "{silent:?}");
 }
