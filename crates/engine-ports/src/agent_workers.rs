@@ -138,6 +138,11 @@ pub trait AgentWorker: Send {
     fn retired_host(&mut self) -> Option<PathBuf>;
     fn host_group(&self) -> Option<i32>;
     fn supports_plan_supersession(&self) -> bool;
+    /// Asks the host to report its session's state, under the command id `request`. Whether it
+    /// was asked: a host that does not report its state never is.
+    fn request_state(&mut self, _request: &str) -> Result<bool, AdapterError> {
+        Ok(false)
+    }
     fn runs_another_release(&self) -> bool;
     fn host_exited(&mut self) -> bool;
     /// How the host this worker launched ended, once it was stopped; `None` while it has not, or

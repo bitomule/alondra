@@ -117,6 +117,8 @@ mod stall_tests;
 #[cfg(test)]
 mod contradiction_tests;
 #[cfg(test)]
+mod host_state_tests;
+#[cfg(test)]
 mod suggestion_tests;
 #[cfg(test)]
 mod system_card_tests;

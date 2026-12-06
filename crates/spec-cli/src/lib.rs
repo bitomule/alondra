@@ -78,6 +78,12 @@ pub enum SpecCmd {
         #[arg(help = tr!("The path of the entry in the repository", "La ruta de la entrada en el repositorio"))]
         path: String,
     },
+    #[command(about = tr!("Register a program as the merge driver of the ledger in this clone", "Registra un programa como merge driver del ledger en este clon"),
+        long_about = tr!("Write the git configuration that makes git run `<program> spec merge-ledger` on the ledger. Refused, leaving the configuration as it was, when the program does not exist or does not answer `spec merge-ledger`.", "Escribe la configuración de git que hace que git ejecute `<program> spec merge-ledger` sobre el ledger. Se rechaza, sin tocar la configuración, si el programa no existe o no responde a `spec merge-ledger`."))]
+    RegisterMergeDriver {
+        #[arg(help = tr!("The alondra program git will run", "El programa alondra que ejecutará git"))]
+        program: PathBuf,
+    },
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -121,6 +127,7 @@ fn standalone_command() -> clap::Command {
 pub fn run(command: SpecCmd, json: bool) -> Result<()> {
     let code = match command {
         SpecCmd::MergeLedger { ours, theirs, path, .. } => merge_ledger(&ours, &theirs, &path, &mut std::io::stdout())?,
+        SpecCmd::RegisterMergeDriver { program } => register_merge_driver(&std::env::current_dir()?, &program, &mut std::io::stdout())?,
         command => {
             let root = repository_root(&std::env::current_dir()?)?;
             let paths = listed(&root)?;
@@ -177,6 +184,9 @@ pub fn run_in(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out
     if let SpecCmd::MergeLedger { ours, theirs, path, .. } = &command {
         return merge_ledger(ours, theirs, path, out);
     }
+    if let SpecCmd::RegisterMergeDriver { program } = &command {
+        return register_merge_driver(root, program, out);
+    }
     let checkout = Checkout { root: root.canonicalize()?, paths };
     if let SpecCmd::Validate { junit } = &command {
         let report = validated(&checkout, junit.as_deref());
@@ -194,7 +204,7 @@ pub fn run_in(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out
         }
     };
     match command {
-        SpecCmd::Validate { .. } | SpecCmd::MergeLedger { .. } => Ok(CLEAN),
+        SpecCmd::Validate { .. } | SpecCmd::MergeLedger { .. } | SpecCmd::RegisterMergeDriver { .. } => Ok(CLEAN),
         SpecCmd::Run { component, suite } => run_suites(&checkout.root, &project, &component, suite.as_deref(), out),
         SpecCmd::Record { subject, kind, verdict, evidence } => record(&checkout.root, &project, &subject, kind, verdict, &evidence, out),
         SpecCmd::List => {
@@ -477,6 +487,33 @@ fn merge_ledger(ours: &Path, theirs: &Path, path: &str, out: &mut dyn Write) -> 
             writeln!(out, "{}: {}: {}", problem.code.as_str(), problem.path, problem.message)?;
             Ok(NOT_JOINED)
         }
+    }
+}
+
+/// Registers `program` as the merge driver of the ledger in the clone that holds `folder`. A program
+/// that does not answer `spec merge-ledger` is refused and the configuration stays as it was.
+fn register_merge_driver(folder: &Path, program: &Path, out: &mut dyn Write) -> Result<i32> {
+    let answers = Command::new(program).args(["spec", "merge-ledger", "--help"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|status| status.success());
+    if !answers {
+        let program = program.display();
+        writeln!(out, "{}", trf!("invalid_driver: {program}: it does not exist or does not answer `spec merge-ledger`, nothing was registered", "invalid_driver: {program}: no existe o no responde a `spec merge-ledger`, no se registró nada"))?;
+        return Ok(NOT_JOINED);
+    }
+    let driver = format!("{} spec merge-ledger %O %A %B %P", shell_word(&program.display().to_string()));
+    for (key, value) in [("merge.alondra-ledger.name", "Join the entries of the specs ledger"), ("merge.alondra-ledger.driver", driver.as_str())] {
+        let status = Command::new("git").arg("-C").arg(folder).args(["config", key, value]).status().context(tr!("git is not installed", "git no está instalado"))?;
+        if !status.success() {
+            bail!(tr!("git could not write its configuration here", "git no pudo escribir su configuración aquí"));
+        }
+    }
+    Ok(CLEAN)
+}
+
+/// A word the shell git runs the driver with reads back as the same path.
+fn shell_word(path: &str) -> String {
+    match path.chars().all(|c| c.is_ascii_alphanumeric() || "/._-+@:,=~".contains(c)) {
+        true => path.to_owned(),
+        false => format!("'{}'", path.replace('\'', "'\\''")),
     }
 }
 

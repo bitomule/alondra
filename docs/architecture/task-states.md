@@ -176,11 +176,21 @@ Codex: a `turn/completed` of the running turn with a status it does not know), a
 transport. Only a turn end while the lifecycle holds a turn open is a contradiction; the rest is
 evidence the task's record keeps.
 
+A host that announces `host_state` also says its own state (`Observation::HostState`, recorded with
+`RecordHostState`): when it changes, when its owner attaches, and when the owner asks with `report`
+after it recorded `EvidenceUnapplied`. A state that disagrees with the lifecycle is a contradiction
+with the same count in a row; a force-stopped turn and a host that already ended or is being
+replaced are never one. Claude's host ends with its session, as Codex's does.
+
 | Contradiction | Evidence | Status |
 |---|---|---|
 | `TurnEndUnapplied` | A turn end the lifecycle could not apply while its turn is open | Detected and recovered |
 | `HostLost` | No host can be taken over for an execution that runs | In the domain; the daemon does not report it yet |
-| A session that never opens, an input that vanished, a stream that ended without a result, a host whose storage failed, an adopted host whose own state disagrees | The host's own account of its state | Planned: the host reports its state as a fact |
+| `TurnClosedByHost` | The host runs no turn and holds no input while the lifecycle holds a turn open | Detected and recovered: the turn ends and the node is woken |
+| `InputVanished` | The host says it was handed the pending input and no longer holds it | Detected and recovered: the input goes again with the same text (`HandAgain`) |
+| `NeverOpened` | The native process failed to start, exited or ended its stream before the session opened | Detected and recovered: a new host |
+| `StreamEndedMidTurn`, `NativeGone` | The stream ended, or the native process exited, while a turn runs or the node works | Detected and recovered: a new host that resumes the session |
+| `HostUnreliable` | An adopted host whose storage is marked `uncertain` (`StorageUncertain`) | Detected and recovered: a new host that resumes the session |
 | A lost force stop, an owner that panicked, a wake nobody took, a decision the provider never settled | The control's receipt, the owner's end, the provider's idle | Planned |
 
 Two deadlines remain for a native process that is alive and says nothing at all, where no event
@@ -299,7 +309,7 @@ request. Where a phase differs from the plan, it is listed below the table.
 | 5 | Turn start, turn end and work end from the provider's session events | `agent-host`, `crates/provider-claude`, `crates/provider-codex` | #161 | Merged |
 | 6 | An empty turn goes back to its node at once, up to three times in a row | `crates/domain`, `crates/core` | #162 | Merged |
 | 7 | `HandInput` and `Wake` deadlines | `obligation_watch` | #164 | Merged; `HandInput` became the hung-process last resort in the delivery with certainty phases (#185 and its second phase) |
-| 8 | `Answer` deadline | `orchestrator_inbox` | #167 | Merged; removed by #516: what the orchestrator owes is settled by state when a turn of it ends handled |
+| 8 | `Answer` deadline | `orchestrator_inbox` | #167 | Merged; removed by #516: what the orchestrator owes is settled by state when a turn of it ends handled. The scenario `orchestrator-skips-a-case` plays it end to end: a stall case left unsettled for two turns is settled with no virtual time passing |
 | 9 | `Situation` | `crates/domain-model/src/situation.rs` | #157 | Merged |
 | 10 | Seven state labels | `crates/views/src/task_state.rs` | #163 | Merged |
 | 11 | One count of work and of slots | `crates/core`, `admission` | #160 | Merged |

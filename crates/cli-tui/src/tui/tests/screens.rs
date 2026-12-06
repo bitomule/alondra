@@ -306,6 +306,48 @@ fn empty_inbox_shows_one_empty_state_and_no_empty_sections() {
     }
 }
 
+fn screen_cells(terminal: &ratatui::Terminal<ratatui::backend::TestBackend>) -> Vec<String> {
+    terminal.backend().buffer().content().iter().map(|cell| cell.symbol().to_owned()).collect()
+}
+
+/// The terminal changes cells behind ratatui's back (a late write from another program, a
+/// terminal that measures a glyph differently): ratatui never writes a cell again that it believes
+/// is already blank, so such a cell stays wrong until the screen is cleared.
+fn stray_glyphs_inside_the_list(terminal: &mut ratatui::Terminal<ratatui::backend::TestBackend>) {
+    let area = terminal.backend().buffer().area;
+    let blanks: Vec<(u16, u16)> = (4..area.height.saturating_sub(3))
+        .flat_map(|y| (2..area.width / 3).map(move |x| (x, y)))
+        .filter(|&(x, y)| terminal.backend().buffer()[(x, y)].symbol() == " ")
+        .collect();
+    assert!(blanks.len() > 10, "the list has blank cells to stray into");
+    for (glyph, at) in ["·", "r", "┃"].into_iter().zip([blanks.len() / 5, blanks.len() / 2, blanks.len() - 3]) {
+        let (x, y) = blanks[at];
+        let mut cell = ratatui::buffer::Cell::default();
+        cell.set_symbol(glyph);
+        ratatui::backend::Backend::draw(terminal.backend_mut(), std::iter::once((x, y, &cell))).unwrap();
+    }
+}
+
+#[test]
+fn an_inbox_that_empties_leaves_nothing_of_its_cards_on_screen() {
+    let empty_home = build(&DomainState::new("screens"), &LiveSnapshot::default(), "home");
+    let cards_home: views::View = serde_json::from_value(super::parity::view_fixture("home-tui.json")).unwrap();
+    for (width, height) in [(160, 45), (100, 16), (125, 30)] {
+        let mut app = app_on(Screen::Inbox, cards_home.clone());
+        let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+        crate::tui::paint(&mut terminal, &mut app).unwrap();
+        stray_glyphs_inside_the_list(&mut terminal);
+
+        app.on_msg(Msg::home(Ok(empty_home.clone())));
+        app.reconcile();
+        crate::tui::paint(&mut terminal, &mut app).unwrap();
+
+        let mut fresh = ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+        crate::tui::paint(&mut fresh, &mut app).unwrap();
+        assert_eq!(screen_cells(&terminal), screen_cells(&fresh), "{width}x{height}");
+    }
+}
+
 #[test]
 fn tab_alternates_inbox_and_tasks_and_no_screen_or_command_is_the_fleet() {
     let (domain, live) = busy();

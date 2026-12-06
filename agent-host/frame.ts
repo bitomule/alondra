@@ -53,15 +53,16 @@ const action = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('mcp_reconnect'), server: text() }),
   z.strictObject({ type: z.literal('mcp_authenticate'), server: text() }),
   z.strictObject({ type: z.literal('mcp_clear_auth'), server: text() }),
+  z.strictObject({ type: z.literal('report') }),
 ]);
 export type Action = z.infer<typeof action>;
-export const HOST_CAPABILITIES = ['streaming_input', 'exact_decisions', 'owner_attach', 'commit_ack', 'interrupt', 'force_stop', 'set_model', 'set_permission_mode', 'mcp_status', 'mcp_reconnect', 'mcp_sign_in', 'mcp_clear_auth'] as const;
+export const HOST_CAPABILITIES = ['streaming_input', 'exact_decisions', 'owner_attach', 'commit_ack', 'interrupt', 'force_stop', 'set_model', 'set_permission_mode', 'mcp_status', 'mcp_reconnect', 'mcp_sign_in', 'mcp_clear_auth', 'host_state'] as const;
 export type Capability = typeof HOST_CAPABILITIES[number] | 'native_account_policy' | 'causal_child_continuations' | 'plan_supersession';
 /** The capability that carries each action, as the daemon's `Action::capability` names it: an action added after the protocol's version names its own, so an owner never sends it to a host that cannot read it. */
 export const ACTION_CAPABILITIES: Record<Action['type'], Capability | undefined> = {
   start: 'streaming_input', offer: 'streaming_input', respond: 'exact_decisions', interrupt: 'interrupt', force_stop: 'force_stop', close: undefined,
   set_model: 'set_model', set_permission_mode: 'set_permission_mode', mcp_status: 'mcp_status',
-  mcp_reconnect: 'mcp_reconnect', mcp_authenticate: 'mcp_sign_in', mcp_clear_auth: 'mcp_clear_auth',
+  mcp_reconnect: 'mcp_reconnect', mcp_authenticate: 'mcp_sign_in', mcp_clear_auth: 'mcp_clear_auth', report: 'host_state',
 };
 export const MAX_MCP_URL_BYTES = 2048;
 export const MAX_SIGN_IN_URL_BYTES = 8192;
@@ -92,6 +93,8 @@ const observation = z.discriminatedUnion('type', [
     .refine((requested) => hasToolUse(requested.kind) === (requested.tool_use_id !== undefined)),
   z.strictObject({ type: z.literal('decision_settled'), request_id: text(), epoch: positive, outcome: z.enum(['answered', 'cancelled']) }),
   z.strictObject({ type: z.literal('process_exited'), exit_code: z.number().int().min(-2147483648).max(2147483647).nullable(), signal: text(64).nullable() }),
+  z.strictObject({ type: z.literal('host_state'), turn_open: z.boolean(), native: z.enum(['unstarted', 'running', 'stream_ended', 'exited', 'spawn_failed']),
+    outstanding_inputs: z.array(text()).max(64), offered_inputs: z.array(text()).max(64), open_decisions: z.array(text()).max(32), idle: z.boolean() }),
 ]);
 const ownerIdentity = { fence, execution, host_instance_id: text() };
 const ownerGeneration = { owner_generation: positive };

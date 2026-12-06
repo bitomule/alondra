@@ -3295,9 +3295,10 @@ fn variant_index(c: &Command) -> usize {
         Command::DropBranchRefresh { .. } => 162,
         Command::RecordUnappliedEvidence { .. } => 163,
         Command::RecordFreshSession { .. } => 164,
+        Command::RecordHostState { .. } => 165,
     }
 }
-const COMMAND_KINDS: usize = 165;
+const COMMAND_KINDS: usize = 166;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3477,6 +3478,7 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::RecordHostReleased { task_id: ids.task.into(), generation: 1 }, false),
         (Command::RecordHostRetaken { task_id: ids.task.into(), generation: 1 }, false),
         (Command::RecordUnappliedEvidence { task_id: ids.task.into(), generation: 1, evidence: UnappliedEvidence::TurnEnd }, false),
+        (Command::RecordHostState { task_id: ids.task.into(), generation: 1, state: HostReport::default(), handed: None }, false),
         (Command::RecordDoubtfulHandoff { task_id: ids.task.into(), generation: 1, input: "input".into(), text: "text".into(), resumes: false, by_alondra: false }, false),
         (Command::ReconcileRecoveryCards { task_id: ids.task.into() }, false),
         (Command::RecordHostLost { task_id: ids.task.into(), reason: "its host did not stop".into(), quiet: false, signed_out: false, node: None }, false),

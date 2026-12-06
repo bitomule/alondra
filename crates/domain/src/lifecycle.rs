@@ -3,7 +3,7 @@ mod contradiction;
 mod obligation;
 mod observations;
 
-pub use contradiction::{Contradiction, Evidence, RECOVERIES, Recovery};
+pub use contradiction::{Contradiction, Evidence, HostState, Native, RECOVERIES, Recovery};
 pub use obligation::{Obligation, Owed, Party};
 
 use alondra_foundation::{AgentId, InteractionId, MAX_REVISION, Revision, TaskId};
@@ -1808,7 +1808,7 @@ impl TaskLifecycle {
         let keeps_wake = keeps_wake(&event, self.woken.as_ref());
         let keeps_recoveries = contradiction::keeps_recoveries(&event, self.ending);
         if let Event::Contradicted { recovery, .. } = &event {
-            candidate.ending = recovery.ends_turn();
+            candidate.ending = recovery.followed();
         }
         candidate.transition(event)?;
         if !keeps_wake {

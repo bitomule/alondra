@@ -705,6 +705,7 @@ fn draw_views_inbox_list(
             }
         }
     }
+    app.note_list_empty(lines.is_empty());
     if lines.is_empty() {
         centered_lines(f, inner, empty_list(app));
         return;

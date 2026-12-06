@@ -160,6 +160,13 @@ try {
   const alias = await run('uuid_alias', undefined, 'ABCDEFAB-1234-4ABC-8DEF-ABCDEFABCDEF');
   assert(alias.observations.some((o) => o.type === 'sdk' && o.kind === 'result' && o.payload.user_message_uuid === 'abcdefab-1234-4abc-8def-abcdefabcdef'));
   const success = await run('success');
+  // spec: task-flow.host-state/claude-host-reports-its-state
+  const states = (run) => run.observations.filter((observation) => observation.type === 'host_state');
+  const input = start.action.input_id.toLowerCase();
+  assert(states(success).some((state) => state.turn_open && state.native === 'running' && state.offered_inputs.includes(input)), 'an offered input opens a turn the host reports');
+  const afterResult = success.observations.slice(success.observations.findIndex((o) => o.type === 'sdk' && o.kind === 'result'));
+  assert(afterResult.some((o) => o.type === 'host_state' && !o.turn_open && o.outstanding_inputs.length === 0), 'a result closes the reported turn');
+  assert.notDeepEqual(states(success).at(-1), states(success).at(-2), 'an unchanged state is reported once');
   const reported = (run) => run.observations.filter((observation) => observation.type === 'sdk' && observation.payload?.type === 'account');
   assert.deepEqual(reported(success), [], 'an account without a plan reports none');
   const account = await run('account');
@@ -227,6 +234,10 @@ try {
   assert(logout.observations.some((o) => o.type === 'sdk' && o.failures.some((f) => f.code === 'authentication_failed')));
   assert(logout.observations.some((o) => o.type === 'sdk' && o.kind === 'result' && o.failures.length > 0));
   const eof = await run('eof');
+  // spec: task-flow.host-state/claude-host-reports-a-stream-that-ended
+  assert(states(eof).filter((state) => state.offered_inputs.includes(input)).every((state) => state.turn_open && state.outstanding_inputs.includes(input)), 'a stream that ends without a result never reports its turn closed');
+  const { idle, ...ended } = eof.session.state();
+  assert.deepEqual(ended, { turn_open: true, native: 'exited', outstanding_inputs: [input], offered_inputs: [input], open_decisions: [] }, 'once the process exited, the state asked for says so with the turn still open');
   assert(eof.observations.some((o) => o.type === 'sdk' && o.failures.some((f) => ['eof_without_result', 'iterator_error'].includes(f.code))));
   const multiEof = await run('multi_eof');
   assert(multiEof.observations.some((o) => o.type === 'sdk' && o.failures.some((f) => ['eof_without_result', 'iterator_error'].includes(f.code))));
