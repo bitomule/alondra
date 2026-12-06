@@ -590,7 +590,7 @@ final class TriageSnapshotTests: XCTestCase {
             notices.send(.triage(.delegate(.answerNotConfirmed(message))))
             XCTAssertEqual(notices.notice?.event, .failure(message))
             assertScreen([.light, .dark], language: language(spanish), inWindow: true) {
-                Harness(store: store, notices: notices)
+                Harness(store: store, connection: .unreachable(.macNotAnswering), notices: notices)
             }
         }
     }
