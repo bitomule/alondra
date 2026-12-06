@@ -962,6 +962,88 @@ pub(super) enum EventRecord {
     Compact {
         input: String,
     },
+    EvidenceUnapplied {
+        evidence: EvidenceRecord,
+    },
+    Contradicted {
+        contradiction: ContradictionRecord,
+        recovery: RecoveryRecord,
+    },
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum EvidenceRecord {
+    TurnEnd,
+    Transport,
+    Unreadable,
+}
+impl From<Evidence> for EvidenceRecord {
+    fn from(evidence: Evidence) -> Self {
+        match evidence {
+            Evidence::TurnEnd => Self::TurnEnd,
+            Evidence::Transport => Self::Transport,
+            Evidence::Unreadable => Self::Unreadable,
+        }
+    }
+}
+impl From<EvidenceRecord> for Evidence {
+    fn from(evidence: EvidenceRecord) -> Self {
+        match evidence {
+            EvidenceRecord::TurnEnd => Self::TurnEnd,
+            EvidenceRecord::Transport => Self::Transport,
+            EvidenceRecord::Unreadable => Self::Unreadable,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum ContradictionRecord {
+    TurnEndUnapplied,
+    HostLost,
+}
+impl From<Contradiction> for ContradictionRecord {
+    fn from(contradiction: Contradiction) -> Self {
+        match contradiction {
+            Contradiction::TurnEndUnapplied => Self::TurnEndUnapplied,
+            Contradiction::HostLost => Self::HostLost,
+        }
+    }
+}
+impl From<ContradictionRecord> for Contradiction {
+    fn from(contradiction: ContradictionRecord) -> Self {
+        match contradiction {
+            ContradictionRecord::TurnEndUnapplied => Self::TurnEndUnapplied,
+            ContradictionRecord::HostLost => Self::HostLost,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum RecoveryRecord {
+    CloseTurn,
+    ReplaceHost,
+    OpenCase,
+}
+impl From<Recovery> for RecoveryRecord {
+    fn from(recovery: Recovery) -> Self {
+        match recovery {
+            Recovery::CloseTurn => Self::CloseTurn,
+            Recovery::ReplaceHost => Self::ReplaceHost,
+            Recovery::OpenCase => Self::OpenCase,
+        }
+    }
+}
+impl From<RecoveryRecord> for Recovery {
+    fn from(recovery: RecoveryRecord) -> Self {
+        match recovery {
+            RecoveryRecord::CloseTurn => Self::CloseTurn,
+            RecoveryRecord::ReplaceHost => Self::ReplaceHost,
+            RecoveryRecord::OpenCase => Self::OpenCase,
+        }
+    }
 }
 impl From<&Event> for EventRecord {
     fn from(event: &Event) -> Self {
@@ -1141,6 +1223,11 @@ impl From<&Event> for EventRecord {
             Event::Compact { input } => Self::Compact {
                 input: input.as_str().to_owned(),
             },
+            Event::EvidenceUnapplied { evidence } => Self::EvidenceUnapplied { evidence: (*evidence).into() },
+            Event::Contradicted { contradiction, recovery } => Self::Contradicted {
+                contradiction: (*contradiction).into(),
+                recovery: (*recovery).into(),
+            },
         }
     }
 }
@@ -1191,6 +1278,8 @@ impl EventRecord {
             Self::Unfinished { .. } => "Unfinished",
             Self::RequestControl { .. } => "RequestControl",
             Self::Compact { .. } => "Compact",
+            Self::EvidenceUnapplied { .. } => "EvidenceUnapplied",
+            Self::Contradicted { .. } => "Contradicted",
         }
     }
 
@@ -1380,6 +1469,11 @@ impl EventRecord {
             EventRecord::Compact { input } => Event::Compact {
                 input: InputId::new(input).map_err(Error::from)?,
             },
+            EventRecord::EvidenceUnapplied { evidence } => Event::EvidenceUnapplied { evidence: evidence.into() },
+            EventRecord::Contradicted { contradiction, recovery } => Event::Contradicted {
+                contradiction: contradiction.into(),
+                recovery: recovery.into(),
+            },
         })
     }
 }
@@ -1483,6 +1577,19 @@ mod tests {
         let encoded = serde_json::to_vec(&EventRecord::from(&event)).unwrap();
         let decoded: EventRecord = serde_json::from_slice(&encoded).unwrap();
         assert_eq!(decoded.decode(current).unwrap(), event);
+    }
+    // spec: task-flow.contradiction/records-read-back
+    #[test]
+    fn contradiction_events_read_back_from_the_journal_as_written() {
+        let current = aggregate();
+        for evidence in [Evidence::TurnEnd, Evidence::Transport, Evidence::Unreadable] {
+            roundtrip(&current, Event::EvidenceUnapplied { evidence });
+        }
+        for contradiction in [Contradiction::TurnEndUnapplied, Contradiction::HostLost] {
+            for recovery in [Recovery::CloseTurn, Recovery::ReplaceHost, Recovery::OpenCase] {
+                roundtrip(&current, Event::Contradicted { contradiction, recovery });
+            }
+        }
     }
     #[test]
     fn every_event_fact_trigger_and_drain_variant_roundtrips() {

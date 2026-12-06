@@ -98,11 +98,25 @@ pub fn synthetic_png([width, height]: [u32; 2]) -> Vec<u8> {
 }
 
 impl Step {
+    /// The `do` of the step, as a scenario names it.
+    pub fn name(&self) -> String {
+        crate::timing::kind(self).chars().enumerate().fold(String::new(), |mut name, (index, c)| {
+            if c.is_ascii_uppercase() && index > 0 {
+                name.push('_');
+            }
+            name.push(c.to_ascii_lowercase());
+            name
+        })
+    }
+
     fn server_error() -> String {
         "server_error".into()
     }
     fn default_account() -> String {
         World::default_account()
+    }
+    fn from_user() -> bool {
+        true
     }
 }
 
@@ -198,6 +212,12 @@ pub enum Step {
     /// The task starts on Antigravity, as `CodexNode` starts it on Codex: each host the daemon starts
     /// plays the next of `transcripts`, the frames the Antigravity host passes on from `agy acp`.
     AntigravityNode { task: String, transcripts: Vec<String> },
+    /// `codex_node`, on Claude: each host the daemon starts for the task plays the next of
+    /// `transcripts`, whose provider is `claude`. A scenario plays the hosts of one provider.
+    ClaudeNode { task: String, transcripts: Vec<String> },
+    /// The domain refuses the next turn end a host reports, whole: neither the end of the turn nor
+    /// the runtime fact that would record it alone is applied.
+    RefuseTurnEnd,
     /// Something happens on GitHub.
     Github(GithubChange),
     /// The user presses `action` (a verb of the action ids: `merge`, `accept`, `changes`...) on the
@@ -267,8 +287,9 @@ pub enum Step {
     /// The node of `task` says it waits for the disk because it could not write `path`, as
     /// `wait_for_machine` does.
     WaitForDisk { task: String, path: String },
-    /// The user writes to the node of `task` from the task's screen of the app.
-    Tell { task: String, text: String },
+    /// The user writes to the node of `task` from the task's screen of the app; with
+    /// `from_user = false`, the orchestrator tells it instead.
+    Tell { task: String, text: String, #[serde(default = "Step::from_user")] from_user: bool },
     /// The node of `task` reads the oldest message the user wrote to it that it has not read, in
     /// the turn it has running: the input that message became must still be waiting.
     ReadMessage { task: String },
@@ -465,6 +486,14 @@ pub enum Expect {
     NoPushes { #[serde(default)] delivery: Option<String> },
     /// The last icon badge pushed since the last checkpoint (the checkpoint sets `pushes`) is `count`.
     Badge { count: u64 },
+    /// The user's inbox (the home's «Waiting for You») holds no card.
+    NoUserCard,
+    /// No card whose id starts with `prefix` was ever opened, not even one withdrawn since:
+    /// `host-lost` is the card that tells the user a session could not be resumed.
+    NoCardOpened { prefix: String },
+    /// The orchestrator has a case open to settle how the stopped node of `task` goes on: a card
+    /// only it reads.
+    StallCase { task: String },
     /// The view `screen` as the iOS app reads it in English shows (or, with `present = false`, does
     /// not show) this text.
     ViewShows { screen: String, text: String, #[serde(default = "Expect::shown")] present: bool },
