@@ -37,6 +37,14 @@ pub struct World {
     /// The Claude accounts set up in Settings, by id, each signed in: `default` is Claude's own.
     #[serde(default = "World::default_accounts")]
     pub accounts: Vec<String>,
+    /// The Claude accounts read the conversations of their own folder only: none resumes a
+    /// session another one started. By default they all read the same conversations.
+    #[serde(default)]
+    pub separate_conversations: bool,
+    /// The user turned on moving a node to another account when its own runs out. Off by default,
+    /// as on a new Mac.
+    #[serde(default)]
+    pub moving: bool,
     /// The release the daemon runs until an `update` installs this one.
     #[serde(default = "alondra_engine_sdk::sdk_owner::backend::this_release")]
     pub release: String,
@@ -90,11 +98,25 @@ pub fn synthetic_png([width, height]: [u32; 2]) -> Vec<u8> {
 }
 
 impl Step {
+    /// The `do` of the step, as a scenario names it.
+    pub fn name(&self) -> String {
+        crate::timing::kind(self).chars().enumerate().fold(String::new(), |mut name, (index, c)| {
+            if c.is_ascii_uppercase() && index > 0 {
+                name.push('_');
+            }
+            name.push(c.to_ascii_lowercase());
+            name
+        })
+    }
+
     fn server_error() -> String {
         "server_error".into()
     }
     fn default_account() -> String {
         World::default_account()
+    }
+    fn from_user() -> bool {
+        true
     }
 }
 
@@ -123,6 +145,8 @@ impl Default for World {
             langs: Self::default_langs(),
             repository: Self::default_repository(),
             accounts: Self::default_accounts(),
+            separate_conversations: false,
+            moving: false,
             release: alondra_engine_sdk::sdk_owner::backend::this_release(),
             context_window: None,
             start_watch: false,
@@ -188,6 +212,12 @@ pub enum Step {
     /// The task starts on Antigravity, as `CodexNode` starts it on Codex: each host the daemon starts
     /// plays the next of `transcripts`, the frames the Antigravity host passes on from `agy acp`.
     AntigravityNode { task: String, transcripts: Vec<String> },
+    /// `codex_node`, on Claude: each host the daemon starts for the task plays the next of
+    /// `transcripts`, whose provider is `claude`. A scenario plays the hosts of one provider.
+    ClaudeNode { task: String, transcripts: Vec<String> },
+    /// The domain refuses the next turn end a host reports, whole: neither the end of the turn nor
+    /// the runtime fact that would record it alone is applied.
+    RefuseTurnEnd,
     /// Something happens on GitHub.
     Github(GithubChange),
     /// The user presses `action` (a verb of the action ids: `merge`, `accept`, `changes`...) on the
@@ -233,6 +263,13 @@ pub enum Step {
     LoginExpired { #[serde(default = "Step::default_account")] account: String },
     /// The user signed in to `account` again.
     LoginRestored { #[serde(default = "Step::default_account")] account: String },
+    /// The weekly limit of `account` refuses every turn on it, and resets `resets_in` from now; its
+    /// usage reading says its week is used up.
+    WeeklyLimit { account: String, resets_in: String },
+    /// The usage reading of `account` says it used `used` (0 to 1) of its week from now on.
+    WeeklyUsage { account: String, used: f64 },
+    /// The user moves `task` to `account` from the task's screen, as `alondra move` does.
+    MoveTask { task: String, account: String },
     /// The process of the SDK host of `task` dies.
     HostExit { task: String },
     /// The user presses `action` (`pause`, `resume`...) that the task's screen offers for `task` or
@@ -250,8 +287,9 @@ pub enum Step {
     /// The node of `task` says it waits for the disk because it could not write `path`, as
     /// `wait_for_machine` does.
     WaitForDisk { task: String, path: String },
-    /// The user writes to the node of `task` from the task's screen of the app.
-    Tell { task: String, text: String },
+    /// The user writes to the node of `task` from the task's screen of the app; with
+    /// `from_user = false`, the orchestrator tells it instead.
+    Tell { task: String, text: String, #[serde(default = "Step::from_user")] from_user: bool },
     /// The node of `task` reads the oldest message the user wrote to it that it has not read, in
     /// the turn it has running: the input that message became must still be waiting.
     ReadMessage { task: String },
@@ -448,6 +486,14 @@ pub enum Expect {
     NoPushes { #[serde(default)] delivery: Option<String> },
     /// The last icon badge pushed since the last checkpoint (the checkpoint sets `pushes`) is `count`.
     Badge { count: u64 },
+    /// The user's inbox (the home's «Waiting for You») holds no card.
+    NoUserCard,
+    /// No card whose id starts with `prefix` was ever opened, not even one withdrawn since:
+    /// `host-lost` is the card that tells the user a session could not be resumed.
+    NoCardOpened { prefix: String },
+    /// The orchestrator has a case open to settle how the stopped node of `task` goes on: a card
+    /// only it reads.
+    StallCase { task: String },
     /// The view `screen` as the iOS app reads it in English shows (or, with `present = false`, does
     /// not show) this text.
     ViewShows { screen: String, text: String, #[serde(default = "Expect::shown")] present: bool },
@@ -460,7 +506,8 @@ pub enum Expect {
     WorktreeFile { task: String, path: String, #[serde(default)] text: Option<String>, #[serde(default)] png: Option<[u32; 2]> },
     /// How many SDK hosts the daemon started for `task`, how many of them run now, and how many
     /// Claude sessions they held between them. Without `started`, any number of starts holds.
-    Hosts { task: String, #[serde(default)] started: Option<usize>, running: usize, sessions: usize },
+    /// With `last_account`, the last host started for `task` ran on that account.
+    Hosts { task: String, #[serde(default)] started: Option<usize>, running: usize, sessions: usize, #[serde(default)] last_account: Option<String> },
     /// The first request of the last host started for `task` wrote at most `max` tokens to the
     /// prompt cache.
     CacheWritten { task: String, max: u64 },
@@ -499,7 +546,7 @@ impl Scenario {
         parse_duration(&scenario.max_virtual)?;
         for step in &scenario.steps {
             match step {
-                Step::Advance { by } => drop(parse_duration(by)?),
+                Step::Advance { by } | Step::WeeklyLimit { resets_in: by, .. } => drop(parse_duration(by)?),
                 Step::Github(GithubChange::RateLimit { lasts }) => drop(parse_duration(lasts)?),
                 Step::Rest { max } => drop(parse_duration(max)?),
                 _ => {}

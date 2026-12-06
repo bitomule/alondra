@@ -12,6 +12,7 @@ use alondra_agent_protocol::{
     command_digest, host_proof, verify_owner_proof,
 };
 use alondra_agent_runtime::owned_host::{HostLauncher, HostSpawn};
+use crate::error::ScenarioError;
 use alondra_scenarios_transcript::frames::FrameComparator;
 use alondra_scenarios_transcript::{Line, Transcript};
 use serde::Deserialize;
@@ -21,7 +22,7 @@ use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::CommandExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command as Process, Stdio};
 use std::sync::{Arc, Mutex};
 
@@ -43,6 +44,38 @@ struct Bootstrap {
     /// Where the events of a host that replaces another continue: after the last the daemon kept.
     #[serde(default)]
     journal_base: u64,
+    /// The native session a Claude host runs; a Codex host's bootstrap names none.
+    #[serde(default)]
+    native: Native,
+}
+
+#[derive(Default, Deserialize)]
+struct Native {
+    #[serde(default)]
+    session_id: Option<String>,
+    #[serde(default)]
+    cwd: PathBuf,
+    #[serde(default)]
+    env: std::collections::BTreeMap<String, String>,
+}
+
+impl Native {
+    /// Keeps the session's history where the native Claude does: under the profile its environment
+    /// names, in the folder named after its working directory, so a host that replaces this one
+    /// finds the session to resume.
+    fn keep_history(&self) -> std::io::Result<()> {
+        let Some(session) = &self.session_id else { return Ok(()) };
+        let profile = ["CLAUDE_CONFIG_DIR", "CLAUDE_HOME"].iter().find_map(|key| self.env.get(*key).filter(|value| !value.trim().is_empty()).map(PathBuf::from))
+            .or_else(|| self.env.get("HOME").map(|home| Path::new(home).join(".claude")));
+        let Some(profile) = profile else { return Ok(()) };
+        let cwd = std::fs::canonicalize(&self.cwd).unwrap_or_else(|_| self.cwd.clone());
+        let project: String = cwd.to_string_lossy().chars().map(|character| if character.is_ascii_alphanumeric() { character } else { '-' }).collect();
+        let folder = profile.join("projects").join(project);
+        std::fs::create_dir_all(&folder)?;
+        use std::io::Write as _;
+        let mut file = std::fs::OpenOptions::new().create(true).append(true).open(folder.join(format!("{session}.jsonl")))?;
+        writeln!(file, "{}", serde_json::json!({"type": "system", "sessionId": session, "cwd": cwd}))
+    }
 }
 
 #[derive(Deserialize)]
@@ -91,6 +124,26 @@ pub struct Seen {
     pub remaining: Vec<usize>,
     /// The events each host sent that the daemon has not acknowledged yet.
     pub unacknowledged: Vec<u64>,
+    /// The step each host waits for, at the point of its transcript where that step acts first.
+    pub waiting: Vec<Option<String>>,
+    /// The hosts whose awaited step already ran: they wait for the daemon again.
+    pub released: Vec<bool>,
+    /// The native session each host was started on, and the process group the daemon supervises
+    /// as that host.
+    pub hosts: Vec<(Option<String>, i32)>,
+}
+
+impl Seen {
+    /// The hosts whose process still runs.
+    pub fn running(&self) -> usize {
+        self.hosts.iter().filter(|(_, group)| unsafe { libc::killpg(*group, 0) } == 0).count()
+    }
+
+    /// The native sessions the hosts were started on, a host started on none counting as its own.
+    pub fn sessions(&self) -> usize {
+        let named: std::collections::BTreeSet<&str> = self.hosts.iter().filter_map(|(session, _)| session.as_deref()).collect();
+        named.len() + self.hosts.iter().filter(|(session, _)| session.is_none()).count()
+    }
 }
 
 impl Seen {
@@ -102,6 +155,22 @@ impl Seen {
     /// committed by the daemon.
     pub fn played(&self, hosts: usize) -> bool {
         self.remaining.len() == hosts && self.unplayed() == 0 && self.unacknowledged.iter().all(|left| *left == 0)
+    }
+
+    /// Every host started so far waits for something only a later step of the scenario makes the
+    /// daemon do, and had what it said committed.
+    pub fn waiting_for_a_step(&self) -> bool {
+        !self.waiting.is_empty() && self.waiting.iter().all(Option::is_some) && self.unacknowledged.iter().all(|left| *left == 0)
+    }
+
+    /// The step `name` ran: the hosts that waited for it wait for the daemon again.
+    pub fn step_ran(&mut self, name: &str) {
+        for (waiting, released) in self.waiting.iter_mut().zip(self.released.iter_mut()) {
+            if waiting.as_deref() == Some(name) {
+                *waiting = None;
+                *released = true;
+            }
+        }
     }
 }
 
@@ -142,6 +211,7 @@ enum Step {
     Expect(Value),
     Emit(Value),
     Exit,
+    WaitForStep(String),
 }
 
 fn steps(transcript: &Transcript) -> VecDeque<Step> {
@@ -152,6 +222,7 @@ fn steps(transcript: &Transcript) -> VecDeque<Step> {
             Line::ExpectOutbound { frame } => Some(Step::Expect(frame.clone())),
             Line::EmitInbound { frame } => Some(Step::Emit(frame.clone())),
             Line::RuntimeExit { .. } => Some(Step::Exit),
+            Line::WaitForStep { step } => Some(Step::WaitForStep(step.clone())),
             Line::TranscriptStart(_) => None,
         })
         .collect()
@@ -193,6 +264,9 @@ struct Session {
     last: Option<Command>,
     /// The ids the daemon assigned to the recorded ones, shared by every host of the scenario.
     ids: Arc<Mutex<FrameComparator>>,
+    /// The daemon's clock, which counts each frame written to a Claude host as work until the host
+    /// says it handled it.
+    clock: alondra_core::clock::Clock,
 }
 
 impl Session {
@@ -205,6 +279,7 @@ impl Session {
             true
         } else {
             unsafe { libc::killpg(self.group, libc::SIGKILL) };
+            self.clock.host_gone(&self.bootstrap.host_instance_id);
             false
         }
     }
@@ -228,11 +303,25 @@ impl Session {
                 body.insert("cursor".into(), self.cursor.into());
                 if let Some(observation) = body.get_mut("observation") {
                     self.ids.lock().unwrap_or_else(std::sync::PoisonError::into_inner).assign(observation);
+                    if let Some(session) = self.bootstrap.native.session_id.clone().map(Value::String) {
+                        name_assigned(observation, "«session»", &session);
+                    }
                 }
             }
             _ => {}
         }
         serde_json::from_value(frame).map_err(|e| protocol(format!("an inbound frame of the transcript is not a frame: {e}")))
+    }
+}
+
+/// The Claude session a host runs never travels in a frame the daemon sends, so a transcript names
+/// it `«session»` and the session of the host's bootstrap takes its place.
+fn name_assigned(value: &mut Value, name: &str, id: &Value) {
+    match value {
+        Value::String(text) if text == name => *value = id.clone(),
+        Value::Object(map) => map.values_mut().for_each(|inner| name_assigned(inner, name, id)),
+        Value::Array(items) => items.iter_mut().for_each(|inner| name_assigned(inner, name, id)),
+        _ => {}
     }
 }
 
@@ -310,9 +399,13 @@ fn emit(queue: &mut VecDeque<Step>, session: &mut Session, writer: &mut FramedWr
     Ok(true)
 }
 
-fn note(seen: &Mutex<Seen>, session: &Session, remaining: usize) {
+fn note(seen: &Mutex<Seen>, session: &Session, queue: &VecDeque<Step>) {
     let mut seen = seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    seen.remaining[session.host] = remaining;
+    seen.remaining[session.host] = queue.iter().filter(|step| !matches!(step, Step::WaitForStep(_))).count();
+    seen.waiting[session.host] = match queue.front() {
+        Some(Step::WaitForStep(step)) if !seen.released[session.host] => Some(step.clone()),
+        _ => None,
+    };
     seen.unacknowledged[session.host] = session.cursor.saturating_sub(session.acknowledged);
     drop(seen);
     session.activity.tick();
@@ -323,18 +416,21 @@ fn serve(stream: UnixStream, queue: &mut VecDeque<Step>, session: &mut Session, 
     let mut writer = FramedWriter::new(stream.try_clone().map_err(|e| protocol(e.to_string()))?);
     let mut reader = FramedReader::new(stream);
     handshake(&mut reader, &mut writer, session)?;
+    session.clock.frame_handled(&session.bootstrap.host_instance_id);
+    let mut reading = Reading { clock: session.clock, host: session.bootstrap.host_instance_id.clone(), to_the_end: false };
     let alive = emit(queue, session, &mut writer)?;
-    note(seen, session, queue.len());
+    note(seen, session, queue);
     if !alive {
         return Ok(());
     }
     while let Some((frame, _)) = reader.read_with_digest().map_err(wire)? {
+        let _handled = Handled { clock: session.clock, host: session.bootstrap.host_instance_id.clone() };
         session.activity.tick();
         match frame.body {
             Body::Acknowledge(acknowledge) => {
                 seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).acknowledged.push(acknowledge.cursor);
                 session.acknowledged = session.acknowledged.max(acknowledge.cursor);
-                note(seen, session, queue.len());
+                note(seen, session, queue);
                 if session.ends_after.is_some_and(|cursor| session.acknowledged >= cursor) {
                     session.ends_after = None;
                     if !session.end() {
@@ -345,6 +441,10 @@ fn serve(stream: UnixStream, queue: &mut VecDeque<Step>, session: &mut Session, 
             Body::Command(command) => {
                 let received = serde_json::to_value(Frame::new(Body::Command(command.clone()))).map_err(|e| protocol(e.to_string()))?;
                 seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).commands.push(received.clone());
+                while matches!(queue.front(), Some(Step::WaitForStep(_))) {
+                    queue.pop_front();
+                    seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).released[session.host] = false;
+                }
                 let expected = match queue.front() {
                     Some(Step::Expect(expected)) => Some(expected.clone()),
                     _ => None,
@@ -358,7 +458,7 @@ fn serve(stream: UnixStream, queue: &mut VecDeque<Step>, session: &mut Session, 
                 queue.pop_front();
                 session.last = Some(command);
                 let alive = emit(queue, session, &mut writer)?;
-                note(seen, session, queue.len());
+                note(seen, session, queue);
                 if !alive {
                     return Ok(());
                 }
@@ -366,7 +466,36 @@ fn serve(stream: UnixStream, queue: &mut VecDeque<Step>, session: &mut Session, 
             _ => {}
         }
     }
+    reading.to_the_end = true;
     Ok(())
+}
+
+/// A frame the daemon wrote to the host, read: handled once what it says is done.
+struct Handled {
+    clock: alondra_core::clock::Clock,
+    host: String,
+}
+
+impl Drop for Handled {
+    fn drop(&mut self) {
+        self.clock.frame_handled(&self.host);
+    }
+}
+
+/// One connection the host serves: when it stops reading before the daemon closed it, what the
+/// daemon wrote after is never handled.
+struct Reading {
+    clock: alondra_core::clock::Clock,
+    host: String,
+    to_the_end: bool,
+}
+
+impl Drop for Reading {
+    fn drop(&mut self) {
+        if !self.to_the_end {
+            self.clock.frames_dropped(&self.host);
+        }
+    }
 }
 
 /// Starts a stand-in for the provider's host wherever the daemon would start one: a host that
@@ -411,6 +540,7 @@ impl HostLauncher for PeerLauncher {
         spawn.stdin.read_to_string(&mut text)?;
         let bootstrap: Bootstrap = serde_json::from_str(&text).map_err(|e| invalid(&e.to_string()))?;
         let secret = decode_secret(&bootstrap.control_secret).ok_or_else(|| invalid("the control secret is not 32 bytes of hex"))?;
+        bootstrap.native.keep_history()?;
         let transcript = self
             .transcripts
             .lock()
@@ -440,11 +570,17 @@ impl HostLauncher for PeerLauncher {
         let mut queue = steps(&transcript);
         let host = {
             let mut seen = seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            seen.remaining.push(queue.len());
+            seen.remaining.push(queue.iter().filter(|step| !matches!(step, Step::WaitForStep(_))).count());
             seen.unacknowledged.push(0);
+            seen.waiting.push(match queue.front() {
+                Some(Step::WaitForStep(step)) => Some(step.clone()),
+                _ => None,
+            });
+            seen.released.push(false);
+            seen.hosts.push((bootstrap.native.session_id.clone(), child.id() as i32));
             seen.remaining.len() - 1
         };
-        let mut session = Session { acknowledged: bootstrap.journal_base, ends_after: None, app_server: self.app_server, capabilities: self.capabilities, host, activity: self.activity.clone(), group: child.id() as i32, cursor: bootstrap.journal_base, bootstrap, secret, last: None, ids: self.ids.clone() };
+        let mut session = Session { acknowledged: bootstrap.journal_base, ends_after: None, app_server: self.app_server, capabilities: self.capabilities, host, activity: self.activity.clone(), group: child.id() as i32, cursor: bootstrap.journal_base, bootstrap, secret, last: None, ids: self.ids.clone(), clock: alondra_core::clock::Clock::current() };
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 let served = serve(stream, &mut queue, &mut session, &seen);
@@ -467,3 +603,35 @@ impl HostLauncher for PeerLauncher {
         Ok(child)
     }
 }
+
+/// What Claude's host announces in its hello (`HOST_CAPABILITIES` of `agent-host/frame.ts`): what a
+/// task's owner requires of it, and every action it carries.
+const CLAUDE_HOST: &[&str] = &[
+    "streaming_input", "exact_decisions", "owner_attach", "commit_ack", "interrupt", "force_stop", "set_model",
+    "set_permission_mode", "mcp_status", "mcp_reconnect", "mcp_sign_in", "mcp_clear_auth",
+];
+
+/// The transcripts `names` of the case, each of the host of `provider`.
+pub fn transcripts(case: &Path, names: &[String], provider: &str) -> Result<Vec<Transcript>, ScenarioError> {
+    let mut transcripts = Vec::new();
+    for name in names {
+        let path = case.join("transcripts").join(name);
+        let text = std::fs::read_to_string(&path).map_err(|error| ScenarioError::Invalid(format!("{}: {error}", path.display())))?;
+        let transcript = Transcript::parse(&text).map_err(|error| ScenarioError::Invalid(format!("{}: {error}", path.display())))?;
+        if transcript.header.provider != provider {
+            return Err(ScenarioError::Invalid(format!(
+                "{}: a transcript of a {provider} node names provider `{provider}`, not `{}`",
+                path.display(),
+                transcript.header.provider
+            )));
+        }
+        transcripts.push(transcript);
+    }
+    Ok(transcripts)
+}
+
+/// The hosts of a Claude node: one transcript per host the daemon starts.
+pub fn launcher(case: &Path, names: &[String]) -> Result<PeerLauncher, ScenarioError> {
+    Ok(PeerLauncher::declaring(CLAUDE_HOST, transcripts(case, names, "claude")?))
+}
+

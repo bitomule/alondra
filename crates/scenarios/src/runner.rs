@@ -245,6 +245,8 @@ struct Context<'a> {
     config: alondra_core::config::Config,
     /// Holds the daemon's port for the whole scenario, restarts included.
     reserved: std::net::TcpListener,
+    /// How many nodes the user lets work at once, a setting every daemon of the case keeps.
+    node_limit: Option<u32>,
     /// The provider of the Claude nodes, when the case runs any.
     claude: Option<ClaudeEdge>,
     mac: CalmMac,
@@ -309,12 +311,13 @@ async fn execute(
     let pushes = RecordedPushes::default();
     let leaks = Arc::new(Mutex::new(Vec::new()));
     let native = native_transcripts(scenario)?;
-    write_accounts(&config.home, &scenario.world.accounts).map_err(|e| invalid(&e))?;
+    write_accounts(&config.home, &scenario.world.accounts, !scenario.world.separate_conversations, scenario.world.moving).map_err(|e| invalid(&e))?;
     let mut claude = None;
     let mut startup_probe = None;
     let (launcher, backend, peer) = if let Some((provider, transcripts)) = &native {
         let case = scenario.case.as_deref().ok_or_else(|| ScenarioError::Invalid("a step that starts a provider reads the transcripts of its case".into()))?;
         let peer = match provider {
+            alondra_core::accounts::Provider::Claude => crate::claude_peer::launcher(case, transcripts)?,
             alondra_core::accounts::Provider::Antigravity => crate::antigravity_peer::launcher(case, transcripts)?,
             _ => crate::codex_peer::launcher(case, transcripts)?,
         };
@@ -366,6 +369,7 @@ async fn execute(
         accepted,
         config,
         reserved,
+        node_limit: None,
         claude,
         mac,
         daemon: Some(daemon),
@@ -472,6 +476,7 @@ async fn steps(context: &mut Context<'_>) -> Result<(), ScenarioError> {
 
 async fn carry_out(context: &mut Context<'_>, index: usize, step: &Step) -> Result<(), ScenarioError> {
     context.step(index, step).await?;
+    context.release_hosts(&step.name());
     if context.daemon.is_some() {
         context.settle().await?;
     }
@@ -482,20 +487,21 @@ async fn carry_out(context: &mut Context<'_>, index: usize, step: &Step) -> Resu
     Ok(())
 }
 
-/// The provider of the scenario's `codex_node` or `antigravity_node` steps, and the transcripts of
+/// The provider of the scenario's `claude_node`, `codex_node` or `antigravity_node` steps, and the transcripts of
 /// every host they start, in order: one provider's peer plays them all.
 fn native_transcripts(scenario: &Scenario) -> Result<Option<(alondra_core::accounts::Provider, Vec<String>)>, ScenarioError> {
     use alondra_core::accounts::Provider;
     let mut native: Option<(Provider, Vec<String>)> = None;
     for step in &scenario.steps {
         let (provider, transcripts) = match step {
+            Step::ClaudeNode { transcripts, .. } => (Provider::Claude, transcripts),
             Step::CodexNode { transcripts, .. } => (Provider::Codex, transcripts),
             Step::AntigravityNode { transcripts, .. } => (Provider::Antigravity, transcripts),
             _ => continue,
         };
         let (known, all) = native.get_or_insert_with(|| (provider, Vec::new()));
         if *known != provider {
-            return Err(ScenarioError::Invalid("a scenario starts nodes on one provider other than Claude, not two".into()));
+            return Err(ScenarioError::Invalid("a scenario plays the hosts of one provider: its `claude_node`, `codex_node` or `antigravity_node` steps name one, never two".into()));
         }
         all.extend(transcripts.iter().cloned());
     }
@@ -503,7 +509,7 @@ fn native_transcripts(scenario: &Scenario) -> Result<Option<(alondra_core::accou
 }
 
 fn runs_on_a_native(scenario: &Scenario, task: &str) -> bool {
-    scenario.steps.iter().any(|step| matches!(step, Step::CodexNode { task: named, .. } | Step::AntigravityNode { task: named, .. } if named == task))
+    scenario.steps.iter().any(|step| matches!(step, Step::ClaudeNode { task: named, .. } | Step::CodexNode { task: named, .. } | Step::AntigravityNode { task: named, .. } if named == task))
 }
 
 /// The test's own folder short enough for a host's socket to live deep inside it, which the test
@@ -564,14 +570,23 @@ fn sdk_backend(
 
 /// The accounts of the scenario's world, as the user set them up in Settings: each but the
 /// default one has its own folder for Claude's configuration.
-fn write_accounts(home: &Path, accounts: &[String]) -> Result<(), String> {
+/// Registers the Claude `accounts`, each with a folder of its own; with `shared`, every folder
+/// reads the conversations of Claude's own, in the HOME the hosts run in; with `moving`, the user
+/// turned on moving a node to another account when its own runs out.
+fn write_accounts(home: &Path, accounts: &[String], shared: bool, moving: bool) -> Result<(), String> {
     use alondra_core::accounts::{AccountId, AccountsConfig, Provider, ProviderAccount};
     let mut settings = AccountsConfig::fresh();
     settings.connect(Provider::Claude);
+    settings.distribution.move_when_exhausted = moving;
+    let conversations = home.join(".claude").join("projects");
+    std::fs::create_dir_all(&conversations).map_err(|e| e.to_string())?;
     for id in accounts {
         let id = AccountId::parse(id)?;
         if let Some(folder) = alondra_core::accounts::folder(home, &id) {
-            std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+            std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+            if shared {
+                std::os::unix::fs::symlink(&conversations, folder.join("projects")).map_err(|e| e.to_string())?;
+            }
         }
         let mut name = id.as_str().to_owned();
         name[..1].make_ascii_uppercase();
@@ -776,8 +791,10 @@ impl Context<'_> {
                     ready: true,
                 }).await?;
             }
+            Step::ClaudeNode { task, .. } => self.start_native_node(index, task, alondra_core::accounts::Provider::Claude).await?,
             Step::CodexNode { task, .. } => self.start_native_node(index, task, alondra_core::accounts::Provider::Codex).await?,
             Step::AntigravityNode { task, .. } => self.start_native_node(index, task, alondra_core::accounts::Provider::Antigravity).await?,
+            Step::RefuseTurnEnd => alondra_daemon_engine::domain_store::refuse_next(alondra_daemon_engine::domain_store::Refuse::WholeTurnEnd),
             Step::Github(change) => match change {
                 GithubChange::OpenPr { number, head, base, draft } => {
                     let commit = self.github.open_pr(*number, head, base);
@@ -951,12 +968,19 @@ impl Context<'_> {
             Step::ProviderUp => self.edge(index)?.set_outage(None),
             Step::LoginExpired { account } => self.edge(index)?.set_signed_in(account, false),
             Step::LoginRestored { account } => self.edge(index)?.set_signed_in(account, true),
+            Step::WeeklyLimit { account, resets_in } => {
+                let resets_at = alondra_core::now_millis() + i64::try_from(parse_duration(resets_in)?.as_millis()).unwrap_or(i64::MAX);
+                self.edge(index)?.set_weekly_limit(account, Some(resets_at));
+            }
+            Step::WeeklyUsage { account, used } => self.edge(index)?.set_weekly_used(account, *used),
+            Step::MoveTask { task, account } => self.move_task(index, task, account).await?,
             Step::HostExit { task } => {
                 self.edge(index)?.kill(task);
                 self.settle().await?;
             }
             Step::PressTask { task, action, option } => self.press_task(index, task, action, option.as_deref()).await?,
             Step::NodeLimit { count } => {
+                self.node_limit = Some(*count);
                 self.daemon().limit_nodes(*count);
                 self.settle().await?;
             }
@@ -981,7 +1005,10 @@ impl Context<'_> {
                 }
                 self.settle().await?;
             }
-            Step::Tell { task, text } => self.tell(index, task, text).await?,
+            Step::Tell { task, text, from_user: true } => self.tell(index, task, text).await?,
+            Step::Tell { task, text, from_user: false } => {
+                self.command(index, Actor::System, Command::TellNode { task_id: task.clone().into(), text: text.clone(), from_user: false, answers: None })?;
+            }
             Step::ReadMessage { task } => {
                 let text = self.message_waiting(index, task)?;
                 self.edge(index)?.read(task, &text).map_err(|why| Self::failed(index, why))?;
@@ -1009,7 +1036,14 @@ impl Context<'_> {
         Ok(())
     }
 
+    /// The hosts that waited for a step named `name` wait for the daemon again.
+    fn release_hosts(&self, name: &str) {
+        let Some(peer) = &self.peer else { return };
+        peer.seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).step_ran(name);
+    }
+
     /// The first thing that went wrong between the daemon and the provider's host, if anything did.
+
     fn peer_failure(&self) -> Result<(), ScenarioError> {
         let Some(peer) = &self.peer else { return Ok(()) };
         match peer.seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).failure.clone() {
@@ -1078,8 +1112,9 @@ impl Context<'_> {
 
     /// The hosts and the daemon's owners of them answer each other at once, without virtual time
     /// passing: once the first host started, the runner waits, on each exchange of frames, until
-    /// every host of the scenario played its transcript and the daemon committed what each said, so
-    /// the next step reads what the daemon did with them. The wait is in the runtime's blocking
+    /// every host of the scenario played its transcript, or each one started waits where its
+    /// transcript says a later step acts first (`wait_for_step`), and the daemon committed what
+    /// each said, so the next step reads what the daemon did with them. The wait is in the runtime's blocking
     /// pool, which keeps the clock where it is.
     async fn settle_peer(&self) -> Result<(), ScenarioError> {
         let Some(peer) = &self.peer else { return Self::threads_rest().await };
@@ -1087,7 +1122,7 @@ impl Context<'_> {
         let settled = alondra_core::clock::spawn_blocking_unwatched(move || {
             let reached = || {
                 let seen = seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-                seen.remaining.is_empty() || seen.failure.is_some() || seen.played(hosts)
+                seen.remaining.is_empty() || seen.failure.is_some() || seen.played(hosts) || seen.waiting_for_a_step()
             };
             activity.wait_until(reached, WATCHDOG)
         })
@@ -1106,7 +1141,15 @@ impl Context<'_> {
         let rested = alondra_core::clock::spawn_blocking_unwatched(|| alondra_core::clock::until_idle(PATIENCE, || true)).await.unwrap_or(false);
         match rested {
             true => Ok(()),
-            false => Err(ScenarioError::Unsettled(format!("a thread of the daemon, still working, after {} s", PATIENCE.as_secs()))),
+            false => {
+                let (working, frames, jobs) = (alondra_core::clock::working(), alondra_core::clock::frames_in_transit(), alondra_core::clock::running_jobs());
+                let mut moving = vec![format!("{working} unit(s) of the daemon's work, still working")];
+                if frames > 0 {
+                    moving.push(format!("{frames} of them frames written to a host it has not handled"));
+                }
+                moving.extend(jobs.iter().map(|(at, running)| format!("{running} job(s) of the daemon's blocking pool submitted at {at}")));
+                Err(ScenarioError::Unsettled(format!("{}, after {} s", moving.join(", "), PATIENCE.as_secs())))
+            }
         }
     }
 
@@ -1124,6 +1167,7 @@ impl Context<'_> {
         std::fs::write(alondra_core::options::path_in(&self.config.home), settings.to_toml()).map_err(|e| Self::failed(index, e))?;
         let state = self.daemon().domain.state().map_err(|e| Self::failed(index, e))?;
         let mut accounts = state.accounts.clone();
+        accounts.retain(|account| !(account.provider == provider && account.id == AccountId::default_account()));
         let antigravity = (provider == Provider::Antigravity).then(|| alondra_core::accounts::AntigravityStatus::of(&Default::default(), false));
         accounts.push(AccountStatus { antigravity,
             provider, id: AccountId::default_account(), name: provider.display_name().into(), state: AccountState::SignedIn,
@@ -1505,6 +1549,9 @@ impl Context<'_> {
             watch_starts(&daemon, &self.config.home);
         }
         self.daemon = Some(daemon);
+        if let Some(count) = self.node_limit {
+            self.daemon().limit_nodes(count);
+        }
         self.settle().await?;
         self.pass(Duration::from_secs(1), index).await
     }
@@ -1655,6 +1702,20 @@ impl Context<'_> {
         self.settle().await
     }
 
+    /// The user moves `task` to the Claude account `account` with the move the task's screen offers.
+    async fn move_task(&mut self, index: usize, task: &str, account: &str) -> Result<(), ScenarioError> {
+        let (client, lang) = ("ios", "en");
+        let screen = format!("task:{task}");
+        let view = self.view(&screen, client, lang).await?;
+        let Some(mut action) = find_action(&view, task, "move_task") else {
+            return Err(ScenarioError::ActionMissing { presentation: screen, action: "move_task".into(), view: checkpoint::render(&view) });
+        };
+        let key = alondra_core::accounts::AccountKey::new(alondra_core::accounts::Provider::Claude, alondra_core::accounts::AccountId::parse(account).map_err(|why| Self::failed(index, why))?);
+        action["option_id"] = key.wire_id().into();
+        self.send_action(index, &view, &action, "move_task", json!({}), client, lang).await?;
+        self.settle().await
+    }
+
     /// The user writes a request on the app's new request screen; the daemon names it by the
     /// command that sent it.
     async fn new_request(&mut self, index: usize, text: &str) -> Result<String, ScenarioError> {
@@ -1701,7 +1762,9 @@ impl Context<'_> {
     }
 
     /// The capability the daemon issues to the node of `task` when it binds its session: once,
-    /// kept by the node for as long as it runs, across restarts of the daemon.
+    /// kept by the node for as long as it runs, across restarts of the daemon. A node the daemon
+    /// launched on a provider gets a new one whenever it acts, since each host that takes over its
+    /// session revokes the one before.
     fn capability(&mut self, index: usize, task: &str) -> Result<String, ScenarioError> {
         if let Some(host) = self.claude.as_ref().and_then(|edge| edge.running(task)) {
             return Ok(host.capability.clone());
@@ -1712,10 +1775,13 @@ impl Context<'_> {
         // A node launched as in production (Codex) is the agent its launch made, not the
         // scenario's own.
         let state = self.daemon().domain.state().map_err(|e| Self::failed(index, e))?;
-        let agent = state.tasks.get(&task.to_owned().into()).and_then(|task| task.agent_id.as_ref()).map_or_else(|| agent_of(task), |agent| agent.0.clone());
+        let launched = state.tasks.get(&task.to_owned().into()).and_then(|task| task.agent_id.clone());
+        let agent = launched.as_ref().map_or_else(|| agent_of(task), |agent| agent.0.clone());
         let capability = self.daemon().domain.bind_agent(&agent).map_err(|e| Self::failed(index, e))?;
         let capability = capability.expose_for_child_environment().to_owned();
-        self.capabilities.insert(task.to_owned(), capability.clone());
+        if launched.is_none() {
+            self.capabilities.insert(task.to_owned(), capability.clone());
+        }
         Ok(capability)
     }
 
@@ -1987,17 +2053,32 @@ impl Context<'_> {
                     return Err(failed(format!("the permission {request} of {task} answered {answer}"), actual));
                 }
             }
-            Expect::Hosts { task, started, running, sessions } => {
-                let edge = self.claude.as_ref().ok_or_else(|| ScenarioError::Invalid("a case with Codex or Antigravity nodes plays no Claude host".into()))?;
-                let hosts = edge.hosts_of(task);
-                let alive = hosts.iter().filter(|host| host.alive()).count();
-                let held: BTreeSet<&str> = hosts.iter().map(|host| host.session.as_str()).collect();
-                if (started.unwrap_or(hosts.len()), alive, held.len()) != (hosts.len(), *running, *sessions) {
+            Expect::Hosts { task, started, running, sessions, last_account } => {
+                let (count, alive, held) = match (&self.claude, &self.peer) {
+                    (Some(edge), _) => {
+                        let hosts = edge.hosts_of(task);
+                        let held: BTreeSet<&str> = hosts.iter().map(|host| host.session.as_str()).collect();
+                        (hosts.len(), hosts.iter().filter(|host| host.alive()).count(), held.len())
+                    }
+                    (None, Some(peer)) => {
+                        let seen = peer.seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                        (seen.hosts.len(), seen.running(), seen.sessions())
+                    }
+                    (None, None) => return Err(ScenarioError::Invalid("a case with no node of a provider starts no host".into())),
+                };
+                if (started.unwrap_or(count), alive, held) != (count, *running, *sessions) {
                     let started = started.map_or_else(|| "any number of".to_owned(), |started| started.to_string());
                     return Err(failed(
                         format!("{started} hosts started for {task}, {running} running, {sessions} sessions"),
-                        format!("{} started, {alive} running, {} sessions", hosts.len(), held.len()),
+                        format!("{count} started, {alive} running, {held} sessions"),
                     ));
+                }
+                if let Some(account) = last_account {
+                    let edge = self.claude.as_ref().ok_or_else(|| ScenarioError::Invalid("a case with Codex or Antigravity nodes plays no Claude host".into()))?;
+                    let last = edge.hosts_of(task).last().map(|host| host.account.clone());
+                    if last.as_deref() != Some(account.as_str()) {
+                        return Err(failed(format!("the last host of {task} ran on {account}"), last.map_or_else(|| "no host started".to_owned(), |last| format!("it ran on {last}"))));
+                    }
                 }
             }
             Expect::CacheWritten { task, max } => {
@@ -2078,6 +2159,36 @@ impl Context<'_> {
                     .map(|card| card.id.0.clone()).collect();
                 if !about.is_empty() {
                     return Err(failed(format!("no open card of the user about {task}"), format!("{about:?}")));
+                }
+            }
+            Expect::NoUserCard => {
+                let home = self.view("home", "ios", "en").await?;
+                let queue = home["sections"].as_array().into_iter().flatten().find(|section| section["id"] == "queue");
+                let cards = queue.and_then(|section| section["items"].as_array()).cloned().unwrap_or_default();
+                if !cards.is_empty() {
+                    return Err(failed("no card waits for the user".into(), checkpoint::render(&Value::Array(cards))));
+                }
+            }
+            Expect::NoCardOpened { prefix } => {
+                let state = self.daemon().domain.state().map_err(|e| ScenarioError::Invalid(e.to_string()))?;
+                let opened: Vec<String> = state.interactions.keys().filter(|id| id.0.starts_with(prefix.as_str())).map(|id| id.0.clone()).collect();
+                if !opened.is_empty() {
+                    return Err(failed(format!("no card {prefix}…"), format!("{opened:?}")));
+                }
+            }
+            Expect::StallCase { task } => {
+                use alondra_domain_model::{InteractionPayload, Recipient, Scope, SystemCard};
+                let state = self.daemon().domain.state().map_err(|e| ScenarioError::Invalid(e.to_string()))?;
+                let open = state.interactions.values().any(|card| {
+                    card.system_card == Some(SystemCard::Stalled)
+                        && card.recipient == Recipient::Orchestrator
+                        && matches!(&card.scope, Scope::Task { task_id } if task_id.0 == *task)
+                        && !card.withdrawn
+                        && matches!(card.payload, InteractionPayload::Question { answer: None, .. })
+                });
+                if !open {
+                    let cards: Vec<String> = state.interactions.values().map(|card| format!("{} {:?} {:?}", card.id.0, card.system_card, card.recipient)).collect();
+                    return Err(failed(format!("an open case of {task} for the orchestrator"), format!("{cards:?}")));
                 }
             }
             Expect::TaskState { task, state } => {

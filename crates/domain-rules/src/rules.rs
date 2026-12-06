@@ -1986,6 +1986,7 @@ pub(crate) fn apply(
                 && (selection.requested != original.requested
                     || selection.requested_reasoning_effort != original.requested_reasoning_effort
                     || selection.account != original.account
+                    || selection.account_pinned != original.account_pinned
                     || selection.paid_account_grant != original.paid_account_grant
                     || selection.allow_model_substitution != original.allow_model_substitution
                     || selection.substitution_was_edited != original.substitution_was_edited)
@@ -4230,6 +4231,11 @@ pub(crate) fn apply(
             domain.task(task_id)?;
             domain.record_host_retaken(task_id, *generation, lifecycles)?;
             domain.validator_retaken(task_id, *generation);
+        }
+        Command::RecordUnappliedEvidence { task_id, generation, evidence } => {
+            system(actor)?;
+            domain.task(task_id)?;
+            domain.record_unapplied_evidence(task_id, *generation, *evidence, effects, lifecycles)?;
         }
         Command::RecordTaskStages { task_id, staged, reason, selections } => {
             record_task_stages(domain, actor, task_id, *staged, reason, selections)?;

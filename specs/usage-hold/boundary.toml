@@ -14,6 +14,8 @@ inputs = [
   "crates/daemon-engine/src/accounts.rs",
   "crates/daemon-engine/src/antigravity_accounts.rs",
   "crates/daemon-engine/src/usage_probe.rs",
+  "crates/engine-sdk/src/provider_transition.rs",
+  "crates/engine-ports/src/sdk.rs",
 ]
 depends_on = []
 
@@ -21,6 +23,12 @@ depends_on = []
 id = "engine"
 run = ["bazelisk", "test", "//crates/daemon-engine:daemon_engine_test"]
 tests = ["crates/daemon-engine/src/usage_hold_tests.rs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "sdk"
+run = ["bazelisk", "test", "//crates/engine-sdk:engine_sdk_engine_test"]
+tests = ["crates/engine-sdk/src/provider_transition/resume_on_other_account_tests.rs"]
 timeout_minutes = 60
 
 [[suite]]
@@ -42,5 +50,8 @@ tests = [
   "crates/scenarios/cases/new-session-that-hit-the-limit-goes-on-itself/scenario.toml",
   "crates/scenarios/cases/usage-limit-hours-later-starts-a-new-session/scenario.toml",
   "crates/scenarios/cases/role-change-waits-for-the-account-limit-reset/scenario.toml",
+  "crates/scenarios/cases/held-task-goes-on-in-the-same-conversation-on-another-account/scenario.toml",
+  "crates/scenarios/cases/held-task-keeps-its-account-while-its-cache-outlives-the-limit/scenario.toml",
+  "crates/scenarios/cases/resumed-task-goes-on-on-another-account/scenario.toml",
 ]
 timeout_minutes = 60

@@ -216,6 +216,8 @@ Related: issue #323 (new evidence).
   - `ReopenTask` never keeps the node: every reopened task is left with no node and no execution, goes back to the
     launch queue with its seniority, and the gate's SDK start resumes the saved session (`pending_reopening`). The
     domain no longer records a `claude-bg` execution on reopen.
+  - A task whose move to another account is done and owes its start (`Start::Moving`, M-ENGINE-7) is not
+    `Ownerless`: it waits for room with no card.
   - Evidence (tests, each ablated by hand; output in #552):
     `domain-model` `tests::a_released_task_keeps_who_starts_its_next_node_in_the_commit_that_releases_it`,
     `ownership_tests::a_released_task_with_no_record_of_its_closed_node_is_put_to_the_user`,
@@ -650,8 +652,8 @@ transitions = ["Unstarted -> InProgress", "Unstarted -> Finishing", "InProgress 
 | `Finishing{intent, remaining≠∅, Session}` | drain obligations | |
 | `Completed` / `Cancelled` | terminal | |
 
-- **Composite state**: `State × Execution (M-LIFE-2) × plan_reviews × post_merge × doubts/settled × empty_turns/woken`. The fields outside `state` (`plan_reviews`, `post_merge`, `doubts`, `settled`, `cancelled_through_generation`) survive `Reopen`.
-- **Events** (`Event`, `lifecycle.rs:513-712`): Admit, Runtime{stamp,cursor,fact}, Ask, Answer, Decide, MoveCard, KeepQuestion, PlanApproved, HostReleased, HostRetaken, BlockDelivery, DeliveryUnblocked, Present, Accept, MergeObserved, HandBack, WaitForDependencies, Tell, DependenciesResolved, DependenciesLanded, Pause, Resume, EndPause, RecoveryEnded, Finish, WorkMerged, DrainObserved, PostMergeDeclared, PostMergeEnded, RetireReleasedExecution, ExecutionReleased, ExecutionLeftForReview, Reopen, HoldForPlanReview, PlanReviewSettled, DoubtHandoff, ResendUntaken, ResendDoubtful, SettleHandoff, Discard, AwaitEnded, Unfinished, RequestControl, Compact.
+- **Composite state**: `State × Execution (M-LIFE-2) × plan_reviews × post_merge × doubts/settled × empty_turns/woken × recoveries/ending/replacing`. The fields outside `state` (`plan_reviews`, `post_merge`, `doubts`, `settled`, `cancelled_through_generation`) survive `Reopen`.
+- **Events** (`Event`, `lifecycle.rs:513-712`): Admit, Runtime{stamp,cursor,fact}, Ask, Answer, Decide, MoveCard, KeepQuestion, PlanApproved, HostReleased, HostRetaken, BlockDelivery, DeliveryUnblocked, Present, Accept, MergeObserved, HandBack, WaitForDependencies, Tell, DependenciesResolved, DependenciesLanded, Pause, Resume, EndPause, RecoveryEnded, Finish, WorkMerged, DrainObserved, PostMergeDeclared, PostMergeEnded, RetireReleasedExecution, ExecutionReleased, ExecutionLeftForReview, Reopen, HoldForPlanReview, PlanReviewSettled, DoubtHandoff, ResendUntaken, ResendDoubtful, SettleHandoff, Discard, AwaitEnded, Unfinished, RequestControl, Compact, EvidenceUnapplied, Contradicted.
 - **Events produced by `domain-model`** (mapping `event()`, `domain-model/src/lifecycle.rs:616-803`): all except `Ask`, `PlanApproved`, `BlockDelivery`, `DeliveryUnblocked`, `MergeObserved`, `Accept{merge:Some}`, `DependenciesResolved`, `RetireReleasedExecution`, and the facts `ConnectionLost`, `ResourceReleased`, `Notification`, `EffectAccepted`, `EffectObserved` (checked with `rg`: 0 occurrences in `domain-model/src/{lifecycle.rs,rules.rs,rules/}`). These are aggregate branches that only its own tests exercise.
 - **`Compact` since #507** (at `3fc0370ea`): no command writes a new `Compacted` record any more
   (`Command::CompactConversation`, its guard and the idle-compaction loop were removed). The record and its event stay
@@ -683,6 +685,8 @@ transitions = ["Unstarted -> InProgress", "Unstarted -> Finishing", "InProgress 
 | Completed/Cancelled | Reopen | Queued{Implement} |
 | Completed/Cancelled | `AdoptOpenPr` (system) [its PR is open again, no live task has the branch, inherited by a continuation included, and no live task continues it] | Reopen and, in the same command, the PR is delivered again (`settle_open_pr`): Delivered{Review} for the user (`rules.rs:5474-5510`); a task in stages only when the delivery guard admits it, held or handed to a validator otherwise (M-LIFE-17) |
 | Executing/Waiting/Dependency/Delivered with an execution | ExecutionReleased / ExecutionLeftForReview [no work, callbacks or effects] | Session::Absent with what was not consumed |
+| any state with an execution | EvidenceUnapplied (record `EvidenceUnapplied`, command `RecordUnappliedEvidence`, Alondra only) | unchanged: what the provider reported and Alondra could not apply is kept as evidence (M-LIFE-4) |
+| a state with an execution, not Finishing, the contradiction holds | Contradicted{contradiction, recovery} [`recovery` is the one the count gives, else `CorrelationMismatch`] | `recoveries+1`; `CloseTurn`/`OpenCase` end the open turn with the turn end recorded right after; `ReplaceHost` sets `replacing` until the host ends (M-LIFE-4) |
 
 - **Rejected**: every `Err(Refusal::…)` is typed; `apply` leaves the aggregate untouched (`lifecycle.rs:1662-1666`). In `domain-model` a refusal becomes a `DomainError` (`refused`, `lifecycle.rs:3198`) and aborts the whole command. Facts on terminal states: `runtime_fact` returns `StaleExecution` because there is no session (`observations.rs:10`). In `Finishing`, every fact other than `HostEnded/HostStopped/TakenOver/TakeoverUnanswered` is taken "unchanged" (only the cursor advances, `observations.rs:21-24`).
 - **Terminals**: `Completed`/`Cancelled`. Only `Reopen` reopens them, and only two explicit commands emit it (`Command::ReopenTask`, `rules.rs:5296-5315`; adoption of the PR of a closed task, `rules.rs:5260-5294`). No late provider fact or answer reopens them: without a session `runtime_fact` refuses and `answer()` refuses (`commands.rs:684-698`). Since G2 (#552) `ReopenTask` never re-admits the old node: the reopened task has no node and no execution, and its next SDK execution comes from the gate. A task that a task not yet finished continues gets no new agent at all: `AssignTask`, `StartTask`, `ReopenTask`, `AdoptOpenPr`, the user's feedback on its cards, `AdmitExecution` of another node and `admit_node` are refused with `task_continued` (`not_continued`, `checks/open_pr.rs`).
@@ -739,7 +743,7 @@ variants = ["Running", "InterruptAccepted", "ForceRequested"]
 
 ```toml state-machine
 id = "M-LIFE-4"
-code = ["crates/domain/src/lifecycle.rs::wake_with", "crates/domain/src/lifecycle.rs::rest_wakes", "crates/domain-model/src/checks/stall.rs::stops_for_the_user", "crates/domain-model/src/lifecycle.rs::resume_waiting_for_disk"]
+code = ["crates/domain/src/lifecycle.rs::wake_with", "crates/domain/src/lifecycle.rs::rest_wakes", "crates/domain/src/lifecycle/contradiction.rs::recovery", "crates/domain/src/lifecycle/contradiction.rs::keeps_recoveries", "crates/domain-model/src/checks/stall.rs::stops_for_the_user", "crates/domain-model/src/lifecycle.rs::resume_waiting_for_disk"]
 truth = ["derived", "sqlite:task_stalls", "sqlite:disk_room"]
 ```
 
@@ -761,6 +765,19 @@ truth = ["derived", "sqlite:task_stalls", "sqlite:disk_room"]
   `stalled-…`, `is_stopped_card`) offers `go-on`, `review-as-is` (a PR not delivered reaches the user unvalidated,
   `OpenPrPending::Deliver{unvalidated}` and `TaskValidation.waived`) and `cancel`. The node rests on it, so its host
   is releasable; nothing is cancelled, closed or delivered until the user answers, and the answer resets `stalls`.
+- **Contradictions in a row** (`recoveries: u8`, `ending: bool`, `replacing: bool`,
+  `domain/src/lifecycle/contradiction.rs`): a second count, apart from the empty turns. A contradiction is a fact the
+  lifecycle checks against its own state (`contradiction`, `contradicts`): `TurnEndUnapplied`, a turn end the lifecycle
+  could not apply while its turn is open, or `HostLost`, an execution that runs work with no host to take over. Its
+  recovery comes from the count (`recovery`): the first takes its own (`CloseTurn` for a turn end: the open turn ends
+  as `EmptyTurn::Contradicted` and the node is woken with what happened), the next ones up to `RECOVERIES = 2` replace
+  the host (`replaces_host`, acted on by the SDK owner, `engine-sdk/src/sdk_owner.rs`, which stops the host so one
+  that resumes the same session takes its place; the host's end clears `replacing`), and the one after opens the
+  orchestrator's case, never a user card while `stops_for_the_user` does not hold. `keeps_recoveries` says which events
+  leave the count as it is; a turn the provider ended, a question, work of the node's own, an input, a card or a
+  delivery resets it. What the provider reported and Alondra could not apply (a turn end the domain refused, an
+  observation discarded whole, a result the normalizer could not read, a lost transport) is recorded as
+  `EvidenceUnapplied` through `RecordUnappliedEvidence`, which only Alondra sends; it changes nothing else.
 - **Disk** (`DomainState.disk_short`, table `disk_room`): the machine watch records whether the disk has room for one
   more build (`RecordDiskRoom`, `engine-admission/src/machine_watch.rs::record_build_room`) when that changes or while
   a node waits for it. A turn that ends empty while it is short awaits the machine (`TurnAwait::Machine`) instead of
@@ -2109,6 +2126,10 @@ truth = ["memory"]
   user asks for starts the count again. Which hosts are replaced again is the adapter's declaration, not a provider
   name: a host whose native runs apart (`AgentWorker::watches_native`) is replaced as often as its native is lost,
   and `SILENT_HOSTS` applies to a host whose native lives inside it and shows its session (`AgentProvider::native_said`).
+- **Replacing asked by the lifecycle**: when the lifecycle's last contradiction recovery asked for a new host
+  (`TaskLifecycle::replaces_host`, M-LIFE-4) and the owner has not put one in place for it yet (`requeued`), the owner
+  stops the current host itself and enters `Replacing`, so a host that resumes the same session takes its place
+  (`sdk_owner.rs:2361-2365`). The host's end clears `replaces_host`, so it happens once per recovery.
 - **Opening deadline since #541** (at `68770a298`): the deadline is `OPENING_TIMEOUT` = 120 s, a constant of its own
   (`sdk_owner.rs:53`; `Driver::new` no longer takes `io_timeout_seconds`, `:1769-1771`). It is armed when an input is
   offered to an unopened session (`:1938`) or on adopting one with a pending input (`:1055`), cleared once the
@@ -2174,7 +2195,7 @@ terminals = ["Done", "Undone"]
 
 ```toml state-machine
 id = "M-ENGINE-7"
-code = ["crates/engine-sdk/src/provider_transition.rs::advance", "crates/engine-sdk/src/provider_transition.rs::pass", "crates/engine-sdk/src/provider_transition.rs::Transitions", "crates/engine-ports/src/journal/provider_transition.rs::Phase"]
+code = ["crates/engine-sdk/src/provider_transition.rs::advance", "crates/engine-sdk/src/provider_transition.rs::pass", "crates/engine-sdk/src/provider_transition.rs::Transitions", "crates/engine-sdk/src/provider_transition.rs::destination", "crates/engine-ports/src/journal/provider_transition.rs::Phase"]
 truth = ["sqlite:provider_transition_steps", "memory", "sqlite:task_models", "sqlite:task_providers", "sqlite:task_selections", "sqlite:task_fresh_sessions"]
 states = "crates/engine-ports/src/journal/provider_transition.rs::Phase"
 variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmitted", "TargetReady", "Consumed", "Done", "Aborted", "Uncertain", "StartRefused"]
@@ -2201,10 +2222,11 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   none did.
 - **A move that defers its start** (`DeferTaskMove`, `store.deferred_move`): a task that rested when
   it moved (`ready_in` false) is left at `Done` with no execution until a later `pass` starts it on
-  the new account once it is ready and the gate admits it (`start_moved`). Until then `start_failures::facts` reads it as
-  `Start::Launching`, so `holder()` gives it to the gate and `react()` raises no `NodeClosed` card
-  («Relaunch or cancel»). Only while the task has no execution and the last one admitted is the
-  move's source: once its node starts, the move no longer speaks for it.
+  the new account once it is ready and the gate admits it (`start_moved`, once). Until then `start_failures::facts` reads it as
+  `Start::Moving` (`awaits_its_start`), which `holder()` maps to `Gate(Room)` (`domain-model/src/ownership.rs:303`), so
+  `react()` raises no `NodeClosed` card («Relaunch or cancel»). Only while the task has no execution and the last one
+  admitted is the move's source: once its node starts, the move no longer speaks for it. The deferred move is in SQLite
+  (`provider_transition_steps`), so a restart reads the same.
 - **`Kind::Stage`** (M-LIFE-15): the change of role of a staged task. It may change account,
   provider and model. At `Draining` it waits until the source rests with nothing pending
   (`stage_drained`: no turn, no own work, no card it waits on, no doubt, no input sent to it) and
@@ -2230,6 +2252,19 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   (`live_continuation`).
 - **Concurrency**: the `advancing` mutex serializes its own steps. It does **not** exclude retakes that were
   already running (F-ENGINE-12).
+- **`Kind::Move` that resumes its session** (a usage limit holds the task): the plan carries `resume_session`
+  (`provider_transition.rs:124`, `request_resume`). At `SourceFenced → ContextReady` it prepares no handoff:
+  `resumed_context` (`:173`, written at `:728`) holds no context, no digest and `MOVED_ON` as the new input, and the
+  target resumes the session the source ran in (`retained_handoff` returns it, `:260`; `sdk_owner.rs` `start_bound`
+  continues it). Alondra requests it by itself on two events, never on a timer: each `pass` (`:780`) asks
+  `waiting_to_go_on_elsewhere` (`:131`) for the tasks held by a usage limit or resumed while their account is out of
+  usage, and a user's resume of such a task asks `resume_elsewhere` (`:158`, from `sdk_owner.rs` `take_if_unowned`).
+  `destination` (`:145`) moves nothing while a change is pending, the move already owns the start
+  (`starts_elsewhere`) or the provider cannot resume on another account; otherwise it asks
+  `account_to_go_on` (`domain-model/src/provider_access.rs:501`) with the task as `DomainState::waiting_task` reads it
+  (its pinned account and model from the selection, and `moving_on` from `options.toml`'s
+  `distribution.move_when_exhausted`, read on each look like the distribution policy) and
+  `accounts_file::share_sessions`.
 
 ### M-ENGINE-8 · Obligation clock (implicit, in memory)
 
@@ -3723,7 +3758,7 @@ truth = ["file:wait.json"]
 
 ```toml state-machine
 id = "M-ENGINE-28"
-code = ["crates/domain-model/src/provider_access.rs::ProviderHold", "crates/domain-model/src/provider_access.rs::hold_on_claude", "crates/domain-model/src/lifecycle.rs::hold_after_failure", "crates/daemon-engine/src/provider_access.rs::Schedule"]
+code = ["crates/domain-model/src/provider_access.rs::ProviderHold", "crates/domain-model/src/provider_access.rs::hold_on_claude", "crates/domain-model/src/lifecycle.rs::hold_after_failure", "crates/daemon-engine/src/provider_access.rs::Schedule", "crates/domain-model/src/provider_access.rs::account_to_go_on"]
 truth = ["derived"]
 ```
 
@@ -3752,6 +3787,24 @@ At `68770a298`; this machine was outside the audited scope (M-ENGINE-9 pointed a
   (`has_room`). While a task the schedule sent since the latest refusal still runs its turn, the rest wait. The
   refusal time is the commit time of the revision that raised the hold's card (`Journal::revision_times`), so it
   survives a restart and reads the same for holds an earlier version stored.
+- **Way out by moving** (a Claude task, `account_to_go_on`, `provider_access.rs:501`): only while the user turned on
+  moving a node (`WaitingTask.moving_on`, `options.toml` `move_when_exhausted`, off by default; while off the hold keeps
+  only its other ways out), a task a usage limit holds goes on with another account of its provider when waiting would
+  lose its prompt cache: `waiting_keeps_the_cache`
+  (`:493`) keeps it waiting only when the cache expires after the limit resets; an unknown reset or an unknown last
+  request counts as a lost cache. The other account must have room, offer the task's pinned model, read the task's
+  conversations, and the task must not be pinned to its account (`TaskSelection.account_pinned`,
+  `core/src/model_selection.rs:184`, set by a user's move, `task_selection.rs:110`; stored with the selection, absent
+  in older rows reads `false`). The move is an M-ENGINE-7 `Kind::Move` that resumes the session; the hold ends when
+  the target starts.
+  - Q5 (restart): the cache's expiry is the task's last request (`engine-live/src/contexts.rs:208`), which the daemon
+    keeps in `context-readings.json` (`contexts.rs:19`, read back by `persisted_in` `:76`), and the reset is the hold's
+    or the meter's (`held_resets_at`, both in SQLite), so a restarted daemon decides the same.
+  - Q1 (source of truth): the option lives in `options.toml` only; `destination` reads it on each look, so turning it
+    on moves a held task on the next `pass` or resume, and turning it off leaves a move already requested to finish.
+  - Q7 (time): the comparison of two instants is the rule the user chose («move if the cache expires first»); it runs
+    only on a `pass` or a resume, never on its own timer, and a task it leaves waiting still has the reset or a reading
+    as its way out.
 - **What #540 changed**:
   - An outage card of a Claude task is **quiet** until Alondra's retry failed too: `quiet = provider is Claude && !retried_on_outage(task)`
     (`:347`, `retried_on_outage` `:171-175`: the task's last hold record is `Resumed` on an outage card and its turn
@@ -4695,6 +4748,10 @@ truth = ["sqlite:provider_observations", "sqlite:provider_observation_heads", "s
   `provider_observation_immutable`) and deletes those of non-current executions (`crates/store/src/retention.rs:33-50`).
 - **Result**: cursors without jumps or undetected duplicates; after deleting rows of non-current executions,
   `accept_observation` already rejects with `StalePermit` before looking at the cursor.
+- **Discard**: when the owner discards an observation whole, it records it in `provider_discarded_observations` and
+  also stages `RecordUnappliedEvidence` on the task's lifecycle: `TurnEnd` if the skipped observation ended a turn,
+  `Unreadable` otherwise (`Witnessing`, `crates/agent-application/src/lib.rs:238-269`;
+  `crates/store-sqlite/src/owner.rs:676-696`). If the lifecycle refuses that record too, the owner only logs it.
 
 ### M-STORE-6 · Orchestrator batches in the store (`orchestrator_batch_runs/effects/reports/tool_operations/decisions`, `orchestrator_deliveries`)
 
@@ -6822,7 +6879,7 @@ truth = ["sqlite:provider_normalization_checkpoints"]
 - **Source of truth**: `provider_normalization_checkpoints` (one row per run, cursor = the observation's). It is rebuilt observation by observation; there is no cache.
 - **State**: `turn` (`LogicalTurn`), `work`, `woken`, `taken`, `finished`, `asked`, `isolated`, `pr_commands`, `pr_close_commands`, `mcp_calls`, `listed`, `running`, `limit_resets_at`, `seen_tasks`, `initialized`.
 - **Special transitions**: first cursor of a continued host: `forget_ended_host` clears `turn`, `work`, `woken`, `taken`, `finished`, `listed`, `running` (`:94-103`, `:242-244`), but **not** `asked`, `isolated`, `pr_commands`, `pr_close_commands`, `mcp_calls`, `limit_resets_at` (F-PROV-3). Last events of an ended host (`host_ended`): native exit and iterator end produce no facts (`:249-253`).
-- **Rejected**: an `Unsupported`/`InvalidObservation` error from the fold restores the previous checkpoint and leaves the observation **without facts and without a record** (`:283-289`); issue #328 is open. An error of another kind propagates and the owner discards the observation with a reason (`sdk_owner.rs:2454-2459`).
+- **Rejected**: an `Unsupported`/`InvalidObservation` error from the fold restores the previous checkpoint. The observation then yields no facts, unless it was the SDK `Result` event: that one yields `UnreadTurnEnd` (`:261`, `:294-297`), which the lifecycle records as evidence it could not apply (`EvidenceUnapplied`, or a `Contradicted` record while a turn is open; `agent-application/src/lib.rs:463`). An error of another kind propagates and the owner discards the observation with a reason (`sdk_owner.rs:2454-2459`); the discard also records `RecordUnappliedEvidence` on the task's lifecycle (M-STORE-5).
 - **Invariants**: accepting facts from another run is impossible by construction. The event must match task, node, conversation, instance, generation, host and fence (`:224-235`), the store requires the run to be the current one (`lib.rs:1100`), and the previous checkpoint must be at `cursor-1`.
 - **Since #537 and #540** (at `68770a298`): `pr_commands` is gone. An older checkpoint's set is read into `_pr_create_commands` and never written again (`normalizer.rs:58-61`), so a `gh pr create` result emits nothing; only a successful `gh pr close` still yields `PullRequestsChanged` (`note_pr_commands`, `pull_request_facts`, `:1014-1038`). `LogicalTurn` keeps `error_detail` and `error_said` next to `error` (`:122-151`); a root assistant message without `error` after one with it clears all three and emits `ModelAnswered` if not yet emitted (`:829-855`), so the turn ends `Completed` instead of `ApiFailed` (M-ENGINE-28). Turns that end at a new `init` or at `idle` build their failure the same way (`api_failure`, `:891-894`).
 
@@ -6838,7 +6895,7 @@ truth = ["sqlite:provider_normalization_checkpoints"]
 - **State**: `thread`, `process`, `turn`, `idled`, `work`, `asked`, `accepted`, `accepted_plans`, `queued`, `input_starts`, `continuation(s)`, `child_*`, `model*`, `blocked_policy`.
 - **Since phase 3 of the provider adapters work**: `queued` holds the inputs the host confirmed queued during a turn (`Input { stage: Accepted }` once); `inputAccepted` of a queued input names nothing again; a thread idle while a turn started for an accepted input is still open, or while an input is queued, is reconciled only after that turn ends (`fold`, `end_turn`). The first cursor of a continued host and a new `processGeneration` clear `queued`.
 - **Special transitions**: first cursor of a continued host clears turn, work, starts and children (`:136`); `alondra/threadReady` with another `processGeneration` also clears `asked`, `accepted` and `accepted_plans` (`:166-170`).
-- **Rejected**: fold errors propagate and the owner discards the observation with a record (`discarded_observations`).
+- **Rejected**: fold errors propagate and the owner discards the observation with a record (`discarded_observations`) and a `RecordUnappliedEvidence` on the task's lifecycle (M-STORE-5). A `turn/completed` whose status is none of `completed`, `interrupted` or `failed` is not an error: it yields `UnreadTurnEnd` and the turn stays open (`:310-323`).
 - **Invariants**: facts from another run are refused as in M-PROV-9; it also ignores events of a thread that is not the root (`fold`, `:192`).
 
 ### M-PROV-11 · Codex host process and native life

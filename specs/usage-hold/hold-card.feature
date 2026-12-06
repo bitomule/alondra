@@ -1,5 +1,5 @@
 @spec:usage-hold.hold-card
-@decision:a-usage-hold-waits-for-a-reading
+@decision:a-usage-hold-moves-when-waiting-loses-the-cache
 @decision:a-screen-treats-every-provider-alike
 Feature: The card of a provider hold has one wording for every provider
   Tasks that wait because their provider's session ended, its service fails or its usage limit is

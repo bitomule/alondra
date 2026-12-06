@@ -593,13 +593,15 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
     };
     let binding = binding_for(&*rules_of(&*domain, provider)?, backend, capabilities, &launch.account, crate::domain_store::generation_provider(&state, &AccountKey { provider, account: launch.account.clone() }))?;
     let mut configuration = configuration(&*domain, backend, &binding, &launch.directory, &agent.0, true, Some(worker_profile(&launch.plugin, &launch.options, &launch.directory)?))?;
+    let mut resumed = None;
     if let Some(Continuation::Transition { id }) = &continuation {
-        let (prepared, conversation) = crate::provider_transition::retained_handoff(&*domain, &launch.task, id).map_err(|error|Failed::new(error.message))?;
+        let (prepared, conversation, session) = crate::provider_transition::retained_handoff(&*domain, &launch.task, id).map_err(|error|Failed::new(error.message))?;
         let profile = configuration.worker.as_mut().ok_or_else(||Failed::new("The transfer has no worker profile".into()))?;
-        profile.handoff_context = Some(prepared.context);
+        if session.is_none() { profile.handoff_context = Some(prepared.context); }
         if let Some(folder) = conversation.as_deref().and_then(std::path::Path::parent) {
             read_also(&mut profile.settings, folder);
         }
+        resumed = session;
     }
     launch.options.save(&configuration.state_directory)?;
     let scope = AuthorityScope::new(state.data_epoch.clone()).map_err(|error| Failed::new(format!("{error:?}")))?;
@@ -614,9 +616,10 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
     let unadmitted = Unadmitted { domain: Some(Arc::clone(&domain)), agent: agent.clone() };
     configuration.native_environment.extend(node_environment(domain.home(), &agent, capability.expose_for_child_environment()));
     let mut worker = Worker::configured(&*domain, binding.clone(), configuration)?;
-    if let Some(session) = continuation.as_ref().and_then(Continuation::session) {
+    if let Some(session) = continuation.as_ref().and_then(Continuation::session).or(resumed.as_deref()) {
         worker.continue_session(session).map_err(adapter("continuing the node's session"))?;
     }
+    let kind = if resumed.is_some() { StartKind::Resumed } else { start_kind(continuation.as_ref()) };
     let admit = envelope("admit", Command::AdmitExecution {
         task_id: launch.task.clone(),
         agent_id: agent.clone(),
@@ -685,14 +688,14 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
     }
     let mut driver = Driver::new(domain, worker, scope, launch.task, agent);
     driver.conversation = Some(session_refresh::Conversation { native_environment: backend.native_environment.clone(), directory: launch.directory.clone() });
-    driver.new_session = start_kind(continuation.as_ref()) != StartKind::Resumed;
+    driver.new_session = kind != StartKind::Resumed;
     let mut sealed = driver.sealed();
     let grant = sealed.owners.pop().ok_or_else(|| Failed::new("the admission issued no owner grant".into()))?;
     let (state, _) = driver.domain.own(driver.scope.clone(), |owner| owner.adapter_state(&grant)).map_err(failed("reading the provider state"))?;
     driver.sealed();
     driver.worker.install_owner(grant, state).map_err(adapter("starting the SDK host"))?;
     driver.log_host("started");
-    driver.domain.engine().context_launched(&driver.task, start_kind(continuation.as_ref()));
+    driver.domain.engine().context_launched(&driver.task, kind);
     let permit = driver.permits.pop_front().ok_or_else(|| Failed::new("the admission issued no launch permit".into()))?;
     if let Err(failed) = driver.dispatch(permit) {
         let (directory, runtime) = (driver.worker.state_directory().to_path_buf(), Arc::clone(&driver.domain));
@@ -799,6 +802,11 @@ fn provider_of(domain: &dyn Runtime, binding: &ProviderBinding) -> Result<Provid
 }
 
 /// What the provider's adapter declares its executions offer.
+/// Whether the provider's sessions go on under another of its accounts.
+pub(crate) fn resumes_on_other_account(domain: &dyn Runtime, provider: Provider) -> bool {
+    provider_capabilities(domain, provider).is_ok_and(|offered| offered.contains(&Capability::ResumeOnOtherAccount))
+}
+
 fn provider_capabilities(domain: &dyn Runtime, provider: Provider) -> Result<BTreeSet<Capability>, Failed> {
     Ok(rules_of(domain, provider)?.capabilities())
 }
@@ -1402,6 +1410,7 @@ fn node_paused(state: &DomainState, task: &TaskId) -> bool {
 pub fn take_if_unowned(domain: &dyn Runtime, task: &TaskId) {
     let state = domain.state();
     if to_take(domain, &state, task) {
+        if crate::provider_transition::resume_elsewhere(domain, task) { return; }
         log!("{task} was resumed with no SDK host of its own: one that resumes its session takes it over");
         retake(domain, task.clone());
     }
@@ -2357,6 +2366,11 @@ impl Driver {
             self.requeued = true;
             log!("the process of {} wrote nothing since it was handed an input and no event named it: it is stopped and a host that resumes the same session gets the input again, flagged as possibly received, when the gate gives it a slot", self.task);
             return Err(Failed::new("the process wrote nothing since it was handed an input".into()));
+        }
+        if !self.requeued && self.domain.state().lifecycle_of(&self.task).is_ok_and(|lifecycle| lifecycle.replaces_host()) {
+            self.requeued = true;
+            log!("the lifecycle of {} contradicted what its host reported again: a host that resumes the same session takes its place", self.task);
+            return Err(Failed::new("the task's lifecycle asked for a host that resumes its session".into()));
         }
         if self.advance_idle_host_of_another_release()? {
             return Ok(());

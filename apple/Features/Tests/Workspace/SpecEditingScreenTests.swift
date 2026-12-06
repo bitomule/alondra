@@ -35,13 +35,14 @@ final class SpecEditingScreenTests: XCTestCase {
         XCTAssertNil(store.state.action.action)
     }
 
-    func testAMacThatDoesNotConfirmInThirtySecondsIsSaidSoWhileItKeepsRetrying() async {
-        let clock = TestClock()
-        let store = screen(clock: clock)
+    func testAMacThatTheConnectionSaysIsOutOfReachIsSaidSoWhileItKeepsRetrying() async {
+        let connection = ConnectionStub()
+        let store = screen()
+        store.dependencies.viewsClient.connection = { connection.stream() }
         await store.send(.action(.sending(sent())))
-        await clock.advance(by: .seconds(29))
+        connection.set(.connecting)
         XCTAssertEqual(store.state.specEdits.saving, ["task_specs:t-1:scenario:c1": .saving])
-        await clock.advance(by: .seconds(1))
+        connection.set(.unreachable(.macNotAnswering))
         await store.receive(\.specEditOverdue)
         XCTAssertEqual(store.state.specEdits.saving, ["task_specs:t-1:scenario:c1": .overdue])
     }

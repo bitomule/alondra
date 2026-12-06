@@ -677,10 +677,10 @@ final class CardDetailFeatureTests: XCTestCase {
 }
 
 final class CardDetailLoadingTests: XCTestCase {
-    /// A card's screen never stays on its placeholder: when its view does not arrive it says it
-    /// could not load and Try Again observes it once more.
+    /// A view that does not arrive keeps its placeholder: no clock on the screen turns the wait into
+    /// an error, the connection state says why the Mac is not answering once it has gone 30 s.
     @MainActor
-    func testAViewThatNeverArrivesEndsInAnErrorWithTryAgain() async throws {
+    func testAViewThatHasNotArrivedKeepsLoadingWithoutAScreenClock() async throws {
         let clock = TestClock()
         let card = try Fixtures.card(Fixtures.questionID)
         let streams = LockIsolated([
@@ -696,17 +696,12 @@ final class CardDetailLoadingTests: XCTestCase {
         store.exhaustivity = .off
 
         await store.send(.task)
-        await clock.advance(by: .seconds(19))
+        await clock.advance(by: .seconds(120))
         XCTAssertEqual(store.state.screen.phase, .loading)
-        await clock.advance(by: .seconds(1))
-        await store.receive(\.loadTimedOut)
-        XCTAssertEqual(store.state.screen.phase, .failed("Couldn’t load this from your Mac. Try again."))
 
         await store.send(.screen(.retry))
         await store.receive(\.screen.loaded)
         XCTAssertEqual(store.state.screen.phase, .loaded)
-        await clock.advance(by: .seconds(30))
-        XCTAssertEqual(store.state.screen.phase, .loaded, "a view that arrived is never replaced by the error")
         await store.send(.screen(.stop))
     }
 }

@@ -61,7 +61,7 @@ final class ScreenFeatureTests: XCTestCase {
         input.finish(throwing: CancellationError())
         await store.receive(\.loadFailed) {
             $0.phase = .failed("Couldn’t load this from your Mac. Try again.")
-            $0.failures = 1
+            $0.attempt = 1
         }
         await store.send(.stop)
         await store.finish()
@@ -135,10 +135,10 @@ final class ScreenFeatureTests: XCTestCase {
 
         await store.send(.task)
         await store.receive(\.loaded) { $0.document = first; $0.phase = .loaded }
-        await store.receive(\.loadFailed) { $0.phase = .failed(message); $0.failures = 1 }
+        await store.receive(\.loadFailed) { $0.phase = .failed(message); $0.attempt = 1 }
         await clock.advance(by: .seconds(1))
         await store.receive(\.retry)
-        await store.receive(\.loaded) { $0.document = again; $0.phase = .loaded; $0.failures = 0 }
+        await store.receive(\.loaded) { $0.document = again; $0.phase = .loaded; $0.attempt = 0 }
         await store.receive(\.ended)
         await store.finish()
     }
@@ -165,16 +165,16 @@ final class ScreenFeatureTests: XCTestCase {
         let message = "Couldn’t load this from your Mac. Try again."
 
         await store.send(.task)
-        await store.receive(\.loadFailed) { $0.phase = .failed(message); $0.failures = 1 }
+        await store.receive(\.loadFailed) { $0.phase = .failed(message); $0.attempt = 1 }
         await clock.advance(by: .milliseconds(999))
         await clock.advance(by: .milliseconds(1))
         await store.receive(\.retry) { $0.phase = .loading }
-        await store.receive(\.loadFailed) { $0.phase = .failed(message); $0.failures = 2 }
+        await store.receive(\.loadFailed) { $0.phase = .failed(message); $0.attempt = 2 }
         await clock.advance(by: .milliseconds(1999))
         XCTAssertEqual(attempts.value, 2, "the second wait is longer than the first")
         await clock.advance(by: .milliseconds(1))
         await store.receive(\.retry) { $0.phase = .loading }
-        await store.receive(\.loaded) { $0.document = document; $0.phase = .loaded; $0.failures = 0 }
+        await store.receive(\.loaded) { $0.document = document; $0.phase = .loaded; $0.attempt = 0 }
         await store.send(.stop)
         await store.finish()
     }
@@ -199,10 +199,10 @@ final class ScreenFeatureTests: XCTestCase {
         }
 
         await store.send(.task)
-        await store.receive(\.loadFailed) { $0.phase = .failed("Couldn’t load this from your Mac. Try again."); $0.failures = 1 }
+        await store.receive(\.loadFailed) { $0.phase = .failed("Couldn’t load this from your Mac. Try again."); $0.attempt = 1 }
         reconnect.yield()
         await store.receive(\.retry) { $0.phase = .loading }
-        await store.receive(\.loaded) { $0.document = document; $0.phase = .loaded; $0.failures = 0 }
+        await store.receive(\.loaded) { $0.document = document; $0.phase = .loaded; $0.attempt = 0 }
         await store.send(.stop)
         await store.finish()
     }
@@ -222,7 +222,7 @@ final class ScreenFeatureTests: XCTestCase {
     /// At the office every network hiccup put «Couldn’t load this from your Mac» on screen, though
     /// the next try a second later worked.
     @MainActor
-    func testAPassingFailureKeepsLoadingUntilItPersistsThenSaysWhy() async throws {
+    func testAPassingFailureKeepsLoadingAndLeavesTheCauseToTheConnectionState() async throws {
         let document = try Fixtures.document("tasks-ios")
         let attempts = LockIsolated(0)
         let clock = TestClock()
@@ -242,19 +242,16 @@ final class ScreenFeatureTests: XCTestCase {
         }
 
         await store.send(.task)
-        await store.receive(\.loadFailed) { $0.failures = 1 }
+        await store.receive(\.loadFailed) { $0.attempt = 1 }
         await clock.advance(by: .seconds(1))
         await store.receive(\.retry)
-        await store.receive(\.loadFailed) { $0.failures = 2 }
+        await store.receive(\.loadFailed) { $0.attempt = 2 }
         await clock.advance(by: .seconds(2))
         await store.receive(\.retry)
-        await store.receive(\.loadFailed) {
-            $0.failures = 3
-            $0.phase = .failed("Couldn’t load this from your Mac. Try again.")
-        }
+        await store.receive(\.loadFailed) { $0.attempt = 3 }
         await clock.advance(by: .seconds(4))
-        await store.receive(\.retry) { $0.phase = .loading }
-        await store.receive(\.loaded) { $0.document = document; $0.phase = .loaded; $0.failures = 0 }
+        await store.receive(\.retry)
+        await store.receive(\.loaded) { $0.document = document; $0.phase = .loaded; $0.attempt = 0 }
         await store.send(.stop)
         await store.finish()
     }
@@ -282,10 +279,10 @@ final class ScreenFeatureTests: XCTestCase {
 
         await store.send(.task)
         await store.receive(\.loaded) { $0.document = first; $0.phase = .loaded }
-        await store.receive(\.loadFailed) { $0.failures = 1 }
+        await store.receive(\.loadFailed) { $0.attempt = 1 }
         await clock.advance(by: .seconds(1))
         await store.receive(\.retry)
-        await store.receive(\.loaded) { $0.document = again; $0.failures = 0 }
+        await store.receive(\.loaded) { $0.document = again; $0.attempt = 0 }
         await store.send(.stop)
         await store.finish()
     }
