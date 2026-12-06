@@ -50,23 +50,28 @@ final class ActionStallTests: XCTestCase {
         try ContractCodec.decode(ActionResponse.self, from: Data(#"{"protocol":1,"outcome":"applied","stamp":"Saved","revision":2}"#.utf8))
     }
 
-    func testAnAnswerTheMacNeverTakesSaysSoOnTheCardAndARetryDeliversIt() async throws {
+    func testAnAnswerTheMacNeverTakesSaysSoOnTheCardOnceTheConnectionDoesAndARetryDeliversIt() async throws {
         let draft = request(draftID)
         let canonical = try request(XCTUnwrap(ActionOperationID(dataEpoch: "epoch", generation: 1, sequence: 1, nonce: draftID)).rawValue)
         let mac = HungMac(answer: canonical)
         let answer = try reply()
         let initial = try state()
+        let (connection, report) = AsyncStream<ConnectionState>.makeStream()
+        report.yield(.connecting)
         let store = TestStore(initialState: initial) { ActionFeature() } withDependencies: {
             $0.uuid = .constant(UUID(uuidString: draftID)!)
+            $0.viewsClient.connection = { connection }
             $0.viewsClient.prepare = { await mac.prepare($0) }
             $0.viewsClient.perform = { _ in answer }
             $0.viewsClient.retryNow = { await mac.retryNow() }
-            $0.viewsClient.stallAfter = { .milliseconds(20) }
         }
 
         await store.send(.submit) { $0.pending = draft; $0.inFlight = true; $0.sends = 1 }
         await store.receive(\.sending, draft)
-        await store.receive(\.stalled) { $0.stalled = true }
+        await store.receive(\.connectionChanged) { $0.connection = .connecting }
+        XCTAssertNil(store.state.stallNotice, "a Mac that is only connecting is not a notice")
+        report.yield(.unreachable(.macNotAnswering))
+        await store.receive(\.connectionChanged) { $0.connection = .unreachable(.macNotAnswering) }
         XCTAssertEqual(store.state.stallNotice, "Couldn’t send · Retrying…")
         XCTAssertNil(store.state.stamp)
 
@@ -80,12 +85,13 @@ final class ActionStallTests: XCTestCase {
         await store.receive(\.settled)
         await store.receive(\.answered)
         await store.receive(\.response) {
-            $0.pending = nil; $0.inFlight = false; $0.stalled = false; $0.stamp = "Saved"
+            $0.pending = nil; $0.inFlight = false; $0.connection = nil; $0.stamp = "Saved"
         }
         await store.receive(\.delegate.completed)
         XCTAssertNil(store.state.stallNotice)
         let retries = await mac.retries
         XCTAssertEqual(retries, 1)
+        report.finish()
         await store.finish()
     }
 
@@ -97,7 +103,6 @@ final class ActionStallTests: XCTestCase {
             $0.uuid = .constant(UUID(uuidString: draftID)!)
             $0.viewsClient.prepare = { $0 }
             $0.viewsClient.perform = { _ in answer }
-            $0.viewsClient.stallAfter = { .seconds(60) }
         }
 
         await store.send(.submit) { $0.pending = draft; $0.inFlight = true; $0.sends = 1 }

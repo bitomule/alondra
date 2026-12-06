@@ -121,10 +121,16 @@ public enum SendFailure: Equatable, Sendable {
                 self = .unsure
             case .outcomeUnknown:
                 self = .answered(String(localized: "Your Mac couldn’t confirm whether this was done. Check whether the change is there; if it isn’t, try again."))
+            case .forbidden(_, let detail?, _) where !detail.isEmpty:
+                self = .answered(detail)
             case .unauthorized, .forbidden:
                 self = .answered(String(localized: "This device is no longer approved. Approve it again from the Mac."))
             case .conflict:
                 self = .answered(String(localized: "This changed while you were looking. It’s updated now; try again."))
+            case .server(404, _, _, _), .unexpected(404):
+                self = .answered(String(localized: "This no longer exists on your Mac. Nothing changed."))
+            case .server(let status, _, let detail?, _) where (400..<500).contains(status) && !detail.isEmpty:
+                self = .answered(detail)
             case .server, .unexpected:
                 self = .answered(String(localized: "Your Mac couldn’t do it. Nothing changed; try again."))
             case .unavailable:

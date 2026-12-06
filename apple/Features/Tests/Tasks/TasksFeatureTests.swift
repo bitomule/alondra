@@ -290,7 +290,6 @@ final class TasksFeatureTests: XCTestCase {
     @MainActor
     func testAWithdrawTheMacNeverConfirmsShowsTheRequestAgainWithANoticeAfterTheTimeout() async throws {
         let gate = Gate()
-        let clock = TestClock<Duration>()
         let document = try Samples.document("tasks-populated") { object in
             var sections = object["sections"] as? [[String: Any]] ?? []
             var items = sections[1]["items"] as? [[String: Any]] ?? []
@@ -302,8 +301,8 @@ final class TasksFeatureTests: XCTestCase {
             object["sections"] = sections
         }
         let store = await loaded(document)
-        store.dependencies.continuousClock = clock
-        store.dependencies.viewsClient.connection = { AsyncStream { $0.yield(.unreachable(.noInternet)); $0.finish() } }
+        let connection = ConnectionStub()
+        store.dependencies.viewsClient.connection = { connection.stream() }
         store.dependencies.viewsClient.perform = { _ in
             await gate.wait()
             return try Responses.applied("Request withdrawn")
@@ -314,10 +313,10 @@ final class TasksFeatureTests: XCTestCase {
         await store.receive(\.actions.sent)
         XCTAssertFalse(store.state.board?.active.requests.contains { $0.id == "r-2" } ?? true, "it leaves at once")
 
-        await clock.advance(by: Optimistic.confirmationTimeout - .milliseconds(1))
+        connection.set(.connecting)
         XCTAssertFalse(store.state.board?.active.requests.contains { $0.id == "r-2" } ?? true, "nothing shows while it retries")
 
-        await clock.advance(by: .milliseconds(1))
+        connection.set(.unreachable(.noInternet))
         await store.receive(\.actionOverdue, "withdraw:r-2@4")
         await store.receive(\.delegate.failed, "No internet: still sending “Withdraw Request”.")
         XCTAssertTrue(store.state.board?.active.requests.contains { $0.id == "r-2" } ?? false, "the unconfirmed request shows again")
@@ -346,7 +345,6 @@ final class TasksFeatureTests: XCTestCase {
 
         await store.send(.perform(withdraw))
         await store.receive(\.actions.settled)
-        await clock.advance(by: Optimistic.confirmationTimeout)
         XCTAssertFalse(store.state.board?.active.requests.contains { $0.id == "r-2" } ?? true)
         XCTAssertTrue(store.state.sentLabels.isEmpty)
     }

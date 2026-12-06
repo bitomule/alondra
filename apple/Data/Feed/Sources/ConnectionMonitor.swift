@@ -9,8 +9,13 @@ public actor ConnectionMonitor {
     private var subscribers: [UUID: AsyncStream<ConnectionState>.Continuation] = [:]
     private let classify: @Sendable (any Error) -> ConnectionProblem
     private var networkTask: Task<Void, Never>?
+    private var noticeTask: Task<Void, Never>?
+    private var noticeGeneration = 0
+    private let clock: any Clock<Duration>
 
-    public init(classify: @escaping @Sendable (any Error) -> ConnectionProblem) {
+    public init(clock: any Clock<Duration> = ContinuousClock(),
+                classify: @escaping @Sendable (any Error) -> ConnectionProblem) {
+        self.clock = clock
         self.classify = classify
     }
 
@@ -33,8 +38,32 @@ public actor ConnectionMonitor {
     public func handle(_ event: ConnectionMachine.Event) {
         let before = machine.state
         machine.handle(event)
+        scheduleNotice()
         guard machine.state != before else { return }
         for continuation in subscribers.values { continuation.yield(machine.state) }
+    }
+
+    /// The cause is only told once the Mac has gone `ConnectionMachine.noticeAfter` without answering.
+    private func scheduleNotice() {
+        guard machine.awaitingNotice else {
+            noticeTask?.cancel()
+            noticeTask = nil
+            noticeGeneration += 1
+            return
+        }
+        guard noticeTask == nil else { return }
+        noticeGeneration += 1
+        let generation = noticeGeneration
+        noticeTask = Task { [weak self, clock] in
+            guard (try? await clock.sleep(for: ConnectionMachine.noticeAfter)) != nil else { return }
+            await self?.noticeElapsed(generation)
+        }
+    }
+
+    private func noticeElapsed(_ generation: Int) {
+        guard generation == noticeGeneration, machine.awaitingNotice else { return }
+        noticeTask = nil
+        handle(.noticeDue)
     }
 
     func failed(_ error: any Error, ticket: UInt64) {
@@ -54,6 +83,8 @@ public actor ConnectionMonitor {
     public func stop() {
         networkTask?.cancel()
         networkTask = nil
+        noticeTask?.cancel()
+        noticeTask = nil
         for continuation in subscribers.values { continuation.finish() }
         subscribers.removeAll()
     }
