@@ -238,7 +238,7 @@ fn every_failed_validation_reaches_the_implementer_whole() {
     ];
     let record = |round: u32, subject: &str, kind: ValidationKind, verdict: ValidationVerdict, reasoning: &str| Command::RecordValidation {
         task_id: "t-refund".into(), subject: subject.into(), check: kind, verdict, reasoning: Some(reasoning.into()), nearest_wrong: None, output: None,
-        evidence: vec![], inputs: items(round).into_iter().find(|item| item.subject == subject).unwrap().inputs, listed: None,
+        evidence: vec![], inputs: items(round).into_iter().find(|item| item.subject == subject).unwrap().inputs, listed: None, head: None,
     };
     let mut generation = 2;
     for round in 1..=2 {
@@ -277,7 +277,7 @@ fn an_implementer_gets_why_a_validator_could_not_deliver_validated_work() {
         hand_over(&mut s, "t-refund", &format!("v{generation}"), generation);
         let validator = node(&format!("v{generation}"));
         must(&mut s, validator.clone(), Command::RecordValidation { task_id: "t-refund".into(), subject: "billing/unit".into(), check: ValidationKind::Suite,
-            verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None, output: Some("12 passed".into()), evidence: vec![], inputs: items(round)[0].inputs.clone(), listed: None });
+            verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None, output: Some("12 passed".into()), evidence: vec![], inputs: items(round)[0].inputs.clone(), listed: None, head: None });
         must(&mut s, validator, Command::EndValidation { task_id: "t-refund".into(), findings: (if round == 2 { findings } else { "The ledger of musts is missing" }).into() });
         generation += 1;
         hand_over(&mut s, "t-refund", &format!("i{generation}"), generation);

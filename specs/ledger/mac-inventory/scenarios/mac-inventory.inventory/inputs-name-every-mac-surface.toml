@@ -4,6 +4,10 @@ verdict = "met"
 evidence = ["sha256:1956cb026b10e4c02c3db504cb584776692c96fc87a6d46377918b06d3501beb"]
 
 [[judged]]
+inputs = "sha256:2840e0febba407fe403aad8dbeff8a8875603f2f2d90e0837e39492107762002"
+verdict = "met"
+
+[[judged]]
 inputs = "sha256:caf378303457219860a729fbf6dba44a6f435702efc1a40e14486ff70a6dd1be"
 verdict = "met"
 evidence = ["sha256:832be709ff4f0ef32d146a8f13ce45060425ceefbcdfd39f113bd22c4ef8940f"]
@@ -26,8 +30,4 @@ verdict = "met"
 
 [[judged]]
 inputs = "sha256:3179038e16184c46d6cf3bcdf16a42be6101cef19b9cd2f224508344efe0ccd4"
-verdict = "met"
-
-[[judged]]
-inputs = "sha256:d16f7ccf016fe644cc64280d6741e5b900e891f32d0e70708b055625b11c32d8"
 verdict = "met"

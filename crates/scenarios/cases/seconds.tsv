@@ -12,6 +12,7 @@ a-stopped-node-told-of-its-unpresented-pr-presents-it-and-the-merge-closes-its-t
 a-task-without-approved-specs-is-not-delivered-while-its-commit-lists-scenarios-as-not-validated	3.65
 a-task-without-stages-proposes-its-specs-on-its-plan-and-validates-them-itself	4.40
 a-validator-hands-a-conflicting-pull-request-to-the-implementer	5.88
+a-validator-that-merges-main-delivers-the-merged-commit	6.00
 an-accepted-pull-request-whose-ledger-expired-goes-back-naming-it	7.00
 an-accepted-pull-request-whose-only-conflicts-are-ledgers-is-merged-without-the-node	7.00
 an-accepted-pull-request-with-a-real-conflict-goes-back-as-before	7.00
