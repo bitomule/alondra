@@ -391,7 +391,7 @@ fn tasks_list_one_row_per_single_task_request_with_people_times() {
 }
 
 #[test]
-fn the_tasks_list_is_three_blocks_with_waiting_for_another_in_waiting_and_names_a_new_request_by_its_first_sentence() {
+fn the_tasks_list_is_three_blocks_with_waiting_for_another_in_waiting_and_leaves_requests_still_being_prepared_to_the_new_request_form() {
     let mut app = app_on(Screen::Tasks, fixture_view("tasks-tui.json"));
     let screen = rendered(&mut app, 120, 44);
     dump("tasks (blocks)", &screen);
@@ -411,7 +411,7 @@ fn the_tasks_list_is_three_blocks_with_waiting_for_another_in_waiting_and_names_
     for loose in ["Review the schedule editor", "Write the release notes"] {
         assert!(lines[at(loose)].contains(loose), "{screen}");
     }
-    assert!(screen.contains("Import lists from Notes"), "{screen}");
+    assert!(!screen.contains("Import lists from Notes"), "a request still being prepared is listed under the new-request form: {screen}");
     assert!(!screen.contains("Keep the order") && !screen.contains("Look at the schedule editor"), "{screen}");
     assert!(!screen.contains("Launch two more"), "a message to the orchestrator without tasks is not listed: {screen}");
 }

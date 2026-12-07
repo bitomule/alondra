@@ -1291,10 +1291,12 @@ fn chips_height(chips: &[super::dropped::Chip]) -> u16 {
     u16::from(!chips.is_empty())
 }
 
+const MAX_LISTED_REQUESTS: usize = 5;
+
 fn form_height(form: Option<&super::work::OptionsForm>) -> u16 {
     form.map_or(0, |f| {
         if f.loaded {
-            f.rows_shown().len() as u16
+            (f.rows_shown().len() + f.requests.len().min(MAX_LISTED_REQUESTS)) as u16
         } else {
             1
         }
@@ -1332,6 +1334,12 @@ fn form_lines(form: &super::work::OptionsForm) -> Vec<Line<'static>> {
             Style::new().fg(Color::LightRed),
         ));
     }
+    lines.extend(form.requests.iter().take(MAX_LISTED_REQUESTS).map(|request| {
+        Line::from(Span::styled(
+            format!("  {}", md::clip(request, 100)),
+            Style::new().fg(DIM),
+        ))
+    }));
     lines
 }
 
