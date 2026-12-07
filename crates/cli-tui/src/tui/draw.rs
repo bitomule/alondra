@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::time::Instant;
 
 use alondra_core::now_millis;
 use ratatui::Frame;
@@ -123,8 +124,11 @@ fn draw_screen(f: &mut Frame, app: &mut App) {
     if app.help {
         draw_help(f, app);
     }
+    let now = Instant::now();
+    app.note_pairing_shown(now);
+    let armed = app.pairing_drawn_armed(now);
     if let Some(device) = app.pairing_prompt().filter(|_| app.pairing_answers_keys()) {
-        draw_pairing(f, device, body);
+        draw_pairing(f, device, armed, body);
     }
 }
 
@@ -1835,12 +1839,19 @@ fn composer_keys(c: &super::Composer) -> Vec<(String, String)> {
 }
 
 /// Action results float above the key bar, wrapped, so they never hide the keys or get cut.
-fn draw_pairing(f: &mut Frame, device: &super::PendingDevice, body: Rect) {
+fn draw_pairing(f: &mut Frame, device: &super::PendingDevice, armed: bool, body: Rect) {
     let (name, code) = (&device.name, &device.code);
-    let text = trf!(
-        "Allow “{name}” to use Alondra? Code {code} — [p] Allow · [d] Deny",
-        "¿Permitir que «{name}» use Alondra? Código {code} — [p] Permitir · [d] Denegar"
-    );
+    let text = if armed {
+        trf!(
+            "Allow “{name}” to use Alondra? Code {code} — [Y] Allow · [D] Deny",
+            "¿Permitir que «{name}» use Alondra? Código {code} — [Y] Permitir · [D] Denegar"
+        )
+    } else {
+        trf!(
+            "Allow “{name}” to use Alondra? Code {code} — [Y] Allow, in a moment · [D] Deny",
+            "¿Permitir que «{name}» use Alondra? Código {code} — [Y] Permitir, en un momento · [D] Denegar"
+        )
+    };
     let width = body.width.saturating_sub(4).clamp(10, 90);
     let inner_width = width.saturating_sub(4).max(1);
     let height = (text.chars().count() as u16).div_ceil(inner_width).clamp(1, 6) + 2;
