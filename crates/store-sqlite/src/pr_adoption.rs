@@ -39,12 +39,12 @@ pub(super) fn save(c: &Connection, before: &DomainState, after: &DomainState) ->
 }
 
 pub(super) fn load(c: &Connection, state: &mut DomainState) -> Result<()> {
-    state.pr_task_history.clear();
+    state.pr_task_history = Default::default();
     let mut previous = c.prepare("SELECT p.pr_id,p.task_id FROM pull_request_tasks p JOIN pull_requests r ON r.id=p.pr_id WHERE EXISTS(SELECT 1 FROM pull_request_tasks h WHERE h.pr_id=p.pr_id AND h.task_id<>r.task_id)")?;
     let pairs = previous.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
     for pair in pairs {
         let (pr, task) = pair?;
-        state.pr_task_history.entry(pr.into()).or_default().insert(task.into());
+        state.pr_task_history.get_or_insert_with(pr.into(), Default::default).insert(task.into());
     }
     Ok(())
 }

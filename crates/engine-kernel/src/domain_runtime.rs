@@ -518,7 +518,7 @@ impl DomainRuntime {
             retained.tables.push((policy, changed));
         }
         retained.compacted = self.compact_ended_tasks()?;
-        self.store.lock_or_exit("the domain store").reclaim_space(4096)?;
+        while self.store.lock_or_exit("the domain store").reclaim_space(4096)? {}
         Ok(retained)
     }
     /// Compacts the cards of done and cancelled tasks, a batch per command, until none is left. A

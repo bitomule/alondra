@@ -1,9 +1,9 @@
 //! The journals of the domain's tasks, shared between the states of consecutive revisions: a
 //! command copies none of them and only adds records to the ones it decides on.
-use super::{LifecycleRecord, TaskId};
+use super::{DomainError, LifecycleRecord, TaskId};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use alondra_domain::InputId;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// A task's lifecycle records, in order. It only grows: records are added at its end and never
@@ -138,45 +138,115 @@ impl<'de> Deserialize<'de> for Journal {
     }
 }
 
-/// Every task's journal, by task.
-#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct Journals(BTreeMap<TaskId, Journal>);
+/// Where the records of a journal let go of in memory are read from again: the store that kept
+/// them.
+pub trait JournalSource: Send + Sync {
+    /// Every record of `task`'s journal, in order, as a load of the domain would read them.
+    fn read(&self, task: &TaskId) -> Result<Vec<LifecycleRecord>, DomainError>;
+}
+
+/// Every task's journal, by task. A task that is done or cancelled keeps no records here: its
+/// lifecycle says where it ended, the store keeps its events, and only how many it keeps is
+/// known (`released`). Whoever adds a record to such a task finds its records read back first.
+#[derive(Clone, Default)]
+pub struct Journals {
+    resident: crate::PersistentMap<TaskId, Journal>,
+    released: crate::PersistentMap<TaskId, usize>,
+    source: Option<Arc<dyn JournalSource>>,
+}
 
 impl Journals {
     pub fn new() -> Self {
         Self::default()
     }
+    /// Where the records of a released journal are read back from.
+    pub fn read_from(&mut self, source: Arc<dyn JournalSource>) {
+        self.source = Some(source);
+    }
+    /// `task`'s journal whether its records are in memory or were released, in which case they are
+    /// read from the store.
+    pub fn read(&self, task: &TaskId) -> Result<Journal, DomainError> {
+        if let Some(journal) = self.resident.get(task) {
+            return Ok(journal.clone());
+        }
+        if !self.released.contains_key(task) {
+            return Err(DomainError::new("lifecycle_journal", format!("Task {task} has no lifecycle journal")));
+        }
+        let source = self.source.as_ref().ok_or_else(|| DomainError::new("lifecycle_journal", format!("The journal of task {task} was released and has no store to be read from")))?;
+        source.read(task).map(Journal::from)
+    }
+    /// The records of `task`'s journal, when it has them in memory.
     pub fn get(&self, task: &TaskId) -> Option<&Journal> {
-        self.0.get(task)
+        self.resident.get(task)
     }
     pub fn get_mut(&mut self, task: &TaskId) -> Option<&mut Journal> {
-        self.0.get_mut(task)
+        self.resident.get_mut(task)
     }
     pub fn insert(&mut self, task: TaskId, journal: impl Into<Journal>) -> Option<Journal> {
-        self.0.insert(task, journal.into())
+        self.released.remove(&task);
+        self.resident.insert(task, journal.into())
     }
     pub fn remove(&mut self, task: &TaskId) -> Option<Journal> {
-        self.0.remove(task)
+        self.released.remove(task);
+        self.resident.remove(task)
     }
+    /// Whether `task` has a journal, in memory or released.
     pub fn contains_key(&self, task: &TaskId) -> bool {
-        self.0.contains_key(task)
+        self.resident.contains_key(task) || self.released.contains_key(task)
     }
-    pub fn keys(&self) -> std::collections::btree_map::Keys<'_, TaskId, Journal> {
-        self.0.keys()
+    /// The tasks whose records are in memory.
+    pub fn keys(&self) -> impl DoubleEndedIterator<Item = &TaskId> + ExactSizeIterator {
+        self.resident.keys()
     }
-    pub fn iter(&self) -> std::collections::btree_map::Iter<'_, TaskId, Journal> {
-        self.0.iter()
+    /// Every journal whose records are in memory, by task.
+    pub fn iter(&self) -> impl DoubleEndedIterator<Item = (&TaskId, &Journal)> + ExactSizeIterator {
+        self.resident.iter()
     }
     pub fn len(&self) -> usize {
-        self.0.len()
+        self.resident.len() + self.released.len()
     }
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.resident.is_empty() && self.released.is_empty()
     }
     /// How many records `task`'s journal holds; none when it has no journal.
     pub fn records(&self, task: &TaskId) -> usize {
-        self.0.get(task).map_or(0, Journal::len)
+        self.resident.get(task).map(Journal::len).or_else(|| self.released.get(task).copied()).unwrap_or(0)
+    }
+    /// Whether the records of `task`'s journal are not in memory.
+    pub fn is_released(&self, task: &TaskId) -> bool {
+        self.released.contains_key(task)
+    }
+    /// Whether the records of a journal let go of can be read back.
+    pub fn can_release(&self) -> bool {
+        self.source.is_some()
+    }
+    /// Lets go of the records of `task`'s journal, whose events the store keeps. Whether it did:
+    /// without a store to read them back from, the records stay where they are.
+    pub fn release(&mut self, task: &TaskId) -> bool {
+        if !self.can_release() {
+            return false;
+        }
+        let Some(journal) = self.resident.remove(task) else { return false };
+        self.released.insert(task.clone(), journal.len());
+        true
+    }
+    /// Adds `record` to `task`'s journal, reading its records back first when they were released.
+    pub fn push(&mut self, task: &TaskId, record: LifecycleRecord) -> Result<(), DomainError> {
+        self.restore(task)?;
+        self.resident.get_mut(task).ok_or_else(|| DomainError::new("lifecycle_journal", format!("Task {task} has no lifecycle journal")))?.push(record);
+        Ok(())
+    }
+    /// The records of a released journal back in memory.
+    pub fn restore(&mut self, task: &TaskId) -> Result<(), DomainError> {
+        let Some(&stored) = self.released.get(task) else { return Ok(()) };
+        let source = self.source.as_ref().ok_or_else(|| DomainError::new("lifecycle_journal", format!("The journal of task {task} was released and has no store to be read from")))?;
+        let records = source.read(task)?;
+        if records.len() != stored {
+            return Err(DomainError::new("lifecycle_journal", format!("The journal of task {task} read back {} records, not the {stored} it released", records.len())));
+        }
+        self.released.remove(task);
+        self.resident.insert(task.clone(), records.into());
+        Ok(())
     }
     /// The tasks whose journal in `next` holds more records than here. Journals only grow, so
     /// that is every journal `next` changed.
@@ -185,37 +255,100 @@ impl Journals {
     }
 }
 
+impl PartialEq for Journals {
+    fn eq(&self, other: &Self) -> bool {
+        self.resident == other.resident && self.released == other.released
+    }
+}
+impl Eq for Journals {}
+
+impl Serialize for Journals {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.resident.serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for Journals {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        crate::PersistentMap::<TaskId, Journal>::deserialize(deserializer).map(|resident| Journals { resident, ..Default::default() })
+    }
+}
+
 impl std::fmt::Debug for Journals {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.0.fmt(f)
+        self.resident.fmt(f)
     }
 }
 
 impl std::ops::Index<&TaskId> for Journals {
     type Output = Journal;
     fn index(&self, task: &TaskId) -> &Journal {
-        &self.0[task]
+        &self.resident[task]
     }
 }
 
 impl<'a> IntoIterator for &'a Journals {
     type Item = (&'a TaskId, &'a Journal);
-    type IntoIter = std::collections::btree_map::Iter<'a, TaskId, Journal>;
+    type IntoIter = Box<dyn DoubleEndedIterator<Item = (&'a TaskId, &'a Journal)> + 'a>;
     fn into_iter(self) -> Self::IntoIter {
-        self.0.iter()
+        Box::new(self.resident.iter())
     }
 }
 
 impl IntoIterator for Journals {
     type Item = (TaskId, Journal);
-    type IntoIter = std::collections::btree_map::IntoIter<TaskId, Journal>;
+    type IntoIter = std::vec::IntoIter<(TaskId, Journal)>;
     fn into_iter(self) -> Self::IntoIter {
-        self.0.into_iter()
+        self.resident.into_iter()
     }
 }
 
 impl Extend<(TaskId, Journal)> for Journals {
     fn extend<I: IntoIterator<Item = (TaskId, Journal)>>(&mut self, journals: I) {
-        self.0.extend(journals)
+        for (task, journal) in journals {
+            self.insert(task, journal);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Stored(Vec<LifecycleRecord>);
+    impl JournalSource for Stored {
+        fn read(&self, _: &TaskId) -> Result<Vec<LifecycleRecord>, DomainError> {
+            Ok(self.0.clone())
+        }
+    }
+
+    fn planned() -> Vec<LifecycleRecord> {
+        vec![LifecycleRecord::Planned { input: "first".into() }]
+    }
+
+    #[test]
+    fn a_journal_with_no_store_to_read_it_back_stays_in_memory() {
+        let task = TaskId::from("ended");
+        let mut journals = Journals::new();
+        journals.insert(task.clone(), planned());
+
+        assert!(!journals.release(&task));
+
+        assert!(!journals.is_released(&task));
+        assert_eq!(journals.get(&task).map(Journal::len), Some(1));
+    }
+
+    #[test]
+    fn a_journal_with_a_store_is_released_and_read_back() {
+        let task = TaskId::from("ended");
+        let mut journals = Journals::new();
+        journals.read_from(Arc::new(Stored(planned())));
+        journals.insert(task.clone(), planned());
+
+        assert!(journals.release(&task));
+        assert!(journals.get(&task).is_none());
+        journals.restore(&task).unwrap();
+
+        assert_eq!(journals.get(&task).map(Journal::len), Some(1));
     }
 }

@@ -558,9 +558,7 @@ fn the_completed_header_offers_clear_completed_and_shift_a_empties_it_at_once() 
     app.on_msg(Msg::ViewAction { request: again, result: Ok(ViewActionReply::Outcome(done)) });
     let mut cleared = domain.clone();
     cleared.revision += 1;
-    for task in cleared.tasks.values_mut().filter(|task| task.state == TaskState::Done) {
-        task.archived = true;
-    }
+    cleared.tasks.update_where(|_, task| task.state == TaskState::Done, |_, task| task.archived = true);
     app.on_msg(Msg::home(Ok(build(&cleared, &live, "tasks"))));
     let after = rendered(&mut app, 100, 30);
     dump("tasks (completed, cleared and confirmed)", &after);
@@ -730,9 +728,8 @@ fn list_glyphs_are_coloured_by_card_type() {
     use alondra_domain_model::CardKind::*;
     let kinds = [Decide, Review, Authorize, Know, Provide, Test, Do, Problem, Propose];
     let colors: Vec<_> = kinds.into_iter().map(view_render::kind_color).collect();
-    assert_eq!(colors[1], colors[5], "Review and Test share the green of the board");
     let distinct: BTreeSet<_> = colors.iter().map(|color| format!("{color:?}")).collect();
-    assert_eq!(distinct.len(), 8, "{colors:?}");
+    assert_eq!(distinct.len(), 9, "no two types share a colour: {colors:?}");
     let glyphs: BTreeSet<_> = kinds.into_iter().map(view_render::kind_glyph).collect();
     assert_eq!(glyphs.len(), 9);
 }
@@ -1336,7 +1333,7 @@ fn the_header_shows_every_mac_as_a_tab_with_how_it_is_reached() {
     );
     assert!(!row.contains("Alondra"), "{row}");
     let studio = row.chars().position(|c| c == 'S').unwrap() as u16;
-    let accent = ratatui::style::Color::LightYellow;
+    let accent = palette::ACCENT;
     assert_eq!(buffer[(studio, 0)].bg, accent, "{row}");
     assert_ne!(buffer[(1, 0)].bg, accent, "{row}");
 }
@@ -1606,4 +1603,82 @@ fn split_group_selection_survives_rows_inserted_before_it() {
     assert_eq!(app.sel.as_ref(), Some(&group_ids[1]));
     assert_eq!(app.sel_idx, position + 1);
     assert_eq!(app.selected_view_key(), target, "the occurrence keeps its original destination");
+}
+
+fn drawn(app: &mut App, width: u16, height: u16) -> ratatui::buffer::Buffer {
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+    terminal.draw(|frame| draw::draw(frame, app)).unwrap();
+    terminal.backend().buffer().clone()
+}
+
+/// What a cell shows when it is text on the terminal's own background and takes a fixed light foreground.
+fn fixed_light_text(buffer: &ratatui::buffer::Buffer) -> Vec<String> {
+    use ratatui::style::Color;
+    let mut found = Vec::new();
+    for y in 0..buffer.area.height {
+        for x in 0..buffer.area.width {
+            let cell = &buffer[(x, y)];
+            let on_terminal_background = matches!(cell.bg, Color::Reset);
+            if cell.symbol().trim().is_empty() || !on_terminal_background {
+                continue;
+            }
+            if matches!(cell.fg, Color::Gray | Color::White) {
+                found.push(format!("{} at {x},{y} in {:?}", cell.symbol(), cell.fg));
+            }
+        }
+    }
+    found
+}
+
+fn problem_card() -> views::View {
+    edited("card-question.json", |card| {
+        card["kind"] = "problem".into();
+        card["need"] = "The orchestrator run failed".into();
+        card["title"] = "The orchestrator run failed".into();
+        card["why"] = "Claude denied a required tool permission.".into();
+        card["subtitle"] = "Claude denied a required tool permission.".into();
+    })
+}
+
+#[test]
+fn content_text_takes_the_terminal_colour_so_it_reads_on_a_light_background() {
+    let mut problem = english(problem_card());
+    let mut decide = english(fixture_view("card-question.json"));
+    let mut reader = english(markdown_card());
+    reader.open_reader();
+    for (name, app) in [("problem", &mut problem), ("decide", &mut decide), ("reader", &mut reader)] {
+        let buffer = drawn(app, 140, 40);
+        let found = fixed_light_text(&buffer);
+        assert!(found.is_empty(), "{name}: text in a fixed light grey or white vanishes on a light terminal: {found:?}");
+    }
+}
+
+#[test]
+fn the_selected_row_is_a_bar_in_the_first_column_and_never_a_background() {
+    use ratatui::style::Color;
+    let mut app = english(fixture_view("card-question.json"));
+    app.view_navigation.clear();
+    app.card_view = None;
+    app.sel = Some(Key("a98d034b-249e-4487-a89b-57de38c26372".into()));
+    let buffer = drawn(&mut app, 120, 24);
+    let row = (0..buffer.area.height)
+        .find(|&y| (0..buffer.area.width).map(|x| buffer[(x, y)].symbol()).collect::<String>().contains("Choose the welcome copy"))
+        .unwrap();
+    let bar = (0..buffer.area.width).find(|&x| buffer[(x, row)].symbol() == "▌").expect("the selected row has its bar");
+    assert_eq!(buffer[(bar, row)].fg, palette::ACCENT);
+    let painted: Vec<u16> = (0..buffer.area.width).filter(|&x| !matches!(buffer[(x, row)].bg, Color::Reset)).collect();
+    assert!(painted.is_empty(), "a background behind the selected row is unreadable on a light terminal: columns {painted:?}");
+}
+
+#[test]
+fn headings_and_titles_are_never_yellow() {
+    let mut app = english(fixture_view("card-question.json"));
+    app.view_navigation.clear();
+    app.card_view = None;
+    let buffer = drawn(&mut app, 120, 24);
+    let row = (0..buffer.area.height)
+        .find(|&y| (0..buffer.area.width).map(|x| buffer[(x, y)].symbol()).collect::<String>().contains("WAITING FOR YOU"))
+        .unwrap();
+    let heading = (0..buffer.area.width).find(|&x| buffer[(x, row)].symbol() == "W").unwrap();
+    assert_ne!(buffer[(heading, row)].fg, palette::ACCENT, "the accent marks keys and glyphs, not text");
 }

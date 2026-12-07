@@ -568,7 +568,7 @@ impl Lifecycles {
 /// decision that journals a record: reading a task never replays its journal. Neither stored nor
 /// compared, since it follows from the journal, which is both.
 #[derive(Clone, Default)]
-pub(super) struct LifecycleCache(BTreeMap<TaskId, Arc<TaskLifecycle>>);
+pub(super) struct LifecycleCache(crate::PersistentMap<TaskId, Arc<TaskLifecycle>>);
 
 impl PartialEq for LifecycleCache {
     fn eq(&self, _: &Self) -> bool {
@@ -1280,10 +1280,23 @@ impl DomainState {
     /// The lifecycle `task`'s journal leads to: the one the domain keeps, or a replay of the
     /// journal when the kept one is missing or behind it.
     pub fn lifecycle_of(&self, task: &TaskId) -> Result<Arc<TaskLifecycle>> {
-        let journal = self.lifecycle_journal.get(task).ok_or_else(|| DomainError::new("lifecycle_journal", format!("Task {task} has no lifecycle journal")))?;
+        let Some(journal) = self.lifecycle_journal.get(task) else {
+            return match (self.lifecycle_journal.is_released(task), self.lifecycles.0.get(task)) {
+                (true, Some(kept)) if usize::try_from(kept.revision()).is_ok_and(|revision| revision + 1 == self.lifecycle_journal.records(task)) => Ok(Arc::clone(kept)),
+                _ => Err(DomainError::new("lifecycle_journal", format!("Task {task} has no lifecycle journal"))),
+            };
+        };
         match self.lifecycles.0.get(task) {
             Some(kept) if usize::try_from(kept.revision()).is_ok_and(|revision| revision + 1 == journal.len()) => Ok(Arc::clone(kept)),
             _ => Ok(Arc::new(replay(task, journal)?)),
+        }
+    }
+
+    /// Whether `task` keeps the lifecycle `earlier` kept of it.
+    pub fn same_lifecycle_as(&self, earlier: &DomainState, task: &TaskId) -> bool {
+        match (self.lifecycles.0.get(task), earlier.lifecycles.0.get(task)) {
+            (Some(now), Some(before)) => Arc::ptr_eq(now, before) || now == before,
+            _ => false,
         }
     }
 
@@ -1300,6 +1313,9 @@ impl DomainState {
     /// gives. A state read without them, as from JSON, keeps none until a decision moves a task.
     pub fn kept_lifecycles_agree_with_journals(&self) -> std::result::Result<(), String> {
         for (task, kept) in &self.lifecycles.0 {
+            if self.lifecycle_journal.is_released(task) {
+                continue;
+            }
             let journal = self.lifecycle_journal.get(task).ok_or_else(|| format!("task {task} keeps a lifecycle and has no journal"))?;
             let replayed = replay(task, journal).map_err(|error| error.message)?;
             if **kept != replayed {
@@ -1312,6 +1328,30 @@ impl DomainState {
     fn keep(&mut self, lifecycles: &mut Lifecycles, task: &TaskId, lifecycle: Arc<TaskLifecycle>) {
         lifecycles.replayed.insert(task.clone(), Arc::clone(&lifecycle));
         self.lifecycles.0.insert(task.clone(), lifecycle);
+    }
+
+    /// `task`'s journal with its records in memory, read back first when they were released.
+    fn journal_of(&mut self, task: &TaskId) -> Result<&Journal> {
+        self.lifecycle_journal.restore(task)?;
+        self.lifecycle_journal.get(task).ok_or_else(|| DomainError::new("lifecycle_journal", format!("Task {task} has no lifecycle journal")))
+    }
+
+    /// Lets go of the records of every done or cancelled task's journal that are still in memory:
+    /// its lifecycle says where it ended and the store keeps its events, which a reopening reads
+    /// back. Only for a state with a store to read them back from.
+    pub fn release_ended_journals(&mut self) {
+        for task in self.ended_journals_in_memory() {
+            self.lifecycle_journal.release(&task);
+        }
+    }
+    /// The done or cancelled tasks whose journal records are still in memory and could be read back.
+    pub fn ended_journals_in_memory(&self) -> Vec<TaskId> {
+        if !self.lifecycle_journal.can_release() {
+            return Vec::new();
+        }
+        self.lifecycle_journal.keys()
+            .filter(|task| self.lifecycles.0.get(*task).is_some_and(|lifecycle| matches!(lifecycle.phase(), TaskPhase::Completed | TaskPhase::Cancelled)))
+            .cloned().collect()
     }
 
     /// Opens the journal of a task that was just created: from here on only decisions move it.
@@ -1339,7 +1379,7 @@ impl DomainState {
                 pending.insert(resent.clone());
             }
         }
-        self.lifecycle_journal.get_mut(task).expect("replayed above").push(record);
+        self.lifecycle_journal.push(task, record)?;
         self.materialize(task, &next);
         self.keep(lifecycles, task, next);
         Ok(())
@@ -2170,7 +2210,7 @@ impl DomainState {
             self.decide(lifecycles, &task_id, record)?;
             return Ok(true);
         }
-        let kept = self.lifecycle_journal[&task_id].iter().any(|record| matches!(record, LifecycleRecord::QuestionKept { card: kept } if kept == card));
+        let kept = self.journal_of(&task_id)?.iter().any(|record| matches!(record, LifecycleRecord::QuestionKept { card: kept } if kept == card));
         let mut text = match (option, after_merge.as_deref()) {
             _ if kept => self.kept_answer(card, option),
             (CARRY_ON, Some(reason)) => post_merge_carry_on_instruction(reason),
@@ -2206,7 +2246,7 @@ impl DomainState {
     #[allow(clippy::too_many_arguments)]
     pub fn record_host_ended(&mut self, task: &TaskId, generation: u64, resumes: bool, by_alondra: bool, ended_work: &[String], effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
         self.sdk_execution(task, generation, lifecycles)?;
-        let forced = self.lifecycle_journal[task].iter().rev()
+        let forced = self.journal_of(task)?.iter().rev()
             .take_while(|record| !matches!(record, LifecycleRecord::HostEnded { .. } | LifecycleRecord::HostStopped { .. }
                 | LifecycleRecord::TurnStarted { .. } | LifecycleRecord::TurnResumed { .. } | LifecycleRecord::TurnUnprompted { .. }))
             .any(|record| matches!(record, LifecycleRecord::ControlRequested { operation: ControlRecord::ForceStop { .. }, .. }));
@@ -2217,7 +2257,7 @@ impl DomainState {
         let kept: Vec<InteractionId> = if moving.is_some() { self.questions_to_keep(lifecycle) } else { vec![] };
         let resumes = (resumes || moving.is_some()) && kept.is_empty();
         let available = lifecycle.resource() == Some(ResourceEvidence::Available);
-        let looped = resumes && moving.is_none() && keeps_closing(self.lifecycle_journal[task].iter(), by_alondra);
+        let looped = resumes && moving.is_none() && keeps_closing(self.journal_of(task)?.iter(), by_alondra);
         let after_merge = self.work_after_merge(task, lifecycle);
         let resumed_text = match &moving {
             Some(account) => moved_instruction(account),
@@ -2347,7 +2387,7 @@ impl DomainState {
     pub fn record_doubtful_handoff(&mut self, task: &TaskId, generation: u64, input: &str, text: &str, _resumes: bool, _effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
         self.sdk_execution(task, generation, lifecycles)?;
         let moving = self.moving_to(task).is_some();
-        let noted = self.lifecycle_journal[task].iter().any(|record| matches!(record, LifecycleRecord::DoubtResent { resent, .. } if resent == input));
+        let noted = self.journal_of(task)?.iter().any(|record| matches!(record, LifecycleRecord::DoubtResent { resent, .. } if resent == input));
         let text = if moving || noted { text.to_owned() } else { format!("{RESENT_NOTE}\n\n{text}") };
         self.decide(lifecycles, task, LifecycleRecord::DoubtResent { input: input.into(), resent: self.next_input(task), text: Some(text) })
     }

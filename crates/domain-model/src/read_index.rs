@@ -114,26 +114,27 @@ pub struct SnoozedCard {
 pub struct ReadIndex {
     data_epoch: DataEpoch,
     revision: Revision,
-    tasks_by_request: HashMap<RequestId, Vec<TaskId>>,
-    request_projects: HashMap<RequestId, String>,
-    cards_by_task: HashMap<TaskId, Vec<InteractionId>>,
-    cards_by_node: HashMap<AgentId, Vec<InteractionId>>,
-    cards_by_pr: HashMap<PrId, Vec<InteractionId>>,
-    cards_by_document_revision: HashMap<DocumentRevisionId, Vec<InteractionId>>,
+    tasks_by_request: PersistentMap<RequestId, Vec<TaskId>>,
+    request_projects: PersistentMap<RequestId, String>,
+    cards_by_task: PersistentMap<TaskId, Vec<InteractionId>>,
+    cards_by_node: PersistentMap<AgentId, Vec<InteractionId>>,
+    /// Every card that names the PR, whether the PR is tracked or not.
+    cards_by_pr: PersistentMap<PrId, Vec<InteractionId>>,
+    untracked_prs: PersistentMap<PrId, ()>,
+    cards_by_document_revision: PersistentMap<DocumentRevisionId, Vec<InteractionId>>,
     blocked_by: HashMap<InteractionId, Vec<InteractionId>>,
     /// The open cards in front of each delivery, without the upstream delivery of its stack.
     cards_before: HashMap<InteractionId, Vec<InteractionId>>,
     blocks: HashMap<InteractionId, Vec<InteractionId>>,
-    reviewers: HashMap<TaskId, Vec<TaskId>>,
-    dependents: HashMap<TaskId, Vec<TaskId>>,
-    prs_by_task: HashMap<TaskId, Vec<PrId>>,
-    groups: HashMap<String, Vec<InteractionId>>,
-    scheduled: HashSet<TaskId>,
-    failed_launches: HashMap<TaskId, String>,
-    schedule_titles: ScheduleTitles,
-    tasks: HashMap<TaskId, TaskReading>,
-    nodes: HashMap<AgentId, NodeReading>,
-    live_nodes: HashMap<AgentId, LiveNodeReading>,
+    reviewers: PersistentMap<TaskId, Vec<TaskId>>,
+    dependents: PersistentMap<TaskId, Vec<TaskId>>,
+    prs_by_task: PersistentMap<TaskId, Vec<PrId>>,
+    tasks_by_node: PersistentMap<AgentId, Vec<TaskId>>,
+    groups: PersistentMap<String, Vec<InteractionId>>,
+    schedule: Arc<ScheduleReading>,
+    tasks: PersistentMap<TaskId, Arc<TaskReading>>,
+    nodes: PersistentMap<AgentId, Arc<NodeReading>>,
+    live_nodes: PersistentMap<AgentId, Arc<LiveNodeReading>>,
     acting: Vec<(TaskId, CardRef)>,
     queue: Vec<InteractionId>,
     queue_at: HashMap<InteractionId, usize>,
@@ -163,13 +164,37 @@ pub struct ReadIndex {
     model_catalogs: Vec<alondra_core::model_selection::AccountModelCatalog>,
     model_profiles: alondra_core::model_selection::ModelProfiles,
     model_profiles_version: String,
-    task_selections: HashMap<TaskId, alondra_core::model_selection::TaskSelection>,
-    pending_selections: HashMap<TaskId, alondra_core::model_selection::PendingTaskSelection>,
+    task_selections: PersistentMap<TaskId, alondra_core::model_selection::TaskSelection>,
+    pending_selections: PersistentMap<TaskId, alondra_core::model_selection::PendingTaskSelection>,
 }
 
 impl ReadIndex {
     pub fn build(state: &DomainState) -> Self {
-        Builder::new(state).build()
+        Builder::new(state, None).build()
+    }
+    /// The index of `state`, built on the one of the revision before it: only what differs between
+    /// the two states is worked out again.
+    pub fn build_after(state: &DomainState, earlier: &DomainState, before: &ReadIndex) -> Self {
+        Builder::new(state, (state.data_epoch == earlier.data_epoch).then_some((earlier, before))).build()
+    }
+    fn inherit(&mut self, earlier: &ReadIndex) {
+        self.tasks_by_request = earlier.tasks_by_request.clone();
+        self.request_projects = earlier.request_projects.clone();
+        self.cards_by_task = earlier.cards_by_task.clone();
+        self.cards_by_node = earlier.cards_by_node.clone();
+        self.cards_by_pr = earlier.cards_by_pr.clone();
+        self.untracked_prs = earlier.untracked_prs.clone();
+        self.cards_by_document_revision = earlier.cards_by_document_revision.clone();
+        self.groups = earlier.groups.clone();
+        self.reviewers = earlier.reviewers.clone();
+        self.dependents = earlier.dependents.clone();
+        self.prs_by_task = earlier.prs_by_task.clone();
+        self.tasks_by_node = earlier.tasks_by_node.clone();
+        self.task_selections = earlier.task_selections.clone();
+        self.pending_selections = earlier.pending_selections.clone();
+        self.tasks = earlier.tasks.clone();
+        self.nodes = earlier.nodes.clone();
+        self.live_nodes = earlier.live_nodes.clone();
     }
     pub fn data_epoch(&self) -> &DataEpoch {
         &self.data_epoch
@@ -202,6 +227,7 @@ impl ReadIndex {
     }
     /// Every card that delivers or is about a PR, by id.
     pub fn cards_of_pr(&self, pr: &PrId) -> &[InteractionId] {
+        if self.untracked_prs.contains_key(pr) { return &[] }
         self.cards_by_pr.get(pr).map_or(&[], Vec::as_slice)
     }
     /// Every card that delivers or reviews a document revision, by id.
@@ -222,22 +248,22 @@ impl ReadIndex {
         self.tasks.iter().filter_map(|(task, read)| read.unlisted.as_ref().map(|card| (task, card)))
     }
     pub fn task(&self, task: &TaskId) -> Option<&TaskReading> {
-        self.tasks.get(task)
+        self.tasks.get(task).map(|reading| &**reading)
     }
     /// Puts `task` in `live`, as its lifecycle would, so a screen test reaches every state.
     #[doc(hidden)]
     pub fn put_live(&mut self, task: &TaskId, live: alondra_domain::LiveState) {
-        let reading = self.tasks.get_mut(task).expect("an indexed task");
+        let reading = Arc::make_mut(self.tasks.get_mut(task).expect("an indexed task"));
         reading.situation = Situation::of_live(&live);
         reading.activity = Some(TaskActivity::Live(live.clone()));
         reading.live = Some(live);
     }
     pub fn node(&self, node: &AgentId) -> Option<&NodeReading> {
-        self.nodes.get(node)
+        self.nodes.get(node).map(|reading| &**reading)
     }
     /// The domain inputs of a live node row, independent of reports, hooks and files.
     pub fn live_node(&self, node: &AgentId) -> Option<&LiveNodeReading> {
-        self.live_nodes.get(node)
+        self.live_nodes.get(node).map(|reading| &**reading)
     }
     /// The card the user can act on for each task that has one, by task.
     pub fn acting(&self) -> &[(TaskId, CardRef)] {
@@ -409,16 +435,16 @@ impl ReadIndex {
     }
     /// A scheduled run created the task.
     pub fn scheduled(&self, task: &TaskId) -> bool {
-        self.scheduled.contains(task)
+        self.schedule.scheduled.contains(task)
     }
     /// The error of the latest scheduled run that failed to launch the task, empty when it gave none.
     pub fn failed_launch(&self, task: &TaskId) -> Option<&str> {
-        self.failed_launches.get(task).map(String::as_str)
+        self.schedule.failed_launches.get(task).map(String::as_str)
     }
     /// The title of the schedule whose run launched a node, by the node or the name it was launched with.
     pub fn schedule_title(&self, node: &AgentId, name: Option<&str>) -> Option<&str> {
-        let by_node = self.schedule_titles.by_node.get(node);
-        let by_name = name.and_then(|name| self.schedule_titles.by_name.get(name));
+        let by_node = self.schedule.titles.by_node.get(node);
+        let by_name = name.and_then(|name| self.schedule.titles.by_name.get(name));
         [by_node, by_name].into_iter().flatten().min_by_key(|(at, _)| *at).and_then(|(_, title)| title.as_deref())
     }
 }
@@ -513,8 +539,114 @@ impl Holds for Builder<'_> {
     }
 }
 
+/// The ids that gained or lost a place under a key, to regroup only those keys.
+struct Touched<K, V> {
+    keys: BTreeSet<K>,
+    added: std::collections::BTreeMap<K, Vec<V>>,
+}
+
+impl<K, V> Default for Touched<K, V> {
+    fn default() -> Self {
+        Self { keys: BTreeSet::new(), added: std::collections::BTreeMap::new() }
+    }
+}
+
+impl<K: Ord + Clone, V: Ord + Clone> Touched<K, V> {
+    fn dropped(&mut self, key: &K) {
+        if !self.keys.contains(key) {
+            self.keys.insert(key.clone());
+        }
+    }
+
+    fn gained(&mut self, key: &K, value: V) {
+        self.dropped(key);
+        self.added.entry(key.clone()).or_default().push(value);
+    }
+
+    /// Each touched key holds what it held that `keeps` still says belongs to it, and what it gained,
+    /// placed by `place` and then by id.
+    fn regroup(self, groups: &mut PersistentMap<K, Vec<V>>, keeps: impl Fn(&K, &V) -> bool, place: impl Fn(&V) -> u8) {
+        let Self { keys, added } = self;
+        for key in keys {
+            let mut members: Vec<V> = groups.get(&key).into_iter().flatten().filter(|member| keeps(&key, member)).cloned().collect();
+            members.extend(added.get(&key).into_iter().flatten().cloned());
+            members.sort_by(|a, b| place(a).cmp(&place(b)).then_with(|| a.cmp(b)));
+            members.dedup();
+            if members.is_empty() {
+                groups.unset(&key);
+            } else {
+                groups.set(key, members);
+            }
+        }
+    }
+}
+
+/// What a card is listed under.
+#[derive(PartialEq)]
+struct CardLinks {
+    task: Option<TaskId>,
+    node: Option<AgentId>,
+    group: Option<(String, u8)>,
+    prs: BTreeSet<PrId>,
+    revisions: BTreeSet<DocumentRevisionId>,
+}
+
+impl CardLinks {
+    fn of(card: &Interaction) -> Self {
+        let mut prs = BTreeSet::new();
+        let mut revisions = BTreeSet::new();
+        if let InteractionPayload::Delivery { targets, .. } = &card.payload {
+            for target in targets {
+                match target {
+                    DeliveryTarget::PullRequest { pr_id, .. } => {
+                        prs.insert(pr_id.clone());
+                    }
+                    DeliveryTarget::DocumentRevision { revision_id, .. } => {
+                        revisions.insert(revision_id.clone());
+                    }
+                    DeliveryTarget::Text { .. } => {}
+                }
+            }
+        }
+        match &card.subject {
+            Some(InteractionSubject::PullRequest { pr_id }) => {
+                prs.insert(pr_id.clone());
+            }
+            Some(InteractionSubject::DocumentReview { revision_id, .. }) => {
+                revisions.insert(revision_id.clone());
+            }
+            None => {}
+        }
+        Self {
+            task: match &card.scope {
+                Scope::Task { task_id } => Some(task_id.clone()),
+                _ => None,
+            },
+            node: match &card.author {
+                Author::Agent { agent_id } => Some(agent_id.clone()),
+                _ => None,
+            },
+            group: card.card.group.as_ref().map(|group| (group.id.clone(), group.index)),
+            prs,
+            revisions,
+        }
+    }
+}
+
+/// The entries of the domain that are not what they were in the state the index is built after.
+struct Moved<'a> {
+    tasks: Changes<'a, TaskId>,
+    prs: Changes<'a, PrId>,
+    cards: Changes<'a, InteractionId>,
+    agents: Changes<'a, AgentId>,
+}
+
+/// The state and index of the revision before, which the index of this one builds on.
+type Before<'a> = (&'a DomainState, &'a ReadIndex);
+
 struct Builder<'a> {
     state: &'a DomainState,
+    before: Option<Before<'a>>,
     open_blockers: HashMap<&'a TaskId, Vec<TaskId>>,
     /// The open cards in front of each delivery, without the upstream delivery of its stack.
     cards_before: HashMap<&'a InteractionId, Vec<InteractionId>>,
@@ -522,29 +654,42 @@ struct Builder<'a> {
 }
 
 impl<'a> Builder<'a> {
-    fn new(state: &'a DomainState) -> Self {
-        Self { state, open_blockers: HashMap::new(), cards_before: HashMap::new(), blocks: HashMap::new() }
+    fn new(state: &'a DomainState, before: Option<Before<'a>>) -> Self {
+        Self { state, before, open_blockers: HashMap::new(), cards_before: HashMap::new(), blocks: HashMap::new() }
+    }
+
+    fn moved(&self) -> Moved<'a> {
+        let state = self.state;
+        match self.before {
+            Some((earlier, _)) => Moved {
+                tasks: state.tasks.changes_from(&earlier.tasks),
+                prs: state.pull_requests.changes_from(&earlier.pull_requests),
+                cards: state.interactions.changes_from(&earlier.interactions),
+                agents: state.agents.changes_from(&earlier.agents),
+            },
+            None => Moved {
+                tasks: Changes { changed: state.tasks.keys().collect(), removed: vec![] },
+                prs: Changes { changed: state.pull_requests.keys().collect(), removed: vec![] },
+                cards: Changes { changed: state.interactions.keys().collect(), removed: vec![] },
+                agents: Changes { changed: state.agents.keys().collect(), removed: vec![] },
+            },
+        }
     }
 
     fn build(mut self) -> ReadIndex {
         let state = self.state;
         let mut index = ReadIndex { data_epoch: state.data_epoch.clone(), revision: state.revision, ..Default::default() };
-        for task in state.tasks.values() {
-            index.tasks_by_request.entry(task.request_id.clone()).or_default().push(task.id.clone());
-            if let Some(project) = &task.project {
-                index.request_projects.entry(task.request_id.clone()).or_insert_with(|| project.clone());
-            }
-            for reviewed in &task.blocks {
-                index.reviewers.entry(reviewed.clone()).or_default().push(task.id.clone());
-            }
-            for dependency in &task.dependencies {
-                index.dependents.entry(dependency.clone()).or_default().push(task.id.clone());
-            }
+        if let Some((_, earlier)) = self.before {
+            index.inherit(earlier);
         }
-        for pr in state.pull_requests.values() {
-            index.prs_by_task.entry(pr.task_id.clone()).or_default().push(pr.id.clone());
-        }
-        Self::schedules(state, &mut index);
+        let moved = self.moved();
+        self.link_tasks(&mut index, &moved);
+        self.link_prs(&mut index, &moved);
+        self.link_cards(&mut index, &moved);
+        index.schedule = match self.before {
+            Some((earlier, before)) if earlier.schedule == state.schedule => Arc::clone(&before.schedule),
+            _ => Arc::new(Self::schedules(state)),
+        };
         index.mcp_waiting = state.mcp_waiting();
         index.mcp_nodes = state.mcp_nodes();
         index.accounts = state.accounts.clone();
@@ -560,14 +705,11 @@ impl<'a> Builder<'a> {
         index.model_catalogs = state.model_catalogs.clone();
         index.model_profiles = state.model_profiles.clone();
         index.model_profiles_version = state.model_profiles_version.clone();
-        index.task_selections = state.tasks.values().filter_map(|task| task.selection.clone().map(|selection| (task.id.clone(), selection))).collect();
-        index.pending_selections = state.tasks.values().filter_map(|task| task.pending_selection.clone().map(|selection| (task.id.clone(), selection))).collect();
         let mut account_nodes = std::collections::BTreeMap::new();
         for task in state.tasks.values().filter(|task| !task.over() && task.agent_id.is_some()) {
             *account_nodes.entry(task.account_key()).or_insert(0) += 1;
         }
         index.account_nodes = account_nodes.into_iter().collect();
-        self.cards(&mut index);
         self.blockers();
         for d in state.interactions.values().filter(|d| matches!(d.payload, InteractionPayload::Delivery { .. })) {
             let by = self.delivery_blocked_by(d);
@@ -575,12 +717,13 @@ impl<'a> Builder<'a> {
                 index.blocked_by.insert(d.id.clone(), by);
             }
         }
-        let attention: HashMap<&TaskId, Attention> = state.tasks.values().map(|t| (&t.id, self.attention(t))).collect();
-        index.acting = state.tasks.values().filter_map(|t| match &attention[&t.id] {
-            Attention::Act(card) => Some((t.id.clone(), card.clone())),
+        let attention: HashMap<&TaskId, Attention> = state.tasks.values().filter(|t| !t.over()).map(|t| (&t.id, self.attention(t))).collect();
+        let attention_of = |t: &Task| attention.get(&t.id).cloned().unwrap_or(Attention::Idle);
+        index.acting = state.tasks.values().filter_map(|t| match attention.get(&t.id) {
+            Some(Attention::Act(card)) => Some((t.id.clone(), card.clone())),
             _ => None,
         }).collect();
-        self.inbox(&mut index, &attention);
+        self.inbox(&mut index, &attention_of);
         let mut waiting_of_task: HashMap<&TaskId, Vec<&InboxItem>> = HashMap::new();
         let mut waiting_of_node: HashMap<AgentId, Vec<InteractionId>> = HashMap::new();
         for item in index.queue.iter().filter_map(|id| {
@@ -588,7 +731,7 @@ impl<'a> Builder<'a> {
                 .or_else(|| index.snoozed_at.get(id).map(|at| &index.snoozed[*at].card))
         }).filter(|item| {
             let InboxSubject::Interaction { interaction_id, .. } = &item.subject;
-            state.card_waits_for_user(&state.interactions[interaction_id], |t| attention[&t.id].clone())
+            state.card_waits_for_user(&state.interactions[interaction_id], &attention_of)
         }) {
             let InboxSubject::Interaction { interaction_id, .. } = &item.subject;
             if let Some(task) = &item.task_id {
@@ -603,27 +746,30 @@ impl<'a> Builder<'a> {
             || state.interactions.get(card).and_then(|i| i.card.group.as_ref()).and_then(|group| index.groups.get(&group.id))
                 .is_some_and(|members| members.iter().any(shown))
             || state.interactions.get(card).is_some_and(|i| state.grouped_away(i) || state.mcp_grouped_away(i));
-        let mut readings = Vec::with_capacity(state.tasks.len());
+        let unsettled = self.unsettled(&moved);
         let mut slots = BTreeSet::new();
+        let mut readings = std::mem::take(&mut index.tasks);
+        for id in moved.tasks.removed.iter().copied() {
+            readings.unset(id);
+        }
         let problems = StartProblems::new(state);
         for t in state.tasks.values() {
             let waiting = waiting_of_task.remove(&t.id).unwrap_or_default();
+            if waiting.is_empty() && self.kept(t, readings.get(&t.id), &unsettled, &problems, &index) {
+                continue;
+            }
             let waits_for_user = waiting.iter().any(|item| item.kind != "information");
             let waits_for_review = waits_for_user
                 && waiting.iter().filter(|item| item.kind != "information").all(|item| item.kind == "delivery");
             let Reckoned { situation, unlisted } = problems.situation(t, &Listing { needs_you: waits_for_user && !waits_for_review, listed: &listed });
             let facts = TaskReading {
-                attention: attention[&t.id].clone(),
+                attention: attention_of(t),
                 activity: state.task_activity(t),
                 live: state.live_state(&t.id),
                 handed_back: state.task_handed_back(&t.id),
                 merge_failure: state.task_merge_failure(&t.id),
                 open_blockers: self.open_blockers.get(&t.id).cloned().unwrap_or_default(),
-                open_dependencies: t.dependencies.iter().chain(t.waiting_for_tasks.iter().filter(|id| !t.ended_task_waits.contains_key(*id))).chain(&t.delivered_dependencies)
-                    .filter(|id| **id != t.id && state.tasks.get(id).is_some_and(|d| !d.state.terminal()))
-                    .collect::<std::collections::BTreeSet<_>>().into_iter()
-                    .cloned()
-                    .collect(),
+                open_dependencies: Self::open_dependencies(state, t),
                 waits_for_user,
                 waits_for_review,
                 waiting: waiting.iter().map(|item| {
@@ -635,27 +781,219 @@ impl<'a> Builder<'a> {
                 plan_refusal: problems.plan_refusal(&t.id).map(|card| card.id.clone()),
                 replanned_for: problems.replanned_for(t),
             };
-            if let Some(agent) = t.agent_id.as_ref().filter(|agent| Some(*agent) != state.orchestrator_session.as_ref()) {
-                if !t.state.terminal() && admitted_through_sdk(state, &t.id, agent) && state.takes_slot(t, situation) {
-                    slots.insert(agent.clone());
-                }
-            }
-            readings.push((t.id.clone(), facts));
+            readings.set(t.id.clone(), Arc::new(facts));
         }
-        index.tasks.extend(readings);
+        for t in state.tasks.values().filter(|t| !t.state.terminal()) {
+            let (Some(agent), Some(read)) = (t.agent_id.as_ref().filter(|agent| Some(*agent) != state.orchestrator_session.as_ref()), readings.get(&t.id)) else { continue };
+            if admitted_through_sdk(state, &t.id, agent) && state.takes_slot(t, read.situation) {
+                slots.insert(agent.clone());
+            }
+        }
+        index.tasks = readings;
         index.slots = slots;
-        self.nodes(&mut index, waiting_of_node);
-        index.activity = ActivityCounts::of_tasks(index.cards.len() as u32, index.tasks.values());
+        self.nodes(&mut index, waiting_of_node, &moved, &unsettled);
+        index.activity = ActivityCounts::of_tasks(index.cards.len() as u32, index.tasks.values().map(|reading| &**reading));
         index.cards_before = self.cards_before.into_iter().map(|(delivery, cards)| (delivery.clone(), cards)).collect();
         index.blocks = self.blocks;
         index
     }
 
-    fn schedules(state: &DomainState, index: &mut ReadIndex) {
+    fn open_dependencies(state: &DomainState, t: &Task) -> Vec<TaskId> {
+        t.dependencies.iter().chain(t.waiting_for_tasks.iter().filter(|id| !t.ended_task_waits.contains_key(*id))).chain(&t.delivered_dependencies)
+            .filter(|id| **id != t.id && state.tasks.get(id).is_some_and(|d| !d.state.terminal()))
+            .collect::<BTreeSet<_>>().into_iter()
+            .cloned()
+            .collect()
+    }
+
+    /// The tasks and agents whose reading may differ from the one before: those the revision
+    /// changed, those a card it changed belongs to, and the agents of tasks that came or went.
+    fn unsettled(&self, moved: &Moved<'a>) -> Unsettled<'a> {
+        let mut unsettled = Unsettled::default();
+        unsettled.tasks.extend(moved.tasks.changed.iter().copied());
+        unsettled.tasks.extend(moved.tasks.removed.iter().copied());
+        let Some((earlier, _)) = self.before else { return unsettled };
+        let task_of = |card: &'a Interaction| match &card.scope {
+            Scope::Task { task_id } => Some(task_id),
+            _ => None,
+        };
+        for id in moved.cards.changed.iter().copied() {
+            unsettled.tasks.extend(self.state.interactions.get(id).and_then(task_of));
+            unsettled.tasks.extend(earlier.interactions.get(id).and_then(task_of));
+        }
+        for id in moved.cards.removed.iter().copied() {
+            unsettled.tasks.extend(earlier.interactions.get(id).and_then(task_of));
+        }
+        for id in moved.tasks.changed.iter().copied() {
+            unsettled.agents.extend(self.state.tasks.get(id).and_then(|t| t.agent_id.as_ref()));
+            unsettled.agents.extend(earlier.tasks.get(id).and_then(|t| t.agent_id.as_ref()));
+        }
+        for id in moved.tasks.removed.iter().copied() {
+            unsettled.agents.extend(earlier.tasks.get(id).and_then(|t| t.agent_id.as_ref()));
+        }
+        unsettled
+    }
+
+    /// An ended task nothing touched reads as it did: `prior` stays.
+    fn kept(&self, t: &Task, prior: Option<&Arc<TaskReading>>, unsettled: &Unsettled<'_>, problems: &StartProblems<'_>, index: &ReadIndex) -> bool {
+        let (Some((earlier, _)), Some(prior)) = (self.before, prior) else { return false };
+        let state = self.state;
+        t.state.terminal()
+            && !unsettled.tasks.contains(&t.id)
+            && prior.waiting.is_empty()
+            && prior.plan_refusal.is_none()
+            && prior.open_dependencies.is_empty()
+            && problems.plan_refusal(&t.id).is_none()
+            && prior.open_blockers.as_slice() == self.open_blockers.get(&t.id).map_or(&[][..], Vec::as_slice)
+            && Self::open_dependencies(state, t).is_empty()
+            && state.same_lifecycle_as(earlier, &t.id)
+            && index.prs_of_task(&t.id).iter().all(|pr| state.pull_requests.get(pr) == earlier.pull_requests.get(pr))
+    }
+
+    fn link_tasks(&self, index: &mut ReadIndex, moved: &Moved<'_>) {
+        let state = self.state;
+        let earlier = |id: &TaskId| self.before.and_then(|(earlier, _)| earlier.tasks.get(id));
+        let mut requests = Touched::default();
+        let mut reviewers = Touched::default();
+        let mut dependents = Touched::default();
+        let mut nodes = Touched::default();
+        let mut projects = BTreeSet::new();
+        let drop_links = |old: &Task, requests: &mut Touched<RequestId, TaskId>, reviewers: &mut Touched<TaskId, TaskId>, dependents: &mut Touched<TaskId, TaskId>, nodes: &mut Touched<AgentId, TaskId>| {
+            requests.dropped(&old.request_id);
+            old.blocks.iter().for_each(|blocked| reviewers.dropped(blocked));
+            old.dependencies.iter().for_each(|dependency| dependents.dropped(dependency));
+            old.agent_id.iter().for_each(|agent| nodes.dropped(agent));
+        };
+        for id in moved.tasks.removed.iter().copied() {
+            if let Some(old) = earlier(id) {
+                drop_links(old, &mut requests, &mut reviewers, &mut dependents, &mut nodes);
+                projects.insert(old.request_id.clone());
+            }
+            index.task_selections.unset(id);
+            index.pending_selections.unset(id);
+        }
+        for id in moved.tasks.changed.iter().copied() {
+            let task = &state.tasks[id];
+            let old = earlier(id);
+            if old.is_none_or(|old| old.request_id != task.request_id || old.blocks != task.blocks || old.dependencies != task.dependencies || old.agent_id != task.agent_id) {
+                if let Some(old) = old {
+                    drop_links(old, &mut requests, &mut reviewers, &mut dependents, &mut nodes);
+                }
+                requests.gained(&task.request_id, task.id.clone());
+                task.blocks.iter().for_each(|blocked| reviewers.gained(blocked, task.id.clone()));
+                task.dependencies.iter().for_each(|dependency| dependents.gained(dependency, task.id.clone()));
+                task.agent_id.iter().for_each(|agent| nodes.gained(agent, task.id.clone()));
+            }
+            if old.is_none_or(|old| old.request_id != task.request_id || old.project != task.project) {
+                projects.insert(task.request_id.clone());
+                projects.extend(old.map(|old| old.request_id.clone()));
+            }
+            match &task.selection {
+                Some(selection) if index.task_selections.get(id) != Some(selection) => index.task_selections.set(task.id.clone(), selection.clone()),
+                Some(_) => {}
+                None => index.task_selections.unset(id),
+            }
+            match &task.pending_selection {
+                Some(selection) if index.pending_selections.get(id) != Some(selection) => index.pending_selections.set(task.id.clone(), selection.clone()),
+                Some(_) => {}
+                None => index.pending_selections.unset(id),
+            }
+        }
+        requests.regroup(&mut index.tasks_by_request, |request, task| state.tasks.get(task).is_some_and(|t| &t.request_id == request), |_| 0);
+        reviewers.regroup(&mut index.reviewers, |blocked, task| state.tasks.get(task).is_some_and(|t| t.blocks.contains(blocked)), |_| 0);
+        dependents.regroup(&mut index.dependents, |dependency, task| state.tasks.get(task).is_some_and(|t| t.dependencies.contains(dependency)), |_| 0);
+        nodes.regroup(&mut index.tasks_by_node, |agent, task| state.tasks.get(task).is_some_and(|t| t.agent_id.as_ref() == Some(agent)), |_| 0);
+        for request in projects {
+            let project = index.tasks_by_request.get(&request).into_iter().flatten().find_map(|id| state.tasks.get(id).and_then(|t| t.project.clone()));
+            match project {
+                Some(project) => index.request_projects.set(request, project),
+                None => index.request_projects.unset(&request),
+            }
+        }
+    }
+
+    fn link_prs(&self, index: &mut ReadIndex, moved: &Moved<'_>) {
+        let state = self.state;
+        let earlier = |id: &PrId| self.before.and_then(|(earlier, _)| earlier.pull_requests.get(id));
+        let mut by_task = Touched::default();
+        for id in moved.prs.removed.iter().copied() {
+            if let Some(old) = earlier(id) {
+                by_task.dropped(&old.task_id);
+            }
+            index.untracked_prs.unset(id);
+        }
+        for id in moved.prs.changed.iter().copied() {
+            let pr = &state.pull_requests[id];
+            let old = earlier(id);
+            if old.is_none_or(|old| old.task_id != pr.task_id) {
+                if let Some(old) = old {
+                    by_task.dropped(&old.task_id);
+                }
+                by_task.gained(&pr.task_id, pr.id.clone());
+            }
+            if pr.is_tracked() {
+                index.untracked_prs.unset(id);
+            } else if !index.untracked_prs.contains_key(id) {
+                index.untracked_prs.set(pr.id.clone(), ());
+            }
+        }
+        by_task.regroup(&mut index.prs_by_task, |task, pr| state.pull_requests.get(pr).is_some_and(|p| &p.task_id == task), |_| 0);
+    }
+
+    fn link_cards(&self, index: &mut ReadIndex, moved: &Moved<'_>) {
+        let state = self.state;
+        let earlier = |id: &InteractionId| self.before.and_then(|(earlier, _)| earlier.interactions.get(id));
+        let mut by_task = Touched::default();
+        let mut by_node = Touched::default();
+        let mut by_pr = Touched::default();
+        let mut by_revision = Touched::default();
+        let mut groups = Touched::default();
+        let drop_links = |old: &CardLinks, by_task: &mut Touched<TaskId, InteractionId>, by_node: &mut Touched<AgentId, InteractionId>, by_pr: &mut Touched<PrId, InteractionId>, by_revision: &mut Touched<DocumentRevisionId, InteractionId>, groups: &mut Touched<String, InteractionId>| {
+            old.task.iter().for_each(|task| by_task.dropped(task));
+            old.node.iter().for_each(|node| by_node.dropped(node));
+            old.prs.iter().for_each(|pr| by_pr.dropped(pr));
+            old.revisions.iter().for_each(|revision| by_revision.dropped(revision));
+            old.group.iter().for_each(|(group, _)| groups.dropped(group));
+        };
+        for id in moved.cards.removed.iter().copied() {
+            if let Some(old) = earlier(id) {
+                drop_links(&CardLinks::of(old), &mut by_task, &mut by_node, &mut by_pr, &mut by_revision, &mut groups);
+            }
+        }
+        for id in moved.cards.changed.iter().copied() {
+            let card = &state.interactions[id];
+            let links = CardLinks::of(card);
+            let old = earlier(id).map(CardLinks::of);
+            if old.as_ref() == Some(&links) {
+                continue;
+            }
+            if let Some(old) = &old {
+                drop_links(old, &mut by_task, &mut by_node, &mut by_pr, &mut by_revision, &mut groups);
+            }
+            links.task.iter().for_each(|task| by_task.gained(task, card.id.clone()));
+            links.node.iter().for_each(|node| by_node.gained(node, card.id.clone()));
+            links.prs.iter().for_each(|pr| by_pr.gained(pr, card.id.clone()));
+            links.revisions.iter().for_each(|revision| by_revision.gained(revision, card.id.clone()));
+            links.group.iter().for_each(|(group, _)| groups.gained(group, card.id.clone()));
+        }
+        let card_of = |id: &InteractionId| state.interactions.get(id);
+        by_task.regroup(&mut index.cards_by_task, |task, card| card_of(card).is_some_and(|i| matches!(&i.scope, Scope::Task { task_id } if task_id == task)), |_| 0);
+        by_node.regroup(&mut index.cards_by_node, |node, card| card_of(card).is_some_and(|i| matches!(&i.author, Author::Agent { agent_id } if agent_id == node)), |_| 0);
+        by_pr.regroup(&mut index.cards_by_pr, |pr, card| card_of(card).is_some_and(|i| CardLinks::of(i).prs.contains(pr)), |_| 0);
+        by_revision.regroup(&mut index.cards_by_document_revision, |revision, card| card_of(card).is_some_and(|i| CardLinks::of(i).revisions.contains(revision)), |_| 0);
+        groups.regroup(
+            &mut index.groups,
+            |group, card| card_of(card).and_then(|i| i.card.group.as_ref()).is_some_and(|member| &member.id == group),
+            |card| card_of(card).and_then(|i| i.card.group.as_ref()).map_or(0, |group| group.index),
+        );
+    }
+
+    fn schedules(state: &DomainState) -> ScheduleReading {
+        let mut reading = ScheduleReading::default();
         let mut failed: HashMap<&TaskId, &ScheduleRun> = HashMap::new();
         for (at, run) in state.schedule.runs.values().enumerate() {
             if let Some(task) = &run.task_id {
-                index.scheduled.insert(task.clone());
+                reading.scheduled.insert(task.clone());
                 if run.state == ScheduleRunState::Failed
                     && failed.get(task).is_none_or(|latest| run.finished_at >= latest.finished_at) {
                     failed.insert(task, run);
@@ -665,61 +1003,14 @@ impl<'a> Builder<'a> {
             let title = || run.definition_snapshot.as_ref().map(|snapshot| snapshot.title.clone())
                 .or_else(|| state.schedule.schedules.get(&run.schedule_id).map(|schedule| schedule.title.clone()));
             if let Some(agent) = &launch.agent_id {
-                index.schedule_titles.by_node.entry(agent.clone()).or_insert_with(|| (at, title()));
+                reading.titles.by_node.entry(agent.clone()).or_insert_with(|| (at, title()));
             }
-            index.schedule_titles.by_name.entry(launch.intent.name.clone()).or_insert_with(|| (at, title()));
+            reading.titles.by_name.entry(launch.intent.name.clone()).or_insert_with(|| (at, title()));
         }
-        index.failed_launches = failed.into_iter().map(|(task, run)| {
+        reading.failed_launches = failed.into_iter().map(|(task, run)| {
             (task.clone(), run.error.as_deref().map(str::trim).filter(|error| !error.is_empty()).unwrap_or("").to_owned())
         }).collect();
-    }
-
-    fn cards(&mut self, index: &mut ReadIndex) {
-        for i in self.state.interactions.values() {
-            if let Scope::Task { task_id } = &i.scope {
-                index.cards_by_task.entry(task_id.clone()).or_default().push(i.id.clone());
-            }
-            if let Author::Agent { agent_id } = &i.author {
-                index.cards_by_node.entry(agent_id.clone()).or_default().push(i.id.clone());
-            }
-            if let Some(group) = &i.card.group {
-                index.groups.entry(group.id.clone()).or_default().push(i.id.clone());
-            }
-            let mut prs = BTreeSet::new();
-            let mut revisions = BTreeSet::new();
-            if let InteractionPayload::Delivery { targets, .. } = &i.payload {
-                for target in targets {
-                    match target {
-                        DeliveryTarget::PullRequest { pr_id, .. } => {
-                            prs.insert(pr_id);
-                        }
-                        DeliveryTarget::DocumentRevision { revision_id, .. } => {
-                            revisions.insert(revision_id);
-                        }
-                        DeliveryTarget::Text { .. } => {}
-                    }
-                }
-            }
-            match &i.subject {
-                Some(InteractionSubject::PullRequest { pr_id }) => {
-                    prs.insert(pr_id);
-                }
-                Some(InteractionSubject::DocumentReview { revision_id, .. }) => {
-                    revisions.insert(revision_id);
-                }
-                None => {}
-            }
-            for pr in prs.into_iter().filter(|pr| self.state.pull_requests.get(*pr).is_none_or(PullRequest::is_tracked)) {
-                index.cards_by_pr.entry(pr.clone()).or_default().push(i.id.clone());
-            }
-            for revision in revisions {
-                index.cards_by_document_revision.entry(revision.clone()).or_default().push(i.id.clone());
-            }
-        }
-        let place = |id: &InteractionId| self.state.interactions.get(id).and_then(|i| i.card.group.as_ref()).map_or(0, |g| g.index);
-        for members in index.groups.values_mut() {
-            members.sort_by_key(place);
-        }
+        reading
     }
 
     /// R16 for every card at once: the open deliveries each open card stands in front of, by the
@@ -804,11 +1095,11 @@ impl<'a> Builder<'a> {
         by
     }
 
-    fn inbox(&self, index: &mut ReadIndex, attention: &HashMap<&TaskId, Attention>) {
+    fn inbox(&self, index: &mut ReadIndex, attention: &dyn Fn(&Task) -> Attention) {
         let state = self.state;
         let entries = state.select_inbox(|i| {
             let blocked_by = index.blocked_by.get(&i.id).cloned().unwrap_or_default();
-            let pending = state.inbox_pending(i, |t| attention[&t.id].clone());
+            let pending = state.inbox_pending(i, attention);
             (i, blocked_by, pending)
         });
         let sequence = {
@@ -857,13 +1148,11 @@ impl<'a> Builder<'a> {
         };
     }
 
-    fn nodes(&self, index: &mut ReadIndex, mut waiting: HashMap<AgentId, Vec<InteractionId>>) {
+    fn nodes(&self, index: &mut ReadIndex, mut waiting: HashMap<AgentId, Vec<InteractionId>>, moved: &Moved<'_>, unsettled: &Unsettled<'_>) {
         let state = self.state;
-        let mut tasks: HashMap<&AgentId, Vec<&Task>> = HashMap::new();
-        for t in state.tasks.values() {
-            if let Some(agent) = &t.agent_id {
-                tasks.entry(agent).or_default().push(t);
-            }
+        for id in moved.agents.removed.iter().copied() {
+            index.nodes.unset(id);
+            index.live_nodes.unset(id);
         }
         let merging: BTreeSet<&AgentId> = state.merge_authorizations.values()
             .filter(|a| matches!(a.attempt, MergeAttemptState::Claimed | MergeAttemptState::Uncertain)
@@ -871,15 +1160,18 @@ impl<'a> Builder<'a> {
             .filter_map(|a| a.claimed_by.as_ref())
             .collect();
         for agent in state.agents.values() {
-            let all = tasks.remove(&agent.id).unwrap_or_default();
-            index.live_nodes.insert(agent.id.clone(), LiveNodeReading::of(state, agent, &all));
+            if self.node_kept(agent, index, &waiting, &merging, unsettled) {
+                continue;
+            }
+            let all: Vec<&Task> = index.tasks_by_node.get(&agent.id).into_iter().flatten().filter_map(|id| state.tasks.get(id)).collect();
+            index.live_nodes.set(agent.id.clone(), Arc::new(LiveNodeReading::of(state, agent, &all)));
             let mine = || all.iter().copied().filter(|t| !t.archived);
             let task = mine().filter(|t| !t.state.terminal()).max_by_key(|t| t.revision)
                 .or_else(|| mine().max_by_key(|t| t.revision));
             let (stoppable, sdk_turn_stop) = task.filter(|t| admitted_through_sdk(state, &t.id, &agent.id))
                 .map_or((false, None), |t| sdk_stopping(state, &t.id));
             let sdk_interruptible = stoppable && task.is_some_and(|t| !t.over());
-            index.nodes.insert(agent.id.clone(), NodeReading {
+            index.nodes.set(agent.id.clone(), Arc::new(NodeReading {
                 phase: agent.phase.clone(),
                 tasks: mine().map(|t| t.id.clone()).collect(),
                 all_tasks: all.iter().map(|t| t.id.clone()).collect(),
@@ -891,9 +1183,40 @@ impl<'a> Builder<'a> {
                 through_sdk: task.is_some_and(|t| admitted_through_sdk(state, &t.id, &agent.id)),
                 sdk_interruptible,
                 sdk_turn_stop,
-            });
+            }));
         }
     }
+
+    /// A node whose agent and tasks are all as they were, ended, and that nothing waits on reads as it did.
+    fn node_kept(&self, agent: &Agent, index: &ReadIndex, waiting: &HashMap<AgentId, Vec<InteractionId>>, merging: &BTreeSet<&AgentId>, unsettled: &Unsettled<'_>) -> bool {
+        let Some((earlier, _)) = self.before else { return false };
+        let state = self.state;
+        let (Some(node), Some(_)) = (index.nodes.get(&agent.id), index.live_nodes.get(&agent.id)) else { return false };
+        earlier.agents.get(&agent.id) == Some(agent)
+            && !unsettled.agents.contains(&agent.id)
+            && !waiting.contains_key(&agent.id)
+            && node.waiting.is_empty()
+            && !merging.contains(&agent.id)
+            && !node.merging
+            && index.tasks_by_node.get(&agent.id).into_iter().flatten().all(|id| {
+                state.tasks.get(id).is_some_and(|t| t.state.terminal() && !unsettled.tasks.contains(&t.id) && state.same_lifecycle_as(earlier, &t.id))
+            })
+    }
+}
+
+/// The tasks and agents whose reading may differ from the one before it.
+#[derive(Default)]
+struct Unsettled<'a> {
+    tasks: HashSet<&'a TaskId>,
+    agents: HashSet<&'a AgentId>,
+}
+
+/// What the schedule's runs say of tasks and nodes, shared by every index built while they stay as they are.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct ScheduleReading {
+    scheduled: HashSet<TaskId>,
+    failed_launches: HashMap<TaskId, String>,
+    titles: ScheduleTitles,
 }
 
 /// The inbox as the index lists it, each card with its buttons.
@@ -954,6 +1277,16 @@ pub fn assert_index_matches(state: &DomainState) {
         assert_eq!(task.wrap_up.post_merge_work.is_some(), owed, "the work after the merge {} shows matches what its lifecycle owes", task.id);
     }
     let index = ReadIndex::build(state);
+    thread_local! {
+        static LAST: std::cell::RefCell<Option<(DomainState, ReadIndex)>> = const { std::cell::RefCell::new(None) };
+    }
+    LAST.with(|last| {
+        let mut last = last.borrow_mut();
+        if let Some((earlier, before)) = last.as_ref() {
+            assert!(ReadIndex::build_after(state, earlier, before) == index, "the index built on the one of an earlier state is the one built whole");
+        }
+        *last = Some((state.clone(), index.clone()));
+    });
     let ids = |items: &[InboxItem]| -> Vec<InteractionId> {
         items.iter().map(|item| {
             let InboxSubject::Interaction { interaction_id, .. } = &item.subject;

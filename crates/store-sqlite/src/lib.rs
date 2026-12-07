@@ -900,6 +900,13 @@ impl DomainStore {
             cached.total_changes = self.conn.total_changes();
         }
     }
+    /// The domain as its tables hold it now, read afresh into a copy nobody else shares: what
+    /// takes it apart to see what each of its parts weighs.
+    pub fn load_owned(&mut self) -> Result<DomainState> {
+        let tx = self.conn.transaction()?;
+        check_schema(&tx)?;
+        repository::load(&tx)
+    }
     pub fn load(&mut self) -> Result<Arc<DomainState>> {
         let tx = self.conn.transaction()?;
         check_schema(&tx)?;
@@ -1998,6 +2005,7 @@ mod pr_identity_tests;
 #[cfg(test)]
 mod branch_refresh_tests;
 pub mod retention_fixtures;
+mod stored_journals;
 #[path = "load_bench.rs"]
 pub mod load_bench;
 #[cfg(test)]
