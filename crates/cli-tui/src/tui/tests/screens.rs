@@ -1373,7 +1373,7 @@ fn a_device_asking_to_pair_shows_a_prompt_until_the_mac_stops_listing_it() {
     let live = LiveSnapshot::default();
     let mut app = app_on(Screen::Inbox, build(&domain, &live, "home"));
     let question =
-        "¿Permitir que «iPad de Ana» use Alondra? Código 482913 — [p] Permitir · [d] Denegar";
+        "¿Permitir que «iPad de Ana» use Alondra? Código 482913 — [Y] Permitir · [D] Denegar";
     let later = now_millis() + 60_000;
     app.on_msg(Msg::PendingDevices(vec![
         waiting_device("p-1", "iPad de Ana", later),

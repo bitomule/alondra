@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::time::Instant;
 
 use alondra_core::now_millis;
 use ratatui::Frame;
@@ -123,6 +124,7 @@ fn draw_screen(f: &mut Frame, app: &mut App) {
     if app.help {
         draw_help(f, app);
     }
+    app.note_pairing_shown(Instant::now());
     if let Some(device) = app.pairing_prompt().filter(|_| app.pairing_answers_keys()) {
         draw_pairing(f, device, body);
     }
@@ -1838,8 +1840,8 @@ fn composer_keys(c: &super::Composer) -> Vec<(String, String)> {
 fn draw_pairing(f: &mut Frame, device: &super::PendingDevice, body: Rect) {
     let (name, code) = (&device.name, &device.code);
     let text = trf!(
-        "Allow “{name}” to use Alondra? Code {code} — [p] Allow · [d] Deny",
-        "¿Permitir que «{name}» use Alondra? Código {code} — [p] Permitir · [d] Denegar"
+        "Allow “{name}” to use Alondra? Code {code} — [Y] Allow · [D] Deny",
+        "¿Permitir que «{name}» use Alondra? Código {code} — [Y] Permitir · [D] Denegar"
     );
     let width = body.width.saturating_sub(4).clamp(10, 90);
     let inner_width = width.saturating_sub(4).max(1);

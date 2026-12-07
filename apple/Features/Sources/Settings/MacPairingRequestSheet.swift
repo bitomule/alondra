@@ -1,16 +1,37 @@
 import SwiftUI
 
+/// Allow answers only once the request has been on screen for a moment, so a key already on its
+/// way when the sheet appears cannot approve a device nobody has read.
+public struct PairingApprovalArming: Equatable, Sendable {
+    public static let delay: TimeInterval = 1.5
+
+    public let shownAt: Date
+
+    public init(shownAt: Date) {
+        self.shownAt = shownAt
+    }
+
+    public var armsAt: Date { shownAt.addingTimeInterval(Self.delay) }
+
+    public func canAllow(at now: Date) -> Bool { now >= armsAt }
+}
+
 /// A device on this network asks to use this Mac. Allow it only when its screen shows the
 /// same code; the first answer here, in the notification or in the TUI decides.
 public struct MacPairingRequestSheet: View {
     let request: PairingRequest
     let error: String?
+    let now: () -> Date
     let decide: (Bool) -> Void
+    @State private var arming: PairingApprovalArming
 
-    public init(request: PairingRequest, error: String?, decide: @escaping (Bool) -> Void) {
+    public init(request: PairingRequest, error: String?, now: @escaping () -> Date = Date.init,
+                decide: @escaping (Bool) -> Void) {
         self.request = request
         self.error = error
+        self.now = now
         self.decide = decide
+        _arming = State(initialValue: PairingApprovalArming(shownAt: now()))
     }
 
     public var body: some View {
@@ -31,14 +52,17 @@ public struct MacPairingRequestSheet: View {
                 Button("Deny", role: .destructive) { decide(false) }
                     .accessibilityIdentifier("pairingRequest.deny")
                 Spacer()
-                Button("Allow") { decide(true) }
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("pairingRequest.allow")
+                SwiftUI.TimelineView(.explicit([arming.armsAt])) { context in
+                    Button("Allow") { if arming.canAllow(at: now()) { decide(true) } }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!arming.canAllow(at: context.date))
+                        .accessibilityIdentifier("pairingRequest.allow")
+                }
             }
             .controlSize(.large)
         }
         .padding(28)
         .frame(idealWidth: 440, maxWidth: 440)
+        .onChange(of: request.id) { arming = PairingApprovalArming(shownAt: now()) }
     }
 }

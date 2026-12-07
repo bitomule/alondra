@@ -45,9 +45,19 @@ final class MacLocalPairingSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 440, height: 300), spanish: true, variants: light) { pairingRequest }
     }
 
-    private var pairingRequest: some View {
+    func test_pairingRequest_allowsAfterAMoment() {
+        assertWindow(size: CGSize(width: 440, height: 300)) { pairingRequest(shownAt: .distantPast) }
+    }
+
+    func test_pairingRequest_allowsAfterAMoment_spanish() {
+        assertWindow(size: CGSize(width: 440, height: 300), spanish: true, variants: light) { pairingRequest(shownAt: .distantPast) }
+    }
+
+    private var pairingRequest: some View { pairingRequest(shownAt: .now) }
+
+    private func pairingRequest(shownAt: Date) -> some View {
         MacPairingRequestSheet(request: PairingRequest(id: "p-1", name: "iPhone de Alice", code: "4F2A91"),
-                               error: nil, decide: { _ in })
+                               error: nil, now: { shownAt }, decide: { _ in })
     }
 
     func test_settings_thisMacItsPairedMacsAndItsDevices() throws {
