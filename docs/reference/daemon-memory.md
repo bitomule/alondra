@@ -28,6 +28,26 @@ When a task is done or cancelled, its journal of events leaves memory and stays 
 keeps its final state. Reopening it reads the journal again, so it goes on exactly where it was,
 also after a restart. A runaway task that wrote 110,000 events costs memory only while it runs.
 
+## What else an ended task leaves on disk
+<!-- section: daemon-memory.ended-details-overview explains: daemon-memory.ended-details, decision:ended-tasks-live-on-disk, decision:ended-task-cards-keep-their-text -->
+
+An ended task keeps in memory a summary: its title, state, dates, pull requests and whatever the
+read index shows of it. A card of it that still waits in the inbox, such as a notice nobody read
+or one of Alondra's problem cards, stays in memory until it is read or the task is archived. Its
+other cards, its validation, its specs and its stages stay on disk. Opening the task, its specs or
+one of its cards reads them from disk for that screen only. A command that names one of them
+reads them for that command only, and a reopening reads them back for as long as the task is open
+again. A task that continues an ended one, or depends on it, reads its validation and final
+result from disk. The cards of an ended task keep their whole text: nothing cuts them once the
+task ends.
+
+## The ceiling
+<!-- section: daemon-memory.budget-overview explains: daemon-memory.budget -->
+
+On the realistic HOME the domain keeps at most 64 MB allocated once opened, with its read index.
+Seven simulated days in which 300 tasks start, work, deliver and end add at most 4 MB to that:
+memory follows the work in progress, not the history.
+
 ## How long saved tool outputs stay
 <!-- section: daemon-memory.context-retention-overview explains: daemon-memory.context-retention -->
 

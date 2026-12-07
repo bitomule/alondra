@@ -13,6 +13,8 @@ inputs = [
   "crates/store/src/persistence.rs",
   "crates/store/src/schema.sql",
   "crates/store-sqlite/src/stored_journals.rs",
+  "crates/domain-model/src/compaction.rs",
+  "crates/store-sqlite/src/repository.rs",
 ]
 depends_on = []
 
