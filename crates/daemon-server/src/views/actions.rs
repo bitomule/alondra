@@ -428,10 +428,52 @@ async fn execute_inner(
         && request.input.text.as_deref().is_none_or(|text| text.trim().is_empty()) {
         return Ok(rejected_field(lang, "option_id", "Choose an option"));
     }
+    if action.verb == Verb::Ans && request.option_id.as_deref() == Some(alondra_domain_model::MOVE_TO_CLAUDE) {
+        return move_to_claude(domain, client, home, device, &state, &action, authorize, lang);
+    }
     if is_external(action.verb) && !alondra_view_model::resolves::handed_back(&state, &action) {
         execute_external(domain, client, home, device, &request, &attachments, &action, identity, authorize, lang).await
     } else {
         execute_value(domain, device, request, &attachments, identity, authorize)
+    }
+}
+
+/// The user chose to move a task Codex kept cutting, or kept failing, to Claude on its card: it
+/// moves as from the task's detail, to the Claude account the user's distribution picks among
+/// those that can take it.
+#[allow(clippy::too_many_arguments)]
+fn move_to_claude(
+    domain: &dyn alondra_engine_ports::Runtime,
+    client: &crate::client_routes::Client,
+    home: &std::path::Path,
+    device: &str,
+    state: &alondra_domain_model::DomainState,
+    action: &ActionId,
+    authorize: impl Fn() -> anyhow::Result<()> + Sync,
+    lang: Lang,
+) -> anyhow::Result<Value> {
+    use alondra_domain_model::{InteractionPayload, Scope};
+    if authorize().is_err() {
+        return Ok(device_not_approved_value(lang));
+    }
+    let Some(interaction) = state.interactions.get(&InteractionId(action.subject.clone())) else {
+        return Ok(no_longer_available(lang, "This item is no longer available"));
+    };
+    let offered = matches!(&interaction.payload, InteractionPayload::Question { options, answer: None }
+        if options.iter().any(|option| option.id == alondra_domain_model::MOVE_TO_CLAUDE));
+    let (true, Scope::Task { task_id }) = (offered, &interaction.scope) else {
+        return Ok(no_longer_available(lang, "This item is no longer available"));
+    };
+    let Some(expected) = state.task_selection_stamp(task_id) else {
+        return Ok(no_longer_available(lang, "This item is no longer available"));
+    };
+    let actor = Actor::User { user_id: format!("device:{device}") };
+    match client.api.sdk.move_to_claude(domain, home, &actor, task_id, &expected,
+        Box::new(|| authorize().map_err(|_| DomainError::new("forbidden", "device approval was revoked")))) {
+        Ok(value) if value["status"] == "moved" => Ok(applied(Verb::MoveTask, lang, if lang == Lang::Es { "Movida" } else { "Moved" }, state.revision, 200, value)),
+        Ok(value) => Ok(applied(Verb::MoveTask, lang, if lang == Lang::Es { "Moviendo" } else { "Moving" }, state.revision, 202, value)),
+        Err(error) if error.code == "no_account" => Ok(rejected_field(lang, "account", NO_CLAUDE_TAKER)),
+        Err(error) => Ok(domain_refusal_value(&error, lang)),
     }
 }
 
@@ -2223,9 +2265,12 @@ fn rejection_message(lang: Lang, code: &str, english: &str) -> String {
     }.to_owned()
 }
 
+const NO_CLAUDE_TAKER: &str = "No Claude account can take this task: connect one or sign in to it";
+
 fn localize<'a>(lang: Lang, message: &'a str) -> &'a str {
     if lang != Lang::Es { return message; }
     match message {
+        NO_CLAUDE_TAKER => "Ninguna cuenta de Claude puede llevar esta tarea: conecta una o inicia sesión en ella",
         "invalid action_id" => "Acción no válida",
         "Alondra could not save the secret" => "Alondra no pudo guardar el secreto",
         "Write the secret: it cannot go as a file" => "Escribe el secreto: no puede ir como archivo",

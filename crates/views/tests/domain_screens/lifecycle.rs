@@ -589,3 +589,40 @@ fn mixed_default_accounts(s: &mut DomainState, codex_state: alondra_core::accoun
     let accounts=[Provider::Claude,Provider::Codex].into_iter().map(|provider|AccountStatus { antigravity: None,provider,id:AccountId::default_account(),name:format!("{provider:?} personal"),state:if provider==Provider::Codex {codex_state} else {AccountState::SignedIn},native_identity: None, email:None,plan:None,billing:AccountBilling::default(),sign_ins: 0, profile: None}).collect();
     must(s,Actor::System,Command::RecordAccounts {accounts,reserve:alondra_core::usage::default_reserve()});
 }
+
+#[test]
+fn a_task_codex_keeps_cutting_shows_why_with_carry_on_and_move_to_claude_in_each_language() {
+    use alondra_core::accounts::{AccountState, Provider};
+    use alondra_core::text::Lang;
+    let started = |state: &mut DomainState, turn: &str| {
+        let LifecycleRecord::Told { input, .. } = state.lifecycle_journal[&TaskId::from("t")].last().unwrap().clone() else { panic!("told") };
+        must(state, Actor::System, Command::RecordRuntimeFacts { task_id: "t".into(), generation: 1, facts: vec![RuntimeObservation::TurnStarted { turn: turn.into(), input }] });
+    };
+    for (cut, english, spanish) in [
+        (NativeCut::Unexplained, ["Codex cut the turn 3 times", "3 times in 10 minutes"], ["Codex ha cortado el turno 3 veces", "3 veces en 10 minutos"]),
+        (NativeCut::Transient { code: "serverOverloaded".into() }, ["Codex keeps failing", "5 times"], ["Codex sigue fallando", "5 veces"]),
+    ] {
+        let mut state = world(); mixed_default_accounts(&mut state, AccountState::SignedIn);
+        sdk_turn_on_provider(&mut state, Provider::Codex, "t", "a", "turn-0", None);
+        let tries = if matches!(cut, NativeCut::Unexplained) { CUT_RETRIES } else { usize::from(TRANSIENT_RETRIES) };
+        for n in 0..tries {
+            must(&mut state, Actor::System, Command::RecordNativeCut { task_id: "t".into(), generation: 1, turn: format!("turn-{n}"), cut: cut.clone(), at: 0 });
+            if matches!(cut, NativeCut::Transient { .. }) {
+                assert!(turn_end_shown(&state, "t", Lang::En).contains("Codex API · retries by itself"));
+                assert!(turn_end_shown(&state, "t", Lang::Es).contains("API de Codex · reintenta sola"));
+                must(&mut state, Actor::System, Command::RetryNativeTurns { now: 60_000 });
+            }
+            started(&mut state, &format!("turn-{}", n + 1));
+        }
+        must(&mut state, Actor::System, Command::RecordNativeCut { task_id: "t".into(), generation: 1, turn: format!("turn-{tries}"), cut, at: 0 });
+        let card = turn_ended_card_id(&"t".into(), 1, &format!("turn-{tries}"));
+        for (lang, words, labels) in [(Lang::En, english, ["Carry on", "Move to Claude"]), (Lang::Es, spanish, ["Seguir", "Pasar a Claude"])] {
+            let shown = card_shown(&state, &card, lang);
+            for text in words.into_iter().chain(labels) {
+                assert!(shown.contains(text), "{lang:?} lacks {text}: {shown}");
+            }
+            assert!(!shown.contains("Cancel") && !shown.contains("Cancelar"), "two buttons only: {shown}");
+        }
+        assert_aggregate_rules(&state);
+    }
+}

@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS account_model_catalogs(provider TEXT NOT NULL, accoun
 CREATE TABLE IF NOT EXISTS task_selections(task_id TEXT PRIMARY KEY REFERENCES tasks(id), selection TEXT NOT NULL CHECK(json_valid(selection)), pending TEXT CHECK(pending IS NULL OR json_valid(pending)));\
 CREATE TABLE IF NOT EXISTS task_move_refusals(task_id TEXT PRIMARY KEY REFERENCES tasks(id), refused TEXT NOT NULL CHECK(json_valid(refused)));\
 CREATE TABLE IF NOT EXISTS task_fresh_sessions(task_id TEXT PRIMARY KEY REFERENCES tasks(id), cause TEXT NOT NULL CHECK(json_valid(cause)));\
+CREATE TABLE IF NOT EXISTS task_native_retries(task_id TEXT PRIMARY KEY REFERENCES tasks(id), retries TEXT NOT NULL CHECK(json_valid(retries)));\
 CREATE TABLE IF NOT EXISTS model_profiles(singleton INTEGER PRIMARY KEY CHECK(singleton=1), profiles TEXT NOT NULL CHECK(json_valid(profiles)), config_version TEXT NOT NULL);\
 CREATE TABLE IF NOT EXISTS schedule_paid_accounts(schedule_id TEXT PRIMARY KEY REFERENCES schedules(id), account TEXT NOT NULL CHECK(json_valid(account)));";
 
@@ -62,6 +63,12 @@ pub(super) fn save(c: &Connection, before: &DomainState, after: &DomainState) ->
         match &task.fresh_session {
             Some(cause) => { exec(c, "INSERT INTO task_fresh_sessions(task_id,cause) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET cause=excluded.cause", params![task.id.0, serde_json::to_string(cause)?])?; }
             None => { exec(c, "DELETE FROM task_fresh_sessions WHERE task_id=?1", [&task.id.0])?; }
+        }
+    }
+    for task in after.tasks.values().filter(|task| before.tasks.get(&task.id).map_or(task.native_retries.is_some(), |prior| prior.native_retries != task.native_retries)) {
+        match &task.native_retries {
+            Some(retries) => { exec(c, "INSERT INTO task_native_retries(task_id,retries) VALUES(?1,?2) ON CONFLICT(task_id) DO UPDATE SET retries=excluded.retries", params![task.id.0, serde_json::to_string(retries)?])?; }
+            None => { exec(c, "DELETE FROM task_native_retries WHERE task_id=?1", [&task.id.0])?; }
         }
     }
     if before.account_order != after.account_order || before.account_config_version != after.account_config_version {
@@ -128,6 +135,13 @@ pub(super) fn load(c: &Connection, state: &mut DomainState) -> Result<()> {
         for row in statement.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))? {
             let (id, cause) = row?;
             state.tasks.get_mut(&TaskId::from(id)).context("fresh session task missing")?.fresh_session = Some(serde_json::from_str(&cause)?);
+        }
+    }
+    if exists("task_native_retries")? {
+        let mut statement = c.prepare("SELECT task_id,retries FROM task_native_retries")?;
+        for row in statement.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))? {
+            let (id, retries) = row?;
+            state.tasks.get_mut(&TaskId::from(id)).context("native retries task missing")?.native_retries = Some(serde_json::from_str(&retries)?);
         }
     }
     if exists("account_model_catalogs")? {

@@ -236,6 +236,9 @@ pub struct Task {
     /// Why a new session took the task over: Claude no longer had the history of the one before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fresh_session: Option<alondra_core::claude_account::MissingHistory>,
+    /// What Alondra did about the turns Codex cut for the task.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native_retries: Option<super::NativeRetries>,
     /// What the user allowed for the rest of the task from its permission cards, by the card each
     /// was allowed on. It is forgotten when the task ends.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

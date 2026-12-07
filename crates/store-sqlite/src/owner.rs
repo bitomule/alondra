@@ -82,7 +82,7 @@ fn observed(fact: &RuntimeFact) -> std::result::Result<RuntimeObservation, Store
 /// The refusal the test asked for; the run that probes takes it.
 fn refused_for_test(command: &Command, probe: bool) -> Option<StoreError> {
     let ended = match command {
-        Command::RecordTurnBoundary { task_id, turn, .. } => Some((task_id.0.as_str(), turn.as_str(), true)),
+        Command::RecordTurnBoundary { task_id, turn, .. } | Command::RecordNativeCut { task_id, turn, .. } => Some((task_id.0.as_str(), turn.as_str(), true)),
         Command::RecordRuntimeFacts { task_id, facts, .. } => facts.iter().find_map(|fact| match fact {
             RuntimeObservation::TurnEnded { turn, .. } => Some((task_id.0.as_str(), turn.as_str(), false)),
             _ => None,
@@ -93,7 +93,7 @@ fn refused_for_test(command: &Command, probe: bool) -> Option<StoreError> {
         return Some(DomainError::new("conflict", "the test refuses the whole turn end").into());
     }
     let what = match command {
-        Command::RecordTurnBoundary { .. } => Refuse::TurnEnd,
+        Command::RecordTurnBoundary { .. } | Command::RecordNativeCut { .. } => Refuse::TurnEnd,
         Command::RecordDecisionRequest { .. } => Refuse::DecisionRequest,
         Command::RecordInterruptAccepted { .. } => Refuse::InterruptAccepted,
         _ => return None,
@@ -109,7 +109,7 @@ fn observation_refused_for_test() -> Option<StoreError> {
 fn command_name(command: &Command) -> &'static str {
     match command {
         Command::RecordRuntimeFacts { .. } => "its runtime facts",
-        Command::RecordTurnBoundary { .. } => "the end of its turn",
+        Command::RecordTurnBoundary { .. } | Command::RecordNativeCut { .. } => "the end of its turn",
         Command::RecordDroppedInput { .. } => "an input Claude dropped",
         Command::RecordDecisionRequest { .. } => "a request for a decision",
         Command::RecordDecisionSettled { .. } | Command::RecordDecisionAborted { .. } => "the end of a decision",
@@ -122,7 +122,7 @@ fn command_name(command: &Command) -> &'static str {
 /// Whether `command` moves the task's lifecycle: refused, the task's record no longer follows
 /// what its Claude does.
 fn moves_lifecycle(command: &Command) -> bool {
-    matches!(command, Command::RecordRuntimeFacts { .. } | Command::RecordTurnBoundary { .. } | Command::RecordDroppedInput { .. }
+    matches!(command, Command::RecordRuntimeFacts { .. } | Command::RecordTurnBoundary { .. } | Command::RecordNativeCut { .. } | Command::RecordDroppedInput { .. }
         | Command::RecordDecisionRequest { .. } | Command::RecordDecisionSettled { .. } | Command::RecordDecisionAborted { .. } | Command::TellNode { .. })
 }
 fn application_error(error: alondra_agent_application::Error) -> StoreError {
@@ -384,8 +384,17 @@ impl<'connection> OwnerTransaction<'connection> {
                             commands.push(Command::RecordAccountUsage{provider:account.provider,account:account.account,at,day:alondra_daemon_engine_model::local_day(at),reading:alondra_core::usage::native_turn_worked()});
                         }
                     }
+                    let codex = alondra_core::accounts::Provider::from_driver(binding.driver()) == Some(alondra_core::accounts::Provider::Codex);
+                    let cut = match outcome {
+                        TurnOutcome::Interrupted if codex => Some(alondra_domain_model::NativeCut::Unexplained),
+                        TurnOutcome::ReviewerStopped { denied } if codex => Some(alondra_domain_model::NativeCut::Reviewer { denied: denied.clone() }),
+                        TurnOutcome::Transient { code } if codex => Some(alondra_domain_model::NativeCut::Transient { code: code.clone() }),
+                        _ => None,
+                    };
                     let (failure, failed) = match outcome {
                         TurnOutcome::Completed => (None, None),
+                        TurnOutcome::ReviewerStopped { .. } => (None, Some(alondra_provider_contract::INTERRUPTED.into())),
+                        TurnOutcome::Transient { code } => (None, Some(code.clone())),
                         TurnOutcome::ApiFailed(failure) if !account_fresh && alondra_domain_model::classify_sdk(&failure.error,failure.status)!=Some(alondra_domain_model::SdkFailureKind::Usage) => (None,Some("stale_native_account_observation".into())),
                         TurnOutcome::ApiFailed(failure) => {
                             (Some(SdkApiFailure { error: failure.error.clone(), status: failure.status, resets_at: failure.resets_at, detail: failure.detail.clone(), said: failure.said.clone() }), None)
@@ -393,7 +402,10 @@ impl<'connection> OwnerTransaction<'connection> {
                         TurnOutcome::Failed { code } => (None, Some(code.clone())),
                         TurnOutcome::Interrupted => (None, Some(alondra_provider_contract::INTERRUPTED.into())),
                     };
-                    commands.push(Command::RecordTurnBoundary { task_id: task_id.clone(), generation, turn: turn.as_str().into(), failure, failed });
+                    commands.push(match cut {
+                        Some(cut) => Command::RecordNativeCut { task_id: task_id.clone(), generation, turn: turn.as_str().into(), cut, at: alondra_core::now_millis() },
+                        None => Command::RecordTurnBoundary { task_id: task_id.clone(), generation, turn: turn.as_str().into(), failure, failed },
+                    });
                     // A turn whose session can take no other input leaves no decision open: no
                     // process will ever answer one.
                     if *disposition == alondra_provider_contract::TurnDisposition::Broken {
@@ -627,7 +639,12 @@ impl<'connection> OwnerTransaction<'connection> {
                 log!("the domain refused the native work continuation of {task_id}: {}: the observation commits without another input",refusal.message);
                 continue;
             }
-            if let Command::RecordTurnBoundary { task_id, generation, turn, failure, failed } = &envelope.command {
+            let ended = match &envelope.command {
+                Command::RecordTurnBoundary { task_id, generation, turn, failure, failed } => Some((task_id, generation, turn, failure.clone(), failed.clone())),
+                Command::RecordNativeCut { task_id, generation, turn, cut, .. } => Some((task_id, generation, turn, None, Some(cut.code()))),
+                _ => None,
+            };
+            if let Some((task_id, generation, turn, failure, failed)) = ended {
                 let hold = failure.as_ref()
                     .filter(|failure| alondra_domain_model::classify_sdk(&failure.error, failure.status).and_then(alondra_domain_model::ProviderHold::for_failure).is_some())
                     .map(|failure| CommandEnvelope {

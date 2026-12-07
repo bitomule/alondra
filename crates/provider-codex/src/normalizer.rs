@@ -60,6 +60,8 @@ struct Checkpoint {
     /// next, and anything else ends the turn without a result.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     idled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reviewed: Option<Reviewed>,
     /// Written while Alondra followed Code Mode scripts as work: read from older checkpoints, never written.
     #[serde(default, skip_serializing)]
     code_cells: Option<IgnoredAny>,
@@ -70,6 +72,23 @@ struct Checkpoint {
 }
 /// Work keys of the scripts older releases opened; they end on the first observation after an upgrade.
 const LEGACY_CELL_WORK: &str = "code-cell:";
+/// What Codex's approval reviewer did during the open turn: the actions it refused, and whether it
+/// warned that it stops the turn for refusing too many.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Reviewed {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    stopping: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    denied: Vec<String>,
+}
+impl Reviewed {
+    fn refused(&mut self, action: String) {
+        if self.denied.len() < DENIED_KEPT && !self.denied.contains(&action) { self.denied.push(action); }
+    }
+}
+const DENIED_KEPT: usize = 16;
+const DENIED_CHARS: usize = 200;
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PlanAcceptance { epoch: u64, request: String, client: String }
@@ -299,6 +318,15 @@ fn fold(batch: &OrderedObservation, state: &mut Checkpoint, method: &str, params
                 }
             }
         }
+        "guardianWarning" => if state.turn.is_some() { state.reviewed.get_or_insert_default().stopping = true; },
+        "item/autoApprovalReview/completed" => {
+            if state.turn.is_some() && string(params, "turnId") == state.turn.as_deref()
+                && matches!(params.pointer("/review/status").and_then(Value::as_str), Some("denied" | "aborted"))
+                && let Some(action) = params.get("action").and_then(reviewed_action)
+            {
+                state.reviewed.get_or_insert_default().refused(action);
+            }
+        }
         "turn/completed" => {
             let id = params.pointer("/turn/id").and_then(Value::as_str);
             if let Some(turn) = id && state.turn.as_deref() != Some(turn) && let Some(client) = state.accepted.remove(turn) {
@@ -310,7 +338,7 @@ fn fold(batch: &OrderedObservation, state: &mut Checkpoint, method: &str, params
                 let status = params.pointer("/turn/status").and_then(Value::as_str).unwrap_or("");
                 let outcome = match status {
                     "completed" => Some(TurnOutcome::Completed),
-                    "interrupted" => Some(TurnOutcome::Interrupted),
+                    "interrupted" => Some(interrupted_outcome(params.get("turn").unwrap_or(&Value::Null), state.reviewed.take())),
                     "failed" => Some(failed_outcome(params.get("turn").unwrap_or(&Value::Null), state.thread.as_deref().is_some_and(|thread| string(params, "threadId") == Some(thread)))),
                     _ => None,
                 };
@@ -381,6 +409,12 @@ fn fold(batch: &OrderedObservation, state: &mut Checkpoint, method: &str, params
                 }
             }
             if method == "item/completed" && item_type == "agentMessage" && string(item, "text").is_some() { facts.push(Observation::ModelAnswered); }
+            if method == "item/completed" && string(item, "status") == Some("declined") && state.turn.is_some()
+                && string(params, "turnId").is_none_or(|turn| Some(turn) == state.turn.as_deref())
+                && let Some(action) = declined_item(item)
+            {
+                state.reviewed.get_or_insert_default().refused(action);
+            }
             if method == "item/completed" && item_type == "commandExecution" && item.get("exitCode").and_then(Value::as_i64) == Some(0)
                 && string(item, "command").is_some_and(runs_gh_pr_close)
             {
@@ -410,6 +444,7 @@ fn fold(batch: &OrderedObservation, state: &mut Checkpoint, method: &str, params
 /// what still runs is reconciled with the task's record.
 fn end_turn(batch: &OrderedObservation, state: &mut Checkpoint, outcome: TurnOutcome, facts: &mut Vec<Observation>, disposition: TurnDisposition) -> Result<(), AdapterError> {
     let Some(turn) = state.turn.take() else { return Ok(()) };
+    state.reviewed = None;
     let left: Vec<String> = state.work.iter().filter(|(key, work)| work.turn == turn && !work.background && !key.starts_with("collab:")).map(|(key, _)| key.clone()).collect();
     for key in left { cancel_work(batch, state, &key, facts)?; }
     facts.push(Observation::TurnEnded { turn: native_turn(batch, &state.process, &turn)?, outcome, disposition });
@@ -516,8 +551,70 @@ fn turn_disposition(outcome: &TurnOutcome) -> TurnDisposition {
 
 const CONTEXT_EXCEEDED: &str = "codex_context_exceeded";
 
+/// An interrupted turn Codex's approval reviewer stopped by itself: it warned that it stops the
+/// turn, or the turn says so in its typed error. Any other interruption is just that.
+fn interrupted_outcome(turn: &Value, reviewed: Option<Reviewed>) -> TurnOutcome {
+    let flagged = turn.pointer("/error/codexErrorInfo").and_then(Value::as_str) == Some("tooManyDenials");
+    match reviewed {
+        Some(reviewed) if reviewed.stopping || flagged => TurnOutcome::ReviewerStopped { denied: reviewed.denied },
+        None if flagged => TurnOutcome::ReviewerStopped { denied: vec![] },
+        _ => TurnOutcome::Interrupted,
+    }
+}
+
+/// The action the approval reviewer refused, as the node reads it: the command, the files or the
+/// tool, never the reviewer's own words.
+fn reviewed_action(action: &Value) -> Option<String> {
+    let joined = |key: &str| action.get(key).and_then(Value::as_array).map(|values| values.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" "));
+    let text = match string(action, "type")? {
+        "command" => string(action, "command")?.to_owned(),
+        "execve" => joined("argv").filter(|argv| !argv.is_empty()).or_else(|| string(action, "program").map(str::to_owned))?,
+        "applyPatch" => format!("edit {}", joined("files")?),
+        "networkAccess" => format!("network access to {}", string(action, "target")?),
+        "mcpToolCall" => format!("{} tool {}", string(action, "server")?, string(action, "toolName")?),
+        "writeStdin" => "input to a running command".into(),
+        "requestPermissions" => "more permissions".into(),
+        _ => return None,
+    };
+    described(text)
+}
+
+/// A command or file change Codex declined to run.
+fn declined_item(item: &Value) -> Option<String> {
+    match string(item, "type")? {
+        "commandExecution" => described(string(item, "command")?.to_owned()),
+        "fileChange" => {
+            let files: Vec<&str> = item.get("changes").and_then(Value::as_array)?.iter().filter_map(|change| string(change, "path")).collect();
+            described(format!("edit {}", files.join(" ")))
+        }
+        _ => None,
+    }
+}
+
+fn described(text: String) -> Option<String> {
+    let text = text.trim();
+    (!text.is_empty()).then(|| text.chars().take(DENIED_CHARS).collect())
+}
+
+/// A failure Codex gave up on that passes by itself: an overloaded server, or a connection that
+/// failed or dropped. One the server answered with a refusal of the request (a 4xx other than a
+/// timeout), a usage limit among them, does not pass by trying again.
+fn transient_failure(info: &Value) -> Option<String> {
+    if info.as_str() == Some("serverOverloaded") { return Some("serverOverloaded".into()); }
+    let object = info.as_object().filter(|object| object.len() == 1)?;
+    let (kind, detail) = object.iter().next()?;
+    let refused = detail.get("httpStatusCode").and_then(Value::as_u64).is_some_and(|status| (400..500).contains(&status) && status != 408);
+    match kind.as_str() {
+        "httpConnectionFailed" | "responseStreamConnectionFailed" | "responseStreamDisconnected" | "responseTooManyFailedAttempts" if !refused => Some(kind.clone()),
+        _ => None,
+    }
+}
+
 fn failed_outcome(turn: &Value, scoped: bool) -> TurnOutcome {
     let error = turn.get("error").unwrap_or(&Value::Null);
+    if let Some(code) = error.get("codexErrorInfo").and_then(transient_failure) {
+        return TurnOutcome::Transient { code };
+    }
     match error.get("codexErrorInfo").and_then(Value::as_str) {
         Some("badRequest") if scoped => TurnOutcome::Failed { code: "codex_request_rejected".into() },
         Some("contextWindowExceeded") if scoped => TurnOutcome::Failed { code: CONTEXT_EXCEEDED.into() },
@@ -840,7 +937,7 @@ mod tests {
                 else { assert!(facts.is_empty()); assert_eq!(state.turn.as_deref(), Some("turn")); }
             }
         }
-        for kind in [json!("other"), json!("serverOverloaded"), json!({"httpConnectionFailed":{"httpStatusCode":400}})] {
+        for kind in [json!("other"), json!({"httpConnectionFailed":{"httpStatusCode":400}})] {
             assert!(matches!(failed_outcome(&json!({"error":{"codexErrorInfo":kind,"message":"Model not found or quota exceeded"}}), true), TurnOutcome::Failed { code } if code == "codex_turn_failed"));
         }
         assert!(matches!(failed_outcome(&json!({"error":{"codexErrorInfo":"badRequest"}}), false), TurnOutcome::Failed { code } if code == "codex_turn_failed"));
@@ -968,6 +1065,61 @@ mod tests {
         let state=Checkpoint{cursor:3,blocked_policy:Some("Restore the original native account".into()),..Default::default()};let bytes=serde_json::to_vec(&state).unwrap();
         assert_eq!(blocked_policy(&bytes).as_deref(),Some("Restore the original native account"));assert!(live_scope(&bytes).is_none(),"blocked initial auth never fabricates a native thread");
         let legacy:Checkpoint=serde_json::from_slice(br#"{"cursor":0,"initialized":false,"thread":null,"turn":null,"work":{},"asked":{},"continuation":null}"#).unwrap();assert!(legacy.blocked_policy.is_none());
+    }
+
+    fn ended(state: &mut Checkpoint, events: &[(&str, Value)]) -> TurnOutcome {
+        let mut facts = vec![];
+        for (method, params) in events { fold(&batch(), state, method, params, &mut facts, |_| invalid()).unwrap(); }
+        match facts.last() { Some(Observation::TurnEnded { outcome, .. }) => outcome.clone(), other => panic!("{other:?}") }
+    }
+    fn open_turn() -> Checkpoint { Checkpoint { thread: Some("root".into()), turn: Some("t1".into()), ..Checkpoint::default() } }
+    #[test]
+    fn a_turn_the_approval_reviewer_stops_ends_as_stopped_by_it_with_the_refused_actions() {
+        let review = |status: &str, action: Value| ("item/autoApprovalReview/completed", json!({"threadId":"root","turnId":"t1","reviewId":"r","targetItemId":null,"startedAtMs":1,"completedAtMs":2,"decisionSource":"agent","review":{"status":status,"riskLevel":"high","userAuthorization":null,"rationale":"not authorized"},"action":action}));
+        let events = [
+            review("denied", json!({"type":"command","source":"shell","command":"docker system prune -af","cwd":"/work"})),
+            ("item/completed", json!({"threadId":"root","turnId":"t1","item":{"type":"commandExecution","id":"c1","command":"docker system prune -af","status":"declined"}})),
+            review("approved", json!({"type":"command","source":"shell","command":"ls","cwd":"/work"})),
+            review("denied", json!({"type":"execve","source":"shell","program":"/bin/rm","argv":["rm","-rf","/work/build"],"cwd":"/work"})),
+            review("aborted", json!({"type":"networkAccess","target":"https://example.com","host":"example.com","protocol":"https","port":443})),
+            ("guardianWarning", json!({"threadId":"root","message":"Automatic approval review rejected too many approval requests for this turn; interrupting the turn"})),
+            ("turn/completed", json!({"threadId":"root","turn":{"id":"t1","status":"interrupted","error":null}})),
+        ];
+        let denied = vec!["docker system prune -af".to_owned(), "rm -rf /work/build".into(), "network access to https://example.com".into()];
+        assert_eq!(ended(&mut open_turn(), &events), TurnOutcome::ReviewerStopped { denied: denied.clone() });
+        let strict = ("turn/completed", json!({"threadId":"root","turn":{"id":"t1","status":"interrupted","error":{"message":"","codexErrorInfo":"tooManyDenials","additionalDetails":null}}}));
+        assert_eq!(ended(&mut open_turn(), &[events[0].clone(), strict.clone()]), TurnOutcome::ReviewerStopped { denied: vec![denied[0].clone()] }, "the typed error proves it without the warning");
+        assert_eq!(ended(&mut open_turn(), &[strict]), TurnOutcome::ReviewerStopped { denied: vec![] });
+        let mut state = open_turn();
+        assert!(matches!(ended(&mut state, &events), TurnOutcome::ReviewerStopped { .. }));
+        assert!(state.reviewed.is_none(), "what the reviewer did ends with its turn");
+    }
+    #[test]
+    fn an_interrupted_turn_without_the_reviewer_stopping_it_is_only_interrupted() {
+        let interrupted = ("turn/completed", json!({"threadId":"root","turn":{"id":"t1","status":"interrupted","error":null}}));
+        assert_eq!(ended(&mut open_turn(), &[interrupted.clone()]), TurnOutcome::Interrupted);
+        let denied_only = ("item/autoApprovalReview/completed", json!({"threadId":"root","turnId":"t1","review":{"status":"denied"},"action":{"type":"command","command":"make deploy"}}));
+        assert_eq!(ended(&mut open_turn(), &[denied_only, interrupted.clone()]), TurnOutcome::Interrupted, "a refusal alone does not say the reviewer stopped the turn");
+        let earlier = ("item/autoApprovalReview/completed", json!({"threadId":"root","turnId":"t0","review":{"status":"denied"},"action":{"type":"command","command":"make deploy"}}));
+        let mut state = open_turn();
+        assert_eq!(ended(&mut state, &[earlier, ("guardianWarning", json!({"threadId":"other","message":"x"})), interrupted]), TurnOutcome::Interrupted, "another turn's review and another thread's warning are not this turn's");
+    }
+    #[test]
+    fn failures_codex_gave_up_on_that_pass_by_themselves_end_as_transient() {
+        let failed = |info: Value| ("turn/completed", json!({"threadId":"root","turn":{"id":"t1","status":"failed","error":{"message":"anything","codexErrorInfo":info,"additionalDetails":null}}}));
+        for (info, code) in [
+            (json!("serverOverloaded"), "serverOverloaded"),
+            (json!({"httpConnectionFailed":{"httpStatusCode":null}}), "httpConnectionFailed"),
+            (json!({"responseStreamConnectionFailed":{"httpStatusCode":502}}), "responseStreamConnectionFailed"),
+            (json!({"responseStreamDisconnected":{"httpStatusCode":null}}), "responseStreamDisconnected"),
+            (json!({"responseTooManyFailedAttempts":{"httpStatusCode":503}}), "responseTooManyFailedAttempts"),
+            (json!({"responseTooManyFailedAttempts":{"httpStatusCode":null}}), "responseTooManyFailedAttempts"),
+        ] {
+            assert_eq!(ended(&mut open_turn(), &[failed(info.clone())]), TurnOutcome::Transient { code: code.into() }, "{info}");
+        }
+        for info in [json!({"responseTooManyFailedAttempts":{"httpStatusCode":429}}), json!({"httpConnectionFailed":{"httpStatusCode":401}}), json!("internalServerError"), json!({"activeTurnNotSteerable":{"turnKind":"review"}}), json!("other")] {
+            assert_eq!(ended(&mut open_turn(), &[failed(info.clone())]), TurnOutcome::Failed { code: "codex_turn_failed".into() }, "{info}");
+        }
     }
 
 }

@@ -325,6 +325,17 @@ pub trait SdkApi: Send + Sync {
         expected_selection: &str,
         authorize: Box<dyn FnOnce() -> Result<(), DomainError> + '_>,
     ) -> Result<Value, DomainError>;
+    /// Moves `task` to the Claude account the user's distribution picks among those that can take
+    /// it; none can when no Claude account is connected and signed in.
+    fn move_to_claude(
+        &self,
+        runtime: &dyn Runtime,
+        home: &Path,
+        actor: &Actor,
+        task: &TaskId,
+        expected_selection: &str,
+        authorize: Box<dyn FnOnce() -> Result<(), DomainError> + '_>,
+    ) -> Result<Value, DomainError>;
     /// What the move to the Agent SDK does with each task in progress, one row each; it changes
     /// nothing.
     fn handover_rows(&self, runtime: &dyn Runtime) -> anyhow::Result<Vec<Value>>;

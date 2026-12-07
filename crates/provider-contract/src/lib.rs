@@ -428,8 +428,14 @@ pub enum TurnDisposition {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TurnOutcome {
     Completed,
-    /// Stopped because Alondra asked the provider to interrupt it.
+    /// Stopped as interrupted. Alondra may have asked for it; the domain knows whether it did.
     Interrupted,
+    /// Interrupted after the provider's own approval reviewer refused these actions and stopped
+    /// the turn by itself.
+    ReviewerStopped { denied: Vec<String> },
+    /// The provider gave up on a failure that passes, such as an overloaded server or a dropped
+    /// connection: `code` names it.
+    Transient { code: String },
     /// A Claude API error ended it, past Claude Code's own retries.
     ApiFailed(ApiFailure),
     /// Claude Code ended it as failed with `code`, such as `error_max_turns`, known or not.

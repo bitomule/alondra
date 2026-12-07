@@ -1,7 +1,8 @@
 //! The server's clock for snoozed cards: it wakes at the nearest return time, brings back every
 //! card already due when the daemon starts, and looks again after each committed change of the
 //! cards and each change of the Mac's clock or time zone. A return time is an absolute instant,
-//! so a new time zone never moves one; the clock only re-reads it against the present.
+//! so a new time zone never moves one; the clock only re-reads it against the present. The same
+//! clock ends the waits of Codex turns a failure that passes ended, so they go on.
 use crate::domain_schedule_runner::execute_system;
 use alondra_domain_model::{Command, DomainEffect};
 use alondra_engine_ports::Runtime;
@@ -57,6 +58,14 @@ fn changed(open: bool, changes: &mut tokio::sync::watch::Receiver<ClockChange>) 
     if open { ClockWake::Changed(*changes.borrow_and_update()) } else { ClockWake::Closed }
 }
 
+/// Sends on the Codex turns whose wait after a failure that passes is over at `now`.
+fn retry_due(domain: &dyn Runtime, now: i64) -> anyhow::Result<()> {
+    if domain.read().state().next_native_retry().is_some_and(|due| due <= now) {
+        execute_system(domain, Command::RetryNativeTurns { now })?;
+    }
+    Ok(())
+}
+
 /// Brings back the snoozed cards already due at `now`; how many came back.
 fn return_due(domain: &dyn Runtime, now: i64) -> anyhow::Result<usize> {
     let outcome = execute_system(domain, Command::ResurfaceDueCards { now })?;
@@ -66,7 +75,15 @@ fn return_due(domain: &dyn Runtime, now: i64) -> anyhow::Result<usize> {
 pub(crate) async fn run_with<C: Clock>(domain: Arc<dyn Runtime>, mut clock: C) {
     let mut commits = domain.subscribe();
     loop {
-        let failed = match return_due(&*domain, clock.now()) {
+        let now = clock.now();
+        let retried = match retry_due(&*domain, now) {
+            Ok(()) => true,
+            Err(error) => {
+                log!("could not send on the Codex turns whose wait is over: {error}");
+                false
+            }
+        };
+        let failed = match return_due(&*domain, now) {
             Ok(0) => false,
             Ok(returned) => {
                 log!("{returned} snoozed cards came back");
@@ -78,7 +95,9 @@ pub(crate) async fn run_with<C: Clock>(domain: Arc<dyn Runtime>, mut clock: C) {
             }
         };
         commits.borrow_and_update();
-        let deadline = if failed { None } else { domain.read().index().next_snoozed_until() };
+        let snoozed = if failed { None } else { domain.read().index().next_snoozed_until() };
+        let retry = if retried { domain.read().state().next_native_retry() } else { None };
+        let deadline = [snoozed, retry].into_iter().flatten().min();
         tokio::select! {
             result = commits.changed() => if result.is_err() { return },
             wake = clock.wait(deadline) => if wake == ClockWake::Closed { return },

@@ -100,6 +100,8 @@ fn outcome_text(outcome: &TurnOutcome) -> String {
     match outcome {
         TurnOutcome::Completed => "Completed".into(),
         TurnOutcome::Interrupted => "Interrupted".into(),
+        TurnOutcome::ReviewerStopped { denied } => format!("ReviewerStopped({})", denied.join("|")),
+        TurnOutcome::Transient { code } => format!("Transient({code})"),
         TurnOutcome::Failed { code } => format!("Failed({code})"),
         TurnOutcome::ApiFailed(failure) => format!(
             "ApiFailed({}, status={}, resets={})",

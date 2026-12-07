@@ -168,6 +168,9 @@ impl DomainState {
         }
         let user_paused = lifecycle.cards().iter()
             .any(|(card, reason)| *reason == WaitReason::Pause && lifecycle.card_owner(card) == Some(Owner::User) && self.node_pause_card(card));
+        if lifecycle.awaits() == Some(&Await::Instruction) && self.retries_native_turn(&task.id) {
+            return Situation::Waiting(WaitsFor::ProviderApi).into();
+        }
         if user_paused || lifecycle.awaits() == Some(&Await::Instruction) {
             return Situation::Paused.into();
         }

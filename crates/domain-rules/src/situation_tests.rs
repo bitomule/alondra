@@ -163,6 +163,29 @@ proptest! {
     }
 
     #[test]
+    fn a_task_never_waits_on_its_provider_without_something_that_ends_the_wait(history in histories()) {
+        each_state(&history, |s, index| {
+            let next = s.next_native_retry();
+            for task in s.tasks.values().filter(|task| !task.state.terminal()) {
+                let shown = situation(index, &task.id);
+                let retrying = s.retries_native_turn(&task.id);
+                let held = s.claude_held().iter().any(|held| held.task == task.id);
+                if shown == Situation::Waiting(WaitsFor::ProviderApi) && !retrying && !held {
+                    return Err(format!("{} waits on its provider with nothing that ends the wait", task.id));
+                }
+                if retrying && next.is_none() {
+                    return Err(format!("{} waits out a failure with no time to go on", task.id));
+                }
+                let paused = s.lifecycle_of(&task.id).is_ok_and(|lifecycle| lifecycle.held_by_pause());
+                if retrying && shown == Situation::Paused && !paused {
+                    return Err(format!("{} reads paused with nothing pausing it while Alondra tries it again", task.id));
+                }
+            }
+            Ok(())
+        })?;
+    }
+
+    #[test]
     fn working_means_a_turn_or_work_of_its_own(history in histories()) {
         each_state(&history, |s, index| {
             let lifecycle = s.lifecycle_of(&SDK.into()).map_err(|error| error.message)?;

@@ -1737,6 +1737,7 @@ impl DomainState {
             | Command::AdmitExecution { task_id, .. }
             | Command::RecordRuntimeFacts { task_id, .. }
             | Command::RecordTurnBoundary { task_id, .. }
+            | Command::RecordNativeCut { task_id, .. }
             | Command::RecordClaudeHold { task_id, .. }
             | Command::RecordHostEnded { task_id, .. }
             | Command::DeferTaskMove { task_id, .. }
