@@ -1,7 +1,7 @@
 +++
 id = "ended-journals-are-summarized"
 title = "An ended task's lifecycle can be rebuilt from its summary"
-status = "proposed"
+status = "accepted"
 date = "2026-12-07"
 supersedes = []
 superseded_by = ""
