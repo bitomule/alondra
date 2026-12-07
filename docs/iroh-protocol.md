@@ -68,7 +68,7 @@ in `iroh-terminals.json`. Only a Mac that announces `iroh_node_proof` in `/route
 an older one refuses a hello with fields it does not know, so a client never sends it there.
 
 The Mac answers `{"ok": true}`, or `{"error": "unauthorized"}` and closes the connection with
-application code 1. A connection without a valid hello within 10 seconds is closed with code 2.
+application code 1. A connection without a valid hello within 5 seconds is closed with code 2.
 A device revoked on this Mac but still remembered is let in, so its first request is told,
 sealed, that it was revoked.
 
@@ -118,8 +118,15 @@ on the relay and moves to a direct path once iroh finds one. Three things make i
 
 ## Limits
 
-32 streams at a time per connection (unidirectional streams are not accepted) and 64
-connections per Mac; another connection is closed with code 3.
+32 streams at a time per connection (unidirectional streams are not accepted).
+
+- 16 connections waiting for their hello; a new one closes the oldest waiting one with code 3.
+- 4 connections per approved device; its fifth closes its oldest with code 3.
+- 64 connections of approved devices per Mac; once full, a new connection is closed with code 3
+  instead of answering its hello.
+- A device revoked here that proves its hello gets one request answered, the sealed
+  `device_revoked`, and the connection then closes with code 1. An open connection whose device
+  stops being approved closes the same way after that answer.
 
 ## The Mac's `service.toml`
 

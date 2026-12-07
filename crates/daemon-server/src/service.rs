@@ -86,6 +86,13 @@ impl std::fmt::Display for ReusedRequestId {
 
 impl std::error::Error for ReusedRequestId {}
 
+/// How a device that proved an iroh hello stands on this Mac.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum IrohStanding {
+    Approved,
+    Revoked,
+}
+
 /// Why the direct transport refused an envelope; it maps to the HTTP status.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum DirectRefusal {
@@ -1024,17 +1031,18 @@ impl Service {
         });
     }
 
-    /// Whether `device_id` signed this iroh connection's hello with the key paired here. A
-    /// revoked device that proves itself is let in too: its first request is then told, sealed,
-    /// that it was revoked, as on the direct listener.
-    pub(crate) fn iroh_hello_proven(&self, device_id: &str, signature: &str, device_endpoint: &[u8; 32]) -> bool {
-        let approved = self
-            .devices
-            .get(device_id)
-            .filter(|device| self.require_device_approval(device_id, device, Transport::Direct).is_ok())
-            .map(|device| device.signing);
-        let Some(key) = approved.or_else(|| self.revoked.signing_key(device_id)) else {
-            return false;
+    /// Whether `device_id` signed this iroh connection's hello with the key paired here, and
+    /// whether that device is still approved. A revoked device that proves itself is let in too:
+    /// its first request is then told, sealed, that it was revoked, as on the direct listener.
+    pub(crate) fn iroh_hello_proven(
+        &self,
+        device_id: &str,
+        signature: &str,
+        device_endpoint: &[u8; 32],
+    ) -> Option<IrohStanding> {
+        let (key, standing) = match self.approved_signing(device_id) {
+            Some(key) => (key, IrohStanding::Approved),
+            None => (self.revoked.signing_key(device_id)?, IrohStanding::Revoked),
         };
         alondra_e2e::verify_iroh_hello(
             &key,
@@ -1045,6 +1053,18 @@ impl Service {
             self.iroh_key.public().as_bytes(),
         )
         .is_ok()
+        .then_some(standing)
+    }
+
+    pub(crate) fn iroh_device_approved(&self, device_id: &str) -> bool {
+        self.approved_signing(device_id).is_some()
+    }
+
+    fn approved_signing(&self, device_id: &str) -> Option<VerifyingKey> {
+        self.devices
+            .get(device_id)
+            .filter(|device| self.require_device_approval(device_id, device, Transport::Direct).is_ok())
+            .map(|device| device.signing)
     }
 
     pub(crate) fn signing_key(&self) -> &SigningKey {
