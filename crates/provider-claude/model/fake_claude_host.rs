@@ -135,6 +135,8 @@ struct World {
     weekly_used: BTreeMap<String, f64>,
     /// Tasks no new host can start for.
     unstartable: BTreeSet<String>,
+    /// The tasks whose hosts' Claude exits as soon as it starts, in any session.
+    broken: BTreeSet<String>,
     /// How many tokens each session's conversation holds, for the tasks whose answers report what
     /// their requests cost; the hosts of other tasks report nothing.
     conversations: BTreeMap<String, u64>,
@@ -474,6 +476,16 @@ impl ClaudeModel {
         }
     }
 
+    /// Claude exits as soon as a host of `task` starts it, resuming a session or not, from now on.
+    pub fn set_claude_broken(&self, task: &str, broken: bool) {
+        let mut world = lock(&self.0.world);
+        if broken {
+            world.broken.insert(task.to_owned());
+        } else {
+            world.broken.remove(task);
+        }
+    }
+
     pub fn set_startable(&self, task: &str, startable: bool) {
         let mut world = lock(&self.0.world);
         if startable {
@@ -607,12 +619,21 @@ impl ClaudeModel {
     /// Claude's profile loses the history of every session of `task`, as when its transcripts are
     /// deleted: a host that resumes one of them fails before Claude starts.
     pub fn forget_history(&self, task: &str) -> Result<(), String> {
+        self.forget_sessions(task, true)
+    }
+
+    /// Claude can no longer open any session of `task`, though its transcripts are still where
+    /// Claude Code keeps them: a host that resumes one fails before Claude starts.
+    pub fn forget_sessions(&self, task: &str, delete_transcripts: bool) -> Result<(), String> {
         let hosts = self.hosts_of(task);
         if hosts.is_empty() {
             return Err(format!("no host of {task} ever ran"));
         }
         for host in hosts {
             self.forget(&host.session);
+            if !delete_transcripts {
+                continue;
+            }
             let Some((transcript, _)) = Self::transcript_of(&host) else { continue };
             match std::fs::remove_file(&transcript) {
                 Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(format!("{}: {error}", transcript.display())),
@@ -725,9 +746,10 @@ impl ClaudeModel {
         state.turns = Some(lock(&self.0.world).turns);
         let session = host.session.to_lowercase();
         let history = lock(&self.0.sessions).get(&session).copied().unwrap_or_default();
-        if host.resumes && lock(&self.0.forgotten).contains(&session) {
+        let broken = lock(&self.0.world).broken.contains(&host.task);
+        if broken || (host.resumes && lock(&self.0.forgotten).contains(&session)) {
             state.native_ended = true;
-            let said = format!("RuntimeError: No conversation found with session ID: {session}\n");
+            let said = if broken { "RuntimeError: Claude exited before it started\n".to_owned() } else { format!("RuntimeError: No conversation found with session ID: {session}\n") };
             host.write_errors(&said);
             self.event(host, state, json!({"type": "sdk", "kind": "diagnostic", "native": {}, "payload": {"source": "stderr", "text": said, "truncated_at_bytes": 16_384}, "failures": []}));
             self.event(host, state, json!({"type": "process_exited", "exit_code": 1, "signal": null}));

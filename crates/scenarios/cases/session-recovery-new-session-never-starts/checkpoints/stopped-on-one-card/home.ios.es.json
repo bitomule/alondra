@@ -1,0 +1,687 @@
+{
+  "client": "ios",
+  "cursor": "<cursor>",
+  "data_epoch": "<data_epoch>",
+  "first_cards": [
+    {
+      "client": "ios",
+      "cursor": "<cursor>",
+      "data_epoch": "<data_epoch>",
+      "key": "card:host-lost-t1-42",
+      "protocol": 1,
+      "sections": [
+        {
+          "collapsed": false,
+          "id": "card",
+          "items": [
+            {
+              "actions": [
+                {
+                  "attachments": false,
+                  "enabled": true,
+                  "id": "ans:host-lost-t1-42@<revision>",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "label": "★ Cancelar la tarea",
+                  "option_id": "cancel_task",
+                  "presentation": "button",
+                  "resolves_card": true,
+                  "role": "advance",
+                  "stamp": "Respondida",
+                  "style": "primary"
+                }
+              ],
+              "content_row": {
+                "icon": "warning",
+                "kind": "diagnosis",
+                "label": "Diagnóstico",
+                "summary": "Claude did not start in its session in 4 new hosts in a row"
+              },
+              "context": [
+                {
+                  "icon": "task",
+                  "link": {
+                    "key": "task:t1",
+                    "kind": "view"
+                  },
+                  "state": {
+                    "text": "Te necesita",
+                    "tone": "warning"
+                  },
+                  "text": "Add the CSV export"
+                }
+              ],
+              "detail": "included",
+              "eyebrow": {
+                "text": "Problema",
+                "tone": "critical"
+              },
+              "icon": "warning",
+              "id": "host-lost-t1-42",
+              "kind": "problem",
+              "link": {
+                "key": "card:host-lost-t1-42",
+                "kind": "view"
+              },
+              "meta": "Alondra",
+              "need": "Resuelve el problema",
+              "reply": {
+                "attachments": true,
+                "enabled": true,
+                "id": "reply:host-lost-t1-42@<revision>",
+                "input": {
+                  "kind": "text",
+                  "multiline": true,
+                  "placeholder": "Responder a Add the CSV export…",
+                  "required": true
+                },
+                "label": "Responder",
+                "presentation": "button",
+                "resolves_card": true,
+                "role": "neutral",
+                "stamp": "Respondiste",
+                "style": "secondary"
+              },
+              "state": {
+                "text": "Bloquea a Add the CSV export",
+                "tone": "warning"
+              },
+              "subtitle": "Alondra empezó una sesión nueva con todo su contexto y Claude tampoco arrancó en 4 intentos seguidos en la cuenta «Default». Inicia sesión en otra cuenta de Claude para poder pasarla a ella.",
+              "timestamps": [
+                {
+                  "at": "2026-11-15T09:00:43.000+00:00",
+                  "format": "relative",
+                  "role": "created"
+                }
+              ],
+              "title": "«Add the CSV export» se paró: Claude no arranca ni en una sesión nueva",
+              "title_is_separate": true,
+              "type": "card",
+              "why": "Alondra empezó una sesión nueva con todo su contexto y Claude tampoco arrancó en 4 intentos seguidos en la cuenta «Default». Inicia sesión en otra cuenta de Claude para poder pasarla a ella."
+            }
+          ]
+        },
+        {
+          "collapsed": false,
+          "id": "content",
+          "items": [
+            {
+              "commentable": false,
+              "text": "Claude did not start in its session in 4 new hosts in a row",
+              "truncated": false,
+              "type": "markdown"
+            },
+            {
+              "commentable": false,
+              "text": "Cancelar la tarea\n\nLa tarea termina y se cierra su ejecución",
+              "truncated": false,
+              "type": "markdown"
+            }
+          ]
+        },
+        {
+          "collapsed": false,
+          "id": "context",
+          "items": [
+            {
+              "items": [
+                {
+                  "label": "Tarea",
+                  "link": {
+                    "key": "task:t1",
+                    "kind": "view"
+                  },
+                  "value": "Add the CSV export"
+                }
+              ],
+              "type": "facts"
+            }
+          ],
+          "title": "Contexto"
+        }
+      ],
+      "status": {
+        "badge": 2,
+        "counts": [
+          {
+            "id": "inbox",
+            "label": "Bandeja",
+            "value": 2
+          },
+          {
+            "id": "tasks",
+            "label": "Tareas",
+            "value": 1
+          },
+          {
+            "id": "working",
+            "label": "trabajando",
+            "value": 0
+          },
+          {
+            "id": "needs_you",
+            "label": "esperando por ti",
+            "value": 1
+          },
+          {
+            "id": "paused",
+            "label": "en pausa",
+            "value": 0
+          },
+          {
+            "id": "other_waiting",
+            "label": "en espera",
+            "value": 0
+          }
+        ],
+        "gauges": [
+          {
+            "detail": "Puedes seguir: Claude tiene margen",
+            "id": "usage",
+            "label": "Claude",
+            "level": "calm",
+            "parts": [
+              {
+                "detail": "Le queda el 90 % de la semana",
+                "group": "Claude",
+                "label": "Default",
+                "level": "calm",
+                "lines": [
+                  "Le queda el 90 % de la semana"
+                ],
+                "text": "con margen",
+                "value": 0.9
+              }
+            ],
+            "text": "con margen",
+            "value": 0.8
+          },
+          {
+            "id": "memory",
+            "label": "RAM",
+            "level": "calm",
+            "text": "25%",
+            "value": 0.25
+          },
+          {
+            "id": "cpu",
+            "label": "CPU",
+            "level": "calm",
+            "text": "5%",
+            "value": 0.05
+          },
+          {
+            "id": "disk",
+            "label": "Disco",
+            "level": "calm",
+            "text": "550 GB libres",
+            "value": 0.5
+          }
+        ],
+        "orchestrator": {
+          "text": "inactivo",
+          "tone": "neutral"
+        },
+        "summary": "1 pregunta · 1 por leer · 0 tareas trabajando",
+        "summary_parts": [
+          {
+            "count": 1,
+            "id": "questions",
+            "one": "{count} pregunta",
+            "other": "{count} preguntas"
+          },
+          {
+            "count": 1,
+            "id": "to_read",
+            "one": "{count} por leer",
+            "other": "{count} por leer"
+          },
+          {
+            "count": 0,
+            "id": "working",
+            "one": "{count} tarea trabajando",
+            "other": "{count} tareas trabajando"
+          }
+        ],
+        "version": "<version>"
+      },
+      "title": "«Add the CSV export» se paró: Claude no arranca ni en una sesión nueva",
+      "version": "<version>",
+      "view": "card"
+    },
+    {
+      "client": "ios",
+      "cursor": "<cursor>",
+      "data_epoch": "<data_epoch>",
+      "key": "card:d1",
+      "protocol": 1,
+      "sections": [
+        {
+          "collapsed": false,
+          "id": "card",
+          "items": [
+            {
+              "actions": [
+                {
+                  "attachments": false,
+                  "confirm": {
+                    "button": "Hacer merge igualmente",
+                    "cancel": "Esperar",
+                    "message": "Esta tarea recibió un mensaje tuyo después de abrir el PR y aún lo está atendiendo. Si haces merge, puede que no incluya lo que pediste y haga falta otro PR.",
+                    "title": "¿Hacer merge sin esperar a tu mensaje?"
+                  },
+                  "enabled": true,
+                  "id": "merge:d1@<revision>~anyway_00000000-d1",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "label": "Squash and merge",
+                  "option_id": "squash",
+                  "presentation": "button",
+                  "resolves_card": true,
+                  "role": "advance",
+                  "stamp": "Haciendo merge…",
+                  "style": "primary"
+                }
+              ],
+              "content_row": {
+                "icon": "notice",
+                "kind": "report",
+                "label": "Informe",
+                "summary": "1 punto"
+              },
+              "context": [
+                {
+                  "icon": "task",
+                  "link": {
+                    "key": "task:t1",
+                    "kind": "view"
+                  },
+                  "state": {
+                    "text": "Te necesita",
+                    "tone": "warning"
+                  },
+                  "text": "Add the CSV export"
+                }
+              ],
+              "detail": "included",
+              "eyebrow": {
+                "text": "Revisar · PR #7",
+                "tone": "accent"
+              },
+              "icon": "pull_request",
+              "id": "d1",
+              "kind": "review",
+              "link": {
+                "key": "card:d1",
+                "kind": "view"
+              },
+              "meta": "demo/app · csv-export → main · 1 de 1 correctos",
+              "more": [
+                {
+                  "attachments": false,
+                  "confirm": {
+                    "button": "Cerrar la PR",
+                    "message": "Alondra cierra la PR en GitHub y cancela esta tarea. No se hace merge de nada.",
+                    "title": "¿Cerrar la PR #7 sin hacer merge?"
+                  },
+                  "enabled": true,
+                  "id": "close_unmerged:d1@<revision>",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "label": "Cerrar sin hacer merge",
+                  "presentation": "button",
+                  "resolves_card": true,
+                  "role": "risk",
+                  "stamp": "Cerrando…",
+                  "style": "destructive"
+                },
+                {
+                  "attachments": false,
+                  "enabled": true,
+                  "id": "",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "label": "Abrir en GitHub",
+                  "link": {
+                    "kind": "url",
+                    "url": "https://github.com/demo/app/pull/7"
+                  },
+                  "presentation": "button",
+                  "resolves_card": false,
+                  "role": "neutral",
+                  "style": "plain"
+                }
+              ],
+              "need": "Revisa el resultado",
+              "reply": {
+                "attachments": true,
+                "comments": {
+                  "kind": "diff_lines"
+                },
+                "enabled": true,
+                "id": "changes:github.com/demo/app#7@<revision>~00000000",
+                "input": {
+                  "kind": "text",
+                  "multiline": true,
+                  "placeholder": "Describe los cambios",
+                  "required": true
+                },
+                "label": "Pedir cambios",
+                "link": {
+                  "key": "pull_request:github.com/demo/app#7",
+                  "kind": "view"
+                },
+                "presentation": "button",
+                "resolves_card": true,
+                "role": "neutral",
+                "stamp": "Cambios solicitados",
+                "style": "secondary"
+              },
+              "state": {
+                "text": "Listo para merge",
+                "tone": "success"
+              },
+              "subtitle": "Atendiendo tu mensaje de las 09:00",
+              "timestamps": [
+                {
+                  "at": "2026-11-15T09:00:10.000+00:00",
+                  "format": "relative",
+                  "role": "created"
+                }
+              ],
+              "title": "Review the result",
+              "title_is_separate": true,
+              "type": "card",
+              "why": "Atendiendo tu mensaje de las 09:00"
+            }
+          ]
+        },
+        {
+          "collapsed": false,
+          "id": "description",
+          "items": [
+            {
+              "commentable": false,
+              "text": "Review the result",
+              "truncated": false,
+              "type": "markdown"
+            }
+          ],
+          "title": "Descripción"
+        },
+        {
+          "collapsed": false,
+          "id": "context",
+          "items": [
+            {
+              "items": [
+                {
+                  "label": "Tarea",
+                  "link": {
+                    "key": "task:t1",
+                    "kind": "view"
+                  },
+                  "value": "Add the CSV export"
+                }
+              ],
+              "type": "facts"
+            }
+          ],
+          "title": "Contexto"
+        }
+      ],
+      "status": {
+        "badge": 2,
+        "counts": [
+          {
+            "id": "inbox",
+            "label": "Bandeja",
+            "value": 2
+          },
+          {
+            "id": "tasks",
+            "label": "Tareas",
+            "value": 1
+          },
+          {
+            "id": "working",
+            "label": "trabajando",
+            "value": 0
+          },
+          {
+            "id": "needs_you",
+            "label": "esperando por ti",
+            "value": 1
+          },
+          {
+            "id": "paused",
+            "label": "en pausa",
+            "value": 0
+          },
+          {
+            "id": "other_waiting",
+            "label": "en espera",
+            "value": 0
+          }
+        ],
+        "gauges": [
+          {
+            "detail": "Puedes seguir: Claude tiene margen",
+            "id": "usage",
+            "label": "Claude",
+            "level": "calm",
+            "parts": [
+              {
+                "detail": "Le queda el 90 % de la semana",
+                "group": "Claude",
+                "label": "Default",
+                "level": "calm",
+                "lines": [
+                  "Le queda el 90 % de la semana"
+                ],
+                "text": "con margen",
+                "value": 0.9
+              }
+            ],
+            "text": "con margen",
+            "value": 0.8
+          },
+          {
+            "id": "memory",
+            "label": "RAM",
+            "level": "calm",
+            "text": "25%",
+            "value": 0.25
+          },
+          {
+            "id": "cpu",
+            "label": "CPU",
+            "level": "calm",
+            "text": "5%",
+            "value": 0.05
+          },
+          {
+            "id": "disk",
+            "label": "Disco",
+            "level": "calm",
+            "text": "550 GB libres",
+            "value": 0.5
+          }
+        ],
+        "orchestrator": {
+          "text": "inactivo",
+          "tone": "neutral"
+        },
+        "summary": "1 pregunta · 1 por leer · 0 tareas trabajando",
+        "summary_parts": [
+          {
+            "count": 1,
+            "id": "questions",
+            "one": "{count} pregunta",
+            "other": "{count} preguntas"
+          },
+          {
+            "count": 1,
+            "id": "to_read",
+            "one": "{count} por leer",
+            "other": "{count} por leer"
+          },
+          {
+            "count": 0,
+            "id": "working",
+            "one": "{count} tarea trabajando",
+            "other": "{count} tareas trabajando"
+          }
+        ],
+        "version": "<version>"
+      },
+      "title": "Review the result",
+      "version": "<version>",
+      "view": "card"
+    }
+  ],
+  "key": "home",
+  "protocol": 1,
+  "sections": [
+    {
+      "card_ids": [
+        "host-lost-t1-42",
+        "d1"
+      ],
+      "card_waits": [
+        "question",
+        "review"
+      ],
+      "collapsed": false,
+      "count": 2,
+      "id": "queue",
+      "items": [],
+      "title": "Te espera"
+    }
+  ],
+  "service": {
+    "capabilities": [
+      "account_presentation",
+      "model_selection",
+      "provider_accounts",
+      "spec_fields",
+      "spec_map"
+    ],
+    "version": "<version>",
+    "views_protocol": {
+      "max": 1,
+      "min": 1
+    }
+  },
+  "status": {
+    "badge": 2,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Bandeja",
+        "value": 2
+      },
+      {
+        "id": "tasks",
+        "label": "Tareas",
+        "value": 1
+      },
+      {
+        "id": "working",
+        "label": "trabajando",
+        "value": 0
+      },
+      {
+        "id": "needs_you",
+        "label": "esperando por ti",
+        "value": 1
+      },
+      {
+        "id": "paused",
+        "label": "en pausa",
+        "value": 0
+      },
+      {
+        "id": "other_waiting",
+        "label": "en espera",
+        "value": 0
+      }
+    ],
+    "gauges": [
+      {
+        "detail": "Puedes seguir: Claude tiene margen",
+        "id": "usage",
+        "label": "Claude",
+        "level": "calm",
+        "parts": [
+          {
+            "detail": "Le queda el 90 % de la semana",
+            "group": "Claude",
+            "label": "Default",
+            "level": "calm",
+            "lines": [
+              "Le queda el 90 % de la semana"
+            ],
+            "text": "con margen",
+            "value": 0.9
+          }
+        ],
+        "text": "con margen",
+        "value": 0.8
+      },
+      {
+        "id": "memory",
+        "label": "RAM",
+        "level": "calm",
+        "text": "25%",
+        "value": 0.25
+      },
+      {
+        "id": "cpu",
+        "label": "CPU",
+        "level": "calm",
+        "text": "5%",
+        "value": 0.05
+      },
+      {
+        "id": "disk",
+        "label": "Disco",
+        "level": "calm",
+        "text": "550 GB libres",
+        "value": 0.5
+      }
+    ],
+    "orchestrator": {
+      "text": "inactivo",
+      "tone": "neutral"
+    },
+    "summary": "1 pregunta · 1 por leer · 0 tareas trabajando",
+    "summary_parts": [
+      {
+        "count": 1,
+        "id": "questions",
+        "one": "{count} pregunta",
+        "other": "{count} preguntas"
+      },
+      {
+        "count": 1,
+        "id": "to_read",
+        "one": "{count} por leer",
+        "other": "{count} por leer"
+      },
+      {
+        "count": 0,
+        "id": "working",
+        "one": "{count} tarea trabajando",
+        "other": "{count} tareas trabajando"
+      }
+    ],
+    "version": "<version>"
+  },
+  "version": "<version>",
+  "view": "home"
+}

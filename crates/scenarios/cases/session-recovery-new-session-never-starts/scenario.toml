@@ -1,0 +1,76 @@
+# spec: session-recovery.never-starts/new-session-never-starts-card
+# spec: session-recovery.never-starts/card-without-other-account
+name = "a task whose session Claude never starts in, nor in the new session that replaced it, stops on one card that offers to cancel and never to try again"
+max_virtual = "2h"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "node"
+task = "t1"
+model = "demo-model"
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "csv-export"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 7
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d1"
+prs = [7]
+body = "The CSV export is ready"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "30m"
+
+[[step]]
+do = "session_unopenable"
+task = "t1"
+
+[[step]]
+do = "claude_broken"
+task = "t1"
+
+[[step]]
+do = "tell"
+task = "t1"
+text = "Rename the column to Amount"
+
+[[step]]
+do = "rest"
+max = "1h"
+
+[[step]]
+do = "checkpoint"
+name = "stopped-on-one-card"
+screens = ["home", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t1"
+text = "Claude does not start even in a new session"
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t1"
+text = "Try again"
+present = false

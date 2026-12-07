@@ -9,7 +9,7 @@ use alondra_domain_model::{
     Author, ChecklistMark, DeliveryTarget, DomainError, DomainState, EvidenceKind, Interaction, Scope, TaskId,
 };
 use alondra_engine_ports::worktrees::{
-    Git, Held, LaunchError, Listed, Protected, Repository, TaskWorktree, WorktreeOrigin, Workplace, Worktrees as Port,
+    Git, Held, LaunchError, Listed, Protected, Recreated, Repository, TaskWorktree, WorktreeOrigin, Workplace, Worktrees as Port,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -47,6 +47,8 @@ struct State {
     /// none is one its default branch holds.
     tips: BTreeMap<PathBuf, String>,
     next_commit: u64,
+    /// The checkouts locked for an open task, by their key.
+    locked: BTreeSet<PathBuf>,
 }
 
 fn no_claude_home() -> PathBuf {
@@ -181,6 +183,11 @@ impl Worktrees {
 fn state() -> std::sync::MutexGuard<'static, State> {
     static STATE: std::sync::OnceLock<Mutex<State>> = std::sync::OnceLock::new();
     STATE.get_or_init(Mutex::default).lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Whether the worktree at `top` is locked for its open task.
+pub fn is_locked(top: &Path) -> bool {
+    linked_top(top).is_some_and(|top| state().locked.contains(&key(&top)))
 }
 
 /// Makes `path` a repository's main checkout, with the files already in it committed.
@@ -662,6 +669,38 @@ impl Port for Worktrees {
                 }
             }
             self.isolate(cwd, slug, None, pr_head, root).await.map(|workplace| (workplace, false))
+        })
+    }
+
+    fn lock<'a>(&'a self, dir: &'a Path, _task: &'a str) -> Git<'a, ()> {
+        answer(async move {
+            if let Some(top) = linked_top(dir) {
+                self.state().locked.insert(key(&top));
+            }
+        })
+    }
+
+    fn unlock<'a>(&'a self, dir: &'a Path) -> Git<'a, ()> {
+        answer(async move {
+            if let Some(top) = linked_top(dir) {
+                self.state().locked.remove(&key(&top));
+            }
+        })
+    }
+
+    fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str) -> Git<'a, Result<Recreated, LaunchError>> {
+        answer(async move {
+            let Some((repository, worktree, record)) = self.lost(original, slug) else {
+                return Err(LaunchError::Workspace(format!("{} is not a work folder of {slug} that can be made again", original.display())));
+            };
+            if let Some(record) = &record {
+                ready(&record.root).map_err(LaunchError::Storage)?;
+            }
+            let name = worktree.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let has_branch = self.state().branches.contains(&(canonical(&repository), name.clone())) || repository.join(".git/refs/heads").join(format!("worktree-{name}")).is_file();
+            make_worktree(&repository, &worktree).map_err(LaunchError::Workspace)?;
+            self.state().locked.insert(key(&worktree));
+            Ok(if has_branch { Recreated::FromBranch } else { Recreated::FromBase("main".to_owned()) })
         })
     }
 

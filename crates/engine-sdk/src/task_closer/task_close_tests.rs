@@ -637,3 +637,38 @@ async fn a_paused_task_with_no_pull_request_keeps_its_worktree_when_the_daemon_s
     assert!(world.own.exists());
     assert_eq!(world.record_of(&world.own), None);
 }
+
+// spec: task-close.open-task-lock/existing-worktrees-locked
+#[tokio::test]
+async fn each_start_of_the_daemon_locks_the_worktrees_of_the_tasks_that_are_open() {
+    let world = World::undelivered();
+    assert!(!git::is_locked(&world.own), "the previous version made it unlocked");
+    world.start().await;
+    assert!(git::is_locked(&world.own));
+}
+
+// spec: task-close.open-task-lock/end-unlocks-and-removes
+#[tokio::test]
+async fn a_locked_worktree_of_an_ended_task_is_removed_and_no_longer_locked() {
+    let world = World::undelivered();
+    world.start().await;
+    assert!(git::is_locked(&world.own));
+    world.cancel(user());
+    world.close().await;
+    assert_removed(&world, &world.own).await;
+    assert!(!git::is_locked(&world.own));
+}
+
+// spec: task-close.open-task-lock/kept-worktree-unlocked
+#[tokio::test]
+async fn a_worktree_the_user_keeps_with_unsaved_work_is_unlocked() {
+    let world = World::undelivered();
+    world.start().await;
+    std::fs::write(world.own.join("a.txt"), "a").unwrap();
+    world.cancel(user());
+    world.close().await;
+    world.rig.answer_discard("keep");
+    world.close().await;
+    assert!(world.own.exists());
+    assert!(!git::is_locked(&world.own), "it is the user's from then on");
+}

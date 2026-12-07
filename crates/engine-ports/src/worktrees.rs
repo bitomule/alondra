@@ -27,6 +27,15 @@ pub enum WorktreeOrigin {
     LaunchedIn(PathBuf),
 }
 
+/// How the deleted work folder of a task was made again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Recreated {
+    /// On the task's branch, local or the remote's copy of it.
+    FromBranch,
+    /// On a new branch from the remote's default branch, named here, because the branch was gone.
+    FromBase(String),
+}
+
 /// The folders a task's worktree can never be, whatever git says of them: the user's home and the
 /// projects root, and every folder above them.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -208,6 +217,18 @@ pub trait Worktrees: Send + Sync {
     /// commits no remote has. A commit that is, or comes before, one of `saved` (the heads of
     /// merged pull requests) is saved.
     fn held<'a>(&'a self, top: &'a Path, saved: &'a [String]) -> Git<'a, Result<Held, String>>;
+    /// Makes the work folder of the open task whose id is `slug`, deleted from `original`, again.
+    fn recreate<'a>(&'a self, original: &'a Path, slug: &'a str) -> Git<'a, Result<Recreated, LaunchError>>;
+    /// Locks the worktree at `dir` for the open task `task`, so a cleanup tool cannot remove it
+    /// from under the task.
+    fn lock<'a>(&'a self, _dir: &'a Path, _task: &'a str) -> Git<'a, ()> {
+        Box::pin(async {})
+    }
+    /// Unlocks the worktree at `dir` when Alondra locked it: the task ended and the worktree is
+    /// removed, or left to the user.
+    fn unlock<'a>(&'a self, _dir: &'a Path) -> Git<'a, ()> {
+        Box::pin(async {})
+    }
     /// Deletes the linked worktree at `top`, wherever it is and as it is: never a main checkout.
     fn remove_linked<'a>(&'a self, top: &'a Path) -> Git<'a, Result<TaskWorktree, String>>;
     /// Where a node launched in `cwd` works.

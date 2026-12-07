@@ -1,0 +1,91 @@
+# spec: session-recovery.launch-check/folder-missing-no-branch-uses-base
+# spec: session-recovery.old-cards/waiting-task-with-deleted-folder-starts
+name = "a task resting with its host closed, whose work folder and branch were both deleted, goes on once the user writes to it in a folder made again from the base branch, in a new session, with no card"
+max_virtual = "1h"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "worktree"
+task = "t1"
+
+[[step.base]]
+path = "report.csv.md"
+text = "the export\n"
+
+[[step]]
+do = "node"
+task = "t1"
+model = "demo-model"
+in_worktree = true
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "worktree-t1"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 7
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d1"
+prs = [7]
+body = "The CSV export is ready"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "30m"
+
+[[step]]
+do = "delete_worktree"
+task = "t1"
+branch = true
+
+[[step]]
+do = "tell"
+task = "t1"
+text = "Rename the column to Amount"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "started-on-the-recreated-folder"
+screens = ["home", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "worktree_file"
+task = "t1"
+path = "report.csv.md"
+text = "the export\n"
+
+[[step.expect]]
+check = "no_user_card"
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t1"
+text = "New session: its work folder and its branch were deleted; Alondra recreated it from HEAD"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+running = 1
+sessions = 2

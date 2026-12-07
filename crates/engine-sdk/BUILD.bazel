@@ -299,6 +299,19 @@ filegroup(
     visibility = ["//:__pkg__"],
 )
 
+# What the component session-recovery owns or reads here, for the test that validates the repository's specs.
+filegroup(
+    name = "session_recovery_files",
+    srcs = [
+        "src/sdk_owner.rs",
+        "src/sdk_owner/session_refresh.rs",
+        "src/sdk_owner/session_recovery.rs",
+        "src/sdk_owner/session_recovery_tests.rs",
+        "src/provider_transition.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
 repo_tree()
 
 # Every edit of the rules recompiles this test crate: incremental, that takes 5-15 s instead of 15-37 s

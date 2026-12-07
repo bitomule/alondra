@@ -1,0 +1,78 @@
+[
+  {
+    "delivery": "alert",
+    "device": "<phone>",
+    "payload": {
+      "alondra": {
+        "actions": [
+          {
+            "id": "merge:d1@<revision>~00000000-d1",
+            "label": "Squash and merge",
+            "option": "squash"
+          },
+          {
+            "id": "changes:github.com/demo/app#7@<revision>~00000000",
+            "label": "Request changes",
+            "placeholder": "Describe the changes",
+            "text": true
+          }
+        ],
+        "card": "d1",
+        "data_epoch": "<data_epoch>",
+        "kind": "delivery",
+        "protocol": 1
+      },
+      "aps": {
+        "alert": {
+          "body": "Review · PR #7",
+          "title": "Review the result"
+        },
+        "badge": 1,
+        "category": "ALONDRA_PUSH",
+        "interruption-level": "active",
+        "mutable-content": 1,
+        "sound": "default",
+        "thread-id": "t1"
+      }
+    },
+    "with_sound": true
+  },
+  {
+    "delivery": "alert",
+    "device": "<phone>",
+    "payload": {
+      "alondra": {
+        "actions": [
+          {
+            "id": "ans:host-lost-t1-42@<revision>",
+            "label": "★ Cancel the task",
+            "option": "cancel_task"
+          },
+          {
+            "id": "reply:host-lost-t1-42@<revision>",
+            "label": "Reply",
+            "placeholder": "Reply to Add the CSV export…",
+            "text": true
+          }
+        ],
+        "card": "host-lost-t1-42",
+        "data_epoch": "<data_epoch>",
+        "kind": "question",
+        "protocol": 1
+      },
+      "aps": {
+        "alert": {
+          "body": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Default”. Sign in to another Claude account to be able to move it t…",
+          "title": "“Add the CSV export” stopped: Claude does not start even in a new session"
+        },
+        "badge": 2,
+        "category": "ALONDRA_PUSH",
+        "interruption-level": "time-sensitive",
+        "mutable-content": 1,
+        "sound": "default",
+        "thread-id": "t1"
+      }
+    },
+    "with_sound": true
+  }
+]

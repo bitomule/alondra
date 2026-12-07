@@ -1,0 +1,217 @@
+//! The sdk suite of the component `session-recovery`: what a launch checks before a host resumes a
+//! session, what it does when the folder or the transcript is gone, and how a session that never
+//! starts is replaced.
+use super::*;
+use alondra_domain_model::{FreshSessionCause, HOST_LOST_PREFIX, SystemCard};
+use std::path::{Path, PathBuf};
+
+const TOLD: &str = "Now the changelog.";
+
+/// Starts the node of the task in `directory`, lets its host rest and close, and returns the session
+/// it held.
+async fn resting_in(slice: &mut Slice, directory: &Path) -> String {
+    enable(slice);
+    claude_ready(slice);
+    let mut driver = start_bound(slice.domain.clone(), &slice.backend, Launch {
+        task: TASK.into(), name: "Release notes".into(), directory: directory.to_str().unwrap().into(), prompt: "large-context".into(), plugin: slice.plugin.clone(),
+        options: LaunchOptions { provider: Provider::Claude, model: Some("claude-fixture".into()), effort: Some("high".into()), selection: Some(claude_selection()), ..LaunchOptions::default() },
+        model: None, account: AccountId::default_account(),
+    }, capabilities(), None, None).unwrap();
+    slice.settle(&mut driver);
+    let session = slice.starts().last().unwrap()["session"].as_str().unwrap().to_owned();
+    slice.domain.add_sdk_owner(Owner::spawn(driver));
+    close_resting_hosts(&slice.domain, &[TASK]).await;
+    session
+}
+
+/// A worktree of the task, as Alondra makes it, in a repository under the slice's home.
+fn task_worktree(slice: &Slice) -> PathBuf {
+    alondra_engine_doubles::worktrees::testing::task_worktree(&slice._home.join("repository"), &alondra_engine_ports::worktrees::slug(TASK))
+}
+
+/// Tells the task `TOLD` and waits until Claude read it or the task stopped on a card, which it
+/// returns.
+async fn told(slice: &Slice) -> Option<Interaction> {
+    tell(slice, TASK, TOLD).await;
+    let task = TaskId::from(TASK);
+    let mut changed = slice.domain.subscribe();
+    loop {
+        let open = slice.domain.store.lock_or_exit("the domain store").provider_transition(&task).unwrap().is_some();
+        if !open && slice.prompts().last().is_some_and(|prompt| prompt.ends_with(TOLD)) {
+            return None;
+        }
+        if let Some(card) = open_card(&slice.domain, HOST_LOST_PREFIX) {
+            return Some(card);
+        }
+        if open {
+            match crate::provider_transition::advance(&(slice.domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &task).await {
+                Ok(_) => {}
+                Err(error) if error.code == "selection_transition" => {}
+                Err(error) => panic!("advancing the transition: {error:?}"),
+            }
+        }
+        let _ = tokio::time::timeout(std::time::Duration::from_millis(100), changed.changed()).await;
+    }
+}
+
+fn fresh_session(slice: &Slice) -> Option<FreshSessionCause> {
+    slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].fresh_session.clone()
+}
+
+fn options_of(card: &Interaction) -> Vec<String> {
+    let InteractionPayload::Question { options, .. } = &card.payload else { panic!("a question") };
+    options.iter().map(|option| option.id.clone()).collect()
+}
+
+fn started_a_new_session(slice: &Slice, before: &str) {
+    let starts = slice.starts();
+    let last = starts.last().unwrap();
+    assert!(last["resume"].is_null() && last["session"].as_str() != Some(before), "a new session, not the old one resumed: {starts:?}");
+}
+
+// spec: session-recovery.launch-check/both-present-resumes
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_whose_folder_and_transcript_are_there_is_resumed() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    assert!(told(&slice).await.is_none());
+    slice.domain.stop_sdk_owners();
+    let starts = slice.starts();
+    assert_eq!(starts.last().unwrap()["resume"].as_str(), Some(session.as_str()), "{starts:?}");
+    assert_eq!(fresh_session(&slice), None);
+}
+
+// spec: session-recovery.launch-check/folder-missing-recreated-from-branch
+// spec: session-recovery.launch-check/folder-missing-transcript-missing
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_deleted_while_the_node_rests_is_made_again_and_the_task_goes_on_in_a_new_session_without_a_card() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    std::fs::remove_dir_all(&directory).unwrap();
+    assert!(told(&slice).await.is_none(), "no card stops the task");
+    slice.domain.stop_sdk_owners();
+    assert!(directory.join(".git").is_file(), "the folder is back");
+    started_a_new_session(&slice, &session);
+    assert_eq!(slice.starts().len(), 2, "one new session, none of them resuming the lost one: {:?}", slice.starts());
+    assert_eq!(fresh_session(&slice), Some(FreshSessionCause::WorktreeRecreatedFromBranch));
+    let prompt = slice.prompts().last().unwrap().clone();
+    assert!(prompt.contains("Current input:\n") && prompt.ends_with(TOLD), "{prompt}");
+    assert!(open_card(&slice.domain, alondra_domain_model::SESSION_ENDED_PREFIX).is_none());
+}
+
+// spec: session-recovery.launch-check/folder-missing-transcript-missing
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_and_a_transcript_deleted_together_start_one_new_session_that_names_the_folder() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    let transcript = alondra_engine_ports::claude_history::transcript(&slice.backend.native_environment, &session, &directory).expect("the session's transcript");
+    std::fs::remove_file(transcript).unwrap();
+    slice.hosts.forget(&session);
+    std::fs::remove_dir_all(&directory).unwrap();
+    assert!(told(&slice).await.is_none());
+    slice.domain.stop_sdk_owners();
+    assert_eq!(slice.starts().len(), 2, "{:?}", slice.starts());
+    started_a_new_session(&slice, &session);
+    assert_eq!(fresh_session(&slice), Some(FreshSessionCause::WorktreeRecreatedFromBranch), "the folder is the cause the task keeps");
+}
+
+// spec: session-recovery.launch-check/transcript-missing-new-session
+// spec: session-recovery.launch-check/transcript-of-another-folder
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_transcript_written_from_another_folder_is_not_the_tasks_transcript() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    let transcript = alondra_engine_ports::claude_history::transcript(&slice.backend.native_environment, &session, &directory).expect("the session's transcript");
+    let elsewhere = std::fs::read_to_string(&transcript).unwrap().replace(directory.to_str().unwrap(), "/elsewhere/other");
+    std::fs::write(&transcript, elsewhere).unwrap();
+    assert!(told(&slice).await.is_none());
+    slice.domain.stop_sdk_owners();
+    started_a_new_session(&slice, &session);
+    assert_eq!(fresh_session(&slice), Some(FreshSessionCause::TranscriptDeleted));
+}
+
+// spec: session-recovery.never-starts.folder-cannot-be-recreated-card
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_git_cannot_make_again_stops_the_task_on_a_card_that_only_cancels() {
+    let mut slice = Slice::new();
+    let directory = slice.worktree.clone();
+    let session = resting_in(&mut slice, &directory).await;
+    std::fs::remove_dir_all(&directory).unwrap();
+    let card = told(&slice).await.expect("the task stops on a card");
+    slice.domain.stop_sdk_owners();
+    assert_eq!(card.system_card, Some(SystemCard::WorktreeUnrecoverable));
+    assert_eq!(options_of(&card), [alondra_domain_model::CANCEL_TASK]);
+    assert!(slice.starts().iter().all(|start| start["resume"].as_str() != Some(session.as_str()) || start["session"].as_str() == Some(session.as_str()) && slice.starts().len() == 1),
+        "no host resumed a session in a folder that is not there: {:?}", slice.starts());
+}
+
+// spec: session-recovery.never-starts.resumed-never-starts-goes-anew
+// spec: session-recovery.never-starts.delivered-resting-task
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_resumed_session_claude_never_starts_in_is_replaced_by_a_new_one_without_a_card() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    slice.hosts.forget(&session);
+    assert!(told(&slice).await.is_none(), "no card stops the task");
+    slice.domain.stop_sdk_owners();
+    started_a_new_session(&slice, &session);
+    assert_eq!(fresh_session(&slice), Some(FreshSessionCause::ResumedSessionNeverStarted));
+    assert!(slice.prompts().last().unwrap().ends_with(TOLD));
+}
+
+// spec: session-recovery.never-starts.new-session-never-starts-card
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_session_claude_never_starts_in_either_stops_the_task_on_a_card_with_that_cause() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    slice.hosts.forget(&session);
+    slice.hosts.model().set_claude_broken(TASK, true);
+    let card = told(&slice).await.expect("the task stops on a card");
+    slice.domain.stop_sdk_owners();
+    assert!(matches!(card.system_card, Some(SystemCard::SessionNeverStarts { .. })), "{:?}", card.system_card);
+    assert!(!options_of(&card).iter().any(|option| option == alondra_domain_model::RETAKE), "{:?}", options_of(&card));
+    assert!(options_of(&card).iter().any(|option| option == alondra_domain_model::CANCEL_TASK));
+    assert_eq!(slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].state, alondra_domain_model::TaskState::NeedsYou);
+}
+
+// spec: session-recovery.launch-check/two-launches-one-recovery
+// spec: session-recovery.launch-check/restart-mid-recovery
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn two_launches_for_the_same_task_recover_it_once_and_the_recovery_outlives_a_restart() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    slice.domain.stop_sdk_owners();
+    std::fs::remove_dir_all(&directory).unwrap();
+    let task = TaskId::from(TASK);
+    let runtime: std::sync::Arc<dyn alondra_engine_ports::Runtime> = slice.domain.clone();
+    let scope = alondra_store::AuthorityScope::new(slice.domain.state().unwrap().data_epoch.clone()).unwrap();
+    let conversation = || crate::sdk_owner::session_refresh::Conversation { native_environment: slice.backend.native_environment.clone(), directory: directory.to_str().unwrap().to_owned() };
+    let host_state = slice._home.join("host-state");
+    let outcomes: Vec<bool> = std::thread::scope(|scope_of_threads| {
+        let launches: Vec<_> = (0..2).map(|_| scope_of_threads.spawn(|| crate::sdk_owner::session_recovery::before_launch(&runtime, &task, &host_state, &conversation(), true, &scope, &mut || None).is_err())).collect();
+        launches.into_iter().map(|launch| launch.join().unwrap()).collect()
+    });
+    assert_eq!(outcomes.iter().filter(|stepped_aside| **stepped_aside).count(), 1, "one launch asked for the new session and the other found it asked for: {outcomes:?}");
+    let asked = slice.domain.store.lock_or_exit("the domain store").latest_provider_transition(&task).unwrap().expect("the new session's transition").plan.id;
+    assert!(directory.join(".git").is_file());
+    let restarted = slice.restart();
+    let again = restarted.store.lock_or_exit("the domain store").latest_provider_transition(&task).unwrap().expect("the transition outlives the restart").plan.id;
+    assert_eq!(again, asked, "a restart in the middle asks for no other new session");
+    restarted.stop_sdk_owners();
+    let _ = session;
+}

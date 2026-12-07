@@ -40,6 +40,10 @@ pub enum SystemCard {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         signed_out: bool,
     },
+    /// Claude does not start even in a new session of the task, on the account named `account`.
+    SessionNeverStarts { account: String },
+    /// Git could not make the task's work folder again.
+    WorktreeUnrecoverable,
     TurnEnded,
     Stalled,
     SessionEnded,

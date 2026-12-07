@@ -1,0 +1,98 @@
+# spec: session-recovery.launch-check/folder-missing-recreated-from-branch
+# spec: session-recovery.launch-check/folder-missing-transcript-missing
+name = "a task resting with its work folder and its Claude history deleted goes on in one new session on its recreated folder, with no card"
+max_virtual = "2h"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "worktree"
+task = "t1"
+
+[[step.base]]
+path = "report.csv.md"
+text = "the export\n"
+
+[[step]]
+do = "node"
+task = "t1"
+model = "demo-model"
+in_worktree = true
+
+[[step]]
+do = "github"
+event = "open_pr"
+number = 7
+head = "worktree-t1"
+base = "main"
+
+[[step]]
+do = "register_pr"
+task = "t1"
+number = 7
+
+[[step]]
+do = "present"
+task = "t1"
+id = "d1"
+prs = [7]
+body = "The CSV export is ready"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "30m"
+
+[[step]]
+do = "delete_worktree"
+task = "t1"
+
+[[step]]
+do = "history_lost"
+task = "t1"
+
+[[step]]
+do = "tell"
+task = "t1"
+text = "Rename the column to Amount"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "new-session-on-the-recreated-folder"
+screens = ["home", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "worktree_file"
+task = "t1"
+path = "report.csv.md"
+text = "the export\n"
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "host-lost-t1"
+present = false
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t1"
+text = "New session: its work folder was deleted and Alondra recreated it from its branch"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 2
+running = 1
+sessions = 2

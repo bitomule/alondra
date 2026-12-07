@@ -88,6 +88,10 @@ impl ProposedFile {
     }
 }
 
+fn yes() -> bool {
+    true
+}
+
 /// The signature and header of a PNG of that size: all a mockup or a capture is read by.
 pub fn synthetic_png([width, height]: [u32; 2]) -> Vec<u8> {
     let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
@@ -238,6 +242,8 @@ pub enum Step {
     Node {
         task: String, #[serde(default = "Step::default_account")] account: String, #[serde(default)] model: Option<String>,
         #[serde(default)] stages: bool,
+        /// The node starts in the worktree the scenario made for `task`, as a node does in production.
+        #[serde(default)] in_worktree: bool,
     },
     /// The conversation of the node of `task` holds `tokens` from now on, and its hosts' answers say
     /// what each request read from the prompt cache and wrote to it.
@@ -321,6 +327,14 @@ pub enum Step {
     /// Claude's profile no longer has the history of the sessions of `task`: a host that resumes
     /// one fails before Claude starts, as Claude Code does.
     HistoryLost { task: String },
+    /// Claude Code can no longer open any session of `task`, though its transcripts are still on
+    /// disk: a host that resumes one ends before Claude says anything.
+    SessionUnopenable { task: String },
+    /// Claude exits as soon as a host of `task` starts it, in any session, as long as `broken`.
+    ClaudeBroken { task: String, #[serde(default = "yes")] broken: bool },
+    /// The folder of the worktree of `task` is deleted from disk, as `rm -rf` leaves it: git still
+    /// records it. With `branch`, git forgets the record and the task's branch is deleted too.
+    DeleteWorktree { task: String, #[serde(default)] branch: bool },
     /// The user presses the option `option` of the card the daemon shows for `task` whose id starts
     /// with `card`, as the app does it from the view.
     Answer { card: String, option: String, #[serde(default)] text: Option<String> },

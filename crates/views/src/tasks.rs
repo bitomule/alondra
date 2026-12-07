@@ -929,8 +929,8 @@ pub(super) fn detail(id: &str, context: &RenderContext<'_>) -> Result<View, Buil
             link: None,
         });
     }
-    if let Some(cause) = task.fresh_session {
-        model_readings.push(Fact { kind: None, label: t!(context.lang, "Session", "Sesión").into(), value: fresh_session(cause, context.lang).into(), tone: None, link: None });
+    if let Some(cause) = &task.fresh_session {
+        model_readings.push(Fact { kind: None, label: t!(context.lang, "Session", "Sesión").into(), value: fresh_session(cause, context.lang), tone: None, link: None });
     }
     facts.push(Fact {
         kind: Some(FactKind::Request),
@@ -1218,7 +1218,7 @@ fn move_action(task: &Task, context: &RenderContext<'_>) -> Option<super::Action
         || matches!(read.situation, alondra_domain_model::Situation::Waiting(alondra_domain_model::WaitsFor::Usage | alondra_domain_model::WaitsFor::ProviderApi))
         || read.waiting.iter().filter_map(|id| context.domain.interactions.get(id)).any(|card| {
             card.author == alondra_domain_model::Author::System && matches!(card.system_card,
-                Some(alondra_domain_model::SystemCard::HostLost { .. } | alondra_domain_model::SystemCard::SessionEnded
+                Some(alondra_domain_model::SystemCard::HostLost { .. } | alondra_domain_model::SystemCard::SessionNeverStarts { .. } | alondra_domain_model::SystemCard::WorktreeUnrecoverable | alondra_domain_model::SystemCard::SessionEnded
                     | alondra_domain_model::SystemCard::StartProblem | alondra_domain_model::SystemCard::Stalled
                     | alondra_domain_model::SystemCard::ClaudeUsage { .. } | alondra_domain_model::SystemCard::ClaudeSignedOut
                     | alondra_domain_model::SystemCard::ClaudeOutage { .. }))
@@ -1564,13 +1564,16 @@ fn stage_facts(task: &Task, context: &RenderContext<'_>) -> Vec<Fact> {
 /// The most executions a task's detail lists: the latest ones.
 const MAX_SHOWN_RUNS: usize = 12;
 
-/// Why the task went on in a new session: Claude no longer had the history of its earlier one.
-fn fresh_session(cause: alondra_core::claude_account::MissingHistory, lang: super::Lang) -> &'static str {
-    use alondra_core::claude_account::MissingHistory;
+/// Why the task went on in a new session.
+fn fresh_session(cause: &alondra_domain_model::FreshSessionCause, lang: super::Lang) -> String {
+    use alondra_domain_model::FreshSessionCause as Cause;
     match cause {
-        MissingHistory::ProfileFolderMissing => t!(lang, "New session: the account's Claude folder no longer exists", "Sesión nueva: la carpeta de Claude de la cuenta ya no existe"),
-        MissingHistory::ProfileRecreated => t!(lang, "New session: the account's Claude folder was created again and lost the earlier one", "Sesión nueva: la carpeta de Claude de la cuenta se creó de nuevo y perdió la anterior"),
-        MissingHistory::ProfileNotShared => t!(lang, "New session: the account keeps its Claude sessions apart from the shared folder", "Sesión nueva: la cuenta guarda sus sesiones de Claude aparte de la carpeta compartida"),
-        MissingHistory::TranscriptDeleted => t!(lang, "New session: the history of the earlier one was deleted", "Sesión nueva: el historial de la anterior se borró"),
+        Cause::ProfileFolderMissing => t!(lang, "New session: the account's Claude folder no longer exists", "Sesión nueva: la carpeta de Claude de la cuenta ya no existe").into(),
+        Cause::ProfileRecreated => t!(lang, "New session: the account's Claude folder was created again and lost the earlier one", "Sesión nueva: la carpeta de Claude de la cuenta se creó de nuevo y perdió la anterior").into(),
+        Cause::ProfileNotShared => t!(lang, "New session: the account keeps its Claude sessions apart from the shared folder", "Sesión nueva: la cuenta guarda sus sesiones de Claude aparte de la carpeta compartida").into(),
+        Cause::TranscriptDeleted => t!(lang, "New session: the history of the earlier one was deleted", "Sesión nueva: el historial de la anterior se borró").into(),
+        Cause::WorktreeRecreatedFromBranch => t!(lang, "New session: its work folder was deleted and Alondra recreated it from its branch", "Sesión nueva: su carpeta de trabajo se borró y Alondra la recreó desde su rama").into(),
+        Cause::WorktreeRecreatedFromBase { base } => tf!(lang, "New session: its work folder and its branch were deleted; Alondra recreated it from {base}", "Sesión nueva: su carpeta de trabajo y su rama se borraron; Alondra la recreó desde {base}"),
+        Cause::ResumedSessionNeverStarted => t!(lang, "New session: Claude did not start in the earlier one", "Sesión nueva: Claude no arrancaba en la anterior").into(),
     }
 }

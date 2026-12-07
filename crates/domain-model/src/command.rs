@@ -792,6 +792,10 @@ pub enum Command {
         /// Task runs on another node, or on none.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         node: Option<AgentId>,
+        /// Why trying again would repeat the failure, when Alondra knows: the card then offers
+        /// something else instead.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cause: Option<crate::HostLostCause>,
     },
     /// Claude will never read `input`, told `text`, handed to the Task's SDK host of `generation`:
     /// it leaves what the Task waits on and a card asks the user whether to send it again.
@@ -896,7 +900,7 @@ pub enum Command {
     /// the same account takes the task over from its record, and the task keeps why.
     RecordFreshSession {
         task_id: TaskId,
-        cause: alondra_core::claude_account::MissingHistory,
+        cause: crate::FreshSessionCause,
     },
     /// The orchestrator's choice of stages for the task, recorded as its first node starts: with
     /// stages, the selection each role starts with, apart from the task's own.

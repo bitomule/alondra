@@ -1377,7 +1377,38 @@ fn recovery_content(interaction: &Interaction, lang: Lang) -> Option<String> {
             "Alondra volverá a intentarlo automáticamente. Tus peticiones siguen guardadas.").into())
 }
 
+/// The cards of a task Alondra cannot give a host by trying again: the cause, in the viewer's
+/// language, and the way out each offers.
+fn unretryable_text(interaction: &Interaction, domain: &DomainState, lang: Lang) -> Option<(String, String)> {
+    if interaction.author != Author::System {
+        return None;
+    }
+    let Scope::Task { task_id } = &interaction.scope else { return None };
+    let title = domain.tasks.get(task_id)?.title.as_str();
+    match &interaction.system_card {
+        Some(SystemCard::SessionNeverStarts { account }) => {
+            let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "“{title}” stopped: Claude does not start even in a new session", "«{title}» se paró: Claude no arranca ni en una sesión nueva"));
+            let mut why = tf!(lang, "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “{account}”.",
+                "Alondra empezó una sesión nueva con todo su contexto y Claude tampoco arrancó en 4 intentos seguidos en la cuenta «{account}».");
+            let can_move = matches!(&interaction.payload, InteractionPayload::Question { options, .. } if options.iter().any(|option| option.id.starts_with(alondra_domain_model::MOVE_TO_PREFIX)));
+            if !can_move {
+                why.push(' ');
+                why.push_str(t!(lang, "Sign in to another Claude account to be able to move it to it.", "Inicia sesión en otra cuenta de Claude para poder pasarla a ella."));
+            }
+            Some((need, why))
+        }
+        Some(SystemCard::WorktreeUnrecoverable) => {
+            let need = fit_title(title, CardSpec::TITLED_NEED_MAX, |title| tf!(lang, "“{title}” stopped: its work folder was deleted and could not be recreated", "«{title}» se paró: su carpeta de trabajo se borró y no se pudo recrear"));
+            Some((need, t!(lang, "Git could not make the task's work folder again; the details say what it said.", "Git no pudo volver a crear la carpeta de trabajo de la tarea; el detalle dice lo que respondió.").into()))
+        }
+        _ => None,
+    }
+}
+
 fn host_lost_text(interaction: &Interaction, domain: &DomainState, lang: Lang) -> Option<(String, String)> {
+    if let Some(text) = unretryable_text(interaction, domain, lang) {
+        return Some(text);
+    }
     let retake = matches!(&interaction.payload, InteractionPayload::Question { options, .. } if options.iter().any(|option| option.id == alondra_domain_model::RETAKE));
     if interaction.author != Author::System || !retake {
         return None;
@@ -1605,6 +1636,11 @@ fn fixed_option_text(interaction: &Interaction, option: &QuestionOption, lang: L
         let name = server.name.as_str();
         return (tf!(lang, "Go on without {name}", "Seguir sin {name}"),
             Some(t!(lang, "Every task that waits for it goes on without it", "Las tareas que lo esperan siguen sin él").into()));
+    }
+    if let Some(wanted) = option.id.strip_prefix(alondra_domain_model::MOVE_TO_PREFIX) {
+        let name = option.label.strip_prefix("Move to “").and_then(|name| name.strip_suffix('”')).unwrap_or(wanted);
+        return (tf!(lang, "Move to “{name}”", "Pasar a «{name}»"),
+            Some(t!(lang, "The task goes on in a new session on that account, with all its context", "La tarea sigue en una sesión nueva en esa cuenta, con todo su contexto").into()));
     }
     if let Some((label, description)) = alondra_domain_model::close_problem::option_text(&option.id, &option.label, lang) {
         return (label.into(), Some(description.into()));

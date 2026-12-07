@@ -1,0 +1,76 @@
+# spec: session-recovery.old-cards/old-retry-recovers-deleted-folder
+name = "answering Try again on a card of the previous version for a task whose work folder was deleted makes the folder again and starts a new session, with no card left"
+max_virtual = "1h"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "worktree"
+task = "t1"
+
+[[step.base]]
+path = "report.csv.md"
+text = "the export\n"
+
+[[step]]
+do = "node"
+task = "t1"
+model = "demo-model"
+in_worktree = true
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "restart"
+lose = ["t1"]
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "delete_worktree"
+task = "t1"
+
+[[step]]
+do = "host_can_start"
+task = "t1"
+
+[[step]]
+do = "answer"
+card = "host-lost-t1"
+option = "retake"
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "recovered"
+screens = ["home", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "worktree_file"
+task = "t1"
+path = "report.csv.md"
+text = "the export\n"
+
+[[step.expect]]
+check = "view_shows"
+screen = "home"
+text = "host-lost-t1"
+present = false
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+running = 1
+sessions = 2

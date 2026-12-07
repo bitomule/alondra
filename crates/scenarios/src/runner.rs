@@ -890,7 +890,7 @@ impl Context<'_> {
                 self.send_action(index, &view, &action, "reply", typed_input(Some(text)), client, lang).await?;
                 self.settle().await?;
             }
-            Step::Node { task, account, model, stages } => self.start_claude_node(index, task, account, model.as_deref(), *stages).await?,
+            Step::Node { task, account, model, stages, in_worktree } => self.start_claude_node(index, task, account, model.as_deref(), *stages, *in_worktree).await?,
             Step::Conversation { task, tokens } => self.edge(index)?.set_conversation(task, *tokens),
             Step::Worktree { task, from: Some(other), .. } => {
                 let path = self.worktrees.get(other).cloned().ok_or_else(|| Self::failed(index, format!("task {other} has no worktree")))?;
@@ -1065,6 +1065,9 @@ impl Context<'_> {
             }
             Step::HostCanStart { task } => self.edge(index)?.set_startable(task, true),
             Step::HistoryLost { task } => self.edge(index)?.forget_history(task).map_err(|why| Self::failed(index, why))?,
+            Step::SessionUnopenable { task } => self.edge(index)?.forget_sessions(task, false).map_err(|why| Self::failed(index, why))?,
+            Step::ClaudeBroken { task, broken } => self.edge(index)?.set_claude_broken(task, *broken),
+            Step::DeleteWorktree { task, branch } => self.delete_worktree(index, task, *branch)?,
             Step::WriteHome { files } => {
                 for file in files {
                     self.write_home(index, &file.path, &file.text)?;
@@ -1322,6 +1325,25 @@ impl Context<'_> {
         Ok(())
     }
 
+    /// Deletes the folder of the worktree of `task`, as `rm -rf` leaves it: git keeps its record.
+    /// With `branch`, git forgets the record and the task's branch goes too.
+    fn delete_worktree(&mut self, index: usize, task: &str, branch: bool) -> Result<(), ScenarioError> {
+        let failed = |why: &dyn std::fmt::Display| Self::failed(index, why);
+        let top = self.worktrees.get(task).cloned().ok_or_else(|| failed(&format!("task {task} has no worktree")))?;
+        std::fs::remove_dir_all(&top).map_err(|e| failed(&format!("{}: {e}", top.display())))?;
+        if !branch {
+            return Ok(());
+        }
+        let place = self.config.home.parent().ok_or_else(|| failed(&"the home has no folder"))?.join("repos").join(task);
+        for args in [vec!["worktree", "prune"], vec!["branch", "-D", &format!("worktree-{task}")]] {
+            let output = std::process::Command::new("git").current_dir(&place).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1").args(&args).output().map_err(|e| failed(&e))?;
+            if !output.status.success() {
+                return Err(failed(&format!("git {args:?}: {}", String::from_utf8_lossy(&output.stderr))));
+            }
+        }
+        Ok(())
+    }
+
     /// Makes the worktree of `task` as Alondra does, a linked worktree of a repository of its own,
     /// and records it as the task's.
     #[allow(clippy::too_many_arguments)]
@@ -1506,7 +1528,7 @@ impl Context<'_> {
     /// The task's node starts on Claude as a launch in production starts it, on `account`: the
     /// daemon picks the model, writes the mission and starts the host it supervises, after the
     /// accounts were checked through the same edge.
-    async fn start_claude_node(&mut self, index: usize, task: &str, account: &str, model: Option<&str>, staged: bool) -> Result<(), ScenarioError> {
+    async fn start_claude_node(&mut self, index: usize, task: &str, account: &str, model: Option<&str>, staged: bool, in_worktree: bool) -> Result<(), ScenarioError> {
         use alondra_core::accounts::{AccountId, Provider};
         for _ in 0..30 {
             if alondra_daemon_engine::accounts::require_initial_check(&*self.daemon().domain).is_ok() {
@@ -1516,7 +1538,11 @@ impl Context<'_> {
         }
         let account = AccountId::parse(account).map_err(|why| Self::failed(index, why))?;
         let home = &self.config.home;
-        let (directory, plugin) = (home.join("work"), home.join("plugin"));
+        let directory = match in_worktree {
+            true => self.worktrees.get(task).cloned().ok_or_else(|| Self::failed(index, format!("task {task} has no worktree to start in")))?,
+            false => home.join("work"),
+        };
+        let plugin = home.join("plugin");
         std::fs::create_dir_all(plugin.join("skills/alondra")).and_then(|()| std::fs::create_dir_all(&directory)).map_err(|e| Self::failed(index, e))?;
         std::fs::write(plugin.join("skills/alondra/SKILL.md"), "You are an Alondra task node. Follow the task request and report the result through Alondra.")
             .map_err(|e| Self::failed(index, e))?;
@@ -1798,12 +1824,12 @@ impl Context<'_> {
         };
         let before = self.pending_inputs(index, task)?;
         self.send_action(index, &view, &action, "msg", json!({"text": text}), client, lang).await?;
-        let input = self
-            .pending_inputs(index, task)?
-            .into_iter()
-            .find(|input| !before.contains(input))
-            .ok_or_else(|| Self::failed(index, format!("the message to {task} left no input for its node")))?;
-        self.told.entry(task.to_owned()).or_default().push_back((input, text.to_owned()));
+        let waiting = self.pending_inputs(index, task)?.into_iter().find(|input| !before.contains(input));
+        match waiting {
+            Some(input) => self.told.entry(task.to_owned()).or_default().push_back((input, text.to_owned())),
+            None if self.claude.as_ref().is_some_and(|edge| edge.running(task).is_some()) => {}
+            None => return Err(Self::failed(index, format!("the message to {task} left no input for its node"))),
+        }
         Ok(())
     }
 

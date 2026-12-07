@@ -447,7 +447,7 @@ fn prepare_context(domain:&dyn Runtime,plan:&Plan)->Result<PreparedHandoff,Domai
 }
 /// Why a session starts anew: its conversation's prompt cache expired, and the new session reads
 /// that conversation from a file when it needs to, or Claude lost its history.
-pub(crate) enum Anew{CacheExpired{conversation_file:std::path::PathBuf},HistoryMissing(alondra_core::claude_account::MissingHistory)}
+pub(crate) enum Anew{CacheExpired{conversation_file:std::path::PathBuf},Fresh(alondra_domain_model::FreshSessionCause)}
 /// Starts the task's execution in `host_directory` again as a new session of its model and
 /// account, in the owner's transaction that decided it: the new session carries on from the task's
 /// records, and from the conversation before it when Claude still has it. The task keeps a pending
@@ -458,7 +458,7 @@ pub(crate) enum Anew{CacheExpired{conversation_file:std::path::PathBuf},HistoryM
 pub(crate) fn request_refresh(owner:&mut dyn OwnerJournal,home:&std::path::Path,task:&TaskId,host_directory:std::path::PathBuf,anew:Anew)->Result<String,StoreError>{
     let (reason,conversation_file,missing)=match anew{
         Anew::CacheExpired{conversation_file}=>("The prompt cache of the conversation expired",Some(conversation_file),None),
-        Anew::HistoryMissing(cause)=>("Claude could not resume the earlier session, whose history is gone",None,Some(cause)),
+        Anew::Fresh(cause)=>(fresh_reason(&cause),None,Some(cause)),
     };
     if missing.is_some() && !ran_a_turn(owner.state(),task){return Err(failure("The task's session never started a turn; a new one would not start either").into())}
     let source=owner.selection_source(task,host_directory)?;
@@ -470,7 +470,7 @@ pub(crate) fn request_refresh(owner:&mut dyn OwnerJournal,home:&std::path::Path,
     owner.validate_selection_source(&plan)?;
     if let Some(cause)=missing{
         let command=CommandEnvelope{protocol_version:PROTOCOL_VERSION,data_epoch:owner.state().data_epoch.clone(),command_id:format!("{}-fresh",plan.id).as_str().into(),expected_revision:0,
-            command:Command::RecordFreshSession{task_id:task.clone(),cause}};
+            command:Command::RecordFreshSession{task_id:task.clone(),cause:cause.clone()}};
         owner.stage_command(&Actor::System,&command,Attached::None)?;
     }
     let pending=PendingTaskSelection{account:plan.target_account.clone(),model:plan.target_model.clone(),reason:plan.reason.clone()};
@@ -480,8 +480,17 @@ pub(crate) fn request_refresh(owner:&mut dyn OwnerJournal,home:&std::path::Path,
     owner.request_provider_transition(&plan)?;
     Ok(plan.id)
 }
+/// Why the session of the task cannot go on, as the change that replaces it says.
+fn fresh_reason(cause:&alondra_domain_model::FreshSessionCause)->&'static str{
+    use alondra_domain_model::FreshSessionCause as Cause;
+    match cause{
+        Cause::WorktreeRecreatedFromBranch|Cause::WorktreeRecreatedFromBase{..}=>"The task's work folder was deleted and Alondra made it again, so the earlier session cannot go on there",
+        Cause::ResumedSessionNeverStarted=>"Claude did not start in the earlier session",
+        _=>"Claude could not resume the earlier session, whose history is gone",
+    }
+}
 /// Whether the task's current execution started a turn since its admission.
-fn ran_a_turn(state:&DomainState,task:&TaskId)->bool{
+pub(crate) fn ran_a_turn(state:&DomainState,task:&TaskId)->bool{
     let Some(journal)=state.lifecycle_journal.get(task) else{return false};
     let admitted=journal.iter().rposition(|record|matches!(record,LifecycleRecord::Admitted{..})).unwrap_or(0);
     journal.iter().skip(admitted).any(|record|matches!(record,LifecycleRecord::TurnStarted{..}))
@@ -491,10 +500,21 @@ fn ran_a_turn(state:&DomainState,task:&TaskId)->bool{
 fn end_source(domain:&Arc<dyn Runtime>,plan:&Plan)->Result<(),DomainError>{
     domain.own(scope(&**domain)?,|owner|owner.validate_selection_binding(plan)).map_err(store_failure)?;
     let alive=!matches!(alondra_engine_ports::agent_host::of(domain.ports()).and_then(|hosts|hosts.claim(&plan.source.host_directory)),Ok(Retained::Ended(_)));
-    if alive || !host_ended(&**domain,&plan.task)? || crate::sdk_owner::claims_left(&**domain,&plan.task).map_err(failure)?{end_and_fence(domain,plan)?;}
+    if source_never_hosted(&**domain,plan)?{
+        return domain.own(scope(&**domain)?,|owner|owner.source_unhosted(plan)).map_err(store_failure).map(drop);
+    }
+    let fenced=domain.selection_changes().fences.lock_or_recover("the provider transition fences").contains_key(&plan.id);
+    if !fenced && (alive || !host_ended(&**domain,&plan.task)? || crate::sdk_owner::claims_left(&**domain,&plan.task).map_err(failure)?){end_and_fence(domain,plan)?;}
     ensure_fence(&**domain,plan)?;
     let fences=domain.selection_changes().fences.lock_or_recover("the provider transition fences");
     domain.own(scope(&**domain)?,|owner|owner.source_fenced(plan,fences.get(&plan.id).unwrap())).map_err(store_failure).map(drop)
+}
+/// Whether no host ever wrote its bootstrap in the source's folder, which is still there, and no claim
+/// of the task is left: a launch that failed before its host existed has nothing that could still
+/// write. A folder that is gone proves nothing.
+fn source_never_hosted(domain:&dyn Runtime,plan:&Plan)->Result<bool,DomainError>{
+    let absent=plan.source.host_directory.is_dir() && matches!(alondra_engine_ports::agent_host::of(domain.ports()).and_then(|hosts|hosts.claim(&plan.source.host_directory)),Ok(Retained::Absent));
+    Ok(absent && !crate::sdk_owner::claims_left(domain,&plan.task).map_err(failure)?)
 }
 /// Whether the end of the task's current execution is already committed. A host that resumed the
 /// same execution after it may still run: only the host's lock says whether one does.
@@ -624,8 +644,13 @@ fn end_and_fence(domain:&Arc<dyn Runtime>,plan:&Plan)->Result<(),DomainError>{
     }
     ensure_fence(&**domain,plan)
 }
+/// Keeps `proof`, the claim on the ended host the change takes the task from, as the proof of its
+/// end the change needs before its target starts.
+pub(crate) fn keep_fence(domain:&dyn Runtime,id:&str,proof:EndedHost){
+    domain.selection_changes().fences.lock_or_recover("the provider transition fences").insert(id.to_owned(),proof);
+}
 fn ensure_fence(domain:&dyn Runtime,plan:&Plan)->Result<(),DomainError>{
-    if domain.selection_changes().fences.lock_or_recover("the provider transition fences").contains_key(&plan.id){return Ok(())}
+    if domain.selection_changes().fences.lock_or_recover("the provider transition fences").contains_key(&plan.id) || source_never_hosted(domain,plan)?{return Ok(())}
     let retained=alondra_engine_ports::agent_host::of(domain.ports()).and_then(|hosts|hosts.claim(&plan.source.host_directory)).map_err(failure)?;
     let proof=match retained{Retained::Ended(proof)=>proof,Retained::Held=>return Err(failure("The source host still holds its native execution")),Retained::Absent=>return Err(failure("The source host fence is missing; its absence is not continuation proof"))};
     domain.selection_changes().fences.lock_or_recover("the provider transition fences").insert(plan.id.clone(),proof);
