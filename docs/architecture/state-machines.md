@@ -4802,8 +4802,10 @@ truth = ["sqlite:orchestrator_batch_runs", "sqlite:orchestrator_batch_effects", 
 ```
 
 - **Defined in**: `crates/store-sqlite/src/batch_effects.rs:6-12`, `batch_recovery.rs`.
-- **States**: run `ended 0|1`; tool operation `started → succeeded | uncertain`; reports with a gapless cursor
-  (`record_batch_report`, `batch_effects.rs:168-188`); effects pin their receipts (`pinned`) until `finish_batch`.
+- **States**: run `ended 0|1`; tool operation `started → succeeded | uncertain`; reports with a cursor that only
+  moves forward: the batch host acknowledges the host events it does not report (`host_state`), so a report may
+  skip cursors, never go back, and a replayed cursor must carry the same evidence and report
+  (`record_batch_report`, `batch_effects.rs:161-182`); effects pin their receipts (`pinned`) until `finish_batch`.
 - The recovery logic (what the orchestrator does with these states on restart) belongs to the orchestrator area.
 
 ### M-STORE-7 · Local action journal (`action-results.sqlite`) and operation journal (`operation_journal`)
