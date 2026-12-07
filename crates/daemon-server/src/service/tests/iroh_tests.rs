@@ -176,6 +176,11 @@ async fn exchange(connection: &Connection, body: &impl serde::Serialize) -> Valu
     serde_json::from_slice(&send(connection, &serde_json::to_vec(body).unwrap()).await.unwrap()).unwrap()
 }
 
+fn node_proof(endpoint_seed: u8, device_id: &str) -> String {
+    let key = iroh::SecretKey::from_bytes(&[endpoint_seed; 32]);
+    URL_SAFE_NO_PAD.encode(key.sign(&[b"alondra-iroh-node-v1\0", device_id.as_bytes()].concat()).to_bytes())
+}
+
 async fn close_code(connection: &Connection) -> Option<VarInt> {
     match connection.closed().await {
         ConnectionError::ApplicationClosed(close) => Some(close.error_code),
@@ -192,6 +197,7 @@ async fn a_paired_device_gets_a_whole_request_answered_on_one_stream() {
     let answer = f.phone.opened(&reply["response"]);
     assert_eq!(answer["status"], 200, "{answer}");
     assert_eq!(answer["body"]["iroh_endpoint"], f.service.iroh_key().public().to_string());
+    assert_eq!(answer["body"]["iroh_node_proof"], true);
 
     let (direct, lease) = f.service.handle_direct(envelope).await.unwrap();
     drop(lease);
@@ -598,7 +604,7 @@ async fn the_mac_binds_its_devices_endpoints_at_the_relay_after_its_own_and_agai
     let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     let bound = || seen.devices.lock().unwrap().clone();
 
-    service.remember_iroh_hello("phone-1", "node-a", "signature-a");
+    service.remember_iroh_hello("phone-1", "node-a", "signature-a", None);
     let epoch = service.bootstrap().await.unwrap();
     service.keep_device_iroh_nodes_bound(&epoch).await;
     assert!(bound().is_empty(), "nothing is bound for a device before this Mac's own endpoint");
@@ -608,17 +614,102 @@ async fn the_mac_binds_its_devices_endpoints_at_the_relay_after_its_own_and_agai
     service.keep_device_iroh_nodes_bound(&epoch).await;
     assert_eq!(bound(), [("phone-1".to_owned(), json!({"iroh_node_id": "node-a", "hello_signature": "signature-a"}))]);
 
-    service.remember_iroh_hello("phone-1", "node-b", "signature-b");
+    service.remember_iroh_hello("phone-1", "node-b", "signature-b", None);
     service.keep_device_iroh_nodes_bound(&epoch).await;
     assert_eq!(bound().len(), 2, "a new endpoint is bound again at once");
     assert_eq!(bound()[1].1["iroh_node_id"], "node-b");
 
-    service.remember_iroh_hello("phone-9", "node-c", "signature-c");
+    service.remember_iroh_hello("phone-9", "node-c", "signature-c", None);
     assert!(Auth::open(&directory).unwrap().revoke("phone-1").unwrap());
     let next = [2u8; 16];
     service.keep_iroh_endpoint_bound(&next).await;
     service.keep_device_iroh_nodes_bound(&next).await;
     assert_eq!(bound().len(), 2, "a revoked device, or one never paired here, is not bound");
+    server.abort();
+}
+
+#[tokio::test]
+async fn a_hello_with_the_endpoint_keys_proof_is_accepted_and_the_proof_kept_for_the_relay() {
+    let f = Fixture::new().await;
+    let (client, connection) = f.connect(80).await;
+    let signature = f.hello_signature(&f.phone.signing, f.phone.id, &client);
+    let proof = node_proof(80, f.phone.id);
+    let hello = json!({"device_id": f.phone.id, "signature": signature, "node_proof": proof});
+    assert_eq!(exchange(&connection, &hello).await, json!({"ok": true}));
+    let kept = f.service.iroh_hellos().remove(f.phone.id).unwrap();
+    assert_eq!((kept.node, kept.node_proof), (client.id().to_string(), Some(proof)));
+}
+
+#[tokio::test]
+async fn a_hello_whose_proof_does_not_hold_is_refused_and_nothing_is_kept() {
+    let f = Fixture::new().await;
+    let cases = [
+        ("the key of another endpoint", 81, node_proof(99, f.phone.id)),
+        ("another device's proof", 82, node_proof(82, f.other.id)),
+        ("a signature cut short", 83, URL_SAFE_NO_PAD.encode([7u8; 32])),
+        ("not base64", 84, "not base64!".to_owned()),
+    ];
+    for (case, seed, proof) in cases {
+        let (client, connection) = f.connect(seed).await;
+        let signature = f.hello_signature(&f.phone.signing, f.phone.id, &client);
+        let hello = json!({"device_id": f.phone.id, "signature": signature, "node_proof": proof});
+        assert_eq!(exchange(&connection, &hello).await, json!({"error": "unauthorized"}), "{case}");
+        assert_eq!(close_code(&connection).await, Some(VarInt::from_u32(close::UNAUTHORIZED)), "{case}");
+    }
+    assert!(f.service.iroh_hellos().is_empty());
+}
+
+#[tokio::test]
+async fn a_devices_proof_reaches_the_relay_only_once_it_announces_it_reads_it() {
+    use axum::Json;
+    use axum::extract::{Path as RelayPath, State as RelayState};
+    use axum::routing::put;
+    #[derive(Clone, Default)]
+    struct Seen {
+        announced: Arc<std::sync::atomic::AtomicBool>,
+        devices: Arc<Mutex<Vec<Value>>>,
+    }
+    let seen = Seen::default();
+    let router = Router::new()
+        .route("/v1/bootstrap", get(|RelayState(seen): RelayState<Seen>| async move {
+            let mut body = json!({"epoch": URL_SAFE_NO_PAD.encode([1u8; 16])});
+            if seen.announced.load(std::sync::atomic::Ordering::SeqCst) {
+                body["iroh_node_proof"] = true.into();
+            }
+            Json(body)
+        }))
+        .route("/v1/iroh-node", put(|| async { axum::http::StatusCode::NO_CONTENT }))
+        .route("/v1/devices/{id}/iroh-node", put(|RelayState(seen): RelayState<Seen>, RelayPath(_): RelayPath<String>, Json(body): Json<Value>| async move {
+            seen.devices.lock().unwrap().push(body);
+            axum::http::StatusCode::NO_CONTENT
+        }))
+        .with_state(seen.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (_directory, mut service, _) = push_fixture();
+    service.set_relay_url(Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap());
+    let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let bound = || seen.devices.lock().unwrap().clone();
+
+    service.remember_iroh_hello("phone-1", "node-a", "signature-a", Some("proof-a"));
+    let epoch = service.bootstrap().await.unwrap();
+    service.keep_iroh_endpoint_bound(&epoch).await;
+    service.keep_device_iroh_nodes_bound(&epoch).await;
+    assert_eq!(bound(), [json!({"iroh_node_id": "node-a", "hello_signature": "signature-a"})], "an older relay gets the body it knows");
+
+    seen.announced.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(service.bootstrap().await.unwrap(), epoch);
+    service.keep_device_iroh_nodes_bound(&epoch).await;
+    service.keep_device_iroh_nodes_bound(&epoch).await;
+    assert_eq!(bound().len(), 2, "the proof goes once, within the same epoch");
+    assert_eq!(bound()[1], json!({"iroh_node_id": "node-a", "hello_signature": "signature-a", "proof": "proof-a"}));
+
+    service.remember_iroh_hello("phone-1", "node-b", "signature-b", None);
+    service.keep_device_iroh_nodes_bound(&epoch).await;
+    assert_eq!(bound()[2], json!({"iroh_node_id": "node-b", "hello_signature": "signature-b"}), "a hello with no proof has none to send");
+
+    service.remember_iroh_hello("phone-1", "node-b", "signature-b", Some("proof-b"));
+    service.keep_device_iroh_nodes_bound(&epoch).await;
+    assert_eq!(bound()[3], json!({"iroh_node_id": "node-b", "hello_signature": "signature-b", "proof": "proof-b"}), "a device's first proof is sent at once");
     server.abort();
 }
 

@@ -9,8 +9,11 @@ What a client (the CLI and the apps) speaks to `alondrad`'s iroh endpoint. The d
   (`iroh_endpoint`) and from the encrypted `GET /routes` (`body.iroh_endpoint`). `/routes` is
   authenticated end to end, so a client paired before iroh existed learns it through the relay.
 - **Where to dial it**: the encrypted `/routes` also gives `iroh_addrs` (the endpoint's direct
-  addresses, `ip:port`) and `iroh_relay` (the iroh relay it uses, or `null`). The CLI keeps them in
-  `direct-iroh.json` beside its pairings and learns them again when they stop working.
+  addresses, `ip:port`), `iroh_relay` (the iroh relay it uses, or `null`) and `iroh_node_proof: true`
+  (the Mac reads `node_proof` in the hello). The CLI keeps them in `direct-iroh.json` beside its
+  pairings and learns them again when they stop working. A stored dial without the announcement,
+  even a working one, is learned again once per connection, so a terminal paired before the Mac
+  updated hears of it; the hello of its next connection carries the proof.
 - **Relay**: the Alondra relay's `GET /v1/bootstrap` names it in `iroh_relay` when it has one.
   The Mac binds its endpoint there (`PUT /v1/iroh-node`); the iroh relay admits only bound
   endpoints. A phone with an account binds its own endpoint the same way. The body is
@@ -21,10 +24,12 @@ What a client (the CLI and the apps) speaks to `alondrad`'s iroh endpoint. The d
   `PUT /v1/devices/{device_id}/iroh-node` with `{"iroh_node_id", "hello_signature"}`, signed as the
   Mac, after binding its own endpoint, once per relay epoch and whenever the endpoint changes. The
   relay checks that the device is enrolled for that Mac and account and that the signature is the
-  device's own hello from that endpoint to this Mac's bound endpoint. The body may also carry the
-  device's `proof`, as above; the relay announces that it reads it with `"iroh_node_proof": true`
-  in `GET /v1/bootstrap`. The device therefore reaches the iroh relay only after one hello over the
-  LAN or Tailscale, which pairing already does.
+  device's own hello from that endpoint to this Mac's bound endpoint. The body also carries
+  `proof`, the device's `node_proof` from the hello, when the device sent one and the relay
+  announces that it reads it with `"iroh_node_proof": true` in `GET /v1/bootstrap`; the Mac sends a
+  relay without that announcement the body above, and binds again when a device's first proof
+  arrives or the relay starts announcing. The device therefore reaches the iroh relay only after
+  one hello over the LAN or Tailscale, which pairing already does.
 - **Which binding wins**: one endpoint is bound to one device or Mac. A binding made with the
   endpoint key's `proof` is proven; one made by a Mac with the hello alone is not, and neither is a
   device binding stored before the relay recorded proofs. A proven binding takes the endpoint from
@@ -38,7 +43,8 @@ What a client (the CLI and the apps) speaks to `alondrad`'s iroh endpoint. The d
 The first bidirectional stream of every connection. The client writes, then finishes the stream:
 
 ```json
-{"device_id": "<paired device ID>", "signature": "<base64url P-256 ECDSA, 64 bytes r‖s>"}
+{"device_id": "<paired device ID>", "signature": "<base64url P-256 ECDSA, 64 bytes r‖s>",
+ "node_proof": "<optional, base64url Ed25519, 64 bytes>"}
 ```
 
 The signature is made with the device's paired signing key (the one that signs envelopes) over
@@ -53,6 +59,13 @@ each a 4-byte big-endian length followed by its bytes:
 Both endpoint IDs tie the signature to this connection: it cannot be replayed from another
 endpoint or to another Mac. `iroh_hello_fixed_vector` in `crates/e2e/src/lib.rs` holds a vector
 to check another implementation against.
+
+`node_proof` is the `proof` the relay reads: the client's endpoint key over
+`alondra-iroh-node-v1\0` followed by the device ID. A client without an account sends it so the
+Mac can bind its endpoint as proven. The Mac checks it against the connection's endpoint and the
+hello's device ID, refuses a hello whose proof does not hold, and keeps a valid one with the hello
+in `iroh-terminals.json`. Only a Mac that announces `iroh_node_proof` in `/routes` reads the field:
+an older one refuses a hello with fields it does not know, so a client never sends it there.
 
 The Mac answers `{"ok": true}`, or `{"error": "unauthorized"}` and closes the connection with
 application code 1. A connection without a valid hello within 10 seconds is closed with code 2.

@@ -7187,9 +7187,15 @@ truth = ["file:iroh-terminals.json"]
 ```
 
 - **Kind**: implicit. **Defined in**: `iroh_terminals.rs:20-89`; `service.rs:957-1027`; `service/relay.rs:300-350`.
-- **Source of truth**: `iroh-terminals.json` (device_id → node + hello signature); bindings already made on the
-  relay are in memory (`relay.devices_bound`). Pruned on read (`hellos(keep)`) to the still-approved devices. Every
+- **Source of truth**: `iroh-terminals.json` (device_id → node + hello signature + optional `node_proof`, the
+  endpoint key's signature over the device ID, checked against the connection before the hello is accepted);
+  bindings already made on the relay are in memory (`relay.devices_bound`, the whole hello sent per device for the
+  current epoch), as is whether the relay's last bootstrap announced `iroh_node_proof` (`relay.iroh_node_proof`,
+  false until a bootstrap says so). Pruned on read (`hellos(keep)`) to the still-approved devices. Every
   iroh stream goes through `handle_direct`, which checks the approval again.
+- **Transitions**: `record` rewrites a device's hello when its node changes or it brings its first `node_proof`; a
+  later hello without one keeps the proof held. The proof goes to the relay only while it announces it reads it, so
+  a change of node, of proof or of that announcement binds the device again in the same epoch.
 
 ### M-SERVER-D8 · Push recipients
 
@@ -7673,7 +7679,7 @@ code = ["crates/client-transport/src/direct_client.rs::Connection", "crates/clie
 truth = ["file:direct-macs.json"]
 ```
 
-- **Kind**: composite. **Defined in**: `direct_client.rs:252-600`; backoff in `iroh_client.rs:257-273`. Current HTTP route (`current: Mutex<Option<String>>`), iroh link `IrohLink{Untried, Open, Down}` plus `Backoff` plus `RelayWatch`, `learned`. **Persistence**: `direct-macs.json` (routes, keys) and the iroh "dial" per Mac, under `direct-macs.lock`.
+- **Kind**: composite. **Defined in**: `direct_client.rs:252-600`; backoff in `iroh_client.rs:257-273`. Current HTTP route (`current: Mutex<Option<String>>`), iroh link `IrohLink{Untried, Open, Down}` plus `Backoff` plus `RelayWatch`, `learned`. **Persistence**: `direct-macs.json` (routes, keys) and the iroh "dial" per Mac (`direct-iroh.json`: endpoint, addresses, relay and `iroh_node_proof`, false when absent), under `direct-macs.lock`. `/routes` is learned once per connection when the dial is missing, the link is not open, or the stored dial lacks `iroh_node_proof`; the hello carries `node_proof` only to a Mac whose dial has it.
 - **Main transitions**: Untried to Open (connects) or Down (+backoff); Open to Untried (send failure) or Down (`wrong_mac`, 60 s retention); Open stuck on relay to a new connection from a new endpoint. HTTP: a known route is used without `hello`; a new route is validated with `hello` (OtherMac is skipped, KeyChanged aborts).
 - **Idempotency**: the same sealed envelope (same `request_id`) goes over iroh and, if lost midway, over HTTP; the Mac executes a `request_id` once. Each new call seals a new `request_id`.
 - **Rejected**: HTTP response classification: a 200 with an openable envelope is the answer; since G9 a non-200 whose body opens as a refusal the Mac sealed (`refusal` field) is read as over iroh (`refused`: `unauthorized`, `expired`, `idempotency_conflict`, `busy` = not run, other = answered) and keeps the route; anything else counts as "sent without answer" (F-CLIENTS-R2).

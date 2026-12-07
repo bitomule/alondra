@@ -3,7 +3,6 @@
 use super::{Profile, RELAY, http, now_ms, remaining};
 use crate::iroh_client::{self, Dial, Identity, Reply, Session};
 use anyhow::{Context, Result, anyhow};
-use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -11,9 +10,6 @@ use std::{
     sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
-
-/// The relay binds an iroh endpoint to a device only with this proof from the endpoint's key.
-const IROH_NODE_PROOF_DOMAIN: &[u8] = b"alondra-iroh-node-v1\0";
 
 /// This process's iroh connection to each account-paired Mac, by home and Mac ID.
 enum Link {
@@ -139,10 +135,9 @@ impl Profile {
     ) -> Option<Dial> {
         let dial = Dial::from_routes(&json!({"iroh_endpoint": endpoint?, "iroh_relay": relay}))?;
         let key = iroh_client::key(home).ok()?;
-        let proof = key.sign(&[IROH_NODE_PROOF_DOMAIN, self.device_id.as_bytes()].concat());
         let body = serde_json::to_vec(&json!({
             "iroh_node_id": key.public().to_string(),
-            "proof": B64.encode(proof.to_bytes()),
+            "proof": iroh_client::node_proof(&key, &self.device_id),
         }))
         .ok()?;
         // Unbound, the iroh relay keeps this terminal out, yet a direct path can still answer.
