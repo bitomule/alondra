@@ -4,8 +4,9 @@
 //! iroh endpoint speaks for that device. Every envelope then goes through
 //! `Service::handle_direct`, so it is checked, journaled and answered exactly as on the direct
 //! listener. The wire protocol is in `docs/iroh-protocol.md`.
+use crate::iroh_admission::{Admission, Limits, Slot};
 use crate::locks::Poisonable as _;
-use crate::service::{DirectRefusal, Service};
+use crate::service::{DirectRefusal, IrohStanding, Service};
 use alondra_e2e::Envelope;
 use anyhow::{Context, Result, anyhow};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -25,11 +26,9 @@ pub(crate) const ALPN: &[u8] = b"alondra/1";
 pub(crate) const KEY_FILE: &str = "iroh.key";
 /// The UDP port tried first, so a port forwarded on the router keeps working after a restart.
 pub(crate) const DEFAULT_PORT: u16 = 47811;
-const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_HELLO: usize = 4 * 1024;
 pub(crate) const MAX_REQUEST: usize = 256 * 1024;
 pub(crate) const MAX_STREAMS: u32 = 32;
-pub(crate) const MAX_CONNECTIONS: usize = 64;
 const RETRY: Duration = Duration::from_secs(10);
 /// The relay takes an endpoint as proven only with its key's signature over this domain and the
 /// ID of the Mac or device it is bound to.
@@ -238,26 +237,22 @@ where
 
 /// Accepts connections until the endpoint closes.
 pub(crate) async fn serve(endpoint: Endpoint, service: Arc<Service>) {
-    serve_waiting_for_hello(endpoint, service, HELLO_TIMEOUT).await;
+    serve_within(endpoint, service, Limits::default()).await;
 }
 
-/// `serve`, giving each connection `hello_timeout` to say hello: a test that needs the Mac to wait
-/// for a hello that comes late on a busy machine, or to give up on one that never comes, chooses it.
-pub(crate) async fn serve_waiting_for_hello(endpoint: Endpoint, service: Arc<Service>, hello_timeout: Duration) {
-    let permits = Arc::new(tokio::sync::Semaphore::new(MAX_CONNECTIONS));
+/// `serve` with other limits: a test that needs the Mac to wait for a hello that comes late on a
+/// busy machine, to give up on one that never comes, or a smaller pool, chooses them.
+pub(crate) async fn serve_within(endpoint: Endpoint, service: Arc<Service>, limits: Limits) {
+    let admission = Admission::new(limits);
     while let Some(incoming) = endpoint.accept().await {
-        let permit = permits.clone().try_acquire_owned();
-        let service = service.clone();
+        let (service, admission) = (service.clone(), admission.clone());
         tokio::spawn(async move {
             let arrived = incoming.remote_addr();
             let connection = match incoming.await {
                 Ok(connection) => connection,
                 Err(error) => return log_refused_handshake(&arrived, &error),
             };
-            let Ok(_permit) = permit else {
-                return connection.close(VarInt::from_u32(close::BUSY), b"busy");
-            };
-            serve_connection(&service, connection, hello_timeout).await;
+            serve_connection(&service, &admission, connection).await;
         });
     }
 }
@@ -301,18 +296,38 @@ struct Hello {
     node_proof: Option<String>,
 }
 
-async fn serve_connection(service: &Arc<Service>, connection: Connection, hello_timeout: Duration) {
-    let device_id = match alondra_core::clock::timeout(hello_timeout, hello(service, &connection)).await {
-        Ok(Some(device_id)) => device_id,
-        Ok(None) => return connection.close(VarInt::from_u32(close::UNAUTHORIZED), b"unauthorized"),
+struct Admitted {
+    device_id: String,
+    standing: IrohStanding,
+    _slot: Slot,
+}
+
+async fn serve_connection(service: &Arc<Service>, admission: &Arc<Admission>, connection: Connection) {
+    let greeting = admission.greet(&connection);
+    let deadline = alondra_core::clock::instant() + admission.limits.hello;
+    let admitted = match alondra_core::clock::timeout_at(deadline, hello(service, admission, greeting, &connection)).await {
+        Ok(Ok(admitted)) => admitted,
+        Ok(Err(code)) => {
+            let reason: &[u8] = if code == close::BUSY { b"busy" } else { b"unauthorized" };
+            return connection.close(VarInt::from_u32(code), reason);
+        }
         Err(_) => return connection.close(VarInt::from_u32(close::HELLO_TIMEOUT), b"no hello"),
     };
+    let device_id = admitted.device_id.clone();
+    if admitted.standing == IrohStanding::Revoked {
+        if let Ok(Ok((send, recv))) = alondra_core::clock::timeout_at(deadline, connection.accept_bi()).await {
+            let served = serve_stream(service, &device_id, &connection, send, recv);
+            let _ = alondra_core::clock::timeout_at(deadline, served).await;
+        }
+        return connection.close(VarInt::from_u32(close::UNAUTHORIZED), b"revoked");
+    }
     let opened = alondra_core::clock::instant();
     let followed = tokio::spawn(crate::reachability::follow(connection.clone()));
     while let Ok((send, recv)) = connection.accept_bi().await {
-        let (service, device_id) = (service.clone(), device_id.clone());
-        tokio::spawn(async move { serve_stream(&service, &device_id, send, recv).await });
+        let (service, device_id, connection) = (service.clone(), device_id.clone(), connection.clone());
+        tokio::spawn(async move { serve_stream(&service, &device_id, &connection, send, recv).await });
     }
+    drop(admitted);
     if let Ok(crate::reachability::Followed { best: Some(kind), bytes }) = followed.await {
         crate::reachability::record_session(kind, bytes);
         log!(
@@ -335,62 +350,111 @@ fn node_proof_holds(hello: &Hello, endpoint: &[u8; 32]) -> bool {
     })
 }
 
-/// The first stream: the device ID and its signature over both endpoints. `None` refuses it.
-async fn hello(service: &Service, connection: &Connection) -> Option<String> {
-    let (mut send, mut recv) = connection.accept_bi().await.ok()?;
+/// The first stream: the device ID and its signature over both endpoints. A device approved
+/// here moves to the main pool; a revoked one keeps its greeting slot. `Err` is the close code.
+async fn hello(
+    service: &Service,
+    admission: &Arc<Admission>,
+    greeting: Slot,
+    connection: &Connection,
+) -> Result<Admitted, u32> {
+    let (mut send, mut recv) = connection.accept_bi().await.map_err(|_| close::UNAUTHORIZED)?;
     let hello: Option<Hello> =
         recv.read_to_end(MAX_HELLO).await.ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
-    let proven = hello.filter(|hello| {
-        let endpoint = connection.remote_id();
-        node_proof_holds(hello, endpoint.as_bytes())
-            && service.iroh_hello_proven(&hello.device_id, &hello.signature, endpoint.as_bytes())
+    let endpoint = connection.remote_id();
+    let proven = hello.filter(|hello| node_proof_holds(hello, endpoint.as_bytes())).and_then(|hello| {
+        service.iroh_hello_proven(&hello.device_id, &hello.signature, endpoint.as_bytes()).map(|standing| (hello, standing))
     });
-    if let Some(hello) = &proven {
-        service.remember_iroh_hello(
-            &hello.device_id,
-            &connection.remote_id().to_string(),
-            &hello.signature,
-            hello.node_proof.as_deref(),
-        );
-    }
-    let reply = if proven.is_some() { json!({"ok": true}) } else { json!({"error": "unauthorized"}) };
-    if send.write_all(reply.to_string().as_bytes()).await.is_ok() {
+    let Some((hello, standing)) = proven else {
+        reply(&mut send, &json!({"error": "unauthorized"})).await;
+        return Err(close::UNAUTHORIZED);
+    };
+    service.remember_iroh_hello(
+        &hello.device_id,
+        &endpoint.to_string(),
+        &hello.signature,
+        hello.node_proof.as_deref(),
+    );
+    let slot = match standing {
+        IrohStanding::Approved => admission.establish(greeting, &hello.device_id, connection).ok_or(close::BUSY)?,
+        IrohStanding::Revoked => greeting,
+    };
+    reply(&mut send, &json!({"ok": true})).await;
+    Ok(Admitted { device_id: hello.device_id, standing, _slot: slot })
+}
+
+async fn reply(send: &mut SendStream, body: &serde_json::Value) {
+    if send.write_all(body.to_string().as_bytes()).await.is_ok() {
         let _ = send.finish();
         let _ = send.stopped().await;
     }
-    proven.map(|hello| hello.device_id)
 }
 
-async fn serve_stream(service: &Service, device_id: &str, mut send: SendStream, mut recv: RecvStream) {
-    let reply = match recv.read_to_end(MAX_REQUEST).await {
-        Ok(bytes) => answer(service, device_id, &bytes).await,
-        Err(iroh::endpoint::ReadToEndError::TooLong) => refusal("too_large", None),
+/// Answers one envelope. An answer that tells the device it is no longer approved here is
+/// delivered, then the connection closes.
+async fn serve_stream(
+    service: &Service,
+    device_id: &str,
+    connection: &Connection,
+    mut send: SendStream,
+    mut recv: RecvStream,
+) {
+    let answer = match recv.read_to_end(MAX_REQUEST).await {
+        Ok(bytes) => answered(service, device_id, &bytes).await,
+        Err(iroh::endpoint::ReadToEndError::TooLong) => Answer::kept(refusal("too_large", None)),
         Err(_) => return,
     };
-    if send.write_all(&reply).await.is_ok() {
+    if send.write_all(&answer.body).await.is_ok() {
         let _ = send.finish();
+        if answer.ends_connection {
+            let _ = send.stopped().await;
+        }
+    }
+    if answer.ends_connection {
+        connection.close(VarInt::from_u32(close::UNAUTHORIZED), b"not approved");
+    }
+}
+
+struct Answer {
+    body: Vec<u8>,
+    ends_connection: bool,
+}
+
+impl Answer {
+    fn kept(body: Vec<u8>) -> Self {
+        Self { body, ends_connection: false }
     }
 }
 
 pub(crate) async fn answer(service: &Service, device_id: &str, body: &[u8]) -> Vec<u8> {
+    answered(service, device_id, body).await.body
+}
+
+async fn answered(service: &Service, device_id: &str, body: &[u8]) -> Answer {
     let Ok(envelope) = serde_json::from_slice::<Envelope>(body) else {
-        return refusal("invalid_envelope", None);
+        return Answer::kept(refusal("invalid_envelope", None));
     };
     if envelope.sender != device_id {
-        return refusal("wrong_sender", None);
+        return Answer::kept(refusal("wrong_sender", None));
     }
-    match service.handle_direct(envelope).await {
+    let body = match service.handle_direct(envelope).await {
         Ok((sealed, lease)) => {
             drop(lease);
             wrapped("response", &sealed)
         }
-        Err(DirectRefusal::Revoked(sealed)) => wrapped("revoked", &sealed),
+        Err(DirectRefusal::Revoked(sealed)) => {
+            return Answer { body: wrapped("revoked", &sealed), ends_connection: true };
+        }
+        Err(DirectRefusal::Unauthorized(_)) => {
+            let ends_connection = !service.iroh_device_approved(device_id);
+            return Answer { body: refusal("unauthorized", None), ends_connection };
+        }
         Err(DirectRefusal::Misdirected) => refusal("wrong_mac", None),
-        Err(DirectRefusal::Unauthorized(_)) => refusal("unauthorized", None),
         Err(DirectRefusal::Conflict) => refusal("idempotency_conflict", None),
         Err(DirectRefusal::Rejected(detail)) => refusal("rejected", Some(detail)),
         Err(DirectRefusal::Sealed { code, detail, extra, .. }) => refusal_with(code, detail, extra),
-    }
+    };
+    Answer::kept(body)
 }
 
 fn wrapped(key: &str, sealed: &[u8]) -> Vec<u8> {
