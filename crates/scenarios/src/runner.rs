@@ -930,7 +930,7 @@ impl Context<'_> {
                     reasoning: judged.then(|| "Read the scenario and the tests that declare it".to_owned()),
                     nearest_wrong: (kind == alondra_domain_model::ValidationKind::Adequate).then(|| "Refunding the whole order".to_owned()),
                     output: (kind == alondra_domain_model::ValidationKind::Suite).then(|| "test result: ok".to_owned()),
-                    evidence: evidence.clone(), inputs: String::new(), listed: None,
+                    evidence: evidence.clone(), inputs: String::new(), listed: None, head: None,
                 }).await?;
                 self.settle().await?;
             }
@@ -952,6 +952,10 @@ impl Context<'_> {
             Step::OriginCommit { task, files, message, ledger } => self.origin_commit(index, task, files, message, *ledger)?,
             Step::Checkout { task, to } => {
                 self.git_output(index, task, &["checkout", "-q", "--detach", to])?;
+            }
+            Step::MergeMain { task, message } => {
+                self.git_output(index, task, &["fetch", "-q", "origin", "main"])?;
+                self.git_output(index, task, &["-c", "user.name=Ana", "-c", "user.email=ana@example.com", "merge", "-q", "--no-ff", "-m", message, "FETCH_HEAD"])?;
             }
             Step::EditSpec { task, item, fields } => self.edit_spec(index, task, item, fields).await?,
             Step::Permission { task, request, command, cwd } => {

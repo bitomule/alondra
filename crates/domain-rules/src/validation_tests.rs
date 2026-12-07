@@ -20,33 +20,33 @@ fn items() -> Vec<ValidationItem> {
 fn ready(items: Vec<ValidationItem>) -> Command {
     Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items, scope: vec!["README.md".into()] }
 }
-fn record(subject: &str, kind: ValidationKind, verdict: ValidationVerdict) -> Command {
+pub(super) fn record(subject: &str, kind: ValidationKind, verdict: ValidationVerdict) -> Command {
     let judged = kind.judgment() || verdict == ValidationVerdict::Incomplete;
     Command::RecordValidation {
         task_id: "t".into(), subject: subject.into(), check: kind, verdict,
         reasoning: judged.then(|| "The test asserts the refunded amount".into()),
         nearest_wrong: (kind == ValidationKind::Adequate).then(|| "Refunding 10 EUR twice".into()),
         output: (kind == ValidationKind::Suite).then(|| "test result: ok. 12 passed".into()),
-        evidence: vec![], inputs: format!("sha256:{subject}-{}", kind.as_str()), listed: None,
+        evidence: vec![], inputs: format!("sha256:{subject}-{}", kind.as_str()), listed: None, head: None,
     }
 }
-fn validation(s: &DomainState) -> &TaskValidation {
+pub(super) fn validation(s: &DomainState) -> &TaskValidation {
     &s.tasks[&TaskId::from("t")].validation
 }
 fn role(s: &DomainState) -> Option<ExecutionRole> {
     s.tasks[&TaskId::from("t")].stages.role()
 }
-fn handover(s: &DomainState) -> Option<StageHandover> {
+pub(super) fn handover(s: &DomainState) -> Option<StageHandover> {
     s.tasks[&TaskId::from("t")].stages.handover.clone()
 }
 /// The change of role the task owes runs: the current execution ends and `agent` takes over.
-fn hand_over(s: &mut DomainState, agent: &str, generation: u64) {
+pub(super) fn hand_over(s: &mut DomainState, agent: &str, generation: u64) {
     begin(s, &format!("stage-{generation}")).unwrap();
     must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: generation - 1, resumes: false, ended_work: vec![], by_alondra: true });
     admit(s, agent, generation);
 }
 /// `implementing`, with the implementer's work ready and a validator at work on round 1.
-fn validating() -> DomainState {
+pub(super) fn validating() -> DomainState {
     let mut s = implementing();
     must(&mut s, node("b"), ready(items()));
     hand_over(&mut s, "c", 3);

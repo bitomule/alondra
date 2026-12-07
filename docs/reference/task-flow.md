@@ -251,5 +251,6 @@ host was handed and lost, a host whose storage is uncertain, and a turn end Alon
 that makes it ask the host for its state; an owner that ends mid-turn, whose session Alondra takes
 over; background work that ended with no turn taking up its notice, which wakes the node again; a
 forced stop the host refuses, which ends that host and gives the node a new one; a stall case the orchestrator leaves unsettled, settled
-when its turns end with no time passing and the node told to go on; and the merge of a resting
-node's delivery.
+when its turns end with no time passing and the node told to go on; the merge of a resting
+node's delivery; and a validator that brings main into its branch with a clean merge and delivers
+the merged commit.
