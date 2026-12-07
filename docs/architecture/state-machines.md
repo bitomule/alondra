@@ -503,13 +503,13 @@ F-CLIENTS-A4, F-CLIENTS-A5 · Depends on: none · Related: issue #386.
 ### G11 · Devices, relay and self-update
 
 **Status**: FIXED (issue #528) for F-SERVER-D1, F-SERVER-D5, F-SERVER-D7, F-SERVER-R4 and F-SERVER-R6, each with its
-test and ablation below, validated in #628. F-SERVER-R5 stays a hypothesis: no test could confirm it (see
-there). One part differs from the expected fix written here: an enrolment without a settling answer is sent again
+test and ablation below, validated in #628. F-SERVER-R5, about web sessions, left with the code that holds
+them. One part differs from the expected fix written here: an enrolment without a settling answer is sent again
 with the same device ID instead of being deleted first, because a signed DELETE marks the ID revoked at the relay
 for good, while a repeated POST of the same device, key, owner and Mac is answered as the enrolment it already has.
 
 Issue: #528 · Severity: S2/S3 · Findings: F-SERVER-D1, F-SERVER-D5, F-SERVER-D7,
-F-SERVER-R4, F-SERVER-R6 · Hypothesis: F-SERVER-R5 · Depends on: none.
+F-SERVER-R4, F-SERVER-R6 · Depends on: none.
 
 - **Expected behaviour**: a transient failure on the first relay enrolment is retried or compensated,
   and anything left unresolved shows «pair again» (default decision). A direct request from an id that
@@ -1208,8 +1208,9 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   delivers work the spec engine still lists as not validated: it says the work is ready, and a new
   execution in the validator's role checks it (`docs/architecture/specs.md`, "Validation of a
   task"). A round is one such check of one commit.
-- **Components**: `number` × `head` (the commit it validates: the implementer's, or one its pull
-  request received after the delivery) × `implemented` (the commit the implementer handed over;
+- **Components**: `number` × `head` (the commit it validates: the implementer's, one its pull
+  request received after the delivery, or the one the validator's worktree moved to by bringing in
+  only its base) × `implemented` (the commit the implementer handed over;
   only the specs' ledger and the done-check's `.musts/ledger/` may change between it and a validator's delivered commit) × `items` (each
   validation the engine lists on `head`, M-LIFE-18) × `scope` (files the branch changed outside the
   task's components) × `state` × `generation` (its validator's execution) × `findings` × `retried`.
@@ -1228,8 +1229,9 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
 | `Validating` | `EndValidation` [an item `Unmet`] | `Failed`; `failed + 1`; handover to `Implementer` (`ValidationFailed`), or at the third the `system:spec_change` card `ValidationExhausted`; a task without stages tells the same agent what is unmet instead of any handover |
 | `Validating` | `EndValidation` [no item `Unmet`, `head` ≠ `implemented`] | `Failed` without counting; handover to `Implementer` (`ValidationFailed`): the commits the pull request received after the implementer's are the implementer's to take |
 | `Validating` | `EndValidation` [no item `Unmet`, none owed, `head` = `implemented`] | `Blocked` with the findings, without counting: every validation is met and something outside the specs keeps the work from being delivered (the findings say what; Alondra never reads them to decide). Handover to `Implementer` (`ValidationBlocked`); what the validator recorded keeps counting, so the implementer delivers itself when the engine lists nothing after its update. A task without stages tells the same agent to fix it, commit and call `ReadyForValidation`, which opens a new round on that commit when it lists something and refuses `nothing_to_validate`, the cue to deliver, when it does not. That is also how the agent leaves a round after changing its work past the round's commit for a reason outside its specs: `ReadyForValidation` while its round is `Validating` is refused `validation_open` with that way out |
-| `Validating` | `EndValidation` [no item `Unmet`, some owed] | `Interrupted`; handover to a new `Validator` (`ValidatorRetry`, which a validator owes too), or, already retried, the card `ValidationStuck` |
-| `Validating` | `RecordValidation` | `items` become what asking for validation lists on `head` as Alondra read it (ledger entries the branch changed that no record backs included), keeping the state of an item at the same fingerprint; an entry a record now backs leaves the list, as what the engine no longer lists does (`Running` otherwise), then the record applies |
+| `Validating` | `EndValidation` [no item `Unmet`, some owed] | `Interrupted`; handover to a new `Validator` (`ValidatorRetry`, which a validator owes too), or, already retried, the card `ValidationStuck`. While that card of the round waits for its answer (`exhausted`) the call is refused `validation_stuck`; once the user answered it, the round ends `Blocked` with the findings instead, handover to `Implementer` (`ValidationBlocked`) or, without stages, the same agent is told to fix it, and no new card is raised |
+| `Validating` | `RecordValidation` [the validator's worktree is on a commit that brought in files from the base and differs from `implemented` only by those and the ledgers, as the delivery compares them (`validation_checks::followed`)] | `head` becomes that commit, `implemented` unchanged; the fingerprint is read there and the item of the record takes it; `items` are not listed again, since that commit's ledger may already hold them; then the record applies. A commit with any change of the validator's own is never followed |
+| `Validating` | `RecordValidation` [otherwise] | `items` become what asking for validation lists on `head` as Alondra read it (ledger entries the branch changed that no record backs included), keeping the state of an item at the same fingerprint; an entry a record now backs leaves the list, as what the engine no longer lists does (`Running` otherwise), then the record applies |
 | `Validating` | `PresentResult` final by the validator [the delivery guard admits it] | `Delivered` |
 | `Delivered` | the delivery is withdrawn because its pull request moved | `Validating` on the new head, `implemented` unchanged; the validator is told to validate again what changed, or to end the round when the commit changed anything but the ledger |
 | no open round | Alondra delivers the task's open pull request for its node [the guard finds what no validator checked on the pull request's commit] | a new round `Requested` on that commit with those items; handover to `Validator` (`ReadyForValidation`); nothing reaches the user |
@@ -1341,7 +1343,9 @@ transitions = ["Running -> Met", "Running -> Unmet", "Running -> Incomplete", "I
   behaviour; incomplete its reason] first makes the round's items what the engine lists on its
   commit (Alondra stamps `listed`; an item at the same fingerprint keeps its state, a new one is
   `Running`), then sets `Met`, `Unmet` or `Incomplete` on the item of that subject, kind and
-  fingerprint, and keeps the record; a validator that ends before it records leaves its
+  fingerprint, and keeps the record. A record read on a commit the round follows (M-LIFE-17) lists
+  nothing: the item of its subject and kind takes the fingerprint read there before its state is
+  set; a validator that ends before it records leaves its
   `Running` items `Incomplete`, and the next validator of the round owes them again (`Running`).
   `Incomplete` never counts as passed or failed.
 - **Concurrency**: a validator's `record_validation`, like `ready_for_validation`, is answered
@@ -7081,9 +7085,9 @@ Scope: audited at commit 1567967b9. The devices part covers the daemon-side devi
 pairing, local terminal pairing, relay enrollment, revocation, expiry, iroh, push recipients) and the daemon's
 self-update and relaunch. It excludes `operation_journal`, `views/*` and `domain_delivery` apart from push
 distribution. The relay part covers `crates/relay` (pairing mailbox, device registry, push and Live Activity
-registrations, web login and sessions, invitations, accounts, account outbox, revocation tombstones, waitlist,
-admin idempotency, JWKS cache). The signed-request verifier (`alondra_e2e::HttpChallengeVerifier`) appears only as
-machine M-SERVER-D11, and envelope cryptography is out of scope. Overlap with open tasks could not be checked
+registrations, JWKS cache). Accounts, web sessions, invitations and the waitlist are not in this repository:
+Alondra Cloud's own service holds them and tells the relay what it removed through the operator API. The
+signed-request verifier (`alondra_e2e::HttpChallengeVerifier`) appears only as machine M-SERVER-D11, and envelope cryptography is out of scope. Overlap with open tasks could not be checked
 (`.scratch/audit/the plans of related work` and the open issues did not exist); `git log` of each file shows no later
 fix for any finding. Relay machine ids `M-SERVER-R<n>` are kept as in the relay report.
 
@@ -7257,9 +7261,15 @@ truth = ["file:iroh-terminals.json"]
 ```
 
 - **Kind**: implicit. **Defined in**: `iroh_terminals.rs:20-89`; `service.rs:957-1027`; `service/relay.rs:300-350`.
-- **Source of truth**: `iroh-terminals.json` (device_id → node + hello signature); bindings already made on the
-  relay are in memory (`relay.devices_bound`). Pruned on read (`hellos(keep)`) to the still-approved devices. Every
+- **Source of truth**: `iroh-terminals.json` (device_id → node + hello signature + optional `node_proof`, the
+  endpoint key's signature over the device ID, checked against the connection before the hello is accepted);
+  bindings already made on the relay are in memory (`relay.devices_bound`, the whole hello sent per device for the
+  current epoch), as is whether the relay's last bootstrap announced `iroh_node_proof` (`relay.iroh_node_proof`,
+  false until a bootstrap says so). Pruned on read (`hellos(keep)`) to the still-approved devices. Every
   iroh stream goes through `handle_direct`, which checks the approval again.
+- **Transitions**: `record` rewrites a device's hello when its node changes or it brings its first `node_proof`; a
+  later hello without one keeps the proof held. The proof goes to the relay only while it announces it reads it, so
+  a change of node, of proof or of that announcement binds the device again in the same epoch.
 
 ### M-SERVER-D8 · Push recipients
 
@@ -7448,10 +7458,10 @@ truth = ["memory"]
   progress (the Mac and the phone get `404 pairing_not_found`). No copies.
 - **States**: `Open` (no candidate) → `Candidate` → `Approved` → `Expired` (implicit: `expires_at_ms <= now`,
   deleted lazily on the next `open`, `pairing.rs:136`).
-- **Events**: `POST /v1/pairings` (Mac, `lib.rs:183-195`) → `open`; `POST …/candidates` (phone, with account token
-  and proof of its key, `lib.rs:210-226`) → `candidate`; `POST …/approval` (Mac; verifies the approval signature
-  with its registered key and that the phone is already enrolled through `/v1/devices`, `lib.rs:228-249`) →
-  `approve`; `GET …/approval` (phone, `lib.rs:251-267`); `GET /v1/pairings/{id}` (Mac, `lib.rs:197-208`).
+- **Events**: `POST /v1/pairings` (Mac, `lib.rs:176-188`) → `open`; `POST …/candidates` (phone, with account token
+  and proof of its key, `lib.rs:203-219`) → `candidate`; `POST …/approval` (Mac; verifies the approval signature
+  with its registered key and that the phone is already enrolled through `/v1/devices`, `lib.rs:221-242`) →
+  `approve`; `GET …/approval` (phone, `lib.rs:244-260`); `GET /v1/pairings/{id}` (Mac, `lib.rs:190-201`).
 
 | from | event [guard] | to |
 | --- | --- | --- |
@@ -7464,7 +7474,7 @@ truth = ["memory"]
 - **Terminals**: `Expired` and purge. Nothing reopens them.
 - **Invariants**: one candidate and one approval per session (per code).
 - **Purge**: `purge_device`/`purge_owner` (`pairing.rs:115-118`) run only from operator removals
-  (`operator.rs:176-187`) and the accounts worker (`management/worker.rs:22-30, 45-48`).
+  (`operator.rs:176-187`).
 
 ### M-SERVER-R2 · Device registry (phones, Macs, closed accounts)
 
@@ -7474,32 +7484,29 @@ code = ["crates/relay/src/auth.rs::DeviceRegistry", "crates/relay/src/auth.rs::p
 truth = ["file:registry.json"]
 ```
 
-- **Kind**: implicit composite. **Defined in**: `DeviceRegistry` `auth.rs:86-106`; persistence `persist_registry_at`
-  `auth.rs:1836-1881` (atomic write + directory fsync).
+- **Kind**: implicit composite. **Defined in**: `DeviceRegistry` `auth.rs:93-112`; persistence `persist_registry_at`
+  `auth.rs:1785-1830` (atomic write + directory fsync).
 - **Source of truth**: the registry JSON (single file) plus an in-memory copy behind a `Mutex`. **Copies that can
-  diverge**: (a) revocation tombstones in PostgreSQL (`management_device_revocations`, M-SERVER-R12), immediate
-  authority through `require_live_device`, and the JSON, which the worker cleans afterwards; (b) account `status` in
-  PostgreSQL versus `closed_owners` in the JSON (filled only by the operator; the `relay_revoke` worker deletes
-  devices but does not close the account in the JSON, it relies on PostgreSQL); (c) `live-activity.json`
-  (M-SERVER-R6) holds phone→Mac pairings that are pruned against this registry.
+  diverge**: `live-activity.json` (M-SERVER-R6) holds phone→Mac pairings that are pruned against this
+  registry. Removals and closed accounts arrive only through the operator API and live in the JSON
+  (`closed_owners`, `removals_seq`).
 - **States per phone id**: `Unknown` → `Enrolled(owner, mac)` → `Revoked` (`revoked_ids`). An unknown id with client
-  format can be pre-revoked (`auth.rs:559-561`).
+  format can be pre-revoked (`auth.rs:564-566`).
 - **States per Mac id**: `Unknown` → `Enrolled` (the pilot Mac's `agreement_key` is completed once,
-  `auth.rs:836-848`) → `Revoked` (`revoked_mac_ids`). Per account: `Open` → `Closed` (`closed_owners`, only
+  `auth.rs:841-853`) → `Revoked` (`revoked_mac_ids`). Per account: `Open` → `Closed` (`closed_owners`, only
   `Removal::Owner`).
-- **Events**: `enroll` (`auth.rs:506-540`, write gate), `revoke` (543-593, write gate), `enroll_mac` (820-857,
-  atomic through the `Mutex`), `revoke_mac` (976-1007, write gate), `apply_removals`/`reconcile_removals`
-  (893-960), `reconcile_device_revocation` (870-876), `revoke_owner` (878-885).
-- **Rejected**: typed errors (`EnrollmentError::Conflict`, `AccountGateError`, `RemovalConflict`,
-  `RegistryUnavailable`).
-- **Invariants enforced at load** (`auth.rs:336-449`): no id both active and revoked, no id both Mac and phone,
+- **Events**: `enroll` (`auth.rs:511-545`, write gate), `revoke` (548-596, write gate), `enroll_mac` (825-862,
+  atomic through the `Mutex`), `revoke_mac` (964-995, write gate), `apply_removals`/`reconcile_removals`
+  (881-947).
+- **Rejected**: typed errors (`EnrollmentError::Conflict`, `AccountGateError`, `RegistryUnavailable`).
+- **Invariants enforced at load** (`auth.rs:341-457`): no id both active and revoked, no id both Mac and phone,
   every phone has its Mac, push only for active devices, unique iroh bindings. At run time they hold because every
   mutation checks the same under the `Mutex`.
 - **Persistence and restart**: everything survives. A write failure poisons the registry (`registry_poisoned`,
-  `auth.rs:1202-1220`): every route answers 503 until restart, because the in-memory rollback is not reliable if the
+  `auth.rs:1190-1208`): every route answers 503 until restart, because the in-memory rollback is not reliable if the
   failure came after the `rename`.
 - **Concurrency**: `device_gate: RwLock` in `Server`; revocations and bindings take write; push/activity sends take
-  read and keep it until APNs accepts (`lib.rs:682-683`), so a finished revocation is never followed by a send. No
+  read and keep it until APNs accepts (`lib.rs:649-650`), so a finished revocation is never followed by a send. No
   read re-entrance (checked: `retry_owed`→`push`→`flush` does not take the gate again; the scheduled task takes it in
   another task).
 
@@ -7511,13 +7518,13 @@ code = ["crates/relay/src/auth.rs::register_push", "crates/relay/src/auth.rs::un
 truth = ["derived"]
 ```
 
-- **Kind**: implicit: `push[device]` + `push_sessions[device]` + `push_ended ∋ device`. `auth.rs:89-92`.
+- **Kind**: implicit: `push[device]` + `push_sessions[device]` + `push_ended ∋ device`. `auth.rs:97-99`.
 - **States**: `None` (never registered) / `Registered(token, binding, session?)` / `Ended` (the relay ended it on
-  purpose, so the Mac receives `410` and can forget the binding, `lib.rs:593-599`).
+  purpose, so the Mac receives `410` and can forget the binding, `lib.rs:590-596`).
 - **Events**: `register_push` (supersedes registrations of the same token with the same Mac and owner,
-  `auth.rs:596-651`); `unregister_push` (with the binding, 654-675); `forget_ended_session_push` (sweep of offline
-  Keycloak sessions every 15 min and operator, 710-728, compares `sid`); `forget_dead_push` (APNs says token dead;
-  compares the token, 758-772); revocations (delete push and insert `push_ended`).
+  `auth.rs:601-655`); `unregister_push` (with the binding, 659-681); `forget_ended_session_push` (only from the
+  operator's ended push sessions, `operator.rs:233-245`, 715-734, compares `sid`); `forget_dead_push` (APNs says
+  token dead; compares the token, 763-777); revocations (delete push and insert `push_ended`).
 - **Invariant**: a revoked device keeps no push (every revocation route deletes it in the same write).
 
 ### M-SERVER-R4 · Account removal sequence from the account source
@@ -7530,9 +7537,9 @@ states = "crates/relay/src/auth.rs::RemovalsApplied"
 variants = ["Through", "Gap", "Behind"]
 ```
 
-- **Kind**: explicit (`RemovalsApplied::{Through,Gap,Behind}`), `auth.rs:162-170, 893-960`; `removals_pending:
+- **Kind**: explicit (`RemovalsApplied::{Through,Gap,Behind}`), `auth.rs:169-176, 881-947`; `removals_pending:
   AtomicBool` (until the first reconciliation, every route that looks at the account answers unavailable,
-  `auth.rs:968-974, 1436-1445`).
+  `auth.rs:956-962, 1397-1405`).
 - **Source of truth**: `removals_seq` in the registry JSON; the external source sends the full list.
 - **Transitions**: a batch with `seq ≤ held` is ignored (idempotent); a gap → 409 and a notice to the follower to
   read the full list (`operator.rs:155-163`); a full list adopts its number even if lower. A removal for another
@@ -7546,10 +7553,10 @@ code = ["crates/relay/src/auth.rs::bind_iroh_node", "crates/relay/src/auth.rs::s
 truth = ["derived"]
 ```
 
-- **Kind**: implicit (`iroh_nodes[id]` + `proven_iroh_nodes ∋ id`), `auth.rs:97-99, 1010-1134`.
+- **Kind**: implicit (`iroh_nodes[id]` + `proven_iroh_nodes ∋ id`), `auth.rs:103-105, 998-1122`.
 - **States**: `Unbound` / `BoundOnMacWord` / `BoundProven`. A proof signed by the endpoint key replaces a binding
   made on the Mac's word; nothing removes a proven binding. `iroh_node_holder` returns a holder only if the Mac is
-  still enrolled; then `require_live_route` applies (tombstones and account).
+  still enrolled; then `require_active_owner` applies (account closed or removals not yet read).
 
 ### M-SERVER-R6 · Live Activity per phone
 
@@ -7577,128 +7584,6 @@ truth = ["file:live-activity.json"]
   revocations leave, `take` and `settle` the one APNs is done with, and `Store::open` those already on disk, rewriting the file so their tokens do not outlive the restart;
   `unregister` removes the phone outright. A phone therefore holds no tokens once no pairing and no end needs them.
 
-### M-SERVER-R7 · Web login flow (OIDC)
-
-```toml state-machine
-id = "M-SERVER-R7"
-code = ["crates/relay/src/web_session/store.rs::create_flow"]
-truth = ["postgres:web_login_flows"]
-```
-
-- **Kind**: `web_login_flows` rows (PostgreSQL), `web_session/store.rs:161-199`.
-- **States**: `Created` (10 min) → `Consumed` (atomic `DELETE … RETURNING` with the browser cookie **and** `state`,
-  190-199) / `Expired` (deleted by `create_flow` and `reconcile`).
-- **Invariants**: single consumption (two concurrent callbacks: only one gets the row); the ID token `nonce` is
-  validated in the exchange (`oidc.rs:186`).
-
-### M-SERVER-R8 · Web session
-
-```toml state-machine
-id = "M-SERVER-R8"
-code = ["crates/relay/src/web_session/store.rs::begin_refresh", "crates/relay/src/web_session/store.rs::retain_rotated", "crates/relay/src/web_session/store.rs::activate_rotated"]
-truth = ["postgres:web_sessions"]
-```
-
-- **Kind**: explicit in column `refresh_state ∈ {ready, refreshing, revoked}` (CHECK in
-  `migrations/0002_web_sessions.sql:19`) + `revision` + row deletion. `store.rs:201-358`,
-  `web_session/mod.rs:159-282`.
-- **Transitions** (all CAS on `revision` and state, under the session `pg_advisory_lock` of the cookie hash):
-  `ready` →begin_refresh→ `refreshing` (before spending the refresh token) →retain_rotated→ `refreshing` (rev+1,
-  new secrets) or `revoked` (inactive/expired account) →activate_rotated→ `ready` or `revoked`. `refreshing`
-  observed outside the lock → `revoked` (`mod.rs:173-176`). Any state → deleted by logout (`forget_session`) or by
-  `reconcile` (`mod.rs:584-602`).
-- **Terminals**: `revoked` and deletion; nothing reopens them (`load_session` excludes `revoked`; the CAS require
-  `ready`/`refreshing`).
-- **Concurrency**: session lock (2 authentication permits), connection with `close_on_drop` so a lock is not
-  returned to the pool. See F-SERVER-R5 (hypothesis about cancellation).
-
-### M-SERVER-R9 · Invitation
-
-```toml state-machine
-id = "M-SERVER-R9"
-code = ["crates/relay/src/management/mod.rs::Invitation", "crates/relay/src/management/mod.rs::reserve_acceptance", "crates/relay/src/management/mod.rs::reissue_invitation"]
-truth = ["postgres:management_invitations"]
-```
-
-- **Kind**: explicit `status ∈ {pending, provisioning, accepted, canceled}` (CHECK `0001_management.sql:21`),
-  partial unique index on live email (28-29). `management/mod.rs:159-177, 482-516, 600-750, 753-822, 825-840`.
-- **Transitions**: `pending` →reserve_acceptance→ `provisioning` (+ account `provisioning`) →complete→ `accepted`
-  (+ account `active`); `pending|provisioning` →cancel/reissue/expiry→ `canceled` (+ account `deleting` and outbox).
-  `accepted` rejects cancel/reissue (`Conflict`).
-- **Concurrency**: acceptance takes a per-invitation session lock (`pg_try_advisory_lock`, fails fast) held during
-  the Keycloak provisioning; cancel/reissue take the same transaction lock and wait. Expiry in
-  `next_reconciliation` does not take the lock, but `complete` revalidates state, validity and account with `FOR
-  UPDATE` and moves to cleanup if something changed (`mod.rs:637-650`). Correct.
-- **Composite state observed (S3, not a finding)**: an admin disables a `provisioning` account whose acceptance was
-  abandoned → invitation `provisioning` + account `disabled` until the invitation expires (≤7 days); that email
-  cannot be re-invited until then without canceling by hand.
-
-### M-SERVER-R10 · Account
-
-```toml state-machine
-id = "M-SERVER-R10"
-code = ["crates/relay/src/management/mod.rs::Account", "crates/relay/src/management/mod.rs::change_account_access"]
-truth = ["postgres:management_accounts", "postgres:management_identities"]
-```
-
-- **Kind**: explicit `status ∈ {provisioning, active, disabled, deleting, deleted}` (CHECK
-  `0001_management.sql:4`). `change_account_access` `mod.rs:536-597`, `reconciliation_complete` 863-871.
-- **Transitions**: `provisioning→active` (only `complete`); `active|provisioning→disabled|deleting`;
-  `disabled→deleting`; `deleting→deleted` when all its outbox is completed. There is no reactivation path
-  (`disabled→active`): terminal in practice. The last-admin invariant is protected by `ADMIN_LOCK` + `FOR UPDATE`.
-
-### M-SERVER-R11 · Account reconciliation outbox
-
-```toml state-machine
-id = "M-SERVER-R11"
-code = ["crates/relay/src/management/mod.rs::Reconciliation", "crates/relay/src/management/mod.rs::reconciliation_complete", "crates/relay/src/management/worker.rs"]
-truth = ["postgres:management_outbox"]
-```
-
-- **Kind**: `management_outbox(state ∈ {pending, completed}, available_at, attempts)` rows, unique `(account_id,
-  action)`. `mod.rs:207-211, 825-871`, worker `management/worker.rs`.
-- **Semantics**: claim with a 60 s lease (`FOR UPDATE SKIP LOCKED` + `available_at`), idempotent external
-  operations; `keycloak_delete` waits until no other action is pending; completed rows of inactive accounts are set
-  back to `pending` every 5 min **forever** (desired tombstones, including `deleted`): periodic work of 3×N deleted
-  accounts. A design decision documented in the code.
-
-### M-SERVER-R12 · Device revocation tombstones (account)
-
-```toml state-machine
-id = "M-SERVER-R12"
-code = ["crates/relay/src/management/devices.rs::DeviceRevocation", "crates/relay/src/management/devices.rs::require_live_device"]
-truth = ["postgres:management_device_revocations"]
-```
-
-- **Kind**: `management_device_revocations(state ∈ {pending, completed})` rows, PK `(kind, device_id)`.
-  `management/devices.rs:17-122`.
-- **Semantics**: the tombstone is authority once confirmed (`require_live_device` consults it on every authenticated
-  route); the worker applies the cleanup to the JSON under the write gate (`worker.rs:21-31`), purges pairings and
-  activity, and marks `completed`; it is reviewed again every 5 min. Idempotent on reapply.
-
-### M-SERVER-R13 · Waitlist
-
-```toml state-machine
-id = "M-SERVER-R13"
-code = ["crates/relay/src/management/waitlist.rs::WaitlistEntry", "crates/relay/src/management/waitlist.rs::invite_from_waitlist"]
-truth = ["postgres:management_waitlist"]
-```
-
-- Row present/absent (`management_waitlist`, unique email). `invite_from_waitlist` deletes the row and issues the
-  invitation in the same admin transaction (`waitlist.rs:297-321`): a conflict leaves both as they were. Correct.
-
-### M-SERVER-R14 · Admin request idempotency
-
-```toml state-machine
-id = "M-SERVER-R14"
-code = ["crates/relay/src/management/mod.rs::AdminRequest"]
-truth = ["postgres:management_admin_requests"]
-```
-
-- `management_admin_requests(actor_id, key_hash)` with the request hash (`mod.rs:213-274`). Reserved inside the
-  operation's transaction: if the operation fails, the reservation is rolled back. Retry with the same key:
-  `AlreadyApplied`, or `TokenAlreadyIssued` for those that issue a token (the token is not stored: it is lost).
-
 ### M-SERVER-R15 · JWKS cache
 
 ```toml state-machine
@@ -7707,8 +7592,8 @@ code = ["crates/relay/src/jwt.rs::Verifier", "crates/relay/src/jwt.rs::refresh_f
 truth = ["memory"]
 ```
 
-- `jwt.rs:49-206`: fresh up to `JWKS_MAX_AGE`; an unknown `kid` forces a limited reload; reload every 5 min
-  (`lib.rs:1029-1037`). No invalid states observed.
+- `jwt.rs:49-207`: fresh up to `JWKS_MAX_AGE`; an unknown `kid` forces a limited reload; reload every 5 min
+  (`lib.rs:952-960`). No invalid states observed.
 
 ### Findings (relay part)
 
@@ -7718,11 +7603,11 @@ truth = ["memory"]
 - **Invalid state/transition and broken invariant**: `live-activity.json` keeps pairings and reports of a device
   the registry already revoked. Breaks «a revoked Mac does not appear in the Live Activity».
 - **Evidence**:
-  1. Revocations persist the registry first and then call `activity::after_revocation` (`lib.rs:335-336, 418-419`;
-     `operator.rs:186`; `management/worker.rs:30, 48`).
+  1. Revocations persist the registry first and then call `activity::after_revocation` (`lib.rs:327-331, 415-419`;
+     `operator.rs:186`).
   2. `after_revocation` (`activity.rs:702-713`) logs the `prune` error and returns, with no retry;
      `Store::change` rolls back in memory (`activity.rs:409-420`).
-  3. Nothing prunes again: not at startup (`lib.rs:923-1050` does not call `prune`), not `retry_owed`
+  3. Nothing prunes again: not at startup (`lib.rs:889-974` does not call `prune`), not `retry_owed`
      (`activity.rs:665-673`, send only). The next prune comes with the next revocation of any account.
   4. Meanwhile the old report with `active=true` keeps `Phone::active()` true (`activity.rs:225-227`), so every
      report from another Mac produces `Update` and, after 7 h 45, `End`+`Start` with an alert (`activity.rs:266-279`).
@@ -7753,29 +7638,6 @@ truth = ["memory"]
 - **Expected fix and files**: store the `Start` as pending confirmation (with its instant) and treat it as not
   started if there is no `settle` in a window; or do not persist `live` until `settle`. File:
   `crates/relay/src/activity.rs`.
-
-### Hypotheses (relay part)
-
-#### F-SERVER-R5 · Canceling a browser request in the middle of the refresh closes the web session
-**Class**: HYPOTHESIS · **Severity**: S3 · **Probability**: medium if cancellation is confirmed.
-**Status** (G11, issue #528): still a hypothesis, not changed. The web session store is PostgreSQL itself
-(`web_session/store.rs`, no port or double), so the proposed test needs a real database, which the test rules of
-the fix groups do not allow. Confirming it needs a store port with a double, or an opt-in PostgreSQL run.
-- **Claim and path**: `authenticate` runs inside the request future (middleware `web_session/mod.rs:315-385`, no
-  `tokio::spawn`). Between `begin_refresh` (`mod.rs:185-193`, state `refreshing`) and `activate_rotated`
-  (`238-245`), dropping the future releases the lock (the connection closes, `store.rs:83-85`) and leaves
-  `refreshing`; the next request sees it outside the lock and revokes (`mod.rs:173-176`). If the drop happens after
-  `retain_rotated`, a rotation that did succeed is also thrown away. The code does not protect this window.
-- **Impact if confirmed**: the user has to sign in again; it happens in the refresh window (every access-token
-  expiry) if the SPA aborts a request (navigation aborts `fetch`).
-- **Missing to confirm**: that with the production proxy in front, a browser disconnect closes the connection to
-  the relay and hyper/axum then drops the handler future.
-- **Proposed test**: a test with disposable PostgreSQL and a fake OIDC provider (pattern of
-  `http_logout_works_without_identity_provider…`, `mod.rs:676+`) whose token endpoint blocks on a barrier; abort
-  the request task after `begin_refresh`, release the barrier and check that the next request is still
-  authenticated. Today it gets 401.
-- **Expected fix**: run the `begin_refresh…activate_rotated` span in a separate task (`tokio::spawn`) that holds
-  the lock until done, so canceling the request does not interrupt it.
 
 ## Clients: terminal, transport, MCP and Apple apps (`CLIENTS`)
 
@@ -7891,7 +7753,7 @@ code = ["crates/client-transport/src/direct_client.rs::Connection", "crates/clie
 truth = ["file:direct-macs.json"]
 ```
 
-- **Kind**: composite. **Defined in**: `direct_client.rs:252-600`; backoff in `iroh_client.rs:257-273`. Current HTTP route (`current: Mutex<Option<String>>`), iroh link `IrohLink{Untried, Open, Down}` plus `Backoff` plus `RelayWatch`, `learned`. **Persistence**: `direct-macs.json` (routes, keys) and the iroh "dial" per Mac, under `direct-macs.lock`.
+- **Kind**: composite. **Defined in**: `direct_client.rs:252-600`; backoff in `iroh_client.rs:257-273`. Current HTTP route (`current: Mutex<Option<String>>`), iroh link `IrohLink{Untried, Open, Down}` plus `Backoff` plus `RelayWatch`, `learned`. **Persistence**: `direct-macs.json` (routes, keys) and the iroh "dial" per Mac (`direct-iroh.json`: endpoint, addresses, relay and `iroh_node_proof`, false when absent), under `direct-macs.lock`. `/routes` is learned once per connection when the dial is missing, the link is not open, or the stored dial lacks `iroh_node_proof`; the hello carries `node_proof` only to a Mac whose dial has it.
 - **Main transitions**: Untried to Open (connects) or Down (+backoff); Open to Untried (send failure) or Down (`wrong_mac`, 60 s retention); Open stuck on relay to a new connection from a new endpoint. HTTP: a known route is used without `hello`; a new route is validated with `hello` (OtherMac is skipped, KeyChanged aborts).
 - **Idempotency**: the same sealed envelope (same `request_id`) goes over iroh and, if lost midway, over HTTP; the Mac executes a `request_id` once. Each new call seals a new `request_id`.
 - **Rejected**: HTTP response classification: a 200 with an openable envelope is the answer; since G9 a non-200 whose body opens as a refusal the Mac sealed (`refusal` field) is read as over iroh (`refused`: `unauthorized`, `expired`, `idempotency_conflict`, `busy` = not run, other = answered) and keeps the route; anything else counts as "sent without answer" (F-CLIENTS-R2).

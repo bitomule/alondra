@@ -31,6 +31,9 @@ pub(crate) const MAX_REQUEST: usize = 256 * 1024;
 pub(crate) const MAX_STREAMS: u32 = 32;
 pub(crate) const MAX_CONNECTIONS: usize = 64;
 const RETRY: Duration = Duration::from_secs(10);
+/// The relay takes an endpoint as proven only with its key's signature over this domain and the
+/// ID of the Mac or device it is bound to.
+pub(crate) const IROH_NODE_PROOF_DOMAIN: &[u8] = b"alondra-iroh-node-v1\0";
 
 /// Application close codes a client reads when the Mac ends its connection.
 pub(crate) mod close {
@@ -294,6 +297,8 @@ fn log_refused_handshake(arrived: &IncomingAddr, error: &ConnectingError) {
 struct Hello {
     device_id: String,
     signature: String,
+    #[serde(default)]
+    node_proof: Option<String>,
 }
 
 async fn serve_connection(service: &Arc<Service>, connection: Connection, hello_timeout: Duration) {
@@ -320,16 +325,33 @@ async fn serve_connection(service: &Arc<Service>, connection: Connection, hello_
     }
 }
 
+/// A hello may carry the endpoint key's proof for the relay; one that does not hold refuses it.
+fn node_proof_holds(hello: &Hello, endpoint: &[u8; 32]) -> bool {
+    hello.node_proof.as_ref().is_none_or(|proof| {
+        let message = [IROH_NODE_PROOF_DOMAIN, hello.device_id.as_bytes()].concat();
+        URL_SAFE_NO_PAD.decode(proof).is_ok_and(|proof| {
+            ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, endpoint).verify(&message, &proof).is_ok()
+        })
+    })
+}
+
 /// The first stream: the device ID and its signature over both endpoints. `None` refuses it.
 async fn hello(service: &Service, connection: &Connection) -> Option<String> {
     let (mut send, mut recv) = connection.accept_bi().await.ok()?;
     let hello: Option<Hello> =
         recv.read_to_end(MAX_HELLO).await.ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
     let proven = hello.filter(|hello| {
-        service.iroh_hello_proven(&hello.device_id, &hello.signature, connection.remote_id().as_bytes())
+        let endpoint = connection.remote_id();
+        node_proof_holds(hello, endpoint.as_bytes())
+            && service.iroh_hello_proven(&hello.device_id, &hello.signature, endpoint.as_bytes())
     });
     if let Some(hello) = &proven {
-        service.remember_iroh_hello(&hello.device_id, &connection.remote_id().to_string(), &hello.signature);
+        service.remember_iroh_hello(
+            &hello.device_id,
+            &connection.remote_id().to_string(),
+            &hello.signature,
+            hello.node_proof.as_deref(),
+        );
     }
     let reply = if proven.is_some() { json!({"ok": true}) } else { json!({"error": "unauthorized"}) };
     if send.write_all(reply.to_string().as_bytes()).await.is_ok() {

@@ -3,11 +3,24 @@ inputs = "sha256:fabd147f3dda54e3e482f008017ad291501dfd72f8fe58332e56e2a64e1e71c
 verdict = "met"
 
 [[judged]]
+inputs = "sha256:8793eff55890e156f9efeb7763cafa1285f343a2361178764b550bf271fc3d01"
+verdict = "met"
+
+[[judged]]
 inputs = "sha256:7479b7c9aa9da8755a3c3f02b99688c6e9289bdfaae77a47a7aebbb24730272e"
 verdict = "met"
 
 [[judged]]
+inputs = "sha256:1bb38fac3ab7a4574259eb16b464e4067b0b603a00ee03c17f163f4f95aabd3d"
+verdict = "met"
+evidence = ["sha256:923327036de28c553ea27e199ec81a131806da92968f5d1889fba4a2273d0b0c"]
+
+[[judged]]
 inputs = "sha256:18d735d6d07c2fcd04af26a8ceb6c6606030fb7f89a8716402d2fcc076feecbb"
+verdict = "met"
+
+[[judged]]
+inputs = "sha256:790274aa807a343297d4628edf51a52ba1417dd5826b40b1c0609bf35f63616a"
 verdict = "met"
 
 [[judged]]
@@ -16,16 +29,4 @@ verdict = "met"
 
 [[judged]]
 inputs = "sha256:77db7edecf0205790e475b76a82cf1818fcec6226934f0b3e8e6f70c91a40705"
-verdict = "met"
-
-[[judged]]
-inputs = "sha256:1d87aade25e7f62b249893a5eef2083bfef08ec2863cd1285d1fc57df4c9386e"
-verdict = "met"
-
-[[judged]]
-inputs = "sha256:7c6963f6053b0ac8431761da052e35fa18ad338daf1f9adeeb73cb985a7cbf7d"
-verdict = "unmet"
-
-[[judged]]
-inputs = "sha256:b3a384d69c0be94c64a1093ac56f1fd5cc2f2f2c3f9b629c553e7b901817be11"
 verdict = "met"

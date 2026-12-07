@@ -90,10 +90,6 @@ crates/core/src/markdown/images.rs	} else if text.trim_start().starts_with("<svg
 crates/core/src/secret_destination.rs	let mut lines: Vec<String> = existing.lines().filter(|old| !old.trim_start().strip_prefix("export ").unwrap_or(old.trim_start()).starts_with(&prefix)).map(str::to_owned).collect();	format	export lines of a shell file
 crates/core/src/usage.rs	let plan: String = plan.unwrap_or_default().to_lowercase().chars().filter(char::is_ascii_alphanumeric).collect();	format	plan name from claude auth status JSON
 crates/views/src/summary.rs	if line.starts_with("diff --git ") {	format	git diff headers
-crates/relay/src/management/keycloak.rs	admin_realm.path() == format!("/admin/realms/{realm}/")	format	URL path of the configured realm
-crates/relay/src/management/keycloak.rs	&& token_url.path() == format!("/realms/{realm}/protocol/openid-connect/token")	format	URL path of the configured realm
-crates/relay/src/management/mod.rs	let value = input.trim().to_ascii_lowercase();	format	email or flag normalised
-crates/relay/src/management/waitlist.rs	let value = value.to_ascii_lowercase();	format	email or flag normalised
 crates/relay/src/push.rs	.strip_prefix("-----BEGIN PRIVATE KEY-----")	format	PEM armour of the APNs key
 crates/relay/src/push.rs	.and_then(|s| s.trim().strip_suffix("-----END PRIVATE KEY-----"))	format	PEM armour of the APNs key
 plugin/hooks/register.ts	if (step.value.stream !== 'stdout') continue	format	stream name of the mod's process API

@@ -249,5 +249,6 @@ refuses, three in a row that wake the node, give it a new host and open the orch
 a stream that ends without a result, a host adopted after a restart that runs no turn, an input the
 host was handed and lost, a host whose storage is uncertain, and a turn end Alondra could not apply
 that makes it ask the host for its state; a stall case the orchestrator leaves unsettled, settled
-when its turns end with no time passing and the node told to go on; and the merge of a resting
-node's delivery.
+when its turns end with no time passing and the node told to go on; the merge of a resting
+node's delivery; and a validator that brings main into its branch with a clean merge and delivers
+the merged commit.

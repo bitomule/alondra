@@ -165,6 +165,15 @@ pub fn read_commit(port: &dyn SpecWorktrees, root: &Path, task: &Task, commit: &
     Ok(reading)
 }
 
+/// The files `commit` changed since `implemented`, the commit the implementer handed over, outside
+/// the ledgers `ledgers` and the files that came from the base at `tip` when it is known.
+pub fn changed_since_handed(port: &dyn SpecWorktrees, root: &Path, implemented: &str, commit: &str, tip: Option<&str>, ledgers: &[String]) -> Result<Vec<String>, String> {
+    let changed = outside_ledgers(port.changed(root, implemented, commit)?, ledgers);
+    let Some(tip) = tip.filter(|_| !changed.is_empty()) else { return Ok(changed) };
+    let (base, files) = (port.commit(root, tip)?, port.commit(root, commit)?);
+    not_from_base(port, root, implemented, (tip, &*base), &*files, changed)
+}
+
 /// The paths of `changed` that did not come from the base: a path came from it when the commit the
 /// implementer handed over had it as at its fork from the base, and `files` has it as the base's
 /// tip `tip` has it.
