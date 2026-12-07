@@ -12,10 +12,10 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 
 use super::keys::Motion;
+use super::palette::{ACCENT, title_text};
 use super::{App, Client, Msg, view_render};
 
 pub const KEY: &str = alondra_view_model::metrics::KEY;
-const ACCENT: Color = Color::LightYellow;
 /// The sections that choose what the figures cover: they stay on screen while a new key loads.
 const CHOOSERS: [&str; 3] = ["period", "compare", "filter"];
 
@@ -147,7 +147,7 @@ pub fn lines(view: &View, sel: usize, width: usize) -> Rendered {
                 lines.push(Line::default());
             }
             let title = section.title.clone().unwrap_or_default();
-            let lead = vec![Span::styled(format!("{title:<tab_titles$}  "), Style::new().fg(ACCENT).add_modifier(Modifier::BOLD))];
+            let lead = vec![Span::styled(format!("{title:<tab_titles$}  "), title_text())];
             let blank = vec![Span::raw(" ".repeat(tab_titles + 2))];
             let start = lines.len();
             let picked = (index..index + rows.len()).contains(&sel).then(|| sel - index);
@@ -168,7 +168,7 @@ pub fn lines(view: &View, sel: usize, width: usize) -> Rendered {
         if let Some(title) = &section.title {
             let rule = width.saturating_sub(super::md::str_width(title) + 1);
             lines.push(Line::from(vec![
-                Span::styled(title.clone(), Style::new().fg(ACCENT).add_modifier(Modifier::BOLD)),
+                Span::styled(title.clone(), title_text()),
                 Span::styled(format!(" {}", "─".repeat(rule)), Style::new().fg(Color::DarkGray)),
             ]));
         }
@@ -224,14 +224,11 @@ fn tab_lines(rows: &[&Row], picked: Option<usize>, width: usize, lead: Vec<Span<
             used += 1;
         }
         let mut style = match shown {
-            true => Style::new().fg(Color::Black).bg(ACCENT).add_modifier(Modifier::BOLD),
-            false => Style::new().fg(Color::Gray),
+            true => Style::new().add_modifier(Modifier::BOLD | Modifier::REVERSED),
+            false => Style::new(),
         };
         if picked == Some(n) {
             style = style.add_modifier(Modifier::BOLD | Modifier::UNDERLINED);
-            if !shown {
-                style = style.fg(ACCENT);
-            }
             on = Some(lines.len());
         }
         line.push(Span::styled(text, style));

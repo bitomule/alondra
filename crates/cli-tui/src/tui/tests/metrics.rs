@@ -68,7 +68,7 @@ fn line_of<'a>(screen: &'a str, text: &str) -> &'a str {
 fn shown_tabs(app: &App) -> Vec<String> {
     let view = app.metrics.as_ref().unwrap().shown().unwrap().into_owned();
     super::metrics::lines(&view, usize::MAX, 120).lines.iter().flat_map(|line| &line.spans)
-        .filter(|span| span.style.bg == Some(ratatui::style::Color::LightYellow))
+        .filter(|span| span.style.add_modifier.contains(ratatui::style::Modifier::REVERSED))
         .map(|span| span.content.trim_matches(['[', ']']).to_owned()).collect()
 }
 
@@ -136,8 +136,8 @@ fn a_better_value_is_green_a_worse_one_orange_and_the_rest_plain() {
     let lines = super::metrics::lines(&shown, 0, 120).lines;
     let style = |text: &str| lines.iter().flat_map(|line| &line.spans)
         .find(|span| span.content == text).unwrap_or_else(|| panic!("no {text}")).style;
-    assert_eq!(style("67%").fg, Some(ratatui::style::Color::LightGreen));
-    assert_eq!(style(" (+17 points)").fg, Some(ratatui::style::Color::LightGreen));
+    assert_eq!(style("67%").fg, Some(ratatui::style::Color::Green));
+    assert_eq!(style(" (+17 points)").fg, Some(ratatui::style::Color::Green));
     assert_eq!(style("$3.75").fg, Some(ratatui::style::Color::Yellow));
     assert_eq!(style("$8.30").fg, None);
     assert!(style("$8.30").add_modifier.contains(ratatui::style::Modifier::BOLD));
