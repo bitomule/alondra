@@ -1,5 +1,5 @@
 @spec:spec-engine.rest-owner
-@decision:one-component-owns-the-rest
+@decision:rest-owner-names-its-dependencies
 @decision:component-boundaries
 Feature: One component may own every file no other component owns
   A repository that adopts specs piece by piece needs every file to have an
@@ -10,11 +10,11 @@ Feature: One component may own every file no other component owns
   and that no ignore pattern matches. A file another component only names (as
   an input, a fixture, a test of its suites or its data) is still part of the
   rest: naming a file is not owning it. At most one component of a project
-  owns the rest. Because the rest usually holds code that uses every other
-  part, the rest owner depends on every other component, so its suites go
-  stale whenever a file any component owns changes and nothing it tests is
-  left unrun. Later components are carved out of the rest by owning their
-  files: the rest shrinks without editing its boundary.
+  owns the rest. The rest owner depends only on the components its
+  "depends_on" names, like any other component, so a change to a file another
+  component owns leaves its suites valid unless it names that component. Any
+  component may depend on the rest owner. Later components are carved out of
+  the rest by owning their files: the rest shrinks without editing its boundary.
 
   @id:rest-file-is-covered-by-it
   Scenario: A file no other component owns
@@ -53,9 +53,15 @@ Feature: One component may own every file no other component owns
     When the bytes of "tools/report.py" change
     Then the fingerprint of the suite "all" changes and the fingerprint of the suite "unit" keeps its value
 
+  @id:other-component-leaves-the-rest
+  Scenario: Editing a file of a component the rest owner does not name
+    Given "billing" owns "crates/billing/**" with a suite "unit" and "legacy" sets owns_rest = true with a suite "all" and depends_on = []
+    When the bytes of "crates/billing/src/lib.rs" change
+    Then the fingerprint of the suite "unit" changes and the fingerprint of the suite "all" keeps its value
+
   @id:any-component-changes-the-rest
-  Scenario: Editing a file another component owns
-    Given "billing" owns "crates/billing/**" with a suite "unit" and "legacy" sets owns_rest = true with a suite "all"
+  Scenario: Editing a file of a component the rest owner names
+    Given "billing" owns "crates/billing/**" with a suite "unit" and "legacy" sets owns_rest = true with a suite "all" and depends_on = ["billing"]
     When the bytes of "crates/billing/src/lib.rs" change
     Then the fingerprints of the suites "unit" and "all" both change
 
@@ -96,9 +102,16 @@ Feature: One component may own every file no other component owns
     When the project is loaded
     Then loading fails with "duplicate_rest_owner" naming the boundary file of "misc", the id that sorts last, and the line of its "owns_rest"
 
-  @id:depending-on-the-rest-is-a-cycle
+  @id:component-may-depend-on-the-rest
   Scenario: A component that depends on the rest owner
-    Given "legacy" sets owns_rest = true and "billing" depends on "legacy"
+    Given "legacy" sets owns_rest = true with a suite "all" and depends_on = [], and "billing" owns "crates/billing/**" with a suite "unit" and depends_on = ["legacy"]
+    When the project is loaded, and when the bytes of "tools/report.py" change
+    Then the project loads with no problem
+    And the fingerprints of the suites "all" and "unit" both change
+
+  @id:depending-on-the-rest-is-a-cycle
+  Scenario: The rest owner and a component that depend on each other
+    Given "legacy" sets owns_rest = true and depends_on = ["billing"], and "billing" depends on "legacy"
     When the project is loaded
     Then loading fails with one "dependency_cycle" whose message lists "billing, legacy"
 

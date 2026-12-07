@@ -1,12 +1,23 @@
 id = "legacy"
 owns_rest = true
+inputs = [
+  ".github/**/BUILD.bazel",
+  ".github/workflows/ci.yml",
+  "agent-host/**/BUILD.bazel",
+  "apple/**/BUILD.bazel",
+  "bazel/**/BUILD.bazel",
+  "crates/**/BUILD.bazel",
+  "deploy/**/BUILD.bazel",
+  "fixtures/**/BUILD.bazel",
+  "tools/**/BUILD.bazel",
+]
 depends_on = []
 
 [[suite]]
-id = "all-tests"
-run = ["bazelisk", "test", "//..."]
+id = "checks"
+run = ["bazelisk", "test", "//:all", "//tools:ci_test", "//tools:tools_tests_checked_test"]
 tests = [
   "tools/tests/test_tools_tests_checked.py",
   "tools/tests/test_ci.py",
 ]
-timeout_minutes = 240
+timeout_minutes = 60

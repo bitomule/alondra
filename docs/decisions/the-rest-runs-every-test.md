@@ -1,10 +1,10 @@
 +++
 id = "the-rest-runs-every-test"
 title = "The rest owner's suite runs every test of the repository, and only a tag leaves one out"
-status = "accepted"
+status = "superseded"
 date = "2026-12-01"
 supersedes = []
-superseded_by = ""
+superseded_by = "each-bazel-package-is-a-component"
 +++
 
 ## Context

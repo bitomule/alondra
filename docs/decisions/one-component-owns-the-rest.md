@@ -1,10 +1,10 @@
 +++
 id = "one-component-owns-the-rest"
 title = "One component may own every file no other component owns"
-status = "accepted"
+status = "superseded"
 date = "2026-11-30"
 supersedes = []
-superseded_by = ""
+superseded_by = "rest-owner-names-its-dependencies"
 +++
 
 ## Context

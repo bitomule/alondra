@@ -1,0 +1,9 @@
+id = "spec-components"
+owns = ["tools/specs/**"]
+depends_on = []
+
+[[suite]]
+id = "unit"
+run = ["bazelisk", "test", "//tools/specs:all"]
+tests = ["tools/specs/tests/**"]
+timeout_minutes = 30

@@ -51,7 +51,7 @@ impl State: fn as_str(self) -> &'static str
 impl Status: fn as_str(self) -> &'static str
 impl TestResults: fn passed(&self, &str) -> bool
 impl Verdict: fn as_str(self) -> &'static str
-struct Component { id: String, path: String, owns: Vec<String>, owns_rest: bool, regenerates: Vec<String>, inputs: Vec<String>, depends_on: Vec<String>, data: Vec<String>, fixtures: Vec<String>, surface: Option<String>, suites: Vec<Suite> }
+struct Component { id: String, path: String, owns: Vec<String>, owns_rest: bool, generated: Option<String>, regenerates: Vec<String>, inputs: Vec<String>, depends_on: Vec<String>, data: Vec<String>, fixtures: Vec<String>, surface: Option<String>, suites: Vec<Suite> }
 struct Decision { id: String, path: String, title: String, status: Status, date: String, supersedes: Vec<String>, superseded_by: Option<String>, context: String, decision: String, consequences: String, confirmation: String }
 struct Entry { path: String, bytes: Vec<u8> }
 struct Evidence { name: String, bytes: Vec<u8> }

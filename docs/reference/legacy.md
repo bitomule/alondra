@@ -1,25 +1,28 @@
 # The rest of the repository
 
-How the files no component owns yet are validated, and how a pull request is checked. The specs
-under `specs/legacy/` are the source of truth; where this page disagrees with one, the spec wins.
+How the files no component owns are validated, and how a pull request is checked. The specs under
+`specs/legacy/` are the source of truth; where this page disagrees with one, the spec wins.
 
 ## What the rest owns and depends on
-<!-- section: legacy.boundary-overview explains: legacy.boundary, decision:one-component-owns-the-rest -->
+<!-- section: legacy.boundary-overview explains: legacy.boundary, decision:rest-owner-names-its-dependencies -->
 
-The component `legacy` owns every file of the repository that no other component owns. It has no
-`owns` patterns: as other components are carved out of it, it shrinks without changing. It names no
-dependency, because the owner of the rest already depends on every other component. Only generated
-files are ignored: the lock files. `Cargo.toml` and `version.bzl` are part of the
-rest, so a version bump runs its suite like any other change.
+The component `legacy` owns every file of the repository that no other component owns. Since each
+Bazel package became a generated component, that is the root package: the files of every folder
+without a BUILD file of its own, such as the documentation, the plugins and the Makefile, and a new
+package until the generator runs again. It has no `owns` patterns and names no dependency, so a
+change to another component's files no longer makes its suite stale. Its one suite, `checks`, runs
+the tests of the root package, the check of the pull request workflow and the check of the list of
+manual tests; it reads the workflow and the BUILD files as inputs. Only generated files are
+ignored: the lock files. `Cargo.toml` and `version.bzl` are part of the rest, so a version bump
+runs its suite like any other change.
 
-## One suite runs every test
-<!-- section: legacy.all-tests-overview explains: legacy.all-tests, decision:the-rest-runs-every-test -->
+## Every package runs its own tests
+<!-- section: legacy.all-tests-overview explains: legacy.all-tests, decision:each-bazel-package-is-a-component -->
 
-The suite `all-tests` is `bazelisk test //...`: every test of the repository, and every target
-built along the way. No target is named or left out by hand. A test that must not run there, because
-it needs a real machine, an account or a release, carries the tag `manual` in its BUILD file. The
-tests tagged `manual` are kept in a list beside the test that checks it, so a new one shows up in the
-pull request that tags it.
+No suite runs `bazelisk test //...` any more. Each generated component runs
+`bazelisk test //<package>:all`, which leaves out a test tagged `manual` in its BUILD file. That tag
+is for a test that needs a real machine, an account or a release. The tests tagged `manual` are kept
+in a list beside the test that checks it, so a new one shows up in the pull request that tags it.
 
 ## The pull request check
 <!-- section: legacy.pull-request-check-overview explains: legacy.pull-request-check, decision:ci-builds-the-spec-validator-from-the-pull-request -->

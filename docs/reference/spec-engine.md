@@ -28,6 +28,15 @@ how its tests run. The boundary only draws the line. Everything a new implementa
 (the public surface, what it may depend on, the stored data it must still read) is written as a
 scenario with a test, like any other behaviour.
 
+## Boundaries a tool writes
+<!-- section: spec-engine.generated-boundaries-overview explains: spec-engine.generated-boundaries, decision:generated-boundaries -->
+
+A boundary may be written by a tool of the repository instead of by hand, from something the
+repository already declares, such as its build graph. It says so by setting `generated` to the
+command that writes it. The engine asks such a boundary for no scenarios tagged `@boundary:`: the
+spec of the tool that writes it is its promise. Everything else works as for any component. The
+engine never runs that command and knows nothing about what the tool reads.
+
 ## Knowing what is validated
 <!-- section: spec-engine.validation explains: spec-engine.fingerprints, spec-engine.ledger, spec-engine.validation, spec-engine.run-plan, decision:engine-reads-through-its-caller, decision:ledger-holds-fingerprints-only, decision:engine-never-runs-anything, decision:suite-level-pass -->
 

@@ -29,7 +29,7 @@ every task of a project with specs, with or without stages and with or without a
 A project without `alondra.toml` is not checked.
 
 ## One component may own the rest
-<!-- section: spec-engine.rest-owner-overview explains: spec-engine.rest-owner, decision:one-component-owns-the-rest -->
+<!-- section: spec-engine.rest-owner-overview explains: spec-engine.rest-owner, decision:rest-owner-names-its-dependencies -->
 
 A repository that moves to specs one part at a time can give every file an owner on the first day:
 one boundary sets `owns_rest = true`, and that component owns every listed file no other component
@@ -38,13 +38,13 @@ ignore pattern matches stay out of it, so recording a run never makes the rest o
 lock file still changes nothing. Owning is what counts: a file another component only names as an
 input, fixture, test or data still belongs to the rest. With a rest owner no file is uncovered.
 
-The rest owner depends on every other component. Its suites go stale when a file it owns changes
-and when a file any other component owns changes, because the code in the rest usually uses every
-other part; a change to a file of the rest that no other component names as an input or as a test of
-its suites leaves their suites as they were.
-No component may depend on the rest owner, which would be a cycle, and a project has at most one:
-a second is refused with `duplicate_rest_owner`. A rest owner regenerates only what its own `owns`
-patterns cover, so it can set `owns_rest` and no `owns` at all.
+The rest owner depends only on the components its `depends_on` names, like any other component.
+Its suites go stale when a file of the rest, one of its inputs or a component it names changes; a
+change to a file another component owns leaves them valid unless it names that component. Any
+component may depend on the rest owner, and a cycle through it is a `dependency_cycle` like any
+other. A project has at most one rest owner: a second is refused with `duplicate_rest_owner`. A rest
+owner regenerates only what its own `owns` patterns cover, so it can set `owns_rest` and no `owns`
+at all.
 
 A real component is carved out of the rest by adding its boundary with the files it owns: from then
 on those files are covered by it, and the rest owner's boundary does not change.
