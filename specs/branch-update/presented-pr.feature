@@ -8,10 +8,12 @@ Feature: A presented pull request whose only conflicts are derived files is brou
   setting to update a branch with its base (rebase by default, or merge), and refuses that
   presentation only to name the new head: the node presents again at that head, and the spec
   engine lists what really expired, as for any delivery. A conflict in any other file is refused
-  as before and the branch is left as the node pushed it.
+  as before and the branch is left as the node pushed it. The project here declares
+  "format = 2", so ledger entries both sides changed are joined.
 
   Background:
     Given task "t1" without stages pushed branch "refunds" from its clean worktree and registered it as pull request 7
+    And the repository's "alondra.toml" has "format = 2"
     And the spec engine listed nothing to validate on the head the node pushed
 
   @id:only-ledgers-brought-up-to-date

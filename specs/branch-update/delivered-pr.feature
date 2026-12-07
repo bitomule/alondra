@@ -10,10 +10,12 @@ Feature: A delivered or accepted pull request that conflicts only in derived fil
   Should an entry no longer hold after the join, the node is woken with only that list to
   validate. A conflict in any other file goes back to the node as before. A pull request stacked
   on another, or that targets a branch other than the repository's default, is left as before
-  for now.
+  for now. The project here declares "format = 2", so ledger entries both sides changed are
+  joined.
 
   Background:
     Given task "t1" without stages delivered pull request 7, which targets the default branch "main", from its own clean worktree
+    And the repository's "alondra.toml" has "format = 2"
     And "main" on the remote changed the ledger entry of the suite "billing/unit" that the branch changed too
 
   @id:accepted-merges-without-the-node

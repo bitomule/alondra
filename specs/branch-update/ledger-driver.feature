@@ -48,7 +48,7 @@ Feature: Alondra registers the ledger merge driver in a repository with specs
 
   @id:merge-in-the-new-worktree-joins
   Scenario: A local merge in the prepared worktree joins the ledger without stopping
-    Given a repository with specs whose ".gitattributes" holds "specs/ledger/** merge=alondra-ledger" and no driver in its configuration
+    Given a repository with specs whose "alondra.toml" has "format = 2" and whose ".gitattributes" holds "specs/ledger/** merge=alondra-ledger" and no driver in its configuration
     And Alondra made the worktree of a task in it
     And the branches "one" and "two" each recorded "specs/ledger/billing/suites/unit.toml" at a different fingerprint
     When "two" is merged into "one" with git in that worktree

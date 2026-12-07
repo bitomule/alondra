@@ -5,15 +5,17 @@ Feature: A branch whose only conflicts are derived files is brought up to date w
   Some files are records a tool derives from the rest of the repository, such as the spec
   ledger: each entry holds the fingerprints of what it checked, so an entry that no longer holds
   is found again by reading it. When a task's branch and its base both change such a file,
-  Alondra resolves it instead of asking anyone to. A ledger entry both sides changed becomes the
-  join of the two versions, the task's newest fingerprint first, so neither side loses what it
-  validated; an entry the engine cannot read on either side takes the base's version. Every
-  other derived file takes the base's version. A derived file that the task's own commits deleted
-  stays deleted, one the base deleted ends deleted, and validation lists again only the entries
-  that no longer hold. Derived files are the project's spec ledger and every path that the
-  base's ".gitattributes" marks with the attribute "alondra-derived". The base's declaration
-  counts, never the task branch's own. Any conflict in another file leaves the branch, its remote
-  and its worktree exactly as they were.
+  Alondra resolves it instead of asking anyone to. In a project whose "alondra.toml" has
+  "format = 2", a ledger entry both sides changed becomes the join of the two versions, the
+  task's newest fingerprint first, so neither side loses what it validated; an entry the engine
+  cannot read on either side takes the base's version. In a project of "format = 1" an entry
+  holds one fingerprint and cannot be joined, so a ledger entry in conflict takes the base's
+  version, as before. Every other derived file takes the base's version. A derived file that the
+  task's own commits deleted stays deleted, one the base deleted ends deleted, and validation
+  lists again only the entries that no longer hold. Derived files are the project's spec ledger
+  and every path that the base's ".gitattributes" marks with the attribute "alondra-derived".
+  The base's declaration counts, never the task branch's own. Any conflict in another file leaves
+  the branch, its remote and its worktree exactly as they were.
 
   Background:
     Given a repository whose remote branch "main" and task branch "task" both changed since they forked
@@ -22,12 +24,26 @@ Feature: A branch whose only conflicts are derived files is brought up to date w
   @id:merge-joins-the-ledger
   Scenario: With the merge setting the branch gets one merge commit holding the joined ledger entry
     Given the setting to update a branch with its base is "merge"
+    And the repository's "alondra.toml" has "format = 2"
     And at the fork "specs/ledger/billing/suites/unit.toml" holds inputs = ["sha256:<F>"]
     And "main" recorded it as inputs = ["sha256:<M>", "sha256:<F>"] and "task" as inputs = ["sha256:<T>", "sha256:<F>"]
     And "task" changed "crates/billing/src/lib.rs", which "main" did not change
     When Alondra brings "task" up to date with "main"
     Then the remote "task" is at a new commit whose parents are the old head of "task" and the head of "main"
     And in that commit "specs/ledger/billing/suites/unit.toml" holds inputs = ["sha256:<T>", "sha256:<M>", "sha256:<F>"] and a line break
+    And in that commit "crates/billing/src/lib.rs" holds the text it had on "task"
+    And the task's worktree is clean and at that commit
+
+  @id:format-1-takes-the-base-version
+  Scenario: In a project of format 1 a ledger entry both sides changed takes the base's version
+    Given the setting to update a branch with its base is "merge"
+    And the repository's "alondra.toml" has "format = 1"
+    And at the fork "specs/ledger/billing/suites/unit.toml" holds inputs = "sha256:<F>"
+    And "main" recorded it as inputs = "sha256:<M>" and "task" as inputs = "sha256:<T>"
+    And "task" changed "crates/billing/src/lib.rs", which "main" did not change
+    When Alondra brings "task" up to date with "main"
+    Then the remote "task" is at a new commit whose parents are the old head of "task" and the head of "main"
+    And in that commit "specs/ledger/billing/suites/unit.toml" holds the text it has on "main"
     And in that commit "crates/billing/src/lib.rs" holds the text it had on "task"
     And the task's worktree is clean and at that commit
 
@@ -46,6 +62,7 @@ Feature: A branch whose only conflicts are derived files is brought up to date w
   @id:rebase-replays-the-task-commits
   Scenario: With the rebase setting the task's commits are replayed on the base with the joined ledger entries
     Given the setting to update a branch with its base is "rebase"
+    And the repository's "alondra.toml" has "format = 2"
     And "task" has the commit "Refund part of an order", which changed "crates/billing/src/lib.rs" and recorded "specs/ledger/billing/suites/unit.toml" as inputs = ["sha256:<T>", "sha256:<F>"]
     And after it the commit "Record the refund validation", which changed only "specs/ledger/billing/scenarios/billing.partial/part.toml"
     And "main" recorded "specs/ledger/billing/suites/unit.toml" as inputs = ["sha256:<M>", "sha256:<F>"] and changed the scenario entry in a different way
@@ -59,6 +76,7 @@ Feature: A branch whose only conflicts are derived files is brought up to date w
   @id:entries-git-merged-are-joined
   Scenario: A ledger entry git could merge line by line is still joined by the engine
     Given the setting to update a branch with its base is "merge"
+    And the repository's "alondra.toml" has "format = 2"
     And at the fork "specs/ledger/billing/scenarios/billing.partial/part.toml" holds no record
     And "main" added an "[[adequate]]" record at "sha256:<A>" met to it and "task" added a "[[judged]]" record at "sha256:<J>" met with its evidence
     When Alondra brings "task" up to date with "main"
@@ -68,6 +86,7 @@ Feature: A branch whose only conflicts are derived files is brought up to date w
   @id:additions-on-both-sides-join
   Scenario: A ledger entry added on both sides is joined
     Given the setting to update a branch with its base is "merge"
+    And the repository's "alondra.toml" has "format = 2"
     And "main" added "specs/ledger/reference/billing.toml" holding a record at "sha256:<M>" and "task" added it holding a record at "sha256:<T>"
     When Alondra brings "task" up to date with "main"
     Then in the new head of "task" "specs/ledger/reference/billing.toml" holds the records "sha256:<T>" then "sha256:<M>"
@@ -84,6 +103,7 @@ Feature: A branch whose only conflicts are derived files is brought up to date w
   @id:rebase-after-merged-base-takes-a-merge-commit
   Scenario: With the rebase setting a branch that already merged its base is brought up to date with a merge commit
     Given the setting to update a branch with its base is "rebase"
+    And the repository's "alondra.toml" has "format = 2"
     And at the fork "specs/ledger/billing/suites/unit.toml" holds inputs = ["sha256:<F>"]
     And "task" changed "crates/billing/src/lib.rs" and then merged an earlier "main" that changed the same lines, settling that conflict by hand in the merge commit
     And after it "task" has a commit that recorded "specs/ledger/billing/suites/unit.toml" as inputs = ["sha256:<T>", "sha256:<F>"]
@@ -106,6 +126,7 @@ Feature: A branch whose only conflicts are derived files is brought up to date w
   @id:task-deletions-stay-deleted
   Scenario: With the merge setting a ledger entry the task's own commits deleted stays deleted
     Given the setting to update a branch with its base is "merge"
+    And the repository's "alondra.toml" has "format = 2"
     And "task" has a commit that deleted "specs/ledger/billing/suites/unit.toml"
     And "main" changed "specs/ledger/billing/suites/unit.toml" after the fork
     And at the fork "specs/ledger/billing/scenarios/billing.partial/part.toml" holds an "[[adequate]]" record at "sha256:<F>" met
