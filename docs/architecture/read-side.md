@@ -31,6 +31,27 @@ command ──▶ DomainState::execute ──▶ SQLite commit ──▶ ReadSna
 - The index is a client read model, never authority: commands, guards and the SQL transaction
   decide; the Agent SDK host does not read it.
 
+## Built on the revision before
+
+A command costs what it changes, not how many tasks the domain has ever had, so the index of a
+revision is built on the one before it (`ReadIndex::build_after`, which `ReadSnapshot::build_after`
+calls with the previous snapshot). The state keeps its tasks, cards, requests and agents in
+`PersistentMap`s whose copies share their entries, so comparing two revisions
+(`PersistentMap::changes_from`) allocates only for the entries that differ.
+
+- The groupings by id (the cards of a task, a node or a PR, the tasks of a request, a node, a
+  dependency or a reviewer, the PRs of a task, the members of a group of questions) are persistent
+  maps too. A change regroups only the keys it touched (`Touched::regroup`), always the same way a
+  build from nothing does.
+- The reading of an ended task is shared with the previous index while the task, its cards, its
+  PRs, its lifecycle and what holds it back are as they were (`Builder::kept`), and so is the
+  reading of a node whose agent and tasks all are (`Builder::node_kept`). Open work is read again
+  each time: it is what changes.
+- What the schedule says of tasks and nodes is one shared value, replaced only when the schedule is.
+
+`assert_index_matches` also builds the index on the one it checked last and requires it to equal
+the one built from nothing, so every test that checks an index checks the incremental build too.
+
 ## What the index holds
 
 Relations, by id:
@@ -442,5 +463,8 @@ The current view readers still rebuild their sources; consuming the new deltas i
 3. **A new button has a pure guard and an equivalence test.** Add its command to `guard_given`,
    have `apply` call that guard, build the button through `action()`, and extend
    `guards_refuse_what_the_commands_refuse` with its refusals.
-4. **Every family of views is in the budget test.** A new `Family` gets a key in
+4. **A new part of the index is built on the one before.** Group by id with `Touched`, keep the
+   reading of what did not change, and let `assert_index_matches` hold it equal to a build from
+   nothing; a part that walks every task or card on each revision costs the whole domain per command.
+5. **Every family of views is in the budget test.** A new `Family` gets a key in
    `views_budget.rs` `keys()`; `every_family_of_views_is_measured` fails until it has one.

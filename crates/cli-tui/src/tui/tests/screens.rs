@@ -558,9 +558,7 @@ fn the_completed_header_offers_clear_completed_and_shift_a_empties_it_at_once() 
     app.on_msg(Msg::ViewAction { request: again, result: Ok(ViewActionReply::Outcome(done)) });
     let mut cleared = domain.clone();
     cleared.revision += 1;
-    for task in cleared.tasks.values_mut().filter(|task| task.state == TaskState::Done) {
-        task.archived = true;
-    }
+    cleared.tasks.update_where(|_, task| task.state == TaskState::Done, |_, task| task.archived = true);
     app.on_msg(Msg::home(Ok(build(&cleared, &live, "tasks"))));
     let after = rendered(&mut app, 100, 30);
     dump("tasks (completed, cleared and confirmed)", &after);

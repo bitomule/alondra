@@ -119,7 +119,7 @@ pub fn unit(shape: Shape) -> DomainState {
     if through_sdk {
         seed.run(Actor::System, Command::AdmitExecution { provider: alondra_core::accounts::Provider::Claude, task_id: task.as_str().into(), agent_id: agent.as_str().into(),
             conversation: format!("conversation-{TOKEN}"), instance: format!("instance-{TOKEN}"), host: "sdk-host".into(), model: None, account: None, leaves_limit: None });
-        let Some(LifecycleRecord::Planned { input }) = seed.0.lifecycle_journal[&task.as_str().into()].first().cloned() else { panic!("planned first") };
+        let Some(LifecycleRecord::Planned { input }) = seed.0.lifecycle_journal.read(&task.as_str().into()).unwrap().first().cloned() else { panic!("planned first") };
         seed.run(Actor::System, Command::RecordRuntimeFacts { task_id: task.as_str().into(), generation: 1, facts: vec![
             RuntimeObservation::ResourceAvailable, RuntimeObservation::TurnStarted { turn: "turn-1".into(), input },
         ] });
@@ -223,17 +223,17 @@ pub fn absorb(into:&mut DomainState, unit: &DomainState, number: usize) {
         holds, checklists, checklist_marks, last_words, request_plans, plan_reviews, lifecycle_journal, mcp, ..
     } = copy;
     let mut pull_requests = pull_requests;
-    for pr in pull_requests.values_mut() {
+    pull_requests.update_all(|_, pr| {
         let id = pr.id.0.clone();
         if let alondra_domain_model::PrIdentity::Verified { key, locator } = &mut pr.identity {
             key.0 = format!("{}@{id}", key.0);
             locator.0 = format!("{}@{id}", locator.0);
         }
-    }
+    });
     let next = into.interactions.values().map(|i| i.order).max().unwrap_or(0);
-    for interaction in interactions.values_mut() {
+    interactions.update_all(|_, interaction| {
         interaction.order += next;
-    }
+    });
     into.revision = into.revision.max(revision);
     into.requests.extend(requests);
     into.agents.extend(agents);
@@ -289,9 +289,11 @@ pub fn sized(scale: usize) -> DomainState {
         native_identity: None, email: Some(format!("{id}@example.org")), plan: Some("max".into()), billing: AccountBilling::default(), sign_ins: 0, profile: None,
     }).collect();
     let accounts: Vec<AccountId> = state.accounts.iter().map(|account| account.id.clone()).collect();
-    for (number, task) in state.tasks.values_mut().enumerate() {
+    let mut number = 0;
+    state.tasks.update_all(|_, task| {
         task.account = Some(accounts[number % accounts.len()].clone());
-    }
+        number += 1;
+    });
     state.revision = state.revision.max(state.interactions.values().map(|i| i.order).max().unwrap_or(0)) + 1;
     state.validate().expect("the synthetic domain is valid");
     let mut state = loaded(state);

@@ -636,7 +636,7 @@ transitions = ["Unstarted -> InProgress", "Unstarted -> Finishing", "InProgress 
 ```
 
 - **Kind**: explicit, composite. **Defined in**: `crates/domain/src/lifecycle.rs:1099-1196` (`Progress`, `DeliveryGate`, `Delivered`, `Finishing`, `State`, `TaskLifecycle`); transitions in `lifecycle/commands.rs:4-568` (`transition`) and `lifecycle/observations.rs:4-719` (`runtime_fact`); `advanced` in `lifecycle.rs:1668-1704` (copies, applies, bumps the revision, sets `owed_since`).
-- **Source of truth**: the task journal (`DomainState.lifecycle_journal: Vec<LifecycleRecord>`, persisted in `lifecycle_events`, `crates/store/src/schema.sql:13-19`). The aggregate is rebuilt by replay (`domain-model/src/lifecycle.rs:1240-1247`, `lifecycle_of`) and cached in `DomainState.lifecycles` (Arc; used only if `revision+1 == journal.len()`).
+- **Source of truth**: the task journal, persisted in `lifecycle_events` (`crates/store/src/schema.sql:13-19`). In memory it is `DomainState.lifecycle_journal: Journals` (`domain-model/src/journal.rs:147-231`): the records of a task that is not done or cancelled are resident, those of a done or cancelled task are released and only their count stays (M-LIFE-20). The aggregate is rebuilt by replay (`domain-model/src/lifecycle.rs:1274-1288`, `lifecycle_of`) and cached in `DomainState.lifecycles` (Arc; used only if `revision+1` equals the records of the journal). A released journal's kept lifecycle is used without reading its records, when its revision agrees with the count.
 - **Copies and derivatives**: projections the store writes: `lifecycle_tasks.revision`, `lifecycle_current_execution`, `lifecycle_cards`, `lifecycle_dependencies`, `lifecycle_delivery` (`crates/store/src/persistence.rs:191-245`). Copies in the `tasks` row (see M-LIFE-6).
 - **States** (`State`):
 
@@ -691,7 +691,7 @@ transitions = ["Unstarted -> InProgress", "Unstarted -> Finishing", "InProgress 
 - **Rejected**: every `Err(Refusal::…)` is typed; `apply` leaves the aggregate untouched (`lifecycle.rs:1662-1666`). In `domain-model` a refusal becomes a `DomainError` (`refused`, `lifecycle.rs:3198`) and aborts the whole command. Facts on terminal states: `runtime_fact` returns `StaleExecution` because there is no session (`observations.rs:10`). In `Finishing`, every fact other than `HostEnded/HostStopped/TakenOver/TakeoverUnanswered` is taken "unchanged" (only the cursor advances, `observations.rs:21-24`).
 - **Terminals**: `Completed`/`Cancelled`. Only `Reopen` reopens them, and only two explicit commands emit it (`Command::ReopenTask`, `rules.rs:5296-5315`; adoption of the PR of a closed task, `rules.rs:5260-5294`). No late provider fact or answer reopens them: without a session `runtime_fact` refuses and `answer()` refuses (`commands.rs:684-698`). Since G2 (#552) `ReopenTask` never re-admits the old node: the reopened task has no node and no execution, and its next SDK execution comes from the gate. A task that a task not yet finished continues gets no new agent at all: `AssignTask`, `StartTask`, `ReopenTask`, `AdoptOpenPr`, the user's feedback on its cards, `AdmitExecution` of another node and `admit_node` are refused with `task_continued` (`not_continued`, `checks/open_pr.rs`).
 - **Invariants**: enforced by type: `Decisions` non-empty, `NonEmpty` in dependencies and drain, `Several` in `LiveState`, `ActiveExecution` (not `Resting`), `TaskLifecycle` without `Clone`/`Deserialize` (`compile_fail` doctest). Only assumed: that `Executing` never ends up with `Activity::Resting` (imposed by the `runtime_fact` paths and `ActiveExecution::new`, not by the type; `Tell` on `Executing` mutates `execution.0` without revalidating, `commands.rs:174`).
-- **Persistence and restart**: the journal is the truth; after a restart `load_journal` rebuilds, validates each task with `agrees` (`domain-model/src/lifecycle.rs:1351-1480`), and loading fails if a row does not match. The aggregate's cursor is recomputed on replay (`event()` always uses `current cursor + 1`, `lifecycle.rs:617-620`): the domain journal stores neither the provider's cursor nor its stamp; deduplication of repeated facts lives upstream (cursor of `provider_observations`, see M-STORE-5) and in `turn_end_recorded` for turn ends.
+- **Persistence and restart**: the journal is the truth; after a restart `load_journal` rebuilds, validates each task with `agrees` (`domain-model/src/lifecycle.rs:1351-1480`), and loading fails if a row does not match. Once loaded, the records of every done or cancelled task are released (`store-sqlite/src/repository.rs:1230-1236`); a command that adds a record to one (`Reopen`) reads them back first (M-LIFE-20). The aggregate's cursor is recomputed on replay (`event()` always uses `current cursor + 1`, `lifecycle.rs:617-620`): the domain journal stores neither the provider's cursor nor its stamp; deduplication of repeated facts lives upstream (cursor of `provider_observations`, see M-STORE-5) and in `turn_end_recorded` for turn ends.
 - **Concurrency**: the aggregate is pure; only `DomainState::decide` mutates it, inside a command, and the store serializes commands (out of scope, see STORE).
 
 ### M-LIFE-2 · Execution (`Execution`)
@@ -1409,6 +1409,55 @@ truth = ["file:options.toml", "sqlite:implementer_trial"]
   the due arm inside the command (`stale_trial`), and a return to the implementer keeps its arm
   without counting again; persisted as above; the count changes only inside the owner's commit;
   no timer decides anything.
+
+### M-LIFE-20 · Task journal residency (`Journals`)
+
+```toml state-machine
+id = "M-LIFE-20"
+code = ["crates/domain-model/src/journal.rs::Journals", "crates/domain-model/src/lifecycle.rs::release_ended_journals", "crates/domain-model/src/lifecycle.rs::lifecycle_of", "crates/store-sqlite/src/stored_journals.rs::StoredJournals"]
+truth = ["sqlite:lifecycle_events"]
+```
+
+- **Kind**: explicit, per task. A task's journal is `Resident` (its records are in memory) or `Released` (only its count is; its records are read from the store when something needs them). **Defined in**: `domain-model/src/journal.rs:147-231`.
+- **Source of truth**: `lifecycle_events` in SQLite, always. Memory holds either a copy of the records (`resident`) or their count (`released`, `journal.rs:147-152`); a released journal is restored only if it reads back exactly the count it released (`Journals::restore`, `journal.rs:240-251`). A journal is released only when the state has a store to read it back from (`Journals::can_release`, `journal.rs:220-222`).
+- **Moves**:
+
+| From | Event [guard] | To / effect |
+|---|---|---|
+| none | `plan_lifecycle` (a task is created) | Resident |
+| Resident | `release_ended_journals` [its lifecycle's phase is Completed or Cancelled, and the state has a source: `read_from` was called] | Released; called after each committed command (`store-sqlite/src/command.rs:443-446`), after each owner commit (`owner.rs:975-977`) and once on load (`repository.rs:1233-1236`). The source is set only on load, for a database that lives in a file (`StoredJournals::of`, `stored_journals.rs:16-20`, returns none for one in memory); without it `ended_journals_in_memory` (`lifecycle.rs:1348-1355`) finds nothing and `Journals::release` (`journal.rs:223-232`) leaves the records where they are |
+| Released | `push` / `journal_of` (a command adds a record: `Reopen`, `AdoptOpenPr`) | Resident, after `JournalSource::read` returns exactly the released count; otherwise the command fails with a `lifecycle_journal` error and the journal stays Released |
+| Released | `lifecycle_of`, `records`, `contains_key`, `is_released` | unchanged: the kept lifecycle answers while `revision+1` equals the count; no records are read |
+
+- **No state without a way out**: both states leave the other by the rows above; there is no third state, and a journal is never Released without a source (`journal.rs:223-232`), so a database in memory keeps every journal Resident and a Reopen needs no read-back; a Released journal whose read-back returns a wrong count is an error that fails the one command and changes nothing (`journal.rs:240-251`). The source is never removed once set, so the `released and has no store` error (`journal.rs:175`, `:242`) cannot be reached by a journal this code released.
+- **Old answers are not applied again**: a read-back journal is not trusted over the count: `restore` refuses a different number of records (`journal.rs:243-246`); `Journals::grown` compares counts, so the store writes only the records that are new (`store-sqlite/src/repository.rs:1097`).
+- **Persistence and restart**: nothing about residency is stored. The store keeps every event; after a restart every ended task is Released again on load (`repository.rs:1230-1236`) and a Reopen reads it back.
+- **Concurrency**: the store writes with its single writer connection. `StoredJournals::read` opens its own read-only connection (`stored_journals.rs:25-31`) with a 5-second busy timeout and reads events committed before the journal was released, so it never waits for the writer and sees a consistent snapshot of rows that only a command on that same task could change; and that command holds the domain while it reads. Two commands never apply at once.
+- **What reads journals**: `Journals::get`, `get_mut`, `keys()`, `iter()`, iterating the `Journals` itself and `Serialize` see only resident journals, so `get` of a released journal is `None` (`journal.rs:179-181`); `len`, `contains_key`, `records` and `is_released` count both kinds, and `read` returns the records of either, from the store for a released one. Every production reader is one of:
+  - a walker of open tasks, which a done or cancelled task is not: `lifecycle.rs:1855` `end_lapsed_awaits`, `:1902` `waiting_for_disk`, `provider_access.rs:212` `claude_held` and `:259-262` `probing`, which skip a task that is over;
+  - a walker of journals that grew: `rules.rs:1425` and `store-sqlite/repository.rs:1097`, both through `grown`;
+  - a check that a journal was not lost, which asks `contains_key` and so counts both kinds (`repository.rs:781-786`);
+  - a walker of a state just loaded or built, before `release_ended_journals` runs on it: `lifecycle.rs:1423` `read_endings`, `:1460` `validate_loaded`, `:1470` `validate_journal`; plus the one that skips a released journal on purpose (`lifecycle.rs:1314`, `kept_lifecycles_agree_with_journals`) and the tests' own (`lifecycle.rs:1305`);
+  - `clear_ended_waits` (`engine-live/sdk_live.rs:33`, the `EndedWaits` observer, `:693-699`), which walks the resident journals of the state before a commit and asks `get` of the state after it. That state is published after `release_ended_journals`, so for a task that just ended `get` is `None`; the walker takes that as a journal that changed and goes on to compare the turn the lifecycle (`lifecycle_of`, which answers for a released journal too) had before with the one it has after, finds it ended and clears its wait report. A task already released before the commit is not walked: its wait report was cleared when it ended.
+- **What `get(task)` is asked of**: a journal read for one task by `get` finds nothing for an ended task, and every production reader that asks it is right to take that as «no record of that»: it asks about a live execution, a turn, a hold, a pending handoff or a launch, which an ended task has none of. `decisions.rs:30,44,202` (`record_decision_request` first requires the task's current SDK execution, which an ended one lacks), `untaken.rs:30,57` (only phases InProgress and Delivered), `launches.rs:93` (`task_record`, for the handover of a staged task and the move of a task to another account, both open), `start_failures.rs:63` (only tasks that are not over), `allow_always.rs:543` (an answer to a card of the task, whose cards the end of the task retires), `domain_orchestrator_tools.rs:436,1089` (`task.started`, a reopening or the over-check decide first), `situation.rs:135` (it looks for the inputs a lifecycle still has pending, and an ended one has none), `provider_access.rs:163,172`, `lifecycle.rs:1233-2778` (guards of the turn of an open task) and the live SDK execution's own reads (`sdk_owner.rs`). Two readers did need an ended task's records and now ask the store through `Journals::read`: `task_failure` (`crash_report.rs:36-47`, the crash report the task's detail offers also after it ended) and `folders_of` (`engine-sdk/host_folders.rs:44`, the node folders a closing task claims, read after its journal was released); the walker that decides which folders an open task keeps (`DomainClaims::new`) reads resident journals only, because a task that ended owes no receipt. No production code serializes a `DomainState`: it persists in tables, so the released journals are not lost anywhere; JSON round trips exist only in tests, where no store is the source and nothing is released.
+- **Time decides nothing**: a journal is released by the phase of its task, never by age.
+- **Review** (`state-machines-review.md`): one truth (`lifecycle_events`); two states and the moves above; the way out is the read-back, and a journal is released only where there is a store to read it back from; the count check refuses a stale read; a restart releases again; concurrency as above; no timer.
+
+### M-STORE-15 · Saved tool outputs of ended tasks (`task_context_items`)
+
+```toml state-machine
+id = "M-STORE-15"
+code = ["crates/store-sqlite/src/retention.rs::context_of_tasks_ended_a_week_ago", "crates/store-sqlite/src/owner.rs::reclaim_space"]
+truth = ["sqlite:task_context_items", "sqlite:task_history"]
+```
+
+- **Kind**: a retention policy of M-STORE-13. The saved tool outputs of a task (`task_context_items`, the context a reopened or continued task starts from) are kept while the task runs and for 7 days after the last revision at which it ended (`retention.rs:139-163`); then they are deleted.
+- **Source of truth**: the task's last `task_history` revision and its `command_audit.at`; no new column. A task that runs again has a newer last revision that is not an ended state, and it keeps all its outputs; when it ends again the week starts over.
+- **Moves**: `kept (task not ended, or ended less than 7 days ago)` → `deleted` by the retention pass, in its own transaction, at most `limit` rows per pass; `delete_context_items` also updates `task_context_usage`. A deleted output is never written back: a reopened task starts without it.
+- **No state without a way out**: each pass deletes up to the limit and the next continues from the tasks that still have items; the daemon calls `reclaim_space(4096)` again while it answers that free pages are left (`engine-kernel/src/domain_runtime.rs:521`; `store-sqlite/src/owner.rs:951-969` returns whether any remain), so the file shrinks to what is kept.
+- **Persistence and restart**: the rule reads only stored rows (`task_history`, `command_audit`, `tasks`), so a restart changes nothing; the policy is no domain state and the cache is kept.
+- **Concurrency**: each pass is one immediate transaction on the writer connection (`DomainStore::retain`, `retention.rs:165-172`), serialized with the commands.
+- **Time**: this is a state-deciding use of `WINDOW_MS` (M-STORE-13's window): it deletes a stored copy, never decides what a task is.
 
 ## Cards, plans, documents and requests (`CARDS`)
 
@@ -3107,7 +3156,7 @@ name = "WINDOW_MS"
 where = "crates/store-sqlite/src/retention.rs"
 decides = "state"
 machine = "M-STORE-13"
-triggers = "deletes journal rows older than the window"
+triggers = "deletes journal rows older than the window, and the saved tool outputs of a task that last ended before it"
 [[timer]]
 name = "LOCK_ABANDONED"
 where = "crates/system/src/claude_trust.rs"
@@ -4667,11 +4716,30 @@ truth = ["derived"]
   (`own_projected`), `crates/domain-model/src/read_index.rs:457` (`pair`, `stale_revision`).
 - **Source of truth**: SQLite; in-memory derivative `snapshot: RwLock<Arc<ReadSnapshot>>`; store cache
   (`Cached{state,data_version,total_changes}`).
-- **Transition**: SQLite commit → (under the store mutex) `publish` builds the index and replaces the `Arc`; readers
-  get a coherent `Arc`. `live::Facts::observe` invalidates if the reader's `max(revision)` > the published revision
+- **Transition**: SQLite commit → (under the store mutex) `publish` builds the index of the new state on the one of
+  the revision before it (`ReadSnapshot::build_after`, `read_index/node_changes.rs:134-143`, calls
+  `ReadIndex::build_after`, `read_index.rs:177-179`) and replaces the `Arc`; readers get a coherent `Arc`. The build
+  starts from the earlier index's parts (`inherit`, `read_index.rs:180-198`) and works out again only what moved
+  between the two states: the tasks, pull requests, cards and agents that differ (`Builder::moved`) and, for the task
+  readings, those `Builder::unsettled` names. A reading of an ended task is kept only when nothing it reads from
+  changed (`Builder::kept`, `read_index.rs:838-852`); the schedule is shared when the states' schedules are equal.
+  When the data epoch differs there is no earlier index to build on and it is built whole (`read_index.rs:178`).
+  `live::Facts::observe` invalidates if the reader's `max(revision)` > the published revision
   (`crates/daemon-server/src/views/live.rs:180-187`).
 - **Result**: no mix of revisions served and no lost revision found: all publications happen under the same mutex and
   in commit order; a repeated command returns the same `Arc` (`ptr_eq`).
+- **No state without a way out**: every revision's index is built from the previous published one or whole; a kept
+  reading is never final, because the next build re-checks it against the state it is built from.
+- **Old answers are not applied again**: a reading kept from the earlier index is served only when `kept` finds the
+  task ended, not among the unsettled tasks (those the revision changed, those a changed card belongs to), with no
+  waiting card, plan refusal, open dependency or blocker, the same lifecycle as before and unchanged pull requests;
+  any other task is read again. The test support builds the index whole for every state it checks and requires it to
+  equal the incremental one (`read_index.rs:1279-1289`), so a stale kept reading fails there.
+- **Persistence and restart**: nothing is stored: the index is derived; after a restart the first index is built whole
+  from the loaded state (`ReadSnapshot::build`, `domain_runtime.rs:385`), and the earlier one is never trusted across an epoch.
+- **Concurrency**: publications happen under the store mutex in commit order, so each index builds on the one of the
+  revision just before it; readers hold an `Arc` and never see a half-built index.
+- **Time decides nothing**: no timer takes part in the build.
 
 ### M-STORE-4 · Host dispatches (`lifecycle_dispatches`) and certainty (`provider_receipt_proofs`)
 
@@ -5025,6 +5093,8 @@ truth = ["derived", "sqlite:retention_marks", "sqlite:sdd_records"]
 finished tasks) and `crates/store/src/retention.rs` (observation bytes, commands of non-current executions, texts of
 inputs of finished tasks except `uncertain` dispatches). Each pass in its own transaction; none of it is domain state
 (the cache is kept).
+
+Since the daemon's memory budget it also deletes the saved tool outputs of a task that last ended a week ago (M-STORE-15), and the daemon repeats `reclaim_space` until no freed pages are left (`engine-kernel/src/domain_runtime.rs:521`).
 
 `crates/store-sqlite/src/sdd_record.rs` is the one thing here that retention never reaches: `sdd_records` holds one
 row per ended task and is derived, never domain state. It is written by `fold` (a task whose history or spend moved on)

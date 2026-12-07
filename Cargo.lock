@@ -823,6 +823,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "alondra-memory-budget"
+version = "0.3.84"
+dependencies = [
+ "alondra-domain",
+ "alondra-domain-model",
+ "alondra-domain-rules",
+ "alondra-engine-kernel",
+ "alondra-engine-ports",
+ "alondra-foundation",
+ "alondra-store",
+ "alondra-store-sqlite",
+ "anyhow",
+ "libc",
+ "rusqlite",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "alondra-process-group"
 version = "0.3.84"
 dependencies = [

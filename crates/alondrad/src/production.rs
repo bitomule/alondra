@@ -3,6 +3,9 @@
 use alondrad::assemble::{GithubSeams, Seams};
 use std::sync::Arc;
 
+#[global_allocator]
+static ALLOCATOR: alondrad::measure_memory::LiveBytes = alondrad::measure_memory::LiveBytes;
+
 /// The edges the daemon runs with on the user's Mac.
 pub trait Production {
     fn production() -> Self;

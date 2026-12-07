@@ -1924,7 +1924,7 @@ async fn a_persisted_recovery_card_after_cleanup_is_retired_without_resuming_the
     let state = domain.state().unwrap();
     assert!(state.interactions[&card].withdrawn);
     assert_eq!(state.tasks[&task_id].state, TaskState::Done);
-    assert!(!state.lifecycle_journal[&task_id].iter().any(|record| matches!(record,
+    assert!(!state.lifecycle_journal.read(&task_id).unwrap().iter().any(|record| matches!(record,
         alondra_domain_model::LifecycleRecord::Told { .. } | alondra_domain_model::LifecycleRecord::Resumed { .. })));
     assert_eq!(state.tasks[&task_id].wrap_up.node, Some(NodeEnd::Gone));
     assert!(sessions.calls.lock().unwrap().is_empty(), "closing uses the SDK path with no host to resume");

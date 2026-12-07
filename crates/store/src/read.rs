@@ -4,7 +4,7 @@ use crate::persistence::{self, KnownInputs, Replay};
 use crate::{AuthorityScope, Error, Result, check_epoch};
 use alondra_domain::{Event, InputId, TaskLifecycle};
 use alondra_foundation::{Revision, TaskId};
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use std::collections::{BTreeMap, HashMap};
 
 /// One task's journal: the input it was planned with, what the reader made of each event, the
@@ -61,6 +61,43 @@ pub fn read_journal<T, E: From<Error>>(
         tasks.insert(task, JournalTask { initial, entries, texts, lifecycle });
     }
     Ok(tasks)
+}
+
+/// One task's journal, replayed and read as `read_journal` reads every task's; none when the task
+/// has no journal. What a task whose records were let go of in memory is read back with.
+pub fn read_task_journal<T, E: From<Error>>(
+    connection: &Connection,
+    scope: &AuthorityScope,
+    task: &TaskId,
+    mut read: impl FnMut(&TaskLifecycle, &Event, &BTreeMap<InputId, String>) -> std::result::Result<T, E>,
+) -> std::result::Result<Option<JournalTask<T>>, E> {
+    crate::journal_format::verify(connection)?;
+    check_epoch(connection, scope)?;
+    let head = connection
+        .query_row(
+            "SELECT epoch,initial_input,revision FROM lifecycle_tasks WHERE task_id=?1",
+            [&task.0],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, crate::read_number(row, 2)?)),
+        )
+        .optional()
+        .map_err(Error::from)?;
+    let Some((epoch, initial, revision)) = head else { return Ok(None) };
+    if epoch != scope.epoch().0 {
+        return Err(Error::WrongScope.into());
+    }
+    let initial = InputId::new(initial).map_err(Error::from)?;
+    let mut texts = BTreeMap::new();
+    let mut statement = connection
+        .prepare("SELECT input_id,body FROM lifecycle_inputs WHERE task_id=?1")
+        .map_err(Error::from)?;
+    let mut rows = statement.query([&task.0]).map_err(Error::from)?;
+    while let Some(row) = rows.next().map_err(Error::from)? {
+        if let Some(text) = row.get::<_, Option<String>>(1).map_err(Error::from)? {
+            texts.insert(InputId::new(row.get::<_, String>(0).map_err(Error::from)?).map_err(Error::from)?, text);
+        }
+    }
+    let (lifecycle, entries) = persistence::replay(connection, task, initial.clone(), revision, &mut Default::default(), |aggregate, event| read(aggregate, event, &texts))?;
+    Ok(Some(JournalTask { initial, entries, texts, lifecycle }))
 }
 
 struct Head {
