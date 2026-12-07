@@ -1370,8 +1370,7 @@ fn a_device_asking_to_pair_shows_a_prompt_until_the_mac_stops_listing_it() {
     let domain = DomainState::new("screens");
     let live = LiveSnapshot::default();
     let mut app = app_on(Screen::Inbox, build(&domain, &live, "home"));
-    let question =
-        "¿Permitir que «iPad de Ana» use Alondra? Código 482913 — [p] Permitir · [d] Denegar";
+    let question = "¿Permitir que «iPad de Ana» use Alondra? Código 482913 — [Y] Permitir, en un momento";
     let later = now_millis() + 60_000;
     app.on_msg(Msg::PendingDevices(vec![
         waiting_device("p-1", "iPad de Ana", later),
@@ -1379,7 +1378,7 @@ fn a_device_asking_to_pair_shows_a_prompt_until_the_mac_stops_listing_it() {
     ]));
     let screen = rendered(&mut app, 120, 20);
     dump("pairing prompt", &screen);
-    assert!(screen.contains(question), "{screen}");
+    assert!(screen.contains(question) && screen.contains("[D] Denegar"), "{screen}");
     assert!(!screen.contains("Portátil"), "{screen}");
 
     app.on_msg(Msg::PendingDevices(vec![]));
