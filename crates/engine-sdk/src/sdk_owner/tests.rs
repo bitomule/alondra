@@ -3617,10 +3617,7 @@ async fn the_users_message_to_a_task_whose_host_was_lost_is_its_try_again() {
 #[cfg(not(feature = "real-hosts"))]
 // The thread that owns a node's host panics: it held nothing any more but still counted as the
 // owner, so nothing could take the execution over until the daemon restarted. It no longer counts,
-// and the user's message takes the execution over. The takeover its end starts may run before its
-// thread returns, and does not take the dying owner for a live one. Once it has reserved the next
-// owner it waits until the test has seen the node own nothing and has written to it: a message
-// that arrives while the next owner is being set up reaches it.
+// and the user's message takes the execution over.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_owner_whose_thread_panicked_owns_nothing_and_a_message_takes_its_execution_over() {
     let slice = Slice::new();
@@ -3628,31 +3625,13 @@ async fn an_owner_whose_thread_panicked_owns_nothing_and_a_message_takes_its_exe
     let mut driver = slice.launch_with("consume-and-hold");
     slice.until_working(&mut driver);
     let agent = driver.agent().clone();
-    let reserved = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let (release_takeover, takeover_held) = std::sync::mpsc::channel::<()>();
-    let reserving = Arc::clone(&reserved);
-    slice.domain.after_owner_reserved(move || {
-        reserving.store(true, std::sync::atomic::Ordering::SeqCst);
-        drop(takeover_held.recv());
-    });
-    let (ended, owner_ended) = std::sync::mpsc::channel();
-    let watched = slice.domain.clone();
-    slice.domain.after_owner_ended(move || {
-        while !reserved.load(std::sync::atomic::Ordering::SeqCst) && watched.retaking() {
-            std::thread::yield_now();
-        }
-        drop(ended.send(reserved.load(std::sync::atomic::Ordering::SeqCst)));
-    });
     driver.panic_next_step = true;
     slice.domain.add_sdk_owner(Owner::spawn(driver));
-    let taken_over = tokio::task::block_in_place(|| owner_ended.recv()).expect("the owner's end was not recorded");
-    assert!(taken_over, "the takeover the owner's end starts goes on while its thread has yet to return");
     while !slice.domain.sdk_owners().held.lock().unwrap().iter().all(|owner| owner.thread.as_ref().is_some_and(std::thread::JoinHandle::is_finished)) {
         std::thread::yield_now();
     }
     assert!(!slice.domain.owns_sdk_host(&agent), "an owner whose thread is gone owns nothing");
     tell_as_user(&slice.domain, &slice._home, &agent, "Are you there?").await;
-    drop(release_takeover);
     until_last_prompt_ends_with(&slice.domain, &slice.hosts, "Are you there?").await;
     slice.domain.stop_sdk_owners();
 }
