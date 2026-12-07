@@ -1,6 +1,8 @@
 //! The keys of the state on screen, in one table: the key bar, the reader's panel, the help screen
 //! and the key handler all read it, so a key is shown exactly when it does something.
 
+use std::time::Instant;
+
 use alondra_view_model::{Action, ActionOption, Item, View};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
@@ -279,8 +281,13 @@ impl App {
             return t;
         }
         if self.pairing_answers_keys() && self.target.is_local() && self.pairing_prompt().is_some() {
-            t.add(vec![char('p')], "p", tr!("allow the device", "permitir el dispositivo"), Act::Pairing(true));
-            t.add(vec![char('d')], "d", tr!("deny it", "denegarlo"), Act::Pairing(false));
+            let allow = if self.pairing_armed_at(Instant::now()) {
+                tr!("allow the device", "permitir el dispositivo")
+            } else {
+                tr!("allow the device, in a moment", "permitir el dispositivo, en un momento")
+            };
+            t.add(vec![char('Y')], "Y", allow, Act::Pairing(true));
+            t.add(vec![char('D')], "D", tr!("deny it", "denegarlo"), Act::Pairing(false));
         }
         if let Some(menu) = &self.card_menu {
             let keys: Vec<KeyEvent> = (0..menu.entries.len()).filter_map(digit).collect();
@@ -856,6 +863,9 @@ impl App {
             Act::ModalConfirm => self.run_modal(),
             Act::ModalCancel => self.cancel_modal(),
             Act::Pairing(allow) => {
+                if allow && !self.pairing_armed_at(Instant::now()) {
+                    return Flow::Go;
+                }
                 if let Some(device) = self.pairing_prompt().cloned() {
                     self.answer_pairing(device, allow);
                 }
