@@ -601,7 +601,7 @@ with an outcome card; several Macs per client). Each can be changed in the revie
 | F-ORCH-2 · reminders of a replan the orchestrator does not decide | Remind only on rests caused by other work; after K reminders the task shows the factual state «waiting for a decision of the orchestrator» and no more batches until something changes. |
 | F-PROV-1 · a usage reading and a limit rejection disagree | The latest measurement wins, by measurement time (not arrival time). |
 | F-PROV-2 · an expired order the host never had | Typed `expired` rejection; the input goes back to the queue without a card. |
-| Engine deadlines outside `obligation_policy` (F-ENGINE-5, F-ENGINE-1) | `opening_deadline` moves into the policy, with measure and reason; `SILENT_HOSTS` stays in `sdk_owner.rs` as a documented exception, because it counts ended hosts and is not a time a step may take; `UNOWNED_TAKE_EVERY` stays a cadence; `IN_FLIGHT` stops deciding slots and only feeds the memory estimate. |
+| Engine deadlines outside `obligation_policy` (F-ENGINE-5, F-ENGINE-1) | `opening_deadline` moves into the policy, with measure and reason; `SILENT_HOSTS` stays in `sdk_owner.rs` as a documented exception, because it counts ended hosts and is not a time a step may take; `UNOWNED_TAKE_EVERY` stayed a cadence until the stalled-node recovery work (phase 3) removed it; `IN_FLIGHT` stops deciding slots and only feeds the memory estimate. |
 | F-ENGINE-3 · pause of a queued task | A domain fact, like node pauses; cancelling the task clears it. |
 | Historical account moves left in `Admitted` (M-ENGINE-6) | Closed as `Undone` in a migration instead of retrying `finish` every 10 s. |
 | F-STORE-1 · `--test-service-push` while the daemon runs | Sent by the live daemon through its API. |
@@ -812,8 +812,8 @@ truth = ["derived", "sqlite:api_failures"]
 - **Kind**: derived. **Defined in**: `lifecycle/obligation.rs:53-161`, `Party × Owed`, `since = owed_since` (revision at which it changed).
 - **Total**: for every non-terminal state it returns `Some`: `Waiting` carries non-empty `Decisions` and `waits_on` covers the three `Owner`s; `Delivered` falls to `gate`; `Executing` falls to `by_activity` (which covers every `Activity`). `Completed/Cancelled` → `None`. Checked, no gaps.
 - **Adjustments outside the aggregate**: `DomainState::obligation_with` (`ownership.rs:329-342`) changes the obligation to `Answer` (returned delivery waiting for the orchestrator) or `Replan` (cancelled dependency / rejected plan): the aggregate never produces `Owed::Replan`.
-- **Deadlines**: `obligation_policy.rs` (`HAND_INPUT` 5 min, `WAKE` 2 min, `ANSWER` 10 min), applied by `obligation_watch` (out of scope: ENGINE).
-- **Since #516** (at `68770a298`): `ANSWER` is gone; only `HandInput` and `Wake` have a deadline and are enforced (`domain-model/src/obligation_policy.rs:10-27`). `Owed::Answer` and `Owed::Replan` stay as obligations (the task still reads as waiting for the orchestrator) but no clock acts on them: what the orchestrator owes is settled by the end of its handled turns (M-ORCH-5).
+- **Deadlines**: `obligation_policy.rs` (`HAND_INPUT` 5 min), applied by `obligation_watch` (out of scope: ENGINE). `ANSWER` left with #516 and `WAKE` with the stalled-node recovery work (phase 3).
+- **Since #516** (at `68770a298`): `ANSWER` is gone; only `HandInput` and `Wake` had a deadline. Since the stalled-node recovery work (phase 3) only `HandInput` has one: a node owed a wake is woken by the event that makes it due (the provider going idle, a turn that ends), never by a clock. `Owed::Answer` and `Owed::Replan` stay as obligations (the task still reads as waiting for the orchestrator) but no clock acts on them: what the orchestrator owes is settled by the end of its handled turns (M-ORCH-5).
 
 ### M-LIFE-6 · Task row `tasks.state` and flags
 
@@ -2319,7 +2319,6 @@ policy holds the deadlines on what a task owes and lists every timer of this tab
 | `OPENING_TIMEOUT` 120 s (was `opening_deadline` = `io_timeout_seconds`) | `sdk_owner.rs:52` at `b479c4f7c` | Replaces a host that did not open its session (overlaps the stalled-node recovery work) |
 | `RELAUNCH_WAITS`, `SILENT_HOSTS` | `sdk_owner.rs:56-59` at `b479c4f7c` | Waits before each replacement host; after 3 hosts in a row whose native session never showed it ran (a host whose native lives inside it), the task holds on the card that its session could not be resumed |
 | `RESUMES_WITHOUT_PROGRESS` = 10 (a count, not a time) | `domain-model/src/lifecycle.rs` | After 10 host ends with no turn finished, counted from the durable journal, no new host resumes the session and the task holds on the same card |
-| `UNOWNED_TAKE_EVERY` 60 s | `sdk_owner.rs:1352` at `b479c4f7c` | Cadence of retaking tasks without an owner |
 | idle_release 2 min | `idle_release.rs` | Closes the host of an idle node (documented in admission.md) |
 | `UNKNOWN_RESET_WAIT_MS` 30 min | `usage_pause.rs:31,485` | An exhausted window with no reset time stops blocking |
 | `TERMINATE_AFTER`/`KILL_AFTER` | `pauses.rs:20-21` | Signals to processes of paused `--bg` nodes |
@@ -2335,7 +2334,7 @@ At `68770a298`: `opening_deadline` is `OPENING_TIMEOUT` = 120 s, a constant of i
 (10 min to remind, 20 to settle), which `obligation_policy` held and so this table never listed, was removed by #516.
 
 At `3fc0370ea` the `sdk_owner.rs` rows above read: `opening_deadline` `:1934`, `:2042`; `RELAUNCH_WAITS`,
-`SILENT_HOSTS` `:53-56`; `UNOWNED_TAKE_EVERY` `:1336`. #507 removed the idle compaction loop, which acted about two
+`SILENT_HOSTS` `:53-56`; `UNOWNED_TAKE_EVERY` `:1336` (a cadence of retaking working tasks without an owner, removed by the stalled-node recovery work, phase 3, with `take_working_unowned`: a node whose owner ended is taken over on that end). #507 removed the idle compaction loop, which acted about two
 minutes before a resting task's prompt cache expired and was not listed here (M-ENGINE-25).
 
 Second-pass coverage A (M-ENGINE-11..17): `crates/engine-admission/src/machine_watch.rs` (code, 1-1068, and the tests
@@ -3963,7 +3962,7 @@ open-issues list.
 #### F-ENGINE-5 · `task-states.md` describes a timer that no longer exists and omits the ones that do
 **Class**: CONFIRMED · **Severity**: S3, documentation, but it confuses the audit of deadlines · **Probability**: not
 applicable · **Overlap**: `opening_deadline` falls under the stalled-node recovery work (silence recovery). For that task
-it is new that the deadline is not in the policy. the stalled-node recovery work (phase 3) removes `UNOWNED_TAKE_EVERY` and
+it is new that the deadline is not in the policy. the stalled-node recovery work (phase 3) removed `UNOWNED_TAKE_EVERY` and
 `take_working_unowned`, and phase-4 removes the `ANSWER` deadline: the table in M-ENGINE timers changes with them,
 and the "no timers" rule of those phases is the criterion to decide the rest. Issue #327 (Mermaid diagrams in the
 architecture docs) touches `task-states.md`: fix the list of deadlines in the same change.
@@ -3988,7 +3987,7 @@ list of exceptions is unchanged.
   has no deadline since #516, and lists every engine timer outside the policy with what it does and why it is not a
   deadline on what a task owes: `IN_FLIGHT` (memory estimate; a start keeps its slot until its node exists or its
   launch ends since #556), `OPENING_TIMEOUT` (owned by the stalled-node recovery work), `RELAUNCH_WAITS` and
-  `SILENT_HOSTS` (a back-off and a count of ended hosts, not a time a step may take; the one rule there that opens a card), `UNOWNED_TAKE_EVERY` (a cadence, as decided), idle release,
+  `SILENT_HOSTS` (a back-off and a count of ended hosts, not a time a step may take; the one rule there that opens a card), `UNOWNED_TAKE_EVERY` (a cadence, as decided, since removed by the stalled-node recovery work, phase 3), idle release,
   `UNKNOWN_RESET_WAIT_MS`, `TERMINATE_AFTER`/`KILL_AFTER`, the closer's wait and `RETRY`, and the handoff I/O timeout.
   `STRANDED_AFTER` is gone from the doc (removed in #179).
 
@@ -4001,7 +4000,7 @@ model change while a retake of that task is already running: a user pause (`halt
 `wake_released`, or disk space coming back (`retake_waiting_for_space`). The window is the duration of `take_again`:
 seconds. · **Overlap**: the Codex recovery work (phase 2) changes `take_host` in `sdk_owner.rs` (a continued host adopted with a
 pending permit). It is the same function, but it does not deal with exclusion: the changes need coordination.
-the stalled-node recovery work (phase 3) removes `take_working_unowned` and `UNOWNED_TAKE_EVERY`, which is another retake
+the stalled-node recovery work (phase 3) removed `take_working_unowned` and `UNOWNED_TAKE_EVERY`, which was another retake
 path (this one already checks `unowned()`); it covers neither `take_again` nor `adopt_for_transition`.
 the Bazel layers work (phase 5f) replaced `sdk_owner/worker.rs` with the `AgentProvider` port, not these functions. No open issue covers it. New evidence. The
 `git log` of `sdk_owner.rs` and `provider_transition.rs` has no fixes for this.

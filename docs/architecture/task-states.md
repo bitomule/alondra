@@ -331,8 +331,8 @@ you»), #180 (a delivery sent back whose node waits for the orchestrator).
 
 ### Where the result differs from the plan
 
-- **Two deadlines, not three.** #516 removed the orchestrator's `Answer` deadline; the policy
-  keeps `HandInput` and `Wake`. The stranded-task clock (`STRANDED_AFTER`) was replaced by an
+- **One deadline, not three.** #516 removed the orchestrator's `Answer` deadline and the
+  stalled-node recovery work (phase 3) the `Wake` one; the policy keeps only `HandInput`. The stranded-task clock (`STRANDED_AFTER`) was replaced by an
   event in #179: the end of a host owes the start. The engine's other timers pace or bound its own
   work and are listed under [Deadlines](#deadlines).
 - **The model test is partly real.** It calls the pure decisions of the gate, the host owners and
