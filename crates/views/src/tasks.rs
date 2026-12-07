@@ -369,7 +369,7 @@ fn endings(tasks: &[&Task], lang: super::Lang) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
-fn request_state(request: &Request, tasks: &[&Task], context: &RenderContext<'_>) -> &'static str {
+pub(super) fn request_state(request: &Request, tasks: &[&Task], context: &RenderContext<'_>) -> &'static str {
     let without_tasks = tasks.is_empty();
     if request.withdrawn {
         t!(context.lang, "Withdrawn", "Retirada")
@@ -495,8 +495,6 @@ fn merge_order<'a>(context: &RenderContext<'a>, task: &'a Task) -> Vec<&'a Task>
 enum Entry<'a> {
     Task(&'a Task),
     Group(&'a Request, Vec<&'a Task>),
-    /// A request the orchestrator has not split into tasks yet.
-    Request(&'a Request),
 }
 
 /// The list has one block for every task that waits, whether for room to start or for something else.
@@ -531,20 +529,10 @@ fn active_items(buckets: &BTreeMap<&RequestId, Bucket>, context: &RenderContext<
             None => entries.push(Entry::Task(task)),
         }
     }
-    let mut with_tasks: BTreeSet<&RequestId> = domain.tasks.values().map(|task| &task.request_id).collect();
-    for request in domain.requests.values()
-        .filter(|request| buckets.get(&request.id) == Some(&Bucket::Active) && with_tasks.insert(&request.id)) {
-        entries.push(Entry::Request(request));
-    }
     let lead = |entry: &Entry<'_>| -> (Tally, Order) {
         let tasks = match entry {
             Entry::Task(task) => vec![*task],
             Entry::Group(_, tasks) => tasks.clone(),
-            Entry::Request(request) => {
-                let since = context.live.request_times.get(&request.id.0).cloned();
-                let (block, tally) = if orchestrator_asks(context) { (Block::ForYou, Tally::NeedsYou) } else { (Block::InProgress, Tally::Working) };
-                return (tally, order(block, None, since));
-            }
         };
         tasks.iter().map(|task| {
             let presentation = &shown[&task.id];
@@ -597,15 +585,6 @@ fn active_items(buckets: &BTreeMap<&RequestId, Bucket>, context: &RenderContext<
                     }
                     row.children.push(line);
                 }
-                Entry::Request(request) => {
-                    let mut line = common::row(&request.id.0, &format!("request:{}", request.id), Icon::Mission,
-                        request_name(request), Some(request_state(request, &[], context).into()));
-                    line.depth = 1;
-                    line.trailing = context.live.request_times.get(&request.id.0)
-                        .map(|at| Trailing::Time { at: at.clone(), format: super::TimeFormat::Relative });
-                    line.link = None;
-                    row.children.push(line);
-                }
                 Entry::Group(request, tasks) => {
                     let mut header = group_row(request, &tasks, context);
                     for task in &tasks {
@@ -652,8 +631,8 @@ fn order(block: Block, queue: Option<usize>, at: Option<String>) -> Order {
 /// Local ISO times of one Mac compare as text.
 type Order = (u8, usize, String, std::cmp::Reverse<String>);
 
-fn request_name(request: &Request) -> String {
-    request.title.clone().unwrap_or_else(|| summary(&request.body))
+pub(super) fn request_name(request: &Request) -> String {
+    request.title.clone().unwrap_or_else(|| summary(request.body.trim_start_matches("[Alondra] ")))
 }
 
 /// A waiting line of a group without header names the group after its fact.

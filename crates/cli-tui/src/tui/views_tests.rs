@@ -1328,3 +1328,16 @@ fn declining_a_card_with_a_form_answers_at_once_without_values() {
     assert_eq!(request["option_id"], "decline");
     assert!(request["input"].get("content").is_none());
 }
+
+#[test]
+fn the_new_request_form_lists_the_requests_still_being_prepared_under_its_fields() {
+    crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
+    let mut app = app();
+    app.home_view = Some(serde_json::from_value(super::parity::view_fixture("home-tui.json")).unwrap()); app.loaded = true;
+    let view: ViewDocument = serde_json::from_value(super::parity::view_fixture("new-request-mac.json")).unwrap();
+    let mut form = work::OptionsForm::new(&view.key); form.loaded(&view);
+    app.composer = Some(Composer { target: Target::Form { view: view.key.clone() }, input: TextInput::default(), chips: vec![], form: Some(form) });
+    let screen = drawn(&mut app, 100, 30);
+    println!("{screen}");
+    assert!(screen.contains("Import lists from Notes · Queued"), "{screen}");
+}
