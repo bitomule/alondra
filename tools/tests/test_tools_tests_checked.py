@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""The tests //... leaves out are the ones listed beside this test, and the rest owner runs the rest."""
+"""The tests tagged manual are the ones listed beside this test, and no suite runs the whole repository."""
 import os
 from pathlib import Path
 import re
+import tomllib
 import unittest
 
 ROOT = Path(os.environ["TEST_SRCDIR"]) / os.environ["TEST_WORKSPACE"]
@@ -24,6 +25,23 @@ def strings(text):
 
 def boundary_of_legacy():
     return (ROOT / "specs/legacy/boundary.toml").read_text()
+
+
+def boundaries():
+    return {path.parent.name: tomllib.loads(path.read_text()) for path in sorted((ROOT / "specs").glob("*/boundary.toml"))}
+
+
+def package_of(target):
+    return target.lstrip("-").removeprefix("//").split(":", 1)[0]
+
+
+def pattern_regex(pattern):
+    segments = ["[^/]+(?:/[^/]+)*" if part == "**" else "[^/]*".join(map(re.escape, part.split("*"))) for part in pattern.split("/")]
+    return "/".join(segments)
+
+
+def owns_package(boundary, package):
+    return any(re.fullmatch(pattern_regex(pattern), f"{package}/BUILD.bazel") for pattern in boundary["owns"])
 
 
 def ignored_by_the_specs():
@@ -52,9 +70,25 @@ class ManualTests(unittest.TestCase):
 
 class TheRest(unittest.TestCase):
     # spec: legacy.all-tests/runs-every-test
-    def test_the_suite_is_bazelisk_test_of_the_whole_repository(self):
-        suite = boundary_of_legacy().split("[[suite]]")[1]
-        self.assertEqual(strings(re.search(r"^run = \[(.*)\]$", suite, re.MULTILINE).group(1)), ["bazelisk", "test", "//..."])
+    def test_no_suite_runs_the_whole_repository_and_each_package_runs_its_own(self):
+        found = boundaries()
+        generated = {id: boundary for id, boundary in found.items() if boundary.get("generated") == "make spec-components"}
+        self.assertTrue(generated)
+        for id, boundary in found.items():
+            for suite in boundary.get("suite", []):
+                self.assertFalse([argument for argument in suite["run"] if argument.endswith("...")], f"{id}/{suite['id']}")
+        for id, boundary in generated.items():
+            for suite in boundary.get("suite", []):
+                targets = [argument for argument in suite["run"] if argument.lstrip("-").startswith("//")]
+                self.assertTrue(targets, id)
+                for target in targets:
+                    self.assertTrue(owns_package(boundary, package_of(target)), f"{id} runs {target}")
+
+    # spec: legacy.boundary/runs-only-its-own-checks
+    def test_the_rest_owner_runs_only_its_own_checks(self):
+        suites = tomllib.loads(boundary_of_legacy())["suite"]
+        self.assertEqual([suite["id"] for suite in suites], ["checks"])
+        self.assertEqual(suites[0]["run"], ["bazelisk", "test", "//:all", "//tools:ci_test", "//tools:tools_tests_checked_test"])
 
     # spec: legacy.boundary/names-no-dependency
     def test_the_rest_owner_owns_the_rest_and_names_no_dependency(self):

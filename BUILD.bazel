@@ -33,9 +33,10 @@ exports_files(
     visibility = ["//crates/spec-engine:__pkg__", "//tools:__pkg__"],
 )
 
-exports_files(
-    ["specs/legacy/boundary.toml"],
-    visibility = ["//tools:__pkg__"],
+filegroup(
+    name = "boundaries",
+    srcs = glob(["specs/*/boundary.toml"]),
+    visibility = ["//tools:__pkg__", "//tools/specs:__pkg__"],
 )
 
 # What `alondra.toml` names: the specs with their ledger, the decisions and the reference prose,

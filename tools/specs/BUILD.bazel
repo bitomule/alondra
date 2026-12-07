@@ -1,0 +1,13 @@
+load("//bazel/rules:tree.bzl", "repo_tree")
+
+sh_test(
+    name = "spec_components_test",
+    size = "small",
+    srcs = ["tests/test_spec_components.py"],
+    data = [
+        ":files",
+        "//:boundaries",
+    ],
+)
+
+repo_tree()

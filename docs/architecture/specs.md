@@ -176,6 +176,7 @@ The test name is the function declared in the eight lines after the marker: `fn 
 ```toml
 id = "billing"                         # the name of its folder
 owns = ["crates/billing/**"]           # required
+generated = "make spec-components"     # only when a tool writes it
 regenerates = ["crates/billing/src/**"]
 inputs = ["Cargo.toml"]
 depends_on = ["ledger"]
@@ -195,6 +196,11 @@ A boundary delimits; it promises nothing. A boundary needs a scenario tagged
 `@boundary:dependencies`; one tagged `@boundary:surface` when it names a surface; one tagged
 `@boundary:data` when `data` is not empty.
 
+A boundary a tool writes sets `generated` to the command that writes it, a non-empty text
+(`invalid_boundary` otherwise, at its line). It needs none of those scenarios: the spec of the tool
+is its promise. Everything else works as for any boundary, and `alondra spec list` gives each
+component its `generated`, `null` when it is written by hand. The engine never runs the command.
+
 Patterns: `*` is any run of characters inside one segment, `**` any number of whole segments
 (at least one when it ends the pattern). Consecutive `**` segments count as one, and matching never
 tries the same place of the pattern against the same place of the path twice, so its time grows
@@ -209,10 +215,11 @@ Problems about a key name the line of that key, or of the pattern they are about
 A component may set `owns_rest = true` instead of `owns`. It owns every listed file that no other
 component's `owns` matches and that is neither a file of the specs, decisions or reference folders,
 nor `alondra.toml`, nor matched by `[specs] ignore`, so a file leaves it as soon as another
-component owns it. A project has at most one such component (`duplicate_rest_owner`). It names no
-dependency of its own and depends on every other component, so a change anywhere asks for its suites
-again. It leaves `owns` out; `inputs`, `data` and `fixtures` work as in any component. Only
-generated files belong in `ignore`: a file ignored there is owned by nobody.
+component owns it. A project has at most one such component (`duplicate_rest_owner`). Like any
+component it depends only on what its `depends_on` names, so a change to another component's files
+leaves its suites valid unless it names that component; any component may depend on it, and a cycle
+through it is a `dependency_cycle`. It leaves `owns` out; `inputs`, `data` and `fixtures` work as in
+any component. Only generated files belong in `ignore`: a file ignored there is owned by nobody.
 
 ### Decisions
 
