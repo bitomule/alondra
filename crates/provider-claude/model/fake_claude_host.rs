@@ -1131,7 +1131,8 @@ impl ClaudeModel {
     /// Claude left a command running in the background that ends once the test releases it
     /// (`ClaudeModel::background`, `InProcessHosts::end_descendant`), as the fake native Claude
     /// does for `background-command`. Its notification, which names no run, opens a turn of
-    /// Claude's own when `opens_turn`, and otherwise waits for the next turn to read it.
+    /// Claude's own when `opens_turn`; otherwise Claude says it is idle and the notification waits
+    /// for the next turn to read it.
     fn background_command(&self, host: &Host, state: &mut State, input: &str, taken: &[String], opens_turn: bool) {
         let Some(served) = self.doubled(host, state) else { return };
         let command = served.start_descendant(None, false);
@@ -1154,6 +1155,8 @@ impl ClaudeModel {
         self.emit(host, state, "task", json!({"type": "system", "subtype": "task_notification", "task_id": "fixture-command", "tool_use_id": "toolu_fixture_background",
             "status": if completed { "completed" } else { "failed" }, "output_file": "fixture-output", "summary": "read line < release", "uuid": notification, "session_id": session}));
         if !opens_turn {
+            let idle = self.uuid();
+            self.emit(host, state, "status", json!({"type": "system", "subtype": "session_state_changed", "state": "idle", "uuid": idle, "session_id": session}));
             return;
         }
         let (init, answer, result) = (self.uuid(), self.uuid(), self.uuid());

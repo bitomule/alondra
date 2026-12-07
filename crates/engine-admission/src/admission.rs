@@ -1572,7 +1572,6 @@ pub async fn pass_at(domain: &dyn Runtime, home: &Path, now: Millis) -> anyhow::
     for (session, paused) in to_halt {
         crate::pauses::hold_sdk_turn(domain, &session, &paused);
     }
-    domain.hosts().take_working_unowned(&state, now);
     domain.hosts().close_hosts_of_ended_nodes(&state);
     let Some(Key::Task(task)) = head else { return Ok(()) };
     let Some(row) = domain.store().lock_or_exit("the domain store").launch_queue()?.into_iter().find(|row| row.task_id == task) else {

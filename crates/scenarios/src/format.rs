@@ -313,6 +313,9 @@ pub enum Step {
     /// The daemon is replaced by this release, which installs its own host: the hosts the older
     /// release started run on, and the new daemon takes them over or refuses them.
     Update,
+    /// The thread that owns the host of `task` panics, as a fault in its own code does: its host runs
+    /// on, and the step ends once the daemon settled what follows.
+    OwnerPanics { task: String },
     /// A new host can start for `task` again.
     HostCanStart { task: String },
     /// Claude's profile no longer has the history of the sessions of `task`: a host that resumes

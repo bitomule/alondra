@@ -478,8 +478,9 @@ async fn steps(context: &mut Context<'_>) -> Result<(), ScenarioError> {
 }
 
 async fn carry_out(context: &mut Context<'_>, index: usize, step: &Step) -> Result<(), ScenarioError> {
+    let waited = context.hosts_waiting_for(&step.name());
     context.step(index, step).await?;
-    context.release_hosts(&step.name());
+    context.release_hosts(&step.name(), &waited);
     if context.daemon.is_some() {
         context.settle().await?;
     }
@@ -1056,6 +1057,12 @@ impl Context<'_> {
             }
             Step::Restart { lose, full_disk, uncertain } => self.restart(index, lose, full_disk, uncertain, None).await?,
             Step::Update => self.restart(index, &[], &[], &[], Some(alondra_engine_sdk::sdk_owner::backend::this_release())).await?,
+            Step::OwnerPanics { task } => {
+                let domain = self.daemon().domain.clone();
+                let task = alondra_domain_model::TaskId::from(task.as_str());
+                alondra_core::clock::spawn_blocking_unwatched(move || domain.panic_sdk_owner(&task)).await.ok();
+                self.settle().await?;
+            }
             Step::HostCanStart { task } => self.edge(index)?.set_startable(task, true),
             Step::HistoryLost { task } => self.edge(index)?.forget_history(task).map_err(|why| Self::failed(index, why))?,
             Step::WriteHome { files } => {
@@ -1070,10 +1077,16 @@ impl Context<'_> {
         Ok(())
     }
 
-    /// The hosts that waited for a step named `name` wait for the daemon again.
-    fn release_hosts(&self, name: &str) {
+    /// The hosts that wait for a step named `name`, each with how many waits it has gone past.
+    fn hosts_waiting_for(&self, name: &str) -> Vec<(usize, u64)> {
+        let Some(peer) = &self.peer else { return Vec::new() };
+        peer.seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).waiting_for(name)
+    }
+
+    /// The hosts that waited for a step named `name` before it ran wait for the daemon again.
+    fn release_hosts(&self, name: &str, waited: &[(usize, u64)]) {
         let Some(peer) = &self.peer else { return };
-        peer.seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).step_ran(name);
+        peer.seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).step_ran(name, waited);
     }
 
     /// The first thing that went wrong between the daemon and the provider's host, if anything did.

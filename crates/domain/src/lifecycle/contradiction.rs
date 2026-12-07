@@ -61,6 +61,15 @@ pub enum Contradiction {
     HostUnreliable,
     /// The host runs no turn and holds no input while the lifecycle's turn runs.
     TurnClosedByHost,
+    /// The owner of the execution ended, a panic included, while the execution runs work.
+    OwnerEnded,
+    /// The host did not take the forced stop the user asked for: no end of the host will follow.
+    ForceUnapplied,
+    /// The provider says it is idle while the work of the node's own that ended waits for a turn
+    /// to take up its notice.
+    WakeUntaken,
+    /// The host no longer lists a decision the lifecycle waits for it to settle.
+    DecisionGone,
 }
 
 /// What Alondra does about a contradiction.
@@ -72,6 +81,12 @@ pub enum Recovery {
     HandAgain,
     /// A host that resumes the same session takes the place of the current one.
     ReplaceHost,
+    /// A new owner takes the execution over: it adopts the host that still runs, or replaces it.
+    TakeOver,
+    /// The node is told at once that its own work ended.
+    Wake,
+    /// The decision ends without an answer reaching the provider, as one the provider cancelled.
+    AbortDecision,
     /// The open turn ends and the orchestrator gets the case.
     OpenCase,
 }
@@ -84,7 +99,11 @@ impl Contradiction {
         match self {
             Self::TurnEndUnapplied | Self::TurnClosedByHost => Recovery::CloseTurn,
             Self::InputVanished => Recovery::HandAgain,
-            Self::HostLost | Self::NeverOpened | Self::StreamEndedMidTurn | Self::NativeGone | Self::HostUnreliable => Recovery::ReplaceHost,
+            Self::OwnerEnded => Recovery::TakeOver,
+            Self::WakeUntaken => Recovery::Wake,
+            Self::DecisionGone => Recovery::AbortDecision,
+            Self::ForceUnapplied
+            | Self::HostLost | Self::NeverOpened | Self::StreamEndedMidTurn | Self::NativeGone | Self::HostUnreliable => Recovery::ReplaceHost,
         }
     }
     /// Whether the lifecycle holds a turn open when it disagrees this way.
@@ -99,9 +118,20 @@ impl Recovery {
         matches!(self, Self::CloseTurn | Self::OpenCase)
     }
     /// Whether a record of its own comes right after the recovery: the end of the turn it ends,
-    /// the input it hands again, or the pause on the orchestrator's case.
+    /// the input it hands again, the notice it tells, the decision it ends, or the pause on the
+    /// orchestrator's case.
     pub(super) fn followed(self) -> bool {
-        self != Self::ReplaceHost
+        !matches!(self, Self::ReplaceHost | Self::TakeOver)
+    }
+    /// The one contradiction this recovery belongs to, for a recovery no other one takes.
+    fn only_for(self) -> Option<Contradiction> {
+        match self {
+            Self::HandAgain => Some(Contradiction::InputVanished),
+            Self::TakeOver => Some(Contradiction::OwnerEnded),
+            Self::Wake => Some(Contradiction::WakeUntaken),
+            Self::AbortDecision => Some(Contradiction::DecisionGone),
+            Self::CloseTurn | Self::ReplaceHost | Self::OpenCase => None,
+        }
     }
 }
 
@@ -141,6 +171,15 @@ impl TaskLifecycle {
         if execution.resource != ResourceEvidence::Available {
             return None;
         }
+        let found = self.contradiction_of_activity(state, gone, ended, running);
+        if found.is_some() || !running || !works(&execution.activity) {
+            return found;
+        }
+        self.gone_decision(state).map(|_| Contradiction::DecisionGone)
+    }
+
+    fn contradiction_of_activity(&self, state: &HostState, gone: bool, ended: bool, running: bool) -> Option<Contradiction> {
+        let execution = self.session()?;
         match &execution.activity {
             Activity::Turn { stop: TurnStop::Running, .. } if ended => Some(Contradiction::StreamEndedMidTurn),
             Activity::Turn { stop: TurnStop::Running, .. } if gone => Some(Contradiction::NativeGone),
@@ -150,6 +189,29 @@ impl TaskLifecycle {
                 .then_some(Contradiction::InputVanished),
             _ => None,
         }
+    }
+
+    /// The epoch of the first decision the user answered that the host, by its own account, no
+    /// longer waits on: the provider settled or cancelled it, and Alondra never heard.
+    pub fn gone_decision(&self, state: &HostState) -> Option<u64> {
+        let execution = self.session()?;
+        let generation = self.execution()?.generation();
+        execution.callbacks.iter().find_map(|callback| match callback {
+            CallbackState::Answered(id) | CallbackState::Decided(id) => decision_epoch(generation, id)
+                .filter(|epoch| !state.open_decisions.contains(&epoch.to_string())),
+            CallbackState::AwaitingAnswer(_) => None,
+        })
+    }
+
+    /// Whether the work of the node's own ended and its notice waits for a turn to take it up,
+    /// with nothing else the node waits on.
+    pub fn wake_untaken(&self) -> bool {
+        let Some(execution) = self.session() else { return false };
+        execution.resource == ResourceEvidence::Available
+            && matches!(execution.activity, Activity::Continuation(_))
+            && execution.inbox.is_empty()
+            && self.cards().is_empty()
+            && self.awaits().is_none()
     }
 
     /// The input the lifecycle waits for its host to read.
@@ -182,13 +244,20 @@ impl TaskLifecycle {
             Contradiction::NeverOpened => matches!(execution.activity, Activity::Launching(_)),
             Contradiction::InputVanished => matches!(execution.activity, Activity::InputPending(_)),
             Contradiction::HostUnreliable => !execution.host_released,
+            Contradiction::OwnerEnded => !execution.activity.rests() && !execution.host_released,
+            Contradiction::ForceUnapplied => execution.resource == ResourceEvidence::Available
+                && matches!(execution.activity, Activity::Turn { stop: TurnStop::ForceRequested, .. }),
+            Contradiction::WakeUntaken => self.wake_untaken(),
+            Contradiction::DecisionGone => execution.resource == ResourceEvidence::Available
+                && works(&execution.activity)
+                && execution.callbacks.iter().any(|callback| matches!(callback, CallbackState::Answered(_) | CallbackState::Decided(_))),
         }
     }
 
     pub(super) fn contradicted(&mut self, contradiction: Contradiction, recovery: Recovery) -> Result<(), Refusal> {
         if !self.contradicts(contradiction)
             || recovery == Recovery::CloseTurn && !contradiction.in_turn()
-            || recovery == Recovery::HandAgain && contradiction != Contradiction::InputVanished {
+            || recovery.only_for().is_some_and(|only| only != contradiction) {
             return Err(Refusal::InvalidState);
         }
         if recovery != self.recovery(contradiction) {
@@ -206,11 +275,12 @@ impl TaskLifecycle {
 
 /// Whether `event` leaves the count of recoveries as it was: a contradiction and the turn end its
 /// recovery records, and what neither the node's own result nor anyone told the task. A turn the
-/// provider ended, a question, work of the node's own, an input, a card or a delivery is progress.
+/// provider ended, a question, work of the node's own, an input, a card or a delivery is progress;
+/// the notice a recovery tells the node is not.
 pub(super) fn keeps_recoveries(event: &Event, ending: bool) -> bool {
     match event {
         Event::Contradicted { .. } | Event::EvidenceUnapplied { .. } => true,
-        Event::ResendUntaken { .. } | Event::Pause { .. } => ending,
+        Event::ResendUntaken { .. } | Event::Pause { .. } | Event::Tell { .. } => ending,
         Event::Runtime { fact, .. } => match fact {
             RuntimeFact::TurnEnded { .. } => ending,
             RuntimeFact::Ask { .. }
@@ -223,4 +293,10 @@ pub(super) fn keeps_recoveries(event: &Event, ending: bool) -> bool {
         },
         _ => matches!(event, Event::RequestControl { .. } | Event::DrainObserved { .. } | Event::AwaitEnded { .. } | Event::Unfinished { .. } | Event::HostReleased | Event::HostRetaken),
     }
+}
+
+/// Whether a turn or the node's own work runs, the only activities an answered decision is
+/// delivered to.
+fn works(activity: &Activity) -> bool {
+    matches!(activity, Activity::Turn { stop: TurnStop::Running, .. } | Activity::OwnWork { .. })
 }
