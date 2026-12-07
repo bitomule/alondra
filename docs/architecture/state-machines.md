@@ -2700,7 +2700,7 @@ where = "crates/daemon-server/src/domain_delivery.rs"
 decides = "pace"
 [[timer]]
 name = "HELLO_TIMEOUT"
-where = "crates/daemon-server/src/iroh_endpoint.rs"
+where = "crates/daemon-server/src/iroh_admission.rs"
 decides = "pace"
 [[timer]]
 name = "RETRY"
@@ -7143,7 +7143,8 @@ truth = ["file:revoked-devices.json"]
 - **States**: `No tombstone` | `Tombstone(id, keys, revoked_at)`. Terminal except for FIFO eviction (`:63-64`).
 - **Uses**: refuses approving the same id again (`auth.rs:324`); answers a sealed «device_revoked» to direct/iroh
   requests (`service.rs:1413-1440`); accepts the iroh hello of a revoked device so it can be told
-  (`service.rs:1015`).
+  once, then closes that connection (`service.rs:1037-1056`, `iroh_endpoint.rs::serve_connection`); a revoked connection
+  never takes one of the approved devices' slots (`iroh_admission.rs`).
 - **Persistence**: tmp+rename.
 
 ### M-SERVER-D3 · Direct pairing request
@@ -7258,7 +7259,7 @@ code = ["crates/daemon-server/src/iroh_terminals.rs::IrohTerminals", "crates/dae
 truth = ["file:iroh-terminals.json"]
 ```
 
-- **Kind**: implicit. **Defined in**: `iroh_terminals.rs:20-89`; `service.rs:957-1027`; `service/relay.rs:300-350`.
+- **Kind**: implicit. **Defined in**: `iroh_terminals.rs:20-89`; `service.rs:957-1067`; `service/relay.rs:300-350`.
 - **Source of truth**: `iroh-terminals.json` (device_id → node + hello signature + optional `node_proof`, the
   endpoint key's signature over the device ID, checked against the connection before the hello is accepted);
   bindings already made on the relay are in memory (`relay.devices_bound`, the whole hello sent per device for the
@@ -7268,6 +7269,36 @@ truth = ["file:iroh-terminals.json"]
 - **Transitions**: `record` rewrites a device's hello when its node changes or it brings its first `node_proof`; a
   later hello without one keeps the proof held. The proof goes to the relay only while it announces it reads it, so
   a change of node, of proof or of that announcement binds the device again in the same epoch.
+
+### M-SERVER-D13 · iroh connection admission
+
+```toml state-machine
+id = "M-SERVER-D13"
+code = ["crates/daemon-server/src/iroh_admission.rs::Admission", "crates/daemon-server/src/iroh_admission.rs::Slot", "crates/daemon-server/src/iroh_endpoint.rs::serve_connection"]
+truth = ["memory"]
+```
+
+- **Kind**: explicit. **Defined in**: `iroh_admission.rs:13-115`; used in `iroh_endpoint.rs:305-380`.
+- **Source of truth**: `Admission.held` under one mutex (`iroh_admission.rs:36-41`): the connections waiting for
+  their hello (`greeting`, in arrival order) and the connections of each approved device (`devices`, in arrival
+  order) with their total (`established`). Device approval itself is read from M-SERVER-D1/D2 at the hello
+  (`service.rs:1037-1067`), never kept here.
+- **States** of a connection: `Greeting` (accepted, no hello yet) → `Established(device)` (an approved device proved
+  its hello) | `RevokedGreeting` (a revoked device proved its hello; it keeps its greeting slot) | closed.
+- **Transitions**: `greet` (`:55-64`) puts every accepted connection in `greeting`; at 16 it first closes the oldest
+  waiting one with code 3 (busy). `establish` (`:67-84`) moves a proven connection of an approved device to
+  `devices`: at 4 for that device it closes that device's oldest with code 3; with 64 established in total it
+  refuses (`None`), and the hello closes the new connection with code 3 without answering it
+  (`iroh_endpoint.rs:379`). A revoked device stays in `greeting`, gets one request answered (the sealed
+  `device_revoked`) within the same hello deadline, and is closed with code 1 (`iroh_endpoint.rs:317-324`). An
+  established connection whose device stops being approved is closed with code 1 after the answer that says so
+  (`iroh_endpoint.rs:445-450`).
+- **Way out**: every slot is given back when its `Slot` drops (`:94-110`): the connection ends, its hello times out
+  (`HELLO_TIMEOUT`, 5 s, closed with code 2) or it is closed as above. A slot already evicted is not found by id
+  on drop and counts nothing twice.
+- **Persistence**: none; a restart starts empty and terminals dial again.
+- **Concurrency**: `greet`, `establish` and `Drop` each hold the mutex for the whole change; ids are monotonic, so a
+  late drop never removes a newer connection.
 
 ### M-SERVER-D8 · Push recipients
 

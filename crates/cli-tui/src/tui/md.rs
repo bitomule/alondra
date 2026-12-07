@@ -9,8 +9,7 @@ mod mermaid;
 
 pub const QUOTE_MAX: usize = 200;
 const CODE: Color = Color::Indexed(180);
-const ACCENT: Color = Color::LightYellow;
-const DIM: Color = Color::DarkGray;
+use super::palette::{ACCENT, DIM, TEXT, title_text};
 const CELL_WORD_MAX: usize = 20;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1016,7 +1015,7 @@ fn style(fmt: Fmt, base: Style) -> Style {
         s = s.fg(CODE);
     }
     if fmt.link {
-        s = s.fg(Color::LightBlue).add_modifier(Modifier::UNDERLINED);
+        s = s.fg(Color::Cyan).add_modifier(Modifier::UNDERLINED);
     }
     if let Some(t) = fmt.href {
         s = s.underline_color(Color::Rgb(0, 0, t));
@@ -1524,10 +1523,8 @@ fn render_block(b: &Block, width: usize, table: &Table) -> Vec<Line<'static>> {
     match &b.kind {
         Kind::Heading(level) => {
             let style = match level {
-                1 => Style::new()
-                    .fg(ACCENT)
-                    .add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
-                2 => Style::new().fg(ACCENT).add_modifier(Modifier::BOLD),
+                1 => title_text().add_modifier(Modifier::UNDERLINED),
+                2 => title_text(),
                 _ => Style::new().add_modifier(Modifier::BOLD),
             };
             wrap_text(b, style, width, vec![], vec![])
@@ -1550,7 +1547,7 @@ fn render_block(b: &Block, width: usize, table: &Table) -> Vec<Line<'static>> {
             let bar = || vec![Span::styled("▎ ", Style::new().fg(DIM))];
             wrap_text(
                 b,
-                Style::new().fg(Color::Gray).add_modifier(Modifier::ITALIC),
+                Style::new().fg(TEXT).add_modifier(Modifier::ITALIC),
                 width,
                 bar(),
                 bar(),

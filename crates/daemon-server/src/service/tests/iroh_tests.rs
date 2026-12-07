@@ -1,4 +1,5 @@
 use super::*;
+use crate::iroh_admission::Limits;
 use crate::iroh_endpoint::{self, ALPN, IrohConfig, close};
 use alondra_view_model::action_id::{ActionId, Verb};
 use iroh::endpoint::{Connection, ConnectionError, PortmapperConfig, VarInt, presets};
@@ -72,7 +73,11 @@ impl Fixture {
         Self::waiting_for_hello(PATIENT).await
     }
 
-    async fn waiting_for_hello(hello_timeout: Duration) -> Self {
+    async fn waiting_for_hello(hello: Duration) -> Self {
+        Self::with_limits(Limits { hello, ..Limits::default() }).await
+    }
+
+    async fn with_limits(limits: Limits) -> Self {
         let (phone, other) = (Phone::new("phone-1", 33), Phone::new("phone-2", 43));
         let home = crate::test_support::Directory::new();
         std::fs::create_dir_all(&home).unwrap();
@@ -113,7 +118,7 @@ impl Fixture {
         };
         let endpoint = iroh_endpoint::bind(service.iroh_key().clone(), &config).await.unwrap();
         let mac = EndpointAddr::new(endpoint.id()).with_ip_addr(endpoint.bound_sockets()[0]);
-        tokio::spawn(iroh_endpoint::serve_waiting_for_hello(endpoint.clone(), service.clone(), hello_timeout));
+        tokio::spawn(iroh_endpoint::serve_within(endpoint.clone(), service.clone(), limits));
         Self { service, domain, mac, phone, other, home, _endpoint: endpoint }
     }
 
@@ -296,12 +301,86 @@ async fn a_revoked_device_loses_the_open_connection_and_is_told_so_sealed() {
         json!({"error": "unauthorized"}),
         "a revocation on this Mac cuts the open connection at its next request"
     );
+    assert_eq!(close_code(&connection).await, Some(VarInt::from_u32(close::UNAUTHORIZED)));
 
     f.service.remember_revoked("phone-1");
     let (_client, connection) = f.paired(&f.phone, 58).await;
     let request = f.phone.work(&f.service, "op-told", "GET", crate::direct::routes::PATH, None);
     let answer = f.phone.opened(&exchange(&connection, &request).await["revoked"]);
     assert_eq!((answer["status"].as_u64(), answer["error"].as_str()), (Some(403), Some("device_revoked")));
+    assert_eq!(close_code(&connection).await, Some(VarInt::from_u32(close::UNAUTHORIZED)), "told once, then closed");
+}
+
+#[tokio::test]
+async fn connections_that_never_say_hello_leave_room_for_a_paired_device() {
+    let f = Fixture::new().await;
+    let mut silent = Vec::new();
+    for seed in 100..164 {
+        silent.push(f.connect(seed).await);
+    }
+    let (_client, connection) = f.paired(&f.phone, 200).await;
+    let envelope = f.phone.work(&f.service, "op-crowded", "GET", crate::direct::routes::PATH, None);
+    assert_eq!(f.phone.opened(&exchange(&connection, &envelope).await["response"])["status"], 200);
+    assert_eq!(
+        close_code(&silent[0].1).await,
+        Some(VarInt::from_u32(close::BUSY)),
+        "the oldest connection still waiting for its hello gives way"
+    );
+}
+
+#[tokio::test]
+async fn a_revoked_device_holds_no_room_an_approved_one_needs() {
+    let f = Fixture::new().await;
+    assert!(Auth::open(&f.home).unwrap().revoke("phone-1").unwrap());
+    f.service.remember_revoked("phone-1");
+    let mut revoked = Vec::new();
+    for seed in 100..164 {
+        revoked.push(f.paired(&f.phone, seed).await);
+    }
+    let (_client, connection) = f.paired(&f.other, 200).await;
+    let envelope = f.other.work(&f.service, "op-approved", "GET", crate::direct::routes::PATH, None);
+    assert_eq!(f.other.opened(&exchange(&connection, &envelope).await["response"])["status"], 200);
+
+    let (_, last) = revoked.last().unwrap();
+    let request = f.phone.work(&f.service, "op-revoked", "GET", crate::direct::routes::PATH, None);
+    let answer = f.phone.opened(&exchange(last, &request).await["revoked"]);
+    assert_eq!(answer["error"], "device_revoked");
+    assert_eq!(close_code(last).await, Some(VarInt::from_u32(close::UNAUTHORIZED)));
+}
+
+#[tokio::test]
+async fn a_device_keeps_its_newest_connections_and_others_keep_theirs() {
+    let f = Fixture::new().await;
+    let (_theirs_client, theirs) = f.paired(&f.other, 90).await;
+    let mut mine = Vec::new();
+    for seed in 100..105 {
+        mine.push(f.paired(&f.phone, seed).await);
+    }
+    assert_eq!(
+        close_code(&mine[0].1).await,
+        Some(VarInt::from_u32(close::BUSY)),
+        "a device's fifth connection closes its oldest"
+    );
+    for (index, (_, connection)) in mine.iter().enumerate().skip(1) {
+        let envelope = f.phone.work(&f.service, &format!("op-mine-{index}"), "GET", crate::direct::routes::PATH, None);
+        assert_eq!(f.phone.opened(&exchange(connection, &envelope).await["response"])["status"], 200);
+    }
+    let envelope = f.other.work(&f.service, "op-theirs", "GET", crate::direct::routes::PATH, None);
+    assert_eq!(f.other.opened(&exchange(&theirs, &envelope).await["response"])["status"], 200);
+}
+
+#[tokio::test]
+async fn a_full_mac_turns_a_new_connection_away_and_keeps_the_open_ones() {
+    let f = Fixture::with_limits(Limits { connections: 2, hello: PATIENT, ..Limits::default() }).await;
+    let (_first_client, first) = f.paired(&f.phone, 100).await;
+    let _second = f.paired(&f.phone, 101).await;
+    let (client, connection) = f.connect(102).await;
+    let signature = f.hello_signature(&f.other.signing, f.other.id, &client);
+    let hello = serde_json::to_vec(&json!({"device_id": f.other.id, "signature": signature})).unwrap();
+    assert!(send(&connection, &hello).await.is_err(), "no hello answer when the Mac is full");
+    assert_eq!(close_code(&connection).await, Some(VarInt::from_u32(close::BUSY)));
+    let envelope = f.phone.work(&f.service, "op-first", "GET", crate::direct::routes::PATH, None);
+    assert_eq!(f.phone.opened(&exchange(&first, &envelope).await["response"])["status"], 200);
 }
 
 #[tokio::test]
