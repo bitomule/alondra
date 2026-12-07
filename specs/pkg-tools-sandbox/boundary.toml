@@ -1,0 +1,19 @@
+id = "pkg-tools-sandbox"
+generated = "make spec-components"
+owns = ["tools/sandbox/**"]
+inputs = [
+  "bazel/incremental/*",
+  "crates/*",
+  "crates/e2e/**",
+  "tools/layers/**",
+]
+depends_on = ["spec-engine"]
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//tools/sandbox:all",
+]
+timeout_minutes = 60

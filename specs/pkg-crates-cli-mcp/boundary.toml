@@ -1,0 +1,30 @@
+id = "pkg-crates-cli-mcp"
+generated = "make spec-components"
+owns = ["crates/cli-mcp/**"]
+inputs = [
+  "bazel/incremental/*",
+  "crates/*",
+  "crates/client-port/**",
+  "crates/client-transport/**",
+  "crates/core/**",
+  "crates/domain/**",
+  "crates/domain-model/**",
+  "crates/e2e/**",
+  "crates/foundation/**",
+  "crates/host/**",
+  "crates/view-model/**",
+  "tools/layers/**",
+]
+depends_on = [
+  "legacy",
+  "spec-engine",
+]
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/cli-mcp:all",
+]
+timeout_minutes = 60

@@ -1,0 +1,41 @@
+id = "pkg-crates-engine-github"
+generated = "make spec-components"
+owns = ["crates/engine-github/**"]
+inputs = [
+  "bazel/incremental/*",
+  "crates/*",
+  "crates/agent-application/**",
+  "crates/core/**",
+  "crates/daemon-engine-model/**",
+  "crates/daemon-support/**",
+  "crates/domain/**",
+  "crates/domain-model/**",
+  "crates/domain-rules/**",
+  "crates/domain-store-schema/**",
+  "crates/engine-doubles/**",
+  "crates/engine-kernel/**",
+  "crates/engine-kernel-api/**",
+  "crates/engine-ports/**",
+  "crates/foundation/**",
+  "crates/github-gh/**",
+  "crates/host/**",
+  "crates/process-group/**",
+  "crates/provider-contract/**",
+  "crates/store/**",
+  "crates/store-sqlite/**",
+  "crates/view-model/**",
+  "tools/layers/**",
+]
+depends_on = [
+  "legacy",
+  "spec-engine",
+]
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/engine-github:all",
+]
+timeout_minutes = 60

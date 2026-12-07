@@ -1,0 +1,40 @@
+id = "pkg-crates-engine-admission"
+generated = "make spec-components"
+owns = ["crates/engine-admission/**"]
+inputs = [
+  "bazel/incremental/*",
+  "crates/*",
+  "crates/agent-application/**",
+  "crates/core/**",
+  "crates/daemon-engine-model/**",
+  "crates/daemon-support/**",
+  "crates/domain/**",
+  "crates/domain-model/**",
+  "crates/domain-rules/**",
+  "crates/domain-store-schema/**",
+  "crates/engine-doubles/**",
+  "crates/engine-kernel/**",
+  "crates/engine-kernel-api/**",
+  "crates/engine-ports/**",
+  "crates/foundation/**",
+  "crates/host/**",
+  "crates/process-group/**",
+  "crates/provider-contract/**",
+  "crates/store/**",
+  "crates/store-sqlite/**",
+  "crates/view-model/**",
+  "tools/layers/**",
+]
+depends_on = [
+  "legacy",
+  "spec-engine",
+]
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/engine-admission:all",
+]
+timeout_minutes = 60

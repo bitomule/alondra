@@ -1,0 +1,26 @@
+id = "pkg-apple-Mermaid"
+generated = "make spec-components"
+owns = ["apple/Mermaid/**"]
+inputs = [
+  "apple/*",
+  "apple/Bonjour/**",
+  "apple/IconConcepts/**",
+  "apple/iOS/*",
+  "apple/iOS/Resources/**",
+  "apple/iOS/ViewsShipping/**",
+  "apple/iOSLiveActivity/**",
+  "apple/iOSNotificationService/**",
+  "apple/macOS/**",
+  "apple/Testing/Simulator/**",
+  "apple/Testing/Snapshots/**",
+]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//apple/Mermaid:all",
+]
+timeout_minutes = 60

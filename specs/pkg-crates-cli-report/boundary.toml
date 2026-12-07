@@ -1,0 +1,55 @@
+id = "pkg-crates-cli-report"
+generated = "make spec-components"
+owns = ["crates/cli-report/**"]
+inputs = [
+  "bazel/incremental/*",
+  "crates/*",
+  "crates/agent-application/**",
+  "crates/agent-protocol/**",
+  "crates/agent-runtime/**",
+  "crates/alondra/**",
+  "crates/alondrad/**",
+  "crates/client-port/**",
+  "crates/core/**",
+  "crates/daemon-engine/**",
+  "crates/daemon-engine-model/**",
+  "crates/daemon-server/**",
+  "crates/daemon-support/**",
+  "crates/domain/**",
+  "crates/domain-model/**",
+  "crates/domain-rules/**",
+  "crates/engine-admission/**",
+  "crates/engine-github/**",
+  "crates/engine-kernel/**",
+  "crates/engine-kernel-api/**",
+  "crates/engine-live/**",
+  "crates/engine-mcp/**",
+  "crates/engine-orchestrator/**",
+  "crates/engine-ports/**",
+  "crates/engine-sdk/**",
+  "crates/engine-worktrees/**",
+  "crates/foundation/**",
+  "crates/github-gh/**",
+  "crates/host/**",
+  "crates/process-group/**",
+  "crates/provider-claude/**",
+  "crates/provider-contract/**",
+  "crates/provider-host/**",
+  "crates/store/**",
+  "crates/store-sqlite/**",
+  "crates/system/**",
+  "crates/view-model/**",
+  "crates/views/**",
+  "fixtures/report/**",
+  "tools/layers/**",
+]
+depends_on = ["spec-engine"]
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/cli-report:all",
+]
+timeout_minutes = 60

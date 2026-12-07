@@ -1,0 +1,4 @@
+id = "pkg-apple-Testing-Fixtures"
+generated = "make spec-components"
+owns = ["apple/Testing/Fixtures/**"]
+depends_on = []

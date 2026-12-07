@@ -1,0 +1,37 @@
+id = "pkg-crates-store-sqlite"
+generated = "make spec-components"
+owns = ["crates/store-sqlite/**"]
+inputs = [
+  "bazel/incremental/*",
+  "crates/*",
+  "crates/agent-application/**",
+  "crates/core/**",
+  "crates/daemon-engine-model/**",
+  "crates/daemon-support/**",
+  "crates/domain/**",
+  "crates/domain-model/**",
+  "crates/domain-rules/**",
+  "crates/domain-store-schema/**",
+  "crates/engine-doubles/**",
+  "crates/engine-ports/**",
+  "crates/foundation/**",
+  "crates/process-group/**",
+  "crates/provider-contract/**",
+  "crates/store/**",
+  "crates/view-model/**",
+  "fixtures/domain-v2/**",
+  "tools/layers/**",
+]
+depends_on = [
+  "legacy",
+  "spec-engine",
+]
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/store-sqlite:all",
+]
+timeout_minutes = 60

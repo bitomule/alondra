@@ -1,0 +1,27 @@
+id = "pkg-apple-Data-Account"
+generated = "make spec-components"
+owns = ["apple/Data/Account/**"]
+inputs = [
+  "apple/Contract/**",
+  "apple/Data/Attachments/**",
+  "apple/Data/Feed/**",
+  "apple/Data/LiveActivity/**",
+  "apple/Data/Notifications/**",
+  "apple/Data/Pairing/**",
+  "apple/Data/Sync/**",
+  "apple/Data/Transport/**",
+  "apple/Design/**",
+  "apple/Features/**",
+  "apple/Mermaid/**",
+  "apple/Testing/*",
+]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//apple/Data/Account:all",
+]
+timeout_minutes = 60

@@ -1,0 +1,19 @@
+id = "pkg-tools-worktree_setup_test"
+generated = "make spec-components"
+owns = ["tools/worktree_setup_test/**"]
+inputs = [
+  "tools/*",
+  "tools/e2e/**",
+  "tools/testdata/**",
+  "tools/tests/**",
+]
+depends_on = ["legacy"]
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//tools/worktree_setup_test:all",
+]
+timeout_minutes = 60

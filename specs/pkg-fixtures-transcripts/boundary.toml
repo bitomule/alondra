@@ -1,0 +1,4 @@
+id = "pkg-fixtures-transcripts"
+generated = "make spec-components"
+owns = ["fixtures/transcripts/**"]
+depends_on = []

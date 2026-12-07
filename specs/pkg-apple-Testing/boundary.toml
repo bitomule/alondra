@@ -1,0 +1,13 @@
+id = "pkg-apple-Testing"
+generated = "make spec-components"
+owns = ["apple/Testing/*"]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//apple/Testing:all",
+]
+timeout_minutes = 60

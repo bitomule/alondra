@@ -1,0 +1,34 @@
+id = "pkg-crates-system"
+generated = "make spec-components"
+owns = ["crates/system/**"]
+inputs = [
+  "agent-host/**",
+  "bazel/incremental/*",
+  "crates/*",
+  "crates/agent-application/**",
+  "crates/core/**",
+  "crates/domain/**",
+  "crates/domain-model/**",
+  "crates/domain-rules/**",
+  "crates/engine-doubles/**",
+  "crates/engine-ports/**",
+  "crates/foundation/**",
+  "crates/process-group/**",
+  "crates/provider-contract/**",
+  "crates/store/**",
+  "crates/view-model/**",
+  "tools/layers/**",
+]
+depends_on = [
+  "legacy",
+  "spec-engine",
+]
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/system:all",
+]
+timeout_minutes = 60

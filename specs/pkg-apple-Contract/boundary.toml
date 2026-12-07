@@ -1,0 +1,14 @@
+id = "pkg-apple-Contract"
+generated = "make spec-components"
+owns = ["apple/Contract/**"]
+inputs = ["fixtures/views/**"]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//apple/Contract:all",
+]
+timeout_minutes = 60

@@ -1,0 +1,39 @@
+id = "pkg-crates-cli"
+generated = "make spec-components"
+owns = ["crates/cli/**"]
+inputs = [
+  "bazel/incremental/*",
+  "crates/*",
+  "crates/agent-application/**",
+  "crates/client-port/**",
+  "crates/client-transport/**",
+  "crates/core/**",
+  "crates/domain/**",
+  "crates/domain-model/**",
+  "crates/domain-rules/**",
+  "crates/e2e/**",
+  "crates/engine-ports/**",
+  "crates/foundation/**",
+  "crates/host/**",
+  "crates/process-group/**",
+  "crates/provider-contract/**",
+  "crates/store/**",
+  "crates/view-model/**",
+  "crates/views/**",
+  "fixtures/cli/**",
+  "launchd/**",
+  "tools/layers/**",
+]
+depends_on = [
+  "spec-cli",
+  "spec-engine",
+]
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/cli:all",
+]
+timeout_minutes = 60

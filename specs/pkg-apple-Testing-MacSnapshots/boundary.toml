@@ -1,0 +1,36 @@
+id = "pkg-apple-Testing-MacSnapshots"
+generated = "make spec-components"
+owns = ["apple/Testing/MacSnapshots/**"]
+inputs = [
+  "apple/*",
+  "apple/Bonjour/**",
+  "apple/IconConcepts/**",
+  "apple/iOS/*",
+  "apple/iOS/Resources/**",
+  "apple/iOS/ViewsShipping/**",
+  "apple/iOSLiveActivity/**",
+  "apple/iOSNotificationService/**",
+  "apple/macOS/**",
+  "apple/Contract/**",
+  "apple/Data/Attachments/**",
+  "apple/Data/Feed/**",
+  "apple/Data/LiveActivity/**",
+  "apple/Data/Notifications/**",
+  "apple/Data/Transport/**",
+  "apple/Design/**",
+  "apple/Features/**",
+  "apple/Mermaid/**",
+  "apple/Testing/Fixtures/**",
+  "apple/Testing/Snapshots/**",
+  "fixtures/views/**",
+]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//apple/Testing/MacSnapshots:all",
+]
+timeout_minutes = 60

@@ -1,0 +1,17 @@
+id = "pkg-apple-Data-Pairing"
+generated = "make spec-components"
+owns = ["apple/Data/Pairing/**"]
+inputs = [
+  "apple/Contract/**",
+  "apple/Data/Transport/**",
+]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//apple/Data/Pairing:all",
+]
+timeout_minutes = 60

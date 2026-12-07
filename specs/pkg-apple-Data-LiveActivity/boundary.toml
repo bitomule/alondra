@@ -1,0 +1,19 @@
+id = "pkg-apple-Data-LiveActivity"
+generated = "make spec-components"
+owns = ["apple/Data/LiveActivity/**"]
+inputs = [
+  "apple/Contract/**",
+  "apple/Data/Notifications/**",
+  "apple/Data/Transport/**",
+  "fixtures/push/**",
+]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//apple/Data/LiveActivity:all",
+]
+timeout_minutes = 60

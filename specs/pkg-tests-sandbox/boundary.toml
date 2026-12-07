@@ -1,0 +1,4 @@
+id = "pkg-tests-sandbox"
+generated = "make spec-components"
+owns = ["tests/sandbox/**"]
+depends_on = []

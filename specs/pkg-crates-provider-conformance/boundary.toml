@@ -1,0 +1,24 @@
+id = "pkg-crates-provider-conformance"
+generated = "make spec-components"
+owns = ["crates/provider-conformance/**"]
+inputs = [
+  "bazel/incremental/*",
+  "crates/agent-application/**",
+  "crates/domain/**",
+  "crates/domain-store-schema/**",
+  "crates/foundation/**",
+  "crates/provider-contract/**",
+  "crates/scenarios-transcript/**",
+  "crates/store/**",
+  "tools/layers/**",
+]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/provider-conformance:all",
+]
+timeout_minutes = 60

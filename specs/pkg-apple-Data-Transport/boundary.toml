@@ -1,0 +1,17 @@
+id = "pkg-apple-Data-Transport"
+generated = "make spec-components"
+owns = ["apple/Data/Transport/**"]
+inputs = [
+  "apple/Contract/**",
+  "apple/Testing/*",
+]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//apple/Data/Transport:all",
+]
+timeout_minutes = 60

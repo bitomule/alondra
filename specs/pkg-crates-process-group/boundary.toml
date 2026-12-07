@@ -1,0 +1,18 @@
+id = "pkg-crates-process-group"
+generated = "make spec-components"
+owns = ["crates/process-group/**"]
+inputs = [
+  "bazel/incremental/*",
+  "crates/foundation/**",
+  "tools/layers/**",
+]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/process-group:all",
+]
+timeout_minutes = 60

@@ -1,0 +1,36 @@
+id = "pkg-crates-engine-kernel-api"
+generated = "make spec-components"
+owns = ["crates/engine-kernel-api/**"]
+inputs = [
+  "bazel/incremental/*",
+  "crates/*",
+  "crates/agent-application/**",
+  "crates/core/**",
+  "crates/daemon-engine-model/**",
+  "crates/daemon-support/**",
+  "crates/domain/**",
+  "crates/domain-model/**",
+  "crates/domain-rules/**",
+  "crates/engine-doubles/**",
+  "crates/engine-ports/**",
+  "crates/foundation/**",
+  "crates/host/**",
+  "crates/process-group/**",
+  "crates/provider-contract/**",
+  "crates/store/**",
+  "crates/view-model/**",
+  "tools/layers/**",
+]
+depends_on = [
+  "legacy",
+  "spec-engine",
+]
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/engine-kernel-api:all",
+]
+timeout_minutes = 60

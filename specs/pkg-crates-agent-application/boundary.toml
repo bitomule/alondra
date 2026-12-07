@@ -1,0 +1,23 @@
+id = "pkg-crates-agent-application"
+generated = "make spec-components"
+owns = ["crates/agent-application/**"]
+inputs = [
+  "bazel/incremental/*",
+  "crates/*",
+  "crates/domain/**",
+  "crates/domain-store-schema/**",
+  "crates/foundation/**",
+  "crates/provider-contract/**",
+  "crates/store/**",
+  "tools/layers/**",
+]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/agent-application:all",
+]
+timeout_minutes = 60

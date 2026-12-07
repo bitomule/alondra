@@ -1,0 +1,17 @@
+id = "pkg-crates-scenarios-transcript"
+generated = "make spec-components"
+owns = ["crates/scenarios-transcript/**"]
+inputs = [
+  "bazel/incremental/*",
+  "tools/layers/**",
+]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/scenarios-transcript:all",
+]
+timeout_minutes = 60

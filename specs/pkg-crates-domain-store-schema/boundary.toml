@@ -1,0 +1,4 @@
+id = "pkg-crates-domain-store-schema"
+generated = "make spec-components"
+owns = ["crates/domain-store-schema/**"]
+depends_on = []

@@ -1,0 +1,4 @@
+id = "pkg-fixtures-client-v2"
+generated = "make spec-components"
+owns = ["fixtures/client-v2/**"]
+depends_on = []

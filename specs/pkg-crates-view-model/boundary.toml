@@ -1,0 +1,21 @@
+id = "pkg-crates-view-model"
+generated = "make spec-components"
+owns = ["crates/view-model/**"]
+inputs = [
+  "bazel/incremental/*",
+  "crates/core/**",
+  "crates/domain/**",
+  "crates/domain-model/**",
+  "crates/foundation/**",
+  "tools/layers/**",
+]
+depends_on = ["spec-engine"]
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/view-model:all",
+]
+timeout_minutes = 60

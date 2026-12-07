@@ -1,0 +1,21 @@
+id = "pkg-apple-Data-Notifications"
+generated = "make spec-components"
+owns = ["apple/Data/Notifications/**"]
+inputs = [
+  "apple/Contract/**",
+  "apple/Data/Pairing/**",
+  "apple/Data/Transport/**",
+  "apple/Testing/*",
+  "fixtures/push/**",
+  "fixtures/views/**",
+]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//apple/Data/Notifications:all",
+]
+timeout_minutes = 60

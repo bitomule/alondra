@@ -1,0 +1,14 @@
+id = "pkg-tests-native-claude"
+generated = "make spec-components"
+owns = ["tests/native/claude/**"]
+inputs = ["agent-host/**"]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//tests/native/claude:all",
+]
+timeout_minutes = 60

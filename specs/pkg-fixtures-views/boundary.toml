@@ -1,0 +1,4 @@
+id = "pkg-fixtures-views"
+generated = "make spec-components"
+owns = ["fixtures/views/**"]
+depends_on = []

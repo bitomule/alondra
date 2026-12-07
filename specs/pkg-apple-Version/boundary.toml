@@ -1,0 +1,4 @@
+id = "pkg-apple-Version"
+generated = "make spec-components"
+owns = ["apple/Version/**"]
+depends_on = []

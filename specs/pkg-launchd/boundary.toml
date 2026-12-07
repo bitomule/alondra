@@ -1,0 +1,4 @@
+id = "pkg-launchd"
+generated = "make spec-components"
+owns = ["launchd/**"]
+depends_on = []

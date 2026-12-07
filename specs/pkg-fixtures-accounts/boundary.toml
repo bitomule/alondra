@@ -1,0 +1,4 @@
+id = "pkg-fixtures-accounts"
+generated = "make spec-components"
+owns = ["fixtures/accounts/**"]
+depends_on = []

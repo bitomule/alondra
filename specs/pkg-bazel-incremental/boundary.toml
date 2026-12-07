@@ -1,0 +1,4 @@
+id = "pkg-bazel-incremental"
+generated = "make spec-components"
+owns = ["bazel/incremental/*"]
+depends_on = []

@@ -1,0 +1,35 @@
+id = "pkg-crates-views"
+generated = "make spec-components"
+owns = ["crates/views/**"]
+inputs = [
+  "bazel/incremental/*",
+  "crates/*",
+  "crates/agent-application/**",
+  "crates/cli-tui/**",
+  "crates/core/**",
+  "crates/domain/**",
+  "crates/domain-model/**",
+  "crates/domain-rules/**",
+  "crates/engine-ports/**",
+  "crates/foundation/**",
+  "crates/process-group/**",
+  "crates/provider-contract/**",
+  "crates/store/**",
+  "crates/view-model/**",
+  "fixtures/accounts/**",
+  "fixtures/views/**",
+  "tools/layers/**",
+]
+depends_on = [
+  "legacy",
+  "spec-engine",
+]
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/views:all",
+]
+timeout_minutes = 60

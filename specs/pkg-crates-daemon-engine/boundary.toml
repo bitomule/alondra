@@ -1,0 +1,53 @@
+id = "pkg-crates-daemon-engine"
+generated = "make spec-components"
+owns = ["crates/daemon-engine/**"]
+inputs = [
+  "agent-host/**",
+  "bazel/incremental/*",
+  "crates/*",
+  "crates/agent-application/**",
+  "crates/agent-protocol/**",
+  "crates/agent-runtime/**",
+  "crates/core/**",
+  "crates/daemon-engine-model/**",
+  "crates/daemon-support/**",
+  "crates/domain/**",
+  "crates/domain-model/**",
+  "crates/domain-rules/**",
+  "crates/domain-store-schema/**",
+  "crates/engine-doubles/**",
+  "crates/engine-github/**",
+  "crates/engine-kernel/**",
+  "crates/engine-kernel-api/**",
+  "crates/engine-live/**",
+  "crates/engine-mcp/**",
+  "crates/engine-ports/**",
+  "crates/engine-worktrees/**",
+  "crates/foundation/**",
+  "crates/host/**",
+  "crates/process-group/**",
+  "crates/provider-claude/**",
+  "crates/provider-codex/**",
+  "crates/provider-contract/**",
+  "crates/provider-host/**",
+  "crates/store/**",
+  "crates/store-sqlite/**",
+  "crates/view-model/**",
+  "fixtures/accounts/**",
+  "fixtures/client-v2/**",
+  "fixtures/domain-v2/**",
+  "tools/layers/**",
+]
+depends_on = [
+  "legacy",
+  "spec-engine",
+]
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/daemon-engine:all",
+]
+timeout_minutes = 60

@@ -1,0 +1,67 @@
+id = "pkg-tests-system-macos"
+generated = "make spec-components"
+owns = ["tests/system/macos/**"]
+inputs = [
+  "bazel/incremental/*",
+  "crates/agent-application/**",
+  "crates/agent-protocol/**",
+  "crates/agent-runtime/**",
+  "crates/alondra/**",
+  "crates/alondrad/**",
+  "crates/cli/**",
+  "crates/cli-mcp/**",
+  "crates/cli-report/**",
+  "crates/cli-tui/**",
+  "crates/client-port/**",
+  "crates/client-transport/**",
+  "crates/core/**",
+  "crates/daemon-engine/**",
+  "crates/daemon-engine-model/**",
+  "crates/daemon-server/**",
+  "crates/daemon-support/**",
+  "crates/domain/**",
+  "crates/domain-model/**",
+  "crates/domain-rules/**",
+  "crates/domain-store-schema/**",
+  "crates/e2e/**",
+  "crates/engine-admission/**",
+  "crates/engine-github/**",
+  "crates/engine-kernel/**",
+  "crates/engine-kernel-api/**",
+  "crates/engine-live/**",
+  "crates/engine-mcp/**",
+  "crates/engine-orchestrator/**",
+  "crates/engine-ports/**",
+  "crates/engine-sdk/**",
+  "crates/engine-worktrees/**",
+  "crates/foundation/**",
+  "crates/github-gh/**",
+  "crates/host/**",
+  "crates/process-group/**",
+  "crates/provider-claude/**",
+  "crates/provider-codex/**",
+  "crates/provider-contract/**",
+  "crates/provider-host/**",
+  "crates/store/**",
+  "crates/store-sqlite/**",
+  "crates/system/**",
+  "crates/view-model/**",
+  "crates/views/**",
+  "launchd/**",
+  "tools/layers/**",
+]
+depends_on = [
+  "legacy",
+  "antigravity",
+  "spec-cli",
+  "spec-engine",
+]
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//tests/system/macos:all",
+]
+timeout_minutes = 60

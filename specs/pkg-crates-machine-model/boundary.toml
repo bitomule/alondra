@@ -1,0 +1,39 @@
+id = "pkg-crates-machine-model"
+generated = "make spec-components"
+owns = ["crates/machine-model/**"]
+inputs = [
+  "bazel/incremental/*",
+  "crates/agent-application/**",
+  "crates/core/**",
+  "crates/daemon-engine/**",
+  "crates/daemon-engine-model/**",
+  "crates/daemon-support/**",
+  "crates/domain/**",
+  "crates/domain-model/**",
+  "crates/domain-rules/**",
+  "crates/engine-admission/**",
+  "crates/engine-kernel-api/**",
+  "crates/engine-orchestrator/**",
+  "crates/engine-ports/**",
+  "crates/engine-sdk/**",
+  "crates/foundation/**",
+  "crates/host/**",
+  "crates/process-group/**",
+  "crates/provider-contract/**",
+  "crates/store/**",
+  "crates/view-model/**",
+  "tools/layers/**",
+]
+depends_on = [
+  "legacy",
+  "spec-engine",
+]
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/machine-model:all",
+]
+timeout_minutes = 60

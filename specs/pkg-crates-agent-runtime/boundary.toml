@@ -1,0 +1,30 @@
+id = "pkg-crates-agent-runtime"
+generated = "make spec-components"
+owns = ["crates/agent-runtime/**"]
+inputs = [
+  "bazel/incremental/*",
+  "crates/*",
+  "crates/agent-application/**",
+  "crates/core/**",
+  "crates/domain/**",
+  "crates/domain-model/**",
+  "crates/domain-store-schema/**",
+  "crates/engine-doubles/**",
+  "crates/engine-ports/**",
+  "crates/foundation/**",
+  "crates/process-group/**",
+  "crates/provider-contract/**",
+  "crates/store/**",
+  "crates/view-model/**",
+  "tools/layers/**",
+]
+depends_on = ["spec-engine"]
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/agent-runtime:all",
+]
+timeout_minutes = 60

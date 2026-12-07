@@ -1,0 +1,4 @@
+id = "pkg-fixtures-push"
+generated = "make spec-components"
+owns = ["fixtures/push/**"]
+depends_on = []

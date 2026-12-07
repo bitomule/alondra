@@ -1,0 +1,4 @@
+id = "pkg-bazel-rules"
+generated = "make spec-components"
+owns = ["bazel/rules/**"]
+depends_on = []

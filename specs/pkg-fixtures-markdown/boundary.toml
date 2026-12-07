@@ -1,0 +1,4 @@
+id = "pkg-fixtures-markdown"
+generated = "make spec-components"
+owns = ["fixtures/markdown/**"]
+depends_on = []

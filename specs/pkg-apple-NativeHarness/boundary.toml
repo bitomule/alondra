@@ -1,0 +1,4 @@
+id = "pkg-apple-NativeHarness"
+generated = "make spec-components"
+owns = ["apple/NativeHarness/**"]
+depends_on = []

@@ -1,0 +1,20 @@
+id = "pkg-crates-relay"
+generated = "make spec-components"
+owns = ["crates/relay/**"]
+inputs = [
+  "bazel/incremental/*",
+  "crates/*",
+  "crates/e2e/**",
+  "fixtures/push/**",
+  "tools/layers/**",
+]
+depends_on = ["legacy"]
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/relay:all",
+]
+timeout_minutes = 60

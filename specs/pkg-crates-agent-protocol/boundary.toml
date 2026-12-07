@@ -1,0 +1,18 @@
+id = "pkg-crates-agent-protocol"
+generated = "make spec-components"
+owns = ["crates/agent-protocol/**"]
+inputs = [
+  "bazel/incremental/*",
+  "crates/foundation/**",
+  "tools/layers/**",
+]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/agent-protocol:all",
+]
+timeout_minutes = 60

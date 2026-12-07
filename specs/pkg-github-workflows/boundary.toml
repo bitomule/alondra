@@ -1,0 +1,4 @@
+id = "pkg-github-workflows"
+generated = "make spec-components"
+owns = [".github/workflows/**"]
+depends_on = []

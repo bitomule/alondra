@@ -1,0 +1,4 @@
+id = "pkg-fixtures-cli"
+generated = "make spec-components"
+owns = ["fixtures/cli/**"]
+depends_on = []

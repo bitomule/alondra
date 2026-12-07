@@ -1,0 +1,13 @@
+id = "pkg-signing"
+generated = "make spec-components"
+owns = ["signing/**"]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//signing:all",
+]
+timeout_minutes = 60

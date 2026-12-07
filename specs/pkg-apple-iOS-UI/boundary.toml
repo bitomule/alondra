@@ -1,0 +1,4 @@
+id = "pkg-apple-iOS-UI"
+generated = "make spec-components"
+owns = ["apple/iOS/UI/**"]
+depends_on = []

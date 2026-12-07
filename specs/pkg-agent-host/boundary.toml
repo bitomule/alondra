@@ -1,0 +1,18 @@
+id = "pkg-agent-host"
+generated = "make spec-components"
+owns = ["agent-host/**"]
+inputs = [
+  "crates/agent-protocol/**",
+  "crates/core/**",
+  "crates/engine-sdk/**",
+]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//agent-host:all",
+]
+timeout_minutes = 60

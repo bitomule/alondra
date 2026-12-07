@@ -1,0 +1,27 @@
+id = "pkg-crates-domain-rules"
+generated = "make spec-components"
+owns = ["crates/domain-rules/**"]
+inputs = [
+  "bazel/incremental/*",
+  "crates/core/**",
+  "crates/daemon-server/**",
+  "crates/domain/**",
+  "crates/domain-model/**",
+  "crates/engine-github/**",
+  "crates/engine-ports/**",
+  "crates/foundation/**",
+  "tools/layers/**",
+]
+depends_on = [
+  "legacy",
+  "spec-engine",
+]
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/domain-rules:all",
+]
+timeout_minutes = 60

@@ -1,0 +1,4 @@
+id = "pkg-fixtures-report"
+generated = "make spec-components"
+owns = ["fixtures/report/**"]
+depends_on = []

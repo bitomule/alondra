@@ -1,0 +1,40 @@
+id = "pkg-crates-cli-tui"
+generated = "make spec-components"
+owns = ["crates/cli-tui/**"]
+inputs = [
+  "bazel/incremental/*",
+  "crates/*",
+  "crates/agent-application/**",
+  "crates/client-port/**",
+  "crates/client-transport/**",
+  "crates/core/**",
+  "crates/domain/**",
+  "crates/domain-model/**",
+  "crates/domain-rules/**",
+  "crates/e2e/**",
+  "crates/engine-ports/**",
+  "crates/foundation/**",
+  "crates/host/**",
+  "crates/process-group/**",
+  "crates/provider-contract/**",
+  "crates/store/**",
+  "crates/view-model/**",
+  "crates/views/**",
+  "fixtures/client-v2/**",
+  "fixtures/markdown/**",
+  "fixtures/views/**",
+  "tools/layers/**",
+]
+depends_on = [
+  "legacy",
+  "spec-engine",
+]
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/cli-tui:all",
+]
+timeout_minutes = 60

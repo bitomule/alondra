@@ -1,0 +1,36 @@
+id = "pkg-crates-provider-codex"
+generated = "make spec-components"
+owns = ["crates/provider-codex/**"]
+inputs = [
+  "agent-host/**",
+  "bazel/incremental/*",
+  "crates/*",
+  "crates/agent-application/**",
+  "crates/agent-protocol/**",
+  "crates/agent-runtime/**",
+  "crates/core/**",
+  "crates/domain/**",
+  "crates/domain-model/**",
+  "crates/domain-store-schema/**",
+  "crates/engine-doubles/**",
+  "crates/engine-ports/**",
+  "crates/foundation/**",
+  "crates/process-group/**",
+  "crates/provider-conformance/**",
+  "crates/provider-contract/**",
+  "crates/provider-host/**",
+  "crates/scenarios-transcript/**",
+  "crates/store/**",
+  "crates/view-model/**",
+  "tools/layers/**",
+]
+depends_on = ["spec-engine"]
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/provider-codex:all",
+]
+timeout_minutes = 60

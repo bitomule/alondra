@@ -1,0 +1,18 @@
+id = "pkg-crates-e2e"
+generated = "make spec-components"
+owns = ["crates/e2e/**"]
+inputs = [
+  "bazel/incremental/*",
+  "crates/*",
+  "tools/layers/**",
+]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/e2e:all",
+]
+timeout_minutes = 60

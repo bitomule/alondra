@@ -1,0 +1,4 @@
+id = "pkg-apple-Data-Sync"
+generated = "make spec-components"
+owns = ["apple/Data/Sync/**"]
+depends_on = []

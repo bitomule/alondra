@@ -1,0 +1,4 @@
+id = "pkg-bazel-env"
+generated = "make spec-components"
+owns = ["bazel/env/**"]
+depends_on = []

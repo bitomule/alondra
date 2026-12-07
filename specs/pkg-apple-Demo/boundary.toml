@@ -1,0 +1,25 @@
+id = "pkg-apple-Demo"
+generated = "make spec-components"
+owns = ["apple/Demo/**"]
+inputs = [
+  "apple/Contract/**",
+  "apple/Data/Attachments/**",
+  "apple/Data/Feed/**",
+  "apple/Data/LiveActivity/**",
+  "apple/Data/Notifications/**",
+  "apple/Data/Transport/**",
+  "apple/Design/**",
+  "apple/Features/**",
+  "apple/Mermaid/**",
+  "fixtures/views/**",
+]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//apple/Demo:all",
+]
+timeout_minutes = 60

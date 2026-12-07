@@ -1,0 +1,21 @@
+id = "pkg-apple-Design"
+generated = "make spec-components"
+owns = ["apple/Design/**"]
+inputs = [
+  "apple/Contract/**",
+  "apple/Data/Attachments/**",
+  "apple/Data/Transport/**",
+  "apple/Mermaid/**",
+  "apple/Testing/*",
+  "fixtures/markdown/**",
+]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//apple/Design:all",
+]
+timeout_minutes = 60

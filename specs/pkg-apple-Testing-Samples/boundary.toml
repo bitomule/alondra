@@ -1,0 +1,4 @@
+id = "pkg-apple-Testing-Samples"
+generated = "make spec-components"
+owns = ["apple/Testing/Samples/**"]
+depends_on = []

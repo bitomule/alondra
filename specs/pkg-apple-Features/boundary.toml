@@ -1,0 +1,27 @@
+id = "pkg-apple-Features"
+generated = "make spec-components"
+owns = ["apple/Features/**"]
+inputs = [
+  "apple/Contract/**",
+  "apple/Data/Attachments/**",
+  "apple/Data/Feed/**",
+  "apple/Data/LiveActivity/**",
+  "apple/Data/Notifications/**",
+  "apple/Data/Transport/**",
+  "apple/Design/**",
+  "apple/Mermaid/**",
+  "apple/Testing/Fixtures/**",
+  "apple/Testing/Samples/**",
+  "fixtures/report/**",
+  "fixtures/views/**",
+]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//apple/Features:all",
+]
+timeout_minutes = 60

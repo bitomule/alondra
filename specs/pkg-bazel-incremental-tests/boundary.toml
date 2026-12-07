@@ -1,0 +1,14 @@
+id = "pkg-bazel-incremental-tests"
+generated = "make spec-components"
+owns = ["bazel/incremental/tests/**"]
+inputs = ["bazel/incremental/*"]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//bazel/incremental/tests:all",
+]
+timeout_minutes = 60

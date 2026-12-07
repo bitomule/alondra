@@ -1,0 +1,28 @@
+id = "pkg-apple-Testing-Quality"
+generated = "make spec-components"
+owns = ["apple/Testing/Quality/**"]
+inputs = [
+  "apple/Contract/**",
+  "apple/Data/Attachments/**",
+  "apple/Data/Feed/**",
+  "apple/Data/LiveActivity/**",
+  "apple/Data/Notifications/**",
+  "apple/Data/Transport/**",
+  "apple/Design/**",
+  "apple/Features/**",
+  "apple/Mermaid/**",
+  "apple/Testing/*",
+  "apple/Testing/Fixtures/**",
+  "apple/Testing/Samples/**",
+  "fixtures/views/**",
+]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//apple/Testing/Quality:all",
+]
+timeout_minutes = 60

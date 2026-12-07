@@ -1,0 +1,18 @@
+id = "pkg-crates-provider-contract"
+generated = "make spec-components"
+owns = ["crates/provider-contract/**"]
+inputs = [
+  "bazel/incremental/*",
+  "crates/foundation/**",
+  "tools/layers/**",
+]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/provider-contract:all",
+]
+timeout_minutes = 60

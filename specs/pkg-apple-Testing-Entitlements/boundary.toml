@@ -1,0 +1,24 @@
+id = "pkg-apple-Testing-Entitlements"
+generated = "make spec-components"
+owns = ["apple/Testing/Entitlements/**"]
+inputs = [
+  "apple/*",
+  "apple/Bonjour/**",
+  "apple/IconConcepts/**",
+  "apple/iOS/*",
+  "apple/iOS/Resources/**",
+  "apple/iOS/ViewsShipping/**",
+  "apple/iOSLiveActivity/**",
+  "apple/iOSNotificationService/**",
+  "apple/macOS/**",
+]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//apple/Testing/Entitlements:all",
+]
+timeout_minutes = 60

@@ -1,0 +1,43 @@
+id = "pkg-apple"
+generated = "make spec-components"
+owns = [
+  "apple/*",
+  "apple/Bonjour/**",
+  "apple/IconConcepts/**",
+  "apple/iOS/*",
+  "apple/iOS/Resources/**",
+  "apple/iOS/ViewsShipping/**",
+  "apple/iOSLiveActivity/**",
+  "apple/iOSNotificationService/**",
+  "apple/macOS/**",
+]
+inputs = [
+  "apple/Contract/**",
+  "apple/Data/Account/**",
+  "apple/Data/Attachments/**",
+  "apple/Data/Feed/**",
+  "apple/Data/Iroh/**",
+  "apple/Data/LiveActivity/**",
+  "apple/Data/Notifications/**",
+  "apple/Data/Pairing/**",
+  "apple/Data/Sync/**",
+  "apple/Data/Transport/**",
+  "apple/Demo/**",
+  "apple/Design/**",
+  "apple/Features/**",
+  "apple/Mermaid/**",
+  "apple/Testing/*",
+  "apple/Version/**",
+  "apple/iOS/UI/**",
+  "fixtures/views/**",
+]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//apple:all",
+]
+timeout_minutes = 60

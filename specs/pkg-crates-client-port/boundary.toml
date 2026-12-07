@@ -1,0 +1,24 @@
+id = "pkg-crates-client-port"
+generated = "make spec-components"
+owns = ["crates/client-port/**"]
+inputs = [
+  "bazel/incremental/*",
+  "crates/*",
+  "crates/core/**",
+  "crates/domain/**",
+  "crates/domain-model/**",
+  "crates/foundation/**",
+  "crates/view-model/**",
+  "fixtures/client-v2/**",
+  "tools/layers/**",
+]
+depends_on = ["spec-engine"]
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/client-port:all",
+]
+timeout_minutes = 60

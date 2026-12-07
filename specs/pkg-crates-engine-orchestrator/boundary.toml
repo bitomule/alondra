@@ -1,0 +1,41 @@
+id = "pkg-crates-engine-orchestrator"
+generated = "make spec-components"
+owns = ["crates/engine-orchestrator/**"]
+inputs = [
+  "bazel/incremental/*",
+  "crates/*",
+  "crates/agent-application/**",
+  "crates/agent-protocol/**",
+  "crates/core/**",
+  "crates/daemon-engine-model/**",
+  "crates/daemon-support/**",
+  "crates/domain/**",
+  "crates/domain-model/**",
+  "crates/domain-rules/**",
+  "crates/domain-store-schema/**",
+  "crates/engine-doubles/**",
+  "crates/engine-kernel/**",
+  "crates/engine-kernel-api/**",
+  "crates/engine-ports/**",
+  "crates/foundation/**",
+  "crates/host/**",
+  "crates/process-group/**",
+  "crates/provider-claude/**",
+  "crates/provider-codex/**",
+  "crates/provider-contract/**",
+  "crates/provider-host/**",
+  "crates/store/**",
+  "crates/store-sqlite/**",
+  "crates/view-model/**",
+  "tools/layers/**",
+]
+depends_on = ["spec-engine"]
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/engine-orchestrator:all",
+]
+timeout_minutes = 60

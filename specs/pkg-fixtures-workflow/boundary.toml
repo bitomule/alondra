@@ -1,0 +1,4 @@
+id = "pkg-fixtures-workflow"
+generated = "make spec-components"
+owns = ["fixtures/workflow/**"]
+depends_on = []

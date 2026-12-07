@@ -1,0 +1,17 @@
+id = "pkg-apple-Data-Attachments"
+generated = "make spec-components"
+owns = ["apple/Data/Attachments/**"]
+inputs = [
+  "apple/Contract/**",
+  "apple/Data/Transport/**",
+]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//apple/Data/Attachments:all",
+]
+timeout_minutes = 60

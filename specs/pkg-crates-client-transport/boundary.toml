@@ -1,0 +1,26 @@
+id = "pkg-crates-client-transport"
+generated = "make spec-components"
+owns = ["crates/client-transport/**"]
+inputs = [
+  "bazel/incremental/*",
+  "crates/*",
+  "crates/client-port/**",
+  "crates/core/**",
+  "crates/domain/**",
+  "crates/domain-model/**",
+  "crates/e2e/**",
+  "crates/foundation/**",
+  "crates/host/**",
+  "crates/view-model/**",
+  "tools/layers/**",
+]
+depends_on = ["spec-engine"]
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/client-transport:all",
+]
+timeout_minutes = 60
