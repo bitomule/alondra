@@ -1009,6 +1009,10 @@ pub enum Command {
         inputs: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         listed: Option<Vec<crate::ValidationItem>>,
+        /// The commit Alondra read `inputs` and `listed` on when it is not the round's: the
+        /// validator's worktree brought in only its base and ledgers since, so the round follows it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        head: Option<String>,
     },
     /// The validator ends its round without delivering: what failed goes back to the implementer,
     /// what it could not run to a new validator.

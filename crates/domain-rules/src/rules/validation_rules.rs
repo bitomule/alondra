@@ -17,6 +17,9 @@ pub evidence: &'a [String],
 pub inputs: &'a str,
 /// What the spec engine lists on the round's commit, as Alondra read it.
 pub listed: Option<&'a [ValidationItem]>,
+/// The commit Alondra read it on when the round follows the validator's worktree there: the
+/// round's item takes the fingerprint read there.
+pub head: Option<&'a str>,
 }
 
 fn handover(to: ExecutionRole, cause: HandoverCause) -> StageHandover {
@@ -136,6 +139,12 @@ pub(crate) fn record_validation(domain: &mut DomainState, actor: &Actor, task_id
         reasoning, nearest_wrong, output, evidence: record.evidence.to_vec(), revision,
     });
     let round = task.validation.current_mut().expect("open above");
+    if let Some(head) = record.head.filter(|head| is_commit_sha(head)) {
+        round.head = head.to_owned();
+        if let Some(item) = round.item_mut(record.subject.trim(), record.kind) {
+            item.inputs = record.inputs.to_owned();
+        }
+    }
     if let Some(listed) = record.listed.filter(|listed| listed.len() <= MAX_ROUND_ITEMS) {
         round.items = listed.iter().map(|item| round.items.iter()
             .find(|known| known.subject == item.subject && known.kind == item.kind && known.inputs == item.inputs).cloned()
@@ -213,7 +222,20 @@ pub(crate) fn end_validation(domain: &mut DomainState, actor: &Actor, task_id: &
         if retried {
             let card_id = InteractionId(format!("{VALIDATION_PREFIX}{}-{number}-stuck", task_id.0));
             if domain.interactions.contains_key(&card_id) {
-                return refuse("validation_stuck", "task_id", "The user already decides how this task goes on: end your turn");
+                let task = domain.tasks.get_mut(task_id).expect("assigned");
+                if task.validation.exhausted.as_ref() == Some(&card_id) {
+                    return refuse("validation_stuck", "task_id", "The user already decides how this task goes on: end your turn");
+                }
+                task.validation.current_mut().expect("open above").state = RoundState::Blocked;
+                if task.validates_itself() {
+                    let text = format!(
+                        "Your round of validation again ended without running all of it, after the user already chose how it goes on: {findings}. \
+                         It ends as blocked. Fix what keeps it from running, commit and push, then call ready_for_validation.");
+                    return tell(domain, task_id, text, lifecycles);
+                }
+                task.stages.handover = Some(handover(ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: number }));
+                let input = domain.next_input(task_id);
+                return domain.decide(lifecycles, task_id, LifecycleRecord::Told { input, text: Some(stage_input(ExecutionRole::Implementer)), answers: None });
             }
             domain.tasks.get_mut(task_id).expect("assigned").validation.exhausted = Some(card_id.clone());
             let body = SpecCard::ValidationStuck { task: task_id.0.clone(), round: number };

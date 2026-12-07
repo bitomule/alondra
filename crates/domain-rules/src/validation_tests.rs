@@ -27,7 +27,7 @@ fn record(subject: &str, kind: ValidationKind, verdict: ValidationVerdict) -> Co
         reasoning: judged.then(|| "The test asserts the refunded amount".into()),
         nearest_wrong: (kind == ValidationKind::Adequate).then(|| "Refunding 10 EUR twice".into()),
         output: (kind == ValidationKind::Suite).then(|| "test result: ok. 12 passed".into()),
-        evidence: vec![], inputs: format!("sha256:{subject}-{}", kind.as_str()), listed: None,
+        evidence: vec![], inputs: format!("sha256:{subject}-{}", kind.as_str()), listed: None, head: None,
     }
 }
 fn validation(s: &DomainState) -> &TaskValidation {
@@ -311,5 +311,41 @@ fn code_a_commit_brought_after_the_delivery_goes_to_the_implementer_even_with_ev
     must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: "head2 changed crates/billing/src/lib.rs".into() });
     assert_eq!(handover(&s).map(|h| h.to), Some(ExecutionRole::Implementer));
     assert_eq!(validation(&s).failed, 0, "a commit someone else made is not a failed round");
+    assert_aggregate_rules(&s);
+}
+
+// spec: task-flow.validation-ways-out/answered-card-does-not-hold
+#[test]
+fn a_card_the_user_already_answered_does_not_refuse_the_next_end_of_the_round() {
+    let mut s = validating();
+    must(&mut s, node("c"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is not installed".into() });
+    hand_over(&mut s, "d", 4);
+    must(&mut s, node("d"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is still missing".into() });
+    let card = validation(&s).exhausted.clone().expect("the stuck task asks the user");
+    answer(&mut s, card, VALIDATE_AGAIN, None).unwrap();
+    hand_over(&mut s, "e", 5);
+    must(&mut s, node("e"), Command::EndValidation { task_id: "t".into(), findings: "bazelisk is missing again".into() });
+    assert_eq!(handover(&s).unwrap().cause, HandoverCause::ValidatorRetry { round: 1 });
+    hand_over(&mut s, "f", 6);
+    let cards = s.interactions.len();
+    let findings = "The suite needs a database this Mac lacks";
+    must(&mut s, node("f"), Command::EndValidation { task_id: "t".into(), findings: findings.into() });
+    let round = validation(&s).current().unwrap();
+    assert_eq!((round.number, round.state, round.findings.as_deref()), (1, RoundState::Blocked, Some(findings)));
+    let next = handover(&s).unwrap();
+    assert_eq!((next.to, next.cause), (ExecutionRole::Implementer, HandoverCause::ValidationBlocked { round: 1 }));
+    assert_eq!((s.interactions.len(), validation(&s).exhausted.clone()), (cards, None), "no new card asks the user how the task goes on");
+    assert_aggregate_rules(&s);
+}
+
+// spec: task-flow.validation-ways-out/follows-a-merge-of-the-base
+#[test]
+fn a_record_read_on_the_commit_the_round_follows_moves_the_round_there_and_keeps_what_was_handed_over() {
+    let mut s = validating();
+    let mut followed = record("billing/unit", ValidationKind::Suite, ValidationVerdict::Met);
+    if let Command::RecordValidation { head, .. } = &mut followed { *head = Some(HEAD2.into()); }
+    must(&mut s, node("c"), followed);
+    let round = validation(&s).current().unwrap();
+    assert_eq!((round.head.as_str(), round.implemented.as_str()), (HEAD2, HEAD));
     assert_aggregate_rules(&s);
 }

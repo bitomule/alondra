@@ -208,15 +208,22 @@ pub(crate) fn stamp_with(port: &dyn SpecWorktrees, readings: &CommitReadings, st
                 *scope = outside(project, task, &changed);
             }
         }
-        Command::RecordValidation { task_id, subject, check: kind, inputs, listed, .. } => {
+        Command::RecordValidation { task_id, subject, check: kind, inputs, listed, head, .. } => {
             inputs.clear();
             *listed = None;
-            let Some(round) = state.tasks.get(task_id).and_then(|task| task.validation.current()).filter(|round| round.state == RoundState::Validating) else { return Ok(()) };
+            *head = None;
+            let Some(task) = state.tasks.get(task_id) else { return Ok(()) };
+            let Some(round) = task.validation.current().filter(|round| round.state == RoundState::Validating) else { return Ok(()) };
             let Some(root) = port.own(state, task_id) else { return Ok(()) };
-            let reading = readings.read(port, &root, &round.head).map_err(unreadable)?;
+            let follows = followed(port, readings, &root, state, task, round, tips);
+            let at = follows.clone().unwrap_or_else(|| round.head.clone());
+            let reading = readings.read(port, &root, &at).map_err(unreadable)?;
             if let Ok(Some((project, report))) = &reading.0 {
                 *inputs = project.fingerprint(subject.trim(), kind.engine()).unwrap_or_default();
-                let task = state.tasks.get(task_id).expect("its round was read above");
+                if follows.is_some() {
+                    *head = follows;
+                    return Ok(());
+                }
                 let before = ledger_base(port, &root, state, task, &round.head, tips)?.and_then(|base| readings.read(port, &root, &base).ok());
                 *listed = Some(state.to_validate(task_id, owed_items(project, report), &spec_reading::branch_ledger(project, report, before.as_ref().and_then(|before| before.project()))));
             }
@@ -224,6 +231,24 @@ pub(crate) fn stamp_with(port: &dyn SpecWorktrees, readings: &CommitReadings, st
         _ => {}
     }
     Ok(())
+}
+
+/// The commit the validator's worktree is on when the round follows it there: it brought in files
+/// from the base, and differs from the commit the implementer handed over only by those and by the
+/// ledgers, as the delivery compares them. A commit that only adds the ledger is not followed.
+/// What the engine lists there is not read: its ledger may already hold the round's entries, so the
+/// round keeps its items and each takes the fingerprint recorded on that commit. `None` keeps the round's commit, also when anything cannot be read.
+fn followed(port: &dyn SpecWorktrees, readings: &CommitReadings, root: &std::path::Path, state: &DomainState, task: &Task, round: &alondra_domain_model::ValidationRound, tips: &Tips) -> Option<String> {
+    let commit = port.head_commit(root).ok().filter(|commit| *commit != round.implemented)?;
+    let ledger = spec_reading::ledger_dir(readings.read(port, root, &commit).ok()?.project()?);
+    let tip = match state.open_prs(task).next().and_then(|pr| tips.get(&pr.id)) {
+        Some(github) => github.tip.clone(),
+        None => port.base_commit(root, &commit).ok()?,
+    };
+    let ledgers = [ledger, spec_reading::DONE_CHECK_LEDGER.to_owned()];
+    let brought = !spec_reading::changed_since_handed(port, root, &round.implemented, &commit, None, &ledgers).ok()?.is_empty();
+    let own = spec_reading::changed_since_handed(port, root, &round.implemented, &commit, Some(&tip), &ledgers).ok()?;
+    (brought && own.is_empty()).then_some(commit)
 }
 
 /// The commit the branch's ledger is compared with, as the delivery of `commit` compares it. With
@@ -1079,7 +1104,7 @@ mod tests {
 
     fn record_suite(command_inputs: &str) -> Command {
         Command::RecordValidation { task_id: "t".into(), subject: "billing/unit".into(), check: ValidationKind::Suite, verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None,
-            output: None, evidence: vec![], inputs: command_inputs.into(), listed: None }
+            output: None, evidence: vec![], inputs: command_inputs.into(), listed: None, head: None }
     }
 
     // spec: task-flow.blocked-delivery/lists-unrecorded-ledger-entries
@@ -1212,7 +1237,7 @@ mod tests {
 
     fn record(subject: &str, kind: ValidationKind) -> Command {
         Command::RecordValidation { task_id: "t".into(), subject: subject.into(), check: kind, verdict: ValidationVerdict::Met, reasoning: Some("Checked".into()), nearest_wrong: None,
-            output: None, evidence: vec![], inputs: String::new(), listed: None }
+            output: None, evidence: vec![], inputs: String::new(), listed: None, head: None }
     }
 
     fn recorded_inputs(command: &Command) -> &str {
@@ -1765,6 +1790,51 @@ mod tests {
         let (handed_over, moved) = base_moved_on(&repo);
         let merged = repo.commit('6', repo.tree(&moved));
         assert_eq!(changed_after_validation(&repo, &handed_over, &merged, &moved), ["crates/billing/src/lib.rs"]);
+    }
+
+    const MONEY: &str = "crates/billing/src/money.rs";
+
+    /// Main moved from the base commit to `b2`, which changed the billing crate and with it the
+    /// fingerprint of its suite; the task's pull request is open at `handed_over`.
+    fn billing_moved_on(repo: &Repo, handed_over: &str) -> (DomainState, Tips) {
+        let moved = repo.commit('5', repo.tree(&sha('0')).with(MONEY, "pub fn cents(amount: u32) -> u32 { amount * 100 }\n"));
+        repo.forks.lock().unwrap().insert((handed_over.to_owned(), moved.clone()), sha('0'));
+        let state = with_pr(validated(repo, handed_over, false), "owner/repo", 7, handed_over);
+        let tips = state.open_prs(&state.tasks[&TaskId::from("t")]).map(|pr| (pr.id.clone(), github_base("main", moved.clone()))).collect();
+        (state, tips)
+    }
+
+    fn suite_inputs(repo: &Repo, commit: &str) -> String {
+        engine::load(&repo.tree(commit)).unwrap().fingerprint("billing/unit", engine::Kind::Suite).unwrap()
+    }
+
+    fn stamped(repo: &Repo, state: &DomainState, tips: &Tips) -> (String, Option<String>) {
+        let mut command = record("billing/unit", ValidationKind::Suite);
+        stamp_with(repo, &CommitReadings::default(), state, &mut command, tips).unwrap();
+        let Command::RecordValidation { inputs, head, .. } = command else { unreachable!() };
+        (inputs, head)
+    }
+
+    // spec: task-flow.validation-ways-out/follows-a-merge-of-the-base
+    #[test]
+    fn a_record_follows_the_worktree_to_a_commit_that_only_brings_in_its_base() {
+        let repo = Repo::new(base());
+        let handed_over = implemented(&repo);
+        let (state, tips) = billing_moved_on(&repo, &handed_over);
+        let merged = repo.commit('6', repo.tree(&handed_over).with(MONEY, "pub fn cents(amount: u32) -> u32 { amount * 100 }\n"));
+        assert_ne!(suite_inputs(&repo, &merged), suite_inputs(&repo, &handed_over), "main changed the suite's fingerprint");
+        assert_eq!(stamped(&repo, &state, &tips), (suite_inputs(&repo, &merged), Some(merged)));
+    }
+
+    // spec: task-flow.validation-ways-out/own-change-is-not-followed
+    #[test]
+    fn a_record_keeps_the_rounds_commit_when_the_worktree_changed_code_of_its_own() {
+        let repo = Repo::new(base());
+        let handed_over = implemented(&repo);
+        let (state, tips) = billing_moved_on(&repo, &handed_over);
+        repo.commit('6', repo.tree(&handed_over).with(MONEY, "pub fn cents(amount: u32) -> u32 { amount * 100 }\n")
+            .with("crates/billing/src/lib.rs", "pub fn refund(paid: u32, _: u32) -> u32 { paid }\n"));
+        assert_eq!(stamped(&repo, &state, &tips), (suite_inputs(&repo, &handed_over), None));
     }
 
     #[test]

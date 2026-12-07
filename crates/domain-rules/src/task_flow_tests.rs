@@ -76,7 +76,7 @@ fn record(verdict: ValidationVerdict) -> Command {
     Command::RecordValidation {
         task_id: "t".into(), subject: FULL.into(), check: ValidationKind::Adequate, verdict,
         reasoning: Some("The test asserts the refunded amount".into()), nearest_wrong: Some("Refunding 30 EUR".into()),
-        output: None, evidence: vec![], inputs: format!("sha256:{FULL}-adequate"), listed: None,
+        output: None, evidence: vec![], inputs: format!("sha256:{FULL}-adequate"), listed: None, head: None,
     }
 }
 /// What Alondra read of the worktree's commit before a delivery, with what the engine lists there.
@@ -798,7 +798,7 @@ fn judged(subject: &str, kind: ValidationKind, verdict: ValidationVerdict) -> Co
         task_id: "t".into(), subject: subject.into(), check: kind, verdict,
         reasoning: Some("The test asserts the refunded amount".into()), nearest_wrong: (kind == ValidationKind::Adequate).then(|| "Refunding 10 EUR twice".into()),
         output: (kind == ValidationKind::Suite).then(|| "test result: ok. 12 passed".into()), evidence: vec![],
-        inputs: format!("sha256:{subject}-{}", kind.as_str()), listed: None,
+        inputs: format!("sha256:{subject}-{}", kind.as_str()), listed: None, head: None,
     }
 }
 /// The change of role the task owes runs: its execution ends and `agent` takes over.
@@ -989,7 +989,7 @@ fn asking_for_validation_lists_the_ledger_entries_no_validator_recorded_as_the_d
     must(&mut s, node("a"), record(ValidationVerdict::Met));
     must(&mut s, node("a"), Command::RecordValidation {
         task_id: "t".into(), subject: UNIT.into(), check: ValidationKind::Suite, verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None,
-        output: Some("test result: ok".into()), evidence: vec![], inputs: unit_c1.inputs.clone(), listed: None,
+        output: Some("test result: ok".into()), evidence: vec![], inputs: unit_c1.inputs.clone(), listed: None, head: None,
     });
     must(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "The build is broken on this commit".into() });
     assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Blocked);
@@ -1022,7 +1022,7 @@ fn recording_the_unrecorded_entry_a_round_lists_lets_its_delivery_through() {
     must(&mut s, node("a"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![full.clone(), unit.clone()], scope: vec![] });
     must(&mut s, node("a"), Command::RecordValidation {
         task_id: "t".into(), subject: UNIT.into(), check: ValidationKind::Suite, verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None,
-        output: None, evidence: vec![], inputs: unit.inputs.clone(), listed: Some(vec![full.clone(), unit.clone()]),
+        output: None, evidence: vec![], inputs: unit.inputs.clone(), listed: Some(vec![full.clone(), unit.clone()]), head: None,
     });
     let mut judged = record(ValidationVerdict::Met);
     if let Command::RecordValidation { listed, .. } = &mut judged {
@@ -1151,7 +1151,7 @@ fn judge(subject: &str, kind: ValidationKind) -> Command {
         reasoning: kind.judgment().then(|| "The test asserts the refunded amount".into()),
         nearest_wrong: (kind == ValidationKind::Adequate).then(|| "Refunding 10 EUR twice".into()),
         output: (kind == ValidationKind::Suite).then(|| "test result: ok. 12 passed".into()),
-        evidence: vec![], inputs: format!("sha256:{subject}-{}", kind.as_str()), listed: None,
+        evidence: vec![], inputs: format!("sha256:{subject}-{}", kind.as_str()), listed: None, head: None,
     }
 }
 /// `in_validation`, with every validation of round 1 met and the pull request not delivered yet.
