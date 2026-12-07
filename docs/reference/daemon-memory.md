@@ -19,7 +19,9 @@ a real one: 2,300 tasks, 60 running, 396,000 journal events with 110,000 in one 
 
 A command used to copy the whole domain before applying, so its cost grew with every task ever
 run. Now a command allocates in proportion to what it changes: the same answer costs the same on
-a HOME of 100 tasks and on one of 2,300, and no copy of the domain stays after the command ends.
+a HOME of 100 tasks and on one of 2,300 with the same inbox, and no copy of the domain stays after
+the command ends. The inbox is still worked out again whole on each command, so its cost grows
+with the cards that wait in it.
 
 ## What an ended task keeps in memory
 <!-- section: daemon-memory.ended-journals-overview explains: daemon-memory.ended-journals, decision:ended-tasks-live-on-disk -->
