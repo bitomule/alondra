@@ -1,0 +1,27 @@
+Uso: alondra [OPTIONS] [COMMAND]
+
+Sin comando, abre la app de terminal; la primera vez, configura este Mac.
+
+Instalar
+  doctor       Lo comprueba todo; --fix arregla o termina la instalación
+  update       Instala la última versión
+  config       Enseña o cambia los ajustes  (list · get · set · unset)
+
+Día a día
+  status       Preguntas y tareas, en texto
+  answer       Contesta una pregunta
+  send         Manda un mensaje a una tarea o al orquestador
+  cancel       Cancela tareas
+  move         Mueve una tarea a otra cuenta
+
+Dispositivos y Macs
+  device       Dispositivos que usan un Mac  (list · approve · deny · remove · invite)
+  mac          Los Macs que usa este terminal  (list · connect · forget · ping · reset-identity)
+  account      Tu cuenta de Alondra  (status · login · logout)
+  accounts     Las cuentas de Claude con las que pueden trabajar los nodos  (list · add · enable · disable · remove · move)
+  relay        Notificaciones y acceso fuera de casa  (status · on · off)
+
+Más
+  cleanup · handover · metrics · state · delivery · orchestrator · report      (alondra help more)
+
+Opciones: --json  --no-input  -V, --version  -h, --help

@@ -1,0 +1,163 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "card",
+  "key": "card:g-q2",
+  "client": "ios",
+  "version": "v4f8c25870dd605fa",
+  "cursor": "cursor-1",
+  "title": "Ship it today?",
+  "status": {
+    "version": "v8218eda2299a4268",
+    "summary": "3 preguntas · 2 por leer · 0 nodos trabajando",
+    "badge": 5,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Bandeja",
+        "value": 5
+      },
+      {
+        "id": "tasks",
+        "label": "Tareas",
+        "value": 1
+      },
+      {
+        "id": "agents",
+        "label": "En marcha",
+        "value": 0
+      },
+      {
+        "id": "working",
+        "label": "trabajando",
+        "value": 0
+      },
+      {
+        "id": "waiting",
+        "label": "esperando",
+        "value": 1
+      }
+    ],
+    "gauges": [],
+    "orchestrator": {
+      "text": "inactivo",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "card",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "card",
+          "id": "g-q2",
+          "kind": "decide",
+          "need": "Choose an option",
+          "title_is_separate": true,
+          "why": "The release needs it",
+          "meta": "Build a feature · 2 de 3",
+          "reply": {
+            "id": "reply:g-q2@1",
+            "label": "Responder",
+            "style": "secondary",
+            "role": "neutral",
+            "presentation": "button",
+            "input": {
+              "kind": "text",
+              "placeholder": "Responder a Build a feature…",
+              "required": true,
+              "multiline": true
+            },
+            "attachments": true,
+            "enabled": true,
+            "stamp": "Respondiste",
+            "resolves_card": true
+          },
+          "link": {
+            "kind": "view",
+            "key": "card:g-q2"
+          },
+          "icon": "question",
+          "eyebrow": {
+            "text": "Decidir · 2 de 3",
+            "tone": "accent"
+          },
+          "title": "Ship it today?",
+          "subtitle": "The release needs it",
+          "context": [
+            {
+              "icon": "task",
+              "text": "Build a feature",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              },
+              "state": {
+                "text": "Te necesita",
+                "tone": "warning"
+              }
+            }
+          ],
+          "state": {
+            "text": "Bloquea a Build a feature",
+            "tone": "warning"
+          },
+          "detail": "included",
+          "actions": [
+            {
+              "id": "ans:g-q2@1",
+              "label": "First",
+              "style": "secondary",
+              "role": "neutral",
+              "option_id": "o0",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "stamp": "Respondida",
+              "resolves_card": true
+            },
+            {
+              "id": "ans:g-q2@1",
+              "label": "Second",
+              "style": "secondary",
+              "role": "neutral",
+              "option_id": "o1",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "stamp": "Respondida",
+              "resolves_card": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "context",
+      "title": "Contexto",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "Tarea",
+              "value": "Build a feature",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

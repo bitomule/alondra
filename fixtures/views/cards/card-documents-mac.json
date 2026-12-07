@@ -1,0 +1,210 @@
+{
+  "protocol": 1,
+  "data_epoch": "epoch",
+  "view": "card",
+  "key": "card:result-1",
+  "client": "mac",
+  "version": "va6303ec92a642f40",
+  "cursor": "cursor-1",
+  "title": "Approve the plan to index Redraft's whole library",
+  "status": {
+    "version": "v887807058841bf6a",
+    "summary": "1 to read · 1 node working",
+    "badge": 1,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Inbox",
+        "value": 1
+      },
+      {
+        "id": "tasks",
+        "label": "Tasks",
+        "value": 1
+      },
+      {
+        "id": "agents",
+        "label": "In progress",
+        "value": 1
+      },
+      {
+        "id": "working",
+        "label": "working",
+        "value": 1
+      },
+      {
+        "id": "waiting",
+        "label": "waiting",
+        "value": 1
+      }
+    ],
+    "gauges": [],
+    "orchestrator": {
+      "text": "idle",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "card",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "card",
+          "id": "result-1",
+          "kind": "review",
+          "need": "Review the result",
+          "title_is_separate": true,
+          "why": "The research found it viable. Approving it creates the tasks that build it; the report is beside it.",
+          "meta": "Redraft: analyse the whole library at once",
+          "content_row": {
+            "kind": "plan",
+            "icon": "document",
+            "label": "Plan",
+            "summary": "3 steps"
+          },
+          "reply": {
+            "id": "changes:result-1@5",
+            "label": "Request changes",
+            "style": "secondary",
+            "role": "neutral",
+            "presentation": "button",
+            "input": {
+              "kind": "text",
+              "placeholder": "Describe the changes",
+              "required": true,
+              "multiline": true
+            },
+            "attachments": true,
+            "comments": {
+              "kind": "blocks"
+            },
+            "enabled": true,
+            "stamp": "Changes requested",
+            "key": "r",
+            "resolves_card": true
+          },
+          "link": {
+            "kind": "view",
+            "key": "card:result-1"
+          },
+          "icon": "document",
+          "eyebrow": {
+            "text": "Review",
+            "tone": "accent"
+          },
+          "title": "Approve the plan to index Redraft's whole library",
+          "subtitle": "The research found it viable. Approving it creates the tasks that build it; the report is beside it.",
+          "context": [
+            {
+              "icon": "task",
+              "text": "Redraft: analyse the whole library at once",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              },
+              "state": {
+                "text": "Ready for review",
+                "tone": "info"
+              }
+            }
+          ],
+          "detail": "included",
+          "actions": [
+            {
+              "id": "accept:result-1@5~implement",
+              "label": "Approve",
+              "style": "primary",
+              "role": "advance",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "stamp": "Approved",
+              "key": "1",
+              "resolves_card": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "content",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "# Index the whole library\n\nMeasurements in docs/measurements.md\n\n- [ ] Store each photo's feature print in Core Data\n- [ ] Index changes in the background\n- [ ] Show indexing progress on the home screen",
+          "truncated": false,
+          "commentable": false
+        }
+      ]
+    },
+    {
+      "id": "documents",
+      "title": "Documents",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "Document",
+              "value": "Library index design",
+              "link": {
+                "kind": "view",
+                "key": "document:design-r1"
+              }
+            },
+            {
+              "label": "Report",
+              "value": "Findings",
+              "link": {
+                "kind": "view",
+                "key": "document:result-1.report"
+              }
+            },
+            {
+              "label": "docs/research/competitors.md",
+              "value": "How other apps index a library",
+              "link": {
+                "kind": "view",
+                "key": "document:result-1.file-1"
+              }
+            },
+            {
+              "label": "docs/measurements.md",
+              "value": "Measurements",
+              "link": {
+                "kind": "view",
+                "key": "document:result-1.file-2"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "context",
+      "title": "Context",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "Task",
+              "value": "Redraft: analyse the whole library at once",
+              "link": {
+                "kind": "view",
+                "key": "task:t-1"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

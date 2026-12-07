@@ -1,0 +1,39 @@
+target/
+.bazel_vendored/
+bazel-*
+signing/signing.bzl
+.claude/
+
+/.build/
+.DS_Store
+
+# What sourcekit-bazel-bsp writes each time SourceKit-LSP starts it
+/.bsp/skbsp_generated/BUILD.bazel
+/.bsp/skbsp_generated/graph.json
+
+# Python release tooling
+__pycache__/
+
+
+# musts: per-machine state; MUSTS.yml and .musts/ledger.lock.yaml stay tracked
+.musts/state.sqlite
+.musts/state.sqlite-*
+.musts/.lock
+.musts/evidence/
+.musts/bep.json
+
+/.bazel-test-tmp/
+
+# Apple release artifacts (make build-release)
+/.beta-build/
+
+
+# make e2e-tui-optimistic screens
+/.e2e-captures/
+
+# Sandboxes and other local scratch (make e2e-sandbox)
+/.scratch/
+/.bazel-output/
+/.bazelrc.local
+/.bazelrc.local.*
+/.bazel-output-disk.log

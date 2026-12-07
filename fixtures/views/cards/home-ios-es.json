@@ -1,0 +1,742 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "home",
+  "key": "home",
+  "client": "ios",
+  "version": "v35c13e9687b544dd",
+  "cursor": "cursor-1",
+  "status": {
+    "version": "v21e817e49a9c8092",
+    "summary": "2 preguntas · 3 por leer · 0 nodos trabajando",
+    "badge": 5,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Bandeja",
+        "value": 5
+      },
+      {
+        "id": "tasks",
+        "label": "Tareas",
+        "value": 1
+      },
+      {
+        "id": "agents",
+        "label": "En marcha",
+        "value": 0
+      },
+      {
+        "id": "working",
+        "label": "trabajando",
+        "value": 0
+      },
+      {
+        "id": "waiting",
+        "label": "esperando",
+        "value": 1
+      }
+    ],
+    "gauges": [
+      {
+        "id": "memory",
+        "label": "Memory",
+        "value": 0.38,
+        "text": "6.1 GB of 16 GB",
+        "level": "calm"
+      },
+      {
+        "id": "disk",
+        "label": "Disk available",
+        "value": 0.72,
+        "text": "120 GB",
+        "level": "calm"
+      }
+    ],
+    "orchestrator": {
+      "text": "inactivo",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "queue",
+      "title": "Te espera",
+      "count": 5,
+      "collapsed": false,
+      "items": [],
+      "card_ids": [
+        "a98d034b-249e-4487-a89b-57de38c26372",
+        "8fa4034b-249e-4487-a89b-57de38c26372",
+        "hf-weekly-2026-09-30",
+        "f12d034b-249e-4487-a89b-57de38c26372",
+        "cc2d034b-249e-4487-a89b-57de38c26372"
+      ],
+      "card_waits": [
+        "question",
+        "question",
+        "read",
+        "read",
+        "read"
+      ]
+    }
+  ],
+  "first_cards": [
+    {
+      "protocol": 1,
+      "data_epoch": "test-epoch",
+      "view": "card",
+      "key": "card:a98d034b-249e-4487-a89b-57de38c26372",
+      "client": "ios",
+      "version": "v3ddbe285507e4b76",
+      "cursor": "cursor-1",
+      "title": "Choose the welcome copy",
+      "status": {
+        "version": "v21e817e49a9c8092",
+        "summary": "2 preguntas · 3 por leer · 0 nodos trabajando",
+        "badge": 5,
+        "counts": [
+          {
+            "id": "inbox",
+            "label": "Bandeja",
+            "value": 5
+          },
+          {
+            "id": "tasks",
+            "label": "Tareas",
+            "value": 1
+          },
+          {
+            "id": "agents",
+            "label": "En marcha",
+            "value": 0
+          },
+          {
+            "id": "working",
+            "label": "trabajando",
+            "value": 0
+          },
+          {
+            "id": "waiting",
+            "label": "esperando",
+            "value": 1
+          }
+        ],
+        "gauges": [
+          {
+            "id": "memory",
+            "label": "Memory",
+            "value": 0.38,
+            "text": "6.1 GB of 16 GB",
+            "level": "calm"
+          },
+          {
+            "id": "disk",
+            "label": "Disk available",
+            "value": 0.72,
+            "text": "120 GB",
+            "level": "calm"
+          }
+        ],
+        "orchestrator": {
+          "text": "inactivo",
+          "tone": "neutral"
+        }
+      },
+      "sections": [
+        {
+          "id": "card",
+          "collapsed": false,
+          "items": [
+            {
+              "type": "card",
+              "id": "a98d034b-249e-4487-a89b-57de38c26372",
+              "kind": "decide",
+              "need": "Choose an option",
+              "title_is_separate": true,
+              "why": "The new empty state is ready; the beta ships with the copy you pick.",
+              "meta": "Restore the native review experience · Demo Garden",
+              "content_row": {
+                "kind": "options",
+                "icon": "notice",
+                "label": "Por qué cada opción",
+                "summary": "2 opciones"
+              },
+              "reply": {
+                "id": "reply:a98d034b-249e-4487-a89b-57de38c26372@1",
+                "label": "Responder",
+                "style": "secondary",
+                "role": "neutral",
+                "presentation": "button",
+                "input": {
+                  "kind": "text",
+                  "placeholder": "Responder a Restore the native review experience…",
+                  "required": true,
+                  "multiline": true
+                },
+                "attachments": true,
+                "enabled": true,
+                "stamp": "Respondiste",
+                "resolves_card": true
+              },
+              "link": {
+                "kind": "view",
+                "key": "card:a98d034b-249e-4487-a89b-57de38c26372"
+              },
+              "icon": "question",
+              "eyebrow": {
+                "text": "Decidir",
+                "tone": "accent"
+              },
+              "title": "Choose the welcome copy",
+              "subtitle": "The new empty state is ready; the beta ships with the copy you pick.",
+              "context": [
+                {
+                  "icon": "task",
+                  "text": "Restore the native review experience",
+                  "link": {
+                    "kind": "view",
+                    "key": "task:t-651c38484cd2f34e74d5107ba05f7f15"
+                  },
+                  "chip": {
+                    "text": "Demo Garden",
+                    "tone": "neutral"
+                  },
+                  "state": {
+                    "text": "Te necesita",
+                    "tone": "warning"
+                  }
+                }
+              ],
+              "state": {
+                "text": "Bloquea a Restore the native review experience",
+                "tone": "warning"
+              },
+              "detail": "included",
+              "actions": [
+                {
+                  "id": "ans:a98d034b-249e-4487-a89b-57de38c26372@1",
+                  "label": "★ Ship the concise copy",
+                  "style": "primary",
+                  "role": "advance",
+                  "option_id": "clear",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "stamp": "Respondida",
+                  "resolves_card": true
+                },
+                {
+                  "id": "ans:a98d034b-249e-4487-a89b-57de38c26372@1",
+                  "label": "Keep the warmer copy",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "option_id": "warm",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "stamp": "Respondida",
+                  "resolves_card": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "content",
+          "collapsed": false,
+          "items": [
+            {
+              "type": "markdown",
+              "text": "Concise: a short title and one explanatory sentence.\nWarm: the more conversational explanation.",
+              "truncated": false,
+              "commentable": false
+            }
+          ]
+        },
+        {
+          "id": "context",
+          "title": "Contexto",
+          "collapsed": false,
+          "items": [
+            {
+              "type": "facts",
+              "items": [
+                {
+                  "label": "Tarea",
+                  "value": "Restore the native review experience",
+                  "link": {
+                    "kind": "view",
+                    "key": "task:t-651c38484cd2f34e74d5107ba05f7f15"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "protocol": 1,
+      "data_epoch": "test-epoch",
+      "view": "card",
+      "key": "card:8fa4034b-249e-4487-a89b-57de38c26372",
+      "client": "ios",
+      "version": "vb0379b140caac899",
+      "cursor": "cursor-1",
+      "title": "Ship the compact schedule editor with this beta?",
+      "status": {
+        "version": "v21e817e49a9c8092",
+        "summary": "2 preguntas · 3 por leer · 0 nodos trabajando",
+        "badge": 5,
+        "counts": [
+          {
+            "id": "inbox",
+            "label": "Bandeja",
+            "value": 5
+          },
+          {
+            "id": "tasks",
+            "label": "Tareas",
+            "value": 1
+          },
+          {
+            "id": "agents",
+            "label": "En marcha",
+            "value": 0
+          },
+          {
+            "id": "working",
+            "label": "trabajando",
+            "value": 0
+          },
+          {
+            "id": "waiting",
+            "label": "esperando",
+            "value": 1
+          }
+        ],
+        "gauges": [
+          {
+            "id": "memory",
+            "label": "Memory",
+            "value": 0.38,
+            "text": "6.1 GB of 16 GB",
+            "level": "calm"
+          },
+          {
+            "id": "disk",
+            "label": "Disk available",
+            "value": 0.72,
+            "text": "120 GB",
+            "level": "calm"
+          }
+        ],
+        "orchestrator": {
+          "text": "inactivo",
+          "tone": "neutral"
+        }
+      },
+      "sections": [
+        {
+          "id": "card",
+          "collapsed": false,
+          "items": [
+            {
+              "type": "card",
+              "id": "8fa4034b-249e-4487-a89b-57de38c26372",
+              "kind": "decide",
+              "need": "Elige una opción",
+              "title_is_separate": true,
+              "why": "The review of the pull request waits for your answer.",
+              "meta": "Alondra · Demo Garden",
+              "reply": {
+                "id": "reply:8fa4034b-249e-4487-a89b-57de38c26372@1",
+                "label": "Responder",
+                "style": "secondary",
+                "role": "neutral",
+                "presentation": "button",
+                "input": {
+                  "kind": "text",
+                  "placeholder": "Responder a Restore the native review experience…",
+                  "required": true,
+                  "multiline": true
+                },
+                "attachments": true,
+                "enabled": true,
+                "stamp": "Respondiste",
+                "resolves_card": true
+              },
+              "link": {
+                "kind": "view",
+                "key": "card:8fa4034b-249e-4487-a89b-57de38c26372"
+              },
+              "icon": "question",
+              "eyebrow": {
+                "text": "Decidir",
+                "tone": "accent"
+              },
+              "title": "Ship the compact schedule editor with this beta?",
+              "subtitle": "The review of the pull request waits for your answer.",
+              "context": [
+                {
+                  "icon": "task",
+                  "text": "Restore the native review experience",
+                  "link": {
+                    "kind": "view",
+                    "key": "task:t-651c38484cd2f34e74d5107ba05f7f15"
+                  },
+                  "chip": {
+                    "text": "Demo Garden",
+                    "tone": "neutral"
+                  },
+                  "state": {
+                    "text": "Te necesita",
+                    "tone": "warning"
+                  }
+                }
+              ],
+              "state": {
+                "text": "Bloquea a Restore the native review experience",
+                "tone": "warning"
+              },
+              "detail": "included",
+              "actions": [
+                {
+                  "id": "ans:8fa4034b-249e-4487-a89b-57de38c26372@1",
+                  "label": "Ship it",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "option_id": "ship",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "stamp": "Respondida",
+                  "resolves_card": true
+                },
+                {
+                  "id": "ans:8fa4034b-249e-4487-a89b-57de38c26372@1",
+                  "label": "Hold it back",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "option_id": "hold",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "stamp": "Respondida",
+                  "resolves_card": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "context",
+          "title": "Contexto",
+          "collapsed": false,
+          "items": [
+            {
+              "type": "facts",
+              "items": [
+                {
+                  "label": "Tarea",
+                  "value": "Restore the native review experience",
+                  "link": {
+                    "kind": "view",
+                    "key": "task:t-651c38484cd2f34e74d5107ba05f7f15"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "protocol": 1,
+      "data_epoch": "test-epoch",
+      "view": "card",
+      "key": "card:hf-weekly-2026-09-30",
+      "client": "ios",
+      "version": "v0e2d246650294d91",
+      "cursor": "cursor-1",
+      "title": "Review the beta candidate",
+      "status": {
+        "version": "v21e817e49a9c8092",
+        "summary": "2 preguntas · 3 por leer · 0 nodos trabajando",
+        "badge": 5,
+        "counts": [
+          {
+            "id": "inbox",
+            "label": "Bandeja",
+            "value": 5
+          },
+          {
+            "id": "tasks",
+            "label": "Tareas",
+            "value": 1
+          },
+          {
+            "id": "agents",
+            "label": "En marcha",
+            "value": 0
+          },
+          {
+            "id": "working",
+            "label": "trabajando",
+            "value": 0
+          },
+          {
+            "id": "waiting",
+            "label": "esperando",
+            "value": 1
+          }
+        ],
+        "gauges": [
+          {
+            "id": "memory",
+            "label": "Memory",
+            "value": 0.38,
+            "text": "6.1 GB of 16 GB",
+            "level": "calm"
+          },
+          {
+            "id": "disk",
+            "label": "Disk available",
+            "value": 0.72,
+            "text": "120 GB",
+            "level": "calm"
+          }
+        ],
+        "orchestrator": {
+          "text": "inactivo",
+          "tone": "neutral"
+        }
+      },
+      "sections": [
+        {
+          "id": "card",
+          "collapsed": false,
+          "items": [
+            {
+              "type": "card",
+              "id": "hf-weekly-2026-09-30",
+              "kind": "review",
+              "need": "Revisa el resultado",
+              "title_is_separate": true,
+              "why": "All required checks passed and the branch is up to date with main.",
+              "meta": "example/repo · feature/compact-schedule-editor → main · 4 archivos · +120 −30 · 2 de 3 correctos, 1 en marcha",
+              "content_row": {
+                "kind": "diff",
+                "icon": "pull_request",
+                "label": "Cambios",
+                "summary": "4 archivos · +120 −30"
+              },
+              "reply": {
+                "id": "changes:github.com/example/repo#12@6~abcdef12",
+                "label": "Pedir cambios",
+                "style": "secondary",
+                "role": "neutral",
+                "presentation": "button",
+                "input": {
+                  "kind": "text",
+                  "placeholder": "Describe los cambios",
+                  "required": true,
+                  "multiline": true
+                },
+                "attachments": true,
+                "comments": {
+                  "kind": "diff_lines"
+                },
+                "enabled": true,
+                "stamp": "Cambios solicitados",
+                "link": {
+                  "kind": "view",
+                  "key": "pull_request:github.com/example/repo#12"
+                },
+                "resolves_card": true
+              },
+              "more": [
+                {
+                  "id": "close_unmerged:hf-weekly-2026-09-30@1",
+                  "label": "Cerrar sin hacer merge",
+                  "style": "destructive",
+                  "role": "risk",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "attachments": false,
+                  "confirm": {
+                    "title": "¿Cerrar la PR #12 sin hacer merge?",
+                    "message": "Alondra cierra la PR en GitHub y cancela esta tarea. No se hace merge de nada.",
+                    "button": "Cerrar la PR"
+                  },
+                  "enabled": true,
+                  "stamp": "Cerrando…",
+                  "resolves_card": true
+                },
+                {
+                  "id": "",
+                  "label": "Abrir en GitHub",
+                  "style": "plain",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "link": {
+                    "kind": "url",
+                    "url": "https://github.com/example/repo/pull/12"
+                  },
+                  "resolves_card": false
+                }
+              ],
+              "link": {
+                "kind": "view",
+                "key": "card:hf-weekly-2026-09-30"
+              },
+              "icon": "pull_request",
+              "eyebrow": {
+                "text": "Revisar · PR #12",
+                "tone": "accent"
+              },
+              "title": "Review the beta candidate",
+              "subtitle": "All required checks passed and the branch is up to date with main.",
+              "context": [
+                {
+                  "icon": "task",
+                  "text": "Restore the native review experience",
+                  "link": {
+                    "kind": "view",
+                    "key": "task:t-651c38484cd2f34e74d5107ba05f7f15"
+                  },
+                  "chip": {
+                    "text": "Demo Garden",
+                    "tone": "neutral"
+                  },
+                  "state": {
+                    "text": "Te necesita",
+                    "tone": "warning"
+                  }
+                }
+              ],
+              "state": {
+                "text": "Checks en marcha",
+                "tone": "info"
+              },
+              "detail": "included",
+              "actions": [
+                {
+                  "id": "merge:hf-weekly-2026-09-30@1~abcdef12-hf-weekly-2026-09-30",
+                  "label": "Squash and merge",
+                  "style": "primary",
+                  "role": "advance",
+                  "option_id": "squash",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "stamp": "Haciendo merge…",
+                  "resolves_card": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "checks",
+          "collapsed": false,
+          "items": [
+            {
+              "type": "checks",
+              "summary": {
+                "text": "2 de 3 correctos, 1 en marcha",
+                "tone": "info"
+              },
+              "items": [
+                {
+                  "name": "Lint",
+                  "state": "pending"
+                },
+                {
+                  "name": "Build",
+                  "state": "pass"
+                },
+                {
+                  "name": "Unit tests",
+                  "state": "pass"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "diff",
+          "title": "Diferencias",
+          "collapsed": false,
+          "items": [
+            {
+              "type": "content_ref",
+              "kind": "diff",
+              "title": "Diferencias",
+              "size": 0,
+              "digest": "abcdef12",
+              "fetch": "/pull-requests/github.com%2Fexample%2Frepo%2312/diff",
+              "commentable": true
+            }
+          ]
+        },
+        {
+          "id": "description",
+          "title": "Descripción",
+          "collapsed": false,
+          "items": [
+            {
+              "type": "markdown",
+              "text": "Replaces the long schedule form with a compact editor.\n\n- Repeat and time on one row\n- Launch options in a sheet",
+              "truncated": false,
+              "commentable": false
+            }
+          ]
+        },
+        {
+          "id": "context",
+          "title": "Contexto",
+          "collapsed": false,
+          "items": [
+            {
+              "type": "facts",
+              "items": [
+                {
+                  "label": "Tarea",
+                  "value": "Restore the native review experience",
+                  "link": {
+                    "kind": "view",
+                    "key": "task:t-651c38484cd2f34e74d5107ba05f7f15"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

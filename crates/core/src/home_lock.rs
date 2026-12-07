@@ -1,0 +1,211 @@
+//! Admission barrier for service identity recovery. Locks live for the process /
+//! setup operation; never remove the lock file (that would split the lock domain).
+use std::{
+    fs::{self, File, OpenOptions},
+    io,
+    os::unix::fs::OpenOptionsExt,
+    path::Path,
+};
+pub const RECOVERY: &str = "service-recovery.json";
+const LOCK_FILE: &str = "service-home.lock";
+pub struct HomeLock {
+    file: File,
+}
+/// A forked child holds a duplicate of this descriptor until it execs, and closing only
+/// our copy would keep the lock alive in it. Unlocking releases every duplicate.
+impl Drop for HomeLock {
+    fn drop(&mut self) {
+        let _ = self.file.unlock();
+    }
+}
+impl HomeLock {
+    pub fn shared(home: &Path) -> io::Result<Self> {
+        Self::acquire(home, false)
+    }
+    pub fn recovery(home: &Path) -> io::Result<Self> {
+        Self::acquire(home, true)
+    }
+    fn acquire(home: &Path, exclusive: bool) -> io::Result<Self> {
+        fs::create_dir_all(home)?;
+        let file = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .mode(0o600)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
+            .open(home.join(LOCK_FILE))?;
+        if !file.metadata()?.is_file() {
+            return Err(io::Error::other("HOME lock must be a regular file"));
+        }
+        let result = if exclusive {
+            file.try_lock()
+        } else {
+            file.try_lock_shared()
+        };
+        result.map_err(|_| {
+            io::Error::other("Alondra HOME is busy; stop its daemon before service recovery")
+        })?;
+        Ok(Self { file })
+    }
+}
+pub fn lock_path(home: &Path) -> std::path::PathBuf {
+    home.join(LOCK_FILE)
+}
+/// Whether a process holds a lock on `home`: a running daemon holds it shared for its whole life.
+/// A caller that holds its own lock on `home` sees itself.
+pub fn in_use(home: &Path) -> io::Result<bool> {
+    let file = match OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
+        .open(home.join(LOCK_FILE))
+    {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    match file.try_lock() {
+        Ok(()) => file.unlock().map(|()| false),
+        Err(fs::TryLockError::WouldBlock) => Ok(true),
+        Err(fs::TryLockError::Error(error)) => Err(error),
+    }
+}
+/// Call only after holding a home lock and before loading any local trust.
+pub fn ensure_ready(home: &Path) -> io::Result<()> {
+    let file = match OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(home.join(RECOVERY))
+    {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::other("recovery state must be a regular file"));
+    }
+    let value: serde_json::Value = serde_json::from_reader(file).map_err(io::Error::other)?;
+    if value["version"] != 1 || value["phase"] != "committed" {
+        return Err(io::Error::other(
+            "service recovery is pending; resume alondra mac reset-identity before starting the daemon",
+        ));
+    }
+    Ok(())
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn exclusive_recovery_blocks_daemon_and_shared_readers_block_recovery() {
+        let scratch_directory = crate::test_support::Directory::new();
+        let home = scratch_directory.parent().unwrap().join(format!("alondra-home-lock-{}", std::process::id()));
+        fs::create_dir_all(&home).unwrap();
+        let a = HomeLock::shared(&home).unwrap();
+        let b = HomeLock::shared(&home).unwrap();
+        assert!(HomeLock::recovery(&home).is_err());
+        drop(a);
+        drop(b);
+        let recovery = HomeLock::recovery(&home).unwrap();
+        assert!(HomeLock::shared(&home).is_err());
+        fs::write(home.join(RECOVERY), br#"{"version":1,"phase":"prepared"}"#).unwrap();
+        assert!(ensure_ready(&home).is_err());
+        fs::write(home.join(RECOVERY), br#"{"version":1,"phase":"committed"}"#).unwrap();
+        ensure_ready(&home).unwrap();
+        drop(recovery);
+        fs::remove_dir_all(home).unwrap();
+    }
+    #[test]
+    fn in_use_is_read_from_the_lock_whatever_its_error_says() {
+        let home = crate::test_support::Directory::new();
+        assert!(!in_use(&home).unwrap(), "no lock file yet");
+        let daemon = HomeLock::shared(&home).unwrap();
+        assert!(in_use(&home).unwrap());
+        drop(daemon);
+        assert!(!in_use(&home).unwrap());
+        let recovery = HomeLock::recovery(&home).unwrap();
+        assert!(in_use(&home).unwrap());
+        drop(recovery);
+        assert!(!in_use(&home).unwrap());
+        HomeLock::shared(&home).unwrap();
+    }
+    /// Holds a child between fork and exec, where it owns duplicates of every descriptor
+    /// in this process, including other threads' close-on-exec lock descriptors.
+    fn paused_fork() -> (std::thread::JoinHandle<()>, libc::c_int) {
+        use std::os::unix::process::CommandExt;
+        let (mut forked, mut release) = ([0; 2], [0; 2]);
+        assert_eq!(unsafe { libc::pipe(forked.as_mut_ptr()) }, 0);
+        assert_eq!(unsafe { libc::pipe(release.as_mut_ptr()) }, 0);
+        let (forked_write, release_read) = (forked[1], release[0]);
+        let child = std::thread::spawn(move || {
+            let mut command = std::process::Command::new("/usr/bin/true");
+            unsafe {
+                command.pre_exec(move || {
+                    let mut byte = 0u8;
+                    libc::write(forked_write, (&raw const byte).cast(), 1);
+                    libc::read(release_read, (&raw mut byte).cast(), 1);
+                    Ok(())
+                });
+            }
+            assert!(command.status().unwrap().success());
+        });
+        let mut byte = 0u8;
+        assert_eq!(unsafe { libc::read(forked[0], (&raw mut byte).cast(), 1) }, 1);
+        for fd in [forked[0], forked[1], release[0]] {
+            unsafe { libc::close(fd) };
+        }
+        (child, release[1])
+    }
+
+    #[test]
+    fn dropped_lock_is_free_while_another_thread_is_forking() {
+        let scratch_directory = crate::test_support::Directory::new();
+        let home = scratch_directory.parent().unwrap().join(format!("alondra-home-lock-fork-{}", std::process::id()));
+        let recovery = HomeLock::recovery(&home).unwrap();
+        let (child, release) = paused_fork();
+        drop(recovery);
+        let reacquired = HomeLock::recovery(&home);
+        unsafe {
+            libc::write(release, [0u8].as_ptr().cast(), 1);
+            libc::close(release);
+        }
+        child.join().unwrap();
+        reacquired.unwrap();
+        fs::remove_dir_all(home).unwrap();
+    }
+}
+
+/// Public identity follows the same config pointer as the signing key. Legacy
+/// no-config callers retain their original path; service startup requires config.
+pub fn public_identity_path(home: &Path) -> io::Result<std::path::PathBuf> {
+    #[derive(serde::Deserialize)]
+    struct Config {
+        signing_key_path: std::path::PathBuf,
+    }
+    let path = home.join("service.toml");
+    let config = match fs::read_to_string(path) {
+        Ok(value) => toml::from_str::<Config>(&value).map_err(io::Error::other)?,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return Ok(home.join("service-keys/public.json"));
+        }
+        Err(error) => return Err(error),
+    };
+    if config.signing_key_path.is_absolute()
+        || !config
+            .signing_key_path
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)))
+    {
+        return Err(io::Error::other(
+            "service signing key must be relative to HOME",
+        ));
+    }
+    let parent = home
+        .join(config.signing_key_path)
+        .parent()
+        .ok_or_else(|| io::Error::other("missing key parent"))?
+        .to_owned();
+    if !parent.canonicalize()?.starts_with(home.canonicalize()?) {
+        return Err(io::Error::other("service signing key escapes HOME"));
+    }
+    Ok(parent.join("public.json"))
+}

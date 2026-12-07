@@ -1,0 +1,7 @@
+exports_files(["repo.bzl", "signing.example.bzl"])
+
+filegroup(
+    name = "checked_in",
+    srcs = glob(["**"]),
+    visibility = ["//tools:__pkg__"],
+)

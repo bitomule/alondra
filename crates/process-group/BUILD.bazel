@@ -1,0 +1,29 @@
+load("@crates//:defs.bzl", "all_crate_deps")
+load("//tools:rust_test.bzl", "low_opt_rust_test")
+load("@rules_rust//rust:defs.bzl", "rust_library")
+
+rust_library(
+    name = "process_group",
+    srcs = ["src/lib.rs"],
+    crate_name = "alondra_process_group",
+    edition = "2024",
+    version = "0.1.0",
+    visibility = ["//crates:__subpackages__"],
+    deps = all_crate_deps(normal = True),
+)
+
+low_opt_rust_test(
+    name = "process_group_test",
+    size = "small",
+    crate = ":process_group",
+    edition = "2024",
+)
+
+exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
+
+# Read by the crash report's build script for its log catalog and the words of the code.
+filegroup(
+    name = "report_sources",
+    srcs = glob(["src/**/*.rs"]),
+    visibility = ["//crates/alondra:__pkg__"],
+)

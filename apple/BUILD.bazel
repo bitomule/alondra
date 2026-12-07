@@ -1,0 +1,388 @@
+load("@bazel_skylib//rules:build_test.bzl", "build_test")
+load("@build_bazel_rules_apple//apple:ios.bzl", "ios_application", "ios_extension")
+load("@build_bazel_rules_apple//apple:macos.bzl", "macos_application")
+load("@build_bazel_rules_apple//apple:versioning.bzl", "apple_bundle_version")
+load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library", "swift_test")
+load("@alondra_signing//:signing.bzl", "IOS_BUNDLE_ID", "IOS_PROFILE", "LIVE_ACTIVITY_BUNDLE_ID", "LIVE_ACTIVITY_PROFILE", "NOTIFICATION_SERVICE_BUNDLE_ID", "NOTIFICATION_SERVICE_PROFILE", "TEAM_ID")
+load("//apple:entitlements.bzl", "entitlements_follow_signing_test", "signed_entitlements")
+load("//apple:swift.bzl", "STRICT_SWIFT_CONCURRENCY_COPTS")
+load("//tools:shared.bzl", "versions")
+
+exports_files(
+    ["entitlements_follow_signing_test.py"],
+    visibility = ["//apple/Testing:__subpackages__"],
+)
+
+exports_files(
+    ["iOS/Resources/Localizable.xcstrings", "iOSLiveActivity/Resources/LiveActivity.xcstrings", "macOS/Resources/Localizable.xcstrings"],
+    visibility = ["//apple/Testing:__subpackages__"],
+)
+
+sh_test(
+    name = "no_sleep_wording_test",
+    size = "small",
+    srcs = ["no_sleep_wording_test.sh"],
+    args = ["$(rootpaths :localization_catalogs)"],
+    data = [":localization_catalogs"],
+)
+
+sh_test(
+    name = "release_bonjour_test",
+    size = "small",
+    srcs = ["release_bonjour_test.sh"],
+    args = ["$(rootpath Bonjour/Bonjour.plist)", "$(rootpath iOS/Info.plist)", "$(rootpath macOS/Info.plist)"],
+    data = ["Bonjour/Bonjour.plist", "iOS/Info.plist", "macOS/Info.plist"],
+)
+
+PUSH_KEYCHAIN_PLISTS = [
+    "iOS/Info.plist",
+    "iOSNotificationService/Info.plist",
+    "iOSLiveActivity/Info.plist",
+]
+
+signed_entitlements(
+    name = "entitlements",
+    ios_bundle_id = IOS_BUNDLE_ID,
+    live_activity_bundle_id = LIVE_ACTIVITY_BUNDLE_ID,
+    notification_service_bundle_id = NOTIFICATION_SERVICE_BUNDLE_ID,
+    team_id = TEAM_ID,
+)
+
+PUSH_KEYCHAIN_ENTITLEMENTS = [
+    ":entitlements_ios_development",
+    ":entitlements_ios_app_store",
+    ":entitlements_notification_service_development",
+    ":entitlements_notification_service_app_store",
+    ":entitlements_live_activity_development",
+    ":entitlements_live_activity_app_store",
+]
+
+sh_test(
+    name = "push_keychain_group_test",
+    size = "small",
+    srcs = ["push_keychain_group_test.py"],
+    args = ["$(rootpath :entitlements_push_keychain_group)", "--static-plists"] +
+           ["$(rootpath %s)" % path for path in PUSH_KEYCHAIN_PLISTS] + ["--entitlements"] +
+           ["$(rootpath %s)" % path for path in PUSH_KEYCHAIN_ENTITLEMENTS],
+    data = [":entitlements_push_keychain_group"] + PUSH_KEYCHAIN_PLISTS + PUSH_KEYCHAIN_ENTITLEMENTS,
+)
+
+entitlements_follow_signing_test(
+    name = "entitlements_follow_signing_test",
+    size = "small",
+    entitlements = "entitlements",
+    ios_bundle_id = IOS_BUNDLE_ID,
+    live_activity_bundle_id = LIVE_ACTIVITY_BUNDLE_ID,
+    notification_service_bundle_id = NOTIFICATION_SERVICE_BUNDLE_ID,
+    team_id = TEAM_ID,
+)
+
+UPDATE_KEEPS_SESSION_FILES = [
+    ":entitlements_ios_development",
+    ":entitlements_ios_app_store",
+    "iOS/ViewsShipping/AccountBootstrap.swift",
+    "//apple/Data/Account:Sources/Auth/KeychainRefreshTokenStorage.swift",
+    "//apple/Data/Account:Sources/Composition/AppStorageLocation.swift",
+    "//apple/Data/Pairing:Sources/PairingStore.swift",
+]
+
+sh_test(
+    name = "update_keeps_session_test",
+    size = "small",
+    srcs = ["update_keeps_session_test.py"],
+    args = ["--ios-bundle-id=" + IOS_BUNDLE_ID] + ["$(rootpath %s)" % path for path in UPDATE_KEEPS_SESSION_FILES],
+    data = UPDATE_KEEPS_SESSION_FILES,
+)
+
+sh_test(
+    name = "spanish_catalog_test",
+    size = "small",
+    srcs = ["spanish_catalog_test.py"],
+    args = [
+        "$(rootpath //apple/Design:Resources/AlondraDesign.xcstrings)",
+        "$(rootpath iOS/Resources/Localizable.xcstrings)",
+        "$(rootpath macOS/Resources/Localizable.xcstrings)",
+        "$(rootpath iOSLiveActivity/Resources/LiveActivity.xcstrings)",
+        "$(rootpaths :view_sources)",
+    ],
+    data = [
+        "//apple/Design:Resources/AlondraDesign.xcstrings",
+        "iOS/Resources/Localizable.xcstrings",
+        "macOS/Resources/Localizable.xcstrings",
+        "iOSLiveActivity/Resources/LiveActivity.xcstrings",
+        ":view_sources",
+    ],
+)
+
+filegroup(
+    name = "view_sources",
+    srcs = glob([
+        "iOS/ViewsShipping/*.swift",
+        "macOS/ViewsShipping/*.swift",
+        "macOS/Workspace/*.swift",
+        "iOSLiveActivity/Views/*.swift",
+        "iOSLiveActivity/Sources/*.swift",
+    ]) + ["//apple/Features:sources", "//apple/iOS/UI:sources"],
+)
+
+APP_SOURCES = [
+    ":view_sources",
+    "//apple/Contract:sources",
+    "//apple/Data/Account:sources",
+    "//apple/Data/Attachments:sources",
+    "//apple/Data/Feed:sources",
+    "//apple/Data/Iroh:sources",
+    "//apple/Data/LiveActivity:sources",
+    "//apple/Data/Notifications:sources",
+    "//apple/Data/Pairing:sources",
+    "//apple/Data/Sync:sources",
+    "//apple/Data/Transport:sources",
+    "//apple/Demo:sources",
+    "//apple/Design:sources",
+    "//apple/Mermaid:sources",
+]
+
+sh_test(
+    name = "unused_catalog_strings_test",
+    size = "small",
+    srcs = ["unused_catalog_strings_test.py"],
+    args = [
+        "$(rootpath //apple/Design:Resources/AlondraDesign.xcstrings)",
+        "$(rootpath iOS/Resources/Localizable.xcstrings)",
+        "$(rootpath macOS/Resources/Localizable.xcstrings)",
+        "$(rootpath iOSLiveActivity/Resources/LiveActivity.xcstrings)",
+    ] + ["$(rootpaths %s)" % sources for sources in APP_SOURCES],
+    data = [
+        "//apple/Design:Resources/AlondraDesign.xcstrings",
+        "iOS/Resources/Localizable.xcstrings",
+        "macOS/Resources/Localizable.xcstrings",
+        "iOSLiveActivity/Resources/LiveActivity.xcstrings",
+    ] + APP_SOURCES,
+)
+
+filegroup(
+    name = "localization_catalogs",
+    srcs = [
+        "//apple/Design:Resources/AlondraDesign.xcstrings",
+        "iOS/Resources/Localizable.xcstrings",
+        "macOS/Resources/Localizable.xcstrings",
+    ],
+)
+
+swift_test(
+    copts = STRICT_SWIFT_CONCURRENCY_COPTS,
+    # IssueReporting resolves its reporter with dlsym; retain it under -dead_strip.
+    linkopts = ["-Wl,-export_dynamic"],
+    name = "AlondraMacWorkspaceOwnerTests",
+    size = "small",
+    srcs = ["macOS/Tests/MacWorkspaceOwnerTests.swift"],
+    deps = [
+        "//apple/Testing:AlondraTestSupport",
+        "//apple/Data/Account:AlondraAccount",
+        "//apple/Data/Transport:AlondraTransport",
+        "@swiftpkg_swift_composable_architecture//:ComposableArchitecture",
+        "@swiftpkg_swift_issue_reporting//:IssueReportingTestSupport",
+    ],
+)
+
+swift_test(
+    copts = STRICT_SWIFT_CONCURRENCY_COPTS,
+    # IssueReporting resolves its reporter with dlsym; retain it under -dead_strip.
+    linkopts = ["-Wl,-export_dynamic"],
+    name = "AlondraMacServiceNavigationTests",
+    size = "small",
+    srcs = ["macOS/Tests/MacServiceNavigationTests.swift"],
+    data = ["//fixtures/views:cards"],
+    deps = [
+        "//apple/Design:AlondraDesign",
+        "//apple/Data/Feed:AlondraFeed",
+        "//apple/Data/Transport:AlondraTransport",
+        "//apple/Features:AlondraFeatures",
+        "//apple/Contract:AlondraContract",
+        "@swiftpkg_swift_composable_architecture//:ComposableArchitecture",
+        "@swiftpkg_swift_issue_reporting//:IssueReportingTestSupport",
+    ],
+)
+
+config_setting(
+    name = "distribution",
+    define_values = {"alondra_distribution": "1"},
+)
+
+# `--define=alondra_sandbox=1` builds apps that also browse the e2e sandbox's Macs
+# (`_alondra-sandbox._tcp`); every other build, releases included, lists only the real service.
+config_setting(
+    name = "sandbox",
+    define_values = {"alondra_sandbox": "1"},
+)
+
+BONJOUR_PLIST = select({
+    ":sandbox": ["Bonjour/BonjourSandbox.plist"],
+    "//conditions:default": ["Bonjour/Bonjour.plist"],
+})
+
+macos_application(
+    name = "AlondraMac",
+    app_icons = glob(["IconConcepts/Alondra.icon/**"]),
+    bundle_id = IOS_BUNDLE_ID,
+    bundle_name = "Alondra",
+    infoplists = ["macOS/Info.plist"] + BONJOUR_PLIST,
+    entitlements = select({":distribution": ":entitlements_mac_app_store", "//conditions:default": None}),
+    provisioning_profile = select({":distribution": "@alondra_signing//:Alondra_Mac_AppStore.provisionprofile", "//conditions:default": None}),
+    minimum_os_version = "26.0",
+    resources = glob(["macOS/Resources/*.xcstrings"]) + ["//fixtures/views:all", "//fixtures/views:cards_ios", "//fixtures/views:demo_mac"],
+    version = ":Version",
+    visibility = ["//visibility:public"],
+    deps = [":AlondraMacViewsEntry"],
+)
+
+# Only the release builds the Mac app; this test brings it into `bazel test`, so a view that
+# breaks the app breaks the checks before it reaches main.
+build_test(
+    name = "mac_app_build_test",
+    size = "small",
+    targets = [":AlondraMac"],
+)
+
+swift_library(
+    name = "AlondraMacWorkspace",
+    copts = STRICT_SWIFT_CONCURRENCY_COPTS,
+    srcs = glob(["macOS/Workspace/*.swift"]),
+    module_name = "AlondraMacWorkspace",
+    visibility = ["//apple:__subpackages__"],
+    deps = [
+        "//apple/Design:AlondraDesign",
+        "//apple/Data/Attachments:AlondraAttachments",
+        "//apple/Contract:AlondraContract",
+        "//apple/Features:AlondraFeatures",
+        "//apple/Data/Feed:AlondraFeed",
+        "@swiftpkg_swift_composable_architecture//:ComposableArchitecture",
+    ],
+)
+
+swift_library(
+    name = "AlondraMacViewsEntry",
+    copts = STRICT_SWIFT_CONCURRENCY_COPTS,
+    srcs = glob(["macOS/ViewsShipping/*.swift"]),
+    module_name = "AlondraMac",
+    deps = [
+        ":AlondraMacWorkspace",
+        "//apple/Design:AlondraDesign",
+        "//apple/Data/Transport:AlondraTransport",
+        "//apple/Data/Account:AlondraAccount",
+        "//apple/Data/Iroh:AlondraIroh",
+        "//apple/Data/Notifications:AlondraNotifications",
+        "//apple/Data/Pairing:AlondraPairing",
+        "//apple/Contract:AlondraContract",
+        "//apple/Data/Sync:AlondraNetworkReachability",
+        "//apple/Data/Attachments:AlondraAttachments",
+        "//apple/Features:AlondraFeatures",
+        "//apple/Data/Feed:AlondraFeed",
+        "//apple/Demo:AlondraDemo",
+        "@swiftpkg_swift_composable_architecture//:ComposableArchitecture",
+    ],
+)
+
+apple_bundle_version(
+    name = "Version",
+    build_version = versions.build_number,
+    short_version_string = versions.version,
+)
+
+
+ios_application(
+    name = "AlondraiOS",
+    app_icons = glob(["IconConcepts/Alondra.icon/**"]),
+    bundle_id = IOS_BUNDLE_ID,
+    provisioning_profile = select({":distribution": "@alondra_signing//:Alondra_AppStore.mobileprovision", "//conditions:default": "@alondra_signing//:" + IOS_PROFILE}),
+    bundle_name = "Alondra",
+    entitlements = select({":distribution": ":entitlements_ios_app_store", "//conditions:default": ":entitlements_ios_development"}),
+    families = ["iphone"],
+    infoplists = ["iOS/Info.plist", ":entitlements_push_keychain_group"] + BONJOUR_PLIST,
+    minimum_os_version = "26.0",
+    resources = glob(["iOS/Resources/*.xcstrings"]) + ["//fixtures/views:cards_ios"],
+    version = ":Version",
+    extensions = [":AlondraNotificationService", ":AlondraLiveActivity"],
+    visibility = ["//visibility:public"],
+    deps = [":AlondraiOSViewsEntry"],
+)
+
+swift_library(
+    name = "AlondraiOSViewsEntry",
+    copts = STRICT_SWIFT_CONCURRENCY_COPTS,
+    srcs = glob(["iOS/ViewsShipping/*.swift"]),
+    module_name = "AlondraiOS",
+    deps = [
+        "//apple/Design:AlondraDesign",
+        "//apple/Data/Transport:AlondraTransport",
+        "//apple/Data/Account:AlondraAccount",
+        "//apple/Data/Iroh:AlondraIroh",
+        "//apple/Contract:AlondraContract",
+        "//apple/Data/LiveActivity:AlondraLiveActivity",
+        "//apple/Data/Notifications:AlondraNotifications",
+        "//apple/Data/Sync:AlondraNetworkReachability",
+        "//apple/Demo:AlondraDemo",
+        "//apple/Data/Attachments:AlondraAttachments",
+        "//apple/Features:AlondraFeatures",
+        "//apple/Data/Feed:AlondraFeed",
+        "//apple/Data/Pairing:AlondraPairing",
+        "//apple/iOS/UI:AlondraiOSUI",
+        "@swiftpkg_swift_composable_architecture//:ComposableArchitecture",
+    ],
+)
+
+swift_library(
+    name = "AlondraNotificationServiceLib",
+    copts = STRICT_SWIFT_CONCURRENCY_COPTS,
+    srcs = glob(["iOSNotificationService/Sources/**/*.swift"]),
+    module_name = "AlondraNotificationService",
+    deps = ["//apple/Data/Notifications:AlondraNotifications"],
+)
+
+ios_extension(
+    name = "AlondraNotificationService",
+    entitlements = select({":distribution": ":entitlements_notification_service_app_store", "//conditions:default": ":entitlements_notification_service_development"}),
+    bundle_id = NOTIFICATION_SERVICE_BUNDLE_ID,
+    bundle_name = "AlondraNotificationService",
+    families = ["iphone"],
+    infoplists = ["iOSNotificationService/Info.plist", ":entitlements_push_keychain_group"],
+    minimum_os_version = "26.0",
+    resources = glob(["iOSNotificationService/Resources/*.xcstrings"]),
+    provisioning_profile = select({":distribution": "@alondra_signing//:Alondra_NotificationService_AppStore.mobileprovision", "//conditions:default": "@alondra_signing//:" + NOTIFICATION_SERVICE_PROFILE}),
+    version = ":Version",
+    deps = [":AlondraNotificationServiceLib"],
+)
+
+swift_library(
+    name = "AlondraLiveActivityUI",
+    copts = STRICT_SWIFT_CONCURRENCY_COPTS,
+    srcs = glob(["iOSLiveActivity/Views/*.swift"]),
+    module_name = "AlondraLiveActivityUI",
+    visibility = ["//apple/Testing/Snapshots:__pkg__"],
+    deps = ["//apple/Data/LiveActivity:AlondraLiveActivity"],
+)
+
+swift_library(
+    name = "AlondraLiveActivityLib",
+    copts = STRICT_SWIFT_CONCURRENCY_COPTS,
+    srcs = glob(["iOSLiveActivity/Sources/**/*.swift"]),
+    module_name = "AlondraLiveActivityExtension",
+    deps = [
+        ":AlondraLiveActivityUI",
+        "//apple/Data/LiveActivity:AlondraLiveActivity",
+    ],
+)
+
+ios_extension(
+    name = "AlondraLiveActivity",
+    entitlements = select({":distribution": ":entitlements_live_activity_app_store", "//conditions:default": ":entitlements_live_activity_development"}),
+    bundle_id = LIVE_ACTIVITY_BUNDLE_ID,
+    bundle_name = "AlondraLiveActivity",
+    families = ["iphone"],
+    infoplists = ["iOSLiveActivity/Info.plist", ":entitlements_push_keychain_group"],
+    minimum_os_version = "26.0",
+    resources = glob(["iOSLiveActivity/Resources/*.xcstrings"]),
+    provisioning_profile = select({":distribution": "@alondra_signing//:Alondra_LiveActivity_AppStore.mobileprovision", "//conditions:default": "@alondra_signing//:" + LIVE_ACTIVITY_PROFILE}),
+    version = ":Version",
+    deps = [":AlondraLiveActivityLib"],
+)

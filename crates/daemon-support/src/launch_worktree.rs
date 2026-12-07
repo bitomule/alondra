@@ -1,0 +1,902 @@
+//! A node never works in a main checkout: a launch whose folder is one starts in the task's
+//! worktree under `.claude/worktrees/` instead, the one an earlier node of the task left or a new
+//! one. Claude Code only asks a session to isolate itself; Alondra does not leave it to the model.
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use tokio::process::Command;
+
+/// Where a launched node works.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Workplace {
+    /// The folder as given: not a git checkout, or a linked worktree already.
+    Given(PathBuf),
+    /// The task's worktree an earlier node left, with its work.
+    Reused(PathBuf),
+    /// A worktree Alondra made for the task from the default branch, or from the task's branch.
+    Made(PathBuf),
+}
+
+impl Workplace {
+    pub fn dir(&self) -> &Path {
+        match self {
+            Workplace::Given(dir) | Workplace::Reused(dir) | Workplace::Made(dir) => dir,
+        }
+    }
+
+    /// The worktree Alondra chose for the node, which it may delete with it.
+    pub fn chosen(&self) -> Option<&Path> {
+        match self {
+            Workplace::Given(_) => None,
+            Workplace::Reused(dir) | Workplace::Made(dir) => Some(dir),
+        }
+    }
+}
+
+/// Where a node launched in `cwd` works. In a main checkout, or a folder inside one, that is a
+/// linked worktree of its repository: the task's `known` one, the one with the task's pull
+/// request branch, `.claude/worktrees/<slug>`, or that folder made new. Never a main checkout.
+pub async fn isolate(cwd: &Path, slug: &str, known: Option<&Path>, pr_head: Option<&str>) -> Result<Workplace, String> {
+    let workplace = choose(cwd, slug, known, pr_head).await?;
+    if main_checkout(workplace.dir()) {
+        return Err(format!(
+            "{} is the main checkout of a repository, and no node works there: Alondra could not give it a worktree of its own",
+            workplace.dir().display()));
+    }
+    Ok(workplace)
+}
+
+/// The folder is the top of a main checkout, whose `.git` is a directory; in a linked worktree it
+/// is a file.
+pub fn main_checkout(dir: &Path) -> bool {
+    dir.join(".git").is_dir()
+}
+
+pub async fn recovery_directory_matches(cwd: &Path, original: &Path) -> bool {
+    if !original.is_dir() { return false; }
+    let original_git = git(original, &["rev-parse", "--path-format=absolute", "--git-dir"]).await;
+    let original_common = git(original, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).await;
+    if let (Some(git), Some(common)) = (&original_git, &original_common)
+        && same_dir(Path::new(git), Path::new(common)) { return false; }
+    if same_dir(cwd, original) { return true; }
+    let (Some(original_common), Some(original_top), Some(top), Some(candidate_git), Some(candidate_common)) = (
+        original_common,
+        git(original, &["rev-parse", "--path-format=absolute", "--show-toplevel"]).await,
+        git(cwd, &["rev-parse", "--path-format=absolute", "--show-toplevel"]).await,
+        git(cwd, &["rev-parse", "--path-format=absolute", "--git-dir"]).await,
+        git(cwd, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).await,
+    ) else { return false; };
+    same_dir(Path::new(&candidate_git), Path::new(&candidate_common))
+        && same_dir(Path::new(&original_common), Path::new(&candidate_common))
+        && relative(cwd, Path::new(&top)) == relative(original, Path::new(&original_top))
+}
+
+/// A reopened task recovers only a demonstrated original folder. An unusable native folder
+/// starts a fresh session in a separate worktree, leaving the old path untouched.
+pub async fn reopen(cwd: &Path, slug: &str, original: &Path, pr_head: Option<&str>) -> Result<(Workplace, bool), String> {
+    let location = reopen_location(cwd, slug, original).await;
+    if normal_absolute(original) && without_links(original) && original.is_dir() {
+        let direct = recovery_directory_matches(cwd, original).await;
+        let managed = if let Some(location) = &location {
+            recovery_directory_matches(&location.top, &location.worktree).await
+        } else { false };
+        if direct || managed {
+            let launch_cwd = if direct { cwd } else { original }.canonicalize()
+                .map_err(|why| format!("Could not resolve the launch folder {}: {why}", cwd.display()))?;
+            let original_top = git(original, &["rev-parse", "--path-format=absolute", "--show-toplevel"]).await;
+            let known = original_top.as_deref().map(Path::new).unwrap_or(original);
+            let workplace = isolate(&launch_cwd, slug, Some(known), pr_head).await?;
+            if same_dir(workplace.dir(), original) {
+                return Ok((workplace, true));
+            }
+        }
+    }
+    if let Some(ReopenLocation { top, worktree, inside }) = &location {
+        let task_branch = format!("worktree-{}", worktree.file_name().and_then(|name| name.to_str()).expect("managed task folder"));
+        let branch = if git(top, &["show-ref", "--verify", "--quiet", &format!("refs/heads/{task_branch}")]).await.is_some() {
+            Some(task_branch.as_str())
+        } else if let Some(head) = pr_head
+            && git(top, &["show-ref", "--verify", "--quiet", &format!("refs/heads/{head}")]).await.is_some() {
+            Some(head)
+        } else { None };
+        if std::fs::symlink_metadata(worktree).is_err() && without_links(worktree)
+            && let Some(branch) = branch {
+            let _ = git(top, &["worktree", "prune"]).await;
+            if let Some(path) = worktree.to_str()
+                && run(top, &["worktree", "add", "--quiet", path, branch]).await.is_ok() {
+                include_ignored(top, worktree).await;
+                let restored = within(worktree.clone(), inside);
+                if restored.is_dir() && without_links(&restored)
+                    && recovery_directory_matches(top, worktree).await {
+                    return Ok((Workplace::Made(restored), true));
+                }
+            }
+        }
+    }
+    let base = location.as_ref().map(|location| location.top.clone()).unwrap_or_else(|| cwd.to_path_buf());
+    if !normal_absolute(&base) || !without_links(&base) {
+        return Err(format!("The launch folder {} contains a symbolic link or is not an absolute directory", base.display()));
+    }
+    if !base.is_dir() {
+        return Err(format!("The launch folder {} no longer exists", base.display()));
+    }
+    if let Some(top) = git(&base, &["rev-parse", "--path-format=absolute", "--show-toplevel"]).await
+        && main_checkout(Path::new(&top)) && !without_links(&Path::new(&top).join(".claude/worktrees")) {
+        return Err("The managed worktree folder contains a symbolic link".into());
+    }
+    isolate(&base, &format!("{slug}-reopened-{}", crate::auth::random_hex(4)), None, None).await.map(|workplace| (workplace, false))
+}
+
+struct ReopenLocation {
+    top: PathBuf,
+    worktree: PathBuf,
+    inside: PathBuf,
+}
+
+fn managed_reopen_location(path: &Path, slug: &str) -> Option<ReopenLocation> {
+    if slug.is_empty() || slug != self::slug(slug) || !normal_absolute(path) { return None; }
+    for root in path.ancestors() {
+        let managed = root.file_name().and_then(|name| name.to_str()).is_some_and(|name| {
+            name == slug || name.strip_prefix(&format!("{slug}-reopened-")).is_some_and(|suffix|
+                suffix.len() == 8 && suffix.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)))
+        });
+        if !managed
+            || root.parent().and_then(Path::file_name) != Some(std::ffi::OsStr::new("worktrees"))
+            || root.parent().and_then(Path::parent).and_then(Path::file_name) != Some(std::ffi::OsStr::new(".claude")) { continue; }
+        let top = root.parent()?.parent()?.parent()?;
+        return Some(ReopenLocation { top: top.to_path_buf(), worktree: root.to_path_buf(), inside: path.strip_prefix(root).ok()?.to_path_buf() });
+    }
+    None
+}
+
+async fn reopen_location(cwd: &Path, slug: &str, original: &Path) -> Option<ReopenLocation> {
+    let location = managed_reopen_location(original, slug)?;
+    if !without_links(&location.top) || !main_checkout(&location.top) { return None; }
+    let actual = git(&location.top, &["rev-parse", "--path-format=absolute", "--show-toplevel"]).await?;
+    if !same_dir(Path::new(&actual), &location.top) { return None; }
+    if let Some(plan) = managed_reopen_location(cwd, slug)
+        && same_dir(&plan.top, &location.top) {
+        return Some(location);
+    }
+    if let Some(top) = git(cwd, &["rev-parse", "--path-format=absolute", "--show-toplevel"]).await {
+        let top = PathBuf::from(top);
+        if !without_links(&top) { return None; }
+        let (Some(git_dir), Some(common)) = (
+            git(cwd, &["rev-parse", "--path-format=absolute", "--git-dir"]).await,
+            git(cwd, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).await,
+        ) else { return None; };
+        if !same_dir(Path::new(&git_dir), Path::new(&common)) { return None; }
+        return same_dir(&top, &location.top).then_some(location);
+    }
+    None
+}
+
+fn normal_absolute(path: &Path) -> bool {
+    path.is_absolute() && path.components().all(|part| matches!(part, std::path::Component::RootDir | std::path::Component::Normal(_)))
+}
+
+fn without_links(path: &Path) -> bool {
+    path.ancestors().all(|parent| match std::fs::symlink_metadata(parent) {
+        Ok(meta) => !meta.file_type().is_symlink(),
+        Err(why) => why.kind() == std::io::ErrorKind::NotFound,
+    })
+}
+
+async fn choose(cwd: &Path, slug: &str, known: Option<&Path>, pr_head: Option<&str>) -> Result<Workplace, String> {
+    let given = || Ok(Workplace::Given(cwd.to_path_buf()));
+    let Some(top) = git(cwd, &["rev-parse", "--path-format=absolute", "--show-toplevel"]).await else { return given() };
+    let (Some(git_dir), Some(common)) = (
+        git(cwd, &["rev-parse", "--path-format=absolute", "--git-dir"]).await,
+        git(cwd, &["rev-parse", "--path-format=absolute", "--git-common-dir"]).await,
+    ) else { return given() };
+    if !same_dir(Path::new(&git_dir), Path::new(&common)) {
+        return given();
+    }
+    let top = PathBuf::from(top);
+    let inside = relative(cwd, &top);
+    let linked = linked_worktrees(&top).await?;
+    let find = |wanted: &Path| linked.iter().find(|(dir, _)| same_dir(dir, wanted)).map(|(dir, _)| dir.clone());
+    let reused = known.and_then(find)
+        .or_else(|| pr_head.and_then(|head| linked.iter().find(|(_, branch)| branch.as_deref() == Some(head)).map(|(dir, _)| dir.clone())))
+        .or_else(|| find(&top.join(".claude/worktrees").join(slug)));
+    if let Some(dir) = reused {
+        return Ok(Workplace::Reused(within(dir, &inside)));
+    }
+    let dir = make(&top, slug).await?;
+    include_ignored(&top, &dir).await;
+    Ok(Workplace::Made(within(dir, &inside)))
+}
+
+/// Copies into a new worktree the files of the main checkout that git ignores and `.worktreeinclude`
+/// lists, in `.gitignore` syntax, as Claude Code does for its own worktrees: `.env` and the like,
+/// which no checkout brings. A file the worktree already has is kept, and a link is never followed
+/// or copied, so nothing is written outside the worktree.
+async fn include_ignored(top: &Path, worktree: &Path) {
+    let list = top.join(".worktreeinclude");
+    if !std::fs::symlink_metadata(&list).is_ok_and(|meta| meta.is_file()) {
+        return;
+    }
+    let Some(list) = list.to_str() else { return };
+    let Some(listed) = git_bytes(top, &["ls-files", "-z", "--others", "--ignored", "--exclude-from", list], None).await else {
+        log!("git could not list the files .worktreeinclude names in {}", top.display());
+        return;
+    };
+    if listed.is_empty() {
+        return;
+    }
+    let ignored = git_bytes(top, &["check-ignore", "-z", "--stdin"], Some(listed)).await.unwrap_or_default();
+    for path in ignored.split(|byte| *byte == 0).filter(|path| !path.is_empty()) {
+        let path = Path::new(std::str::from_utf8(path).unwrap_or_default());
+        if let Err(why) = copy_included(top, worktree, path) {
+            log!("could not copy {} into the worktree {}: {why}", path.display(), worktree.display());
+        }
+    }
+}
+
+/// Copies `path`, relative to the checkout `top`, to the same place in `worktree` unless the
+/// worktree has it already or a link stands anywhere on either side of the way.
+fn copy_included(top: &Path, worktree: &Path, path: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let parts: Vec<_> = path.components().collect();
+    if parts.is_empty() || !parts.iter().all(|part| matches!(part, std::path::Component::Normal(_))) {
+        return Ok(());
+    }
+    let mut from = top.to_path_buf();
+    for part in &parts {
+        from.push(part);
+        if std::fs::symlink_metadata(&from)?.file_type().is_symlink() {
+            return Ok(());
+        }
+    }
+    let mut to = worktree.to_path_buf();
+    for part in &parts[..parts.len() - 1] {
+        to.push(part);
+        match std::fs::symlink_metadata(&to) {
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => return Ok(()),
+            Err(why) if why.kind() == std::io::ErrorKind::NotFound => std::fs::create_dir(&to)?,
+            Err(why) => return Err(why),
+        }
+    }
+    to.push(parts[parts.len() - 1]);
+    let mut source = std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW).open(&from)?;
+    let meta = source.metadata()?;
+    if !meta.is_file() {
+        return Ok(());
+    }
+    let mut copy = match std::fs::OpenOptions::new().write(true).create_new(true).mode(meta.permissions().mode() & 0o777).custom_flags(libc::O_NOFOLLOW).open(&to) {
+        Ok(copy) => copy,
+        Err(why) if why.kind() == std::io::ErrorKind::AlreadyExists => return Ok(()),
+        Err(why) => return Err(why),
+    };
+    std::io::copy(&mut source, &mut copy).map(drop)
+}
+
+/// Makes `.claude/worktrees/<slug>` on branch `worktree-<slug>`: that branch when it exists, which
+/// keeps an earlier node's commits, else a new one from the remote's default branch.
+async fn make(top: &Path, slug: &str) -> Result<PathBuf, String> {
+    let dir = top.join(".claude/worktrees").join(slug);
+    if dir.exists() {
+        return Err(format!("{} exists but is not a worktree of {}, so Alondra did not start a node in it", dir.display(), top.display()));
+    }
+    let _ = git(top, &["worktree", "prune"]).await;
+    let branch = format!("worktree-{slug}");
+    let path = dir.to_str().ok_or("the worktree path is not valid UTF-8")?;
+    let exists = git(top, &["show-ref", "--verify", "--quiet", &format!("refs/heads/{branch}")]).await.is_some();
+    let added = if exists {
+        run(top, &["worktree", "add", "--quiet", path, &branch]).await
+    } else {
+        let base = fetched_default(top).await.unwrap_or_else(|| "HEAD".into());
+        run(top, &["worktree", "add", "--quiet", "--no-track", "-b", &branch, path, &base]).await
+    };
+    added.map_err(|why| format!("Alondra could not make the worktree {}: {why}", dir.display()))?;
+    Ok(dir)
+}
+
+/// The remote's default branch as `origin/<name>`, fetched; `None` without a remote that has it.
+async fn fetched_default(top: &Path) -> Option<String> {
+    let default = crate::worktree::default_branch(top).await?;
+    let branch = default.strip_prefix("origin/").unwrap_or(&default).to_owned();
+    let fetch = Command::new("git").arg("-C").arg(top).args(["fetch", "--quiet", "origin", &branch]).kill_on_drop(true).output();
+    let _ = tokio::time::timeout(Duration::from_secs(60), fetch).await;
+    git(top, &["rev-parse", "--verify", "--quiet", &default]).await.map(|_| default)
+}
+
+/// The repository's linked worktrees that still exist, with the branch each has checked out.
+async fn linked_worktrees(top: &Path) -> Result<Vec<(PathBuf, Option<String>)>, String> {
+    let listed = git(top, &["worktree", "list", "--porcelain"]).await.ok_or_else(|| format!("git could not list the worktrees of {}", top.display()))?;
+    Ok(listed.split("\n\n").filter_map(|entry| {
+        let dir = PathBuf::from(entry.lines().find_map(|line| line.strip_prefix("worktree "))?);
+        let branch = entry.lines().find_map(|line| line.strip_prefix("branch refs/heads/")).map(str::to_owned);
+        (dir.join(".git").is_file()).then_some((dir, branch))
+    }).collect())
+}
+
+/// Where `cwd` sits inside the checkout at `top`, so a node launched in a subfolder works in the
+/// same subfolder of its worktree.
+fn relative(cwd: &Path, top: &Path) -> PathBuf {
+    match (cwd.canonicalize(), top.canonicalize()) {
+        (Ok(cwd), Ok(top)) => cwd.strip_prefix(&top).map(Path::to_path_buf).unwrap_or_default(),
+        _ => PathBuf::new(),
+    }
+}
+
+fn within(dir: PathBuf, inside: &Path) -> PathBuf {
+    if inside.as_os_str().is_empty() { dir } else { dir.join(inside) }
+}
+
+/// A task id as a worktree folder name.
+pub fn slug(name: &str) -> String {
+    let slug: String = name.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).collect();
+    let slug = slug.trim_matches('-').chars().take(64).collect::<String>();
+    if slug.is_empty() { "node".into() } else { slug }
+}
+
+fn same_dir(a: &Path, b: &Path) -> bool {
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    }
+}
+
+async fn git(dir: &Path, args: &[&str]) -> Option<String> {
+    let out = Command::new("git").arg("-C").arg(dir).args(args).kill_on_drop(true).output().await.ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+async fn git_bytes(dir: &Path, args: &[&str], input: Option<Vec<u8>>) -> Option<Vec<u8>> {
+    use tokio::io::AsyncWriteExt;
+    let mut child = Command::new("git").arg("-C").arg(dir).args(args)
+        .stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null())
+        .kill_on_drop(true).spawn().ok()?;
+    let mut stdin = child.stdin.take()?;
+    let feed = async move {
+        if let Some(input) = input {
+            let _ = stdin.write_all(&input).await;
+        }
+    };
+    let (_, out) = tokio::join!(feed, child.wait_with_output());
+    let out = out.ok()?;
+    // `git check-ignore` exits 1 when none of the paths is ignored.
+    matches!(out.status.code(), Some(0 | 1)).then_some(out.stdout)
+}
+
+async fn run(dir: &Path, args: &[&str]) -> Result<(), String> {
+    let out = Command::new("git").arg("-C").arg(dir).args(args).kill_on_drop(true).output().await.map_err(|e| e.to_string())?;
+    if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_string()) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sh(dir: &Path, args: &[&str]) -> String {
+        let out = std::process::Command::new("git").arg("-C").arg(dir).args(args).output().unwrap();
+        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    /// A main checkout with one commit, cloned from a bare `origin` so it has a default branch.
+    fn repository(_tag: &str) -> (crate::test_support::Directory, PathBuf) {
+        let root = crate::test_support::Directory::new();
+        std::fs::create_dir_all(&root).unwrap();
+        sh(&root, &["init", "-q", "--bare", "-b", "main", "origin.git"]);
+        sh(&root, &["clone", "-q", "origin.git", "repo"]);
+        let repo = root.join("repo");
+        sh(&repo, &["config", "user.email", "test@example.invalid"]);
+        sh(&repo, &["config", "user.name", "Test"]);
+        sh(&repo, &["commit", "-q", "--allow-empty", "-m", "base"]);
+        sh(&repo, &["push", "-q", "origin", "HEAD:main"]);
+        sh(&repo, &["remote", "set-head", "origin", "main"]);
+        (root, repo)
+    }
+
+    #[tokio::test]
+    async fn a_second_reopening_recovers_the_exact_fallback_directory_branch_and_subfolder() {
+        for subfolder in ["", "crates"] {
+            let (_root, repo) = repository("reopen-again");
+            if !subfolder.is_empty() {
+                std::fs::create_dir(repo.join(subfolder)).unwrap();
+                publish(&repo, &[("crates/keep", "keep")]);
+            }
+            let standard = isolate(&repo, "t-again", None, None).await.unwrap().dir().to_path_buf();
+            sh(&repo, &["worktree", "remove", standard.to_str().unwrap()]);
+            sh(&repo, &["branch", "-D", "worktree-t-again"]);
+            let plan = within(standard.clone(), Path::new(subfolder));
+            let (first, recovered) = reopen(&plan, "t-again", &plan, None).await.unwrap();
+            assert!(!recovered);
+            let fallback = first.dir().to_path_buf();
+            let branch = sh(&fallback, &["branch", "--show-current"]);
+            sh(&fallback, &["commit", "-q", "--allow-empty", "-m", "work from the first reopening"]);
+            let head = sh(&fallback, &["rev-parse", "HEAD"]);
+            let original = within(fallback.clone(), Path::new(subfolder));
+            let (existing, recovered) = reopen(&plan, "t-again", &original, None).await.unwrap();
+            assert!(recovered, "the retained plan may name the deleted standard worktree");
+            assert_eq!(existing.dir(), original);
+            sh(&repo, &["worktree", "remove", fallback.to_str().unwrap()]);
+            let (second, recovered) = reopen(&plan, "t-again", &original, None).await.unwrap();
+            assert!(recovered);
+            assert_eq!(second.dir(), original);
+            assert!(original.is_dir());
+            assert_eq!(sh(&original, &["branch", "--show-current"]), branch);
+            assert_eq!(sh(&original, &["rev-parse", "HEAD"]), head);
+            assert!(!standard.exists());
+            sh(&repo, &["worktree", "remove", fallback.to_str().unwrap()]);
+            let (from_main, recovered) = reopen(&repo, "t-again", &original, None).await.unwrap();
+            assert!(recovered, "the same original suffix is recoverable when the plan names main");
+            assert_eq!(from_main.dir(), original);
+        }
+    }
+
+    #[tokio::test]
+    async fn losing_a_fallback_branch_still_allows_the_next_reopening_with_a_deleted_plan_directory() {
+        let (_root, repo) = repository("reopen-lost-again");
+        let standard = isolate(&repo, "t-again", None, None).await.unwrap().dir().to_path_buf();
+        sh(&repo, &["worktree", "remove", standard.to_str().unwrap()]);
+        sh(&repo, &["branch", "-D", "worktree-t-again"]);
+        let (first, recovered) = reopen(&standard, "t-again", &standard, None).await.unwrap();
+        assert!(!recovered);
+        let first = first.dir().to_path_buf();
+        let branch = sh(&first, &["branch", "--show-current"]);
+        sh(&repo, &["worktree", "remove", first.to_str().unwrap()]);
+        sh(&repo, &["branch", "-D", &branch]);
+        let (second, recovered) = reopen(&standard, "t-again", &first, None).await.unwrap();
+        assert!(!recovered);
+        assert!(matches!(second, Workplace::Made(_)));
+        assert!(second.dir().join(".git").is_file());
+        assert_ne!(second.dir(), first);
+        assert!(!standard.exists());
+        assert!(!first.exists());
+    }
+
+    #[tokio::test]
+    async fn reopening_never_restores_a_matching_task_suffix_in_another_repository() {
+        let (_left, left) = repository("reopen-left");
+        let (_right, right) = repository("reopen-right");
+        let plan = left.join(".claude/worktrees/t-again");
+        let original = right.join(".claude/worktrees/t-again-reopened-deadbeef");
+        sh(&right, &["branch", "worktree-t-again-reopened-deadbeef"]);
+        assert!(reopen(&plan, "t-again", &original, None).await.is_err());
+        assert!(!original.exists());
+        assert!(!plan.exists());
+        assert_eq!(sh(&right, &["worktree", "list", "--porcelain"]).lines().filter(|line| line.starts_with("worktree ")).count(), 1);
+    }
+
+    #[tokio::test]
+    async fn only_the_exact_generated_suffix_is_a_recoverable_managed_task_directory() {
+        let (_root, repo) = repository("reopen-suffix");
+        let plan = repo.join(".claude/worktrees/t-again");
+        for name in ["t-again-reopened-abcdefg", "t-again-reopened-123456789", "t-again-reopened-deadbeef-extra", "t-again-reopened-DEADBEEF", "t-again-other-deadbeef"] {
+            let original = repo.join(".claude/worktrees").join(name);
+            sh(&repo, &["branch", &format!("worktree-{name}")]);
+            assert!(reopen(&plan, "t-again", &original, None).await.is_err(), "{name} must not prove the original managed path");
+            assert!(!original.exists());
+        }
+    }
+
+    #[tokio::test]
+    async fn a_fallback_suffix_collision_or_link_is_left_untouched_when_reopening_again() {
+        let (root, repo) = repository("reopen-suffix-occupied");
+        let plan = repo.join(".claude/worktrees/t-again");
+        let original = repo.join(".claude/worktrees/t-again-reopened-deadbeef");
+        std::fs::create_dir_all(&original).unwrap();
+        std::fs::write(original.join("sentinel"), "untouched").unwrap();
+        sh(&repo, &["branch", "worktree-t-again-reopened-deadbeef"]);
+        let (fresh, recovered) = reopen(&plan, "t-again", &original, None).await.unwrap();
+        assert!(!recovered);
+        assert!(fresh.dir().join(".git").is_file());
+        assert_ne!(fresh.dir(), original);
+        assert_eq!(std::fs::read_to_string(original.join("sentinel")).unwrap(), "untouched");
+        let target = root.join("foreign");
+        std::fs::rename(&original, &target).unwrap();
+        std::os::unix::fs::symlink(&target, &original).unwrap();
+        let (fresh, recovered) = reopen(&plan, "t-again", &original, None).await.unwrap();
+        assert!(!recovered);
+        assert!(fresh.dir().join(".git").is_file());
+        assert_ne!(fresh.dir(), original);
+        assert_eq!(std::fs::read_to_string(target.join("sentinel")).unwrap(), "untouched");
+        assert_eq!(std::fs::read_dir(&target).unwrap().count(), 1);
+        assert!(std::fs::symlink_metadata(&original).unwrap().file_type().is_symlink());
+    }
+
+    #[tokio::test]
+    async fn reopening_from_an_alias_of_main_recovers_the_canonical_original_worktree() {
+        let (root, repo) = repository("reopen-main-alias");
+        let original = isolate(&repo, "t-alias", None, None).await.unwrap().dir().to_path_buf();
+        let alias = root.join("main-alias");
+        std::os::unix::fs::symlink(&repo, &alias).unwrap();
+        let (workplace, recovered) = reopen(&alias, "t-alias", &original, None).await.unwrap();
+        assert!(recovered);
+        assert_eq!(workplace.dir(), original);
+        assert!(without_links(workplace.dir()));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn reopening_from_the_system_temporary_folder_alias_recovers_the_canonical_directory() {
+        let (_root, repo) = repository("reopen-system-alias");
+        let original = isolate(&repo, "t-system", None, None).await.unwrap().dir().to_path_buf();
+        let alias = [("/private/tmp", "/tmp"), ("/private/var", "/var")].into_iter().find_map(|(canonical, alias)| {
+            repo.strip_prefix(canonical).ok().map(|inside| Path::new(alias).join(inside))
+        });
+        if let Some(alias) = alias {
+            let (workplace, recovered) = reopen(&alias, "t-system", &original, None).await.unwrap();
+            assert!(recovered);
+            assert_eq!(workplace.dir(), original);
+            assert!(without_links(workplace.dir()));
+        }
+    }
+
+    #[tokio::test]
+    async fn reopening_an_alias_of_the_original_worktree_returns_its_canonical_directory() {
+        let (root, repo) = repository("reopen-original-alias");
+        let original = isolate(&repo, "t-alias", None, None).await.unwrap().dir().to_path_buf();
+        let alias = root.join("worktree-alias");
+        std::os::unix::fs::symlink(&original, &alias).unwrap();
+        let (workplace, recovered) = reopen(&alias, "t-alias", &original, None).await.unwrap();
+        assert!(recovered);
+        assert_eq!(workplace.dir(), original);
+        assert!(without_links(workplace.dir()));
+    }
+
+    #[tokio::test]
+    async fn reopening_a_lost_subfolder_falls_back_to_a_fresh_checkout_root() {
+        let (_root, repo) = repository("reopen-lost-subfolder");
+        let worktree = isolate(&repo, "t-sub", None, None).await.unwrap().dir().to_path_buf();
+        let original = worktree.join("only-on-task");
+        std::fs::create_dir(&original).unwrap();
+        std::fs::write(original.join("keep"), "work").unwrap();
+        sh(&worktree, &["add", "."]);
+        sh(&worktree, &["commit", "-q", "-m", "task folder"]);
+        sh(&repo, &["worktree", "remove", worktree.to_str().unwrap()]);
+        sh(&repo, &["branch", "-D", "worktree-t-sub"]);
+        let (workplace, recovered) = reopen(&original, "t-sub", &original, None).await.unwrap();
+        assert!(!recovered);
+        assert!(workplace.dir().is_dir());
+        assert!(workplace.dir().join(".git").is_file());
+        assert!(!workplace.dir().join("only-on-task").exists());
+        assert!(workplace.dir().starts_with(repo.join(".claude/worktrees")));
+    }
+
+    #[tokio::test]
+    async fn reopening_an_existing_given_folder_does_not_take_ownership_of_it() {
+        let root = crate::test_support::Directory::new();
+        std::fs::create_dir_all(&root).unwrap();
+        let (workplace, recovered) = reopen(&root, "t-given", &root, None).await.unwrap();
+        assert!(recovered);
+        assert_eq!(workplace, Workplace::Given(root.to_path_buf()));
+        assert!(workplace.chosen().is_none());
+    }
+
+    #[tokio::test]
+    async fn reopening_an_existing_custom_worktree_subfolder_keeps_that_exact_path() {
+        let (_root, repo) = repository("reopen-custom-subfolder");
+        std::fs::create_dir(repo.join("crates")).unwrap();
+        publish(&repo, &[("crates/keep", "keep")]);
+        let custom = repo.join(".claude/worktrees/custom");
+        sh(&repo, &["worktree", "add", "-q", "-b", "custom", custom.to_str().unwrap()]);
+        let original = custom.join("crates");
+        let (workplace, recovered) = reopen(&repo.join("crates"), "t-other", &original, None).await.unwrap();
+        assert!(recovered);
+        assert_eq!(workplace.dir(), original);
+        assert!(!repo.join(".claude/worktrees/t-other").exists());
+    }
+
+    #[tokio::test]
+    async fn reopening_reconstructs_the_exact_original_directory_with_its_retained_commits() {
+        let (_root, repo) = repository("reopen");
+        let original = isolate(&repo, "t-reopen", None, None).await.unwrap().dir().to_path_buf();
+        sh(&original, &["commit", "-q", "--allow-empty", "-m", "approved work"]);
+        let head = sh(&original, &["rev-parse", "HEAD"]);
+        sh(&repo, &["worktree", "remove", original.to_str().unwrap()]);
+        let (workplace, recovered) = reopen(&repo, "t-reopen", &original, Some(&head)).await.unwrap();
+        assert!(recovered);
+        assert_eq!(workplace, Workplace::Made(original.clone()));
+        assert_eq!(sh(&original, &["rev-parse", "HEAD"]), head);
+    }
+
+    #[tokio::test]
+    async fn reopening_a_plan_that_names_its_deleted_worktree_finds_the_main_checkout() {
+        let (_root, repo) = repository("reopen-plan");
+        publish(&repo, &[("nested", "keep")]);
+        let original = isolate(&repo, "t-plan", None, None).await.unwrap().dir().to_path_buf();
+        sh(&repo, &["worktree", "remove", original.to_str().unwrap()]);
+        let (workplace, recovered) = reopen(&original, "t-plan", &original, None).await.unwrap();
+        assert!(recovered);
+        assert_eq!(workplace.dir(), original);
+    }
+
+    #[tokio::test]
+    async fn reopening_a_subfolder_reconstructs_the_same_relative_directory() {
+        let (_root, repo) = repository("reopen-subfolder");
+        std::fs::create_dir(repo.join("crates")).unwrap();
+        publish(&repo, &[("crates/keep", "keep")]);
+        let original = isolate(&repo.join("crates"), "t-sub", None, None).await.unwrap().dir().to_path_buf();
+        sh(&repo, &["worktree", "remove", original.parent().unwrap().to_str().unwrap()]);
+        let (workplace, recovered) = reopen(&original, "t-sub", &original, None).await.unwrap();
+        assert!(recovered);
+        assert_eq!(workplace.dir(), original);
+    }
+
+    #[tokio::test]
+    async fn reopening_without_the_original_branch_starts_fresh_in_another_directory() {
+        let (_root, repo) = repository("reopen-lost-branch");
+        let original = isolate(&repo, "t-lost", None, None).await.unwrap().dir().to_path_buf();
+        sh(&repo, &["worktree", "remove", original.to_str().unwrap()]);
+        sh(&repo, &["branch", "-D", "worktree-t-lost"]);
+        let (workplace, recovered) = reopen(&repo, "t-lost", &original, None).await.unwrap();
+        assert!(!recovered);
+        assert_ne!(workplace.dir(), original);
+        assert!(workplace.dir().is_dir());
+        assert!(!original.exists());
+    }
+
+    #[tokio::test]
+    async fn reopening_never_reconstructs_an_arbitrary_directory_or_overwrites_a_collision() {
+        let (root, repo) = repository("reopen-foreign");
+        sh(&repo, &["branch", "worktree-t-foreign"]);
+        let foreign = root.join("foreign");
+        let (_, recovered) = reopen(&repo, "t-foreign", &foreign, None).await.unwrap();
+        assert!(!recovered);
+        assert!(!foreign.exists());
+        let occupied = repo.join(".claude/worktrees/t-foreign");
+        std::fs::create_dir_all(&occupied).unwrap();
+        std::fs::write(occupied.join("keep"), "untouched").unwrap();
+        let (workplace, recovered) = reopen(&repo, "t-foreign", &occupied, None).await.unwrap();
+        assert!(!recovered);
+        assert_ne!(workplace.dir(), occupied);
+        assert_eq!(std::fs::read_to_string(occupied.join("keep")).unwrap(), "untouched");
+        let (workplace, recovered) = reopen(&occupied, "t-foreign", &occupied, None).await.unwrap();
+        assert!(!recovered);
+        assert!(matches!(workplace, Workplace::Made(_)));
+        assert!(workplace.dir().is_dir());
+        assert_ne!(workplace.dir(), occupied);
+        assert_eq!(std::fs::read_to_string(occupied.join("keep")).unwrap(), "untouched");
+        assert_eq!(std::fs::read_dir(&occupied).unwrap().count(), 1);
+    }
+
+    #[tokio::test]
+    async fn reopening_never_recovers_a_symbolic_link_as_the_original_worktree() {
+        let (_root, repo) = repository("reopen-link");
+        let original = isolate(&repo, "t-link", None, None).await.unwrap().dir().to_path_buf();
+        let other = repo.join(".claude/worktrees/other");
+        sh(&repo, &["worktree", "move", original.to_str().unwrap(), other.to_str().unwrap()]);
+        std::os::unix::fs::symlink(&other, &original).unwrap();
+        let (workplace, recovered) = reopen(&repo, "t-link", &original, None).await.unwrap();
+        assert!(!recovered);
+        assert_ne!(workplace.dir(), original);
+        assert!(std::fs::symlink_metadata(&original).unwrap().file_type().is_symlink());
+    }
+
+    #[tokio::test]
+    async fn reopening_a_plan_naming_a_linked_worktree_alias_uses_the_verified_main_checkout() {
+        let (_root, repo) = repository("reopen-plan-link");
+        let original = isolate(&repo, "t-alias", None, None).await.unwrap().dir().to_path_buf();
+        let other = repo.join(".claude/worktrees/other");
+        sh(&repo, &["worktree", "move", original.to_str().unwrap(), other.to_str().unwrap()]);
+        std::fs::write(other.join("sentinel"), "untouched").unwrap();
+        let head = sh(&other, &["rev-parse", "HEAD"]);
+        std::os::unix::fs::symlink(&other, &original).unwrap();
+        let (workplace, recovered) = reopen(&original, "t-alias", &original, None).await.unwrap();
+        assert!(!recovered);
+        assert!(matches!(workplace, Workplace::Made(_)));
+        assert_ne!(workplace.dir(), original);
+        assert_ne!(workplace.dir(), other);
+        assert_eq!(sh(&other, &["rev-parse", "HEAD"]), head);
+        assert_eq!(std::fs::read_to_string(other.join("sentinel")).unwrap(), "untouched");
+        assert_eq!(sh(&other, &["status", "--porcelain"]), "?? sentinel");
+    }
+
+    #[tokio::test]
+    async fn reopening_a_plan_naming_a_plain_folder_alias_never_launches_in_its_target() {
+        let (root, repo) = repository("reopen-plain-alias");
+        let other = root.join("other");
+        std::fs::create_dir(&other).unwrap();
+        std::fs::write(other.join("sentinel"), "untouched").unwrap();
+        let original = repo.join(".claude/worktrees/t-alias");
+        std::fs::create_dir_all(original.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&other, &original).unwrap();
+        let (workplace, recovered) = reopen(&original, "t-alias", &original, None).await.unwrap();
+        assert!(!recovered);
+        assert!(matches!(workplace, Workplace::Made(_)));
+        assert_ne!(workplace.dir(), original);
+        assert_eq!(std::fs::read_to_string(other.join("sentinel")).unwrap(), "untouched");
+        assert_eq!(std::fs::read_dir(&other).unwrap().count(), 1);
+        let arbitrary_alias = root.join("alias");
+        std::os::unix::fs::symlink(&other, &arbitrary_alias).unwrap();
+        assert!(reopen(&arbitrary_alias, "t-alias", &arbitrary_alias, None).await.is_err());
+        assert_eq!(std::fs::read_dir(&other).unwrap().count(), 1);
+    }
+
+    #[tokio::test]
+    async fn reopening_never_launches_through_an_ancestor_alias() {
+        let root = crate::test_support::Directory::new();
+        std::fs::create_dir_all(root.join("other/inner")).unwrap();
+        std::fs::write(root.join("other/inner/sentinel"), "untouched").unwrap();
+        std::os::unix::fs::symlink(root.join("other"), root.join("alias")).unwrap();
+        let cwd = root.join("alias/inner");
+        assert!(reopen(&cwd, "t-alias", &cwd, None).await.is_err());
+        assert_eq!(std::fs::read_to_string(root.join("other/inner/sentinel")).unwrap(), "untouched");
+        assert_eq!(std::fs::read_dir(root.join("other/inner")).unwrap().count(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_launch_in_a_main_checkout_gets_a_new_worktree_for_the_task_from_the_default_branch() {
+        let (root, repo) = repository("made");
+        let workplace = isolate(&repo, "t-cards", None, None).await.unwrap();
+        let dir = repo.join(".claude/worktrees/t-cards");
+        assert_eq!(workplace, Workplace::Made(dir.clone()));
+        assert_eq!(sh(&dir, &["rev-parse", "--abbrev-ref", "HEAD"]), "worktree-t-cards");
+        assert_eq!(sh(&dir, &["rev-parse", "HEAD"]), sh(&repo, &["rev-parse", "origin/main"]));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// The bug: a task whose node was stopped is launched again in the repository's root while
+    /// its earlier worktree, with uncommitted work, is still there.
+    #[tokio::test]
+    async fn a_relaunch_works_in_the_worktree_the_tasks_earlier_node_left() {
+        let (root, repo) = repository("known");
+        let earlier = repo.join(".claude/worktrees/safe-permissions");
+        sh(&repo, &["worktree", "add", "-q", "-b", "worktree-safe-permissions", earlier.to_str().unwrap()]);
+        std::fs::write(earlier.join("half-done.rs"), "work").unwrap();
+        let workplace = isolate(&repo, "t-imp-safe-permissions", Some(&earlier), None).await.unwrap();
+        assert_eq!(workplace, Workplace::Reused(earlier.clone()));
+        assert!(earlier.join("half-done.rs").exists(), "the earlier node's work is where the new node starts");
+        assert!(!repo.join(".claude/worktrees/t-imp-safe-permissions").exists(), "no second worktree");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_relaunch_finds_the_worktree_of_the_tasks_pull_request_or_its_own_folder() {
+        let (root, repo) = repository("found");
+        let pr = repo.join(".claude/worktrees/model-rules-resume");
+        sh(&repo, &["worktree", "add", "-q", "-b", "model-rules-763", pr.to_str().unwrap()]);
+        assert_eq!(isolate(&repo, "t-imp-model-rules", None, Some("model-rules-763")).await.unwrap(), Workplace::Reused(pr));
+        let own = repo.join(".claude/worktrees/t-list");
+        sh(&repo, &["worktree", "add", "-q", "-b", "worktree-t-list", own.to_str().unwrap()]);
+        assert_eq!(isolate(&repo, "t-list", Some(&root.join("gone")), None).await.unwrap(), Workplace::Reused(own),
+            "a known worktree that is gone does not count");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_worktree_deleted_with_its_branch_kept_comes_back_on_that_branch() {
+        let (root, repo) = repository("branch");
+        let dir = repo.join(".claude/worktrees/t-pacing");
+        isolate(&repo, "t-pacing", None, None).await.unwrap();
+        sh(&dir, &["commit", "-q", "--allow-empty", "-m", "earlier work"]);
+        let earlier = sh(&dir, &["rev-parse", "HEAD"]);
+        sh(&repo, &["worktree", "remove", dir.to_str().unwrap()]);
+        assert_eq!(isolate(&repo, "t-pacing", None, None).await.unwrap(), Workplace::Made(dir.clone()));
+        assert_eq!(sh(&dir, &["rev-parse", "HEAD"]), earlier, "the earlier node's commits are there");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_subfolder_of_a_main_checkout_is_the_same_subfolder_of_the_worktree() {
+        let (root, repo) = repository("subfolder");
+        std::fs::create_dir_all(repo.join("crates")).unwrap();
+        std::fs::write(repo.join("crates/keep"), "").unwrap();
+        sh(&repo, &["add", "."]);
+        sh(&repo, &["commit", "-q", "-m", "crates"]);
+        sh(&repo, &["push", "-q", "origin", "HEAD:main"]);
+        let workplace = isolate(&repo.join("crates"), "t-sub", None, None).await.unwrap();
+        assert_eq!(workplace, Workplace::Made(repo.join(".claude/worktrees/t-sub/crates")));
+        assert!(workplace.dir().is_dir());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_folder_that_is_not_a_repository_or_is_a_linked_worktree_is_kept() {
+        let (root, repo) = repository("given");
+        let plain = root.join("notes");
+        std::fs::create_dir_all(&plain).unwrap();
+        assert_eq!(isolate(&plain, "t", None, None).await.unwrap(), Workplace::Given(plain));
+        let linked = root.join("linked");
+        sh(&repo, &["worktree", "add", "-q", "-b", "linked", linked.to_str().unwrap()]);
+        assert_eq!(isolate(&linked, "t", None, None).await.unwrap(), Workplace::Given(linked));
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_main_checkout_git_cannot_read_is_refused_never_launched_in() {
+        let root = crate::test_support::Directory::new();
+        std::fs::create_dir_all(root.join(".git")).unwrap();
+        let refused = isolate(&root, "t", None, None).await.unwrap_err();
+        assert!(refused.contains("main checkout"), "{refused}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Commits `files` and pushes them to the default branch the new worktrees start from.
+    fn publish(repo: &Path, files: &[(&str, &str)]) {
+        for (path, text) in files {
+            std::fs::write(repo.join(path), text).unwrap();
+            sh(repo, &["add", "-f", path]);
+        }
+        sh(repo, &["commit", "-q", "-m", "files"]);
+        sh(repo, &["push", "-q", "origin", "HEAD:main"]);
+    }
+
+    #[tokio::test]
+    async fn a_new_worktree_brings_the_ignored_files_worktreeinclude_lists_and_no_others() {
+        use std::os::unix::fs::PermissionsExt;
+        let (root, repo) = repository("include");
+        publish(&repo, &[(".gitignore", ".env\n.secret\nconfig/\n"), (".worktreeinclude", ".env\nconfig/*.json\nnotes.txt\n")]);
+        std::fs::write(repo.join(".env"), "TOKEN=abc\n").unwrap();
+        std::fs::set_permissions(repo.join(".env"), std::fs::Permissions::from_mode(0o600)).unwrap();
+        std::fs::write(repo.join(".secret"), "not listed").unwrap();
+        std::fs::write(repo.join("notes.txt"), "listed but not ignored").unwrap();
+        std::fs::create_dir_all(repo.join("config")).unwrap();
+        std::fs::write(repo.join("config/keys.json"), "{}").unwrap();
+        isolate(&repo, "t-env", None, None).await.unwrap();
+        let dir = repo.join(".claude/worktrees/t-env");
+        assert_eq!(std::fs::read_to_string(dir.join(".env")).unwrap(), "TOKEN=abc\n");
+        assert_eq!(std::fs::metadata(dir.join(".env")).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(std::fs::read_to_string(dir.join("config/keys.json")).unwrap(), "{}");
+        assert!(!dir.join(".secret").exists(), "an ignored file .worktreeinclude does not list stays out");
+        assert!(!dir.join("notes.txt").exists(), "a listed file git does not ignore stays out");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// The main checkout is behind its remote, which tracks `.env` now: the worktree keeps the
+    /// repository's file.
+    #[tokio::test]
+    async fn a_file_of_the_repository_is_never_overwritten() {
+        let (root, repo) = repository("overwrite");
+        publish(&repo, &[(".gitignore", ".env\n"), (".worktreeinclude", ".env\n")]);
+        publish(&repo, &[(".env", "FROM=repo\n")]);
+        sh(&repo, &["reset", "-q", "HEAD~1"]);
+        std::fs::write(repo.join(".env"), "FROM=main checkout\n").unwrap();
+        isolate(&repo, "t-keep", None, None).await.unwrap();
+        let dir = repo.join(".claude/worktrees/t-keep");
+        assert_eq!(std::fs::read_to_string(dir.join(".env")).unwrap(), "FROM=repo\n");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_pattern_that_points_outside_the_checkout_copies_nothing() {
+        let (root, repo) = repository("outside");
+        publish(&repo, &[(".gitignore", "*.env\n"), (".worktreeinclude", "../outside.env\n/../outside.env\n../*\n")]);
+        std::fs::write(root.join("outside.env"), "SECRET=1\n").unwrap();
+        isolate(&repo, "t-out", None, None).await.unwrap();
+        let dir = repo.join(".claude/worktrees/t-out");
+        assert!(!dir.join("outside.env").exists());
+        assert!(!repo.join(".claude/worktrees/outside.env").exists());
+        assert_eq!(sh(&dir, &["status", "--porcelain", "--ignored"]), "");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// The remote tracks `config` as a link out of the repository while the main checkout has an
+    /// ignored `config/` folder: copying `config/.env` would write through the link.
+    #[tokio::test]
+    async fn a_link_in_the_worktree_is_never_written_through_and_a_link_is_never_copied() {
+        let (root, repo) = repository("links");
+        let elsewhere = root.join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        publish(&repo, &[(".gitignore", ".env\nconfig/\nlinked.env\n"), (".worktreeinclude", ".env\nconfig/.env\nlinked.env\n")]);
+        std::os::unix::fs::symlink(&elsewhere, repo.join("config")).unwrap();
+        sh(&repo, &["add", "-f", "config"]);
+        sh(&repo, &["commit", "-q", "-m", "link"]);
+        sh(&repo, &["push", "-q", "origin", "HEAD:main"]);
+        sh(&repo, &["reset", "-q", "HEAD~1"]);
+        std::fs::remove_file(repo.join("config")).unwrap();
+        std::fs::create_dir_all(repo.join("config")).unwrap();
+        std::fs::write(repo.join("config/.env"), "SECRET=1\n").unwrap();
+        std::fs::write(elsewhere.join("target.env"), "OUTSIDE=1\n").unwrap();
+        std::os::unix::fs::symlink(elsewhere.join("target.env"), repo.join("linked.env")).unwrap();
+        isolate(&repo, "t-links", None, None).await.unwrap();
+        let dir = repo.join(".claude/worktrees/t-links");
+        assert!(std::fs::symlink_metadata(dir.join("config")).unwrap().file_type().is_symlink());
+        assert!(!elsewhere.join(".env").exists(), "nothing was written outside the worktree");
+        assert!(std::fs::symlink_metadata(dir.join("linked.env")).is_err(), "a link is not copied");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_task_id_is_a_folder_name() {
+        assert_eq!(slug("t-imp-safe-permissions"), "t-imp-safe-permissions");
+        assert_eq!(slug("App/Fix Login!"), "app-fix-login");
+        assert_eq!(slug("///"), "node");
+    }
+}

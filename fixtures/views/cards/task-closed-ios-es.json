@@ -1,0 +1,274 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "task",
+  "key": "task:t-651c38484cd2f34e74d5107ba05f7f15",
+  "client": "ios",
+  "version": "v451d3ec5196a1e7a",
+  "cursor": "cursor-1",
+  "title": "Restore the native review experience",
+  "status": {
+    "version": "vd0205ea5d30722b5",
+    "summary": "0 nodos trabajando",
+    "badge": 0,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Bandeja",
+        "value": 0
+      },
+      {
+        "id": "tasks",
+        "label": "Tareas",
+        "value": 1
+      },
+      {
+        "id": "agents",
+        "label": "En marcha",
+        "value": 0
+      },
+      {
+        "id": "working",
+        "label": "trabajando",
+        "value": 0
+      },
+      {
+        "id": "waiting",
+        "label": "esperando",
+        "value": 0
+      }
+    ],
+    "gauges": [
+      {
+        "id": "memory",
+        "label": "Memory",
+        "value": 0.38,
+        "text": "6.1 GB of 16 GB",
+        "level": "calm"
+      },
+      {
+        "id": "disk",
+        "label": "Disk available",
+        "value": 0.72,
+        "text": "120 GB",
+        "level": "calm"
+      }
+    ],
+    "orchestrator": {
+      "text": "inactivo",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "header",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "kind": "state",
+              "label": "Estado",
+              "value": "Detenida · Cerraste su sesión sin que entregara",
+              "tone": "warning"
+            },
+            {
+              "kind": "request",
+              "label": "Solicitud",
+              "value": "Polish the Alondra beta"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "elapsed",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "elapsed",
+          "icon": "history",
+          "title": "En marcha",
+          "badges": [
+            {
+              "text": "desde las 08:00",
+              "tone": "neutral",
+              "elapsed": {
+                "since": "2026-09-30T08:00:00Z"
+              }
+            }
+          ],
+          "depth": 0,
+          "struck": false
+        }
+      ]
+    },
+    {
+      "id": "since",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "since",
+          "icon": "history",
+          "title": "Desde",
+          "trailing": {
+            "kind": "time",
+            "at": "2026-09-30T09:30:00Z",
+            "format": "relative"
+          },
+          "depth": 0,
+          "struck": false
+        }
+      ]
+    },
+    {
+      "id": "request",
+      "title": "Solicitud",
+      "collapsed": true,
+      "items": [
+        {
+          "type": "markdown",
+          "text": "Prepare the next Alondra beta: restore the established review experience, verify the simulator build, and keep the release notes concise.",
+          "truncated": false,
+          "commentable": false
+        }
+      ]
+    },
+    {
+      "id": "pull_requests",
+      "title": "Solicitudes de cambios",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "github.com/example/repo#12",
+          "link": {
+            "kind": "view",
+            "key": "pull_request:github.com/example/repo#12"
+          },
+          "icon": "pull_request",
+          "title": "1 · Add the compact schedule editor",
+          "subtitle": "feature/compact-schedule-editor → main",
+          "depth": 0,
+          "struck": false
+        }
+      ]
+    },
+    {
+      "id": "options",
+      "title": "Opciones",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "kind": "priority",
+              "label": "Prioridad",
+              "value": "Normal"
+            },
+            {
+              "label": "Gestión de PR",
+              "value": "Merge automático: Alondra hace el merge al pasar los checks"
+            },
+            {
+              "label": "Proyecto",
+              "value": "Demo Garden"
+            },
+            {
+              "label": "Cuenta de Claude",
+              "value": "Trabajo"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "actions",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "actions",
+          "actions": [
+            {
+              "id": "relaunch:t-651c38484cd2f34e74d5107ba05f7f15@6",
+              "label": "Relanzar",
+              "style": "primary",
+              "role": "advance",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "resolves_card": false
+            },
+            {
+              "id": "set_priority:t-651c38484cd2f34e74d5107ba05f7f15@6",
+              "label": "Prioridad",
+              "style": "secondary",
+              "role": "neutral",
+              "presentation": "menu",
+              "options": [
+                {
+                  "id": "high",
+                  "label": "Alta",
+                  "description": "Arranca antes que Normal y Baja",
+                  "style": "secondary",
+                  "input": {
+                    "kind": "none"
+                  }
+                },
+                {
+                  "id": "normal",
+                  "label": "Normal · ahora",
+                  "description": "La de siempre",
+                  "style": "secondary",
+                  "input": {
+                    "kind": "none"
+                  }
+                },
+                {
+                  "id": "low",
+                  "label": "Baja",
+                  "description": "Arranca cuando no espera nada más",
+                  "style": "secondary",
+                  "input": {
+                    "kind": "none"
+                  }
+                }
+              ],
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "resolves_card": false
+            },
+            {
+              "id": "cancel:t-651c38484cd2f34e74d5107ba05f7f15@6",
+              "label": "Cancelar tarea",
+              "style": "destructive",
+              "role": "risk",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "confirm": {
+                "title": "Cancelar tarea",
+                "message": "¿Cancelar esta tarea?",
+                "button": "Cancelar tarea"
+              },
+              "enabled": true,
+              "resolves_card": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

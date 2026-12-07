@@ -1,0 +1,36 @@
+load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library", "swift_test")
+load("//apple:swift.bzl", "STRICT_SWIFT_CONCURRENCY_COPTS")
+
+swift_library(
+    name = "AlondraNotifications",
+    copts = STRICT_SWIFT_CONCURRENCY_COPTS,
+    srcs = glob(["Sources/**/*.swift"]),
+    module_name = "AlondraNotifications",
+    features = ["swift.enable_testing"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//apple/Data/Transport:AlondraTransport",
+        "//apple/Contract:AlondraContract",
+    ],
+)
+
+swift_test(
+    name = "AlondraNotificationsTests",
+    size = "small",
+    copts = STRICT_SWIFT_CONCURRENCY_COPTS,
+    srcs = glob(["Tests/**/*.swift"]),
+    data = ["//fixtures/push", "//fixtures/views:all"],
+    deps = [
+        "//apple/Testing:AlondraTestSupport",
+        ":AlondraNotifications",
+        "//apple/Data/Transport:AlondraTransport",
+        "//apple/Contract:AlondraContract",
+        "//apple/Data/Pairing:AlondraPairing",
+    ],
+)
+
+filegroup(
+    name = "sources",
+    srcs = glob(["Sources/**/*.swift"]),
+    visibility = ["//apple:__pkg__"],
+)

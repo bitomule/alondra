@@ -1,0 +1,11 @@
+filegroup(
+    name = "sources",
+    testonly = True,
+    srcs = glob(["*.swift"]),
+    visibility = ["//apple:__subpackages__"],
+)
+
+exports_files(
+    ["DiffFixture.swift", "RequestedFormCard.swift", "SpanishTestData.swift"],
+    visibility = ["//apple:__subpackages__"],
+)

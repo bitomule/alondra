@@ -1,0 +1,618 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "<1 min": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "<1 min"}}, "es": {"stringUnit": {"state": "translated", "value": "<1 min"}}}},
+    "%lld min": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "%lld min"}}, "es": {"stringUnit": {"state": "translated", "value": "%lld min"}}}},
+    "%lld h %@ min": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "%lld h %@ min"}}, "es": {"stringUnit": {"state": "translated", "value": "%lld h %@ min"}}}},
+    "%lld d %lld h": {"extractionState": "manual", "localizations": {"en": {"stringUnit": {"state": "translated", "value": "%lld d %lld h"}}, "es": {"stringUnit": {"state": "translated", "value": "%lld d %lld h"}}}},
+    "Class diagram, %lld classes": {"extractionState": "manual", "localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "Class diagram, %lld class"}}, "other": {"stringUnit": {"state": "translated", "value": "Class diagram, %lld classes"}}}}}, "es": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "Diagrama de clases, %lld clase"}}, "other": {"stringUnit": {"state": "translated", "value": "Diagrama de clases, %lld clases"}}}}}}},
+    "Flowchart, %lld steps": {"extractionState": "manual", "localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "Flowchart, %lld step"}}, "other": {"stringUnit": {"state": "translated", "value": "Flowchart, %lld steps"}}}}}, "es": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "Diagrama de flujo, %lld paso"}}, "other": {"stringUnit": {"state": "translated", "value": "Diagrama de flujo, %lld pasos"}}}}}}},
+    "Sequence diagram, %lld participants": {"extractionState": "manual", "localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "Sequence diagram, %lld participant"}}, "other": {"stringUnit": {"state": "translated", "value": "Sequence diagram, %lld participants"}}}}}, "es": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "Diagrama de secuencia, %lld participante"}}, "other": {"stringUnit": {"state": "translated", "value": "Diagrama de secuencia, %lld participantes"}}}}}}},
+    "State diagram, %lld states": {"extractionState": "manual", "localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "State diagram, %lld state"}}, "other": {"stringUnit": {"state": "translated", "value": "State diagram, %lld states"}}}}}, "es": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "Diagrama de estados, %lld estado"}}, "other": {"stringUnit": {"state": "translated", "value": "Diagrama de estados, %lld estados"}}}}}}},
+    "Code": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "Código"}}}},
+    "Copy code": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "Copiar código"}}}},
+    "Diagram": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "Diagrama"}}}},
+    "Diagram too large to draw here": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "Diagrama demasiado grande para dibujarlo aquí"}}}},
+    "End": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "Fin"}}}},
+    "Show code": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "Ver código"}}}},
+    "Start": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "Inicio"}}}},
+    "This diagram has an error on line %lld; showing its code": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "El diagrama tiene un error en la línea %lld; se muestra su código"}}}},
+    "This kind of diagram isn't drawn here yet": {"extractionState": "manual", "localizations": {"es": {"stringUnit": {"state": "translated", "value": "Este tipo de diagrama aún no se dibuja aquí"}}}},
+    "Local image, not available here": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Imagen local, no disponible aquí"}}}},
+    "Image": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Imagen"}}}},
+    "Nodes at once: %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Nodos a la vez: %@"}}}},
+    "until %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "hasta %@"}}}},
+    "for %lld more min": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "durante %lld min más"}}}},
+    "Paused by you until tomorrow %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Pausado por ti hasta mañana %@"}}}},
+    "Usage limit reached %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Límite de uso alcanzado %@"}}}},
+    "Usage limit reached on this Mac %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Límite de uso alcanzado en este Mac %@"}}}},
+    "Usage limit reached on %lld of %lld Macs %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Límite de uso alcanzado en %1$lld de %2$lld Macs %3$@"}}}},
+    "Usage limit reached on all your Macs %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Límite de uso alcanzado en todos tus Macs %@"}}}},
+    "it is the orchestrator, which Alondra manages automatically": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "es el orquestador, que Alondra gestiona automáticamente"}}}},
+    "Projects folder": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Carpeta de proyectos"}}}},
+    "What should the node do?": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "¿Qué debe hacer el nodo?"}}}},
+    "Advanced": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Avanzado"}}}},
+    "These tool patterns are passed to Claude as disallowed tools for every run.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Estos patrones se pasan a Claude como herramientas no permitidas en cada ejecución."}}}},
+    "Run a task automatically on a schedule.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Ejecuta una tarea automáticamente según su programación."}}}},
+    "Uses this device’s local time zone. Missed runs are sent once when Alondra starts again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Usa la zona horaria local. Si se pierde una ejecución, Alondra la crea una sola vez al arrancar."}}}},
+    "%lld tasks": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld task"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tasks"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tarea"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tareas"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Allow": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permitir"
+          }
+        }
+      }
+    },
+    "Alondra no longer has it": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alondra ya no lo tiene"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelar"
+          }
+        }
+      }
+    },
+    "Can’t find the Alondra server": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No encuentro el servidor de Alondra"
+          }
+        }
+      }
+    },
+    "Couldn’t send: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo enviar: %@"
+          }
+        }
+      }
+    },
+    "Delete": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrar"
+          }
+        }
+      }
+    },
+    "Deny": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Denegar"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terminada"
+          }
+        }
+      }
+    },
+    "Open in Browser": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir en el navegador"
+          }
+        }
+      }
+    },
+    "No connection": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin conexión"
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "Running in the background": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En marcha en segundo plano"
+          }
+        }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar"
+          }
+        }
+      }
+    },
+    "task": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tarea"
+          }
+        }
+      }
+    },
+    "The server isn’t responding": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor no contesta"
+          }
+        }
+      }
+    },
+    "The server responded %lld": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El servidor respondió %lld"
+          }
+        }
+      }
+    },
+    "The task’s state does not allow that now": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "El estado de la tarea no lo permite ahora"
+          }
+        }
+      }
+    },
+    "This device is not paired": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este dispositivo no está vinculado"
+          }
+        }
+      }
+    },
+    "waiting": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "en espera"
+          }
+        }
+      }
+    },
+    "What should change here?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Qué hay que cambiar aquí?"
+          }
+        }
+      }
+    },
+    "offline": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "desconectado"
+          }
+        }
+      }
+    },
+    "working": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "trabajando"
+          }
+        }
+      }
+    },
+    "it is working; wait until it stops": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "está trabajando; espera a que termine"
+          }
+        }
+      }
+    },
+    "it has a permission pending on a tool call that is running; answer it and close again": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "tiene un permiso pendiente en una llamada a herramienta en marcha; respóndelo y vuelve a cerrarlo"
+          }
+        }
+      }
+    },
+    "its worktree has work that is not pushed (%@); commit and push it, or discard it, and close again": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "su worktree tiene trabajo sin subir (%@); haz commit y push, o descártalo, y vuelve a cerrarlo"
+          }
+        }
+      }
+    },
+    "Collapsed": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plegado"
+          }
+        }
+      }
+    },
+    "Expanded": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desplegado"
+          }
+        }
+      }
+    },
+    "%lld comments": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld comment"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld comments"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld comentario"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld comentarios"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Delete Comment": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eliminar comentario"
+          }
+        }
+      }
+    },
+    "Comment": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comentario"
+          }
+        }
+      }
+    },
+    "Edit Comment": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar comentario"
+          }
+        }
+      }
+    },
+    "Alondra isn’t responding right now": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alondra no responde ahora mismo"
+          }
+        }
+      }
+    },
+    "GitHub didn’t merge it: %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GitHub no ha hecho el merge: %@"
+          }
+        }
+      }
+    },
+    "This PR is no longer open": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este PR ya no está abierto"
+          }
+        }
+      }
+    },
+    "This question was already answered": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta pregunta ya tenía respuesta"
+          }
+        }
+      }
+    },
+    "Remove %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar %@"
+          }
+        }
+      }
+    },
+    "Copying to Alondra": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiando a Alondra"
+          }
+        }
+      }
+    },
+    "Not copied · Retry": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se copió · Reintentar"
+          }
+        }
+      }
+    },
+    "cancelled": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "descartada"
+          }
+        }
+      }
+    },
+    "main": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "principal"
+          }
+        }
+      }
+    },
+    "busy": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ocupado"
+          }
+        }
+      }
+    },
+    "Running": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En marcha"
+          }
+        }
+      }
+    },
+    "Request": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solicitud"
+          }
+        }
+      }
+    },
+    "Paused": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausada"
+          }
+        }
+      }
+    },
+    "Pause": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausar"
+          }
+        }
+      }
+    },
+    "Resume": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reanudar"
+          }
+        }
+      }
+    },
+    "Sent": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviada"
+          }
+        }
+      }
+    },
+    "More": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más"
+          }
+        }
+      }
+    },
+    "Binary": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Binario"}}}},
+    "Added": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Añadido"}}}},
+    "Deleted": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Borrado"}}}},
+    "Renamed": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Renombrado"}}}},
+    "Modified": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Modificado"}}}},
+    "Changes": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Cambios"}}}},
+    "Couldn’t load the changes.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No se pudieron cargar los cambios."}}}},
+    "Try Again": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Reintentar"}}}},
+    "View changes": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Ver cambios"}}}},
+    "Added: %lld, removed: %lld": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Añadidas: %1$lld, quitadas: %2$lld"}}}},
+    "Show": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Mostrar"}}}},
+    "Part of the diff isn’t shown because it’s too large.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Parte del diff no se muestra porque es demasiado grande."}}}},
+    "Binary file not shown.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Fichero binario, no se muestra."}}}},
+    "File renamed without changes.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Fichero renombrado sin cambios."}}}},
+    "No changes to show.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No hay cambios que mostrar."}}}},
+    "Generated file.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Fichero generado."}}}},
+    "%lld new": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld new"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld new"}}}}}, "es": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld nuevo"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld nuevos"}}}}}}},
+    "%lld modified": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld modified"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld modified"}}}}}, "es": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld modificado"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld modificados"}}}}}}},
+    "%lld deleted": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld deleted"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld deleted"}}}}}, "es": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld borrado"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld borrados"}}}}}}},
+    "%lld renamed": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld renamed"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld renamed"}}}}}, "es": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld renombrado"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld renombrados"}}}}}}},
+    "%lld files": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld file"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld files"}}}}}, "es": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld archivo"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld archivos"}}}}}}},
+    "Large file: %lld changed lines.": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "Large file: %lld changed line."}}, "other": {"stringUnit": {"state": "translated", "value": "Large file: %lld changed lines."}}}}}, "es": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "Fichero grande: %lld línea cambiada."}}, "other": {"stringUnit": {"state": "translated", "value": "Fichero grande: %lld líneas cambiadas."}}}}}}},
+    "%@ · +%lld −%lld": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "%1$@ · +%2$lld −%3$lld"}}}},
+    "Viewed": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Visto"}}}},
+    "Changed since you viewed it": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Cambió desde que lo viste"}}}},
+    "%lld of %lld viewed": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "%1$lld of %2$lld viewed"}}, "es": {"stringUnit": {"state": "translated", "value": "%1$lld de %2$lld vistos"}}}},
+    "Couldn’t mark %@ as viewed on GitHub. Try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No se pudo marcar %@ como visto en GitHub. Vuelve a intentarlo."}}}},
+    "Dismisses this message": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Cierra este mensaje"}}}}
+  },
+  "version": "1.0"
+}

@@ -1,0 +1,547 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "tasks",
+  "key": "tasks",
+  "client": "ios",
+  "version": "vb8ce74d513c9c824",
+  "cursor": "cursor-1",
+  "title": "Tareas",
+  "status": {
+    "version": "v241280f956cb5ca1",
+    "summary": "2 preguntas · 3 por leer · 2 nodos trabajando",
+    "badge": 5,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Bandeja",
+        "value": 5
+      },
+      {
+        "id": "tasks",
+        "label": "Tareas",
+        "value": 9
+      },
+      {
+        "id": "agents",
+        "label": "En marcha",
+        "value": 3
+      },
+      {
+        "id": "working",
+        "label": "trabajando",
+        "value": 2
+      },
+      {
+        "id": "waiting",
+        "label": "esperando",
+        "value": 1
+      }
+    ],
+    "gauges": [
+      {
+        "id": "memory",
+        "label": "Memory",
+        "value": 0.38,
+        "text": "6.1 GB of 16 GB",
+        "level": "calm"
+      },
+      {
+        "id": "disk",
+        "label": "Disk available",
+        "value": 0.72,
+        "text": "120 GB",
+        "level": "calm"
+      }
+    ],
+    "orchestrator": {
+      "text": "inactivo",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "scheduled",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "schedules",
+          "link": {
+            "kind": "view",
+            "key": "schedules"
+          },
+          "icon": "schedule",
+          "title": "Tareas programadas",
+          "depth": 0,
+          "struck": false
+        }
+      ]
+    },
+    {
+      "id": "active",
+      "title": "Activas",
+      "count": 9,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "block:for-you",
+          "icon": "task",
+          "title": "Para ti",
+          "trailing": {
+            "kind": "text",
+            "text": "1"
+          },
+          "depth": 0,
+          "struck": false,
+          "children": [
+            {
+              "id": "t-651c38484cd2f34e74d5107ba05f7f15",
+              "link": {
+                "kind": "view",
+                "key": "task:t-651c38484cd2f34e74d5107ba05f7f15"
+              },
+              "icon": "action",
+              "title": "Restore the native review experience",
+              "subtitle": "Te necesita",
+              "badges": [
+                {
+                  "text": "Te necesita",
+                  "tone": "warning"
+                },
+                {
+                  "text": "Demo Garden",
+                  "tone": "neutral"
+                },
+                {
+                  "text": "en marcha desde las 08:00",
+                  "tone": "neutral",
+                  "elapsed": {
+                    "since": "2026-09-30T08:00:00Z"
+                  }
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 5
+              },
+              "depth": 1,
+              "struck": false,
+              "children": [
+                {
+                  "id": "activity",
+                  "icon": "notice",
+                  "title": "5 preguntas abiertas",
+                  "trailing": {
+                    "kind": "time",
+                    "at": "2026-09-30T09:30:00Z",
+                    "format": "relative"
+                  },
+                  "depth": 0,
+                  "struck": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "row",
+          "id": "block:in-progress",
+          "icon": "task",
+          "title": "En marcha",
+          "trailing": {
+            "kind": "text",
+            "text": "3"
+          },
+          "depth": 0,
+          "struck": false,
+          "children": [
+            {
+              "id": "r-new",
+              "icon": "mission",
+              "title": "Import lists from Notes",
+              "subtitle": "Preparando sus tareas",
+              "trailing": {
+                "kind": "time",
+                "at": "2026-09-30T09:59:00.000Z",
+                "format": "relative"
+              },
+              "depth": 1,
+              "struck": false
+            },
+            {
+              "id": "t-badge-count",
+              "link": {
+                "kind": "view",
+                "key": "task:t-badge-count"
+              },
+              "icon": "mission",
+              "title": "Count the retracted pushes",
+              "subtitle": "Trabajando",
+              "badges": [
+                {
+                  "text": "Trabajando",
+                  "tone": "accent"
+                },
+                {
+                  "text": "Demo Garden",
+                  "tone": "neutral"
+                },
+                {
+                  "text": "en marcha desde las 09:20",
+                  "tone": "neutral",
+                  "elapsed": {
+                    "since": "2026-09-30T09:20:00.000Z"
+                  }
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "children": [
+                {
+                  "id": "activity",
+                  "icon": "notice",
+                  "title": "Badge accuracy",
+                  "depth": 0,
+                  "struck": false
+                }
+              ],
+              "actions": [
+                {
+                  "id": "pause:a-badge@6",
+                  "label": "Pausar",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "attachments": false,
+                  "confirm": {
+                    "title": "¿Pausar este nodo?",
+                    "message": "Deja lo que está ejecutando ahora y conserva su tarea. Alondra no lo reanuda solo: solo tú.",
+                    "button": "Pausar"
+                  },
+                  "enabled": true,
+                  "stamp": "En pausa",
+                  "resolves_card": false
+                }
+              ]
+            },
+            {
+              "id": "t-legacy-editor",
+              "link": {
+                "kind": "view",
+                "key": "task:t-legacy-editor"
+              },
+              "icon": "pull_request",
+              "title": "Review the schedule editor",
+              "subtitle": "Entregada",
+              "badges": [
+                {
+                  "text": "Entregada",
+                  "tone": "info"
+                },
+                {
+                  "text": "en marcha desde las 17:15",
+                  "tone": "neutral",
+                  "elapsed": {
+                    "since": "2026-09-29T17:15:00.000Z"
+                  }
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false
+            },
+            {
+              "id": "t-scheduled-lumo",
+              "link": {
+                "kind": "view",
+                "key": "task:t-scheduled-lumo"
+              },
+              "icon": "mission",
+              "title": "Lumo · weekly improvement",
+              "subtitle": "Trabajando",
+              "badges": [
+                {
+                  "text": "Trabajando",
+                  "tone": "accent"
+                },
+                {
+                  "text": "Programada",
+                  "tone": "neutral"
+                },
+                {
+                  "text": "Lumo",
+                  "tone": "neutral"
+                },
+                {
+                  "text": "en marcha desde las 09:48",
+                  "tone": "neutral",
+                  "elapsed": {
+                    "since": "2026-09-30T09:48:00.000Z"
+                  }
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "actions": [
+                {
+                  "id": "pause:a-lumo@6",
+                  "label": "Pausar",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "attachments": false,
+                  "confirm": {
+                    "title": "¿Pausar este nodo?",
+                    "message": "Deja lo que está ejecutando ahora y conserva su tarea. Alondra no lo reanuda solo: solo tú.",
+                    "button": "Pausar"
+                  },
+                  "enabled": true,
+                  "stamp": "En pausa",
+                  "resolves_card": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "row",
+          "id": "block:waiting",
+          "icon": "task",
+          "title": "En espera",
+          "subtitle": "Los arranques nuevos esperan: el Mac va justo de memoria",
+          "trailing": {
+            "kind": "text",
+            "text": "5"
+          },
+          "depth": 0,
+          "struck": false,
+          "children": [
+            {
+              "id": "t-copy-screens",
+              "link": {
+                "kind": "view",
+                "key": "task:t-copy-screens"
+              },
+              "icon": "task",
+              "title": "Refresh the App Store screenshots",
+              "subtitle": "En cola · 1.º de 1",
+              "badges": [
+                {
+                  "text": "En cola · 1.º de 1",
+                  "tone": "neutral"
+                },
+                {
+                  "text": "Demo Garden",
+                  "tone": "neutral"
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "actions": [
+                {
+                  "id": "pause:t-copy-screens@6",
+                  "label": "Pausar",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "stamp": "En pausa",
+                  "resolves_card": false
+                }
+              ]
+            },
+            {
+              "id": "t-badge-decrement",
+              "link": {
+                "kind": "view",
+                "key": "task:t-badge-decrement"
+              },
+              "icon": "task",
+              "title": "Decrement the badge on retraction",
+              "subtitle": "Esperando",
+              "badges": [
+                {
+                  "text": "Esperando",
+                  "tone": "info"
+                },
+                {
+                  "text": "Demo Garden",
+                  "tone": "neutral"
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "children": [
+                {
+                  "id": "activity",
+                  "icon": "notice",
+                  "title": "Espera a «Restore the native review experience» · Badge accuracy",
+                  "depth": 0,
+                  "struck": false
+                }
+              ]
+            },
+            {
+              "id": "t-hf-registry",
+              "link": {
+                "kind": "view",
+                "key": "task:t-hf-registry"
+              },
+              "icon": "notice",
+              "title": "Link the website in app.json",
+              "subtitle": "No arrancó",
+              "badges": [
+                {
+                  "text": "No arrancó",
+                  "tone": "warning"
+                },
+                {
+                  "text": "BlurCamera",
+                  "tone": "neutral"
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "children": [
+                {
+                  "id": "activity",
+                  "icon": "notice",
+                  "title": "Claude Code no confía en ~/Projects/indie-apps · BlurCamera · weekly improvement",
+                  "depth": 0,
+                  "struck": false
+                }
+              ]
+            },
+            {
+              "id": "t-hf-share-hint",
+              "link": {
+                "kind": "view",
+                "key": "task:t-hf-share-hint"
+              },
+              "icon": "mission",
+              "title": "Photos extension hint after the first blur",
+              "subtitle": "Pausada",
+              "badges": [
+                {
+                  "text": "Pausada",
+                  "tone": "neutral"
+                },
+                {
+                  "text": "BlurCamera",
+                  "tone": "neutral"
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "children": [
+                {
+                  "id": "activity",
+                  "icon": "notice",
+                  "title": "La pausaste · BlurCamera · weekly improvement",
+                  "depth": 0,
+                  "struck": false
+                }
+              ]
+            },
+            {
+              "id": "t-legacy-notes",
+              "link": {
+                "kind": "view",
+                "key": "task:t-legacy-notes"
+              },
+              "icon": "notice",
+              "title": "Write the release notes",
+              "subtitle": "No arrancó",
+              "badges": [
+                {
+                  "text": "No arrancó",
+                  "tone": "warning"
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "children": [
+                {
+                  "id": "activity",
+                  "icon": "notice",
+                  "title": "Reintento a las 10:15",
+                  "depth": 0,
+                  "struck": false
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "finished",
+      "title": "Completadas",
+      "count": 1,
+      "collapsed": true,
+      "items": [],
+      "more": {
+        "key": "tasks?section=finished&after=0",
+        "remaining": 1
+      },
+      "actions": [
+        {
+          "id": "clear_completed:view@6",
+          "label": "Limpiar completadas",
+          "style": "secondary",
+          "role": "neutral",
+          "presentation": "button",
+          "input": {
+            "kind": "none"
+          },
+          "attachments": false,
+          "enabled": true,
+          "resolves_card": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,161 @@
+exports_files(["shared.bzl"])
+
+sh_test(
+    name = "bazel_artifact_paths_test",
+    srcs = ["tests/test_bazel_artifact_paths.py"],
+    data = ["//:Makefile"],
+    size = "small",
+)
+
+exports_files(
+    [
+        "e2e-doc-review.py",
+        "e2e_allow_always.py",
+        "e2e_cards.py",
+        "e2e_sdk_backend.py",
+        "e2e-sandbox.sh",
+        "e2e-sandbox-stop.sh",
+        "sandbox_accounts.py",
+    ],
+    visibility = ["//tests/sandbox:__pkg__"],
+)
+
+exports_files(
+    [
+        "plugin-mod-test.sh",
+        "tests/test_sourcekit_lsp_workspace.py",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+sh_test(
+    name = "sandbox_accounts_test",
+    srcs = ["tests/test_sandbox_accounts.py"],
+    data = ["sandbox_accounts.py"],
+    size = "small",
+)
+
+# Reads the checkout itself through the Makefile's runfiles link, so it is never cached: a glob
+# would not cross into the packages under crates/, apple/ and agent-host/.
+sh_test(
+    name = "prose_decisions_test",
+    srcs = ["tests/test_prose_decisions.py"],
+    data = [
+        "prose_decisions.py",
+        "prose_decisions_allowlist.tsv",
+        "testdata/prose_decisions_corpus.tsv",
+        "//:Makefile",
+    ],
+    size = "small",
+    tags = ["external", "local"],
+)
+
+sh_test(
+    name = "load_bench_test",
+    srcs = ["tests/test_load_bench.py"],
+    data = ["load_bench.py"],
+    size = "small",
+)
+
+sh_test(
+    name = "connection_measurements_test",
+    srcs = ["tests/test_connection_measurements.py"],
+    data = ["connection_measurements.py"],
+    size = "small",
+)
+
+sh_test(
+    name = "musts_scopes_test",
+    srcs = ["tests/test_musts_scopes.py"],
+    data = [
+        "musts_scopes.py",
+        "//:MUSTS.yml",
+    ],
+    env = {"MUSTS_MANIFEST": "$(rootpath //:MUSTS.yml)"},
+    size = "small",
+)
+
+# Reads the checkout itself through the Makefile's runfiles link, so it is never cached: BUILD files
+# of other packages are no data a glob here can reach.
+sh_test(
+    name = "test_limits_test",
+    srcs = ["tests/test_test_limits.py"],
+    data = [
+        "test_limits.py",
+        "test_limits_allowlist.tsv",
+        "//:Makefile",
+    ],
+    size = "small",
+    tags = ["external", "local"],
+)
+
+sh_test(
+    name = "test_durations_test",
+    srcs = ["tests/test_test_durations.py"],
+    data = ["test_durations.py"],
+    size = "small",
+)
+
+sh_test(
+    name = "buildbuddy_credential_helper_test",
+    srcs = ["tests/test_buildbuddy_credential_helper.py"],
+    data = ["buildbuddy-credential-helper.sh"],
+    size = "small",
+)
+
+sh_test(
+    name = "public_build_inputs_test",
+    srcs = ["tests/test_public_build_inputs.py"],
+    data = [
+        "//:.bazelrc",
+        "//:Makefile",
+        "//signing:checked_in",
+    ],
+    size = "small",
+)
+
+sh_binary(
+    name = "test_tmpdir",
+    srcs = ["test-tmpdir.sh"],
+    visibility = ["//visibility:public"],
+)
+
+sh_test(
+    name = "bazel_test_tmpdir_test",
+    srcs = ["tests/test_bazel_test_tmpdir.py"],
+    data = ["test-tmpdir.sh"],
+    size = "small",
+)
+
+sh_test(
+    name = "reap_test_hosts_test",
+    srcs = ["tests/test_reap_test_hosts.py"],
+    data = ["reap-test-hosts.py"],
+    size = "small",
+)
+
+# Reads the checkout itself through the Makefile's runfiles link, so it is never cached.
+sh_test(
+    name = "low_opt_rust_tests_test",
+    srcs = ["tests/test_low_opt_rust_tests.py"],
+    data = ["//:Makefile"],
+    size = "small",
+    tags = ["external", "local"],
+)
+
+sh_test(
+    name = "licenses_test",
+    srcs = ["tests/test_licenses.py"],
+    data = [
+        "third_party_notices.py",
+        "//:license_inputs",
+        "//agent-host:license_inputs",
+        "//deploy/brew:license_inputs",
+    ],
+    size = "small",
+)
+
+exports_files(
+    ['worktree-bazel-setup'],
+    visibility = ["//tools/worktree_setup_test:__pkg__"],
+)

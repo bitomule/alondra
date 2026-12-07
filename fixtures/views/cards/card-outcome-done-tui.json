@@ -1,0 +1,152 @@
+{
+  "protocol": 1,
+  "data_epoch": "epoch-outcome",
+  "view": "card",
+  "key": "card:request-done-r-accounts",
+  "client": "tui",
+  "version": "v86b323334306f22d",
+  "cursor": "cursor-1",
+  "title": "Done in part: 1 of 3 tasks was cancelled",
+  "status": {
+    "version": "v2eb6ac28b67dc787",
+    "summary": "3 to read · 0 nodes working",
+    "badge": 3,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Inbox",
+        "value": 3
+      },
+      {
+        "id": "tasks",
+        "label": "Tasks",
+        "value": 3
+      },
+      {
+        "id": "agents",
+        "label": "In progress",
+        "value": 0
+      },
+      {
+        "id": "working",
+        "label": "working",
+        "value": 0
+      },
+      {
+        "id": "waiting",
+        "label": "waiting",
+        "value": 0
+      }
+    ],
+    "gauges": [],
+    "orchestrator": {
+      "text": "idle",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "card",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "card",
+          "id": "request-done-r-accounts",
+          "kind": "know",
+          "need": "Read this update",
+          "title_is_separate": true,
+          "why": "Ya puedes guardar dos cuentas de Claude y cambiar entre ellas en Ajustes. La documentación se dejó para más adelante.",
+          "meta": "Dos cuentas de Claude",
+          "reply": {
+            "id": "msg:view@27",
+            "label": "Reply",
+            "style": "secondary",
+            "role": "neutral",
+            "presentation": "button",
+            "input": {
+              "kind": "text",
+              "placeholder": "Reply…",
+              "required": true,
+              "multiline": true
+            },
+            "attachments": true,
+            "enabled": true,
+            "stamp": "Sent",
+            "key": "r",
+            "resolves_card": false
+          },
+          "link": {
+            "kind": "view",
+            "key": "card:request-done-r-accounts"
+          },
+          "icon": "notice",
+          "eyebrow": {
+            "text": "FYI",
+            "tone": "neutral"
+          },
+          "title": "Done in part: 1 of 3 tasks was cancelled",
+          "subtitle": "Ya puedes guardar dos cuentas de Claude y cambiar entre ellas en Ajustes. La documentación se dejó para más adelante.",
+          "state": {
+            "text": "Doesn't block",
+            "tone": "neutral"
+          },
+          "detail": "included",
+          "actions": [
+            {
+              "id": "read:request-done-r-accounts@19",
+              "label": "Seen",
+              "style": "secondary",
+              "role": "neutral",
+              "presentation": "button",
+              "input": {
+                "kind": "none"
+              },
+              "attachments": false,
+              "enabled": true,
+              "stamp": "Read",
+              "key": "1",
+              "resolves_card": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "content",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "facts",
+          "items": [
+            {
+              "label": "Done",
+              "value": "Guardar varias cuentas de Claude · PR #1290",
+              "tone": "success",
+              "link": {
+                "kind": "view",
+                "key": "task:t-store"
+              }
+            },
+            {
+              "label": "Done",
+              "value": "Cambiar de cuenta en Ajustes · PR #1291",
+              "tone": "success",
+              "link": {
+                "kind": "view",
+                "key": "task:t-switch"
+              }
+            },
+            {
+              "label": "Cancelled",
+              "value": "Documentar las cuentas",
+              "link": {
+                "kind": "view",
+                "key": "task:t-docs"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

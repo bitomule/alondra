@@ -1,0 +1,9 @@
+filegroup(
+    name = "markdown",
+    srcs = glob([
+        "*.md",
+        "*.blocks",
+        "tables/*.txt",
+    ]),
+    visibility = ["//visibility:public"],
+)

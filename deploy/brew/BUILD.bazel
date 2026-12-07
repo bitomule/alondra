@@ -1,0 +1,35 @@
+filegroup(
+    name = "license_inputs",
+    srcs = [
+        "alondra.rb.in",
+        "node/LICENSE",
+    ],
+    visibility = ["//tools:__pkg__"],
+)
+
+sh_test(
+    name = "upgrade_rehearsal_test",
+    srcs = ["tests/test_upgrade_rehearsal.py"],
+    data = [
+        "release.py",
+        "upgrade-rehearsal.py",
+        "//launchd:alondra.plist.in",
+    ],
+    timeout = "moderate",
+    # Runs fake daemons outside Bazel's sandbox; unlike `local`, its result is still cached.
+    tags = ["no-sandbox"],
+)
+
+sh_test(
+    name = "plugin_payload_test",
+    size = "small",
+    srcs = ["plugin_payload_test.py"],
+    args = [
+        "$(rootpath release.py)",
+        "$(rootpaths //:plugin_files)",
+    ],
+    data = [
+        "release.py",
+        "//:plugin_files",
+    ],
+)

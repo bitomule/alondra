@@ -1,0 +1,8 @@
+{
+  "name": "alondra",
+  "owner": {"name": "Alondra"},
+  "plugins": [
+    {"name": "alondra", "source": "./plugin", "description": "Connects every background session to Alondra."},
+    {"name": "alondra-orchestrator", "source": "./plugin-orchestrator", "description": "Alondra for the orchestrator: node hooks plus the fleet, machine, messaging and launch tools."}
+  ]
+}

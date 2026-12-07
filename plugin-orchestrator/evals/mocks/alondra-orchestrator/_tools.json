@@ -1,0 +1,534 @@
+{
+ "tools": [
+  {
+   "description": "Name a Request with a short user-facing title (a few words, at most 60 characters, in the user's language, saying what it is about; never a copy of the prompt). Do this for every Request you split into Tasks, before creating its second Task: create_task refuses it on an untitled Request.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "request_id": {
+      "type": "string"
+     },
+     "title": {
+      "maxLength": 60,
+      "type": "string"
+     }
+    },
+    "required": [
+     "request_id",
+     "title"
+    ],
+    "type": "object"
+   },
+   "name": "title_request"
+  },
+  {
+   "description": "Create a cohesive Task under an open Request, with its launch plan (required), so Alondra starts it by itself when there is room and what it depends on is done. Dependencies are waits: the Task starts, or its node goes on, once they are done, and they never hold back the merge of a PR it presented; a PR built on another Task's open PR uses stack, which merges after it. A phase of an approved plan takes its points with plan_items: their numbers in the plan and the Task of this Request that holds them now; they leave that Task, which keeps the rest. A Task that carries on another (to move its work to another provider or account) names it in continues and goes under that Task's Request, never the Request that asked for the move, with launch.cwd that Task's worktree: it takes the Task's worktrees and its whole plan, and the Request's outcome is its own. Cancel the Task it carries on after creating it.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "agent_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "continues": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "dependencies": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "launch": {
+      "additionalProperties": false,
+      "description": "How Alondra starts this Task by itself once everything it depends on is done: required when dependencies or stack are set",
+      "properties": {
+       "approach": {
+        "enum": [
+         "solo",
+         "subagents",
+         "workflow"
+        ],
+        "type": "string"
+       },
+       "cwd": {
+        "description": "The folder the node starts in",
+        "type": "string"
+       },
+       "effort": {
+        "enum": [
+         "low",
+         "medium",
+         "high",
+         "xhigh",
+         "max"
+        ],
+        "type": "string"
+       },
+       "mission": {
+        "description": "The node's mission; without it, the task title and the request",
+        "type": "string"
+       },
+       "model": {
+        "description": "Required when the request's effort is auto",
+        "type": "string"
+       },
+       "name": {
+        "description": "The new node's name, with its hierarchy (lumo/phase-c)",
+        "type": "string"
+       },
+       "reason": {
+        "description": "Required when the request's effort is auto",
+        "type": "string"
+       },
+       "role": {
+        "description": "For work split into design, implementation and review",
+        "enum": [
+         "design",
+         "implementation",
+         "review"
+        ],
+        "type": "string"
+       },
+       "tags": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "kind"
+        ],
+        "description": "What the task is: its kind, where it works and its risks. Alondra keeps them with the model chosen and reports results by kind",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "feature",
+           "fix",
+           "refactor",
+           "tests",
+           "docs",
+           "migration",
+           "design",
+           "review",
+           "release",
+           "research"
+          ]
+         },
+         "areas": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "enum": [
+            "ui",
+            "daemon",
+            "data",
+            "build"
+           ]
+          }
+         },
+         "risks": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "enum": [
+            "concurrency",
+            "security",
+            "data_migration",
+            "unclear_spec",
+            "user_visible"
+           ]
+          },
+          "description": "concurrency, security and data_migration call for the strongest model for the kind"
+         }
+        }
+       }
+      },
+      "required": [
+       "name",
+       "cwd"
+      ],
+      "type": "object"
+     },
+     "plan_items": {
+      "additionalProperties": false,
+      "properties": {
+       "from_task": {
+        "type": "string"
+       },
+       "items": {
+        "items": {
+         "type": "string"
+        },
+        "minItems": 1,
+        "type": "array"
+       }
+      },
+      "required": [
+       "from_task",
+       "items"
+      ],
+      "type": [
+       "object",
+       "null"
+      ]
+     },
+     "request_id": {
+      "type": "string"
+     },
+     "review_prs": {
+      "type": "boolean"
+     },
+     "stack": {
+      "additionalProperties": false,
+      "properties": {
+       "head": {
+        "type": "string"
+       },
+       "pr_id": {
+        "type": "string"
+       },
+       "presentation_id": {
+        "type": "string"
+       },
+       "upstream_task": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "upstream_task",
+       "presentation_id",
+       "pr_id",
+       "head"
+      ],
+      "type": [
+       "object",
+       "null"
+      ]
+     },
+     "task_id": {
+      "type": "string"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "task_id",
+     "request_id",
+     "title",
+     "review_prs",
+     "launch",
+     "dependencies",
+     "stack"
+    ],
+    "type": "object"
+   },
+   "name": "create_task"
+  },
+  {
+   "description": "Answer a question addressed to the orchestrator: option_id is the option chosen (empty for an answer in your own words), and inputs.text your words, alone or with it. Every question a node asks you gets its answer here: an answer written only in your conversation never reaches the node. A node's suggestion is settled with settle_suggestion instead.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "attachments": {
+      "items": {
+       "additionalProperties": false,
+       "properties": {
+        "bytes": {
+         "minimum": 0,
+         "type": "integer"
+        },
+        "content_digest": {
+         "pattern": "^[0-9a-f]{64}$",
+         "type": "string"
+        },
+        "content_reference": {
+         "type": "string"
+        },
+        "id": {
+         "type": "string"
+        },
+        "name": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "id",
+        "name",
+        "content_digest",
+        "content_reference",
+        "bytes"
+       ],
+       "type": "object"
+      },
+      "type": "array"
+     },
+     "inputs": {
+      "additionalProperties": {
+       "oneOf": [
+        {
+         "additionalProperties": false,
+         "properties": {
+          "kind": {
+           "const": "text"
+          },
+          "value": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "kind",
+          "value"
+         ],
+         "type": "object"
+        },
+        {
+         "additionalProperties": false,
+         "properties": {
+          "kind": {
+           "const": "boolean"
+          },
+          "value": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "kind",
+          "value"
+         ],
+         "type": "object"
+        },
+        {
+         "additionalProperties": false,
+         "properties": {
+          "kind": {
+           "const": "integer"
+          },
+          "value": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "kind",
+          "value"
+         ],
+         "type": "object"
+        }
+       ]
+      },
+      "type": "object"
+     },
+     "interaction_id": {
+      "type": "string"
+     },
+     "option_id": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "interaction_id",
+     "option_id"
+    ],
+    "type": "object"
+   },
+   "name": "answer_question"
+  },
+  {
+   "name": "tasks_in_progress",
+   "description": "Work in progress: unfinished nodes that are running, dormant or owe the user something, with what they run in the background (subagents and shells, each since when it runs); open questions, unread reports, undelivered messages for you, and the machine.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "all": {
+      "type": "boolean",
+      "description": "Add finished and gone nodes"
+     }
+    }
+   }
+  },
+  {
+   "name": "close_request",
+   "description": "Close a Request that needs no Task. State the answer or mark it withdrawn. The answer is the Request's record; if you sent no card, Alondra shows it to the user as one, except for a maintenance message, which gets none.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "request_id": {
+      "type": "string"
+     },
+     "answer": {
+      "type": "string"
+     },
+     "withdrawn": {
+      "type": "boolean"
+     },
+     "title": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "request_id"
+    ]
+   }
+  },
+  {
+   "name": "send",
+   "description": "Send a message to a node; Alondra types it into the node's session (waking it if it is dormant). With task, the message is about that task, which must be the node's own: a node works only on the task it was launched for, and a closed task's node is closed with it.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "node": {
+      "type": "string"
+     },
+     "text": {
+      "type": "string"
+     },
+     "task": {
+      "type": "string",
+      "description": "The id of the task (t-…) the message is about"
+     }
+    },
+    "required": [
+     "node",
+     "text"
+    ]
+   }
+  },
+  {
+   "name": "set_launch_plan",
+   "description": "Replace the launch plan Alondra starts a task with by itself when the node limit has room and everything it depends on is done.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "task_id": {
+      "type": "string"
+     },
+     "launch": {
+      "additionalProperties": false,
+      "description": "How Alondra starts this Task by itself once everything it depends on is done: required when dependencies or stack are set",
+      "properties": {
+       "approach": {
+        "enum": [
+         "solo",
+         "subagents",
+         "workflow"
+        ],
+        "type": "string"
+       },
+       "cwd": {
+        "description": "The folder the node starts in",
+        "type": "string"
+       },
+       "effort": {
+        "enum": [
+         "low",
+         "medium",
+         "high",
+         "xhigh",
+         "max"
+        ],
+        "type": "string"
+       },
+       "mission": {
+        "description": "The node's mission; without it, the task title and the request",
+        "type": "string"
+       },
+       "model": {
+        "description": "Required when the request's effort is auto",
+        "type": "string"
+       },
+       "name": {
+        "description": "The new node's name, with its hierarchy (lumo/phase-c)",
+        "type": "string"
+       },
+       "reason": {
+        "description": "Required when the request's effort is auto",
+        "type": "string"
+       },
+       "role": {
+        "description": "For work split into design, implementation and review",
+        "enum": [
+         "design",
+         "implementation",
+         "review"
+        ],
+        "type": "string"
+       },
+       "tags": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "kind"
+        ],
+        "description": "What the task is: its kind, where it works and its risks. Alondra keeps them with the model chosen and reports results by kind",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "feature",
+           "fix",
+           "refactor",
+           "tests",
+           "docs",
+           "migration",
+           "design",
+           "review",
+           "release",
+           "research"
+          ]
+         },
+         "areas": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "enum": [
+            "ui",
+            "daemon",
+            "data",
+            "build"
+           ]
+          }
+         },
+         "risks": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "enum": [
+            "concurrency",
+            "security",
+            "data_migration",
+            "unclear_spec",
+            "user_visible"
+           ]
+          },
+          "description": "concurrency, security and data_migration call for the strongest model for the kind"
+         }
+        }
+       }
+      },
+      "required": [
+       "name",
+       "cwd"
+      ],
+      "type": "object"
+     }
+    },
+    "required": [
+     "task_id",
+     "launch"
+    ]
+   }
+  },
+  {
+   "name": "machine",
+   "description": "The models you choose from (Available models: each model of an enabled account with its efforts, the accounts' margin, its sheet and Alondra's measured results), the public evidence of each sheet, the account catalogs and profiles; machine capacity (memory, load, CPU, disk) and the subscription's usage: the week, today against its slice, and whether today is over pace.",
+   "inputSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  }
+ ]
+}

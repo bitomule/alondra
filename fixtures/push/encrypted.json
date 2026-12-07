@@ -1,0 +1,69 @@
+{
+  "apns": {
+    "alondra": {
+      "envelope": {
+        "ciphertext": "foTf2v-NcW85BbNoOrI9HFNk1reukRgXbpmd38LYqQKqQ-1RoEN5H33RRCa0vI7E2omlmz4XU1jA2KWqwzsITTRetdwb1jWw0oRCkc58hoUHvdfVzWfzZmMjQFN5TjKxgwPJg5EXsiTlNueG_bY5YoAR_3UXqm1EMYHe2bjm8J7vaPK3M2jFPvk1R8wsNxwFwMEAOdB37uOf37qgIqocizwdVmqjJZlYlcnLimU-TFUAQco-or2s9lQ5kw2WsxlSmUOWwtASv0L7Gt4_oDjer5t28iUHGQ_pJbgxHDRz58vn24zUXYLLlqn7u9UItwq4H94nGLa9ocSEBC4yYTa_AcTduFoRC1jRSq8xWJU23AmK8G48DjN9zTHp57S4ImJ3B4Sk578dWybWQKqGaXf6fVx-r64OMxaSTGwO5MiEgT1LOFHaUpgHQGg7OlByu6eM86bSvaHiCchWbzyg2_IK55cSYus73x59fPye-76buofW-Xp0z_93xO-UXPBjoO8PZK6tVk0iTHVN23xnG4fRH4XA2Oq6Od27PNRlP1rTqZaaGECuFv5Eo-cM27L8wee9Vo4KSNXUX1WWFX3L72zg6DXaKaKik3cOOvS1KfI1Ljgmr7ZEkZ18vWoB5zDhUS2RQGJJYG_ja4QDXPDG9vsON9Ycm3T4aDFFC09X_ev_UZKt-Z5YbvrDifJrlzmWHSc1LeTP5xbCsq5ZknDA-fOeU_pF_zUDATBIAQjSRfiN6GKLrBNnnpjg7gEtEBpGaX224sAH9L1w424ewf4KPrZLF_AzJfHmifXIENvD2VltsZIsmARtp8WRvTQtU7IALIUx75knUMJ50uFn8oX2BvY4wMq4EXgVvQWAH4dJrTzlJEa7a1oemy48uLDdDjxzcSAF4_ZZrEeGyPmKR2ihr-_cEmjFI4L003huKBY_DwrdpGq2w2NtLDTBNIB27ZhSjbC40aI8PIb1bayKFqEtJ4umALfWhUlMU4jKzDl8fReWLaVvyDPf3IRU-D7nhsN44Tc99JZQX7Ju2jhI0GNHGp0ztUQ0SQSE",
+        "ephemeral_key": "BPC5_1syxuzzWn0BOJcr9QlhDUApJ_Z9skPkA8yeXwzuh7KCs-9NyDcyTkVecWK_0vXQQ-nKDyqJsqUjCAqKQmc",
+        "expires_at_ms": 1793253926164,
+        "kind": "push",
+        "nonce": "bB7ySMj7UFc8ezrH",
+        "recipient": "phone-fixture",
+        "request_id": "IFRpFAuNMv1KBS37RaX_Wg",
+        "route": "mac-fixture",
+        "sender": "mac-fixture",
+        "signature": "vbe2r2ODN7kJuYhkj0yigVq3kbMyEDecwk3ym6o0MjVyYinJzNP-1o5Q2JpsPTqI25kvm_19huz81nxpuLugrw",
+        "v": 1
+      },
+      "push_binding": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc"
+    },
+    "aps": {
+      "alert": {
+        "body": "Nueva actividad",
+        "title": "Alondra"
+      },
+      "mutable-content": 1
+    }
+  },
+  "device_agreement_private_key": "UlJSUlJSUlJSUlJSUlJSUlJSUlJSUlJSUlJSUlJSUlI",
+  "device_id": "phone-fixture",
+  "mac_id": "mac-fixture",
+  "mac_signing_public_key": "mmUXPUigoMcG7uwqda4fVnk76Yiy1Afpp9Orp1dKnqUQHazqrfQrZhVDo1Pk9QXsQSgd-FNf7MWRLqOe1rUFaA",
+  "payload": {
+    "alondra": {
+      "actions": [
+        {
+          "id": "ans:c92d0a11-7c47-4c47-b42b-36b8f22f5120@1",
+          "label": "★ Yes",
+          "option": "yes"
+        },
+        {
+          "id": "ans:c92d0a11-7c47-4c47-b42b-36b8f22f5120@1",
+          "label": "Request changes",
+          "option": "changes"
+        },
+        {
+          "id": "reply:c92d0a11-7c47-4c47-b42b-36b8f22f5120@1",
+          "label": "Responder",
+          "placeholder": "Responder a Split the parser…",
+          "text": true
+        }
+      ],
+      "card": "c92d0a11-7c47-4c47-b42b-36b8f22f5120",
+      "data_epoch": "fixture-epoch",
+      "kind": "question",
+      "protocol": 1
+    },
+    "aps": {
+      "alert": {
+        "body": "The lexer split is ready and its tests pass.",
+        "title": "Merge the question parser?"
+      },
+      "badge": 4,
+      "category": "ALONDRA_PUSH",
+      "interruption-level": "active",
+      "mutable-content": 1,
+      "sound": "default",
+      "thread-id": "task-a"
+    }
+  }
+}

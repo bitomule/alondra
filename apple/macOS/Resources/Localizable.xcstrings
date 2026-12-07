@@ -1,0 +1,2002 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Allow Local Network access for Alondra in iPhone Settings, then try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Permite el acceso a la red local de Alondra en los Ajustes del iPhone y vuelve a intentarlo."}}}},
+    "Alondra’s relay": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Relay de Alondra"}}}},
+    "Alerts on your Mac": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Avisos en tu Mac"}}}},
+    "Live Activity key on your Mac": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Clave de la actividad en directo en tu Mac"}}}},
+    "Connection unavailable. Retrying automatically…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No hay conexión. Se reintentará automáticamente…"}}}},
+    "Waiting for your Mac to finish linking with the relay. Retrying automatically…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Esperando a que tu Mac termine de vincularse con el relay. Se reintentará automáticamente…"}}}},
+    "Updating notification preferences. Retrying automatically…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Actualizando las preferencias de los avisos. Se reintentará automáticamente…"}}}},
+    "Registration is temporarily delayed. Retrying automatically…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El registro se ha retrasado temporalmente. Se reintentará automáticamente…"}}}},
+    "Sign in again in Settings to restore registration.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Vuelve a iniciar sesión desde Ajustes para restablecer el registro."}}}},
+    "Link this iPhone again in Settings and approve it in Alondra on your Mac.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Vuelve a vincular este iPhone desde Ajustes y apruébalo en Alondra en tu Mac."}}}},
+    "Update Alondra on your Mac and iPhone, then try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Actualiza Alondra en tu Mac y en tu iPhone y vuelve a intentarlo."}}}},
+    "Check this iPhone’s approval in Alondra on your Mac. If it is approved, run alondra report on your Mac.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Comprueba que este iPhone está aprobado en Alondra en tu Mac. Si lo está, ejecuta alondra report en tu Mac."}}}},
+    "Update Alondra on this iPhone. If it still fails, run alondra report on your Mac.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Actualiza Alondra en este iPhone. Si sigue fallando, ejecuta alondra report en tu Mac."}}}},
+    "Account connected": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Cuenta conectada"}}}},
+    "Removed from the web": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Quitado desde la web"}}}},
+    "removed from the web": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "quitado desde la web"}}}},
+    "This device was removed from your Alondra account on the web. Pair it again to reconnect away from home.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Este dispositivo se quitó de tu cuenta de Alondra desde la web. Vuelve a vincularlo para conectar fuera de casa."}}}},
+    "Link Again": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Volver a vincular"}}}},
+    "Its settings can’t be read right now. Alondra keeps trying.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Ahora no se pueden leer sus ajustes. Alondra lo sigue intentando."}}}},
+    "Licenses": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Licencias"}}}},
+    "Elastic License 2.0": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Elastic License 2.0"}}}},
+    "You can use, copy, modify and share Alondra. You can’t offer it to others as a hosted service.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Puedes usar, copiar, modificar y compartir Alondra. No puedes ofrecerla a otros como servicio gestionado."}}}},
+    "The Alondra name and logo are not licensed.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El nombre y el logotipo de Alondra no tienen licencia."}}}},
+    "Third-party software": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Software de terceros"}}}},
+    "License": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Licencia"}}}},
+    "Open-source packages linked into the apps, each under its own license.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Paquetes de código abierto incluidos en las apps, cada uno con su propia licencia."}}}},
+    "Share": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Compartir"}}}},
+    "Couldn’t download it from your Mac · Retry": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No se pudo descargar desde tu Mac · Reintentar"}}}},
+    "This file is no longer on your Mac as the card names it": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Este archivo ya no está en tu Mac tal como lo nombra la tarjeta"}}}},
+    "Image, %@, %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Imagen, %1$@, %2$@"}}}},
+    "Opens it full screen": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "La abre a pantalla completa"}}}},
+    "Downloading %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Descargando %@"}}}},
+    "Download and play · %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Descargar y reproducir · %@"}}}},
+    "Video, %@, %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Vídeo, %1$@, %2$@"}}}},
+    "Downloads it from your Mac and plays it": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Lo descarga desde tu Mac y lo reproduce"}}}},
+    "Stop": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Detener"}}}},
+    "Downloading…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Descargando…"}}}},
+    "Play %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Reproducir %@"}}}},
+    "Opens it with Quick Look": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Lo abre con Vista rápida"}}}},
+    "Optional": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Opcional"}}}},
+    "Choose…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Elige…"}}}},
+    "Fill in %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Rellena %@"}}}},
+    "Check %@: it is outside what it allows": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Revisa %@: está fuera de lo que admite"}}}},
+    "%@ to %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "De %1$@ a %2$@"}}}},
+    "At least %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Al menos %@"}}}},
+    "At most %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Como mucho %@"}}}},
+    "Alondra on your Mac could not do it.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Alondra en tu Mac no pudo hacerlo."}}}},
+    "Send a crash report": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Enviar informe de fallo"}}}},
+    "Logs of your Mac with everything private left out. You see all of it before it is sent.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Logs de tu Mac con todo lo privado fuera. Lo ves entero antes de enviarlo."}}}},
+    "Collecting the report: the logs, the tasks and the nodes of the last hours…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Recogiendo el informe: los logs, las tareas y los nodos de las últimas horas…"}}}},
+    "Nothing leaves your Mac until you say so.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No sale nada de tu Mac hasta que lo digas."}}}},
+    "Open the issue": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Abrir el issue"}}}},
+    "It stays on your Mac.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Se queda en tu Mac."}}}},
+    "To send it later, run alondra report send %@ on your Mac.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Para enviarlo luego, ejecuta alondra report send %@ en tu Mac."}}}},
+    "Nothing was sent; it stays on your Mac. To send it later, run alondra report send %@ on your Mac.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No se ha enviado nada; se queda en tu Mac. Para enviarlo luego, ejecuta alondra report send %@ en tu Mac."}}}},
+    "Crash report": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Informe de fallo"}}}},
+    "What happened?": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "¿Qué pasó?"}}}},
+    "Prepare the report": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Preparar el informe"}}}},
+    "Optional. It goes exactly as you write it, and anyone who sees the report can read it. Your Mac then collects its logs, tasks and nodes of the last 72 hours with everything private left out, and shows you all of it before anything is sent.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Opcional. Va tal cual lo escribas, y cualquiera que vea el informe podrá leerlo. Después tu Mac recoge sus logs, tareas y nodos de las últimas 72 horas con todo lo privado fuera, y te lo enseña entero antes de enviar nada."}}}},
+    "Last %lld hours": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Últimas %lld horas"}}}},
+    "Nothing written": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No escribiste nada"}}}},
+    "Nothing has left your Mac yet.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Todavía no ha salido nada de tu Mac."}}}},
+    "Files": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Ficheros"}}}},
+    "Open any file to see it whole, exactly as it would be sent.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Abre cualquier fichero para verlo entero, tal cual se enviaría."}}}},
+    "Left out": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Fuera del informe"}}}},
+    "The final check found nothing private.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "La comprobación final no encontró nada privado."}}}},
+    "This is exactly what is sent. Anyone with the link of its issue will be able to read it, also what you wrote in “What happened?”, which goes as you wrote it.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Esto es exactamente lo que se envía. Cualquiera con el enlace del issue podrá leerlo, también lo que escribiste en «¿Qué pasó?», que va tal cual."}}}},
+    "The report cannot leave your Mac; the final check found:": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El informe no puede salir de tu Mac; la comprobación final encontró:"}}}},
+    "%@, line %lld: %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "%1$@, línea %2$lld: %3$@"}}}},
+    "Sending it to %@…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Enviándolo a %@…"}}}},
+    "Yes, send it": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Sí, enviarlo"}}}},
+    "No, keep it on this Mac": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No, que se quede en este Mac"}}}},
+    "Send it to %@? Anyone who sees its issue will be able to read it.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "¿Lo envío a %@? Cualquiera que vea el issue podrá leerlo."}}}},
+    "No report repository is set up, so the report stays on your Mac.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No hay ningún repositorio de informes configurado, así que el informe se queda en tu Mac."}}}},
+    "New report": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Nuevo informe"}}}},
+    "log lines no template of the code has": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "líneas del log que no son de ninguna plantilla del código"}}}},
+    "lifecycle events it could not read": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "eventos del ciclo de vida que no pudo leer"}}}},
+    "SDK hosts with a name it does not know": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "hosts del SDK con un nombre que no conoce"}}}},
+    "SDK host frames it could not read": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "mensajes del host del SDK que no pudo leer"}}}},
+    "SDK host frames of a type it does not know": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "mensajes del host del SDK de un tipo que no conoce"}}}},
+    "cut to fit in 5 MB: the oldest %lld lines of %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "recortado para que quepa en 5 MB: las %1$lld líneas más antiguas de %2$@"}}}},
+    "Alondra’s service is not answering: open Terminal and run alondra report.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El servicio de Alondra no responde: abre Terminal y ejecuta alondra report."}}}},
+    "Your Mac is not answering: run alondra report on it.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac no responde: ejecuta alondra report en él."}}}},
+    "Alondra on your Mac answered with something that is not a report.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Alondra en tu Mac respondió algo que no es un informe."}}}},
+    "%lld new cards": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld new"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld new"}}}}}, "es": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld nueva"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld nuevas"}}}}}}},
+    "Shows the first card that arrived while you were reading": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Muestra la primera tarjeta que llegó mientras leías"}}}},
+    "MCP servers": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Servidores MCP"}}}},
+    "Metrics": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Métricas"}}}},
+    "Update Alondra to use this": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Actualiza Alondra para usar esto"}}}},
+    "Update Alondra to see this": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Actualiza Alondra para ver esto"}}}},
+    "Waiting to send": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Esperando para enviar"}}}},
+    "Uploading attachments…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Subiendo adjuntos…"}}}},
+    "Sending…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Enviando…"}}}},
+    "Not confirmed yet · Retrying…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Sin confirmar · Reintentando…"}}}},
+    "Not sent": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No enviada"}}}},
+    "Queued": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "En cola"}}}},
+    "Loading options…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Cargando opciones…"}}}},
+    "Discard": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Descartar"}}}},
+    "Changes the options for this request": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Cambia las opciones de esta solicitud"}}}},
+    "Pending Requests": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Solicitudes pendientes"}}}},
+    "Ask for Something New": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Pide algo nuevo"}}}},
+    "Send (⌘↩)": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Enviar (⌘↩)"}}}},
+    "What do you want done? Describe it as you would to someone on the team.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "¿Qué quieres que se haga? Descríbelo como se lo contarías a alguien del equipo."}}}},
+    "Alondra picks the project": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Alondra elige el proyecto"}}}},
+    "Connection measurements": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Medidas de conexión"}}}},
+    "No requests measured yet.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Aún no hay peticiones medidas."}}}},
+    "Share measurements": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Compartir medidas"}}}},
+    "Clear measurements": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Borrar medidas"}}}},
+    "How long each request to your Macs took, by path and network. Only times and paths are kept, nothing about your work.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Cuánto tardó cada petición a tus Macs, por ruta y red. Solo se guardan tiempos y rutas, nada de tu trabajo."}}}},
+    "Direct connection": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Conexión directa"}}}},
+    "Live relay": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Relay en vivo"}}}},
+    "Opening the connection": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Abrir la conexión"}}}},
+    "Opening the connection in the background": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Abrir la conexión en segundo plano"}}}},
+    "Live updates · %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Actualizaciones en directo · %@"}}}},
+    "No answer": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Sin respuesta"}}}},
+    "%@ · %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "%@ · %@"}}}},
+    "Wi-Fi": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Wi-Fi"}}}},
+    "Mobile data": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Datos móviles"}}}},
+    "Ethernet": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Ethernet"}}}},
+    "Offline": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Sin conexión"}}}},
+    "Other network": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Otra red"}}}},
+    "%lld failed": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "%lld con error"}}}},
+    "%lld ms · p90 %lld ms": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "%lld ms · p90 %lld ms"}}}},
+    "%lld connections": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld connection"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld connections"}}}}}, "es": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld conexión"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld conexiones"}}}}}}},
+    "%lld requests": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld request"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld requests"}}}}}, "es": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld petición"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld peticiones"}}}}}}},
+    "Connecting…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Conectando…"}}}},
+    "Couldn’t load this": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No se pudo cargar"}}}},
+    "Your Mac hasn’t confirmed your answer to “%@”.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac aún no ha confirmado tu respuesta a «%@»."}}}},
+    "Your Mac hasn’t confirmed an answer.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac aún no ha confirmado una respuesta."}}}},
+    "Couldn’t send · Retrying…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No se pudo enviar · Reintentando…"}}}},
+    "Your Mac hasn’t confirmed it yet · Retrying…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac aún no lo ha confirmado · Reintentando…"}}}},
+    "Retry now": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Reintentar ahora"}}}},
+    "Permissions allowed always": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Permisos permitidos siempre"}}}},
+    "Nodes in each repo run these commands without asking. Remove one and the next call asks again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Los nodos de cada repo ejecutan estos comandos sin preguntar. Si quitas uno, la siguiente llamada vuelve a preguntar."}}}},
+    "Your Mac didn’t remove the permission. Try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac no ha quitado el permiso. Inténtalo de nuevo."}}}},
+    "Your Mac didn’t remove the permission.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac no ha quitado el permiso."}}}},
+    "Your Mac didn’t get the new folder. Try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac no ha recibido la carpeta nueva. Vuelve a intentarlo."}}}},
+    "Your Mac couldn’t open this folder.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac no ha podido abrir esta carpeta."}}}},
+    "%lld repos": {"localizations": {"en": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld repo"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld repos"}}}}}, "es": {"variations": {"plural": {"one": {"stringUnit": {"state": "translated", "value": "%lld repo"}}, "other": {"stringUnit": {"state": "translated", "value": "%lld repos"}}}}}}},
+    "Other…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Otra carpeta…"}}}},
+    "Projects folder": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Carpeta de proyectos"}}}},
+    "Notifications and access away from home": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Notificaciones y acceso fuera de casa"}}}},
+    "On": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Activado"}}}},
+    "Off": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Desactivado"}}}},
+    "Without it you only get updates while the app is open on the same Wi-Fi.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Sin esto solo ves novedades con la app abierta en la misma wifi."}}}},
+    "To change it, run `alondra relay` on this Mac.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Para cambiarlo, ejecuta `alondra relay` en este Mac."}}}},
+    "Use This Folder": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Usar esta carpeta"}}}},
+    "This Mac’s settings": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Ajustes de este Mac"}}}},
+    "This Mac’s Settings…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Ajustes de este Mac…"}}}},
+    "Install it with Homebrew (`brew install bitomule/tap/alondra`), then run `alondra` once. This window connects as soon as it answers.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Instálalo con Homebrew (`brew install bitomule/tap/alondra`) y ejecuta `alondra` una vez. Esta ventana se conecta en cuanto responda."}}}},
+    "Install it with Homebrew, then run it once:": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Instálalo con Homebrew y ejecútalo una vez:"}}}},
+    "This window connects as soon as it answers.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Esta ventana se conecta en cuanto responda."}}}},
+    "Used %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Usado %@"}}}},
+    "Not used yet": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Sin uso todavía"}}}},
+    "Change": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Cambiar"}}}},
+    "How many nodes work at the same time on the Mac. The rest wait their turn.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Cuántos nodos trabajan a la vez en el Mac. Los demás esperan su turno."}}}},
+    "Your Mac didn’t get the new limit. Try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El nuevo límite no llegó a tu Mac. Vuelve a probar."}}}},
+    "Your Mac didn’t take the new limit.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac no aceptó el nuevo límite."}}}},
+    "Nodes at once: %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Nodos a la vez: %@"}}}},
+    "How the Mac merges a PR when you press its button or it merges on its own. If a repository doesn’t allow this method, it uses the first one the repository allows.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Cómo hace el Mac el merge de una PR cuando pulsas su botón o cuando la mergea solo. Si un repositorio no permite este modo, usa el primero que sí permite."}}}},
+    "Your Mac didn’t take the new merge method.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac no aceptó el nuevo modo de merge."}}}},
+    "Your Mac didn’t get the new merge method. Try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El nuevo modo de merge no llegó a tu Mac. Vuelve a probar."}}}},
+    "How a node brings main into its PR’s branch when the PR has conflicts. With rebase it pushes with --force-with-lease, only to its own task’s branch; if the rebase gets hard, it merges that once and says so.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Cómo trae un nodo main a la rama de su PR cuando la PR tiene conflictos. Con rebase sube con --force-with-lease, solo a la rama de su propia tarea; si el rebase se complica, hace merge esa vez y lo dice."}}}},
+    "Your Mac didn’t take the new way to update branches.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac no aceptó el nuevo modo de actualizar la rama."}}}},
+    "Your Mac didn’t get the new way to update branches. Try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El nuevo modo de actualizar la rama no llegó a tu Mac. Vuelve a probar."}}}},
+    "Copy": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Copiar"}}}},
+    "Copied": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Copiado"}}}},
+    "Copies the whole block": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Copia el bloque entero"}}}},
+    "This %@ is no longer paired with “%@”": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Este %1$@ ya no está emparejado con “%2$@”"}}}},
+    "This %@ is no longer paired with your Mac": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Este %@ ya no está emparejado con tu Mac"}}}},
+    "There’s a Mac with this name but a different identity. Pair it again only if you reinstalled that Mac.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Hay un Mac con este nombre pero con otra identidad. Vuelve a emparejarlo solo si reinstalaste ese Mac."}}}},
+    "Pair it again to keep using it.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Vuelve a emparejarlo para seguir usándolo."}}}},
+    "Pair Again": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Emparejar de nuevo"}}}},
+    "Alondra needs your local network": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Alondra necesita tu red local"}}}},
+    "To find the Macs on this Wi-Fi, iOS will ask whether Alondra may use your local network. Alondra only talks to your Macs, always encrypted.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Para encontrar los Mac de esta wifi, iOS te preguntará si Alondra puede usar tu red local. Alondra solo habla con tus Mac, y siempre cifrado."}}}},
+    "To find the other Macs on this Wi-Fi, macOS will ask whether Alondra may use your local network. Alondra only talks to your Macs, always encrypted.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Para encontrar los otros Mac de esta wifi, macOS te preguntará si Alondra puede usar tu red local. Alondra solo habla con tus Mac, y siempre cifrado."}}}},
+    "Local network access is off": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El acceso a la red local está desactivado"}}}},
+    "Alondra can’t look for your Macs until you turn on Local Network for it in Settings.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Alondra no puede buscar tus Mac hasta que actives Red local para Alondra en Ajustes."}}}},
+    "Alondra can’t look for other Macs until you turn on Local Network for it in System Settings.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Alondra no puede buscar otros Mac hasta que actives Red local para Alondra en Ajustes del Sistema."}}}},
+    "Open System Settings": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Abrir Ajustes del Sistema"}}}},
+    "It doesn’t answer on this network: check that it’s on and on the same network. Alondra reconnects as soon as it answers; to reach it away from home, turn on Tailscale on both.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No responde en esta red: comprueba que está encendido y en la misma red. Alondra se reconecta en cuanto responda; para llegar a él fuera de casa, activa Tailscale en los dos."}}}},
+    "That’s this Mac. Pick another one.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Ese es este Mac. Elige otro."}}}},
+    "This device only connects to that address securely. Use the Mac’s IP address, like 192.168.1.20 or 100.101.2.3, or its name ending in .ts.net.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Este dispositivo solo se conecta a esa dirección de forma segura. Usa la IP del Mac, como 192.168.1.20 o 100.101.2.3, o su nombre terminado en .ts.net."}}}},
+    "On this Mac": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "En este Mac"}}}},
+    "On the local network": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "En la red local"}}}},
+    "Via Tailscale": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Por Tailscale"}}}},
+    "Via the relay": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Por el relay"}}}},
+    "This Mac": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Este Mac"}}}},
+    "The Mac didn’t allow this device.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El Mac no ha permitido este dispositivo."}}}},
+    "The request expired before the Mac answered. Try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "La petición caducó antes de que el Mac respondiera. Vuelve a intentarlo."}}}},
+    "The Mac has too many requests right now. Try again in a few minutes.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El Mac tiene demasiadas peticiones ahora mismo. Vuelve a intentarlo en unos minutos."}}}},
+    "Can’t reach that Mac. Check that it’s on and on this network.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No se puede llegar a ese Mac. Comprueba que está encendido y en esta red."}}}},
+    "Alondra couldn’t pair with that Mac. Try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Alondra no ha podido emparejarse con ese Mac. Vuelve a intentarlo."}}}},
+    "Pairing was cancelled.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Se ha cancelado el emparejamiento."}}}},
+    "This Mac is already linked. Select it in Settings.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Este Mac ya está vinculado. Selecciónalo en Ajustes."}}}},
+    "Find your Mac.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Busca tu Mac."}}}},
+    "Same code on both?": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "¿El mismo código en los dos?"}}}},
+    "Macs running Alondra on this Wi-Fi appear here. No account needed.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Aquí aparecen los Mac de esta wifi que usan Alondra. No hace falta cuenta."}}}},
+    "Your Mac asks whether to allow this iPhone. Allow it only if it shows this same code.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac pregunta si permite este iPhone. Permítelo solo si muestra este mismo código."}}}},
+    "Find": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Buscar"}}}},
+    "Compare": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Comparar"}}}},
+    "Access from anywhere": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Acceder desde cualquier sitio"}}}},
+    "Connecting to %@…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Conectando con %@…"}}}},
+    "Check the code on %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Comprueba el código en %@"}}}},
+    "Looking for Macs on this network…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Buscando Mac en esta red…"}}}},
+    "Linked": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Vinculado"}}}},
+    "Add by address": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Añadir por dirección"}}}},
+    "For a Mac on Tailscale or another network, type its address.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Para un Mac en Tailscale o en otra red, escribe su dirección."}}}},
+    "192.168.1.20 or studio.tailnet.ts.net": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "192.168.1.20 o studio.tailnet.ts.net"}}}},
+    "Find a Mac on this network": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Buscar un Mac en esta red"}}}},
+    "Find a Mac on this network instead": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Buscar un Mac en esta red"}}}},
+    "Use an account instead": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Usar una cuenta"}}}},
+    "That Mac asks whether to allow this one. Allow it only if it shows this same code.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Ese Mac pregunta si permite este. Permítelo solo si muestra este mismo código."}}}},
+    "Waiting for the other Mac…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Esperando al otro Mac…"}}}},
+    "Add a Mac": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Añadir un Mac"}}}},
+    "Forget": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Olvidar"}}}},
+    "Forget Mac": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Olvidar Mac"}}}},
+    "Forget this Mac?": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "¿Olvidar este Mac?"}}}},
+    "Forget This Mac": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Olvidar este Mac"}}}},
+    "This iPhone deletes its keys for this Mac. To use it again, find it and pair it again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Este iPhone borra sus claves para este Mac. Para volver a usarlo, búscalo y vuelve a emparejarlo."}}}},
+    "This Mac deletes its keys for the other Mac. To use it again, find it and pair it again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Este Mac borra sus claves para el otro Mac. Para volver a usarlo, búscalo y vuelve a emparejarlo."}}}},
+    "Alondra couldn’t forget this Mac. Try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Alondra no ha podido olvidar este Mac. Vuelve a intentarlo."}}}},
+    "Macs": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Macs"}}}},
+    "Devices that can use this Mac": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Dispositivos que pueden usar este Mac"}}}},
+    "No other device can use this Mac yet.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Todavía ningún otro dispositivo puede usar este Mac."}}}},
+    "Revoking a device cuts it off on every path at once.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Revocar un dispositivo le corta el acceso por todas las vías a la vez."}}}},
+    "Revoke": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Revocar"}}}},
+    "Revoke this device?": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "¿Revocar este dispositivo?"}}}},
+    "It loses access to this Mac at once, on the local network and through the relay.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Pierde el acceso a este Mac al momento, en la red local y por el relay."}}}},
+    "Alondra couldn’t read the devices of this Mac.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Alondra no ha podido leer los dispositivos de este Mac."}}}},
+    "Alondra couldn’t revoke this device. Try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Alondra no ha podido revocar este dispositivo. Vuelve a intentarlo."}}}},
+    "Allow": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Permitir"}}}},
+    "Deny": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Denegar"}}}},
+    "A device wants to use Alondra": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Un dispositivo quiere usar Alondra"}}}},
+    "Allow “%@” only if its screen shows this same code.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Permite «%@» solo si su pantalla muestra este mismo código."}}}},
+    "Allow “%@” to use Alondra?": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "¿Permitir que «%@» use Alondra?"}}}},
+    "Code %@. Allow it only if the device shows the same code.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Código %@. Permítelo solo si el dispositivo muestra el mismo código."}}}},
+    "The Mac didn’t take that answer. The request may have expired.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El Mac no ha aceptado esa respuesta. Puede que la petición haya caducado."}}}},
+    "Two linked Macs look like the same Mac. Remove one in Settings and link it again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Dos Macs vinculados parecen el mismo Mac. Quita uno en Ajustes y vuelve a vincularlo."}}}},
+    "Signing out didn’t finish. Finish signing out to continue.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No se pudo terminar de cerrar sesión. Termina de cerrar sesión para continuar."}}}},
+    "Your session couldn’t be renewed. Sign out and sign in again to reconnect.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No se pudo renovar tu sesión. Cierra sesión y vuelve a iniciarla para reconectar."}}}},
+    "Your account is busy with another step. Try again in a moment.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu cuenta está terminando otro paso. Inténtalo de nuevo en un momento."}}}},
+    "The sign-in service isn’t working right now. Try again later.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El servicio de inicio de sesión no funciona ahora mismo. Inténtalo más tarde."}}}},
+    "The sign-in service isn’t answering. Alondra keeps trying.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El servicio de inicio de sesión no responde. Alondra lo sigue intentando."}}}},
+    "This device couldn’t read its saved sign-in. Restart the app and try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Este dispositivo no pudo leer su inicio de sesión guardado. Reinicia la app e inténtalo de nuevo."}}}},
+    "Sign-in couldn’t be completed. Try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No se pudo completar el inicio de sesión. Inténtalo de nuevo."}}}},
+    "This QR code isn’t from Alondra. Scan the code your Mac shows.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Este código QR no es de Alondra. Escanea el código que muestra tu Mac."}}}},
+    "This QR code has expired. Show a new one on your Mac and scan it.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Este código QR ha caducado. Muestra uno nuevo en tu Mac y escanéalo."}}}},
+    "Linking didn’t finish. Show a new QR code on your Mac and scan it again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "La vinculación no terminó. Muestra un código QR nuevo en tu Mac y vuelve a escanearlo."}}}},
+    "Alondra can’t use this device’s storage": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Alondra no puede usar el almacenamiento de este dispositivo"}}}},
+    "storage problem on this device": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "problema de almacenamiento en este dispositivo"}}}},
+    "This isn’t a connection problem: your Mac and your pairing are fine. Free up some space on this device, then try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No es un problema de conexión: tu Mac y el emparejamiento están bien. Libera algo de espacio en este dispositivo y vuelve a intentarlo."}}}},
+    "Your Mac didn’t confirm some answers": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac no confirmó algunas respuestas"}}}},
+    "Alondra couldn’t read the answers this device was still sending, so it set them aside instead of sending them again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Alondra no pudo leer las respuestas que este dispositivo aún estaba enviando, así que las ha apartado en vez de volver a enviarlas."}}}},
+    "Any card you answered that’s waiting again needs a new answer.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Cualquier tarjeta que respondiste y vuelve a estar esperando necesita una respuesta nueva."}}}},
+    "None of those cards is waiting for you anymore.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Ninguna de esas tarjetas te sigue esperando."}}}},
+    "One of those cards is waiting for you again: answer it once more.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Una de esas tarjetas vuelve a esperarte: respóndela otra vez."}}}},
+    "%lld of those cards are waiting for you again: answer them once more.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "%lld de esas tarjetas vuelven a esperarte: respóndelas otra vez."}}}},
+    "Nor did it confirm what else you sent from this device just before; check it on your Mac.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tampoco confirmó lo demás que enviaste desde este dispositivo justo antes; revísalo en tu Mac."}}}},
+    "Hides this notice": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Oculta este aviso"}}}},
+    "Signing out didn’t finish": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No se pudo terminar de cerrar sesión"}}}},
+    "Alondra couldn’t finish signing this device out. Finish signing out, then sign in again to reconnect.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Alondra no pudo terminar de cerrar la sesión de este dispositivo. Termina de cerrar sesión y vuelve a iniciarla para reconectar."}}}},
+    "Finish Signing Out": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Terminar de cerrar sesión"}}}},
+    "Something went wrong. Try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Algo ha fallado. Inténtalo de nuevo."}}}},
+    "Your notification settings couldn’t be saved. Try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No se pudieron guardar tus ajustes de notificaciones. Inténtalo de nuevo."}}}},
+    "Off · Open Settings": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Desactivados · Abrir Ajustes"}}}},
+    "You can reply, allow or approve from the Lock Screen.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Puedes responder, permitir o aprobar desde la pantalla bloqueada."}}}},
+    "Server": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Servidor"}}}},
+    "Nothing selected": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Nada seleccionado"}}}},
+    "Choose something in the sidebar.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Elige algo en la barra lateral."}}}},
+    "No results": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Sin resultados"}}}},
+    "Search results": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Resultados de la búsqueda"}}}},
+    "More…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Más…"}}}},
+    "Show the details": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Ver los detalles"}}}},
+    "Reply to the node…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Responder al nodo…"}}}},
+    "Send the reply": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Enviar la respuesta"}}}},
+    "The node replaces this card with a clearer one.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El nodo sustituirá esta tarjeta por otra más clara."}}}},
+    "What should it clarify? (optional)": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "¿Qué debería aclarar? (opcional)"}}}},
+    "What should it clarify?": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "¿Qué debería aclarar?"}}}},
+    "Request clarification": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Pedir aclaración"}}}},
+    "Show %lld more": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Mostrar %lld más"}}}},
+    "Hides them": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Las oculta"}}}},
+    "Shows them": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Las muestra"}}}},
+    "Advanced": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Avanzado"}}}},
+    "Anchor": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Ancla"}}}},
+    "Ask for new work (⌘N)": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Pedir trabajo nuevo (⌘N)"}}}},
+    "Cancelling connection…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Cancelando la conexión…"}}}},
+    "Choose an issue": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Elige una incidencia"}}}},
+    "Everything here is sample data. Actions stay in memory and never reach a real account.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Todo lo de aquí son datos de ejemplo. Las acciones se quedan en memoria y nunca llegan a una cuenta real."}}}},
+    "Opening workspace…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Abriendo el espacio de trabajo…"}}}},
+    "Remove": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Quitar"}}}},
+    "Your comments": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tus comentarios"}}}},
+    "Couldn’t reach your Mac. Open Alondra to answer.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No se pudo llegar a tu Mac. Abre Alondra para responder."}}}},
+    "Service is no longer active": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El servicio ya no está activo"}}}},
+    "Choose a non-empty file no larger than 20 MiB.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Elige un archivo que no esté vacío y no supere los 20 MiB."}}}},
+    "The Mac didn’t confirm it. Try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El Mac no lo ha confirmado. Inténtalo de nuevo."}}}},
+    "Alondra couldn’t prepare this request.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Alondra no ha podido preparar esta petición."}}}},
+    "The attachment could not be loaded.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No se pudo cargar el adjunto."}}}},
+    "Attachments": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Adjuntos"}}}},
+    "Add files": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Añadir archivos"}}}},
+    "Add photos": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Añadir fotos"}}}},
+    "Importing…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Importando…"}}}},
+    "Waiting to upload": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Esperando para subir"}}}},
+    "Uploading…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Subiendo…"}}}},
+    "Ready": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Listo"}}}},
+    "Retry upload": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Reintentar subida"}}}},
+    "Continue with selected files": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Continuar con los archivos seleccionados"}}}},
+    "Content is truncated.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El contenido está recortado."}}}},
+    "Couldn’t load the sidebar": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No se pudo cargar la barra lateral"}}}},
+    "Couldn’t load content": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No se pudo cargar el contenido"}}}},
+    "Filter issues": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Filtrar incidencias"}}}},
+    "Issues": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Incidencias"}}}},
+    "Action completed": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Acción completada"}}}},
+    "Action failed": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No se pudo completar la acción"}}}},
+    "Sent": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Enviado"}}}},
+    "Choose an option": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Elige una opción"}}}},
+    "Enter a response": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Escribe una respuesta"}}}},
+    "This changed": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Esto ha cambiado"}}}},
+    "Your Mac didn’t confirm it. It may have arrived: try again and it won’t be done twice.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac no lo confirmó. Puede que llegara: vuelve a intentarlo y no se hará dos veces."}}}},
+    "Your Mac’s data was reset, so this answer no longer applies.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Los datos de tu Mac se reiniciaron, así que esta respuesta ya no aplica."}}}},
+    "Your Mac already had this answer.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac ya tenía esta respuesta."}}}},
+    "Alondra couldn’t save this answer on this device.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Alondra no pudo guardar esta respuesta en este dispositivo."}}}},
+    "Your Mac couldn’t do it. Nothing changed; try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac no pudo hacerlo. No cambió nada; inténtalo de nuevo."}}}},
+    "This device is no longer approved. Approve it again from the Mac.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Este dispositivo ya no está aprobado. Vuelve a aprobarlo desde el Mac."}}}},
+    "This changed while you were looking. It’s updated now; try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Esto cambió mientras lo mirabas. Ya está actualizado; vuelve a intentarlo."}}}},
+    "Couldn’t reach your Mac. Nothing was sent; try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No se pudo contactar con tu Mac. No se envió nada; inténtalo de nuevo."}}}},
+    "Couldn’t load this from your Mac. Try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No se pudo cargar desde tu Mac. Vuelve a intentarlo."}}}},
+    "This PR is no longer open": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Este PR ya no está abierto"}}}},
+    "Dismiss": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Descartar"}}}},
+    "· %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "· %@"}}}},
+    "No internet connection": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Sin conexión a internet"}}}},
+    "Can’t reach the Alondra server": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No se puede contactar con el servidor de Alondra"}}}},
+    "Your Mac isn’t answering": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu Mac no responde"}}}},
+    "Alondra can’t use your local network": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Alondra no puede usar tu red local"}}}},
+    "Turn on Local Network for Alondra in Settings. It reconnects as soon as you do.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Activa Red local para Alondra en Ajustes. Se reconectará en cuanto lo hagas."}}}},
+    "Turn on Local Network for Alondra in System Settings › Privacy & Security. It reconnects as soon as you do.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Activa Red local para Alondra en Ajustes del Sistema › Privacidad y seguridad. Se reconectará en cuanto lo hagas."}}}},
+    "saved data · %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "datos guardados · %@"}}}},
+    "no internet": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "sin internet"}}}},
+    "the server isn’t answering": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "el servidor no responde"}}}},
+    "your Mac isn’t answering": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "tu Mac no responde"}}}},
+    "Alondra isn’t running": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Alondra no está en marcha"}}}},
+    "session expired": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "sesión caducada"}}}},
+    "access not confirmed": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "acceso sin confirmar"}}}},
+    "no longer paired": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "ya no está emparejado"}}}},
+    "Local Network is off": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Red local desactivada"}}}},
+    "sign-out didn’t finish": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "el cierre de sesión no terminó"}}}},
+    "connection lost": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "sin conexión"}}}},
+    "Your session has expired": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu sesión ha caducado"}}}},
+    "Alondra can’t confirm your access right now": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Alondra no puede confirmar tu acceso ahora mismo"}}}},
+    "Your session and pairing are kept. Alondra keeps trying.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Se conservan tu sesión y la vinculación. Alondra lo sigue intentando."}}}},
+    "If you removed this Mac on the other Mac, pair it again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Si quitaste este Mac en el otro Mac, vuelve a emparejarlo."}}}},
+    "Can’t connect right now": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Ahora mismo no se puede conectar"}}}},
+    "This device is offline. Alondra reconnects as soon as the network is back.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Este dispositivo no tiene conexión. Alondra se reconectará en cuanto vuelva la red."}}}},
+    "You’re online, but the server isn’t answering. Alondra keeps trying.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tienes conexión, pero el servidor no responde. Alondra lo sigue intentando."}}}},
+    "Check that it’s on and that Alondra runs on it. Alondra reconnects as soon as it answers.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Comprueba que está encendido y que Alondra se ejecuta en él. Alondra se reconecta en cuanto responda."}}}},
+    "Sign in again to reconnect. Your pairing and saved work are kept.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Vuelve a iniciar sesión para reconectar. Se conservan la vinculación y tu trabajo guardado."}}}},
+    "Something unexpected went wrong. Alondra keeps trying.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Algo inesperado ha fallado. Alondra lo sigue intentando."}}}},
+    "Sign In Again": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Volver a iniciar sesión"}}}},
+    "Open Settings": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Abrir Ajustes"}}}},
+    "Try Again": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Reintentar"}}}},
+    "Trying again automatically…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Reintentando automáticamente…"}}}},
+    "Connecting to your Mac…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Conectando con tu Mac…"}}}},
+    "Looking for Alondra on this Mac…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Buscando Alondra en este Mac…"}}}},
+    "Alondra isn’t running on this Mac": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Alondra no está en marcha en este Mac"}}}},
+    "Connect to Another Mac…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Conectar con otro Mac…"}}}},
+    "Connected to": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Conectado a"}}}},
+    "Alondra on this Mac": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Alondra en este Mac"}}}},
+    "Connection": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Conexión"}}}},
+    "This Mac talks to its own Alondra directly. No account is needed.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Este Mac habla directamente con su propio Alondra. No hace falta ninguna cuenta."}}}},
+    "Settings…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes…"
+          }
+        }
+      }
+    },
+    "%lld comments": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld comment"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld comments"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld comentario"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld comentarios"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld tasks waiting": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld task waiting"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tasks waiting"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tarea espera"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tareas esperan"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld things waiting for you": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld thing waiting for you"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld things waiting for you"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld cosa te espera"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld cosas te esperan"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "All caught up": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo al día"
+          }
+        }
+      }
+    },
+    "Alondra": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alondra"
+          }
+        }
+      }
+    },
+    "Ask for Something New…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pedir algo nuevo…"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelar"
+          }
+        }
+      }
+    },
+    "Close": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar"
+          }
+        }
+      }
+    },
+    "Comment": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comentar"
+          }
+        }
+      }
+    },
+    "Couldn’t load this view": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo cargar esta vista"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hecho"
+          }
+        }
+      }
+    },
+    "Loading…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cargando…"
+          }
+        }
+      }
+    },
+    "Continue": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuar"
+          }
+        }
+      }
+    },
+    "Edit": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar"
+          }
+        }
+      }
+    },
+    "Edit Comment": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar comentario"
+          }
+        }
+      }
+    },
+    "It has conflicts with its base branch": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiene conflictos con su rama base"
+          }
+        }
+      }
+    },
+    "Mission": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Misión"
+          }
+        }
+      }
+    },
+    "New": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuevo"
+          }
+        }
+      }
+    },
+    "Not used yet": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin uso todavía"
+          }
+        }
+      }
+    },
+    "Open": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir"
+          }
+        }
+      }
+    },
+    "Open on GitHub": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abrir en GitHub"
+          }
+        }
+      }
+    },
+    "Reply": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Responder"
+          }
+        }
+      }
+    },
+    "Right now": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahora mismo"
+          }
+        }
+      }
+    },
+    "Save": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar"
+          }
+        }
+      }
+    },
+    "Search": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscar"
+          }
+        }
+      }
+    },
+    "Searching the conversations…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscando en las conversaciones…"
+          }
+        }
+      }
+    },
+    "Send": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar"
+          }
+        }
+      }
+    },
+    "Start": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empezar"
+          }
+        }
+      }
+    },
+    "Waiting for You": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Te espera"
+          }
+        }
+      }
+    },
+    "What do you want done?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Qué quieres que se haga?"
+          }
+        }
+      }
+    },
+    "What it needs": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qué necesita"
+          }
+        }
+      }
+    },
+    "What it said last": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo último que dijo"
+          }
+        }
+      }
+    },
+    "unnamed": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "sin nombre"
+          }
+        }
+      }
+    },
+    "“%@”": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "«%@»"
+          }
+        }
+      }
+    },
+    "Expand All Files": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desplegar todos los archivos"
+          }
+        }
+      }
+    },
+    "Collapse All Files": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plegar todos los archivos"
+          }
+        }
+      }
+    },
+    "Couldn’t Attach": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se pudo adjuntar"
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "Project": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proyecto"
+          }
+        }
+      }
+    },
+    "Issue": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Incidencia"
+          }
+        }
+      }
+    },
+    "Filter, or paste an issue link": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtra, o pega el enlace de una issue"
+          }
+        }
+      }
+    },
+    "Filter projects": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filtrar proyectos"
+          }
+        }
+      }
+    },
+    "Tasks": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tareas"
+          }
+        }
+      }
+    },
+    "This task is gone": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esta tarea ya no está"
+          }
+        }
+      }
+    },
+    "from “%@”": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "de «%@»"
+          }
+        }
+      }
+    },
+    "Dependencies": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dependencias"
+          }
+        }
+      }
+    },
+    "none": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ninguna"
+          }
+        }
+      }
+    },
+    "Documents": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Documentos"
+          }
+        }
+      }
+    },
+    "Options": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opciones"
+          }
+        }
+      }
+    },
+    "Request": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Petición"
+          }
+        }
+      }
+    },
+    "%lld tasks": {
+      "localizations": {
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tarea"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tareas"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld task"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tasks"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Withdraw Request": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retirar petición"
+          }
+        }
+      }
+    },
+    "Add Schedule": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir programación"
+          }
+        }
+      }
+    },
+    "Refresh": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Actualizar"
+          }
+        }
+      }
+    },
+    "No scheduled tasks": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay tareas programadas"
+          }
+        }
+      }
+    },
+    "Delete": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Borrar"
+          }
+        }
+      }
+    },
+    "New Schedule": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nueva programación"
+          }
+        }
+      }
+    },
+    "Name": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nombre"
+          }
+        }
+      }
+    },
+    "When": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuándo"
+          }
+        }
+      }
+    },
+    "Paused": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pausada"
+          }
+        }
+      }
+    },
+    "Launch options": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Opciones de lanzamiento"
+          }
+        }
+      }
+    },
+    "Retry": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reintentar"
+          }
+        }
+      }
+    },
+    "More": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Más"
+          }
+        }
+      }
+    },
+    "Service": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Servicio"
+          }
+        }
+      }
+    },
+    "Device": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dispositivo"
+          }
+        }
+      }
+    },
+    "Account": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cuenta"
+          }
+        }
+      }
+    },
+    "Settings": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes"
+          }
+        }
+      }
+    },
+    "Connected": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectado"
+          }
+        }
+      }
+    },
+    "Test Connection": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Probar conexión"
+          }
+        }
+      }
+    },
+    "Notifications": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notificaciones"
+          }
+        }
+      }
+    },
+    "Turn On": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activar"
+          }
+        }
+      }
+    },
+    "Waiting for token": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esperando registro de notificaciones"
+          }
+        }
+      }
+    },
+    "Quiet Hours": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Horario de silencio"
+          }
+        }
+      }
+    },
+    "From": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desde"
+          }
+        }
+      }
+    },
+    "To": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hasta"
+          }
+        }
+      }
+    },
+    "Notification settings changed in another window. Your draft has been kept.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los ajustes de notificaciones han cambiado en otra ventana. Se ha conservado tu borrador."
+          }
+        }
+      }
+    },
+    "Use Current Settings": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar los ajustes actuales"
+          }
+        }
+      }
+    },
+    "Save Notification Settings": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar ajustes de notificaciones"
+          }
+        }
+      }
+    },
+    "Loading settings…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cargando ajustes…"
+          }
+        }
+      }
+    },
+    "Signing out removes this device’s saved connection and notification keys.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al cerrar sesión se eliminan la conexión guardada y las claves de notificaciones de este dispositivo."
+          }
+        }
+      }
+    },
+    "Sign out of Alondra?": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¿Cerrar sesión en Alondra?"
+          }
+        }
+      }
+    },
+    "Sign out": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrar sesión"
+          }
+        }
+      }
+    },
+    "Choose a valid start and end time.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Elige una hora de inicio y de fin válidas."
+          }
+        }
+      }
+    },
+    "Your work stays encrypted between your devices.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu trabajo permanece cifrado entre tus dispositivos."
+          }
+        }
+      }
+    },
+    "Bring your Mac along.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lleva tu Mac contigo."
+          }
+        }
+      }
+    },
+    "One last check.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Una última comprobación."
+          }
+        }
+      }
+    },
+    "You're connected.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya estás conectado."
+          }
+        }
+      }
+    },
+    "Your work.\nWithin reach.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu trabajo.\nSiempre a mano."
+          }
+        }
+      }
+    },
+    "Connect to the Mac running Alondra to see what needs you, wherever you are.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conecta con el Mac donde se ejecuta Alondra para ver qué necesita tu atención, estés donde estés."
+          }
+        }
+      }
+    },
+    "Confirm this connection on your Mac. Only devices you approve can access your work.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirma esta conexión en tu Mac. Solo los dispositivos que apruebes podrán acceder a tu trabajo."
+          }
+        }
+      }
+    },
+    "Your inbox, tasks and conversations are ready.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu bandeja de entrada, tareas y conversaciones están listas."
+          }
+        }
+      }
+    },
+    "Your Mac": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu Mac"
+          }
+        }
+      }
+    },
+    "Confirm": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmar"
+          }
+        }
+      }
+    },
+    "Use the same account on your iPhone and Mac.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa la misma cuenta en tu iPhone y en tu Mac."
+          }
+        }
+      }
+    },
+    "Sign in": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iniciar sesión"
+          }
+        }
+      }
+    },
+    "Finish signing in in your browser…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completa el inicio de sesión en tu navegador…"
+          }
+        }
+      }
+    },
+    "Connecting securely…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectando de forma segura…"
+          }
+        }
+      }
+    },
+    "Point your camera at the QR code on your Mac.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apunta la cámara al código QR de tu Mac."
+          }
+        }
+      }
+    },
+    "Scan Mac code": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escanear el código del Mac"
+          }
+        }
+      }
+    },
+    "Connect without a camera": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectar sin cámara"
+          }
+        }
+      }
+    },
+    "Copy the invitation from your Mac and paste it here.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copia la invitación de tu Mac y pégala aquí."
+          }
+        }
+      }
+    },
+    "Connection invitation": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invitación de conexión"
+          }
+        }
+      }
+    },
+    "Connect to Mac": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectar al Mac"
+          }
+        }
+      }
+    },
+    "Use another account": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar otra cuenta"
+          }
+        }
+      }
+    },
+    "Confirm on your Mac": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirma en tu Mac"
+          }
+        }
+      }
+    },
+    "Enter this code in Alondra setup, then approve your iPhone.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduce este código en la configuración de Alondra y aprueba tu iPhone."
+          }
+        }
+      }
+    },
+    "Waiting for your Mac…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esperando a tu Mac…"
+          }
+        }
+      }
+    },
+    "Start again": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empezar de nuevo"
+          }
+        }
+      }
+    },
+    "Mac connected": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac conectado"
+          }
+        }
+      }
+    },
+    "This device has secure access to your workspace.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este dispositivo tiene acceso seguro a tu espacio de trabajo."
+          }
+        }
+      }
+    },
+    "A home for your work.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un lugar para tu trabajo."
+          }
+        }
+      }
+    },
+    "Connect your account and the Mac where Alondra works. Your questions, tasks and conversations come together here.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conecta tu cuenta y el Mac donde trabaja Alondra. Aquí encontrarás tus preguntas, tareas y conversaciones."
+          }
+        }
+      }
+    },
+    "Encrypted between your devices": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cifrado entre tus dispositivos"
+          }
+        }
+      }
+    },
+    "Restoring your connection…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restaurando tu conexión…"
+          }
+        }
+      }
+    },
+    "Complete sign in in your browser…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Completa el inicio de sesión en tu navegador…"
+          }
+        }
+      }
+    },
+    "Signing out…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cerrando sesión…"
+          }
+        }
+      }
+    },
+    "Checking the pairing invitation…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comprobando la invitación de conexión…"
+          }
+        }
+      }
+    },
+    "Connect your workspace": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conecta tu espacio de trabajo"
+          }
+        }
+      }
+    },
+    "On the Mac running Alondra, run this command in Terminal and copy the connection invitation.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En el Mac donde se ejecuta Alondra, ejecuta este comando en Terminal y copia la invitación de conexión."
+          }
+        }
+      }
+    },
+    "Paste connection invitation": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pegar invitación de conexión"
+          }
+        }
+      }
+    },
+    "Enter invitation manually": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introducir la invitación manualmente"
+          }
+        }
+      }
+    },
+    "Connect": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectar"
+          }
+        }
+      }
+    },
+    "Approve this Mac in Alondra setup": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aprueba este Mac en la configuración de Alondra"
+          }
+        }
+      }
+    },
+    "Enter this code in the setup terminal and approve this Mac. Keep this window open until approval completes.": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Introduce este código en el terminal de configuración y aprueba este Mac. Mantén esta ventana abierta hasta que termine la aprobación."
+          }
+        }
+      }
+    },
+    "Waiting for approval…": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esperando aprobación…"
+          }
+        }
+      }
+    },
+    "Cancel pairing": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelar conexión"
+          }
+        }
+      }
+    },
+    "Demo workspace": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo workspace"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Espacio de ejemplo"
+          }
+        }
+      }
+    },
+    "Demo · Sample data": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo · Sample data"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demo · Datos de ejemplo"
+          }
+        }
+      }
+    },
+    "Everything here is sample data. Actions stay in memory and never reach a real account. Use Reset demo to start over or Exit demo to connect your workspace.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Everything here is sample data. Actions stay in memory and never reach a real account. Use Reset demo to start over or Exit demo to connect your workspace."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Todo lo que ves son datos de ejemplo. Las acciones se guardan en memoria y nunca llegan a una cuenta real. Usa Reiniciar demo para empezar de nuevo o Salir de la demo para conectar tu espacio de trabajo."
+          }
+        }
+      }
+    },
+    "Exit demo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit demo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salir de la demo"
+          }
+        }
+      }
+    },
+    "Explore the demo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explore the demo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explorar la demo"
+          }
+        }
+      }
+    },
+    "Reset demo": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reset demo"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reiniciar demo"
+          }
+        }
+      }
+    },
+    "Remove %@": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar %@"
+          }
+        }
+      }
+    },
+    "Copying to Alondra": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copiando a Alondra"
+          }
+        }
+      }
+    },
+    "Not copied · Retry": {
+      "localizations": {
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se copió · Reintentar"
+          }
+        }
+      }
+    },
+    "Direct connection": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Conexión directa"}}}},
+    "Devices can connect directly": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Los dispositivos pueden conectar directo"}}}},
+    "Away from home, devices go through the relay": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Fuera de casa, los dispositivos van por el relay"}}}},
+    "Checking…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Comprobando…"}}}},
+    "Can’t check right now": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Ahora no se puede comprobar"}}}},
+    "A device away from home already connected directly.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Un dispositivo fuera de casa ya conectó directo."}}}},
+    "Even from a mobile network.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "También desde datos móviles."}}}},
+    "It works, a bit slower. The steps below can make it direct.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Funciona, algo más lento. Los pasos de abajo pueden hacerlo directo."}}}},
+    "Open (%@)": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Abierto (%@)"}}}},
+    "Not offered by the router": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El router no lo ofrece"}}}},
+    "Offered (%@), no port open": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Ofrecido (%@), sin puerto abierto"}}}},
+    "None": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Ninguna"}}}},
+    "None, public address": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Ninguno, dirección pública"}}}},
+    "Keeps the port": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Conserva el puerto"}}}},
+    "Changes the port per destination": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Cambia el puerto según el destino"}}}},
+    "Unknown": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Desconocido"}}}},
+    "%lld direct · %lld via the relay": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "%lld directas · %lld por el relay"}}}},
+    "macOS doesn’t let Alondra use this Mac’s local network, so devices on the same Wi-Fi go through the relay.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "macOS no deja a Alondra usar la red local de este Mac, así que los dispositivos en la misma Wi-Fi van por el relay."}}}},
+    "Open System Settings › Privacy & Security › Local Network.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Abre Ajustes del Sistema › Privacidad y seguridad › Red local."}}}},
+    "Turn on Alondra (alondrad).": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Activa Alondra (alondrad)."}}}},
+    "This section updates by itself in a few seconds.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Esta sección se actualiza sola en unos segundos."}}}},
+    "The relay is off, so this Mac can’t see how it looks from outside.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El relay está desactivado, así que este Mac no puede ver cómo se le ve desde fuera."}}}},
+    "This Mac isn’t connected to the relay right now.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Este Mac no está conectado al relay ahora mismo."}}}},
+    "This network wants a sign-in page first.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Esta red pide antes una página de inicio de sesión."}}}},
+    "The relay is on this same network, so this Mac can’t see its public address. Direct connections from outside work once the relay is outside your home.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El relay está en esta misma red, así que este Mac no ve su dirección pública. La conexión directa desde fuera funcionará cuando el relay esté fuera de casa."}}}},
+    "This network doesn’t let UDP out, and direct connections need it.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Esta red no deja salir UDP, y la conexión directa lo necesita."}}}},
+    "The router changes the port for every destination, so devices can’t find a way in.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El router cambia el puerto para cada destino, así que los dispositivos no encuentran por dónde entrar."}}}},
+    "The router doesn’t open ports by itself (UPnP, NAT-PMP or PCP).": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El router no abre puertos por sí solo (UPnP, NAT-PMP o PCP)."}}}},
+    "The router can open ports by itself but didn’t open one for this Mac.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El router puede abrir puertos por sí solo, pero no ha abierto uno para este Mac."}}}},
+    "This network has no IPv6.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Esta red no tiene IPv6."}}}},
+    "Another app uses the usual port, so this one changes when Alondra restarts and forwarding it won’t last.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Otra app usa el puerto habitual, así que este cambia al reiniciar Alondra y reenviarlo no duraría."}}}},
+    "Open your router’s settings: its app, or its address in a browser.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Abre los ajustes del router: su app, o su dirección en un navegador."}}}},
+    "Turn on UPnP or NAT-PMP. Some routers call it PCP or automatic port forwarding.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Activa UPnP o NAT-PMP. Algunos routers lo llaman PCP o reenvío automático de puertos."}}}},
+    "Or forward UDP port %@ to %@, this Mac.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "O reenvía el puerto UDP %@ a %@, este Mac."}}}},
+    "With IPv6, allow incoming UDP to this Mac on port %@ in the router’s firewall.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Con IPv6, permite en el cortafuegos del router UDP entrante a este Mac en el puerto %@."}}}},
+    "This section updates by itself in a few minutes.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Esta sección se actualiza sola en unos minutos."}}}},
+    "The router answers UPnP or NAT-PMP but refused this Mac: check they are fully on and not limited to some devices.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El router responde a UPnP o NAT-PMP pero ha rechazado a este Mac: comprueba que están activados del todo y no limitados a algunos dispositivos."}}}},
+    "Port mapping": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Mapeo de puertos"}}}},
+    "IPv6": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "IPv6"}}}},
+    "NAT": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "NAT"}}}},
+    "UDP port": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Puerto UDP"}}}},
+    "Recent connections": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Conexiones recientes"}}}},
+    "How to make it direct": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Cómo hacerlo directo"}}}},
+    "Sign in to %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Inicia sesión en %@"}}}},
+    "Opening the sign-in…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Abriendo el inicio de sesión…"}}}},
+    "Sign in to %@ in the page that opened. Alondra brings the sign-in back to your Mac by itself, and the waiting tasks go on.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Inicia sesión en %@ en la página que se ha abierto. Alondra lleva la sesión a tu Mac por sí sola, y las tareas que esperan siguen."}}}},
+    "Sign in to %@ in the browser. Claude on this Mac gets the sign-in by itself, and the waiting tasks go on.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Inicia sesión en %@ en el navegador. Claude recoge la sesión en este Mac por sí solo, y las tareas que esperan siguen."}}}},
+    "Sign in to %@ in the browser. Afterwards the browser shows a page that does not load: copy its address and paste it here.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Inicia sesión en %@ en el navegador. Después el navegador muestra una página que no carga: copia su dirección y pégala aquí."}}}},
+    "%@ is a claude.ai connector. Connect it on claude.ai in the page that opened, then press Reconnect.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "%@ es un conector de claude.ai. Conéctalo en claude.ai en la página que se ha abierto y luego pulsa Reconectar."}}}},
+    "Signing in to %@…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Iniciando sesión en %@…"}}}},
+    "The waiting tasks read their sign-in to %@ again, and go on once it is connected.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Las tareas que esperan vuelven a leer su sesión en %@ y siguen en cuanto esté conectado."}}}},
+    "Signed in to %@: the waiting tasks go on.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Sesión iniciada en %@: las tareas que esperan siguen."}}}},
+    "That is not the address the browser came back to. Copy the whole address of the page that did not load: it starts with http://localhost: and has /callback.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Esa no es la dirección a la que volvió el navegador. Copia la dirección completa de la página que no cargó: empieza por http://localhost: y tiene /callback."}}}},
+    "The sign-in to %@ was cut. Press Connect again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El inicio de sesión en %@ se cortó. Pulsa Conectar otra vez."}}}},
+    "No task that waits for %@ can open its sign-in now. Try again in a moment, or go on without it from the card.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Ninguna tarea que espera a %@ puede abrir su inicio de sesión ahora. Vuelve a intentarlo en un momento o sigue sin él desde la tarjeta."}}}},
+    "Alondra could not reach your Mac. Try again.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Alondra no pudo conectar con tu Mac. Vuelve a intentarlo."}}}},
+    "Did the page after signing in not load? Paste its address here.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "¿No cargó la página después de iniciar sesión? Pega aquí su dirección."}}}},
+    "http://localhost:…/callback?…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "http://localhost:…/callback?…"}}}},
+    "That is not the address the browser came back to: it starts with http://localhost: and has /callback.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Esa no es la dirección a la que volvió el navegador: empieza por http://localhost: y tiene /callback."}}}},
+    "Open claude.ai again": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Abrir claude.ai otra vez"}}}},
+    "Reconnect": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Reconectar"}}}},
+    "Connect again": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Conectar otra vez"}}}},
+    "Open the sign-in again": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Abrir el inicio de sesión otra vez"}}}},
+    "Its nodes read their sign-in again": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Sus nodos vuelven a leer su sesión"}}}},
+    "No task that uses this server runs now. Try again in a moment.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Ahora no está en marcha ninguna tarea que use este servidor. Vuelve a intentarlo en un momento."}}}},
+    "Alondra has the sign-in": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Alondra tiene el inicio de sesión"}}}},
+    "You can close this page and go back to Alondra.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Puedes cerrar esta página y volver a Alondra."}}}},
+    "Changes": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Cambios"}}}},
+    "Wrap Lines": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Ajustar líneas"}}}},
+    "Expand All": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Desplegar todo"}}}},
+    "Collapse All": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Plegar todo"}}}},
+    "Account plan": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Plan de cuenta"}}}},
+    "This selection changed": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Esta selección ha cambiado"}}}},
+    "Your draft is retained. Save these choices against the current selection?": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Tu borrador se conserva. ¿Guardar estas elecciones con la selección actual?"}}}},
+    "Save retained choices": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Guardar las elecciones conservadas"}}}},
+    "The previous effort preset does not choose a native model. Review Model and Reasoning effort.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El ajuste de esfuerzo anterior no elige un modelo nativo. Revisa Modelo y Esfuerzo de razonamiento."}}}},
+    "Unavailable for the selected model": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No disponible para el modelo elegido"}}}},
+    "Unavailable": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No disponible"}}}},
+    "Unavailable in the current catalog": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "No disponible en el catálogo actual"}}}},
+    "Open account details": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Abrir detalles de la cuenta"}}}},
+    "Usage not reported": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Uso sin informar"}}}},
+    "1 active node": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "1 nodo activo"}}}},
+    "%lld active nodes": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "%lld nodos activos"}}}},
+    "%lld%% used": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "%lld%% usado"}}}},
+    "Previous reading · reset has passed": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Lectura anterior · ya se ha reiniciado"}}}},
+    "Reported %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Informado el %@"}}}},
+    "Resets %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Se reinicia el %@"}}}},
+    "Provider": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Proveedor"}}}},
+    "Email": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Correo electrónico"}}}},
+    "Usage": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Uso"}}}},
+    "Activity": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Actividad"}}}},
+    "Actions": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Acciones"}}}},
+    "Models": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Modelos"}}}},
+    "Native default": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Predeterminado nativo"}}}},
+    "Context: %@ tokens": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Contexto: %@ tokens"}}}},
+    "Models have not been checked yet": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Los modelos aún no se han comprobado"}}}},
+    "Move to position": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Mover a una posición"}}}},
+    "New work follows this order": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El trabajo nuevo sigue este orden"}}}},
+    "Changes apply when you save. Running work continues.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Los cambios se aplican al guardar. El trabajo en curso continúa."}}}},
+    "The account order changed on the Mac. Reload it before saving.": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "El orden de cuentas cambió en el Mac. Vuelve a cargarlo antes de guardar."}}}},
+    "Reload order": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Volver a cargar el orden"}}}},
+    "Check pending save": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Comprobar el guardado pendiente"}}}},
+    "Saving order…": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Guardando el orden…"}}}},
+    "Reorder accounts": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Reordenar cuentas"}}}},
+    "Move up": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Subir"}}}},
+    "Move down": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Bajar"}}}},
+    "Move": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Mover"}}}},
+    "Requested: %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Solicitado: %@"}}}},
+    "Effective: %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Efectivo: %@"}}}},
+    "Pending: %@": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Pendiente: %@"}}}},
+    "Update Alondra to use this action": {"localizations": {"es": {"stringUnit": {"state": "translated", "value": "Actualiza Alondra para usar esta acción"}}}}
+  },
+  "version": "1.0"
+}

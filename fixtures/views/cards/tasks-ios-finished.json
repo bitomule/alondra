@@ -1,0 +1,642 @@
+{
+  "protocol": 1,
+  "data_epoch": "test-epoch",
+  "view": "tasks",
+  "key": "tasks?section=finished&after=0",
+  "client": "ios",
+  "version": "v9a16761c1e6c8571",
+  "cursor": "cursor-1",
+  "title": "Tasks",
+  "status": {
+    "version": "v7bd6622d72998685",
+    "summary": "2 questions · 3 to read · 2 nodes working",
+    "badge": 5,
+    "counts": [
+      {
+        "id": "inbox",
+        "label": "Inbox",
+        "value": 5
+      },
+      {
+        "id": "tasks",
+        "label": "Tasks",
+        "value": 9
+      },
+      {
+        "id": "agents",
+        "label": "In progress",
+        "value": 3
+      },
+      {
+        "id": "working",
+        "label": "working",
+        "value": 2
+      },
+      {
+        "id": "waiting",
+        "label": "waiting",
+        "value": 1
+      }
+    ],
+    "gauges": [
+      {
+        "id": "memory",
+        "label": "Memory",
+        "value": 0.38,
+        "text": "6.1 GB of 16 GB",
+        "level": "calm"
+      },
+      {
+        "id": "disk",
+        "label": "Disk available",
+        "value": 0.72,
+        "text": "120 GB",
+        "level": "calm"
+      }
+    ],
+    "orchestrator": {
+      "text": "idle",
+      "tone": "neutral"
+    }
+  },
+  "sections": [
+    {
+      "id": "scheduled",
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "schedules",
+          "link": {
+            "kind": "view",
+            "key": "schedules"
+          },
+          "icon": "schedule",
+          "title": "Scheduled Tasks",
+          "depth": 0,
+          "struck": false
+        }
+      ]
+    },
+    {
+      "id": "active",
+      "title": "Active",
+      "count": 9,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "block:for-you",
+          "icon": "task",
+          "title": "For you",
+          "trailing": {
+            "kind": "text",
+            "text": "1"
+          },
+          "depth": 0,
+          "struck": false,
+          "children": [
+            {
+              "id": "t-651c38484cd2f34e74d5107ba05f7f15",
+              "link": {
+                "kind": "view",
+                "key": "task:t-651c38484cd2f34e74d5107ba05f7f15"
+              },
+              "icon": "action",
+              "title": "Restore the native review experience",
+              "subtitle": "Needs you",
+              "badges": [
+                {
+                  "text": "Needs you",
+                  "tone": "warning"
+                },
+                {
+                  "text": "Demo Garden",
+                  "tone": "neutral"
+                },
+                {
+                  "text": "running since 08:00",
+                  "tone": "neutral",
+                  "elapsed": {
+                    "since": "2026-09-30T08:00:00Z"
+                  }
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 5
+              },
+              "depth": 1,
+              "struck": false,
+              "children": [
+                {
+                  "id": "activity",
+                  "icon": "notice",
+                  "title": "5 open questions",
+                  "trailing": {
+                    "kind": "time",
+                    "at": "2026-09-30T09:30:00Z",
+                    "format": "relative"
+                  },
+                  "depth": 0,
+                  "struck": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "row",
+          "id": "block:in-progress",
+          "icon": "task",
+          "title": "In progress",
+          "trailing": {
+            "kind": "text",
+            "text": "3"
+          },
+          "depth": 0,
+          "struck": false,
+          "children": [
+            {
+              "id": "r-new",
+              "icon": "mission",
+              "title": "Import lists from Notes",
+              "subtitle": "Preparing its tasks",
+              "trailing": {
+                "kind": "time",
+                "at": "2026-09-30T09:59:00.000Z",
+                "format": "relative"
+              },
+              "depth": 1,
+              "struck": false
+            },
+            {
+              "id": "t-badge-count",
+              "link": {
+                "kind": "view",
+                "key": "task:t-badge-count"
+              },
+              "icon": "mission",
+              "title": "Count the retracted pushes",
+              "subtitle": "Working",
+              "badges": [
+                {
+                  "text": "Working",
+                  "tone": "accent"
+                },
+                {
+                  "text": "Demo Garden",
+                  "tone": "neutral"
+                },
+                {
+                  "text": "running since 09:20",
+                  "tone": "neutral",
+                  "elapsed": {
+                    "since": "2026-09-30T09:20:00.000Z"
+                  }
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "children": [
+                {
+                  "id": "activity",
+                  "icon": "notice",
+                  "title": "Badge accuracy",
+                  "depth": 0,
+                  "struck": false
+                }
+              ],
+              "actions": [
+                {
+                  "id": "pause:a-badge@6",
+                  "label": "Pause",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "attachments": false,
+                  "confirm": {
+                    "title": "Pause this node?",
+                    "message": "It stops what it is running now and keeps its task. Alondra does not resume it by itself: only you do.",
+                    "button": "Pause"
+                  },
+                  "enabled": true,
+                  "stamp": "Paused",
+                  "resolves_card": false
+                }
+              ]
+            },
+            {
+              "id": "t-legacy-editor",
+              "link": {
+                "kind": "view",
+                "key": "task:t-legacy-editor"
+              },
+              "icon": "pull_request",
+              "title": "Review the schedule editor",
+              "subtitle": "Delivered",
+              "badges": [
+                {
+                  "text": "Delivered",
+                  "tone": "info"
+                },
+                {
+                  "text": "running since 17:15",
+                  "tone": "neutral",
+                  "elapsed": {
+                    "since": "2026-09-29T17:15:00.000Z"
+                  }
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false
+            },
+            {
+              "id": "t-scheduled-lumo",
+              "link": {
+                "kind": "view",
+                "key": "task:t-scheduled-lumo"
+              },
+              "icon": "mission",
+              "title": "Lumo · weekly improvement",
+              "subtitle": "Working",
+              "badges": [
+                {
+                  "text": "Working",
+                  "tone": "accent"
+                },
+                {
+                  "text": "Scheduled",
+                  "tone": "neutral"
+                },
+                {
+                  "text": "Lumo",
+                  "tone": "neutral"
+                },
+                {
+                  "text": "running since 09:48",
+                  "tone": "neutral",
+                  "elapsed": {
+                    "since": "2026-09-30T09:48:00.000Z"
+                  }
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "actions": [
+                {
+                  "id": "pause:a-lumo@6",
+                  "label": "Pause",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "attachments": false,
+                  "confirm": {
+                    "title": "Pause this node?",
+                    "message": "It stops what it is running now and keeps its task. Alondra does not resume it by itself: only you do.",
+                    "button": "Pause"
+                  },
+                  "enabled": true,
+                  "stamp": "Paused",
+                  "resolves_card": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "row",
+          "id": "block:waiting",
+          "icon": "task",
+          "title": "Waiting",
+          "subtitle": "New starts wait: the Mac is short of memory",
+          "trailing": {
+            "kind": "text",
+            "text": "5"
+          },
+          "depth": 0,
+          "struck": false,
+          "children": [
+            {
+              "id": "t-copy-screens",
+              "link": {
+                "kind": "view",
+                "key": "task:t-copy-screens"
+              },
+              "icon": "task",
+              "title": "Refresh the App Store screenshots",
+              "subtitle": "Queued · 1st of 1",
+              "badges": [
+                {
+                  "text": "Queued · 1st of 1",
+                  "tone": "neutral"
+                },
+                {
+                  "text": "Demo Garden",
+                  "tone": "neutral"
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "actions": [
+                {
+                  "id": "pause:t-copy-screens@6",
+                  "label": "Pause",
+                  "style": "secondary",
+                  "role": "neutral",
+                  "presentation": "button",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "attachments": false,
+                  "enabled": true,
+                  "stamp": "Paused",
+                  "resolves_card": false
+                }
+              ]
+            },
+            {
+              "id": "t-badge-decrement",
+              "link": {
+                "kind": "view",
+                "key": "task:t-badge-decrement"
+              },
+              "icon": "task",
+              "title": "Decrement the badge on retraction",
+              "subtitle": "Waiting",
+              "badges": [
+                {
+                  "text": "Waiting",
+                  "tone": "info"
+                },
+                {
+                  "text": "Demo Garden",
+                  "tone": "neutral"
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "children": [
+                {
+                  "id": "activity",
+                  "icon": "notice",
+                  "title": "Waits for “Restore the native review experience” · Badge accuracy",
+                  "depth": 0,
+                  "struck": false
+                }
+              ]
+            },
+            {
+              "id": "t-hf-registry",
+              "link": {
+                "kind": "view",
+                "key": "task:t-hf-registry"
+              },
+              "icon": "notice",
+              "title": "Link the website in app.json",
+              "subtitle": "Didn't start",
+              "badges": [
+                {
+                  "text": "Didn't start",
+                  "tone": "warning"
+                },
+                {
+                  "text": "BlurCamera",
+                  "tone": "neutral"
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "children": [
+                {
+                  "id": "activity",
+                  "icon": "notice",
+                  "title": "Claude Code doesn't trust ~/Projects/indie-apps · BlurCamera · weekly improvement",
+                  "depth": 0,
+                  "struck": false
+                }
+              ]
+            },
+            {
+              "id": "t-hf-share-hint",
+              "link": {
+                "kind": "view",
+                "key": "task:t-hf-share-hint"
+              },
+              "icon": "mission",
+              "title": "Photos extension hint after the first blur",
+              "subtitle": "Paused",
+              "badges": [
+                {
+                  "text": "Paused",
+                  "tone": "neutral"
+                },
+                {
+                  "text": "BlurCamera",
+                  "tone": "neutral"
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "children": [
+                {
+                  "id": "activity",
+                  "icon": "notice",
+                  "title": "You paused it · BlurCamera · weekly improvement",
+                  "depth": 0,
+                  "struck": false
+                }
+              ]
+            },
+            {
+              "id": "t-legacy-notes",
+              "link": {
+                "kind": "view",
+                "key": "task:t-legacy-notes"
+              },
+              "icon": "notice",
+              "title": "Write the release notes",
+              "subtitle": "Didn't start",
+              "badges": [
+                {
+                  "text": "Didn't start",
+                  "tone": "warning"
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "children": [
+                {
+                  "id": "activity",
+                  "icon": "notice",
+                  "title": "Trying again at 10:15",
+                  "depth": 0,
+                  "struck": false
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "finished",
+      "title": "Completed",
+      "count": 1,
+      "collapsed": false,
+      "items": [
+        {
+          "type": "row",
+          "id": "r-blurcamera:ended",
+          "link": {
+            "kind": "view",
+            "key": "task:t-hf-post"
+          },
+          "icon": "mission",
+          "title": "BlurCamera · weekly improvement",
+          "badges": [
+            {
+              "text": "BlurCamera",
+              "tone": "neutral"
+            }
+          ],
+          "depth": 0,
+          "struck": false,
+          "children": [
+            {
+              "id": "t-hf-paywall",
+              "link": {
+                "kind": "view",
+                "key": "task:t-hf-paywall"
+              },
+              "icon": "check",
+              "title": "Lifetime offer when the paywall closes",
+              "subtitle": "Finished",
+              "badges": [
+                {
+                  "text": "Finished",
+                  "tone": "success"
+                },
+                {
+                  "text": "BlurCamera",
+                  "tone": "neutral"
+                },
+                {
+                  "text": "took 1 h 05 min",
+                  "tone": "neutral",
+                  "elapsed": {
+                    "since": "2026-09-29T10:00:00.000Z",
+                    "until": "2026-09-29T11:05:00.000Z"
+                  }
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "children": [
+                {
+                  "id": "activity",
+                  "icon": "notice",
+                  "title": "Delivered",
+                  "depth": 0,
+                  "struck": false
+                }
+              ]
+            },
+            {
+              "id": "t-hf-post",
+              "link": {
+                "kind": "view",
+                "key": "task:t-hf-post"
+              },
+              "icon": "check",
+              "title": "Post: blur faces in a video on iPhone",
+              "subtitle": "Finished",
+              "badges": [
+                {
+                  "text": "Finished",
+                  "tone": "success"
+                },
+                {
+                  "text": "BlurCamera",
+                  "tone": "neutral"
+                }
+              ],
+              "trailing": {
+                "kind": "count",
+                "value": 0
+              },
+              "depth": 1,
+              "struck": false,
+              "children": [
+                {
+                  "id": "activity",
+                  "icon": "notice",
+                  "title": "Delivered",
+                  "depth": 0,
+                  "struck": false
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "actions": [
+        {
+          "id": "clear_completed:view@6",
+          "label": "Clear Completed",
+          "style": "secondary",
+          "role": "neutral",
+          "presentation": "button",
+          "input": {
+            "kind": "none"
+          },
+          "attachments": false,
+          "enabled": true,
+          "resolves_card": true
+        }
+      ]
+    }
+  ]
+}

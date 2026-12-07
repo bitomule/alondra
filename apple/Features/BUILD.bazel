@@ -1,0 +1,57 @@
+load("@build_bazel_rules_swift//swift:swift.bzl", "swift_library", "swift_test")
+load("//apple:swift.bzl", "STRICT_SWIFT_CONCURRENCY_COPTS")
+
+swift_library(
+    name = "AlondraFeatures",
+    copts = STRICT_SWIFT_CONCURRENCY_COPTS,
+    srcs = glob(["Sources/**/*.swift"]),
+    module_name = "AlondraFeatures",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//apple/Contract:AlondraContract",
+        "//apple/Data/Feed:AlondraFeed",
+        "//apple/Data/Attachments:AlondraAttachments",
+        "//apple/Data/LiveActivity:AlondraLiveActivity",
+        "//apple/Design:AlondraDesign",
+        "//apple/Data/Transport:AlondraTransport",
+        "@swiftpkg_swift_composable_architecture//:ComposableArchitecture",
+    ],
+)
+
+swift_test(
+    name = "AlondraFeaturesTests",
+    size = "small",
+    copts = STRICT_SWIFT_CONCURRENCY_COPTS,
+    srcs = glob(["Tests/**/*.swift"]) + ["//apple/Testing/Fixtures:sources"],
+    data = [
+        "//apple/Testing/Samples:all",
+        "//fixtures/report",
+        "//fixtures/views:all",
+        "//fixtures/views:cards",
+        "//fixtures/views:metrics",
+    ],
+    # IssueReporting resolves its reporter with dlsym; retain it under -dead_strip.
+    linkopts = ["-Wl,-export_dynamic"],
+    deps = [
+        ":AlondraFeatures",
+        "//apple/Contract:AlondraContract",
+        "//apple/Data/Attachments:AlondraAttachments",
+        "//apple/Data/Feed:AlondraFeed",
+        "//apple/Data/LiveActivity:AlondraLiveActivity",
+        "//apple/Data/Transport:AlondraTransport",
+        "//apple/Design:AlondraDesign",
+        "@swiftpkg_swift_composable_architecture//:ComposableArchitecture",
+        "@swiftpkg_swift_issue_reporting//:IssueReportingTestSupport",
+    ],
+)
+
+filegroup(
+    name = "sources",
+    srcs = glob(["Sources/**/*.swift"]),
+    visibility = ["//apple:__pkg__"],
+)
+
+exports_files(
+    ["Sources/Settings/Licenses/AppLicenses.swift"],
+    visibility = ["//:__pkg__"],
+)
