@@ -6,11 +6,14 @@ Feature: One generated component per Bazel package
   package except the root that has at least one file in the rest (owned by no component written by
   hand) gets "specs/pkg-<package path>/boundary.toml", where the path's "/" become "-" and leading
   dots are dropped. The component owns every file of its package, those a hand-written component
-  also owns included, and none of a subpackage. It depends on the components that own what its
-  tests read. Its one suite, "tests", runs the tests of its package alone. The tests that read
-  the whole repository go into a component of their own. The output depends only on the graph, the
-  listed files and the boundaries written by hand, so running it again changes nothing. The tests
-  of the generator read example graphs, never Bazel itself.
+  also owns included, and none of a subpackage. The files of the generated packages its tests read,
+  directly or through other targets, are its inputs; it depends only on the hand-written components
+  that own a whole package its tests read, and on "legacy" when they read the root package. So
+  generated components never depend on each other and there are no cycles. Its one suite, "tests",
+  runs the tests of its package alone. The tests that read the whole repository go into a component
+  of their own. The output depends only on the graph, the listed files and the boundaries written by
+  hand, so running it again changes nothing. The tests of the generator read example graphs, never
+  Bazel itself.
 
   @id:one-component-per-package
   Scenario: A package with files in the rest
@@ -47,10 +50,19 @@ Feature: One generated component per Bazel package
     And "Makefile" and "docs/guide.md" are "covered" by "legacy"
 
   @id:depends-on-what-its-tests-read
-  Scenario: Dependencies come from what the tests read
-    Given a build graph where the tests of "crates/billing" depend on targets of "crates/core", of "crates/ledger" (owned whole by the hand-written component "ledger"), of the root package, and of the external repository "@crates"
+  Scenario: Inputs and dependencies come from what the tests read
+    Given a build graph where the tests of "crates/billing" depend on targets of "crates/core", of "crates/ledger" (owned whole by the hand-written component "ledger"), of the root package, and of the external repository "@crates", and a target of "crates/core" depends on a target of "crates/util"
     When the generator runs
-    Then "depends_on" of "pkg-crates-billing" is exactly "legacy", "ledger", "pkg-crates-core", in that order
+    Then "depends_on" of "pkg-crates-billing" is exactly "legacy", "ledger", in that order
+    And its "inputs" are exactly the "owns" patterns of "pkg-crates-core" followed by those of "pkg-crates-util"
+
+  @id:generated-components-never-depend-on-each-other
+  Scenario: Packages whose tests read each other
+    Given a build graph where the tests of "crates/a" read "crates/b" and the tests of "crates/b" read "crates/a"
+    When the generator runs
+    Then it writes "pkg-crates-a", whose "inputs" match the files of "crates/b", and "pkg-crates-b", whose "inputs" match the files of "crates/a"
+    And neither "depends_on" names a component whose id starts with "pkg-"
+    And the suite of "pkg-crates-a" runs exactly "bazelisk", "test", "//crates/a:all"
 
   @id:package-without-tests-has-no-suite
   Scenario: A package without tests
@@ -62,20 +74,13 @@ Feature: One generated component per Bazel package
   Scenario: Tests that read the whole repository
     Given a build graph where the package "tools" has the tests "//tools:unit_test" and "//tools:layers_test", and only "//tools:layers_test" depends on "//:tree"
     When the generator runs
-    Then the suite "tests" of "pkg-tools" runs exactly "bazelisk", "test", "--", "//tools:all", "-//tools:layers_test", and its "depends_on" comes only from "//tools:unit_test"
-    And "pkg-tools-whole-repo" has the same "owns" patterns as "pkg-tools", a suite "tests" that runs exactly "bazelisk", "test", "//tools:layers_test", and depends on every other component of the project whose id does not end in "-whole-repo", "legacy" included
-
-  @id:packages-in-a-cycle-are-one-component
-  Scenario: Packages whose tests read each other
-    Given a build graph where the tests of "crates/a" read "crates/b" and the tests of "crates/b" read "crates/a"
-    When the generator runs
-    Then it writes one component "pkg-crates-a" whose "owns" patterns match the files of both packages and whose suite runs exactly "bazelisk", "test", "//crates/a:all", "//crates/b:all"
-    And no folder "specs/pkg-crates-b" exists
+    Then the suite "tests" of "pkg-tools" runs exactly "bazelisk", "test", "--", "//tools:all", "-//tools:layers_test", and its "inputs" and "depends_on" come only from "//tools:unit_test"
+    And "pkg-tools-whole-repo" has the same "owns" patterns as "pkg-tools", no "inputs", a suite "tests" that runs exactly "bazelisk", "test", "//tools:layers_test", and depends on every other component of the project whose id does not end in "-whole-repo", "legacy" included
 
   @id:the-result-loads
   Scenario: The written components load in the spec engine
-    Given the example build graph of the generator's tests and its hand-written components
-    When the generator runs and the project is loaded
+    Given the boundaries the generator writes for the example build graph of its tests and its hand-written components, kept as a fixture that the generator's tests compare byte for byte with what it writes
+    When that fixture is loaded as a project with the spec engine library
     Then it loads with no problem and no "dependency_cycle"
 
   @id:gone-packages-are-removed

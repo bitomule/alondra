@@ -1,6 +1,6 @@
 id = "spec-components"
 owns = ["tools/specs/**"]
-depends_on = []
+depends_on = ["spec-engine"]
 
 [[suite]]
 id = "unit"
