@@ -18,14 +18,14 @@ fn connect(home: &Home) -> Connection {
     Connection::open(home.database()).unwrap()
 }
 
-/// A HOME whose task "echo" was cancelled at `T0` after `told` messages, with its node admitted on
+/// A HOME whose task "echo" was done at `T0` after `told` messages, with its node admitted on
 /// "node-a" and then "node-b", each host ending on its own, beside an ended and a running task.
 fn home_with_echo(told: usize) -> Home {
     let home = Home::built(&Shape { tasks: 3, running: 1, ended_events: 6, busiest_events: 3, running_events: 300, cards: 0, validations: 0, outputs: 0, ended_at: ended_at_t0, ..SMALL });
     let database = connect(&home);
     insert_echo(&database, told);
     record_state(&database, ECHO, "running", T0 - DAY);
-    record_state(&database, ECHO, "cancelled", T0);
+    record_state(&database, ECHO, "done", T0);
     drop(database);
     home
 }
@@ -33,7 +33,7 @@ fn home_with_echo(told: usize) -> Home {
 fn insert_echo(database: &Connection, told: usize) {
     database.execute_batch("BEGIN; PRAGMA defer_foreign_keys=ON;").unwrap();
     let epoch: String = database.query_row("SELECT data_epoch FROM command_audit ORDER BY revision DESC LIMIT 1", [], |row| row.get(0)).unwrap();
-    database.execute("INSERT INTO tasks(id,request_id,agent_id,title,state,revision,started,review_prs,archived) VALUES(?1,'request-1',NULL,'Echo','cancelled',0,1,1,1)", [ECHO]).unwrap();
+    database.execute("INSERT INTO tasks(id,request_id,agent_id,title,state,revision,started,review_prs,archived) VALUES(?1,'request-1',NULL,'Echo','done',0,1,1,1)", [ECHO]).unwrap();
     database.execute("INSERT INTO task_launch_plans(task_id,plan,at) SELECT ?1,plan,0 FROM task_launch_plans LIMIT 1", [ECHO]).unwrap();
     let input = |n: usize| format!("input:{ECHO}:{n}");
     let stamp = |node: &str, generation: u64| format!(r#"{{"task":"{ECHO}","node":"{node}","conversation":"conversation-{node}","instance":"{node}","host":"alondra-sdk","generation":{generation}}}"#);
@@ -41,26 +41,48 @@ fn insert_echo(database: &Connection, told: usize) {
     let fact = |node: &str, generation: u64, cursor: u64, fact: &str| format!(r#"{{"kind":"runtime","data":{{"stamp":{},"cursor":{cursor},"fact":{fact}}}}}"#, stamp(node, generation));
     let mut events = Vec::new();
     let mut inputs = vec![input(0)];
-    for (generation, node) in [(1, "node-a"), (2, "node-b")] {
-        let started_with = input(generation as usize - 1);
+    let turn_facts = |node: &str, generation: u64, started_with: &str| {
         let turn = format!("turn-{node}");
-        events.push(admit(node));
-        events.push(fact(node, generation, 1, r#"{"kind":"resource_available"}"#));
-        events.push(fact(node, generation, 2, &format!(r#"{{"kind":"turn_started","data":{{"turn":"{turn}","trigger":{{"kind":"input","data":"{started_with}"}}}}}}"#)));
-        events.push(fact(node, generation, 3, &format!(r#"{{"kind":"input_consumed","data":{{"input":"{started_with}"}}}}"#)));
-        events.push(fact(node, generation, 4, &format!(r#"{{"kind":"turn_ended","data":{{"turn":"{turn}","unheard_card":"unheard-{ECHO}-{generation}"}}}}"#)));
-        events.push(r#"{"kind":"host_released"}"#.into());
-        events.push(fact(node, generation, 5, &format!(r#"{{"kind":"host_ended","data":{{"unheard_card":"session-ended-{ECHO}-{generation}"}}}}"#)));
-        inputs.push(input(generation as usize));
-        events.push(format!(r#"{{"kind":"execution_released","data":{{"input":"{}"}}}}"#, input(generation as usize)));
-    }
+        [
+            fact(node, generation, 1, r#"{"kind":"resource_available"}"#),
+            fact(node, generation, 2, &format!(r#"{{"kind":"turn_started","data":{{"turn":"{turn}","trigger":{{"kind":"input","data":"{started_with}"}}}}}}"#)),
+            fact(node, generation, 3, &format!(r#"{{"kind":"input_consumed","data":{{"input":"{started_with}"}}}}"#)),
+        ]
+    };
+    let turn_ended = |node: &str, generation: u64, cursor: u64| fact(node, generation, cursor, &format!(r#"{{"kind":"turn_ended","data":{{"turn":"turn-{node}","unheard_card":"unheard-{ECHO}-{generation}"}}}}"#));
+    let host_ended = |node: &str, generation: u64, cursor: u64| fact(node, generation, cursor, &format!(r#"{{"kind":"host_ended","data":{{"unheard_card":"session-ended-{ECHO}-{generation}"}}}}"#));
+
+    events.push(admit("node-a"));
+    events.extend(turn_facts("node-a", 1, &input(0)));
+    let mut cursor = 3;
     for n in 0..told {
-        inputs.push(input(1_000 + n));
-        events.push(format!(r#"{{"kind":"tell","data":{{"input":"{}"}}}}"#, input(1_000 + n)));
+        let told_input = input(1_000 + n);
+        inputs.push(told_input.clone());
+        events.push(format!(r#"{{"kind":"tell","data":{{"input":"{told_input}"}}}}"#));
+        cursor += 1;
+        events.push(fact("node-a", 1, cursor, &format!(r#"{{"kind":"input_consumed","data":{{"input":"{told_input}"}}}}"#)));
     }
-    events.push(format!(r#"{{"kind":"finish","data":{{"intent":{{"kind":"cancel"}},"cleanup":"cleanup:{ECHO}:3","post_merge":null}}}}"#));
+    events.push(turn_ended("node-a", 1, cursor + 1));
+    events.push(r#"{"kind":"host_released"}"#.into());
+    events.push(host_ended("node-a", 1, cursor + 2));
+    inputs.push(input(1));
+    events.push(format!(r#"{{"kind":"execution_released","data":{{"input":"{}"}}}}"#, input(1)));
+
+    events.push(admit("node-b"));
+    events.extend(turn_facts("node-b", 2, &input(1)));
+    events.push(format!(r#"{{"kind":"present","data":{{"delivery":"delivery:{ECHO}:1"}}}}"#));
+    events.push(format!(r#"{{"kind":"accept","data":{{"delivery":"delivery:{ECHO}:1","merge":null}}}}"#));
+    events.push(format!(r#"{{"kind":"finish","data":{{"intent":{{"kind":"complete"}},"cleanup":"cleanup:{ECHO}:3","post_merge":null}}}}"#));
+    events.push(host_ended("node-b", 2, 4));
     events.push(format!(r#"{{"kind":"drain_observed","data":{{"obligation":{{"kind":"cleanup","data":"cleanup:{ECHO}:3"}}}}}}"#));
+    events.push(r#"{"kind":"drain_observed","data":{"obligation":{"kind":"execution","data":"node-b"}}}"#.into());
     database.execute("INSERT INTO lifecycle_tasks(task_id,epoch,initial_input,revision) VALUES(?1,?2,?3,?4)", params![ECHO, epoch, input(0), events.len() as i64]).unwrap();
+    for (generation, node) in [(1, "node-a"), (2, "node-b")] {
+        database.execute("INSERT OR IGNORE INTO agents(id,name,phase,since) VALUES(?1,?1,'{\"kind\":\"closed\"}',0)", [node]).unwrap();
+        database
+            .execute("INSERT INTO lifecycle_executions(task_id,generation,node_id,instance_id,conversation_id,host_id,backend) VALUES(?1,?2,?3,?3,?4,'alondra-sdk','sdk')", params![ECHO, generation, node, format!("conversation-{node}")])
+            .unwrap();
+    }
     for input in inputs {
         database.execute("INSERT INTO lifecycle_inputs(task_id,input_id,body) VALUES(?1,?2,NULL)", params![ECHO, input]).unwrap();
     }
@@ -72,7 +94,7 @@ fn insert_echo(database: &Connection, told: usize) {
 
 /// The revision "echo" ends at with `told` messages.
 fn echo_revision(told: usize) -> i64 {
-    told as i64 + 18
+    2 * told as i64 + 18
 }
 
 fn summarize_at(home: &Home, now: i64) -> (usize, usize) {
@@ -100,8 +122,8 @@ fn task() -> TaskId {
 // spec: daemon-memory.history-summary/summarized-after-thirty-days
 #[test]
 fn the_events_of_a_task_ended_thirty_days_ago_give_way_to_its_summary() {
-    let home = home_with_echo(487);
-    let revision = echo_revision(487);
+    let home = home_with_echo(240);
+    let revision = echo_revision(240);
     assert_eq!(events_of(&home, ECHO), revision);
 
     summarize_at(&home, T0 + 30 * DAY + MINUTE);
@@ -109,20 +131,20 @@ fn the_events_of_a_task_ended_thirty_days_ago_give_way_to_its_summary() {
     assert_eq!((events_of(&home, ECHO), summary_of(&home, ECHO)), (0, Some(revision)));
     let runtime = open(&home);
     let state = runtime.state().unwrap();
-    assert_eq!(state.tasks[&task()].state, alondra_domain_model::TaskState::Cancelled);
+    assert_eq!(state.tasks[&task()].state, alondra_domain_model::TaskState::Done);
     assert_eq!(state.lifecycle_of(&task()).unwrap().revision(), revision as u64);
 }
 
 // spec: daemon-memory.history-summary/kept-before-thirty-days
 #[test]
 fn a_task_ended_less_than_thirty_days_ago_or_running_keeps_its_events() {
-    let home = home_with_echo(487);
+    let home = home_with_echo(240);
     let running = events_of(&home, "running-0");
     assert_eq!(running, 300);
 
     summarize_at(&home, T0 + 30 * DAY - MINUTE);
 
-    assert_eq!((events_of(&home, ECHO), summary_of(&home, ECHO)), (echo_revision(487), None));
+    assert_eq!((events_of(&home, ECHO), summary_of(&home, ECHO)), (echo_revision(240), None));
     assert_eq!((events_of(&home, "running-0"), summary_of(&home, "running-0")), (running, None));
 }
 
@@ -132,7 +154,7 @@ fn the_thirty_days_count_from_the_last_time_the_task_ended() {
     let home = home_with_echo(20);
     let database = connect(&home);
     record_state(&database, ECHO, "running", T0 + 20 * DAY);
-    record_state(&database, ECHO, "cancelled", T0 + 25 * DAY);
+    record_state(&database, ECHO, "done", T0 + 25 * DAY);
     drop(database);
 
     summarize_at(&home, T0 + 50 * DAY + MINUTE);
@@ -150,7 +172,7 @@ fn the_tasks_history_of_states_and_times_reads_the_same_after_the_summary() {
     record_state(&database, ECHO, "planning", T0 - 3 * DAY);
     record_state(&database, ECHO, "running", T0 - 2 * DAY);
     record_state(&database, ECHO, "review", T0 - DAY);
-    record_state(&database, ECHO, "cancelled", T0);
+    record_state(&database, ECHO, "done", T0);
     drop(database);
     let history = |home: &Home| DomainStore::open(&home.database(), &alondra_domain_rules::Rules).unwrap().task_history(&task()).unwrap();
     let before = history(&home);
@@ -250,8 +272,8 @@ fn reopened_with_its_events(home: &Home) -> std::sync::Arc<alondra_domain::TaskL
 // spec: daemon-memory.history-summary/reopened-summarized-task
 #[test]
 fn a_summarized_task_reopens_from_its_summary() {
-    let home = home_with_echo(487);
-    let revision = echo_revision(487);
+    let home = home_with_echo(240);
+    let revision = echo_revision(240);
     let kept = reopened_with_its_events(&home);
     summarize_at(&home, T0 + 31 * DAY);
     let runtime = open(&home);
@@ -268,8 +290,8 @@ fn a_summarized_task_reopens_from_its_summary() {
 // spec: daemon-memory.history-summary/reopened-after-restart
 #[test]
 fn a_summarized_task_reopens_after_a_restart() {
-    let home = home_with_echo(487);
-    let revision = echo_revision(487);
+    let home = home_with_echo(240);
+    let revision = echo_revision(240);
     let kept = reopened_with_its_events(&home);
     summarize_at(&home, T0 + 31 * DAY);
     let before_restart = open(&home).state().unwrap().lifecycle_of(&task()).unwrap();
@@ -301,8 +323,8 @@ fn summarized_and_ended_again(home: &Home, again: i64) -> i64 {
 // spec: daemon-memory.history-summary/summarized-again
 #[test]
 fn a_reopened_summarized_task_is_summarized_again_thirty_days_after_it_ends_again() {
-    let home = home_with_echo(487);
-    let first = echo_revision(487);
+    let home = home_with_echo(240);
+    let first = echo_revision(240);
     let again = summarized_and_ended_again(&home, T0 + 40 * DAY);
     assert!(again > first);
     assert_eq!(events_of(&home, ECHO), again - first);
@@ -318,8 +340,8 @@ fn a_reopened_summarized_task_is_summarized_again_thirty_days_after_it_ends_agai
 // spec: daemon-memory.history-summary/only-summarized-events-go
 #[test]
 fn the_store_refuses_to_delete_events_no_summary_covers() {
-    let home = home_with_echo(487);
-    let first = echo_revision(487);
+    let home = home_with_echo(240);
+    let first = echo_revision(240);
     let again = summarized_and_ended_again(&home, T0 + 40 * DAY);
     let after = again - first;
     let target = first + after / 2;
