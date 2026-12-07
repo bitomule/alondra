@@ -1,4 +1,8 @@
 [[judged]]
+inputs = "sha256:8be70dd4e538f6076710445397eeca03dfeccd52aca88e58dbf8c7b6f4edd255"
+verdict = "met"
+
+[[judged]]
 inputs = "sha256:1d1514dab4e80a87e8f04dc0505dcaa7fa3032372fbf8cc71fb2b27098e41668"
 verdict = "met"
 
