@@ -61,11 +61,13 @@ verdict given at that state is the one that counts.
 
 With format 2, because an entry remembers several states, two branches that validated the same
 suite no longer fight over one line. Their two versions join: the newest state of each branch in
-turn, never the same one twice, up to 8. With format 1 the join keeps only the newest of the two.
+turn, never the same one twice, up to 8. With format 1 the join keeps the version of the branch
+being merged into (ours).
 In both formats, if both judged the very same state and disagree, the objection wins.
 `alondra spec merge-ledger` does that join as a git merge driver, so a merge on your machine never
-stops on the ledger. A merge done on the code host does not run it, so the tool that brings a
-branch up to date there joins the entries the same way.
+stops on the ledger. A merge done on the code host does not run it: the tool that brings a pull
+request's branch up to date there takes main's version of each conflicting ledger entry, and the
+branch's own suites are run again where that entry no longer matches.
 
 Joining keeps what each branch proved, but proves nothing about the merged result. When both
 branches changed what a suite covers, the merged state is one neither validated, and the suite is
