@@ -54,8 +54,57 @@ mod tests {
     fn a_listener_that_is_gone_is_told_apart() {
         let open = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         assert!(listening(open.local_addr().unwrap().port()));
-        let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let (_held, port) = a_port_held_where_nothing_listens();
+        let squatter = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, port));
+        assert!(squatter.is_err(), "another process cannot start listening on a port this test holds");
         assert!(!listening(port));
         assert_eq!(hand_back(port, "/callback?code=c&state=s1"), Err("Claude no longer waits for this sign-in".to_owned()));
+    }
+
+    /// A port of `localhost` bound on IPv4 and IPv6 by sockets that never listen: a connection to it
+    /// is refused, and nothing else on this Mac can take it while the sockets are held.
+    fn a_port_held_where_nothing_listens() -> ([std::os::fd::OwnedFd; 2], u16) {
+        loop {
+            let ipv4 = bound(libc::AF_INET, 0).expect("an IPv4 port of localhost");
+            let port = bound_port(&ipv4);
+            if let Some(ipv6) = bound(libc::AF_INET6, port) {
+                return ([ipv4, ipv6], port);
+            }
+        }
+    }
+
+    fn bound(family: libc::c_int, port: u16) -> Option<std::os::fd::OwnedFd> {
+        use std::os::fd::FromRawFd as _;
+        // SAFETY: a new socket whose descriptor the returned `OwnedFd` owns and closes.
+        let socket = unsafe { libc::socket(family, libc::SOCK_STREAM, 0) };
+        assert!(socket >= 0, "socket: {}", std::io::Error::last_os_error());
+        let socket = unsafe { std::os::fd::OwnedFd::from_raw_fd(socket) };
+        let result = if family == libc::AF_INET {
+            let mut address: libc::sockaddr_in = unsafe { std::mem::zeroed() };
+            address.sin_len = std::mem::size_of::<libc::sockaddr_in>() as u8;
+            address.sin_family = libc::AF_INET as libc::sa_family_t;
+            address.sin_port = port.to_be();
+            address.sin_addr.s_addr = u32::from(Ipv4Addr::LOCALHOST).to_be();
+            // SAFETY: `address` is a valid `sockaddr_in` of the size given.
+            unsafe { libc::bind(std::os::fd::AsRawFd::as_raw_fd(&socket), (&raw const address).cast(), address.sin_len.into()) }
+        } else {
+            let mut address: libc::sockaddr_in6 = unsafe { std::mem::zeroed() };
+            address.sin6_len = std::mem::size_of::<libc::sockaddr_in6>() as u8;
+            address.sin6_family = libc::AF_INET6 as libc::sa_family_t;
+            address.sin6_port = port.to_be();
+            address.sin6_addr.s6_addr = std::net::Ipv6Addr::LOCALHOST.octets();
+            // SAFETY: `address` is a valid `sockaddr_in6` of the size given.
+            unsafe { libc::bind(std::os::fd::AsRawFd::as_raw_fd(&socket), (&raw const address).cast(), address.sin6_len.into()) }
+        };
+        (result == 0).then_some(socket)
+    }
+
+    fn bound_port(socket: &std::os::fd::OwnedFd) -> u16 {
+        let mut address: libc::sockaddr_in = unsafe { std::mem::zeroed() };
+        let mut length = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
+        // SAFETY: `address` has room for the `sockaddr_in` of an IPv4 socket.
+        let result = unsafe { libc::getsockname(std::os::fd::AsRawFd::as_raw_fd(socket), (&raw mut address).cast(), &raw mut length) };
+        assert_eq!(result, 0, "getsockname: {}", std::io::Error::last_os_error());
+        u16::from_be(address.sin_port)
     }
 }
