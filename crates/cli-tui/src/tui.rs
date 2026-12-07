@@ -16,6 +16,7 @@ mod mcp_sign_in;
 pub(crate) mod md;
 mod pictures;
 mod optimistic;
+mod palette;
 mod restore;
 mod rules;
 mod sheet;

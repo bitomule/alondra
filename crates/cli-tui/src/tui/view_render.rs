@@ -14,8 +14,7 @@ use ratatui::{
     text::{Line, Span},
 };
 
-const DIM: Color = Color::DarkGray;
-const ACCENT: Color = Color::LightYellow;
+use super::palette::{ACCENT, DIM, TEXT, title_text, selection_bar};
 
 /// The row that opens the schedules: `s` and the header's `Scheduled` tab do that in the TUI, so
 /// the list of tasks starts at the first task.
@@ -208,7 +207,7 @@ pub fn row_lines(row: &Row, width: usize, selected: bool, nested: bool) -> Vec<L
 }
 
 fn row_lines_at(row: &Row, width: usize, selected: bool, nested: bool, now: i64) -> Vec<Line<'static>> {
-    let bar = Span::styled(if selected { "▌" } else { " " }, Style::new().fg(ACCENT));
+    let bar = selection_bar(selected);
     let mut title_style = Style::default();
     if selected {
         title_style = title_style.add_modifier(Modifier::BOLD);
@@ -291,7 +290,7 @@ fn row_lines_at(row: &Row, width: usize, selected: bool, nested: bool, now: i64)
     if let Some(subtitle) = subtitle {
         let lead = vec![bar, Span::raw(under)];
         lines.extend(super::md::wrap(
-            super::md::inline(subtitle, Style::new().fg(Color::Gray)), width, lead.clone(), lead,
+            super::md::inline(subtitle, Style::new().fg(TEXT)), width, lead.clone(), lead,
         ).into_iter().map(|line| fit(line.spans, width)));
     }
     lines
@@ -326,13 +325,14 @@ pub fn kind_glyph(kind: CardKind) -> &'static str {
 pub fn kind_color(kind: CardKind) -> Color {
     match kind {
         CardKind::Decide => ACCENT,
-        CardKind::Review | CardKind::Test => Color::Green,
-        CardKind::Authorize => Color::LightRed,
+        CardKind::Review => Color::Green,
+        CardKind::Test => Color::Cyan,
+        CardKind::Authorize => Color::Magenta,
         CardKind::Know => DIM,
-        CardKind::Provide => Color::Magenta,
+        CardKind::Provide => Color::LightMagenta,
         CardKind::Do => Color::LightBlue,
-        CardKind::Problem => Color::Yellow,
-        CardKind::Propose => Color::Gray,
+        CardKind::Problem => Color::LightRed,
+        CardKind::Propose => TEXT,
     }
 }
 
@@ -353,7 +353,7 @@ fn card_age(card: &Card) -> Option<String> {
 /// the right who sent it and how long ago, or below when that does not fit beside it. A card
 /// another one holds back says by what, dim, on the line below.
 pub fn card_row_lines(card: &Card, width: usize, selected: bool) -> Vec<Line<'static>> {
-    let bar = Span::styled(if selected { "▌" } else { " " }, Style::new().fg(ACCENT));
+    let bar = selection_bar(selected);
     let (glyph, color) = card_glyph(card);
     let lead = vec![
         bar.clone(),
@@ -474,7 +474,7 @@ fn push_card(out: &mut Vec<Line<'static>>, card: &Card, width: usize, mut art: O
         markdown(out, need, width, art.as_deref_mut(), None);
     }
     if let Some(why) = card.why.as_ref().or(card.subtitle.as_ref()) {
-        markdown(out, why, width, art.as_deref_mut(), Some(Color::Gray));
+        markdown(out, why, width, art.as_deref_mut(), Some(TEXT));
     }
     let mut metadata = vec![];
     if let Some(state) = pr_state(card) {
@@ -491,7 +491,7 @@ fn push_card(out: &mut Vec<Line<'static>>, card: &Card, width: usize, mut art: O
         out.extend(super::md::wrap(vec![Span::styled(warning.text.clone(), Style::new().fg(Color::Yellow))], width, vec![], vec![]));
     }
     for chip in card.blocked_by.iter().chain(&card.blocks) {
-        out.push(Line::from(chip.label.clone().fg(ACCENT)));
+        out.push(Line::from(Span::styled(chip.label.clone(), title_text())));
     }
     for badge in &card.badges {
         out.push(Line::from(Span::styled(label_text_at(badge, alondra_core::now_millis()), label_style(badge))));
@@ -757,7 +757,7 @@ pub fn document_lines_with(view: &View, width: usize, open_checks: bool, open_fo
             if folds {
                 line.push(Span::styled(if open_folds { "▾ " } else { "▸ " }, Style::new().fg(DIM)));
             }
-            line.push(Span::styled(title, Style::new().fg(ACCENT).add_modifier(Modifier::BOLD)));
+            line.push(Span::styled(title, title_text()));
             lines.push(Line::from(line));
         }
         if folds && !open_folds {
@@ -1323,7 +1323,7 @@ pub fn facts_lines(facts: &Facts, width: usize, columns: FactColumns) -> Vec<Lin
                 None => value.push(Span::styled(beside.to_owned(), Style::new().fg(DIM))),
             }
         }
-        let label = Span::styled(fact.label.clone(), Style::new().fg(Color::Gray));
+        let label = Span::styled(fact.label.clone(), Style::new().fg(TEXT));
         let now_width = super::md::str_width(now);
         let value_width: usize = value.iter().map(Span::width).sum();
         if 2 + columns.label + 3 + columns.value + value_width - now_width <= width {
@@ -1356,7 +1356,7 @@ fn label_style(label: &Label) -> Style {
         alondra_view_model::Tone::Neutral => DIM,
         alondra_view_model::Tone::Info => Color::Cyan,
         alondra_view_model::Tone::Accent => ACCENT,
-        alondra_view_model::Tone::Success => Color::LightGreen,
+        alondra_view_model::Tone::Success => Color::Green,
         alondra_view_model::Tone::Warning | alondra_view_model::Tone::YourTurn => Color::Yellow,
         alondra_view_model::Tone::Critical => Color::LightRed,
     })
@@ -1364,7 +1364,7 @@ fn label_style(label: &Label) -> Style {
 
 fn check_style(state: alondra_view_model::CheckState) -> Style {
     Style::new().fg(match state {
-        alondra_view_model::CheckState::Pass => Color::LightGreen,
+        alondra_view_model::CheckState::Pass => Color::Green,
         alondra_view_model::CheckState::Fail => Color::LightRed,
         alondra_view_model::CheckState::Pending => Color::Cyan,
     })
