@@ -281,7 +281,12 @@ impl App {
             return t;
         }
         if self.pairing_answers_keys() && self.target.is_local() && self.pairing_prompt().is_some() {
-            t.add(vec![char('Y')], "Y", tr!("allow the device", "permitir el dispositivo"), Act::Pairing(true));
+            let allow = if self.pairing_armed_at(Instant::now()) {
+                tr!("allow the device", "permitir el dispositivo")
+            } else {
+                tr!("allow the device, in a moment", "permitir el dispositivo, en un momento")
+            };
+            t.add(vec![char('Y')], "Y", allow, Act::Pairing(true));
             t.add(vec![char('D')], "D", tr!("deny it", "denegarlo"), Act::Pairing(false));
         }
         if let Some(menu) = &self.card_menu {

@@ -799,6 +799,7 @@ pub struct App {
     pub pairing: Vec<PendingDevice>,
     pairing_answered: HashSet<String>,
     pairing_shown: Option<(String, Instant)>,
+    pairing_drawn_armed: bool,
     pub search: Option<Search>,
     pub composer: Option<Composer>,
     pub reader: Option<Reader>,
@@ -1323,6 +1324,7 @@ impl App {
             pairing: Vec::new(),
             pairing_answered: HashSet::new(),
             pairing_shown: None,
+            pairing_drawn_armed: false,
             search: None,
             composer: None,
             reader: None,
@@ -1513,6 +1515,12 @@ impl App {
             Some(id) => self.pairing_shown = Some((id, now)),
             None => self.pairing_shown = None,
         }
+    }
+
+    /// Whether the prompt is drawn as armed; the timers redraw it once it turns so.
+    pub fn pairing_drawn_armed(&mut self, now: Instant) -> bool {
+        self.pairing_drawn_armed = self.pairing_armed_at(now);
+        self.pairing_drawn_armed
     }
 
     pub fn pairing_armed_at(&self, now: Instant) -> bool {
@@ -2727,6 +2735,7 @@ impl App {
             self.flash = Some(Flash { text: notice, kind: FlashKind::Success, at: now, ttl: NOTICE_MS });
             dirty = true;
         }
+        dirty |= self.pairing_shown.is_some() && self.pairing_armed_at(Instant::now()) != self.pairing_drawn_armed;
         let waiting = self.pairing.len();
         self.pairing.retain(|d| d.expires_at_ms > now);
         dirty |= self.pairing.len() != waiting;

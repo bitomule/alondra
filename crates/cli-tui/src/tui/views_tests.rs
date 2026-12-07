@@ -313,6 +313,22 @@ fn shift_y_allows_and_shift_d_denies_the_device_the_prompt_shows() {
 }
 
 #[test]
+fn the_prompt_says_allow_is_waiting_until_it_answers() {
+    crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
+    let mut app = app();
+    app.on_msg(Msg::PendingDevices(vec![waiting("p-1")]));
+    let fresh = drawn(&mut app, 140, 30);
+    assert!(fresh.contains("[Y] Allow, in a moment · [D] Deny"), "{fresh}");
+    assert!(fresh.contains("Y allow the device, in a moment"), "{fresh}");
+
+    app.pairing_shown = None;
+    shown_a_moment_ago(&mut app);
+    assert!(app.on_timers(), "the prompt is drawn again once Y answers");
+    let armed = drawn(&mut app, 140, 30);
+    assert!(armed.contains("[Y] Allow · [D] Deny") && !armed.contains("in a moment"), "{armed}");
+}
+
+#[test]
 fn allow_answers_only_once_the_prompt_has_been_on_screen_for_a_moment() {
     let mut app = app();
     app.on_msg(Msg::PendingDevices(vec![waiting("p-1"), waiting("p-2")]));
