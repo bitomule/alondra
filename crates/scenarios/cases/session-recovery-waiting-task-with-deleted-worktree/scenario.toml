@@ -1,3 +1,4 @@
+# spec: session-recovery.launch-check/every-launch-checks
 # spec: session-recovery.launch-check/folder-missing-no-branch-uses-base
 # spec: session-recovery.old-cards/waiting-task-with-deleted-folder-starts
 name = "a task resting with its host closed, whose work folder and branch were both deleted, goes on once the user writes to it in a folder made again from the base branch, in a new session, with no card"

@@ -37,6 +37,8 @@ struct State {
     /// The branch `worktree-<name>` each worktree made in a repository leaves there, by the
     /// repository's main checkout and the worktree's name.
     branches: BTreeSet<(PathBuf, String)>,
+    /// The worktrees whose folder cannot be made again, by their path, and what git says of it.
+    recreate_failures: BTreeMap<PathBuf, String>,
     /// The branch a test checked out in a worktree, by the worktree's top.
     checked_out: BTreeMap<PathBuf, String>,
     /// The checkouts holding a commit their remote does not have yet.
@@ -302,6 +304,26 @@ pub mod testing {
         let dir = repo.join(".claude/worktrees").join(slug);
         super::make_worktree(&repo, &dir).unwrap();
         dir
+    }
+
+    /// The branch of the task `slug` in the repository of `worktree` is gone from the repository
+    /// and only the remote has it.
+    pub fn only_on_the_remote(worktree: &Path, slug: &str) {
+        let repository = super::repository_of(&super::linked_top(worktree).expect("a linked worktree")).expect("its repository");
+        super::state().branches.remove(&(super::canonical(&repository), slug.to_owned()));
+        let _ = std::fs::remove_file(repository.join(".git/refs/heads").join(format!("worktree-{slug}")));
+        let remote = repository.join(".git/refs/remotes/origin");
+        std::fs::create_dir_all(&remote).unwrap();
+        std::fs::write(remote.join(format!("worktree-{slug}")), "c2\n").unwrap();
+    }
+
+    /// Making the folder at `worktree` again fails with `why` (`None`: it works again).
+    pub fn recreating_fails(worktree: &Path, why: Option<&str>) {
+        let mut state = super::state();
+        match why {
+            Some(why) => state.recreate_failures.insert(super::canonical(worktree), why.to_owned()),
+            None => state.recreate_failures.remove(&super::canonical(worktree)),
+        };
     }
 
     /// The worktree Alondra makes for the task `slug` in a repository under `root` that has no remote.
@@ -698,9 +720,13 @@ impl Port for Worktrees {
             }
             let name = worktree.file_name().unwrap_or_default().to_string_lossy().into_owned();
             let has_branch = self.state().branches.contains(&(canonical(&repository), name.clone())) || repository.join(".git/refs/heads").join(format!("worktree-{name}")).is_file();
+            let on_remote = repository.join(".git/refs/remotes/origin").join(format!("worktree-{name}")).is_file();
+            if let Some(why) = self.state().recreate_failures.get(&canonical(&worktree)).cloned() {
+                return Err(LaunchError::Workspace(why));
+            }
             make_worktree(&repository, &worktree).map_err(LaunchError::Workspace)?;
             self.state().locked.insert(key(&worktree));
-            Ok(if has_branch { Recreated::FromBranch } else { Recreated::FromBase("main".to_owned()) })
+            Ok(if has_branch || on_remote { Recreated::FromBranch } else { Recreated::FromBase("main".to_owned()) })
         })
     }
 

@@ -91,7 +91,7 @@ fn a_session_without_a_transcript_of_its_folder_is_replaced_and_a_task_without_a
     assert_eq!(LaunchFacts { has_session: false, recreated: None, transcript_found: false }.decision(), LaunchDecision::Resume, "there is nothing to resume or to replace");
 }
 
-// spec: session-recovery.never-starts.new-session-never-starts-card
+// spec: session-recovery.never-starts/new-session-never-starts-card
 #[test]
 fn a_session_that_never_starts_stops_the_task_on_a_card_that_moves_it_to_another_account_or_cancels_it() {
     let mut s = world();
@@ -105,7 +105,7 @@ fn a_session_that_never_starts_stops_the_task_on_a_card_that_moves_it_to_another
     assert_eq!(s.tasks[&TaskId::from("t")].state, TaskState::NeedsYou);
 }
 
-// spec: session-recovery.never-starts.card-without-other-account
+// spec: session-recovery.never-starts/card-without-other-account
 #[test]
 fn with_no_other_signed_in_account_the_card_offers_only_to_cancel() {
     let mut s = world();
@@ -122,7 +122,7 @@ fn with_no_other_signed_in_account_the_card_offers_only_to_cancel() {
     assert_eq!(option_ids(&s, &card), [CANCEL_TASK], "an account that is signed out is no way out");
 }
 
-// spec: session-recovery.never-starts.card-move-option-moves
+// spec: session-recovery.never-starts/card-move-option-moves
 #[test]
 fn choosing_the_other_account_closes_the_card_and_lets_the_task_go_on() {
     let mut s = world();
@@ -135,7 +135,7 @@ fn choosing_the_other_account_closes_the_card_and_lets_the_task_go_on() {
     assert!(s.lifecycle_journal[&TaskId::from("t")].iter().any(|record| matches!(record, LifecycleRecord::Resumed { card: resumed, .. } | LifecycleRecord::PauseEnded { card: resumed } if *resumed == card)), "the pause the card held ends");
 }
 
-// spec: session-recovery.never-starts.card-move-option-moves
+// spec: session-recovery.never-starts/card-move-option-moves
 #[test]
 fn an_account_the_card_did_not_offer_is_refused() {
     let mut s = world();
@@ -148,7 +148,7 @@ fn an_account_the_card_did_not_offer_is_refused() {
     assert_eq!(s, before);
 }
 
-// spec: session-recovery.never-starts.folder-cannot-be-recreated-card
+// spec: session-recovery.never-starts/folder-cannot-be-recreated-card
 #[test]
 fn a_folder_git_cannot_recreate_stops_the_task_on_its_own_card_that_only_cancels() {
     let mut s = world();
@@ -160,7 +160,7 @@ fn a_folder_git_cannot_recreate_stops_the_task_on_its_own_card_that_only_cancels
     assert_eq!(s.interactions[&card].card.content.as_ref().map(|content| content.body.as_str()), Some("Fatal: invalid reference: worktree-t"), "the details say what git said");
 }
 
-// spec: session-recovery.never-starts.external-causes-keep-try-again
+// spec: session-recovery.never-starts/external-causes-keep-try-again
 #[test]
 fn a_stop_with_no_cause_of_its_own_keeps_try_again() {
     let mut s = world();
@@ -171,7 +171,7 @@ fn a_stop_with_no_cause_of_its_own_keeps_try_again() {
     assert!(!matches!(s.interactions[&card].system_card, Some(SystemCard::SessionNeverStarts { .. } | SystemCard::WorktreeUnrecoverable)));
 }
 
-// spec: session-recovery.old-cards.old-retry-recovers-deleted-folder
+// spec: session-recovery.old-cards/old-retry-recovers-deleted-folder
 #[test]
 fn the_try_again_of_a_card_the_previous_version_wrote_still_lets_the_task_go_on() {
     let mut s = world();

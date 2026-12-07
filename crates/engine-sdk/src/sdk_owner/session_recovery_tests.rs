@@ -33,6 +33,11 @@ fn task_worktree(slice: &Slice) -> PathBuf {
 /// returns.
 async fn told(slice: &Slice) -> Option<Interaction> {
     tell(slice, TASK, TOLD).await;
+    settled(slice).await
+}
+
+/// Waits until Claude read what the task was told or the task stopped on a card, which it returns.
+async fn settled(slice: &Slice) -> Option<Interaction> {
     let task = TaskId::from(TASK);
     let mut changed = slice.domain.subscribe();
     loop {
@@ -85,6 +90,7 @@ async fn a_session_whose_folder_and_transcript_are_there_is_resumed() {
 
 // spec: session-recovery.launch-check/folder-missing-recreated-from-branch
 // spec: session-recovery.launch-check/folder-missing-transcript-missing
+// spec: session-recovery.launch-check/every-launch-checks
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_folder_deleted_while_the_node_rests_is_made_again_and_the_task_goes_on_in_a_new_session_without_a_card() {
@@ -138,7 +144,7 @@ async fn a_transcript_written_from_another_folder_is_not_the_tasks_transcript() 
     assert_eq!(fresh_session(&slice), Some(FreshSessionCause::TranscriptDeleted));
 }
 
-// spec: session-recovery.never-starts.folder-cannot-be-recreated-card
+// spec: session-recovery.never-starts/folder-cannot-be-recreated-card
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_folder_git_cannot_make_again_stops_the_task_on_a_card_that_only_cancels() {
@@ -154,8 +160,8 @@ async fn a_folder_git_cannot_make_again_stops_the_task_on_a_card_that_only_cance
         "no host resumed a session in a folder that is not there: {:?}", slice.starts());
 }
 
-// spec: session-recovery.never-starts.resumed-never-starts-goes-anew
-// spec: session-recovery.never-starts.delivered-resting-task
+// spec: session-recovery.never-starts/resumed-never-starts-goes-anew
+// spec: session-recovery.never-starts/delivered-resting-task
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_resumed_session_claude_never_starts_in_is_replaced_by_a_new_one_without_a_card() {
@@ -170,7 +176,7 @@ async fn a_resumed_session_claude_never_starts_in_is_replaced_by_a_new_one_witho
     assert!(slice.prompts().last().unwrap().ends_with(TOLD));
 }
 
-// spec: session-recovery.never-starts.new-session-never-starts-card
+// spec: session-recovery.never-starts/new-session-never-starts-card
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_new_session_claude_never_starts_in_either_stops_the_task_on_a_card_with_that_cause() {
@@ -214,4 +220,85 @@ async fn two_launches_for_the_same_task_recover_it_once_and_the_recovery_outlive
     assert_eq!(again, asked, "a restart in the middle asks for no other new session");
     restarted.stop_sdk_owners();
     let _ = session;
+}
+
+// spec: session-recovery.launch-check/folder-missing-branch-only-on-remote
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_whose_branch_only_the_remote_has_is_made_again_from_the_remote_branch() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    alondra_engine_doubles::worktrees::testing::only_on_the_remote(&directory, &alondra_engine_ports::worktrees::slug(TASK));
+    std::fs::remove_dir_all(&directory).unwrap();
+    assert!(told(&slice).await.is_none(), "the user has no new card");
+    slice.domain.stop_sdk_owners();
+    assert!(directory.join(".git").is_file(), "the folder is back");
+    started_a_new_session(&slice, &session);
+    assert_eq!(fresh_session(&slice), Some(FreshSessionCause::WorktreeRecreatedFromBranch), "from the remote's copy of the branch, not from the base");
+}
+
+// spec: session-recovery.never-starts/full-disk-waits
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_that_cannot_be_made_again_for_want_of_disk_waits_for_room_without_a_card() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    std::fs::remove_dir_all(&directory).unwrap();
+    alondra_engine_doubles::worktrees::testing::recreating_fails(&directory, Some("fatal: No space left on device"));
+    tell(&slice, TASK, TOLD).await;
+    let task = TaskId::from(TASK);
+    while !slice.domain.sdk_owners().waiting_for_space.lock().unwrap().contains(&task) {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "a full disk is no card");
+    assert_eq!(slice.starts().len(), 1, "no host started in the meantime");
+    alondra_engine_doubles::worktrees::testing::recreating_fails(&directory, None);
+    retake_waiting_for_space(&*slice.domain);
+    assert!(settled(&slice).await.is_none());
+    slice.domain.stop_sdk_owners();
+    assert!(directory.join(".git").is_file(), "the folder is made once there is room");
+    started_a_new_session(&slice, &session);
+}
+
+// spec: session-recovery.launch-check/never-resumes-blind
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_that_never_finished_a_turn_starts_a_new_session_instead_of_resuming_one_that_cannot_open() {
+    let slice = Slice::new();
+    let mut driver = slice.launch_with("consume-and-hold");
+    slice.until_working(&mut driver);
+    let session = slice.starts()[0]["session"].as_str().unwrap().to_owned();
+    slice.kill_host_and_daemon(driver);
+    slice.hosts.forget(&session);
+    let restarted = slice.restart();
+    let resumed = slice.take_over(&restarted);
+    let starts = slice.starts();
+    let last = starts.last().unwrap();
+    assert!(last["resume"].as_str() != Some(session.as_str()), "no host resumes the session that cannot open: {starts:?}");
+    drop(resumed);
+}
+
+// spec: session-recovery.never-starts/silent-hosts-reset
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_host_in_which_claude_speaks_resets_the_count_of_silent_hosts() {
+    let slice = Slice::new();
+    let mut driver = slice.launch_with("consume-and-hold");
+    slice.until_working(&mut driver);
+    driver.silent_hosts = SILENT_HOSTS;
+    driver.native_session = Some("s1".into());
+    assert_eq!(driver.silent_hosts_after(), 0, "Claude spoke in this host");
+    assert!(!driver.gave_up_starting(), "no new session while Claude speaks");
+    driver.native_session = None;
+    assert_eq!(driver.silent_hosts_after(), SILENT_HOSTS + 1, "a silent host adds to the count");
+}
+
+// spec: session-recovery.boundary/depends-on-no-component
+#[test]
+fn session_recovery_depends_on_no_other_component() {
+    let boundary = include_str!("../../../../specs/session-recovery/boundary.toml");
+    let listed: Vec<&str> = boundary.lines().filter_map(|line| line.strip_prefix("depends_on")).map(|rest| rest.trim_start().trim_start_matches('=').trim()).collect();
+    assert_eq!(listed, ["[]"]);
 }

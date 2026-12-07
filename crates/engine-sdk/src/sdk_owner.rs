@@ -2650,6 +2650,12 @@ impl Driver {
         Ok(next)
     }
 
+    /// How many hosts in a row ended without Claude saying anything once this one is replaced: a
+    /// host in which Claude spoke starts the count again.
+    fn silent_hosts_after(&self) -> usize {
+        if self.native_session.is_some() { 0 } else { self.silent_hosts + 1 }
+    }
+
     /// Whether `SILENT_HOSTS` hosts in a row ended without their native session showing it ran, in
     /// a session that had opened before: another one would end the same way. A host whose native
     /// runs apart is replaced as often as its native is lost, within the turn's resumes.
@@ -2922,7 +2928,7 @@ impl Owner {
                     break;
                 };
                 let relaunches = if driver.replacement { driver.relaunches + 1 } else { 0 };
-                let silent_hosts = if driver.native_session.is_some() { 0 } else { driver.silent_hosts + 1 };
+                let silent_hosts = driver.silent_hosts_after();
                 if driver.replacement {
                     driver.domain.pause_for_seals(pause_before_relaunch(driver.relaunches), &told);
                     if told() {
