@@ -151,6 +151,12 @@ async fn a_registration_that_fails_leaves_the_task_starting_without_the_driver()
     assert!(why.contains(&silent.display().to_string()), "{why}");
     let unknown = register(&repo, &worktree, None).await.unwrap_err();
     assert!(unknown.contains("not registered"), "{unknown}");
+
+    let logged = std::cell::RefCell::new(Vec::new());
+    crate::launch_worktree::register_ledger_driver(&repo, &worktree, Some(&silent), |line| logged.borrow_mut().push(line.to_owned())).await;
+    let logged = logged.into_inner();
+    assert_eq!(logged.len(), 1, "{logged:?}");
+    assert!(logged[0].contains("not registered") && logged[0].contains(&silent.display().to_string()), "{logged:?}");
 }
 
 // spec: branch-update.ledger-driver/merge-in-the-new-worktree-joins
