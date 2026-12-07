@@ -4241,6 +4241,21 @@ pub(crate) fn apply(
             domain.task(task_id)?;
             domain.record_host_state(task_id, *generation, state, handed.as_deref(), effects, lifecycles)?;
         }
+        Command::RecordOwnerEnded { task_id, generation, .. } => {
+            system(actor)?;
+            domain.task(task_id)?;
+            domain.record_owner_ended(task_id, *generation, effects, lifecycles)?;
+        }
+        Command::RecordForceUnapplied { task_id, generation } => {
+            system(actor)?;
+            domain.task(task_id)?;
+            domain.record_force_unapplied(task_id, *generation, effects, lifecycles)?;
+        }
+        Command::RecordProviderIdle { task_id, generation } => {
+            system(actor)?;
+            domain.task(task_id)?;
+            domain.record_provider_idle(task_id, *generation, effects, lifecycles)?;
+        }
         Command::RecordTaskStages { task_id, staged, reason, selections } => {
             record_task_stages(domain, actor, task_id, *staged, reason, selections)?;
         }

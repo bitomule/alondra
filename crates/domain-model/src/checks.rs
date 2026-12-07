@@ -17,7 +17,7 @@ pub use effect::command_name;
 pub use open_pr::cancelled_pr_comment;
 pub mod stall;
 pub mod contradiction;
-pub use contradiction::{ContradictionRecord, HostReport, NativeRecord, RecoveryRecord, UnappliedEvidence};
+pub use contradiction::{ContradictionRecord, HostReport, NativeRecord, OwnerEndCause, RecoveryRecord, UnappliedEvidence};
 pub use stall::{STALL_ATTEMPTS, STALL_CLOSE, STALL_INSTRUCT, STALL_TEXT_MAX, STALLED_PREFIX, UNSETTLED_RESPONDER, StallOutcome, UNSETTLED_AFTER_MERGE, UNSETTLED_DELIVERY, UNSETTLED_INSTRUCT, NOT_VALIDATED_RESULT, REVIEWED_AS_IS, STOPPED_CANCEL, STOPPED_GO_ON, STOPPED_REVIEW_AS_IS, is_stall_case, is_stopped_card, stalled_card_id};
 pub(in crate) use stall::{stalled_before, stalled_in_place_of};
 pub mod turn_result;
@@ -1773,6 +1773,9 @@ impl DomainState {
             | Command::RecordHostRetaken { task_id, .. }
             | Command::RecordUnappliedEvidence { task_id, .. }
             | Command::RecordHostState { task_id, .. }
+            | Command::RecordOwnerEnded { task_id, .. }
+            | Command::RecordForceUnapplied { task_id, .. }
+            | Command::RecordProviderIdle { task_id, .. }
             | Command::RecordInterruptAccepted { task_id, .. }
             | Command::RecordDoubtfulHandoff { task_id, .. }
             | Command::RecordHostLost { task_id, .. }

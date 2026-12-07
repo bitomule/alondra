@@ -6,8 +6,8 @@ use crate::domain_store::{Attached, OwnerJournal, StoreError};
 use alondra_domain_model::*;
 use alondra_domain::ActivityView;
 use alondra_foundation::InputId;
+pub use alondra_domain_model::WORK_ENDED;
 
-pub const WORK_ENDED: &str = "Managed native work finished. Inspect its public result, preserve completed work, and continue this task through Alondra.";
 
 fn envelope(owner: &dyn OwnerJournal, id: String, command: Command) -> CommandEnvelope {
     CommandEnvelope { protocol_version: PROTOCOL_VERSION, data_epoch: owner.state().data_epoch.clone(), command_id: id.as_str().into(), expected_revision: 0, command }

@@ -183,7 +183,7 @@ export class PermissionCallbacks {
     this.closed = true;
     for (const entry of [...this.pending.values()]) entry.finish('Session ended');
   }
-  waiting(): string[] { return [...this.pending.keys()]; }
+  waiting(): string[] { return [...this.pending.values()].flatMap((entry) => entry.epoch === undefined ? [] : [String(entry.epoch)]); }
 }
 
 /** Laboratory adapter: no persistence, adoption or authorization boundary yet. */

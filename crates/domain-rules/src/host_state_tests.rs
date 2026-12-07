@@ -7,12 +7,12 @@ use super::lifecycle_tests::{assert_aggregate_rules, last, must, node, refused_u
 use super::*;
 use alondra_domain::ActivityView;
 
-const T: &str = "t";
+pub(super) const T: &str = "t";
 
-fn lifecycle(s: &DomainState) -> std::sync::Arc<alondra_domain::TaskLifecycle> {
+pub(super) fn lifecycle(s: &DomainState) -> std::sync::Arc<alondra_domain::TaskLifecycle> {
     s.lifecycle_of(&T.into()).unwrap()
 }
-fn report(native: NativeRecord, turn_open: bool, outstanding: &[&str], offered: &[&str]) -> HostReport {
+pub(super) fn report(native: NativeRecord, turn_open: bool, outstanding: &[&str], offered: &[&str]) -> HostReport {
     HostReport {
         turn_open,
         native,
@@ -22,19 +22,19 @@ fn report(native: NativeRecord, turn_open: bool, outstanding: &[&str], offered: 
         idle: !turn_open,
     }
 }
-fn host_state(s: &mut DomainState, state: HostReport, handed: Option<&str>) -> CommandOutcome {
+pub(super) fn host_state(s: &mut DomainState, state: HostReport, handed: Option<&str>) -> CommandOutcome {
     must(s, Actor::System, Command::RecordHostState { task_id: T.into(), generation: 1, state, handed: handed.map(str::to_owned) })
 }
-fn contradictions(s: &DomainState) -> Vec<(ContradictionRecord, RecoveryRecord)> {
+pub(super) fn contradictions(s: &DomainState) -> Vec<(ContradictionRecord, RecoveryRecord)> {
     s.lifecycle_journal[&TaskId::from(T)].iter().filter_map(|record| match record {
         LifecycleRecord::Contradicted { contradiction, recovery } => Some((*contradiction, *recovery)),
         _ => None,
     }).collect()
 }
-fn user_cards(s: &DomainState) -> Vec<InteractionId> {
+pub(super) fn user_cards(s: &DomainState) -> Vec<InteractionId> {
     s.interactions.values().filter(|i| i.recipient == Recipient::User).map(|i| i.id.clone()).collect()
 }
-fn open_case(s: &DomainState) -> Option<InteractionId> {
+pub(super) fn open_case(s: &DomainState) -> Option<InteractionId> {
     s.interactions.values().find(|i| is_stall_case(i) && s.open(i)).map(|i| i.id.clone())
 }
 fn admitted(s: &mut DomainState) {
@@ -54,7 +54,7 @@ fn handed(s: &mut DomainState) -> String {
 fn pending(s: &DomainState) -> Vec<String> {
     lifecycle(s).pending_inputs().iter().map(|input| input.as_str().to_owned()).collect()
 }
-fn host_ended(s: &mut DomainState) {
+pub(super) fn host_ended(s: &mut DomainState) {
     must(s, Actor::System, Command::RecordHostEnded { task_id: T.into(), generation: 1, resumes: true, ended_work: vec![], by_alondra: true });
 }
 

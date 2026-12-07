@@ -114,13 +114,14 @@ deadline never ends work by itself: it triggers a closed outcome (the turn goes 
 the input goes back to the queue, or the task reads a factual state). It never opens a card for
 the user. `obligation_policy` (`crates/domain-model/src/obligation_policy.rs`) holds every deadline
 on what a task owes, and one clock in the daemon (`obligation_watch`) applies them. `enforced` says
-which are acted on: `HandInput` and `Wake`. What the orchestrator owes has none since #516: it is
+which are acted on: only `HandInput`. `Wake` has no deadline since the stalled-node recovery
+work (phase 3): a provider that says it is idle while the node's finished work waits is the event
+that hands the result to the node (`WakeUntaken`, a contradiction of the lifecycle). What the orchestrator owes has none since #516: it is
 settled by state, each time a turn of the orchestrator ends handled.
 
 | Step | The event that would make it unnecessary, and why it is not enough | What the deadline triggers | Length |
 |---|---|---|---|
 | `HandInput`: an input written to a session whose provider has named nothing yet, last resort for a **hung process** | Every provider event ends it: the provider holds the input (`ReadInput`, no deadline), starts it, or refuses it. A refusal (Claude `refused`, `discarded`, or `cancelled` without Alondra's stop; a result that does not name the message; Codex's error on `turn/start` or a turn that ends without our message) is resent at once with a new identifier, and a second refusal hands the message to a host that resumes the same session. A hung process emits nothing by definition | Only when the process is alive and has written nothing at all for the whole length: Alondra stops it, a host that resumes the same session takes its place, and the message goes again flagged as possibly received. Nothing is offered again and no card asks the user | 5 minutes since the process's last output (not since the delivery), and never during a turn or once the provider holds the input |
-| `Wake`: the node's own work ended | The turn the provider opens by itself to read that result. Measured over a week on one Mac: it opened in 1,637 of 1,644 cases (median 4.7 s, 99th percentile 49 s); it never does after the host was replaced, because the new process no longer knows that work | Alondra hands the result to the node as an input | 2 minutes: 2.4 times the measured 99th percentile. A false positive only adds an input the open turn reads |
 
 A turn start is recorded when the provider says the session runs, not when the model's first
 message arrives: over a week, that first message took more than 2 minutes in 13% of healthy
@@ -135,6 +136,7 @@ No deadline, because an event ends the state:
 | An input the host refused before offering it | The refusal is the event: the input is prepared again at once |
 | An answer to an open turn | The answer is the event: it reaches its turn as soon as a slot is free, and the gate knows it waits from the state, not because someone asked |
 | A move to another account | Each step advances or fails; a failure aborts the move with its reason |
+| Finished background work no turn took up | The provider saying the session is idle while the result waits: Alondra hands the result to the node as an input at once |
 | Capacity, another task, the user | Read again on every pass |
 
 Timers of the engine outside the policy. None of them decides what a task owes; each paces or
@@ -145,7 +147,6 @@ bounds the engine's own work, and none opens a card on its own except where the 
 | `IN_FLIGHT`, 3 minutes | `crates/engine-admission/src/admission.rs` | A node admitted this recently counts against the Mac's memory before its own use shows. A start whose launch is still under way keeps its slot past it, until its node exists or its launch ends | It estimates memory, not a step anyone owes |
 | `OPENING_TIMEOUT`, 2 minutes | `crates/engine-sdk/src/sdk_owner.rs` | A host handed an input that has not opened its session is replaced, after the owner reads what the host already wrote | Owned by the stalled-node recovery work, which decides whether it moves into the policy |
 | `RELAUNCH_WAITS` (2 s, 10 s, 30 s, 2 min, then 5 min) and `SILENT_HOSTS` (3) | `crates/engine-sdk/src/sdk_owner.rs` | The wait before each new host that replaces one that ended without taking its input; after three hosts in a row whose Claude never showed it ran, the task holds on the card that says its session could not be resumed | A back-off between attempts and a count of ended hosts, not a time a step may take. It is the one rule here that opens a card |
-| `UNOWNED_TAKE_EVERY`, 1 minute | `crates/engine-sdk/src/sdk_owner.rs` | How often the gate tries again to take over a task that reads as working with no host of this daemon | A cadence of retries |
 | Idle release, 2 minutes | `crates/engine-sdk/src/idle_release.rs` | Closes the host of a node that rests; its next input starts a host that resumes the session | It frees memory; the task owes nothing while it rests |
 | `UNKNOWN_RESET_WAIT_MS`, 30 minutes | `crates/daemon-engine/src/usage_pause.rs` | A usage window reported exhausted with no reset time stops holding starts | It stands in for a reset time the provider did not give |
 | `TERMINATE_AFTER` 10 s, `KILL_AFTER` 20 s | `crates/engine-admission/src/pauses.rs` | Signals to the processes of a paused node that do not stop | Bounds a stop Alondra asked for |
@@ -191,7 +192,10 @@ replaced are never one. Claude's host ends with its session, as Codex's does.
 | `NeverOpened` | The native process failed to start, exited or ended its stream before the session opened | Detected and recovered: a new host |
 | `StreamEndedMidTurn`, `NativeGone` | The stream ended, or the native process exited, while a turn runs or the node works | Detected and recovered: a new host that resumes the session |
 | `HostUnreliable` | An adopted host whose storage is marked `uncertain` (`StorageUncertain`) | Detected and recovered: a new host that resumes the session |
-| A lost force stop, an owner that panicked, a wake nobody took, a decision the provider never settled | The control's receipt, the owner's end, the provider's idle | Planned |
+| `OwnerEnded` | The thread that owns the host of a working node panicked or stopped (`RecordOwnerEnded`) | Detected and recovered: a new owner takes the host over (`TakeOver`) |
+| `ForceUnapplied` | The stop control's receipt says the host did not take the forced stop the user asked for (`RecordForceUnapplied`) | Detected and recovered: the host's processes are killed and a new host resumes the session |
+| `WakeUntaken` | The provider says it is idle while the node's finished work waits for a turn to take up its notice (`RecordProviderIdle`) | Detected and recovered: the node is told its work ended, once (`Wake`) |
+| `DecisionGone` | The host no longer lists, by its epoch, a decision the user answered | Detected and recovered: the decision ends as aborted and the turn goes on (`AbortDecision`) |
 
 Two deadlines remain for a native process that is alive and says nothing at all, where no event
 exists: the session that never opens and `HandInput`. Each logs when it fires.
@@ -244,7 +248,7 @@ dies and that is seen, and an observation that was not acknowledged is delivered
 The domain, its saved form, the clock (`obligation_watch`) and what the screens and the gate read
 are the real code. The gate, the hosts' owners and the account move are modelled at the level of
 the commands they record: the model calls their pure decisions (`admission::turns_to_grant`,
-`admission::ordered`, `sdk_owner::due_unowned`, `provider_transition::ready_in`, among others) but
+`admission::ordered`, `provider_transition::ready_in`, among others) but
 keeps its own slots, hosts and in-flight bookkeeping, so a fault in that bookkeeping (as the slot
 of a start that expired before its node existed) is outside what it checks.
 
@@ -327,8 +331,8 @@ you»), #180 (a delivery sent back whose node waits for the orchestrator).
 
 ### Where the result differs from the plan
 
-- **Two deadlines, not three.** #516 removed the orchestrator's `Answer` deadline; the policy
-  keeps `HandInput` and `Wake`. The stranded-task clock (`STRANDED_AFTER`) was replaced by an
+- **One deadline, not three.** #516 removed the orchestrator's `Answer` deadline and the
+  stalled-node recovery work (phase 3) the `Wake` one; the policy keeps only `HandInput`. The stranded-task clock (`STRANDED_AFTER`) was replaced by an
   event in #179: the end of a host owes the start. The engine's other timers pace or bound its own
   work and are listed under [Deadlines](#deadlines).
 - **The model test is partly real.** It calls the pure decisions of the gate, the host owners and

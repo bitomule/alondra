@@ -1227,6 +1227,9 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RecordHostRetaken { task_id, .. }
         | Command::RecordUnappliedEvidence { task_id, .. }
         | Command::RecordHostState { task_id, .. }
+        | Command::RecordOwnerEnded { task_id, .. }
+        | Command::RecordForceUnapplied { task_id, .. }
+        | Command::RecordProviderIdle { task_id, .. }
         | Command::RecordInterruptAccepted { task_id, .. }
         | Command::RecordDoubtfulHandoff { task_id, .. }
         | Command::ReconcileRecoveryCards { task_id }

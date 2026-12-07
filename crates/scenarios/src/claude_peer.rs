@@ -128,6 +128,9 @@ pub struct Seen {
     pub waiting: Vec<Option<String>>,
     /// The hosts whose awaited step already ran: they wait for the daemon again.
     pub released: Vec<bool>,
+    /// How many waits for a step each host has gone past: a host that went past one while a step
+    /// ran and waits again waits for a later step.
+    pub passed: Vec<u64>,
     /// The native session each host was started on, and the process group the daemon supervises
     /// as that host.
     pub hosts: Vec<(Option<String>, i32)>,
@@ -166,12 +169,18 @@ impl Seen {
             && self.unacknowledged.iter().all(|left| *left == 0)
     }
 
-    /// The step `name` ran: the hosts that waited for it wait for the daemon again.
-    pub fn step_ran(&mut self, name: &str) {
-        for (waiting, released) in self.waiting.iter_mut().zip(self.released.iter_mut()) {
-            if waiting.as_deref() == Some(name) {
-                *waiting = None;
-                *released = true;
+    /// The hosts that wait for the step `name` now, each with how many waits it has gone past.
+    pub fn waiting_for(&self, name: &str) -> Vec<(usize, u64)> {
+        self.waiting.iter().enumerate().filter(|(_, waiting)| waiting.as_deref() == Some(name)).map(|(host, _)| (host, self.passed[host])).collect()
+    }
+
+    /// The step `name` ran: the hosts that waited for it before it ran, and still wait at the same
+    /// point, wait for the daemon again.
+    pub fn step_ran(&mut self, name: &str, waited: &[(usize, u64)]) {
+        for &(host, passed) in waited {
+            if self.passed[host] == passed && self.waiting[host].as_deref() == Some(name) {
+                self.waiting[host] = None;
+                self.released[host] = true;
             }
         }
     }
@@ -426,10 +435,14 @@ fn serve(stream: UnixStream, queue: &mut VecDeque<Step>, session: &mut Session, 
     if session.attaches > 1 {
         // A daemon that restarted attached to the host again: an adopted host says what it has to
         // say on attach, whatever step it waited for.
+        let mut passed = 0;
         while matches!(queue.front(), Some(Step::WaitForStep(_))) {
             queue.pop_front();
+            passed += 1;
         }
-        seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).released[session.host] = false;
+        let mut held = seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        held.released[session.host] = false;
+        held.passed[session.host] += passed;
     }
     let mut reading = Reading { clock: session.clock, host: session.bootstrap.host_instance_id.clone(), to_the_end: false };
     let alive = emit(queue, session, &mut writer)?;
@@ -457,7 +470,9 @@ fn serve(stream: UnixStream, queue: &mut VecDeque<Step>, session: &mut Session, 
                 seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).commands.push(received.clone());
                 while matches!(queue.front(), Some(Step::WaitForStep(_))) {
                     queue.pop_front();
-                    seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner).released[session.host] = false;
+                    let mut held = seen.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+                    held.released[session.host] = false;
+                    held.passed[session.host] += 1;
                 }
                 let expected = match queue.front() {
                     Some(Step::Expect(expected)) => Some(expected.clone()),
@@ -608,6 +623,7 @@ impl HostLauncher for PeerLauncher {
                 _ => None,
             });
             seen.released.push(false);
+            seen.passed.push(0);
             seen.hosts.push((bootstrap.native.session_id.clone(), child.id() as i32));
             seen.remaining.len() - 1
         };

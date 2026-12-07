@@ -20,7 +20,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use crate::engine_fixtures::sdk_node_fixture::*;
-const MIN: Millis = 60_000;
 #[cfg(not(feature = "real-hosts"))]
 const SAMPLE: Millis = 10_000;
 
@@ -402,6 +401,7 @@ async fn a_host_that_dies_under_a_disk_hold_while_its_turn_runs_never_leaves_its
     domain.machine_watch().measure_disk(alondra_engine_ports::disk::Space { free: GB, purgeable: 0, total: 500 * GB });
     assert!(domain.admission().hold_back(&*domain, &node.agent(), Reason::Disk, alondra_core::now_millis()));
     node.lose_host();
+    crate::sdk_owner::owner_ended(&*domain, &SDK_TASK.into(), alondra_domain_model::OwnerEndCause::Stopped);
     node.gate_look().await;
     domain.join_retakes();
     assert!(domain.admission().paused(&*domain, &node.agent()).is_some(), "the disk still has no room");
@@ -457,7 +457,7 @@ async fn a_disk_hold_whose_host_died_mid_turn_ends_once_there_is_room_and_a_fail
 /// t-usage-limit-no-cards): each read as working with no host, and every gate pass tried to take it
 /// over and failed on the same observation of its ended host, for good. Here the host ends its turn
 /// and dies before its owner reads that end, which its adapter then refuses: the observation is
-/// discarded, the first pass takes the task over, and the next has nothing to take.
+/// discarded, the end of the owner takes the task over, and a second end has nothing to take.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_working_task_whose_ended_host_left_an_observation_no_owner_can_settle_leaves_the_loop() {
     super::wired();
@@ -468,11 +468,11 @@ async fn a_working_task_whose_ended_host_left_an_observation_no_owner_can_settle
     node.hosts.model().until_journaled(&node.backend.state_root.join(node.agent()), |journal| journal.contains("\"type\":\"result\""));
     node.lose_host();
     crate::domain_store::refuse_next(crate::domain_store::Refuse::Observation);
-    crate::sdk_owner::take_working_unowned(&*domain, &domain.state().unwrap(), alondra_core::now_millis());
+    crate::sdk_owner::owner_ended(&*domain, &SDK_TASK.into(), alondra_domain_model::OwnerEndCause::Stopped);
     domain.join_retakes();
     let agent = AgentId(node.agent());
-    assert!(domain.owns_sdk_host(&agent), "the first pass takes the task over");
-    crate::sdk_owner::take_working_unowned(&*domain, &domain.state().unwrap(), alondra_core::now_millis() + 2 * MIN);
+    assert!(domain.owns_sdk_host(&agent), "the end of the owner takes the task over");
+    crate::sdk_owner::owner_ended(&*domain, &SDK_TASK.into(), alondra_domain_model::OwnerEndCause::Stopped);
     domain.join_retakes();
     assert!(domain.owns_sdk_host(&agent), "and the task stays owned");
     domain.stop_sdk_owners();
@@ -481,7 +481,7 @@ async fn a_working_task_whose_ended_host_left_an_observation_no_owner_can_settle
 #[cfg(not(feature = "real-hosts"))]
 /// 2026-11-10: tasks read «Esperando a que Claude empiece» for hours, holding slots of the gate,
 /// with no host to start anything. An execution that waits for a turn to start, or for a
-/// notification to open one, is taken over when no owner holds it, as one at work is.
+/// notification to open one, is taken over when its owner ends, as one at work is.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_task_waiting_for_its_turn_to_start_with_no_host_of_its_own_is_taken_over() {
     super::wired();
@@ -490,7 +490,7 @@ async fn a_task_waiting_for_its_turn_to_start_with_no_host_of_its_own_is_taken_o
     node.tell(SDK_TASK, "Carry on");
     assert_eq!(node.lifecycle().activity(), alondra_domain::ActivityView::Starting);
     node.lose_host();
-    crate::sdk_owner::take_working_unowned(&*domain, &domain.state().unwrap(), alondra_core::now_millis());
+    crate::sdk_owner::owner_ended(&*domain, &SDK_TASK.into(), alondra_domain_model::OwnerEndCause::Stopped);
     domain.join_retakes();
     assert!(domain.owns_sdk_host(&AgentId(node.agent())), "a host takes the waiting turn: {:?}", node.lifecycle().activity());
     domain.stop_sdk_owners();
@@ -499,8 +499,8 @@ async fn a_task_waiting_for_its_turn_to_start_with_no_host_of_its_own_is_taken_o
 #[cfg(feature = "real-hosts")]
 /// 0.3.31, a task «delivering» with no host of its own: Alondra took it over every minute for
 /// hours, and nothing about the task changed. Here every new host ends before it takes the input
-/// it is handed. The first look takes the task over; its hosts end until the task waits on the
-/// user's card that says so, and no later look takes it over again.
+/// it is handed. The end of its owner takes the task over; its hosts end until the task waits on
+/// the user's card that says so, and no later end of an owner takes it over again.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_delivering_task_whose_hosts_end_before_taking_its_input_is_never_taken_over_again_unchanged() {
     super::wired();
@@ -513,24 +513,24 @@ async fn a_delivering_task_whose_hosts_end_before_taking_its_input_is_never_take
     let agent = AgentId(node.agent());
     let journal = || domain.read().state().lifecycle_journal[&TaskId::from(SDK_TASK)].iter().cloned().collect::<Vec<_>>();
     let mut looks = vec![];
-    for look in 0..4 {
+    for _ in 0..4 {
         let before = journal().len();
-        crate::sdk_owner::take_working_unowned(&*domain, &domain.state().unwrap(), alondra_core::now_millis() + look * 2 * MIN);
+        crate::sdk_owner::owner_ended(&*domain, &SDK_TASK.into(), alondra_domain_model::OwnerEndCause::Stopped);
         domain.join_retakes();
         while domain.owns_sdk_host(&agent) || domain.sdk_owners().in_hand.lock().unwrap().contains_key(&TaskId::from(SDK_TASK)) {
             std::thread::yield_now();
         }
         looks.push(journal()[before..].to_vec());
     }
-    assert_eq!(looks[0].iter().filter(|record| matches!(record, alondra_domain_model::LifecycleRecord::TakenOver)).count(), 1, "the first look takes the task over once: {looks:#?}");
-    assert!(looks[1..].iter().all(Vec::is_empty), "no later look takes over a task that waits on its owner: {looks:#?}");
+    assert_eq!(looks[0].iter().filter(|record| matches!(record, alondra_domain_model::LifecycleRecord::TakenOver)).count(), 1, "the first end takes the task over once: {looks:#?}");
+    assert!(looks[1..].iter().all(Vec::is_empty), "no later end takes over a task that waits on its user: {looks:#?}");
     assert!(node.host_lost_card().is_some(), "the user is told its hosts end before they take anything: {looks:#?}");
     domain.stop_sdk_owners();
 }
 
 #[cfg(not(feature = "real-hosts"))]
-/// A retake that records the takeover and then cannot start a host changes the task's revision
-/// itself: the next look must not read that as a new fact and take the task over again.
+/// A retake that records the takeover and then cannot start a host leaves the task on a card: a
+/// later end of an owner takes it over no more.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_takeover_that_fails_after_recording_is_not_repeated_by_its_own_revision() {
     super::wired();
@@ -541,11 +541,11 @@ async fn a_takeover_that_fails_after_recording_is_not_repeated_by_its_own_revisi
     std::fs::remove_file(&node.backend.native).unwrap();
     let takeovers = || domain.read().state().lifecycle_journal[&TaskId::from(SDK_TASK)].iter()
         .filter(|record| matches!(record, alondra_domain_model::LifecycleRecord::TakenOver)).count();
-    for look in 0..4 {
-        crate::sdk_owner::take_working_unowned(&*domain, &domain.state().unwrap(), alondra_core::now_millis() + look * 2 * MIN);
+    for _ in 0..4 {
+        crate::sdk_owner::owner_ended(&*domain, &SDK_TASK.into(), alondra_domain_model::OwnerEndCause::Stopped);
         domain.join_retakes();
     }
-    assert_eq!(takeovers(), 1, "every look after the first took the task over again");
+    assert_eq!(takeovers(), 1, "every end after the first took the task over again");
     domain.stop_sdk_owners();
 }
 
@@ -625,6 +625,7 @@ async fn every_pause_with_its_host_lost_or_not_keeps_a_working_task_owned_and_it
             owned_while_working(&node, &case);
             if host_lost {
                 node.lose_host();
+                crate::sdk_owner::owner_ended(&*domain, &SDK_TASK.into(), alondra_domain_model::OwnerEndCause::Stopped);
             }
             node.gate_look().await;
             domain.join_retakes();
