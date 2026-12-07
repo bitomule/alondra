@@ -931,7 +931,7 @@ fn a_message_to_the_orchestrator_is_listed_only_once_it_made_tasks() {
     };
     let before = counted(&state);
     assert!(!listed(&state).contains(&"r-message".to_string()), "a message still being handled is no request");
-    assert!(listed(&state).contains(&"r-new".to_string()), "a request the user wrote shows before it has tasks");
+    assert!(!listed(&state).contains(&"r-new".to_string()), "a request still being prepared is listed under the new-request form, not as a task");
     state.requests.get_mut(&"r-message".into()).unwrap().closed = true;
     assert!(!listed(&state).contains(&"r-message".to_string()), "nor once it was handled");
     assert_eq!(counted(&state), before, "and no section counts it");
@@ -946,7 +946,7 @@ fn a_message_to_the_orchestrator_is_listed_only_once_it_made_tasks() {
 fn a_new_request_without_a_title_is_named_by_its_text() {
     let (state, live) = tasks_fixture();
     for lang in [Lang::En, Lang::Es] {
-        let (_, row) = active_row(&state, &live, Client::Ios, lang, "r-new");
+        let row = pending_request(&state, &live, Client::Ios, lang, "r-new");
         assert_eq!(row.title, "Import lists from Notes");
     }
     let detail = render(&state, &live, Client::Ios, Lang::Es, "task:t-legacy-notes", "2026-09-30T10:00:00Z");
@@ -2559,6 +2559,13 @@ fn active_row(state: &DomainState, live: &LiveSnapshot, client: Client, lang: La
         .unwrap_or_else(|| panic!("{id} in the active list"))
 }
 
+/// The row a request still being prepared has under the new-request form.
+fn pending_request(state: &DomainState, live: &LiveSnapshot, client: Client, lang: Lang, id: &str) -> Row {
+    render(state, live, client, lang, "new_request", "").sections.into_iter().find(|section| section.id == "sent")
+        .and_then(|section| section.items.into_iter().find_map(|item| match item { Item::Row(row) if row.id == id => Some(row), _ => None }))
+        .unwrap_or_else(|| panic!("{id} under the new-request form"))
+}
+
 fn two_tasks_with_body(body: &str) -> DomainState {
     let mut state = fixture();
     let mut second = state.tasks[&"t-1".into()].clone();
@@ -2617,9 +2624,9 @@ fn an_untitled_request_with_one_task_is_that_task_and_one_with_none_is_its_text(
     state.requests.insert("r-2".into(), Request::new("r-2".into(), "Export the logs from settings. Today it needs a cable.".into()));
     for lang in [Lang::En, Lang::Es] {
         for client in [Client::Ios, Client::Mac, Client::Tui] {
-            let title = |id: &str| active_row(&state, &LiveSnapshot::default(), client, lang, id).1.title;
-            assert_eq!(title("t-1"), "Build a feature");
-            assert_eq!(title("r-2"), "Export the logs from settings");
+            let live = LiveSnapshot::default();
+            assert_eq!(active_row(&state, &live, client, lang, "t-1").1.title, "Build a feature");
+            assert_eq!(pending_request(&state, &live, client, lang, "r-2").title, "Export the logs from settings");
         }
     }
 }
@@ -2660,9 +2667,9 @@ fn a_group_row_has_no_link_and_a_request_without_tasks_has_none_on_the_phone() {
     state.requests.get_mut(&"r-1".into()).unwrap().title = Some("Three tasks".into());
     state.requests.insert("r-2".into(), Request::new("r-2".into(), "Still splitting".into()));
 
-    let link = |id: &str| active_row(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, id).1.link;
-    assert_eq!(link("group:r-1"), None, "a group of several tasks opens no detail of its own");
-    assert_eq!(link("r-2"), None);
+    let live = LiveSnapshot::default();
+    assert_eq!(active_row(&state, &live, Client::Ios, Lang::En, "group:r-1").1.link, None, "a group of several tasks opens no detail of its own");
+    assert_eq!(pending_request(&state, &live, Client::Ios, Lang::En, "r-2").link, None);
 }
 
 #[test]
@@ -3784,12 +3791,9 @@ fn a_batch_that_stopped_halfway_reads_in_spanish_with_what_it_did_and_how_to_cho
 fn a_request_not_split_yet_says_it_waits_for_the_users_decision() {
     let mut state = fixture();
     state.requests.insert("r-2".into(), Request::new("r-2".into(), "Still splitting".into()));
-    let subtitle = |live: &LiveSnapshot| {
-        let (block, row) = active_row(&state, live, Client::Ios, Lang::Es, "r-2");
-        (block, row.subtitle.unwrap())
-    };
-    assert_eq!(subtitle(&orchestrator_waiting(true)), ("block:for-you".into(), "Esperando tu decisión".into()));
-    assert_eq!(subtitle(&orchestrator_waiting(false)), ("block:working".into(), "Preparando sus tareas".into()));
+    let state_of = |live: &LiveSnapshot| pending_request(&state, live, Client::Ios, Lang::Es, "r-2").badges[0].text.clone();
+    assert_eq!(state_of(&orchestrator_waiting(true)), "Esperando tu decisión");
+    assert_eq!(state_of(&orchestrator_waiting(false)), "Preparando sus tareas");
 }
 
 #[test]
@@ -3800,7 +3804,7 @@ fn a_request_not_split_yet_says_it_waits_for_a_claude_sign_in_while_no_account_h
         working: false, summary: None, failure: None, queue_depth: 1, active_run_id: None, can_retry: false, can_cancel: false, waits_for_sign_in,
         conversation: None, owes: 0, handed_to_you: 0,
     }), ..Default::default() };
-    let subtitle = |live: &LiveSnapshot, lang| active_row(&state, live, Client::Ios, lang, "r-2").1.subtitle.unwrap();
+    let subtitle = |live: &LiveSnapshot, lang| pending_request(&state, live, Client::Ios, lang, "r-2").badges[0].text.clone();
     assert_eq!(subtitle(&live(true), Lang::Es), "Esperando una sesión de proveedor");
     assert_eq!(subtitle(&live(true), Lang::En), "Waiting for a provider session");
     assert_eq!(subtitle(&live(false), Lang::Es), "Preparando sus tareas", "once an account has a session it says what it does again");
@@ -4632,16 +4636,17 @@ fn the_sent_history_strips_the_prefix() {
 }
 
 #[test]
-fn the_mac_gets_the_pending_requests_by_the_id_it_sent_them_with_and_the_terminal_does_not() {
+fn every_client_gets_the_pending_requests_by_the_id_it_sent_them_with() {
     let mut state = fixture();
     state.requests.insert("r-from-the-mac".into(), Request::new("r-from-the-mac".into(), "Polish the beta".into()));
     let sent = |client| {
         render(&state, &LiveSnapshot::default(), client, Lang::En, "new_request", "")
             .sections.into_iter().find(|section| section.id == "sent")
     };
-    let mac = sent(Client::Mac).expect("the Mac shows the queue under the composer");
-    assert!(mac.items.iter().any(|item| matches!(item, Item::Row(row) if row.id == "r-from-the-mac")));
-    assert!(sent(Client::Tui).is_none());
+    for client in [Client::Mac, Client::Ios, Client::Tui] {
+        let queue = sent(client).unwrap_or_else(|| panic!("{client:?} shows the queue under the composer"));
+        assert!(queue.items.iter().any(|item| matches!(item, Item::Row(row) if row.id == "r-from-the-mac")), "{client:?}");
+    }
 }
 
 #[test]
@@ -4657,7 +4662,7 @@ fn the_mac_new_request_reads_in_spanish_like_the_iphone() {
     assert_eq!(labels, ["Revisar cada una", "Merge automático"]);
     let sent = mac.sections.iter().find(|section| section.id == "sent").expect("the queue");
     assert_eq!(sent.title.as_deref(), Some("Solicitudes pendientes"));
-    assert!(sent.items.iter().all(|item| matches!(item, Item::Row(row) if row.badges.iter().all(|badge| badge.text == "En cola"))));
+    assert!(sent.items.iter().all(|item| matches!(item, Item::Row(row) if row.badges.iter().all(|badge| badge.text == "Preparando sus tareas"))));
 }
 
 #[test]
@@ -4678,7 +4683,7 @@ fn the_pending_list_shows_only_requests_the_orchestrator_has_not_handled() {
     (withdrawn.closed, withdrawn.withdrawn) = (true, true);
     state.requests.insert("r-withdrawn".into(), withdrawn);
     state.requests.insert("r-new".into(), Request::new("r-new".into(), "Fix the login bug".into()));
-    assert_eq!(pending(&state), [("r-new".to_string(), vec!["En cola".to_string()])]);
+    assert_eq!(pending(&state), [("r-new".to_string(), vec!["Preparando sus tareas".to_string()])]);
 
     let mut defined = state.tasks[&"t-1".into()].clone();
     (defined.id, defined.request_id, defined.state) = ("t-2".into(), "r-new".into(), TaskState::NotStarted);
