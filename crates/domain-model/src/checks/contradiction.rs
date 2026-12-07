@@ -17,6 +17,14 @@ pub enum UnappliedEvidence {
     StorageUncertain,
 }
 
+/// Why the owner of an execution ended with nobody holding it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OwnerEndCause {
+    Panicked,
+    Stopped,
+}
+
 /// How far a host's native process got, as its report says.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -92,6 +100,10 @@ pub enum ContradictionRecord {
     NativeGone,
     HostUnreliable,
     TurnClosedByHost,
+    OwnerEnded,
+    ForceUnapplied,
+    WakeUntaken,
+    DecisionGone,
 }
 impl From<ContradictionRecord> for Contradiction {
     fn from(record: ContradictionRecord) -> Self {
@@ -104,6 +116,10 @@ impl From<ContradictionRecord> for Contradiction {
             ContradictionRecord::NativeGone => Self::NativeGone,
             ContradictionRecord::HostUnreliable => Self::HostUnreliable,
             ContradictionRecord::TurnClosedByHost => Self::TurnClosedByHost,
+            ContradictionRecord::OwnerEnded => Self::OwnerEnded,
+            ContradictionRecord::ForceUnapplied => Self::ForceUnapplied,
+            ContradictionRecord::WakeUntaken => Self::WakeUntaken,
+            ContradictionRecord::DecisionGone => Self::DecisionGone,
         }
     }
 }
@@ -118,6 +134,10 @@ impl From<Contradiction> for ContradictionRecord {
             Contradiction::NativeGone => Self::NativeGone,
             Contradiction::HostUnreliable => Self::HostUnreliable,
             Contradiction::TurnClosedByHost => Self::TurnClosedByHost,
+            Contradiction::OwnerEnded => Self::OwnerEnded,
+            Contradiction::ForceUnapplied => Self::ForceUnapplied,
+            Contradiction::WakeUntaken => Self::WakeUntaken,
+            Contradiction::DecisionGone => Self::DecisionGone,
         }
     }
 }
@@ -129,12 +149,18 @@ pub enum RecoveryRecord {
     HandAgain,
     ReplaceHost,
     OpenCase,
+    TakeOver,
+    Wake,
+    AbortDecision,
 }
 impl From<RecoveryRecord> for Recovery {
     fn from(record: RecoveryRecord) -> Self {
         match record {
             RecoveryRecord::CloseTurn => Self::CloseTurn,
             RecoveryRecord::HandAgain => Self::HandAgain,
+            RecoveryRecord::TakeOver => Self::TakeOver,
+            RecoveryRecord::Wake => Self::Wake,
+            RecoveryRecord::AbortDecision => Self::AbortDecision,
             RecoveryRecord::ReplaceHost => Self::ReplaceHost,
             RecoveryRecord::OpenCase => Self::OpenCase,
         }
@@ -145,6 +171,9 @@ impl From<Recovery> for RecoveryRecord {
         match recovery {
             Recovery::CloseTurn => Self::CloseTurn,
             Recovery::HandAgain => Self::HandAgain,
+            Recovery::TakeOver => Self::TakeOver,
+            Recovery::Wake => Self::Wake,
+            Recovery::AbortDecision => Self::AbortDecision,
             Recovery::ReplaceHost => Self::ReplaceHost,
             Recovery::OpenCase => Self::OpenCase,
         }
@@ -163,7 +192,7 @@ impl DomainState {
             _ => lifecycle.contradiction(evidence.into()),
         };
         match contradiction {
-            Some(contradiction) => self.contradicted(task, generation, contradiction, None, effects, lifecycles),
+            Some(contradiction) => self.contradicted(task, generation, contradiction, None, None, effects, lifecycles),
             None => self.decide(lifecycles, task, LifecycleRecord::EvidenceUnapplied { evidence }),
         }
     }
@@ -174,16 +203,52 @@ impl DomainState {
     pub fn record_host_state(&mut self, task: &TaskId, generation: u64, report: &HostReport, handed: Option<&str>,
         effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
         self.sdk_execution(task, generation, lifecycles)?;
-        match self.lifecycle(lifecycles, task)?.contradiction_of(&report.state()) {
-            Some(contradiction) => self.contradicted(task, generation, contradiction, handed, effects, lifecycles),
+        let lifecycle = self.lifecycle(lifecycles, task)?;
+        let state = report.state();
+        let gone = lifecycle.gone_decision(&state);
+        match lifecycle.contradiction_of(&state) {
+            Some(contradiction) => self.contradicted(task, generation, contradiction, handed, gone, effects, lifecycles),
             None => Ok(()),
         }
     }
 
+    /// The owner of `task`'s execution `generation` ended, as `cause` says, with nobody holding the
+    /// execution: when it still runs work, a new owner takes it over.
+    pub fn record_owner_ended(&mut self, task: &TaskId, generation: u64, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+        self.sdk_execution(task, generation, lifecycles)?;
+        self.contradicted_if(task, generation, Contradiction::OwnerEnded, effects, lifecycles)
+    }
+
+    /// The host of `task`'s execution `generation` did not take the forced stop of its turn, so no
+    /// end of that host will follow it.
+    pub fn record_force_unapplied(&mut self, task: &TaskId, generation: u64, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+        self.sdk_execution(task, generation, lifecycles)?;
+        self.contradicted_if(task, generation, Contradiction::ForceUnapplied, effects, lifecycles)
+    }
+
+    /// The provider of `task`'s execution `generation` said it is idle: work of the node's own
+    /// that ended with no turn taking up its notice has the node told now.
+    pub fn record_provider_idle(&mut self, task: &TaskId, generation: u64, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+        self.sdk_execution(task, generation, lifecycles)?;
+        let paused = self.tasks.get(task).and_then(|task| task.agent_id.as_ref()).is_some_and(|agent| self.node_pause(agent).is_some_and(|pause| !pause.released));
+        if paused {
+            return Ok(());
+        }
+        self.contradicted_if(task, generation, Contradiction::WakeUntaken, effects, lifecycles)
+    }
+
+    fn contradicted_if(&mut self, task: &TaskId, generation: u64, contradiction: Contradiction, effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
+        if !self.lifecycle(lifecycles, task)?.contradicts(contradiction) {
+            return Ok(());
+        }
+        self.contradicted(task, generation, contradiction, None, None, effects, lifecycles)
+    }
+
     /// The lifecycle of `task` disagrees with its host or provider as `contradiction` says, and
     /// takes the recovery its count of contradictions in a row gives. `handed` is the text of the
-    /// pending input a recovery hands again.
-    pub(crate) fn contradicted(&mut self, task: &TaskId, generation: u64, contradiction: Contradiction, handed: Option<&str>,
+    /// pending input a recovery hands again, and `gone` the epoch of the decision one ends.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn contradicted(&mut self, task: &TaskId, generation: u64, contradiction: Contradiction, handed: Option<&str>, gone: Option<u64>,
         effects: &mut Vec<DomainEffect>, lifecycles: &mut Lifecycles) -> Result<()> {
         let lifecycle = self.lifecycle(lifecycles, task)?;
         let recovery = lifecycle.recovery(contradiction);
@@ -197,7 +262,19 @@ impl DomainState {
         self.decide(lifecycles, task, LifecycleRecord::Contradicted { contradiction: contradiction.into(), recovery: recovery.into() })?;
         let cause = EmptyTurn::Contradicted(contradiction);
         match (recovery, turn, input) {
-            (Recovery::ReplaceHost, _, _) => Ok(()),
+            (Recovery::ReplaceHost | Recovery::TakeOver, _, _) => Ok(()),
+            (Recovery::Wake, _, _) => {
+                let record = LifecycleRecord::Told { input: self.next_input(task), text: Some(WORK_ENDED.to_owned()), answers: None };
+                self.decide(lifecycles, task, record)
+            }
+            (Recovery::AbortDecision, _, _) => {
+                let epoch = gone.ok_or_else(|| DomainError::new("conflict", format!("Task {task} waits on no decision its host stopped listing")))?;
+                let (records, unheard) = self.decision_end_guard(&Actor::System, task, generation, epoch, false)?;
+                if unheard.is_some() {
+                    return Err(DomainError::new("conflict", format!("The decision at {epoch} of task {task} would end with nothing explaining its next step")));
+                }
+                records.into_iter().try_for_each(|record| self.decide(lifecycles, task, record))
+            }
             (Recovery::HandAgain, _, Some(input)) => {
                 let record = LifecycleRecord::HandoffResent { input: input.as_str().into(), resent: self.next_input(task), text };
                 self.decide(lifecycles, task, record)

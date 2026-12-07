@@ -1,0 +1,41 @@
+# spec: task-flow.lost-signal/owner-panics-mid-turn
+name = "an owner that panics in the middle of a turn has its host taken over at once, with no time passing and no card"
+max_virtual = "30m"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "claude_node"
+task = "t1"
+transcripts = ["turn-outlives-its-owner.ndjson"]
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "owner_panics"
+task = "t1"
+
+[[step]]
+do = "checkpoint"
+name = "taken-over"
+screens = ["home", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "transcripts_played"
+
+[[step.expect]]
+check = "no_user_card"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 1
+running = 1
+sessions = 1

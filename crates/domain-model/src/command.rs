@@ -1108,6 +1108,24 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         handed: Option<String>,
     },
+    /// The owner of the Task's SDK execution of `generation` ended with nobody holding it: a
+    /// panic of its thread or a stop no one recorded.
+    RecordOwnerEnded {
+        task_id: TaskId,
+        generation: u64,
+        cause: OwnerEndCause,
+    },
+    /// The host of the Task's SDK execution of `generation` did not take the forced stop of its
+    /// turn: its control was refused, or its handoff is uncertain.
+    RecordForceUnapplied {
+        task_id: TaskId,
+        generation: u64,
+    },
+    /// The provider of the Task's SDK execution of `generation` said it is idle.
+    RecordProviderIdle {
+        task_id: TaskId,
+        generation: u64,
+    },
     RecordInterruptAccepted {
         task_id: TaskId,
         generation: u64,

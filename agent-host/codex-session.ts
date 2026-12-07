@@ -69,6 +69,7 @@ export class CodexSession implements HostSession {
   private child: ChildProcessWithoutNullStreams;
   private pending = new Map<string, Pending>();
   private asked = new Map<string, Asked>();
+  private answering = new Map<string, Asked>();
   private answered = new Map<string, { identity: string; result: Json }>();
   private sequence = 0;
   private buffer = Buffer.alloc(0);
@@ -179,7 +180,7 @@ export class CodexSession implements HostSession {
   }
   state(): HostState {
     const outstanding = this.queue.filter((input) => !input.plan).map((input) => input.id);
-    return { turn_open: this.turn !== undefined || this.starting, native: this.native, outstanding_inputs: outstanding, offered_inputs: [...this.offered], open_decisions: [...this.asked.keys()], idle: this.turn === undefined && !this.starting && this.queue.length === 0 };
+    return { turn_open: this.turn !== undefined || this.starting, native: this.native, outstanding_inputs: outstanding, offered_inputs: [...this.offered], open_decisions: [...this.asked.values(), ...this.answering.values()].map((entry) => String(entry.epoch)), idle: this.turn === undefined && !this.starting && this.queue.length === 0 };
   }
   /** An exit is said by `process_exited` itself, the host's last event, so it is reported only when asked. */
   private nativeIs(native: NativeState, report = true): void {
@@ -681,11 +682,13 @@ export class CodexSession implements HostSession {
     const identity = createHash('sha256').update(JSON.stringify({ method: entry.method, params: entry.payload.native })).digest('hex');
     this.answered.set(request.request_id, { identity, result });
     this.asked.delete(request.request_id);
+    this.answering.set(request.request_id, entry);
     void this.send({ id: entry.id, result }).then(() => this.settled(request.request_id, entry, 'answered'), () => this.fail('native_response_uncertain'));
     return true;
   }
   private settled(key: string, entry: Asked, outcome: 'answered' | 'cancelled'): void {
     this.asked.delete(key);
+    this.answering.delete(key);
     this.config.observe({ type: 'decision_settled', request_id: key, epoch: entry.epoch, outcome });
   }
   async interrupt(): Promise<void> { await this.interruptTurn(); }

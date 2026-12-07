@@ -326,6 +326,10 @@ impl<'connection> OwnerTransaction<'connection> {
                         flush(&mut commands, &mut technical);
                         commands.push(Command::RecordTurnBoundary { task_id: task_id.clone(), generation, turn: turn.as_str().into(), failure: None, failed: Some(alondra_provider_contract::ENDED_WITHOUT_RESULT.into()) });
                     }
+                    if *idle {
+                        flush(&mut commands, &mut technical);
+                        commands.push(Command::RecordProviderIdle { task_id: task_id.clone(), generation });
+                    }
                 }
                 ObservedFact::ModelAnswered => if account_fresh || same_known_identity{technical.push(RuntimeObservation::ModelAnswered)},
                 ObservedFact::Unapplied { evidence } => {

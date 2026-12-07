@@ -80,3 +80,6 @@ adopted-host-has-no-turn	1.35
 unapplied-evidence-asks-the-host	0.21
 claude-stream-ends-without-result	0.19
 host-storage-uncertain	1.37
+force-stop-control-lost	0.60
+owner-panics-mid-turn	0.30
+work-ended-nobody-woke	0.30
