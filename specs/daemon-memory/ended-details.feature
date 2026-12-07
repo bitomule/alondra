@@ -69,4 +69,4 @@ Feature: An ended task keeps a summary in memory and its details on disk
   Scenario: A card of an ended task keeps its whole text
     Given the task "Echo" whose final result is 9,000 characters long
     When "Echo" is done and the retention pass runs
-    Then the screen of "Echo"'s final result shows its 9,000 characters
+    Then "Echo"'s final result read back from disk keeps its 9,000 characters
