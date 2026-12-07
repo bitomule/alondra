@@ -11,4 +11,4 @@
 {"type": "emit_inbound", "frame": {"protocol_version": 1, "body": {"type": "event", "observation": {"type": "host_state", "turn_open": true, "native": "running", "outstanding_inputs": [], "offered_inputs": ["00000000-0000-4000-8000-000000000901"], "open_decisions": [], "idle": false}}}}
 {"type": "wait_for_step", "step": "press_task"}
 {"type": "expect_outbound", "frame": {"protocol_version": 1, "body": {"type": "command", "execution": {"conversation_id": "00000000-0000-4000-8000-000000000050"}, "action": {"type": "force_stop"}}}}
-{"type": "emit_inbound", "frame": {"protocol_version": 1, "body": {"type": "receipt", "outcome": {"status": "rejected", "code": "not_stopped", "message": "the native process did not stop"}}}}
+{"type": "emit_inbound", "frame": {"protocol_version": 1, "body": {"type": "receipt", "outcome": {"status": "rejected", "code": "not_stopped", "message": "«text 1»"}}}}
