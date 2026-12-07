@@ -444,19 +444,19 @@ fn merge_main_resolving(fixture: &Fixture, path: &str, text: &str) {
 // spec: branch-update.derived-files/rebase-after-merged-base-takes-a-merge-commit
 #[test]
 fn with_the_rebase_setting_a_branch_that_merged_the_base_by_hand_is_brought_up_to_date_when_only_ledgers_conflict() {
-    let fixture = Fixture::new(&[(UNIT, Some("unit base\n")), (LIB, Some("fn refund() {}\n"))]);
+    let fixture = Fixture::new(&[(UNIT, Some(&suite_entry(&["f1"]))), (LIB, Some("fn refund() {}\n"))]);
     fixture.on_task("Refund part of an order", &[(LIB, Some("fn refund() { task() }\n"))]);
     fixture.on_main(&[(LIB, Some("fn refund() { main() }\n"))]);
     merge_main_resolving(&fixture, LIB, "fn refund() { main(); task() }\n");
-    fixture.on_task("Record the refund validation", &[(UNIT, Some("unit task\n"))]);
-    let main = fixture.on_main(&[(UNIT, Some("unit main\n"))]);
+    fixture.on_task("Record the refund validation", &[(UNIT, Some(&suite_entry(&["a1", "f1"])))]);
+    let main = fixture.on_main(&[(UNIT, Some(&suite_entry(&["b2", "f1"])))]);
 
     let (_, planned) = fixture.refresh(BranchUpdate::Rebase);
 
     let new = fixture.remote_head("task");
     assert_eq!(ready(&planned).new_head, new);
     assert_eq!(ready(&planned).taken, [UNIT]);
-    assert_eq!(fixture.text(&new, UNIT).as_deref(), Some("unit main\n"));
+    assert_eq!(fixture.text(&new, UNIT), Some(suite_entry(&["a1", "b2", "f1"])));
     assert_eq!(fixture.text(&new, LIB).as_deref(), Some("fn refund() { main(); task() }\n"));
     assert_eq!(run(&fixture.remote, &["merge-base", &main, &new]), main);
 }
