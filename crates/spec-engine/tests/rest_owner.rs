@@ -111,10 +111,24 @@ fn editing_a_file_of_the_rest_changes_only_the_rest() {
     assert_eq!(suite_of(&tree, "billing/unit"), unit);
 }
 
+// spec: spec-engine.rest-owner/other-component-leaves-the-rest
+#[test]
+fn editing_a_file_of_a_component_the_rest_owner_does_not_name_leaves_the_rest_valid() {
+    let mut tree = billing_and_rest();
+    tree.edit(LEGACY_PATH, "owns_rest = true\n", "owns_rest = true\ndepends_on = []\n");
+    let (unit, all) = (suite_of(&tree, "billing/unit"), suite_of(&tree, "legacy/all"));
+
+    tree.put("crates/billing/src/lib.rs", "pub fn refund() { todo!() }\n");
+
+    assert_ne!(suite_of(&tree, "billing/unit"), unit);
+    assert_eq!(suite_of(&tree, "legacy/all"), all);
+}
+
 // spec: spec-engine.rest-owner/any-component-changes-the-rest
 #[test]
-fn editing_a_file_of_any_component_changes_the_rest() {
+fn editing_a_file_of_a_component_the_rest_owner_names_changes_the_rest() {
     let mut tree = billing_and_rest();
+    tree.edit(LEGACY_PATH, "owns_rest = true\n", "owns_rest = true\ndepends_on = [\"billing\"]\n");
     let (unit, all) = (suite_of(&tree, "billing/unit"), suite_of(&tree, "legacy/all"));
 
     tree.put("crates/billing/src/lib.rs", "pub fn refund() { todo!() }\n");
@@ -198,11 +212,25 @@ fn a_second_rest_owner_is_refused() {
     assert_eq!(found.code.as_str(), "duplicate_rest_owner");
 }
 
+// spec: spec-engine.rest-owner/component-may-depend-on-the-rest
+#[test]
+fn a_component_may_depend_on_the_rest_owner() {
+    let mut tree = billing_and_rest();
+    tree.edit(LEGACY_PATH, "owns_rest = true\n", "owns_rest = true\ndepends_on = []\n");
+    boundary_keys(&mut tree, "billing", "depends_on = [\"legacy\"]\n");
+    let (unit, all) = (suite_of(&tree, "billing/unit"), suite_of(&tree, "legacy/all"));
+
+    tree.put(TOOL, "print(1)\n");
+
+    assert_ne!(suite_of(&tree, "legacy/all"), all);
+    assert_ne!(suite_of(&tree, "billing/unit"), unit);
+}
+
 // spec: spec-engine.rest-owner/depending-on-the-rest-is-a-cycle
 #[test]
-fn a_component_that_depends_on_the_rest_owner_makes_one_cycle() {
+fn the_rest_owner_and_a_component_that_name_each_other_make_one_cycle() {
     let mut tree = billing_and_rest();
-    add_component(&mut tree, "accounts", "");
+    tree.edit(LEGACY_PATH, "owns_rest = true\n", "owns_rest = true\ndepends_on = [\"billing\"]\n");
     boundary_keys(&mut tree, "billing", "depends_on = [\"legacy\"]\n");
 
     let found = problem(&tree);

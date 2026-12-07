@@ -371,6 +371,8 @@ pub struct Component {
     /// Whether it also owns every listed file no other component owns, outside the files of the
     /// specs and the ignored ones.
     pub owns_rest: bool,
+    /// The command that writes the boundary, when a tool writes it instead of a person.
+    pub generated: Option<String>,
     pub regenerates: Vec<String>,
     pub inputs: Vec<String>,
     pub depends_on: Vec<String>,

@@ -5,6 +5,7 @@ mod coverage;
 mod decisions;
 mod feature_format;
 mod fingerprints;
+mod generated_boundaries;
 mod ledger;
 mod ledger_merge;
 mod markers;

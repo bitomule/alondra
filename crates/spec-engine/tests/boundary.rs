@@ -36,6 +36,7 @@ fn reads_every_value_of_a_complete_boundary() {
             path: BOUNDARY_PATH.to_string(),
             owns: strings(&["crates/billing/**"]),
             owns_rest: false,
+            generated: None,
             regenerates: strings(&["crates/billing/src/**"]),
             inputs: strings(&["Cargo.toml"]),
             depends_on: strings(&["accounts"]),

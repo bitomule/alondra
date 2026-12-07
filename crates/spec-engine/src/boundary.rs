@@ -17,6 +17,7 @@ struct RawBoundary {
     owns: Option<Vec<String>>,
     #[serde(default)]
     owns_rest: bool,
+    generated: Option<String>,
     #[serde(default)]
     regenerates: Vec<String>,
     #[serde(default)]
@@ -68,6 +69,9 @@ pub(crate) fn read(path: &str, folder: &str, bytes: &[u8], ledger_dir: &str) -> 
     if raw.owns.is_none() && !raw.owns_rest {
         problems.push(problem(Code::InvalidBoundary, path, 0, "the boundary needs \"owns\" or \"owns_rest = true\""));
     }
+    if raw.generated.as_deref().is_some_and(|command| command.trim().is_empty()) {
+        problems.push(problem(Code::InvalidBoundary, path, key_line(source, "generated"), "\"generated\" must name the command that writes the boundary"));
+    }
     if raw.id != folder {
         problems.push(problem(
             Code::ComponentIdMismatch,
@@ -92,6 +96,7 @@ pub(crate) fn read(path: &str, folder: &str, bytes: &[u8], ledger_dir: &str) -> 
         path: path.to_string(),
         owns: raw.owns.unwrap_or_default(),
         owns_rest: raw.owns_rest,
+        generated: raw.generated,
         regenerates: raw.regenerates,
         inputs: raw.inputs,
         depends_on: raw.depends_on,

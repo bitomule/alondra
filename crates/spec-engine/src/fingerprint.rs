@@ -90,7 +90,7 @@ fn component_fingerprint(
             lines.push(&["file", path.as_str(), hash(project, path)]);
         }
     }
-    for dependency in dependencies(component, &project.components) {
+    for dependency in dependencies(component) {
         let fingerprint = component_fingerprint(project, dependency, memo, stack);
         lines.push(&["depends", dependency, fingerprint.as_str()]);
     }

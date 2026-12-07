@@ -256,16 +256,14 @@ fn read_components(
     components
 }
 
-/// The components `component` depends on: those it declares and, for the rest owner, every other.
-pub(crate) fn dependencies<'a>(component: &'a Component, components: &'a [Component]) -> BTreeSet<&'a str> {
-    let others = components.iter().filter(|other| component.owns_rest && other.id != component.id);
-    component.depends_on.iter().map(String::as_str).chain(others.map(|other| other.id.as_str())).collect()
+pub(crate) fn dependencies(component: &Component) -> BTreeSet<&str> {
+    component.depends_on.iter().map(String::as_str).collect()
 }
 
 fn check_cycles(components: &[Component], depends_line: &dyn Fn(&str) -> usize, problems: &mut Vec<Problem>) {
     let graph: BTreeMap<&str, Vec<&str>> = components
         .iter()
-        .map(|component| (component.id.as_str(), dependencies(component, components).into_iter().collect()))
+        .map(|component| (component.id.as_str(), dependencies(component).into_iter().collect()))
         .collect();
     let reach: BTreeMap<&str, BTreeSet<&str>> = graph.keys().map(|id| (*id, reachable(id, &graph))).collect();
     for component in components {
@@ -391,7 +389,7 @@ fn check_promises(
     problems: &mut Vec<Problem>,
 ) {
     for component in components {
-        if failed_folders.contains(&component.id) {
+        if failed_folders.contains(&component.id) || component.generated.is_some() {
             continue;
         }
         let stated: Vec<Promise> = specs
