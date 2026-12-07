@@ -94,6 +94,11 @@ task = "t1"
 number = 7
 
 [[step]]
+do = "spec_run"
+task = "t1"
+message = "Run the suites"
+
+[[step]]
 do = "push"
 task = "t1"
 number = 7

@@ -955,7 +955,17 @@ impl Context<'_> {
             }
             Step::MergeMain { task, message } => {
                 self.git_output(index, task, &["fetch", "-q", "origin", "main"])?;
-                self.git_output(index, task, &["-c", "user.name=Ana", "-c", "user.email=ana@example.com", "merge", "-q", "--no-ff", "-m", message, "FETCH_HEAD"])?;
+                let merge = ["-c", "user.name=Ana", "-c", "user.email=ana@example.com", "merge", "-q", "--no-ff", "-m", message, "FETCH_HEAD"];
+                if let Err(conflict) = self.git_output(index, task, &merge) {
+                    let conflicted = self.git_output(index, task, &["diff", "--name-only", "--diff-filter=U"])?;
+                    let entries: Vec<&str> = conflicted.lines().collect();
+                    if entries.is_empty() || entries.iter().any(|path| !path.starts_with("specs/ledger/")) {
+                        return Err(conflict);
+                    }
+                    self.git_output(index, task, &[&["checkout", "--theirs", "--"][..], &entries].concat())?;
+                    self.git_output(index, task, &[&["add", "--"][..], &entries].concat())?;
+                    self.git_output(index, task, &["-c", "user.name=Ana", "-c", "user.email=ana@example.com", "commit", "-q", "--no-edit"])?;
+                }
             }
             Step::EditSpec { task, item, fields } => self.edit_spec(index, task, item, fields).await?,
             Step::Permission { task, request, command, cwd } => {

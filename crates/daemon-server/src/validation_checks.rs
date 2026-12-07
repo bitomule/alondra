@@ -1883,7 +1883,7 @@ mod tests {
         engine::load(&repo.tree(commit)).unwrap().fingerprint("billing/unit", engine::Kind::Suite).unwrap()
     }
 
-    fn stamped(repo: &Repo, state: &DomainState, tips: &Tips) -> (String, Option<String>) {
+    fn recorded_at(repo: &Repo, state: &DomainState, tips: &Tips) -> (String, Option<String>) {
         let mut command = record("billing/unit", ValidationKind::Suite);
         stamp_with(repo, &CommitReadings::default(), state, &mut command, tips).unwrap();
         let Command::RecordValidation { inputs, head, .. } = command else { unreachable!() };
@@ -1898,7 +1898,7 @@ mod tests {
         let (state, tips) = billing_moved_on(&repo, &handed_over);
         let merged = repo.commit('6', repo.tree(&handed_over).with(MONEY, "pub fn cents(amount: u32) -> u32 { amount * 100 }\n"));
         assert_ne!(suite_inputs(&repo, &merged), suite_inputs(&repo, &handed_over), "main changed the suite's fingerprint");
-        assert_eq!(stamped(&repo, &state, &tips), (suite_inputs(&repo, &merged), Some(merged)));
+        assert_eq!(recorded_at(&repo, &state, &tips), (suite_inputs(&repo, &merged), Some(merged)));
     }
 
     // spec: task-flow.validation-ways-out/own-change-is-not-followed
@@ -1909,7 +1909,7 @@ mod tests {
         let (state, tips) = billing_moved_on(&repo, &handed_over);
         repo.commit('6', repo.tree(&handed_over).with(MONEY, "pub fn cents(amount: u32) -> u32 { amount * 100 }\n")
             .with("crates/billing/src/lib.rs", "pub fn refund(paid: u32, _: u32) -> u32 { paid }\n"));
-        assert_eq!(stamped(&repo, &state, &tips), (suite_inputs(&repo, &handed_over), None));
+        assert_eq!(recorded_at(&repo, &state, &tips), (suite_inputs(&repo, &handed_over), None));
     }
 
     #[test]

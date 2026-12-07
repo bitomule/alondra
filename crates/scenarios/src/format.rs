@@ -391,7 +391,8 @@ pub enum Step {
     /// The worktree of `task` moves to the revision `to` without moving any PR.
     Checkout { task: String, to: String },
     /// The node of `task` fetches `main` from the remote of its repository and merges it into its
-    /// worktree with a merge commit, with `message`; the merge must be clean.
+    /// worktree with a merge commit, with `message`. A conflict in the specs ledger takes `main`'s
+    /// entry, as the repository's rule says; any other conflict fails the step.
     MergeMain { task: String, message: String },
     /// The node of `task` asks permission to run `command` in Bash from `cwd`, a folder of the
     /// task's worktree (its top when absent), as Claude Code asks; `request` names the request.

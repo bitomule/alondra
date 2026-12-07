@@ -307,7 +307,7 @@ fn failed_rounds(rounds: u32) -> DomainState {
         hand_over(&mut s, "t-refund", &format!("v{generation}"), generation);
         let validator = node(&format!("v{generation}"));
         must(&mut s, validator.clone(), Command::RecordValidation { task_id: "t-refund".into(), subject: "billing.partial/part".into(), check: ValidationKind::Adequate,
-            verdict: ValidationVerdict::Unmet, reasoning: Some("The test refunds 30 EUR, not 10 EUR".into()), nearest_wrong: None, output: None, evidence: vec![], inputs: part(round).inputs, listed: None });
+            verdict: ValidationVerdict::Unmet, reasoning: Some("The test refunds 30 EUR, not 10 EUR".into()), nearest_wrong: None, output: None, evidence: vec![], inputs: part(round).inputs, listed: None, head: None });
         must(&mut s, validator, Command::EndValidation { task_id: "t-refund".into(), findings: "The refunded amount is never checked".into() });
         generation += 1;
         hand_over(&mut s, "t-refund", &format!("i{generation}"), generation);
