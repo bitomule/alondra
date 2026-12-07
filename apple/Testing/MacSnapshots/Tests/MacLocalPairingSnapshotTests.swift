@@ -17,11 +17,12 @@ final class MacLocalPairingSnapshotTests: XCTestCase {
     }
 
     private func assertWindow<Content: View>(
-        size: CGSize, spanish: Bool = false, variants: [(String, NSAppearance.Name)] = [("light", .aqua), ("dark", .darkAqua)],
+        size: CGSize, spanish: Bool = false, key: Bool = false, variants: [(String, NSAppearance.Name)] = [("light", .aqua), ("dark", .darkAqua)],
         file: StaticString = #filePath, testName: String = #function, line: UInt = #line,
         @ViewBuilder _ content: () -> Content
     ) {
-        let view = AnyView(content().environment(\.locale, spanish ? Locale(identifier: "es_ES") : .current))
+        let localized = content().environment(\.locale, spanish ? Locale(identifier: "es_ES") : .current)
+        let view = key ? AnyView(localized.environment(\.controlActiveState, .key)) : AnyView(localized)
         for (name, appearance) in variants {
             let hosting = NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor)))
             let window = snapshotWindow(size: size)
@@ -38,26 +39,28 @@ final class MacLocalPairingSnapshotTests: XCTestCase {
     private let light: [(String, NSAppearance.Name)] = [("light", .aqua)]
 
     func test_pairingRequest_asksWithTheCode() {
-        assertWindow(size: CGSize(width: 440, height: 300)) { pairingRequest }
+        assertWindow(size: CGSize(width: 440, height: 300), key: true) { pairingRequest }
     }
 
     func test_pairingRequest_asksWithTheCode_spanish() {
-        assertWindow(size: CGSize(width: 440, height: 300), spanish: true, variants: light) { pairingRequest }
+        assertWindow(size: CGSize(width: 440, height: 300), spanish: true, key: true, variants: light) { pairingRequest }
     }
 
     func test_pairingRequest_allowsAfterAMoment() {
-        assertWindow(size: CGSize(width: 440, height: 300)) { pairingRequest(shownAt: .distantPast) }
+        assertWindow(size: CGSize(width: 440, height: 300), key: true) { pairingRequest(armed: true) }
     }
 
     func test_pairingRequest_allowsAfterAMoment_spanish() {
-        assertWindow(size: CGSize(width: 440, height: 300), spanish: true, variants: light) { pairingRequest(shownAt: .distantPast) }
+        assertWindow(size: CGSize(width: 440, height: 300), spanish: true, key: true, variants: light) { pairingRequest(armed: true) }
     }
 
-    private var pairingRequest: some View { pairingRequest(shownAt: .now) }
+    private var pairingRequest: some View { pairingRequest(armed: false) }
 
-    private func pairingRequest(shownAt: Date) -> some View {
-        MacPairingRequestSheet(request: PairingRequest(id: "p-1", name: "iPhone de Alice", code: "4F2A91"),
-                               error: nil, now: { shownAt }, decide: { _ in })
+    private func pairingRequest(armed: Bool) -> some View {
+        let shown = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        let clock = SteppingClock(shown, shown.addingTimeInterval(armed ? PairingApprovalArming.delay : 0))
+        return MacPairingRequestSheet(request: PairingRequest(id: "p-1", name: "iPhone de Alice", code: "4F2A91"),
+                                      error: nil, now: clock.now, decide: { _ in })
     }
 
     func test_settings_thisMacItsPairedMacsAndItsDevices() throws {
@@ -228,5 +231,18 @@ final class MacLocalPairingSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 640, height: 480), spanish: true, variants: light) {
             MacLocalDaemonMissingView(connectToAnotherMac: {}, exploreDemo: {})
         }
+    }
+}
+
+/// Answers each time in turn and then stays on the last one.
+private final class SteppingClock {
+    private var times: [Date]
+
+    init(_ times: Date...) {
+        self.times = times
+    }
+
+    func now() -> Date {
+        times.count > 1 ? times.removeFirst() : times[0]
     }
 }

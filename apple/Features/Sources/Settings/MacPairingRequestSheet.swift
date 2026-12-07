@@ -24,6 +24,8 @@ public struct MacPairingRequestSheet: View {
     let now: () -> Date
     let decide: (Bool) -> Void
     @State private var arming: PairingApprovalArming
+    @State private var armed: Bool
+    @State private var armedFor: String
 
     public init(request: PairingRequest, error: String?, now: @escaping () -> Date = Date.init,
                 decide: @escaping (Bool) -> Void) {
@@ -31,7 +33,10 @@ public struct MacPairingRequestSheet: View {
         self.error = error
         self.now = now
         self.decide = decide
-        _arming = State(initialValue: PairingApprovalArming(shownAt: now()))
+        let arming = PairingApprovalArming(shownAt: now())
+        _arming = State(initialValue: arming)
+        _armed = State(initialValue: arming.canAllow(at: now()))
+        _armedFor = State(initialValue: request.id)
     }
 
     public var body: some View {
@@ -52,17 +57,27 @@ public struct MacPairingRequestSheet: View {
                 Button("Deny", role: .destructive) { decide(false) }
                     .accessibilityIdentifier("pairingRequest.deny")
                 Spacer()
-                SwiftUI.TimelineView(.explicit([arming.armsAt])) { context in
-                    Button("Allow") { if arming.canAllow(at: now()) { decide(true) } }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!arming.canAllow(at: context.date))
-                        .accessibilityIdentifier("pairingRequest.allow")
-                }
+                Button("Allow") { if arming.canAllow(at: now()) { decide(true) } }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!armed)
+                    .accessibilityIdentifier("pairingRequest.allow")
             }
             .controlSize(.large)
         }
         .padding(28)
         .frame(idealWidth: 440, maxWidth: 440)
-        .onChange(of: request.id) { arming = PairingApprovalArming(shownAt: now()) }
+        .task(id: request.id) { await arm() }
+    }
+
+    private func arm() async {
+        if armedFor != request.id {
+            armedFor = request.id
+            arming = PairingApprovalArming(shownAt: now())
+            armed = false
+        }
+        while !Task.isCancelled && !arming.canAllow(at: now()) {
+            try? await Task.sleep(for: .seconds(arming.armsAt.timeIntervalSince(now())))
+        }
+        armed = !Task.isCancelled
     }
 }
