@@ -232,15 +232,15 @@ turn running is refused because there is nothing to interrupt.
 
 The component owns the domain's rules for stages, specs, validation, continuations, the close of
 a task's pull request, the settlement of stalled nodes and the recovery from contradictions (a
-turn end or a host loss the lifecycle could not apply, or a state the host itself reports that disagrees with the lifecycle, `crates/domain-model/src/checks/contradiction.rs`), the specs a task keeps, and the code
+turn end or a host loss the lifecycle could not apply, a state the host itself reports that disagrees with the lifecycle, or a signal that never arrives: the owner of a host that ended, a forced stop the host did not apply, a wake no turn took up and a decision that is gone, `crates/domain-model/src/checks/contradiction.rs`), the specs a task keeps, and the code
 that tells, from one answer of GitHub, whether it is the pull request a task's record names
 (`crates/engine-github/src/pr_identity.rs`). The rules decide on the domain's state alone and read
 a worktree only through the spec engine and the domain's ports, the only component they depend on
 being the spec engine. Their tests are the files each suite of the boundary lists: the rules,
-views and reading suites, the stalls, contradictions and host states suites of the rules, the contradiction journal suite of the
+views and reading suites, the stalls, contradictions, host states and lost signals suites of the rules, the suite that keeps every owed step but a handed input free of a deadline in the daemon's obligation watch, the contradiction journal suite of the
 store's codec, the suites of Claude's and Codex's hosts for the state they report (and the one that
 reports it when an owner attaches), the stages, disk
-pauses and contradiction owner suites of the Agent SDK's owner, the orchestrator tools suite of the
+pauses, contradiction owner and wake-on-idle suites of the Agent SDK's owner, the orchestrator tools suite of the
 whole engine, the adapter suite for the pull request identity code, and the scenarios suite, runs
 of the whole system for what the user sees when changes are requested on a delivery, when a node
 is told that the task it waited for was cancelled, and for each
@@ -248,6 +248,8 @@ contradiction: a turn end Claude or Codex reports in a way Alondra cannot read, 
 refuses, three in a row that wake the node, give it a new host and open the orchestrator's case,
 a stream that ends without a result, a host adopted after a restart that runs no turn, an input the
 host was handed and lost, a host whose storage is uncertain, and a turn end Alondra could not apply
-that makes it ask the host for its state; a stall case the orchestrator leaves unsettled, settled
+that makes it ask the host for its state; an owner that ends mid-turn, whose session Alondra takes
+over; background work that ended with no turn taking up its notice, which wakes the node again; a
+forced stop the host refuses, which ends that host and gives the node a new one; a stall case the orchestrator leaves unsettled, settled
 when its turns end with no time passing and the node told to go on; and the merge of a resting
 node's delivery.
