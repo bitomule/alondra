@@ -8,6 +8,8 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+const HELLO_TIMEOUT: Duration = Duration::from_secs(5);
+
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Limits {
     /// Connections that have not proven a device yet.
@@ -21,7 +23,7 @@ pub(crate) struct Limits {
 
 impl Default for Limits {
     fn default() -> Self {
-        Self { greeting: 16, connections: 64, per_device: 4, hello: Duration::from_secs(5) }
+        Self { greeting: 16, connections: 64, per_device: 4, hello: HELLO_TIMEOUT }
     }
 }
 

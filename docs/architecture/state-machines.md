@@ -2651,7 +2651,7 @@ where = "crates/daemon-server/src/domain_delivery.rs"
 decides = "pace"
 [[timer]]
 name = "HELLO_TIMEOUT"
-where = "crates/daemon-server/src/iroh_endpoint.rs"
+where = "crates/daemon-server/src/iroh_admission.rs"
 decides = "pace"
 [[timer]]
 name = "RETRY"
@@ -7073,7 +7073,8 @@ truth = ["file:revoked-devices.json"]
 - **States**: `No tombstone` | `Tombstone(id, keys, revoked_at)`. Terminal except for FIFO eviction (`:63-64`).
 - **Uses**: refuses approving the same id again (`auth.rs:324`); answers a sealed «device_revoked» to direct/iroh
   requests (`service.rs:1413-1440`); accepts the iroh hello of a revoked device so it can be told
-  (`service.rs:1015`).
+  once, then closes that connection (`service.rs:1015`, `iroh_endpoint.rs::serve_connection`); a revoked connection
+  never takes one of the approved devices' slots (`iroh_admission.rs`).
 - **Persistence**: tmp+rename.
 
 ### M-SERVER-D3 · Direct pairing request
