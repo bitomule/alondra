@@ -3,7 +3,7 @@ use crate::test_support::Directory;
 use std::path::PathBuf;
 use std::process::Command;
 
-const SETTINGS: &str = "format = 1\n\n[specs]\nenabled = true\n";
+const SETTINGS: &str = "format = 2\n\n[specs]\nenabled = true\n";
 const UNIT: &str = "specs/ledger/billing/suites/unit.toml";
 const PART: &str = "specs/ledger/billing/scenarios/billing.partial/part.toml";
 const REFERENCE: &str = "specs/ledger/reference/billing.toml";
@@ -157,6 +157,25 @@ fn with_the_merge_setting_the_branch_gets_one_merge_commit_holding_the_joined_le
     assert_eq!(ready(&planned).taken, [UNIT]);
     assert_eq!(run(&fixture.remote, &["show", "-s", "--format=%P", &new]), format!("{old} {main}"));
     assert_eq!(fixture.text(&new, UNIT), Some(suite_entry(&["a1", "b2", "f1"])));
+    assert_eq!(fixture.text(&new, LIB).as_deref(), Some("fn refund() { part() }\n"));
+    assert_eq!(fixture.worktree_head(), new);
+    assert!(fixture.worktree_clean());
+}
+
+// spec: branch-update.derived-files/format-1-takes-the-base-version
+#[test]
+fn in_a_project_of_format_1_a_ledger_entry_both_sides_changed_takes_the_bases_version() {
+    let single = |value: &str| format!("inputs = \"{}\"\n", fingerprint(value));
+    let fixture = Fixture::new(&[("alondra.toml", Some("format = 1\n\n[specs]\nenabled = true\n")), (UNIT, Some(&single("f1"))), (LIB, Some("fn refund() {}\n"))]);
+    let old = fixture.on_task("Refund part of an order", &[(UNIT, Some(&single("a1"))), (LIB, Some("fn refund() { part() }\n"))]);
+    let main = fixture.on_main(&[(UNIT, Some(&single("b2")))]);
+
+    let (_, planned) = fixture.refresh(BranchUpdate::Merge);
+
+    let new = fixture.remote_head("task");
+    assert_eq!(ready(&planned).new_head, new);
+    assert_eq!(run(&fixture.remote, &["show", "-s", "--format=%P", &new]), format!("{old} {main}"));
+    assert_eq!(fixture.text(&new, UNIT), Some(single("b2")));
     assert_eq!(fixture.text(&new, LIB).as_deref(), Some("fn refund() { part() }\n"));
     assert_eq!(fixture.worktree_head(), new);
     assert!(fixture.worktree_clean());

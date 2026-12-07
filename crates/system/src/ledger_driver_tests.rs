@@ -4,7 +4,7 @@ use crate::test_support::Directory;
 use std::path::PathBuf;
 use std::process::Command;
 
-const SPEC_SETTINGS: &str = "format = 1\n\n[specs]\nenabled = true\n";
+const SPEC_SETTINGS: &str = "format = 2\n\n[specs]\nenabled = true\n";
 const ENTRY: &str = "specs/ledger/billing/suites/unit.toml";
 const DRIVER_LINE: &str = " spec merge-ledger %O %A %B %P";
 
