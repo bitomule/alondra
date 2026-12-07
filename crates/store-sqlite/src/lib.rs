@@ -50,6 +50,7 @@ mod task_context;
 pub mod batch_effects;
 mod batch_recovery;
 pub mod retention;
+pub mod history_summary;
 
 use alondra_domain_model::*;
 use anyhow::{Context, Result, ensure};

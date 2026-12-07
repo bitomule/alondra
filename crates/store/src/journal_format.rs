@@ -18,7 +18,8 @@ const EARLIER: [&str; 4] = [
 ];
 /// Earlier guards kept all observation and input bytes, and allowed only the user's required
 /// cards to change. Only these exact definitions may be replaced on an existing journal.
-const EARLIER_TRIGGERS: [&str; 3] = [
+const EARLIER_TRIGGERS: [&str; 4] = [
+    include_str!("events_before_summary.sql"),
     include_str!("observations_before_retention.sql"),
     include_str!("inputs_and_commands_before_compaction.sql"),
     include_str!("cards_before_orchestrator.sql"),
@@ -35,6 +36,7 @@ pub(super) fn install(connection: &Connection) -> Result<()> {
     }
     connection.execute_batch(SCHEMA)?;
     connection.execute_batch(ADDITIONS)?;
+    crate::history_summary::install(connection, true)?;
     receipts(connection, true)?;
     context(connection, true)?;
     connection.execute_batch(MARKER_SCHEMA)?;
@@ -64,6 +66,7 @@ pub(super) fn extend(connection: &Connection) -> Result<bool> {
         return Ok(false);
     }
     receipts(connection, true)?;
+    crate::history_summary::install(connection, true)?;
     upgrade_triggers(connection)?;
     for (_, name, _) in objects(ADDITIONS)? {
         let present: bool = connection.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name=?1)", [name], |row| row.get(0))?;
@@ -134,7 +137,7 @@ fn verify_schema(connection: &Connection) -> Result<()> {
         MARKER_SCHEMA,
     )?;
     verify_marker(connection)?;
-    for source in [SCHEMA, ADDITIONS] {
+    for source in [SCHEMA, ADDITIONS, crate::history_summary::SCHEMA] {
         for (kind, name, expected) in objects(source)? {
             require_object(connection, kind, name, &expected)?;
         }

@@ -9,6 +9,11 @@ use std::sync::Arc;
 /// A task's lifecycle records, in order. It only grows: records are added at its end and never
 /// removed, nor changed but to let go of the texts of inputs the store let go of once the task
 /// ended (`forget_texts`). Cloning it shares the records.
+///
+/// A summarized journal starts with its `Summarized` record and the records it keeps, which stand
+/// for every record up to the summary's revision: its length and positions count those records
+/// as the journal had them, so the record after the summary is still at the revision it applies at
+/// plus one.
 #[derive(Clone, Default)]
 pub struct Journal(Arc<rpds::VectorSync<LifecycleRecord>>);
 
@@ -17,7 +22,27 @@ impl Journal {
         Arc::make_mut(&mut self.0).push_back_mut(record);
     }
     pub fn len(&self) -> usize {
-        self.0.len()
+        self.0.len() + self.summarized()
+    }
+    /// How many records the summary at its start stands for beyond itself and the ones it keeps.
+    fn summarized(&self) -> usize {
+        match self.0.first() {
+            Some(LifecycleRecord::Summarized { revision, kept, .. }) => usize::try_from(*revision).unwrap_or(usize::MAX).saturating_sub(*kept),
+            _ => 0,
+        }
+    }
+    /// The position among the records kept of the record at `index` of the whole journal; the
+    /// summary's own for a record it summarized.
+    fn stored(&self, index: usize) -> usize {
+        let summarized = self.summarized();
+        if summarized == 0 {
+            return index;
+        }
+        let first_after = self.0.first().map_or(0, |summary| match summary {
+            LifecycleRecord::Summarized { kept, .. } => kept + 1,
+            _ => 1,
+        });
+        if index + 1 > summarized + first_after { index - summarized } else { 0 }
     }
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
@@ -32,18 +57,23 @@ impl Journal {
         self.0.last()
     }
     pub fn get(&self, index: usize) -> Option<&LifecycleRecord> {
-        self.0.get(index)
+        self.0.get(self.stored(index))
     }
-    /// The records from `from` on.
+    /// The records from `from` on; the whole summary and what it keeps when `from` is one of the
+    /// records it summarized.
     pub fn since(&self, from: usize) -> impl Iterator<Item = &LifecycleRecord> {
-        self.0.iter().skip(from)
+        self.0.iter().skip(self.stored(from))
+    }
+    /// The summary that stands first in the journal, when it was summarized.
+    pub fn summary(&self) -> Option<&LifecycleRecord> {
+        self.0.first().filter(|record| matches!(record, LifecycleRecord::Summarized { .. }))
     }
     /// Whether both hold the very same records, not copies of them.
     pub fn shares_records_with(&self, other: &Journal) -> bool {
         Arc::ptr_eq(&self.0, &other.0)
     }
     pub fn starts_with(&self, prefix: &Journal) -> bool {
-        prefix.len() <= self.len() && (Arc::ptr_eq(&self.0, &prefix.0) || self.iter().zip(prefix.iter()).all(|(a, b)| a == b))
+        prefix.0.len() <= self.0.len() && (Arc::ptr_eq(&self.0, &prefix.0) || self.iter().zip(prefix.iter()).all(|(a, b)| a == b))
     }
     pub fn to_vec(&self) -> Vec<LifecycleRecord> {
         self.iter().cloned().collect()
@@ -74,7 +104,7 @@ impl Eq for Journal {}
 
 impl PartialEq<Vec<LifecycleRecord>> for Journal {
     fn eq(&self, other: &Vec<LifecycleRecord>) -> bool {
-        self.len() == other.len() && self.iter().eq(other.iter())
+        self.0.len() == other.len() && self.iter().eq(other.iter())
     }
 }
 
@@ -93,7 +123,7 @@ impl std::fmt::Debug for Journal {
 impl std::ops::Index<usize> for Journal {
     type Output = LifecycleRecord;
     fn index(&self, index: usize) -> &LifecycleRecord {
-        &self.0[index]
+        &self.0[self.stored(index)]
     }
 }
 
@@ -240,12 +270,12 @@ impl Journals {
     pub fn restore(&mut self, task: &TaskId) -> Result<(), DomainError> {
         let Some(&stored) = self.released.get(task) else { return Ok(()) };
         let source = self.source.as_ref().ok_or_else(|| DomainError::new("lifecycle_journal", format!("The journal of task {task} was released and has no store to be read from")))?;
-        let records = source.read(task)?;
-        if records.len() != stored {
-            return Err(DomainError::new("lifecycle_journal", format!("The journal of task {task} read back {} records, not the {stored} it released", records.len())));
+        let journal: Journal = source.read(task)?.into();
+        if journal.len() != stored {
+            return Err(DomainError::new("lifecycle_journal", format!("The journal of task {task} read back {} records, not the {stored} it released", journal.len())));
         }
         self.released.remove(task);
-        self.resident.insert(task.clone(), records.into());
+        self.resident.insert(task.clone(), journal);
         Ok(())
     }
     /// The tasks whose journal in `next` holds more records than here. Journals only grow, so

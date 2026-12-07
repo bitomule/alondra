@@ -29,6 +29,8 @@ pub use controls::{
 pub use alondra_domain::{Control, Decision, HANDED_OVER_PLAN, PermissionMode};
 pub use alondra_provider_contract::DecisionKind;
 mod journal_format;
+mod history_summary;
+pub use history_summary::StoredSummary;
 mod receipt_proofs;
 pub use receipt_proofs::ReceiptCandidate;
 pub mod measure;

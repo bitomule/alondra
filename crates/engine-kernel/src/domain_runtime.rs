@@ -486,6 +486,7 @@ impl DomainRuntime {
     /// between passes, then gives the disk the space.
     pub fn retain(&self, now: i64) -> Result<Retained, StoreError> {
         const PASS: usize = 256;
+        const SUMMARY_PASS: usize = 2_000;
         let mut retained = Retained::default();
         loop {
             let pass = self.store.lock_or_exit("the domain store").retain_evidence(PASS)?;
@@ -505,6 +506,14 @@ impl DomainRuntime {
             }
         }
         self.record_ended_tasks()?;
+        loop {
+            let pass = self.store.lock_or_exit("the domain store").summarize_ended_journals(now, SUMMARY_PASS)?;
+            retained.summarized.0 += pass.0;
+            retained.summarized.1 += pass.1;
+            if pass.0 == 0 {
+                break;
+            }
+        }
         let policies = self.store.lock_or_exit("the domain store").retention_policies();
         for policy in policies {
             let mut changed = 0;

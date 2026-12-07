@@ -7,12 +7,14 @@ use alondra_foundation::{Revision, TaskId};
 use rusqlite::{Connection, OptionalExtension};
 use std::collections::{BTreeMap, HashMap};
 
-/// One task's journal: the input it was planned with, what the reader made of each event, the
-/// text of each input that has one, and the lifecycle its events rebuild. An input of the
-/// `claude --bg` backend has no text.
+/// One task's journal: the input it was planned with, the summary of its earlier events when it
+/// has one, what the reader made of each event after it, the text of each input that has one, and
+/// the lifecycle its summary and events rebuild. An input of the `claude --bg` backend has no
+/// text.
 #[derive(Debug, PartialEq, Eq)]
 pub struct JournalTask<T> {
     pub initial: InputId,
+    pub summary: Option<crate::StoredSummary>,
     pub entries: Vec<T>,
     pub texts: BTreeMap<InputId, String>,
     pub lifecycle: TaskLifecycle,
@@ -44,12 +46,24 @@ pub fn read_journal<T, E: From<Error>>(
             return Err(Error::WrongScope.into());
         }
         let initial = InputId::new(initial).map_err(Error::from)?;
-        heads.insert(task, Head { initial, revision, texts: BTreeMap::new(), known: KnownInputs::default() });
+        heads.insert(task, Head { initial, revision, texts: BTreeMap::new(), known: KnownInputs::default(), base: None });
     }
     read_inputs(connection, &mut heads)?;
+    let mut bases = crate::history_summary::every_base(connection)?;
+    let mut summaries: BTreeMap<String, crate::StoredSummary> = BTreeMap::new();
+    for (task, head) in heads.iter_mut() {
+        if let Some((lifecycle, summary)) = bases.remove(task) {
+            head.base = Some(lifecycle);
+            summaries.insert(task.clone(), summary);
+        }
+    }
+    if let Some(task) = bases.keys().next() {
+        return Err(Error::journal(&TaskId::from(task.as_str()), 0, None, "SummaryTask", None).into());
+    }
     let mut replays = in_stored_order(connection, &mut heads, &mut read)?;
     let mut tasks = BTreeMap::new();
     for (task, Head { initial, revision, texts, .. }) in heads {
+        let summary = summaries.remove(&task);
         let task = TaskId::from(task.as_str());
         let (lifecycle, entries) = match replays.remove(&task.0).flatten() {
             Some(replay) => {
@@ -58,7 +72,7 @@ pub fn read_journal<T, E: From<Error>>(
             }
             None => persistence::replay(connection, &task, initial.clone(), revision, &mut Default::default(), |aggregate, event| read(aggregate, event, &texts))?,
         };
-        tasks.insert(task, JournalTask { initial, entries, texts, lifecycle });
+        tasks.insert(task, JournalTask { initial, summary, entries, texts, lifecycle });
     }
     Ok(tasks)
 }
@@ -96,8 +110,9 @@ pub fn read_task_journal<T, E: From<Error>>(
             texts.insert(InputId::new(row.get::<_, String>(0).map_err(Error::from)?).map_err(Error::from)?, text);
         }
     }
+    let summary = crate::history_summary::base(connection, task)?.map(|(_, summary)| summary);
     let (lifecycle, entries) = persistence::replay(connection, task, initial.clone(), revision, &mut Default::default(), |aggregate, event| read(aggregate, event, &texts))?;
-    Ok(Some(JournalTask { initial, entries, texts, lifecycle }))
+    Ok(Some(JournalTask { initial, summary, entries, texts, lifecycle }))
 }
 
 struct Head {
@@ -105,6 +120,7 @@ struct Head {
     revision: Revision,
     texts: BTreeMap<InputId, String>,
     known: KnownInputs,
+    base: Option<TaskLifecycle>,
 }
 
 /// Every task's stored inputs in one pass over the table: the texts the reader is given, and the
@@ -144,7 +160,7 @@ fn in_stored_order<T, E: From<Error>>(
         .iter_mut()
         .map(|(task, head)| {
             let known = std::mem::take(&mut head.known);
-            let replay = Replay::start(connection, TaskId::from(task.as_str()), head.initial.clone(), known).ok();
+            let replay = Replay::start(connection, TaskId::from(task.as_str()), head.initial.clone(), head.base.take(), known).ok();
             (task.as_str(), (replay, &head.texts))
         })
         .collect();

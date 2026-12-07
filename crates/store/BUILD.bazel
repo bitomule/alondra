@@ -8,7 +8,7 @@ load("//bazel/rules:rust_sources.bzl", "production_sources")
 port_crate(
     name = "store",
     srcs = glob(["src/**/*.rs"]),
-    compile_data = ["src/controls.sql", "src/controls_before_mcp.sql", "src/controls_before_force_stop.sql", "src/controls_before_clear_auth.sql", "src/controls_before_session_capabilities.sql", "src/observations_before_retention.sql", "src/inputs_and_commands_before_compaction.sql", "src/cards_before_orchestrator.sql", "src/schema.sql"],
+    compile_data = ["src/controls.sql", "src/controls_before_mcp.sql", "src/controls_before_force_stop.sql", "src/controls_before_clear_auth.sql", "src/controls_before_session_capabilities.sql", "src/observations_before_retention.sql", "src/inputs_and_commands_before_compaction.sql", "src/cards_before_orchestrator.sql", "src/events_before_summary.sql", "src/history_summary.sql", "src/schema.sql"],
     crate_name = "alondra_store",
     version = "0.1.0",
     test_visibility = ["//crates/memory-budget:__pkg__", "//crates/engine-doubles:__pkg__", "//crates/provider-conformance:__pkg__"],

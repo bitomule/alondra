@@ -1288,6 +1288,29 @@ pub struct TaskLifecycle {
     owed_since: Revision,
 }
 
+/// Where a done or cancelled task's lifecycle ended, as a summary of its journal keeps it: every
+/// field the lifecycle holds once it ended. Only an ended lifecycle gives one, and only an ended
+/// lifecycle is built from one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EndedLifecycle {
+    pub task: TaskId,
+    pub revision: Revision,
+    pub cancelled: bool,
+    pub generation: u64,
+    pub cancelled_through_generation: u64,
+    pub plan_revision: u64,
+    pub plan_reviews: BTreeMap<InteractionId, u64>,
+    pub post_merge: Option<OperationId>,
+    pub doubts: BTreeMap<InteractionId, InputId>,
+    pub settled: BTreeSet<InputId>,
+    pub empty_turns: u8,
+    pub woken: Option<InputId>,
+    pub recoveries: u8,
+    pub ending: bool,
+    pub replacing: bool,
+    pub owed_since: Revision,
+}
+
 impl TaskLifecycle {
     pub fn planned(task: TaskId, input: InputId) -> Result<Self, Refusal> {
         valid_id(&task.0)?;
@@ -1312,6 +1335,61 @@ impl TaskLifecycle {
     }
     pub fn task(&self) -> &TaskId {
         &self.task
+    }
+    /// The summary of this lifecycle once it ended; none while the task may still move.
+    pub fn ended(&self) -> Option<EndedLifecycle> {
+        let cancelled = match self.state {
+            State::Completed => false,
+            State::Cancelled => true,
+            _ => return None,
+        };
+        Some(EndedLifecycle {
+            task: self.task.clone(),
+            revision: self.revision,
+            cancelled,
+            generation: self.generation,
+            cancelled_through_generation: self.cancelled_through_generation,
+            plan_revision: self.plan_revision,
+            plan_reviews: self.plan_reviews.clone(),
+            post_merge: self.post_merge.clone(),
+            doubts: self.doubts.clone(),
+            settled: self.settled.clone(),
+            empty_turns: self.empty_turns,
+            woken: self.woken.clone(),
+            recoveries: self.recoveries,
+            ending: self.ending,
+            replacing: self.replacing,
+            owed_since: self.owed_since,
+        })
+    }
+    /// The ended lifecycle `ended` summarizes, as the replay of the journal it summarizes left it.
+    pub fn from_ended(ended: EndedLifecycle) -> Result<Self, Refusal> {
+        valid_id(&ended.task.0)?;
+        if ended.revision == 0 || ended.revision > MAX_REVISION || ended.owed_since > ended.revision
+            || ended.cancelled_through_generation > ended.generation
+            || ended.plan_reviews.keys().any(|review| review.0.trim().is_empty())
+            || ended.doubts.keys().any(|card| card.0.trim().is_empty())
+        {
+            return Err(Refusal::InvalidState);
+        }
+        Ok(Self {
+            task: ended.task,
+            revision: ended.revision,
+            generation: ended.generation,
+            cancelled_through_generation: ended.cancelled_through_generation,
+            state: if ended.cancelled { State::Cancelled } else { State::Completed },
+            plan_revision: ended.plan_revision,
+            plan_reviews: ended.plan_reviews,
+            post_merge: ended.post_merge,
+            doubts: ended.doubts,
+            settled: ended.settled,
+            empty_turns: ended.empty_turns,
+            woken: ended.woken,
+            recoveries: ended.recoveries,
+            ending: ended.ending,
+            replacing: ended.replacing,
+            owed_since: ended.owed_since,
+        })
     }
     /// How many turns in a row ended empty and woke the node, with no new fact since.
     pub fn empty_turns(&self) -> u8 {

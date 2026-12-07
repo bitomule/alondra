@@ -1221,8 +1221,7 @@ pub(super) fn load(c: &Connection) -> Result<DomainState> {
     let mut journals = Vec::with_capacity(journal.len());
     for (task, stored) in journal {
         ensure!(state.tasks.contains_key(&task), "the lifecycle journal of task {task} has no task");
-        let mut records = Vec::with_capacity(stored.entries.len() + 1);
-        records.push(LifecycleRecord::Planned { input: stored.initial.as_str().into() });
+        let mut records = alondra_domain_model::journal_summary::first_records(&task, &stored.initial, stored.summary.as_ref().map(|summary| summary.kept.as_str()))?;
         records.extend(stored.entries);
         journals.push((task, records, stored.lifecycle));
     }

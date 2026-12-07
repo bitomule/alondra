@@ -512,6 +512,16 @@ pub enum LifecycleRecord {
     EvidenceUnapplied { evidence: UnappliedEvidence },
     /// The lifecycle disagreed with its host or provider and took `recovery`.
     Contradicted { contradiction: ContradictionRecord, recovery: RecoveryRecord },
+    /// The records up to `revision` of an ended task, summarized: where its lifecycle ended, the
+    /// `kept` records that follow this one, which rules read again and replay never applies, and
+    /// the last failure its crash report explains. It stands first in its journal.
+    Summarized {
+        revision: u64,
+        lifecycle: crate::journal_summary::SummarizedLifecycle,
+        kept: usize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        failure: Option<String>,
+    },
 }
 
 impl LifecycleRecord {
@@ -640,6 +650,7 @@ fn event(task: &TaskId, record: &LifecycleRecord, lifecycle: &TaskLifecycle) -> 
     };
     Ok(match record {
         LifecycleRecord::Planned { .. } => return Err(corrupt(task, "a second planned record")),
+        LifecycleRecord::Summarized { .. } => return Err(corrupt(task, "a summary after its first record")),
         LifecycleRecord::Admitted { node, execution: None } => Event::Admit {
             node: node.clone(),
             conversation: ConversationId::new(node.0.as_str()).map_err(|e| corrupt(task, format!("{e:?}")))?,
@@ -843,10 +854,16 @@ fn epoch_of(task: &TaskId, lifecycle: &TaskLifecycle, id: &str) -> Result<u64> {
 /// unreadable: nothing repairs it from the DTO.
 pub fn replay<'a>(task: &TaskId, journal: impl IntoIterator<Item = &'a LifecycleRecord>) -> Result<TaskLifecycle> {
     let mut records = journal.into_iter();
-    let Some(LifecycleRecord::Planned { input }) = records.next() else {
-        return Err(corrupt(task, "it does not start with the planned record"));
+    let mut lifecycle = match records.next() {
+        Some(LifecycleRecord::Planned { input }) => TaskLifecycle::planned(task.clone(), input_id(task, input)?).map_err(|r| corrupt(task, format!("{r:?}")))?,
+        Some(LifecycleRecord::Summarized { revision, lifecycle, kept, .. }) => {
+            for _ in 0..*kept {
+                records.next().ok_or_else(|| corrupt(task, "its summary keeps more records than follow it"))?;
+            }
+            lifecycle.rebuilt_at(task, *revision)?
+        }
+        _ => return Err(corrupt(task, "it does not start with the planned record")),
     };
-    let mut lifecycle = TaskLifecycle::planned(task.clone(), input_id(task, input)?).map_err(|r| corrupt(task, format!("{r:?}")))?;
     for (n, record) in records.enumerate() {
         let event = event(task, record, &lifecycle)?;
         lifecycle

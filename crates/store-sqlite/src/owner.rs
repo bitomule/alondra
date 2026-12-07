@@ -21,11 +21,11 @@ use alondra_store::{
 /// Every step runs inside the journal's guard: an error or a panic in any of them poisons the
 /// whole transaction, even when the caller catches it, so it can only roll back.
 pub struct OwnerTransaction<'connection> {
-    conn: &'connection Connection,
+    pub(crate) conn: &'connection Connection,
     protected: &'connection alondra_engine_ports::worktrees::WorktreeRules,
     rules: &'static dyn DomainRules,
     pub(crate) journal: LifecycleTransaction<'connection>,
-    draft: OwnerDraft,
+    pub(crate) draft: OwnerDraft,
     /// What the host observed that moves the task's lifecycle and the domain refused to record,
     /// with why: the task's record no longer follows its Claude.
     unrecorded: Vec<String>,

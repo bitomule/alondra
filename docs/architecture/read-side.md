@@ -364,6 +364,18 @@ triggers allow exactly that; journals from before get the new triggers on open, 
 a table. The cards shrink in place, so the first time no ended task is left to compact the store is
 rebuilt once.
 
+Thirty days after a task last ended (`task_history`, as for its saved tool outputs), the `retention`
+loop replaces its lifecycle events with one row of `lifecycle_summaries`: the ended lifecycle at the
+revision it reached, and the journal records read again after a reopening (admissions, kept
+questions, resent doubts, how its work after the merge ended) with the last failure its crash report
+explains. A replay starts from that row and applies only the events after it; a journal read back
+in memory starts with its `Summarized` record and counts the records it stands for, so revisions
+and positions go on as before. `lifecycle_event_retained` deletes an event only under its task's
+summary, and a summary is written only for an ended task at its current revision. Each pass takes
+whole tasks, oldest end first, until 20 000 events; every 20 000 summarized events owe the store a
+rebuild, because rows deleted across the whole table free few pages whole. The history of states
+and times, the metrics and the lasting record of a task read other tables and do not change.
+
 22 October, copy of the real HOME (69.1 MB): the first run of the whole retention leaves 36.5 MB,
 as compact as its `VACUUM INTO` (`interactions` 12.0 → 3.9 MB, `lifecycle_inputs` 2.0 → 0.4,
 `provider_commands` 1.7 → 0.1, `domain_messages` 1.2 → 0.4); a week later, with nothing new
