@@ -973,7 +973,7 @@ impl Service {
 
     /// A device proved itself from `node` in an iroh hello: remember it, and bind it at the relay
     /// on this device's behalf when it changed.
-    pub(crate) fn remember_iroh_hello(&self, device_id: &str, node: &str, signature: &str) {
+    pub(crate) fn remember_iroh_hello(&self, device_id: &str, node: &str, signature: &str, node_proof: Option<&str>) {
         let approved = self
             .devices
             .get(device_id)
@@ -981,7 +981,11 @@ impl Service {
         if !approved {
             return;
         }
-        let hello = crate::iroh_terminals::Hello { node: node.into(), signature: signature.into() };
+        let hello = crate::iroh_terminals::Hello {
+            node: node.into(),
+            signature: signature.into(),
+            node_proof: node_proof.map(str::to_owned),
+        };
         match self.iroh_terminals.record(device_id, hello) {
             Ok(true) => {
                 if let Some(relay) = &self.relay {
@@ -1748,6 +1752,7 @@ impl Service {
                 routes["iroh_endpoint"] = endpoint.into();
                 routes["iroh_addrs"] = dial.addresses.into();
                 routes["iroh_relay"] = dial.relay.into();
+                routes["iroh_node_proof"] = true.into();
             }
             self.require_device_approval(sender, &device, transport)?;
             return Ok(json!({"status":200,"body":routes}));

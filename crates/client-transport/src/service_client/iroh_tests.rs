@@ -2,6 +2,7 @@
 use super::super::Profile;
 use super::*;
 use crate::direct_client::iroh_tests::{self as fake, Behaviour, FakeIroh};
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use ring::signature::{ED25519, UnparsedPublicKey};
 
 fn profile() -> Profile {
@@ -121,13 +122,13 @@ fn the_directory_endpoint_gives_the_dial_after_the_terminal_binds_its_own() {
         *bound.lock().unwrap() = Some(serde_json::from_slice::<Value>(body)?);
         Ok(204)
     });
-    assert_eq!(dial, Some(Dial { endpoint, addrs: vec![], relay: Some("https://iroh.example.com/".into()) }));
+    assert_eq!(dial, Some(Dial { endpoint, addrs: vec![], relay: Some("https://iroh.example.com/".into()), iroh_node_proof: false }));
     let bound = bound.into_inner().unwrap().expect("the terminal's endpoint is bound at the relay");
     let key = iroh_client::key(&home).unwrap().public();
     assert_eq!(bound["iroh_node_id"], key.to_string());
     let proof = B64.decode(bound["proof"].as_str().unwrap()).unwrap();
     UnparsedPublicKey::new(&ED25519, key.as_bytes())
-        .verify(&[IROH_NODE_PROOF_DOMAIN, fake::DEVICE.as_bytes()].concat(), &proof)
+        .verify(&[b"alondra-iroh-node-v1\0", fake::DEVICE.as_bytes()].concat(), &proof)
         .expect("the proof the relay checks: this endpoint's key over the device ID");
 }
 
