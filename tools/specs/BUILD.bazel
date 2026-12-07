@@ -1,13 +1,17 @@
 load("//bazel/rules:tree.bzl", "repo_tree")
+load(":tests/defs.bzl", "example_loads_test")
 
 sh_test(
     name = "spec_components_test",
     size = "small",
     srcs = ["tests/test_spec_components.py"],
-    data = [
+    data = glob(["tests/**"]) + [
         ":files",
+        "//:Makefile",
         "//:boundaries",
     ],
 )
+
+example_loads_test(name = "example_loads_test")
 
 repo_tree()

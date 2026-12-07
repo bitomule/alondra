@@ -1,0 +1,17 @@
+id = "pkg-crates-core"
+generated = "make spec-components"
+owns = ["crates/core/**"]
+inputs = [
+  "crates/billing/**",
+  "crates/util/**",
+]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/core:all",
+]
+timeout_minutes = 60

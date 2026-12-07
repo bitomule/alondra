@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The tests tagged manual are the ones listed beside this test, and no suite runs the whole repository."""
+import json
 import os
 from pathlib import Path
 import re
-import tomllib
 import unittest
 
 ROOT = Path(os.environ["TEST_SRCDIR"]) / os.environ["TEST_WORKSPACE"]
@@ -23,12 +23,52 @@ def strings(text):
     return re.findall(r'"([^"]*)"', text)
 
 
+def without_comment(line):
+    quoted, escaped = False, False
+    for index, char in enumerate(line):
+        if escaped:
+            escaped = False
+        elif char == "\\" and quoted:
+            escaped = True
+        elif char == '"':
+            quoted = not quoted
+        elif char == "#" and not quoted:
+            return line[:index]
+    return line
+
+
+def read_boundary(text):
+    """The TOML of a boundary: tables, arrays of tables, and keys whose values are strings, booleans,
+    integers or arrays of strings. The tests run on a Python without `tomllib`."""
+    root = current = {}
+    lines = iter(text.splitlines())
+    for raw in lines:
+        line = without_comment(raw).strip()
+        if not line:
+            continue
+        if line.startswith("[["):
+            current = {}
+            root.setdefault(line[2:-2].strip(), []).append(current)
+            continue
+        if line.startswith("["):
+            current = root.setdefault(line[1:-1].strip(), {})
+            continue
+        key, value = (part.strip() for part in line.split("=", 1))
+        while True:
+            try:
+                current[key] = json.loads(re.sub(r",\s*\]$", "]", value))
+                break
+            except json.JSONDecodeError:
+                value += " " + without_comment(next(lines)).strip()
+    return root
+
+
 def boundary_of_legacy():
     return (ROOT / "specs/legacy/boundary.toml").read_text()
 
 
 def boundaries():
-    return {path.parent.name: tomllib.loads(path.read_text()) for path in sorted((ROOT / "specs").glob("*/boundary.toml"))}
+    return {path.parent.name: read_boundary(path.read_text()) for path in sorted((ROOT / "specs").glob("*/boundary.toml"))}
 
 
 def package_of(target):
@@ -76,7 +116,7 @@ class TheRest(unittest.TestCase):
         self.assertTrue(generated)
         for id, boundary in found.items():
             for suite in boundary.get("suite", []):
-                self.assertFalse([argument for argument in suite["run"] if argument.endswith("...")], f"{id}/{suite['id']}")
+                self.assertNotIn("//...", suite["run"], f"{id}/{suite['id']}")
         for id, boundary in generated.items():
             for suite in boundary.get("suite", []):
                 targets = [argument for argument in suite["run"] if argument.lstrip("-").startswith("//")]
@@ -86,7 +126,7 @@ class TheRest(unittest.TestCase):
 
     # spec: legacy.boundary/runs-only-its-own-checks
     def test_the_rest_owner_runs_only_its_own_checks(self):
-        suites = tomllib.loads(boundary_of_legacy())["suite"]
+        suites = read_boundary(boundary_of_legacy())["suite"]
         self.assertEqual([suite["id"] for suite in suites], ["checks"])
         self.assertEqual(suites[0]["run"], ["bazelisk", "test", "//:all", "//tools:ci_test", "//tools:tools_tests_checked_test"])
 

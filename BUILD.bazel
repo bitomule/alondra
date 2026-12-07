@@ -174,7 +174,7 @@ filegroup(
 
 exports_files(
     ["Makefile"],
-    visibility = ["//crates/alondra:__pkg__", "//deploy/apple:__pkg__", "//tools:__pkg__"],
+    visibility = ["//crates/alondra:__pkg__", "//deploy/apple:__pkg__", "//tools:__pkg__", "//tools/specs:__pkg__"],
 )
 
 exports_files([".bazelrc", ".bazeliskrc", ".gitignore", "MODULE.bazel.lock", "docs/running-tests.md"], visibility = ["//tools:__pkg__"])

@@ -1,0 +1,3 @@
+id = "accounts"
+owns = ["crates/accounts/**"]
+depends_on = []

@@ -1,0 +1,20 @@
+id = "pkg-crates-billing"
+generated = "make spec-components"
+owns = ["crates/billing/**"]
+inputs = [
+  "crates/core/**",
+  "crates/util/**",
+]
+depends_on = [
+  "legacy",
+  "accounts",
+]
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//crates/billing:all",
+]
+timeout_minutes = 60

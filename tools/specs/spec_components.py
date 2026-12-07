@@ -7,11 +7,11 @@ and the settings in `alondra.toml`, and writes `specs/pkg-<package>/boundary.tom
 but the root with a file no hand-written component owns.
 """
 from dataclasses import dataclass, field
+import json
 import re
 import shutil
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 
 COMMAND = "make spec-components"
@@ -57,6 +57,50 @@ class Hand:
     id: str
     owns: list
     owns_rest: bool
+
+
+def without_comment(line):
+    quoted, escaped = False, False
+    for index, char in enumerate(line):
+        if escaped:
+            escaped = False
+        elif char == "\\" and quoted:
+            escaped = True
+        elif char == '"':
+            quoted = not quoted
+        elif char == "#" and not quoted:
+            return line[:index]
+    return line
+
+
+def toml_value(text):
+    return json.loads(re.sub(r",\s*\]$", "]", text))
+
+
+def read_toml(text):
+    """The TOML boundaries and `alondra.toml` use: tables, arrays of tables, and keys whose values are
+    strings, booleans, integers or arrays of strings. The tests run on a Python without `tomllib`."""
+    root = current = {}
+    lines = iter(text.splitlines())
+    for raw in lines:
+        line = without_comment(raw).strip()
+        if not line:
+            continue
+        if line.startswith("[["):
+            current = {}
+            root.setdefault(line[2:-2].strip(), []).append(current)
+            continue
+        if line.startswith("["):
+            current = root.setdefault(line[1:-1].strip(), {})
+            continue
+        key, value = (part.strip() for part in line.split("=", 1))
+        while True:
+            try:
+                current[key] = toml_value(value)
+                break
+            except json.JSONDecodeError:
+                value += " " + without_comment(next(lines)).strip()
+    return root
 
 
 def pattern_regex(pattern):
@@ -134,67 +178,28 @@ def package_patterns(package, files, packages):
     return owns_patterns(package, inside, packages)
 
 
-def cycles(nodes, edges):
-    """The strongly connected groups of `nodes`, each sorted, in the order of their first node."""
-    index, low, stack, on_stack, groups = {}, {}, [], set(), []
-
-    def visit(node):
-        index[node] = low[node] = len(index)
-        stack.append(node)
-        on_stack.add(node)
-        for target in sorted(edges.get(node, ())):
-            if target not in index:
-                visit(target)
-                low[node] = min(low[node], low[target])
-            elif target in on_stack:
-                low[node] = min(low[node], index[target])
-        if low[node] == index[node]:
-            group = []
-            while True:
-                member = stack.pop()
-                on_stack.discard(member)
-                group.append(member)
-                if member == node:
-                    break
-            groups.append(sorted(group))
-
-    limit = sys.getrecursionlimit()
-    sys.setrecursionlimit(max(limit, 10 * len(nodes) + 100))
-    try:
-        for node in sorted(nodes):
-            if node not in index:
-                visit(node)
-    finally:
-        sys.setrecursionlimit(limit)
-    return sorted(groups)
-
-
 def toml_list(values):
     if len(values) <= 1:
         return "[" + ", ".join(f'"{value}"' for value in values) + "]"
     return "[\n" + "".join(f'  "{value}",\n' for value in values) + "]"
 
 
-def boundary_text(id, owns, depends_on, run):
-    lines = [f'id = "{id}"', f'generated = "{COMMAND}"', f"owns = {toml_list(owns)}", f"depends_on = {toml_list(depends_on)}"]
+def boundary_text(id, owns, inputs, depends_on, run):
+    lines = [f'id = "{id}"', f'generated = "{COMMAND}"', f"owns = {toml_list(owns)}"]
+    if inputs:
+        lines.append(f"inputs = {toml_list(inputs)}")
+    lines.append(f"depends_on = {toml_list(depends_on)}")
     if run:
         lines += ["", "[[suite]]", f'id = "{SUITE}"', f"run = {toml_list(run)}", f"timeout_minutes = {TIMEOUT_MINUTES}"]
     return "\n".join(lines) + "\n"
 
 
-def suite_run(groups_tests, whole_repo):
-    """`bazelisk test` of each package's `:all`, leaving out the tests that read the whole repository."""
-    targets, leaves_out = [], False
-    for package in sorted(groups_tests):
-        if not groups_tests[package]:
-            continue
-        targets.append(f"//{package}:all")
-        for test in sorted(whole_repo.get(package, ())):
-            targets.append(f"-{test}")
-            leaves_out = True
-    if not targets:
+def suite_run(package, tests, whole_repo):
+    """`bazelisk test` of the package's `:all`, leaving out the tests that read the whole repository."""
+    if not tests:
         return []
-    return ["bazelisk", "test", *(["--"] if leaves_out else []), *targets]
+    left_out = [f"-{test}" for test in sorted(whole_repo)]
+    return ["bazelisk", "test", *(["--"] if left_out else []), f"//{package}:all", *left_out]
 
 
 def generate(graph, files, hands, settings):
@@ -214,11 +219,12 @@ def generate(graph, files, hands, settings):
         for package, paths in files_of.items()
         if package and package not in generated
     }
+    patterns_of = {package: package_patterns(package, files_of.get(package, []), packages) for package in generated}
 
     tests_of, whole_repo_of, reads = {}, {}, {}
     for test, labels in graph.tests.items():
         package = package_label(test)
-        if package not in generated:
+        if package not in patterns_of:
             continue
         if WHOLE_REPO_TARGET in labels:
             whole_repo_of.setdefault(package, set()).add(test)
@@ -227,39 +233,33 @@ def generate(graph, files, hands, settings):
         read = {package_label(label) for label in labels} - {None, package}
         reads.setdefault(package, set()).update(read & packages)
 
-    edges = {package: {other for other in reads.get(package, ()) if other in generated} for package in generated}
-    groups = cycles(generated, edges)
-    group_of = {member: group for group in groups for member in group}
-
-    def owner(package):
-        if package == "":
-            return [rest_owner] if rest_owner else []
-        if package in group_of:
-            return [component_id(group_of[package][0])]
-        return owners_of.get(package, [])
-
     hand_ids = {hand.id for hand in hands}
 
-    def ordered(ids):
-        """The rest owner first, then the components written by hand, then the generated ones."""
-        return sorted(ids, key=lambda id: (id != rest_owner, id not in hand_ids, id))
+    def dependencies(package):
+        """The rest owner first, then the components written by hand that own what the tests read."""
+        found = set()
+        for read in reads.get(package, ()):
+            if read == "":
+                found.update([rest_owner] if rest_owner else [])
+            elif read not in patterns_of:
+                found.update(owners_of.get(read, []))
+        return sorted(found, key=lambda id: (id != rest_owner, id))
 
-    out = {}
-    plain_ids = set(hand_ids)
-    whole_groups = []
-    for group in groups:
-        id = component_id(group[0])
-        plain_ids.add(id)
-        owns = [pattern for package in group for pattern in package_patterns(package, files_of.get(package, []), packages)]
-        depends = ordered({dependency for package in group for read in reads.get(package, ()) for dependency in owner(read)} - {id})
-        run = suite_run({package: tests_of.get(package) for package in group}, whole_repo_of)
-        out[f"{settings.specs}/{id}/{BOUNDARY}"] = boundary_text(id, owns, depends, run)
-        whole = sorted(test for package in group for test in whole_repo_of.get(package, ()))
-        if whole:
-            whole_groups.append((id + WHOLE_REPO, owns, ["bazelisk", "test", *whole]))
-    for id, owns, run in whole_groups:
-        depends = ordered(plain_ids)
-        out[f"{settings.specs}/{id}/{BOUNDARY}"] = boundary_text(id, owns, depends, run)
+    def inputs(package):
+        read = sorted((other for other in reads.get(package, ()) if other in patterns_of), key=component_id)
+        return [pattern for other in read for pattern in patterns_of[other]]
+
+    out, whole = {}, []
+    for package in generated:
+        id = component_id(package)
+        owns = patterns_of[package]
+        run = suite_run(package, tests_of.get(package), whole_repo_of.get(package, ()))
+        out[f"{settings.specs}/{id}/{BOUNDARY}"] = boundary_text(id, owns, inputs(package), dependencies(package), run)
+        if whole_repo_of.get(package):
+            whole.append((id + WHOLE_REPO, owns, ["bazelisk", "test", *sorted(whole_repo_of[package])]))
+    plain = sorted(hand_ids | {component_id(package) for package in generated}, key=lambda id: (id != rest_owner, id not in hand_ids, id))
+    for id, owns, run in whole:
+        out[f"{settings.specs}/{id}/{BOUNDARY}"] = boundary_text(id, owns, [], plain, run)
     return out
 
 
@@ -284,7 +284,7 @@ def parse_graph(packages_text, tests_text, graph_text):
 
 def read_settings(root):
     path = root / SETTINGS
-    raw = tomllib.loads(path.read_text()) if path.exists() else {}
+    raw = read_toml(path.read_text()) if path.exists() else {}
     specs = raw.get("specs", {})
     folders = [
         raw.get(table, {}).get("dir", default).rstrip("/")
@@ -298,7 +298,7 @@ def read_boundaries(root, settings):
     """The boundaries this command did not write, and the folders of those it wrote."""
     hands, written = [], []
     for path in sorted((root / settings.specs).glob(f"*/{BOUNDARY}")):
-        raw = tomllib.loads(path.read_text())
+        raw = read_toml(path.read_text())
         if raw.get("generated") == COMMAND:
             written.append(path.parent)
         else:

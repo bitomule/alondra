@@ -6,13 +6,15 @@ import importlib.util
 import io
 import os
 from pathlib import Path
+import re
+import shutil
 import sys
 import tempfile
-import tomllib
 import unittest
 
 ROOT = Path(os.environ["TEST_SRCDIR"]) / os.environ["TEST_WORKSPACE"]
 HERE = ROOT / "tools/specs"
+FIXTURE = HERE / "tests/fixtures/example"
 spec = importlib.util.spec_from_file_location("spec_components", HERE / "spec_components.py")
 generator = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(generator)
@@ -25,9 +27,11 @@ def hand(id, owns):
     return f'id = "{id}"\nowns = [{", ".join(f"{pattern!r}".replace(chr(39), chr(34)) for pattern in owns)}]\ndepends_on = []\n'
 
 
-def graph_text(packages, tests):
-    """The answers of the three queries for `packages` and `tests`, each test with the labels it reads."""
-    edges = "".join(f'  "{test}" -> "{label}"\n' for test, labels in tests.items() for label in labels)
+def graph_text(packages, tests, between=None):
+    """The answers of the three queries for `packages` and `tests`, each test with the labels it reads,
+    and `between` the labels other targets read."""
+    reads = {**tests, **(between or {})}
+    edges = "".join(f'  "{target}" -> "{label}"\n' for target, labels in reads.items() for label in labels)
     return {
         "packages": "".join(f"{package}\n" for package in packages),
         "tests": "".join(f"{test}\n" for test in tests),
@@ -38,7 +42,7 @@ def graph_text(packages, tests):
 class Checkout:
     """A checkout in a temporary folder, with its files, its hand-written boundaries and a build graph."""
 
-    def __init__(self, case, files, boundaries, packages, tests):
+    def __init__(self, case, files, boundaries, packages, tests, between=None):
         folder = tempfile.TemporaryDirectory()
         case.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
@@ -49,7 +53,7 @@ class Checkout:
             self.write(f"specs/{id}/boundary.toml", text)
         for path in files:
             self.write(path, f"{path}\n")
-        self.answers = graph_text(packages, tests)
+        self.answers = graph_text(packages, tests, between)
         self.runs = []
 
     def write(self, path, text):
@@ -72,7 +76,7 @@ class Checkout:
         return self
 
     def boundary(self, id):
-        return tomllib.loads((self.root / f"specs/{id}/boundary.toml").read_text())
+        return generator.read_toml((self.root / f"specs/{id}/boundary.toml").read_text())
 
     def exists(self, id):
         return (self.root / f"specs/{id}").exists()
@@ -173,6 +177,85 @@ class OnePerPackage(unittest.TestCase):
         self.assertNotIn("suite", checkout.boundary("pkg-fixtures-views"))
 
 
+class WhatTheTestsRead(unittest.TestCase):
+    # spec: spec-components.generator/depends-on-what-its-tests-read
+    def test_inputs_are_the_generated_packages_read_and_dependencies_the_hand_written_and_the_rest(self):
+        checkout = Checkout(
+            self,
+            ["BUILD.bazel", "crates/billing/BUILD.bazel", "crates/core/BUILD.bazel", "crates/core/src/lib.rs", "crates/util/BUILD.bazel", "crates/ledger/BUILD.bazel"],
+            {"ledger": hand("ledger", ["crates/ledger/**"])},
+            ["", "crates/billing", "crates/core", "crates/util", "crates/ledger"],
+            {"//crates/billing:billing_test": ["//crates/core:core", "//crates/ledger:ledger", "//:BUILD.bazel", "@crates//:serde"]},
+            {"//crates/core:core": ["//crates/util:util"]},
+        ).generate()
+
+        billing = checkout.boundary("pkg-crates-billing")
+
+        self.assertEqual(billing["depends_on"], ["legacy", "ledger"])
+        self.assertEqual(billing["inputs"], checkout.boundary("pkg-crates-core")["owns"] + checkout.boundary("pkg-crates-util")["owns"])
+        self.assertEqual(billing["inputs"], ["crates/core/**", "crates/util/**"])
+
+    # spec: spec-components.generator/generated-components-never-depend-on-each-other
+    def test_packages_whose_tests_read_each_other_stay_apart_with_no_dependency_between_them(self):
+        checkout = Checkout(
+            self,
+            ["crates/a/BUILD.bazel", "crates/a/src/lib.rs", "crates/b/BUILD.bazel", "crates/b/src/lib.rs"],
+            {},
+            ["", "crates/a", "crates/b"],
+            {"//crates/a:a_test": ["//crates/b:b"], "//crates/b:b_test": ["//crates/a:a"]},
+        ).generate()
+
+        a, b = checkout.boundary("pkg-crates-a"), checkout.boundary("pkg-crates-b")
+
+        self.assertTrue(all(any(generator.matches(pattern, path) for pattern in a["inputs"]) for path in ["crates/b/BUILD.bazel", "crates/b/src/lib.rs"]))
+        self.assertTrue(all(any(generator.matches(pattern, path) for pattern in b["inputs"]) for path in ["crates/a/BUILD.bazel", "crates/a/src/lib.rs"]))
+        self.assertFalse(any(generator.matches(pattern, "crates/a/src/lib.rs") for pattern in a["inputs"]))
+        for boundary in (a, b):
+            self.assertEqual([id for id in boundary["depends_on"] if id.startswith("pkg-")], [])
+        self.assertEqual(a["suite"][0]["run"], ["bazelisk", "test", "//crates/a:all"])
+
+
+EXAMPLE_PACKAGES = ["", "crates/billing", "crates/core", "crates/util", "crates/accounts", "tools"]
+EXAMPLE_TESTS = {
+    "//crates/billing:refunds_test": ["//crates/billing:refunds.txt", "//crates/core:core", "//crates/accounts:accounts", "//:notes.txt"],
+    "//crates/core:core_test": ["//crates/core:core", "//crates/billing:billing"],
+    "//tools:unit_test": ["//tools:unit.txt", "//crates/core:core"],
+    "//tools:layers_test": ["//:tree"],
+}
+EXAMPLE_BETWEEN = {"//crates/core:core": ["//crates/util:util"]}
+
+
+def generated_fixture(path):
+    return re.fullmatch(r"specs/pkg-[^/]+/boundary\.toml", path) is not None
+
+
+class Example(unittest.TestCase):
+    """The example graph whose output `tools/specs/tests/fixtures/example` keeps for the engine to load."""
+
+    # spec: spec-components.generator/the-result-loads
+    def test_the_generator_writes_for_the_example_exactly_the_fixture_the_engine_loads(self):
+        fixture = {str(path.relative_to(FIXTURE)): path.read_bytes() for path in sorted(FIXTURE.rglob("*")) if path.is_file()}
+        written_by_hand = {path: bytes for path, bytes in fixture.items() if not generated_fixture(path)}
+        checkout = Checkout(self, [], {}, EXAMPLE_PACKAGES, EXAMPLE_TESTS, EXAMPLE_BETWEEN)
+        shutil.rmtree(checkout.root / "specs")
+        (checkout.root / "alondra.toml").unlink()
+        for path, bytes in written_by_hand.items():
+            (checkout.root / path).parent.mkdir(parents=True, exist_ok=True)
+            (checkout.root / path).write_bytes(bytes)
+        checkout.files = sorted(written_by_hand)
+
+        checkout.generate()
+
+        after = {str(path.relative_to(checkout.root)): path.read_bytes() for path in sorted(checkout.root.rglob("*")) if path.is_file()}
+        self.assertEqual(sorted(after), sorted(fixture))
+        for path in sorted(fixture):
+            self.assertEqual(after[path].decode(), fixture[path].decode(), path)
+        self.assertEqual(
+            sorted(path for path in fixture if generated_fixture(path)),
+            sorted(f"specs/{id}/boundary.toml" for id in ["pkg-crates-billing", "pkg-crates-core", "pkg-crates-util", "pkg-tools", "pkg-tools-whole-repo"]),
+        )
+
+
 class WholeRepository(unittest.TestCase):
     # spec: spec-components.generator/whole-repo-tests-apart
     def test_the_tests_that_read_the_whole_repository_go_in_a_component_of_their_own(self):
@@ -190,8 +273,10 @@ class WholeRepository(unittest.TestCase):
         tools, whole = checkout.boundary("pkg-tools"), checkout.boundary("pkg-tools-whole-repo")
 
         self.assertEqual(tools["suite"][0]["run"], ["bazelisk", "test", "--", "//tools:all", "-//tools:layers_test"])
-        self.assertEqual(tools["depends_on"], ["pkg-crates-core"])
+        self.assertEqual(tools["inputs"], ["crates/core/**"])
+        self.assertEqual(tools["depends_on"], [])
         self.assertEqual(whole["owns"], tools["owns"])
+        self.assertNotIn("inputs", whole)
         self.assertEqual(whole["suite"][0]["run"], ["bazelisk", "test", "//tools:layers_test"])
         self.assertEqual(whole["depends_on"], ["legacy", "ledger", "pkg-crates-core", "pkg-tools"])
 
@@ -251,19 +336,53 @@ def imported(path):
             yield node.module.split(".")[0]
 
 
+def make_target(makefile, name):
+    lines = makefile.splitlines()
+    start = lines.index(f"{name}:")
+    body = []
+    for line in lines[start + 1 :]:
+        if not line.startswith("\t"):
+            break
+        body.append(line)
+    return "\n".join(body)
+
+
+STANDARD_LIBRARY = {"ast", "contextlib", "dataclasses", "importlib", "io", "json", "os", "pathlib", "re", "shutil", "subprocess", "sys", "tempfile", "unittest"}
+CRATE_LABEL = re.compile(r"//crates/[A-Za-z0-9_.-]+")
+CRATE_USE = re.compile(r"\b(?:use|extern crate)\s+([A-Za-z0-9_]+)")
+
+
 class Boundary(unittest.TestCase):
     # spec: spec-components.boundary/uses-no-other-component
-    def test_the_generator_uses_no_other_component(self):
-        boundary = tomllib.loads((ROOT / "specs/spec-components/boundary.toml").read_text())
+    def test_the_generator_uses_no_other_component_and_its_tests_only_the_spec_engine(self):
+        boundary = generator.read_toml((ROOT / "specs/spec-components/boundary.toml").read_text())
         self.assertEqual(boundary["owns"], ["tools/specs/**"])
-        self.assertEqual(boundary["depends_on"], [])
-        self.assertNotIn("crates", (HERE / "BUILD.bazel").read_text())
-        sources = sorted(HERE.rglob("*.py"))
-        self.assertEqual([path.name for path in sources], ["spec_components.py", "test_spec_components.py"])
-        for path in sources:
-            outside = sorted(set(imported(path)) - set(sys.stdlib_module_names))
+        self.assertEqual(boundary["depends_on"], ["spec-engine"])
+
+        recipe = make_target((ROOT / "Makefile").read_text(), "spec-components")
+        self.assertEqual(recipe, "\tpython3 tools/specs/spec_components.py")
+        generator_source = (HERE / "spec_components.py").read_text()
+        for text in (recipe, generator_source, " ".join(" ".join(command) for command in [*generator.QUERIES.values(), generator.FILES])):
+            self.assertNotIn("crates/", text)
+        self.assertEqual(sorted(set(imported(HERE / "spec_components.py")) - STANDARD_LIBRARY), [])
+
+        naming = {}
+        for path in sorted(HERE.rglob("*")):
+            if path.is_file() and (path.name == "BUILD.bazel" or path.suffix in (".bzl", ".rs")):
+                labels = set(CRATE_LABEL.findall(path.read_text()))
+                if labels:
+                    naming[str(path.relative_to(ROOT))] = sorted(labels)
+        self.assertTrue(naming, "the test that loads the example names the spec engine")
+        for path, labels in naming.items():
+            self.assertTrue(path.startswith("tools/specs/tests/"), path)
+            self.assertEqual(labels, ["//crates/spec-engine"], path)
+        for path in sorted(HERE.rglob("*.rs")):
+            self.assertTrue(str(path.relative_to(ROOT)).startswith("tools/specs/tests/"), path)
+            crates = set(CRATE_USE.findall(path.read_text())) - {"std", "crate", "self", "super"}
+            self.assertEqual(sorted(crates), ["alondra_spec_engine"], path.name)
+        for path in sorted(HERE.rglob("*.py")):
+            outside = sorted(set(imported(path)) - STANDARD_LIBRARY)
             self.assertEqual(outside, [], path.name)
-        self.assertNotIn("crates", " ".join(" ".join(command) for command in [*generator.QUERIES.values(), generator.FILES]))
 
 
 if __name__ == "__main__":

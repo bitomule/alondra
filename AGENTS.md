@@ -70,24 +70,27 @@ or in the private repository that keeps it, never here.
   `Undefined symbols ... .llvm.<hash>`, run `make clean-incremental`. A release (`--config=release`)
   and CI compile from scratch.
 - `alondra spec validate` is the done-check before committing: it must list nothing on the exact
-  commit you push, as CI sees it (`## Specs` below). Most of the repository belongs to the component
-  `legacy`, whose suite `all-tests` is `bazelisk test //...`; `alondra spec run legacy` records it.
-  A test that must not run there carries the tag `manual` in its BUILD file, never an exclusion in
-  the suite. Iterate with `bazelisk test <target>`, then record once when the change is done. Commit
+  commit you push, as CI sees it (`## Specs` below). Each Bazel package with files no hand-written
+  component owns is a generated component `pkg-<package>` whose suite `tests` is
+  `bazelisk test //<package>:all`; `legacy` keeps the root package and runs only its own checks. No
+  suite runs `//...`. After adding a package or changing what a package's tests depend on, run
+  `make spec-components` and commit what it writes. A test that must not run carries the tag
+  `manual` in its BUILD file, never an exclusion in a suite. Iterate with `bazelisk test <target>`, then record once when the change is done. Commit
   `specs/ledger/` and any `MODULE.bazel.lock` change with the code. A conflict in `specs/ledger/` is
   resolved by taking the base's files and validating again, never by deleting the ledger.
 - **Iterating on a failure: run the test, not the binary.** Pass the test's name or module path to
   the test binary, `bazelisk test //crates/daemon-engine:daemon_engine_test --test_arg=domain_merges::`
   (several `--test_arg` filters are allowed), instead of the whole target. Each crate has one test
   target. A run you mean to record never has a filter.
-- `alondra spec run legacy` runs `bazelisk test //...`, and Bazel serves unchanged tests from its own
+- `alondra spec run <component>` runs its suites, and Bazel serves unchanged tests from its own
   test cache: after a `bazelisk test` of the same tree it finishes without rerunning. Never pass
   `--test_filter` or tag/size filters to a run you mean to record.
 - **One Bazel queue serves every checkout of the Mac, one pass at a time**: each pass, and each
   minute it runs, holds every other checkout back. Iterate without blocking it
   (`docs/running-tests.md`, "Iterating without blocking the queue"):
   - One full validation per delivery: iterate on the targets of the crates you change, then run
-    `alondra spec run legacy` once, right before delivering. Only a later code change reopens it;
+    `alondra spec run` for the components `alondra spec validate` lists, once, right before
+    delivering. Only a later code change reopens it;
     a prose or comment edit does not.
   - Rebase only when it is needed: the delivery comes back for a conflict, or once right before that
     full validation. Never on every move of `main`. After a rebase, `bazelisk build` the crates you

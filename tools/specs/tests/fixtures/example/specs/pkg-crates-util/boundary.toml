@@ -1,0 +1,4 @@
+id = "pkg-crates-util"
+generated = "make spec-components"
+owns = ["crates/util/**"]
+depends_on = []

@@ -1,0 +1,3 @@
+id = "legacy"
+owns_rest = true
+depends_on = []

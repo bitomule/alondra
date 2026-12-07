@@ -1,0 +1,20 @@
+id = "pkg-tools-whole-repo"
+generated = "make spec-components"
+owns = ["tools/**"]
+depends_on = [
+  "legacy",
+  "accounts",
+  "pkg-crates-billing",
+  "pkg-crates-core",
+  "pkg-crates-util",
+  "pkg-tools",
+]
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "//tools:layers_test",
+]
+timeout_minutes = 60

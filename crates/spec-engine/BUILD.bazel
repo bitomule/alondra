@@ -8,6 +8,7 @@ foundation_crate(
     name = "spec_engine",
     srcs = production_sources(),
     crate_name = "alondra_spec_engine",
+    test_visibility = ["//tools/specs:__pkg__"],
     version = "0.1.0",
     deps = all_crate_deps(normal = True),
 )

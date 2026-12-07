@@ -1,0 +1,19 @@
+id = "pkg-tools"
+generated = "make spec-components"
+owns = ["tools/**"]
+inputs = [
+  "crates/core/**",
+  "crates/util/**",
+]
+depends_on = []
+
+[[suite]]
+id = "tests"
+run = [
+  "bazelisk",
+  "test",
+  "--",
+  "//tools:all",
+  "-//tools:layers_test",
+]
+timeout_minutes = 60
