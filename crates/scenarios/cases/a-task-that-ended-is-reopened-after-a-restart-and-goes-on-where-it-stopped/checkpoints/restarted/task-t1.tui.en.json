@@ -139,6 +139,27 @@
               "resolves_card": false,
               "role": "neutral",
               "style": "secondary"
+            },
+            {
+              "attachments": false,
+              "enabled": true,
+              "id": "",
+              "input": {
+                "kind": "none"
+              },
+              "key": "!",
+              "label": "Send crash report",
+              "link": {
+                "kind": "local",
+                "local": {
+                  "failure": "session-ended",
+                  "kind": "crash_report"
+                }
+              },
+              "presentation": "button",
+              "resolves_card": false,
+              "role": "neutral",
+              "style": "secondary"
             }
           ],
           "type": "actions"
