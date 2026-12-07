@@ -697,7 +697,7 @@ async fn a_task_whose_plan_and_specs_outgrew_the_old_packet_hands_over_to_its_im
     let reasoning = |at: usize| format!("The test of refund {at} never checks the refunded amount");
     for (at, item) in items.iter().take(11).enumerate() {
         slice.run(&validator, &format!("unmet-{at}"), Command::RecordValidation { task_id: task.clone(), subject: item.subject.clone(), check: item.kind,
-            verdict: ValidationVerdict::Unmet, reasoning: Some(reasoning(at)), nearest_wrong: None, output: None, evidence: vec![], inputs: item.inputs.clone(), listed: None });
+            verdict: ValidationVerdict::Unmet, reasoning: Some(reasoning(at)), nearest_wrong: None, output: None, evidence: vec![], inputs: item.inputs.clone(), listed: None, head: None });
     }
     slice.run(&validator, "send-back", Command::EndValidation { task_id: task.clone(), findings: "11 of the 172 validations are not met".into() });
     claude_window(&slice, None, 2);
