@@ -14,8 +14,8 @@
             {
               "kind": "state",
               "label": "Estado",
-              "tone": "neutral",
-              "value": "Cancelada · Sin motivo registrado"
+              "tone": "success",
+              "value": "Terminada"
             }
           ],
           "type": "facts"
@@ -31,9 +31,9 @@
             {
               "elapsed": {
                 "since": "2026-11-15T09:00:10.000+00:00",
-                "until": "2026-11-15T09:01:10.000+00:00"
+                "until": "2026-11-15T09:02:13.000+00:00"
               },
-              "text": "1 min",
+              "text": "2 min",
               "tone": "neutral"
             }
           ],
@@ -57,7 +57,7 @@
           "struck": false,
           "title": "Desde",
           "trailing": {
-            "at": "2026-11-15T09:01:10.000+00:00",
+            "at": "2026-11-15T09:02:13.000+00:00",
             "format": "relative",
             "kind": "time"
           },
@@ -135,27 +135,6 @@
               },
               "key": "R",
               "label": "Reabrir",
-              "presentation": "button",
-              "resolves_card": false,
-              "role": "neutral",
-              "style": "secondary"
-            },
-            {
-              "attachments": false,
-              "enabled": true,
-              "id": "",
-              "input": {
-                "kind": "none"
-              },
-              "key": "!",
-              "label": "Enviar informe del fallo",
-              "link": {
-                "kind": "local",
-                "local": {
-                  "failure": "session-ended",
-                  "kind": "crash_report"
-                }
-              },
               "presentation": "button",
               "resolves_card": false,
               "role": "neutral",

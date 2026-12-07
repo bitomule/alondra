@@ -14,8 +14,8 @@
             {
               "kind": "state",
               "label": "State",
-              "tone": "neutral",
-              "value": "Cancelled · No reason recorded"
+              "tone": "success",
+              "value": "Finished"
             },
             {
               "kind": "request",
@@ -36,9 +36,9 @@
             {
               "elapsed": {
                 "since": "2026-11-15T09:00:10.000+00:00",
-                "until": "2026-11-15T09:01:10.000+00:00"
+                "until": "2026-11-15T09:02:13.000+00:00"
               },
-              "text": "1 min",
+              "text": "2 min",
               "tone": "neutral"
             }
           ],
@@ -62,7 +62,7 @@
           "struck": false,
           "title": "Since",
           "trailing": {
-            "at": "2026-11-15T09:01:10.000+00:00",
+            "at": "2026-11-15T09:02:13.000+00:00",
             "format": "relative",
             "kind": "time"
           },

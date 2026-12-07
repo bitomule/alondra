@@ -33,9 +33,33 @@ do = "rest"
 max = "5m"
 
 [[step]]
-do = "press_task"
+do = "present"
 task = "t1"
-action = "cancel"
+id = "d1"
+text = "The report exports as CSV"
+body = "The report exports as CSV"
+
+[[step]]
+do = "turn_end"
+task = "t1"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "press"
+presentation = "d1"
+action = "accept"
+screen = "home"
+
+[[step]]
+do = "rest"
+max = "5m"
+
+[[step]]
+do = "cleanup_done"
+task = "t1"
 
 [[step]]
 do = "rest"
@@ -49,7 +73,7 @@ screens = ["tasks", "task:t1"]
 [[step.expect]]
 check = "task_state"
 task = "t1"
-state = "cancelled"
+state = "done"
 
 [[step]]
 do = "advance"
@@ -74,7 +98,7 @@ screens = ["tasks", "task:t1"]
 [[step.expect]]
 check = "task_state"
 task = "t1"
-state = "cancelled"
+state = "done"
 
 [[step]]
 do = "press_task"
