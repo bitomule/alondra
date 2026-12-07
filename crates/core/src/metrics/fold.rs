@@ -3,6 +3,7 @@
 //! compacted: its history of states, the feedback on its deliveries and its launches.
 use crate::Millis;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DecisionKind {
@@ -33,6 +34,50 @@ pub struct TaskFacts {
     pub user_feedback: i64,
     /// Oldest first.
     pub decisions: Vec<Decision>,
+    /// Each round of validation it went through; none when what the store kept of them could not
+    /// be read.
+    pub validation: Option<Vec<RoundFacts>>,
+}
+
+/// What the report counts of one round of validation.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RoundFacts {
+    /// Its validator ended it as failed: a round ended as blocked or interrupted is not.
+    pub sent_back: bool,
+    /// A suite of it was unmet.
+    pub failing_suite: bool,
+    /// The scenarios it found unmet.
+    pub unmet_scenarios: Vec<String>,
+}
+
+/// How much of a task's validation came back.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ValidationCounts {
+    pub rounds: i64,
+    pub sent_back: i64,
+    /// Rounds sent back with a suite unmet.
+    pub sent_back_failing_suite: i64,
+    /// Scenarios found unmet in two or more of its rounds sent back.
+    pub scenarios_failed_twice: i64,
+}
+
+pub fn validation_counts(rounds: &[RoundFacts]) -> ValidationCounts {
+    let sent_back: Vec<&RoundFacts> = rounds.iter().filter(|round| round.sent_back).collect();
+    let mut unmet: BTreeMap<&str, i64> = BTreeMap::new();
+    for round in &sent_back {
+        let mut scenarios: Vec<&str> = round.unmet_scenarios.iter().map(String::as_str).collect();
+        scenarios.sort_unstable();
+        scenarios.dedup();
+        for scenario in scenarios {
+            *unmet.entry(scenario).or_default() += 1;
+        }
+    }
+    ValidationCounts {
+        rounds: rounds.len() as i64,
+        sent_back: sent_back.len() as i64,
+        sent_back_failing_suite: sent_back.iter().filter(|round| round.failing_suite).count() as i64,
+        scenarios_failed_twice: unmet.values().filter(|times| **times >= 2).count() as i64,
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,6 +121,8 @@ pub struct TaskMetrics {
     pub queued_ms: i64,
     /// Waiting for another task.
     pub blocked_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub validation: Option<ValidationCounts>,
 }
 
 fn terminal(state: &str) -> bool {
@@ -120,6 +167,7 @@ pub fn fold_task(facts: &TaskFacts) -> Option<TaskMetrics> {
         waiting_user_ms,
         queued_ms,
         blocked_ms,
+        validation: facts.validation.as_deref().map(validation_counts),
         model: attempt.as_ref().and_then(|d| d.model.clone()),
         effort: attempt.as_ref().and_then(|d| d.effort.clone()),
         approach: attempt.and_then(|d| d.approach),

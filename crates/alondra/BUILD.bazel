@@ -119,6 +119,7 @@ low_opt_rust_test(
     deps = all_crate_deps(normal = True, normal_dev = True) + [
         "//crates/cli:cli",
         "//crates/spec-cli:spec_cli",
+        "//crates/spec-engine:format_1_reader",
     ],
 )
 

@@ -3,6 +3,7 @@ load("//bazel/rules:tree.bzl", "repo_tree")
 load("@crates//:defs.bzl", "all_crate_deps")
 load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
 load("//bazel/rules:rust_sources.bzl", "production_sources")
+load("//bazel/rules:rust.bzl", "rust_library")
 
 foundation_crate(
     name = "spec_engine",
@@ -19,7 +20,23 @@ low_opt_rust_test(
     compile_data = glob(["fixtures/**"]),
     crate_root = "tests/all.rs",
     edition = "2024",
-    deps = [":spec_engine"] + all_crate_deps(normal = True, normal_dev = True),
+    deps = [
+        ":format_1_reader",
+        ":spec_engine",
+    ] + all_crate_deps(normal = True, normal_dev = True),
+)
+
+# The reader of format 1 of the ledger as a branch made before format 2 has it, for the tests that
+# prove what a project of `format = 1` writes is still read there.
+rust_library(
+    name = "format_1_reader",
+    testonly = True,
+    srcs = ["fixtures/format-1-reader/lib.rs"],
+    crate_name = "alondra_spec_format_1_reader",
+    crate_root = "fixtures/format-1-reader/lib.rs",
+    edition = "2024",
+    visibility = ["//crates/alondra:__pkg__"],
+    deps = [":spec_engine"] + all_crate_deps(normal = True),
 )
 
 # Every package a component of `specs/` owns, tests in or takes evidence from: the engine
@@ -71,7 +88,10 @@ genrule(
 low_opt_rust_test(
     name = "repository_test",
     size = "small",
-    srcs = ["tests/repository.rs"],
+    srcs = [
+        "tests/repository.rs",
+        "tests/repository_check.rs",
+    ],
     crate_root = "tests/repository.rs",
     data = REPOSITORY_FILES + [":repository_files"],
     edition = "2024",

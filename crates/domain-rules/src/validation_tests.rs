@@ -18,7 +18,7 @@ fn items() -> Vec<ValidationItem> {
     vec![item("billing/unit", ValidationKind::Suite), item("billing.partial/part", ValidationKind::Adequate)]
 }
 fn ready(items: Vec<ValidationItem>) -> Command {
-    Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items, scope: vec!["README.md".into()] }
+    Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items, scope: vec!["README.md".into()], unpassed: vec![] }
 }
 pub(super) fn record(subject: &str, kind: ValidationKind, verdict: ValidationVerdict) -> Command {
     let judged = kind.judgment() || verdict == ValidationVerdict::Incomplete;
@@ -73,7 +73,7 @@ fn the_implementer_hands_its_ready_work_to_a_new_validator_that_owes_every_liste
     let mut s = implementing();
     assert_eq!(role(&s), Some(ExecutionRole::Implementer));
     assert_eq!(exec(&mut s, node("b"), ready(vec![])).unwrap_err().code, "nothing_to_validate", "nothing listed: it delivers as today");
-    let unread = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: items(), scope: vec![] };
+    let unread = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: items(), scope: vec![], unpassed: vec![] };
     assert_eq!(exec(&mut s, node("b"), unread).unwrap_err().code, "worktree_unreadable");
     must(&mut s, node("b"), ready(items()));
     let owed = handover(&s).expect("a validator takes over");

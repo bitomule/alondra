@@ -4,8 +4,9 @@ use alondra_core::metrics::report::{Compare, Group, Metric, MetricsReport, Perio
 
 pub use alondra_core::metrics::report::KEY;
 
-const SUMMARY: &[Metric] = &[Metric::Tasks, Metric::Clean, Metric::ChangeRounds, Metric::Interventions, Metric::Reopened,
-    Metric::Relaunched, Metric::Cancelled];
+const SUMMARY: &[Metric] = &[Metric::Tasks, Metric::Clean, Metric::ChangeRounds, Metric::ValidationSentBack,
+    Metric::SentBackFailingSuite, Metric::ScenariosFailedTwice, Metric::Interventions, Metric::Reopened, Metric::Relaunched,
+    Metric::Cancelled];
 const COST: &[Metric] = &[Metric::CostTotal, Metric::CostPerTask, Metric::MedianCostPerTask, Metric::CostPerPr,
     Metric::CostPerLine, Metric::CostPerSession];
 const TOKENS_AND_STEPS: &[Metric] = &[Metric::InputTokens, Metric::OutputTokens, Metric::CacheReadTokens,
@@ -27,6 +28,10 @@ pub fn label(metric: Metric, lang: Lang) -> &'static str {
         Metric::Tasks => t!(lang, "Tasks ended", "Tareas terminadas"),
         Metric::Clean => t!(lang, "Done with no rework", "Sin retrabajo"),
         Metric::ChangeRounds => t!(lang, "Change rounds per task (average)", "Rondas de cambios por tarea (media)"),
+        Metric::ValidationSentBack => t!(lang, "Validation rounds sent back per validated task (average)",
+            "Rondas de validación devueltas por tarea validada (media)"),
+        Metric::SentBackFailingSuite => t!(lang, "Sent back with a failing suite", "Devueltas con una suite fallando"),
+        Metric::ScenariosFailedTwice => t!(lang, "Scenarios that failed twice", "Escenarios que fallaron dos veces"),
         Metric::Interventions => t!(lang, "Your interventions per task (average)", "Intervenciones tuyas por tarea (media)"),
         Metric::Reopened => t!(lang, "Reopened", "Reabiertas"),
         Metric::Relaunched => t!(lang, "Relaunched", "Relanzadas"),
@@ -76,6 +81,8 @@ pub fn shown(unit: Unit, value: f64, lang: Lang) -> String {
     match unit {
         Unit::Count => format!("{value:.0}"),
         Unit::Rate => decimals(value, 1, lang),
+        Unit::SparseRate if value == 0.0 => "0".into(),
+        Unit::SparseRate => decimals(value, 1, lang),
         Unit::Percent => match lang {
             Lang::En => format!("{value:.0}%"),
             Lang::Es => format!("{value:.0} %"),

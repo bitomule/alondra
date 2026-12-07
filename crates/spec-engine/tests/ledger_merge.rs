@@ -1,4 +1,4 @@
-use alondra_spec_engine::{Code, Kind, State, join_entries};
+use alondra_spec_engine::{Code, Format, Kind, State, join_entries};
 
 use crate::support::{billing, project, state};
 
@@ -19,7 +19,7 @@ fn record(kind: &str, inputs: &str, verdict: &str) -> String {
 }
 
 fn joined(path: &str, ours: &str, theirs: &str) -> String {
-    String::from_utf8(join_entries(path, ours.as_bytes(), theirs.as_bytes()).unwrap()).unwrap()
+    String::from_utf8(join_entries(path, Format::Two, ours.as_bytes(), theirs.as_bytes()).unwrap()).unwrap()
 }
 
 fn many(values: &[&str]) -> Vec<String> {
@@ -94,7 +94,7 @@ fn joining_an_entry_with_itself_changes_nothing() {
 fn a_side_the_engine_cannot_read_is_not_joined() {
     let ours = suite_line(&many(&["a"]));
 
-    let refused = join_entries(SUITE_ENTRY, ours.as_bytes(), b"inputs = [\n").unwrap_err();
+    let refused = join_entries(SUITE_ENTRY, Format::Two, ours.as_bytes(), b"inputs = [\n").unwrap_err();
 
     assert_eq!(refused.code, Code::InvalidLedger);
     assert_eq!(refused.path, SUITE_ENTRY);

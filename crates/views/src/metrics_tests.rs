@@ -1,6 +1,6 @@
 use super::*;
 use alondra_domain_model::{DomainState, ReadIndex};
-use alondra_core::metrics::fold::Outcome;
+use alondra_core::metrics::fold::{Outcome, ValidationCounts};
 use alondra_core::metrics::report::{DAY_MS, DayRow, Metric, Release, Spend, TaskRow, Tokens, Unit, Value};
 use crate::{Client, Item, LiveSnapshot, Transport, build as build_view};
 
@@ -14,20 +14,25 @@ fn task(days_ago: i64, project: &str, model: &str, change_rounds: i64, cost: Opt
         reviewer_rounds: 0, interventions: 1, reopened: false, relaunched: false, work_ms: 3_000_000, waiting_user_ms: 1_200_000,
         queued_ms: 120_000, blocked_ms: 0, sessions: 2, steps: 140, subagent_steps: 30, looks: 60, polls: 6, pr_merged: true,
         pr_lines: Some(240), spend: Some(Spend { cost_micros: cost, tokens: Tokens { input: 9_000, output: 60_000, cache_read: 25_000_000, cache_write: 700_000 } }),
+        validation: None,
     }
 }
 
-/// Two weeks of tasks on two projects and two models, one of them never priced, the
-/// orchestrator's spend, and two releases.
+fn validated(task: TaskRow, rounds: i64, sent_back: i64, sent_back_failing_suite: i64, scenarios_failed_twice: i64) -> TaskRow {
+    TaskRow { validation: Some(ValidationCounts { rounds, sent_back, sent_back_failing_suite, scenarios_failed_twice }), ..task }
+}
+
+/// Two weeks of tasks on two projects and two models, one of them never priced and one folded
+/// before validation was counted, the orchestrator's spend, and two releases.
 fn inputs() -> MetricsInputs {
     MetricsInputs {
         now: NOW,
         tasks: vec![
-            task(9, "alondra", "sonnet", 0, Some(2_000_000)),
+            validated(task(9, "alondra", "sonnet", 0, Some(2_000_000)), 1, 0, 0, 0),
             task(10, "quill", "sonnet", 2, Some(3_000_000)),
-            task(1, "alondra", "sonnet", 0, Some(1_500_000)),
-            task(2, "alondra", "opus", 1, Some(6_000_000)),
-            task(3, "quill", "codex", 0, None),
+            validated(task(1, "alondra", "sonnet", 0, Some(1_500_000)), 2, 1, 1, 0),
+            validated(task(2, "alondra", "opus", 1, Some(6_000_000)), 3, 2, 0, 1),
+            validated(task(3, "quill", "codex", 0, None), 0, 0, 0, 0),
         ],
         weeks: vec![],
         days: vec![DayRow { day: NOW - DAY_MS, model: "opus".into(), cost_micros: 800_000, costed: 4, sessions: 4,
@@ -94,6 +99,12 @@ fn each_value_reads_against_the_period_before_in_green_when_better_and_orange_wh
     assert!(summary.contains(&("Your interventions per task (average)", "1.0 · before 1.0", None)), "an unchanged value has no percentage: {summary:?}");
     assert!(summary.contains(&("Change rounds per task (average)", "0.3 · before 1.0 (-67%)", Some(Tone::Success))), "{summary:?}");
     assert!(summary.contains(&("Done with no rework", "67% · before 50% (+17 points)", Some(Tone::Success))), "{summary:?}");
+    let rounds = summary.iter().position(|(label, ..)| *label == "Change rounds per task (average)").unwrap();
+    assert_eq!(summary[rounds + 1..rounds + 4], [
+        ("Validation rounds sent back per validated task (average)", "1.5 · before 0", Some(Tone::Warning)),
+        ("Sent back with a failing suite", "33%", None),
+        ("Scenarios that failed twice", "1 · before 0", Some(Tone::Warning)),
+    ], "right after the change rounds: {summary:?}");
     let cost = facts(&view, "cost");
     assert!(cost.contains(&("Per task (average)", "$3.75 · before $2.50 (+50%)", Some(Tone::Warning))), "an unpriced task stays out of the mean: {cost:?}");
     assert!(cost.contains(&("Total", "$8.30 · before $5.00 (+66%)", None)), "the orchestrator's spend is in the total, which grows with the work: {cost:?}");

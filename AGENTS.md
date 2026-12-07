@@ -174,6 +174,12 @@ or in the private repository that keeps it, never here.
   and a session that did not write the change judges what `validate` still lists (that each test
   checks its scenario, that a reference section is still true) and records each verdict with
   `alondra spec record`. Commit `specs/ledger/` with the change.
+- An implementer passes the suites before asking for validation: `alondra spec run <component>` for
+  every component the work changed and `alondra spec run legacy` last, on the commit it hands over,
+  with the ledger entries committed; `ready_for_validation` is refused with `suites_not_passed`
+  otherwise. When a scenario clashes with a rule of this repository (a test that may not start a
+  program, a layer it may not reach), or failed in two rounds, it asks for a change of specs with
+  `request_spec_change` or asks the user, instead of trying another way.
 - `python3 tools/public_surface.py crates/<crate>/src` prints a crate's public surface; a changed
   snapshot under `specs/` is a boundary change, not a detail.
 

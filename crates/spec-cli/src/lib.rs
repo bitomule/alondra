@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TryRecvError, sync_channel};
 use std::time::{Duration, Instant};
 
-use alondra_spec_engine::{Code, Entry, Evidence, Files, Kind, Problem, Project, Report, ReportStatus, State, Verdict, join_entries, load, read_results};
+use alondra_spec_engine::{Code, Entry, Evidence, Files, Kind, Problem, Project, Report, ReportStatus, State, Verdict, join_entries, load, read_results, read_settings};
 use anyhow::{Context, Result, bail};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 
@@ -28,6 +28,7 @@ const CLEAN: i32 = 0;
 const PENDING: i32 = 1;
 const UNREADABLE: i32 = 2;
 const NOT_JOINED: i32 = 1;
+const SETTINGS_PATH: &str = "alondra.toml";
 
 const OUTPUT_LIMIT: usize = 8 * 1024 * 1024;
 const LEFTOVER_OUTPUT_WAIT: Duration = Duration::from_secs(2);
@@ -126,7 +127,7 @@ fn standalone_command() -> clap::Command {
 
 pub fn run(command: SpecCmd, json: bool) -> Result<()> {
     let code = match command {
-        SpecCmd::MergeLedger { ours, theirs, path, .. } => merge_ledger(&ours, &theirs, &path, &mut std::io::stdout())?,
+        SpecCmd::MergeLedger { ours, theirs, path, .. } => merge_ledger(&std::env::current_dir()?, &ours, &theirs, &path, &mut std::io::stdout())?,
         SpecCmd::RegisterMergeDriver { program } => register_merge_driver(&std::env::current_dir()?, &program, &mut std::io::stdout())?,
         command => {
             let root = repository_root(&std::env::current_dir()?)?;
@@ -182,7 +183,7 @@ fn listed(root: &Path) -> Result<Vec<String>> {
 
 pub fn run_in(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: &mut dyn Write) -> Result<i32> {
     if let SpecCmd::MergeLedger { ours, theirs, path, .. } = &command {
-        return merge_ledger(ours, theirs, path, out);
+        return merge_ledger(root, ours, theirs, path, out);
     }
     if let SpecCmd::RegisterMergeDriver { program } = &command {
         return register_merge_driver(root, program, out);
@@ -471,12 +472,28 @@ fn record(root: &Path, project: &Project, subject: &str, kind: RecordKind, verdi
     }
 }
 
-/// Joins their version of a ledger entry into ours and writes it over ours. A version that cannot
-/// be read leaves ours untouched and ends with 1, which git takes as a conflict.
-fn merge_ledger(ours: &Path, theirs: &Path, path: &str, out: &mut dyn Write) -> Result<i32> {
+/// Joins their version of a ledger entry into ours and writes it over ours, in the ledger format
+/// the `alondra.toml` of the checkout at `root` declares: git runs a merge driver at the top of the
+/// checkout. A version or settings that cannot be read leave ours untouched and end with 1, which
+/// git takes as a conflict.
+fn merge_ledger(root: &Path, ours: &Path, theirs: &Path, path: &str, out: &mut dyn Write) -> Result<i32> {
+    let settings = match std::fs::read(root.join(SETTINGS_PATH)) {
+        Ok(bytes) => read_settings(Some(&bytes)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => read_settings(None),
+        Err(error) => return Err(error).with_context(|| SETTINGS_PATH.to_owned()),
+    };
+    let format = match settings {
+        Ok(settings) => settings.format,
+        Err(problems) => {
+            for problem in problems {
+                writeln!(out, "{}: {}: {}", problem.code.as_str(), problem.path, problem.message)?;
+            }
+            return Ok(NOT_JOINED);
+        }
+    };
     let our_bytes = std::fs::read(ours).with_context(|| ours.display().to_string())?;
     let their_bytes = std::fs::read(theirs).with_context(|| theirs.display().to_string())?;
-    match join_entries(path, &our_bytes, &their_bytes) {
+    match join_entries(path, format, &our_bytes, &their_bytes) {
         Ok(joined) => {
             if joined != our_bytes {
                 std::fs::write(ours, joined).with_context(|| ours.display().to_string())?;

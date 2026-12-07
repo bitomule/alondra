@@ -45,7 +45,8 @@ fn open_validation_round<'a>(domain: &'a DomainState, task_id: &TaskId) -> Resul
 /// The implementer says its work is ready: a new execution, the validator, checks what the
 /// spec engine lists on its commit. In a task without stages whose specs the user approved, the
 /// same agent validates it: its round opens at once, with that agent as its validator.
-pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, head: &str, items: &[ValidationItem], scope: &[String], lifecycles: &mut Lifecycles) -> Result<()> {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task_id: &TaskId, head: &str, items: &[ValidationItem], scope: &[String], unpassed: &[String], lifecycles: &mut Lifecycles) -> Result<()> {
     role_allows(domain, actor, task_id, RoleTool::ReadyForValidation)?;
     let task = domain.assigned(actor, task_id)?;
     let itself = task.validates_itself();
@@ -72,6 +73,10 @@ pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task
     }
     if !is_commit_sha(head) {
         return refuse("worktree_unreadable", "task_id", "Alondra could not read the commit of your worktree: commit your work and call ready_for_validation again");
+    }
+    repeated_failure_refusal(domain, task_id)?;
+    if !unpassed.is_empty() {
+        return refuse("suites_not_passed", "task_id", &suites_not_passed(head, unpassed));
     }
     if items.is_empty() {
         return refuse("nothing_to_validate", "task_id", &format!(
@@ -102,6 +107,32 @@ pub(crate) fn ready_for_validation(domain: &mut DomainState, actor: &Actor, task
     task.stages.handover = Some(handover(ExecutionRole::Validator, HandoverCause::ReadyForValidation { round: number }));
     let input = domain.next_input(task_id);
     domain.decide(lifecycles, task_id, LifecycleRecord::Told { input, text: Some(stage_input(ExecutionRole::Validator)), answers: None })
+}
+
+/// What `suites_not_passed` says: each suite without a pass on `head`, with the command that runs
+/// and records it.
+fn suites_not_passed(head: &str, unpassed: &[String]) -> String {
+    let commands: Vec<String> = unpassed.iter().map(|suite| {
+        let (component, id) = suite.split_once('/').unwrap_or((suite.as_str(), ""));
+        format!("- {suite}: alondra spec run {component} --suite {id}")
+    }).collect();
+    format!(
+        "No round of validation opened: these suites hold no pass at their current fingerprint on {head}. Run each on this commit, commit the ledger entries the runs write, \
+         and call ready_for_validation again. A suite that fails writes no entry, and a file of a suite that changed after its run leaves its entry stale.\n{}",
+        commands.join("\n"))
+}
+
+/// The refusal while a scenario failed in two rounds and the implementer has not asked since.
+fn repeated_failure_refusal(domain: &DomainState, task_id: &TaskId) -> Result<()> {
+    let repeated = domain.repeated_failures(task_id);
+    if repeated.is_empty() {
+        return Ok(());
+    }
+    let named: Vec<String> = repeated.iter().map(|failure| format!("{} (rounds {})", failure.subject, failure.rounds_text())).collect();
+    refuse("repeated_failure", "task_id", &format!(
+        "No round of validation opened: a validator found {} unmet in two rounds. Another way of trying it would waste a third round: it usually asks for something a rule of the repository forbids. \
+         Ask for a change of specs with request_spec_change, or ask the user with ask; once the user decides that change or answers, call ready_for_validation again.",
+        named.join(", ")))
 }
 
 /// The validator records what one validation found, at the fingerprint Alondra read.

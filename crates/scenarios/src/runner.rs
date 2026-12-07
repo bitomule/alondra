@@ -917,7 +917,7 @@ impl Context<'_> {
             }
             Step::ReadyForValidation { task, refused } => {
                 self.node_command(index, task, &format!("/tasks/{task}/validation-ready"), refused.as_deref(), Command::ReadyForValidation {
-                    task_id: task.clone().into(), head: String::new(), items: vec![], scope: vec![],
+                    task_id: task.clone().into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![],
                 }).await?;
                 self.settle().await?;
             }
@@ -939,6 +939,7 @@ impl Context<'_> {
                 self.settle().await?;
             }
             Step::SpecLedger { task, message } => self.spec_ledger(index, task, message)?,
+            Step::SpecRun { task, message } => self.spec_run(index, task, message)?,
             Step::Commit { task, files, message } => self.commit(index, task, files, message)?,
             Step::Push { task, number } => {
                 if self.origins.contains_key(task) {
@@ -955,7 +956,17 @@ impl Context<'_> {
             }
             Step::MergeMain { task, message } => {
                 self.git_output(index, task, &["fetch", "-q", "origin", "main"])?;
-                self.git_output(index, task, &["-c", "user.name=Ana", "-c", "user.email=ana@example.com", "merge", "-q", "--no-ff", "-m", message, "FETCH_HEAD"])?;
+                let merge = ["-c", "user.name=Ana", "-c", "user.email=ana@example.com", "merge", "-q", "--no-ff", "-m", message, "FETCH_HEAD"];
+                if let Err(conflict) = self.git_output(index, task, &merge) {
+                    let conflicted = self.git_output(index, task, &["diff", "--name-only", "--diff-filter=U"])?;
+                    let entries: Vec<&str> = conflicted.lines().collect();
+                    if entries.is_empty() || entries.iter().any(|path| !path.starts_with("specs/ledger/")) {
+                        return Err(conflict);
+                    }
+                    self.git_output(index, task, &[&["checkout", "--theirs", "--"][..], &entries].concat())?;
+                    self.git_output(index, task, &[&["add", "--"][..], &entries].concat())?;
+                    self.git_output(index, task, &["-c", "user.name=Ana", "-c", "user.email=ana@example.com", "commit", "-q", "--no-edit"])?;
+                }
             }
             Step::EditSpec { task, item, fields } => self.edit_spec(index, task, item, fields).await?,
             Step::Permission { task, request, command, cwd } => {
@@ -1334,7 +1345,7 @@ impl Context<'_> {
             std::fs::create_dir_all(path.parent().unwrap_or(&place)).and_then(|()| std::fs::write(&path, &file.text)).map_err(|e| failed(&e))?;
         }
         if ledger {
-            for file in owed_ledger(&place).map_err(|e| failed(&e))? {
+            for file in owed_ledger(&place, Owed::Everything).map_err(|e| failed(&e))? {
                 let path = place.join(&file.path);
                 std::fs::create_dir_all(path.parent().unwrap_or(&place)).and_then(|()| std::fs::write(&path, file.bytes().unwrap_or_default())).map_err(|e| failed(&e))?;
             }
@@ -1379,7 +1390,16 @@ impl Context<'_> {
     /// commits them.
     fn spec_ledger(&mut self, index: usize, task: &str, message: &str) -> Result<(), ScenarioError> {
         let top = self.worktrees.get(task).cloned().ok_or_else(|| Self::failed(index, format!("task {task} has no worktree")))?;
-        let files = owed_ledger(&top).map_err(|e| Self::failed(index, e))?;
+        let files = owed_ledger(&top, Owed::Everything).map_err(|e| Self::failed(index, e))?;
+        self.commit(index, task, &files, message)
+    }
+
+    fn spec_run(&mut self, index: usize, task: &str, message: &str) -> Result<(), ScenarioError> {
+        let top = self.worktrees.get(task).cloned().ok_or_else(|| Self::failed(index, format!("task {task} has no worktree")))?;
+        let files = owed_ledger(&top, Owed::Suites).map_err(|e| Self::failed(index, e))?;
+        if files.is_empty() {
+            return Ok(());
+        }
         self.commit(index, task, &files, message)
     }
 
@@ -1416,7 +1436,7 @@ impl Context<'_> {
         }
         let entries = match ledger {
             None => Vec::new(),
-            Some(MainLedger::Owed) => owed_ledger(&top).map_err(|e| failed(&e))?,
+            Some(MainLedger::Owed) => owed_ledger(&top, Owed::Everything).map_err(|e| failed(&e))?,
             Some(MainLedger::Task) => {
                 let worktree = self.worktrees.get(task).ok_or_else(|| failed(&format!("task {task} has no worktree")))?;
                 let (theirs, ours) = (WorkingTree::of(worktree).map_err(|e| failed(&e))?, WorkingTree::of(&top).map_err(|e| failed(&e))?);
@@ -2363,7 +2383,14 @@ fn find_message(view: &Value, task: &str) -> Option<Value> {
 
 /// The ledger entries, met, that the spec engine owes for the files under `top`, as
 /// `alondra spec run` and `alondra spec record` write them.
-fn owed_ledger(top: &Path) -> Result<Vec<crate::format::ProposedFile>, String> {
+/// Which of the entries the spec engine owes a worktree are written.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Owed {
+    Everything,
+    Suites,
+}
+
+fn owed_ledger(top: &Path, owed: Owed) -> Result<Vec<crate::format::ProposedFile>, String> {
     use alondra_domain_model::specs::engine;
     let tree = WorkingTree::of(top).map_err(|e| e.to_string())?;
     let project = engine::load(&tree).map_err(|problems| format!("{problems:?}"))?;
@@ -2372,6 +2399,7 @@ fn owed_ledger(top: &Path) -> Result<Vec<crate::format::ProposedFile>, String> {
         let entry = match item.kind {
             engine::Kind::Suite => project.suite_passed(&item.component, item.subject.rsplit('/').next().unwrap_or_default()),
             engine::Kind::Passes => continue,
+            _ if owed == Owed::Suites => continue,
             kind => project.verdict(&item.subject, kind, engine::Verdict::Met, &evidence_of(&project, &tree, &item.subject, kind)),
         }.map_err(|problem| problem.message)?;
         files.push(crate::format::ProposedFile { path: entry.path, text: Some(String::from_utf8_lossy(&entry.bytes).into_owned()), source: None, png: None });

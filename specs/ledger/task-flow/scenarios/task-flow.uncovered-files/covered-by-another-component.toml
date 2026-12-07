@@ -1,5 +1,17 @@
 [[adequate]]
+inputs = "sha256:7ad48634855e09eed4a3412ddf527f2119d5a530d144ccbbd3f77a9bcffb22dc"
+verdict = "met"
+
+[[adequate]]
+inputs = "sha256:07ee05d207097a7eaf5b8cc2622f836216952fefc745e49d3cb9cb1dddcd88d7"
+verdict = "met"
+
+[[adequate]]
 inputs = "sha256:2508fe8f131adeb96206d2e05e29e5bfe0c43e98467d929f1e92eb2d660f601b"
+verdict = "met"
+
+[[adequate]]
+inputs = "sha256:baa54c6272845ec9930f7c98aeb614f5be14c84fee9db34e7fe24f0706c457de"
 verdict = "met"
 
 [[adequate]]
@@ -11,13 +23,9 @@ inputs = "sha256:30b9393fc50967f7db30b8bd90e489e86dc4c2e9ddb0edb9688ecff5b5cb529
 verdict = "met"
 
 [[adequate]]
-inputs = "sha256:8c2a11b885507f556d820e3afec6f5076b060cf1a68fc46bb72e3451e0ff39a4"
-verdict = "met"
-
-[[adequate]]
 inputs = "sha256:e8711847abaa976d75f47106488ffb8ac58bf590d7400d0dfb7eb46a2e203f69"
 verdict = "met"
 
 [[adequate]]
-inputs = "sha256:d7c824c1256c518f868f120fa3fc02617304f532e242320bc4588bb430158f7f"
+inputs = "sha256:8c2a11b885507f556d820e3afec6f5076b060cf1a68fc46bb72e3451e0ff39a4"
 verdict = "met"

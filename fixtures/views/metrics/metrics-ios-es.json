@@ -4,7 +4,7 @@
   "view": "metrics",
   "key": "metrics?period=7d&compare=previous",
   "client": "ios",
-  "version": "v7096549e6bcd108d",
+  "version": "v3ec8413725027281",
   "cursor": "metrics-cursor",
   "title": "Métricas",
   "status": {
@@ -193,6 +193,20 @@
               "label": "Rondas de cambios por tarea (media)",
               "value": "0,3 · antes 1,0 (-67 %)",
               "tone": "success"
+            },
+            {
+              "label": "Rondas de validación devueltas por tarea validada (media)",
+              "value": "1,5 · antes 0",
+              "tone": "warning"
+            },
+            {
+              "label": "Devueltas con una suite fallando",
+              "value": "33 %"
+            },
+            {
+              "label": "Escenarios que fallaron dos veces",
+              "value": "1 · antes 0",
+              "tone": "warning"
             },
             {
               "label": "Intervenciones tuyas por tarea (media)",

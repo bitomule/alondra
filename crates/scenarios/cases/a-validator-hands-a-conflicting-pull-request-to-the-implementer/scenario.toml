@@ -101,6 +101,11 @@ do = "rest"
 max = "5m"
 
 [[step]]
+do = "spec_run"
+task = "t1"
+message = "Run the suites"
+
+[[step]]
 do = "ready_for_validation"
 task = "t1"
 

@@ -376,6 +376,10 @@ pub enum Step {
     /// worktree, the ledger entry `alondra spec run` and `alondra spec record` would write with
     /// verdict met, and commits it with `message`.
     SpecLedger { task: String, message: String },
+    /// The node of `task` runs `alondra spec run` for every suite the spec engine lists as not
+    /// passed in its worktree, each passing: it writes the entry each run writes and commits them
+    /// with `message`. With every suite passed it writes and commits nothing.
+    SpecRun { task: String, message: String },
     /// The node of `task` writes `files` in its worktree and commits them, with `message`; a file
     /// without text is removed.
     Commit { task: String, files: Vec<ProposedFile>, message: String },
@@ -390,7 +394,8 @@ pub enum Step {
     /// The worktree of `task` moves to the revision `to` without moving any PR.
     Checkout { task: String, to: String },
     /// The node of `task` fetches `main` from the remote of its repository and merges it into its
-    /// worktree with a merge commit, with `message`; the merge must be clean.
+    /// worktree with a merge commit, with `message`. A conflict in the specs ledger takes `main`'s
+    /// entry, as the repository's rule says; any other conflict fails the step.
     MergeMain { task: String, message: String },
     /// The node of `task` asks permission to run `command` in Bash from `cwd`, a folder of the
     /// task's worktree (its top when absent), as Claude Code asks; `request` names the request.

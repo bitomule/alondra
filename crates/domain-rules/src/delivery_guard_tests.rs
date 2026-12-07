@@ -98,7 +98,7 @@ fn run(s: &mut DomainState, step: &Step, n: usize) {
             let items = ITEMS.iter().enumerate().map(|(index, _)| item(index, true)).collect();
             let head = pr_head(s);
             let actor = agent(s);
-            let _ = exec(s, actor, Command::ReadyForValidation { task_id: "t".into(), head, items, scope: vec![] });
+            let _ = exec(s, actor, Command::ReadyForValidation { task_id: "t".into(), head, items, scope: vec![], unpassed: vec![] });
         }
         Step::TakeOver if task(s).stages.handover.is_some() => {
             let current = generation(s);

@@ -151,8 +151,17 @@ impl Code {
     }
 }
 
+/// Which ledger a project reads and its spec commands write: one fingerprint per entry for
+/// `format = 1`, the last 8 for `format = 2`. The engine reads both whatever the project declares.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    One,
+    Two,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
+    pub format: Format,
     pub specs: SpecsSettings,
     pub decisions: FolderSettings,
     pub reference: FolderSettings,
@@ -341,11 +350,12 @@ pub fn write_spec(spec: &Spec) -> String {
     feature::write(spec)
 }
 
-/// Two versions of the ledger entry at `path` joined into one: the newest fingerprint of each side
-/// in turn, ours first, each once, at most 8 per kind; where both judged one fingerprint, "unmet"
-/// wins. `invalid_ledger` when either side cannot be read, naming that side.
-pub fn join_entries(path: &str, ours: &[u8], theirs: &[u8]) -> Result<Vec<u8>, Problem> {
-    ledger::join(path, ours, theirs)
+/// Two versions of the ledger entry at `path` joined into one, written in `format`: the newest
+/// fingerprint of each side in turn, ours first, each once, as many per kind as the format keeps;
+/// where both judged one fingerprint, "unmet" wins. `invalid_ledger` when either side cannot be
+/// read, naming that side.
+pub fn join_entries(path: &str, format: Format, ours: &[u8], theirs: &[u8]) -> Result<Vec<u8>, Problem> {
+    ledger::join(path, format, ours, theirs)
 }
 
 /// Whether a path pattern (`*` inside one segment, `**` across segments) matches a path.

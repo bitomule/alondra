@@ -1,0 +1,42 @@
+@spec:spec-engine.repository-check
+@decision:suites-pass-before-validation
+Feature: The repository's check of its own specs fails only on what an implementer can fix
+  A test of "bazelisk test //..." loads this repository's specs with the branch's own engine. It
+  fails when the specs or the ledger do not load, when a ledger file matches nothing, when a suite
+  has no pass at its current fingerprint, when a scenario is declared by no test or its test is in
+  no suite, or when a judgment is recorded unmet at its current fingerprint. A judgment with no
+  record at its current fingerprint does not fail it: only the validator records judgments, and a
+  delivery is refused without them. So the whole repository's suite can pass before validation.
+  The components checked on the whole tree (legacy, state-machines and mac-inventory) are left out
+  as before.
+
+  @id:missing-judgment-passes
+  Scenario: Judgments not recorded yet do not fail the check
+    Given the specs of a repository where every suite holds a pass at its current fingerprint
+    And the adequacy of "billing.refunds/full" and the reference section "billing.overview" have no record at their current fingerprint
+    When the repository's check runs
+    Then it passes
+
+  @id:stale-suite-fails
+  Scenario: A suite without a pass fails the check
+    Given the specs of a repository whose suite "billing/unit" holds no pass at its current fingerprint
+    When the repository's check runs
+    Then it fails naming "billing/unit"
+
+  @id:unmet-judgment-fails
+  Scenario: A judgment recorded unmet fails the check
+    Given the specs of a repository whose adequacy of "billing.refunds/full" is recorded "unmet" at its current fingerprint
+    When the repository's check runs
+    Then it fails naming "billing.refunds/full"
+
+  @id:unreadable-ledger-fails
+  Scenario: A ledger the branch cannot read fails the check
+    Given the specs of a repository with a ledger file that is not valid TOML
+    When the repository's check runs
+    Then it fails saying the specs do not load and naming that file
+
+  @id:leftover-fails
+  Scenario: A ledger file of nothing fails the check
+    Given the specs of a repository with a ledger file for the scenario "billing.refunds/gone" and no such scenario
+    When the repository's check runs
+    Then it fails naming that file

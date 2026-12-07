@@ -154,6 +154,11 @@ path = "specs/billing/refund-sheet.png"
 png = [390, 844]
 
 [[step]]
+do = "spec_run"
+task = "t1"
+message = "Run the suites"
+
+[[step]]
 do = "ready_for_validation"
 task = "t1"
 
