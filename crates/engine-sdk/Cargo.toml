@@ -9,6 +9,7 @@ publish.workspace = true
 whole-engine = []
 real-hosts = ["whole-engine"]
 codex = ["whole-engine"]
+antigravity = []
 
 [dependencies]
 alondra-engine-ports.workspace = true

@@ -47,7 +47,6 @@ TESTS_KEPT_APART = {
     "//crates/engine-sdk:engine_sdk_test": [
         "//crates/daemon-engine:daemon_engine",
         "//crates/engine-admission:engine_admission",
-        "//crates/provider-antigravity:provider_antigravity",
         "//crates/provider-codex:codex_host_model",
         "//crates/provider-codex:provider_codex",
     ],

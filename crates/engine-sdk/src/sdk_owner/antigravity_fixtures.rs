@@ -1,72 +1,253 @@
-//! Antigravity nodes as the tests here configure them: the release's Antigravity host, with the
-//! fake `agy` of the host's own tests run by the pinned Node in place of Antigravity CLI.
-use super::*;
-use alondra_core::accounts::{AccountChange, AccountsConfig, AntigravityStatus};
+//! Antigravity nodes as the tests here configure them: the daemon's own owner of the node on a
+//! runtime of doubles, with every Antigravity host played by the Antigravity host model of
+//! `provider-antigravity`, which sends what the real host sends (the host contract of
+//! `legacy.host-contract`).
+use alondra_antigravity_host_model::AntigravityModel;
+use alondra_claude_host_model::ClaudeModel;
+use alondra_core::accounts::{AccountChange, AccountId, AccountKey, AccountsConfig, AntigravityStatus, Provider};
 use alondra_core::antigravity_account::{Access, KEY_FILE, Settings};
 use alondra_core::model_selection::{AccountModelCatalog, CatalogModel, ModelKey, ModelProfile, ModelSelection, TaskSelection};
+use alondra_daemon_engine_model::{LaunchOptions, LaunchPlan};
+use alondra_domain::ActivityView;
+use alondra_domain_model::*;
+use alondra_engine_doubles::agent_host::InProcessHosts;
+use alondra_engine_kernel::domain_runtime::DomainRuntime;
+use alondra_engine_ports::hosts::Launch;
+use alondra_engine_sdk::sdk_backend::SdkBackend;
+use alondra_engine_sdk::sdk_owner::{Driver, SdkOwners as _, start};
+use crate::model_fixture::{Models, model_backend, model_file};
+use crate::test_support::Directory;
+use std::collections::BTreeSet;
+use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
+pub const TASK: &str = "antigravity-node";
 /// The model the fake agy opens its sessions on.
 pub const MODEL: &str = "gemini-4-carbon";
 /// A key nothing but the account's file and its agy may hold.
 pub const KEY: &str = "AIza-fixture-key-never-written-elsewhere";
+pub const INPUT: &str = "Write the release notes through Antigravity";
 
-/// A node of `account`, signed in with `access`, whose agy follows `script` (one list of steps per
-/// prompt, as `agent-host/fake-agy-acp.mjs` reads it). Returns the folder where the fake agy
-/// records the messages it received and each of its starts.
-pub fn configured(slice: &Slice, account: &AccountId, access: Access, script: serde_json::Value) -> PathBuf {
-    let record = slice._home.join("agy-record");
-    std::fs::create_dir_all(&record).unwrap();
-    let native = slice._home.join("agy");
-    let quote = |path: PathBuf| format!("'{}'", path.display().to_string().replace('\'', "'\\''"));
-    std::fs::write(&native, format!("#!/bin/sh\nexec {} {} \"$@\"\n", quote(runfile("FIXTURE_NODE_RUNTIME")), quote(runfile("FIXTURE_ANTIGRAVITY_NATIVE")))).unwrap();
-    std::fs::set_permissions(&native, std::fs::Permissions::from_mode(0o700)).unwrap();
-    let environment = BTreeMap::from([("ALONDRA_FAKE_AGY_RECORD".to_owned(), record.display().to_string()), ("ALONDRA_FAKE_AGY_SCRIPT".to_owned(), script.to_string())]);
-    configured_with(slice, account, access, KEY, native, environment);
-    record
+/// A daemon with one task, whose Antigravity hosts the model plays. Dropping it stops the owners of
+/// every daemon it opened and ends every host left.
+pub struct Slice {
+    pub domain: Arc<DomainRuntime>,
+    pub backend: SdkBackend,
+    pub worktree: PathBuf,
+    pub plugin: PathBuf,
+    pub model: AntigravityModel,
+    claude: ClaudeModel,
+    pub hosts: Arc<InProcessHosts>,
+    restarted: Mutex<Vec<Arc<DomainRuntime>>>,
+    _state: Directory,
+    pub home: Directory,
 }
 
-/// A node of `account` whose host starts `native` as its agy, with `environment` besides the
-/// daemon's; an account that takes a key keeps `key` in its file.
-pub fn configured_with(slice: &Slice, account: &AccountId, access: Access, key: &str, native: PathBuf, environment: BTreeMap<String, String>) {
-    let state = slice.domain.state().unwrap();
-    let mut accounts = state.accounts.clone();
-    accounts.retain(|status| !(status.provider == Provider::Antigravity && status.id == *account));
-    accounts.push(alondra_core::accounts::AccountStatus {
-        antigravity: Some(AntigravityStatus::of(&Settings::of(access), access.takes_key())), provider: Provider::Antigravity, id: account.clone(),
-        name: "Antigravity fixture".into(), state: alondra_core::accounts::AccountState::SignedIn, native_identity: None,
-        email: Some("ana@example.com".into()), plan: None, billing: access.default_billing(), sign_ins: 0, profile: None,
-    });
-    slice.run(&system(), "antigravity-fixture-account", Command::RecordAccounts { accounts, reserve: state.account_reserve });
-    slice.run(&system(), "antigravity-fixture-catalog", Command::RecordModelCatalog { catalog: AccountModelCatalog {
-        account: AccountKey::new(Provider::Antigravity, account.clone()), revision: "fixture-catalog".into(), measured_at: 1, native_default: Some(MODEL.into()),
-        models: vec![CatalogModel { model: MODEL.into(), display_name: "Gemini 4 Carbon".into(), reasoning_efforts: vec!["low".into(), "medium".into(), "high".into()],
-            default_reasoning_effort: Some("medium".into()), context_window: None, input_modalities: vec!["text".into()], is_default: true, hidden: false }],
-    } });
-    let mut config = AccountsConfig::fresh();
-    config.connect(Provider::Antigravity);
-    if !account.is_default() {
-        config = config.changed(Provider::Antigravity, &AccountChange::Add { name: account.as_str().into(), antigravity: Some(Settings::of(access)) }).unwrap();
-        let folder = alondra_core::accounts::provider_folder(&slice._home, &AccountKey::new(Provider::Antigravity, account.clone())).unwrap();
-        std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&folder).unwrap();
-        if access.takes_key() {
-            let file = folder.join(KEY_FILE);
-            std::fs::write(&file, key).unwrap();
-            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+impl Drop for Slice {
+    fn drop(&mut self) {
+        self.domain.stop_sdk_owners();
+        for restarted in self.restarted.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter() {
+            restarted.stop_sdk_owners();
+        }
+        self.model.close();
+        self.claude.close();
+        if let Some(trouble) = self.model.trouble().filter(|_| !std::thread::panicking()) {
+            panic!("the Antigravity host model: {trouble}");
         }
     }
-    std::fs::write(alondra_core::options::path_in(&slice._home), config.to_toml()).unwrap();
-    let skill = slice.plugin.join("skills/alondra");
-    std::fs::create_dir_all(&skill).unwrap();
-    std::fs::write(skill.join("SKILL.md"), "You are an Alondra task node. Follow the task request and report the public result through Alondra.").unwrap();
-    let host = runfile("FIXTURE_ANTIGRAVITY_HOST");
-    let mut backend = slice.backend.clone();
-    backend.provider = Provider::Antigravity;
-    backend.origin = None;
-    backend.node = host.clone(); backend.node_sha256 = backend::digest(&host).unwrap();
-    backend.host = host; backend.host_sha256 = backend.node_sha256.clone();
-    backend.native = native; backend.native_sha256 = backend::digest(&backend.native).unwrap();
-    backend.native_environment.extend(environment);
-    std::fs::write(slice._home.join("antigravity-backend.json"), serde_json::to_vec(&backend).unwrap()).unwrap();
+}
+
+pub fn system() -> Actor {
+    Actor::System
+}
+
+pub fn user() -> Actor {
+    Actor::User { user_id: "antigravity-user".into() }
+}
+
+pub fn envelope(state: &DomainState, id: &str, command: Command) -> CommandEnvelope {
+    CommandEnvelope { protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: id.into(), expected_revision: state.revision, command }
+}
+
+pub fn lifecycle(domain: &dyn alondra_engine_ports::Runtime) -> alondra_domain::TaskLifecycle {
+    let read = domain.read();
+    replay(&TASK.into(), &read.state().lifecycle_journal.read(&TaskId::from(TASK)).unwrap()).unwrap()
+}
+
+impl Slice {
+    /// A daemon whose task is configured to run on `account`, signed in with `access`.
+    pub fn new(account: &AccountId, access: Access) -> Self {
+        let home = Directory::new();
+        std::fs::DirBuilder::new().mode(0o700).create(&home).unwrap();
+        let (worktree, plugin) = (home.join("worktree"), home.join("plugin"));
+        for folder in [&worktree, &plugin] {
+            std::fs::DirBuilder::new().mode(0o700).create(folder).unwrap();
+        }
+        let domain = Arc::new(crate::model_fixture::open(&home).unwrap());
+        let hosts = alondra_engine_doubles::agent_host::of(domain.ports());
+        let (claude, model) = (ClaudeModel::new(&home, Arc::default()), AntigravityModel::default());
+        hosts.set_serve(Models { claude: claude.clone(), #[cfg(feature = "codex")] codex: Default::default(), antigravity: model.clone() });
+        let state = Directory::for_unix_socket();
+        let backend = model_backend(&home, &state);
+        let mut antigravity = backend.clone();
+        antigravity.provider = Provider::Antigravity;
+        antigravity.origin = None;
+        let folder = home.join("antigravity-host");
+        for (file, digest, name) in [(&mut antigravity.node, &mut antigravity.node_sha256, "node"), (&mut antigravity.host, &mut antigravity.host_sha256, "antigravity-host"), (&mut antigravity.native, &mut antigravity.native_sha256, "agy")] {
+            *file = model_file(&folder, name);
+            *digest = alondra_engine_sdk::sdk_backend::digest(file).unwrap();
+        }
+        std::fs::write(home.join("antigravity-backend.json"), serde_json::to_vec(&antigravity).unwrap()).unwrap();
+        domain.enable_sdk(backend.clone());
+        let slice = Self { domain, backend, worktree, plugin, model, claude, hosts, restarted: Mutex::default(), _state: state, home };
+        let orchestrator = Actor::Orchestrator { generation: 0 };
+        slice.run(&orchestrator, "request", Command::CreateRequest { request_id: "antigravity-request".into(), body: "Write the release notes".into(), auto_merge: false, maintenance: false, message: false });
+        slice.run(&orchestrator, "title", Command::TitleRequest { request_id: "antigravity-request".into(), title: "Release notes".into() });
+        slice.run(&orchestrator, "task", Command::CreateTask {
+            priority: Default::default(), plan_items: None, continues: None, task_id: TASK.into(), request_id: "antigravity-request".into(),
+            title: "Write the release notes".into(), agent_id: None, review_prs: false, dependencies: BTreeSet::new(), stack: None,
+            launch: Some(LaunchPlan::new("node", slice.worktree.to_str().unwrap())),
+        });
+        slice.configure(account, access);
+        slice
+    }
+
+    pub fn run(&self, actor: &Actor, id: &str, command: Command) {
+        Self::run_on(&self.domain, actor, id, command);
+    }
+
+    pub fn run_on(domain: &DomainRuntime, actor: &Actor, id: &str, command: Command) {
+        let state = domain.state().unwrap();
+        domain.execute_fixture(actor, envelope(&state, id, command)).unwrap();
+    }
+
+    /// The account, its model catalog, and in its folder the key of an account that takes one.
+    fn configure(&self, account: &AccountId, access: Access) {
+        let state = self.domain.state().unwrap();
+        let mut accounts = state.accounts.clone();
+        accounts.retain(|status| !(status.provider == Provider::Antigravity && status.id == *account));
+        accounts.push(alondra_core::accounts::AccountStatus {
+            antigravity: Some(AntigravityStatus::of(&Settings::of(access), access.takes_key())), provider: Provider::Antigravity, id: account.clone(),
+            name: "Antigravity fixture".into(), state: alondra_core::accounts::AccountState::SignedIn, native_identity: None,
+            email: Some("ana@example.com".into()), plan: None, billing: access.default_billing(), sign_ins: 0, profile: None,
+        });
+        self.run(&system(), "antigravity-account", Command::RecordAccounts { accounts, reserve: state.account_reserve });
+        self.run(&system(), "antigravity-catalog", Command::RecordModelCatalog { catalog: AccountModelCatalog {
+            account: AccountKey::new(Provider::Antigravity, account.clone()), revision: "fixture-catalog".into(), measured_at: 1, native_default: Some(MODEL.into()),
+            models: vec![CatalogModel { model: MODEL.into(), display_name: "Gemini 4 Carbon".into(), reasoning_efforts: vec!["low".into(), "medium".into(), "high".into()],
+                default_reasoning_effort: Some("medium".into()), context_window: None, input_modalities: vec!["text".into()], is_default: true, hidden: false }],
+        } });
+        let mut config = AccountsConfig::fresh();
+        config.connect(Provider::Antigravity);
+        if !account.is_default() {
+            config = config.changed(Provider::Antigravity, &AccountChange::Add { name: account.as_str().into(), antigravity: Some(Settings::of(access)) }).unwrap();
+            let folder = self.account_folder(account);
+            std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&folder).unwrap();
+            if access.takes_key() {
+                let file = folder.join(KEY_FILE);
+                std::fs::write(&file, KEY).unwrap();
+                std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+            }
+        }
+        std::fs::write(alondra_core::options::path_in(&self.home), config.to_toml()).unwrap();
+        let skill = self.plugin.join("skills/alondra");
+        std::fs::create_dir_all(&skill).unwrap();
+        std::fs::write(skill.join("SKILL.md"), "You are an Alondra task node. Follow the task request and report the public result through Alondra.").unwrap();
+    }
+
+    pub fn account_folder(&self, account: &AccountId) -> PathBuf {
+        alondra_core::accounts::provider_folder(&self.home, &AccountKey::new(Provider::Antigravity, account.clone())).unwrap()
+    }
+
+    pub fn key_file(&self, account: &AccountId) -> PathBuf {
+        self.account_folder(account).join(KEY_FILE)
+    }
+
+    /// Launches the task on `account`, at the model and the effort "high".
+    pub fn launch(&self, account: &AccountId) -> Driver {
+        let options = LaunchOptions { provider: Provider::Antigravity, model: Some(MODEL.into()), effort: Some("high".into()), selection: Some(selection(account)), ..LaunchOptions::default() };
+        let mut driver = start(self.domain.clone(), &self.backend, Launch {
+            task: TASK.into(), name: "Antigravity release notes".into(), directory: self.worktree.display().to_string(),
+            prompt: INPUT.into(), plugin: self.plugin.clone(), options, model: None, account: account.clone(),
+        }).unwrap();
+        driver.replaced_with(self.plugin.clone());
+        driver
+    }
+
+    /// A second daemon on the same home, store and hosts, as one that started after the first.
+    pub fn restart(&self) -> Arc<DomainRuntime> {
+        let domain = Arc::new(crate::model_fixture::open(&self.home).unwrap());
+        self.hosts.provide(domain.ports());
+        domain.enable_sdk(self.backend.clone());
+        self.restarted.lock().unwrap().push(Arc::clone(&domain));
+        domain
+    }
+
+    /// Steps `driver` until `done`, failing with what the task's lifecycle and the hosts saw when it
+    /// takes longer than a minute of real time: a host that never answers ends the test instead of
+    /// hanging it.
+    pub fn drive_until(&self, driver: &mut Driver, mut done: impl FnMut(&Self, &mut Driver) -> bool) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while !done(self, driver) {
+            self.stuck_after(deadline);
+            if driver.pending_permits() > 0 { driver.step(&|| false).unwrap(); } else { driver.step(&|| true).unwrap(); }
+        }
+    }
+
+    /// Reads the host until the task's lifecycle no longer waits for it, sending what the store
+    /// issues meanwhile.
+    pub fn settle(&self, driver: &mut Driver) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while driver.pending_permits() > 0 || driver.waits_for_host() {
+            self.stuck_after(deadline);
+            if driver.pending_permits() > 0 { driver.step(&|| false).unwrap(); } else { driver.observe_written().unwrap(); }
+        }
+    }
+
+    /// Reads the host until the node's turn is working.
+    pub fn until_working(&self, driver: &mut Driver) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while lifecycle(&*self.domain).activity() != ActivityView::Working {
+            self.stuck_after(deadline);
+            driver.observe_written().unwrap();
+        }
+    }
+
+    fn stuck_after(&self, deadline: std::time::Instant) {
+        if std::time::Instant::now() <= deadline { return; }
+        let journal: Vec<String> = self.domain.state().unwrap().lifecycle_journal.get(&TaskId::from(TASK)).into_iter().flatten()
+            .map(|record| serde_json::to_value(record).unwrap()["kind"].as_str().unwrap_or_default().to_owned()).collect();
+        panic!("the node did not get there: lifecycle {journal:?}; agy started {:?}; prompts {:?}; trouble {:?}", self.model.starts(), self.model.prompts(), self.model.trouble());
+    }
+
+    /// The kinds the task's lifecycle journal holds, in order.
+    pub fn journal(&self) -> Vec<String> {
+        self.domain.state().unwrap().lifecycle_journal.get(&TaskId::from(TASK)).into_iter().flatten()
+            .map(|record| serde_json::to_value(record).unwrap()["kind"].as_str().unwrap_or_default().to_owned()).collect()
+    }
+
+    /// What the hosts reported about `agent` that the daemon handed the engine, as text.
+    pub fn fed(&self, agent: &AgentId) -> Vec<String> {
+        let engine = alondra_engine_doubles::sdk::Engine::of(&*self.domain);
+        let script = engine.script();
+        script.fed.iter().filter(|(provider, fed, _)| *provider == Provider::Antigravity && fed == agent)
+            .map(|(_, _, observation)| String::from_utf8_lossy(&observation.evidence).into_owned()).collect()
+    }
+
+    /// Every regular file under `folder` but `except` that holds `secret`.
+    pub fn files_holding(folder: &Path, except: &Path, secret: &str) -> Vec<PathBuf> {
+        let mut holders = Vec::new();
+        let mut folders = vec![folder.to_path_buf()];
+        while let Some(next) = folders.pop() {
+            for entry in std::fs::read_dir(&next).unwrap().filter_map(Result::ok) {
+                let (path, kind) = (entry.path(), entry.file_type().unwrap());
+                if kind.is_dir() { folders.push(path); }
+                else if kind.is_file() && path != except && std::fs::read(&path).is_ok_and(|bytes| bytes.windows(secret.len()).any(|window| window == secret.as_bytes())) { holders.push(path); }
+            }
+        }
+        holders
+    }
 }
 
 pub fn selection(account: &AccountId) -> TaskSelection {
@@ -79,65 +260,4 @@ pub fn selection(account: &AccountId) -> TaskSelection {
     selection.paid_account_grant = (!account.is_default()).then(|| AccountKey::new(Provider::Antigravity, account.clone()));
     selection.native_tool_denials = Some(vec![]);
     selection
-}
-
-pub fn launch(slice: &Slice, account: &AccountId) -> Driver {
-    let options = LaunchOptions { provider: Provider::Antigravity, model: Some(MODEL.into()), effort: Some("high".into()), selection: Some(selection(account)), ..LaunchOptions::default() };
-    let mut driver = start(slice.domain.clone(), &slice.backend, Launch {
-        task: TASK.into(), name: "Antigravity release notes".into(), directory: slice.worktree.display().to_string(),
-        prompt: "Write the release notes through Antigravity".into(), plugin: slice.plugin.clone(),
-        options, model: None, account: account.clone(),
-    }).unwrap();
-    driver.replaced_with(slice.plugin.clone());
-    driver
-}
-
-/// What the fake agy recorded in `file` of `record`, complete lines only: its writer is another
-/// process.
-pub fn recorded(record: &Path, file: &str) -> Vec<serde_json::Value> {
-    std::fs::read_to_string(record.join(file)).unwrap_or_default().split_inclusive('\n')
-        .filter_map(|line| line.strip_suffix('\n')).map(|line| serde_json::from_str(line).unwrap()).collect()
-}
-
-/// Checks that the test `test` of `antigravity_tests.rs` names, with `// assumption:` comments in its
-/// body, exactly the claims the fake agy recorded for it that were never measured on a real agy.
-pub fn assert_assumed(record: &Path, test: &str) {
-    let source = include_str!("antigravity_tests.rs");
-    let body = &source[source.find(&format!("fn {test}(")).expect("the test is in antigravity_tests.rs")..];
-    let body = &body[..body[1..].find("\n#[test]").map_or(body.len(), |at| at + 1)];
-    let named: std::collections::BTreeSet<String> = body.lines().filter_map(|line| line.trim().strip_prefix("// assumption: ")).map(|claim| claim.trim().to_owned()).collect();
-    let made: std::collections::BTreeSet<String> = recorded(record, "assumptions.jsonl").into_iter().filter_map(|claim| claim.as_str().map(str::to_owned)).collect();
-    assert_eq!(named, made, "{test} names exactly the assumptions the fake made for it");
-}
-
-/// The requests of `method` agy received.
-pub fn received(record: &Path, method: &str) -> Vec<serde_json::Value> {
-    recorded(record, "messages.jsonl").into_iter().filter(|message| message["method"] == method).collect()
-}
-
-/// Steps `driver` until `done`, failing with what the task's lifecycle and agy saw when it takes
-/// longer than a minute of real time: a host that never answers ends the test instead of hanging it.
-pub fn drive_until(slice: &Slice, driver: &mut Driver, record: &Path, mut done: impl FnMut(&Slice, &mut Driver) -> bool) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-    while !done(slice, driver) {
-        stuck_after(deadline, slice, record);
-        if driver.pending_permits() > 0 { driver.step(&|| false).unwrap(); } else { driver.step(&|| true).unwrap(); }
-    }
-}
-
-/// Observes `driver` until its turn is working, within the same minute as `drive_until`.
-pub fn until_working(slice: &Slice, driver: &mut Driver, record: &Path) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-    while Slice::lifecycle(&*slice.domain).activity() != ActivityView::Working {
-        stuck_after(deadline, slice, record);
-        driver.observe_written().unwrap();
-    }
-}
-
-fn stuck_after(deadline: std::time::Instant, slice: &Slice, record: &Path) {
-    if std::time::Instant::now() <= deadline { return; }
-    let journal: Vec<String> = slice.domain.state().unwrap().lifecycle_journal.get(&TaskId::from(TASK)).into_iter().flatten()
-        .map(|record| serde_json::to_value(record).unwrap()["kind"].as_str().unwrap_or_default().to_owned()).collect();
-    let methods: Vec<serde_json::Value> = recorded(record, "messages.jsonl").into_iter().map(|message| message["method"].clone()).collect();
-    panic!("the node did not get there: lifecycle {journal:?}; agy received {methods:?}; starts {:?}", recorded(record, "starts.jsonl"));
 }

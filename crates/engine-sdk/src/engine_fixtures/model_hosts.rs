@@ -47,7 +47,7 @@ impl super::owner::Hosts for ModelHosts {
         let model = ClaudeModel::new(home, Arc::default());
         model.set_turns(Turns::Answered);
         model.set_capture(&self.capture);
-        self.hosts.set_serve(Models { claude: model.clone(), #[cfg(feature = "codex")] codex: self.codex.clone() });
+        self.hosts.set_serve(Models { claude: model.clone(), #[cfg(feature = "codex")] codex: self.codex.clone(), #[cfg(feature = "antigravity")] antigravity: Default::default() });
         let probe = model.clone();
         self.hosts.set_probe(move |run| probe.probe(run));
         assert!(self.model.set(model).is_ok(), "one backend per slice");

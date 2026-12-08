@@ -3475,9 +3475,6 @@ fn a_live_host_of_a_release_older_than_the_oldest_adoptable_is_replaced_as_befor
 #[cfg(not(feature = "real-hosts"))]
 #[path = "stage_tests.rs"]
 mod stage_tests;
-#[cfg(feature = "real-hosts")]
-#[path = "antigravity_tests.rs"]
-mod antigravity_tests;
 
 #[cfg(not(feature = "real-hosts"))]
 #[path = "untaken_tests.rs"]

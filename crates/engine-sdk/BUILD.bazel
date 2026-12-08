@@ -64,9 +64,8 @@ application_crate(
 )
 
 # What every test target links: the doubles of the engine's other pieces and the store they open.
-# Antigravity is not among them: only its real-host cases (sdk_owner/antigravity_tests.rs) run its
-# provider, so an edit of it does not rebuild the engine's per-edit tests. Neither is Codex: only the
-# Codex cases run its provider, so an edit of it reruns only them.
+# Codex is not among them: only the Codex cases run its provider, so an edit of it reruns only them.
+# Antigravity's node cases (sdk_owner/antigravity_tests.rs) run in engine_sdk_test alone.
 TEST_HOOKS_DEPS = [
     "//crates/agent-protocol:agent_protocol",
     "//crates/provider-claude:provider_claude",
@@ -127,20 +126,26 @@ SDK_TEST_COMPILE_DATA = [
 ]
 
 # The SDK's own tests: its pieces on a runtime whose other pieces are the doubles of
-# engine-doubles, with the doubled hosts the Claude host model plays; they run no program. It links
-# neither daemon-engine, engine-admission nor Codex (tools/layers/crate_layers_test.py), so an edit
-# of those does not rerun it.
+# engine-doubles, with the doubled hosts the Claude host model plays, and with the feature
+# antigravity the Antigravity host model, on which the Antigravity node cases run; they run no
+# program. It links neither daemon-engine, engine-admission nor Codex
+# (tools/layers/crate_layers_test.py), so an edit of those does not rerun it.
 incremental_rust_test(
     name = "engine_sdk_test",
     size = "medium",
     srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs"],
     compile_data = SDK_TEST_COMPILE_DATA,
+    crate_features = ["antigravity"],
     crate_name = "alondra_engine_sdk",
     crate_root = "src/lib.rs",
     edition = "2024",
     env = {"HOME": "."},
     version = VERSION,
-    deps = ["//crates/domain-rules:domain_rules"] + all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_DEPS + ["//crates/provider-claude:claude_host_model"] + TEST_HOOKS_DEPS,
+    deps = ["//crates/domain-rules:domain_rules"] + all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_DEPS + [
+        "//crates/provider-antigravity:antigravity_host_model",
+        "//crates/provider-antigravity:provider_antigravity",
+        "//crates/provider-claude:claude_host_model",
+    ] + TEST_HOOKS_DEPS,
 )
 
 # The tests that open the whole engine on the doubled hosts the Claude host model plays: the
@@ -227,8 +232,6 @@ rust_inputs_test(
 )
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__", "//deploy/brew:__pkg__"])
-# The host's tests read the assumptions this test names about the fake agy.
-exports_files(["src/sdk_owner/antigravity_tests.rs"], visibility = ["//agent-host:__pkg__"])
 
 # The crate's production sources: the crash report's log catalog reads them, and fails on a test
 # file among them; alondrad's lock policy test reads them too.

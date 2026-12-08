@@ -1095,8 +1095,5 @@ impl<H: Hosts> Slice<H> {
 #[cfg(any(feature = "codex", feature = "real-hosts"))]
 #[path = "codex_fixtures.rs"]
 pub mod codex;
-#[cfg(feature = "real-hosts")]
-#[path = "antigravity_fixtures.rs"]
-pub mod antigravity;
 #[path = "untaken_fixtures.rs"]
 pub mod untaken;
