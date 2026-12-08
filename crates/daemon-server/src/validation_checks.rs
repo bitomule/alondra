@@ -443,13 +443,20 @@ fn released_without_evidence(state: &DomainState) -> Vec<(TaskId, InteractionId,
         .collect()
 }
 
+/// Whether a pass over the deliveries without their evidence is due: always when Alondra starts,
+/// because the deliveries of ended tasks whose details are on disk only are found by reading them
+/// back; afterwards when one in memory is due.
+fn pass_due(state: &DomainState, starting: bool, tried: &BTreeSet<InteractionId>) -> bool {
+    starting || due(state, starting, tried).next().is_some()
+}
+
 /// Keeps the evidence of every delivery that lacks it, from when Alondra starts.
 pub async fn keep_missing_evidence(domain: Arc<dyn Runtime>) {
     let mut changed = domain.subscribe();
     let mut tried = BTreeSet::new();
     let mut starting = true;
     loop {
-        if starting || due(&domain.state(), starting, &tried).next().is_some() {
+        if pass_due(&domain.state(), starting, &tried) {
             let reading = domain.clone();
             let mut passed = std::mem::take(&mut tried);
             let pass = alondra_core::clock::spawn_blocking_unwatched(move || {
@@ -851,6 +858,7 @@ mod tests {
         *repo.no_base.lock().unwrap() = true;
         let state = merged_and_released(state);
 
+        assert!(pass_due(&state, true, &BTreeSet::new()) && !pass_due(&state, false, &BTreeSet::new()), "a pass runs when Alondra starts, though nothing in memory lacks its evidence");
         assert!(recover_pass(&repo, &NoImages, &state, false, &mut BTreeSet::new()).is_empty(), "a node's delivery is recovered only when Alondra starts");
         let recovered = recover_pass(&repo, &NoImages, &state, true, &mut BTreeSet::new());
 
@@ -868,7 +876,7 @@ mod tests {
 
     impl alondra_domain_model::DetailsSource for KeptDetails {
         fn read(&self, task: &TaskId) -> Result<alondra_domain_model::TaskDetails, alondra_domain_model::DomainError> {
-            Ok(self.0[task].clone())
+            self.0.get(task).cloned().ok_or_else(|| alondra_domain_model::DomainError::new("task_details", "the database cannot be read"))
         }
         fn tasks_of_cards(&self, cards: &[InteractionId]) -> Result<BTreeSet<TaskId>, alondra_domain_model::DomainError> {
             Ok(self.0.iter().filter(|(_, details)| details.cards.iter().any(|card| cards.contains(&card.id))).map(|(task, _)| task.clone()).collect())
@@ -877,7 +885,13 @@ mod tests {
 
     /// `state` once task t's pull request merged, it was archived and, as when Alondra starts, its
     /// cards, validation, specs and stages are on disk only.
-    fn merged_and_released(mut state: DomainState) -> DomainState {
+    fn merged_and_released(state: DomainState) -> DomainState {
+        released(state, true)
+    }
+
+    /// `state` with task t merged, archived and released, its details kept by a store that reads
+    /// them back, or by one that cannot be read.
+    fn released(mut state: DomainState, readable: bool) -> DomainState {
         let task_id = TaskId::from("t");
         let task = state.tasks.get_mut(&task_id).unwrap();
         task.state = TaskState::Done;
@@ -885,7 +899,8 @@ mod tests {
         let task = &state.tasks[&task_id];
         let cards = state.interactions.values().filter(|card| card.scope == (alondra_domain_model::Scope::Task { task_id: task_id.clone() })).cloned().collect();
         let details = alondra_domain_model::TaskDetails { cards, stages: task.stages.clone(), specs: task.specs.clone(), validation: task.validation.clone() };
-        state.ended_details.read_from(Arc::new(KeptDetails(BTreeMap::from([(task_id.clone(), details)]))));
+        let kept = if readable { BTreeMap::from([(task_id.clone(), details)]) } else { BTreeMap::new() };
+        state.ended_details.read_from(Arc::new(KeptDetails(kept)));
         state.release_ended_details(None);
         assert!(state.ended_details.is_released(&task_id) && !state.tasks[&task_id].gated() && !state.interactions.contains_key(&delivery()), "its details left memory");
         state
@@ -904,8 +919,10 @@ mod tests {
         let kept = DeliveredValidation { delivery: delivery(), head: delivered_commit, ..Default::default() };
         state.tasks.get_mut(&TaskId::from("t")).unwrap().validation.push_delivered(kept);
         repo.commits.lock().unwrap().clear();
+        let on_disk = merged_and_released(state.clone());
 
         assert!(recover_pass(&repo, &NoImages, &state, true, &mut BTreeSet::new()).is_empty());
+        assert!(recover_pass(&repo, &NoImages, &on_disk, true, &mut BTreeSet::new()).is_empty(), "the kept evidence of a task whose details are on disk only is not read again");
     }
 
     // spec: task-flow.delivery-evidence/unreadable-delivery
@@ -917,13 +934,21 @@ mod tests {
         let delivered_commit = repo.commit('2', ledger_for(&repo, &head));
         let state = presented(&repo, state, &delivered_commit, "result-1");
         repo.commits.lock().unwrap().remove(&delivered_commit);
+        let on_disk = merged_and_released(state.clone());
+        let unreadable_details = released(state.clone(), false);
 
-        let recovered = recover_pass(&repo, &NoImages, &state, true, &mut BTreeSet::new());
+        for state in [&state, &on_disk] {
+            let recovered = recover_pass(&repo, &NoImages, state, true, &mut BTreeSet::new());
 
+            let [(task, id, read)] = &recovered[..] else { panic!("{recovered:?}") };
+            let Kept::Unreadable(said) = kept(task, id, read.clone()) else { panic!("{read:?} is kept") };
+            assert!(said.starts_with("result-1 of t: ") && said.ends_with(&format!("no commit {delivered_commit}")), "{said}");
+            assert_eq!(state.tasks[&TaskId::from("t")].final_presentation.as_ref(), Some(&delivery()), "the delivery stays as it was presented");
+        }
+        let recovered = recover_pass(&repo, &NoImages, &unreadable_details, true, &mut BTreeSet::new());
         let [(task, id, read)] = &recovered[..] else { panic!("{recovered:?}") };
         let Kept::Unreadable(said) = kept(task, id, read.clone()) else { panic!("{read:?} is kept") };
-        assert!(said.starts_with("result-1 of t: ") && said.ends_with(&format!("no commit {delivered_commit}")), "{said}");
-        assert_eq!(state.tasks[&TaskId::from("t")].final_presentation.as_ref(), Some(&delivery()), "the delivery stays as it was presented");
+        assert!(said.starts_with("result-1 of t: ") && said.ends_with("the database cannot be read"), "{said}");
     }
 
     // spec: task-flow.specs-without-stages/refusal-names-the-way-out

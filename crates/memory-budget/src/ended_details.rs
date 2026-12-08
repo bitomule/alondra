@@ -215,18 +215,21 @@ fn a_command_that_names_a_card_of_an_ended_task_gets_the_outcome_it_got_with_the
     let home = home_with_echo();
     let runtime = open(&home);
     ask_and_answer(&runtime, "pick-database", "Pick a database");
+    let running = runtime.state().unwrap();
+    let kept = in_memory(&running, finishing("result", LANDED));
     finish(&runtime, "result", LANDED);
     let state = runtime.state().unwrap();
-    let again = CommandEnvelope {
-        protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: "answer-again".into(), expected_revision: 0,
+    assert_echo_holds_nothing(&state);
+    let again = |revision| CommandEnvelope {
+        protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: "answer-again".into(), expected_revision: revision,
         command: Command::AnswerQuestion { attachments: vec![], interaction_id: "pick-database".into(), option_id: "second".into(), inputs: Default::default() },
     };
-    let whole = state.with_details_of([&echo()]).unwrap().into_owned();
-    let expected = alondra_domain_rules::Rules.transition(&whole, &user(), &CommandEnvelope { expected_revision: whole.revision, ..again.clone() }).unwrap_err();
+    let expected = alondra_domain_rules::Rules.transition(&kept, &user(), &again(kept.revision)).unwrap_err();
 
-    let refused = runtime.execute_fixture(&user(), again).unwrap_err();
+    let refused = runtime.execute_fixture(&user(), again(0)).unwrap_err();
 
     let alondra_engine_ports::journal::StoreError::Domain(refused) = refused else { panic!("{refused:?}") };
+    assert_eq!(expected.code, "question_already_answered", "{expected:?}");
     assert_eq!((refused.code, refused.message), (expected.code, expected.message));
     assert_echo_holds_nothing(&runtime.state().unwrap());
 }
