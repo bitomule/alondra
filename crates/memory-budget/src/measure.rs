@@ -85,6 +85,15 @@ fn measuring_a_home_copy_prints_the_heap_by_part_and_changes_nothing() {
     let parts: Vec<&str> = measured.parts.iter().map(|(name, _)| *name).collect();
     assert_eq!(parts, ["tasks", "cards", "validations", "journals", "read index", "other"]);
     assert!(measured.total > 0 && measured.parts.iter().all(|(_, bytes)| *bytes >= 0), "{measured}");
+    let same = home.copy();
+    drop(opened(same.path(), &same.database(), &Sqlite(&alondra_domain_rules::Rules)).unwrap());
+    let (runtime, kept) = allocation::kept_by(|| opened(same.path(), &same.database(), &Sqlite(&alondra_domain_rules::Rules)).unwrap());
+    drop(runtime);
+    assert!((measured.total - kept).abs() <= kept / 10, "the measurement says {} bytes, opening the same HOME keeps {kept}", measured.total);
+    let state = alondra_store_sqlite::DomainStore::open_readonly(&same.database(), &alondra_domain_rules::Rules).unwrap().load_owned().unwrap();
+    let (cards, kept_cards) = allocation::kept_by(|| state.interactions.values().cloned().collect::<Vec<_>>());
+    let part = |name: &str| measured.parts.iter().find(|(part, _)| *part == name).unwrap().1;
+    assert!(part("cards") >= kept_cards / 2 && part("cards") <= measured.total, "cards: {} bytes measured, {kept_cards} to copy the {} cards in memory", part("cards"), cards.len());
     let printed = measured.to_string();
     for part in ["total", "tasks", "cards", "validations", "journals", "read index"] {
         assert!(printed.lines().any(|line| line.starts_with(&format!("{part}: "))), "no {part} in {printed:?}");
@@ -121,4 +130,28 @@ fn the_daemon_command_prints_the_heap_of_a_home_by_part_and_starts_nothing() {
     for file in files.iter().filter(|name| name.starts_with("domain.db")) {
         assert!(same_bytes(&home.path().join(file), &witness.path().join(file)), "{file} changed");
     }
+}
+
+// spec: daemon-memory.measure/measure-a-home-copy
+#[test]
+fn the_daemons_counter_follows_every_allocation_and_release_while_it_counts() {
+    use std::alloc::{GlobalAlloc, Layout};
+    let counter = measure_memory::LIVE_BYTES;
+    let layout = Layout::from_size_align(4096, 8).unwrap();
+    let before = (counter.live)();
+
+    (counter.counting)(true);
+    let pointer = unsafe { measure_memory::LiveBytes.alloc(layout) };
+    let allocated = (counter.live)() - before;
+    let grown = unsafe { measure_memory::LiveBytes.realloc(pointer, layout, 10_000) };
+    let reallocated = (counter.live)() - before;
+    unsafe { measure_memory::LiveBytes.dealloc(grown, Layout::from_size_align(10_000, 8).unwrap()) };
+    let released = (counter.live)() - before;
+    let zeroed = unsafe { measure_memory::LiveBytes.alloc_zeroed(layout) };
+    let zeroed_bytes = (counter.live)() - before;
+    (counter.counting)(false);
+    unsafe { measure_memory::LiveBytes.dealloc(zeroed, layout) };
+
+    assert_eq!((allocated, reallocated, released, zeroed_bytes), (4096, 10_000, 0, 4096));
+    assert_eq!((counter.live)() - before, 4096, "nothing is counted once the count is off");
 }

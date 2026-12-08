@@ -1454,6 +1454,35 @@ truth = ["sqlite:lifecycle_events", "sqlite:lifecycle_summaries"]
 - **Time decides nothing**: a journal is released by the phase of its task, never by age.
 - **Review** (`state-machines-review.md`): one truth (`lifecycle_events`); two states and the moves above; the way out is the read-back, and a journal is released only where there is a store to read it back from; the count check refuses a stale read; a restart releases again; concurrency as above; no timer.
 
+### M-LIFE-21 · Residency of an ended task's details (`EndedDetails`)
+
+```toml state-machine
+id = "M-LIFE-21"
+code = ["crates/domain-model/src/details.rs::EndedDetails", "crates/domain-model/src/details.rs::release_ended_details", "crates/domain-model/src/details.rs::restore_details", "crates/store-sqlite/src/stored_details.rs::StoredDetails", "crates/store-sqlite/src/ended_details.rs::restored_for", "crates/store-sqlite/src/ended_details.rs::release_after"]
+truth = ["sqlite:interactions", "sqlite:task_stages", "sqlite:task_specs", "sqlite:task_validations"]
+```
+
+- **Kind**: explicit, per task, beside M-LIFE-20. The details of a task (its cards, its validation, its specs and its stages) are `Resident` (in `DomainState.interactions` and the task's `validation`, `specs` and `stages`) or `Released` (the task is in `EndedDetails.released`, its cards are gone from `interactions` and the three fields are their defaults; the store keeps them all). **Defined in**: `domain-model/src/details.rs:26-56`.
+- **Source of truth**: the tables `interactions`, `task_stages`, `task_specs` and `task_validations`, always. Memory holds either a copy (Resident) or nothing (Released). A task is released only when the state has a store to read it back from (`EndedDetails::can_release`, `details.rs:37-39`); the source is set only on load, for a database that lives in a file (`StoredDetails::of`, `stored_details.rs:18-21`, none for one in memory), so a state built in memory, or in tests without a store, keeps every task Resident.
+- **Moves**:
+
+| From | Event [guard] | To / effect |
+|---|---|---|
+| none | a task is created | Resident |
+| Resident | `release_ended_details` [the task is done, or cancelled with nothing left to wind down (`ended_for_good`, `details.rs:74-77`), and the state has a source] | Released: its cards that no longer wait leave `interactions` and its validation, specs and stages are cleared (`details.rs:90-116`). A card that still waits for someone, or a decision a plan review of its dependents is about, stays (`kept_after_end`, `details.rs:80-84`). Called once on load for every task (`store-sqlite/src/repository.rs:1247-1250`) and after each committed command for the tasks it read or changed (`release_after`, `store-sqlite/src/ended_details.rs:63-70`, from `command.rs:461`, after the command was saved at `command.rs:166`) |
+| Released | a command names the task, a card of it, its pull request, its node or a request whose approved plan it holds, or a task related to one of those (`named`, `ended_details.rs:21-47`; `related_tasks`, `details.rs:151-173`) | Resident for that command: `restored_for` (`ended_details.rs:50-61`) reads the details back into a copy of the state before the rules see it (`command.rs:163`); the command's result is saved against that copy, then the tasks it left ended are released again |
+| Released | a reader needs them: a screen (`views/src/lib.rs:126`), a validation call (`daemon-server/src/validation_checks.rs:170`, `:313`), the evidence recovered when Alondra starts (`validation_checks.rs:435-446`), a node starting (`start_reading`, `daemon-engine/src/domain_orchestrator_tools.rs:59-69`), a provider move (`engine-sdk/src/provider_transition.rs:322`) | unchanged: `with_details_of` / `with_details_for` (`details.rs:136-180`) build a copy with them back and leave the published state as it was |
+| Released | `ReopenTask` | Resident: the command names the task, so it reads its details back; once reopened it is no longer ended and `release_after` leaves it Resident |
+
+- **Review** (`state-machines-review.md`), answered for this machine:
+  1. **One source of truth**: the four tables above. Memory never writes them back from a Released task: `save_changes` compares the state after the command with the copy that had the details read back (`command.rs:166`), and the release comes after that save (`command.rs:461`), so letting go is never seen as a deletion. The load releases only after the whole state was read and validated (`repository.rs:1240-1250`).
+  2. **Allowed transitions**: only `release_ended_details` (`details.rs:90-116`) releases and only `restore_details` (`details.rs:119-133`) brings back; both are called by the store around a command (`ended_details.rs:50-70`) and on load. No command sets either state. `validate()` checks the relations of a card that is in memory as before; for a relation whose card left with its released task it checks only that the task is released (`domain-model/src/checks.rs:1988`, `:2004`, `:2054`, `:2103`, `:2243`, `:2253`, `:2267`, `:2275`, `:2280`, through `card_released`, `details.rs:182-184`). Those relations were checked while the card was in memory, and nothing changes a released card without reading it back first, so the check skipped is one that already held when the task ended (assumption: the rows on disk are those that were validated; the store writes them only from a validated state).
+  3. **No state without a way out**: Released leaves by any command that names the task (reopen, an answer, a merge observed on its pull request) and by every reader above. A card that still waits for the user is never released (`kept_after_end`), so the inbox never loses a card it shows. A read back that fails (database unreadable, a row that does not parse) fails that one command with a `task_details` error and changes nothing (`stored_details.rs:36-47`, `details.rs:52-55`); the task stays Released and the next command or reader tries again.
+  4. **Old answers are not applied again**: a released card is changed only by a command that read it back first, so the command sees its stored revision, answer and acceptance, and the usual freshness and `no_effect` refusals apply (an answer to an answered card is refused as it was with the card in memory: test `a_command_that_names_a_card_of_an_ended_task_gets_the_outcome_it_got_with_the_card_in_memory`). A reader's copy is never published.
+  5. **What survives a restart**: nothing about residency is stored. Every write is the command's own transaction; on the next start every ended task is Released again on load (`repository.rs:1247-1250`) and read back when needed. The evidence a delivery lacks is looked for among released tasks too when Alondra starts (`validation_checks.rs:416-431`, `:435-446`).
+  6. **Concurrency**: the store has one writer and applies one command at a time; `StoredDetails::read` opens its own read-only connection with a 5-second busy timeout (`stored_details.rs:23-28`) and reads rows committed before the task was released, which only a command on that same task could change, and that command holds the writer. A commit of an SDK owner (`store-sqlite/src/owner.rs`) neither releases nor reads back: it is about a live execution, which an ended task has none of; a task that ends through one stays Resident until the next command that touches it or the next start.
+  7. **Time decides nothing**: a task is released by its state (ended for good), never by age or a timer.
+
 ### M-STORE-15 · Saved tool outputs of ended tasks (`task_context_items`)
 
 ```toml state-machine
@@ -1492,7 +1521,7 @@ truth = ["sqlite:interactions", "sqlite:interaction_attachments", "sqlite:intera
 ```
 
 - **Kind**: implicit, composite. State = `withdrawn: bool` × payload (`Information.read_by`, `Question/ActionRequest.answer`, `Delivery{acceptance, is_final, feedback}`) × `task.final_presentation` × `holds` × `snoozed_until` × `clarification`. **Defined in**: `model.rs:906-925` (payload), `:1296-1326` (`Interaction`). Opening: `open()` (`rules.rs:1006-1021`).
-- **Source of truth**: `DomainState.interactions` (table `interactions`). **Copies and derivatives**: read index (`read_index.rs`, checked equal with `assert_index_matches` by `read_index_tests.rs`), inbox (`projection.rs:381-405` `inbox_pending`/`card_waits_for_user`), `attention` (`attention.rs:140-189`), apps. **Duplicate that diverges**: `open()` and `card_waits_for_user()` are two definitions of "open"; the inbox also requires an active task, not snoozed, not `out_of_sight`, and for deliveries that `attention` be that card. A system card of an ended task is still `open()` but is not listed (see H-CARDS-2).
+- **Source of truth**: the table `interactions`. `DomainState.interactions` holds every card except those of ended tasks that no longer wait for anyone: those are read back from the table when something needs them (M-LIFE-21). **Copies and derivatives**: read index (`read_index.rs`, checked equal with `assert_index_matches` by `read_index_tests.rs`), inbox (`projection.rs:381-405` `inbox_pending`/`card_waits_for_user`), `attention` (`attention.rs:140-189`), apps. **Duplicate that diverges**: `open()` and `card_waits_for_user()` are two definitions of "open"; the inbox also requires an active task, not snoozed, not `out_of_sight`, and for deliveries that `attention` be that card. A system card of an ended task is still `open()` but is not listed (see H-CARDS-2).
 - **States**:
 
 | State | Condition |
@@ -4590,8 +4619,8 @@ deliver). **Overlap**: H-ENGINE-1 / F-ENGINE-12. What is here is a new consequen
   `TellNode` or an interrupt committed in that window loses its permit, but the next commit that touches the task
   issues them again (`store/src/lib.rs:1539-1566`), and the freshly installed host confirms observations right away.
   It does not get stuck.
-- **`compact_ended_tasks` in an infinite loop**: `compacted()` is idempotent (`domain-model/src/compaction.rs:113-139`),
-  so a second pass sees nothing to change.
+- **`compact_ended_tasks` in an infinite loop**: the pass is gone: ended tasks' cards keep their whole text and leave
+  memory instead (M-LIFE-21); nothing issues `CompactEndedTasks` any more.
 - **`live_agents` withdraws the capability of a node that is still closing**: a task only becomes terminal after
   draining its execution (`Drained::Execution`, `domain-model/src/lifecycle.rs:38-46`), so no live host needs the
   credential.
@@ -5841,7 +5870,7 @@ transitions = ["Planned -> Pushed", "Planned -> Dropped", "Pushed -> Settled", "
      (`cancelled_worktrees.rs:78-104`).
   2. `apply_answers` runs at the start of every closer pass (`task_closer.rs:221-224`, every 30 s or on every commit) and
      goes over **all** answered, non-withdrawn cards (`cancelled_worktrees.rs:109-113`, `:121-124`). Nobody withdraws the
-     card and compaction keeps Alondra's cards (`domain-model/src/compaction.rs:7`).
+     card, and ended tasks' cards were kept (compacted then; whole and on disk since M-LIFE-21).
   3. It does not check whether the task is still cancelled; only `in_use`, which **excludes the task itself**
      (`task_worktrees.rs:257-261`: `worktree_held_by_other(path, task)` and `other.id != task`).
   4. It deletes with `discard_worktree` = `release(dir, |_| true, give_up=true, ...)` (`system/src/worktree.rs:658-668`):

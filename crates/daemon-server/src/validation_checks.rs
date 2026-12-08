@@ -354,14 +354,17 @@ fn shown_at(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: &DomainSta
 /// The standing deliveries whose card has nothing of their specs to show although there is
 /// something: of a task that had a validation round, or one Alondra presented itself.
 fn without_evidence(state: &DomainState) -> impl Iterator<Item = (&Task, &Interaction)> {
-    state.tasks.values().filter(|task| task.gated()).filter_map(|task| {
-        let delivery = state.interactions.get(task.final_presentation.as_ref()?)?;
-        let missing = !delivery.withdrawn
-            && matches!(delivery.payload, InteractionPayload::Delivery { is_final: true, .. })
-            && (!task.validation.rounds.is_empty() || presented_by_alondra(delivery))
-            && task.validation.delivered(&delivery.id).is_none();
-        missing.then_some((task, delivery))
-    })
+    state.tasks.values().filter_map(|task| lacking(state, task))
+}
+
+fn lacking<'a>(state: &'a DomainState, task: &'a Task) -> Option<(&'a Task, &'a Interaction)> {
+    let delivery = state.interactions.get(task.final_presentation.as_ref()?)?;
+    let missing = task.gated()
+        && !delivery.withdrawn
+        && matches!(delivery.payload, InteractionPayload::Delivery { is_final: true, .. })
+        && (!task.validation.rounds.is_empty() || presented_by_alondra(delivery))
+        && task.validation.delivered(&delivery.id).is_none();
+    missing.then_some((task, delivery))
 }
 
 fn presented_by_alondra(delivery: &Interaction) -> bool {
@@ -411,11 +414,33 @@ fn kept(task_id: &TaskId, delivery: &InteractionId, read: Result<Option<Delivere
 }
 
 fn recover_pass(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: &DomainState, starting: bool, tried: &mut BTreeSet<InteractionId>) -> Vec<(TaskId, InteractionId, Result<Option<DeliveredValidation>, String>)> {
-    let read: Vec<_> = due(state, starting, tried)
+    let mut read: Vec<_> = due(state, starting, tried)
         .map(|(task, delivery)| (task.id.clone(), delivery.id.clone(), recovered(port, images, state, task, delivery)))
         .collect();
+    if starting {
+        read.extend(released_without_evidence(state).into_iter().map(|(task_id, delivery, whole)| {
+            let read = whole.and_then(|whole| {
+                let (task, card) = lacking(&whole, &whole.tasks[&task_id]).expect("only tasks lacking their evidence are kept");
+                recovered(port, images, &whole, task, card)
+            });
+            (task_id, delivery, read)
+        }));
+    }
     tried.extend(read.iter().map(|(_, delivery, _)| delivery.clone()));
     read
+}
+
+/// The ended tasks whose details are on disk only and whose delivery lacks its evidence, each
+/// with its delivery and the state that holds its details back in memory.
+fn released_without_evidence(state: &DomainState) -> Vec<(TaskId, InteractionId, Result<DomainState, String>)> {
+    state.ended_details.released()
+        .filter_map(|task_id| Some((task_id, state.tasks.get(task_id)?.final_presentation.clone()?)))
+        .filter_map(|(task_id, delivery)| match state.with_details_of([task_id]) {
+            Ok(whole) => whole.tasks.get(task_id).and_then(|task| lacking(&whole, task)).is_some()
+                .then(|| (task_id.clone(), delivery, Ok(whole.into_owned()))),
+            Err(error) => Some((task_id.clone(), delivery, Err(error.message))),
+        })
+        .collect()
 }
 
 /// Keeps the evidence of every delivery that lacks it, from when Alondra starts.
@@ -424,7 +449,7 @@ pub async fn keep_missing_evidence(domain: Arc<dyn Runtime>) {
     let mut tried = BTreeSet::new();
     let mut starting = true;
     loop {
-        if due(&domain.state(), starting, &tried).next().is_some() {
+        if starting || due(&domain.state(), starting, &tried).next().is_some() {
             let reading = domain.clone();
             let mut passed = std::mem::take(&mut tried);
             let pass = alondra_core::clock::spawn_blocking_unwatched(move || {
@@ -824,6 +849,7 @@ mod tests {
         }
         *repo.gone.lock().unwrap() = true;
         *repo.no_base.lock().unwrap() = true;
+        let state = merged_and_released(state);
 
         assert!(recover_pass(&repo, &NoImages, &state, false, &mut BTreeSet::new()).is_empty(), "a node's delivery is recovered only when Alondra starts");
         let recovered = recover_pass(&repo, &NoImages, &state, true, &mut BTreeSet::new());
@@ -835,6 +861,34 @@ mod tests {
         let mut validated = shown.clone();
         validated.specs.retain(|spec| spec.id == "billing.partial");
         assert_shows_what_was_validated(&validated);
+    }
+
+    /// The details a done task let go of, as the store keeps them.
+    struct KeptDetails(BTreeMap<TaskId, alondra_domain_model::TaskDetails>);
+
+    impl alondra_domain_model::DetailsSource for KeptDetails {
+        fn read(&self, task: &TaskId) -> Result<alondra_domain_model::TaskDetails, alondra_domain_model::DomainError> {
+            Ok(self.0[task].clone())
+        }
+        fn tasks_of_cards(&self, cards: &[InteractionId]) -> Result<BTreeSet<TaskId>, alondra_domain_model::DomainError> {
+            Ok(self.0.iter().filter(|(_, details)| details.cards.iter().any(|card| cards.contains(&card.id))).map(|(task, _)| task.clone()).collect())
+        }
+    }
+
+    /// `state` once task t's pull request merged, it was archived and, as when Alondra starts, its
+    /// cards, validation, specs and stages are on disk only.
+    fn merged_and_released(mut state: DomainState) -> DomainState {
+        let task_id = TaskId::from("t");
+        let task = state.tasks.get_mut(&task_id).unwrap();
+        task.state = TaskState::Done;
+        task.archived = true;
+        let task = &state.tasks[&task_id];
+        let cards = state.interactions.values().filter(|card| card.scope == (alondra_domain_model::Scope::Task { task_id: task_id.clone() })).cloned().collect();
+        let details = alondra_domain_model::TaskDetails { cards, stages: task.stages.clone(), specs: task.specs.clone(), validation: task.validation.clone() };
+        state.ended_details.read_from(Arc::new(KeptDetails(BTreeMap::from([(task_id.clone(), details)]))));
+        state.release_ended_details(None);
+        assert!(state.ended_details.is_released(&task_id) && !state.tasks[&task_id].gated() && !state.interactions.contains_key(&delivery()), "its details left memory");
+        state
     }
 
     const NOTES: &str = "@spec:billing.notes\nFeature: Refund notes\n\n  @id:noted\n  Scenario: A refund is noted\n    Then the note names the amount\n";

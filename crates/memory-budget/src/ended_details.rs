@@ -55,29 +55,53 @@ fn answered_cards(runtime: &DomainRuntime, cards: usize) {
     }
 }
 
-/// "Echo" delivers `body` as its final result on card `id`, the user accepts it and its node ends.
-fn finish(runtime: &DomainRuntime, id: &str, body: &str) {
+/// The commands by which "Echo" delivers `body` as its final result on card `id`, the user
+/// accepts it and its node ends.
+fn finishing(id: &str, body: &str) -> [(Actor, String, Command); 3] {
     let targets = vec![DeliveryTarget::Text { text: "The answer".into() }];
     let mut card = CardSpec::delivery("Review the result", &targets, true);
     card.content = Some(CardContent { kind: ContentKind::Report, summary: None, body: body.into() });
-    run(runtime, &agent(), &format!("present-{id}"), Command::PresentResult {
-        checklist: vec![], task_id: echo(), interaction_id: id.into(), body: body.into(),
-        targets: targets.clone(), is_final: true, nothing_to_review: false, attachments: vec![], card,
-    }).unwrap();
-    run(runtime, &user(), &format!("accept-{id}"), Command::AcceptDelivery { presentation_id: id.into(), targets }).unwrap();
-    run(runtime, &Actor::System, &format!("end-{id}"), Command::RecordNodeEnd { task_id: echo(), end: NodeEnd::Closed, agent_id: None }).unwrap();
+    [
+        (agent(), format!("present-{id}"), Command::PresentResult {
+            checklist: vec![], task_id: echo(), interaction_id: id.into(), body: body.into(),
+            targets: targets.clone(), is_final: true, nothing_to_review: false, attachments: vec![], card,
+        }),
+        (user(), format!("accept-{id}"), Command::AcceptDelivery { presentation_id: id.into(), targets }),
+        (Actor::System, format!("end-{id}"), Command::RecordNodeEnd { task_id: echo(), end: NodeEnd::Closed, agent_id: None }),
+    ]
+}
+
+fn finish(runtime: &DomainRuntime, id: &str, body: &str) {
+    for (actor, name, command) in finishing(id, body) {
+        run(runtime, &actor, &name, command).unwrap();
+    }
     assert_eq!(runtime.state().unwrap().tasks[&echo()].state, TaskState::Done);
 }
 
-/// "Echo" ended with `cards` answered cards, a final result, a validation, specs and stages.
-fn ended_echo(cards: usize) -> Home {
+/// `state` after `commands`, applied by the rules alone: a domain that never lets go of anything.
+fn in_memory(state: &DomainState, commands: impl IntoIterator<Item = (Actor, String, Command)>) -> DomainState {
+    let mut whole = state.clone();
+    for (actor, name, command) in commands {
+        let envelope = CommandEnvelope { protocol_version: PROTOCOL_VERSION, data_epoch: whole.data_epoch.clone(), command_id: name.into(), expected_revision: whole.revision, command };
+        whole = alondra_domain_rules::Rules.transition(&whole, &actor, &envelope).unwrap().0;
+    }
+    whole
+}
+
+/// "Echo" ended with `cards` answered cards, a final result, a validation, specs and stages; and
+/// the domain it ended in had it kept every detail in memory, never written or read back.
+fn ended_echo(cards: usize) -> (Home, DomainState) {
     let home = home_with_echo();
     give_echo_details(&home);
     let runtime = open(&home);
     answered_cards(&runtime, cards);
+    let running = runtime.state().unwrap();
+    assert!(!running.ended_details.is_released(&echo()) && !details_of(&running).1.is_default(), "running Echo holds its details");
+    let kept = in_memory(&running, finishing("result", LANDED));
     finish(&runtime, "result", LANDED);
     drop(runtime);
-    home
+    assert!(!kept.ended_details.is_released(&echo()));
+    (home, kept)
 }
 
 /// What "Echo" holds of its details in `state`: its cards, validation, specs and stages.
@@ -92,11 +116,6 @@ fn assert_echo_holds_nothing(state: &DomainState) {
     assert!(state.ended_details.is_released(&echo()));
     assert!(cards.is_empty(), "{} cards of Echo are in memory", cards.len());
     assert!(validation.is_default() && specs.is_default() && stages.is_default(), "Echo keeps its validation, specs or stages in memory");
-}
-
-/// "Echo"'s details as they are on disk, read back into a copy of `state`.
-fn whole_details(state: &DomainState) -> (Vec<Interaction>, TaskValidation, TaskSpecs, TaskStages) {
-    details_of(&state.with_details_of([&echo()]).unwrap())
 }
 
 // spec: daemon-memory.ended-details/ended-details-hold-no-memory
@@ -174,7 +193,7 @@ const SCREENS: [&str; 3] = ["task:running-0", "task_specs:running-0", "card:resu
 // spec: daemon-memory.ended-details/screens-read-disk
 #[test]
 fn the_screens_of_an_ended_task_show_what_they_showed_with_it_in_memory() {
-    let home = ended_echo(12);
+    let (home, in_memory_echo) = ended_echo(12);
     let runtime = open(&home);
     let read = runtime.read();
     assert_echo_holds_nothing(read.state());
@@ -183,10 +202,9 @@ fn the_screens_of_an_ended_task_show_what_they_showed_with_it_in_memory() {
     let screens: Vec<serde_json::Value> = SCREENS.iter().map(|key| screen(read.state(), read.index(), key)).collect();
     let kept = live() - before - screens.iter().map(|screen| kept_by(|| screen.clone()).1).sum::<i64>();
 
-    let whole = read.state().with_details_of([&echo()]).unwrap().into_owned();
-    let index = ReadIndex::build(&whole);
+    let index = ReadIndex::build(&in_memory_echo);
     for (key, shown) in SCREENS.iter().zip(&screens) {
-        assert_eq!(*shown, screen(&whole, &index, key), "the screen {key} differs from the one built with Echo in memory");
+        assert_eq!(*shown, screen(&in_memory_echo, &index, key), "the screen {key} differs from the one built with Echo in memory");
     }
     assert!(kept <= 64 * 1024, "building the screens left {kept} bytes allocated");
 }
@@ -213,28 +231,24 @@ fn a_command_that_names_a_card_of_an_ended_task_gets_the_outcome_it_got_with_the
     assert_echo_holds_nothing(&runtime.state().unwrap());
 }
 
-fn reopening() -> [(Actor, &'static str, Command); 3] {
+fn reopening() -> [(Actor, String, Command); 3] {
     [
-        (user(), "reopen", Command::ReopenTask { task_id: echo() }),
-        (Actor::System, "go-on", Command::TellNode { task_id: echo(), text: "Go on".into(), from_user: false, answers: None }),
-        (Actor::Orchestrator { generation: 0 }, "assign", Command::AssignTask { task_id: echo(), agent_id: "agent-1".into(), model: None }),
+        (user(), "reopen".into(), Command::ReopenTask { task_id: echo() }),
+        (Actor::System, "go-on".into(), Command::TellNode { task_id: echo(), text: "Go on".into(), from_user: false, answers: None }),
+        (Actor::Orchestrator { generation: 0 }, "assign".into(), Command::AssignTask { task_id: echo(), agent_id: "agent-1".into(), model: None }),
     ]
 }
 
 fn reopen_and_tell(runtime: &DomainRuntime) {
     for (actor, name, command) in reopening() {
-        run(runtime, &actor, name, command).unwrap();
+        run(runtime, &actor, &name, command).unwrap();
     }
 }
 
-/// Echo's details once reopened and given its node again, as told, by a domain that kept them all in memory.
-fn reopened_whole(state: &DomainState) -> (Vec<Interaction>, TaskValidation, TaskSpecs, TaskStages) {
-    let mut whole = state.with_details_of([&echo()]).unwrap().into_owned();
-    for (actor, name, command) in reopening().into_iter().filter(|(_, name, _)| *name != "go-on") {
-        let envelope = CommandEnvelope { protocol_version: PROTOCOL_VERSION, data_epoch: whole.data_epoch.clone(), command_id: name.into(), expected_revision: whole.revision, command };
-        whole = alondra_domain_rules::Rules.transition(&whole, &actor, &envelope).unwrap().0;
-    }
-    details_of(&whole)
+/// Echo's details once reopened and given its node again, as told, by the domain `kept` that
+/// held them all in memory.
+fn reopened_whole(kept: &DomainState) -> (Vec<Interaction>, TaskValidation, TaskSpecs, TaskStages) {
+    details_of(&in_memory(kept, reopening().into_iter().filter(|(_, name, _)| name != "go-on")))
 }
 
 fn assert_holds(state: &DomainState, ended: &(Vec<Interaction>, TaskValidation, TaskSpecs, TaskStages)) {
@@ -249,12 +263,12 @@ fn assert_holds(state: &DomainState, ended: &(Vec<Interaction>, TaskValidation, 
 // spec: daemon-memory.ended-details/reopened-task-has-its-details
 #[test]
 fn a_reopened_task_goes_on_with_all_its_details() {
-    let home = ended_echo(30);
+    let (home, kept) = ended_echo(30);
     let runtime = open(&home);
-    let state = runtime.state().unwrap();
-    assert_echo_holds_nothing(&state);
-    assert_eq!(whole_details(&state).0.len(), 31, "Echo ended with 30 answered cards and its result");
-    let ended = reopened_whole(&state);
+    assert_echo_holds_nothing(&runtime.state().unwrap());
+    let ended = reopened_whole(&kept);
+    assert_eq!(ended.0.len(), 31, "Echo ended with 30 answered cards and its result");
+    assert!(!ended.1.is_default() && !ended.2.is_default() && !ended.3.is_default(), "Echo ended with a validation, specs and stages");
 
     reopen_and_tell(&runtime);
 
@@ -266,8 +280,9 @@ fn a_reopened_task_goes_on_with_all_its_details() {
 // spec: daemon-memory.ended-details/restart-keeps-details-on-disk
 #[test]
 fn after_a_restart_an_ended_tasks_details_stay_on_disk_and_still_reopen() {
-    let home = ended_echo(30);
-    let ended = reopened_whole(&open(&home).state().unwrap());
+    let (home, kept) = ended_echo(30);
+    let ended = reopened_whole(&kept);
+    drop(open(&home));
 
     let runtime = open(&home);
 
@@ -285,6 +300,24 @@ fn records(count: usize) -> (TaskValidation, Vec<LedgerEntry>) {
     (TaskValidation { records, ..TaskValidation::default() }, ledger)
 }
 
+/// Gives "Foxtrot" approved specs and a reading of its worktree's commit whose ledger holds `ledger`.
+fn give_foxtrot(home: &Home, ledger: &[LedgerEntry]) {
+    let specs = serde_json::json!({ "approved": { "card": "plan", "revision": 1, "level": "light", "mode": "committed", "files": {} } });
+    let reading = serde_json::json!({ "commit": "c1", "worktree": true, "specs": true, "ledger": ledger, "base": "c0" });
+    let validation = serde_json::json!({ "readings": [reading] });
+    let database = Connection::open(home.database()).unwrap();
+    database.execute("INSERT INTO task_specs(task_id,specs) VALUES('foxtrot',?1)", [specs.to_string()]).unwrap();
+    database.execute("INSERT INTO task_validations(task_id,validation) VALUES('foxtrot',?1)", [validation.to_string()]).unwrap();
+}
+
+fn foxtrot_delivers() -> Command {
+    let targets = vec![DeliveryTarget::Text { text: "Foxtrot's answer".into() }];
+    Command::PresentResult {
+        checklist: vec![], task_id: "foxtrot".into(), interaction_id: "foxtrot-result".into(), body: "Foxtrot landed".into(),
+        targets: targets.clone(), is_final: true, nothing_to_review: false, attachments: vec![], card: CardSpec::delivery("Review the result", &targets, true),
+    }
+}
+
 // spec: daemon-memory.ended-details/related-tasks-read-ended-details
 #[test]
 fn a_task_that_builds_on_an_ended_one_reads_its_validation_and_final_result_from_disk() {
@@ -300,17 +333,23 @@ fn a_task_that_builds_on_an_ended_one_reads_its_validation_and_final_result_from
     };
     run(&runtime, &orchestrator, "foxtrot", create("foxtrot", Some(echo()), Default::default())).unwrap();
     run(&runtime, &orchestrator, "golf", create("golf", None, [echo()].into())).unwrap();
+    run(&runtime, &Actor::System, "foxtrot-node", Command::RegisterAgent { agent_id: "agent-2".into(), name: "Foxtrot's node".into(), at: 0 }).unwrap();
+    run(&runtime, &orchestrator, "assign-foxtrot", Command::AssignTask { task_id: "foxtrot".into(), agent_id: "agent-2".into(), model: None }).unwrap();
+    drop(runtime);
+    give_foxtrot(&home, &ledger);
+    let runtime = open(&home);
     let state = runtime.state().unwrap();
     assert_echo_holds_nothing(&state);
     let (foxtrot, golf) = (TaskId::from("foxtrot"), TaskId::from("golf"));
+    assert!(state.tasks[&foxtrot].gated());
+    let targets = vec![DeliveryTarget::Text { text: "Foxtrot's answer".into() }];
+    assert!(matches!(state.delivery_check(&foxtrot, &targets), DeliveryCheck::Unrecorded { ref items, .. } if items.len() == 12), "without Echo's records Foxtrot's 12 ledger entries are unrecorded");
+    assert!(!alondra_daemon_engine::domain_orchestrator_tools::follow_up_context(&state, &state.tasks[&golf]).contains(LANDED), "without Echo's result Golf's context does not quote it");
 
-    let delivering = state.with_details_for(&foxtrot).unwrap();
-    let starting = state.with_details_for(&golf).unwrap();
+    run(&runtime, &Actor::Agent { agent_id: "agent-2".into() }, "foxtrot-delivers", foxtrot_delivers()).unwrap();
+    let (_, context) = alondra_daemon_engine::domain_orchestrator_tools::start_reading(runtime.state().unwrap(), &golf).unwrap();
 
-    let in_memory = state.with_details_of([&echo()]).unwrap();
-    assert!(in_memory.unrecorded(&foxtrot, &ledger).is_empty(), "with Echo in memory Foxtrot counts its records");
-    assert_eq!(delivering.unrecorded(&foxtrot, &ledger), in_memory.unrecorded(&foxtrot, &ledger), "Foxtrot counts Echo's 12 records");
-    let context = alondra_daemon_engine::domain_orchestrator_tools::follow_up_context(&starting, &starting.tasks[&golf]);
+    assert!(runtime.state().unwrap().interactions.contains_key(&InteractionId::from("foxtrot-result")), "Foxtrot's delivery counted Echo's 12 records");
     assert!(context.contains(LANDED), "Golf starts from {context:?}");
 }
 
