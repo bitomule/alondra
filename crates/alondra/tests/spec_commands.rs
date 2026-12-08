@@ -457,11 +457,6 @@ fn suites_boundary(suites: &[(&str, &[&str])]) -> String {
     text
 }
 
-fn merging(root: &Path) {
-    let words: Vec<String> = prefix().iter().map(|word| format!("{word:?}")).collect();
-    std::fs::write(root.join("alondra.toml"), format!("{SETTINGS}merge_runs = [[{}]]\n", words.join(", "))).unwrap();
-}
-
 fn calls(root: &Path) -> Vec<String> {
     std::fs::read_to_string(root.join("calls")).unwrap_or_default().lines().map(|line| line.trim_end().to_owned()).collect()
 }
@@ -486,50 +481,18 @@ fn only_the_suites_not_validated_run() {
     assert_eq!(reported(&root, "billing/contract", "suite"), "valid");
 }
 
-// spec: spec-cli.run-pending/joins-commands-with-a-declared-prefix
+// spec: spec-cli.run-pending/each-suite-runs-its-own-command
 #[test]
-fn suites_whose_commands_share_a_declared_prefix_run_as_one_command() {
-    let root = repository(&suites_boundary(&[("one", &["a"]), ("two", &["b", "a"]), ("three", &["--flag", "c"])]));
-    merging(&root);
-
-    let (code, out) = inside(&root, &["run"]);
-
-    assert_eq!(code, 0, "{out}");
-    let mut ran = calls(&root);
-    ran.sort();
-    assert_eq!(ran, ["--flag c", "a b"]);
-    let mut lines: Vec<&str> = out.lines().collect();
-    lines.sort();
-    assert_eq!(lines, ["billing/one: met", "billing/three: met", "billing/two: met"]);
-    for suite in ["one", "two", "three"] {
-        assert_eq!(reported(&root, &format!("billing/{suite}"), "suite"), "valid", "{suite}");
-    }
-}
-
-// spec: spec-cli.run-pending/failed-joined-command-runs-each-alone
-#[test]
-fn a_joined_command_that_fails_runs_each_of_its_suites_again_alone() {
+fn every_suite_not_validated_runs_its_own_command_one_after_another() {
     let root = repository(&suites_boundary(&[("one", &["a"]), ("two", &["fail-b"])]));
-    merging(&root);
 
     let (code, out) = inside(&root, &["run"]);
 
     assert_eq!(code, 1, "{out}");
-    assert_eq!(calls(&root), ["a fail-b", "a", "fail-b"]);
+    assert_eq!(calls(&root), ["a", "fail-b"]);
     assert_eq!(out, "billing/one: met\nbilling/two: unmet\ntarget fail-b failed in fail-b\n");
     assert!(ledger_of(&root, "one").is_file());
     assert!(!ledger_of(&root, "two").exists());
-}
-
-// spec: spec-cli.run-pending/no-prefix-runs-each-alone
-#[test]
-fn without_merge_runs_every_suite_runs_its_own_command() {
-    let root = repository(&suites_boundary(&[("one", &["a"]), ("two", &["b"])]));
-
-    let (code, out) = inside(&root, &["run"]);
-
-    assert_eq!(code, 0, "{out}");
-    assert_eq!(calls(&root), ["a", "b"]);
 }
 
 /// A git checkout of a component with one suite not validated, on the branch `work`.

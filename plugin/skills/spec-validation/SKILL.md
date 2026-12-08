@@ -30,8 +30,8 @@ formats.
 For each component with a suite listed (`<component>/<suite>`, kind `suite`):
 
 1. `alondra spec run`, with no component: one command runs every suite that is not validated,
-   joining the ones the repository lets run together, and prints one line per suite (`met` or
-   `unmet`) with the output of the failing ones only. Never loop over components yourself, and do
+   one after another, and prints one line per suite (`met` or `unmet`) with the output of the
+   failing ones only. Never loop over components yourself, and do
    not run `alondra spec validate` again to see what is left: that line per suite is the answer.
    `alondra spec run <component>` (or `--suite <id>`) runs one component when you need only it.
    A suite that passes gets its ledger entry; the public surface is compared by a suite too.

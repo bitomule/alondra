@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TryRecvError, sync_channel};
 use std::time::{Duration, Instant};
 
-use alondra_spec_engine::{Code, Entry, Evidence, Files, Kind, Problem, Project, Report, ReportStatus, Run, State, Verdict, join_entries, load, read_results, read_settings};
+use alondra_spec_engine::{Code, Entry, Evidence, Files, Kind, Problem, Project, Report, ReportStatus, State, Verdict, join_entries, load, read_results, read_settings};
 use anyhow::{Context, Result, bail};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 
@@ -43,7 +43,7 @@ pub enum SpecCmd {
         junit: Option<PathBuf>,
     },
     #[command(about = tr!("Run the suites of a component, or every suite not validated, and record the ones that end well", "Ejecuta las suites de un componente, o todas las que faltan por validar, y registra las que terminan bien"),
-        long_about = tr!("Run the suites of a component and record the ones that end well. Without a component, run every suite whose ledger entry is missing or stale: the suites whose commands start with a prefix that `merge_runs` in `alondra.toml` names, followed only by targets, run as one command with every target, and when that command does not end well each of its suites runs again alone. It prints one line per suite and the output of the ones that failed. It exits with 0 when every suite it ran is recorded, 1 when one failed and 2 when one cannot be run.", "Ejecuta las suites de un componente y registra las que terminan bien. Sin componente, ejecuta cada suite cuya entrada del ledger falta o caducó: las suites cuyos comandos empiezan por un prefijo que nombra `merge_runs` en `alondra.toml`, seguido solo de objetivos, se ejecutan en un único comando con todos los objetivos, y si ese comando no termina bien cada una vuelve a ejecutarse sola. Imprime una línea por suite y la salida de las que fallaron. Sale con 0 si registró cada suite que ejecutó, con 1 si alguna falló y con 2 si alguna no se puede ejecutar."))]
+        long_about = tr!("Run the suites of a component and record the ones that end well. Without a component, run every suite whose ledger entry is missing or stale, each with its own command, one after another. It prints one line per suite and the output of the ones that failed. It exits with 0 when every suite it ran is recorded, 1 when one failed and 2 when one cannot be run.", "Ejecuta las suites de un componente y registra las que terminan bien. Sin componente, ejecuta cada suite cuya entrada del ledger falta o caducó, cada una con su propio comando, una tras otra. Imprime una línea por suite y la salida de las que fallaron. Sale con 0 si registró cada suite que ejecutó, con 1 si alguna falló y con 2 si alguna no se puede ejecutar."))]
     Run {
         #[arg(help = tr!("The id of the component; without it, every suite not validated", "El identificador del componente; sin él, cada suite que falta por validar"))]
         component: Option<String>,
@@ -464,47 +464,6 @@ fn run_suites(root: &Path, project: &Project, component: &str, suite: Option<&st
     Ok(if failed { PENDING } else { CLEAN })
 }
 
-/// One command that runs one suite, or several whose commands share a prefix the settings let
-/// merge: that prefix followed by the targets of each, each once.
-struct Batch {
-    arguments: Vec<String>,
-    timeout_minutes: u32,
-    suites: Vec<Run>,
-}
-
-/// What follows a prefix the settings let merge, when all of it is targets: at least one, and
-/// none an option.
-fn targets<'a>(arguments: &'a [String], prefix: &[String]) -> Option<&'a [String]> {
-    let rest = arguments.strip_prefix(prefix)?;
-    (!prefix.is_empty() && !rest.is_empty() && !rest.iter().any(|word| word.starts_with('-'))).then_some(rest)
-}
-
-/// The suites to run grouped into commands, in the order of their first suite.
-fn batches(steps: Vec<Run>, merge_runs: &[Vec<String>]) -> Vec<Batch> {
-    let mut found: Vec<(Option<usize>, Batch)> = Vec::new();
-    for step in steps {
-        let merged = merge_runs.iter().enumerate().find_map(|(at, prefix)| targets(&step.arguments, prefix).map(|rest| (at, prefix.len(), rest.to_vec())));
-        let joined = merged.as_ref().and_then(|(at, _, _)| found.iter().position(|(key, _)| *key == Some(*at)));
-        match (joined, merged) {
-            (Some(index), Some((_, prefix, rest))) => {
-                let batch = &mut found[index].1;
-                for word in rest {
-                    if !batch.arguments[prefix..].contains(&word) {
-                        batch.arguments.push(word);
-                    }
-                }
-                batch.timeout_minutes = batch.timeout_minutes.saturating_add(step.timeout_minutes);
-                batch.suites.push(step);
-            }
-            (_, merged) => {
-                let batch = Batch { arguments: step.arguments.clone(), timeout_minutes: step.timeout_minutes, suites: vec![step] };
-                found.push((merged.map(|(at, _, _)| at), batch));
-            }
-        }
-    }
-    found.into_iter().map(|(_, batch)| batch).collect()
-}
-
 const FAILURE_LINES: usize = 200;
 
 /// The last lines of what a command printed.
@@ -518,9 +477,8 @@ fn limits(minutes: u32) -> Limits {
     Limits { time: Duration::from_secs(u64::from(minutes) * 60), output: OUTPUT_LIMIT }
 }
 
-/// Runs every suite whose ledger entry is missing or stale and records each that passed. The
-/// suites of a merged command take its verdict when it ends well; when it does not, each runs
-/// again alone, so a suite is only ever marked by the end of a command that ran it.
+/// Runs every suite whose ledger entry is missing or stale, each with its own command, and records
+/// each that passed.
 fn run_pending(root: &Path, project: &Project, written: &mut Vec<String>, out: &mut dyn Write) -> Result<i32> {
     let mut steps = vec![];
     for item in project.report(None).items.iter().filter(|item| item.kind == Kind::Suite && item.state != State::Valid) {
@@ -536,49 +494,35 @@ fn run_pending(root: &Path, project: &Project, written: &mut Vec<String>, out: &
     }
     let _stops_with_us = StopsWithUs::new();
     let mut failed = false;
-    for batch in batches(steps, &project.settings().specs.merge_runs) {
+    for step in steps {
         let mut output = vec![];
-        let outcome = execute(root, &batch.arguments, &limits(batch.timeout_minutes), &mut output);
-        let ended: Vec<(Run, Outcome, Vec<u8>)> = match outcome {
-            Outcome::Passed => batch.suites.into_iter().map(|step| (step, Outcome::Passed, vec![])).collect(),
-            outcome if batch.suites.len() == 1 => {
-                let mut suites = batch.suites;
-                vec![(suites.remove(0), outcome, output)]
-            }
-            _ => batch.suites.into_iter().map(|step| {
-                let mut output = vec![];
-                let outcome = execute(root, &step.arguments, &limits(step.timeout_minutes), &mut output);
-                (step, outcome, output)
-            }).collect(),
-        };
-        for (step, outcome, output) in ended {
-            let subject = format!("{}/{}", step.component, step.suite);
-            match outcome {
-                Outcome::Passed => match project.suite_passed(&step.component, &step.suite) {
-                    Ok(entry) => {
-                        if !stored(root, &entry, out)? {
-                            return Ok(UNREADABLE);
-                        }
-                        written.push(entry.path);
-                        writeln!(out, "{}", trf!("{subject}: met", "{subject}: cumple"))?;
+        let outcome = execute(root, &step.arguments, &limits(step.timeout_minutes), &mut output);
+        let subject = format!("{}/{}", step.component, step.suite);
+        match outcome {
+            Outcome::Passed => match project.suite_passed(&step.component, &step.suite) {
+                Ok(entry) => {
+                    if !stored(root, &entry, out)? {
+                        return Ok(UNREADABLE);
                     }
-                    Err(problem) => return answered(Err::<(), _>(problem), out, |(), _| Ok(())),
-                },
-                Outcome::Failed => {
-                    failed = true;
-                    writeln!(out, "{}", trf!("{subject}: unmet", "{subject}: no cumple"))?;
-                    write!(out, "{}", last_lines(&output))?;
+                    written.push(entry.path);
+                    writeln!(out, "{}", trf!("{subject}: met", "{subject}: cumple"))?;
                 }
-                Outcome::TimedOut => {
-                    failed = true;
-                    let minutes = step.timeout_minutes;
-                    writeln!(out, "{}", trf!("{subject}: unmet, stopped after {minutes} minutes", "{subject}: no cumple, detenida a los {minutes} minutos"))?;
-                    write!(out, "{}", last_lines(&output))?;
-                }
-                Outcome::NotRunnable => {
-                    writeln!(out, "{}", trf!("{subject}: its command cannot be run", "{subject}: su comando no se puede ejecutar"))?;
-                    return Ok(UNREADABLE);
-                }
+                Err(problem) => return answered(Err::<(), _>(problem), out, |(), _| Ok(())),
+            },
+            Outcome::Failed => {
+                failed = true;
+                writeln!(out, "{}", trf!("{subject}: unmet", "{subject}: no cumple"))?;
+                write!(out, "{}", last_lines(&output))?;
+            }
+            Outcome::TimedOut => {
+                failed = true;
+                let minutes = step.timeout_minutes;
+                writeln!(out, "{}", trf!("{subject}: unmet, stopped after {minutes} minutes", "{subject}: no cumple, detenida a los {minutes} minutos"))?;
+                write!(out, "{}", last_lines(&output))?;
+            }
+            Outcome::NotRunnable => {
+                writeln!(out, "{}", trf!("{subject}: its command cannot be run", "{subject}: su comando no se puede ejecutar"))?;
+                return Ok(UNREADABLE);
             }
         }
     }
