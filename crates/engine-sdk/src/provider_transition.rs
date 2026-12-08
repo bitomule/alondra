@@ -123,7 +123,7 @@ pub(crate) fn request_resume(domain:&dyn Runtime,task:&TaskId,account:AccountKey
         if owner.state().lifecycle_of(task)?.execution()!=Some(&execution){return Err(DomainError::new("stale_execution","The task's execution changed before its move").into())}
         let source=owner.selection_source(task,host_directory)?;
         owner.stage_command(&Actor::System,&command,Attached::None)?;
-        owner.request_provider_transition(&Plan{id:id.clone(),kind:Kind::Move,task:task.clone(),expected_selection,source,target_account:account,target_model:pending.model,intent,reason:pending.reason,conversation_file:None,role:None,resume_session:Some(session)})
+        owner.request_provider_transition(&Plan{id:id.clone(),kind:Kind::Move,task:task.clone(),expected_selection,source,target_account:account,target_model:pending.model,intent,reason:pending.reason,conversation_file:None,role:None,resume_session:Some(session),attempt:0})
     }).map_err(store_failure)?;
     Ok(id)
 }
@@ -539,7 +539,7 @@ fn lost_plan(owner:&mut dyn OwnerJournal,task:&TaskId,host_directory:std::path::
     let intent=source.selection.clone().ok_or_else(||failure("The task has no model selection"))?;
     let target_model=intent.effective.clone().ok_or_else(||failure("The execution's model is unknown"))?;
     Ok(Plan{id:format!("lost-{}",alondra_foundation::random_hex(16)),kind:Kind::Lost,task:task.clone(),expected_selection:owner.state().task_selection_stamp(task).unwrap_or_default(),
-        target_account:source.account.clone(),target_model,intent,reason:"The saved conversation of the session is gone".into(),conversation_file:None,role:None,attempt,source})
+        target_account:source.account.clone(),target_model,intent,reason:"The saved conversation of the session is gone".into(),conversation_file:None,role:None,resume_session:None,attempt,source})
 }
 /// The model a task that keeps no selection of its own ran in the execution whose host was in
 /// `host_directory`: the one its launch chose, else its account's default, as its account's catalog
