@@ -44,6 +44,12 @@ tests = ["crates/views/src/usage_hold_tests.rs"]
 timeout_minutes = 60
 
 [[suite]]
+id = "orchestrator"
+run = ["bazelisk", "test", "//crates/engine-orchestrator:engine_orchestrator_test"]
+tests = ["crates/engine-orchestrator/src/domain_orchestrator/tests/account_wait.rs"]
+timeout_minutes = 60
+
+[[suite]]
 id = "scenarios"
 run = ["bazelisk", "test", "//crates/scenarios:scenarios_test"]
 tests = [
