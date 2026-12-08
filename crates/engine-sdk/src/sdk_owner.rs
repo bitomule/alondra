@@ -2794,6 +2794,7 @@ impl Owner {
         let domain_of_owner = Arc::clone(&domain);
         let ended = Arc::new(AtomicBool::new(false));
         let ending = Arc::clone(&ended);
+        let finished = Arc::clone(&ended);
         let crashed = Arc::new(AtomicBool::new(false));
         let crashing = Arc::clone(&crashed);
         let handoffs = Arc::clone(&driver.handoffs);
@@ -2956,7 +2957,10 @@ impl Owner {
                 gone.store(true, Ordering::SeqCst);
             }
             if !watched.load(Ordering::SeqCst) && !crashed {
+                // The takeover this asks for may look before the thread returns: the owner reads as ended first.
+                finished.store(true, Ordering::SeqCst);
                 owner_ended(&*ended_by, &owned, if ran.is_err() { OwnerEndCause::Panicked } else { OwnerEndCause::Stopped });
+                ended_by.owner_end_recorded();
             }
             ran.unwrap_or_else(|_| Err(Failed::new(format!("the SDK owner of {owned} panicked"))))
         })
@@ -3143,6 +3147,7 @@ pub struct Owners {
     panics: Mutex<BTreeSet<TaskId>>,
     after_owner_reserved: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     after_permits_reserved: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    after_owner_ended: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     before_replacement: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     while_owners_stop: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     takeover_waits: Mutex<Option<Box<dyn FnMut() + Send>>>,
@@ -3216,6 +3221,12 @@ pub trait SdkOwners {
     fn after_permits_reserved(&self, hook: impl FnOnce() + Send + 'static);
 
     fn permits_reserved(&self);
+
+    /// Runs `hook` once, on the thread of the next owner that ends on its own, after it asked for
+    /// its takeover and before the thread returns.
+    fn after_owner_ended(&self, hook: impl FnOnce() + Send + 'static);
+
+    fn owner_end_recorded(&self);
 
     fn owner_reserved(&self);
 
@@ -3368,6 +3379,17 @@ impl<R: alondra_engine_ports::Runtime + ?Sized> SdkOwners for R {
 
     fn permits_reserved(&self) {
         let hook = self.sdk_owners().after_permits_reserved.lock_or_recover("the permits reserved hook").take();
+        if let Some(hook) = hook {
+            hook();
+        }
+    }
+
+    fn after_owner_ended(&self, hook: impl FnOnce() + Send + 'static) {
+        *self.sdk_owners().after_owner_ended.lock_or_recover("the owner ended hook") = Some(Box::new(hook));
+    }
+
+    fn owner_end_recorded(&self) {
+        let hook = self.sdk_owners().after_owner_ended.lock_or_recover("the owner ended hook").take();
         if let Some(hook) = hook {
             hook();
         }
