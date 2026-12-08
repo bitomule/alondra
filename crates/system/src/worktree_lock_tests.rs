@@ -45,6 +45,17 @@ async fn a_worktree_made_for_a_task_is_locked_by_the_command_that_makes_it() {
     assert!(made.dir().join(".git").is_file());
 }
 
+// spec: task-close.open-task-lock/new-worktree-locked
+#[tokio::test]
+async fn a_worktree_made_for_a_task_with_no_branch_yet_is_locked_with_its_reason() {
+    let root = tempfile::tempdir().unwrap();
+    let repository = repository_of(&worktree::testing::remoteless_task_worktree(root.path(), "t-earlier"));
+    assert!(!git(&repository, &["show-ref", "--verify", "--quiet", "refs/heads/worktree-t-a"]).status.success());
+    let made = launch_worktree::isolate_in(&repository, "t-a", None, None, None).await.expect("a worktree for the task");
+    assert!(shows_lock(&repository, "t-a"), "{}", listing(&repository));
+    assert!(made.dir().join(".git").is_file());
+}
+
 // spec: task-close.open-task-lock/lock-refuses-forced-remove
 #[tokio::test]
 async fn a_locked_worktree_refuses_a_forced_removal_and_stays_on_disk() {

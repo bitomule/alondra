@@ -84,3 +84,8 @@ check = "hosts"
 task = "t1"
 running = 1
 sessions = 2
+
+[[step.expect]]
+check = "node_told"
+text = "Alondra task context (this session continues the previous one of this task)"
+times = 1
