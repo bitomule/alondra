@@ -29,7 +29,6 @@ PUBLIC_FILES = {
     'alondra', 'alondrad', 'alondrad-launcher', 'alondra-spec', HOST, HOST_MANIFEST, CODEX_HOST, CODEX_MANIFEST,
     ANTIGRAVITY_HOST, ANTIGRAVITY_MANIFEST, '.claude-plugin/marketplace.json',
     'plugin/bin/alondra', 'plugin/.mcp.json', 'plugin/hooks/hooks.json',
-    'plugin/hooks/register.ts', 'plugin/tests/register.test.ts', 'plugin/tests/holds.test.ts',
     'plugin/.claude-plugin/plugin.json', 'plugin/skills/alondra/SKILL.md', 'plugin/skills/spec-design/SKILL.md', 'plugin/skills/spec-validation/SKILL.md',
     'plugin-orchestrator/.mcp.json', 'plugin-orchestrator/.claude-plugin/plugin.json',
     'plugin-orchestrator/skills/alondra-orchestrator/SKILL.md',

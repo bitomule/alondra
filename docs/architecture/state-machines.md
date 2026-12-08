@@ -3195,10 +3195,6 @@ name = "VERSION_TIMEOUT"
 where = "crates/system/src/antigravity_account.rs"
 decides = "pace"
 [[timer]]
-name = "OWNER_ANSWERS_WITHIN"
-where = "crates/system/src/hook_socket.rs"
-decides = "pace"
-[[timer]]
 name = "EXCHANGE"
 where = "crates/system/src/sign_in_returns.rs"
 decides = "pace"
@@ -3508,9 +3504,11 @@ Context that changes the severity of everything in `domain_transport.rs`: **no n
 (`engine-sdk/src/bg_handover.rs:1-3`: "No node runs on `claude --bg` any more, so no new move is planned"), and the
 hooks of an SDK node do not reach the daemon: `alondra hook` with `ALONDRA_SDK_HOST` only applies
 `forbidden_for_nodes` locally and exits (`cli/src/args.rs:617-641`); the mod does not open a connection or a
-`node hold` under the SDK either (`plugin/hooks/register.ts:288-293`, `:173`). What stays alive of that transport is:
-sessions the user drives with the plugin, `--bg` sessions of an earlier release, and the sandbox (`register_probe`).
-That is why the findings about that file carry low probability.
+`node hold` under the SDK either (`plugin/hooks/register.ts:288-293`, `:173`). What stayed alive of that transport
+was: sessions the user drove with the plugin, `--bg` sessions of an earlier release, and the sandbox
+(`register_probe`). That is why the findings about that file carry low probability. By the user's decision of
+2026-12-08 Alondra supports neither of those sessions any more and the transport is removed (M-ENGINE-26): the node
+plugin keeps only its PreToolUse hook, which refuses `forbidden_for_nodes` without the daemon.
 
 Paths about to change: `DomainRuntime::of` (`domain_runtime.rs:122-124`, the Bazel layers work (phase 4d-runtime)) and
 `domain_transport.rs` moves to the GitHub port (the Bazel layers work (phase 5-adapters-out), point 3). No finding below
@@ -3750,9 +3748,16 @@ At the audited commit (kept for history; the current state is the last bullet):
 
 ```toml state-machine
 id = "M-ENGINE-26"
-code = ["crates/daemon-engine/src/domain_transport.rs::node_connection", "crates/daemon-engine/src/domain_transport.rs::node_hold", "crates/daemon-engine/src/domain_transport.rs::hold_back", "crates/daemon-engine/src/domain_transport.rs::start_assigned"]
-truth = ["sqlite:domain_outbox", "sqlite:stop_blocks", "memory"]
+code = []
+removed = true
+truth = ["sqlite:stop_blocks"]
 ```
+
+**Removed** by the user's decision of 2026-12-08: Alondra no longer supports Claude sessions that load its plugin by
+hand nor `claude --bg` nodes; every node runs through the Agent SDK host. The hook socket (`hooks.sock`), the node
+mod (`plugin/hooks/register.ts`), `alondra node event|connect|ack|hold` and every hook but the plugin's PreToolUse
+guard are gone. `stop_blocks` stays: `start_failures` still reads it through `stopped_without_delivering`, though
+nothing writes it any more. What follows describes the machine as it was audited.
 
 - **Kind**: composite. **Defined in**: `daemon-engine/src/domain_transport.rs:42-532`.
 - **Sub-machines**:
@@ -4518,6 +4523,7 @@ hook on the machine). **Probability**: low: only `--bg` sessions of an earlier r
 - **Probable fix**: in `node_hold`/`hold_elicitation`, deduce "is a node" from the domain (agent assigned to an open
   task) when `Reports` does not know yet. Or remove the whole bg path if it is confirmed that no `--bg` sessions
   remain.
+- **Status: moot**. The whole bg path was removed by the user's decision of 2026-12-08 (M-ENGINE-26).
 
 #### H-ENGINE-7 · Codex leaves "in progress" calls of an already finished turn and shows them as the next turn's tool
 **Severity if confirmed**: S3 (row text). **Overlap**: none stated.
@@ -4579,8 +4585,8 @@ deliver). **Overlap**: H-ENGINE-1 / F-ENGINE-12. What is here is a new consequen
 - **Probable fix**: in `put`, replace the earlier dispatch permit of the same task instead of accumulating it.
 
 ### Refuted or no problem (so they are not repeated)
-- **SDK-node hooks that revoke their capability with `SessionEnd`**: does not happen. `alondra hook` with
-  `ALONDRA_SDK_HOST` does not call the daemon (`cli/src/args.rs:634-641`).
+- **SDK-node hooks that revoke their capability with `SessionEnd`**: does not happen. `alondra hook` never calls the
+  daemon: it only refuses `forbidden_for_nodes` on PreToolUse (`cli/src/args.rs`, `hook`).
 - **Seals discarded by `domain.seals.take(&task)` without using the result** (`sdk_owner.rs:804`, `:900`): a
   `TellNode` or an interrupt committed in that window loses its permit, but the next commit that touches the task
   issues them again (`store/src/lib.rs:1539-1566`), and the freshly installed host confirms observations right away.
