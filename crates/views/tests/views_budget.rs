@@ -243,7 +243,7 @@ fn reading_every_view_replays_no_journal() {
         command: Command::TellNode { task_id: long_task.as_str().into(), text: "One more notice".into(), from_user: false, answers: None },
     };
     state.execute(&Actor::System, &envelope).expect("one more commit");
-    let journal = state.lifecycle_journal[&long_task.as_str().into()].len();
+    let journal = state.lifecycle_journal.read(&long_task.as_str().into()).unwrap().len();
     let state = Arc::new(state);
     let live = live(&state);
     let mut keys = keys();

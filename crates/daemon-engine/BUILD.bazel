@@ -141,6 +141,7 @@ filegroup(
     name = "usage_hold_files",
     srcs = [
         "src/accounts.rs",
+        "src/accounts_tests.rs",
         "src/antigravity_accounts.rs",
         "src/provider_access.rs",
         "src/usage_hold_tests.rs",

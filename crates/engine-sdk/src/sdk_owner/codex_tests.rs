@@ -1913,6 +1913,45 @@ async fn a_resting_task_moves_at_once(){
     slice.domain.stop_sdk_owners();
 }
 
+// 2026-11-27 to 2026-12-04: 17 cards «Relaunch or cancel» after the user moved a task to another
+// account while the Mac had no room for one more node. The move left the task without a node until
+// the gate let it start on the new account, and that wait read as a launched task whose node had
+// closed.
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test]
+async fn a_task_moved_while_the_gate_has_no_room_waits_for_room_without_a_card_and_starts_on_the_new_account(){
+    let slice=Slice::new();let task:TaskId=TASK.into();
+    configured(&slice,"quota");claude_ready(&slice);
+    on_branch(&slice.worktree,"release-notes");
+    slice.domain.enable_sdk(slice.backend.clone());
+    let mut driver=launch(&slice);
+    slice.domain.record_model_decision(&crate::domain_store::model_metrics::Decision{
+        task_id:task.0.clone(),request_id:slice.domain.state().unwrap().tasks[&task].request_id.0.clone(),agent_id:Some(driver.agent().0.clone()),at:alondra_core::now_millis(),
+        kind:crate::domain_store::model_metrics::DecisionKind::Launch,model:None,effort:None,approach:None,
+        chosen_by:ModelChooser::Orchestrator,reason:None,title:"Codex release notes".into(),provider:Some(Provider::Codex),tags:None,
+    }).unwrap();
+    slice.settle(&mut driver);
+    slice.domain.add_sdk_owner(Owner::spawn(driver));
+    let limit=|slots|slice.domain.admission().tune(crate::admission::Tuning{spacing:0,limit:Some(crate::admission::Limit::Fixed(slots))});
+    limit(0);
+    request_move(&slice);
+    assert_eq!(settled_move(&slice).await,"done");
+    for _ in 0..3{crate::provider_transition::pass(&(slice.domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>)).await;}
+    crate::start_retries::react(&*slice.domain,slice.domain.home()).await.unwrap();
+    let state=slice.domain.state().unwrap();
+    assert_eq!(admissions(&slice),1,"the gate let it start on the new account with no room");
+    let facts=crate::start_failures::facts(&*slice.domain,&state).unwrap();
+    assert_eq!(state.holder(&state.tasks[&task],&facts[&task]),Ok(alondra_domain_model::Holder::Gate(alondra_domain_model::GateCause::Room)),"the task waits for room");
+    assert!(state.open_start_problem(&task).is_none(),"no card asks to relaunch or cancel the task");
+    limit(1);
+    started_on_the_new_account(&slice).await;
+    crate::start_retries::react(&*slice.domain,slice.domain.home()).await.unwrap();
+    let state=slice.domain.state().unwrap();
+    assert_eq!(state.tasks[&task].account_key(),AccountKey::native(Provider::Claude));
+    assert!(state.open_start_problem(&task).is_none(),"no card once it started there");
+    slice.domain.stop_sdk_owners();
+}
+
 /// An earlier task this one built on ended, and Alondra compacted its long final result to the
 /// excerpt every task that builds on it reads.
 #[cfg(not(feature = "real-hosts"))]
@@ -2509,5 +2548,28 @@ async fn a_model_change_during_a_retake_waits_for_it_and_never_reads_the_host_as
     assert_eq!(crate::provider_transition::advance(&runtime, &TASK.into()).await.unwrap(), Phase::Done);
     assert_eq!(slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].selection.as_ref().unwrap().effective, Some(target));
     assert_eq!(transcript(&trace).iter().filter(|message| message["method"] == "initialize").count(), 1, "one native process ran the node throughout");
+    slice.domain.stop_sdk_owners();
+}
+
+/// A move that ended before its target started owns the task's start: the start-problem pass reads
+/// it as waiting for the move, never as a node the user closed.
+// spec: problem-cards.moved-task-start/moved-task-waits-for-a-slot-without-a-card
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test]
+async fn a_moved_task_waiting_for_its_start_gets_no_relaunch_card(){
+    let slice=Slice::new();let task:TaskId=TASK.into();
+    let source=working_on_codex(&slice);
+    slice.domain.store().lock().unwrap().set_auto_launch(&task,crate::domain_store::AutoLaunchState::Launched,None,None,alondra_core::now_millis()).unwrap();
+    slice.domain.admission().ignore_mac();
+    let held=slice.domain.sdk_owners().retakes_held_after_waking.hold();
+    slice.domain.gate().pause_by_user(&source.0,alondra_core::now_millis()).unwrap();
+    slice.domain.subscribe().wait_for(|_|paused_by_the_user(&slice)).await.unwrap();
+    request_move(&slice);
+    assert_eq!(settled_move(&slice).await,"done");
+    drop(held);
+    let state=slice.domain.state().unwrap();
+    let mut facts=crate::engine::EngineOf::engine(&*slice.domain).start_facts(&state).unwrap();
+    facts.get_mut(&task).unwrap().held=false;
+    assert!(!state.react(&facts).contains(&alondra_domain_model::Reaction::Ask(task.clone(),alondra_domain_model::StartProblem::NodeClosed)),"{:?}",facts[&task]);
     slice.domain.stop_sdk_owners();
 }

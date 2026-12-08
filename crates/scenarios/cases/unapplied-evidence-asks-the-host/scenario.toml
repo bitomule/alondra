@@ -1,0 +1,30 @@
+# spec: task-flow.host-state/unapplied-evidence-asks-the-host
+name = "a turn end Alondra could not apply has the host asked for its state, and the node woken, with no card"
+max_virtual = "30m"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "claude_node"
+task = "t1"
+transcripts = ["result-of-another-input.ndjson"]
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "asked-and-woken"
+screens = ["home", "task:t1"]
+pushes = true
+
+[[step.expect]]
+check = "transcripts_played"
+
+[[step.expect]]
+check = "no_user_card"

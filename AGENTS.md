@@ -69,7 +69,6 @@ or in the private repository that keeps it, never here.
   compiler error that names its incremental state, or a crate's own rlib fails to link with
   `Undefined symbols ... .llvm.<hash>`, run `make clean-incremental`. A release (`--config=release`)
   and CI compile from scratch.
-- Web (`web/`): `npm ci --include=dev`, `npm run typecheck`, `npm run build`, `npm run test:e2e`.
 - `alondra spec validate` is the done-check before committing: it must list nothing on the exact
   commit you push, as CI sees it (`## Specs` below). Most of the repository belongs to the component
   `legacy`, whose suite `all-tests` is `bazelisk test //...`; `alondra spec run legacy` records it.
@@ -99,12 +98,19 @@ or in the private repository that keeps it, never here.
   - Run every Bazel command in the background with the longest limit the tool allows (`timeout`
     7200000). Never start a second copy while the first still waits in the queue; relaunch only one
     the limit killed.
+  - Never wait for it by polling: no `sleep`, `until`/`for` loops, `tail` of its output or Monitor.
+    Each of those is a turn that rereads the whole conversation. Keep working on something else or
+    end your turn: you are woken when the command ends, and then read only its last lines.
   - Never iterate with `--runs_per_test`, `--cache_test_results=no`, `--nocache_test_results` or
     `--config=release`: they skip the cache. A failure under load is reproduced inside the test (see
     "Tests"). `bazel run //tools:edit_bench` runs four passes per measurement: use `--query-only`
     unless the task is to measure. An ablation runs only the test that must fail.
   - Subagents never run Bazel: the task's own session builds and validates. Stacked PRs are
     revalidated only when one of them comes back.
+- **Every turn rereads the whole conversation**, so the cost of a task is its number of turns times
+  its context. Explore in few turns: search several patterns in one `grep`, read a match with a line
+  range around it, never read again a file already read unless it changed. Send a broad search or a
+  read across many files to a subagent on `sonnet`, which returns only the conclusion.
 - Brew packaging scripts: `python3 -m unittest discover -s deploy/brew/tests`; `bash -n` for changed
   shell scripts; `ruby -c deploy/brew/alondra.rb.in` for formula changes.
 
@@ -112,10 +118,11 @@ or in the private repository that keeps it, never here.
 
 - `crates/`: the Rust workspace (`alondrad` daemon, `alondra` CLI and TUI, `relay`, domain, store and
   provider crates). `agent-host/`: the Agent SDK host nodes run through.
-- `apple/`: the iOS and Mac apps and their shared modules. `web/`: the web client.
+- `apple/`: the iOS and Mac apps and their shared modules.
 - `plugin/`, `plugin-orchestrator/`: the Claude Code plugins for nodes and the orchestrator.
 - `tools/`: scripts, the e2e sandbox and the checks run by `//tools:*`. `deploy/`: Brew packaging and
   release. `tests/`: system and native suites.
+- The website is not in this repository: never add a `web/` folder or website code here.
 - Design notes in `docs/architecture/`; `docs/building-from-source.md`, `docs/running-tests.md`.
 
 ## Tests
@@ -174,6 +181,12 @@ or in the private repository that keeps it, never here.
   and a session that did not write the change judges what `validate` still lists (that each test
   checks its scenario, that a reference section is still true) and records each verdict with
   `alondra spec record`. Commit `specs/ledger/` with the change.
+- An implementer passes the suites before asking for validation: `alondra spec run <component>` for
+  every component the work changed and `alondra spec run legacy` last, on the commit it hands over,
+  with the ledger entries committed; `ready_for_validation` is refused with `suites_not_passed`
+  otherwise. When a scenario clashes with a rule of this repository (a test that may not start a
+  program, a layer it may not reach), or failed in two rounds, it asks for a change of specs with
+  `request_spec_change` or asks the user, instead of trying another way.
 - `python3 tools/public_surface.py crates/<crate>/src` prints a crate's public surface; a changed
   snapshot under `specs/` is a boundary change, not a detail.
 

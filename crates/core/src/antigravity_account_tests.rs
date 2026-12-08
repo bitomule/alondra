@@ -38,6 +38,7 @@ fn every_launch_drops_the_inherited_credentials_and_sets_only_the_accounts_own()
             assert_eq!(env.get("AGY_ADC_AUTH").is_some(), access == Access::CloudProject && key.is_none());
             assert_eq!(env.get("GOOGLE_CLOUD_QUOTA_PROJECT").is_some(), takes_project, "{access:?}");
             assert_eq!(env.get("GOOGLE_CLOUD_LOCATION").is_some(), takes_project, "{access:?}");
+            assert_eq!(env.get("GOOGLE_CLOUD_PROJECT").map(String::as_str), (access == Access::CloudProject).then_some("demo-project"), "{access:?}");
         }
     }
 }
@@ -271,6 +272,12 @@ fn a_pool_whose_reset_passed_has_room_again() {
     let measured = crate::usage::record(None, Provider::Antigravity, &AccountId::default_account(), &reading, 0, "2026-11-22");
     let after_gemini_reset = parse_utc("2030-01-01T12:00:00Z").unwrap();
     assert!(!measured.plan_exhausted(after_gemini_reset), "Gemini's pool reset, so the account has room even with Claude's spent");
+    let spent = parse_usage(&json!({"groups": [{"name": "All Models", "buckets": [
+        {"id": "gemini-4-neon-high", "remaining_fraction": 0, "reset_time": "2030-01-01T00:00:00Z"},
+        {"id": "claude-opus-max", "remaining_fraction": 0, "reset_time": "2030-01-02T00:00:00Z"}]}]})).unwrap();
+    let spent = crate::usage::record(None, Provider::Antigravity, &AccountId::default_account(), &spent, 0, "2026-11-22");
+    assert!(spent.plan_exhausted(parse_utc("2029-12-31T12:00:00Z").unwrap()), "before any reset, every pool ran out");
+    assert!(!spent.plan_exhausted(after_gemini_reset), "once Gemini's pool reset, it has room again though it read nothing left");
 }
 
 // spec: antigravity.accounts/last-account-on
@@ -323,5 +330,20 @@ fn a_gemini_key_is_judged_by_the_status_of_the_answer_alone() {
         (404, KeyVerdict::Unknown), (429, KeyVerdict::Unknown), (500, KeyVerdict::Unknown), (503, KeyVerdict::Unknown),
     ] {
         assert_eq!(KeyVerdict::of_status(status), verdict, "{status}");
+    }
+}
+
+/// The account check and the Antigravity host accept the same agy: `fixtures/antigravity-agents.json`
+/// holds the versions and names, and the host's tests read it too.
+// spec: antigravity.account-check/the-check-and-the-host-accept-the-same-agy
+#[test]
+fn the_check_and_the_host_accept_the_same_agy() {
+    let rules: serde_json::Value = serde_json::from_str(include_str!("../fixtures/antigravity-agents.json")).unwrap();
+    for agent in rules["agents"].as_array().unwrap() {
+        let (version, name) = (agent["version"].as_str().unwrap(), agent["name"].as_str().unwrap());
+        let read = Version::parse(version).unwrap_or_else(|| panic!("{version} is read"));
+        assert_eq!(read.to_string(), agent["reads_as"].as_str().unwrap(), "{version}");
+        let result = if !names_antigravity(name) { "other_agent" } else if !read.supported() { "too_old" } else { "accepted" };
+        assert_eq!(result, agent["result"].as_str().unwrap(), "{version} {name}");
     }
 }

@@ -98,7 +98,7 @@ fn run(s: &mut DomainState, step: &Step, n: usize) {
             let items = ITEMS.iter().enumerate().map(|(index, _)| item(index, true)).collect();
             let head = pr_head(s);
             let actor = agent(s);
-            let _ = exec(s, actor, Command::ReadyForValidation { task_id: "t".into(), head, items, scope: vec![] });
+            let _ = exec(s, actor, Command::ReadyForValidation { task_id: "t".into(), head, items, scope: vec![], unpassed: vec![] });
         }
         Step::TakeOver if task(s).stages.handover.is_some() => {
             let current = generation(s);
@@ -120,7 +120,7 @@ fn run(s: &mut DomainState, step: &Step, n: usize) {
             let actor = agent(s);
             let _ = exec(s, actor, Command::RecordValidation {
                 task_id: "t".into(), subject: it.subject, check: it.kind, verdict, reasoning: Some("Read the test".into()),
-                nearest_wrong: Some("Refunding twice".into()), output: None, evidence: vec![], inputs: it.inputs, listed: None,
+                nearest_wrong: Some("Refunding twice".into()), output: None, evidence: vec![], inputs: it.inputs, listed: None, head: None,
             });
         }
         Step::End => {

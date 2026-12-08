@@ -18,35 +18,35 @@ fn items() -> Vec<ValidationItem> {
     vec![item("billing/unit", ValidationKind::Suite), item("billing.partial/part", ValidationKind::Adequate)]
 }
 fn ready(items: Vec<ValidationItem>) -> Command {
-    Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items, scope: vec!["README.md".into()] }
+    Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items, scope: vec!["README.md".into()], unpassed: vec![] }
 }
-fn record(subject: &str, kind: ValidationKind, verdict: ValidationVerdict) -> Command {
+pub(super) fn record(subject: &str, kind: ValidationKind, verdict: ValidationVerdict) -> Command {
     let judged = kind.judgment() || verdict == ValidationVerdict::Incomplete;
     Command::RecordValidation {
         task_id: "t".into(), subject: subject.into(), check: kind, verdict,
         reasoning: judged.then(|| "The test asserts the refunded amount".into()),
         nearest_wrong: (kind == ValidationKind::Adequate).then(|| "Refunding 10 EUR twice".into()),
         output: (kind == ValidationKind::Suite).then(|| "test result: ok. 12 passed".into()),
-        evidence: vec![], inputs: format!("sha256:{subject}-{}", kind.as_str()), listed: None,
+        evidence: vec![], inputs: format!("sha256:{subject}-{}", kind.as_str()), listed: None, head: None,
     }
 }
-fn validation(s: &DomainState) -> &TaskValidation {
+pub(super) fn validation(s: &DomainState) -> &TaskValidation {
     &s.tasks[&TaskId::from("t")].validation
 }
 fn role(s: &DomainState) -> Option<ExecutionRole> {
     s.tasks[&TaskId::from("t")].stages.role()
 }
-fn handover(s: &DomainState) -> Option<StageHandover> {
+pub(super) fn handover(s: &DomainState) -> Option<StageHandover> {
     s.tasks[&TaskId::from("t")].stages.handover.clone()
 }
 /// The change of role the task owes runs: the current execution ends and `agent` takes over.
-fn hand_over(s: &mut DomainState, agent: &str, generation: u64) {
+pub(super) fn hand_over(s: &mut DomainState, agent: &str, generation: u64) {
     begin(s, &format!("stage-{generation}")).unwrap();
     must(s, Actor::System, Command::RecordHostEnded { task_id: "t".into(), generation: generation - 1, resumes: false, ended_work: vec![], by_alondra: true });
     admit(s, agent, generation);
 }
 /// `implementing`, with the implementer's work ready and a validator at work on round 1.
-fn validating() -> DomainState {
+pub(super) fn validating() -> DomainState {
     let mut s = implementing();
     must(&mut s, node("b"), ready(items()));
     hand_over(&mut s, "c", 3);
@@ -73,7 +73,7 @@ fn the_implementer_hands_its_ready_work_to_a_new_validator_that_owes_every_liste
     let mut s = implementing();
     assert_eq!(role(&s), Some(ExecutionRole::Implementer));
     assert_eq!(exec(&mut s, node("b"), ready(vec![])).unwrap_err().code, "nothing_to_validate", "nothing listed: it delivers as today");
-    let unread = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: items(), scope: vec![] };
+    let unread = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: items(), scope: vec![], unpassed: vec![] };
     assert_eq!(exec(&mut s, node("b"), unread).unwrap_err().code, "worktree_unreadable");
     must(&mut s, node("b"), ready(items()));
     let owed = handover(&s).expect("a validator takes over");

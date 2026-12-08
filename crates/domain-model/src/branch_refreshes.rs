@@ -59,20 +59,25 @@ impl DomainState {
 
     /// Carries what was given at `from` on pull request `pr` of `task` to `to`.
     pub fn move_to_head(&mut self, task: &TaskId, pr: &PrId, from: &str, to: &str) {
-        for interaction in self.interactions.values_mut().filter(|interaction| interaction.scope == (Scope::Task { task_id: task.clone() })) {
-            if let InteractionPayload::Delivery { targets, .. } = &mut interaction.payload {
-                for target in targets {
-                    if let DeliveryTarget::PullRequest { pr_id, head } = target
-                        && pr_id == pr && head == from
-                    {
-                        *head = to.to_owned();
+        let carries_given_head = |targets: &[DeliveryTarget]| targets.iter().any(|target| matches!(target, DeliveryTarget::PullRequest { pr_id, head } if pr_id == pr && head == from));
+        self.interactions.update_where(
+            |_, interaction| {
+                matches!(&interaction.scope, Scope::Task { task_id } if task_id == task)
+                    && matches!(&interaction.payload, InteractionPayload::Delivery { targets, .. } if carries_given_head(targets))
+            },
+            |_, interaction| {
+                if let InteractionPayload::Delivery { targets, .. } = &mut interaction.payload {
+                    for target in targets {
+                        if let DeliveryTarget::PullRequest { pr_id, head } = target
+                            && pr_id == pr && head == from
+                        {
+                            *head = to.to_owned();
+                        }
                     }
                 }
-            }
-        }
-        for authorization in self.merge_authorizations.values_mut().filter(|a| &a.pr_id == pr && a.head == from) {
-            authorization.head = to.to_owned();
-        }
+            },
+        );
+        self.merge_authorizations.update_where(|_, a| &a.pr_id == pr && a.head == from, |_, authorization| authorization.head = to.to_owned());
         if let Some(review) = self.pull_requests.get_mut(pr).and_then(|pr| pr.review.as_mut()) {
             for decision in review.decisions.iter_mut().filter(|decision| decision.head == from) {
                 decision.head = to.to_owned();

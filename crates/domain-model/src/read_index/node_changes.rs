@@ -94,8 +94,8 @@ impl NodeHistory {
         }
         let mut history = previous.node_history.clone();
         history.generation = generation;
-        for (id, row) in &index.live_nodes {
-            if previous.index.live_nodes.get(id) != Some(row) {
+        for (id, row) in index.live_nodes.iter() {
+            if !previous.index.live_nodes.get(id).is_some_and(|before| Arc::ptr_eq(before, row) || before == row) {
                 history.entries.push_back((generation, id.clone()));
             }
         }
@@ -133,7 +133,7 @@ impl ReadSnapshot {
     /// Revision jumps are compared in full; only a gap in retained history requires a reset.
     pub fn build_after(state: Arc<DomainState>, previous: &Self) -> Self {
         if Arc::ptr_eq(&state, &previous.state) { return previous.clone(); }
-        let index = Arc::new(ReadIndex::build(&state));
+        let index = Arc::new(ReadIndex::build_after(&state, &previous.state, &previous.index));
         let node_history = if state.data_epoch == previous.state.data_epoch && state.revision > previous.state.revision {
             NodeHistory::after(previous, &index)
         } else {

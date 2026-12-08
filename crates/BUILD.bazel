@@ -60,6 +60,7 @@ WORKSPACE_MEMBERS = [
     "provider-contract",
     "relay",
     "scenarios",
+    "memory-budget",
     "scenarios-transcript",
     "host",
     "store",

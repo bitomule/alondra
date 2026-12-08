@@ -37,6 +37,14 @@ pub struct World {
     /// The Claude accounts set up in Settings, by id, each signed in: `default` is Claude's own.
     #[serde(default = "World::default_accounts")]
     pub accounts: Vec<String>,
+    /// The Claude accounts read the conversations of their own folder only: none resumes a
+    /// session another one started. By default they all read the same conversations.
+    #[serde(default)]
+    pub separate_conversations: bool,
+    /// The user turned on moving a node to another account when its own runs out. Off by default,
+    /// as on a new Mac.
+    #[serde(default)]
+    pub moving: bool,
     /// The release the daemon runs until an `update` installs this one.
     #[serde(default = "alondra_engine_sdk::sdk_owner::backend::this_release")]
     pub release: String,
@@ -44,6 +52,11 @@ pub struct World {
     /// gives none today.
     #[serde(default)]
     pub context_window: Option<u64>,
+    /// The daemon looks, after every change, for open tasks whose start went wrong and puts them in
+    /// front of the user (`start_retries::react`), as its loop of automatic launches does on a Mac.
+    /// Off by default: a scenario's daemon starts no task by itself, and that loop only runs there.
+    #[serde(default)]
+    pub start_watch: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -85,11 +98,29 @@ pub fn synthetic_png([width, height]: [u32; 2]) -> Vec<u8> {
 }
 
 impl Step {
+    /// The `do` of the step, as a scenario names it.
+    pub fn name(&self) -> String {
+        crate::timing::kind(self).chars().enumerate().fold(String::new(), |mut name, (index, c)| {
+            if c.is_ascii_uppercase() && index > 0 {
+                name.push('_');
+            }
+            name.push(c.to_ascii_lowercase());
+            name
+        })
+    }
+
+    fn one() -> u32 {
+        1
+    }
+
     fn server_error() -> String {
         "server_error".into()
     }
     fn default_account() -> String {
         World::default_account()
+    }
+    fn from_user() -> bool {
+        true
     }
 }
 
@@ -118,8 +149,11 @@ impl Default for World {
             langs: Self::default_langs(),
             repository: Self::default_repository(),
             accounts: Self::default_accounts(),
+            separate_conversations: false,
+            moving: false,
             release: alondra_engine_sdk::sdk_owner::backend::this_release(),
             context_window: None,
+            start_watch: false,
         }
     }
 }
@@ -187,12 +221,21 @@ pub enum Step {
     /// The user sets `key` as the key of the named Antigravity account `account` from the accounts
     /// screen, or removes its key without `key`, as the app does it.
     AntigravityKey { account: String, #[serde(default)] key: Option<String> },
+    /// `codex_node`, on Claude: each host the daemon starts for the task plays the next of
+    /// `transcripts`, whose provider is `claude`. A scenario plays the hosts of one provider.
+    ClaudeNode { task: String, transcripts: Vec<String> },
+    /// The domain refuses the next turn end a host reports, whole: neither the end of the turn nor
+    /// the runtime fact that would record it alone is applied.
+    RefuseTurnEnd,
+    /// `turns` turns of the orchestrator end handled, one after the other: each read every message
+    /// waiting for it, and what it still owes the nodes is settled, as the daemon does after each.
+    OrchestratorTurnEnds { #[serde(default = "Step::one")] turns: u32 },
     /// Something happens on GitHub.
     Github(GithubChange),
     /// The user presses `action` (a verb of the action ids: `merge`, `accept`, `changes`...) on the
     /// card of the presentation, as the app does it from the view.
     Press { presentation: String, action: String, #[serde(default)] text: Option<String>, #[serde(default)] screen: Option<String> },
-    /// The node of `task` starts on Claude, on `account`, as a launch in production starts it: the
+    /// The node of `task` starts on Claude, on `account`, as a launch in production starts it and records the decision to launch it: the
     /// daemon starts its SDK host, which takes the task's first input as a turn. With `model`, the
     /// task runs that model of the account's catalog, as a launch that resolved its selection. With
     /// `stages`, the orchestrator chose stages for the task in its launch plan: the node starts as
@@ -232,11 +275,18 @@ pub enum Step {
     LoginExpired { #[serde(default = "Step::default_account")] account: String },
     /// The user signed in to `account` again.
     LoginRestored { #[serde(default = "Step::default_account")] account: String },
+    /// The weekly limit of `account` refuses every turn on it, and resets `resets_in` from now; its
+    /// usage reading says its week is used up.
+    WeeklyLimit { account: String, resets_in: String },
+    /// The usage reading of `account` says it used `used` (0 to 1) of its week from now on.
+    WeeklyUsage { account: String, used: f64 },
+    /// The user moves `task` to `account` from the task's screen, as `alondra move` does.
+    MoveTask { task: String, account: String },
     /// The process of the SDK host of `task` dies.
     HostExit { task: String },
     /// The user presses `action` (`pause`, `resume`...) that the task's screen offers for `task` or
-    /// its node.
-    PressTask { task: String, action: String },
+    /// its node; `option` picks one of the action's options, as a menu does (`claude/work` of `move_task`).
+    PressTask { task: String, action: String, #[serde(default)] option: Option<String> },
     /// The user sets how many nodes work at once.
     NodeLimit { count: u32 },
     /// The Mac's own disk has `usable` GB from now on, `free` of them free right now (the rest
@@ -249,8 +299,9 @@ pub enum Step {
     /// The node of `task` says it waits for the disk because it could not write `path`, as
     /// `wait_for_machine` does.
     WaitForDisk { task: String, path: String },
-    /// The user writes to the node of `task` from the task's screen of the app.
-    Tell { task: String, text: String },
+    /// The user writes to the node of `task` from the task's screen of the app; with
+    /// `from_user = false`, the orchestrator tells it instead.
+    Tell { task: String, text: String, #[serde(default = "Step::from_user")] from_user: bool },
     /// The node of `task` reads the oldest message the user wrote to it that it has not read, in
     /// the turn it has running: the input that message became must still be waiting.
     ReadMessage { task: String },
@@ -262,10 +313,14 @@ pub enum Step {
     /// run on, and the new daemon takes them over. The hosts of the tasks of `lose` die with it,
     /// and no new host can start for those tasks until `host_can_start`. Those of them also in
     /// `full_disk` die as a full disk left one: their journal ends with their last event twice.
-    Restart { #[serde(default)] lose: Vec<String>, #[serde(default)] full_disk: Vec<String> },
+    /// The hosts of the tasks of `uncertain` live on with their storage marked uncertain.
+    Restart { #[serde(default)] lose: Vec<String>, #[serde(default)] full_disk: Vec<String>, #[serde(default)] uncertain: Vec<String> },
     /// The daemon is replaced by this release, which installs its own host: the hosts the older
     /// release started run on, and the new daemon takes them over or refuses them.
     Update,
+    /// The thread that owns the host of `task` panics, as a fault in its own code does: its host runs
+    /// on, and the step ends once the daemon settled what follows.
+    OwnerPanics { task: String },
     /// A new host can start for `task` again.
     HostCanStart { task: String },
     /// Claude's profile no longer has the history of the sessions of `task`: a host that resumes
@@ -326,6 +381,10 @@ pub enum Step {
     /// worktree, the ledger entry `alondra spec run` and `alondra spec record` would write with
     /// verdict met, and commits it with `message`.
     SpecLedger { task: String, message: String },
+    /// The node of `task` runs `alondra spec run` for every suite the spec engine lists as not
+    /// passed in its worktree, each passing: it writes the entry each run writes and commits them
+    /// with `message`. With every suite passed it writes and commits nothing.
+    SpecRun { task: String, message: String },
     /// The node of `task` writes `files` in its worktree and commits them, with `message`; a file
     /// without text is removed.
     Commit { task: String, files: Vec<ProposedFile>, message: String },
@@ -335,10 +394,15 @@ pub enum Step {
     /// Someone else commits `files` on `main` of the remote of the repository of `task`, with
     /// `message`, and with the ledger entries `ledger` says: `owed`, those the spec engine owes on
     /// `main` after `files`; `task`, those the worktree of `task` holds that `main` does not, each
-    /// written as `main` writes it, with a line of its own on top.
+    /// written as `main` writes it, with a line of its own on top; `own`, the same entries with
+    /// every fingerprint replaced by one that only `main` recorded.
     OriginCommit { task: String, #[serde(default)] files: Vec<ProposedFile>, message: String, #[serde(default)] ledger: Option<MainLedger> },
     /// The worktree of `task` moves to the revision `to` without moving any PR.
     Checkout { task: String, to: String },
+    /// The node of `task` fetches `main` from the remote of its repository and merges it into its
+    /// worktree with a merge commit, with `message`. A conflict in the specs ledger takes `main`'s
+    /// entry, as the repository's rule says; any other conflict fails the step.
+    MergeMain { task: String, message: String },
     /// The node of `task` asks permission to run `command` in Bash from `cwd`, a folder of the
     /// task's worktree (its top when absent), as Claude Code asks; `request` names the request.
     Permission { task: String, request: String, command: String, #[serde(default)] cwd: Option<String> },
@@ -358,6 +422,7 @@ pub enum Step {
 pub enum MainLedger {
     Owed,
     Task,
+    Own,
 }
 
 #[derive(Debug, Deserialize)]
@@ -389,6 +454,8 @@ pub enum GithubChange {
     Conflict { number: u64 },
     /// The PR's conflicts are resolved: nothing the base requires is missing.
     Resolve { number: u64 },
+    /// The account spends GitHub's rate limit: GitHub refuses every call for `lasts`, a duration.
+    RateLimit { lasts: String },
 }
 
 #[derive(Debug, Deserialize)]
@@ -420,6 +487,8 @@ pub enum Expect {
     /// The calls Alondra made to GitHub that change something, in order, as `gh` is typed.
     GhCalls { calls: Vec<String> },
     PrMergedInto { pr: u64, branch: String },
+    /// The calls that read pull requests GitHub got since the case started: at least `min`, at most `max`.
+    GithubReads { min: u64, max: u64 },
     /// Pull request `pr` of `repository` is `state` (`open`, `closed` or `merged`) on GitHub.
     PrStateIn { repository: String, pr: u64, state: alondra_domain_model::PrState },
     /// The searches of open PRs and reads of their branches the daemon made, in order.
@@ -443,6 +512,14 @@ pub enum Expect {
     NoPushes { #[serde(default)] delivery: Option<String> },
     /// The last icon badge pushed since the last checkpoint (the checkpoint sets `pushes`) is `count`.
     Badge { count: u64 },
+    /// The user's inbox (the home's «Waiting for You») holds no card.
+    NoUserCard,
+    /// No card whose id starts with `prefix` was ever opened, not even one withdrawn since:
+    /// `host-lost` is the card that tells the user a session could not be resumed.
+    NoCardOpened { prefix: String },
+    /// The orchestrator has a case open (or, with `open = false`, none) to settle how the stopped
+    /// node of `task` goes on: a card only it reads.
+    StallCase { task: String, #[serde(default = "Expect::shown")] open: bool },
     /// The view `screen` as the iOS app reads it in English shows (or, with `present = false`, does
     /// not show) this text.
     ViewShows { screen: String, text: String, #[serde(default = "Expect::shown")] present: bool },
@@ -455,7 +532,8 @@ pub enum Expect {
     WorktreeFile { task: String, path: String, #[serde(default)] text: Option<String>, #[serde(default)] png: Option<[u32; 2]> },
     /// How many SDK hosts the daemon started for `task`, how many of them run now, and how many
     /// Claude sessions they held between them. Without `started`, any number of starts holds.
-    Hosts { task: String, #[serde(default)] started: Option<usize>, running: usize, sessions: usize },
+    /// With `last_account`, the last host started for `task` ran on that account.
+    Hosts { task: String, #[serde(default)] started: Option<usize>, running: usize, sessions: usize, #[serde(default)] last_account: Option<String> },
     /// The first request of the last host started for `task` wrote at most `max` tokens to the
     /// prompt cache.
     CacheWritten { task: String, max: u64 },
@@ -494,7 +572,8 @@ impl Scenario {
         parse_duration(&scenario.max_virtual)?;
         for step in &scenario.steps {
             match step {
-                Step::Advance { by } => drop(parse_duration(by)?),
+                Step::Advance { by } | Step::WeeklyLimit { resets_in: by, .. } => drop(parse_duration(by)?),
+                Step::Github(GithubChange::RateLimit { lasts }) => drop(parse_duration(lasts)?),
                 Step::Rest { max } => drop(parse_duration(max)?),
                 _ => {}
             }

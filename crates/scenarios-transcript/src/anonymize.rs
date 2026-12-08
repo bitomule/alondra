@@ -208,6 +208,7 @@ pub fn header_of(frames: &[Value], provider: &str, scenario: &str, captured_at: 
         captured_at: captured_at.to_owned(),
         scenario: scenario.to_owned(),
         origin: Origin::PortedIncident,
+        reports_state: hello.and_then(|hello| hello["body"]["capabilities"].as_array()).is_some_and(|announced| announced.iter().any(|capability| capability == "host_state")),
     }
 }
 

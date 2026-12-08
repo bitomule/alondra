@@ -15,17 +15,12 @@ use crate::views::observation::{Observation as ViewObservation, Metric};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-pub(crate) type Viewed<'a> = Pin<Box<dyn Future<Output = Option<Value>> + Send + 'a>>;
-
-/// `gh pr view --json`, behind a pointer so a test can answer for GitHub.
-pub trait PrView: Send + Sync + 'static {
-    fn view<'a>(&'a self, url: &'a str) -> Viewed<'a>;
-}
+pub use alondra_engine_ports::github::{PrView, ViaGh};
+#[cfg(test)]
+pub(crate) use alondra_engine_ports::github::Viewed;
 
 /// GitHub as a test sets it: `None` is GitHub not answering.
 #[cfg(test)]
@@ -53,15 +48,6 @@ impl PrView for FakePrView {
             view
         });
         Box::pin(async move { view })
-    }
-}
-
-/// Any `Gh` as the view of pull requests: the registered GitHub, or a scenario's whole GitHub.
-pub struct ViaGh<G: ?Sized>(pub Arc<G>);
-
-impl<G: alondra_engine_ports::github::Gh + Send + Sync + ?Sized + 'static> PrView for ViaGh<G> {
-    fn view<'a>(&'a self, url: &'a str) -> Viewed<'a> {
-        self.0.view(url)
     }
 }
 
@@ -320,21 +306,14 @@ impl PrDetails {
         if cache.entries.len() != before { cache.changes += 1; }
     }
 
+    /// Reads again the pull requests Alondra follows: one call per repository when the source
+    /// reads a repository's pull requests together, otherwise one per pull request.
     pub(crate) async fn refresh(&self, state: &DomainState, source: &dyn PrView) {
         let _refresh = self.refresh.lock().await;
         self.keep_only(state);
-        let pending = Mutex::new(state.pull_requests.values().filter(|pr| pr.is_tracked() && pr.state == PrState::Open));
-        let read = || async {
-            loop {
-                let Some(pr) = pending.lock_or_recover("the pull request refresh").next() else { break };
-                let request = self.begin(&pr.id.0);
-                let url = alondra_engine_ports::github::pr_url(&pr.host, &pr.repository, pr.number);
-                if let Some(view) = source.view(&url).await {
-                    self.complete(&pr.id.0, request, parse(&pr.id.0, pr.number, &view));
-                }
-            }
-        };
-        tokio::join!(read(), read());
+        alondra_engine_ports::github::refresh_details(state, source, |pr| self.begin(&pr.id.0), |pr, request, view| {
+            self.complete(&pr.id.0, request, parse(&pr.id.0, pr.number, &view));
+        }).await;
     }
 }
 

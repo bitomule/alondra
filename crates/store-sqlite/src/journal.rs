@@ -126,6 +126,9 @@ impl Journal for DomainStore {
     fn finish_message(&mut self, attempt_id: i64, version: u64, state: alondra_core::delivery::State, reason: Option<&str>) -> Result<bool> { DomainStore::finish_message(self, attempt_id, version, state, reason) }
     fn fold_ended_tasks(&mut self, limit: usize) -> Result<usize> { DomainStore::fold_ended_tasks(self, limit) }
     fn record_ended_tasks(&mut self, limit: usize) -> Result<usize> { DomainStore::record_ended_tasks(self, limit) }
+    fn summarize_ended_journals(&mut self, now: i64, limit: usize) -> std::result::Result<(usize, usize), StoreError> {
+        DomainStore::summarize_ended_journals(self, now, limit).map(|pass| (pass.tasks, pass.events))
+    }
     fn forget_auto_launch(&mut self, task_id: &TaskId) -> Result<()> { DomainStore::forget_auto_launch(self, task_id) }
     fn forget_inherited_worktree(&mut self, agent_id: &str) -> Result<()> { DomainStore::forget_inherited_worktree(self, agent_id) }
     fn forget_planless_blocks(&mut self) -> Result<usize> { DomainStore::forget_planless_blocks(self) }
@@ -161,7 +164,7 @@ impl Journal for DomainStore {
     fn public_task_context(&self, task: &TaskId, after: Option<&alondra_store::ContextRef>, limit: usize) -> Result<alondra_store::ContextPage> { DomainStore::public_task_context(self, task, after, limit) }
     fn read_mark(&self) -> Result<(u64, Revision)> { DomainStore::read_mark(self) }
     fn read_cursor(&self) -> Result<alondra_engine_ports::journal::ReadCursor> { DomainStore::read_cursor(self) }
-    fn reclaim_space(&self, pages: u32) -> Result<()> { DomainStore::reclaim_space(self, pages) }
+    fn reclaim_space(&self, pages: u32) -> Result<bool> { DomainStore::reclaim_space(self, pages) }
     fn reconcile_orchestrator_batch(&mut self, run: &str, continuation: bool) -> Result<()> { DomainStore::reconcile_orchestrator_batch(self, run, continuation) }
     fn record_allowed_rule(&self, rule: &records::AllowedRule) -> Result<()> { DomainStore::record_allowed_rule(self, rule) }
     fn record_batch_report(&mut self, run: &str, cursor: u64, evidence: &[u8], report: &BatchReport) -> Result<()> { DomainStore::record_batch_report(self, run, cursor, evidence, report) }

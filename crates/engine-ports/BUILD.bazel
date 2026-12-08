@@ -25,7 +25,7 @@ port_crate(
     crate_name = "alondra_engine_ports",
     version = VERSION,
     deps = all_crate_deps(normal = True) + WORKSPACE_DEPS,
-    test_visibility = ["//crates/engine-doubles:__pkg__"],
+    test_visibility = ["//crates/memory-budget:__pkg__", "//crates/engine-doubles:__pkg__"],
 )
 
 low_opt_rust_test(
@@ -92,6 +92,16 @@ filegroup(
     srcs = [
         "src/branch_refresh.rs",
         "src/registry.rs",
+    ],
+    visibility = ["//:__pkg__"],
+)
+
+filegroup(
+    name = "github_reads_files",
+    srcs = [
+        "src/github_limit.rs",
+        "src/github.rs",
+        "src/lib.rs",
     ],
     visibility = ["//:__pkg__"],
 )

@@ -1,0 +1,321 @@
+//! A HOME of the size and shape of a real one: its domain database, written straight into the
+//! tables the domain loads from, so building 2,300 tasks does not cost 2,300 commands.
+use crate::test_support::Directory;
+use alondra_domain_model::{LaunchPlan, LifecycleRecord, TaskId};
+use alondra_store::{AuthorityScope, LifecycleTransaction};
+use alondra_store_sqlite::DomainStore;
+use alondra_domain_model::{Actor, Command};
+use alondra_store_sqlite::testing::{execute, save_journal};
+use rusqlite::{Transaction, TransactionBehavior, params};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::path::{Path, PathBuf};
+
+/// The number the ids of what a HOME's tasks did start from: far above any revision a test commits at,
+/// as the ids the domain makes are numbered by revision.
+const LATER: usize = 1_000_000;
+
+pub const DAY: i64 = 24 * 60 * 60 * 1000;
+/// The moment the HOME is taken at: its ended tasks ended between 8 and 30 days before.
+pub const NOW: i64 = 1_800_000_000_000;
+
+/// How big a HOME is.
+#[derive(Clone, Copy)]
+pub struct Shape {
+    pub tasks: usize,
+    pub running: usize,
+    pub ended_events: usize,
+    pub busiest_events: usize,
+    pub running_events: usize,
+    pub cards: usize,
+    pub validations: usize,
+    pub validation_bytes: usize,
+    pub outputs: usize,
+    pub output_bytes: usize,
+    /// The nodes the HOME has known, most of them of tasks long ended.
+    pub agents: usize,
+    /// How many ended tasks still name their node.
+    pub ended_with_node: usize,
+    /// When the n-th ended task ended.
+    pub ended_at: fn(usize) -> i64,
+}
+
+/// Between 8 and 30 days before `NOW`.
+pub fn some_weeks_ago(n: usize) -> i64 {
+    NOW - (8 + (n % 22) as i64) * DAY
+}
+
+/// A HOME after months of use: 2,300 tasks, 60 of them running, 396,000 journal events.
+pub const REALISTIC: Shape = Shape {
+    tasks: 2_300,
+    running: 60,
+    ended_events: 374_000,
+    busiest_events: 110_000,
+    running_events: 22_000,
+    cards: 8_000,
+    validations: 1_500,
+    validation_bytes: 40_000,
+    outputs: 240_000,
+    output_bytes: 1_500,
+    agents: 19_356,
+    ended_with_node: 1_700,
+    ended_at: some_weeks_ago,
+};
+
+/// A HOME with the same kinds of tasks, 100 of them.
+pub const SMALL: Shape = Shape {
+    tasks: 100,
+    running: 60,
+    ended_events: 4_000,
+    busiest_events: 300,
+    running_events: 400,
+    cards: 40,
+    validations: 10,
+    validation_bytes: 40_000,
+    outputs: 100,
+    output_bytes: 1_500,
+    agents: 840,
+    ended_with_node: 30,
+    ended_at: some_weeks_ago,
+};
+
+/// A domain database in a folder removed with it.
+pub struct Home {
+    directory: Directory,
+}
+
+impl Home {
+    pub fn empty() -> Self {
+        let directory = Directory::new();
+        std::fs::DirBuilder::new().mode(0o700).create(&*directory).expect("the HOME's folder");
+        std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(directory.join("service-home.lock")).expect("the HOME's lock");
+        Self { directory }
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.directory
+    }
+
+    pub fn database(&self) -> PathBuf {
+        alondra_engine_ports::journal::active_path(self.path())
+    }
+
+    /// The HOME with the realistic `shape`.
+    pub fn built(shape: &Shape) -> Self {
+        let home = Self::empty();
+        alondra_foundation::durability::relax();
+        let mut store = DomainStore::open(&home.database(), &alondra_domain_rules::Rules).unwrap();
+        foundation(&mut store);
+        fill(&mut store, shape);
+        drop(store);
+        home
+    }
+
+    /// Another HOME holding the same database.
+    pub fn copy(&self) -> Self {
+        let copy = Self::empty();
+        for entry in std::fs::read_dir(self.path()).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_name() != "service-home.lock" {
+                std::fs::copy(entry.path(), copy.path().join(entry.file_name())).unwrap();
+            }
+        }
+        copy
+    }
+}
+
+/// The task takes `state` at `at`, as a command committed then would have left it in its history.
+pub fn record_state(connection: &rusqlite::Connection, task: &str, state: &str, at: i64) {
+    let (epoch, revision): (String, i64) = connection
+        .query_row("SELECT data_epoch,revision+1 FROM command_audit ORDER BY revision DESC LIMIT 1", [], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap();
+    let command = format!("state-{revision}");
+    connection
+        .execute("INSERT INTO semantic_receipts(actor,command_id,data_epoch,digest,result) VALUES('system',?1,?2,zeroblob(32),'{}')", params![command, epoch])
+        .unwrap();
+    connection
+        .execute("INSERT INTO command_audit(revision,actor,command_id,data_epoch,command,at) VALUES(?1,'system',?2,?3,'{}',?4)", params![revision, command, epoch, at])
+        .unwrap();
+    connection.execute("INSERT INTO task_history(revision,task_id,state,summary) VALUES(?1,?2,?3,'')", params![revision, task, state]).unwrap();
+    connection.execute("UPDATE domain_meta SET revision=max(revision,?1) WHERE singleton=1", [revision]).unwrap();
+}
+
+/// The request and the agent every task of the HOME belongs to.
+fn foundation(store: &mut DomainStore) {
+    let orchestrator = Actor::Orchestrator { generation: 0 };
+    execute(store, &orchestrator, "request", Command::CreateRequest {
+        request_id: "request-1".into(),
+        body: "Do useful work".into(),
+        auto_merge: false,
+        maintenance: false,
+        message: false,
+    });
+    execute(store, &Actor::System, "agent", Command::RegisterAgent { agent_id: "agent-1".into(), name: "Fixture".into(), at: 0 });
+}
+
+fn fill(store: &mut DomainStore, shape: &Shape) {
+    let epoch = store.load().unwrap().data_epoch.clone();
+    let ended = shape.tasks - shape.running;
+    let ended_id = |n: usize| TaskId::from(format!("ended-{n}").as_str());
+    let running_id = |n: usize| TaskId::from(format!("running-{n}").as_str());
+
+    let tx = Transaction::new_unchecked(&store.conn, TransactionBehavior::Deferred).unwrap();
+    let epoch_text: String = tx.query_row("SELECT data_epoch FROM command_audit ORDER BY revision DESC LIMIT 1", [], |row| row.get(0)).unwrap();
+    let plan = serde_json::to_string(&LaunchPlan::new("node", "/tmp")).unwrap();
+    let others = ended.saturating_sub(1).max(1);
+    let (base, extra) = (shape.ended_events.saturating_sub(shape.busiest_events) / others, shape.ended_events.saturating_sub(shape.busiest_events) % others);
+    for n in 0..shape.agents {
+        tx.execute("INSERT INTO agents(id,name,phase,since) VALUES(?1,?2,'{\"kind\":\"closed\"}',0)", params![format!("node-{n}"), format!("Node {n}")]).unwrap();
+    }
+    for n in 0..ended {
+        let id = ended_id(n);
+        tx.execute(
+            "INSERT INTO tasks(id,request_id,agent_id,title,state,revision,started,review_prs,archived) VALUES(?1,'request-1',?2,?3,'cancelled',0,1,1,1)",
+            params![id.0, (n < shape.ended_with_node).then(|| format!("node-{n}")), format!("Ended task {n}")],
+        )
+        .unwrap();
+        tx.execute("INSERT INTO task_launch_plans(task_id,plan,at) VALUES(?1,?2,0)", params![id.0, plan]).unwrap();
+        let rows = if n == 0 { shape.busiest_events } else { base + usize::from(n <= extra) };
+        insert_ended_journal(&tx, &epoch_text, &id, rows);
+    }
+    for n in 0..shape.running {
+        let id = running_id(n);
+        tx.execute(
+            "INSERT INTO tasks(id,request_id,agent_id,title,state,revision,started,review_prs,archived) VALUES(?1,'request-1','agent-1',?2,'running',0,1,1,0)",
+            params![id.0, format!("Running task {n}")],
+        )
+        .unwrap();
+    }
+    let mut journal = LifecycleTransaction::attach(tx, AuthorityScope::new(epoch.clone()).unwrap()).unwrap();
+    let per_running = shape.running_events / shape.running.max(1);
+    for n in 0..shape.running {
+        let id = running_id(n);
+        save_journal(&mut journal, &id, &running_journal(&id, per_running), 0).unwrap();
+    }
+    journal.commit().unwrap();
+
+    let tx = store.conn.transaction().unwrap();
+    for n in 0..ended {
+        record_state(&tx, &ended_id(n).0, "cancelled", (shape.ended_at)(n));
+    }
+    insert_cards(&tx, shape, ended);
+    insert_validations(&tx, shape, ended);
+    insert_outputs(&tx, shape, ended);
+    tx.execute("UPDATE domain_meta SET revision=max(revision,(SELECT max(revision) FROM command_audit),?1) WHERE singleton=1", [shape.cards as i64 + 1]).unwrap();
+    tx.commit().unwrap();
+}
+
+/// The task's journal as rows: planned, then cancelled, drained and reopened as many times as
+/// `rows` has room for, told as many times as the rest asks for, and cancelled and drained once
+/// more. The task ended as many times as it was reopened.
+fn insert_ended_journal(tx: &Transaction<'_>, epoch: &str, task: &TaskId, rows: usize) {
+    let initial = format!("input:{task}:0");
+    tx.execute("INSERT INTO lifecycle_tasks(task_id,epoch,initial_input,revision) VALUES(?1,?2,?3,?4)", params![task.0, epoch, initial, rows as i64]).unwrap();
+    let mut input = tx.prepare_cached("INSERT INTO lifecycle_inputs(task_id,input_id,body) VALUES(?1,?2,NULL)").unwrap();
+    let mut event = tx.prepare_cached("INSERT INTO lifecycle_events(task_id,revision,command_id,event) VALUES(?1,?2,?3,?4)").unwrap();
+    input.execute(params![task.0, initial]).unwrap();
+    let finish = |cleanup: &str| format!(r#"{{"kind":"finish","data":{{"intent":{{"kind":"cancel"}},"cleanup":"{cleanup}","post_merge":null}}}}"#);
+    let drain = |cleanup: &str| format!(r#"{{"kind":"drain_observed","data":{{"obligation":{{"kind":"cleanup","data":"{cleanup}"}}}}}}"#);
+    let cycles = rows.saturating_sub(2) / 3;
+    let told = rows.saturating_sub(2) % 3;
+    let mut revision = 0_i64;
+    let mut write = |json: String, new_input: Option<String>| {
+        revision += 1;
+        event.execute(params![task.0, revision, format!("lifecycle-{revision}"), json]).unwrap();
+        if let Some(new_input) = new_input {
+            input.execute(params![task.0, new_input]).unwrap();
+        }
+    };
+    for cycle in 0..cycles {
+        let cleanup = format!("cleanup:{task}:{}", LATER + cycle);
+        let reopened = format!("input:{task}:{}", LATER + cycle);
+        write(finish(&cleanup), None);
+        write(drain(&cleanup), None);
+        write(format!(r#"{{"kind":"reopen","data":{{"input":"{reopened}"}}}}"#), Some(reopened));
+    }
+    for n in 0..told {
+        let told_input = format!("input:{task}:{}", LATER + cycles + n);
+        write(format!(r#"{{"kind":"tell","data":{{"input":"{told_input}"}}}}"#), Some(told_input));
+    }
+    let cleanup = format!("cleanup:{task}:{}", LATER + cycles);
+    write(finish(&cleanup), None);
+    write(drain(&cleanup), None);
+}
+
+fn running_journal(task: &TaskId, events: usize) -> Vec<LifecycleRecord> {
+    let mut records = vec![LifecycleRecord::Planned { input: format!("input:{task}:0") }, LifecycleRecord::Admitted { node: "agent-1".into(), execution: None }, LifecycleRecord::ResourceAvailable];
+    records.extend((0..events.saturating_sub(2)).map(|n| LifecycleRecord::Told {
+        input: format!("input:{task}:{}", LATER + n),
+        text: Some("Alondra could not close this session yet: no host could take over its session".into()),
+        answers: None,
+    }));
+    records
+}
+
+fn insert_cards(tx: &Transaction<'_>, shape: &Shape, ended: usize) {
+    let body = "What the node measured, line after line of it. ".repeat(26);
+    let mut insert = tx
+        .prepare(
+            "INSERT INTO interactions(id,scope_kind,task_id,author_kind,recipient_kind,body,blocking,kind,revision,ordering,card) \
+             VALUES(?1,'task',?2,'system','user',?3,0,'information',1,?4,?5)",
+        )
+        .unwrap();
+    for n in 0..shape.cards {
+        let card = format!(r#"{{"kind":"know","need":"Read notice {n}","why":""}}"#);
+        insert.execute(params![format!("card-{n}"), format!("ended-{}", n % ended), body, n as i64 + 1, card]).unwrap();
+    }
+}
+
+fn insert_validations(tx: &Transaction<'_>, shape: &Shape, ended: usize) {
+    let validation = validation_of(shape.validation_bytes);
+    let mut insert = tx.prepare("INSERT INTO task_validations(task_id,validation) VALUES(?1,?2)").unwrap();
+    for n in 0..shape.validations {
+        insert.execute(params![format!("ended-{}", n % ended), validation]).unwrap();
+    }
+}
+
+fn validation_of(bytes: usize) -> String {
+    let head = "d".repeat(40);
+    let mut items = vec![];
+    let mut size = 0;
+    while size < bytes {
+        let n = items.len();
+        let item = format!(r#"{{"subject":"component-{n}/suite-{n}","kind":"suite","inputs":"sha256:{n:064x}","state":"met"}}"#);
+        size += item.len() + 1;
+        items.push(item);
+    }
+    format!(r#"{{"rounds":[{{"number":1,"head":"{head}","implemented":"{head}","items":[{}],"state":"delivered"}}]}}"#, items.join(","))
+}
+
+fn insert_outputs(tx: &Transaction<'_>, shape: &Shape, ended: usize) {
+    let holders = ended.min(shape.outputs).max(1);
+    let mut counts = vec![0_usize; holders];
+    for n in 0..shape.outputs {
+        counts[n % holders] += 1;
+    }
+    for (holder, items) in counts.into_iter().enumerate() {
+        add_outputs(tx, &format!("ended-{holder}"), items, shape.output_bytes);
+    }
+}
+
+/// `items` saved tool outputs of `bytes` each for `task`, after the ones it has.
+pub fn add_outputs(connection: &rusqlite::Connection, task: &str, items: usize, bytes: usize) {
+    let content = "The output of a tool the node ran, line after line of it. ".repeat(bytes / 58 + 1);
+    let content = &content[..bytes];
+    let held: i64 = connection.query_row("SELECT coalesce(max(cursor),0) FROM task_context_items WHERE task_id=?1", [task], |row| row.get(0)).unwrap();
+    let mut insert = connection
+        .prepare_cached(
+            "INSERT INTO task_context_items(task_id,generation,cursor,native_id,source,content,omitted_bytes,digest) \
+             VALUES(?1,1,?2,?3,'tool',?4,0,zeroblob(32))",
+        )
+        .unwrap();
+    for n in 1..=items as i64 {
+        insert.execute(params![task, held + n, format!("call-{}", held + n), content]).unwrap();
+    }
+    connection
+        .execute(
+            "INSERT INTO task_context_usage(task_id,items,bytes) VALUES(?1,?2,?3) \
+             ON CONFLICT(task_id) DO UPDATE SET items=items+excluded.items,bytes=bytes+excluded.bytes",
+            params![task, items as i64, (items * bytes) as i64],
+        )
+        .unwrap();
+}

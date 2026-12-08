@@ -167,10 +167,11 @@ impl CommitReadings {
 
 pub(crate) fn stamp_with(port: &dyn SpecWorktrees, readings: &CommitReadings, state: &DomainState, command: &mut Command, tips: &Tips) -> Result<(), DomainError> {
     match command {
-        Command::ReadyForValidation { task_id, head, items, scope } => {
+        Command::ReadyForValidation { task_id, head, items, scope, unpassed } => {
             head.clear();
             items.clear();
             scope.clear();
+            unpassed.clear();
             let Some(root) = port.own(state, task_id) else { return Ok(()) };
             let Some(task) = state.tasks.get(task_id) else { return Ok(()) };
             if let Some(message) = state.unwritten_specs(task_id) {
@@ -202,21 +203,29 @@ pub(crate) fn stamp_with(port: &dyn SpecWorktrees, readings: &CommitReadings, st
                     "These files of the ledger match nothing the specs hold, and a delivery refuses them: {}. Remove them, commit, and call ready_for_validation again.", stray.join(", "))));
             }
             *head = commit.clone();
+            *unpassed = report.items.iter().filter(|item| item.kind == engine::Kind::Suite && item.state != engine::State::Valid).map(|item| item.subject.clone()).collect();
             let before = base.as_ref().and_then(|base| readings.read(port, &root, base).ok());
             *items = state.to_validate(task_id, owed_items(project, report), &spec_reading::branch_ledger(project, report, before.as_ref().and_then(|before| before.project())));
             if let Some(changed) = changed {
                 *scope = outside(project, task, &changed);
             }
         }
-        Command::RecordValidation { task_id, subject, check: kind, inputs, listed, .. } => {
+        Command::RecordValidation { task_id, subject, check: kind, inputs, listed, head, .. } => {
             inputs.clear();
             *listed = None;
-            let Some(round) = state.tasks.get(task_id).and_then(|task| task.validation.current()).filter(|round| round.state == RoundState::Validating) else { return Ok(()) };
+            *head = None;
+            let Some(task) = state.tasks.get(task_id) else { return Ok(()) };
+            let Some(round) = task.validation.current().filter(|round| round.state == RoundState::Validating) else { return Ok(()) };
             let Some(root) = port.own(state, task_id) else { return Ok(()) };
-            let reading = readings.read(port, &root, &round.head).map_err(unreadable)?;
+            let follows = followed(port, readings, &root, state, task, round, tips);
+            let at = follows.clone().unwrap_or_else(|| round.head.clone());
+            let reading = readings.read(port, &root, &at).map_err(unreadable)?;
             if let Ok(Some((project, report))) = &reading.0 {
                 *inputs = project.fingerprint(subject.trim(), kind.engine()).unwrap_or_default();
-                let task = state.tasks.get(task_id).expect("its round was read above");
+                if follows.is_some() {
+                    *head = follows;
+                    return Ok(());
+                }
                 let before = ledger_base(port, &root, state, task, &round.head, tips)?.and_then(|base| readings.read(port, &root, &base).ok());
                 *listed = Some(state.to_validate(task_id, owed_items(project, report), &spec_reading::branch_ledger(project, report, before.as_ref().and_then(|before| before.project()))));
             }
@@ -224,6 +233,24 @@ pub(crate) fn stamp_with(port: &dyn SpecWorktrees, readings: &CommitReadings, st
         _ => {}
     }
     Ok(())
+}
+
+/// The commit the validator's worktree is on when the round follows it there: it brought in files
+/// from the base, and differs from the commit the implementer handed over only by those and by the
+/// ledgers, as the delivery compares them. A commit that only adds the ledger is not followed.
+/// What the engine lists there is not read: its ledger may already hold the round's entries, so the
+/// round keeps its items and each takes the fingerprint recorded on that commit. `None` keeps the round's commit, also when anything cannot be read.
+fn followed(port: &dyn SpecWorktrees, readings: &CommitReadings, root: &std::path::Path, state: &DomainState, task: &Task, round: &alondra_domain_model::ValidationRound, tips: &Tips) -> Option<String> {
+    let commit = port.head_commit(root).ok().filter(|commit| *commit != round.implemented)?;
+    let ledger = spec_reading::ledger_dir(readings.read(port, root, &commit).ok()?.project()?);
+    let tip = match state.open_prs(task).next().and_then(|pr| tips.get(&pr.id)) {
+        Some(github) => github.tip.clone(),
+        None => port.base_commit(root, &commit).ok()?,
+    };
+    let ledgers = [ledger, spec_reading::DONE_CHECK_LEDGER.to_owned()];
+    let brought = !spec_reading::changed_since_handed(port, root, &round.implemented, &commit, None, &ledgers).ok()?.is_empty();
+    let own = spec_reading::changed_since_handed(port, root, &round.implemented, &commit, Some(&tip), &ledgers).ok()?;
+    (brought && own.is_empty()).then_some(commit)
 }
 
 /// The commit the branch's ledger is compared with, as the delivery of `commit` compares it. With
@@ -782,7 +809,12 @@ mod tests {
         let head = implemented(&repo);
         let state = blocked_then_implementer(&repo, &head);
         let delivered_commit = repo.commit('2', ledger_for(&repo, &head).with("specs/billing/notes.feature", NOTES));
-        let state = presented(&repo, state, &delivered_commit, "result-1");
+        let mut state = presented(&repo, state, &delivered_commit, "result-1");
+        let records = &mut state.tasks.get_mut(&TaskId::from("t")).unwrap().validation.records;
+        for subject in ["billing.partial/part", "billing.partial/alone"] {
+            records.push(ValidationRecord { subject: subject.into(), kind: ValidationKind::Adequate, inputs: "sha256:an-older-commit".into(), verdict: ValidationVerdict::Unmet, round: 2, generation: 5,
+                reasoning: Some("Saved at another fingerprint".into()), nearest_wrong: None, output: None, evidence: vec![], revision: 2 });
+        }
         *repo.gone.lock().unwrap() = true;
         *repo.no_base.lock().unwrap() = true;
 
@@ -967,7 +999,7 @@ mod tests {
     fn told_outside(repo: &Repo, task: Task, paths: &[(&str, String)]) -> Vec<String> {
         let tree = paths.iter().fold(repo.tree(&sha('0')), |tree, (path, text)| tree.with(path, text));
         repo.commit('1', tree);
-        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec!["an agent's guess".into()] };
+        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec!["an agent's guess".into()], unpassed: vec![] };
         stamp_with(repo, &CommitReadings::default(), &state_with(task), &mut command, &Tips::new()).expect("the work is handed over");
         let Command::ReadyForValidation { scope, .. } = command else { unreachable!() };
         scope
@@ -1036,7 +1068,7 @@ mod tests {
         let repo = Repo::new(base());
         let head = implemented(&repo);
         let state = state_with(task(ExecutionRole::Implementer));
-        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: "an agent's guess".into(), items: vec![], scope: vec![] };
+        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: "an agent's guess".into(), items: vec![], scope: vec![], unpassed: vec![] };
         repo.dirty.lock().unwrap().push("crates/billing/src/lib.rs".into());
         assert_eq!(stamp_with(&repo, &CommitReadings::default(), &state, &mut command, &Tips::new()).unwrap_err().code, "uncommitted_work", "a validator checks a commit");
         repo.dirty.lock().unwrap().clear();
@@ -1049,6 +1081,74 @@ mod tests {
         assert!(items.iter().all(|item| Some(item.inputs.clone()) == project.fingerprint(&item.subject, item.kind.engine())));
     }
 
+    /// What `ready_for_validation` on the head of `repo` is stamped with: the suites without a pass
+    /// and the items it lists.
+    fn stamped(repo: &Repo) -> (Vec<String>, Vec<(String, ValidationKind)>) {
+        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec!["an agent's guess".into()] };
+        stamp_with(repo, &CommitReadings::default(), &state_with(task(ExecutionRole::Implementer)), &mut command, &Tips::new()).unwrap();
+        let Command::ReadyForValidation { unpassed, items, .. } = command else { unreachable!() };
+        (unpassed, items.into_iter().map(|item| (item.subject, item.kind)).collect())
+    }
+
+    /// The entry `alondra spec run billing --suite unit` writes on `commit`, committed as `name`.
+    fn suite_run(repo: &Repo, commit: &str, name: char) -> String {
+        let tree = repo.tree(commit);
+        let entry = engine::load(&tree).unwrap().suite_passed("billing", "unit").unwrap();
+        repo.commit(name, tree.with_bytes(&entry.path, entry.bytes))
+    }
+
+    // spec: task-flow.suites-before-validation/refused-while-a-suite-has-no-pass
+    #[test]
+    fn a_commit_without_a_pass_of_a_suite_is_stamped_with_that_suite() {
+        let repo = Repo::new(base());
+        implemented(&repo);
+
+        let (unpassed, _) = stamped(&repo);
+
+        assert_eq!(unpassed, ["billing/unit"]);
+    }
+
+    // spec: task-flow.suites-before-validation/every-suite-named-at-once
+    #[test]
+    fn a_commit_is_stamped_with_every_suite_without_a_pass_at_once() {
+        let two_suites = format!("{BOUNDARY}\n[[suite]]\nid = \"wide\"\nrun = [\"true\"]\ntests = [\"crates/billing/wide/*.rs\"]\n");
+        let repo = Repo::new(base().with("specs/billing/boundary.toml", &two_suites).with("crates/billing/wide/all.rs", "#[test]\nfn all() {}\n"));
+        let c1 = implemented(&repo);
+
+        assert_eq!(stamped(&repo).0, ["billing/unit", "billing/wide"]);
+        suite_run(&repo, &c1, '2');
+        assert_eq!(stamped(&repo).0, ["billing/wide"]);
+    }
+
+    // spec: task-flow.suites-before-validation/stale-run-is-refused
+    #[test]
+    fn a_pass_recorded_before_a_file_of_the_suite_changed_does_not_count() {
+        let repo = Repo::new(base());
+        let c1 = implemented(&repo);
+        let ran = suite_run(&repo, &c1, '2');
+        assert_eq!(stamped(&repo).0, Vec::<String>::new(), "the run counts on the commit it ran on");
+        let changed = repo.tree(&ran).with("crates/billing/tests/refunds.rs", &format!("{TESTS}\n// one more check\n"));
+        repo.commit('3', changed);
+
+        let (unpassed, _) = stamped(&repo);
+
+        assert_eq!(unpassed, ["billing/unit"]);
+    }
+
+    // spec: task-flow.suites-before-validation/accepted-with-every-suite-passed
+    #[test]
+    fn a_commit_with_every_suite_passed_is_stamped_without_one_and_still_lists_the_suite_to_validate() {
+        let repo = Repo::new(base());
+        let c1 = implemented(&repo);
+        suite_run(&repo, &c1, '2');
+
+        let (unpassed, items) = stamped(&repo);
+
+        assert_eq!(unpassed, Vec::<String>::new());
+        assert!(items.contains(&("billing.partial/part".to_owned(), ValidationKind::Adequate)), "{items:?}");
+        assert!(items.contains(&("billing/unit".to_owned(), ValidationKind::Suite)), "the validator runs the suite again: {items:?}");
+    }
+
     // spec: task-flow.approval-notice/refused-while-unwritten
     #[test]
     fn ready_for_validation_waits_until_the_approved_files_are_written() {
@@ -1059,7 +1159,7 @@ mod tests {
         task.specs.approve(&InteractionId("spec-amendment-t-a1".into()), 1, alondra_domain_model::SpecLevel::Light, &files, &alondra_domain_model::SpecCheck { mode: alondra_domain_model::SpecMode::Committed, ..Default::default() });
         assert!(!task.specs.due().is_empty(), "the approved file is owed to the worktree");
         let state = state_with(task);
-        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
+        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![] };
         let refused = stamp_with(&repo, &CommitReadings::default(), &state, &mut command, &Tips::new()).unwrap_err();
         assert_eq!(refused.code, "specs_unwritten");
         assert!(refused.message.contains("specs/billing/partial.feature") && refused.message.contains("End your turn"), "{}", refused.message);
@@ -1079,7 +1179,7 @@ mod tests {
 
     fn record_suite(command_inputs: &str) -> Command {
         Command::RecordValidation { task_id: "t".into(), subject: "billing/unit".into(), check: ValidationKind::Suite, verdict: ValidationVerdict::Met, reasoning: None, nearest_wrong: None,
-            output: None, evidence: vec![], inputs: command_inputs.into(), listed: None }
+            output: None, evidence: vec![], inputs: command_inputs.into(), listed: None, head: None }
     }
 
     // spec: task-flow.blocked-delivery/lists-unrecorded-ledger-entries
@@ -1089,7 +1189,7 @@ mod tests {
         let (state, written) = suite_written_outside_a_round(&repo);
         assert!(engine::load(&repo.tree(&written)).unwrap().report(None).items.iter().all(|item| item.state == engine::State::Valid), "the spec engine lists nothing on it");
         let Ok(DeliveryCheck::Unrecorded { items: refused, .. }) = check(&repo, state.clone()) else { panic!("the delivery refuses the suite no validator recorded") };
-        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
+        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![] };
         stamp_with(&repo, &CommitReadings::default(), &state, &mut command, &Tips::new()).unwrap();
         let Command::ReadyForValidation { head, items, .. } = &command else { unreachable!() };
         assert_eq!(*head, written);
@@ -1106,7 +1206,7 @@ mod tests {
         let checked = check(&repo, state.clone());
         let Ok(DeliveryCheck::Unrecorded { stray, .. }) = checked else { panic!("the delivery refuses the stray file: {checked:?}") };
         assert_eq!(stray, ["specs/ledger/billing/suites/gone.toml"]);
-        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
+        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![] };
         let refused = stamp_with(&repo, &CommitReadings::default(), &state, &mut command, &Tips::new()).unwrap_err();
         assert_eq!(refused.code, "ledger_stray");
         assert!(refused.message.contains("specs/ledger/billing/suites/gone.toml") && refused.message.contains("Remove them"), "{}", refused.message);
@@ -1130,7 +1230,7 @@ mod tests {
     }
 
     fn listed(repo: &Repo, state: &DomainState, tips: &Tips) -> Vec<alondra_domain_model::ValidationItem> {
-        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
+        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![] };
         stamp_with(repo, &CommitReadings::default(), state, &mut command, tips).unwrap();
         let Command::ReadyForValidation { items, .. } = command else { unreachable!() };
         items
@@ -1159,7 +1259,7 @@ mod tests {
         let head = implemented(&repo);
         let state = with_pr(state_with(task(ExecutionRole::Implementer)), "owner/repo", 2, &head);
         let id = alondra_domain_model::PrId("github.com/owner/repo#2".into());
-        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
+        let mut command = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![] };
         let refused = stamp_with(&repo, &CommitReadings::default(), &state, &mut command, &Tips::from([(id, github_base("main", sha('9')))])).unwrap_err();
         assert_eq!(refused.code, "base_missing");
         assert!(refused.message.contains("git fetch origin main"), "{}", refused.message);
@@ -1188,7 +1288,7 @@ mod tests {
     fn recording_what_the_round_lists_lets_its_delivery_through() {
         let repo = Repo::new(base());
         let (mut state, written) = suite_written_outside_a_round(&repo);
-        let mut ready = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
+        let mut ready = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![] };
         stamp_with(&repo, &CommitReadings::default(), &state, &mut ready, &Tips::new()).unwrap();
         let Command::ReadyForValidation { items, .. } = ready else { unreachable!() };
         let task = state.tasks.get_mut(&TaskId::from("t")).unwrap();
@@ -1202,7 +1302,7 @@ mod tests {
         assert_eq!(listed.as_deref(), Some(items.as_slice()));
         state.tasks.get_mut(&TaskId::from("t")).unwrap().validation.push_record(ValidationRecord { subject: "billing/unit".into(), kind: ValidationKind::Suite, inputs: inputs.clone(),
             verdict: ValidationVerdict::Met, round: 2, generation: 3, reasoning: None, nearest_wrong: None, output: None, evidence: vec![], revision: 2 });
-        let mut after = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
+        let mut after = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![] };
         stamp_with(&repo, &CommitReadings::default(), &state, &mut after, &Tips::new()).unwrap();
         let Command::ReadyForValidation { items: left, .. } = &after else { unreachable!() };
         assert!(left.is_empty(), "nothing is left to validate on that commit: {left:?}");
@@ -1212,7 +1312,7 @@ mod tests {
 
     fn record(subject: &str, kind: ValidationKind) -> Command {
         Command::RecordValidation { task_id: "t".into(), subject: subject.into(), check: kind, verdict: ValidationVerdict::Met, reasoning: Some("Checked".into()), nearest_wrong: None,
-            output: None, evidence: vec![], inputs: String::new(), listed: None }
+            output: None, evidence: vec![], inputs: String::new(), listed: None, head: None }
     }
 
     fn recorded_inputs(command: &Command) -> &str {
@@ -1226,7 +1326,7 @@ mod tests {
         let repo = Repo::new(base());
         let head = implemented(&repo);
         let readings = CommitReadings::default();
-        let mut ready = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![] };
+        let mut ready = Command::ReadyForValidation { task_id: "t".into(), head: String::new(), items: vec![], scope: vec![], unpassed: vec![] };
         stamp_with(&repo, &readings, &state_with(task(ExecutionRole::Implementer)), &mut ready, &Tips::new()).unwrap();
         let state = validated(&repo, &head, false);
         let project = engine::load(&repo.tree(&head)).unwrap();
@@ -1426,14 +1526,15 @@ mod tests {
     fn files_the_settings_ignore_pass_and_are_counted_without_being_named() {
         let ignoring = base().with("alondra.toml", &format!("{SETTINGS}ignore = [\".musts/**\"]\n"));
         let ledger: Vec<(String, &str)> = (0..530).map(|n| file(&format!(".musts/ledger/{n}.json"))).collect();
-        let owned = [file("crates/billing/src/lib.rs")];
-        let (repo, state) = changing(ignoring.clone(), &[owned.to_vec(), ledger.clone()].concat(), false);
-        assert!(!matches!(check(&repo, state), Ok(DeliveryCheck::FilesWithoutSpec { .. })), "ignored files are not files without a spec");
-
         let repo = Repo::new(ignoring);
         let tree = ledger.iter().fold(repo.tree(&sha('0')).with("crates/billing/src/lib.rs", "pub fn refund(paid: u32, part: u32) -> u32 { part.min(paid) }\n"), |tree, (path, text)| tree.with(path, text));
-        let head = repo.commit('1', tree);
-        let state = validated(&repo, &head, true);
+        let implemented = repo.commit('1', tree);
+        let validated_state = validated(&repo, &implemented, true);
+        let delivered = repo.commit('2', ledger_of_everything_owed(&repo, &implemented));
+        let state = with_pr(validated_state, "ana/app", 12, &delivered);
+        repo.check_out(&sha('0'));
+
+        assert_eq!(presenting(&repo, state.clone()), Ok(()), "ignored files are not files without a spec, so the delivery is presented");
         let shown = shown_of(&repo, &state);
         assert_eq!((shown.ignored, shown.outside), (530, vec![]));
     }
@@ -1460,7 +1561,7 @@ mod tests {
         assert_eq!(spec_reading::read_delivery(&repo, &state, &task_id, &tips).map(|readings| readings.len()), Ok(1), "its pull request's commit is read");
         let task = state.tasks.get_mut(&task_id).unwrap();
         task.validation.push_reading(alondra_domain_model::CommitReading { commit: sha('1'), worktree: false, specs: true, owed: vec![], problems: vec![], ledger: vec![], stray: vec![], since: None, changed: vec![], base: None, tip: None, pr_base: Some("main".into()), default_branch: Some("main".into()), spec_changes: vec![], uncovered: vec![], uncovered_count: 0 });
-        let pr = state.pull_requests.values_mut().next().unwrap();
+        let pr = state.pull_requests.find_mut(|_, _| true).unwrap();
         pr.head = sha('9');
 
         let refused = spec_reading::read_delivery(&repo, &state, &task_id, &tips).unwrap_err();
@@ -1764,6 +1865,51 @@ mod tests {
         let (handed_over, moved) = base_moved_on(&repo);
         let merged = repo.commit('6', repo.tree(&moved));
         assert_eq!(changed_after_validation(&repo, &handed_over, &merged, &moved), ["crates/billing/src/lib.rs"]);
+    }
+
+    const MONEY: &str = "crates/billing/src/money.rs";
+
+    /// Main moved from the base commit to `b2`, which changed the billing crate and with it the
+    /// fingerprint of its suite; the task's pull request is open at `handed_over`.
+    fn billing_moved_on(repo: &Repo, handed_over: &str) -> (DomainState, Tips) {
+        let moved = repo.commit('5', repo.tree(&sha('0')).with(MONEY, "pub fn cents(amount: u32) -> u32 { amount * 100 }\n"));
+        repo.forks.lock().unwrap().insert((handed_over.to_owned(), moved.clone()), sha('0'));
+        let state = with_pr(validated(repo, handed_over, false), "owner/repo", 7, handed_over);
+        let tips = state.open_prs(&state.tasks[&TaskId::from("t")]).map(|pr| (pr.id.clone(), github_base("main", moved.clone()))).collect();
+        (state, tips)
+    }
+
+    fn suite_inputs(repo: &Repo, commit: &str) -> String {
+        engine::load(&repo.tree(commit)).unwrap().fingerprint("billing/unit", engine::Kind::Suite).unwrap()
+    }
+
+    fn recorded_at(repo: &Repo, state: &DomainState, tips: &Tips) -> (String, Option<String>) {
+        let mut command = record("billing/unit", ValidationKind::Suite);
+        stamp_with(repo, &CommitReadings::default(), state, &mut command, tips).unwrap();
+        let Command::RecordValidation { inputs, head, .. } = command else { unreachable!() };
+        (inputs, head)
+    }
+
+    // spec: task-flow.validation-ways-out/follows-a-merge-of-the-base
+    #[test]
+    fn a_record_follows_the_worktree_to_a_commit_that_only_brings_in_its_base() {
+        let repo = Repo::new(base());
+        let handed_over = implemented(&repo);
+        let (state, tips) = billing_moved_on(&repo, &handed_over);
+        let merged = repo.commit('6', repo.tree(&handed_over).with(MONEY, "pub fn cents(amount: u32) -> u32 { amount * 100 }\n"));
+        assert_ne!(suite_inputs(&repo, &merged), suite_inputs(&repo, &handed_over), "main changed the suite's fingerprint");
+        assert_eq!(recorded_at(&repo, &state, &tips), (suite_inputs(&repo, &merged), Some(merged)));
+    }
+
+    // spec: task-flow.validation-ways-out/own-change-is-not-followed
+    #[test]
+    fn a_record_keeps_the_rounds_commit_when_the_worktree_changed_code_of_its_own() {
+        let repo = Repo::new(base());
+        let handed_over = implemented(&repo);
+        let (state, tips) = billing_moved_on(&repo, &handed_over);
+        repo.commit('6', repo.tree(&handed_over).with(MONEY, "pub fn cents(amount: u32) -> u32 { amount * 100 }\n")
+            .with("crates/billing/src/lib.rs", "pub fn refund(paid: u32, _: u32) -> u32 { paid }\n"));
+        assert_eq!(recorded_at(&repo, &state, &tips), (suite_inputs(&repo, &handed_over), None));
     }
 
     #[test]

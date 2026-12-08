@@ -20,13 +20,15 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TryRecvError, sync_channel};
 use std::time::{Duration, Instant};
 
-use alondra_spec_engine::{Code, Entry, Evidence, Files, Kind, Problem, Project, Report, ReportStatus, State, Verdict, load, read_results};
+use alondra_spec_engine::{Code, Entry, Evidence, Files, Kind, Problem, Project, Report, ReportStatus, State, Verdict, join_entries, load, read_results, read_settings};
 use anyhow::{Context, Result, bail};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 
 const CLEAN: i32 = 0;
 const PENDING: i32 = 1;
 const UNREADABLE: i32 = 2;
+const NOT_JOINED: i32 = 1;
+const SETTINGS_PATH: &str = "alondra.toml";
 
 const OUTPUT_LIMIT: usize = 8 * 1024 * 1024;
 const LEFTOVER_OUTPUT_WAIT: Duration = Duration::from_secs(2);
@@ -64,6 +66,24 @@ pub enum SpecCmd {
     Packet {
         #[arg(help = tr!("The id of the component", "El identificador del componente"))]
         component: String,
+    },
+    #[command(about = tr!("Join two versions of a ledger entry: git's merge driver for the ledger", "Une dos versiones de una entrada del ledger: el merge driver de git para el ledger"),
+        long_about = tr!("Join two versions of a ledger entry into one that keeps the fingerprints of both, and write it over our version. git runs it as the merge driver of the ledger, with %O %A %B %P. It exits with 0 when it joined them and 1 when a version cannot be read, leaving ours as it was.", "Une dos versiones de una entrada del ledger en una que guarda las huellas de ambas, y la escribe sobre nuestra versión. git lo ejecuta como merge driver del ledger, con %O %A %B %P. Sale con 0 si las unió y con 1 si una versión no se puede leer, y deja la nuestra como estaba."))]
+    MergeLedger {
+        #[arg(help = tr!("The version both started from; it is not read", "La versión de la que partieron ambas; no se lee"))]
+        common: PathBuf,
+        #[arg(help = tr!("Our version, which gets the joined entry", "Nuestra versión, que recibe la entrada unida"))]
+        ours: PathBuf,
+        #[arg(help = tr!("Their version", "Su versión"))]
+        theirs: PathBuf,
+        #[arg(help = tr!("The path of the entry in the repository", "La ruta de la entrada en el repositorio"))]
+        path: String,
+    },
+    #[command(about = tr!("Register a program as the merge driver of the ledger in this clone", "Registra un programa como merge driver del ledger en este clon"),
+        long_about = tr!("Write the git configuration that makes git run `<program> spec merge-ledger` on the ledger. Refused, leaving the configuration as it was, when the program does not exist or does not answer `spec merge-ledger`.", "Escribe la configuración de git que hace que git ejecute `<program> spec merge-ledger` sobre el ledger. Se rechaza, sin tocar la configuración, si el programa no existe o no responde a `spec merge-ledger`."))]
+    RegisterMergeDriver {
+        #[arg(help = tr!("The alondra program git will run", "El programa alondra que ejecutará git"))]
+        program: PathBuf,
     },
 }
 
@@ -106,9 +126,16 @@ fn standalone_command() -> clap::Command {
 }
 
 pub fn run(command: SpecCmd, json: bool) -> Result<()> {
-    let root = repository_root(&std::env::current_dir()?)?;
-    let paths = listed(&root)?;
-    match run_in(&root, paths, command, json, &mut std::io::stdout())? {
+    let code = match command {
+        SpecCmd::MergeLedger { ours, theirs, path, .. } => merge_ledger(&std::env::current_dir()?, &ours, &theirs, &path, &mut std::io::stdout())?,
+        SpecCmd::RegisterMergeDriver { program } => register_merge_driver(&std::env::current_dir()?, &program, &mut std::io::stdout())?,
+        command => {
+            let root = repository_root(&std::env::current_dir()?)?;
+            let paths = listed(&root)?;
+            run_in(&root, paths, command, json, &mut std::io::stdout())?
+        }
+    };
+    match code {
         CLEAN => Ok(()),
         code => std::process::exit(code),
     }
@@ -155,6 +182,12 @@ fn listed(root: &Path) -> Result<Vec<String>> {
 }
 
 pub fn run_in(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: &mut dyn Write) -> Result<i32> {
+    if let SpecCmd::MergeLedger { ours, theirs, path, .. } = &command {
+        return merge_ledger(root, ours, theirs, path, out);
+    }
+    if let SpecCmd::RegisterMergeDriver { program } = &command {
+        return register_merge_driver(root, program, out);
+    }
     let checkout = Checkout { root: root.canonicalize()?, paths };
     if let SpecCmd::Validate { junit } = &command {
         let report = validated(&checkout, junit.as_deref());
@@ -172,7 +205,7 @@ pub fn run_in(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out
         }
     };
     match command {
-        SpecCmd::Validate { .. } => Ok(CLEAN),
+        SpecCmd::Validate { .. } | SpecCmd::MergeLedger { .. } | SpecCmd::RegisterMergeDriver { .. } => Ok(CLEAN),
         SpecCmd::Run { component, suite } => run_suites(&checkout.root, &project, &component, suite.as_deref(), out),
         SpecCmd::Record { subject, kind, verdict, evidence } => record(&checkout.root, &project, &subject, kind, verdict, &evidence, out),
         SpecCmd::List => {
@@ -436,6 +469,68 @@ fn record(root: &Path, project: &Project, subject: &str, kind: RecordKind, verdi
         }
         Ok(_) => Ok(UNREADABLE),
         Err(problem) => answered(Err::<(), _>(problem), out, |(), _| Ok(())),
+    }
+}
+
+/// Joins their version of a ledger entry into ours and writes it over ours, in the ledger format
+/// the `alondra.toml` of the checkout at `root` declares: git runs a merge driver at the top of the
+/// checkout. A version or settings that cannot be read leave ours untouched and end with 1, which
+/// git takes as a conflict.
+fn merge_ledger(root: &Path, ours: &Path, theirs: &Path, path: &str, out: &mut dyn Write) -> Result<i32> {
+    let settings = match std::fs::read(root.join(SETTINGS_PATH)) {
+        Ok(bytes) => read_settings(Some(&bytes)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => read_settings(None),
+        Err(error) => return Err(error).with_context(|| SETTINGS_PATH.to_owned()),
+    };
+    let format = match settings {
+        Ok(settings) => settings.format,
+        Err(problems) => {
+            for problem in problems {
+                writeln!(out, "{}: {}: {}", problem.code.as_str(), problem.path, problem.message)?;
+            }
+            return Ok(NOT_JOINED);
+        }
+    };
+    let our_bytes = std::fs::read(ours).with_context(|| ours.display().to_string())?;
+    let their_bytes = std::fs::read(theirs).with_context(|| theirs.display().to_string())?;
+    match join_entries(path, format, &our_bytes, &their_bytes) {
+        Ok(joined) => {
+            if joined != our_bytes {
+                std::fs::write(ours, joined).with_context(|| ours.display().to_string())?;
+            }
+            Ok(CLEAN)
+        }
+        Err(problem) => {
+            writeln!(out, "{}: {}: {}", problem.code.as_str(), problem.path, problem.message)?;
+            Ok(NOT_JOINED)
+        }
+    }
+}
+
+/// Registers `program` as the merge driver of the ledger in the clone that holds `folder`. A program
+/// that does not answer `spec merge-ledger` is refused and the configuration stays as it was.
+fn register_merge_driver(folder: &Path, program: &Path, out: &mut dyn Write) -> Result<i32> {
+    let answers = Command::new(program).args(["spec", "merge-ledger", "--help"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|status| status.success());
+    if !answers {
+        let program = program.display();
+        writeln!(out, "{}", trf!("invalid_driver: {program}: it does not exist or does not answer `spec merge-ledger`, nothing was registered", "invalid_driver: {program}: no existe o no responde a `spec merge-ledger`, no se registró nada"))?;
+        return Ok(NOT_JOINED);
+    }
+    let driver = format!("{} spec merge-ledger %O %A %B %P", shell_word(&program.display().to_string()));
+    for (key, value) in [("merge.alondra-ledger.name", "Join the entries of the specs ledger"), ("merge.alondra-ledger.driver", driver.as_str())] {
+        let status = Command::new("git").arg("-C").arg(folder).args(["config", key, value]).status().context(tr!("git is not installed", "git no está instalado"))?;
+        if !status.success() {
+            bail!(tr!("git could not write its configuration here", "git no pudo escribir su configuración aquí"));
+        }
+    }
+    Ok(CLEAN)
+}
+
+/// A word the shell git runs the driver with reads back as the same path.
+fn shell_word(path: &str) -> String {
+    match path.chars().all(|c| c.is_ascii_alphanumeric() || "/._-+@:,=~".contains(c)) {
+        true => path.to_owned(),
+        false => format!("'{}'", path.replace('\'', "'\\''")),
     }
 }
 

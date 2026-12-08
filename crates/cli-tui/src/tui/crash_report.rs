@@ -10,13 +10,12 @@ use ratatui::text::{Line, Span};
 use serde_json::{Value, json};
 
 use super::keys::Motion;
+use super::palette::{ACCENT, DIM, TEXT, title_text, selection_bar};
 use super::{App, Client, Msg, Target};
 use crate::report::send::Kind;
 
 const BUILD: Duration = Duration::from_secs(330);
 const SEND: Duration = Duration::from_secs(16 * 60);
-const ACCENT: Color = Color::LightCyan;
-const DIM: Color = Color::DarkGray;
 
 /// What the daemon answered about the report it built.
 #[derive(Clone, Debug, PartialEq)]
@@ -186,7 +185,7 @@ pub fn lines(report: &CrashReport, width: usize) -> (Vec<Line<'static>>, Option<
     let (id, size, hours) = (&built.id, crate::report::size(built.compressed as usize), built.hours);
     wrap(&mut lines, trf!("Crash report {id} · last {hours} hours · {size} compressed", "Informe de fallo {id} · últimas {hours} horas · {size} comprimido"), Style::new().add_modifier(Modifier::BOLD));
     let dir = &built.dir;
-    wrap(&mut lines, trf!("It is in {dir}; nothing has left this Mac.", "Está en {dir}; no ha salido nada de este Mac."), Style::new().fg(Color::Gray));
+    wrap(&mut lines, trf!("It is in {dir}; nothing has left this Mac.", "Está en {dir}; no ha salido nada de este Mac."), Style::new().fg(TEXT));
     lines.push(Line::default());
     let what = match &report.description {
         Some(text) => {
@@ -198,7 +197,7 @@ pub fn lines(report: &CrashReport, width: usize) -> (Vec<Line<'static>>, Option<
     wrap(&mut lines, format!("{} {what}", tr!("What happened?", "¿Qué pasó?")), Style::new());
     wrap(&mut lines, format!("{} {}", tr!("Kind of failure:", "Tipo de fallo:"), kind_label(&report.failure)), Style::new());
     lines.push(Line::default());
-    lines.push(Line::from(tr!("FILES · Enter shows one whole", "FICHEROS · Enter enseña uno entero").bold().fg(ACCENT)));
+    lines.push(Line::from(Span::styled(tr!("FILES · Enter shows one whole", "FICHEROS · Enter enseña uno entero"), title_text())));
     let openable = built.openable();
     let mut selected = None;
     for (name, size) in &built.files {
@@ -218,7 +217,7 @@ pub fn lines(report: &CrashReport, width: usize) -> (Vec<Line<'static>>, Option<
     }
     if !built.left_out.is_empty() {
         lines.push(Line::default());
-        wrap(&mut lines, format!("{} {}", tr!("Left out:", "Fuera:"), built.left_out.join(", ")), Style::new().fg(Color::Gray));
+        wrap(&mut lines, format!("{} {}", tr!("Left out:", "Fuera:"), built.left_out.join(", ")), Style::new().fg(TEXT));
     }
     lines.push(Line::default());
     if built.passed {
@@ -231,9 +230,9 @@ pub fn lines(report: &CrashReport, width: usize) -> (Vec<Line<'static>>, Option<
         wrap(&mut lines, tr!(
             "The report cannot leave this Mac: the final check found values it cannot mask, because they sit in a field's name or in a file that is one JSON document, and masking them would break that file:",
             "El informe no puede salir de este Mac: la comprobación final encontró valores que no puede enmascarar, porque están en el nombre de un campo o en un fichero que es un único documento JSON, y enmascararlos rompería ese fichero:"
-        ).into(), Style::new().fg(Color::Red));
+        ).into(), Style::new().fg(Color::LightRed));
         for hit in &built.hits {
-            wrap(&mut lines, format!("  {hit}"), Style::new().fg(Color::Red));
+            wrap(&mut lines, format!("  {hit}"), Style::new().fg(Color::LightRed));
         }
         if built.rest_sendable() {
             lines.push(Line::default());

@@ -25,3 +25,11 @@ filegroup(
 )
 
 repo_tree()
+
+filegroup(
+    name = "github_reads_files",
+    srcs = [
+        "Sources/Triage/TriageView.swift",
+    ],
+    visibility = ["//:__pkg__"],
+)

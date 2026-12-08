@@ -2,20 +2,31 @@ use serde::Deserialize;
 
 use crate::fingerprint::{self, is_fingerprint, of_bytes};
 use crate::problem::{TOML_MAX_BYTES, problem, toml_line, too_large};
-use crate::{Code, Entry, Evidence, EvidenceKind, Kind, Problem, Project, Recorded, Run, Verdict, evidence_kind};
+use crate::{Code, Entry, Evidence, EvidenceKind, Format, Kind, Problem, Project, Recorded, Run, Verdict, evidence_kind};
 
 const EXTENSION: &str = ".toml";
 const SUITES: &str = "suites";
 const SCENARIOS: &str = "scenarios";
 const REFERENCE: &str = "reference";
 
-/// What one ledger file holds.
-#[derive(Debug, Clone, Default)]
+/// The most fingerprints an entry of format 2 keeps for one kind of validation.
+pub(crate) const KEPT: usize = 8;
+
+/// How many fingerprints an entry of `format` keeps for one kind of validation.
+fn kept(format: Format) -> usize {
+    match format {
+        Format::One => 1,
+        Format::Two => KEPT,
+    }
+}
+
+/// What one ledger file holds: for each kind, its records newest first.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct LedgerFile {
-    pub(crate) suite: Option<Recorded>,
-    pub(crate) adequate: Option<Recorded>,
-    pub(crate) judged: Option<Recorded>,
-    pub(crate) reference: Option<Recorded>,
+    pub(crate) suite: Vec<Recorded>,
+    pub(crate) adequate: Vec<Recorded>,
+    pub(crate) judged: Vec<Recorded>,
+    pub(crate) reference: Vec<Recorded>,
 }
 
 /// What a ledger file is about, from its path.
@@ -25,23 +36,48 @@ pub(crate) enum Subject {
     Reference { section: String },
 }
 
+/// What a ledger file holds, from its keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Shape {
+    Suite,
+    Scenario,
+    Reference,
+}
+
+impl Subject {
+    fn shape(&self) -> Shape {
+        match self {
+            Subject::Suite { .. } => Shape::Suite,
+            Subject::Scenario { .. } => Shape::Scenario,
+            Subject::Reference { .. } => Shape::Reference,
+        }
+    }
+}
+
+/// One value, as format 1 writes it, or a list of them, as format 2 does.
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SuiteFile {
-    inputs: String,
+#[serde(untagged)]
+enum OneOrMany<T> {
+    One(T),
+    Many(Vec<T>),
+}
+
+impl<T> OneOrMany<T> {
+    fn into_vec(self) -> Vec<T> {
+        match self {
+            OneOrMany::One(value) => vec![value],
+            OneOrMany::Many(values) => values,
+        }
+    }
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct ScenarioFile {
-    adequate: Option<Table>,
-    judged: Option<Table>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ReferenceFile {
-    reference: Table,
+struct AnyFile {
+    inputs: Option<OneOrMany<String>>,
+    adequate: Option<OneOrMany<Table>>,
+    judged: Option<OneOrMany<Table>>,
+    reference: Option<OneOrMany<Table>>,
 }
 
 #[derive(Deserialize)]
@@ -80,10 +116,6 @@ fn invalid(path: &str, line: usize, message: impl Into<String>) -> Problem {
     problem(Code::InvalidLedger, path, line, message)
 }
 
-fn parse<T: for<'de> Deserialize<'de>>(path: &str, source: &str) -> Result<T, Problem> {
-    toml::from_str(source).map_err(|failure| invalid(path, toml_line(source, &failure), failure.message().to_string()))
-}
-
 fn checked_fingerprint(path: &str, value: &str) -> Result<(), Problem> {
     if is_fingerprint(value) {
         Ok(())
@@ -105,39 +137,143 @@ fn recorded(path: &str, table: Table) -> Result<Recorded, Problem> {
     Ok(Recorded { inputs: table.inputs, verdict: Some(verdict), evidence: table.evidence })
 }
 
-pub(crate) fn read(path: &str, subject: &Subject, bytes: &[u8]) -> Result<LedgerFile, Problem> {
+/// The values of a key, refusing one written as an empty list.
+fn listed<T>(path: &str, name: &str, values: Option<OneOrMany<T>>) -> Result<Vec<T>, Problem> {
+    match values.map(OneOrMany::into_vec) {
+        Some(values) if values.is_empty() => Err(invalid(path, 0, format!("{name} holds no fingerprint"))),
+        values => Ok(values.unwrap_or_default()),
+    }
+}
+
+fn records(path: &str, name: &str, tables: Option<OneOrMany<Table>>) -> Result<Vec<Recorded>, Problem> {
+    listed(path, name, tables)?.into_iter().map(|table| recorded(path, table)).collect()
+}
+
+fn checked_kind(path: &str, name: &str, records: &[Recorded]) -> Result<(), Problem> {
+    if records.len() > KEPT {
+        return Err(invalid(path, 0, format!("{name} holds {} fingerprints, more than {KEPT}", records.len())));
+    }
+    for (index, record) in records.iter().enumerate() {
+        if records[..index].iter().any(|earlier| earlier.inputs == record.inputs) {
+            return Err(invalid(path, 0, format!("{name} holds {:?} twice", record.inputs)));
+        }
+    }
+    Ok(())
+}
+
+/// Reads a ledger file of either format, and what it holds from its keys: `None` when it holds no
+/// record at all.
+fn parse(path: &str, bytes: &[u8]) -> Result<(Option<Shape>, LedgerFile), Problem> {
     if let Some(found) = too_large(path, bytes, TOML_MAX_BYTES) {
         return Err(found);
     }
     let source = std::str::from_utf8(bytes).map_err(|_| invalid(path, 0, "the ledger file is not valid UTF-8"))?;
-    let mut file = LedgerFile::default();
-    match subject {
-        Subject::Suite { .. } => {
-            let parsed: SuiteFile = parse(path, source)?;
-            checked_fingerprint(path, &parsed.inputs)?;
-            file.suite = Some(Recorded { inputs: parsed.inputs, verdict: None, evidence: Vec::new() });
-        }
-        Subject::Scenario { .. } => {
-            let parsed: ScenarioFile = parse(path, source)?;
-            file.adequate = parsed.adequate.map(|table| recorded(path, table)).transpose()?;
-            file.judged = parsed.judged.map(|table| recorded(path, table)).transpose()?;
-        }
-        Subject::Reference { .. } => {
-            let parsed: ReferenceFile = parse(path, source)?;
-            file.reference = Some(recorded(path, parsed.reference)?);
+    let parsed: AnyFile =
+        toml::from_str(source).map_err(|failure| invalid(path, toml_line(source, &failure), failure.message().to_string()))?;
+    let suite = listed(path, "inputs", parsed.inputs)?;
+    for inputs in &suite {
+        checked_fingerprint(path, inputs)?;
+    }
+    let file = LedgerFile {
+        suite: suite.into_iter().map(|inputs| Recorded { inputs, verdict: None, evidence: Vec::new() }).collect(),
+        adequate: records(path, "adequate", parsed.adequate)?,
+        judged: records(path, "judged", parsed.judged)?,
+        reference: records(path, "reference", parsed.reference)?,
+    };
+    for (name, kind) in [("inputs", &file.suite), ("adequate", &file.adequate), ("judged", &file.judged), ("reference", &file.reference)] {
+        checked_kind(path, name, kind)?;
+    }
+    let holds = |records: &Vec<Recorded>| !records.is_empty();
+    let shape = match (holds(&file.suite), holds(&file.adequate) || holds(&file.judged), holds(&file.reference)) {
+        (false, false, false) => None,
+        (true, false, false) => Some(Shape::Suite),
+        (false, true, false) => Some(Shape::Scenario),
+        (false, false, true) => Some(Shape::Reference),
+        _ => return Err(invalid(path, 0, "the file mixes the records of a suite, a scenario and a reference section")),
+    };
+    Ok((shape, file))
+}
+
+pub(crate) fn read(path: &str, subject: &Subject, bytes: &[u8]) -> Result<LedgerFile, Problem> {
+    let (shape, file) = parse(path, bytes)?;
+    match (subject.shape(), shape) {
+        (Shape::Scenario, None) => Ok(file),
+        (expected, Some(found)) if expected == found => Ok(file),
+        (Shape::Suite, _) => Err(invalid(path, 0, "the entry of a suite holds only inputs")),
+        (Shape::Scenario, _) => Err(invalid(path, 0, "the entry of a scenario holds only [[adequate]] and [[judged]] records")),
+        (Shape::Reference, _) => Err(invalid(path, 0, "the entry of a reference section holds only [[reference]] records")),
+    }
+}
+
+/// `record` first, then the records of `earlier` at other fingerprints, keeping the newest the
+/// format holds.
+fn recorded_first(format: Format, record: Recorded, earlier: &[Recorded]) -> Vec<Recorded> {
+    let mut records: Vec<Recorded> = earlier.iter().filter(|kept| kept.inputs != record.inputs).cloned().collect();
+    records.insert(0, record);
+    records.truncate(kept(format));
+    records
+}
+
+fn rank(verdict: Option<Verdict>) -> u8 {
+    match verdict {
+        None => 0,
+        Some(Verdict::Met) => 1,
+        Some(Verdict::Unmet) => 2,
+    }
+}
+
+/// The newest record of each side in turn, ours first, each fingerprint once, keeping the newest.
+/// A fingerprint both sides recorded keeps the record whose verdict objects.
+fn joined_kind(format: Format, ours: &[Recorded], theirs: &[Recorded]) -> Vec<Recorded> {
+    let mut joined: Vec<Recorded> = Vec::new();
+    for index in 0..ours.len().max(theirs.len()) {
+        for side in [ours, theirs] {
+            let Some(record) = side.get(index) else { continue };
+            match joined.iter_mut().find(|kept| kept.inputs == record.inputs) {
+                Some(kept) if rank(record.verdict) > rank(kept.verdict) => *kept = record.clone(),
+                Some(_) => {}
+                None => joined.push(record.clone()),
+            }
         }
     }
-    Ok(file)
+    joined.truncate(kept(format));
+    joined
+}
+
+/// The bytes of one version of an entry joined with another in `format`, `path` naming the entry.
+pub(crate) fn join(path: &str, format: Format, ours: &[u8], theirs: &[u8]) -> Result<Vec<u8>, Problem> {
+    let side = |name: &str, bytes: &[u8]| {
+        parse(path, bytes).map_err(|found| Problem { message: format!("{name}: {}", found.message), ..found })
+    };
+    let (our_shape, ours) = side("our version", ours)?;
+    let (their_shape, theirs) = side("their version", theirs)?;
+    let shape = match (our_shape, their_shape) {
+        (Some(one), Some(other)) if one != other => {
+            return Err(invalid(path, 0, "their version holds another kind of entry than our version"));
+        }
+        (one, other) => one.or(other),
+    };
+    let file = LedgerFile {
+        suite: joined_kind(format, &ours.suite, &theirs.suite),
+        adequate: joined_kind(format, &ours.adequate, &theirs.adequate),
+        judged: joined_kind(format, &ours.judged, &theirs.judged),
+        reference: joined_kind(format, &ours.reference, &theirs.reference),
+    };
+    Ok(match shape {
+        Some(Shape::Suite) => suite_bytes(format, &file.suite),
+        Some(Shape::Reference) => tables(format, &[(REFERENCE, &file.reference)]),
+        Some(Shape::Scenario) | None => tables(format, &[("adequate", &file.adequate), ("judged", &file.judged)]),
+    }
+    .into_bytes())
 }
 
 /// A problem when the file holds a judgment, written without evidence, of a scenario whose
 /// judgment needs some.
 pub(crate) fn missing_evidence(project: &Project, path: &str, subject: &Subject, file: &LedgerFile) -> Option<Problem> {
     let Subject::Scenario { scenario, .. } = subject else { return None };
-    let judged = file.judged.as_ref()?;
     let (_, found) = project.scenario(scenario)?;
     let needed = found.judgment.as_ref()?.evidence;
-    (needed != EvidenceKind::None && judged.evidence.is_empty()).then(|| {
+    (needed != EvidenceKind::None && file.judged.iter().any(|judged| judged.evidence.is_empty())).then(|| {
         problem(
             Code::EvidenceRequired,
             path,
@@ -172,20 +308,21 @@ fn reference_path(project: &Project, section: &str) -> String {
     format!("{}/{REFERENCE}/{section}{EXTENSION}", ledger_dir(&project.settings.specs.dir))
 }
 
-pub(crate) fn lookup<'a>(project: &'a Project, subject: &str, kind: Kind) -> Option<&'a Recorded> {
-    match kind {
-        Kind::Suite => {
-            let (component, suite) = subject.split_once('/')?;
-            project.ledger.get(&suite_path(project, component, suite))?.suite.as_ref()
-        }
-        Kind::Adequate | Kind::Judged => {
-            let (loaded, _) = project.scenario(subject)?;
+/// The records of a subject for one kind, newest first.
+pub(crate) fn lookup<'a>(project: &'a Project, subject: &str, kind: Kind) -> &'a [Recorded] {
+    let found = match kind {
+        Kind::Suite => subject
+            .split_once('/')
+            .and_then(|(component, suite)| project.ledger.get(&suite_path(project, component, suite)))
+            .map(|file| &file.suite),
+        Kind::Adequate | Kind::Judged => project.scenario(subject).and_then(|(loaded, _)| {
             let file = project.ledger.get(&scenario_path(project, &loaded.component, subject))?;
-            if kind == Kind::Adequate { file.adequate.as_ref() } else { file.judged.as_ref() }
-        }
-        Kind::Reference => project.ledger.get(&reference_path(project, subject))?.reference.as_ref(),
+            Some(if kind == Kind::Adequate { &file.adequate } else { &file.judged })
+        }),
+        Kind::Reference => project.ledger.get(&reference_path(project, subject)).map(|file| &file.reference),
         Kind::Passes => None,
-    }
+    };
+    found.map(Vec::as_slice).unwrap_or_default()
 }
 
 fn unknown_component(component: &str) -> Problem {
@@ -224,11 +361,26 @@ pub(crate) fn suite_passed(project: &Project, component: &str, suite: &str) -> R
     let found = project.components.iter().find(|candidate| candidate.id == component).ok_or_else(|| unknown_component(component))?;
     let chosen = found.suites.iter().find(|candidate| candidate.id == suite).ok_or_else(|| unknown_suite(component, suite))?;
     let inputs = fingerprint::suite(project, found, chosen);
-    Ok(Entry { path: suite_path(project, component, suite), bytes: format!("inputs = \"{inputs}\"\n").into_bytes() })
+    let path = suite_path(project, component, suite);
+    let earlier = project.ledger.get(&path).map(|file| file.suite.as_slice()).unwrap_or_default();
+    let format = project.settings.format;
+    let records = recorded_first(format, Recorded { inputs, verdict: None, evidence: Vec::new() }, earlier);
+    Ok(Entry { path, bytes: suite_bytes(format, &records).into_bytes() })
 }
 
-fn table(name: &str, entry: &Recorded) -> String {
-    let mut out = format!("[{name}]\ninputs = \"{}\"\n", entry.inputs);
+fn suite_bytes(format: Format, records: &[Recorded]) -> String {
+    let quoted: Vec<String> = records.iter().map(|record| format!("\"{}\"", record.inputs)).collect();
+    match format {
+        Format::One => format!("inputs = {}\n", quoted.join(", ")),
+        Format::Two => format!("inputs = [{}]\n", quoted.join(", ")),
+    }
+}
+
+fn table(format: Format, name: &str, entry: &Recorded) -> String {
+    let mut out = match format {
+        Format::One => format!("[{name}]\ninputs = \"{}\"\n", entry.inputs),
+        Format::Two => format!("[[{name}]]\ninputs = \"{}\"\n", entry.inputs),
+    };
     if let Some(verdict) = entry.verdict {
         out.push_str(&format!("verdict = \"{}\"\n", verdict.as_str()));
     }
@@ -237,6 +389,13 @@ fn table(name: &str, entry: &Recorded) -> String {
         out.push_str(&format!("evidence = [{}]\n", quoted.join(", ")));
     }
     out
+}
+
+/// Every record of each kind, a blank line between records.
+fn tables(format: Format, kinds: &[(&str, &Vec<Recorded>)]) -> String {
+    let blocks: Vec<String> =
+        kinds.iter().flat_map(|(name, records)| records.iter().map(|record| table(format, name, record))).collect();
+    blocks.join("\n")
 }
 
 fn has_evidence(evidence: &[Evidence], kind: EvidenceKind) -> bool {
@@ -250,6 +409,7 @@ pub(crate) fn verdict(
     verdict: Verdict,
     evidence: &[Evidence],
 ) -> Result<Entry, Problem> {
+    let format = project.settings.format;
     match kind {
         Kind::Adequate | Kind::Judged => {
             let (loaded, scenario) = project.scenario(subject).ok_or_else(|| unknown_subject(subject, kind))?;
@@ -260,7 +420,7 @@ pub(crate) fn verdict(
                     return Err(unknown_subject(subject, kind));
                 }
                 let inputs = fingerprint::adequate(project, loaded, scenario);
-                file.adequate = Some(Recorded { inputs, verdict: Some(verdict), evidence: Vec::new() });
+                file.adequate = recorded_first(format, Recorded { inputs, verdict: Some(verdict), evidence: Vec::new() }, &file.adequate);
             } else {
                 let Some(judgment) = &scenario.judgment else {
                     return Err(problem(Code::NotJudged, "", 0, format!("{subject} is not a judgment")));
@@ -276,20 +436,18 @@ pub(crate) fn verdict(
                 }
                 let inputs = fingerprint::judged(project, loaded, scenario).unwrap_or_default();
                 let fingerprints = evidence.iter().map(|file| of_bytes(&file.bytes)).collect();
-                file.judged = Some(Recorded { inputs, verdict: Some(verdict), evidence: fingerprints });
+                file.judged = recorded_first(format, Recorded { inputs, verdict: Some(verdict), evidence: fingerprints }, &file.judged);
             }
-            let tables: Vec<String> = [("adequate", &file.adequate), ("judged", &file.judged)]
-                .into_iter()
-                .filter_map(|(name, entry)| entry.as_ref().map(|entry| table(name, entry)))
-                .collect();
-            Ok(Entry { path, bytes: tables.join("\n").into_bytes() })
+            Ok(Entry { path, bytes: tables(format, &[("adequate", &file.adequate), ("judged", &file.judged)]).into_bytes() })
         }
         Kind::Reference => {
             let section =
                 project.sections.iter().find(|section| section.id == subject).ok_or_else(|| unknown_subject(subject, kind))?;
             let inputs = fingerprint::reference(project, section);
-            let entry = Recorded { inputs, verdict: Some(verdict), evidence: Vec::new() };
-            Ok(Entry { path: reference_path(project, subject), bytes: table(REFERENCE, &entry).into_bytes() })
+            let path = reference_path(project, subject);
+            let earlier = project.ledger.get(&path).map(|file| file.reference.as_slice()).unwrap_or_default();
+            let records = recorded_first(format, Recorded { inputs, verdict: Some(verdict), evidence: Vec::new() }, earlier);
+            Ok(Entry { path, bytes: tables(format, &[(REFERENCE, &records)]).into_bytes() })
         }
         Kind::Suite | Kind::Passes => Err(unknown_subject(subject, kind)),
     }

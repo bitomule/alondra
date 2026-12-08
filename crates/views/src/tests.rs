@@ -37,6 +37,8 @@ mod task_specs_screen_tests;
 mod spec_map_tests;
 #[path = "usage_hold_tests.rs"]
 mod usage_hold_tests;
+#[path = "github_limit_tests.rs"]
+mod github_limit_tests;
 
 fn inbox_badge(state: &DomainState) -> u32 {
     super::inbox_badge(&alondra_domain_model::ReadIndex::build(state))
@@ -160,23 +162,23 @@ fn with_cards(domain: &DomainState) -> DomainState {
     use alondra_domain_model::{CardKind, CardSpec, Hold};
     let mut state = domain.clone();
     let holds = state.holds.clone();
-    for interaction in state.interactions.values_mut() {
-        if interaction.card.need != "Read the update" {
-            continue;
-        }
-        let body = interaction.body.clone();
-        interaction.card = match &interaction.payload {
-            InteractionPayload::Information { .. } => CardSpec::derived(CardKind::Know, &body),
-            InteractionPayload::Question { options, .. } => match holds.get(&interaction.id) {
-                Some(Hold::Permission) => CardSpec::derived(CardKind::Authorize, &body),
-                Some(Hold::Plan) => CardSpec::derived(CardKind::Review, &body),
-                Some(Hold::Elicitation) => CardSpec::derived(CardKind::Provide, &body),
-                _ => CardSpec::question(&body, options),
-            },
-            InteractionPayload::ActionRequest { .. } => CardSpec::derived(CardKind::Do, &body),
-            InteractionPayload::Delivery { targets, is_final, .. } => CardSpec::delivery(&body, targets, *is_final),
-        };
-    }
+    state.interactions.update_where(
+        |_, interaction| interaction.card.need == "Read the update",
+        |_, interaction| {
+            let body = interaction.body.clone();
+            interaction.card = match &interaction.payload {
+                InteractionPayload::Information { .. } => CardSpec::derived(CardKind::Know, &body),
+                InteractionPayload::Question { options, .. } => match holds.get(&interaction.id) {
+                    Some(Hold::Permission) => CardSpec::derived(CardKind::Authorize, &body),
+                    Some(Hold::Plan) => CardSpec::derived(CardKind::Review, &body),
+                    Some(Hold::Elicitation) => CardSpec::derived(CardKind::Provide, &body),
+                    _ => CardSpec::question(&body, options),
+                },
+                InteractionPayload::ActionRequest { .. } => CardSpec::derived(CardKind::Do, &body),
+                InteractionPayload::Delivery { targets, is_final, .. } => CardSpec::delivery(&body, targets, *is_final),
+            };
+        },
+    );
     state
 }
 fn render<'a>(
@@ -677,21 +679,21 @@ fn golden_fixture() -> DomainState {
     task.id = task_id.into();
     task.request_id = request_id.into();
     state.tasks.insert(task.id.clone(), task);
-    for interaction in state.interactions.values_mut() {
+    state.interactions.update_all(|_, interaction| {
         if let Scope::Task { task_id: id } = &mut interaction.scope {
             if id.0 == "t-1" { *id = task_id.into(); }
         }
-    }
-    for pr in state.pull_requests.values_mut() {
+    });
+    state.pull_requests.update_all(|_, pr| {
         if pr.task_id.0 == "t-1" { pr.task_id = task_id.into(); }
-    }
+    });
     if let Some(task) = state.tasks.get_mut(&task_id.into()) {
         task.final_presentation = Some("hf-weekly-2026-09-30".into());
         task.pr_id = Some(pr_id.into());
     }
-    for interaction in state.interactions.values_mut() {
+    state.interactions.update_all(|_, interaction| {
         if matches!(interaction.payload, InteractionPayload::Delivery { .. }) { interaction.blocking = false; }
-    }
+    });
     state.revision = state.tasks.values().map(|task| task.revision)
         .chain(state.interactions.values().flat_map(|interaction| [interaction.revision, interaction.order]))
         .max()
@@ -929,7 +931,7 @@ fn a_message_to_the_orchestrator_is_listed_only_once_it_made_tasks() {
     };
     let before = counted(&state);
     assert!(!listed(&state).contains(&"r-message".to_string()), "a message still being handled is no request");
-    assert!(listed(&state).contains(&"r-new".to_string()), "a request the user wrote shows before it has tasks");
+    assert!(!listed(&state).contains(&"r-new".to_string()), "a request still being prepared is listed under the new-request form, not as a task");
     state.requests.get_mut(&"r-message".into()).unwrap().closed = true;
     assert!(!listed(&state).contains(&"r-message".to_string()), "nor once it was handled");
     assert_eq!(counted(&state), before, "and no section counts it");
@@ -944,7 +946,7 @@ fn a_message_to_the_orchestrator_is_listed_only_once_it_made_tasks() {
 fn a_new_request_without_a_title_is_named_by_its_text() {
     let (state, live) = tasks_fixture();
     for lang in [Lang::En, Lang::Es] {
-        let (_, row) = active_row(&state, &live, Client::Ios, lang, "r-new");
+        let row = pending_request(&state, &live, Client::Ios, lang, "r-new");
         assert_eq!(row.title, "Import lists from Notes");
     }
     let detail = render(&state, &live, Client::Ios, Lang::Es, "task:t-legacy-notes", "2026-09-30T10:00:00Z");
@@ -2157,7 +2159,7 @@ fn hold_pause(state: &mut DomainState, task: &str, agent: &str, reason: PauseRea
     if !state.lifecycle_journal.contains_key(&task.into()) {
         state.lifecycle_journal.insert(task.into(), sdk_turn(task, agent));
     }
-    let mut journal = state.lifecycle_journal[&alondra_domain_model::TaskId::from(task)].to_vec();
+    let mut journal = state.lifecycle_journal.read(&alondra_domain_model::TaskId::from(task)).unwrap().to_vec();
     journal.push(LifecycleRecord::Paused { card: card.clone(), owner: Some(owner) });
     state.lifecycle_journal.insert(task.into(), journal);
     state.interactions.insert(card.clone(), Interaction { shortened: false,
@@ -2557,6 +2559,13 @@ fn active_row(state: &DomainState, live: &LiveSnapshot, client: Client, lang: La
         .unwrap_or_else(|| panic!("{id} in the active list"))
 }
 
+/// The row a request still being prepared has under the new-request form.
+fn pending_request(state: &DomainState, live: &LiveSnapshot, client: Client, lang: Lang, id: &str) -> Row {
+    render(state, live, client, lang, "new_request", "").sections.into_iter().find(|section| section.id == "sent")
+        .and_then(|section| section.items.into_iter().find_map(|item| match item { Item::Row(row) if row.id == id => Some(row), _ => None }))
+        .unwrap_or_else(|| panic!("{id} under the new-request form"))
+}
+
 fn two_tasks_with_body(body: &str) -> DomainState {
     let mut state = fixture();
     let mut second = state.tasks[&"t-1".into()].clone();
@@ -2615,9 +2624,9 @@ fn an_untitled_request_with_one_task_is_that_task_and_one_with_none_is_its_text(
     state.requests.insert("r-2".into(), Request::new("r-2".into(), "Export the logs from settings. Today it needs a cable.".into()));
     for lang in [Lang::En, Lang::Es] {
         for client in [Client::Ios, Client::Mac, Client::Tui] {
-            let title = |id: &str| active_row(&state, &LiveSnapshot::default(), client, lang, id).1.title;
-            assert_eq!(title("t-1"), "Build a feature");
-            assert_eq!(title("r-2"), "Export the logs from settings");
+            let live = LiveSnapshot::default();
+            assert_eq!(active_row(&state, &live, client, lang, "t-1").1.title, "Build a feature");
+            assert_eq!(pending_request(&state, &live, client, lang, "r-2").title, "Export the logs from settings");
         }
     }
 }
@@ -2652,15 +2661,15 @@ fn a_group_row_has_no_link_and_a_request_without_tasks_has_none_on_the_phone() {
     earlier.revision = 3;
     state.tasks.insert("t-0".into(), earlier);
     state.interactions.clear();
-    for task in state.tasks.values_mut() {
+    state.tasks.update_all(|_, task| {
         (task.state, task.agent_id, task.final_presentation) = (TaskState::Running, Some("a-1".into()), None);
-    }
+    });
     state.requests.get_mut(&"r-1".into()).unwrap().title = Some("Three tasks".into());
     state.requests.insert("r-2".into(), Request::new("r-2".into(), "Still splitting".into()));
 
-    let link = |id: &str| active_row(&state, &LiveSnapshot::default(), Client::Ios, Lang::En, id).1.link;
-    assert_eq!(link("group:r-1"), None, "a group of several tasks opens no detail of its own");
-    assert_eq!(link("r-2"), None);
+    let live = LiveSnapshot::default();
+    assert_eq!(active_row(&state, &live, Client::Ios, Lang::En, "group:r-1").1.link, None, "a group of several tasks opens no detail of its own");
+    assert_eq!(pending_request(&state, &live, Client::Ios, Lang::En, "r-2").link, None);
 }
 
 #[test]
@@ -3782,12 +3791,9 @@ fn a_batch_that_stopped_halfway_reads_in_spanish_with_what_it_did_and_how_to_cho
 fn a_request_not_split_yet_says_it_waits_for_the_users_decision() {
     let mut state = fixture();
     state.requests.insert("r-2".into(), Request::new("r-2".into(), "Still splitting".into()));
-    let subtitle = |live: &LiveSnapshot| {
-        let (block, row) = active_row(&state, live, Client::Ios, Lang::Es, "r-2");
-        (block, row.subtitle.unwrap())
-    };
-    assert_eq!(subtitle(&orchestrator_waiting(true)), ("block:for-you".into(), "Esperando tu decisión".into()));
-    assert_eq!(subtitle(&orchestrator_waiting(false)), ("block:working".into(), "Preparando sus tareas".into()));
+    let state_of = |live: &LiveSnapshot| pending_request(&state, live, Client::Ios, Lang::Es, "r-2").badges[0].text.clone();
+    assert_eq!(state_of(&orchestrator_waiting(true)), "Esperando tu decisión");
+    assert_eq!(state_of(&orchestrator_waiting(false)), "Preparando sus tareas");
 }
 
 #[test]
@@ -3798,7 +3804,7 @@ fn a_request_not_split_yet_says_it_waits_for_a_claude_sign_in_while_no_account_h
         working: false, summary: None, failure: None, queue_depth: 1, active_run_id: None, can_retry: false, can_cancel: false, waits_for_sign_in,
         conversation: None, owes: 0, handed_to_you: 0,
     }), ..Default::default() };
-    let subtitle = |live: &LiveSnapshot, lang| active_row(&state, live, Client::Ios, lang, "r-2").1.subtitle.unwrap();
+    let subtitle = |live: &LiveSnapshot, lang| pending_request(&state, live, Client::Ios, lang, "r-2").badges[0].text.clone();
     assert_eq!(subtitle(&live(true), Lang::Es), "Esperando una sesión de proveedor");
     assert_eq!(subtitle(&live(true), Lang::En), "Waiting for a provider session");
     assert_eq!(subtitle(&live(false), Lang::Es), "Preparando sus tareas", "once an account has a session it says what it does again");
@@ -4630,16 +4636,17 @@ fn the_sent_history_strips_the_prefix() {
 }
 
 #[test]
-fn the_mac_gets_the_pending_requests_by_the_id_it_sent_them_with_and_the_terminal_does_not() {
+fn every_client_gets_the_pending_requests_by_the_id_it_sent_them_with() {
     let mut state = fixture();
     state.requests.insert("r-from-the-mac".into(), Request::new("r-from-the-mac".into(), "Polish the beta".into()));
     let sent = |client| {
         render(&state, &LiveSnapshot::default(), client, Lang::En, "new_request", "")
             .sections.into_iter().find(|section| section.id == "sent")
     };
-    let mac = sent(Client::Mac).expect("the Mac shows the queue under the composer");
-    assert!(mac.items.iter().any(|item| matches!(item, Item::Row(row) if row.id == "r-from-the-mac")));
-    assert!(sent(Client::Tui).is_none());
+    for client in [Client::Mac, Client::Ios, Client::Tui] {
+        let queue = sent(client).unwrap_or_else(|| panic!("{client:?} shows the queue under the composer"));
+        assert!(queue.items.iter().any(|item| matches!(item, Item::Row(row) if row.id == "r-from-the-mac")), "{client:?}");
+    }
 }
 
 #[test]
@@ -4655,7 +4662,7 @@ fn the_mac_new_request_reads_in_spanish_like_the_iphone() {
     assert_eq!(labels, ["Revisar cada una", "Merge automático"]);
     let sent = mac.sections.iter().find(|section| section.id == "sent").expect("the queue");
     assert_eq!(sent.title.as_deref(), Some("Solicitudes pendientes"));
-    assert!(sent.items.iter().all(|item| matches!(item, Item::Row(row) if row.badges.iter().all(|badge| badge.text == "En cola"))));
+    assert!(sent.items.iter().all(|item| matches!(item, Item::Row(row) if row.badges.iter().all(|badge| badge.text == "Preparando sus tareas"))));
 }
 
 #[test]
@@ -4676,7 +4683,7 @@ fn the_pending_list_shows_only_requests_the_orchestrator_has_not_handled() {
     (withdrawn.closed, withdrawn.withdrawn) = (true, true);
     state.requests.insert("r-withdrawn".into(), withdrawn);
     state.requests.insert("r-new".into(), Request::new("r-new".into(), "Fix the login bug".into()));
-    assert_eq!(pending(&state), [("r-new".to_string(), vec!["En cola".to_string()])]);
+    assert_eq!(pending(&state), [("r-new".to_string(), vec!["Preparando sus tareas".to_string()])]);
 
     let mut defined = state.tasks[&"t-1".into()].clone();
     (defined.id, defined.request_id, defined.state) = ("t-2".into(), "r-new".into(), TaskState::NotStarted);
@@ -4934,7 +4941,7 @@ fn a_pull_request_detail_has_no_diff_and_folds_the_description_and_drops_the_tab
 #[test]
 fn alondras_delivery_of_an_open_pr_explains_itself_in_the_readers_language() {
     let mut domain = golden_fixture();
-    let card = domain.interactions.values_mut().find(|i| matches!(&i.payload, InteractionPayload::Delivery { targets, .. }
+    let card = domain.interactions.find_mut(|_, i| matches!(&i.payload, InteractionPayload::Delivery { targets, .. }
         if targets.iter().any(|t| matches!(t, alondra_domain_model::DeliveryTarget::PullRequest { pr_id, .. } if pr_id.0 == "github.com/example/repo#12"))))
         .expect("the delivery of PR #12");
     card.author = Author::System;
@@ -5042,9 +5049,9 @@ fn a_delivery_held_by_a_question_is_grouped_and_counted_as_waiting_never_as_in_r
     let asked = state.interactions.get_mut(&question.into()).unwrap();
     asked.card.blocks = vec![alondra_domain_model::CardTarget::PullRequest { pr_id: "github.com/example/repo#12".into() }];
     asked.blocking = false;
-    for other in state.interactions.values_mut() {
+    state.interactions.update_all(|_, other| {
         other.blocking = false;
-    }
+    });
     state.derive_states();
     let task = "t-651c38484cd2f34e74d5107ba05f7f15";
     assert_eq!(state.tasks[&task.into()].state, TaskState::WaitingDependency);
@@ -5141,7 +5148,7 @@ fn a_pull_request_without_ci_shows_no_checks_and_its_state_comes_from_merging() 
 fn a_pull_request_description_repeats_neither_the_report_nor_the_link_to_the_pr() {
     let mut state = golden_fixture();
     let report = "PR: https://github.com/example/repo/pull/12 (rebased)\n\nReplaces the long schedule form with a compact editor.";
-    for interaction in state.interactions.values_mut() {
+    state.interactions.update_all(|_, interaction| {
         if interaction.card.effective_title() == "Review the beta candidate" {
             interaction.card.content = Some(alondra_domain_model::CardContent {
                 kind: alondra_domain_model::ContentKind::Report,
@@ -5149,7 +5156,7 @@ fn a_pull_request_description_repeats_neither_the_report_nor_the_link_to_the_pr(
                 body: report.into(),
             });
         }
-    }
+    });
     let view = render(&state, &golden_live(), Client::Ios, Lang::En, "card:github.com/example/repo#12", "");
     let description = section_of(&view, "description").unwrap();
     let [Item::Markdown(body)] = &description.items[..] else { panic!("one folded text: {:?}", description.items) };
@@ -5165,11 +5172,11 @@ fn internal_task_ids_in_a_card_read_as_the_task_title() {
         let task = state.tasks.values().next().unwrap();
         (task.id.0.clone(), task.title.clone())
     };
-    for interaction in state.interactions.values_mut() {
+    state.interactions.update_all(|_, interaction| {
         if interaction.card.effective_title() == "Review the beta candidate" {
             interaction.card.why = format!("Closes {id} and unblocks t-unknown-task.");
         }
-    }
+    });
     let view = render(&state, &golden_live(), Client::Ios, Lang::En, "card:github.com/example/repo#12", "");
     assert_eq!(card_of(&view).why.as_deref(), Some(format!("Closes {title} and unblocks t-unknown-task.").as_str()));
 }
@@ -5179,9 +5186,9 @@ fn a_task_and_node_with_the_same_name_appear_once_in_the_context() {
     let mut state = golden_fixture();
     let title = state.tasks.values().next().unwrap().title.clone();
     assert!(!state.agents.is_empty());
-    for agent in state.agents.values_mut() {
+    state.agents.update_all(|_, agent| {
         agent.name = title.clone();
-    }
+    });
     let view = render(&state, &golden_live(), Client::Ios, Lang::En, "card:github.com/example/repo#12", "");
     let Some(Item::Facts(context)) = section_of(&view, "context").and_then(|section| section.items.first()) else {
         panic!("context line")
@@ -8876,7 +8883,7 @@ fn the_accounts_screen_shows_each_account_and_offers_only_what_its_rules_allow()
     assert_eq!(policy.actions[0].options.iter().map(|option| option.id.as_str()).collect::<Vec<_>>(), ["chain"], "only the other way is offered");
     let moves = row("Move a node when its account runs out");
     assert_eq!(moves.badges[0].text, "Off", "off unless the user turns it on");
-    assert_eq!(moves.subtitle.as_deref(), Some("Continue with the next eligible account in your order when quota runs out"));
+    assert_eq!(moves.subtitle.as_deref(), Some("A task held by its account's limit goes on in the same conversation on another account with room, when waiting would lose its cache. Anthropic doesn't say whether switching accounts at the limit is allowed."));
     assert_eq!((labels(&moves), moves.actions[0].option_id.as_deref()), (vec!["Turn on".to_owned()], Some("on")));
 }
 
@@ -9857,7 +9864,7 @@ fn codex_hold_cards_use_qualified_account_names_and_native_sign_in_guidance() {
 fn a_committed_pending_model_change_localizes_its_app_owned_reason() {
     use alondra_core::model_selection::{ModelKey, ModelProfile, ModelSelection, PendingTaskSelection, TaskSelection};
     let (mut state, live) = advertised_model_controls_fixture();
-    let task = state.tasks.values_mut().find(|task| !task.state.terminal()).unwrap();
+    let task = state.tasks.find_mut(|_, task| !task.state.terminal()).unwrap();
     let id = task.id.clone();
     let model = ModelSelection { model: ModelKey { provider: task.provider, model: "native-large".into() }, reasoning_effort: Some("high".into()), catalog_revision: "catalog-one".into() };
     let mut selection = TaskSelection::automatic(ModelProfile::Implementation); selection.effective = Some(model.clone());
@@ -9936,7 +9943,7 @@ fn a_task_account_fact_qualifies_identical_default_slugs_by_provider() {
     account.name = "Claude owner".into();
     let mut codex = account.clone(); codex.provider = Provider::Codex; codex.name = "Codex owner".into();
     state.accounts.push(codex);
-    let task = state.tasks.values_mut().find(|task| !task.state.terminal()).unwrap();
+    let task = state.tasks.find_mut(|_, task| !task.state.terminal()).unwrap();
     task.provider = Provider::Codex; task.account = Some(AccountId::default_account()); let id = task.id.clone();
     for client in [Client::Ios, Client::Mac, Client::Tui] {
         let view = render(&state, &live, client, Lang::En, &format!("task:{id}"), "");
@@ -10215,7 +10222,7 @@ fn a_pull_request_card_and_its_detail_show_the_images_the_daemon_brought_and_say
 #[test]
 fn a_report_that_repeats_the_description_shows_its_images_too() {
     let mut state = golden_fixture();
-    for interaction in state.interactions.values_mut() {
+    state.interactions.update_all(|_, interaction| {
         if interaction.card.effective_title() == "Review the beta candidate" {
             interaction.card.content = Some(alondra_domain_model::CardContent {
                 kind: alondra_domain_model::ContentKind::Report,
@@ -10223,7 +10230,7 @@ fn a_report_that_repeats_the_description_shows_its_images_too() {
                 body: format!("What changed.\n\n{IMAGES_BODY}"),
             });
         }
-    }
+    });
     let mut live = golden_live();
     with_brought_images(&mut live, IMAGES_BODY);
     let view = render(&state, &live, Client::Ios, Lang::En, "card:github.com/example/repo#12", "");
@@ -11138,7 +11145,7 @@ fn antigravity_key_views_match_goldens() {
 fn a_task_that_went_on_in_a_new_session_says_why_in_each_language() {
     use alondra_core::claude_account::MissingHistory;
     let (mut state, live) = advertised_model_controls_fixture();
-    let task = state.tasks.values_mut().find(|task| !task.state.terminal()).unwrap();
+    let task = state.tasks.find_mut(|_, task| !task.state.terminal()).unwrap();
     let id = task.id.clone();
     let quiet = serde_json::to_string(&render(&state, &live, Client::Ios, Lang::En, &format!("task:{id}"), "")).unwrap();
     assert!(!quiet.contains("New session"), "{quiet}");

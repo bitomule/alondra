@@ -250,25 +250,51 @@ before the first `##` belongs to no section.
 ### The ledger
 
 ```
-specs/ledger/<component>/suites/<suite>.toml               inputs = "sha256:…"
-specs/ledger/<component>/scenarios/<spec>/<scenario>.toml  [adequate] and [judged]
-specs/ledger/reference/<section>.toml                      [reference]
+specs/ledger/<component>/suites/<suite>.toml               inputs = ["sha256:…", …]
+specs/ledger/<component>/scenarios/<spec>/<scenario>.toml  [[adequate]] and [[judged]] records
+specs/ledger/reference/<section>.toml                      [[reference]] records
 ```
 
 ```toml
-[adequate]
+[[adequate]]
 inputs = "sha256:…"
 verdict = "met"
 
-[judged]
+[[adequate]]
+inputs = "sha256:…"
+verdict = "unmet"
+
+[[judged]]
 inputs = "sha256:…"
 verdict = "met"
 evidence = ["sha256:…"]
 ```
 
-Tables are written in the order adequate, judged, with a blank line between them; `evidence` only
-when there is some. No other key is accepted. A `[judged]` table of a scenario tagged
-`@judged:capture` or `@judged:video` with no `evidence` is refused with `evidence_required`.
+An entry keeps the last 8 fingerprints it was validated at for each kind, newest first
+(`docs/decisions/ledger-entries-keep-recent-fingerprints.md`). A suite lists them in `inputs`; a
+scenario or a reference section keeps one record per fingerprint, each with its own verdict and
+evidence. Recording again puts the new fingerprint first, drops a record at the same fingerprint
+and, past 8, the oldest. Records are written adequate first, then judged, with a blank line
+between them; `evidence` only when there is some. No other key is accepted, and neither 9
+fingerprints nor the same fingerprint twice for one kind. A `[[judged]]` record of a scenario
+tagged `@judged:capture` or `@judged:video` with no `evidence` is refused with `evidence_required`.
+
+Format 1 wrote one fingerprint per kind: `inputs = "sha256:…"` for a suite and a single `[adequate]`,
+`[judged]` or `[reference]` table. It still reads, as an entry holding that one fingerprint, and the
+next recording writes format 2. The fixtures of both formats are in
+`crates/spec-engine/fixtures/ledger/`.
+
+Two versions of an entry join (`join_entries`): for each kind, the newest fingerprint of each side
+in turn, ours first, each once, keeping 8; where both sides recorded one fingerprint with
+different verdicts, `unmet` wins. A side that cannot be read is refused with `invalid_ledger`.
+Joining certifies nothing about the merged tree: an entry that holds neither side's fingerprint
+of the merged files is stale.
+
+`.gitattributes` declares `specs/ledger/** merge=alondra-ledger`, and `make ledger-merge-driver`
+registers that driver in the clone's git configuration as `<program> spec merge-ledger %O %A %B %P`
+(`alondra spec register-merge-driver <program>`, which refuses a program that does not exist or does
+not answer `spec merge-ledger`; `alondra doctor` warns when the registered one is gone),
+so a merge on the machine never stops on the ledger. A merge done by the code host does not run it.
 
 ## Fingerprints
 
@@ -279,7 +305,7 @@ that nothing but the inputs below can change it:
 |---|---|
 | Component | The path and the content hash of every listed file that matches `owns` or `inputs`, in path order, then the fingerprint of every component in `depends_on`, in id order |
 | Suite | The component, the suite id, its arguments, each of its `tests` patterns, and the path and content hash of every listed file that matches one of them, in path order |
-| Adequate | The canonical text of the scenario, the title, description and background of its spec, the path and content hash of every diagram and mockup of the feature and of the scenario, and the path and content hash of every test file that declares it |
+| Adequate | The canonical text of the scenario, the title, description and background of its spec, the path and content hash of every diagram and mockup of the feature and of the scenario, and, for each test that declares it, its path and the hash of the test's own text (the lines under its marker, its declaration and its body), or the content hash of its whole file when the engine names no test under the marker. An entry recorded at the fingerprint that takes the whole file of every declaring test also counts, until one of those files changes |
 | Judged | The canonical text of the scenario, the path and content hash of every diagram and mockup of the scenario and, with `@evidence`, the path and content hash of every listed file that matches it; without it, the component |
 | Reference | The text of the section and, for everything it explains, the canonical text of the spec or the content hash of the boundary or decision file |
 
@@ -287,10 +313,10 @@ that nothing but the inputs below can change it:
 
 | State | Meaning |
 |---|---|
-| `valid` | Recorded with the current fingerprint and verdict `met` |
+| `valid` | The entry holds the current fingerprint, recorded with verdict `met` |
 | `missing` | Never recorded |
-| `stale` | Recorded with another fingerprint |
-| `unmet` | Recorded with the current fingerprint and verdict `unmet` |
+| `stale` | The entry holds only other fingerprints |
+| `unmet` | The entry holds the current fingerprint, recorded with verdict `unmet` |
 | `failed` | Test results were given and a test that declares the scenario did not pass: no case is that test, a case that is that test failed, had an error or was skipped, or the marker has no test name |
 | `uncovered` | No test declares the scenario and it is not a judgment |
 
@@ -310,6 +336,8 @@ alondra spec run <component> [--suite <id>]         0 recorded, 1 a suite failed
 alondra spec record <subject> --kind adequate|judged|reference --verdict met|unmet [--evidence <file>]...
 alondra spec list
 alondra spec packet <component>
+alondra spec merge-ledger <common> <ours> <theirs> <path>  0 joined into <ours>, 1 a side cannot be read
+alondra spec register-merge-driver <program>        0 registered, 1 the program does not answer `spec merge-ledger`
 ```
 
 `validate` never runs a command, starts an agent or writes a file.

@@ -17,6 +17,11 @@ A card about a task that cannot start says in plain words what happened and what
 
 A task that stops and cannot start again leaves a single card, the one that says why it cannot start. Pressing its button moves the task on.
 
+## A moved task starts by itself
+<!-- section: problem-cards.moved-task-start-overview explains: problem-cards.moved-task-start -->
+
+When a task's move to another account is done, its node on the destination account belongs to the move and starts as soon as the Mac has room, by itself. While it waits for that room the task reads «Arranca cuando haya sitio». It is not a task whose node you closed, so it never gets the card asking you to relaunch it or cancel it, whether you moved it or Alondra moved it off a usage limit.
+
 ## What the cards reach
 <!-- section: problem-cards.boundary-overview explains: problem-cards.boundary -->
 

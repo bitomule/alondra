@@ -327,20 +327,21 @@ pub(crate) fn current_pr_targets(domain: &DomainState, task: &TaskId, targets: &
 /// lists consider completed.
 pub(crate) fn reopen_requests_with_open_tasks(domain: &mut DomainState) {
     let with_open_task: BTreeSet<&RequestId> = domain.tasks.values().filter(|task| !task.over()).map(|task| &task.request_id).collect();
-    for request in domain.requests.values_mut().filter(|request| (request.closed || request.cleared) && with_open_task.contains(&request.id)) {
-        request.closed = false;
-        request.withdrawn = false;
-        request.answer = None;
-        request.cleared = false;
-    }
+    domain.requests.update_where(
+        |_, request| (request.closed || request.cleared) && with_open_task.contains(&request.id),
+        |_, request| {
+            request.closed = false;
+            request.withdrawn = false;
+            request.answer = None;
+            request.cleared = false;
+        },
+    );
 }
 /// A message to the orchestrator that made tasks is done once the last of them ends: nobody
 /// is left to close it, since `close_request` waits for its tasks.
 pub(crate) fn close_finished_messages(domain: &mut DomainState) {
     let ended = open_requests_with_every_task_over(domain);
-    for request in domain.requests.values_mut().filter(|request| request.message && ended.contains(&request.id)) {
-        request.closed = true;
-    }
+    domain.requests.update_where(|_, request| request.message && !request.closed && ended.contains(&request.id), |_, request| request.closed = true);
 }
 /// A Request gets another Task only while it has none, once all of its Tasks are over, or in
 /// the same orchestrator batch that created the ones it has.
@@ -696,9 +697,10 @@ pub(crate) fn invalidate_feedback(domain: &mut DomainState, task: &TaskId, targe
             acceptance.valid = false;
         }
     }
-    for authorization in domain.merge_authorizations.values_mut().filter(|authorization| &authorization.task_id == task && &authorization.pr_id == pr_id) {
-        authorization.valid = false;
-    }
+    domain.merge_authorizations.update_where(
+        |_, authorization| &authorization.task_id == task && &authorization.pr_id == pr_id && authorization.valid,
+        |_, authorization| authorization.valid = false,
+    );
     if let Some(readiness) = domain.stack_readiness.get_mut(task).filter(|readiness| &readiness.pr_id == pr_id) {
         readiness.ready = false;
     }
@@ -1276,9 +1278,7 @@ pub(crate) fn hand_back_replaced_deliveries(domain: &mut DomainState, lifecycles
 /// leave as it is: it stays with the user until the node is gone.
 /// What the user allowed in a task lasts only while it is open.
 pub(crate) fn forget_what_ended_tasks_allowed(domain: &mut DomainState) {
-    for task in domain.tasks.values_mut().filter(|t| t.over()) {
-        task.allowed.clear();
-    }
+    domain.tasks.update_where(|_, task| task.over() && !task.allowed.is_empty(), |_, task| task.allowed.clear());
 }
 pub(crate) fn retire_cards_of_ended_tasks(domain: &mut DomainState, effects: &mut Vec<DomainEffect>) -> Result<()> {
     let mut left: Vec<(TaskId, InteractionId)> = domain.interactions.values()
@@ -1528,8 +1528,8 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
     validate_new_request_outcomes(&next, domain)?;
     let ended_before = open_requests_with_every_task_over(domain);
     for request_id in open_requests_with_every_task_over(&next).into_iter().filter(|id| !ended_before.contains(id)) {
-        let mut tasks = next.tasks.values().filter(|t| t.request_id == request_id);
-        let last = tasks.clone().find(|t| !domain.tasks.get(&t.id).is_some_and(Task::over)).or_else(|| tasks.next());
+        let tasks: Vec<&Task> = next.tasks.values().filter(|t| t.request_id == request_id).collect();
+        let last = tasks.iter().copied().find(|t| !domain.tasks.get(&t.id).is_some_and(Task::over)).or_else(|| tasks.first().copied());
         if let Some(task) = last {
             effects.push(DomainEffect::RequestTasksOver { request_id, task_id: task.id.clone() });
         }
@@ -1544,13 +1544,16 @@ pub(crate) fn prepare_transition(domain: &DomainState, actor: &Actor, envelope: 
         .filter(move |id| !t.ended_task_waits.contains_key(*id)).cloned()).collect();
     let completed: BTreeMap<TaskId, Landed> = waited.iter().filter_map(|id| next.tasks.get(id))
         .filter(|t| DomainState::task_wait_finished(t)).map(|t| (t.id.clone(), task_wait_result(&next, t))).collect();
-    for task in next.tasks.values_mut() {
-        for id in &task.waiting_for_tasks {
-            if let Some(result) = completed.get(id) {
-                task.ended_task_waits.entry(id.clone()).or_insert_with(|| result.clone());
+    next.tasks.update_where(
+        |_, task| task.waiting_for_tasks.iter().any(|id| completed.contains_key(id) && !task.ended_task_waits.contains_key(id)),
+        |_, task| {
+            for id in &task.waiting_for_tasks {
+                if let Some(result) = completed.get(id) {
+                    task.ended_task_waits.entry(id.clone()).or_insert_with(|| result.clone());
+                }
             }
-        }
-    }
+        },
+    );
     resume_waiting_nodes(&mut next, domain, told.as_ref(), &mut effects);
     wrap_up_step(&mut next, &mut effects);
     // Compacting an ended task changes nothing a screen shows of it, so the buttons it already
@@ -1983,6 +1986,7 @@ pub(crate) fn apply(
                 && (selection.requested != original.requested
                     || selection.requested_reasoning_effort != original.requested_reasoning_effort
                     || selection.account != original.account
+                    || selection.account_pinned != original.account_pinned
                     || selection.paid_account_grant != original.paid_account_grant
                     || selection.allow_model_substitution != original.allow_model_substitution
                     || selection.substitution_was_edited != original.substitution_was_edited)
@@ -3809,16 +3813,14 @@ pub(crate) fn apply(
                 t.open_pr = None;
             }
             if *state == PrState::Merged {
-                for a in domain.merge_authorizations.values_mut().filter(|a| {
-                    a.pr_id == *pr_id
-                        && Some(&a.head) == merged_head.as_ref()
-                        && matches!(
-                            a.attempt,
-                            MergeAttemptState::Claimed | MergeAttemptState::Uncertain
-                        )
-                }) {
-                    a.attempt = MergeAttemptState::Confirmed;
-                }
+                domain.merge_authorizations.update_where(
+                    |_, a| {
+                        a.pr_id == *pr_id
+                            && Some(&a.head) == merged_head.as_ref()
+                            && matches!(a.attempt, MergeAttemptState::Claimed | MergeAttemptState::Uncertain)
+                    },
+                    |_, a| a.attempt = MergeAttemptState::Confirmed,
+                );
             }
             let discarded = newly_closed && domain.active(&task).is_ok() && domain.task(&task).is_ok_and(|t| discarded(domain, t));
             if discarded {
@@ -4230,6 +4232,31 @@ pub(crate) fn apply(
             domain.record_host_retaken(task_id, *generation, lifecycles)?;
             domain.validator_retaken(task_id, *generation);
         }
+        Command::RecordUnappliedEvidence { task_id, generation, evidence } => {
+            system(actor)?;
+            domain.task(task_id)?;
+            domain.record_unapplied_evidence(task_id, *generation, *evidence, effects, lifecycles)?;
+        }
+        Command::RecordHostState { task_id, generation, state, handed } => {
+            system(actor)?;
+            domain.task(task_id)?;
+            domain.record_host_state(task_id, *generation, state, handed.as_deref(), effects, lifecycles)?;
+        }
+        Command::RecordOwnerEnded { task_id, generation, .. } => {
+            system(actor)?;
+            domain.task(task_id)?;
+            domain.record_owner_ended(task_id, *generation, effects, lifecycles)?;
+        }
+        Command::RecordForceUnapplied { task_id, generation } => {
+            system(actor)?;
+            domain.task(task_id)?;
+            domain.record_force_unapplied(task_id, *generation, effects, lifecycles)?;
+        }
+        Command::RecordProviderIdle { task_id, generation } => {
+            system(actor)?;
+            domain.task(task_id)?;
+            domain.record_provider_idle(task_id, *generation, effects, lifecycles)?;
+        }
         Command::RecordTaskStages { task_id, staged, reason, selections } => {
             record_task_stages(domain, actor, task_id, *staged, reason, selections)?;
         }
@@ -4260,11 +4287,11 @@ pub(crate) fn apply(
         Command::ProposeDecision { task_id, decision, files, check } => {
             propose_decision(domain, actor, task_id, decision, files, check, effects, created)?;
         }
-        Command::ReadyForValidation { task_id, head, items, scope } => {
-            ready_for_validation(domain, actor, task_id, head, items, scope, lifecycles)?;
+        Command::ReadyForValidation { task_id, head, items, scope, unpassed } => {
+            ready_for_validation(domain, actor, task_id, head, items, scope, unpassed, lifecycles)?;
         }
-        Command::RecordValidation { task_id, subject, check, verdict, reasoning, nearest_wrong, output, evidence, inputs, listed } => {
-            let record = Recorded { subject, kind: *check, verdict: *verdict, reasoning: reasoning.as_deref(), nearest_wrong: nearest_wrong.as_deref(), output: output.as_deref(), evidence, inputs, listed: listed.as_deref() };
+        Command::RecordValidation { task_id, subject, check, verdict, reasoning, nearest_wrong, output, evidence, inputs, listed, head } => {
+            let record = Recorded { subject, kind: *check, verdict: *verdict, reasoning: reasoning.as_deref(), nearest_wrong: nearest_wrong.as_deref(), output: output.as_deref(), evidence, inputs, listed: listed.as_deref(), head: head.as_deref() };
             record_validation(domain, actor, task_id, record)?;
         }
         Command::EndValidation { task_id, findings } => {
@@ -4553,9 +4580,7 @@ pub(crate) fn authorize_merge(
     let (presentation, _, _) = domain.presentation(presentation_id)?;
     let despite_pending_message = despite_pending_message && domain.pending_user_message(presentation,
         &FeedbackTarget::PullRequest { pr_id: pr_id.clone(), head: expected_head.to_owned() });
-    for a in domain.merge_authorizations.values_mut().filter(|a| a.pr_id == *pr_id) {
-        a.valid = false;
-    }
+    domain.merge_authorizations.update_where(|_, a| a.pr_id == *pr_id && a.valid, |_, a| a.valid = false);
     domain.merge_authorizations.insert(
         authorization_id.clone(),
         MergeAuthorization {

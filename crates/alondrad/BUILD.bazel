@@ -9,6 +9,7 @@ load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//bazel/incremental/tests:rust_incremental_test.bzl", "compiles_incrementally_test")
 
 exports_files(["Info.plist"], visibility = ["//crates/daemon-server:__pkg__", "//deploy/brew:__pkg__"])
+exports_files(["src/measure_memory.rs"], visibility = ["//crates/memory-budget:__pkg__"])
 
 # The daemon's root: `main`, the supervision of what runs, and `assemble`, which puts the server
 # together with the engine and registers the screens. Only it links `views`.
@@ -25,6 +26,8 @@ root_library(
         "//crates/host:host",
         "//crates/daemon-engine:daemon_engine",
         "//crates/daemon-server:daemon_server",
+        "//crates/domain-model:domain_model",
+        "//crates/foundation:foundation",
         "//crates/engine-admission:engine_admission",
         "//crates/engine-github:engine_github",
         "//crates/engine-live:engine_live",
@@ -313,4 +316,12 @@ compiles_incrementally_test(
     name = "alondrad_test_compiles_incrementally_test",
     size = "small",
     target_under_test = ":alondrad_test",
+)
+
+filegroup(
+    name = "github_reads_files",
+    srcs = [
+        "src/assemble.rs",
+    ],
+    visibility = ["//:__pkg__"],
 )

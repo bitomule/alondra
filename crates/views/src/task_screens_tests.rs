@@ -454,9 +454,9 @@ fn a_task_its_requested_provider_could_not_take_keeps_the_reason_beside_the_mode
         claude_could_not.0.account_usage = vec![full_week("default")];
         if recorded {
             for (world, provider) in [(&mut codex_could_not, Provider::Codex), (&mut claude_could_not, Provider::Claude)] {
-                for task in world.0.tasks.values_mut() {
+                world.0.tasks.update_all(|_, task| {
                     if let Some(selection) = task.selection.as_mut() { selection.unavailable_provider = Some(provider); }
-                }
+                });
             }
         }
         for ((state, live), model, account, spanish, english) in [

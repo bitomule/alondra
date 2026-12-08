@@ -58,9 +58,15 @@ Feature: A project turns specs on in one committed file
 
   @id:unsupported-format-is-a-problem
   Scenario: A format number newer than the engine
-    Given an "alondra.toml" with "format = 2"
+    Given an "alondra.toml" with "format = 3"
     When the settings are read
     Then reading fails with "unsupported_format" naming "alondra.toml"
+
+  @id:format-2-is-read
+  Scenario: A file of format 2
+    Given an "alondra.toml" with "format = 2" and "[specs] enabled = true"
+    When the settings are read
+    Then they read with format 2 and specs enabled
 
   @id:disabled-project-loads-empty
   Scenario: A disabled project has nothing to validate

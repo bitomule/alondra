@@ -1,0 +1,54 @@
+# spec: task-flow.contradiction/orchestrator-skips-the-case
+name = "a stall case the orchestrator leaves unsettled for two of its turns is settled by Alondra and the node goes on, with no time passing and no card"
+max_virtual = "30m"
+
+[[step]]
+do = "request"
+text = "Export the report as CSV"
+task = "t1"
+title = "Add the CSV export"
+
+[[step]]
+do = "claude_node"
+task = "t1"
+transcripts = ["first-host-two-unread-ends.ndjson", "second-host-third-unread-end.ndjson", "third-host-told-to-go-on.ndjson"]
+
+[[step]]
+do = "rest"
+max = "10m"
+
+[[step]]
+do = "checkpoint"
+name = "case-opened"
+screens = ["task:t1"]
+
+[[step.expect]]
+check = "stall_case"
+task = "t1"
+
+[[step]]
+do = "orchestrator_turn_ends"
+turns = 2
+
+[[step]]
+do = "checkpoint"
+name = "case-settled"
+screens = ["home", "task:t1"]
+
+[[step.expect]]
+check = "stall_case"
+task = "t1"
+open = false
+
+[[step.expect]]
+check = "transcripts_played"
+
+[[step.expect]]
+check = "no_user_card"
+
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 3
+running = 1
+sessions = 1

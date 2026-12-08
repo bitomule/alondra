@@ -1,7 +1,9 @@
 mod commands;
+mod contradiction;
 mod obligation;
 mod observations;
 
+pub use contradiction::{Contradiction, Evidence, HostState, Native, RECOVERIES, Recovery};
 pub use obligation::{Obligation, Owed, Party};
 
 use alondra_foundation::{AgentId, InteractionId, MAX_REVISION, Revision, TaskId};
@@ -725,6 +727,17 @@ pub enum Event {
     Compact {
         input: InputId,
     },
+    /// The provider reported `evidence` that the lifecycle could not apply: nothing changes but
+    /// the record of it.
+    EvidenceUnapplied {
+        evidence: Evidence,
+    },
+    /// The lifecycle disagrees with its host or provider and takes `recovery`, which must be the
+    /// one `recovery()` gives. A recovery that ends the turn is followed by that turn's end.
+    Contradicted {
+        contradiction: Contradiction,
+        recovery: Recovery,
+    },
 }
 
 impl Event {
@@ -778,6 +791,8 @@ impl Event {
             | Self::DrainObserved { .. }
             | Self::PostMergeDeclared { .. }
             | Self::PostMergeEnded { .. }
+            | Self::EvidenceUnapplied { .. }
+            | Self::Contradicted { .. }
             | Self::HoldForPlanReview { .. }
             | Self::PlanReviewSettled { .. }
             | Self::Discard { .. }
@@ -1263,8 +1278,37 @@ pub struct TaskLifecycle {
     /// input of the last wake: once `EMPTY_TURN_WAKES` did, the next empty turn waits on a case.
     empty_turns: u8,
     woken: Option<InputId>,
+    /// How many contradictions came in a row with no progress between them, and whether the last
+    /// one ends the open turn, whose end comes next.
+    recoveries: u8,
+    ending: bool,
+    /// The last recovery asked for a host that resumes the session; the host's end settles it.
+    replacing: bool,
     /// The revision since which the task owes its current `obligation()`.
     owed_since: Revision,
+}
+
+/// Where a done or cancelled task's lifecycle ended, as a summary of its journal keeps it: every
+/// field the lifecycle holds once it ended. Only an ended lifecycle gives one, and only an ended
+/// lifecycle is built from one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EndedLifecycle {
+    pub task: TaskId,
+    pub revision: Revision,
+    pub cancelled: bool,
+    pub generation: u64,
+    pub cancelled_through_generation: u64,
+    pub plan_revision: u64,
+    pub plan_reviews: BTreeMap<InteractionId, u64>,
+    pub post_merge: Option<OperationId>,
+    pub doubts: BTreeMap<InteractionId, InputId>,
+    pub settled: BTreeSet<InputId>,
+    pub empty_turns: u8,
+    pub woken: Option<InputId>,
+    pub recoveries: u8,
+    pub ending: bool,
+    pub replacing: bool,
+    pub owed_since: Revision,
 }
 
 impl TaskLifecycle {
@@ -1283,11 +1327,69 @@ impl TaskLifecycle {
             settled: BTreeSet::new(),
             empty_turns: 0,
             woken: None,
+            recoveries: 0,
+            ending: false,
+            replacing: false,
             owed_since: 0,
         })
     }
     pub fn task(&self) -> &TaskId {
         &self.task
+    }
+    /// The summary of this lifecycle once it ended; none while the task may still move.
+    pub fn ended(&self) -> Option<EndedLifecycle> {
+        let cancelled = match self.state {
+            State::Completed => false,
+            State::Cancelled => true,
+            _ => return None,
+        };
+        Some(EndedLifecycle {
+            task: self.task.clone(),
+            revision: self.revision,
+            cancelled,
+            generation: self.generation,
+            cancelled_through_generation: self.cancelled_through_generation,
+            plan_revision: self.plan_revision,
+            plan_reviews: self.plan_reviews.clone(),
+            post_merge: self.post_merge.clone(),
+            doubts: self.doubts.clone(),
+            settled: self.settled.clone(),
+            empty_turns: self.empty_turns,
+            woken: self.woken.clone(),
+            recoveries: self.recoveries,
+            ending: self.ending,
+            replacing: self.replacing,
+            owed_since: self.owed_since,
+        })
+    }
+    /// The ended lifecycle `ended` summarizes, as the replay of the journal it summarizes left it.
+    pub fn from_ended(ended: EndedLifecycle) -> Result<Self, Refusal> {
+        valid_id(&ended.task.0)?;
+        if ended.revision == 0 || ended.revision > MAX_REVISION || ended.owed_since > ended.revision
+            || ended.cancelled_through_generation > ended.generation
+            || ended.plan_reviews.keys().any(|review| review.0.trim().is_empty())
+            || ended.doubts.keys().any(|card| card.0.trim().is_empty())
+        {
+            return Err(Refusal::InvalidState);
+        }
+        Ok(Self {
+            task: ended.task,
+            revision: ended.revision,
+            generation: ended.generation,
+            cancelled_through_generation: ended.cancelled_through_generation,
+            state: if ended.cancelled { State::Cancelled } else { State::Completed },
+            plan_revision: ended.plan_revision,
+            plan_reviews: ended.plan_reviews,
+            post_merge: ended.post_merge,
+            doubts: ended.doubts,
+            settled: ended.settled,
+            empty_turns: ended.empty_turns,
+            woken: ended.woken,
+            recoveries: ended.recoveries,
+            ending: ended.ending,
+            replacing: ended.replacing,
+            owed_since: ended.owed_since,
+        })
     }
     /// How many turns in a row ended empty and woke the node, with no new fact since.
     pub fn empty_turns(&self) -> u8 {
@@ -1776,12 +1878,22 @@ impl TaskLifecycle {
             settled: self.settled.clone(),
             empty_turns: self.empty_turns,
             woken: self.woken.clone(),
+            recoveries: self.recoveries,
+            ending: false,
+            replacing: self.replacing && !matches!(&event, Event::Admit { .. } | Event::Runtime { fact: RuntimeFact::HostEnded { .. } | RuntimeFact::HostStopped { .. }, .. }),
             owed_since: self.owed_since,
         };
         let keeps_wake = keeps_wake(&event, self.woken.as_ref());
+        let keeps_recoveries = contradiction::keeps_recoveries(&event, self.ending);
+        if let Event::Contradicted { recovery, .. } = &event {
+            candidate.ending = recovery.followed();
+        }
         candidate.transition(event)?;
         if !keeps_wake {
             candidate.rest_wakes();
+        }
+        if !keeps_recoveries {
+            candidate.recoveries = 0;
         }
         candidate.revision += 1;
         if candidate.owes() != self.owes() {
@@ -1796,7 +1908,8 @@ impl TaskLifecycle {
 /// Any card, delivery, work of the node's own, input or new execution starts the count again.
 fn keeps_wake(event: &Event, woken: Option<&InputId>) -> bool {
     let Event::Runtime { fact, .. } = event else {
-        return matches!(event, Event::RequestControl { .. } | Event::DrainObserved { .. } | Event::AwaitEnded { .. } | Event::Unfinished { .. } | Event::HostReleased | Event::HostRetaken);
+        return matches!(event, Event::RequestControl { .. } | Event::DrainObserved { .. } | Event::AwaitEnded { .. } | Event::Unfinished { .. } | Event::HostReleased | Event::HostRetaken
+            | Event::Contradicted { .. } | Event::EvidenceUnapplied { .. });
     };
     match fact {
         RuntimeFact::TurnStarted { trigger: Trigger::Input(input), .. } | RuntimeFact::InputConsumed { input } => Some(input) == woken,

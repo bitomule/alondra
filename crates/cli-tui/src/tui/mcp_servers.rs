@@ -21,6 +21,7 @@ use ratatui::style::{Color, Modifier, Style, Stylize};
 use ratatui::text::{Line, Span};
 
 use super::keys::Motion;
+use super::palette::{ACCENT, TEXT, selection_bar};
 use super::{App, Client, Flow, Key, Msg};
 
 pub const VIEW: &str = alondra_view_model::mcp::SERVERS_KEY;
@@ -31,7 +32,6 @@ const SERVERS_ROW: &str = "mcp_servers";
 const REPORT_ROW: &str = "crash_report";
 const METRICS_ROW: &str = "metrics";
 const RETRY_ROW: &str = "retry";
-const ACCENT: Color = Color::LightCyan;
 
 /// The two parts of Settings each read apart.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -373,10 +373,10 @@ fn badge(row: &Row) -> Option<Span<'static>> {
     let label = row.badges.first()?;
     let color = match label.tone {
         alondra_view_model::Tone::Success => Color::Green,
-        alondra_view_model::Tone::Critical => Color::Red,
+        alondra_view_model::Tone::Critical => Color::LightRed,
         alondra_view_model::Tone::YourTurn | alondra_view_model::Tone::Warning => Color::Yellow,
         alondra_view_model::Tone::Info | alondra_view_model::Tone::Accent => Color::Cyan,
-        alondra_view_model::Tone::Neutral => Color::Gray,
+        alondra_view_model::Tone::Neutral => TEXT,
     };
     Some(Span::styled(format!("  {}", label.text), Style::new().fg(color)))
 }
@@ -384,14 +384,14 @@ fn badge(row: &Row) -> Option<Span<'static>> {
 /// A server's name and how it is, what it says of it, its buttons when selected, and below it what
 /// a check found, indented.
 pub fn row_lines(row: &Row, width: usize, selected: bool) -> Vec<Line<'static>> {
-    let bar = Span::styled(if selected { "▌" } else { " " }, Style::new().fg(ACCENT));
+    let bar = selection_bar(selected);
     let text_width = width.saturating_sub(2);
     let lead = vec![bar.clone(), Span::raw(" ")];
     let mut title = vec![Span::styled(row.title.clone(), if selected { Style::new().add_modifier(Modifier::BOLD) } else { Style::new() })];
     title.extend(badge(row));
     let mut lines = super::md::wrap(title, text_width, lead.clone(), lead.clone());
     for line in row.subtitle.iter().flat_map(|subtitle| subtitle.lines()).filter(|line| !line.is_empty()) {
-        lines.extend(super::md::wrap(vec![Span::styled(line.to_owned(), Style::new().fg(Color::Gray))], text_width, lead.clone(), lead.clone()));
+        lines.extend(super::md::wrap(vec![Span::styled(line.to_owned(), Style::new().fg(TEXT))], text_width, lead.clone(), lead.clone()));
     }
     if let Some(reason) = row.account.as_ref().and_then(|account| account.reason.as_ref()) {
         lines.extend(super::md::wrap(vec![Span::raw(reason.clone())], text_width, lead.clone(), lead.clone()));
@@ -413,7 +413,7 @@ pub fn row_lines(row: &Row, width: usize, selected: bool) -> Vec<Line<'static>> 
     }
     if selected {
         for action in row.actions.iter().filter(|action| !action.enabled) { if let Some(reason) = &action.disabled_reason {
-            lines.extend(super::md::wrap(vec![Span::styled(format!("{}: {reason}", action.label), Style::new().fg(Color::Gray))], text_width, vec![bar.clone(), Span::raw(" ")], vec![bar.clone(), Span::raw(" ")]));
+            lines.extend(super::md::wrap(vec![Span::styled(format!("{}: {reason}", action.label), Style::new().fg(TEXT))], text_width, vec![bar.clone(), Span::raw(" ")], vec![bar.clone(), Span::raw(" ")]));
         } }
     }
     lines

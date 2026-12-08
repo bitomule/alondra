@@ -76,6 +76,8 @@ pub struct ApiError {
     pub said: Option<String>,
     /// The usage limit refuses without saying when it resets.
     pub without_reset: bool,
+    /// The weekly limit of one account refuses the turn, and resets then, in milliseconds.
+    pub weekly_resets_at: Option<i64>,
 }
 
 impl ApiError {
@@ -127,6 +129,10 @@ struct World {
     limit_resets_at: Option<i64>,
     /// A usage limit stands that says nothing of when it resets.
     limit_without_reset: bool,
+    /// The accounts whose weekly limit refuses every turn, with when it resets, in milliseconds.
+    weekly_limits: BTreeMap<String, i64>,
+    /// The share of its week each account used, as its usage reading says; a tenth when unset.
+    weekly_used: BTreeMap<String, f64>,
     /// Tasks no new host can start for.
     unstartable: BTreeSet<String>,
     /// How many tokens each session's conversation holds, for the tasks whose answers report what
@@ -444,6 +450,21 @@ impl ClaudeModel {
         lock(&self.0.world).recovered = true;
     }
 
+    /// The weekly limit of `account` refuses every turn on it until `resets_at`, in milliseconds,
+    /// and its usage reading says its week is used up; none lifts it.
+    pub fn set_weekly_limit(&self, account: &str, resets_at: Option<i64>) {
+        let mut world = lock(&self.0.world);
+        match resets_at {
+            Some(resets_at) => world.weekly_limits.insert(account.to_owned(), resets_at),
+            None => world.weekly_limits.remove(account),
+        };
+    }
+
+    /// The usage reading of `account` says it used `used` of its week from now on.
+    pub fn set_weekly_used(&self, account: &str, used: f64) {
+        lock(&self.0.world).weekly_used.insert(account.to_owned(), used);
+    }
+
     pub fn set_signed_in(&self, account: &str, signed_in: bool) {
         let mut world = lock(&self.0.world);
         if signed_in {
@@ -608,6 +629,15 @@ impl ClaudeModel {
         lock(&self.0.sessions).insert(session.to_lowercase(), prompts);
     }
 
+    /// The host of `task` cannot tell whether what it last wrote landed, and marks its folder
+    /// `uncertain`, as its journal does; it lives on.
+    pub fn mark_storage_uncertain(&self, task: &str) {
+        let Some(host) = self.running(task) else { return };
+        if let Err(why) = std::fs::write(host.bootstrap.state_dir.join("uncertain"), b"") {
+            self.troubled(format!("marking the storage of {task}'s host uncertain: {why}"));
+        }
+    }
+
     /// The process of `task`'s host dies, with whatever it started.
     pub fn kill(&self, task: &str) {
         if let Some(host) = self.running(task) {
@@ -739,6 +769,9 @@ impl ClaudeModel {
         let world = lock(&self.0.world);
         if world.signed_out.contains(&host.account) {
             return Some(ApiError::signed_out());
+        }
+        if let Some(resets_at) = world.weekly_limits.get(&host.account).filter(|resets_at| **resets_at > alondra_core::now_millis()) {
+            return Some(ApiError { error: "rate_limit".into(), status: Some(429), weekly_resets_at: Some(*resets_at), ..ApiError::default() });
         }
         let (error, tasks) = world.outage.as_ref()?;
         (tasks.is_empty() || tasks.contains(&host.task)).then(|| error.clone())
@@ -1098,7 +1131,8 @@ impl ClaudeModel {
     /// Claude left a command running in the background that ends once the test releases it
     /// (`ClaudeModel::background`, `InProcessHosts::end_descendant`), as the fake native Claude
     /// does for `background-command`. Its notification, which names no run, opens a turn of
-    /// Claude's own when `opens_turn`, and otherwise waits for the next turn to read it.
+    /// Claude's own when `opens_turn`; otherwise Claude says it is idle and the notification waits
+    /// for the next turn to read it.
     fn background_command(&self, host: &Host, state: &mut State, input: &str, taken: &[String], opens_turn: bool) {
         let Some(served) = self.doubled(host, state) else { return };
         let command = served.start_descendant(None, false);
@@ -1121,6 +1155,8 @@ impl ClaudeModel {
         self.emit(host, state, "task", json!({"type": "system", "subtype": "task_notification", "task_id": "fixture-command", "tool_use_id": "toolu_fixture_background",
             "status": if completed { "completed" } else { "failed" }, "output_file": "fixture-output", "summary": "read line < release", "uuid": notification, "session_id": session}));
         if !opens_turn {
+            let idle = self.uuid();
+            self.emit(host, state, "status", json!({"type": "system", "subtype": "session_state_changed", "state": "idle", "uuid": idle, "session_id": session}));
             return;
         }
         let (init, answer, result) = (self.uuid(), self.uuid(), self.uuid());
@@ -1482,7 +1518,10 @@ impl ClaudeModel {
                 let limited = error.error == "rate_limit";
                 if limited {
                     let mut info = json!({"status": "rejected", "rateLimitType": "five_hour", "utilization": 1.0});
-                    if !error.without_reset {
+                    if let Some(resets_at) = error.weekly_resets_at {
+                        info["rateLimitType"] = "seven_day".into();
+                        info["resetsAt"] = (resets_at / 1000).into();
+                    } else if !error.without_reset {
                         info["resetsAt"] = (self.limit_resets_at() / 1000).into();
                     }
                     let event = self.uuid();
@@ -1707,15 +1746,23 @@ impl ClaudeModel {
                 });
             }
             drop(probe);
-            let session = {
+            let requested: BTreeMap<String, String> = serde_json::from_slice::<Value>(&run.input).ok()
+                .and_then(|request| serde_json::from_value(request["env"].clone()).ok()).unwrap_or_default();
+            let account = account_of(&self.0.home, &requested);
+            let (session, week) = {
                 let world = lock(&self.0.world);
-                match world.limit_resets_at {
+                let session = match world.limit_resets_at {
                     Some(resets_at) => json!({"kind": "five_hour", "used": 1.0, "resets_at": resets_at}),
                     None if world.limit_without_reset => json!({"kind": "five_hour", "used": 1.0}),
                     None => json!({"kind": "five_hour", "used": 0.2}),
-                }
+                };
+                let week = match world.weekly_limits.get(&account).filter(|resets_at| **resets_at > alondra_core::now_millis()) {
+                    Some(resets_at) => json!({"kind": "seven_day", "used": 1.0, "resets_at": resets_at}),
+                    None => json!({"kind": "seven_day", "used": world.weekly_used.get(&account).copied().unwrap_or(0.1)}),
+                };
+                (session, week)
             };
-            return answer(json!({"plan": "max", "rate_limits_available": true, "windows": [session, {"kind": "seven_day", "used": 0.1}]}));
+            return answer(json!({"plan": "max", "rate_limits_available": true, "windows": [session, week]}));
         }
         if args.iter().any(|arg| arg == "--model-probe") {
             let window = lock(&self.0.world).context_window;
@@ -1785,6 +1832,9 @@ fn native_ids(payload: &Value) -> Value {
 /// What the API answers a turn the fake native Claude refuses, `signed-out`, `overloaded` or
 /// `rate-limited`.
 fn refusal(prompt: &str) -> Option<ApiError> {
+    if prompt.ends_with("rate-limited-without-reset") {
+        return Some(ApiError { without_reset: true, ..scripted_refusal(429) });
+    }
     [("signed-out", 401), ("overloaded", 529), ("rate-limited", 429)].into_iter()
         .find(|(script, _)| prompt.ends_with(script)).map(|(_, status)| scripted_refusal(status))
 }
@@ -1795,7 +1845,7 @@ fn scripted_refusal(status: u16) -> ApiError {
         429 => ("rate_limit", LIMIT_TEXT),
         _ => ("server_error", "API Error: 529 Overloaded"),
     };
-    ApiError { error: error.into(), status: Some(status), detail: None, said: Some(said.into()), without_reset: false }
+    ApiError { error: error.into(), status: Some(status), detail: None, said: Some(said.into()), without_reset: false, weekly_resets_at: None }
 }
 
 /// The plan Claude's own turn first asks to leave plan mode with: longer than Alondra takes.

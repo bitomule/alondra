@@ -1572,7 +1572,6 @@ pub async fn pass_at(domain: &dyn Runtime, home: &Path, now: Millis) -> anyhow::
     for (session, paused) in to_halt {
         crate::pauses::hold_sdk_turn(domain, &session, &paused);
     }
-    domain.hosts().take_working_unowned(&state, now);
     domain.hosts().close_hosts_of_ended_nodes(&state);
     let Some(Key::Task(task)) = head else { return Ok(()) };
     let Some(row) = domain.store().lock_or_exit("the domain store").launch_queue()?.into_iter().find(|row| row.task_id == task) else {
@@ -1600,7 +1599,7 @@ pub async fn pass_at(domain: &dyn Runtime, home: &Path, now: Millis) -> anyhow::
 /// by itself and then put to the user. The launch records the failures it knows.
 fn refused(domain: &dyn Runtime, task: &TaskId, error: &alondra_domain_model::DomainError, now: Millis) -> anyhow::Result<()> {
     domain.admission().not_started(&Key::Task(task.clone()));
-    if domain.engine().is_launching(task) || matches!(error.code.as_str(), "launch_failed" | "workspace_untrusted" | "usage_exhausted" | "worktrees_unavailable" | "disk_low" | "account_unavailable" | "account_check_in_progress"
+    if domain.engine().is_launching(task) || matches!(error.code.as_str(), "launch_failed" | "workspace_untrusted" | "usage_exhausted" | "worktrees_unavailable" | "disk_low" | "account_unavailable" | "account_signed_out" | "account_check_in_progress"
         | alondra_domain_model::capability_capacity_card::CAPABILITY_CAPACITY_CODE) {
         return Ok(());
     }

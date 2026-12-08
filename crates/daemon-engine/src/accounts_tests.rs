@@ -578,6 +578,7 @@ fn connecting_claude_on_a_fresh_install_gives_the_orchestrator_a_model_claude_ad
 }
 
 // spec: antigravity.account-check/startup-check-runs-no-agy
+// spec: antigravity.account-check/key-account-signs-in-with-its-own-key
 // spec: antigravity.account-check/key-account-without-key-starts-no-agy
 // spec: antigravity.account-check/new-key-checks-again
 // spec: antigravity.account-check/checked-account-is-not-checked-again
@@ -598,7 +599,7 @@ fn antigravity_accounts_are_checked_with_their_models_and_usage_only_when_due_an
     domain.enable_sdk(crate::sdk_backend::SdkBackend { provider: Provider::Claude, origin: None,
         node: f.claude.executable.clone(), node_sha256: String::new(), host: f.claude.executable.clone(), host_sha256: String::new(),
         native: f.claude.executable.clone(), native_sha256: String::new(), host_environment: BTreeMap::new(),
-        native_environment: BTreeMap::from([("HOME".into(), f.user_home.display().to_string()), ("PATH".into(), format!("{}:/usr/bin:/bin", bin.display()))]),
+        native_environment: BTreeMap::from([("HOME".into(), f.user_home.display().to_string()), ("PATH".into(), format!("{}:/usr/bin:/bin", bin.display())), ("GEMINI_API_KEY".into(), "AIza-inherited".into())]),
         confinement: None, state_root: f.home.join("hosts"), io_timeout_seconds: 30, installed_native: false, release: crate::sdk_backend::this_release() });
     let doubles = alondra_engine_doubles::accounts::of(domain.ports());
     let mut config = AccountsConfig::fresh();
@@ -635,6 +636,14 @@ fn antigravity_accounts_are_checked_with_their_models_and_usage_only_when_due_an
     assert!(!measured.plan_exhausted(0), "a pool that ran out leaves the others working");
     assert!(!state.account_usage.iter().any(|usage| usage.provider == Provider::Antigravity && usage.account == studio.account), "an API key has no usage reading");
     assert_eq!(studio_probes(&doubles.antigravity_probes()), 1, "a new key checks the account again, which is never read for usage");
+    for probe in doubles.antigravity_probes().iter().filter(|probe| probe.launch.environment.get("GEMINI_HOME").map(PathBuf::from) == Some(folder.clone())) {
+        assert_eq!(probe.launch.args, ["--gemini-dir".to_owned(), folder.display().to_string()], "a named account is checked in its own folder; the system layer prepends acp");
+    }
+    let keys = doubles.antigravity_probes().iter().map(|probe| (probe.launch.environment.get("GEMINI_HOME").map(PathBuf::from) == Some(folder.clone()), probe.launch.environment.get("GEMINI_API_KEY").cloned())).collect::<Vec<_>>();
+    assert!(keys.iter().any(|(studio, _)| !studio), "the default account was checked too");
+    for (studio, key) in keys {
+        assert_eq!(key.as_deref(), studio.then_some("AIza-fixture"), "a key account's agy gets its own key, and the default account's none, not even one inherited");
+    }
     let mut named = TaskSelection::automatic(ModelProfile::Implementation);
     named.account = Some(studio.clone());
     named.paid_account_grant = Some(studio.clone());
@@ -875,4 +884,135 @@ fn a_key_change_the_domain_refuses_leaves_the_folder_as_it_was() {
     assert_eq!(key().as_deref(), Some("AIza-recorded"), "a refused removal keeps it");
     let state = domain.read().state().clone();
     assert!(state.accounts.iter().find(|status| status.id == studio.account).unwrap().antigravity.as_ref().unwrap().key_set);
+}
+
+const SIGN_OUT_NOW: i64 = 1_000;
+
+fn personal() -> AccountKey { AccountKey::native(Provider::Claude) }
+
+fn work_key() -> AccountKey { AccountKey::new(Provider::Claude, AccountId::parse("work").unwrap()) }
+
+fn claude_status(key: &AccountKey, name: &str, state: AccountState) -> AccountStatus {
+    AccountStatus { antigravity: None, provider: key.provider, id: key.account.clone(), name: name.into(), state, native_identity: None,
+        email: None, plan: None, billing: AccountBilling::default(), sign_ins: 0, profile: None }
+}
+
+/// The Claude accounts "Personal" and "Work", both signed in and offering the same model, with the
+/// distribution giving new work to the account with the most room left.
+fn personal_and_work(f: &Fixture) -> DomainRuntime {
+    f.store(&with(vec![work()])).unwrap();
+    let domain = crate::wiring::open(&f.home).unwrap();
+    let keys = vec![personal(), work_key()];
+    record_account_command(&domain, Command::RecordAccounts { accounts: vec![claude_status(&personal(), "Personal", AccountState::SignedIn),
+        claude_status(&work_key(), "Work", AccountState::SignedIn)], reserve: alondra_core::usage::default_reserve() });
+    record_account_command(&domain, Command::RecordAccountConfiguration { order: keys.clone(), version: version(&config(&f.home).unwrap()) });
+    record_account_command(&domain, Command::RecordDistribution { policy: Policy::Margin, move_when_exhausted: false });
+    for key in keys { offers_the_fixture_model(&domain, key); }
+    domain
+}
+
+fn offers_the_fixture_model(domain: &DomainRuntime, account: AccountKey) {
+    use alondra_core::model_selection::{AccountModelCatalog, CatalogModel};
+    record_account_command(domain, Command::RecordModelCatalog { catalog: AccountModelCatalog { account, revision: "fixture".into(),
+        native_default: Some("fixture-model".into()), measured_at: 100,
+        models: vec![CatalogModel { model: "fixture-model".into(), display_name: "Fixture".into(), reasoning_efforts: vec![],
+            default_reasoning_effort: None, context_window: None, input_modalities: vec!["text".into()], is_default: true, hidden: false }] } });
+}
+
+fn left(domain: &DomainRuntime, key: &AccountKey, left: f64) {
+    record_account_command(domain, Command::RecordAccountUsage { provider: key.provider, account: key.account.clone(), at: 100, day: "2026-12-08".into(),
+        reading: alondra_core::usage::UsageReading { plan: None, complete: true, windows: vec![alondra_core::usage::WindowReading {
+            kind: alondra_core::usage::WindowKind::Session, used: Share::of(1.0 - left), resets_at: Some(10_000_000), exhausted: false }] } });
+}
+
+fn week_used_up(domain: &DomainRuntime, key: &AccountKey) {
+    record_account_command(domain, Command::RecordAccountUsage { provider: key.provider, account: key.account.clone(), at: 100, day: "2026-12-08".into(),
+        reading: alondra_core::usage::UsageReading { plan: None, complete: true, windows: vec![alondra_core::usage::WindowReading {
+            kind: alondra_core::usage::WindowKind::Weekly, used: Share::of(1.0), resets_at: Some(SIGN_OUT_NOW + 3 * 24 * 3_600_000), exhausted: true }] } });
+}
+
+/// The account check records the sign-in of "Personal" and, once it is signed in, reads its models
+/// again.
+fn sign_in_of_personal(domain: &DomainRuntime, state: AccountState) {
+    record_account_command(domain, Command::RecordAccounts { accounts: vec![claude_status(&personal(), "Personal", state),
+        claude_status(&work_key(), "Work", AccountState::SignedIn)], reserve: alondra_core::usage::default_reserve() });
+    if state == AccountState::SignedIn { offers_the_fixture_model(domain, personal()); }
+}
+
+fn new_task() -> alondra_core::model_selection::TaskSelection {
+    alondra_core::model_selection::TaskSelection::automatic(alondra_core::model_selection::ModelProfile::Implementation)
+}
+
+// spec: usage-hold.signed-out-account-keeps-its-work/new-work-waits-for-the-signed-out-account
+#[test]
+fn new_work_the_distribution_gives_to_a_signed_out_account_waits_for_its_sign_in() {
+    let f = fixture(); let domain = personal_and_work(&f);
+    left(&domain, &personal(), 0.46); left(&domain, &work_key(), 0.28);
+    assert_eq!(select_for_launch(&domain, &f.home, &new_task(), SIGN_OUT_NOW).unwrap().account, personal(), "the distribution prefers Personal");
+    sign_in_of_personal(&domain, AccountState::SignedOut);
+    let refused = select_for_launch(&domain, &f.home, &new_task(), SIGN_OUT_NOW).unwrap_err();
+    assert_eq!(refused.code, "account_signed_out");
+    assert!(refused.message.contains("Personal"), "{}", refused.message);
+    record_account_command(&domain, Command::RecordAccounts { accounts: vec![claude_status(&personal(), "Personal", AccountState::SignedIn),
+        claude_status(&work_key(), "Work", AccountState::SignedIn)], reserve: alondra_core::usage::default_reserve() });
+    let models_unread = select_for_launch(&domain, &f.home, &new_task(), SIGN_OUT_NOW).unwrap_err();
+    assert_eq!(models_unread.code, "account_check_in_progress", "signed in again with its models not read yet, the work still waits for Personal");
+    assert!(models_unread.message.contains("Personal"), "{}", models_unread.message);
+    offers_the_fixture_model(&domain, personal());
+    assert_eq!(select_for_launch(&domain, &f.home, &new_task(), SIGN_OUT_NOW).unwrap().account, personal());
+}
+
+// spec: usage-hold.signed-out-account-keeps-its-work/new-work-goes-where-the-distribution-sends-it
+#[test]
+fn new_work_the_distribution_gives_to_another_account_starts_there() {
+    let f = fixture(); let domain = personal_and_work(&f);
+    left(&domain, &personal(), 0.20); left(&domain, &work_key(), 0.70);
+    sign_in_of_personal(&domain, AccountState::SignedOut);
+    assert_eq!(select_for_launch(&domain, &f.home, &new_task(), SIGN_OUT_NOW).unwrap().account, work_key());
+}
+
+// spec: usage-hold.signed-out-account-keeps-its-work/task-with-a-conversation-waits
+#[test]
+fn a_task_whose_conversation_runs_on_a_signed_out_account_waits_for_it() {
+    let f = fixture(); let domain = personal_and_work(&f);
+    left(&domain, &personal(), 0.20); left(&domain, &work_key(), 0.70);
+    sign_in_of_personal(&domain, AccountState::SignedOut);
+    let refused = select_for_node(&domain, &f.home, &new_task(), Some(&personal()), None, SIGN_OUT_NOW).unwrap_err();
+    assert_eq!(refused.code, "account_signed_out");
+    assert!(refused.message.contains("Personal"), "{}", refused.message);
+}
+
+// spec: usage-hold.signed-out-account-keeps-its-work/orchestrator-waits-for-its-account
+#[test]
+fn the_orchestrator_waits_for_the_sign_in_of_the_account_its_conversation_runs_on() {
+    let f = fixture(); let domain = personal_and_work(&f);
+    let orchestrator = alondra_core::model_selection::TaskSelection::automatic(alondra_core::model_selection::ModelProfile::Orchestrator);
+    left(&domain, &personal(), 0.20); left(&domain, &work_key(), 0.70);
+    sign_in_of_personal(&domain, AccountState::SignedOut);
+    let refused = <crate::wiring::Engine as alondra_engine_ports::orchestrator::OrchestratorEngine>::select_account(
+        &crate::wiring::Engine, &domain, &f.home, &orchestrator, Some(&personal()), SIGN_OUT_NOW).unwrap_err();
+    assert_eq!(refused.code, "account_signed_out");
+    assert!(refused.message.contains("Personal"), "{}", refused.message);
+    sign_in_of_personal(&domain, AccountState::SignedIn);
+    let chosen = <crate::wiring::Engine as alondra_engine_ports::orchestrator::OrchestratorEngine>::select_account(
+        &crate::wiring::Engine, &domain, &f.home, &orchestrator, Some(&personal()), SIGN_OUT_NOW).unwrap();
+    assert_eq!(chosen.account, personal());
+}
+
+// spec: usage-hold.signed-out-account-keeps-its-work/never-measured-account-holds-no-work
+#[test]
+fn a_signed_out_account_never_measured_holds_no_work() {
+    let f = fixture(); let domain = personal_and_work(&f);
+    left(&domain, &work_key(), 0.28);
+    sign_in_of_personal(&domain, AccountState::SignedOut);
+    assert_eq!(select_for_launch(&domain, &f.home, &new_task(), SIGN_OUT_NOW).unwrap().account, work_key());
+}
+
+// spec: usage-hold.signed-out-account-keeps-its-work/used-up-account-holds-no-work
+#[test]
+fn a_signed_out_account_whose_week_is_used_up_holds_no_work() {
+    let f = fixture(); let domain = personal_and_work(&f);
+    week_used_up(&domain, &personal()); left(&domain, &work_key(), 0.28);
+    sign_in_of_personal(&domain, AccountState::SignedOut);
+    assert_eq!(select_for_launch(&domain, &f.home, &new_task(), SIGN_OUT_NOW).unwrap().account, work_key());
 }

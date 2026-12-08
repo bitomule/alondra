@@ -3221,11 +3221,11 @@ for line in sys.stdin:
         let mut stale = pacing_request(&state, Verb::TaskMsg, "task-a", "", "es");
         stale.input.text = Some("Too late".into());
         apply_seed_command(&*domain, Actor::User { user_id: "user".into() }, "cancel-task", Command::CancelTask { task_id: task.clone(), reason: None });
-        let before = domain.state().lifecycle_journal[&task].clone();
+        let before = domain.state().lifecycle_journal.read(&task).unwrap();
         let reply = execute_action(&*domain, &client, &home.0, "test-device", stale, None, || Ok(())).await.unwrap();
         assert_eq!(reply["outcome"], "no_longer_available", "{reply}");
         assert_eq!(reply["message"], "Esta tarea ya terminó o se canceló.", "it says why: the task ended");
-        assert_eq!(domain.state().lifecycle_journal[&task], before, "a stale action cannot tell an ended task");
+        assert_eq!(domain.state().lifecycle_journal.read(&task).unwrap(), before, "a stale action cannot tell an ended task");
     }
 
     #[tokio::test]

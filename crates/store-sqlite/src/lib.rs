@@ -50,6 +50,7 @@ mod task_context;
 pub mod batch_effects;
 mod batch_recovery;
 pub mod retention;
+pub mod history_summary;
 
 use alondra_domain_model::*;
 use anyhow::{Context, Result, ensure};
@@ -715,6 +716,7 @@ impl DomainStore {
         tx.execute_batch(MODEL_METRICS)?;
         tx.execute_batch(sdd_record::SCHEMA)?;
         model_metrics::add_routing_columns(&tx)?;
+        model_metrics::add_validation_columns(&tx)?;
         repository::add_snooze_columns(&tx)?;
         repository::add_merge_override_column(&tx)?;
         repository::add_shortened_column(&tx)?;
@@ -898,6 +900,13 @@ impl DomainStore {
         if let Some(cached) = &mut self.cached {
             cached.total_changes = self.conn.total_changes();
         }
+    }
+    /// The domain as its tables hold it now, read afresh into a copy nobody else shares: what
+    /// takes it apart to see what each of its parts weighs.
+    pub fn load_owned(&mut self) -> Result<DomainState> {
+        let tx = self.conn.transaction()?;
+        check_schema(&tx)?;
+        repository::load(&tx)
     }
     pub fn load(&mut self) -> Result<Arc<DomainState>> {
         let tx = self.conn.transaction()?;
@@ -1997,6 +2006,7 @@ mod pr_identity_tests;
 #[cfg(test)]
 mod branch_refresh_tests;
 pub mod retention_fixtures;
+mod stored_journals;
 #[path = "load_bench.rs"]
 pub mod load_bench;
 #[cfg(test)]

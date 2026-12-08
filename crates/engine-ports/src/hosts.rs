@@ -61,8 +61,6 @@ pub trait SdkHosts: Send + Sync {
     fn halt(&self, runtime: &dyn Runtime, task: TaskId, agent: AgentId);
     /// Takes over `task` if no owner runs its host.
     fn take_if_unowned(&self, runtime: &dyn Runtime, task: &TaskId);
-    /// Takes over every working task no owner runs, once it has waited long enough.
-    fn take_working_unowned(&self, runtime: &dyn Runtime, state: &DomainState, now: alondra_core::Millis);
     /// Closes the hosts of nodes that ended.
     fn close_hosts_of_ended_nodes(&self, runtime: &dyn Runtime, state: &DomainState);
     /// Takes over again the tasks that waited for room on the disk.

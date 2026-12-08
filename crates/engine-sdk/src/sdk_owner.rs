@@ -634,13 +634,15 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
     };
     let binding = binding_for(&*rules_of(&*domain, provider)?, backend, capabilities, &launch.account, crate::domain_store::generation_provider(&state, &AccountKey { provider, account: launch.account.clone() }))?;
     let mut configuration = configuration(&*domain, backend, &binding, &launch.directory, &agent.0, true, Some(worker_profile(&launch.plugin, &launch.options, &launch.directory)?))?;
+    let mut resumed = None;
     if let Some(Continuation::Transition { id }) = &continuation {
-        let (prepared, conversation) = crate::provider_transition::retained_handoff(&*domain, &launch.task, id).map_err(|error|Failed::new(error.message))?;
+        let (prepared, conversation, session) = crate::provider_transition::retained_handoff(&*domain, &launch.task, id).map_err(|error|Failed::new(error.message))?;
         let profile = configuration.worker.as_mut().ok_or_else(||Failed::new("The transfer has no worker profile".into()))?;
-        profile.handoff_context = Some(prepared.context);
+        if session.is_none() { profile.handoff_context = Some(prepared.context); }
         if let Some(folder) = conversation.as_deref().and_then(std::path::Path::parent) {
             read_also(&mut profile.settings, folder);
         }
+        resumed = session;
     }
     launch.options.save(&configuration.state_directory)?;
     let scope = AuthorityScope::new(state.data_epoch.clone()).map_err(|error| Failed::new(format!("{error:?}")))?;
@@ -655,9 +657,10 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
     let unadmitted = Unadmitted { domain: Some(Arc::clone(&domain)), agent: agent.clone() };
     configuration.native_environment.extend(node_environment(domain.home(), &agent, capability.expose_for_child_environment()));
     let mut worker = Worker::configured(&*domain, binding.clone(), configuration)?;
-    if let Some(session) = continuation.as_ref().and_then(Continuation::session) {
+    if let Some(session) = continuation.as_ref().and_then(Continuation::session).or(resumed.as_deref()) {
         worker.continue_session(session).map_err(adapter("continuing the node's session"))?;
     }
+    let kind = if resumed.is_some() { StartKind::Resumed } else { start_kind(continuation.as_ref()) };
     let admit = envelope("admit", Command::AdmitExecution {
         task_id: launch.task.clone(),
         agent_id: agent.clone(),
@@ -731,14 +734,14 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
         return Err(end_launched(&*runtime, &directory, failed));
     }
     driver.conversation = Some(session_refresh::Conversation { native_environment: backend.native_environment.clone(), directory: launch.directory.clone() });
-    driver.new_session = start_kind(continuation.as_ref()) != StartKind::Resumed;
+    driver.new_session = kind != StartKind::Resumed;
     let mut sealed = driver.sealed();
     let grant = sealed.owners.pop().ok_or_else(|| Failed::new("the admission issued no owner grant".into()))?;
     let (state, _) = driver.domain.own(driver.scope.clone(), |owner| owner.adapter_state(&grant)).map_err(failed("reading the provider state"))?;
     driver.sealed();
     driver.worker.install_owner(grant, state).map_err(adapter("starting the SDK host"))?;
     driver.log_host("started");
-    driver.domain.engine().context_launched(&driver.task, start_kind(continuation.as_ref()));
+    driver.domain.engine().context_launched(&driver.task, kind);
     let permit = driver.permits.pop_front().ok_or_else(|| Failed::new("the admission issued no launch permit".into()))?;
     if let Err(failed) = driver.dispatch(permit) {
         let (directory, runtime) = (driver.worker.state_directory().to_path_buf(), Arc::clone(&driver.domain));
@@ -845,6 +848,11 @@ fn provider_of(domain: &dyn Runtime, binding: &ProviderBinding) -> Result<Provid
 }
 
 /// What the provider's adapter declares its executions offer.
+/// Whether the provider's sessions go on under another of its accounts.
+pub(crate) fn resumes_on_other_account(domain: &dyn Runtime, provider: Provider) -> bool {
+    provider_capabilities(domain, provider).is_ok_and(|offered| offered.contains(&Capability::ResumeOnOtherAccount))
+}
+
 fn provider_capabilities(domain: &dyn Runtime, provider: Provider) -> Result<BTreeSet<Capability>, Failed> {
     Ok(rules_of(domain, provider)?.capabilities())
 }
@@ -1043,6 +1051,7 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
         .map_err(failed("reserving the next owner"))?;
     domain.owner_reserved();
     let mut reserved = domain.take_seals(&task, &agent);
+    domain.permits_reserved();
     let grant = reserved.owners.pop().ok_or_else(|| Failed::new("the reservation issued no owner grant".into()))?;
     let owner_generation = grant.generation();
     let stamp = adoption.stamp;
@@ -1055,7 +1064,9 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
     let on_account = &on_account_provider(&*domain, backend, provider_of(&*domain, grant.binding())?, &account_of(grant.binding()))?;
     let mut worker = Worker::configured(&*domain, grant.binding().clone(), configuration(&*domain, on_account, grant.binding(), &adoption.directory, stamp.instance().as_str(), false, profile)?)?;
     let (adapter_state, _) = domain.own(scope.clone(), |owner| owner.adapter_state(&grant)).map_err(failed("reading the provider state"))?;
-    domain.take_seals(&task, &agent);
+    let arrived = domain.take_seals(&task, &agent);
+    reserved.permits.extend(arrived.permits);
+    reserved.control_permits.extend(arrived.control_permits);
     let commands: Vec<&[u8]> = adoption.receipt_candidates.iter().map(|candidate| candidate.command.as_slice()).collect();
     let retain = |proofs: Vec<alondra_provider_contract::HandoffProof>| -> Result<(), Failed> {
         if proofs.is_empty() { return Ok(()) }
@@ -1141,6 +1152,7 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
             }
         }
         driver.sealed();
+        driver.check_storage()?;
         let read = driver.domain.read();
         driver.awaiting = read.state().lifecycle_of(&task).ok()
             .filter(|lifecycle| !lifecycle.held_by_pause())
@@ -1460,30 +1472,36 @@ fn node_paused(state: &DomainState, task: &TaskId) -> bool {
 pub fn take_if_unowned(domain: &dyn Runtime, task: &TaskId) {
     let state = domain.state();
     if to_take(domain, &state, task) {
+        if crate::provider_transition::resume_elsewhere(domain, task) { return; }
         log!("{task} was resumed with no SDK host of its own: one that resumes its session takes it over");
         retake(domain, task.clone());
     }
 }
 
-/// How long the gate waits before it tries again to take over a task it found working unowned.
-const UNOWNED_TAKE_EVERY: alondra_core::Millis = 60_000;
-
-/// A task whose lifecycle reads anything but rest (a turn or work of its own at work, a turn to
-/// start, a notification to take up) while no owner of this daemon holds its execution: its host
-/// ended and nobody told the domain, as when an owner stops on a broken connection. It is taken
-/// over, which records the host's end, so a task never reads as running or starting with no node;
-/// one held by a pause waits for it, and is told to go on when the pause ends. A task the user
-/// holds on a pause, as when its host was lost, waits for their answer, and one a pause holds
-/// after it was taken over is taken over again when that pause ends.
-pub fn take_working_unowned(domain: &dyn Runtime, state: &DomainState, now: alondra_core::Millis) {
-    let working: Vec<(TaskId, u64)> = reads_as_working(state).into_iter()
-        .filter(|task| to_take(domain, state, task))
-        .filter_map(|task| Some((task.clone(), state.lifecycle_of(&task).ok()?.revision())))
-        .collect();
-    let due = due_unowned(&mut domain.sdk_owners().unowned_takes.lock_or_recover("the tasks taken over unowned"), working, now);
-    for task in due {
-        log!("{task} reads as working with no SDK host of its own: one that resumes its session takes it over");
-        retake_with_policy(domain, task, Retaking::FoundWorking);
+/// The owner of `task` ended, as `cause` says, and nobody holds its execution: a panic of its
+/// thread, or a stop that recorded nothing of what became of the task. When the task still reads
+/// as working, the lifecycle records it, and a new owner takes the execution over at once,
+/// adopting the host that still runs or replacing it: no task reads as running with no node, and
+/// nothing waits for a clock to notice.
+pub(crate) fn owner_ended(domain: &dyn Runtime, task: &TaskId, cause: OwnerEndCause) {
+    if crate::provider_transition::holds_execution(domain, task) || !still_working_unowned(domain, task) {
+        return;
+    }
+    let state = domain.state();
+    let Some(generation) = state.lifecycle_of(task).ok().and_then(|lifecycle| lifecycle.execution().map(|stamp| stamp.generation())) else { return };
+    log!("the SDK owner of {task} ended ({cause:?}) while the task works, and nobody holds its execution: a new owner takes it over");
+    let envelope = CommandEnvelope {
+        protocol_version: PROTOCOL_VERSION,
+        data_epoch: state.data_epoch.clone(),
+        command_id: format!("owner-ended-{task}-{}", alondra_foundation::random_hex(8)).into(),
+        expected_revision: 0,
+        command: Command::RecordOwnerEnded { task_id: task.clone(), generation, cause },
+    };
+    if let Err(error) = domain.execute_as_system(envelope) {
+        log!("could not record that the SDK owner of {task} ended: {}", store_text(&error));
+    }
+    if reads_as_working(&domain.state()).contains(task) {
+        retake(domain, task.clone());
     }
 }
 
@@ -1556,20 +1574,6 @@ thread_local! {
     pub static ADOPTED_PROCESS_GONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// The tasks of `working` to take over now: each at most every `UNOWNED_TAKE_EVERY`, and never
-/// again while its lifecycle stands where the last take over left it, since a take over that
-/// changed nothing would change nothing again.
-pub(crate) fn due_unowned(taken: &mut std::collections::BTreeMap<TaskId, (alondra_core::Millis, u64)>, working: Vec<(TaskId, u64)>, now: alondra_core::Millis) -> Vec<TaskId> {
-    taken.retain(|task, _| working.iter().any(|(working, _)| working == task));
-    let due: Vec<(TaskId, u64)> = working.into_iter()
-        .filter(|(task, revision)| taken.get(task).is_none_or(|(at, seen)| seen != revision && now - at >= UNOWNED_TAKE_EVERY))
-        .collect();
-    for (task, revision) in &due {
-        taken.insert(task.clone(), (now, *revision));
-    }
-    due.into_iter().map(|(task, _)| task).collect()
-}
-
 /// A control reached a task whose host closed while its node rested: only a host can answer it.
 pub(crate) fn wake_released(domain: &dyn Runtime, task: &TaskId) {
     let state = domain.state();
@@ -1591,7 +1595,6 @@ pub(crate) fn retake_manually(domain:&dyn Runtime,task:TaskId){retake_with_polic
 enum Retaking {
     Told,
     Manually,
-    FoundWorking,
 }
 
 fn retake_with_policy(domain: &dyn Runtime, task: TaskId, retaking: Retaking) {
@@ -1624,9 +1627,6 @@ fn take_again(runtime: &Arc<dyn Runtime>, backend: &SdkBackend, task: &TaskId, r
     let _turn = TakeoverTurn::wait(&**runtime, task);
     if owned_now(&**runtime, task) {
         return;
-    }
-    if retaking == Retaking::FoundWorking && !still_working_unowned(&**runtime, task) {
-        return log!("{task} no longer reads as working with no SDK host of its own: it is not taken over");
     }
     let explicit_account_retry = retaking == Retaking::Manually;
     let record = |fact: RuntimeObservation| -> Result<(), StoreError> {
@@ -1928,6 +1928,9 @@ impl Driver {
             }
             _ => None,
         };
+        let force_unapplied = (handoff != Handoff::Offered
+            && matches!(control.attempt().operation(), alondra_store::ControlOperation::Control(alondra_domain::Control::ForceStop { .. })))
+            .then(|| control.attempt().execution().clone());
         let epoch = self.scope.epoch().clone();
         let recorded = self.domain
             .own(self.scope.clone(), |owner| {
@@ -1955,8 +1958,29 @@ impl Driver {
             Err(StoreError::Storage(error)) if stale(&error) => log!("the handoff of a control to the SDK host of {} is no longer the store's to record", self.task),
             Err(error) => return Err(failed("recording the control's handoff")(error)),
         }
+        if let Some(stamp) = force_unapplied {
+            self.record_force_unapplied(&stamp, handoff)?;
+        }
         self.sealed();
         self.results.extend(awaited);
+        Ok(())
+    }
+
+    /// The host did not take the forced stop of its turn: no end of the host follows it, which the
+    /// lifecycle takes as a contradiction.
+    fn record_force_unapplied(&mut self, stamp: &alondra_domain::ExecutionStamp, handoff: Handoff) -> Result<(), Failed> {
+        log!("the SDK host of {} did not take the forced stop of its turn ({handoff:?})", self.task);
+        let (task, generation, epoch) = (stamp.task().clone(), stamp.generation(), self.scope.epoch().clone());
+        self.domain.own(self.scope.clone(), |owner| {
+            let envelope = CommandEnvelope {
+                protocol_version: PROTOCOL_VERSION,
+                data_epoch: epoch,
+                command_id: format!("force-unapplied:{task}:{generation}:{}", alondra_foundation::random_hex(8)).as_str().into(),
+                expected_revision: 0,
+                command: Command::RecordForceUnapplied { task_id: task.clone(), generation },
+            };
+            owner.stage_command(&Actor::System, &envelope, Attached::None).map(drop)
+        }).map_err(failed("recording the forced stop its host did not take"))?;
         Ok(())
     }
 
@@ -2093,10 +2117,13 @@ impl Driver {
 
     /// The provider explicitly refused an input: the domain already sent the same text again as a
     /// new input, with no card. When the provider refuses that one too, the owner fails: a host
-    /// that resumes the same session takes this one's place.
+    /// that resumes the same session takes this one's place. An input the host lost and the
+    /// lifecycle hands again itself was never refused.
     fn provider_refusals_since(&mut self, journaled: usize) -> Result<(), Failed> {
-        let resent: Vec<(String, String)> = self.domain.read().state().lifecycle_journal.get(&self.task).into_iter().flat_map(|journal| journal.since(journaled))
-            .filter_map(|record| match record {
+        let records: Vec<LifecycleRecord> = self.domain.read().state().lifecycle_journal.get(&self.task).into_iter().flat_map(|journal| journal.since(journaled)).cloned().collect();
+        let resent: Vec<(String, String)> = records.iter().enumerate()
+            .filter_map(|(at, record)| match record {
+                LifecycleRecord::HandoffResent { .. } if at > 0 && matches!(records[at - 1], LifecycleRecord::Contradicted { recovery: RecoveryRecord::HandAgain, .. }) => None,
                 LifecycleRecord::HandoffResent { input, resent, .. } => Some((input.clone(), resent.clone())),
                 _ => None,
             })
@@ -2193,7 +2220,12 @@ impl Driver {
         for observation in self.sealed().observations {
             self.domain.before_acknowledge();
             match self.worker.acknowledge(&observation) {
-                Err(error) if !self.settling => return Err(adapter("acknowledging the observation")(error)),
+                Err(error) if !self.settling => {
+                    if matches!(error, AdapterError::Disconnected | AdapterError::Unreachable(_)) {
+                        self.host_closed = true;
+                    }
+                    return Err(adapter("acknowledging the observation")(error));
+                }
                 _ => {}
             }
         }
@@ -2210,7 +2242,46 @@ impl Driver {
         if !unrecorded.is_empty() {
             log!("the SDK owner of {} keeps its host after an observation omitted lifecycle reactions: {}", self.task, unrecorded.join("; "));
         }
+        self.ask_state_after_unapplied(journaled, generation, batch.cursor)?;
         Ok(acceptance)
+    }
+
+    /// What the provider reported and the lifecycle could not apply has the host asked for its own
+    /// state: that report is the next fact to check.
+    fn ask_state_after_unapplied(&mut self, journaled: usize, generation: u64, cursor: u64) -> Result<(), Failed> {
+        let unapplied = self.domain.read().state().lifecycle_journal.get(&self.task).into_iter().flat_map(|journal| journal.since(journaled))
+            .any(|record| matches!(record, LifecycleRecord::EvidenceUnapplied { .. } | LifecycleRecord::Contradicted { contradiction: ContradictionRecord::TurnEndUnapplied, .. }));
+        if !unapplied {
+            return Ok(());
+        }
+        match self.worker.request_state(&format!("report:{generation}:{cursor}")) {
+            Ok(true) => log!("the lifecycle of {} could not apply what its provider reported: its host was asked for its state", self.task),
+            Ok(false) => {}
+            Err(error) => log!("the host of {} was not asked for its state: {error:?}", self.task),
+        }
+        Ok(())
+    }
+
+    /// The host this owner adopted marked its own storage uncertain: what it records can no
+    /// longer be trusted, which the lifecycle takes as a contradiction.
+    fn check_storage(&mut self) -> Result<(), Failed> {
+        if !self.worker.state_directory().join("uncertain").try_exists().unwrap_or(false) {
+            return Ok(());
+        }
+        let Some(generation) = self.domain.read().state().lifecycle_of(&self.task).ok().and_then(|lifecycle| lifecycle.execution().map(|stamp| stamp.generation())) else { return Ok(()) };
+        log!("the adopted host of {} marked its storage uncertain", self.task);
+        let task = self.task.clone();
+        self.domain.own(self.scope.clone(), |owner| {
+            let envelope = CommandEnvelope {
+                protocol_version: alondra_domain_model::PROTOCOL_VERSION,
+                data_epoch: owner.state().data_epoch.clone(),
+                command_id: format!("uncertain:{task}:{generation}").as_str().into(),
+                expected_revision: 0,
+                command: Command::RecordUnappliedEvidence { task_id: task.clone(), generation, evidence: alondra_domain_model::UnappliedEvidence::StorageUncertain },
+            };
+            owner.stage_command(&Actor::System, &envelope, crate::domain_store::Attached::None).map(|_| ())
+        }).map_err(failed("recording the uncertain storage of the adopted host"))?;
+        Ok(())
     }
 
     /// A provider that opens no turn for its own work that ended has the node told at once. One
@@ -2472,10 +2543,27 @@ impl Driver {
             log!("the SDK host of {} did not open its native session within {} s of its input: another host takes its place", self.task, self.opening_timeout.as_secs());
             return Err(Failed::new("the host did not open its native session in time".into()));
         }
+        if self.domain.sdk_owners().panics.lock_or_recover("the owners that panic").remove(&self.task) {
+            panic!("the owner of {} panicked", self.task);
+        }
         if self.domain.sdk_owners().requeues.lock_or_recover("the requeued tasks").remove(&self.task) {
             self.requeued = true;
             log!("the process of {} wrote nothing since it was handed an input and no event named it: it is stopped and a host that resumes the same session gets the input again, flagged as possibly received, when the gate gives it a slot", self.task);
             return Err(Failed::new("the process wrote nothing since it was handed an input".into()));
+        }
+        let replaces = self.domain.state().lifecycle_of(&self.task).ok().filter(|lifecycle| lifecycle.replaces_host())
+            .map(|lifecycle| lifecycle.turn_stop() == Some(alondra_domain::TurnStop::ForceRequested));
+        if !self.requeued && let Some(forced) = replaces {
+            if forced && let Some(host) = self.worker.stopper() {
+                log!("the host of {} refused the forced stop of its turn: its processes are killed", self.task);
+                if let Err(error) = host.kill() {
+                    log!("could not kill the SDK host of {}: {error}", self.task);
+                }
+                self.host_closed = true;
+            }
+            self.requeued = true;
+            log!("the lifecycle of {} contradicted what its host reported again: a host that resumes the same session takes its place", self.task);
+            return Err(Failed::new("the task's lifecycle asked for a host that resumes its session".into()));
         }
         if self.advance_idle_host_of_another_release()? || self.renew_for_a_new_key()? {
             return Ok(());
@@ -2686,7 +2774,13 @@ impl Driver {
     /// replacement stops what is left of the host and waits for its exit before it reads the host's
     /// lock, so whether the host ended is a fact, never a guess.
     pub fn host_to_replace(&self) -> bool {
-        (self.host_closed || self.owner_failed || self.moves_to_this_release || self.renews_key) && self.native_account_refusal.is_none() && (!self.replacement || self.untaken || self.requeued || self.renews_key || self.host_closed && self.worker.watches_native()) && !self.gave_up_starting() && self.domain.state().resumes_left(&self.task) && !crate::provider_transition::holds_execution(&*self.domain,&self.task)
+        self.host_to_replace_unheld() && !crate::provider_transition::holds_execution(&*self.domain,&self.task)
+    }
+
+    /// Whether the owner would put a new host in place of its own if no change of the task's
+    /// selection or role held its execution.
+    fn host_to_replace_unheld(&self) -> bool {
+        (self.host_closed || self.owner_failed || self.moves_to_this_release || self.renews_key) && self.native_account_refusal.is_none() && (!self.replacement || self.untaken || self.requeued || self.renews_key || self.host_closed && self.worker.watches_native()) && !self.gave_up_starting() && self.domain.state().resumes_left(&self.task)
     }
 }
 
@@ -2802,7 +2896,8 @@ pub struct Owner {
     /// The host's folder, where its stop is marked as Alondra's own.
     state_directory: std::path::PathBuf,
     thread: Option<std::thread::JoinHandle<Result<(), Failed>>>,
-    /// The daemon went as a crash takes it: the owner lets go of its host without stopping it.
+    /// The daemon went as a crash takes it, or the owner panicked: it lets go of its host without
+    /// stopping it, for an owner that takes it over.
     crashed: Arc<AtomicBool>,
     /// Shared with the driver of each host the owner runs.
     handoffs: Arc<Handoffs>,
@@ -2824,10 +2919,13 @@ impl Owner {
         let domain_of_owner = Arc::clone(&domain);
         let ended = Arc::new(AtomicBool::new(false));
         let ending = Arc::clone(&ended);
+        let finished = Arc::clone(&ended);
         let crashed = Arc::new(AtomicBool::new(false));
         let crashing = Arc::clone(&crashed);
         let handoffs = Arc::clone(&driver.handoffs);
         let thread = alondra_core::clock::spawn_named_thread(Some(format!("sdk-owner-{}", driver.task)), move || {
+            let (owned, watched, gone, ended_by) = (driver.task.clone(), Arc::clone(&flag), Arc::clone(&crashing), Arc::clone(&domain_of_owner));
+            let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
             let told = || flag.load(Ordering::SeqCst);
             let mut lost_because = None;
             loop {
@@ -2886,6 +2984,10 @@ impl Owner {
                     break;
                 }
                 let backend = driver.domain.sdk().map(|(backend, _)| backend.clone());
+                if driver.host_to_replace_unheld() && crate::provider_transition::holds_execution(&*driver.domain, &driver.task) {
+                    log!("the host of {} closed while a change of its selection or role holds its execution: its owner steps aside and the change goes on", driver.task);
+                    break;
+                }
                 let Some(backend) = backend.filter(|_| driver.host_to_replace()) else {
                     lost_because = driver.native_account_refusal.clone().or_else(|| Some(if !driver.domain.state().resumes_left(&driver.task) {
                         format!("its session ended {} times in a row before a turn of it could finish", alondra_domain_model::RESUMES_WITHOUT_PROGRESS)
@@ -2974,6 +3076,18 @@ impl Owner {
             drop(driver);
             capability.revoke();
             stopped
+            }));
+            let crashed = gone.load(Ordering::SeqCst);
+            if ran.is_err() {
+                gone.store(true, Ordering::SeqCst);
+            }
+            if !watched.load(Ordering::SeqCst) && !crashed {
+                // The takeover this asks for may look before the thread returns: the owner reads as ended first.
+                finished.store(true, Ordering::SeqCst);
+                owner_ended(&*ended_by, &owned, if ran.is_err() { OwnerEndCause::Panicked } else { OwnerEndCause::Stopped });
+                ended_by.owner_end_recorded();
+            }
+            ran.unwrap_or_else(|_| Err(Failed::new(format!("the SDK owner of {owned} panicked"))))
         })
         .expect("spawning the SDK owner");
         Self { stopped, ended, interrupt, release, domain, host, agent, state_directory, thread: Some(thread), crashed, handoffs }
@@ -3151,12 +3265,14 @@ pub struct Owners {
     pub waiting_for_space: Mutex<BTreeSet<TaskId>>,
     /// The tasks whose lost host the user already heard of, until a takeover works again.
     pub(crate) host_losses_told: Mutex<BTreeSet<TaskId>>,
-    /// When the gate last took over each task it found working with no owner of this daemon.
-    pub unowned_takes: Mutex<BTreeMap<TaskId, (alondra_core::Millis, u64)>>,
     /// The tasks whose session took no turn on the input offered again: their owner puts a host
     /// that resumes the same session in place of its own, and the input waits for a slot.
     pub requeues: Mutex<BTreeSet<TaskId>>,
+    /// The tasks whose owner panics the next time it steps, as a fault in the owner's own code does.
+    panics: Mutex<BTreeSet<TaskId>>,
     after_owner_reserved: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    after_permits_reserved: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    after_owner_ended: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     before_replacement: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     while_owners_stop: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     takeover_waits: Mutex<Option<Box<dyn FnMut() + Send>>>,
@@ -3188,6 +3304,9 @@ pub trait SdkOwners {
 
     /// Every owner goes as a crash of the daemon takes it, leaving its host running.
     fn crash_sdk_owners(&self);
+
+    /// The owner of `task`'s host panics the next time it steps, leaving its host running.
+    fn panic_sdk_owner(&self, task: &TaskId);
 
     /// Whether a takeover, retake or halt of an SDK execution is under way on a thread of its own.
     fn retaking(&self) -> bool;
@@ -3222,6 +3341,17 @@ pub trait SdkOwners {
     /// Runs `hook` once, as the next stop of every owner has joined the takeovers under way and
     /// not yet stopped the owners.
     fn while_owners_stop(&self, hook: impl FnOnce() + Send + 'static);
+
+    /// Runs `hook` once, as the next takeover has taken the permits issued so far and not yet set up its owner.
+    fn after_permits_reserved(&self, hook: impl FnOnce() + Send + 'static);
+
+    fn permits_reserved(&self);
+
+    /// Runs `hook` once, on the thread of the next owner that ends on its own, after it asked for
+    /// its takeover and before the thread returns.
+    fn after_owner_ended(&self, hook: impl FnOnce() + Send + 'static);
+
+    fn owner_end_recorded(&self);
 
     fn owner_reserved(&self);
 
@@ -3307,6 +3437,11 @@ impl<R: alondra_engine_ports::Runtime + ?Sized> SdkOwners for R {
         self.sdk_owners().retakes.lock_or_recover("the retakes").iter().any(|(_, retake)| !retake.is_finished())
     }
 
+    fn panic_sdk_owner(&self, task: &TaskId) {
+        self.sdk_owners().panics.lock_or_recover("the owners that panic").insert(task.clone());
+        self.wake_seals();
+    }
+
     fn crash_sdk_owners(&self) {
         self.join_retakes();
         let owners = std::mem::take(&mut *self.sdk_owners().held.lock_or_recover("the SDK owners"));
@@ -3361,6 +3496,28 @@ impl<R: alondra_engine_ports::Runtime + ?Sized> SdkOwners for R {
 
     fn while_owners_stop(&self, hook: impl FnOnce() + Send + 'static) {
         *self.sdk_owners().while_owners_stop.lock_or_recover("the owners stop hook") = Some(Box::new(hook));
+    }
+
+    fn after_permits_reserved(&self, hook: impl FnOnce() + Send + 'static) {
+        *self.sdk_owners().after_permits_reserved.lock_or_recover("the permits reserved hook") = Some(Box::new(hook));
+    }
+
+    fn permits_reserved(&self) {
+        let hook = self.sdk_owners().after_permits_reserved.lock_or_recover("the permits reserved hook").take();
+        if let Some(hook) = hook {
+            hook();
+        }
+    }
+
+    fn after_owner_ended(&self, hook: impl FnOnce() + Send + 'static) {
+        *self.sdk_owners().after_owner_ended.lock_or_recover("the owner ended hook") = Some(Box::new(hook));
+    }
+
+    fn owner_end_recorded(&self) {
+        let hook = self.sdk_owners().after_owner_ended.lock_or_recover("the owner ended hook").take();
+        if let Some(hook) = hook {
+            hook();
+        }
     }
 
     fn owner_reserved(&self) {
@@ -3512,10 +3669,6 @@ impl alondra_engine_ports::hosts::SdkHosts for Hosts {
 
     fn take_if_unowned(&self, runtime: &dyn Runtime, task: &TaskId) {
         take_if_unowned(runtime, task);
-    }
-
-    fn take_working_unowned(&self, runtime: &dyn Runtime, state: &DomainState, now: alondra_core::Millis) {
-        take_working_unowned(runtime, state, now);
     }
 
     fn close_hosts_of_ended_nodes(&self, runtime: &dyn Runtime, state: &DomainState) {

@@ -27,7 +27,7 @@ impl Policy {
     }
 }
 
-pub const POLICIES: [Policy; 8] = [
+pub const POLICIES: [Policy; 9] = [
     Policy { name: "audit rows written with their body", pass: bodies_written_inline },
     Policy { name: "commands older than a week", pass: week_old_commands },
     Policy { name: "undated receipts", pass: undated_receipts },
@@ -36,6 +36,7 @@ pub const POLICIES: [Policy; 8] = [
     Policy { name: "usage samples of tasks folded a week ago", pass: super::metrics_fold::samples_of_folded_tasks },
     Policy { name: "idle sessions without a task", pass: super::metrics_fold::idle_sessions_without_task },
     Policy { name: "task metrics older than 90 days, into weeks", pass: super::metrics_fold::tasks_into_weeks },
+    Policy { name: "saved tool outputs of tasks ended a week ago", pass: context_of_tasks_ended_a_week_ago },
 ];
 
 fn mark(tx: &Transaction<'_>, policy: &str) -> rusqlite::Result<Option<i64>> {
@@ -134,6 +135,28 @@ fn messages_of_ended_tasks(tx: &Transaction<'_>, _: i64, limit: i64) -> rusqlite
            WHERE m.message<>'' AND o.state IN('handed','discarded') AND t.state IN('done','cancelled') LIMIT ?1)",
         [limit],
     )
+}
+
+/// The saved tool outputs of a task are the context a reopened or continued task starts from. A
+/// week after the task last ended they go, and a task that runs again keeps all of its own.
+fn context_of_tasks_ended_a_week_ago(tx: &Transaction<'_>, now: i64, limit: i64) -> rusqlite::Result<usize> {
+    let tasks: Vec<String> = {
+        let mut statement = tx.prepare(
+            "WITH last AS(SELECT task_id,max(revision) revision FROM task_history GROUP BY task_id)
+             SELECT t.id FROM tasks t JOIN task_context_usage u ON u.task_id=t.id
+              JOIN last l ON l.task_id=t.id JOIN command_audit a ON a.revision=l.revision
+             WHERE t.state IN('done','cancelled') AND u.items>0 AND a.at<=?1 ORDER BY t.id",
+        )?;
+        statement.query_map([now - WINDOW_MS], |row| row.get(0))?.collect::<rusqlite::Result<_>>()?
+    };
+    let mut removed = 0;
+    for task in tasks {
+        if removed >= limit as usize {
+            break;
+        }
+        removed += alondra_store::delete_context_items(tx, &alondra_foundation::TaskId(task), i64::MAX, limit - removed as i64)?;
+    }
+    Ok(removed)
 }
 
 impl DomainStore {

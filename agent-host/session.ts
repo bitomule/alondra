@@ -6,7 +6,7 @@ import type { OrchestratorProfile, WorkerProfile } from './bootstrap.js';
 import { fitValue, framingProblem, hasToolUse, jsonEvidence, MAX_DECISION_BYTES, MAX_DIAGNOSTIC_BYTES, type Decision, type DecisionKind } from './frame.js';
 
 export type { Failure, Observation, DecisionRequest } from './host-session.js';
-import { InputNotOffered, type Failure, type Observation, type DecisionRequest, type HostConfiguration } from './host-session.js';
+import { InputNotOffered, remember, StateReport, type Failure, type Observation, type DecisionRequest, type HostConfiguration, type HostState, type NativeState } from './host-session.js';
 export type Configuration = HostConfiguration & {
   spawn?: (options: SpawnOptions) => SpawnedProcess & Pick<ChildProcess, 'pid'>;
 };
@@ -183,6 +183,7 @@ export class PermissionCallbacks {
     this.closed = true;
     for (const entry of [...this.pending.values()]) entry.finish('Session ended');
   }
+  waiting(): string[] { return [...this.pending.values()].flatMap((entry) => entry.epoch === undefined ? [] : [String(entry.epoch)]); }
 }
 
 /** Laboratory adapter: no persistence, adoption or authorization boundary yet. */
@@ -195,6 +196,10 @@ export class Session {
   private seenResult = false;
   private accountReported = false;
   private turnOpen = false;
+  private offered: string[] = [];
+  private native: NativeState = 'unstarted';
+  private idle = false;
+  private report: StateReport;
   private closing = false;
   private child?: SpawnedProcess;
   private childEnded: Promise<void> = Promise.resolve();
@@ -205,6 +210,7 @@ export class Session {
     if (config.sessionId !== undefined && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(config.sessionId)) throw new Error('SDK session id must be a UUID');
     if (!isAbsolute(config.executable) || !isAbsolute(config.cwd)) throw new Error('Executable and cwd must be absolute');
     this.permissions = new PermissionCallbacks(config.observe);
+    this.report = new StateReport(config.observe, () => this.state());
     const env = { ...config.env, ...(config.stateDirectory && { ALONDRA_WAIT_FILE: join(config.stateDirectory, 'wait.json') }), CLAUDE_CODE_STARTUP_FAILURE_RESULTS: '1', CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1' };
     const sessionId = config.sessionId?.toLowerCase();
     const profile = config.orchestrator;
@@ -256,6 +262,8 @@ export class Session {
         const child = native ?? config.spawn!(options);
         this.child = child;
         this.childEnded = new Promise<void>((resolve) => { child.once('exit', () => resolve()); child.once('error', () => { if (child.pid === undefined) resolve(); }); });
+        child.once('error', () => { if (child.pid === undefined) this.nativeIs('spawn_failed'); });
+        if (child.pid !== undefined) this.nativeIs('running');
         if (native) {
           const closed = new Promise<void>((resolve) => native.once('close', () => {
             try {
@@ -270,6 +278,7 @@ export class Session {
         }
         child.on('exit', (exit_code, signal) => {
           this.config.observe({ type: 'process_exited', exit_code, signal });
+          this.nativeIs('exited', false);
         });
         return child;
       },
@@ -285,7 +294,20 @@ export class Session {
     if (this.inputs.has(inputId)) throw new Error('Duplicate outstanding input');
     this.input.offer({ type: 'user', uuid: inputId as NonNullable<SDKUserMessage['uuid']>, session_id: '', parent_tool_use_id: null, message: { role: 'user', content: prompt } });
     this.inputs.add(inputId);
+    remember(this.offered, inputId);
     this.turnOpen = true;
+    this.report.changed();
+  }
+  state(): HostState {
+    return { turn_open: this.turnOpen, native: this.native, outstanding_inputs: [...this.inputs], offered_inputs: [...this.offered], open_decisions: this.permissions.waiting(), idle: this.idle };
+  }
+  /** The native process got further; it never goes back, and a launch that failed stays failed. An exit
+   * is said by `process_exited` itself, the host's last event, so it is reported only when asked. */
+  private nativeIs(native: NativeState, report = true): void {
+    const order: NativeState[] = ['unstarted', 'running', 'stream_ended', 'exited'];
+    if (this.native === 'spawn_failed' || native !== 'spawn_failed' && order.indexOf(native) <= order.indexOf(this.native)) return;
+    this.native = native;
+    if (report) this.report.changed();
   }
   respond(request: DecisionRequest, decision: Decision): boolean {
     return this.permissions.respond(request, decision);
@@ -352,7 +374,9 @@ export class Session {
             for (const id of ids) this.inputs.delete(id.toLowerCase());
           }
         }
+        if (payload.type === 'system' && payload.subtype === 'session_state_changed' && typeof payload.state === 'string') this.idle = payload.state === 'idle';
         this.config.observe(classify(payload));
+        this.report.changed();
         if (payload.type === 'system' && payload.subtype === 'init' && !this.accountReported) this.reportAccount(payload.session_id);
         if (this.config.orchestrator && payload.type === 'result' && this.inputs.size === 0) this.input.close();
       }
@@ -360,6 +384,7 @@ export class Session {
     } catch (error) {
       this.diagnostic(this.closing ? 'aborted' : 'iterator_error', { name: error instanceof Error ? error.name : 'Error', message: safeDiagnostic(error instanceof Error ? error.message : String(error)), unresolved_input_ids: [...this.inputs] }, this.closing ? 'control' : 'iterator');
     } finally {
+      this.nativeIs('stream_ended');
       try {
         this.input.close();
         this.permissions.close();

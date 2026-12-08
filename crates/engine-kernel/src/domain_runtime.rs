@@ -486,6 +486,7 @@ impl DomainRuntime {
     /// between passes, then gives the disk the space.
     pub fn retain(&self, now: i64) -> Result<Retained, StoreError> {
         const PASS: usize = 256;
+        const SUMMARY_PASS: usize = 2_000;
         let mut retained = Retained::default();
         loop {
             let pass = self.store.lock_or_exit("the domain store").retain_evidence(PASS)?;
@@ -505,6 +506,14 @@ impl DomainRuntime {
             }
         }
         self.record_ended_tasks()?;
+        loop {
+            let pass = self.store.lock_or_exit("the domain store").summarize_ended_journals(now, SUMMARY_PASS)?;
+            retained.summarized.0 += pass.0;
+            retained.summarized.1 += pass.1;
+            if pass.0 == 0 {
+                break;
+            }
+        }
         let policies = self.store.lock_or_exit("the domain store").retention_policies();
         for policy in policies {
             let mut changed = 0;
@@ -518,7 +527,7 @@ impl DomainRuntime {
             retained.tables.push((policy, changed));
         }
         retained.compacted = self.compact_ended_tasks()?;
-        self.store.lock_or_exit("the domain store").reclaim_space(4096)?;
+        while self.store.lock_or_exit("the domain store").reclaim_space(4096)? {}
         Ok(retained)
     }
     /// Compacts the cards of done and cancelled tasks, a batch per command, until none is left. A
@@ -1225,6 +1234,11 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RecordHostEnded { task_id, .. }
         | Command::RecordHostReleased { task_id, .. }
         | Command::RecordHostRetaken { task_id, .. }
+        | Command::RecordUnappliedEvidence { task_id, .. }
+        | Command::RecordHostState { task_id, .. }
+        | Command::RecordOwnerEnded { task_id, .. }
+        | Command::RecordForceUnapplied { task_id, .. }
+        | Command::RecordProviderIdle { task_id, .. }
         | Command::RecordInterruptAccepted { task_id, .. }
         | Command::RecordDoubtfulHandoff { task_id, .. }
         | Command::ReconcileRecoveryCards { task_id }

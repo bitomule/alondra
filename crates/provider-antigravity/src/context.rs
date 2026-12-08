@@ -64,6 +64,7 @@ pub fn failure_message(code: &str) -> Option<&'static str> {
         "max_turn_requests" => "Antigravity stopped the turn after its most model requests in one turn",
         "refusal" => "The model refused to continue the turn",
         "interrupted" => "The turn was interrupted",
+        crate::normalizer::STOP_REASON_UNREADABLE => "Antigravity ended the turn without saying why, so Alondra ended it as failed",
         code if code.starts_with("agy_") => "Antigravity answered the input with an error",
         _ => return None,
     })

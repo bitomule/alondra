@@ -295,13 +295,34 @@ fn save_attachments(
     }
     Ok(())
 }
+/// A map of the domain, as the persistence of a command reads it.
+trait Mapping<K, V> {
+    fn pairs(&self) -> Box<dyn Iterator<Item = (&K, &V)> + '_>;
+    fn find(&self, key: &K) -> Option<&V>;
+}
+impl<K: Ord, V> Mapping<K, V> for BTreeMap<K, V> {
+    fn pairs(&self) -> Box<dyn Iterator<Item = (&K, &V)> + '_> {
+        Box::new(self.iter())
+    }
+    fn find(&self, key: &K) -> Option<&V> {
+        self.get(key)
+    }
+}
+impl<K: Ord, V> Mapping<K, V> for alondra_domain_model::PersistentMap<K, V> {
+    fn pairs(&self) -> Box<dyn Iterator<Item = (&K, &V)> + '_> {
+        Box::new(self.iter())
+    }
+    fn find(&self, key: &K) -> Option<&V> {
+        self.get(key)
+    }
+}
 /// Entries of `after` that are new or differ from `before`, with their prior value.
-fn changed<'a, K: Ord, V: PartialEq>(
-    before: &'a BTreeMap<K, V>,
-    after: &'a BTreeMap<K, V>,
+fn changed<'a, K: 'a, V: PartialEq + 'a>(
+    before: &'a impl Mapping<K, V>,
+    after: &'a impl Mapping<K, V>,
 ) -> impl Iterator<Item = (&'a V, Option<&'a V>)> {
-    after.iter().filter_map(move |(key, value)| {
-        let prior = before.get(key);
+    after.pairs().filter_map(move |(key, value)| {
+        let prior = before.find(key);
         (prior != Some(value)).then_some((value, prior))
     })
 }
@@ -717,12 +738,12 @@ fn save_schedule_changes(c: &Connection, before: &ScheduleState, after: &Schedul
     }
     Ok(())
 }
-fn kept<K: Ord + std::fmt::Debug, V>(
+fn kept<K: std::fmt::Debug, V>(
     what: &str,
-    before: &BTreeMap<K, V>,
-    after: &BTreeMap<K, V>,
+    before: &impl Mapping<K, V>,
+    after: &impl Mapping<K, V>,
 ) -> Result<()> {
-    if let Some(lost) = before.keys().find(|k| !after.contains_key(k)) {
+    if let Some(lost) = before.pairs().map(|(key, _)| key).find(|key| after.find(key).is_none()) {
         anyhow::bail!("domain persistence cannot remove {what} {lost:?}");
     }
     Ok(())
@@ -1200,8 +1221,7 @@ pub(super) fn load(c: &Connection) -> Result<DomainState> {
     let mut journals = Vec::with_capacity(journal.len());
     for (task, stored) in journal {
         ensure!(state.tasks.contains_key(&task), "the lifecycle journal of task {task} has no task");
-        let mut records = Vec::with_capacity(stored.entries.len() + 1);
-        records.push(LifecycleRecord::Planned { input: stored.initial.as_str().into() });
+        let mut records = alondra_domain_model::journal_summary::first_records(&task, &stored.initial, stored.summary.as_ref().map(|summary| summary.kept.as_str()))?;
         records.extend(stored.entries);
         journals.push((task, records, stored.lifecycle));
     }
@@ -1209,6 +1229,10 @@ pub(super) fn load(c: &Connection) -> Result<DomainState> {
     state.derive_loaded_states();
     state.validate()?;
     state.validate_loaded(&lifecycles)?;
+    if let Some(source) = crate::stored_journals::StoredJournals::of(c, &state.data_epoch) {
+        state.lifecycle_journal.read_from(source);
+        state.release_ended_journals();
+    }
     Ok(state)
 }
 /// The domain's rows as its tables keep them, without the journal: what a migration reads to

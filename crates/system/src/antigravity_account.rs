@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 
 use alondra_core::accounts::{AccountKey, MANAGED_PROVIDER_FOLDER, Provider, provider_folder};
-use alondra_core::antigravity_account::{self as antigravity, AGENT_NAME, AUTH_REQUIRED, Access, KEY_FILE, KEY_FILE_LIMIT, PROTOCOL_VERSION, SHARED, Version};
+use alondra_core::antigravity_account::{self as antigravity, AUTH_REQUIRED, Access, KEY_FILE, KEY_FILE_LIMIT, PROTOCOL_VERSION, SHARED, Version};
 use alondra_core::antigravity_account::{Check, CheckReport, Probe as ProbeSpec, Secret, Unavailable, UsageOutcome};
 use alondra_core::model_selection::CatalogModel;
 
@@ -318,7 +318,7 @@ fn session(acp: &mut Acp, access: Access, directory: &Path) -> Result<Check, ()>
         "clientCapabilities": {"fs": {"readTextFile": false, "writeTextFile": false}, "terminal": false},
     }))? else { return Ok(Check::Unavailable(Unavailable::Failed)) };
     let resumes = initialized["agentCapabilities"]["sessionCapabilities"].get("resume").is_some_and(Value::is_object);
-    if initialized["agentInfo"]["name"].as_str() != Some(AGENT_NAME) || initialized["protocolVersion"].as_u64() != Some(PROTOCOL_VERSION) || !resumes {
+    if !initialized["agentInfo"]["name"].as_str().is_some_and(antigravity::names_antigravity) || initialized["protocolVersion"].as_u64() != Some(PROTOCOL_VERSION) || !resumes {
         return Ok(Check::Unavailable(Unavailable::OtherAgent));
     }
     if !access.signs_in_with_google() {

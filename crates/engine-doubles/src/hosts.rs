@@ -27,7 +27,6 @@ impl SdkHosts for NoHosts {
     fn requeue(&self, _: &dyn Runtime, _: &TaskId) {}
     fn halt(&self, _: &dyn Runtime, _: TaskId, _: AgentId) {}
     fn take_if_unowned(&self, _: &dyn Runtime, _: &TaskId) {}
-    fn take_working_unowned(&self, _: &dyn Runtime, _: &DomainState, _: alondra_core::Millis) {}
     fn close_hosts_of_ended_nodes(&self, _: &dyn Runtime, _: &DomainState) {}
     fn retake_waiting_for_space(&self, _: &dyn Runtime) {}
     fn original_directory(&self, _: &dyn Runtime, _: &TaskId) -> Result<Option<String>, Failed> {
