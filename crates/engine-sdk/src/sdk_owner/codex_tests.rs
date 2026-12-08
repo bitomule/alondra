@@ -24,7 +24,8 @@ use super::fixtures::*;
 #[cfg(not(feature = "real-hosts"))]
 use super::step_fixtures::{instruct, tell};
 #[cfg(feature = "real-hosts")]
-use super::step_fixtures::{archived_receipt_after_an_empty_successor, host_announcement, survivors, test_process_holding};
+use super::step_fixtures::{host_announcement, survivors, test_process_holding};
+use super::step_fixtures::archived_receipt_after_an_empty_successor;
 use crate::sdk_owner::fixtures::codex::*;
 use crate::sdk_owner::fixtures::codex::launch;
 
@@ -137,7 +138,6 @@ fn a_codex_node_uses_the_real_owner_store_and_commits_final_public_context_befor
     driver.stop().unwrap();
 }
 
-#[cfg(feature = "real-hosts")]
 #[test]
 fn a_codex_app_server_survives_owner_and_log_reader_loss_and_adopts_without_reoffering() {
     let slice = Slice::new();
@@ -145,19 +145,19 @@ fn a_codex_app_server_survives_owner_and_log_reader_loss_and_adopts_without_reof
     let mut driver = launch(&slice);
     while Slice::lifecycle(&*slice.domain).activity() != ActivityView::Working { driver.observe_written().unwrap(); }
     let group = driver.worker.host_group().unwrap();
-    let processes = alondra_process_group::members(group).unwrap();
-    assert!(processes.len() >= 2, "the real persistent host and fake native app-server must both be running");
+    let native = native_process(&mut driver);
+    let host = slice.hosts.watch(group);
     drop(driver);
-    assert!(processes.iter().all(|process| alondra_process_group::alive(process).unwrap()), "losing the owner and its stdout/stderr reader must not terminate native work");
+    assert!(host.runs(), "losing the owner and its stdout/stderr reader must not terminate native work");
     let restarted = slice.restart();
     let mut adopted = adopt(restarted.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).unwrap();
     assert_eq!(adopted.worker.stopper().and_then(|stopper| stopper.process_group()), Some(group));
     assert_eq!(owner_generation(&slice.database), 2);
-    assert!(processes.iter().all(|process| alondra_process_group::alive(process).unwrap()));
+    assert_eq!(native_process(&mut adopted), native, "the same app-server still runs under the adopted host");
     assert_eq!(transcript(&trace).iter().filter(|message| message["method"] == "initialize").count(), 1, "live adoption cannot create a second native app-server");
     assert_eq!(transcript(&trace).iter().filter(|message| message["method"] == "turn/start").count(), 1, "a handed input is never sent again during adoption");
     adopted.stop().unwrap();
-    assert!(processes.iter().all(|process| !alondra_process_group::alive(process).unwrap()));
+    assert!(!host.runs());
 }
 
 #[cfg(feature = "real-hosts")]
@@ -204,7 +204,6 @@ fn an_accepted_native_request_stays_pending_until_its_exact_native_user_item_is_
     driver.stop().unwrap();
 }
 
-#[cfg(feature = "real-hosts")]
 #[test]
 fn an_archived_codex_receipt_reconciles_after_a_successor_that_only_attached() {
     let slice = Slice::new();
@@ -994,7 +993,6 @@ fn an_admitted_codex_replacement_without_a_committed_observation_is_not_mistaken
     adopted.stop().unwrap();
 }
 
-#[cfg(feature = "real-hosts")]
 fn assert_codex_resumed_once(trace: &Path, original_input: &str) {
     let resumed = resumed_threads(trace);
     assert_eq!(resumed.len(), 1, "exactly one replacement app-server: {resumed:?}");
@@ -1003,7 +1001,6 @@ fn assert_codex_resumed_once(trace: &Path, original_input: &str) {
     assert_eq!(submitted, 1, "the input the old app-server consumed is not submitted again");
 }
 
-#[cfg(feature = "real-hosts")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_codex_app_server_killed_mid_turn_resumes_the_same_thread_without_a_second_writer() {
     let slice = Slice::new();
@@ -1013,8 +1010,10 @@ async fn a_codex_app_server_killed_mid_turn_resumes_the_same_thread_without_a_se
     let original = transcript(&trace).into_iter().find(|request| request["method"] == "turn/start").unwrap()["params"]["clientUserMessageId"].as_str().unwrap().to_owned();
     let group = driver.worker.host_group().unwrap();
     let old_host = driver.worker.stopper().unwrap();
-    stop_codex_host(group);
-    slice.hosts.kill_native(&native_process(&mut driver));
+    let old_group = slice.hosts.watch(group);
+    let native = native_process(&mut driver);
+    slice.hosts.freeze(group);
+    slice.hosts.kill_native(&native);
     let detected = driver.step(&|| false);
     if detected.is_ok() { old_host.kill().unwrap(); }
     assert!(detected.is_err(), "native loss is detected mid-turn even if the host cannot report its child's exit");
@@ -1024,7 +1023,7 @@ async fn a_codex_app_server_killed_mid_turn_resumes_the_same_thread_without_a_se
     changed.wait_for(|_| turns_started(&slice.domain) == 2 || owner.ended()).await.unwrap();
     assert_eq!(turns_started(&slice.domain), 2, "the cut turn continued automatically");
     assert_codex_resumed_once(&trace, &original);
-    assert!(alondra_process_group::members(group).unwrap().iter().all(|member| member.zombie), "the old writer and its group ended before the new turn");
+    assert!(!old_group.runs(), "the old writer and its group ended before the new turn");
     owner.stop().unwrap();
 }
 
@@ -1076,47 +1075,13 @@ async fn an_adopted_codex_host_without_an_app_server_is_replaced_before_deliveri
     idle_codex_without_app_server_receives_its_later_message(true).await;
 }
 
-#[cfg(feature = "real-hosts")]
-struct HostReaped {
-    queue: std::os::fd::OwnedFd,
-    pid: libc::pid_t,
-}
-#[cfg(feature = "real-hosts")]
-impl HostReaped {
-    fn watch(pid: libc::pid_t) -> Self {
-        use std::os::fd::{AsRawFd, FromRawFd};
-        // kqueue returns a fresh descriptor owned by this fixture until its child was reaped.
-        let descriptor = unsafe { libc::kqueue() };
-        assert!(descriptor >= 0);
-        let queue = unsafe { std::os::fd::OwnedFd::from_raw_fd(descriptor) };
-        let mut change: libc::kevent = unsafe { std::mem::zeroed() };
-        change.ident = pid.try_into().unwrap();
-        change.filter = libc::EVFILT_PROC;
-        change.flags = libc::EV_ADD | libc::EV_ONESHOT;
-        change.fflags = libc::NOTE_REAP;
-        // Subscription precedes the signal while the fixture still owns the live child.
-        assert_eq!(unsafe { libc::kevent(queue.as_raw_fd(), &change, 1, std::ptr::null_mut(), 0, std::ptr::null()) }, 0);
-        Self { queue, pid }
-    }
-    fn wait(self) {
-        use std::os::fd::AsRawFd;
-        let mut event: libc::kevent = unsafe { std::mem::zeroed() };
-        let timeout = libc::timespec { tv_sec: 10, tv_nsec: 0 };
-        // NOTE_REAP proves the launching runtime finished wait(), before an owner can help it.
-        assert_eq!(unsafe { libc::kevent(self.queue.as_raw_fd(), std::ptr::null(), 0, &mut event, 1, &timeout) }, 1, "the launching runtime did not reap its host independently");
-        assert_eq!(event.flags & libc::EV_ERROR, 0);
-        assert_ne!(event.fflags & libc::NOTE_REAP, 0);
-        let mut status = 0;
-        // WNOHANG cannot block; ECHILD proves the runtime already consumed this child's status.
-        let result = unsafe { libc::waitpid(self.pid, &mut status, libc::WNOHANG) };
-        let error = std::io::Error::last_os_error();
-        assert_eq!(result, -1, "the host's child status was still owned by the test process");
-        assert_eq!(error.raw_os_error(), Some(libc::ECHILD));
-    }
+/// How a test ends a Codex host from outside its owner: a SIGTERM it handles, or a SIGKILL.
+enum HostEnd {
+    Terminated,
+    Killed,
 }
 
-#[cfg(feature = "real-hosts")]
-async fn killed_codex_host_is_replaced(signal: libc::c_int, adopted: bool) {
+async fn killed_codex_host_is_replaced(end: HostEnd, adopted: bool) {
     let slice = Slice::new();
     let trace = configured(&slice, "hold");
     let mut driver = launch(&slice);
@@ -1125,39 +1090,38 @@ async fn killed_codex_host_is_replaced(signal: libc::c_int, adopted: bool) {
         drop(driver);
         driver = adopt(slice.domain.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).unwrap();
     }
-    let native = native_process(&mut driver);
-    let host = driver.worker.stopper().unwrap().process().unwrap().unwrap();
-    let reaped = HostReaped::watch(host.pid);
-    let mut exits = alondra_process_group::Exits::new().unwrap(); exits.watch(&host).unwrap();
-    signal_codex_process(host.pid, signal);
-    exits.wait().unwrap();
-    reaped.wait();
+    native_process(&mut driver);
+    let stopper = driver.worker.stopper().unwrap();
+    let group = stopper.process_group().unwrap();
+    let host = slice.hosts.watch(group);
+    match end {
+        HostEnd::Terminated => stopper.request().unwrap(),
+        HostEnd::Killed => slice.hosts.kill(group),
+    }
+    host.wait_ended();
     slice.domain.enable_sdk(slice.backend.clone());
     let mut changed = slice.domain.subscribe();
     let mut owner = Owner::spawn(driver);
     changed.wait_for(|_| turns_started(&slice.domain) == 2 || owner.ended()).await.unwrap();
     assert_eq!(turns_started(&slice.domain), 2, "the killed host's turn resumed");
     assert_eq!(resumed_threads(&trace).len(), 1);
-    assert!(!alondra_process_group::alive(&native).unwrap(), "the old native writer ended before replacement");
+    assert!(!host.runs(), "the old native writer ended before replacement");
     owner.stop().unwrap();
 }
 
-#[cfg(feature = "real-hosts")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sigterm_killed_codex_host_is_reaped_and_its_session_relaunched() {
-    killed_codex_host_is_replaced(libc::SIGTERM, false).await;
+    killed_codex_host_is_replaced(HostEnd::Terminated, false).await;
 }
 
-#[cfg(feature = "real-hosts")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sigkill_killed_codex_host_is_reaped_and_its_session_relaunched() {
-    killed_codex_host_is_replaced(libc::SIGKILL, false).await;
+    killed_codex_host_is_replaced(HostEnd::Killed, false).await;
 }
 
-#[cfg(feature = "real-hosts")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sigkill_killed_adopted_codex_host_is_detected_and_its_session_relaunched() {
-    killed_codex_host_is_replaced(libc::SIGKILL, true).await;
+    killed_codex_host_is_replaced(HostEnd::Killed, true).await;
 }
 
 
