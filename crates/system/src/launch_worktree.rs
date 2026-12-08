@@ -233,6 +233,9 @@ enum BranchOnRemote {
     Unknown(String),
 }
 
+/// The exit status `git ls-remote --exit-code` ends with when the remote answered and has no such ref.
+const LS_REMOTE_NO_MATCH: i32 = 2;
+
 /// Fetches `branch` from `origin`. Only what the remote answers decides that the branch is gone: a
 /// remote that cannot be reached, or that does not answer within a minute, leaves it unknown, and the
 /// task's work is never replaced by a new branch from the base on a guess.
@@ -240,10 +243,18 @@ async fn fetch_branch(top: &Path, branch: &str) -> BranchOnRemote {
     if !git(top, &["remote"]).await.is_some_and(|remotes| remotes.lines().any(|remote| remote == "origin")) {
         return BranchOnRemote::Absent;
     }
+    let heads = format!("refs/heads/{branch}");
+    let asked = Command::new("git").arg("-C").arg(top).args(["ls-remote", "--exit-code", "--heads", "origin", &heads]).kill_on_drop(true).output();
+    match clock::timeout(Duration::from_secs(60), asked).await {
+        Ok(Ok(output)) if output.status.code() == Some(LS_REMOTE_NO_MATCH) => return BranchOnRemote::Absent,
+        Ok(Ok(output)) if !output.status.success() => return BranchOnRemote::Unknown(String::from_utf8_lossy(&output.stderr).trim().to_owned()),
+        Ok(Ok(_)) => {}
+        Ok(Err(why)) => return BranchOnRemote::Unknown(why.to_string()),
+        Err(_) => return BranchOnRemote::Unknown("the remote did not answer".into()),
+    }
     let fetch = Command::new("git").arg("-C").arg(top).args(["fetch", "--quiet", "origin", branch]).kill_on_drop(true).output();
     match clock::timeout(Duration::from_secs(60), fetch).await {
         Ok(Ok(output)) if output.status.success() => BranchOnRemote::Fetched,
-        Ok(Ok(output)) if String::from_utf8_lossy(&output.stderr).contains("couldn't find remote ref") => BranchOnRemote::Absent,
         Ok(Ok(output)) => BranchOnRemote::Unknown(String::from_utf8_lossy(&output.stderr).trim().to_owned()),
         Ok(Err(why)) => BranchOnRemote::Unknown(why.to_string()),
         Err(_) => BranchOnRemote::Unknown("the remote did not answer".into()),
