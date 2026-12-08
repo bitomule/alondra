@@ -30,20 +30,17 @@ extension ViewsClient {
     }
 }
 
-/// A screen the way it is on an iPhone: inside a navigation bar, as tall as the screen is, and
-/// taller for the larger text sizes that make the same content longer.
+/// A screen the way it is on an iPhone: inside a navigation bar, as tall as the screen is.
 struct ScreenFrame<Content: View>: View {
     let height: CGFloat
-    var growsWithText = true
     var referenceDate = snapshotReferenceDate
     @ViewBuilder let content: Content
-    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         NavigationStack { content }
             .environment(\.referenceDate, referenceDate)
             .transaction { $0.disablesAnimations = true }
-            .frame(height: growsWithText && textSize.isAccessibilitySize ? height * 2.2 : height)
+            .frame(height: height)
     }
 }
 
@@ -67,12 +64,9 @@ let nativeLabelPixelPrecision: Float = 0.9995
 /// no pixel by more than a few percent of the screen (`RecordedComparisonTests` keeps a real one).
 let glassTextPixelPrecision: Float = 0.98
 
-/// `assertVariants` for a whole screen: one point a pixel keep a tall screen's baseline small, and
-/// `variants` leaves out the accessibility size where one screen already shows how it grows.
+/// `assertView` for a whole screen: one point a pixel keeps a tall screen's baseline small.
 @MainActor
 func assertScreen<Content: View>(
-    _ variants: [SnapshotVariant] = SnapshotVariant.allCases,
-    language: SnapshotLanguage = .english,
     inWindow: Bool = false,
     pixelPrecision: Float = 1,
     file: StaticString = #filePath,
@@ -80,22 +74,19 @@ func assertScreen<Content: View>(
     line: UInt = #line,
     @ViewBuilder _ content: () -> Content
 ) {
-    for variant in variants {
-        let suffix = language == .english ? variant.suffix : "\(variant.suffix)_\(language.rawValue.prefix(2))"
-        let traits = UITraitCollection(traitsFrom: [
-            UITraitCollection(userInterfaceStyle: variant.style),
-            UITraitCollection(displayScale: 1),
-        ])
-        let strategy: Snapshotting<AnyView, UIImage> = inWindow
-            ? .windowImage(precision: pixelPrecision, perceptualPrecision: 0.98, traits: traits)
-            : .image(precision: pixelPrecision, perceptualPrecision: 0.98, layout: .sizeThatFits, traits: traits)
-        assertAppSnapshot(
-            of: screen(variant, language: language, content),
-            as: strategy.asRecorded,
-            named: suffix,
-            file: file,
-            testName: testName,
-            line: line
-        )
-    }
+    let traits = UITraitCollection(traitsFrom: [
+        UITraitCollection(userInterfaceStyle: .light),
+        UITraitCollection(displayScale: 1),
+    ])
+    let strategy: Snapshotting<AnyView, UIImage> = inWindow
+        ? .windowImage(precision: pixelPrecision, perceptualPrecision: 0.98, traits: traits)
+        : .image(precision: pixelPrecision, perceptualPrecision: 0.98, layout: .sizeThatFits, traits: traits)
+    assertAppSnapshot(
+        of: screen(content),
+        as: strategy.asRecorded,
+        named: "light",
+        file: file,
+        testName: testName,
+        line: line
+    )
 }

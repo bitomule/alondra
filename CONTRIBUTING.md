@@ -44,7 +44,11 @@ build from a clean Mac is in [`docs/building-from-source.md`](docs/building-from
 - **Tests clean up after themselves**: they use temporary directories that are removed on success
   and failure, and never touch your real `~/.alondra`, Keychain or accounts.
 - **Screens come with captures.** A change to what the user sees shows its captures in the pull
-  request description: light and dark, and every changed language.
+  request description: light and dark, and every changed language. These captures are evidence for
+  the review, not test references: they are never committed under the snapshot folders.
+- **Snapshot tests record one variant.** An Apple snapshot test records one reference per component
+  and one per full view, in English, light, at the default text size (`<test>.light.png`). Dark
+  mode, Spanish and larger text are checked by the captures above and the localization tests.
 - **Strings in English**, with the Spanish translation in the existing localization files.
 - **Stored data keeps decoding**: new fields have defaults and enums only grow.
 - **No decision reads prose.** An error message, process output or model text never picks a

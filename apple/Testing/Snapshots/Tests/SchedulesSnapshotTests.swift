@@ -10,8 +10,6 @@ import XCTest
 /// list, an existing schedule, a new custom one, and a form the daemon refused field by field.
 @MainActor
 final class SchedulesSnapshotTests: XCTestCase {
-    private let lightAndDark: [SnapshotVariant] = [.light, .dark]
-
     private func schedules(_ document: ViewDocument) -> StoreOf<SchedulesFeature> {
         var state = SchedulesFeature.State()
         state.screen = .showing(document, key: .schedules)
@@ -39,14 +37,9 @@ final class SchedulesSnapshotTests: XCTestCase {
         assertScreen { ScreenFrame(height: 420) { SchedulesView(store: schedules(document)) } }
     }
 
-    func test_schedules_populated_spanish() throws {
-        let document = try SampleViews.document("schedules-populated-es")
-        assertScreen(language: .spanish) { ScreenFrame(height: 420) { SchedulesView(store: schedules(document)) } }
-    }
-
     func test_schedules_empty() throws {
         let document = try SampleViews.document("schedules-ios")
-        assertScreen(lightAndDark) { ScreenFrame(height: 420) { SchedulesView(store: schedules(document)) } }
+        assertScreen { ScreenFrame(height: 420) { SchedulesView(store: schedules(document)) } }
     }
 
     func test_scheduleEditor_existing() throws {
@@ -54,14 +47,9 @@ final class SchedulesSnapshotTests: XCTestCase {
         assertScreen(inWindow: true) { ScreenFrame(height: 1400) { ScheduleEditorView(store: editor(document)) } }
     }
 
-    func test_scheduleEditor_existing_spanish() throws {
-        let document = try SampleViews.document("schedule-edit-es")
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 1400) { ScheduleEditorView(store: editor(document)) } }
-    }
-
     func test_scheduleEditor_newEveryFewDays() throws {
         let document = try SampleViews.document("schedule-new-custom")
-        assertScreen(lightAndDark, inWindow: true) { ScreenFrame(height: 1400) { ScheduleEditorView(store: editor(document)) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 1400) { ScheduleEditorView(store: editor(document)) } }
     }
 
     func test_scheduleEditor_withErrorsOnTheFieldsTheDaemonRefused() throws {
@@ -71,24 +59,12 @@ final class SchedulesSnapshotTests: XCTestCase {
             "mission": "Enter instructions of up to 20,000 characters.",
             "interval": "Choose an interval from 1 to 365.",
         ]
-        assertScreen([.light], inWindow: true) { ScreenFrame(height: 1500) { ScheduleEditorView(store: editor(document, errors: errors)) } }
-    }
-
-    func test_scheduleEditor_withErrorsOnTheFieldsTheDaemonRefused_spanish() throws {
-        let document = try SampleViews.document("schedule-new-custom-es")
-        let errors = [
-            "name": "Escribe un nombre de hasta 120 caracteres.",
-            "mission": "Escribe instrucciones de hasta 20.000 caracteres.",
-            "interval": "Elige un intervalo entre 1 y 365.",
-        ]
-        assertScreen([.light], language: .spanish, inWindow: true) {
-            ScreenFrame(height: 1500) { ScheduleEditorView(store: editor(document, errors: errors)) }
-        }
+        assertScreen(inWindow: true) { ScreenFrame(height: 1500) { ScheduleEditorView(store: editor(document, errors: errors)) } }
     }
 
     func test_scheduleEditor_withAFormError() throws {
         let document = try SampleViews.document("schedule-edit")
-        assertScreen([.light], inWindow: true) {
+        assertScreen(inWindow: true) {
             ScreenFrame(height: 1400) {
                 ScheduleEditorView(store: editor(document, formError: "That schedule changed on your Mac. Open it again."))
             }

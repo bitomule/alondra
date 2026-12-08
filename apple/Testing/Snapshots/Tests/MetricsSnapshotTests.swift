@@ -21,17 +21,12 @@ final class MetricsSnapshotTests: XCTestCase {
 
     func test_metrics() throws {
         let document = try SampleViews.document("metrics-ios")
-        assertScreen([.light, .dark]) { ScreenFrame(height: 2900) { metrics(document) } }
-    }
-
-    func test_metrics_spanish() throws {
-        let document = try SampleViews.document("metrics-ios-es")
-        assertScreen([.light, .dark], language: .spanish) { ScreenFrame(height: 2900) { metrics(document) } }
+        assertScreen { ScreenFrame(height: 2900) { metrics(document) } }
     }
 
     func test_metrics_changingPeriod() throws {
         let document = try SampleViews.document("metrics-ios")
-        assertScreen([.light]) {
+        assertScreen {
             ScreenFrame(height: 1100) { metrics(document, key: "metrics?period=30d&compare=previous", chosen: "period:30d") }
         }
     }

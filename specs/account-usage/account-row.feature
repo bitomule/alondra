@@ -80,7 +80,7 @@ Feature: Each account's row says its state and draws only measured figures
     When the terminal draws it
     Then it has three filled cells
 
-  @id:mac-bar @judged:capture @evidence:apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_usageRows*.png
+  @id:mac-bar @judged:capture @evidence:apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_usageRows*.light.png
   Scenario: In the Mac app a bar with no figure shows only its grey track
     Given the usage popover of the Mac with a disabled account, one never measured and one measured
     Then the disabled and never-measured rows show a grey track with no fill

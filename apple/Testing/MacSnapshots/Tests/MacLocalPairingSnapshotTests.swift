@@ -17,41 +17,29 @@ final class MacLocalPairingSnapshotTests: XCTestCase {
     }
 
     private func assertWindow<Content: View>(
-        size: CGSize, spanish: Bool = false, key: Bool = false, variants: [(String, NSAppearance.Name)] = [("light", .aqua), ("dark", .darkAqua)],
+        size: CGSize, key: Bool = false,
         file: StaticString = #filePath, testName: String = #function, line: UInt = #line,
         @ViewBuilder _ content: () -> Content
     ) {
-        let localized = content().environment(\.locale, spanish ? Locale(identifier: "es_ES") : .current)
+        let localized = content().environment(\.locale, Locale(identifier: "en_US"))
         let view = key ? AnyView(localized.environment(\.controlActiveState, .key)) : AnyView(localized)
-        for (name, appearance) in variants {
-            let hosting = NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor)))
-            let window = snapshotWindow(size: size)
-            defer { window.close() }
-            window.appearance = NSAppearance(named: appearance)
-            window.contentView = hosting
-            hosting.frame = CGRect(origin: .zero, size: size)
-            hosting.layoutSubtreeIfNeeded()
-            assertAppSnapshot(of: hosting as NSView, as: .image(perceptualPrecision: 0.98, size: size),
-                              named: spanish ? "\(name)_es" : name, file: file, testName: testName, line: line)
-        }
+        let hosting = NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor)))
+        let window = snapshotWindow(size: size)
+        defer { window.close() }
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = hosting
+        hosting.frame = CGRect(origin: .zero, size: size)
+        hosting.layoutSubtreeIfNeeded()
+        assertAppSnapshot(of: hosting as NSView, as: .image(perceptualPrecision: 0.98, size: size),
+                          named: "light", file: file, testName: testName, line: line)
     }
-
-    private let light: [(String, NSAppearance.Name)] = [("light", .aqua)]
 
     func test_pairingRequest_asksWithTheCode() {
         assertWindow(size: CGSize(width: 440, height: 300), key: true) { pairingRequest }
     }
 
-    func test_pairingRequest_asksWithTheCode_spanish() {
-        assertWindow(size: CGSize(width: 440, height: 300), spanish: true, key: true, variants: light) { pairingRequest }
-    }
-
     func test_pairingRequest_allowsAfterAMoment() {
         assertWindow(size: CGSize(width: 440, height: 300), key: true) { pairingRequest(armed: true) }
-    }
-
-    func test_pairingRequest_allowsAfterAMoment_spanish() {
-        assertWindow(size: CGSize(width: 440, height: 300), spanish: true, key: true, variants: light) { pairingRequest(armed: true) }
     }
 
     private var pairingRequest: some View { pairingRequest(armed: false) }
@@ -67,12 +55,6 @@ final class MacLocalPairingSnapshotTests: XCTestCase {
         let document = try machine("machine-settings-mac")
         let mcpServers = try machine("mcp-servers-mac")
         assertWindow(size: CGSize(width: 560, height: 1420)) { settings(thisMac: "This Mac", machine: document, mcpServers: mcpServers) }
-    }
-
-    func test_settings_thisMacItsPairedMacsAndItsDevices_spanish() throws {
-        let document = try machine("machine-settings-ios-es")
-        let mcpServers = try machine("mcp-servers-ios-es")
-        assertWindow(size: CGSize(width: 560, height: 1500), spanish: true, variants: light) { settings(thisMac: "Este Mac", machine: document, mcpServers: mcpServers) }
     }
 
     private func machine(_ name: String) throws -> ViewDocument {
@@ -152,10 +134,6 @@ final class MacLocalPairingSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 560, height: 1000)) { crashReport(crashReportPreview) }
     }
 
-    func test_crashReport_preview_spanish() {
-        assertWindow(size: CGSize(width: 560, height: 1000), spanish: true, variants: light) { crashReport(crashReportPreview) }
-    }
-
     private func crashReportRefused(_ what: String) -> CrashReportFeature.State {
         guard case .ready(var report) = crashReportPreview.stage else { return crashReportPreview }
         report.passed = false
@@ -168,44 +146,20 @@ final class MacLocalPairingSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 560, height: 1100)) { crashReport(crashReportRefused("an email, in the field launchd_job.ana@example.com")) }
     }
 
-    func test_crashReport_refused_spanish() {
-        assertWindow(size: CGSize(width: 560, height: 1100), spanish: true, variants: light) {
-            crashReport(crashReportRefused("un email, en el campo launchd_job.ana@example.com"))
-        }
-    }
-
     func test_crashReport_whatHappened() {
         assertWindow(size: CGSize(width: 560, height: 360)) { crashReport(.init()) }
-    }
-
-    func test_crashReport_whatHappened_spanish() {
-        assertWindow(size: CGSize(width: 560, height: 360), spanish: true, variants: light) { crashReport(.init()) }
     }
 
     func test_crashReport_serviceNotAnswering() {
         assertWindow(size: CGSize(width: 560, height: 240)) { crashReport(.init(stage: .failed(.notAnswering(onThisMac: true), report: nil))) }
     }
 
-    func test_crashReport_serviceNotAnswering_spanish() {
-        assertWindow(size: CGSize(width: 560, height: 240), spanish: true, variants: light) {
-            crashReport(.init(stage: .failed(.notAnswering(onThisMac: true), report: nil)))
-        }
-    }
-
     func test_connectionMeasurements() {
         assertWindow(size: CGSize(width: 560, height: 480)) { connectionMeasurements }
     }
 
-    func test_connectionMeasurements_spanish() {
-        assertWindow(size: CGSize(width: 560, height: 480), spanish: true, variants: light) { connectionMeasurements }
-    }
-
     func test_thisMacSettings() {
         assertWindow(size: CGSize(width: 480, height: 460)) { thisMacSettings }
-    }
-
-    func test_thisMacSettings_spanish() {
-        assertWindow(size: CGSize(width: 480, height: 460), spanish: true, variants: light) { thisMacSettings }
     }
 
     private var directConnection: some View {
@@ -219,18 +173,8 @@ final class MacLocalPairingSnapshotTests: XCTestCase {
         assertWindow(size: CGSize(width: 560, height: 760)) { directConnection }
     }
 
-    func test_directConnection_relayOnlyWithTheRouterGuide_spanish() {
-        assertWindow(size: CGSize(width: 560, height: 760), spanish: true, variants: light) { directConnection }
-    }
-
     func test_localDaemonMissing_installWithHomebrew() {
         assertWindow(size: CGSize(width: 640, height: 480)) { MacLocalDaemonMissingView(connectToAnotherMac: {}, exploreDemo: {}) }
-    }
-
-    func test_localDaemonMissing_installWithHomebrew_spanish() {
-        assertWindow(size: CGSize(width: 640, height: 480), spanish: true, variants: light) {
-            MacLocalDaemonMissingView(connectToAnotherMac: {}, exploreDemo: {})
-        }
     }
 }
 

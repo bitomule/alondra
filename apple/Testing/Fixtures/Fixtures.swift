@@ -18,9 +18,9 @@ enum Fixtures {
     }
 
     /// A card as a daemon newer than the app sends it: kinds of links, items, fields and values the app does not know.
-    static func newerDaemonCard(spanish: Bool = false) throws -> ViewDocument {
+    static func newerDaemonCard() throws -> ViewDocument {
         let url = try directory().deletingLastPathComponent()
-            .appendingPathComponent("newer-daemon/\(spanish ? "card-es" : "card").json")
+            .appendingPathComponent("newer-daemon/card.json")
         return try ContractCodec.decode(ViewDocument.self, from: Data(contentsOf: url))
     }
 

@@ -5,15 +5,15 @@ import SwiftUI
 import UIKit
 import XCTest
 
-/// The shared pieces every screen is built from, in the three variants each baseline is recorded in.
+/// The shared pieces every screen is built from.
 @MainActor
 final class DesignSnapshotTests: XCTestCase {
     func test_palette() {
-        assertVariants { PaletteSwatches().padding() }
+        assertView { PaletteSwatches().padding() }
     }
 
     func test_glyphSizes() {
-        assertVariants {
+        assertView {
             HStack(spacing: 16) {
                 Glyph(symbol: "hand.point.right", tint: Palette.ember)
                 Glyph(symbol: "questionmark.bubble", tint: Palette.dawn, size: .small)
@@ -25,7 +25,7 @@ final class DesignSnapshotTests: XCTestCase {
     }
 
     func test_buttonStyles() {
-        assertVariants {
+        assertView {
             VStack(spacing: 12) {
                 Button("Approve") {}
                     .buttonStyle(FilledStyle(tint: Palette.sage))
@@ -41,19 +41,19 @@ final class DesignSnapshotTests: XCTestCase {
     }
 
     func test_dawnBackground() {
-        assertVariants {
+        assertView {
             DawnBackground().frame(height: 220)
         }
     }
 
     func test_markdownBlocks() {
-        assertVariants {
+        assertView {
             MarkdownSample().padding()
         }
     }
 
     func test_markdownReadme() {
-        assertVariants {
+        assertView {
             ReadmeSample().padding()
         }
     }
@@ -62,14 +62,14 @@ final class DesignSnapshotTests: XCTestCase {
         let png = StoredImageSample.png
         let files = StoredFiles { _ in png }
         _ = try await files.fetch(try XCTUnwrap(StoredImage.attachment(StoredImageSample.url)))
-        assertVariants {
+        assertView {
             StoredImageSample().padding().environment(\.storedFiles, files)
         }
     }
 
     func test_mermaidBlocks() async {
         await MermaidSample.prepare()
-        assertVariants {
+        assertView {
             MermaidSample().padding()
         }
     }
@@ -82,7 +82,7 @@ final class DesignSnapshotTests: XCTestCase {
             from: JSONSerialization.data(withJSONObject: ["text": "```mermaid\n\(source)\n```", "truncated": false, "commentable": false])
         )
         await MermaidSample.prepare(sources: [source])
-        assertVariants {
+        assertView {
             MarkdownView(markdown: markdown).padding()
         }
     }

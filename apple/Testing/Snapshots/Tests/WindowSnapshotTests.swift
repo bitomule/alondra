@@ -23,12 +23,12 @@ final class WindowSnapshotTests: XCTestCase {
         let store = Store(initialState: FolderBrowserFeature.State(client: client, listing: listing)) {
             EmptyReducer<FolderBrowserFeature.State, FolderBrowserFeature.Action>()
         }
-        let traits = UITraitCollection(traitsFrom: [UITraitCollection(userInterfaceStyle: .dark), UITraitCollection(displayScale: 1)])
+        let traits = UITraitCollection(traitsFrom: [UITraitCollection(userInterfaceStyle: .light), UITraitCollection(displayScale: 1)])
 
         let blocker = GlassRelayoutBlocker()
         defer { blocker.stop() }
         let image = drawInKeyWindow(
-            screen(.dark) { ScreenFrame(height: 852) { NavigationStack { FolderBrowserView(store: store) } } },
+            screen { ScreenFrame(height: 852) { NavigationStack { FolderBrowserView(store: store) } } },
             size: nil,
             traits: traits,
             placed: { blocker.stop() }
@@ -38,7 +38,7 @@ final class WindowSnapshotTests: XCTestCase {
         assertAppSnapshot(
             of: image.pngData().flatMap { UIImage(data: $0, scale: image.scale) } ?? image,
             as: .image(precision: 1, perceptualPrecision: 0.98, scale: traits.displayScale),
-            named: "dark"
+            named: "light"
         )
     }
 }
@@ -52,7 +52,7 @@ extension WindowSnapshotTests {
         let traits = UITraitCollection(traitsFrom: [UITraitCollection(userInterfaceStyle: .light), UITraitCollection(displayScale: 1)])
         func draw(_ latePass: @escaping (UIView) -> Void) -> UIImage {
             drawInKeyWindow(
-                screen(.light) { ScreenFrame(height: 852) { LateLayoutScreen() } },
+                screen { ScreenFrame(height: 852) { LateLayoutScreen() } },
                 size: nil, traits: traits, drawn: latePass)
         }
         let settled = draw { _ in }

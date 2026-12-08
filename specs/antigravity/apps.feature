@@ -127,14 +127,14 @@ Feature: The key of an Antigravity account from the Mac and iPhone apps
     And its dump shows "redacted" and the action id
     And the action itself still carries the key to send it
 
-  @id:iphone-key-screens @judged:capture @evidence:apple/Testing/Snapshots/Tests/__Snapshots__/ClaudeAccountsSnapshotTests/test_antigravity*.png
-  Scenario: The iPhone's key settings read well in both languages and appearances
-    Given the iPhone's settings of an account with a key, one without, and one whose key was just saved and checked, in English and in Spanish
+  @id:iphone-key-screens @judged:capture @evidence:apple/Testing/Snapshots/Tests/__Snapshots__/ClaudeAccountsSnapshotTests/test_antigravity*.light.png
+  Scenario: The iPhone's key settings read well
+    Given the iPhone's settings of an account with a key, one without, and one whose key was just saved and checked, in English and the light appearance
     When their captures are looked at
-    Then each shows the key state, the secure field and its buttons, without text cut off or overlapping, and the Spanish one reads in Spanish
+    Then each shows the key state, the secure field and its buttons, without text cut off or overlapping
 
-  @id:mac-key-screens @judged:capture @evidence:apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_settings_antigravityKey_*.png
-  Scenario: The Mac's key settings read well in both languages and appearances
-    Given the Mac's settings of an account with a key, one without, and one whose key was just saved and checked, in English and in Spanish
+  @id:mac-key-screens @judged:capture @evidence:apple/Testing/MacSnapshots/Tests/__Snapshots__/MacWorkspaceSnapshotTests/test_settings_antigravityKey_*.light.png
+  Scenario: The Mac's key settings read well
+    Given the Mac's settings of an account with a key, one without, and one whose key was just saved and checked, in English and the light appearance
     When their captures are looked at
-    Then each shows the key state, the secure field and its buttons, without text cut off or overlapping, and the Spanish one reads in Spanish
+    Then each shows the key state, the secure field and its buttons, without text cut off or overlapping

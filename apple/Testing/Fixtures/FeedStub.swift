@@ -82,8 +82,8 @@ extension Fixtures {
     }
 
     /// The home view with its queue replaced, as the daemon sends it when something moved.
-    static func home(queue: [String], version: String = "vq", focus: String? = nil, spanish: Bool = false) throws -> ViewDocument {
-        let data = try Data(contentsOf: directory().appendingPathComponent(spanish ? "home-ios-es.json" : "home-ios.json"))
+    static func home(queue: [String], version: String = "vq", focus: String? = nil) throws -> ViewDocument {
+        let data = try Data(contentsOf: directory().appendingPathComponent("home-ios.json"))
         var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         object["version"] = version
         if let focus { object["key"] = "home?focus=\(focus)" }
@@ -94,9 +94,9 @@ extension Fixtures {
         var status = try XCTUnwrap(object["status"] as? [String: Any])
         let questions = queue.filter { ![informationID, deliveryID, pullRequestID].contains($0) }.count
         let parts: [[String: Any]] = [
-            ["id": "questions", "count": questions, "one": spanish ? "{count} pregunta" : "{count} question", "other": spanish ? "{count} preguntas" : "{count} questions"],
-            ["id": "to_read", "count": queue.count - questions, "one": spanish ? "{count} por leer" : "{count} to read", "other": spanish ? "{count} por leer" : "{count} to read"],
-            ["id": "working", "count": 0, "one": spanish ? "{count} tarea trabajando" : "{count} task working", "other": spanish ? "{count} tareas trabajando" : "{count} tasks working"],
+            ["id": "questions", "count": questions, "one": "{count} question", "other": "{count} questions"],
+            ["id": "to_read", "count": queue.count - questions, "one": "{count} to read", "other": "{count} to read"],
+            ["id": "working", "count": 0, "one": "{count} task working", "other": "{count} tasks working"],
         ].filter { ($0["count"] as? Int ?? 0) > 0 || $0["id"] as? String == "working" }
         status["summary_parts"] = parts
         status["summary"] = parts.map { part in
@@ -113,17 +113,6 @@ extension Fixtures {
         var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         try edit(&object)
         return try ContractCodec.decode(ViewDocument.self, from: JSONSerialization.data(withJSONObject: object))
-    }
-
-    /// The card view of `id` as the daemon serves it to a Spanish phone, with Spanish node text.
-    static func spanishCard(_ id: String) throws -> ViewDocument {
-        let names = [questionID: "card-question-es", informationID: "card-information-es",
-                     deliveryID: "card-delivery-es", pullRequestID: "card-pr-es"]
-        return try spanish(try document(try XCTUnwrap(names[id])))
-    }
-
-    static func spanish(_ document: ViewDocument) throws -> ViewDocument {
-        try SpanishTestData.document(document)
     }
 
     /// The first card of a card view, edited.

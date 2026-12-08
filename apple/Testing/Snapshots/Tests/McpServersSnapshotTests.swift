@@ -19,11 +19,6 @@ final class McpServersSnapshotTests: XCTestCase {
 
     func test_mcpServers() throws {
         let document = try SampleViews.document("mcp-servers-ios")
-        assertScreen([.light, .dark]) { ScreenFrame(height: 1900) { settings(document) } }
-    }
-
-    func test_mcpServers_spanish() throws {
-        let document = try SampleViews.document("mcp-servers-ios-es")
-        assertScreen([.light], language: .spanish) { ScreenFrame(height: 1900) { settings(document) } }
+        assertScreen { ScreenFrame(height: 1900) { settings(document) } }
     }
 }

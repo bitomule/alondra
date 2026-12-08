@@ -8,9 +8,6 @@ import XCTest
 /// transition is over), and the window is drawn once it stops changing.
 @MainActor
 func assertPresented<Content: View>(
-    language: SnapshotLanguage = .english,
-    style: UIUserInterfaceStyle = .light,
-    named name: String,
     file: StaticString = #filePath,
     testName: String = #function,
     line: UInt = #line,
@@ -22,8 +19,8 @@ func assertPresented<Content: View>(
     let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
     let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: bounds)
     window.frame = bounds
-    window.overrideUserInterfaceStyle = style
-    let host = UIHostingController(rootView: content().environment(\.locale, language.locale))
+    window.overrideUserInterfaceStyle = .light
+    let host = UIHostingController(rootView: content().environment(\.locale, snapshotLocale))
     window.rootViewController = host
     window.makeKeyAndVisible()
     let presented = await settled { [host] in
@@ -37,7 +34,7 @@ func assertPresented<Content: View>(
     let image = await steadyImage(of: window, bounds: bounds)
     host.presentedViewController?.dismiss(animated: false)
     window.isHidden = true
-    assertAppSnapshot(of: image, as: Snapshotting<UIImage, UIImage>.image(perceptualPrecision: 0.98).asRecorded, named: name, file: file, testName: testName, line: line)
+    assertAppSnapshot(of: image, as: Snapshotting<UIImage, UIImage>.image(perceptualPrecision: 0.98).asRecorded, named: "light", file: file, testName: testName, line: line)
 }
 
 /// The window once it stops changing. The alert's glass and shadow keep stepping in for about half

@@ -33,7 +33,7 @@ func settle(_ view: NSView, stableTurns: Int = 5, limit: Int = 500) -> Bool {
 
 /// The specs of a plan in the Mac window: wide, where the steps and the mockup of a scenario sit side
 /// by side, and narrow; the plan, a change, a delivery, a decision and every state a screen of specs
-/// can be in, each in light and dark and in English and Spanish.
+/// can be in.
 @MainActor
 final class MacSpecSheetSnapshotTests: XCTestCase {
     private static let files = StoredFiles { _ in SpecSheetFixtures.mockupPNG }
@@ -48,99 +48,92 @@ final class MacSpecSheetSnapshotTests: XCTestCase {
 
     private func assertSpecs<Content: View>(
         width: CGFloat = 900, height: CGFloat, file: StaticString = #filePath, testName: String = #function, line: UInt = #line,
-        @ViewBuilder _ content: (Bool) -> Content
+        @ViewBuilder _ content: () -> Content
     ) {
         let size = CGSize(width: width, height: height)
-        for spanish in [false, true] {
-            for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
-                let view = content(spanish)
-                    .padding(24)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .background(Color(nsColor: .windowBackgroundColor))
-                    .environment(\.locale, spanish ? Locale(identifier: "es_ES") : Locale(identifier: "en_US"))
-                    .environment(\.storedFiles, Self.files)
-                    .environment(\.sheetHandlers, SheetHandlers(onComment: { _ in }, commented: ["billing.partial/together"]))
-                let hosting = NSHostingView(rootView: view)
-                let window = snapshotWindow(size: size)
-                defer { window.close() }
-                window.appearance = NSAppearance(named: appearance)
-                window.contentView = hosting
-                hosting.frame = CGRect(origin: .zero, size: size)
-                hosting.layoutSubtreeIfNeeded()
-                XCTAssertTrue(settle(hosting), "The \(name) capture never stopped changing", file: file, line: line)
-                assertAppSnapshot(of: hosting as NSView, as: .image(perceptualPrecision: 0.98, size: size),
-                                  named: spanish ? "\(name)_es" : name, file: file, testName: testName, line: line)
-            }
-        }
+        let view = content()
+            .padding(24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Color(nsColor: .windowBackgroundColor))
+            .environment(\.locale, Locale(identifier: "en_US"))
+            .environment(\.storedFiles, Self.files)
+            .environment(\.sheetHandlers, SheetHandlers(onComment: { _ in }, commented: ["billing.partial/together"]))
+        let hosting = NSHostingView(rootView: view)
+        let window = snapshotWindow(size: size)
+        defer { window.close() }
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = hosting
+        hosting.frame = CGRect(origin: .zero, size: size)
+        hosting.layoutSubtreeIfNeeded()
+        XCTAssertTrue(settle(hosting), "The capture never stopped changing", file: file, line: line)
+        assertAppSnapshot(of: hosting as NSView, as: .image(perceptualPrecision: 0.98, size: size),
+                          named: "light", file: file, testName: testName, line: line)
     }
 
     func test_planInAWideWindow() {
-        assertSpecs(height: 1500) { SpecSheetView(sheet: SpecSheetFixtures.plan(spanish: $0)) }
+        assertSpecs(height: 1500) { SpecSheetView(sheet: SpecSheetFixtures.plan()) }
     }
 
     func test_planInANarrowWindow() {
-        assertSpecs(width: 440, height: 2300) { SpecSheetView(sheet: SpecSheetFixtures.plan(spanish: $0)) }
+        assertSpecs(width: 440, height: 2300) { SpecSheetView(sheet: SpecSheetFixtures.plan()) }
     }
 
     func test_amendment() {
-        assertSpecs(height: 1200) { SpecSheetView(sheet: SpecSheetFixtures.amendment(spanish: $0)) }
+        assertSpecs(height: 1200) { SpecSheetView(sheet: SpecSheetFixtures.amendment()) }
     }
 
     func test_delivery() {
-        assertSpecs(height: 1700) { SpecSheetView(sheet: SpecSheetFixtures.delivery(spanish: $0)) }
+        assertSpecs(height: 1700) { SpecSheetView(sheet: SpecSheetFixtures.delivery()) }
     }
 
     func test_deliveryWithEvidenceNotAvailable() {
-        assertSpecs(height: 1500) { SpecSheetView(sheet: SpecSheetFixtures.delivery(spanish: $0, evidenceAvailable: false)) }
+        assertSpecs(height: 1500) { SpecSheetView(sheet: SpecSheetFixtures.delivery(evidenceAvailable: false)) }
     }
 
     func test_deliveryFolded() {
-        assertSpecs(height: 3000) { SpecSheetView(sheet: SpecSheetFixtures.deliveryFolded(spanish: $0)) }
+        assertSpecs(height: 3000) { SpecSheetView(sheet: SpecSheetFixtures.deliveryFolded()) }
     }
 
     func test_validatingNow() {
-        assertSpecs(height: 360) { SpecSheetView(sheet: SpecSheetFixtures.validating(spanish: $0)) }
+        assertSpecs(height: 360) { SpecSheetView(sheet: SpecSheetFixtures.validating()) }
     }
 
     func test_decision() {
-        assertSpecs(height: 520) { DecisionSheetView(sheet: SpecSheetFixtures.decision(spanish: $0)) }
+        assertSpecs(height: 520) { DecisionSheetView(sheet: SpecSheetFixtures.decision()) }
     }
 
     func test_fortyScenarios() {
-        assertSpecs(height: 1300) { SpecSheetView(sheet: SpecSheetFixtures.forty(spanish: $0)) }
+        assertSpecs(height: 1300) { SpecSheetView(sheet: SpecSheetFixtures.forty()) }
     }
 
     func test_noSpecs() throws {
-        let notice = try [SpecSheetFixtures.notice("This plan changes no spec.", tone: .neutral), SpecSheetFixtures.notice("Este plan no cambia ninguna spec.", tone: .neutral)]
-        assertSpecs(height: 120) { ViewItemRenderer(item: .notice(notice[$0 ? 1 : 0])) }
+        let notice = try SpecSheetFixtures.notice("This plan changes no spec.", tone: .neutral)
+        assertSpecs(height: 120) { ViewItemRenderer(item: .notice(notice)) }
     }
 
     func test_unreadableSpec() throws {
-        let notice = try [
-            SpecSheetFixtures.notice("Its specs cannot be read: specs/billing/partial.feature:4: unknown tag @idd", tone: .warning),
-            SpecSheetFixtures.notice("Sus specs no se pueden leer: specs/billing/partial.feature:4: etiqueta desconocida @idd", tone: .warning),
-        ]
-        assertSpecs(height: 140) { ViewItemRenderer(item: .notice(notice[$0 ? 1 : 0])) }
+        let notice = try SpecSheetFixtures.notice("Its specs cannot be read: specs/billing/partial.feature:4: unknown tag @idd", tone: .warning)
+        assertSpecs(height: 140) { ViewItemRenderer(item: .notice(notice)) }
     }
 
     func test_loading() {
-        assertSpecs(height: 420) { _ in SheetLoadingView() }
+        assertSpecs(height: 420) { SheetLoadingView() }
     }
 
     func test_failedToLoadWithRetry() {
-        assertSpecs(height: 220) { SheetFailureView(message: $0 ? "No se pudo cargar desde tu Mac. Inténtalo de nuevo." : "Couldn’t load this from your Mac. Try again.") {} }
+        assertSpecs(height: 220) { SheetFailureView(message: "Couldn’t load this from your Mac. Try again.") {} }
     }
 
     func test_savingAndNotConfirmed() {
         assertSpecs(height: 1500) {
-            SpecSheetView(sheet: SpecSheetFixtures.plan(spanish: $0))
+            SpecSheetView(sheet: SpecSheetFixtures.plan())
                 .environment(\.sheetSaving, ["task_specs:t-1:scenario:c1": .saving, "task_specs:t-1:scenario:c2": .overdue])
         }
     }
 
     func test_pictureViewer() {
-        assertSpecs(width: 800, height: 600) { spanish in
-            SheetPictureViewer(part: SpecSheetFixtures.plan(spanish: spanish).parts[1], picture: SpecSheetFixtures.picture, files: Self.files)
+        assertSpecs(width: 800, height: 600) {
+            SheetPictureViewer(part: SpecSheetFixtures.plan().parts[1], picture: SpecSheetFixtures.picture, files: Self.files)
         }
     }
 
@@ -148,7 +141,7 @@ final class MacSpecSheetSnapshotTests: XCTestCase {
     private static let stepsEditorHeight: CGFloat = 1200
 
     func test_stepsEditor() {
-        assertSpecs(width: 600, height: Self.stepsEditorHeight) { _ in StepsEditorHost(text: SpecSheetFixtures.steps) }
+        assertSpecs(width: 600, height: Self.stepsEditorHeight) { StepsEditorHost(text: SpecSheetFixtures.steps) }
     }
 
     func test_stepsEditorCaptureIsTheSettledDrawing() async throws {
@@ -175,7 +168,7 @@ final class MacSpecSheetSnapshotTests: XCTestCase {
     }
 
     func test_mermaidEditorWithItsPreview() {
-        assertSpecs(width: 600, height: 700) { _ in MermaidEditorHost(code: SpecSheetFixtures.diagram) }
+        assertSpecs(width: 600, height: 700) { MermaidEditorHost(code: SpecSheetFixtures.diagram) }
     }
 
     func test_formWithTheFieldTheMacRefused() throws {
@@ -185,7 +178,7 @@ final class MacSpecSheetSnapshotTests: XCTestCase {
         state.fields = form.initialValues
         state.fieldError = ActionFeature.FieldError(field: "steps", message: "Line 2: a step starts with Given, When, Then, And or But")
         let store = Store(initialState: state) { ActionFeature() }
-        assertSpecs(width: 600, height: 700) { _ in ActionInputView(store: store, form: form) }
+        assertSpecs(width: 600, height: 700) { ActionInputView(store: store, form: form) }
     }
 
     private static let submit = #"{"id":"spec_edit:t-1@7~sc-c1","label":"Save the scenario","style":"primary","role":"advance","presentation":"button","input":{"kind":"none"},"attachments":false,"enabled":true}"#

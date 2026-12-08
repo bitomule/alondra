@@ -22,45 +22,45 @@ final class LiveActivitySnapshotTests: XCTestCase {
                  ("MacBook Pro", ActivityCounts(inbox: 1, waiting: 0, working: 1), minutesAgo: 3)])
     }
 
-    func test_busy() { assertBothLanguages { ActivityBoard(summary: busy) } }
+    func test_busy() { assertView { ActivityBoard(summary: busy) } }
 
     func test_allCaughtUp() {
-        assertBothLanguages { ActivityBoard(summary: summary([("Mac mini", .zero, minutesAgo: 2)])) }
+        assertView { ActivityBoard(summary: summary([("Mac mini", .zero, minutesAgo: 2)])) }
     }
 
     func test_noNewsFromAnyMac() {
-        assertBothLanguages {
+        assertView {
             ActivityBoard(summary: summary([("Mac mini", ActivityCounts(inbox: 3, waiting: 1, working: 2), minutesAgo: 40)], stale: true))
         }
     }
 
     func test_oneMacWithoutNews() {
-        assertBothLanguages {
+        assertView {
             ActivityBoard(summary: summary([("Mac mini", ActivityCounts(inbox: 1, waiting: 0, working: 1), minutesAgo: 1),
                                             ("MacBook Pro", ActivityCounts(inbox: 0, waiting: 1, working: 1), minutesAgo: 48)]))
         }
     }
 
     func test_onlyWorking() {
-        assertBothLanguages {
+        assertView {
             ActivityBoard(summary: summary([("Mac mini", ActivityCounts(inbox: 0, waiting: 0, working: 3), minutesAgo: 0)]))
         }
     }
 
     func test_largeNumbers() {
-        assertBothLanguages {
+        assertView {
             ActivityBoard(summary: summary([("Mac mini", ActivityCounts(inbox: 128, waiting: 42, working: 17), minutesAgo: 0)]))
         }
     }
 
     func test_nothingOpened() {
-        assertBothLanguages {
+        assertView {
             ActivityBoard(summary: ActivitySummary(ActivityContentState(macs: [sealed]), now: now, stale: false))
         }
     }
 
     func test_macsNotCounted() {
-        assertBothLanguages {
+        assertView {
             ActivityBoard(summary: ActivitySummary(ActivityContentState(reports: [
                 ActivityReport(macID: "Mac mini", macName: "Mac mini", counts: ActivityCounts(inbox: 2, waiting: 1, working: 3), measuredAt: now),
             ], omitted: 2), now: now, stale: false))
@@ -70,12 +70,6 @@ final class LiveActivitySnapshotTests: XCTestCase {
     private var sealed: Envelope {
         Envelope(route: "mac", sender: "mac", recipient: "phone", requestID: "request", kind: "activity", expiresAtMilliseconds: 1,
                  ephemeralKey: "key", nonce: "nonce", ciphertext: "ciphertext", signature: "signature")
-    }
-
-    private func assertBothLanguages<Content: View>(testName: String = #function, line: UInt = #line,
-                                                    @ViewBuilder _ content: () -> Content) {
-        assertVariants(language: .english, testName: testName, line: line, content)
-        assertVariants(language: .spanish, testName: testName, line: line, content)
     }
 }
 

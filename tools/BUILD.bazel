@@ -13,6 +13,17 @@ sh_test(
 )
 
 sh_test(
+    name = "apple_snapshot_variants_test",
+    size = "small",
+    srcs = ["tests/test_apple_snapshot_variants.py"],
+    data = [
+        "//apple/Mermaid:tree",
+        "//apple/Testing/MacSnapshots:tree",
+        "//apple/Testing/Snapshots:tree",
+    ],
+)
+
+sh_test(
     name = "bazel_env_test",
     timeout = "moderate",
     srcs = ["tests/test_bazel_env.py"],

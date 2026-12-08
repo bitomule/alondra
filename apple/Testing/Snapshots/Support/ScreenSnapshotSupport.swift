@@ -31,8 +31,7 @@ func idleViewsClient(_ client: inout ViewsClient) {
     client.fetchContent = { _ in "" }
 }
 
-/// A whole screen on an iPhone 17 Pro, inside the navigation stack it is pushed in, in light, dark
-/// and accessibility size 3, English and Spanish.
+/// A whole screen on an iPhone 17 Pro, inside the navigation stack it is pushed in.
 @MainActor
 func assertScreenVariants<Content: View>(
     inNavigationStack: Bool = true,
@@ -42,28 +41,23 @@ func assertScreenVariants<Content: View>(
     @ViewBuilder _ content: () -> Content
 ) {
     let view = content()
-    for language in [SnapshotLanguage.english, .spanish] {
-        for variant in SnapshotVariant.allCases {
-            let suffix = language == .english ? variant.suffix : "\(variant.suffix)_\(language.rawValue.prefix(2))"
-            let screen = AnyView(
-                Group { if inNavigationStack { NavigationStack { view } } else { view } }
-                    .environment(\.locale, language.locale)
-                    .environment(\.calendar, language.calendar)
-                    .environment(\.referenceDate, screenReferenceDate)
-                    .dynamicTypeSize(variant.dynamicType)
-            )
-            assertAppSnapshot(
-                of: screen,
-                as: Snapshotting<AnyView, UIImage>.windowImage(
-                    perceptualPrecision: 0.98,
-                    size: CGSize(width: 393, height: 852),
-                    traits: .init(userInterfaceStyle: variant.style)
-                ).asRecorded,
-                named: suffix,
-                file: file,
-                testName: testName,
-                line: line
-            )
-        }
-    }
+    let screen = AnyView(
+        Group { if inNavigationStack { NavigationStack { view } } else { view } }
+            .environment(\.locale, snapshotLocale)
+            .environment(\.calendar, snapshotCalendar)
+            .environment(\.referenceDate, screenReferenceDate)
+            .dynamicTypeSize(.large)
+    )
+    assertAppSnapshot(
+        of: screen,
+        as: Snapshotting<AnyView, UIImage>.windowImage(
+            perceptualPrecision: 0.98,
+            size: CGSize(width: 393, height: 852),
+            traits: .init(userInterfaceStyle: .light)
+        ).asRecorded,
+        named: "light",
+        file: file,
+        testName: testName,
+        line: line
+    )
 }

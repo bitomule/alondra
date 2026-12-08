@@ -23,7 +23,7 @@ final class TriageSnapshotTests: XCTestCase {
         @Namespace private var zoom
 
         var body: some View {
-            ScreenFrame(height: height, growsWithText: false) {
+            ScreenFrame(height: height) {
                 TriageView(store: store, zoom: zoom)
                     .safeAreaInset(edge: .bottom, spacing: 0) {
                         if tabBarHeight > 0 { Color.red.frame(height: tabBarHeight) }
@@ -38,34 +38,22 @@ final class TriageSnapshotTests: XCTestCase {
         }
     }
 
-    private func single(_ document: ViewDocument, spanish: Bool = false, edit: (inout TriageFeature.State) -> Void = { _ in }) throws
+    private func single(_ document: ViewDocument, edit: (inout TriageFeature.State) -> Void = { _ in }) throws
         -> StoreOf<TriageFeature> {
         let id = document.key.replacingOccurrences(of: "card:", with: "")
-        return try ScreenStores.triage(queue: [id], cards: [document], home: try Fixtures.home(queue: [id], spanish: spanish), edit: edit)
+        return try ScreenStores.triage(queue: [id], cards: [document], home: try Fixtures.home(queue: [id]), edit: edit)
     }
 
     // MARK: Before there is a queue
 
     func test_loading() {
-        assertVariants { Harness(store: ScreenStores.triage(state: TriageFeature.State())) }
-    }
-
-    func test_loading_es() {
-        assertVariants(language: .spanish) { Harness(store: ScreenStores.triage(state: TriageFeature.State())) }
+        assertView { Harness(store: ScreenStores.triage(state: TriageFeature.State())) }
     }
 
     func test_cannotReachTheMac() {
         var state = TriageFeature.State()
         state.screen.phase = .failed(TriageFeature.loadFailure)
-        assertScreen([.light, .dark], inWindow: true) {
-            Harness(store: ScreenStores.triage(state: state), connection: .unreachable(.macNotAnswering))
-        }
-    }
-
-    func test_cannotReachTheMac_es() {
-        var state = TriageFeature.State()
-        state.screen.phase = .failed(TriageFeature.loadFailure)
-        assertScreen([.light], language: .spanish, inWindow: true) {
+        assertScreen(inWindow: true) {
             Harness(store: ScreenStores.triage(state: state), connection: .unreachable(.macNotAnswering))
         }
     }
@@ -74,27 +62,22 @@ final class TriageSnapshotTests: XCTestCase {
     func test_theMacAnswersButThisViewWouldNotLoad() {
         var state = TriageFeature.State()
         state.screen.phase = .failed(TriageFeature.loadFailure)
-        assertScreen([.light]) { Harness(store: ScreenStores.triage(state: state)) }
+        assertScreen { Harness(store: ScreenStores.triage(state: state)) }
     }
 
     func test_empty() throws {
         let store = try ScreenStores.triage(queue: [])
-        assertVariants { Harness(store: store) }
+        assertView { Harness(store: store) }
     }
 
-    func test_empty_es() throws {
-        let store = try ScreenStores.triage(queue: [], home: try Fixtures.home(queue: [], spanish: true))
-        assertVariants(language: .spanish) { Harness(store: store) }
-    }
-
-    /// The daemon's own Spanish home, its front cards drawn from the cards it carries: nothing
-    /// else was asked of the Mac.
-    func test_theFrontCardsComeWithTheQueue_es() throws {
-        let home = try Fixtures.document("home-ios-es")
+    /// The daemon's own home, its front cards drawn from the cards it carries: nothing else was
+    /// asked of the Mac.
+    func test_theFrontCardsComeWithTheQueue() throws {
+        let home = try Fixtures.document("home-ios")
         let queue = home.sections.first?.cardIds ?? []
         XCTAssertEqual(home.firstCards.map(\.key), queue.prefix(3).map { "card:\($0)" })
-        let store = try ScreenStores.triage(queue: queue, cards: try home.firstCards.map(Fixtures.spanish), home: home)
-        assertScreen([.light], language: .spanish, inWindow: true) { Harness(store: store) }
+        let store = try ScreenStores.triage(queue: queue, cards: home.firstCards, home: home)
+        assertScreen(inWindow: true) { Harness(store: store) }
     }
 
     func test_offlineWithTheSavedQueue() throws {
@@ -110,34 +93,17 @@ final class TriageSnapshotTests: XCTestCase {
     /// iPhone 11 s before. The header and the dot say the same thing: the Mac is answering.
     func test_aFailedReloadWhileTheMacAnswersShowsTheLiveQueue() throws {
         let store = try single(try Fixtures.card(Fixtures.questionID)) { $0.screen.phase = .failed("offline") }
-        assertScreen([.light, .dark], inWindow: true) { Harness(store: store, height: 320) }
-    }
-
-    func test_aFailedReloadWhileTheMacAnswersShowsTheLiveQueue_es() throws {
-        let store = try single(try Fixtures.spanishCard(Fixtures.questionID), spanish: true) { $0.screen.phase = .failed("offline") }
-        assertScreen([.light], language: .spanish, inWindow: true) { Harness(store: store, height: 320) }
+        assertScreen(inWindow: true) { Harness(store: store, height: 320) }
     }
 
     func test_connectingWithTheSavedQueue() throws {
         let store = try single(try Fixtures.card(Fixtures.questionID))
-        assertScreen([.light, .dark], inWindow: true) { Harness(store: store, connection: .connecting) }
-    }
-
-    func test_connectingWithTheSavedQueue_es() throws {
-        let store = try single(try Fixtures.spanishCard(Fixtures.questionID), spanish: true)
-        assertScreen([.light, .dark], language: .spanish, inWindow: true) { Harness(store: store, connection: .connecting) }
+        assertScreen(inWindow: true) { Harness(store: store, connection: .connecting) }
     }
 
     func test_theMacNotAnsweringWithTheSavedQueue() throws {
         let store = try single(try Fixtures.card(Fixtures.questionID))
-        assertScreen([.light, .dark], inWindow: true) {
-            Harness(store: store, connection: .unreachable(.macNotAnswering))
-        }
-    }
-
-    func test_theMacNotAnsweringWithTheSavedQueue_es() throws {
-        let store = try single(try Fixtures.spanishCard(Fixtures.questionID), spanish: true)
-        assertScreen([.light, .dark], language: .spanish, inWindow: true) {
+        assertScreen(inWindow: true) {
             Harness(store: store, connection: .unreachable(.macNotAnswering))
         }
     }
@@ -145,20 +111,15 @@ final class TriageSnapshotTests: XCTestCase {
     /// The Mac said the card is gone: the real reason, and no «try again» that could never work.
     func test_aDefinitiveRefusalShowsItsRealReasonWithoutTryAgain() throws {
         let message = SendFailure(APIError.server(status: 404, kind: nil, detail: nil, reasons: [])).message
-        let strings = try XCTUnwrap(Bundle.main.path(forResource: "es", ofType: "lproj").flatMap(Bundle.init(path:)))
-        for spanish in [false, true] {
-            let document = spanish ? try Fixtures.spanishCard(Fixtures.questionID) : try Fixtures.card(Fixtures.questionID)
-            let store = try single(document, spanish: spanish) {
-                $0.cards[id: Fixtures.questionID]?.actions.error = spanish
-                    ? strings.localizedString(forKey: message, value: nil, table: nil) : message
-            }
-            assertScreen([.light, .dark], language: language(spanish), inWindow: true) { Harness(store: store) }
+        let store = try single(try Fixtures.card(Fixtures.questionID)) {
+            $0.cards[id: Fixtures.questionID]?.actions.error = message
         }
+        assertScreen(inWindow: true) { Harness(store: store) }
     }
 
-    func test_noInternetWithTheSavedQueue_es() throws {
-        let store = try single(try Fixtures.spanishCard(Fixtures.questionID), spanish: true)
-        assertScreen([.light], language: .spanish, inWindow: true) {
+    func test_noInternetWithTheSavedQueue() throws {
+        let store = try single(try Fixtures.card(Fixtures.questionID))
+        assertScreen(inWindow: true) {
             Harness(store: store, height: 320, connection: .unreachable(.noInternet))
         }
     }
@@ -167,34 +128,19 @@ final class TriageSnapshotTests: XCTestCase {
         let store = try single(try Fixtures.card(Fixtures.questionID)) {
             $0.setAside = SetAsideAnswers(cards: [Fixtures.questionID], otherActions: 0, complete: true)
         }
-        assertScreen([.light, .dark], inWindow: true, pixelPrecision: glassTextPixelPrecision) { Harness(store: store) }
-    }
-
-    func test_answersSetAsideNameTheCardWaitingAgain_es() throws {
-        let store = try single(try Fixtures.spanishCard(Fixtures.questionID), spanish: true) {
-            $0.setAside = SetAsideAnswers(cards: [Fixtures.questionID], otherActions: 0, complete: true)
-        }
-        assertScreen([.light], language: .spanish, inWindow: true, pixelPrecision: glassTextPixelPrecision) { Harness(store: store) }
+        assertScreen(inWindow: true, pixelPrecision: glassTextPixelPrecision) { Harness(store: store) }
     }
 
     func test_answersSetAsideFromAStoreThatShowedNothing() throws {
         let store = try single(try Fixtures.card(Fixtures.questionID)) {
             $0.setAside = SetAsideAnswers(cards: [], otherActions: 0, complete: false)
         }
-        assertScreen([.light], inWindow: true, pixelPrecision: glassTextPixelPrecision) { Harness(store: store) }
+        assertScreen(inWindow: true, pixelPrecision: glassTextPixelPrecision) { Harness(store: store) }
     }
 
     func test_offlineWithTheSavedQueueSaysWhy() throws {
         let store = try single(try Fixtures.card(Fixtures.questionID)) { $0.screen.phase = .failed("offline") }
-        assertScreen([.light, .dark], inWindow: true) {
-            Harness(store: store, height: 320, connection: .unreachable(.localNetworkDenied))
-                .environment(\.connectionRecovery, Self.recovery)
-        }
-    }
-
-    func test_offlineWithTheSavedQueueSaysWhy_es() throws {
-        let store = try single(try Fixtures.spanishCard(Fixtures.questionID), spanish: true) { $0.screen.phase = .failed("offline") }
-        assertScreen([.light], language: .spanish, inWindow: true) {
+        assertScreen(inWindow: true) {
             Harness(store: store, height: 320, connection: .unreachable(.localNetworkDenied))
                 .environment(\.connectionRecovery, Self.recovery)
         }
@@ -209,19 +155,9 @@ final class TriageSnapshotTests: XCTestCase {
         assertScreen(inWindow: true) { Harness(store: store) }
     }
 
-    func test_decide_es() throws {
-        let store = try single(try Fixtures.spanishCard(Fixtures.questionID), spanish: true)
-        assertScreen(language: .spanish, inWindow: true) { Harness(store: store) }
-    }
-
     func test_aCardFromANewerDaemonAsksToUpdateForWhatItCannotUse() throws {
         let store = try single(try Fixtures.newerDaemonCard())
         assertScreen(inWindow: true) { Harness(store: store) }
-    }
-
-    func test_aCardFromANewerDaemonAsksToUpdateForWhatItCannotUse_es() throws {
-        let store = try single(try Fixtures.newerDaemonCard(spanish: true), spanish: true)
-        assertScreen(language: .spanish, inWindow: true) { Harness(store: store) }
     }
 
     func test_decideWithMoreOptionsThanButtons() throws {
@@ -234,11 +170,6 @@ final class TriageSnapshotTests: XCTestCase {
     func test_questionTwoOfThree() throws {
         let store = try single(try Fixtures.document("card-group"))
         assertScreen(inWindow: true) { Harness(store: store) }
-    }
-
-    func test_questionTwoOfThree_es() throws {
-        let store = try single(try Fixtures.spanish(try Fixtures.document("card-group-es")), spanish: true)
-        assertScreen(language: .spanish, inWindow: true) { Harness(store: store) }
     }
 
     func test_decideWithAReplyBeingWritten() throws {
@@ -307,14 +238,6 @@ final class TriageSnapshotTests: XCTestCase {
         assertScreen(inWindow: true) { Harness(store: store) }
     }
 
-    func test_aRefusedAnswerComesBackWithItsTextAndWhy_es() throws {
-        let store = try single(try Fixtures.spanishCard(Fixtures.questionID), spanish: true) {
-            $0.cards[0].reply = "Solo si el título cabe en una línea"
-            $0.cards[0].actions.error = "Tu Mac no pudo hacerlo. No cambió nada; inténtalo de nuevo."
-        }
-        assertScreen(language: .spanish, inWindow: true) { Harness(store: store) }
-    }
-
     func test_decideAnswered() throws {
         let store = try single(try Fixtures.card(Fixtures.questionID)) { state in
             state.cards[0].actions.action = state.cards[0].buttons.first
@@ -326,11 +249,6 @@ final class TriageSnapshotTests: XCTestCase {
     func test_authorize() throws {
         let store = try single(try Fixtures.authorizeCard())
         assertScreen(inWindow: true) { Harness(store: store) }
-    }
-
-    func test_authorize_es() throws {
-        let store = try single(try Fixtures.spanish(try Fixtures.authorizeCard()), spanish: true)
-        assertScreen(language: .spanish, inWindow: true) { Harness(store: store) }
     }
 
     func test_problem() throws {
@@ -348,29 +266,27 @@ final class TriageSnapshotTests: XCTestCase {
         assertScreen(inWindow: true) { Harness(store: store) }
     }
 
-    func test_systemNoticesKeepTheirTitlesInEachLanguage() throws {
-        for spanish in [false, true] {
-            for kind in ["done", "tasks"] {
-                let name = "card-outcome-\(kind)\(spanish ? "-es" : "")"
-                let document = try Fixtures.document(name)
-                let id = document.key.replacingOccurrences(of: "card:", with: "")
-                let home = try Fixtures.document(spanish ? "home-ios-es" : "home-ios") { object in
-                    var sections = try XCTUnwrap(object["sections"] as? [[String: Any]])
-                    sections[0]["card_ids"] = [id]
-                    sections[0]["card_waits"] = ["read"]
-                    sections[0]["count"] = 0
-                    object["sections"] = sections
-                    var status = try XCTUnwrap(object["status"] as? [String: Any])
-                    status["badge"] = 0
-                    status["summary"] = spanish ? "1 por leer · 0 tareas trabajando" : "1 to read · 0 tasks working"
-                    status["summary_parts"] = nil
-                    object["status"] = status
-                }
-                let store = try ScreenStores.triage(queue: [id], cards: [document], home: home)
-                XCTAssertEqual(store.withState(\.badge), 0)
-                assertScreen([.light, .dark], language: spanish ? .spanish : .english, inWindow: true,
-                             testName: "\(#function)_\(name)") { Harness(store: store) }
+    func test_systemNoticesKeepTheirTitles() throws {
+        for kind in ["done", "tasks"] {
+            let name = "card-outcome-\(kind)"
+            let document = try Fixtures.document(name)
+            let id = document.key.replacingOccurrences(of: "card:", with: "")
+            let home = try Fixtures.document("home-ios") { object in
+                var sections = try XCTUnwrap(object["sections"] as? [[String: Any]])
+                sections[0]["card_ids"] = [id]
+                sections[0]["card_waits"] = ["read"]
+                sections[0]["count"] = 0
+                object["sections"] = sections
+                var status = try XCTUnwrap(object["status"] as? [String: Any])
+                status["badge"] = 0
+                status["summary"] = "1 to read · 0 tasks working"
+                status["summary_parts"] = nil
+                object["status"] = status
             }
+            let store = try ScreenStores.triage(queue: [id], cards: [document], home: home)
+            XCTAssertEqual(store.withState(\.badge), 0)
+            assertScreen(inWindow: true,
+                         testName: "\(#function)_\(name)") { Harness(store: store) }
         }
     }
 
@@ -379,19 +295,9 @@ final class TriageSnapshotTests: XCTestCase {
         assertScreen(inWindow: true) { Harness(store: store) }
     }
 
-    func test_reviewAPlan_es() throws {
-        let store = try single(try Fixtures.spanish(try Fixtures.planCard()), spanish: true)
-        assertScreen(language: .spanish, inWindow: true) { Harness(store: store) }
-    }
-
     func test_reviewAPullRequestReadyToMerge() throws {
         let store = try single(try Fixtures.unblocked(try Fixtures.card(Fixtures.pullRequestID)))
         assertScreen(inWindow: true) { Harness(store: store) }
-    }
-
-    func test_reviewAPullRequestReadyToMerge_es() throws {
-        let store = try single(try Fixtures.spanishCard(Fixtures.pullRequestID), spanish: true)
-        assertScreen(language: .spanish, inWindow: true) { Harness(store: store) }
     }
 
     /// A PR whose task still works on a message of the user keeps its merge and says so beside it.
@@ -400,169 +306,131 @@ final class TriageSnapshotTests: XCTestCase {
         assertScreen(inWindow: true) { Harness(store: store) }
     }
 
-    func test_aPullRequestWithAnUnansweredMessageKeepsItsMerge_es() throws {
-        let store = try single(try Fixtures.document("card-merge-unanswered-es"), spanish: true)
-        assertScreen(language: .spanish, inWindow: true) { Harness(store: store) }
-    }
-
     func test_mergingOverAnUnansweredMessageAsksFirst() async throws {
-        for spanish in [false, true] {
-            let document = try Fixtures.document(spanish ? "card-merge-unanswered-es" : "card-merge-unanswered")
-            let card = try XCTUnwrap(document.sections.flatMap(\.items).compactMap { item -> Card? in
-                if case .card(let card) = item { card } else { nil }
-            }.first)
-            let merge = try XCTUnwrap(card.actions.first { $0.id?.hasPrefix("merge:") == true })
-            XCTAssertEqual(merge.confirm?.cancel, spanish ? "Esperar" : "Wait")
-            var actions = ActionFeature.State.device(dataEpoch: document.dataEpoch)
-            actions.action = merge
-            actions.confirmation = merge.confirm
-            let store = try single(document, spanish: spanish) { $0.cards[id: "d"]?.actions = actions }
-            await assertPresented(language: language(spanish), named: spanish ? "light_es" : "light") { Harness(store: store) }
-        }
+        let document = try Fixtures.document("card-merge-unanswered")
+        let card = try XCTUnwrap(document.sections.flatMap(\.items).compactMap { item -> Card? in
+            if case .card(let card) = item { card } else { nil }
+        }.first)
+        let merge = try XCTUnwrap(card.actions.first { $0.id?.hasPrefix("merge:") == true })
+        XCTAssertEqual(merge.confirm?.cancel, "Wait")
+        var actions = ActionFeature.State.device(dataEpoch: document.dataEpoch)
+        actions.action = merge
+        actions.confirmation = merge.confirm
+        let store = try single(document) { $0.cards[id: "d"]?.actions = actions }
+        await assertPresented { Harness(store: store) }
     }
 
     /// Once the merge is sent the stamp covers the whole card: no button shows through it.
     func test_aMergeSentHidesTheCardButtonsUnderTheStamp() throws {
-        for spanish in [false, true] {
-            let store = try pullRequest(spanish: spanish) { actions, card in
-                actions.action = try XCTUnwrap(card.actions.first { $0.id?.hasPrefix("merge:") == true })
-                actions.stamp = spanish ? "Haciendo merge…" : "Merging…"
-            }
-            assertScreen([.light, .dark], language: language(spanish), inWindow: true) { Harness(store: store) }
+        let store = try pullRequest { actions, card in
+            actions.action = try XCTUnwrap(card.actions.first { $0.id?.hasPrefix("merge:") == true })
+            actions.stamp = "Merging…"
         }
+        assertScreen(inWindow: true) { Harness(store: store) }
     }
 
     // MARK: What an action asks first, and what it says after
 
-    private static let changedReply = [
-        false: #"{"protocol":1,"outcome":"changed","result":{"kind":"changed","title":"PR #12 has new commits","body":"You reviewed an older version. Send anyway, or open the PR to see what changed.","next":{"id":"changes:github.com/example/repo#12@7~fedcba98","label":"Send anyway","style":"primary","presentation":"button","input":{"kind":"none"},"attachments":false,"enabled":true}}}"#,
-        true: #"{"protocol":1,"outcome":"changed","result":{"kind":"changed","title":"La PR #12 tiene commits nuevos","body":"Revisaste una versión anterior. Envíalo igualmente o abre la PR para ver qué cambió.","next":{"id":"changes:github.com/example/repo#12@7~fedcba98","label":"Enviar igualmente","style":"primary","presentation":"button","input":{"kind":"none"},"attachments":false,"enabled":true}}}"#,
-    ]
+    private static let changedReply = #"{"protocol":1,"outcome":"changed","result":{"kind":"changed","title":"PR #12 has new commits","body":"You reviewed an older version. Send anyway, or open the PR to see what changed.","next":{"id":"changes:github.com/example/repo#12@7~fedcba98","label":"Send anyway","style":"primary","presentation":"button","input":{"kind":"none"},"attachments":false,"enabled":true}}}"#
 
-    private static let mergingReply = [
-        false: #"{"protocol":1,"outcome":"applied","stamp":"Merging…","result":{"kind":"started","title":"The PR is merging","body":"You'll see it finished in its task when GitHub confirms."}}"#,
-        true: #"{"protocol":1,"outcome":"applied","stamp":"Haciendo merge…","result":{"kind":"started","title":"Se está haciendo merge de la PR","body":"La verás terminada en su tarea cuando GitHub lo confirme."}}"#,
-    ]
+    private static let mergingReply = #"{"protocol":1,"outcome":"applied","stamp":"Merging…","result":{"kind":"started","title":"The PR is merging","body":"You'll see it finished in its task when GitHub confirms."}}"#
 
-    /// The pull request card with its action state edited, in either language.
-    private func pullRequest(spanish: Bool, _ edit: (inout ActionFeature.State, Card) throws -> Void) throws -> StoreOf<TriageFeature> {
-        let document = spanish ? try Fixtures.spanishCard(Fixtures.pullRequestID) : try Fixtures.card(Fixtures.pullRequestID)
+    /// The pull request card with its action state edited.
+    private func pullRequest(_ edit: (inout ActionFeature.State, Card) throws -> Void) throws -> StoreOf<TriageFeature> {
+        let document = try Fixtures.card(Fixtures.pullRequestID)
         let card = try XCTUnwrap(document.sections.flatMap(\.items).compactMap { item -> Card? in
             if case .card(let card) = item { card } else { nil }
         }.first)
         var actions = ActionFeature.State.device(dataEpoch: document.dataEpoch)
         try edit(&actions, card)
-        return try single(document, spanish: spanish) { $0.cards[id: Fixtures.pullRequestID]?.actions = actions }
+        return try single(document) { $0.cards[id: Fixtures.pullRequestID]?.actions = actions }
     }
 
-    private func language(_ spanish: Bool) -> SnapshotLanguage { spanish ? .spanish : .english }
+    private static let joinedCopyReply = #"{"protocol":1,"outcome":"rejected","code":"pr_superseded","message":"This card was another copy of the same pull request; use the one that remains","result":{"kind":"refused","title":"This card was another copy of the same pull request; use the one that remains"}}"#
 
-    private static let joinedCopyReply = [
-        false: #"{"protocol":1,"outcome":"rejected","code":"pr_superseded","message":"This card was another copy of the same pull request; use the one that remains","result":{"kind":"refused","title":"This card was another copy of the same pull request; use the one that remains"}}"#,
-        true: #"{"protocol":1,"outcome":"rejected","code":"pr_superseded","message":"Esta tarjeta era otra copia del mismo PR; usa la que queda","result":{"kind":"refused","title":"Esta tarjeta era otra copia del mismo PR; usa la que queda"}}"#,
-    ]
-
-    private static let notCheckedYetReply = [
-        false: #"{"protocol":1,"outcome":"rejected","message":"Alondra is still checking on GitHub which pull request this is. Nothing was changed; try again in a minute.","result":{"kind":"refused","title":"Alondra is still checking on GitHub which pull request this is. Nothing was changed; try again in a minute."}}"#,
-        true: #"{"protocol":1,"outcome":"rejected","message":"Alondra aún está comprobando en GitHub qué PR es. No se cambió nada; vuelve a intentarlo en un minuto.","result":{"kind":"refused","title":"Alondra aún está comprobando en GitHub qué PR es. No se cambió nada; vuelve a intentarlo en un minuto."}}"#,
-    ]
+    private static let notCheckedYetReply = #"{"protocol":1,"outcome":"rejected","message":"Alondra is still checking on GitHub which pull request this is. Nothing was changed; try again in a minute.","result":{"kind":"refused","title":"Alondra is still checking on GitHub which pull request this is. Nothing was changed; try again in a minute."}}"#
 
     /// A pull request Alondra cannot check says why and offers only to take it out of Alondra.
     func test_aPullRequestAlondraCannotCheckOffersOnlyRemoval() throws {
-        for spanish in [false, true] {
-            let name = spanish ? "card-pr-uncheckable-es" : "card-pr-uncheckable"
-            let document = spanish ? try Fixtures.spanish(try Fixtures.document(name)) : try Fixtures.document(name)
-            let card = try XCTUnwrap(document.sections.flatMap(\.items).compactMap { item -> Card? in
-                if case .card(let card) = item { card } else { nil }
-            }.first)
-            XCTAssertEqual(card.actions.compactMap(\.id), ["detach_pr:github.com/example/repo#12@6"])
-            XCTAssertTrue(card.more.isEmpty)
-            XCTAssertNil(card.reply)
-            let store = try single(document, spanish: spanish)
-            assertScreen([.light, .dark], language: language(spanish), inWindow: true) { Harness(store: store) }
-        }
+        let document = try Fixtures.document("card-pr-uncheckable")
+        let card = try XCTUnwrap(document.sections.flatMap(\.items).compactMap { item -> Card? in
+            if case .card(let card) = item { card } else { nil }
+        }.first)
+        XCTAssertEqual(card.actions.compactMap(\.id), ["detach_pr:github.com/example/repo#12@6"])
+        XCTAssertTrue(card.more.isEmpty)
+        XCTAssertNil(card.reply)
+        let store = try single(document)
+        assertScreen(inWindow: true) { Harness(store: store) }
     }
 
     /// Merging or closing from a card that turned out to be another copy of the same pull request
     /// does nothing and says which card to use.
     func test_aJoinedCopyIsRefusedSayingWhichCardRemains() throws {
-        for spanish in [false, true] {
-            let reply = try ContractCodec.decode(ActionResponse.self, from: Data(try XCTUnwrap(Self.joinedCopyReply[spanish]).utf8))
-            guard case .failure(let why) = OutcomeStyle(reply) else { return XCTFail("a refusal fails") }
-            let store = try pullRequest(spanish: spanish) { actions, card in
-                actions.action = try XCTUnwrap(card.more.first { $0.id?.hasPrefix("close_unmerged:") == true })
-                actions.error = why
-            }
-            assertScreen([.light, .dark], language: language(spanish), inWindow: true) { Harness(store: store) }
+        let reply = try ContractCodec.decode(ActionResponse.self, from: Data(try XCTUnwrap(Self.joinedCopyReply).utf8))
+        guard case .failure(let why) = OutcomeStyle(reply) else { return XCTFail("a refusal fails") }
+        let store = try pullRequest { actions, card in
+            actions.action = try XCTUnwrap(card.more.first { $0.id?.hasPrefix("close_unmerged:") == true })
+            actions.error = why
         }
+        assertScreen(inWindow: true) { Harness(store: store) }
     }
 
     /// Merging a pull request GitHub has not yet confirmed at its address does nothing and says
     /// to try again in a minute.
     func test_aPullRequestNotCheckedYetIsRefusedUntilGitHubAnswers() throws {
-        for spanish in [false, true] {
-            let reply = try ContractCodec.decode(ActionResponse.self, from: Data(try XCTUnwrap(Self.notCheckedYetReply[spanish]).utf8))
-            guard case .failure(let why) = OutcomeStyle(reply) else { return XCTFail("a refusal fails") }
-            let store = try pullRequest(spanish: spanish) { actions, card in
-                actions.action = try XCTUnwrap(card.actions.first { $0.id?.hasPrefix("merge:") == true })
-                actions.error = why
-            }
-            assertScreen([.light, .dark], language: language(spanish), inWindow: true) { Harness(store: store) }
+        let reply = try ContractCodec.decode(ActionResponse.self, from: Data(try XCTUnwrap(Self.notCheckedYetReply).utf8))
+        guard case .failure(let why) = OutcomeStyle(reply) else { return XCTFail("a refusal fails") }
+        let store = try pullRequest { actions, card in
+            actions.action = try XCTUnwrap(card.actions.first { $0.id?.hasPrefix("merge:") == true })
+            actions.error = why
         }
+        assertScreen(inWindow: true) { Harness(store: store) }
     }
 
     func test_closingWithoutMergingAsksFirstInRed() async throws {
-        for spanish in [false, true] {
-            let store = try pullRequest(spanish: spanish) { actions, card in
-                let close = try XCTUnwrap(card.more.first { $0.id?.hasPrefix("close_unmerged:") == true })
-                actions.action = close
-                actions.confirmation = close.confirm
-            }
-            await assertPresented(language: language(spanish), named: spanish ? "light_es" : "light") { Harness(store: store) }
+        let store = try pullRequest { actions, card in
+            let close = try XCTUnwrap(card.more.first { $0.id?.hasPrefix("close_unmerged:") == true })
+            actions.action = close
+            actions.confirmation = close.confirm
         }
+        await assertPresented { Harness(store: store) }
     }
 
     func test_aPullRequestThatChangedAsksBeforeSendingAnyway() async throws {
-        for spanish in [false, true] {
-            let reply = try ContractCodec.decode(ActionResponse.self, from: Data(try XCTUnwrap(Self.changedReply[spanish]).utf8))
-            guard case .ask(let changed) = OutcomeStyle(reply) else { return XCTFail("a changed answer asks") }
-            let store = try pullRequest(spanish: spanish) { actions, card in
-                actions.action = card.reply
-                actions.changed = changed
-            }
-            await assertPresented(language: language(spanish), named: spanish ? "light_es" : "light") { Harness(store: store) }
+        let reply = try ContractCodec.decode(ActionResponse.self, from: Data(try XCTUnwrap(Self.changedReply).utf8))
+        guard case .ask(let changed) = OutcomeStyle(reply) else { return XCTFail("a changed answer asks") }
+        let store = try pullRequest { actions, card in
+            actions.action = card.reply
+            actions.changed = changed
         }
+        await assertPresented { Harness(store: store) }
     }
 
     func test_theNoticeSaysWhatTheServerSaid() throws {
-        for spanish in [false, true] {
-            let reply = try ContractCodec.decode(ActionResponse.self, from: Data(try XCTUnwrap(Self.mergingReply[spanish]).utf8))
-            guard case .success(let title) = OutcomeStyle(reply) else { return XCTFail("a started merge is a notice") }
-            var app = AppFeature.State()
-            app.notice = WorkspaceNotice(event: .actionCompleted(title))
-            let notices = Store(initialState: app) { EmptyReducer<AppFeature.State, AppFeature.Action>() }
-            let store = try single(spanish ? try Fixtures.spanishCard(Fixtures.questionID) : try Fixtures.card(Fixtures.questionID), spanish: spanish)
-            assertScreen([.light], language: language(spanish), inWindow: true) {
-                Harness(store: store, notices: notices)
-            }
+        let reply = try ContractCodec.decode(ActionResponse.self, from: Data(try XCTUnwrap(Self.mergingReply).utf8))
+        guard case .success(let title) = OutcomeStyle(reply) else { return XCTFail("a started merge is a notice") }
+        var app = AppFeature.State()
+        app.notice = WorkspaceNotice(event: .actionCompleted(title))
+        let notices = Store(initialState: app) { EmptyReducer<AppFeature.State, AppFeature.Action>() }
+        let store = try single(try Fixtures.card(Fixtures.questionID))
+        assertScreen(inWindow: true) {
+            Harness(store: store, notices: notices)
         }
     }
 
     /// A notification for a card answered elsewhere: the card is never drawn, the queue shows what
     /// still waits and the toast says what happened, in the words the daemon sent.
     func test_aSettledCardIsNotShownAndTheToastSaysWhy() throws {
-        for spanish in [false, true] {
-            let settled = try Fixtures.document(spanish ? "card-settled-ios-es" : "card-settled-ios")
-            let notices = Store(initialState: AppFeature.State()) { AppFeature() } withDependencies: {
-                $0.continuousClock = TestClock()
-            }
-            notices.send(.triage(.delegate(.noLongerPending(settled.settledNotice))))
-            XCTAssertEqual(notices.notice?.event, .actionCompleted(spanish ? "Ya respondida" : "Already answered"))
-            let waiting = spanish ? try Fixtures.spanishCard(Fixtures.informationID) : try Fixtures.card(Fixtures.informationID)
-            let store = try single(waiting, spanish: spanish)
-            assertScreen([.light], language: language(spanish), inWindow: true) {
-                Harness(store: store, notices: notices)
-            }
+        let settled = try Fixtures.document("card-settled-ios")
+        let notices = Store(initialState: AppFeature.State()) { AppFeature() } withDependencies: {
+            $0.continuousClock = TestClock()
+        }
+        notices.send(.triage(.delegate(.noLongerPending(settled.settledNotice))))
+        XCTAssertEqual(notices.notice?.event, .actionCompleted("Already answered"))
+        let waiting = try Fixtures.card(Fixtures.informationID)
+        let store = try single(waiting)
+        assertScreen(inWindow: true) {
+            Harness(store: store, notices: notices)
         }
     }
 
@@ -571,27 +439,24 @@ final class TriageSnapshotTests: XCTestCase {
     /// An answer the Mac never confirmed: its card waits again, plain, with nothing about the
     /// retry inside it, and the toast says which answer did not arrive, why, and that it keeps going.
     func test_anUnconfirmedAnswerBringsItsCardBackAndTheToastSaysWhich() throws {
-        for spanish in [false, true] {
-            let document = spanish ? try Fixtures.spanishCard(Fixtures.questionID) : try Fixtures.card(Fixtures.questionID)
-            let store = try single(document, spanish: spanish) { state in
-                let request = ActionRequest(commandId: "00000000-0000-4000-8000-000000000001", dataEpoch: document.dataEpoch,
-                                            client: .ios, lang: spanish ? "es" : "en", actionId: "answer:\(Fixtures.questionID)@1", resolvesCard: true)
-                state.optimistic.begin(Fixtures.questionID, request)
-                state.optimistic.expire(Fixtures.questionID)
-            }
-            XCTAssertEqual(store.state.orderedIDs, [Fixtures.questionID])
-            let card = try XCTUnwrap(store.state.currentCard)
-            let title = card.need ?? card.title
-            let message = spanish ? "Tu Mac no responde: se sigue enviando tu respuesta a «\(title)»."
-                : LateNotice.answer(title).message(.unreachable(.macNotAnswering))
-            let notices = Store(initialState: AppFeature.State()) { AppFeature() } withDependencies: {
-                $0.continuousClock = TestClock()
-            }
-            notices.send(.triage(.delegate(.answerNotConfirmed(message))))
-            XCTAssertEqual(notices.notice?.event, .failure(message))
-            assertScreen([.light, .dark], language: language(spanish), inWindow: true) {
-                Harness(store: store, connection: .unreachable(.macNotAnswering), notices: notices)
-            }
+        let document = try Fixtures.card(Fixtures.questionID)
+        let store = try single(document) { state in
+            let request = ActionRequest(commandId: "00000000-0000-4000-8000-000000000001", dataEpoch: document.dataEpoch,
+                                        client: .ios, lang: "en", actionId: "answer:\(Fixtures.questionID)@1", resolvesCard: true)
+            state.optimistic.begin(Fixtures.questionID, request)
+            state.optimistic.expire(Fixtures.questionID)
+        }
+        XCTAssertEqual(store.state.orderedIDs, [Fixtures.questionID])
+        let card = try XCTUnwrap(store.state.currentCard)
+        let title = card.need ?? card.title
+        let message = LateNotice.answer(title).message(.unreachable(.macNotAnswering))
+        let notices = Store(initialState: AppFeature.State()) { AppFeature() } withDependencies: {
+            $0.continuousClock = TestClock()
+        }
+        notices.send(.triage(.delegate(.answerNotConfirmed(message))))
+        XCTAssertEqual(notices.notice?.event, .failure(message))
+        assertScreen(inWindow: true) {
+            Harness(store: store, connection: .unreachable(.macNotAnswering), notices: notices)
         }
     }
 
@@ -605,58 +470,45 @@ final class TriageSnapshotTests: XCTestCase {
 
     private func unknownAction(reason: APIError.OutcomeUnknownReason, testName: String = #function) throws {
         let message = SendFailure(APIError.outcomeUnknown(reason: reason)).message
-        let strings = try XCTUnwrap(Bundle.main.path(forResource: "es", ofType: "lproj").flatMap(Bundle.init(path:)))
-        for spanish in [false, true] {
-            let document = spanish ? try Fixtures.spanishCard(Fixtures.pullRequestID) : try Fixtures.card(Fixtures.pullRequestID)
-            let store = try single(document, spanish: spanish) {
-                $0.cards[id: Fixtures.pullRequestID]?.actions.error = spanish
-                    ? strings.localizedString(forKey: message, value: nil, table: nil) : message
-            }
-            assertScreen([.light, .dark], language: language(spanish), inWindow: true, testName: testName) { Harness(store: store) }
+        let store = try single(try Fixtures.card(Fixtures.pullRequestID)) {
+            $0.cards[id: Fixtures.pullRequestID]?.actions.error = message
         }
+        assertScreen(inWindow: true, testName: testName) { Harness(store: store) }
     }
 
     func test_runningActionKeepsItsReplyAndSaysTheMacIsStillDoingIt() throws {
-        for spanish in [false, true] {
-            let document = spanish ? try Fixtures.spanishCard(Fixtures.questionID) : try Fixtures.card(Fixtures.questionID)
-            let store = try single(document, spanish: spanish) { state in
-                let action = state.cards[0].replyAction
-                state.cards[0].actions.action = action
-                state.cards[0].actions.text = spanish ? "Adelante con el cambio" : "Go ahead with the change"
-                state.cards[0].actions.inFlight = true
-                state.cards[0].actions.connection = .unreachable(.macNotAnswering)
-                state.cards[0].actions.stamp = spanish ? "Enviado" : "Sent"
+        let document = try Fixtures.card(Fixtures.questionID)
+        let store = try single(document) { state in
+            let action = state.cards[0].replyAction
+            state.cards[0].actions.action = action
+            state.cards[0].actions.text = "Go ahead with the change"
+            state.cards[0].actions.inFlight = true
+            state.cards[0].actions.connection = .unreachable(.macNotAnswering)
+            state.cards[0].actions.stamp = "Sent"
+        }
+        let actions = Store(initialState: store.state.cards[0].actions) { ActionFeature() }
+        XCTAssertNotNil(actions.stallNotice)
+        assertScreen(inWindow: true) {
+            ActionComposerSheet(store: actions, title: actions.action?.label ?? "") {
+                ActionInputView(store: actions)
             }
-            let actions = Store(initialState: store.state.cards[0].actions) { ActionFeature() }
-            XCTAssertNotNil(actions.stallNotice)
-            assertScreen([.light, .dark], language: language(spanish), inWindow: true) {
-                ActionComposerSheet(store: actions, title: actions.action?.label ?? "") {
-                    ActionInputView(store: actions)
-                }
-                .frame(height: 852)
-            }
+            .frame(height: 852)
         }
     }
 
     func test_aReplyTheMacTookForExpiredComesBackToTheTextBoxWithTheFullReason() throws {
         let message = SendFailure(DirectSessionError.arrivedExpired(skewMilliseconds: 3_600_000)).message
-        let strings = try XCTUnwrap(Bundle.main.path(forResource: "es", ofType: "lproj").flatMap(Bundle.init(path:)))
-        for spanish in [false, true] {
-            let document = spanish ? try Fixtures.spanishCard(Fixtures.questionID) : try Fixtures.card(Fixtures.questionID)
-            let store = try single(document, spanish: spanish) { state in
-                state.cards[0].actions.action = state.cards[0].replyAction
-                state.cards[0].actions.text = spanish ? "Adelante con el cambio" : "Go ahead with the change"
-                state.cards[0].actions.error = spanish
-                    ? String(format: strings.localizedString(forKey: "The clock of your Mac and this device differ by %lld s, so your Mac refused it as expired. Turn on Set Automatically in Date & Time settings on both. Nothing was done.", value: nil, table: nil), 3_600)
-                    : message
+        let store = try single(try Fixtures.card(Fixtures.questionID)) { state in
+            state.cards[0].actions.action = state.cards[0].replyAction
+            state.cards[0].actions.text = "Go ahead with the change"
+            state.cards[0].actions.error = message
+        }
+        let actions = Store(initialState: store.state.cards[0].actions) { ActionFeature() }
+        assertScreen(inWindow: true) {
+            ActionComposerSheet(store: actions, title: actions.action?.label ?? "") {
+                ActionInputView(store: actions)
             }
-            let actions = Store(initialState: store.state.cards[0].actions) { ActionFeature() }
-            assertScreen([.light, .dark], language: language(spanish), inWindow: true) {
-                ActionComposerSheet(store: actions, title: actions.action?.label ?? "") {
-                    ActionInputView(store: actions)
-                }
-                .frame(height: 852)
-            }
+            .frame(height: 852)
         }
     }
 
@@ -667,14 +519,6 @@ final class TriageSnapshotTests: XCTestCase {
                 "Your Mac didn’t confirm it. It may have arrived: try again and it won’t be done twice."
         }
         assertScreen(inWindow: true) { Harness(store: store) }
-    }
-
-    func test_aPullRequestBackSaysWhy_es() throws {
-        let store = try single(try Fixtures.spanishCard(Fixtures.pullRequestID), spanish: true) {
-            $0.cards[id: Fixtures.pullRequestID]?.actions.error =
-                "Tu Mac no lo confirmó. Puede que llegara: vuelve a intentarlo y no se hará dos veces."
-        }
-        assertScreen(language: .spanish, inWindow: true) { Harness(store: store) }
     }
 
     // MARK: A queue
@@ -693,13 +537,6 @@ final class TriageSnapshotTests: XCTestCase {
         assertScreen(inWindow: true) { Harness(store: store) }
     }
 
-    func test_aCardThatArrivedWhileReadingIsAnnounced_es() throws {
-        let queue = [Fixtures.deliveryID, Fixtures.questionID, Fixtures.informationID]
-        let store = try ScreenStores.triage(queue: queue, cards: try queue.map(Fixtures.spanishCard),
-                                            home: try Fixtures.home(queue: queue, spanish: true)) { $0.arrivals = [Fixtures.questionID] }
-        assertScreen([.light, .dark], language: .spanish, inWindow: true) { Harness(store: store) }
-    }
-
     func test_stackOfAShortAndALongCardShareOneHeight() throws {
         let queue = [Fixtures.informationID, Fixtures.questionID, Fixtures.deliveryID]
         let store = try ScreenStores.triage(queue: queue, cards: try queue.map(Fixtures.card))
@@ -707,11 +544,10 @@ final class TriageSnapshotTests: XCTestCase {
     }
 
     private func stackWithAFrontCard(
-        in phase: ScreenFeature.State.Phase, spanish: Bool = false
+        in phase: ScreenFeature.State.Phase
     ) throws -> StoreOf<TriageFeature> {
         let queue = [Fixtures.questionID, "perm-1"]
-        let behind = spanish ? try Fixtures.spanish(try Fixtures.authorizeCard()) : try Fixtures.authorizeCard()
-        return try ScreenStores.triage(queue: queue, cards: [behind], home: try Fixtures.home(queue: queue, spanish: spanish)) { state in
+        return try ScreenStores.triage(queue: queue, cards: [try Fixtures.authorizeCard()], home: try Fixtures.home(queue: queue)) { state in
             var front = TriageCardFeature.State(id: Fixtures.questionID)
             front.screen.phase = phase
             state.cards.append(front)
@@ -723,19 +559,9 @@ final class TriageSnapshotTests: XCTestCase {
         assertScreen(inWindow: true) { Harness(store: store) }
     }
 
-    func test_stackWhoseFrontCardIsStillLoading_es() throws {
-        let store = try stackWithAFrontCard(in: .loading, spanish: true)
-        assertScreen(language: .spanish, inWindow: true) { Harness(store: store) }
-    }
-
     func test_stackWhoseFrontCardFailedToLoad() throws {
         let store = try stackWithAFrontCard(in: .failed(TriageFeature.loadFailure))
         assertScreen(inWindow: true) { Harness(store: store) }
-    }
-
-    func test_stackWhoseFrontCardFailedToLoad_es() throws {
-        let store = try stackWithAFrontCard(in: .failed(TriageFeature.loadFailure), spanish: true)
-        assertScreen(language: .spanish, inWindow: true) { Harness(store: store) }
     }
 
     private static let longNeed = "Decide whether the release goes out on the beta channel this evening or waits for the "
@@ -744,52 +570,39 @@ final class TriageSnapshotTests: XCTestCase {
         + "every tester runs the old schema while the new one is being verified, and rolling back afterwards "
         + "would need a manual export for each of them, which nobody has time for before the weekend."
 
-    private static let longNeedSpanish = "Decide si la publicación sale hoy por la tarde en el canal beta o espera a "
-        + "la pasada de regresión completa que pidió el equipo de QA la semana pasada, porque no pueden ir juntas"
-    private static let longWhySpanish = "La pasada de regresión toca la misma migración que lleva la beta: si sale antes, "
-        + "cada tester usa el esquema viejo mientras se verifica el nuevo, y volver atrás después exigiría una "
-        + "exportación manual para cada uno, y nadie tiene tiempo antes del fin de semana."
-
-    private func stackWithALongCard(spanish: Bool = false) throws -> StoreOf<TriageFeature> {
-        let long = try Fixtures.card(spanish ? "card-question-es" : "card-question") { item in
-            item["need"] = spanish ? Self.longNeedSpanish : Self.longNeed
-            item["title"] = spanish ? Self.longNeedSpanish : Self.longNeed
-            item["why"] = spanish ? Self.longWhySpanish : Self.longWhy
+    private func stackWithALongCard() throws -> StoreOf<TriageFeature> {
+        let long = try Fixtures.card("card-question") { item in
+            item["need"] = Self.longNeed
+            item["title"] = Self.longNeed
+            item["why"] = Self.longWhy
         }
         let queue = [Fixtures.questionID, Fixtures.informationID, Fixtures.deliveryID]
-        let cards = spanish
-            ? [try Fixtures.spanish(long), try Fixtures.spanishCard(Fixtures.informationID), try Fixtures.spanishCard(Fixtures.deliveryID)]
-            : [long, try Fixtures.card(Fixtures.informationID), try Fixtures.card(Fixtures.deliveryID)]
-        return try ScreenStores.triage(queue: queue, cards: cards, home: try Fixtures.home(queue: queue, spanish: spanish))
+        let cards = [long, try Fixtures.card(Fixtures.informationID), try Fixtures.card(Fixtures.deliveryID)]
+        return try ScreenStores.triage(queue: queue, cards: cards, home: try Fixtures.home(queue: queue))
     }
 
     func test_stackWithAVeryLongCardKeepsItsHeightAndItsButtons() throws {
         let store = try stackWithALongCard()
-        assertScreen([.light, .ax3], inWindow: true) { Harness(store: store) }
-    }
-
-    func test_stackWithAVeryLongCardKeepsItsHeightAndItsButtons_es() throws {
-        let store = try stackWithALongCard(spanish: true)
-        assertScreen([.light, .ax3], language: .spanish, inWindow: true) { Harness(store: store) }
+        assertScreen(inWindow: true) { Harness(store: store) }
     }
 
     func test_stackOnASmallScreenAtTheLargestTextStaysOneHeightWithItsButtons() throws {
         let store = try stackWithALongCard()
-        assertScreen([.light], inWindow: true) {
+        assertScreen(inWindow: true) {
             Harness(store: store, height: 667).environment(\.dynamicTypeSize, .xxxLarge)
         }
     }
 
     func test_stackOnASmallScreenAtTheLargestAccessibilityTextDoesNotScroll() throws {
         let store = try stackWithALongCard()
-        assertScreen([.light], inWindow: true) {
+        assertScreen(inWindow: true) {
             Harness(store: store, height: 667).environment(\.dynamicTypeSize, .accessibility5)
         }
     }
 
     func test_stackLeavesTheBottomMarginAboveTheTabBar() throws {
         let store = try stackWithALongCard()
-        assertScreen([.light], inWindow: true) {
+        assertScreen(inWindow: true) {
             Harness(store: store, height: 667, tabBarHeight: 83)
         }
     }
@@ -798,7 +611,7 @@ final class TriageSnapshotTests: XCTestCase {
         let alone = try single(try Fixtures.card(Fixtures.questionID))
         let queue = [Fixtures.questionID, Fixtures.informationID, Fixtures.deliveryID]
         let stacked = try ScreenStores.triage(queue: queue, cards: try queue.map(Fixtures.card))
-        assertScreen([.light], inWindow: true, pixelPrecision: nativeLabelPixelPrecision) {
+        assertScreen(inWindow: true, pixelPrecision: nativeLabelPixelPrecision) {
             VStack(spacing: 0) {
                 Harness(store: alone, tabBarHeight: 83)
                 Harness(store: stacked, tabBarHeight: 83)
@@ -815,12 +628,12 @@ final class TriageSnapshotTests: XCTestCase {
 
     // MARK: Claude usage has run out
 
-    private func exhaustedHome(in seconds: TimeInterval, macsExhausted: Int = 1, macsTotal: Int = 1, pausedByUser: Bool = false,
-                               spanish: Bool = false) throws -> ViewDocument {
+    private func exhaustedHome(in seconds: TimeInterval, macsExhausted: Int = 1, macsTotal: Int = 1,
+                               pausedByUser: Bool = false) throws -> ViewDocument {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let until = formatter.string(from: Date(timeIntervalSince1970: 1_790_000_000).addingTimeInterval(seconds))
-        return try Fixtures.document(spanish ? "home-ios-es" : "home-ios") { object in
+        return try Fixtures.document("home-ios") { object in
             var sections = try XCTUnwrap(object["sections"] as? [[String: Any]])
             sections[0]["card_ids"] = [Fixtures.questionID]
             object["sections"] = sections
@@ -834,16 +647,14 @@ final class TriageSnapshotTests: XCTestCase {
         }
     }
 
-    private func sessionWaitHome(spanish: Bool = false) throws -> ViewDocument {
-        try Fixtures.document(spanish ? "home-ios-es" : "home-ios") { object in
+    private func sessionWaitHome() throws -> ViewDocument {
+        try Fixtures.document("home-ios") { object in
             var sections = try XCTUnwrap(object["sections"] as? [[String: Any]])
             sections[0]["card_ids"] = [Fixtures.questionID]
             object["sections"] = sections
             var status = try XCTUnwrap(object["status"] as? [String: Any])
             status["session_wait"] = [
-                "text": spanish
-                    ? "Esperando una sesión de Claude · inicia sesión en una cuenta en Cuentas de Claude"
-                    : "Waiting for a Claude session · sign in to an account in Claude accounts",
+                "text": "Waiting for a Claude session · sign in to an account in Claude accounts",
                 "tone": "warning",
             ] as [String: Any]
             object["status"] = status
@@ -857,25 +668,11 @@ final class TriageSnapshotTests: XCTestCase {
         assertScreen(inWindow: true) { Harness(store: store) }
     }
 
-    func test_sessionWait_es() throws {
-        let store = try ScreenStores.triage(
-            queue: [Fixtures.questionID], cards: [try Fixtures.spanishCard(Fixtures.questionID)], home: try sessionWaitHome(spanish: true)
-        )
-        assertScreen(language: .spanish, inWindow: true) { Harness(store: store) }
-    }
-
     func test_usageExhausted() throws {
         let store = try ScreenStores.triage(
             queue: [Fixtures.questionID], cards: [try Fixtures.card(Fixtures.questionID)], home: try exhaustedHome(in: 2 * 3600)
         )
         assertScreen(inWindow: true) { Harness(store: store) }
-    }
-
-    func test_usageExhausted_es() throws {
-        let store = try ScreenStores.triage(
-            queue: [Fixtures.questionID], cards: [try Fixtures.spanishCard(Fixtures.questionID)], home: try exhaustedHome(in: 2 * 3600, spanish: true)
-        )
-        assertScreen(language: .spanish, inWindow: true) { Harness(store: store) }
     }
 
     func test_usageExhausted_pausedByUser() throws {
@@ -884,14 +681,6 @@ final class TriageSnapshotTests: XCTestCase {
             home: try exhaustedHome(in: 5 * 3600, pausedByUser: true)
         )
         assertScreen(inWindow: true) { Harness(store: store) }
-    }
-
-    func test_usageExhausted_pausedByUser_es() throws {
-        let store = try ScreenStores.triage(
-            queue: [Fixtures.questionID], cards: [try Fixtures.spanishCard(Fixtures.questionID)],
-            home: try exhaustedHome(in: 5 * 3600, pausedByUser: true, spanish: true)
-        )
-        assertScreen(language: .spanish, inWindow: true) { Harness(store: store) }
     }
 
     func test_usageExhausted_someMacsWithMinutesLeft() throws {

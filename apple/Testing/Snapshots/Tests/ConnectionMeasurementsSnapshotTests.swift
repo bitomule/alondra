@@ -33,14 +33,10 @@ final class ConnectionMeasurementsSnapshotTests: XCTestCase {
     }
 
     func test_connectionMeasurements() {
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 760) { section(Self.summary) } }
-    }
-
-    func test_connectionMeasurements_spanish() {
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 760) { section(Self.summary) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 760) { section(Self.summary) } }
     }
 
     func test_connectionMeasurements_empty() {
-        assertScreen([.light], inWindow: true) { ScreenFrame(height: 300) { section([]) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 300) { section([]) } }
     }
 }

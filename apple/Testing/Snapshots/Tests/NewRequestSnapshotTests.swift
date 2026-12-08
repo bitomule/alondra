@@ -41,22 +41,12 @@ final class NewRequestSnapshotTests: XCTestCase {
 
     func test_empty() throws {
         let store = try composer()
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 852) { NewRequestView(store: store) } }
-    }
-
-    func test_empty_spanish() throws {
-        let store = try composer("new-request-ios-es")
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 852) { NewRequestView(store: store) } }
-    }
-
-    func test_empty_accessibilitySize() throws {
-        let store = try composer()
-        assertScreen([.ax3], inWindow: true) { ScreenFrame(height: 852) { NewRequestView(store: store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { NewRequestView(store: store) } }
     }
 
     func test_drafted() throws {
         let store = try composer(edit: drafted)
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 852) { NewRequestView(store: store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { NewRequestView(store: store) } }
     }
 
     private func queued(_ texts: (sending: String, unconfirmed: String, failed: String, reason: String)) -> (inout NewRequestFeature.State) -> Void {
@@ -74,26 +64,16 @@ final class NewRequestSnapshotTests: XCTestCase {
             failed: "Rename the Garden project to Demo Garden",
             reason: "Alondra can’t take requests right now. Try again in a moment."
         )))
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 1100) { NewRequestView(store: store) } }
-    }
-
-    func test_queue_spanish() throws {
-        let store = try composer("new-request-ios-es", edit: queued((
-            sending: "Pule la beta de Alondra antes del viernes: el texto de bienvenida y las pantallas vacías.",
-            unconfirmed: "Añade un widget con la cola",
-            failed: "Cambia el nombre del proyecto Garden a Demo Garden",
-            reason: "Alondra no puede aceptar solicitudes ahora. Vuelve a intentarlo en un momento."
-        )))
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 1100) { NewRequestView(store: store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 1100) { NewRequestView(store: store) } }
     }
 
     /// The request this iPhone sent, on its way, and the daemon's row for it, named by the
     /// operation that carried it: the queue shows it once.
-    func test_sentAndShownByTheDaemon_spanish() throws {
+    func test_sentAndShownByTheDaemon() throws {
         let nonce = "27d86775-cd69-4956-92d0-4a20cd01c813"
-        let text = "Bug para el nodo de Redraft. Tenía todas las fotos analizadas, salí de casa y me saltó la alerta de tienes x fotos por analizar."
+        let text = "Bug for the Redraft node. Every photo was analysed, I left home and got the alert saying I had x photos left to analyse."
         var document = try XCTUnwrap(JSONSerialization.jsonObject(
-            with: ContractCodec.encode(SampleViews.document("new-request-ios-es"))) as? [String: Any])
+            with: ContractCodec.encode(SampleViews.document("new-request-ios"))) as? [String: Any])
         var sections = try XCTUnwrap(document["sections"] as? [[String: Any]])
         let sent = try XCTUnwrap(sections.firstIndex { $0["id"] as? String == "sent" })
         var row = try XCTUnwrap((sections[sent]["items"] as? [[String: Any]])?.first)
@@ -108,7 +88,7 @@ final class NewRequestSnapshotTests: XCTestCase {
         let store = Store(initialState: state) { NewRequestFeature() } withDependencies: {
             $0.viewsClient.observe = { _ in AsyncThrowingStream { _ in } }
         }
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 852) { NewRequestView(store: store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { NewRequestView(store: store) } }
     }
 
     func test_beforeTheOptionsArrive() throws {
@@ -118,17 +98,12 @@ final class NewRequestSnapshotTests: XCTestCase {
         let store = Store(initialState: state) { NewRequestFeature() } withDependencies: {
             $0.viewsClient.observe = { _ in AsyncThrowingStream { _ in } }
         }
-        assertScreen([.light], inWindow: true) { ScreenFrame(height: 852) { NewRequestView(store: store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { NewRequestView(store: store) } }
     }
 
     func test_optionsSheet() throws {
         let store = try options(edit: drafted)
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 700) { RequestOptionsSheet(store: store) } }
-    }
-
-    func test_optionsSheet_spanish() throws {
-        let store = try options("new-request-ios-es")
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 700) { RequestOptionsSheet(store: store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 700) { RequestOptionsSheet(store: store) } }
     }
 
     func test_issuePicker_withAPastedLink() throws {
@@ -138,7 +113,7 @@ final class NewRequestSnapshotTests: XCTestCase {
         let document = try SampleViews.document("issue-picker")
         state.rows = document.sections.flatMap(\.items).compactMap { if case .row(let row) = $0 { row } else { nil } }
         let store = Store(initialState: state) { EmptyReducer<IssuePickerFeature.State, IssuePickerFeature.Action>() }
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 700) { IssuePickerView(store: store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 700) { IssuePickerView(store: store) } }
     }
     func test_codexModelOptions() throws {
         let store = try options("new-request-codex-ios") { state in
@@ -146,16 +121,7 @@ final class NewRequestSnapshotTests: XCTestCase {
             state.values["reasoning_effort"] = .string("high")
             state.values["allow_model_substitution"] = .bool(false)
         }
-        assertScreen([.light, .dark], inWindow: true) { ScreenFrame(height: 852) { RequestOptionsSheet(store: store) } }
-    }
-
-    func test_codexModelOptions_spanish() throws {
-        let store = try options("new-request-codex-ios-es") { state in
-            state.values["model"] = .string("codex/fixture-general")
-            state.values["reasoning_effort"] = .string("high")
-            state.values["allow_model_substitution"] = .bool(false)
-        }
-        assertScreen([.light], language: .spanish, inWindow: true) { ScreenFrame(height: 852) { RequestOptionsSheet(store: store) } }
+        assertScreen(inWindow: true) { ScreenFrame(height: 852) { RequestOptionsSheet(store: store) } }
     }
 
 }

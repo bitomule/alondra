@@ -3307,19 +3307,22 @@ fn unheard_fixture() -> (DomainState, LiveSnapshot, String) {
     (state, golden_live(), id)
 }
 
-const UNHEARD_GOLDENS: [(&str, Client, &str); 2] = [
-    ("card-unheard-ios-es.json", Client::Ios, include_str!("../../../fixtures/views/cards/card-unheard-ios-es.json")),
-    ("card-unheard-es-mac.json", Client::Mac, include_str!("../../../fixtures/views/cards/card-unheard-es-mac.json")),
+const UNHEARD_GOLDENS: [(&str, Client, Lang, &str); 3] = [
+    ("card-unheard-ios-es.json", Client::Ios, Lang::Es, include_str!("../../../fixtures/views/cards/card-unheard-ios-es.json")),
+    ("card-unheard-es-mac.json", Client::Mac, Lang::Es, include_str!("../../../fixtures/views/cards/card-unheard-es-mac.json")),
+    ("card-unheard-mac.json", Client::Mac, Lang::En, include_str!("../../../fixtures/views/cards/card-unheard-mac.json")),
 ];
 
-/// The card with a node's last words, in Spanish, as the iPhone and the Mac draw it.
+/// The card with a node's last words as the iPhone and the Mac draw it.
 #[test]
 fn unheard_card_views_match_goldens() {
     let (state, live, id) = unheard_fixture();
-    for (filename, client, expected) in UNHEARD_GOLDENS {
-        let actual = render(&state, &live, client, Lang::Es, &format!("card:{id}"), "2026-09-30T10:00:00Z");
+    for (filename, client, lang, expected) in UNHEARD_GOLDENS {
+        let actual = render(&state, &live, client, lang, &format!("card:{id}"), "2026-09-30T10:00:00Z");
         let shown = serde_json::to_string(&actual).unwrap();
-        assert!(shown.contains("se ha parado y te escribe") && shown.contains("Que siga"), "{filename}: {shown}");
+        if lang == Lang::Es {
+            assert!(shown.contains("se ha parado y te escribe") && shown.contains("Que siga"), "{filename}: {shown}");
+        }
         assert_golden(filename, &actual, expected);
     }
 }

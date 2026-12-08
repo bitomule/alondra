@@ -4,7 +4,7 @@
 
 - [ ] `make build` and `make test` pass
 - [ ] A new test fails without the change and passes with it (output below)
-- [ ] A change to what the user sees shows its captures here: light and dark, each changed language
+- [ ] A change to what the user sees shows its captures here: light and dark, each changed language (evidence only, not committed as test snapshots)
 - [ ] Nothing private is included: secrets, personal data (emails, home paths, device ids, IP addresses), private repository names, internal reports; captures show synthetic data only
 - [ ] The title says what changes, and the issue it closes is linked as `Closes #N`
 
