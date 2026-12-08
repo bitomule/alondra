@@ -27,7 +27,7 @@ function actualSpawn(options) {
   assert.ok(children.length < 4, 'One native Claude per turn');
   assert.equal(options.command, config.native);
   assert.equal(options.cwd, config.work);
-  assert.deepEqual(options.env, { ...expected, CLAUDE_CODE_ENTRYPOINT: 'sdk-ts', CLAUDE_AGENT_SDK_VERSION: '0.3.300', CLAUDE_CODE_SDK_READS_SESSION_STATE: '1' }, 'Only the account\'s own environment');
+  assert.deepEqual(options.env, { ...expected, CLAUDE_CODE_ENTRYPOINT: 'sdk-ts', CLAUDE_AGENT_SDK_VERSION: '0.3.322', CLAUDE_CODE_SDK_READS_SESSION_STATE: '1' }, 'Only the account\'s own environment');
   const child = spawn(options.command, options.args, { cwd: options.cwd, env: options.env, signal: options.signal, stdio: ['pipe', 'pipe', 'pipe'] });
   child.stderr.on('data', (data) => process.stderr.write(data));
   const record = { child, started: false, exited: false };
@@ -98,7 +98,7 @@ async function turn(query, account, prompt, resume) {
 async function main() {
   try {
     assert.equal(process.version, 'v24.19.0');
-    assert.equal(sdkPackage.version, '0.3.300');
+    assert.equal(sdkPackage.version, '0.3.322');
     assert.deepEqual({ ...process.env }, config.env, 'The client receives only the fixture environment');
     const { query } = await import('../../../agent-host/node_modules/@anthropic-ai/claude-agent-sdk/core.mjs');
     report.links['a before any turn'] = links(config.accounts.a);

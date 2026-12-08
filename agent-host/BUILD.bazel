@@ -335,7 +335,9 @@ js_test(
     name = "codex_native_test",
     entry_point = "codex-native.test.mjs",
     data = [":host_lib", "fake-codex-mcp.py", ":node_modules/zod"],
-    tags = ["manual", "native"],
+    tags = ["manual", "native", "e2e"],
+    env = {"TEST_EXECS": "e2e"},
+    env_inherit = ["CODEX_NATIVE_EXECUTABLE"],
     timeout = "short",
 )
 
@@ -352,7 +354,9 @@ js_test(
     name = "codex_native_cells_test",
     entry_point = "codex-native-cells.test.mjs",
     data = [":host_lib", "codex-native-cell-mcp.py", ":node_modules/zod"],
-    tags = ["manual", "native"],
+    tags = ["manual", "native", "e2e"],
+    env = {"TEST_EXECS": "e2e"},
+    env_inherit = ["CODEX_NATIVE_EXECUTABLE"],
     timeout = "short",
 )
 

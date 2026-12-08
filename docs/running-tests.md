@@ -222,6 +222,8 @@ env = {"TEST_EXECS": "/usr/bin/git $(rootpath :alondra) tmpdir"},
 - `e2e`, alone, on a `manual` target tagged `e2e`: an end-to-end test that exists to run a real
   tool. It leaves the validation of every edit and runs in the suite `opt-in` of `legacy`, which
   lists it in `tools/tests/manual_tests.txt`; `bazelisk test <target>` runs it on request.
+  The two native Codex checks of `//agent-host` take the Codex executable from the environment:
+  export `CODEX_NATIVE_EXECUTABLE` (for example `/opt/homebrew/bin/codex`) before the run.
 
 The list only shrinks. `//tools:test_execs_test` fails on a malformed entry, on a program with no
 reason in `tools/test_execs.tsv`, and when the entries pass `EXEC_CEILING` or `OWN_SANDBOX_CEILING`
@@ -260,6 +262,7 @@ generated from the BUILD files: `bazel run //tools:test_execs -- write` rewrites
 | `/usr/bin/head` | `//crates/daemon-server:daemon_server_test`, `//crates/engine-github:engine_github_test` | Fake `gh` scripts print part of a recorded answer. |
 | `/usr/bin/make` | `//deploy/apple:increment_version_test`, `//tools:bazel_artifact_paths_test` | The test runs Makefile targets to check the paths they print. |
 | `/usr/bin/sw_vers` | `//crates/alondra:cli_api_test`, `//crates/alondra:doctor_service_test` | The CLI's doctor reads the macOS version. |
+| `e2e` | `//agent-host:codex_native_cells_test`, `//agent-host:codex_native_test` | End to end: runs without the guard, only in the suite `opt-in` of `legacy` or on request. |
 | `//agent-host:alondra-antigravity-host` | `//crates/provider-antigravity:antigravity_host_test` | The Antigravity host contract runs the Antigravity host a release ships, to hold its model to it. |
 | `//agent-host:alondra-codex-host` | `//crates/provider-codex:codex_host_test` | The Codex host case runs the Codex host a release ships, to hold its model to it. |
 | `//agent-host:alondra-host` | `//crates/daemon-engine:daemon_engine_test` | Engine and server tests run the host a release ships. |

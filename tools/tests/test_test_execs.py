@@ -22,10 +22,10 @@ class Repository(unittest.TestCase):
         tests = test_execs.read_tests(ROOT / test_execs.RULES)
         self.assertEqual(test_execs.check(tests, ROOT), [])
 
-    def test_no_test_of_the_default_run_turns_the_guard_off_as_an_end_to_end_test(self):
+    def test_only_the_native_codex_checks_of_the_opt_in_suite_turn_the_guard_off_as_end_to_end_tests(self):
         tests = test_execs.read_tests(ROOT / test_execs.RULES)
         off = sorted(label for label, test in tests.items() if test["execs"] == test_execs.E2E)
-        self.assertEqual(off, [])
+        self.assertEqual(off, ["//agent-host:codex_native_cells_test", "//agent-host:codex_native_test"])
 
 
 class Entries(unittest.TestCase):

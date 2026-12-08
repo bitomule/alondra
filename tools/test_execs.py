@@ -93,7 +93,7 @@ def problems_of(label, test):
         if entries != [E2E]:
             found.append(f"{label} is tagged {E2E}: its {VARIABLE} is `{E2E}` alone.")
         if "manual" not in test["tags"]:
-            found.append(f"{label} is tagged {E2E}: it is `manual` too, so only the release runs it.")
+            found.append(f"{label} is tagged {E2E}: it is `manual` too, so only the suite `opt-in` runs it.")
     elif E2E in entries:
         found.append(f"{label}: only a target tagged {E2E} turns the guard off with `{E2E}`.")
     if OWN_SANDBOX in entries and entries != [OWN_SANDBOX]:

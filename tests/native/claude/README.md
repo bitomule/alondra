@@ -1,6 +1,6 @@
 # Official Claude native loopback test (opt-in)
 
-This target runs official Agent SDK **0.3.300** and the unmodified Darwin arm64
+This target runs official Agent SDK **0.3.322** and the unmodified Darwin arm64
 Claude Code **2.1.300** against one owned HTTP/SSE model fixture.
 
 After source review and reservation of the shared heavy slot:
@@ -47,9 +47,9 @@ CLAUDE_CONFIG_DIR, TMPDIR, CLAUDE_CODE_TMPDIR (Claude otherwise writes under
 owned loopback BASE_URL. SDK `env` replaces ambient credentials/proxies; custom
 spawn delegates the real SDK command/args to the actual pinned native child and
 asserts the complete environment: the fixture's plus exactly the three variables
-SDK 0.3.300 adds (`CLAUDE_CODE_ENTRYPOINT=sdk-ts`, `CLAUDE_AGENT_SDK_VERSION=0.3.300`,
+SDK 0.3.322 adds (`CLAUDE_CODE_ENTRYPOINT=sdk-ts`, `CLAUDE_AGENT_SDK_VERSION=0.3.322`,
 `CLAUDE_CODE_SDK_READS_SESSION_STATE=1`). The client checks its own environment
-before loading the SDK, then again after: loading SDK 0.3.300 sets
+before loading the SDK, then again after: loading SDK 0.3.322 sets
 `NoDefaultCurrentDirectoryInExePath=1` on `process.env`, and that is the only change
 allowed. Preset native tools/prompt and user/project/local
 sources remain enabled; no `--bare`, simple mode or permission bypass is used.
