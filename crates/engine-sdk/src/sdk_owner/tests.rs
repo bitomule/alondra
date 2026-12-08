@@ -2327,6 +2327,8 @@ fn connected_to(path: &Path) -> libc::c_int {
 // Before, the owner took a host whose exit it could not see yet as alive, detached, and the task
 // stayed «working» until the daemon restarted. Here the host closes its end and lives on, which
 // orders the two facts with no clock: the connection fails first, the host ends only when stopped.
+// The connection fails while the owner holds an event the host wrote before it closed: the
+// acknowledgement of that event finds the connection gone, and ends the host as a failed read does.
 #[test]
 fn a_host_whose_connection_fails_before_its_exit_is_seen_is_replaced() {
     let slice = Slice::new();
@@ -2334,9 +2336,22 @@ fn a_host_whose_connection_fails_before_its_exit_is_seen_is_replaced() {
     slice.until_working(&mut driver);
     let session = slice.starts()[0]["session"].as_str().unwrap().to_owned();
     let socket = connected_to(&slice.backend.state_root.join(&driver.agent().0).join("s"));
-    // SAFETY: four bytes from a live array to a descriptor the driver keeps open.
-    assert_eq!(unsafe { libc::write(socket, [0u8; 4].as_ptr().cast(), 4) }, 4, "a frame of no length, which the host refuses by closing");
-    while driver.observe().is_ok() {}
+    assert!(driver.worker.request_state("report:connection-fails").unwrap(), "the host reports its state as an event");
+    let mut closed = false;
+    slice.domain.on_acknowledge(move || {
+        if std::mem::replace(&mut closed, true) {
+            return;
+        }
+        // SAFETY: four bytes from a live array to a descriptor the driver keeps open. Frames of no
+        // length, which the host refuses by closing, until a write finds its end closed.
+        while unsafe { libc::write(socket, [0u8; 4].as_ptr().cast(), 4) } == 4 {}
+    });
+    let failed = loop {
+        if let Err(failed) = driver.observe() {
+            break failed;
+        }
+    };
+    assert!(failed.to_string().starts_with("acknowledging the observation"), "the acknowledgement found the connection gone: {failed}");
     assert!(!driver.worker.host_exited(), "the read failed while the host's exit was not observable");
     assert!(driver.host_to_replace(), "the failed connection ends the host for its owner");
     let mut resumed = driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap();
@@ -3617,8 +3632,10 @@ async fn the_users_message_to_a_task_whose_host_was_lost_is_its_try_again() {
 #[cfg(not(feature = "real-hosts"))]
 // The thread that owns a node's host panics: it held nothing any more but still counted as the
 // owner, so nothing could take the execution over until the daemon restarted. It no longer counts,
-// and the user's message takes the execution over. The message may arrive while the takeover is
-// being set up, after it took the permits issued so far: the permit it brings reaches the new owner.
+// and the user's message takes the execution over. The takeover its end starts may look before its
+// thread returns: the dying thread is held until the takeover reserved the next owner or gave up.
+// The message may arrive while the takeover is being set up, after it took the permits issued so
+// far: the permit it brings reaches the new owner.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_owner_whose_thread_panicked_owns_nothing_and_a_message_takes_its_execution_over() {
     let slice = Slice::new();
@@ -3626,15 +3643,25 @@ async fn an_owner_whose_thread_panicked_owns_nothing_and_a_message_takes_its_exe
     let mut driver = slice.launch_with("consume-and-hold");
     slice.until_working(&mut driver);
     let agent = driver.agent().clone();
-    let (reserved, takeover_reserved) = std::sync::mpsc::channel();
+    let reserved = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let reserving = Arc::clone(&reserved);
     let (release_takeover, takeover_held) = std::sync::mpsc::channel::<()>();
     slice.domain.after_permits_reserved(move || {
-        reserved.send(()).unwrap();
+        reserving.store(true, std::sync::atomic::Ordering::SeqCst);
         drop(takeover_held.recv());
+    });
+    let (ended, owner_ended) = std::sync::mpsc::channel();
+    let watched = slice.domain.clone();
+    slice.domain.after_owner_ended(move || {
+        while !reserved.load(std::sync::atomic::Ordering::SeqCst) && watched.retaking() {
+            std::thread::yield_now();
+        }
+        drop(ended.send(reserved.load(std::sync::atomic::Ordering::SeqCst)));
     });
     driver.panic_next_step = true;
     slice.domain.add_sdk_owner(Owner::spawn(driver));
-    tokio::task::block_in_place(|| takeover_reserved.recv()).expect("the takeover never reserved its owner");
+    let taken_over = tokio::task::block_in_place(|| owner_ended.recv()).expect("the owner's end was not recorded");
+    assert!(taken_over, "the takeover the owner's end starts goes on while its thread has yet to return");
     while !slice.domain.sdk_owners().held.lock().unwrap().iter().all(|owner| owner.thread.as_ref().is_some_and(std::thread::JoinHandle::is_finished)) {
         std::thread::yield_now();
     }

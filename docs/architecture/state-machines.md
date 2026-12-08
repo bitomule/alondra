@@ -784,8 +784,9 @@ truth = ["derived", "sqlite:task_stalls", "sqlite:disk_room"]
   host is `HostUnreliable` (`ReplaceHost`). The second and third in a row escalate as above.
   Four signals that a clock or a sweep used to wait out are contradictions of the same count, each recorded by a
   command only Alondra sends: `RecordOwnerEnded` (the thread that owns a working node's host panicked or stopped:
-  `OwnerEnded`, `TakeOver`, a new owner adopts or replaces the host; at rest it records nothing. A permit issued
-  for the node while the new owner is set up goes to that owner),
+  `OwnerEnded`, `TakeOver`, a new owner adopts or replaces the host; at rest it records nothing. The owner counts
+  as ended before it records this, so the takeover it asks for from its own thread never takes it for a live owner.
+  A permit issued for the node while the new owner is set up goes to that owner),
   `RecordForceUnapplied` (the stop control's receipt refused a forced stop the user asked for: `ForceUnapplied`,
   `ReplaceHost`, and the owner kills the host's processes; with no forced stop asked it records nothing),
   `RecordProviderIdle` (the provider is idle while the node's finished work waits for a turn to take up its
@@ -2195,7 +2196,7 @@ truth = ["memory"]
     thread does, so the gate adds no lock cycle.
   - **After an interrupting stop (`close`, `halt`)**: once its loop ended, the owner thread reads and commits what the
     host still says (`Driver::settle_interrupt`) until the host closes, so the turn's interrupted result is recorded
-    however long the host takes to write it; it used to drop the connection after one `WAKE`. While it settles (`settling`), an acknowledgement that cannot reach the host, which may already have ended, does not stop the reading: the owner commits every event the host left until the host's end (M-PROV-5). Before, the first failed acknowledgement ended the reading and the later events, such as the interrupted result, were never committed. A host still open
+    however long the host takes to write it; it used to drop the connection after one `WAKE`. While it settles (`settling`), an acknowledgement that cannot reach the host, which may already have ended, does not stop the reading: the owner commits every event the host left until the host's end (M-PROV-5). Outside settling, an acknowledgement that finds the host disconnected or unreachable marks the host closed, as a failed read does, so the owner replaces it. Before, the first failed acknowledgement ended the reading and the later events, such as the interrupted result, were never committed. A host still open
     `INTERRUPT_GRACE` (10 s) after the request, by the clock or by polls that found it silent, is killed and has no
     result to record; `driver.stop()` then waits for its exit as before. A plain `stop` reads nothing more.
   - **Not gated**: the owner thread's own stops (`driver.stop()` at the end of the loop, `:2732`, and inside

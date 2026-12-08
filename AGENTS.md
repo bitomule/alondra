@@ -98,12 +98,19 @@ or in the private repository that keeps it, never here.
   - Run every Bazel command in the background with the longest limit the tool allows (`timeout`
     7200000). Never start a second copy while the first still waits in the queue; relaunch only one
     the limit killed.
+  - Never wait for it by polling: no `sleep`, `until`/`for` loops, `tail` of its output or Monitor.
+    Each of those is a turn that rereads the whole conversation. Keep working on something else or
+    end your turn: you are woken when the command ends, and then read only its last lines.
   - Never iterate with `--runs_per_test`, `--cache_test_results=no`, `--nocache_test_results` or
     `--config=release`: they skip the cache. A failure under load is reproduced inside the test (see
     "Tests"). `bazel run //tools:edit_bench` runs four passes per measurement: use `--query-only`
     unless the task is to measure. An ablation runs only the test that must fail.
   - Subagents never run Bazel: the task's own session builds and validates. Stacked PRs are
     revalidated only when one of them comes back.
+- **Every turn rereads the whole conversation**, so the cost of a task is its number of turns times
+  its context. Explore in few turns: search several patterns in one `grep`, read a match with a line
+  range around it, never read again a file already read unless it changed. Send a broad search or a
+  read across many files to a subagent on `sonnet`, which returns only the conclusion.
 - Brew packaging scripts: `python3 -m unittest discover -s deploy/brew/tests`; `bash -n` for changed
   shell scripts; `ruby -c deploy/brew/alondra.rb.in` for formula changes.
 
