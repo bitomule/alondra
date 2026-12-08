@@ -73,10 +73,12 @@ pub enum TaskWorktree {
 pub enum LaunchError {
     Workspace(String),
     Storage(String),
+    /// The remote could not be asked whether it holds the task's branch.
+    Remote(String),
 }
 impl std::fmt::Display for LaunchError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self { Self::Workspace(why) | Self::Storage(why) => f.write_str(why) }
+        match self { Self::Workspace(why) | Self::Storage(why) | Self::Remote(why) => f.write_str(why) }
     }
 }
 impl LaunchError {

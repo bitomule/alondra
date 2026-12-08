@@ -78,7 +78,7 @@
           "icon": "history",
           "id": "now",
           "link": {
-            "key": "card:host-lost-t1-42",
+            "key": "card:host-lost-t1-44",
             "kind": "view"
           },
           "struck": false,
@@ -118,10 +118,10 @@
             "tone": "critical"
           },
           "icon": "warning",
-          "id": "host-lost-t1-42",
+          "id": "host-lost-t1-44",
           "kind": "problem",
           "link": {
-            "key": "card:host-lost-t1-42",
+            "key": "card:host-lost-t1-44",
             "kind": "view"
           },
           "meta": "Alondra",
@@ -130,7 +130,7 @@
             "text": "Blocks Add the CSV export",
             "tone": "warning"
           },
-          "subtitle": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Default”. Sign in to another Claude account to be able to move it to it.",
+          "subtitle": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Default”.",
           "timestamps": [
             {
               "at": "2026-11-15T09:00:43.000+00:00",
@@ -141,7 +141,7 @@
           "title": "“Add the CSV export” stopped: Claude does not start even in a new session",
           "title_is_separate": true,
           "type": "card",
-          "why": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Default”. Sign in to another Claude account to be able to move it to it."
+          "why": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Default”."
         },
         {
           "content_row": {
@@ -345,6 +345,36 @@
             },
             {
               "attachments": false,
+              "confirm": {
+                "button": "Move",
+                "message": "Its current node stops now. A new node on Claude · Personal carries on from the task's record, in the same worktree and branch.",
+                "title": "Move this task?"
+              },
+              "disabled_reason": "Update Alondra to use this feature",
+              "enabled": false,
+              "id": "move_task:t1@<revision>~<stamp>",
+              "input": {
+                "kind": "none"
+              },
+              "label": "Move to Claude · Personal",
+              "options": [
+                {
+                  "description": "A new node there carries on with the same plan, worktree and branch",
+                  "id": "claude/personal",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "label": "Claude · Personal",
+                  "style": "secondary"
+                }
+              ],
+              "presentation": "menu",
+              "resolves_card": false,
+              "role": "neutral",
+              "style": "secondary"
+            },
+            {
+              "attachments": false,
               "disabled_reason": "Update Alondra to use this feature",
               "enabled": false,
               "id": "",
@@ -422,6 +452,17 @@
             "detail": "90% of the week left",
             "group": "Claude",
             "label": "Default",
+            "level": "calm",
+            "lines": [
+              "90% of the week left"
+            ],
+            "text": "with room",
+            "value": 0.9
+          },
+          {
+            "detail": "90% of the week left",
+            "group": "Claude",
+            "label": "Personal",
             "level": "calm",
             "lines": [
               "90% of the week left"

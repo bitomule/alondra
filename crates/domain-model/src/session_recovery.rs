@@ -63,8 +63,6 @@ pub enum LaunchDecision {
     Resume,
     /// The session cannot open: a new one takes the task over, with the handover.
     Fresh(FreshSessionCause),
-    /// The folder cannot be made again. `git` says why.
-    Unrecoverable { git: String },
 }
 
 /// The facts a launch reads before it decides.
@@ -99,6 +97,10 @@ pub enum HostLostCause {
     /// Git could not make the task's work folder again; `git` is what it said.
     WorktreeUnrecoverable { git: String },
 }
+
+/// Hosts in a row that end before Claude says anything, in each of the two sessions a task is tried
+/// in, before the task goes on in a new session and, in that one, before its card.
+pub const SILENT_HOSTS_IN_A_ROW: usize = 4;
 
 /// The option of the card of a session that never starts that moves the task to the account the
 /// rest of the id names.

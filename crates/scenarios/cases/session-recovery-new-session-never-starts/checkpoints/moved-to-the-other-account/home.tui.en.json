@@ -126,7 +126,7 @@
             "key": "card:d1",
             "kind": "view"
           },
-          "meta": "demo/app · worktree-t1 → main · 1 of 1 passed",
+          "meta": "demo/app · csv-export → main · 1 of 1 passed",
           "more": [
             {
               "attachments": false,
@@ -272,6 +272,17 @@
             "detail": "90% of the week left",
             "group": "Claude",
             "label": "Default",
+            "level": "calm",
+            "lines": [
+              "90% of the week left"
+            ],
+            "text": "with room",
+            "value": 0.9
+          },
+          {
+            "detail": "90% of the week left",
+            "group": "Claude",
+            "label": "Personal",
             "level": "calm",
             "lines": [
               "90% of the week left"

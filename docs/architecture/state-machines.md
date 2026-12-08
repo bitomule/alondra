@@ -2151,7 +2151,9 @@ truth = ["memory"]
 - **Deadlines outside the policy**:
   - `opening_deadline` = `io_timeout_seconds` (120 s by default, `sdk_backend.rs:145`): after that time a host
     that did not open its session is replaced (`:1967-1976`, `:2219`);
-  - `RELAUNCH_WAITS` and `SILENT_HOSTS` = 3, which ends in `lost()`.
+  - `RELAUNCH_WAITS` and `SILENT_HOSTS` (= `SILENT_HOSTS_IN_A_ROW` - 1 = 3 earlier silent hosts), after which a host that
+    also ends silent is the 4th: the first time it asks for a new session (`session_recovery::never_started`), the
+    second time, in that new session, it ends in `lost()` with the card of a session that never starts.
 - **Replacing ends by facts since phase 3 of the provider adapters work**: `host_to_replace` asks the domain
   `DomainState::resumes_left`, which counts the `HostEnded` records since the last `TurnEnded`, `HostStopped`,
   `TakenOver` or `Admitted` in the durable journal (`domain-model/src/lifecycle.rs`, `ends_without_progress`). At
@@ -2229,7 +2231,7 @@ terminals = ["Done", "Undone"]
 
 ```toml state-machine
 id = "M-ENGINE-7"
-code = ["crates/engine-sdk/src/provider_transition.rs::advance", "crates/engine-sdk/src/provider_transition.rs::pass", "crates/engine-sdk/src/provider_transition.rs::Transitions", "crates/engine-sdk/src/provider_transition.rs::destination", "crates/engine-ports/src/journal/provider_transition.rs::Phase"]
+code = ["crates/engine-sdk/src/provider_transition.rs::advance", "crates/engine-sdk/src/provider_transition.rs::pass", "crates/engine-sdk/src/provider_transition.rs::Transitions", "crates/engine-sdk/src/provider_transition.rs::destination", "crates/engine-ports/src/journal/provider_transition.rs::Phase", "crates/engine-sdk/src/sdk_owner/session_recovery.rs::before_launch", "crates/domain-model/src/session_recovery.rs::FreshSessionCause"]
 truth = ["sqlite:provider_transition_steps", "memory", "sqlite:task_models", "sqlite:task_providers", "sqlite:task_selections", "sqlite:task_fresh_sessions"]
 states = "crates/engine-ports/src/journal/provider_transition.rs::Phase"
 variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmitted", "TargetReady", "Consumed", "Done", "Aborted", "Uncertain", "StartRefused"]
@@ -2244,16 +2246,64 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
 - **Rules**: any `Err` from `advance` leads to `abort()` in `pass` (`:521-526`). `Kind::Model` in transfer phases
   is always rejected: transfer is disabled.
 - **`Kind::Refresh`**: a new session of the same account and model takes the task over from its
-  records (`request_refresh`, `Anew`). Two causes request it: the prompt cache of a large
-  conversation expired (M-ENGINE-25), with the conversation before it in a file; or a host that
-  replaces an ended one would resume a session whose history Claude no longer has
-  (`session_refresh::missing_history`, `claude_history::diagnose`), with no conversation file. The
-  second stages `RecordFreshSession` with the cause in the same owner transaction, kept in
-  `task_fresh_sessions` and shown in the task's detail; it is refused for a session that never
-  started a turn (`ran_a_turn`), and is not requested again for an execution whose earlier
-  `Refresh` ended `Aborted`: that execution resumes and ends on the lost-host card. An abort's
-  `AbortTaskSelection` clears `fresh_session`, so the task never says a new session took over when
-  none did.
+  records (`request_refresh`, `Anew`). Three kinds of cause request it. The prompt cache of a large
+  conversation expired (M-ENGINE-25), with the conversation before it in a file. Or a launch found
+  that the session cannot open (`FreshSessionCause`, `domain-model/src/session_recovery.rs`): the
+  launch check (`sdk_owner/session_recovery.rs::before_launch`, below) found Claude's transcript of
+  the session gone or written from another folder (`TranscriptDeleted`, `claude_history::transcript`),
+  or made the task's deleted work folder again from its branch (`WorktreeRecreatedFromBranch`) or from
+  the remote's default branch (`WorktreeRecreatedFromBase{base}`); the older `missing_history` check of
+  `session_refresh::refresh` keeps its three profile causes. Or four hosts in a row that resumed the
+  session ended before Claude said anything (`ResumedSessionNeverStarted`, from the owner's
+  `starts_anew_after_silent_hosts`, M-ENGINE-4). The last two kinds stage `RecordFreshSession` with the
+  cause in the same owner transaction, kept in `task_fresh_sessions` and shown in the task's detail
+  (`views/src/tasks.rs`), with the new session's handover and no conversation file. `request_refresh`
+  refuses them for a session that never started a turn (`ran_a_turn`): the launch check then records
+  the cause itself and starts the new session with the task's mission as its first input
+  (`Launch::StartsAnew`), with no change at all. While a change of the task's session is under way
+  (`holds_execution`) the launch check neither recreates nor decides, and the input waits for it
+  (`session_refresh::lost_history`); one whose earlier `Refresh` ended `Aborted` is requested again,
+  because the cause is read from the facts on disk at each launch, so it cannot repeat a resume that
+  cannot open. An abort's `AbortTaskSelection` clears `fresh_session`, so the task never says a new
+  session took over when none did.
+- **A source that never ran a host** (`Draining → SourceFenced` by `source_unhosted`,
+  `provider_transition.rs::source_never_hosted`): a task whose first host never wrote its bootstrap
+  in the source's folder, which is still there, and with no claim left, has nothing that can still
+  write, so there is no ended host to prove it. The step records `"unhosted": true` instead of a
+  bootstrap digest (`store-sqlite/src/provider_transition.rs::source_unhosted`), and the fence the
+  launch check keeps (`keep_fence`) stands for the ended host it took over. A folder that is gone
+  proves nothing.
+- **The launch check** (`sdk_owner/session_recovery.rs::before_launch`, called by `start_bound` for a
+  first host, by `take_host_into` for a replacement and a retake, by `adopt_of` for the takeover after a
+  restart and by `launch_admitted`; a launch that carries the session on, a move to another account or a
+  change of session, only makes the folder again: `keep_folder`) reads two facts before any host
+  starts: the task's folder is on disk, and Claude's transcript of the session was written from it.
+  A deleted folder is made again with `Worktrees::recreate`
+  (`system/src/launch_worktree.rs::recreate`): `refs/heads/<branch>`, else `origin/<branch>` after a
+  fetch, else a new branch from the remote's fetched default branch (the checkout's `HEAD` with no
+  remote), and locked for its open task. Only what the remote answers decides that the branch is gone
+  everywhere (`fetch_branch`): a remote that cannot be reached, or that does not answer within a
+  minute, is `LaunchError::Remote`, and the task stops on the lost-host card that offers «Try again»,
+  never on a new branch from the base made on a guess. Git that cannot add the worktree is
+  `HostLostCause::WorktreeUnrecoverable` (a card that only cancels), and a full disk is waited out
+  (`Failed::no_space`, M-ENGINE-12). **Concurrency**: one per-task mutex (`Owners::recovery_lock`)
+  holds the whole check, so two launches at once (an owner replacing its host and the user answering
+  «Try again») recreate the folder once and ask for one new session: the second finds the change under
+  way. **Restart**: nothing is kept in memory; a crash after the folder is made and before the change
+  is recorded finds the folder there, recreates nothing, and asks for the one new session, and a
+  change already recorded is advanced from its journal. **Answers not applied again**: an input waits
+  for the change instead of resuming the old session, and the cause is read from the disk each time.
+- **A session Claude never starts in** (M-ENGINE-4, `sdk_owner.rs::gave_up_starting`): hosts that end
+  before Claude says anything are counted (`silent_hosts`); the 4th in a row
+  (`SILENT_HOSTS_IN_A_ROW`, `domain-model/src/session_recovery.rs`, which the owner's `SILENT_HOSTS`
+  counts one short of because it counts the hosts before the current one) starts a new session
+  (`ResumedSessionNeverStarted`), and the 4th in a row of the new session ends in `lost()` with
+  `HostLostCause::SessionNeverStarts{account}`: the card «stopped: Claude does not start even in a new
+  session» offers «Move to X» for each other signed-in account of the provider and «Cancel the task», and
+  never «Try again». Its answer «Move to X» commits first and then runs `request_move`
+  (`sdk_owner.rs::move_after_card`) from a thread of the daemon; a restart between the two leaves the
+  task running on the same account with the card closed, so its hosts end silent again and the card
+  returns after four more, never a task nobody moves.
 - **A move that defers its start** (`DeferTaskMove`, `store.deferred_move`): a task that rested when
   it moved (`ready_in` false) is left at `Done` with no execution until a later `pass` starts it on
   the new account once it is ready and the gate admits it (`start_moved`, once). Until then `start_failures::facts` reads it as
@@ -2377,7 +2427,7 @@ policy holds the deadlines on what a task owes and lists every timer of this tab
 |---|---|---|
 | `IN_FLIGHT` 3 min | `admission.rs:43` | Reserves the memory of recent admissions; frees the slot of a return, and of a start whose launch is no longer under way (F-ENGINE-1, fixed) |
 | `OPENING_TIMEOUT` 120 s (was `opening_deadline` = `io_timeout_seconds`) | `sdk_owner.rs:52` at `b479c4f7c` | Replaces a host that did not open its session (overlaps the stalled-node recovery work) |
-| `RELAUNCH_WAITS`, `SILENT_HOSTS` | `sdk_owner.rs:56-59` at `b479c4f7c` | Waits before each replacement host; after 3 hosts in a row whose native session never showed it ran (a host whose native lives inside it), the task holds on the card that its session could not be resumed |
+| `RELAUNCH_WAITS`, `SILENT_HOSTS` | `sdk_owner.rs:56-59` at `b479c4f7c` | Waits before each replacement host; after 4 hosts in a row whose native session never showed it ran (a host whose native lives inside it), the task goes on in a new session with its records (`ResumedSessionNeverStarted`), and after 4 more in that session it holds on the card that Claude does not start even in a new session, with «Move to» and «Cancel the task» |
 | `RESUMES_WITHOUT_PROGRESS` = 10 (a count, not a time) | `domain-model/src/lifecycle.rs` | After 10 host ends with no turn finished, counted from the durable journal, no new host resumes the session and the task holds on the same card |
 | idle_release 2 min | `idle_release.rs` | Closes the host of an idle node (documented in admission.md) |
 | `UNKNOWN_RESET_WAIT_MS` 30 min | `usage_pause.rs:31,485` | An exhausted window with no reset time stops blocking |

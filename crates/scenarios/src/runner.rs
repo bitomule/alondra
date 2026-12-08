@@ -25,6 +25,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+/// The moment every commit of a scenario is made, so the commits a case makes have the same hash on every run.
+const GIT_DATE: &str = "2026-11-15T09:00:00+00:00";
+
 /// How long the daemon must stay unchanged, in virtual seconds, for it to count as resting. The
 /// scenario daemon polls every couple of seconds, so this outlasts every loop's period.
 const QUIET: u64 = 30;
@@ -1330,13 +1333,13 @@ impl Context<'_> {
     fn delete_worktree(&mut self, index: usize, task: &str, branch: bool) -> Result<(), ScenarioError> {
         let failed = |why: &dyn std::fmt::Display| Self::failed(index, why);
         let top = self.worktrees.get(task).cloned().ok_or_else(|| failed(&format!("task {task} has no worktree")))?;
-        std::fs::remove_dir_all(&top).map_err(|e| failed(&format!("{}: {e}", top.display())))?;
         if !branch {
-            return Ok(());
+            return std::fs::remove_dir_all(&top).map_err(|e| failed(&format!("{}: {e}", top.display())));
         }
         let place = self.config.home.parent().ok_or_else(|| failed(&"the home has no folder"))?.join("repos").join(task);
-        for args in [vec!["worktree", "prune"], vec!["branch", "-D", &format!("worktree-{task}")]] {
-            let output = std::process::Command::new("git").current_dir(&place).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1").args(&args).output().map_err(|e| failed(&e))?;
+        let folder = top.to_string_lossy().into_owned();
+        for args in [vec!["worktree", "remove", "--force", "--force", &folder], vec!["branch", "-D", &format!("worktree-{task}")]] {
+            let output = std::process::Command::new("git").current_dir(&place).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_AUTHOR_DATE", GIT_DATE).env("GIT_COMMITTER_DATE", GIT_DATE).args(&args).output().map_err(|e| failed(&e))?;
             if !output.status.success() {
                 return Err(failed(&format!("git {args:?}: {}", String::from_utf8_lossy(&output.stderr))));
             }
@@ -1353,7 +1356,7 @@ impl Context<'_> {
         let top = place.join(".claude").join("worktrees").join(task);
         let branch = format!("worktree-{task}");
         let git = |dir: &Path, args: &[&str]| -> Result<(), ScenarioError> {
-            let output = std::process::Command::new("git").current_dir(dir).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1")
+            let output = std::process::Command::new("git").current_dir(dir).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_AUTHOR_DATE", GIT_DATE).env("GIT_COMMITTER_DATE", GIT_DATE)
                 .args(["-c", "user.name=Ana", "-c", "user.email=ana@example.com"]).args(args).output().map_err(|e| failed(&e))?;
             if !output.status.success() {
                 return Err(failed(&format!("git {args:?}: {}", String::from_utf8_lossy(&output.stderr))));
@@ -1387,6 +1390,7 @@ impl Context<'_> {
             git(&place, &["config", "user.name", "Ana"])?;
             git(&place, &["config", "user.email", "ana@example.com"])?;
             git(&place, &["push", "-q", "-u", "origin", "main"])?;
+            git(&place, &["remote", "set-head", "origin", "main"])?;
             self.github.follow(&bare);
             self.origins.insert(task.to_owned(), bare);
         }
@@ -1434,14 +1438,14 @@ impl Context<'_> {
         let clone = tempfile::Builder::new().prefix("main-").tempdir_in(self.config.home.parent().ok_or_else(|| failed(&"the home has no folder"))?).map_err(|e| failed(&e))?;
         let top = clone.path().join("main");
         let git = |args: &[&str]| -> Result<(), ScenarioError> {
-            let output = std::process::Command::new("git").current_dir(clone.path()).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1")
+            let output = std::process::Command::new("git").current_dir(clone.path()).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_AUTHOR_DATE", GIT_DATE).env("GIT_COMMITTER_DATE", GIT_DATE)
                 .args(["-c", "user.name=Ana", "-c", "user.email=ana@example.com", "-C"]).arg(&top).args(args).output().map_err(|e| failed(&e))?;
             if !output.status.success() {
                 return Err(failed(&format!("git {args:?}: {}", String::from_utf8_lossy(&output.stderr))));
             }
             Ok(())
         };
-        let cloned = std::process::Command::new("git").current_dir(clone.path()).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1")
+        let cloned = std::process::Command::new("git").current_dir(clone.path()).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_AUTHOR_DATE", GIT_DATE).env("GIT_COMMITTER_DATE", GIT_DATE)
             .args(["clone", "-q", "-b", "main"]).arg(&origin).arg(&top).output().map_err(|e| failed(&e))?;
         if !cloned.status.success() {
             return Err(failed(&format!("git clone: {}", String::from_utf8_lossy(&cloned.stderr))));
@@ -1481,7 +1485,7 @@ impl Context<'_> {
     fn git_output(&self, index: usize, task: &str, args: &[&str]) -> Result<String, ScenarioError> {
         let failed = |why: &dyn std::fmt::Display| Self::failed(index, why);
         let top = self.worktrees.get(task).cloned().ok_or_else(|| failed(&format!("task {task} has no worktree")))?;
-        let output = std::process::Command::new("git").current_dir(&top).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1")
+        let output = std::process::Command::new("git").current_dir(&top).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_AUTHOR_DATE", GIT_DATE).env("GIT_COMMITTER_DATE", GIT_DATE)
             .args(args).output().map_err(|e| failed(&e))?;
         if !output.status.success() {
             return Err(failed(&format!("git {args:?}: {}", String::from_utf8_lossy(&output.stderr))));
@@ -1512,7 +1516,7 @@ impl Context<'_> {
         let top = self.worktrees.get(task).cloned().ok_or_else(|| failed(&format!("task {task} has no worktree")))?;
         self.write_files(index, task, files)?;
         for args in [&["add", "-A"][..], &["commit", "-q", "--allow-empty", "-m", message][..]] {
-            let output = std::process::Command::new("git").current_dir(&top).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1")
+            let output = std::process::Command::new("git").current_dir(&top).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_AUTHOR_DATE", GIT_DATE).env("GIT_COMMITTER_DATE", GIT_DATE)
                 .args(["-c", "user.name=Ana", "-c", "user.email=ana@example.com"]).args(args).output().map_err(|e| failed(&e))?;
             if !output.status.success() {
                 return Err(failed(&format!("git {args:?}: {}", String::from_utf8_lossy(&output.stderr))));
@@ -1543,7 +1547,7 @@ impl Context<'_> {
             false => home.join("work"),
         };
         let plugin = home.join("plugin");
-        std::fs::create_dir_all(plugin.join("skills/alondra")).and_then(|()| std::fs::create_dir_all(&directory)).map_err(|e| Self::failed(index, e))?;
+        std::fs::create_dir_all(plugin.join("skills/alondra")).and_then(|()| if in_worktree { Ok(()) } else { std::fs::create_dir_all(&directory) }).map_err(|e| Self::failed(index, e))?;
         std::fs::write(plugin.join("skills/alondra/SKILL.md"), "You are an Alondra task node. Follow the task request and report the result through Alondra.")
             .map_err(|e| Self::failed(index, e))?;
         let state = self.daemon().domain.state().map_err(|e| Self::failed(index, e))?;
@@ -2212,7 +2216,7 @@ impl Context<'_> {
             Expect::PrHead { pr, task, moved } => {
                 let origin = self.origins.get(task).ok_or_else(|| ScenarioError::Invalid(format!("the repository of task {task} has no remote")))?;
                 let git = |args: &[&str]| -> Result<(bool, String), ScenarioError> {
-                    let output = std::process::Command::new("git").arg("-C").arg(origin).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1")
+                    let output = std::process::Command::new("git").arg("-C").arg(origin).env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_AUTHOR_DATE", GIT_DATE).env("GIT_COMMITTER_DATE", GIT_DATE)
                         .args(args).output().map_err(|e| ScenarioError::Invalid(e.to_string()))?;
                     Ok((output.status.success(), String::from_utf8_lossy(&output.stdout).trim().to_owned()))
                 };

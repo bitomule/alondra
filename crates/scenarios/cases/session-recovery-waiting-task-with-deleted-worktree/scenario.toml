@@ -1,8 +1,8 @@
 # spec: session-recovery.launch-check/every-launch-checks
 # spec: session-recovery.launch-check/folder-missing-no-branch-uses-base
 # spec: session-recovery.old-cards/waiting-task-with-deleted-folder-starts
-name = "a task resting with its host closed, whose work folder and branch were both deleted, goes on once the user writes to it in a folder made again from the base branch, in a new session, with no card"
-max_virtual = "1h"
+name = "a task that waits to start whose work folder was deleted starts in it made again from its branch, and a resting one whose branch is gone everywhere gets its folder from the remote's main, each in a new session with no card"
+max_virtual = "2h"
 
 [[step]]
 do = "request"
@@ -19,33 +19,54 @@ path = "report.csv.md"
 text = "the export\n"
 
 [[step]]
+do = "commit"
+task = "t1"
+message = "Write the CSV export"
+
+[[step.files]]
+path = "export.csv.md"
+text = "only the branch holds this\n"
+
+[[step]]
+do = "delete_worktree"
+task = "t1"
+
+[[step]]
 do = "node"
 task = "t1"
 model = "demo-model"
 in_worktree = true
 
 [[step]]
-do = "github"
-event = "open_pr"
-number = 7
-head = "worktree-t1"
-base = "main"
+do = "task"
+id = "t2"
+title = "Add the JSON export"
 
 [[step]]
-do = "register_pr"
-task = "t1"
-number = 7
+do = "worktree"
+task = "t2"
+origin = true
+
+[[step.base]]
+path = "report.json.md"
+text = "the json export\n"
+
+[[step]]
+do = "node"
+task = "t2"
+model = "demo-model"
+in_worktree = true
 
 [[step]]
 do = "present"
-task = "t1"
-id = "d1"
-prs = [7]
-body = "The CSV export is ready"
+task = "t2"
+id = "d2"
+text = "The JSON export is ready"
+body = "The JSON export is ready"
 
 [[step]]
 do = "turn_end"
-task = "t1"
+task = "t2"
 
 [[step]]
 do = "rest"
@@ -53,13 +74,13 @@ max = "30m"
 
 [[step]]
 do = "delete_worktree"
-task = "t1"
+task = "t2"
 branch = true
 
 [[step]]
 do = "tell"
-task = "t1"
-text = "Rename the column to Amount"
+task = "t2"
+text = "Rename the field to amount"
 
 [[step]]
 do = "rest"
@@ -67,15 +88,21 @@ max = "10m"
 
 [[step]]
 do = "checkpoint"
-name = "started-on-the-recreated-folder"
-screens = ["home", "task:t1"]
+name = "started-on-the-recreated-folders"
+screens = ["home", "task:t1", "task:t2"]
 pushes = true
 
 [[step.expect]]
 check = "worktree_file"
 task = "t1"
-path = "report.csv.md"
-text = "the export\n"
+path = "export.csv.md"
+text = "only the branch holds this\n"
+
+[[step.expect]]
+check = "worktree_file"
+task = "t2"
+path = "report.json.md"
+text = "the json export\n"
 
 [[step.expect]]
 check = "no_user_card"
@@ -83,10 +110,23 @@ check = "no_user_card"
 [[step.expect]]
 check = "view_shows"
 screen = "task:t1"
-text = "New session: its work folder and its branch were deleted; Alondra recreated it from HEAD"
+text = "New session: its work folder was deleted and Alondra recreated it from its branch"
+
+[[step.expect]]
+check = "view_shows"
+screen = "task:t2"
+text = "New session: its work folder and its branch were deleted; Alondra recreated it from main"
 
 [[step.expect]]
 check = "hosts"
 task = "t1"
+started = 1
+running = 1
+sessions = 1
+
+[[step.expect]]
+check = "hosts"
+task = "t2"
+started = 2
 running = 1
 sessions = 2

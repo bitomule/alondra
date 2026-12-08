@@ -141,6 +141,7 @@ impl Worktrees {
                 std::fs::remove_file(dir).map_err(|why| format!("could not delete the link {}: {why}", dir.display()))?;
             }
             let mut state = self.state();
+            state.locked.remove(&key);
             state.committed.remove(&key);
             state.unpushed.remove(&key);
             state.tips.remove(&key);
@@ -190,6 +191,13 @@ fn state() -> std::sync::MutexGuard<'static, State> {
 /// Whether the worktree at `top` is locked for its open task.
 pub fn is_locked(top: &Path) -> bool {
     linked_top(top).is_some_and(|top| state().locked.contains(&key(&top)))
+}
+
+/// How many of the worktrees of the repository whose checkout is `repository` are locked for an
+/// open task, also those whose folder is gone: a removal that leaves its lock behind shows here.
+pub fn locks_of(repository: &Path) -> usize {
+    let worktrees = [repository.join(".git/worktrees"), canonical(repository).join(".git/worktrees")];
+    state().locked.iter().filter(|admin| worktrees.iter().any(|worktrees| admin.starts_with(worktrees))).count()
 }
 
 /// Makes `path` a repository's main checkout, with the files already in it committed.
@@ -630,6 +638,7 @@ impl Port for Worktrees {
             }
             std::fs::remove_dir_all(&top).map_err(|why| format!("could not delete {}: {why}", top.display()))?;
             let mut state = self.state();
+            state.locked.remove(&key);
             state.committed.remove(&key);
             state.unpushed.remove(&key);
             state.tips.remove(&key);

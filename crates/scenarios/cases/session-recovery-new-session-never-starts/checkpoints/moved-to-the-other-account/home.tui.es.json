@@ -126,7 +126,7 @@
             "key": "card:d1",
             "kind": "view"
           },
-          "meta": "demo/app · worktree-t1 → main · 1 de 1 correctos",
+          "meta": "demo/app · csv-export → main · 1 de 1 correctos",
           "more": [
             {
               "attachments": false,
@@ -272,6 +272,17 @@
             "detail": "Le queda el 90 % de la semana",
             "group": "Claude",
             "label": "Default",
+            "level": "calm",
+            "lines": [
+              "Le queda el 90 % de la semana"
+            ],
+            "text": "con margen",
+            "value": 0.9
+          },
+          {
+            "detail": "Le queda el 90 % de la semana",
+            "group": "Claude",
+            "label": "Personal",
             "level": "calm",
             "lines": [
               "Le queda el 90 % de la semana"

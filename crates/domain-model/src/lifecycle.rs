@@ -3420,7 +3420,7 @@ fn stop_for_cause(card: &mut Interaction, title: &str, cause: &crate::HostLostCa
     let mut options = Vec::new();
     let (need, why, system_card) = match cause {
         HostLostCause::SessionNeverStarts { account } => {
-            let mut why = format!("Alondra started a new session with all its context and Claude did not start in {} tries in a row on the account “{account}”.", SILENT_HOSTS_BEFORE_CARD);
+            let mut why = format!("Alondra started a new session with all its context and Claude did not start in {} tries in a row on the account “{account}”.", crate::SILENT_HOSTS_IN_A_ROW);
             if moves.is_empty() {
                 why.push_str(" Sign in to another Claude account to be able to move it to it.");
             }
@@ -3447,10 +3447,6 @@ fn stop_for_cause(card: &mut Interaction, title: &str, cause: &crate::HostLostCa
     card.payload = InteractionPayload::Question { options, answer: None };
     card.system_card = Some(system_card);
 }
-
-/// Hosts in a row that end before Claude says anything, in each of the two sessions a task is
-/// tried in, before its card: what the card says, as the count of the tries.
-const SILENT_HOSTS_BEFORE_CARD: usize = 4;
 
 fn capitalized(text: &str) -> String {
     let mut chars = text.trim().chars();

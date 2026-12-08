@@ -368,6 +368,7 @@ async fn release(dir: &Path, named: impl Fn(&Path) -> bool, give_up: bool, remov
         return Ok(TaskWorktree::Removed { freed: 0 });
     }
     let trash = trash_of(&top).ok_or_else(|| format!("{} has no folder name", top.display()))?;
+    unlock(&top).await;
     std::fs::rename(&top, &trash).map_err(|e| format!("could not set {} aside to delete it: {e}", top.display()))?;
     let freed = empty_trash(top, trash).await?;
     Ok(TaskWorktree::Removed { freed })
@@ -439,6 +440,7 @@ async fn release_linked(linked: Linked, named: &impl Fn(&Path) -> bool, give_up:
         return Ok(TaskWorktree::Removed { freed: 0 });
     }
     let trash = beside(&target).ok_or_else(|| format!("{} has no folder name", target.display()))?;
+    unlock(&target).await;
     std::fs::rename(&target, &trash).map_err(|e| format!("could not set {} aside to delete it: {e}", target.display()))?;
     let freed = empty_trash(target, trash).await?;
     remove_link(&linked.link)?;
@@ -756,6 +758,7 @@ pub async fn remove_linked(top: &Path) -> Result<TaskWorktree, String> {
         return Ok(TaskWorktree::NotAlondras);
     }
     let trash = beside(top).ok_or_else(|| format!("{} has no folder name", top.display()))?;
+    unlock(top).await;
     std::fs::rename(top, &trash).map_err(|e| format!("could not set {} aside to delete it: {e}", top.display()))?;
     let freed = empty_trash(top.to_path_buf(), trash).await?;
     Ok(TaskWorktree::Removed { freed })

@@ -24,6 +24,15 @@ model = "demo-model"
 in_worktree = true
 
 [[step]]
+do = "commit"
+task = "t1"
+message = "Write the CSV export"
+
+[[step.files]]
+path = "export.csv.md"
+text = "only the branch holds this\n"
+
+[[step]]
 do = "rest"
 max = "5m"
 
@@ -61,8 +70,8 @@ pushes = true
 [[step.expect]]
 check = "worktree_file"
 task = "t1"
-path = "report.csv.md"
-text = "the export\n"
+path = "export.csv.md"
+text = "only the branch holds this\n"
 
 [[step.expect]]
 check = "view_shows"

@@ -73,7 +73,7 @@
           "icon": "history",
           "id": "now",
           "link": {
-            "key": "card:host-lost-t1-42",
+            "key": "card:host-lost-t1-44",
             "kind": "view"
           },
           "struck": false,
@@ -113,10 +113,10 @@
             "tone": "critical"
           },
           "icon": "warning",
-          "id": "host-lost-t1-42",
+          "id": "host-lost-t1-44",
           "kind": "problem",
           "link": {
-            "key": "card:host-lost-t1-42",
+            "key": "card:host-lost-t1-44",
             "kind": "view"
           },
           "meta": "Alondra",
@@ -125,7 +125,7 @@
             "text": "Bloquea a Add the CSV export",
             "tone": "warning"
           },
-          "subtitle": "Alondra empezó una sesión nueva con todo su contexto y Claude tampoco arrancó en 4 intentos seguidos en la cuenta «Default». Inicia sesión en otra cuenta de Claude para poder pasarla a ella.",
+          "subtitle": "Alondra empezó una sesión nueva con todo su contexto y Claude tampoco arrancó en 4 intentos seguidos en la cuenta «Default».",
           "timestamps": [
             {
               "at": "2026-11-15T09:00:43.000+00:00",
@@ -136,7 +136,7 @@
           "title": "«Add the CSV export» se paró: Claude no arranca ni en una sesión nueva",
           "title_is_separate": true,
           "type": "card",
-          "why": "Alondra empezó una sesión nueva con todo su contexto y Claude tampoco arrancó en 4 intentos seguidos en la cuenta «Default». Inicia sesión en otra cuenta de Claude para poder pasarla a ella."
+          "why": "Alondra empezó una sesión nueva con todo su contexto y Claude tampoco arrancó en 4 intentos seguidos en la cuenta «Default»."
         },
         {
           "content_row": {
@@ -343,6 +343,37 @@
             },
             {
               "attachments": false,
+              "confirm": {
+                "button": "Mover",
+                "message": "Su nodo actual se detiene ya. Un nodo nuevo en Claude · Personal sigue desde el registro de la tarea, en el mismo worktree y rama.",
+                "title": "¿Mover esta tarea?"
+              },
+              "disabled_reason": "Actualiza Alondra para usar esta función",
+              "enabled": false,
+              "id": "move_task:t1@<revision>~<stamp>",
+              "input": {
+                "kind": "none"
+              },
+              "key": "V",
+              "label": "Mover a Claude · Personal",
+              "options": [
+                {
+                  "description": "Un nodo nuevo allí sigue con el mismo plan, worktree y rama",
+                  "id": "claude/personal",
+                  "input": {
+                    "kind": "none"
+                  },
+                  "label": "Claude · Personal",
+                  "style": "secondary"
+                }
+              ],
+              "presentation": "menu",
+              "resolves_card": false,
+              "role": "neutral",
+              "style": "secondary"
+            },
+            {
+              "attachments": false,
               "disabled_reason": "Actualiza Alondra para usar esta función",
               "enabled": false,
               "id": "",
@@ -441,6 +472,17 @@
             "detail": "Le queda el 90 % de la semana",
             "group": "Claude",
             "label": "Default",
+            "level": "calm",
+            "lines": [
+              "Le queda el 90 % de la semana"
+            ],
+            "text": "con margen",
+            "value": 0.9
+          },
+          {
+            "detail": "Le queda el 90 % de la semana",
+            "group": "Claude",
+            "label": "Personal",
             "level": "calm",
             "lines": [
               "Le queda el 90 % de la semana"

@@ -33,10 +33,7 @@ pub(super) fn before_launch(domain: &Arc<dyn Runtime>, task: &TaskId, host_state
         return Ok(Launch::Resumes);
     }
     let directory = std::path::Path::new(&conversation.directory);
-    let recreated = if directory.exists() { None } else { Some(recreate(domain, task, directory)?) };
-    if recreated.is_none() {
-        lock_folder(domain, task, directory);
-    }
+    let recreated = ensure_folder(domain, task, directory)?;
     let session = resumable.then(|| session_known(domain, task)).flatten();
     let claude_task = domain.read().state().tasks.get(task).is_some_and(|task| task.provider == alondra_core::accounts::Provider::Claude);
     let facts = LaunchFacts {
@@ -66,6 +63,25 @@ pub(super) fn before_launch(domain: &Arc<dyn Runtime>, task: &TaskId, host_state
     }
 }
 
+/// Makes the folder of the task again when it is gone, and locks it while the task is open: what
+/// every launch needs, also one that carries the session on in another account. What made it again
+/// is returned when it did.
+fn ensure_folder(domain: &Arc<dyn Runtime>, task: &TaskId, directory: &std::path::Path) -> Result<Option<FreshSessionCause>, Failed> {
+    if directory.exists() {
+        lock_folder(domain, task, directory);
+        return Ok(None);
+    }
+    recreate(domain, task, directory).map(Some)
+}
+
+/// The folder of a task whose session goes on as it is, in another account or model, made again
+/// when it is gone: nothing else of the launch changes.
+pub(super) fn keep_folder(domain: &Arc<dyn Runtime>, task: &TaskId, directory: &std::path::Path) -> Result<(), Failed> {
+    let lock = domain.sdk_owners().recovery_lock(task);
+    let _one_at_a_time = lock.lock_or_recover("the recovery of a task's session");
+    ensure_folder(domain, task, directory).map(drop)
+}
+
 /// The session the task's execution would resume, when its record names one.
 fn session_known(domain: &Arc<dyn Runtime>, task: &TaskId) -> Option<String> {
     let conversation = domain.read().state().lifecycle_of(task).ok()?.execution()?.conversation().as_str().to_owned();
@@ -88,6 +104,7 @@ fn recreate(domain: &Arc<dyn Runtime>, task: &TaskId, directory: &std::path::Pat
             Ok(FreshSessionCause::WorktreeRecreatedFromBase { base })
         }
         Err(LaunchError::Storage(why)) => Err(Failed::new(format!("the volume of its work folder is not available: {why}"))),
+        Err(LaunchError::Remote(why)) => Err(Failed::new(format!("its work folder was deleted and the remote could not be asked for its branch: {why}"))),
         Err(error) if error.ran_out_of_disk() => Err(Failed { no_space: true, ..Failed::new(error.to_string()) }),
         Err(LaunchError::Workspace(why)) => {
             log!("{task} had its work folder {} deleted and git could not make it again: {why}", directory.display());
@@ -139,12 +156,9 @@ pub(super) fn never_started(domain: &dyn Runtime, task: &TaskId, host_state: &st
     }
 }
 
-/// Runs `work`, which needs the daemon's runtime, to its end from the owner's own thread.
+/// Runs `work` to its end on a runtime of its own, from a thread of its own: the caller may be a
+/// thread of the daemon's runtime that cannot drive it.
 fn blocking<T: Send + 'static>(work: impl std::future::Future<Output = T> + Send + 'static) -> T {
-    let handle = tokio::runtime::Handle::try_current().ok();
-    let run = move || match handle {
-        Some(handle) => handle.block_on(work),
-        None => tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime for the check of a launch").block_on(work),
-    };
+    let run = move || tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime for the check of a launch").block_on(work);
     clock::spawn_thread(run).join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }

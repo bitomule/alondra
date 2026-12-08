@@ -558,7 +558,7 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
     let storage = match retained { Ok(()) if worktrees_root.is_none() => Ok(PathBuf::from(&cwd)), Ok(()) => domain.ports().worktrees().storage_for(Path::new(&cwd), &slug, known.as_deref(), pr_head, worktrees_root.as_ref()).await, Err(why) => Err(why) };
     let storage = match storage {
         Ok(storage) => storage,
-        Err(alondra_engine_ports::worktrees::LaunchError::Workspace(why)) => {
+        Err(alondra_engine_ports::worktrees::LaunchError::Workspace(why) | alondra_engine_ports::worktrees::LaunchError::Remote(why)) => {
             return Err(DomainError::new("main_checkout", format!("{why}. {} stays as it is and was not launched", task.id)));
         }
         Err(alondra_engine_ports::worktrees::LaunchError::Storage(why)) => {

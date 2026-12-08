@@ -19,10 +19,10 @@
                 {
                   "attachments": false,
                   "confirm": {
-                    "button": "Merge anyway",
-                    "cancel": "Wait",
-                    "message": "This task got a message from you after opening the PR and is still working on it. If you merge now, the PR may not include what you asked for and another PR may be needed.",
-                    "title": "Merge without waiting for your message?"
+                    "button": "Hacer merge igualmente",
+                    "cancel": "Esperar",
+                    "message": "Esta tarea recibió un mensaje tuyo después de abrir el PR y aún lo está atendiendo. Si haces merge, puede que no incluya lo que pediste y haga falta otro PR.",
+                    "title": "¿Hacer merge sin esperar a tu mensaje?"
                   },
                   "enabled": true,
                   "id": "merge:d1@<revision>~anyway_00000000-d1",
@@ -34,15 +34,15 @@
                   "presentation": "button",
                   "resolves_card": true,
                   "role": "advance",
-                  "stamp": "Merging…",
+                  "stamp": "Haciendo merge…",
                   "style": "primary"
                 }
               ],
               "content_row": {
                 "icon": "notice",
                 "kind": "report",
-                "label": "Report",
-                "summary": "1 point"
+                "label": "Informe",
+                "summary": "1 punto"
               },
               "context": [
                 {
@@ -52,7 +52,7 @@
                     "kind": "view"
                   },
                   "state": {
-                    "text": "Working",
+                    "text": "Trabajando",
                     "tone": "accent"
                   },
                   "text": "Add the CSV export"
@@ -60,7 +60,7 @@
               ],
               "detail": "included",
               "eyebrow": {
-                "text": "Review · PR #7",
+                "text": "Revisar · PR #7",
                 "tone": "accent"
               },
               "icon": "pull_request",
@@ -70,25 +70,25 @@
                 "key": "card:d1",
                 "kind": "view"
               },
-              "meta": "demo/app · worktree-t1 → main · 1 of 1 passed",
+              "meta": "demo/app · csv-export → main · 1 de 1 correctos",
               "more": [
                 {
                   "attachments": false,
                   "confirm": {
-                    "button": "Close PR",
-                    "message": "Alondra closes the PR on GitHub and cancels this task. Nothing is merged.",
-                    "title": "Close PR #7 without merging?"
+                    "button": "Cerrar la PR",
+                    "message": "Alondra cierra la PR en GitHub y cancela esta tarea. No se hace merge de nada.",
+                    "title": "¿Cerrar la PR #7 sin hacer merge?"
                   },
                   "enabled": true,
                   "id": "close_unmerged:d1@<revision>",
                   "input": {
                     "kind": "none"
                   },
-                  "label": "Close without merging",
+                  "label": "Cerrar sin hacer merge",
                   "presentation": "button",
                   "resolves_card": true,
                   "role": "risk",
-                  "stamp": "Closing…",
+                  "stamp": "Cerrando…",
                   "style": "destructive"
                 },
                 {
@@ -98,7 +98,7 @@
                   "input": {
                     "kind": "none"
                   },
-                  "label": "Open on GitHub",
+                  "label": "Abrir en GitHub",
                   "link": {
                     "kind": "url",
                     "url": "https://github.com/demo/app/pull/7"
@@ -109,7 +109,7 @@
                   "style": "plain"
                 }
               ],
-              "need": "Review the result",
+              "need": "Revisa el resultado",
               "reply": {
                 "attachments": true,
                 "comments": {
@@ -120,10 +120,10 @@
                 "input": {
                   "kind": "text",
                   "multiline": true,
-                  "placeholder": "Describe the changes",
+                  "placeholder": "Describe los cambios",
                   "required": true
                 },
-                "label": "Request changes",
+                "label": "Pedir cambios",
                 "link": {
                   "key": "pull_request:github.com/demo/app#7",
                   "kind": "view"
@@ -131,14 +131,14 @@
                 "presentation": "button",
                 "resolves_card": true,
                 "role": "neutral",
-                "stamp": "Changes requested",
+                "stamp": "Cambios solicitados",
                 "style": "secondary"
               },
               "state": {
-                "text": "Ready to merge",
+                "text": "Listo para merge",
                 "tone": "success"
               },
-              "subtitle": "Working on your message from 09:00",
+              "subtitle": "Atendiendo tu mensaje de las 09:00",
               "timestamps": [
                 {
                   "at": "2026-11-15T09:00:10.000+00:00",
@@ -149,7 +149,7 @@
               "title": "Review the result",
               "title_is_separate": true,
               "type": "card",
-              "why": "Working on your message from 09:00"
+              "why": "Atendiendo tu mensaje de las 09:00"
             }
           ]
         },
@@ -164,7 +164,7 @@
               "type": "markdown"
             }
           ],
-          "title": "Description"
+          "title": "Descripción"
         },
         {
           "collapsed": false,
@@ -173,7 +173,7 @@
             {
               "items": [
                 {
-                  "label": "Task",
+                  "label": "Tarea",
                   "link": {
                     "key": "task:t1",
                     "kind": "view"
@@ -184,7 +184,7 @@
               "type": "facts"
             }
           ],
-          "title": "Context"
+          "title": "Contexto"
         }
       ],
       "status": {
@@ -192,55 +192,66 @@
         "counts": [
           {
             "id": "inbox",
-            "label": "Inbox",
+            "label": "Bandeja",
             "value": 1
           },
           {
             "id": "tasks",
-            "label": "Tasks",
+            "label": "Tareas",
             "value": 1
           },
           {
             "id": "working",
-            "label": "working",
+            "label": "trabajando",
             "value": 1
           },
           {
             "id": "needs_you",
-            "label": "waiting for you",
+            "label": "esperando por ti",
             "value": 0
           },
           {
             "id": "paused",
-            "label": "paused",
+            "label": "en pausa",
             "value": 0
           },
           {
             "id": "other_waiting",
-            "label": "waiting",
+            "label": "en espera",
             "value": 0
           }
         ],
         "gauges": [
           {
-            "detail": "You can go on: Claude has room",
+            "detail": "Puedes seguir: Claude tiene margen",
             "id": "usage",
             "label": "Claude",
             "level": "calm",
             "parts": [
               {
-                "detail": "90% of the week left",
+                "detail": "Le queda el 90 % de la semana",
                 "group": "Claude",
                 "label": "Default",
                 "level": "calm",
                 "lines": [
-                  "90% of the week left"
+                  "Le queda el 90 % de la semana"
                 ],
-                "text": "with room",
+                "text": "con margen",
+                "value": 0.9
+              },
+              {
+                "detail": "Le queda el 90 % de la semana",
+                "group": "Claude",
+                "label": "Personal",
+                "level": "calm",
+                "lines": [
+                  "Le queda el 90 % de la semana"
+                ],
+                "text": "con margen",
                 "value": 0.9
               }
             ],
-            "text": "with room",
+            "text": "con margen",
             "value": 0.8
           },
           {
@@ -259,29 +270,29 @@
           },
           {
             "id": "disk",
-            "label": "Disk",
+            "label": "Disco",
             "level": "calm",
-            "text": "550 GB free",
+            "text": "550 GB libres",
             "value": 0.5
           }
         ],
         "orchestrator": {
-          "text": "idle",
+          "text": "inactivo",
           "tone": "neutral"
         },
-        "summary": "1 to read · 1 task working",
+        "summary": "1 por leer · 1 tarea trabajando",
         "summary_parts": [
           {
             "count": 1,
             "id": "to_read",
-            "one": "{count} to read",
-            "other": "{count} to read"
+            "one": "{count} por leer",
+            "other": "{count} por leer"
           },
           {
             "count": 1,
             "id": "working",
-            "one": "{count} task working",
-            "other": "{count} tasks working"
+            "one": "{count} tarea trabajando",
+            "other": "{count} tareas trabajando"
           }
         ],
         "version": "<version>"
@@ -305,7 +316,7 @@
       "count": 1,
       "id": "queue",
       "items": [],
-      "title": "Waiting for You"
+      "title": "Te espera"
     }
   ],
   "service": {
@@ -327,55 +338,66 @@
     "counts": [
       {
         "id": "inbox",
-        "label": "Inbox",
+        "label": "Bandeja",
         "value": 1
       },
       {
         "id": "tasks",
-        "label": "Tasks",
+        "label": "Tareas",
         "value": 1
       },
       {
         "id": "working",
-        "label": "working",
+        "label": "trabajando",
         "value": 1
       },
       {
         "id": "needs_you",
-        "label": "waiting for you",
+        "label": "esperando por ti",
         "value": 0
       },
       {
         "id": "paused",
-        "label": "paused",
+        "label": "en pausa",
         "value": 0
       },
       {
         "id": "other_waiting",
-        "label": "waiting",
+        "label": "en espera",
         "value": 0
       }
     ],
     "gauges": [
       {
-        "detail": "You can go on: Claude has room",
+        "detail": "Puedes seguir: Claude tiene margen",
         "id": "usage",
         "label": "Claude",
         "level": "calm",
         "parts": [
           {
-            "detail": "90% of the week left",
+            "detail": "Le queda el 90 % de la semana",
             "group": "Claude",
             "label": "Default",
             "level": "calm",
             "lines": [
-              "90% of the week left"
+              "Le queda el 90 % de la semana"
             ],
-            "text": "with room",
+            "text": "con margen",
+            "value": 0.9
+          },
+          {
+            "detail": "Le queda el 90 % de la semana",
+            "group": "Claude",
+            "label": "Personal",
+            "level": "calm",
+            "lines": [
+              "Le queda el 90 % de la semana"
+            ],
+            "text": "con margen",
             "value": 0.9
           }
         ],
-        "text": "with room",
+        "text": "con margen",
         "value": 0.8
       },
       {
@@ -394,29 +416,29 @@
       },
       {
         "id": "disk",
-        "label": "Disk",
+        "label": "Disco",
         "level": "calm",
-        "text": "550 GB free",
+        "text": "550 GB libres",
         "value": 0.5
       }
     ],
     "orchestrator": {
-      "text": "idle",
+      "text": "inactivo",
       "tone": "neutral"
     },
-    "summary": "1 to read · 1 task working",
+    "summary": "1 por leer · 1 tarea trabajando",
     "summary_parts": [
       {
         "count": 1,
         "id": "to_read",
-        "one": "{count} to read",
-        "other": "{count} to read"
+        "one": "{count} por leer",
+        "other": "{count} por leer"
       },
       {
         "count": 1,
         "id": "working",
-        "one": "{count} task working",
-        "other": "{count} tasks working"
+        "one": "{count} tarea trabajando",
+        "other": "{count} tareas trabajando"
       }
     ],
     "version": "<version>"

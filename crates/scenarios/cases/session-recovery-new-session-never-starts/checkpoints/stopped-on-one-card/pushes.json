@@ -44,25 +44,30 @@
       "alondra": {
         "actions": [
           {
-            "id": "ans:host-lost-t1-42@<revision>",
-            "label": "★ Cancel the task",
+            "id": "ans:host-lost-t1-44@<revision>",
+            "label": "★ Move to “Personal”",
+            "option": "move_to:claude/personal"
+          },
+          {
+            "id": "ans:host-lost-t1-44@<revision>",
+            "label": "Cancel the task",
             "option": "cancel_task"
           },
           {
-            "id": "reply:host-lost-t1-42@<revision>",
+            "id": "reply:host-lost-t1-44@<revision>",
             "label": "Reply",
             "placeholder": "Reply to Add the CSV export…",
             "text": true
           }
         ],
-        "card": "host-lost-t1-42",
+        "card": "host-lost-t1-44",
         "data_epoch": "<data_epoch>",
         "kind": "question",
         "protocol": 1
       },
       "aps": {
         "alert": {
-          "body": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Default”. Sign in to another Claude account to be able to move it t…",
+          "body": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Default”.",
           "title": "“Add the CSV export” stopped: Claude does not start even in a new session"
         },
         "badge": 2,

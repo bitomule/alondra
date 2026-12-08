@@ -13,7 +13,7 @@ pub type Files = BTreeMap<String, String>;
 const VOLATILE: &[&str] = &["data_epoch", "version", "cursor"];
 
 /// The ids the daemon draws at random (`sdk-` and sixteen hex digits, the node of a task) and the
-/// revision that ends the id of a row (`@25`): they differ from run to run and say nothing to a reader.
+/// revision that ends the id of a row (`@25`), with the 64 hex digits of the state stamp an action carries after it: they differ from run to run and say nothing to a reader.
 fn mask_ids(text: &str) -> String {
     let mut masked = String::with_capacity(text.len());
     let mut rest = text;
@@ -25,6 +25,11 @@ fn mask_ids(text: &str) -> String {
         if digits > 0 {
             masked.push_str("@<revision>");
             rest = &tail[1 + digits..];
+            let stamp = rest.strip_prefix('~').map(|after| after.bytes().take_while(u8::is_ascii_hexdigit).count()).unwrap_or(0);
+            if stamp == 64 {
+                masked.push_str("~<stamp>");
+                rest = &rest[1 + stamp..];
+            }
         } else if hex >= 16 {
             masked.push_str("<node>");
             rest = &tail[4 + hex..];

@@ -37,10 +37,10 @@
             "tone": "critical"
           },
           "icon": "warning",
-          "id": "host-lost-t1-42",
+          "id": "host-lost-t1-44",
           "kind": "problem",
           "link": {
-            "key": "card:host-lost-t1-42",
+            "key": "card:host-lost-t1-44",
             "kind": "view"
           },
           "meta": "Alondra",
@@ -49,7 +49,7 @@
             "text": "Blocks Add the CSV export",
             "tone": "warning"
           },
-          "subtitle": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Default”. Sign in to another Claude account to be able to move it to it.",
+          "subtitle": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Default”.",
           "timestamps": [
             {
               "at": "2026-11-15T09:00:43.000+00:00",
@@ -60,7 +60,7 @@
           "title": "“Add the CSV export” stopped: Claude does not start even in a new session",
           "title_is_separate": true,
           "type": "card",
-          "why": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Default”. Sign in to another Claude account to be able to move it to it."
+          "why": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Default”."
         },
         {
           "content_row": {
@@ -126,18 +126,34 @@
             {
               "attachments": false,
               "enabled": true,
-              "id": "ans:host-lost-t1-42@<revision>",
+              "id": "ans:host-lost-t1-44@<revision>",
               "input": {
                 "kind": "none"
               },
               "key": "1",
-              "label": "★ Cancel the task",
-              "option_id": "cancel_task",
+              "label": "★ Move to “Personal”",
+              "option_id": "move_to:claude/personal",
               "presentation": "button",
               "resolves_card": true,
               "role": "advance",
               "stamp": "Answered",
               "style": "primary"
+            },
+            {
+              "attachments": false,
+              "enabled": true,
+              "id": "ans:host-lost-t1-44@<revision>",
+              "input": {
+                "kind": "none"
+              },
+              "key": "2",
+              "label": "Cancel the task",
+              "option_id": "cancel_task",
+              "presentation": "button",
+              "resolves_card": true,
+              "role": "neutral",
+              "stamp": "Answered",
+              "style": "secondary"
             }
           ],
           "content_row": {
@@ -166,10 +182,10 @@
             "tone": "critical"
           },
           "icon": "warning",
-          "id": "host-lost-t1-42",
+          "id": "host-lost-t1-44",
           "kind": "problem",
           "link": {
-            "key": "card:host-lost-t1-42",
+            "key": "card:host-lost-t1-44",
             "kind": "view"
           },
           "meta": "Alondra",
@@ -177,7 +193,7 @@
           "reply": {
             "attachments": true,
             "enabled": true,
-            "id": "reply:host-lost-t1-42@<revision>",
+            "id": "reply:host-lost-t1-44@<revision>",
             "input": {
               "kind": "text",
               "multiline": true,
@@ -196,7 +212,7 @@
             "text": "Blocks Add the CSV export",
             "tone": "warning"
           },
-          "subtitle": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Default”. Sign in to another Claude account to be able to move it to it.",
+          "subtitle": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Default”.",
           "timestamps": [
             {
               "at": "2026-11-15T09:00:43.000+00:00",
@@ -207,7 +223,7 @@
           "title": "“Add the CSV export” stopped: Claude does not start even in a new session",
           "title_is_separate": true,
           "type": "card",
-          "why": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Default”. Sign in to another Claude account to be able to move it to it."
+          "why": "Alondra started a new session with all its context and Claude did not start in 4 tries in a row on the account “Default”."
         }
       ]
     }
@@ -271,6 +287,17 @@
             "detail": "90% of the week left",
             "group": "Claude",
             "label": "Default",
+            "level": "calm",
+            "lines": [
+              "90% of the week left"
+            ],
+            "text": "with room",
+            "value": 0.9
+          },
+          {
+            "detail": "90% of the week left",
+            "group": "Claude",
+            "label": "Personal",
             "level": "calm",
             "lines": [
               "90% of the week left"

@@ -74,5 +74,16 @@ text = "New session: Claude did not start in the earlier one"
 [[step.expect]]
 check = "hosts"
 task = "t1"
+started = 6
 running = 1
 sessions = 2
+
+[[step.expect]]
+check = "node_told"
+text = "Rename the column to Amount"
+times = 1
+
+[[step.expect]]
+check = "node_told"
+text = "pull/7"
+times = 1

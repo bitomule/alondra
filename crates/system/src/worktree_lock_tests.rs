@@ -110,14 +110,53 @@ async fn unlocking_a_locked_worktree_lets_git_remove_it() {
     assert!(!listing(&repository).contains("t-a"));
 }
 
+fn gone_for_good(repository: &std::path::Path, worktree: &std::path::Path) {
+    assert!(!worktree.exists(), "the folder is still on disk");
+    assert!(!listing(repository).contains("t-a"), "{}", listing(repository));
+    assert!(!repository.join(".git/worktrees/t-a").exists(), "git kept the record of the worktree");
+}
+
 // spec: task-close.open-task-lock/end-unlocks-and-removes
 #[tokio::test]
-async fn alondra_removes_a_locked_worktree_without_unlocking_it_first() {
+async fn alondra_removes_a_locked_worktree_it_found_through_the_lock() {
     let (_root, worktree) = locked_task_worktree("t-a").await;
     let repository = repository_of(&worktree);
+    assert!(shows_lock(&repository, "t-a"));
     assert!(worktree::remove_linked(&worktree).await.is_ok());
-    assert!(!worktree.exists());
-    assert!(!listing(&repository).contains("t-a"), "{}", listing(&repository));
+    gone_for_good(&repository, &worktree);
+}
+
+// spec: task-close.open-task-lock/end-unlocks-and-removes
+#[tokio::test]
+async fn cancelling_a_task_removes_its_locked_worktree_and_git_forgets_it() {
+    let (_root, worktree) = locked_task_worktree("t-a").await;
+    let repository = repository_of(&worktree);
+    assert!(shows_lock(&repository, "t-a"));
+    let discarded = worktree::discard_worktree(&worktree, false).await.expect("the worktree is discarded");
+    assert!(matches!(discarded, alondra_engine_ports::worktrees::TaskWorktree::Removed { .. }), "{discarded:?}");
+    gone_for_good(&repository, &worktree);
+}
+
+// spec: task-close.open-task-lock/end-unlocks-and-removes
+#[tokio::test]
+async fn accepting_a_merged_delivery_removes_the_locked_worktree_the_task_made() {
+    let (_root, worktree) = locked_task_worktree("t-a").await;
+    let repository = repository_of(&worktree);
+    assert!(shows_lock(&repository, "t-a"));
+    let released = worktree::release_finished_worktree(&worktree, Some("t-a"), true, true).await.expect("the worktree is released");
+    assert!(matches!(released, alondra_engine_ports::worktrees::TaskWorktree::Removed { .. }), "{released:?}");
+    gone_for_good(&repository, &worktree);
+}
+
+// spec: task-close.open-task-lock/end-unlocks-and-removes
+#[tokio::test]
+async fn a_task_that_ends_because_its_work_is_merged_removes_the_locked_worktree_it_recorded() {
+    let (_root, worktree) = locked_task_worktree("t-a").await;
+    let repository = repository_of(&worktree);
+    assert!(shows_lock(&repository, "t-a"));
+    let released = worktree::release_finished_worktree(&worktree, None, false, true).await.expect("the worktree is released");
+    assert!(matches!(released, alondra_engine_ports::worktrees::TaskWorktree::Removed { .. }), "{released:?}");
+    gone_for_good(&repository, &worktree);
 }
 
 // spec: task-close.open-task-lock/kept-worktree-unlocked

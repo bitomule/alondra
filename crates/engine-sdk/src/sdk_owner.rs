@@ -56,9 +56,9 @@ const OPENING_TIMEOUT: Duration = Duration::from_secs(120);
 /// without taking its input: a technical end never asks the user, and past the last wait every
 /// new host waits the last again, so a host that keeps failing is never relaunched in a loop.
 const RELAUNCH_WAITS: [Duration; 5] = [Duration::from_secs(2), Duration::from_secs(10), Duration::from_secs(30), Duration::from_secs(120), Duration::from_secs(300)];
-/// Hosts in a row whose Claude never showed it ran before the task holds on the card that says its
-/// session could not be resumed.
-const SILENT_HOSTS: usize = 3;
+/// Hosts that ended in a row before Claude said anything, before the one that ends the same way
+/// makes the `SILENT_HOSTS_IN_A_ROW`th: the owner counts the ones that came before.
+const SILENT_HOSTS: usize = alondra_domain_model::SILENT_HOSTS_IN_A_ROW - 1;
 
 /// The wait before the new host of relaunch `earlier` + 1.
 fn relaunch_wait(earlier: usize) -> Duration {
@@ -581,6 +581,13 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
     if reopening.as_ref().is_some_and(|reopening| state.pending_reopening(&launch.task) != Some(reopening.input.as_str())) {
         return Err(Failed::new("The task's reopening changed before admission; refresh the task".into()));
     }
+    let scope = AuthorityScope::new(state.data_epoch.clone()).map_err(|error| Failed::new(format!("{error:?}")))?;
+    if continuation.is_some() {
+        session_recovery::keep_folder(&domain, &launch.task, std::path::Path::new(&launch.directory))?;
+    } else {
+        let checked = session_refresh::Conversation { native_environment: backend.native_environment.clone(), directory: launch.directory.clone() };
+        session_recovery::before_launch(&domain, &launch.task, &backend.state_root.join(&agent.0), &checked, false, &scope, &mut || None)?;
+    }
     let recovery = if let Some(reopening) = &mut reopening {
         reopening.recovery.take()
     } else if continuation.is_none() {
@@ -607,7 +614,6 @@ pub fn start_bound(domain: Arc<dyn Runtime>, backend: &SdkBackend, launch: Launc
         resumed = session;
     }
     launch.options.save(&configuration.state_directory)?;
-    let scope = AuthorityScope::new(state.data_epoch.clone()).map_err(|error| Failed::new(format!("{error:?}")))?;
     domain
         .execute_as_system(envelope("register", Command::RegisterAgent {
             agent_id: agent.clone(),

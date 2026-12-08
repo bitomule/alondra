@@ -162,6 +162,17 @@ fn a_folder_git_cannot_recreate_stops_the_task_on_its_own_card_that_only_cancels
 
 // spec: session-recovery.never-starts/external-causes-keep-try-again
 #[test]
+fn a_task_stopped_because_its_account_is_not_signed_in_keeps_try_again() {
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its Claude account is not signed in".into(), quiet: false, signed_out: true, node: None, cause: None });
+    let card = s.interactions.keys().find(|id| id.0.starts_with(HOST_LOST_PREFIX)).unwrap().clone();
+    assert_eq!(option_ids(&s, &card), [RETAKE, CANCEL_TASK]);
+    assert_eq!(s.interactions[&card].system_card, Some(SystemCard::HostLost { signed_out: true }));
+}
+
+// spec: session-recovery.never-starts/external-causes-keep-try-again
+#[test]
 fn a_stop_with_no_cause_of_its_own_keeps_try_again() {
     let mut s = world();
     sdk_turn(&mut s, "t", "a");

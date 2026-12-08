@@ -147,7 +147,7 @@ pub async fn reopen_in(cwd: &Path, slug: &str, original: &Path, pr_head: Option<
             if let Some(path) = destination {
                 let reason = crate::worktree::lock_reason(slug);
                 match add_worktree(top, &["worktree", "add", "--quiet", "--lock", "--reason", &reason, path, branch], held.as_ref()).await {
-                    Err(error @ LaunchError::Storage(_)) => return Err(error),
+                    Err(error @ (LaunchError::Storage(_) | LaunchError::Remote(_))) => return Err(error),
                     Err(LaunchError::Workspace(_)) => {},
                     Ok(()) => {
                         include_ignored(top, worktree).await;
@@ -193,8 +193,10 @@ pub async fn recreate(original: &Path, slug: &str) -> Result<Recreated, LaunchEr
     let has = |reference: String| { let top = top.clone(); async move { git(&top, &["show-ref", "--verify", "--quiet", &reference]).await.is_some() } };
     let local = has(format!("refs/heads/{branch}")).await;
     if !local && !has(remote.clone()).await {
-        let fetch = Command::new("git").arg("-C").arg(&top).args(["fetch", "--quiet", "origin", &branch]).kill_on_drop(true).output();
-        let _ = clock::timeout(Duration::from_secs(60), fetch).await;
+        match fetch_branch(&top, &branch).await {
+            BranchOnRemote::Fetched | BranchOnRemote::Absent => {}
+            BranchOnRemote::Unknown(why) => return Err(LaunchError::Remote(why)),
+        }
     }
     let held = match &storage {
         Some(record) => Some(crate::worktrees_root::hold(&worktree, record).await.map_err(LaunchError::Storage)?),
@@ -219,6 +221,33 @@ pub async fn recreate(original: &Path, slug: &str) -> Result<Recreated, LaunchEr
         return Err(LaunchError::Workspace(format!("{} is not in the worktree git made again", inside.display())));
     }
     Ok(from)
+}
+
+/// What fetching the task's branch from the remote said.
+enum BranchOnRemote {
+    /// The remote had it and now it is here.
+    Fetched,
+    /// The repository has no remote, or the remote says it has no such branch: it is gone everywhere.
+    Absent,
+    /// The remote could not be asked, so whether it has the branch is not known.
+    Unknown(String),
+}
+
+/// Fetches `branch` from `origin`. Only what the remote answers decides that the branch is gone: a
+/// remote that cannot be reached, or that does not answer within a minute, leaves it unknown, and the
+/// task's work is never replaced by a new branch from the base on a guess.
+async fn fetch_branch(top: &Path, branch: &str) -> BranchOnRemote {
+    if !git(top, &["remote"]).await.is_some_and(|remotes| remotes.lines().any(|remote| remote == "origin")) {
+        return BranchOnRemote::Absent;
+    }
+    let fetch = Command::new("git").arg("-C").arg(top).args(["fetch", "--quiet", "origin", branch]).kill_on_drop(true).output();
+    match clock::timeout(Duration::from_secs(60), fetch).await {
+        Ok(Ok(output)) if output.status.success() => BranchOnRemote::Fetched,
+        Ok(Ok(output)) if String::from_utf8_lossy(&output.stderr).contains("couldn't find remote ref") => BranchOnRemote::Absent,
+        Ok(Ok(output)) => BranchOnRemote::Unknown(String::from_utf8_lossy(&output.stderr).trim().to_owned()),
+        Ok(Err(why)) => BranchOnRemote::Unknown(why.to_string()),
+        Err(_) => BranchOnRemote::Unknown("the remote did not answer".into()),
+    }
 }
 
 struct ReopenLocation {
