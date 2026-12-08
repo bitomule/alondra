@@ -75,6 +75,33 @@ Feature: A fingerprint says exactly what a validation looked at
     When the bytes of "tests/full.rs" change
     Then the adequacy fingerprint of "full" changes and that of "partial" stays the same
 
+  @id:only-the-marked-test-changes-its-scenario
+  Scenario Outline: Editing one test of a file that holds several
+    Given "full" declared above the <language> test "refunds_in_full" and "partial" above the test "refunds_in_part", in one file
+    When a line inside "refunds_in_part" changes, and then a line inside "refunds_in_full"
+    Then the first edit changes the adequacy fingerprint of "partial" and keeps that of "full"
+    And the second edit changes the adequacy fingerprint of "full"
+
+    Examples:
+      | language |
+      | Rust     |
+      | Python   |
+      | Swift    |
+
+  @id:unnamed-test-follows-its-file
+  Scenario: A marker above no test the engine can name
+    Given "full" declared above a line that declares no test, in a file that also holds other code
+    When any line of that file changes
+    Then the adequacy fingerprint of "full" changes
+
+  @id:whole-file-judgment-holds-until-its-files-change
+  Scenario: An adequacy recorded when the whole test file was its input
+    Given "full" judged adequate and recorded at the fingerprint of the whole files of its tests, as entries made before marked tests were read hold
+    When the project is read with no change to those files
+    Then the adequacy of "full" is valid
+    And once a byte of "tests/full.rs" changes it is stale
+    And recording it again writes the fingerprint of the marked test
+
   @id:evidence-changes-the-judgment
   Scenario: Replacing a capture a judged scenario points at
     Given a scenario tagged "@judged:capture @evidence:shots/refund*.png" and two files that match
