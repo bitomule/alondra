@@ -50,7 +50,6 @@ pub fn host_announcement(owner: &mut std::process::Child) -> String {
     announced.unwrap_or_else(|| panic!("the test process ended without announcing its host: {:?}", owner.wait()))
 }
 
-#[cfg(any(feature = "codex", feature = "real-hosts"))]
 pub fn archived_receipt_after_an_empty_successor(slice: &Slice, mut driver: Driver) -> Driver {
     slice.settle(&mut driver);
     instruct(&*driver.domain, "Keep the archived receipt");

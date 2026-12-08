@@ -30,8 +30,9 @@ use super::fixtures::*;
 use super::step_fixtures::instruct;
 #[cfg(not(feature = "real-hosts"))]
 use super::step_fixtures::tell;
+use super::step_fixtures::archived_receipt_after_an_empty_successor;
 #[cfg(feature = "real-hosts")]
-use super::step_fixtures::{archived_receipt_after_an_empty_successor, host_announcement, survivors, test_process_holding};
+use super::step_fixtures::{host_announcement, survivors, test_process_holding};
 
 #[cfg(not(feature = "real-hosts"))]
 #[test]
@@ -197,7 +198,6 @@ fn the_orchestrators_instruction_on_a_stopped_node_commits_and_reaches_the_sdk()
     driver.stop().unwrap();
 }
 
-#[cfg(feature = "real-hosts")]
 // A tool result of 5 MiB, twice in its SDK message, is kept shrunk with the evidence of what it
 // was: its turn ends with its case and the orchestrator's instruction reaches the same Claude.
 #[test]
@@ -376,23 +376,19 @@ fn the_slice_counts_its_aggregate_loads_decodes_and_index_builds() {
     driver.stop().unwrap();
 }
 
-#[cfg(feature = "real-hosts")]
 #[test]
 fn stopping_the_owners_leaves_no_process_of_their_hosts() {
     let slice = Slice::new();
     let mut driver = slice.launch();
     slice.settle(&mut driver);
     let group = driver.worker.host_group().expect("the driver has its host");
-    let processes = alondra_process_group::members(group).unwrap();
-    assert!(processes.len() >= 2, "the host and its native Claude share the host's group: {processes:?}");
+    let host = slice.hosts.watch(group);
+    assert!(host.runs(), "the host and its native Claude run");
     slice.domain.sdk_owners().held.lock().unwrap().push(Owner::spawn(driver));
     assert_eq!(slice.domain.node_groups(), [group], "the gate measures the node by its host's group");
-    assert!(alondra_process_group::footprint(group).unwrap() > 0);
     slice.domain.stop_sdk_owners();
     assert!(slice.domain.node_groups().is_empty(), "a stopped node costs nothing");
-    let left: Vec<String> =
-        processes.iter().filter(|process| alondra_process_group::alive(process).unwrap()).map(ToString::to_string).collect();
-    assert!(left.is_empty(), "SDK host processes survived the daemon shutdown: {left:?}");
+    assert!(!host.runs(), "SDK host processes survived the daemon shutdown");
 }
 
 #[cfg(not(feature = "real-hosts"))]
@@ -443,7 +439,6 @@ async fn cancelling_an_sdk_task_with_background_work_stops_its_host_and_ends_the
     assert!(!host.runs(), "SDK host processes survived the cancellation");
 }
 
-#[cfg(feature = "real-hosts")]
 // 20 October: a task was cancelled while its node was mid-turn; Alondra never managed to close the
 // node and asked the user again and again to "Close it now". The node of a cancelled task is
 // Alondra's to close: its turn is interrupted, its host stopped, and the user hears nothing.
@@ -451,8 +446,7 @@ async fn cancelling_an_sdk_task_with_background_work_stops_its_host_and_ends_the
 async fn cancelling_an_sdk_task_mid_turn_interrupts_the_turn_stops_its_host_and_asks_nobody() {
     let slice = Slice::new();
     let driver = slice.launch_working();
-    let group = driver.worker.host_group().unwrap();
-    let processes = alondra_process_group::members(group).unwrap();
+    let host = slice.hosts.watch(driver.worker.host_group().unwrap());
     let agent = driver.agent().clone();
     slice.domain.sdk_owners().held.lock().unwrap().push(Owner::spawn(driver));
     slice.run(&user(), "cancel", Command::CancelTask { task_id: TASK.into(), reason: None });
@@ -462,9 +456,7 @@ async fn cancelling_an_sdk_task_mid_turn_interrupts_the_turn_stops_its_host_and_
     let task = &state.tasks[&TaskId::from(TASK)];
     assert_eq!((task.state, task.wrap_up.node), (TaskState::Cancelled, Some(NodeEnd::Closed)));
     assert!(!slice.domain.owns_sdk_host(&agent));
-    let left: Vec<String> =
-        processes.iter().filter(|process| alondra_process_group::alive(process).unwrap()).map(ToString::to_string).collect();
-    assert!(left.is_empty(), "SDK host processes survived the cancellation: {left:?}");
+    assert!(!host.runs(), "SDK host processes survived the cancellation");
     let cards: Vec<&str> = state.interactions.keys().map(|id| id.0.as_str()).filter(|id| id.starts_with("problem-close-")).collect();
     assert!(cards.is_empty(), "the user is never asked to close it: {cards:?}");
 }
@@ -957,7 +949,6 @@ impl Drop for BackgroundCommands<'_> {
 }
 
 
-#[cfg(feature = "real-hosts")]
 pub fn assert_stopped_whole(slice: &Slice, agent: &AgentId, commands: &BackgroundCommands<'_>, host: &HostWatch) {
     assert_eq!(commands.running(), Vec::<String>::new(), "the background command and its child ended");
     assert!(!host.runs(), "the host and its Claude ended");
@@ -1134,7 +1125,6 @@ fn a_send_the_host_offered_is_not_offered_again_when_its_receipt_was_lost() {
     adopted.stop().unwrap();
 }
 
-#[cfg(feature = "real-hosts")]
 #[test]
 fn an_archived_claude_receipt_reconciles_after_a_successor_that_only_attached() {
     let slice = Slice::new();
@@ -1820,7 +1810,7 @@ fn a_host_that_dies_under_the_daemon_is_replaced_by_one_that_resumes_the_session
     resumed.stop().unwrap();
 }
 
-#[cfg(feature = "real-hosts")]
+#[cfg(not(feature = "real-hosts"))]
 // The native Claude crashes alone mid-turn: its host lives on with nothing to run. Its owner ends
 // it as a host that ended with its Claude, and a host that resumes the same session takes its
 // place, and the task goes on in that session by itself. Before, the owner refused
@@ -1830,9 +1820,11 @@ fn a_claude_that_crashes_under_its_live_host_is_resumed_by_a_new_host() {
     let slice = Slice::new();
     let mut driver = slice.launch_with("consume-and-hold");
     slice.until_working(&mut driver);
-    let (session, native) = (slice.starts()[0]["session"].as_str().unwrap().to_owned(), slice.starts()[0]["pid"].to_string());
-    assert!(std::process::Command::new("/bin/kill").args(["-KILL", &native]).status().unwrap().success());
+    let session = slice.starts()[0]["session"].as_str().unwrap().to_owned();
+    let host = slice.hosts.watch(driver.worker.host_group().unwrap());
+    slice.hosts.model().kill_native(u32::try_from(driver.worker.host_group().unwrap()).unwrap());
     while driver.observe().is_ok() {}
+    assert!(host.runs(), "the host outlived its Claude");
     assert!(!driver.worker.host_exited(), "the host outlived its Claude");
     assert!(driver.host_to_replace(), "the owner takes the Claude's exit as the end of its host");
     let mut resumed = driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap();
@@ -2309,23 +2301,7 @@ async fn try_again_on_a_task_whose_ended_host_left_a_refused_plan_resumes_its_se
     assert!(refused, "the plan the ended host left was refused for its length");
 }
 
-#[cfg(feature = "real-hosts")]
-/// The descriptor of this process that is connected to the socket at `path`.
-fn connected_to(path: &Path) -> libc::c_int {
-    use std::os::unix::ffi::OsStrExt;
-    (0..4096)
-        .find(|fd| {
-            // SAFETY: getpeername writes at most `length` bytes into the zeroed address it is given.
-            let mut address: libc::sockaddr_un = unsafe { std::mem::zeroed() };
-            let mut length = std::mem::size_of::<libc::sockaddr_un>() as libc::socklen_t;
-            let named = unsafe { libc::getpeername(*fd, (&raw mut address).cast(), &mut length) } == 0;
-            let peer: Vec<u8> = address.sun_path.iter().take_while(|byte| **byte != 0).map(|byte| *byte as u8).collect();
-            named && i32::from(address.sun_family) == libc::AF_UNIX && peer == path.as_os_str().as_bytes()
-        })
-        .expect("a connection to the host")
-}
-
-#[cfg(feature = "real-hosts")]
+#[cfg(not(feature = "real-hosts"))]
 // The host and its Claude die together, and the owner's read of the host fails before the host's
 // exit can be observed. The connection failing is the fact the owner acts on: the replacement
 // waits for the host's exit and reads its lock, and a host that resumes the session takes its place.
@@ -2338,9 +2314,7 @@ fn a_host_whose_connection_fails_before_its_exit_is_seen_is_replaced() {
     let mut driver = slice.launch_with("consume-and-hold");
     slice.until_working(&mut driver);
     let session = slice.starts()[0]["session"].as_str().unwrap().to_owned();
-    let socket = connected_to(&slice.backend.state_root.join(&driver.agent().0).join("s"));
-    // SAFETY: four bytes from a live array to a descriptor the driver keeps open.
-    assert_eq!(unsafe { libc::write(socket, [0u8; 4].as_ptr().cast(), 4) }, 4, "a frame of no length, which the host refuses by closing");
+    slice.hosts.model().cut_connections(u32::try_from(driver.worker.host_group().unwrap()).unwrap());
     while driver.observe().is_ok() {}
     assert!(!driver.worker.host_exited(), "the read failed while the host's exit was not observable");
     assert!(driver.host_to_replace(), "the failed connection ends the host for its owner");
@@ -3366,7 +3340,6 @@ async fn a_host_that_dies_while_its_task_is_open_is_a_failure_of_its_owner() {
     assert!(failure.starts_with("the SDK host closed") || failure.starts_with("the connection to the SDK host failed"), "{failure}");
 }
 
-#[cfg(feature = "real-hosts")]
 // Production, 2026-10-22 20:46: daemon 0.3.5 refused every live host 0.3.4 had launched, because
 // its executable was not its own, and ended each with its process group: a background bazel test
 // died with exit 143. A daemon of the next release adopts the host of the release before as it
@@ -3381,8 +3354,7 @@ async fn an_upgrade_keeps_the_background_command_of_a_host_of_the_release_before
     let owner = Owner::spawn(adopted);
     slice.hosts.release_background_command();
     let reader = Arc::clone(&upgraded);
-    let gone = |old: &[alondra_process_group::Member]| old.iter().all(|process| !alondra_process_group::alive(process).unwrap());
-    changed.wait_for(|_| lifecycle(&*reader).activity() == ActivityView::Resting && gone(&old_host)).await.unwrap();
+    changed.wait_for(|_| lifecycle(&*reader).activity() == ActivityView::Resting && !old_host.runs()).await.unwrap();
     let rested = Slice::read_cards(&*upgraded).len();
     instruct(&*upgraded, "Add the tests first");
     changed.wait_for(|_| Slice::read_cards(&*reader).len() > rested).await.unwrap();
@@ -3391,23 +3363,20 @@ async fn an_upgrade_keeps_the_background_command_of_a_host_of_the_release_before
     upgraded.stop_sdk_owners();
 }
 
-#[cfg(feature = "real-hosts")]
+#[cfg(not(feature = "real-hosts"))]
 // Production can answer the node in the moment between its owner seeing it rest on the host of
 // the release before and the owner's next step. The answer is not handed to that host: a host of
 // this release takes its place first, and the answer reaches the same session there. The owner is
 // stepped by hand up to the step that finds the node at rest; the answer comes before the next.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_answer_that_comes_as_the_node_rests_on_a_host_of_the_release_before_reaches_this_release() {
-    let mut slice = Slice::new();
-    let completion_gate = slice._home.join("wake-completion");
-    let path = std::ffi::CString::new(completion_gate.to_str().unwrap()).unwrap();
-    assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
-    slice.backend.native_environment.insert("FIXTURE_COMPLETION_GATE".into(), completion_gate.to_str().unwrap().into());
+    let slice = Slice::new();
+    slice.hosts.model().hold_completion();
     let before = slice.release_before();
     let mut driver = slice.launch_with_backend(&before, "Write the release notes", capabilities());
     slice.settle(&mut driver);
     let session = slice.starts()[0]["session"].as_str().unwrap().to_owned();
-    let old_host = alondra_process_group::members(driver.worker.host_group().unwrap()).unwrap();
+    let old_host = slice.hosts.watch(driver.worker.host_group().unwrap());
     drop(driver);
     let upgraded = slice.restart();
     upgraded.enable_sdk(slice.backend.clone());
@@ -3426,7 +3395,7 @@ async fn an_answer_that_comes_as_the_node_rests_on_a_host_of_the_release_before_
         rusqlite::params![TASK, instruction], |row| row.get(0),
     ).unwrap();
     // The result already made the node rest; its native completion frame arrives afterward.
-    std::fs::write(&completion_gate, b"release\n").unwrap();
+    slice.hosts.model().release_completion();
     assert!(adopted.worker.readable(std::time::Duration::from_secs(slice.backend.io_timeout_seconds)).unwrap());
     adopted.step(&|| false).unwrap();
     let status: String = slice.observer().query_row(
@@ -3483,21 +3452,20 @@ fn a_daemon_gone_while_it_moved_a_resting_node_to_this_release_leaves_it_to_the_
     taken.stop().unwrap();
 }
 
-#[cfg(feature = "real-hosts")]
 // A live host this release cannot carry on with (here, one of a release older than the oldest it
 // adopts) is ended and replaced by one that resumes the session, as every host was before.
 #[test]
 fn a_live_host_of_a_release_older_than_the_oldest_adoptable_is_replaced_as_before() {
     let slice = Slice::new();
-    let mut driver = slice.launch();
+    let release = SdkBackend { release: "0.3.4".into(), ..slice.backend.clone() };
+    let mut driver = slice.launch_with_backend(&release, "Write the release notes", capabilities());
     slice.settle(&mut driver);
     let session = slice.starts()[0]["session"].as_str().unwrap().to_owned();
     let processes = slice.hosts.watch(driver.worker.host_group().unwrap());
     let lock = slice.backend.state_root.join(&driver.agent().0).join("host.lock");
     drop(driver);
-    let mut bootstrap: serde_json::Value = serde_json::from_slice(&std::fs::read(&lock).unwrap()).unwrap();
-    bootstrap["manifest"]["host_release"] = "0.3.4".into();
-    std::fs::write(&lock, serde_json::to_vec(&bootstrap).unwrap()).unwrap();
+    let bootstrap: serde_json::Value = serde_json::from_slice(&std::fs::read(&lock).unwrap()).unwrap();
+    assert_eq!(bootstrap["manifest"]["host_release"], "0.3.4", "the live host is of release 0.3.4");
     let restarted = slice.restart();
     let replaced = slice.take_over(&restarted);
     assert!(!replaced.worker.runs_another_release());
@@ -3904,13 +3872,6 @@ fn tell_through(domain: &DomainRuntime, slice: &Slice, driver: &Driver, text: &s
         .unwrap();
 }
 
-#[cfg(feature = "real-hosts")]
-/// Sends `signal` to every process of the host's group.
-fn signal_host(driver: &Driver, signal: &str) {
-    let group = driver.worker.host_group().unwrap();
-    assert!(std::process::Command::new("/bin/kill").args([signal, "--", &format!("-{group}")]).status().unwrap().success());
-}
-
 /// The mission and then the user's message reached Claude, each once, and nobody was asked.
 fn mission_then_message(slice: &Slice, domain: &DomainRuntime) {
     let prompts = slice.prompts();
@@ -3999,7 +3960,7 @@ fn a_session_its_host_opened_before_the_owner_looked_again_is_not_given_up() {
     driver.stop().unwrap();
 }
 
-#[cfg(feature = "real-hosts")]
+#[cfg(not(feature = "real-hosts"))]
 // The task of the report: after the daemon restarted, the first input to the new host of a session
 // that never opened went without a receipt (here the host is stopped and the handoff waits out its
 // I/O timeout).
@@ -4014,14 +3975,15 @@ fn a_takeover_whose_first_input_is_uncertain_relaunches_by_itself_without_a_card
     let restarted = slice.restart();
     let mut resumed = slice.take_over(&restarted);
     tell_through(&restarted, &slice, &resumed, "Also update the changelog");
-    signal_host(&resumed, "-STOP");
+    let host = u32::try_from(resumed.worker.host_group().unwrap()).unwrap();
+    slice.hosts.model().freeze(host);
     while resumed.pending_permits() > 0 {
         resumed.step(&|| false).unwrap();
     }
     assert!(resumed.step(&|| false).is_err(), "the input in doubt ends this host");
     resumed.relaunches = RELAUNCH_WAITS.len();
     assert!(resumed.host_to_replace(), "a session that never opened is relaunched however many hosts ended before");
-    signal_host(&resumed, "-CONT");
+    slice.hosts.model().thaw(host);
     let mut recovered = resumed.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap();
     slice.hosts.release_prompts(&slice.backend.native);
     slice.settle(&mut recovered);
@@ -4167,7 +4129,6 @@ async fn a_task_on_the_lost_host_card_is_not_taken_over_by_the_gate_until_the_us
 // gone kept its task working and in a slot. An adopted host knows its process; one whose process
 // is gone has its end recorded at its adoption, and its task holds no slot for it.
 
-#[cfg(feature = "real-hosts")]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_pause_by_the_user_stops_the_host_its_background_commands_and_every_turn_until_it_resumes() {
     let slice = Slice::new();

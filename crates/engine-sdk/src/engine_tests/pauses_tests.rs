@@ -496,7 +496,7 @@ async fn a_task_waiting_for_its_turn_to_start_with_no_host_of_its_own_is_taken_o
     domain.stop_sdk_owners();
 }
 
-#[cfg(feature = "real-hosts")]
+#[cfg(not(feature = "real-hosts"))]
 /// 0.3.31, a task «delivering» with no host of its own: Alondra took it over every minute for
 /// hours, and nothing about the task changed. Here every new host ends before it takes the input
 /// it is handed. The end of its owner takes the task over; its hosts end until the task waits on
@@ -509,7 +509,7 @@ async fn a_delivering_task_whose_hosts_end_before_taking_its_input_is_never_take
     node.tell(SDK_TASK, "Carry on");
     assert_eq!(node.lifecycle().activity(), alondra_domain::ActivityView::Starting);
     node.lose_host();
-    std::fs::write(&node.backend.native, ENDS_ON_ITS_FIRST_PROMPT).unwrap();
+    node.hosts.model().end_on_first_prompt();
     let agent = AgentId(node.agent());
     let journal = || domain.read().state().lifecycle_journal[&TaskId::from(SDK_TASK)].iter().cloned().collect::<Vec<_>>();
     let mut looks = vec![];
@@ -548,15 +548,6 @@ async fn a_takeover_that_fails_after_recording_is_not_repeated_by_its_own_revisi
     assert_eq!(takeovers(), 1, "every end after the first took the task over again");
     domain.stop_sdk_owners();
 }
-
-#[cfg(feature = "real-hosts")]
-/// A native Claude that ends as soon as it is handed a prompt, before it starts a turn.
-const ENDS_ON_ITS_FIRST_PROMPT: &str = r#"#!/usr/bin/python3
-import json, sys
-for raw in sys.stdin:
-    if json.loads(raw).get('type') == 'user':
-        sys.exit(0)
-"#;
 
 #[cfg(not(feature = "real-hosts"))]
 /// 6 Nov: «Resume» on the card of a node the gate held for the disk or the machine answered «no

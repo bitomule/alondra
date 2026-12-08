@@ -17,8 +17,6 @@ use crate::domain_store::StoreError;
 use crate::test_support::Directory;
 use std::collections::BTreeSet;
 use std::os::unix::fs::DirBuilderExt;
-#[cfg(feature = "real-hosts")]
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
@@ -106,28 +104,24 @@ impl World {
     }
 
     /// The same on a release's own backend, with no configuration file: the host is read when it
-    /// starts and the user's Claude Code is found on the PATH, here the fixture behind a `claude`
-    /// that tells its release. Its first `claude --version` fails, as one that does not answer in
-    /// time on a busy Mac: the admission that asked it fails and the move stays at its step.
-    #[cfg(feature = "real-hosts")]
+    /// starts and the user's Claude Code is found on the PATH, here the `claude` the model plays.
+    /// Its first `claude --version` fails, as one that does not answer in time on a busy Mac: the
+    /// admission that asked it fails and the move stays at its step.
+    #[cfg(not(feature = "real-hosts"))]
     fn installed() -> Self {
-        Self::with(|home, backend| {
+        let world = Self::with(|home, backend| {
             let bin = home.join("bin");
-            std::fs::create_dir(&bin).unwrap();
-            let claude = bin.join("claude");
-            let answered = home.join("version-asked");
-            std::fs::write(&claude, format!(
-                "#!/bin/sh\nif [ \"$1\" = --version ]; then\n  [ -e {answered} ] || {{ : > {answered}; exit 1; }}\n  echo '2.1.321 (Claude Code)'; exit 0\nfi\nexec {native} \"$@\"\n",
-                answered = answered.display(), native = backend.native.display(),
-            )).unwrap();
-            std::fs::set_permissions(&claude, std::fs::Permissions::from_mode(0o700)).unwrap();
+            crate::model_fixture::model_file(&bin, "claude");
             backend.native_environment.insert("PATH".into(), format!("{}:/usr/bin:/bin", bin.display()));
+            backend.node = backend.host.clone();
             backend.native = PathBuf::new();
             backend.native_sha256 = String::new();
             backend.node_sha256 = String::new();
             backend.host_sha256 = String::new();
             backend.installed_native = true;
-        })
+        });
+        world.hosts.model().fail_version(1);
+        world
     }
 
     fn with(release: impl FnOnce(&Path, &mut crate::sdk_backend::SdkBackend)) -> Self {
@@ -320,7 +314,7 @@ async fn a_journaled_move_resumes_the_same_claude_session_with_its_input() {
 // On a release with no configuration file, a move the daemon's death cut after its admission is
 // finished by the daemon that comes back, on the host the release installed and the user's Claude
 // Code found on the PATH, as every Mac that upgrades has them.
-#[cfg(feature = "real-hosts")]
+#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_move_cut_after_its_admission_starts_the_host_and_claude_code_a_release_installed() {
     let mut world = World::installed();

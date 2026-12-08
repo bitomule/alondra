@@ -267,6 +267,10 @@ impl Served {
     pub fn freeze(&self) {
         self.0.life().frozen = true;
     }
+    /// The host goes on, as SIGCONT resumes a stopped process.
+    pub fn thaw(&self) {
+        self.0.life().frozen = false;
+    }
     /// The host started its native agent, or that agent exited.
     pub fn set_native(&self, runs: bool) {
         self.0.life().native = runs;

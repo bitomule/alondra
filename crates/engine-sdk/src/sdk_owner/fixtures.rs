@@ -1044,18 +1044,19 @@ impl<H: Hosts> Slice<H> {
 
 }
 
-impl Slice<ProcessHosts> {
+impl<H: Hosts> Slice<H> {
     /// The command Claude left running in the background (`background-command`).
     pub fn background_command(&self) -> alondra_process_group::Member {
-        let pid: i32 = std::fs::read_to_string(format!("{}.background", self.hosts.capture.display())).unwrap().parse().unwrap();
-        alondra_process_group::members(alondra_process_group::group(pid).unwrap().unwrap()).unwrap()
-            .into_iter().find(|member| member.pid == pid).expect("the background command runs")
+        let background = self.hosts.background();
+        let [command] = background.as_slice() else { panic!("one command runs in the background: {background:?}") };
+        assert!(self.hosts.background_runs(command), "the background command runs");
+        command.clone()
     }
 
     /// A daemon of this release that took over a node running a command in the background on a
     /// host of the release before, as an upgrade leaves it: the daemon, its driver, the node's
-    /// Claude session and the old host's processes.
-    pub fn upgraded_during_a_background_command(&self) -> (Arc<DomainRuntime>, Driver, String, Vec<alondra_process_group::Member>) {
+    /// Claude session and the old host.
+    pub fn upgraded_during_a_background_command(&self) -> (Arc<DomainRuntime>, Driver, String, HostWatch) {
         let before = self.release_before();
         let mut driver = self.launch_with_backend(&before, "background-command", capabilities());
         while lifecycle(&*self.domain).activity() != ActivityView::OwnWork {
@@ -1063,14 +1064,14 @@ impl Slice<ProcessHosts> {
         }
         let command = self.background_command();
         let session = self.starts()[0]["session"].as_str().unwrap().to_owned();
-        let old_host = alondra_process_group::members(driver.worker.host_group().unwrap()).unwrap();
+        let old_host = self.hosts.watch(driver.worker.host_group().unwrap());
         // The daemon upgrades: it exits and leaves its hosts running for the next one.
         drop(driver);
         let upgraded = self.restart();
         upgraded.enable_sdk(self.backend.clone());
         let (_, adopted) = take_all(&(upgraded.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), &self.backend).pop().expect("the start takes the execution");
         let adopted = adopted.unwrap_or_else(|Failed { why, .. }| panic!("the execution was not taken over: {why}"));
-        assert!(alondra_process_group::alive(&command).unwrap(), "the background command survived the upgrade");
+        assert!(self.hosts.background_runs(&command), "the background command survived the upgrade");
         assert!(adopted.worker.runs_another_release(), "the node goes on on the host of the release before");
         assert_eq!(self.starts().len(), 1, "no Claude started again");
         (upgraded, adopted, session, old_host)
@@ -1078,15 +1079,14 @@ impl Slice<ProcessHosts> {
 
     /// What the orchestrator said after the move reached the same session on a host of this release, the
     /// host of the release before is gone, and nothing was asked.
-    pub fn assert_moved_to_this_release(&self, upgraded: &DomainRuntime, session: &str, old_host: &[alondra_process_group::Member]) {
+    pub fn assert_moved_to_this_release(&self, upgraded: &DomainRuntime, session: &str, old_host: &HostWatch) {
         let starts = self.starts();
         assert_eq!(starts.len(), 2, "one more Claude started, on this release's host: {starts:?}");
         assert_eq!(starts[1]["resume"].as_str(), Some(session), "it resumed the same session");
         let prompts = self.prompts();
         assert_eq!(prompts.len(), 2, "the new host's Claude got only what the orchestrator said, nothing about a cut: {prompts:?}");
         assert!(prompts[1].ends_with("Add the tests first") && !prompts[1].contains("cut off"), "nothing about a cut: {prompts:?}");
-        let left: Vec<String> = old_host.iter().filter(|process| alondra_process_group::alive(process).unwrap()).map(ToString::to_string).collect();
-        assert!(left.is_empty(), "the host of the release before is gone: {left:?}");
+        assert!(!old_host.runs(), "the host of the release before is gone");
         assert_eq!(Slice::other_cards(upgraded), Vec::<String>::new(), "moving the node asked the user nothing");
     }
 

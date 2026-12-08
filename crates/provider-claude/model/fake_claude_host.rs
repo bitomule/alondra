@@ -70,6 +70,11 @@ const ALONDRA_SERVER: &str = "plugin:alondra:alondra";
 const FIXTURE_PLAN: &str = "# Fixture plan\n\n- [ ] Change the fixture\n- [ ] Test the fixture";
 /// What Claude Code says when the usage limit refuses a turn.
 const LIMIT_TEXT: &str = "You've hit your limit";
+/// The longest text the host keeps of a field of an SDK message too large to frame, at its first
+/// step of shrinking it (`agent-host/frame.ts`).
+const FIRST_SHRINK_TEXT: usize = 65_536;
+/// What `claude --version` says of the Claude Code the model plays.
+const VERSION: &str = "2.1.321 (Claude Code)";
 /// What a small request costs, as the fake native Claude reports it.
 static SMALL_USAGE: std::sync::LazyLock<Value> =
     std::sync::LazyLock::new(|| json!({"input_tokens": 1, "output_tokens": 1, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0}));
@@ -168,6 +173,14 @@ struct World {
     hold: bool,
     /// The context window Claude's catalog gives its model; none, as Claude's catalog gives today.
     context_window: Option<u64>,
+    /// The native Claude exits as soon as it is handed a prompt, before it starts a turn.
+    ends_on_first_prompt: bool,
+    /// The completion of the last wake a session that did not resume answers waits after its
+    /// result until the test releases it, as the fake native Claude waits on
+    /// `FIXTURE_COMPLETION_GATE`.
+    completion_gate: bool,
+    /// How many of the next `claude --version` runs fail, as one that does not answer in time.
+    version_failures: u32,
 }
 
 /// What went wrong between the daemon and the hosts, or something a host was asked it does not do.
@@ -310,6 +323,13 @@ pub struct Conversation {
     /// The doubled host this host runs as, which runs the processes Claude leaves in the
     /// background.
     doubled: Option<Served>,
+    /// Claude accepts an interrupt and keeps its turn going, and ignores SIGTERM: only SIGKILL
+    /// ends it (`ignore-interrupt`).
+    stubborn: bool,
+    /// The task Claude Code tracks a foreground command of the running turn as.
+    foreground: Option<String>,
+    /// The inputs of a turn whose result was written and whose completion waits for the test.
+    held_completion: Vec<String>,
 }
 
 /// A decision Claude asked for and waits on: what the host announced, under the cursor that
@@ -692,6 +712,81 @@ impl ClaudeModel {
         }
     }
 
+    /// The native Claude of the host whose process goes by `process_id` is killed, as SIGKILL kills
+    /// it, and its host lives on: the SDK's stream ends with an error, as the host reports it, and
+    /// then the process's exit.
+    pub fn kill_native(&self, process_id: u32) {
+        let Some(host) = self.host(process_id) else { return };
+        let mut state = lock(&host.state);
+        if !state.native || state.native_ended {
+            return;
+        }
+        state.native_ended = true;
+        state.turn = None;
+        state.queued.clear();
+        let unresolved = state.wire.session.outstanding.clone();
+        let details = json!({"name": "Error", "message": "Claude Code process terminated by signal SIGKILL", "unresolved_input_ids": unresolved});
+        self.event(&host, &mut state, json!({"type": "sdk", "kind": "diagnostic", "native": {}, "payload": details, "failures": [{"surface": "iterator", "code": "iterator_error", "details": details}]}));
+        state.wire.session.native_is("stream_ended");
+        self.report(&host, &mut state);
+        self.event(&host, &mut state, json!({"type": "process_exited", "exit_code": null, "signal": "SIGKILL"}));
+    }
+
+    /// The host whose process goes by `process_id` closes every connection to it and lives on, as
+    /// the host closes a connection whose frame it refuses.
+    pub fn cut_connections(&self, process_id: u32) {
+        if let Some(host) = self.host(process_id) {
+            lock(&host.state).wire.cut();
+        }
+    }
+
+    /// The host whose process goes by `process_id` stops where it is, as SIGSTOP stops it: it
+    /// reads, answers and says nothing more, and only a kill ends it.
+    pub fn freeze(&self, process_id: u32) {
+        let Some(host) = self.host(process_id) else { return };
+        host.freeze();
+        if let Some(served) = lock(&host.state).doubled.clone() {
+            served.freeze();
+        }
+    }
+
+    /// The frozen host whose process goes by `process_id` goes on, as SIGCONT resumes it.
+    pub fn thaw(&self, process_id: u32) {
+        let Some(host) = self.host(process_id) else { return };
+        host.thaw();
+        if let Some(served) = lock(&host.state).doubled.clone() {
+            served.thaw();
+        }
+    }
+
+    /// Every native Claude a host starts from now on exits as soon as it is handed a prompt.
+    pub fn end_on_first_prompt(&self) {
+        lock(&self.0.world).ends_on_first_prompt = true;
+    }
+
+    /// The completion of the last wake a new session answers waits from now on until
+    /// `release_completion`.
+    pub fn hold_completion(&self) {
+        lock(&self.0.world).completion_gate = true;
+    }
+
+    /// Every completion `hold_completion` kept is written.
+    pub fn release_completion(&self) {
+        lock(&self.0.world).completion_gate = false;
+        let hosts = lock(&self.0.hosts).clone();
+        for host in hosts {
+            let mut state = lock(&host.state);
+            for input in std::mem::take(&mut state.held_completion) {
+                self.lifecycle(&host, &mut state, &input, "completed");
+            }
+        }
+    }
+
+    /// The next `failures` runs of `claude --version` fail before the next one answers.
+    pub fn fail_version(&self, failures: u32) {
+        lock(&self.0.world).version_failures = failures;
+    }
+
     /// Ends every host still running: nothing a test started outlives it.
     pub fn end_all(&self) {
         let hosts = lock(&self.0.hosts).clone();
@@ -952,6 +1047,9 @@ impl ClaudeModel {
         if turns == Turns::Ignored {
             return;
         }
+        if lock(&self.0.world).ends_on_first_prompt {
+            return self.exit_on_prompt(host, state);
+        }
         lock(&self.0.prompts).push(prompt.clone());
         self.tick();
         *lock(&self.0.sessions).entry(host.session.to_lowercase()).or_default() += 1;
@@ -960,6 +1058,17 @@ impl ClaudeModel {
             Turns::Answered => self.answer(host, state, input, &prompt),
             Turns::Ignored => {}
         }
+    }
+
+    /// The native Claude exits at once on the prompt it was handed: the SDK's stream ends with no
+    /// result for it, as the host reports it, and then the process's exit.
+    fn exit_on_prompt(&self, host: &Host, state: &mut State) {
+        state.native_ended = true;
+        let details = json!({"unresolved_input_ids": state.wire.session.outstanding.clone()});
+        self.event(host, state, json!({"type": "sdk", "kind": "diagnostic", "native": {}, "payload": details, "failures": [{"surface": "iterator", "code": "eof_without_result", "details": details}]}));
+        state.wire.session.native_is("stream_ended");
+        self.report(host, state);
+        self.event(host, state, json!({"type": "process_exited", "exit_code": 0, "signal": null}));
     }
 
     /// The input opens a turn when none runs, and waits in Claude's queue when one does. A turn the
@@ -1022,6 +1131,11 @@ impl ClaudeModel {
             }
         }
         if wake {
+            if !host.resumes && last_wake(prompt) && lock(&self.0.world).completion_gate {
+                self.conclude_with_completions(host, state, &input, &taken, json!({}), false);
+                state.held_completion = taken;
+                return;
+            }
             return self.conclude(host, state, &input, &taken);
         }
         if taken.len() == 1 && let Some(said) = decision_scenario(prompt) {
@@ -1049,6 +1163,7 @@ impl ClaudeModel {
             }
             _ if prompt.ends_with("rate-limited-twice") => self.limited_twice(host, state, taken),
             _ if !resumed && (prompt.ends_with("unread") || prompt.ends_with("stall-before-starting")) => state.turn = Some(taken),
+            _ if prompt.contains("stall-while-held") => state.turn = Some(taken),
             _ if !resumed && prompt.ends_with("running-then-silent") => {
                 let running = self.uuid();
                 self.emit(host, state, "status", json!({"type": "system", "subtype": "session_state_changed", "state": "running", "session_id": session, "uuid": running}));
@@ -1086,10 +1201,30 @@ impl ClaudeModel {
             "huge-tool-result" => {
                 self.consume(host, state, &input, &taken, json!({"type": "tool_use", "id": "toolu_fixture_huge", "name": "Bash", "input": {"command": "cat huge.log"}}));
                 let (uuid, output) = (self.uuid(), "x".repeat(5 * 1024 * 1024));
-                self.emit(host, state, "message", json!({"type": "user", "session_id": session, "uuid": uuid, "parent_tool_use_id": null,
+                let huge = |output: &str| json!({"type": "user", "session_id": session, "uuid": uuid, "parent_tool_use_id": null,
                     "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_fixture_huge", "content": output}]},
-                    "tool_use_result": {"stdout": output, "stderr": "", "interrupted": false}}));
+                    "tool_use_result": {"stdout": output, "stderr": "", "interrupted": false}});
+                let original = huge(&output);
+                self.emit_shrunk(host, state, "message", huge(&output[..FIRST_SHRINK_TEXT]), &original);
                 self.conclude(host, state, &input, &taken);
+            }
+            "ignore-interrupt" => {
+                state.stubborn = true;
+                self.consume(host, state, &input, &taken, consumed);
+                state.turn = Some(taken);
+            }
+            "foreground-command" | "foreground-command-hold" => {
+                self.consume(host, state, &input, &taken, json!({"type": "tool_use", "id": "toolu_fixture_foreground", "name": "Bash", "input": {"command": "sleep 4"}}));
+                let (task, started) = (format!("fixture-foreground-{}", self.uuid()), self.uuid());
+                self.emit(host, state, "task", json!({"type": "system", "subtype": "task_started", "task_id": task, "tool_use_id": "toolu_fixture_foreground",
+                    "description": "sleep 4", "task_type": "local_bash", "is_backgrounded": false, "uuid": started, "session_id": session}));
+                state.foreground = Some(task);
+                if prompt == "foreground-command" {
+                    self.foreground_ended(host, state, "completed");
+                    self.conclude(host, state, &input, &taken);
+                } else {
+                    state.turn = Some(taken);
+                }
             }
             _ if prompt.starts_with("bulky:") => {
                 for _ in 0..prompt["bulky:".len()..].parse::<usize>().unwrap_or_default() {
@@ -1310,11 +1445,19 @@ impl ClaudeModel {
 
     /// The turn ends as `conclude` ends it, its result saying what each model used.
     fn conclude_with(&self, host: &Host, state: &mut State, input: &str, taken: &[String], model_usage: Value) {
+        self.conclude_with_completions(host, state, input, taken, model_usage, true);
+    }
+
+    /// The turn's result, and the completion of every input it took when `completed`.
+    fn conclude_with_completions(&self, host: &Host, state: &mut State, input: &str, taken: &[String], model_usage: Value, completed: bool) {
         let session = host.session.to_lowercase();
         let result = self.uuid();
         self.emit(host, state, "result", json!({"type": "result", "subtype": "success", "is_error": false, "session_id": session, "uuid": result,
             "duration_ms": 0, "duration_api_ms": 0, "num_turns": 1, "total_cost_usd": 0, "usage": {}, "modelUsage": model_usage, "permission_denials": [],
             "user_message_uuid": input, "result": "Fixture result", "terminal_reason": "completed", "user_message_uuids": taken}));
+        if !completed {
+            return;
+        }
         for input in taken {
             let completed = self.uuid();
             self.emit(host, state, "status", json!({"type": "command_lifecycle", "command_uuid": input, "state": "completed", "session_id": session, "uuid": completed}));
@@ -1588,6 +1731,28 @@ impl ClaudeModel {
         }
     }
 
+    /// Journals `shrunk`, the SDK message `original` too large to frame cut down as the host cuts
+    /// it (`agent-host/frame.ts`'s `fitObservation`), with the evidence of what it was.
+    fn emit_shrunk(&self, host: &Host, state: &mut State, kind: &str, shrunk: Value, original: &Value) {
+        use sha2::Digest as _;
+        let bytes = original.to_string().into_bytes();
+        let sha256: String = sha2::Sha256::digest(&bytes).iter().map(|byte| format!("{byte:02x}")).collect();
+        let mut failures = failures(&shrunk);
+        failures.push(json!({"surface": "transport", "code": "truncated_sdk_message", "details": {"bytes": bytes.len(), "sha256": sha256, "reason": "size"}}));
+        let observation = json!({"type": "sdk", "kind": kind, "native": native_ids(&shrunk), "payload": shrunk.clone(), "failures": failures});
+        self.event(host, state, observation);
+        read_message(&mut state.wire.session, &shrunk);
+        self.report(host, state);
+    }
+
+    /// The foreground command Claude Code tracked as the turn's work ends with `status`.
+    fn foreground_ended(&self, host: &Host, state: &mut State, status: &str) {
+        let Some(task) = state.foreground.take() else { return };
+        let uuid = self.uuid();
+        self.emit(host, state, "task", json!({"type": "system", "subtype": "task_notification", "task_id": task, "tool_use_id": "toolu_fixture_foreground",
+            "status": status, "output_file": "fixture-output", "summary": "sleep 4", "uuid": uuid, "session_id": host.session.to_lowercase()}));
+    }
+
     /// Journals the host's state when it differs from the last one it reported.
     fn report(&self, host: &Host, state: &mut State) {
         let decisions = host_transport::Model::open_decisions(self, &state.play);
@@ -1665,6 +1830,10 @@ impl ClaudeModel {
                 self.emit(host, state, "control_result", json!({"control": "mcp_status", "command_id": id, "servers": [{"name": "fixture", "status": "connected"}]}));
                 return answered(state, Ok(()));
             }
+            Action::ForceStop if state.stubborn => {
+                self.killed_after_sigterm(host, state);
+                return answered(state, Ok(()));
+            }
             _ => answered(state, Ok(())),
         }
         let starts = matches!(command.action, Action::Start { .. });
@@ -1682,6 +1851,12 @@ impl ClaudeModel {
                     lock(&self.0.controls).push(json!({"subtype": "interrupt"}));
                 }
                 self.withdraw(host, state, matches!(command.action, Action::Interrupt));
+                if matches!(command.action, Action::Interrupt) {
+                    if state.stubborn {
+                        return;
+                    }
+                    self.foreground_ended(host, state, "stopped");
+                }
                 self.abort_turn(host, state);
                 if !matches!(command.action, Action::Interrupt) {
                     state.queued.clear();
@@ -1693,14 +1868,33 @@ impl ClaudeModel {
         }
     }
 
+    /// A force stop of a Claude that ignores SIGTERM: the host closes the session, and SIGKILL ends
+    /// Claude in the middle of its turn, which writes no result; the host closes once the daemon
+    /// read the exit.
+    fn killed_after_sigterm(&self, host: &Host, state: &mut State) {
+        self.withdraw(host, state, false);
+        state.turn = None;
+        state.queued.clear();
+        state.native_ended = true;
+        state.wire.session.native_is("stream_ended");
+        self.report(host, state);
+        self.event(host, state, json!({"type": "process_exited", "exit_code": null, "signal": "SIGKILL"}));
+        state.wire.closing = true;
+    }
+
     /// How the hosts react from now on to a stop that interrupts Claude's turn first.
     pub fn set_interrupted(&self, interrupted: Interrupted) {
         lock(&self.0.world).interrupted = interrupted;
     }
 
-    /// The host `served` runs as was asked to stop after interrupting its turn.
+    /// The host `served` runs as was asked to stop after interrupting its turn: unless it ignores
+    /// the signal, it sends Claude's open turn the interrupt control first, as the host's
+    /// `interruptTurn` does.
     fn interrupted(&self, served: &Served, stop: Stop) {
         let reaction = lock(&self.0.world).interrupted;
+        if reaction != Interrupted::Ignores && let Some(host) = self.host(served.process_id()) && lock(&host.state).wire.session.turn_open {
+            lock(&self.0.controls).push(json!({"subtype": "interrupt"}));
+        }
         match reaction {
             Interrupted::Ends => served.end(stop.status()),
             Interrupted::Ignores => {}
@@ -1803,6 +1997,14 @@ impl ClaudeModel {
             };
             return answer(json!({"plan": "max", "rate_limits_available": true, "windows": [session, week]}));
         }
+        if args == ["--version"] {
+            let mut world = lock(&self.0.world);
+            if world.version_failures > 0 {
+                world.version_failures -= 1;
+                return Ok(ProbeOutput { success: false, stdout: Vec::new(), stderr: Vec::new() });
+            }
+            return Ok(ProbeOutput { success: true, stdout: format!("{VERSION}\n").into_bytes(), stderr: Vec::new() });
+        }
         if args.iter().any(|arg| arg == "--model-probe") {
             let window = lock(&self.0.world).context_window;
             return answer(json!({"native_default": MODEL, "models": [{"model": MODEL, "display_name": "Demo model", "reasoning_efforts": ["high"],
@@ -1830,6 +2032,13 @@ struct Responded {
 fn decision_scenario(prompt: &str) -> Option<&str> {
     let said = if prompt.starts_with("[From ") { prompt.split_once("] ")?.1 } else { prompt };
     said.strip_prefix("decide:")
+}
+
+/// Whether `prompt` is the last wake Alondra sends a node, as the fake native Claude reads it: one
+/// ending `reminder N of N.`.
+fn last_wake(prompt: &str) -> bool {
+    let Some((_, counted)) = prompt.strip_suffix('.').and_then(|prompt| prompt.rsplit_once("reminder ")) else { return false };
+    counted.split_once(" of ").is_some_and(|(sent, of)| sent == of && !sent.is_empty() && sent.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
 /// What the host reports as failed in an SDK message, as its classifier does.

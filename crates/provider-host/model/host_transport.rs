@@ -492,6 +492,11 @@ impl<P> Host<P> {
         self.frozen.store(true, Ordering::SeqCst);
     }
 
+    /// The host's process goes on, as SIGCONT resumes it.
+    pub fn thaw(&self) {
+        self.frozen.store(false, Ordering::SeqCst);
+    }
+
     pub fn frozen(&self) -> bool {
         self.frozen.load(Ordering::SeqCst)
     }
