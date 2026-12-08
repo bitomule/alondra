@@ -455,8 +455,9 @@ async fn a_task_that_never_finished_a_turn_starts_a_new_session_from_its_records
     assert!(last["resume"].is_null() && last["session"].as_str() != Some(session.as_str()), "a new session, not the one that cannot open: {starts:?}");
     assert!(starts.iter().skip(1).all(|start| start["resume"].as_str() != Some(session.as_str())), "no host resumes it: {starts:?}");
     let prompts = slice.prompts();
-    let (handover, _) = prompts.last().unwrap().split_once("Current input:\n").expect("the handover comes before the input");
+    let (handover, mission) = prompts.last().unwrap().split_once("Current input:\n").expect("the handover comes before the input");
     assert!(handover.contains("Alondra task context") && handover.contains("task-records.md"), "the new session starts from the task's records: {prompts:?}");
+    assert!(mission.ends_with("consume-and-hold"), "the first input is the mission the first host was given: {mission}");
 }
 
 // spec: session-recovery.launch-check/never-resumes-blind
