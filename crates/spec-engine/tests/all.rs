@@ -8,6 +8,7 @@ mod fingerprints;
 mod ledger;
 mod ledger_format;
 mod ledger_merge;
+mod lint;
 mod markers;
 mod packet;
 mod parts;

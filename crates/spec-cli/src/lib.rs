@@ -5,6 +5,7 @@
 mod i18n;
 mod help;
 mod history;
+mod lint;
 mod replay;
 
 #[cfg(test)]
@@ -22,7 +23,7 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TryRecvError, sync_channel};
 use std::time::{Duration, Instant};
 
-use alondra_spec_engine::{Code, Entry, Evidence, Files, Kind, Problem, Project, Report, ReportStatus, State, Verdict, join_entries, load, read_results, read_settings};
+use alondra_spec_engine::{Code, Entry, Evidence, Files, Kind, LintLimits, Problem, Project, Report, ReportStatus, State, Verdict, join_entries, load, read_results, read_settings};
 use anyhow::{Context, Result, bail};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 
@@ -53,6 +54,16 @@ pub enum SpecCmd {
         range: Option<String>,
         #[arg(long, num_args = 2, value_names = ["OURS", "THEIRS"], help = tr!("Replay the merge of two revisions instead", "Reproduce en su lugar la mezcla de dos revisiones"))]
         merge: Option<Vec<String>>,
+    },
+    #[command(about = tr!("Report where specs make validations collide; it runs nothing and writes nothing", "Informa de dónde las specs hacen chocar validaciones; no ejecuta ni escribe nada"),
+        long_about = tr!("Read the specs offline and warn where a validation rests on more than it is about, so unrelated changes re-open it: suites of a component that owns more files than the limit, files two components own, judgments with no evidence pattern, long documents a component rests on whole, dependencies on a whole component, and files many components name as an input. Each warning is `path:line: rule: subject: message`. It exits with 0 whatever it finds and 2 when the specs cannot be read.", "Lee las specs sin conexión y avisa donde una validación se apoya en más de aquello de lo que trata, de modo que cambios ajenos la reabren: suites de un componente que posee más archivos que el límite, archivos que poseen dos componentes, juicios sin patrón de evidencia, documentos largos en los que un componente se apoya enteros, dependencias de un componente entero y archivos que muchos componentes nombran como entrada. Cada aviso es `ruta:línea: regla: sujeto: mensaje`. Sale con 0 encuentre lo que encuentre y con 2 si las specs no se pueden leer."))]
+    Lint {
+        #[arg(long, value_name = "N", default_value_t = LintLimits::default().owned_files, help = tr!("The files a component may own before its suites are catch-alls", "Los archivos que puede poseer un componente antes de que sus suites lo abarquen todo"))]
+        max_owned_files: usize,
+        #[arg(long, value_name = "N", default_value_t = LintLimits::default().document_lines, help = tr!("The lines a document may have before resting on it whole is reported", "Las líneas que puede tener un documento antes de avisar de que se apoyan en él entero"))]
+        max_document_lines: usize,
+        #[arg(long, value_name = "N", default_value_t = LintLimits::default().shared_inputs, help = tr!("The components that may name one file as an input before it is a global input", "Los componentes que pueden nombrar un archivo como entrada antes de que sea una entrada global"))]
+        max_shared_inputs: usize,
     },
     #[command(about = tr!("Run the suites of a component and record the ones that end well", "Ejecuta las suites de un componente y registra las que terminan bien"))]
     Run {
@@ -236,6 +247,11 @@ fn run_with(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out: 
         SpecCmd::Validate { .. } | SpecCmd::Replay { .. } | SpecCmd::MergeLedger { .. } | SpecCmd::RegisterMergeDriver { .. } => Ok(CLEAN),
         SpecCmd::Run { component, suite } => run_suites(&checkout.root, &project, &component, suite.as_deref(), out),
         SpecCmd::Record { subject, kind, verdict, evidence } => record(&checkout.root, &project, &subject, kind, verdict, &evidence, out),
+        SpecCmd::Lint { max_owned_files, max_document_lines, max_shared_inputs } => {
+            let limits = LintLimits { owned_files: max_owned_files, document_lines: max_document_lines, shared_inputs: max_shared_inputs };
+            lint::lint(&project, &checkout, &limits, json, out)?;
+            Ok(CLEAN)
+        }
         SpecCmd::List => {
             writeln!(out, "{}", project.listing())?;
             Ok(CLEAN)
@@ -609,5 +625,7 @@ fn write_entry(root: &Path, entry: &Entry) -> Result<bool> {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod lint_tests;
 #[cfg(test)]
 mod replay_tests;

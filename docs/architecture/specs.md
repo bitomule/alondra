@@ -333,6 +333,7 @@ otherwise. Problems are ordered by path, line and code.
 ```
 alondra spec validate [--json] [--junit <file>] [--why]   0 clean, 1 pending, 2 unreadable
 alondra spec replay <from>..<to> | --merge <ours> <theirs> [--json]
+alondra spec lint [--json] [--max-owned-files <n>] [--max-document-lines <n>] [--max-shared-inputs <n>]   0 read, 2 unreadable
 alondra spec run <component> [--suite <id>]         0 recorded, 1 a suite failed, 2 not runnable
 alondra spec record <subject> --kind adequate|judged|reference --verdict met|unmet [--evidence <file>]...
 alondra spec list
@@ -376,6 +377,25 @@ closing line at its own indentation. The adequacy fingerprint still takes the wh
 function only decides whether a change of that file was direct. A merge's re-open is direct only
 when it is direct against each side that holds the validation. Whether a scenario passes is counted
 as re-opened with the suites that hold its tests, direct when one of them was re-opened directly.
+
+### Where validations collide
+
+`lint` reads the specs offline and warns where a validation rests on more than it is about, so
+that work elsewhere re-opens it. Each warning is `path:line: rule: subject: message`; `--json`
+prints the limits and the findings. Warnings never fail it: it ends with 0, and with 2 only when the
+specs cannot be read.
+
+| Rule | Warns about |
+|---|---|
+| `catch_all_suite` | each suite of a component that owns more files than `--max-owned-files` (300): every one of them re-opens it |
+| `shared_ownership` | files the `owns` of two or more components match, once for each set of owners |
+| `whole_component_judgment` | a judged scenario with no `@evidence` pattern, which rests on its whole component |
+| `whole_document` | a document (`.md`, `.markdown`, `.txt`, `.rst`, `.adoc`) longer than `--max-document-lines` (1000) that a component owns or names as an input whole |
+| `whole_component_dependency` | each `depends_on`, which rests on the whole of the other component |
+| `undeclared_global_input` | a file the `inputs` of `--max-shared-inputs` (3) or more components name |
+
+A suite whose tests assert that the whole ledger is validated is not detected: telling it apart
+needs the files a suite's tests read, which the specs do not declare yet.
 
 `run` executes each command of the plan without a shell, from the root of the repository, in a
 process group of its own. At its time limit every process of that group is stopped, and so is it
