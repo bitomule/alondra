@@ -1001,6 +1001,7 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
         .map_err(failed("reserving the next owner"))?;
     domain.owner_reserved();
     let mut reserved = domain.take_seals(&task, &agent);
+    domain.permits_reserved();
     let grant = reserved.owners.pop().ok_or_else(|| Failed::new("the reservation issued no owner grant".into()))?;
     let owner_generation = grant.generation();
     let stamp = adoption.stamp;
@@ -1013,7 +1014,9 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
     let on_account = &on_account_provider(&*domain, backend, provider_of(&*domain, grant.binding())?, &account_of(grant.binding()))?;
     let mut worker = Worker::configured(&*domain, grant.binding().clone(), configuration(&*domain, on_account, grant.binding(), &adoption.directory, stamp.instance().as_str(), false, profile)?)?;
     let (adapter_state, _) = domain.own(scope.clone(), |owner| owner.adapter_state(&grant)).map_err(failed("reading the provider state"))?;
-    domain.take_seals(&task, &agent);
+    let arrived = domain.take_seals(&task, &agent);
+    reserved.permits.extend(arrived.permits);
+    reserved.control_permits.extend(arrived.control_permits);
     let commands: Vec<&[u8]> = adoption.receipt_candidates.iter().map(|candidate| candidate.command.as_slice()).collect();
     let retain = |proofs: Vec<alondra_provider_contract::HandoffProof>| -> Result<(), Failed> {
         if proofs.is_empty() { return Ok(()) }
@@ -3134,6 +3137,7 @@ pub struct Owners {
     /// The tasks whose owner panics the next time it steps, as a fault in the owner's own code does.
     panics: Mutex<BTreeSet<TaskId>>,
     after_owner_reserved: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    after_permits_reserved: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     before_replacement: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     while_owners_stop: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     takeover_waits: Mutex<Option<Box<dyn FnMut() + Send>>>,
@@ -3202,6 +3206,11 @@ pub trait SdkOwners {
     /// Runs `hook` once, as the next stop of every owner has joined the takeovers under way and
     /// not yet stopped the owners.
     fn while_owners_stop(&self, hook: impl FnOnce() + Send + 'static);
+
+    /// Runs `hook` once, as the next takeover has taken the permits issued so far and not yet set up its owner.
+    fn after_permits_reserved(&self, hook: impl FnOnce() + Send + 'static);
+
+    fn permits_reserved(&self);
 
     fn owner_reserved(&self);
 
@@ -3346,6 +3355,17 @@ impl<R: alondra_engine_ports::Runtime + ?Sized> SdkOwners for R {
 
     fn while_owners_stop(&self, hook: impl FnOnce() + Send + 'static) {
         *self.sdk_owners().while_owners_stop.lock_or_recover("the owners stop hook") = Some(Box::new(hook));
+    }
+
+    fn after_permits_reserved(&self, hook: impl FnOnce() + Send + 'static) {
+        *self.sdk_owners().after_permits_reserved.lock_or_recover("the permits reserved hook") = Some(Box::new(hook));
+    }
+
+    fn permits_reserved(&self) {
+        let hook = self.sdk_owners().after_permits_reserved.lock_or_recover("the permits reserved hook").take();
+        if let Some(hook) = hook {
+            hook();
+        }
     }
 
     fn owner_reserved(&self) {
