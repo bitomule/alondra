@@ -13,7 +13,7 @@ Feature: What the close rules may reach
     Then none of them is used
 
   @id:depends-on-no-component @boundary:dependencies
-  Scenario: The component depends on no other component
+  Scenario: The component depends only on session-recovery
     Given the boundary of "task-close"
     When the components it depends on are listed
-    Then the list is empty
+    Then the list is "session-recovery"

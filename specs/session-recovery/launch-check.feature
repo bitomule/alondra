@@ -79,10 +79,10 @@ Feature: A session is resumed only when its folder and its transcript are there
     And <outcome>
 
     Examples:
-      | situation                                         | outcome                                                                        |
-      | "t1" never finished a turn                        | the host starts a new session whose first input is the task's mission          |
-      | a change of "t1"'s session is already under way   | the host launches only once that change ends, in the session it leaves         |
-      | an earlier new session of "t1" was aborted        | the host starts a new session with the handover                                |
+      | situation                                         | outcome                                                                                          |
+      | "t1" never finished a turn                        | the host starts a new session that starts from the handover, whose records file holds the mission |
+      | a change of "t1"'s session is already under way   | the host launches only once that change ends, in the session it leaves                           |
+      | an earlier new session of "t1" was aborted        | the host starts a new session with the handover                                                  |
 
   @id:every-launch-checks
   Scenario Outline: Every way a host launches runs the check
