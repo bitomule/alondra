@@ -9,6 +9,7 @@ use alondra_store_sqlite::testing::{execute, save_journal};
 use rusqlite::{Transaction, TransactionBehavior, params};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 /// The number the ids of what a HOME's tasks did start from: far above any revision a test commits at,
 /// as the ids the domain makes are numbered by revision.
@@ -108,6 +109,23 @@ impl Home {
         fill(&mut store, shape);
         drop(store);
         home
+    }
+
+    /// A HOME of the shape of `REALISTIC`, as a copy of one built the first time any check asks for it:
+    /// building it writes about 400,000 journal events and 240,000 saved outputs, and the checks that
+    /// need one only read it or change their own copy. The built one is removed when the process ends.
+    pub fn realistic() -> Self {
+        static BUILT: OnceLock<Home> = OnceLock::new();
+        extern "C" fn remove_built() {
+            if let Some(parent) = BUILT.get().and_then(|home| home.path().parent()) {
+                let _ = std::fs::remove_dir_all(parent);
+            }
+        }
+        BUILT.get_or_init(|| {
+            let home = Home::built(&REALISTIC);
+            unsafe { libc::atexit(remove_built) };
+            home
+        }).copy()
     }
 
     /// Another HOME holding the same database.

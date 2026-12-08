@@ -160,6 +160,14 @@ async fn a_user_message_saved_before_removal_keeps_the_task_and_session_open() {
 }
 
 #[tokio::test]
+async fn the_closer_owes_nothing_until_a_task_is_due_to_be_closed() {
+    let working = Rig::undelivered(Some(Duration::ZERO));
+    assert!(owes_nothing(&*working.domain), "a task still working is not due, so the closer waits for a change or the slow tick");
+    let closing = Rig::new(Some(Duration::ZERO));
+    assert!(!owes_nothing(&*closing.domain), "an accepted task whose node is cleaning up is due, so the closer looks again at its own tick");
+}
+
+#[tokio::test]
 async fn a_user_message_racing_after_removal_begins_is_explicitly_refused() {
     let rig = Rig::new(Some(Duration::ZERO));
     rig.confirm();
