@@ -51,7 +51,7 @@ impl Usage {
 }
 
 impl OrchestratorEngine for Engine {
-    fn select_account(&self, runtime: &dyn Runtime, _: &Path, intent: &TaskSelection, now: Millis) -> Result<SelectionDecision, DomainError> {
+    fn select_account(&self, runtime: &dyn Runtime, _: &Path, intent: &TaskSelection, _: Option<&AccountKey>, now: Millis) -> Result<SelectionDecision, DomainError> {
         let state = runtime.state();
         let eligible = alondra_core::usage::eligible_account_keys(&state.account_order, &state.accounts, &state.account_usage, now);
         if eligible.is_empty() {

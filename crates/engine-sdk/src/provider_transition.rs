@@ -548,7 +548,7 @@ fn current_target_model(domain:&dyn Runtime,plan:&Plan)->Result<ModelSelection,D
 /// The refusals of a new role's start that last only until an account has quota or a session again,
 /// and its models were read again: the change of role waits for one, as an automatic launch does, and
 /// tries again on the next look.
-const WAITS_FOR_ACCOUNT:[&str;3]=["account_unavailable","account_check_in_progress","model_catalog_unavailable"];
+const WAITS_FOR_ACCOUNT:[&str;4]=["account_unavailable","account_signed_out","account_check_in_progress","model_catalog_unavailable"];
 /// The refusals the start of a moved task or of a new role gets again however often it is tried: its context does not
 /// fit the destination, its model is no longer offered there, or the account cannot take it until
 /// the user acts.

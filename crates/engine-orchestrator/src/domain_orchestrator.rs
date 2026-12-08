@@ -532,7 +532,9 @@ impl Executor {
         if runtime.active_run.is_some() || runtime.retry_at.is_some_and(|at| at > now) {
             return Ok(());
         }
-        let selection = match crate::orchestrator_provider::selection(&*self.domain, &self.home, now) {
+        let conversation = runtime.conversation.as_ref().and_then(|conversation| alondra_core::accounts::AccountId::parse(&conversation.account).ok()
+            .map(|account| alondra_core::accounts::AccountKey::new(conversation.provider, account)));
+        let selection = match crate::orchestrator_provider::selection(&*self.domain, &self.home, conversation.as_ref(), now) {
             Ok(selection) => selection,
             Err(error) => {
                 if self.domain.engine().account_wait().wait_for(&error.message) { log!("orchestrator waits for account/model selection: {}", error.message); }
@@ -2247,7 +2249,7 @@ mod tests {
     fn a_native_billing_change_cannot_turn_a_selected_batch_into_automatic_paid_use() {
         let f=fixture();
         let domain=&f.executor.domain;
-        let selected=crate::orchestrator_provider::selection(&**domain,&f.executor.home,now_millis()).unwrap();
+        let selected=crate::orchestrator_provider::selection(&**domain,&f.executor.home,None,now_millis()).unwrap();
         let before=domain.state();
         let mut accounts=before.accounts.clone();
         accounts[0].billing=alondra_core::accounts::AccountBilling::PayPerUse;
