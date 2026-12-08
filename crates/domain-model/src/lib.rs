@@ -30,6 +30,7 @@ mod problem_card_tests;
 #[path = "moved_task_start_tests.rs"]
 mod moved_task_start_tests;
 mod journal;
+pub mod journal_summary;
 mod persistent_map;
 mod lifecycle;
 pub mod measure;

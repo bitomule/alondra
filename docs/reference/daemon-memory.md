@@ -35,3 +35,15 @@ The output of each tool a node runs is saved as the context a reopened or contin
 from. Seven days after a task was last done or cancelled, the retention pass deletes its saved
 outputs and the store gives their space back to the disk. A running task, also a reopened one,
 keeps all of its own.
+
+## How an ended task's journal is summarized
+<!-- section: daemon-memory.history-summary-overview explains: daemon-memory.history-summary, decision:ended-journals-are-summarized -->
+
+Thirty days after a task was last done or cancelled, the retention pass replaces its journal of
+lifecycle events with a summary: where its lifecycle ended, the revision it reached, and the few
+records read again later (the nodes and executions it ran on, the questions it kept, the doubts it
+resent, the last failure its crash report explains). Its history of states and their times, its
+metrics and its lasting record live elsewhere and stay as they were. Reopening a summarized task
+starts from the summary and goes on with the next revision; when it ends again, its summary is
+renewed 30 days later. The store refuses to delete any event no summary covers, and the space the
+events took is given back to the disk.

@@ -7,4 +7,6 @@ pub struct Retained {
     pub compacted: usize,
     /// Ended tasks folded into their metrics.
     pub folded: usize,
+    /// Ended tasks whose journal was summarized, and the events the summaries replaced.
+    pub summarized: (usize, usize),
 }

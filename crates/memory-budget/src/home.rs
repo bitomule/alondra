@@ -136,6 +136,7 @@ pub fn record_state(connection: &rusqlite::Connection, task: &str, state: &str, 
         .execute("INSERT INTO command_audit(revision,actor,command_id,data_epoch,command,at) VALUES(?1,'system',?2,?3,'{}',?4)", params![revision, command, epoch, at])
         .unwrap();
     connection.execute("INSERT INTO task_history(revision,task_id,state,summary) VALUES(?1,?2,?3,'')", params![revision, task, state]).unwrap();
+    connection.execute("UPDATE domain_meta SET revision=max(revision,?1) WHERE singleton=1", [revision]).unwrap();
 }
 
 /// The request and the agent every task of the HOME belongs to.

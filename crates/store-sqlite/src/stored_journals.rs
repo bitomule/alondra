@@ -30,8 +30,7 @@ impl JournalSource for StoredJournals {
         let stored = alondra_store::read_task_journal::<_, anyhow::Error>(&connection, &scope, task, |lifecycle, event, texts| Ok(record_for(lifecycle, event, texts)?))
             .map_err(|error| fail(format!("{error:#}")))?
             .ok_or_else(|| fail("it has no events".into()))?;
-        let mut records = Vec::with_capacity(stored.entries.len() + 1);
-        records.push(LifecycleRecord::Planned { input: stored.initial.as_str().into() });
+        let mut records = alondra_domain_model::journal_summary::first_records(task, &stored.initial, stored.summary.as_ref().map(|summary| summary.kept.as_str()))?;
         records.extend(stored.entries);
         Ok(records)
     }

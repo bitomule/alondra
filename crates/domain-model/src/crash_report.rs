@@ -11,6 +11,10 @@ pub enum ReportedFailure {
 }
 
 impl ReportedFailure {
+    /// The failure `word` names.
+    pub fn named(word: &str) -> Option<Self> {
+        [Self::SessionEnded, Self::MessageNotDelivered, Self::NotResumed].into_iter().find(|failure| failure.word() == word)
+    }
     /// The kind of failure as `alondra report send --kind` names it.
     pub fn word(self) -> &'static str {
         match self {
@@ -46,6 +50,10 @@ impl DomainState {
         };
         for record in journal {
             match record {
+                LifecycleRecord::Summarized { failure: summarized, .. } => {
+                    failure = summarized.as_deref().and_then(ReportedFailure::named);
+                    continue;
+                }
                 LifecycleRecord::Paused { card, .. } if self.interactions.get(card).is_some_and(|card| matches!(card.system_card, Some(SystemCard::NodePause { pause: NodePauseKind::User, .. }))) => paused = true,
                 LifecycleRecord::Resumed { .. } | LifecycleRecord::PauseEnded { .. } => paused = false,
                 LifecycleRecord::HostEnded { .. } if paused => continue,

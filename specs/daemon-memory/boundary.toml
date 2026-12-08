@@ -9,6 +9,10 @@ inputs = [
   "crates/store-sqlite/src/retention.rs",
   "crates/domain-model/src/journal.rs",
   "crates/domain-model/src/model.rs",
+  "crates/domain/src/lifecycle.rs",
+  "crates/store/src/persistence.rs",
+  "crates/store/src/schema.sql",
+  "crates/store-sqlite/src/stored_journals.rs",
 ]
 depends_on = []
 

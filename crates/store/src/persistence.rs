@@ -28,7 +28,8 @@ pub(super) fn replay<T, E: From<Error>>(
     known: &mut KnownInputs,
     mut read: impl FnMut(&TaskLifecycle, &Event) -> std::result::Result<T, E>,
 ) -> std::result::Result<(TaskLifecycle, Vec<T>), E> {
-    let mut replay = Replay::start(connection, task.clone(), initial, std::mem::take(known))?;
+    let base = crate::history_summary::base(connection, task)?.map(|(lifecycle, _)| lifecycle);
+    let mut replay = Replay::start(connection, task.clone(), initial, base, std::mem::take(known))?;
     let mut statement = connection
         .prepare_cached("SELECT revision,event FROM lifecycle_events WHERE task_id=?1 ORDER BY revision")
         .map_err(Error::from)?;
@@ -52,8 +53,14 @@ pub(super) struct Replay<T> {
 }
 
 impl<T> Replay<T> {
-    pub(super) fn start(connection: &Connection, task: TaskId, initial: InputId, mut known: KnownInputs) -> Result<Self> {
-        let aggregate = TaskLifecycle::planned(task, initial)?;
+    /// A replay from `base`, the lifecycle a summary of the task's earlier events keeps, or from
+    /// the planned task when it has none.
+    pub(super) fn start(connection: &Connection, task: TaskId, initial: InputId, base: Option<TaskLifecycle>, mut known: KnownInputs) -> Result<Self> {
+        let aggregate = match base {
+            Some(base) if *base.task() == task => base,
+            Some(_) => return Err(Error::journal(&task, 0, None, "SummaryTask", None)),
+            None => TaskLifecycle::planned(task, initial)?,
+        };
         known.require(connection, &aggregate)?;
         Ok(Self { aggregate, entries: vec![], known })
     }
@@ -116,12 +123,15 @@ pub(super) fn revalidate(
     if stored != initial.as_str() {
         return Err(Error::journal(aggregate.task(), aggregate.revision(), None, "InitialInput", None));
     }
+    let summarized: Revision = connection
+        .prepare_cached("SELECT coalesce(max(revision),0) FROM lifecycle_summaries WHERE task_id=?1")?
+        .query_row(params![aggregate.task().0], |row| crate::read_number(row, 0))?;
     let (events, last): (Revision, Revision) = connection.query_row(
-        "SELECT count(*),coalesce(max(revision),0) FROM lifecycle_events WHERE task_id=?1",
-        params![aggregate.task().0],
+        "SELECT count(*),coalesce(max(revision),?2) FROM lifecycle_events WHERE task_id=?1",
+        params![aggregate.task().0, crate::sql_number(summarized)?],
         |row| Ok((crate::read_number(row, 0)?, crate::read_number(row, 1)?)),
     )?;
-    if aggregate.revision() != revision || (events, last) != (revision, revision) {
+    if aggregate.revision() != revision || revision < summarized || (events, last) != (revision - summarized, revision) {
         return Err(Error::journal(aggregate.task(), aggregate.revision(), None, "JournalHead", None));
     }
     known.require(connection, aggregate)?;

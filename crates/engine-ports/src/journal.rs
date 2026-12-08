@@ -150,6 +150,9 @@ pub trait Journal: Send {
     fn finish_message(&mut self, attempt_id: i64, version: u64, state: alondra_core::delivery::State, reason: Option<&str>) -> Result<bool>;
     fn fold_ended_tasks(&mut self, limit: usize) -> Result<usize>;
     fn record_ended_tasks(&mut self, limit: usize) -> Result<usize>;
+    /// One pass of the summary of journals of tasks ended 30 days before `now`: how many tasks it
+    /// summarized and how many events their summaries replaced.
+    fn summarize_ended_journals(&mut self, now: i64, limit: usize) -> std::result::Result<(usize, usize), StoreError>;
     fn forget_auto_launch(&mut self, task_id: &TaskId) -> Result<()>;
     fn forget_inherited_worktree(&mut self, agent_id: &str) -> Result<()>;
     fn forget_planless_blocks(&mut self) -> Result<usize>;
