@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { appendFileSync, chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, watch, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { AntigravitySession, ANTIGRAVITY_CAPABILITIES, ANTIGRAVITY_VERSION, CREDENTIAL_ENVIRONMENT, alondraMcpEnvironment, antigravityEnvironment, parseAgyVersion, agyVersionSupported, readKeyFile } from './antigravity-session.js';
 import { InputNotOffered } from './host-session.js';
 
@@ -603,6 +605,67 @@ test('when agy does not honour a cancel, force stop kills it after it ignores SI
   assert.equal(existsSync(temporary), false, 'the host removes its TMPDIR when the session ends');
 });
 
+/** A host of its own process group, as the daemon starts one: it runs a session whose agy follows the
+ * script it is given, and once told on its stdin it force stops the node and ends its group as the
+ * host does when its session ends. */
+const GROUP_HOST = `
+const { AntigravitySession, endHostGroup } = await import(process.env.SESSION_MODULE);
+let observed = 0;
+const session = new AntigravitySession({ ...JSON.parse(process.env.SESSION_CONFIG), observe: () => (observed += 1) }, { argvPrefix: [process.env.FAKE_AGY] });
+await session.offer(process.env.SESSION_INPUT, 'Start something that outlives a cancel');
+process.stdin.once('data', async () => { await session.interruptTurn(); await session.forceStop(); endHostGroup(); });
+`;
+
+const gone = (pid) => { try { process.kill(pid, 0); return false; } catch (error) { if (error.code === 'ESRCH') return true; throw error; } };
+
+async function until(done, what) {
+  const deadline = Date.now() + 20000;
+  while (!done()) {
+    assert(Date.now() < deadline, what);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+// spec: antigravity.sessions/force-stop-ends-agys-group
+test('a force stop ends agy and a process it started that ignores SIGTERM', { timeout: 30000 }, async (t) => {
+  // assumption: a process agy starts stays in agy's process group.
+  const named = namedAssumptions(testAt(Number(/:(\d+):\d+\)?$/.exec(new Error().stack.split('\n')[1])[1])));
+  const home = mkdtempSync(join(ROOT, 'agy-group-'));
+  const record = join(home, 'record'); mkdirSync(record);
+  const state = join(home, 'hosts', 'execution'); mkdirSync(state, { recursive: true, mode: 0o700 });
+  chmodSync(join(home, 'hosts'), 0o700);
+  const config = {
+    executable: NODE, cwd: home,
+    env: {
+      HOME: home, PATH: '/usr/bin:/bin', ALONDRA_HOME: home, ALONDRA_DOMAIN_CAPABILITY: 'fixture-capability', ALONDRA_DOMAIN_PROTOCOL: '2',
+      ALONDRA_SESSION_ID: 'fixture-node', ALONDRA_PROVIDER: 'antigravity', ALONDRA_FAKE_AGY_RECORD: record,
+      ALONDRA_FAKE_AGY_SCRIPT: JSON.stringify([[{ child: {} }, { message: 'Working on it' }, { hold: { ignoreCancel: true } }]]),
+    },
+    sessionId: SESSION, stateDirectory: state, accountId: 'default', hostRelease: 'fixture-release',
+    worker: { plugins: [], disallowed_tools: [], settings: { antigravity: { access: 'google', instructions: 'Node instructions', mcp_servers: { alondra: { command: MCP_COMMAND, args: ['mcp-node'] } } } } },
+  };
+  const host = spawn(NODE, ['--input-type=module', '-e', GROUP_HOST], {
+    detached: true, stdio: ['pipe', 'ignore', 'inherit'],
+    env: { PATH: '/usr/bin:/bin', SESSION_MODULE: pathToFileURL(resolve('agent-host/antigravity-session.js')).href, SESSION_CONFIG: JSON.stringify(config), SESSION_INPUT: input(3), FAKE_AGY: FAKE },
+  });
+  const exited = new Promise((resolve) => host.once('exit', (code, signal) => resolve({ code, signal })));
+  t.after(async () => {
+    try { process.kill(-host.pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') throw error; }
+    await exited;
+    rmSync(home, { recursive: true, force: true });
+  });
+  await until(() => lines(join(record, 'children.jsonl')).length > 0 && lines(join(record, 'starts.jsonl')).length > 0, 'agy started a process');
+  const agy = lines(join(record, 'starts.jsonl'))[0].pid;
+  const child = lines(join(record, 'children.jsonl'))[0].pid;
+  assert(!gone(agy) && !gone(child), 'agy and the process it started run');
+  host.stdin.write('force stop\n');
+  assert.equal((await exited).signal, 'SIGKILL', 'the host ended its own group');
+  await until(() => gone(agy) && gone(child) && gone(-host.pid), 'nothing of agy\'s group runs after the force stop');
+  const messages = lines(join(record, 'messages.jsonl'));
+  assert(messages.some((message) => message.method === 'session/close'), 'the force stop closed agy\'s session');
+  assert.deepEqual([...new Set(lines(join(record, 'assumptions.jsonl')))].sort(), [...named].sort(), 'the test names exactly the assumptions the fake made for it');
+});
+
 // spec: antigravity.sessions/agy-dies-mid-turn
 test('agy dying mid-turn cancels the pending decision and reports the lost transport after its last evidence', { timeout: 30000 }, async (t) => {
   // assumption: agy asks a permission with `session/request_permission`, carrying the tool call and the options it offers, and goes on with the turn once it is answered.
@@ -979,9 +1042,7 @@ test('a Cloud project account without a key and with a project and a location, b
 test('each assumption the fake agy marks is named inside a test that relies on it, and no test names one the fake does not mark', () => {
   const made = new Set([...readFileSync(FAKE, 'utf8').matchAll(/assume\("([^"]+)"\)/g)].map((match) => match[1]));
   const bodies = SOURCE.join('\n').split(/^(?=\s*test\()/m).slice(1);
-  // The daemon's own tests of a real host run the fake too, and check what it made for them the same way.
-  const engine = readFileSync(resolve('crates/engine-sdk/src/sdk_owner/antigravity_tests.rs'), 'utf8');
-  const named = new Set([...bodies.flatMap(namedAssumptions), ...namedAssumptions(engine)]);
+  const named = new Set(bodies.flatMap(namedAssumptions));
   assert.ok(made.size > 0, 'the fake marks what it assumes where it does it');
   for (const assumption of made) assert.ok(named.has(assumption), `no test names the fake's assumption "${assumption}"`);
   for (const assumption of named) assert.ok(made.has(assumption), `a test names "${assumption}", which the fake does not mark`);

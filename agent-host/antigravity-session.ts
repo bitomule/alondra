@@ -209,6 +209,9 @@ function namesAlondra(toolCall: Json): boolean {
   return typeof toolCall.name === 'string' && toolCall.name.startsWith(ALONDRA_TOOL_PREFIX);
 }
 
+/** Ends the host's process group: agy, and whatever agy started that ignored its SIGTERM. */
+export const endHostGroup = (): void => { process.kill(0, 'SIGKILL'); };
+
 export type Launcher = { argvPrefix?: readonly string[] };
 
 /** One `agy acp` process for one node, in the host's own process group. Owns its stdio for its whole lifetime. */
