@@ -13,7 +13,7 @@ Version 0.3.85 made the real agent host send "host_state" when a client attaches
 
 ## Decision
 
-One contract pins the journaled events the real Claude host and the real Codex host send on attach and over a whole turn. The same contract runs against each real host, started as it ships with a scripted stand-in for the native CLI, and against its Rust fake. Both runs are part of "bazelisk test //...". The orchestrator's and the daemon's tests use only fakes that pass the contract, and the orchestrator's batches are tested through the SQLite store. No test starts a real orchestrator, a real daemon or a real agent host against a real model: the two real-host test targets are removed once each of their cases runs on a fake.
+One contract pins the journaled events the real Claude host, the real Codex host and the real Antigravity host send on attach and over a whole turn. The same contract runs against each real host, started as it ships with a scripted stand-in for the native CLI, and against its Rust fake. Both runs are part of "bazelisk test //...". The orchestrator's and the daemon's tests use only fakes that pass the contract, and the orchestrator's batches are tested through the SQLite store. No test starts a real orchestrator, a real daemon or a real agent host against a real model: the two real-host test targets are removed once each of their cases runs on a fake. Antigravity had no fake host and its node cases ran only on the real one, so it gets a fake host that passes the contract, and those cases run on it; what the real Antigravity host does with agy stays in the host's own tests.
 
 ## Consequences
 
@@ -21,4 +21,4 @@ A change to a real host that its fake does not copy fails the pull request that 
 
 ## Confirmation
 
-Adding one "host_state" to the real Claude host's turn without copying it in the fake fails the contract naming its position; an orchestrator batch on the fake Claude host recorded through the store fails with the store's former consecutive-cursor rule and passes with the current one; "bazelisk query" finds neither "//crates/engine-sdk:engine_sdk_host_test" nor "//crates/alondrad:codex_adoption_process_test".
+Adding one "host_state" to the real Claude host's turn without copying it in the fake fails the contract naming its position; an orchestrator batch on the fake Claude host recorded through the store fails with the store's former consecutive-cursor rule and passes with the current one; "bazelisk query" finds neither "//crates/engine-sdk:engine_sdk_host_test" nor "//crates/alondrad:codex_adoption_process_test"; the Antigravity node cases pass in "bazelisk test //..." on the fake Antigravity host.

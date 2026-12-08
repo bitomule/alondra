@@ -76,7 +76,7 @@ timeout_minutes = 45
 
 [[suite]]
 id = "nodes"
-run = ["bazelisk", "test", "//crates/engine-sdk:engine_sdk_host_test", "--test_arg=antigravity_tests::"]
+run = ["bazelisk", "test", "//crates/engine-sdk:engine_sdk_test", "--test_arg=antigravity_tests::"]
 tests = ["crates/engine-sdk/src/sdk_owner/antigravity_tests.rs"]
 timeout_minutes = 60
 
@@ -93,7 +93,7 @@ tests = [
   "apple/Features/Tests/Settings/AccountKeyFeatureTests.swift",
   "apple/Features/Tests/Settings/AccountOrderFeatureTests.swift",
   "apple/Data/Feed/Tests/AccountKeyIntentTests.swift",
-  "apple/Contract/Tests/ActionInputRedactionTests.swift",
   "apple/Contract/Tests/ViewModelsTests.swift",
+  "apple/Contract/Tests/ActionInputRedactionTests.swift",
 ]
 timeout_minutes = 60
