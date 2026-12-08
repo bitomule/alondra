@@ -34,8 +34,11 @@ scenario with a test, like any other behaviour.
 Every validation is stored with a fingerprint of what it looked at. When any of that changes, the
 validation is stale and has to be done again; when nothing it looked at changes, it stays valid.
 That is how a project keeps its specs alive without validating everything on every change.
-Deciding that a test checks its scenario looks at that test alone: its own lines, not the rest of
-the file it sits in, so editing one test asks again only about the scenarios it declares.
+Deciding that a test checks its scenario looks at that test alone when the engine can name the
+test under its marker: its own lines, not the rest of the file it sits in, so editing one test asks
+again only about the scenarios it declares. Under a marker where it names no test, it looks at the
+whole file. A judgment recorded when every test was looked at as its whole file still counts until
+one of those files changes.
 
 There are two kinds of validation. Running a suite of tests is deterministic: it passed or it did
 not. Deciding that a test really checks its scenario, or that a capture or a video shows what the

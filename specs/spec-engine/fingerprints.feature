@@ -72,7 +72,7 @@ Feature: A fingerprint says exactly what a validation looked at
   @id:test-file-changes-the-scenarios-it-declares
   Scenario: Editing a test file
     Given "full" declared in "tests/full.rs" and "partial" declared in "tests/partial.rs"
-    When the bytes of "tests/full.rs" change
+    When a line of the test that declares "full" in "tests/full.rs" changes
     Then the adequacy fingerprint of "full" changes and that of "partial" stays the same
 
   @id:only-the-marked-test-changes-its-scenario
