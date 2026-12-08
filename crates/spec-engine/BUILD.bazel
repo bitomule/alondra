@@ -60,6 +60,8 @@ SPEC_PACKAGES = [
     "//crates/engine-sdk",
     "//crates/memory-budget",
     "//crates/provider-antigravity",
+    "//crates/provider-claude",
+    "//crates/provider-codex",
     "//crates/provider-conformance",
     "//crates/provider-host",
     "//crates/scenarios",
