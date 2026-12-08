@@ -1,0 +1,36 @@
+id = "session-recovery"
+owns = [
+  "crates/engine-sdk/src/sdk_owner/lost_session.rs",
+]
+inputs = [
+  "crates/engine-sdk/src/sdk_owner.rs",
+  "crates/engine-sdk/src/sdk_owner/session_refresh.rs",
+  "crates/engine-sdk/src/provider_transition.rs",
+  "crates/engine-ports/src/agent_workers.rs",
+  "crates/engine-ports/src/claude_history.rs",
+  "crates/provider-claude/src/agent.rs",
+  "crates/provider-codex/src/recovery.rs",
+  "crates/provider-antigravity/src/agent.rs",
+  "crates/domain-model/src/lifecycle.rs",
+  "agent-host/antigravity-session.ts",
+  "crates/scenarios/src/format.rs",
+]
+depends_on = []
+
+[[suite]]
+id = "sdk"
+run = ["bazelisk", "test", "//crates/engine-sdk:engine_sdk_engine_test"]
+tests = ["crates/engine-sdk/src/sdk_owner/lost_session_tests.rs"]
+timeout_minutes = 90
+
+[[suite]]
+id = "antigravity-host"
+run = ["bazelisk", "test", "//agent-host:antigravity_session_test"]
+tests = ["agent-host/antigravity-session.test.mjs"]
+timeout_minutes = 60
+
+[[suite]]
+id = "scenarios"
+run = ["bazelisk", "test", "//crates/scenarios:scenarios_test"]
+tests = ["crates/scenarios/cases/a-lost-conversation-goes-on-in-a-new-session/scenario.toml"]
+timeout_minutes = 60

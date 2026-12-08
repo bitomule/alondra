@@ -18,7 +18,7 @@ impl AgentProvider for Says {
     fn capabilities(&self) -> std::collections::BTreeSet<alondra_provider_contract::Capability> { std::collections::BTreeSet::new() }
     fn driver(&self) -> &'static str { "says" }
     fn instance_tag(&self) -> Option<&'static str> { None }
-    fn recovery_evidence(&self, _: &alondra_engine_ports::agent_workers::RecoveryRequest<'_>) -> std::result::Result<(), String> { Ok(()) }
+    fn recovery_evidence(&self, _: &alondra_engine_ports::agent_workers::RecoveryRequest<'_>) -> std::result::Result<(), alondra_engine_ports::agent_workers::Unrecoverable> { Ok(()) }
     fn native_said(&self, _: &OrderedObservation, _: &mut Option<String>) -> Option<String> { None }
     fn decision_response(&self, _: alondra_provider_contract::DecisionKind) -> alondra_provider_contract::DecisionResponse { alondra_provider_contract::DecisionResponse::Live }
     fn configured(&self, _: ProviderBinding, _: WorkerConfiguration) -> std::result::Result<Box<dyn AgentWorker>, AdapterError> { Err(AdapterError::Unsupported) }

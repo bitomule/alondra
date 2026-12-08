@@ -8,7 +8,7 @@ impl AgentProvider for Named {
     fn capabilities(&self) -> BTreeSet<Capability> { BTreeSet::new() }
     fn driver(&self) -> &'static str { "named" }
     fn instance_tag(&self) -> Option<&'static str> { None }
-    fn recovery_evidence(&self, _: &RecoveryRequest<'_>) -> Result<(), String> { Ok(()) }
+    fn recovery_evidence(&self, _: &RecoveryRequest<'_>) -> Result<(), Unrecoverable> { Ok(()) }
     fn native_said(&self, _: &OrderedObservation, _: &mut Option<String>) -> Option<String> { None }
     fn decision_response(&self, _: DecisionKind) -> DecisionResponse { DecisionResponse::Live }
     fn configured(&self, _: ProviderBinding, _: WorkerConfiguration) -> Result<Box<dyn AgentWorker>, AdapterError> { Err(AdapterError::Unsupported) }

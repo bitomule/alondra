@@ -251,3 +251,4 @@ crates/engine-ports/src/github_limit.rs	let kind = match (lower.contains("second
 crates/scenarios/src/runner.rs	let told = edge.prompts().iter().filter(|prompt| prompt.contains(text.as_str())).count();	display	a scenario checks the text a node was told
 apple/Features/Sources/ViewsUI/OutcomeStyle.swift	case .forbidden(_, let detail?, _) where !detail.isEmpty:	display	Shows the Mac's own refusal text when it gave one; nothing is decided on its wording.
 apple/Features/Sources/ViewsUI/OutcomeStyle.swift	case .server(let status, _, let detail?, _) where (400..<500).contains(status) && !detail.isEmpty:	display	Shows the Mac's own refusal text for a definitive 4xx; the status decides, the text is only shown.
+crates/scenarios/src/runner.rs	let taken = edge.prompts_of(task).iter().filter(|prompt| prompt.contains(text.as_str())).count();	own-grammar	a scenario expectation counts the prompts the fake host took that carry the text the case names

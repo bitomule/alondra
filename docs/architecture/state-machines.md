@@ -2282,16 +2282,19 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
 - **Rules**: any `Err` from `advance` leads to `abort()` in `pass` (`:521-526`). `Kind::Model` in transfer phases
   is always rejected: transfer is disabled.
 - **`Kind::Refresh`**: a new session of the same account and model takes the task over from its
-  records (`request_refresh`, `Anew`). Two causes request it: the prompt cache of a large
-  conversation expired (M-ENGINE-25), with the conversation before it in a file; or a host that
-  replaces an ended one would resume a session whose history Claude no longer has
-  (`session_refresh::missing_history`, `claude_history::diagnose`), with no conversation file. The
-  second stages `RecordFreshSession` with the cause in the same owner transaction, kept in
-  `task_fresh_sessions` and shown in the task's detail; it is refused for a session that never
-  started a turn (`ran_a_turn`), and is not requested again for an execution whose earlier
-  `Refresh` ended `Aborted`: that execution resumes and ends on the lost-host card. An abort's
-  `AbortTaskSelection` clears `fresh_session`, so the task never says a new session took over when
-  none did.
+  records (`request_refresh`) because the prompt cache of a large conversation expired
+  (M-ENGINE-25), with the conversation before it in a file.
+- **`Kind::Lost`**: a new session of the same account and model takes the task over from its
+  records (`request_lost`) because its provider answered that the saved conversation is gone
+  (`recovery_evidence` → `Unrecoverable::Gone`), with no conversation file. `take_host_into` asks
+  before a host that would resume the session starts, and starts none then; the pure decision is
+  `sdk_owner/lost_session.rs` (`next`). For Claude it stages `RecordFreshSession` with why the
+  history is missing (`session_refresh::missing_history`, `claude_history::diagnose`) in the same
+  owner transaction, kept in `task_fresh_sessions` and shown in the task's detail. The first one is
+  refused for a session that never started a turn (`ran_a_turn`). One that ends `Aborted` is tried
+  once more `SECOND_START_AFTER_MS` later (`lost_due`, `retake_due_lost`), then the lost-host card
+  holds the task, and «Try again» on it starts another. An abort's `AbortTaskSelection` clears
+  `fresh_session`, so the task never says a new session took over when none did.
 - **A move that defers its start** (`DeferTaskMove`, `store.deferred_move`): a task that rested when
   it moved (`ready_in` false) is left at `Done` with no execution until a later `pass` starts it on
   the new account once it is ready and the gate admits it (`start_moved`, once). Until then `start_failures::facts` reads it as
@@ -3123,6 +3126,12 @@ where = "crates/engine-sdk/src/sdk_owner.rs"
 decides = "pace"
 triggers = "the owner looks again on its own; what the store issues for it rings its bell sooner"
 [[timer]]
+name = "SECOND_START_AFTER_MS"
+where = "crates/engine-sdk/src/sdk_owner/lost_session.rs"
+decides = "state"
+machine = "M-ENGINE-4"
+triggers = "a task whose saved conversation is gone tries a second new session only after this wait"
+[[timer]]
 name = "FIVE_MINUTES_MS"
 where = "crates/engine-sdk/src/sdk_owner/session_refresh.rs"
 decides = "state"
@@ -3774,8 +3783,8 @@ At the audited commit (kept for history; the current state is the last bullet):
     called inside the dispatch's handoff gate): a Claude conversation of at least 100 000 tokens whose cache expired
     and that has a pending input starts a new session through a `Refresh` provider transition instead of resuming
     (`starts_anew`, `:28-31`). Without a stored reading it derives one from the session's transcript.
-    Before that, a host that replaces an ended one first checks the session's history is in the
-    profile Claude starts with; when it is not, a `Refresh` starts whatever the cache (M-ENGINE-7).
+    A host whose saved conversation its provider says is gone never gets here: `take_host_into`
+    starts none and a `Lost` provider transition takes the task over instead (M-ENGINE-7).
   - **Upgrade**: a `Compacted` record committed before #507 keeps its staged `/compact` input, which still reaches
     the host once (M-LIFE-1).
   - No invalid state found.

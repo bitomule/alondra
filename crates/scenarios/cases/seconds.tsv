@@ -5,6 +5,7 @@ a-delivered-pull-request-awaiting-review-is-brought-up-to-date	7.00
 a-delivery-is-checked-on-its-pull-requests-commit-not-the-worktree	5.63
 a-full-build-disk-holds-its-project-and-says-which	2.50
 a-node-waiting-on-a-cancelled-task-is-told-and-goes-on	3.28
+a-lost-conversation-goes-on-in-a-new-session	1.00
 a-presented-pull-request-whose-ledger-expired-lists-it-again	3.87
 a-presented-pull-request-whose-only-conflicts-are-ledgers-is-brought-up-to-date	5.01
 a-presented-pull-request-with-a-real-conflict-is-refused-as-before	4.06

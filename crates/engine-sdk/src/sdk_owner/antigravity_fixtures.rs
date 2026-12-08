@@ -14,13 +14,19 @@ pub const KEY: &str = "AIza-fixture-key-never-written-elsewhere";
 /// prompt, as `agent-host/fake-agy-acp.mjs` reads it). Returns the folder where the fake agy
 /// records the messages it received and each of its starts.
 pub fn configured(slice: &Slice, account: &AccountId, access: Access, script: serde_json::Value) -> PathBuf {
+    configured_as(slice, account, access, script, BTreeMap::new())
+}
+
+/// `configured`, with the fake agy also given `behaviour`, the variables that change what it does.
+pub fn configured_as(slice: &Slice, account: &AccountId, access: Access, script: serde_json::Value, behaviour: BTreeMap<String, String>) -> PathBuf {
     let record = slice._home.join("agy-record");
     std::fs::create_dir_all(&record).unwrap();
     let native = slice._home.join("agy");
     let quote = |path: PathBuf| format!("'{}'", path.display().to_string().replace('\'', "'\\''"));
     std::fs::write(&native, format!("#!/bin/sh\nexec {} {} \"$@\"\n", quote(runfile("FIXTURE_NODE_RUNTIME")), quote(runfile("FIXTURE_ANTIGRAVITY_NATIVE")))).unwrap();
     std::fs::set_permissions(&native, std::fs::Permissions::from_mode(0o700)).unwrap();
-    let environment = BTreeMap::from([("ALONDRA_FAKE_AGY_RECORD".to_owned(), record.display().to_string()), ("ALONDRA_FAKE_AGY_SCRIPT".to_owned(), script.to_string())]);
+    let mut environment = BTreeMap::from([("ALONDRA_FAKE_AGY_RECORD".to_owned(), record.display().to_string()), ("ALONDRA_FAKE_AGY_SCRIPT".to_owned(), script.to_string())]);
+    environment.extend(behaviour);
     configured_with(slice, account, access, KEY, native, environment);
     record
 }

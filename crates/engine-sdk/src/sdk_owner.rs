@@ -16,6 +16,7 @@ use alondra_core::clock::Instant;
 use crate::locks::Poisonable as _;
 pub use alondra_engine_kernel_api::sdk_backend as backend;
 mod session_refresh;
+mod lost_session;
 pub use alondra_engine_kernel_api::untaken;
 pub(crate) use alondra_daemon_engine_model::NativeAccountIdentity;
 use alondra_engine_ports::agent_workers::{AgentProvider, AgentWorker, Found, NativeLiveness, RecoveryRequest, Retained, WorkerConfiguration, WorkerProfile};
@@ -92,6 +93,7 @@ fn failed(what: &str) -> impl Fn(StoreError) -> Failed + '_ {
         why: format!("{what}: {}", store_text(&error)),
         no_space: matches!(&error, StoreError::Storage(error) if alondra_engine_ports::journal::no_space(error)),
         refusal: match &error { StoreError::Domain(error) => Some(error.clone()), StoreError::Storage(_) => None },
+        lost: None,
     }
 }
 fn store_text(error: &StoreError) -> String {
@@ -408,6 +410,8 @@ enum NativeRecoveryStatus {
     Unstarted,
     Recoverable(NativeRecovery),
     Unavailable(Failed),
+    /// The provider's own store answered that the saved conversation is no longer there.
+    Gone(Failed),
 }
 
 pub(crate) fn original_directory(domain: &dyn Runtime, task: &TaskId) -> Result<Option<String>, Failed> {
@@ -442,7 +446,7 @@ pub(crate) fn prepare_reopening(
         match native_recovery_status(domain, backend, task, provider, account, &directory.to_string_lossy(), true)? {
             NativeRecoveryStatus::Recoverable(recovery) => Some(recovery),
             NativeRecoveryStatus::Unstarted => None,
-            NativeRecoveryStatus::Unavailable(why) => {
+            NativeRecoveryStatus::Unavailable(why) | NativeRecoveryStatus::Gone(why) => {
                 log!("reopened task {task} starts a new native session: {why}");
                 None
             }
@@ -462,7 +466,7 @@ fn native_recovery(domain: &dyn Runtime, backend: &SdkBackend, task: &TaskId, pr
     match native_recovery_status(domain, backend, task, provider, account, directory, false)? {
         NativeRecoveryStatus::Unstarted => Ok(None),
         NativeRecoveryStatus::Recoverable(recovery) => Ok(Some(recovery)),
-        NativeRecoveryStatus::Unavailable(why) => Err(why),
+        NativeRecoveryStatus::Unavailable(why) | NativeRecoveryStatus::Gone(why) => Err(why),
     }
 }
 
@@ -522,8 +526,10 @@ fn native_recovery_status(domain: &dyn Runtime, backend: &SdkBackend, task: &Tas
         native_executable: &native_executable,
         accounts: &*accounts,
     };
-    if let Err(why) = crate::blocking_work::blocking(|| rules.recovery_evidence(&request)) {
-        return unavailable(why);
+    match crate::blocking_work::blocking(|| rules.recovery_evidence(&request)) {
+        Ok(()) => {}
+        Err(alondra_engine_ports::agent_workers::Unrecoverable::Gone(why)) => return Ok(NativeRecoveryStatus::Gone(Failed::new(why))),
+        Err(alondra_engine_ports::agent_workers::Unrecoverable::Unproven(why)) => return unavailable(why),
     }
     Ok(NativeRecoveryStatus::Recoverable(NativeRecovery { admission, session, identity }))
 }
@@ -873,8 +879,12 @@ pub fn adopt(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, plugi
 
 /// `adopt`, only of the execution the node `of` runs, when it is named.
 fn adopt_of(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, plugin: Option<&std::path::Path>, of: Option<&AgentId>) -> Result<Driver, Failed> {
-    let taken = take_host_into(domain, backend, task, plugin, true, true, false, &mut None, of)?;
-    let mut driver = taken.ok_or_else(|| Failed::new("the ended host was not replaced".into()))?;
+    let taken = take_host_into(Arc::clone(&domain), backend, task.clone(), plugin, true, true, false, &mut None, of)?;
+    let mut driver = taken.ok_or_else(|| if crate::provider_transition::holds_execution(&*domain, &task) {
+        Failed { lost: Some(alondra_engine_ports::launch::LostConversation::GoesOn), ..Failed::new("a change of its session takes it over".into()) }
+    } else {
+        Failed::new("the ended host was not replaced".into())
+    })?;
     driver.plugin = plugin.map(std::path::Path::to_path_buf);
     Ok(driver)
 }
@@ -1010,7 +1020,14 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
     if let Some(model) = state.last_model_asked(&task) {
         options.model = Some(model);
     }
-    let profile = plugin.map(|plugin| worker_profile(plugin, &options, &adoption.directory)).transpose()?;
+    let mut profile = plugin.map(|plugin| worker_profile(plugin, &options, &adoption.directory)).transpose()?;
+    if relaunch && let Some(profile) = profile.as_mut() {
+        let host_directory = backend.state_root.join(stamp.instance().as_str());
+        match domain.own(scope.clone(), |owner| crate::provider_transition::lost_context(owner, domain.home(), &task, host_directory)) {
+            Ok((context, _)) => profile.handoff_context = Some(context),
+            Err(error) => log!("the new host of {task} carries no context for a new session, should agy no longer keep its own: {}", store_text(&error)),
+        }
+    }
     let on_account = &on_account_provider(&*domain, backend, provider_of(&*domain, grant.binding())?, &account_of(grant.binding()))?;
     let mut worker = Worker::configured(&*domain, grant.binding().clone(), configuration(&*domain, on_account, grant.binding(), &adoption.directory, stamp.instance().as_str(), false, profile)?)?;
     let (adapter_state, _) = domain.own(scope.clone(), |owner| owner.adapter_state(&grant)).map_err(failed("reading the provider state"))?;
@@ -1199,6 +1216,16 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
     let base = adapter_state.checkpoint().map(|checkpoint| checkpoint.cursor()).unwrap_or(0);
     let resume = domain.read().state().lifecycle_of(&task).ok()
         .is_some_and(|lifecycle| lifecycle.resource() == Some(alondra_domain::ResourceEvidence::Available));
+    // A session that never opened, admitted for a lost conversation whose new session did not
+    // start, goes on as that recovery decides: a wait, one more try, then the card.
+    let recovering = !resume && crate::provider_transition::lost_failed(&*domain, &task).is_some();
+    if recovering || resume && conversation_proof(&*domain, base_backend, &task, provider, &account_of(grant.binding()), &adoption.directory) == lost_session::Proof::Gone {
+        let host_directory = worker.state_directory().to_path_buf();
+        drop(worker);
+        let conversation = session_refresh::Conversation { native_environment: on_account.native_environment.clone(), directory: adoption.directory.clone() };
+        let cause = (provider == Provider::Claude && !recovering).then(|| session_refresh::missing_history(&*domain, &task, stamp.conversation().as_str(), &host_directory, &conversation)).flatten();
+        return Err(go_on_without_conversation(&*domain, &task, host_directory, cause));
+    }
     let capability = domain.bind_agent(&agent.0).map_err(failed("issuing the node's capability"))?;
     let unadmitted = Unadmitted { domain: Some(Arc::clone(&domain)), agent: agent.clone() };
     let environment = node_environment(domain.home(), &agent, capability.expose_for_child_environment());
@@ -1224,6 +1251,78 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
     driver.log_host(if resume { "started anew; its agent resumes the same session on its next input" } else { "started anew; its agent starts the session on its next input" });
     driver.sealed();
     Ok(Some(driver))
+}
+
+/// What the provider answers, before a new host resumes the session of `task` in `directory`, about
+/// its saved conversation. A check that cannot be made says nothing of it.
+fn conversation_proof(domain: &dyn Runtime, backend: &SdkBackend, task: &TaskId, provider: Provider, account: &alondra_core::accounts::AccountId, directory: &str) -> lost_session::Proof {
+    match native_recovery_status(domain, backend, task, provider, account, directory, true) {
+        Ok(NativeRecoveryStatus::Recoverable(_)) => lost_session::Proof::Kept,
+        Ok(NativeRecoveryStatus::Gone(why)) => {
+            log!("the saved conversation of {task} is gone ({why}): no host resumes it");
+            lost_session::Proof::Gone
+        }
+        Ok(NativeRecoveryStatus::Unavailable(why)) | Err(why) => {
+            log!("whether the saved conversation of {task} is there is not known ({why}): its session resumes as before");
+            lost_session::Proof::Unknown
+        }
+        Ok(NativeRecoveryStatus::Unstarted) => lost_session::Proof::Unknown,
+    }
+}
+
+/// What became of the card of a host that could not be resumed that the task got after its lost
+/// conversation's last new session was given up at `revision`: the card the user answers is one of
+/// those, whichever of the task's cards it took the place of.
+fn lost_card(domain: &dyn Runtime, task: &TaskId, revision: Option<u64>) -> lost_session::Card {
+    let state = domain.state();
+    let since = revision.unwrap_or(0);
+    let mut cards = state.interactions.values().filter(|card| card.scope == (Scope::Task { task_id: task.clone() }) && card.author == Author::System && retakes(card) && card.revision > since);
+    let (mut open, mut tried) = (false, false);
+    for card in cards.by_ref() {
+        match &card.payload {
+            InteractionPayload::Question { answer: None, .. } if !card.withdrawn => open = true,
+            InteractionPayload::Question { answer: Some(answer), .. } if answer.option_id == RETAKE => tried = true,
+            _ => {}
+        }
+    }
+    if open { lost_session::Card::Open } else if tried { lost_session::Card::TriedAgain } else { lost_session::Card::None }
+}
+
+/// The task's saved conversation is gone and its host ended in `host_directory`: no host resumes
+/// it. A new session of the same model and account takes the task over from its records, unless
+/// the last one tried did not start: the next is tried after a wait, and once two in a row did not
+/// start the task waits for the user on its card. What it returns says which, never a failure the
+/// user hears of while a new session is still to come. The task keeps `cause`, why Claude lost the
+/// history, when it is known.
+fn go_on_without_conversation(domain: &dyn Runtime, task: &TaskId, host_directory: PathBuf, cause: Option<alondra_core::claude_account::MissingHistory>) -> Failed {
+    let last = crate::provider_transition::lost_failed(domain, task);
+    let first = last.is_none();
+    let host_directory = last.as_ref().map_or(host_directory, |failed| failed.source.clone());
+    let failed = last
+        .map(|failed| lost_session::Failed { card: lost_card(domain, task, failed.revision), transition: failed.transition, attempt: failed.attempt, at: failed.at, reason: failed.reason });
+    let goes_on = |why: String| Failed { lost: Some(alondra_engine_ports::launch::LostConversation::GoesOn), ..Failed::new(why) };
+    match lost_session::next(lost_session::Proof::Gone, failed.as_ref(), alondra_core::now_millis()) {
+        lost_session::Next::NewSession { attempt } => {
+            let scope = match AuthorityScope::new(domain.state().data_epoch.clone()) {
+                Ok(scope) => scope,
+                Err(error) => return Failed::new(format!("its saved conversation was gone and its new session could not be asked for ({error:?})")),
+            };
+            match domain.own(scope, |owner| crate::provider_transition::request_lost(owner, task, host_directory, attempt, first, cause)) {
+                Ok((id, _)) => {
+                    log!("{task} goes on in a new session ({id}, attempt {attempt}) from its records: its saved conversation is gone");
+                    goes_on(format!("its saved conversation is gone: a new session ({id}) takes it over"))
+                }
+                Err(error) => Failed::new(format!("its saved conversation was gone and its new session could not be prepared: {}", store_text(&error))),
+            }
+        }
+        lost_session::Next::WaitUntil { at } => {
+            crate::provider_transition::retake_lost_at(domain, task, at);
+            log!("{task} lost its saved conversation and its last new session did not start: the next one is tried in {} s", (at.saturating_sub(alondra_core::now_millis()).max(0) + 999) / 1000);
+            goes_on("its saved conversation is gone: its next new session waits".into())
+        }
+        lost_session::Next::Card { transition, reason } => Failed { lost: Some(alondra_engine_ports::launch::LostConversation::Stopped { transition }), ..Failed::new(reason) },
+        lost_session::Next::Resume => Failed::new("its saved conversation was gone".into()),
+    }
 }
 
 /// At startup, takes over every task that was running through the SDK and is not terminal: a live
@@ -1281,6 +1380,12 @@ fn end_hosts_of_ended_tasks(domain: &dyn Runtime, backend: &SdkBackend) {
 /// An execution whose takeover found the disk full waits for space: nothing about the task
 /// failed. Any other failure is lost, with its card.
 fn not_taken(domain: &dyn Runtime, task: &TaskId, failed: Failed) {
+    if failed.goes_on() {
+        return log!("{task} is not taken over by a host that resumes its session: {}", failed.why);
+    }
+    if let Some(alondra_engine_ports::launch::LostConversation::Stopped { transition }) = &failed.lost {
+        return give_up_lost(domain, task, &failed.why, transition, None);
+    }
     if !failed.no_space {
         return lost(domain, task, &failed.why);
     }
@@ -1341,6 +1446,25 @@ pub fn lost_on(domain: &dyn Runtime, task: &TaskId, why: &str, signed_out: bool)
 /// `lost_on`, as the owner of the node `of` says it when it is named: once the task runs on another
 /// node, or on none, that owner's failure is not the task's, and nothing of it is touched.
 fn give_up(domain: &dyn Runtime, task: &TaskId, why: &str, signed_out: bool, of: Option<&AgentId>) {
+    give_up_on(domain, task, why, signed_out, None, of)
+}
+
+/// `give_up` for a task whose saved conversation was gone and whose last two new sessions, the last
+/// tried by the change `transition`, did not start.
+fn give_up_lost(domain: &dyn Runtime, task: &TaskId, why: &str, transition: &str, of: Option<&AgentId>) {
+    give_up_on(domain, task, why, false, Some(transition), of)
+}
+
+/// What a takeover that failed leaves of the task, as `give_up` and `give_up_lost` say it.
+fn give_up_failed(domain: &dyn Runtime, task: &TaskId, failed: &Failed, signed_out: bool, of: Option<&AgentId>) {
+    match &failed.lost {
+        Some(alondra_engine_ports::launch::LostConversation::GoesOn) => log!("{task} is not taken over by a host that resumes its session: {}", failed.why),
+        Some(alondra_engine_ports::launch::LostConversation::Stopped { transition }) => give_up_lost(domain, task, &failed.why, transition, of),
+        None => give_up(domain, task, &failed.why, signed_out, of),
+    }
+}
+
+fn give_up_on(domain: &dyn Runtime, task: &TaskId, why: &str, signed_out: bool, lost_conversation: Option<&str>, of: Option<&AgentId>) {
     if let Some(node) = of && !runs_on(&domain.state(), task, node) {
         return log!("the node {node} was not taken over, and {task} no longer runs on it: {why}");
     }
@@ -1361,7 +1485,7 @@ fn give_up(domain: &dyn Runtime, task: &TaskId, why: &str, signed_out: bool, of:
         data_epoch: state.data_epoch.clone(),
         command_id: format!("host-lost-{task}-{}", alondra_foundation::random_hex(8)).into(),
         expected_revision: 0,
-        command: Command::RecordHostLost { task_id: task.clone(), reason: why.to_owned(), quiet, signed_out, node: of.cloned() },
+        command: Command::RecordHostLost { task_id: task.clone(), reason: why.to_owned(), quiet, signed_out, node: of.cloned(), lost_conversation: lost_conversation.map(str::to_owned) },
     };
     if let Err(error) = domain.execute_as_system(envelope) {
         if !quiet {
@@ -1426,7 +1550,8 @@ pub fn take_if_unowned(domain: &dyn Runtime, task: &TaskId) {
 /// adopting the host that still runs or replacing it: no task reads as running with no node, and
 /// nothing waits for a clock to notice.
 pub(crate) fn owner_ended(domain: &dyn Runtime, task: &TaskId, cause: OwnerEndCause) {
-    if crate::provider_transition::holds_execution(domain, task) || !still_working_unowned(domain, task) {
+    if crate::provider_transition::holds_execution(domain, task) || crate::provider_transition::waits_for_lost(domain, task)
+        || !still_working_unowned(domain, task) {
         return;
     }
     let state = domain.state();
@@ -1614,6 +1739,11 @@ fn take_again(runtime: &Arc<dyn Runtime>, backend: &SdkBackend, task: &TaskId, r
                 return not_taken(&**runtime, task, Failed::new(format!("its host, which never took what it was handed, did not stop: {error}")));
             }
         }
+    }
+    // The session admitted for a lost conversation never started: it is not launched now, but goes
+    // on as that recovery decides, a wait, one more new session, then the card.
+    if !host_started(backend, &**runtime, task) && crate::provider_transition::lost_failed(&**runtime, task).is_some() {
+        return not_taken(&**runtime, task, go_on_without_conversation(&**runtime, task, PathBuf::new(), None));
     }
     let plugin = runtime.ports().plugins().node(runtime.home());
     let taken = if host_started(backend, &**runtime, task) {
@@ -1933,7 +2063,7 @@ impl Driver {
         };
         let input = permit.input().clone();
         if !self.new_session && let Some(conversation) = &self.conversation
-            && session_refresh::refresh(&*self.domain, &self.task, self.worker.provider(), self.worker.state_directory(), conversation, self.replacement) {
+            && session_refresh::refresh(&*self.domain, &self.task, self.worker.provider(), self.worker.state_directory(), conversation) {
             log!("input {} of {} waits for the new session that takes its conversation over", input.as_str(), self.task);
         }
         let mut retained = Some(permit);
@@ -2913,7 +3043,7 @@ impl Owner {
                     Err(failed) => {
                         ending.store(true, Ordering::SeqCst);
                         if !failed.no_space {
-                            give_up(&*domain_of_owner, &task, &failed.why, false, Some(&node));
+                            give_up_failed(&*domain_of_owner, &task, &failed, false, Some(&node));
                         } else if runs_on(&domain_of_owner.state(), &task, &node) {
                             end_dead_host_claims(&*domain_of_owner, &task, Some(&node));
                             not_taken(&*domain_of_owner, &task, failed);

@@ -55,10 +55,19 @@ sessions = 1
 do = "history_lost"
 task = "t1"
 
+# No slot for a moment, so the message waits for its node before a new session takes it.
+[[step]]
+do = "node_limit"
+count = 0
+
 [[step]]
 do = "tell"
 task = "t1"
 text = "Rename the column to Amount"
+
+[[step]]
+do = "node_limit"
+count = 12
 
 [[step]]
 do = "rest"
@@ -84,6 +93,6 @@ text = "New session: the history of the earlier one was deleted"
 [[step.expect]]
 check = "hosts"
 task = "t1"
-started = 3
+started = 2
 running = 1
 sessions = 2

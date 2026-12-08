@@ -2120,8 +2120,8 @@ impl Context<'_> {
                     return Err(failed(format!("the icon badge set to {count}"), format!("{actual:?}")));
                 }
             }
-            Expect::ViewShows { screen, text: wanted, present } => {
-                let rendered = checkpoint::render(&self.view(screen, "ios", "en").await?);
+            Expect::ViewShows { screen, text: wanted, present, lang } => {
+                let rendered = checkpoint::render(&self.view(screen, "ios", lang.as_deref().unwrap_or("en")).await?);
                 if rendered.contains(wanted.as_str()) != *present {
                     let verb = if *present { "shows" } else { "does not show" };
                     return Err(failed(format!("{screen} {verb} {wanted:?}"), rendered));
@@ -2160,6 +2160,13 @@ impl Context<'_> {
                     if last.as_deref() != Some(account.as_str()) {
                         return Err(failed(format!("the last host of {task} ran on {account}"), last.map_or_else(|| "no host started".to_owned(), |last| format!("it ran on {last}"))));
                     }
+                }
+            }
+            Expect::Prompted { task, text, times } => {
+                let edge = self.claude.as_ref().ok_or_else(|| ScenarioError::Invalid("a case with Codex or Antigravity nodes plays no Claude host".into()))?;
+                let taken = edge.prompts_of(task).iter().filter(|prompt| prompt.contains(text.as_str())).count();
+                if taken != *times {
+                    return Err(failed(format!("the hosts of {task} took a prompt with «{text}» {times} times"), format!("they took it {taken} times")));
                 }
             }
             Expect::CacheWritten { task, max } => {

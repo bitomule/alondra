@@ -1361,7 +1361,7 @@ pub fn assert_index_matches(state: &DomainState) {
             // their kind is read from the id.
             let kind = match &card.system_card {
                 Some(super::SystemCard::ClaudeOutage { .. }) => Some(super::SystemCard::ClaudeOutage { quiet: false, detail: None, said: None }),
-                Some(super::SystemCard::HostLost { .. }) => Some(super::SystemCard::HostLost { signed_out: false }),
+                Some(super::SystemCard::HostLost { .. }) => Some(super::SystemCard::HostLost { signed_out: false, lost_conversation: None }),
                 other => other.clone(),
             };
             assert_eq!(kind, super::SystemCard::of_stored_id(&card.id.0), "Alondra's card {} says what it is as its id does", card.id);

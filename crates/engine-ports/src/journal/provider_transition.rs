@@ -27,10 +27,12 @@ pub struct Source {
 /// the same model and account that carries on from that record and the conversation before it,
 /// once resuming the conversation would write it whole to the prompt cache again. A stage hands a
 /// staged task to a new execution of its next role, on the account and model of that role, from
-/// what Alondra writes for it instead of the conversation, once the one it leaves rests.
+/// what Alondra writes for it instead of the conversation, once the one it leaves rests. A lost
+/// conversation, one its provider says is no longer there, goes on in a new session of the same
+/// model and account from the task's records alone.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all="snake_case")]
-pub enum Kind { #[default] Model, Move, Refresh, Stage }
+pub enum Kind { #[default] Model, Move, Refresh, Stage, Lost }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Plan {
@@ -55,7 +57,12 @@ pub struct Plan {
     /// that carries on from the task's records.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resume_session: Option<String>,
+    /// Which new session in a row a lost conversation's change tries, from 1.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub attempt: u32,
 }
+
+fn is_zero(attempt: &u32) -> bool { *attempt == 0 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all="snake_case")]
