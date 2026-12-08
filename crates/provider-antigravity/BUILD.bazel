@@ -2,6 +2,7 @@ load("//tools/layers:crates.bzl", "adapter_out_crate")
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("@crates//:defs.bzl", "all_crate_deps")
 load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
+load("//bazel/rules:rust.bzl", "rust_library")
 
 _DEPS = [
     "//crates/agent-protocol:agent_protocol",
@@ -22,17 +23,74 @@ adapter_out_crate(
     test_visibility = ["//crates/daemon-engine:__pkg__", "//crates/daemon-server:__pkg__", "//crates/engine-sdk:__pkg__"],
     deps = _DEPS,
 )
+_TEST_SRCS = glob(["src/*.rs", "src/host_contract/*_tests.rs"]) + ["//crates:test_support.rs", "//crates/provider-host:host_contract/contract.rs"]
+
+_TEST_DEPS = _DEPS + ["//crates/provider-conformance:provider_conformance", "@crates//:sha2-0.10.9"] + all_crate_deps(normal_dev = True)
+
+# The crate's tests, and the host contract of `src/host_contract/antigravity_tests.rs` on the
+# Antigravity host model.
 low_opt_rust_test(
     name = "provider_antigravity_test",
     size = "small",
     crate_root = "src/lib.rs",
-    srcs = glob(["src/*.rs"]),
+    srcs = _TEST_SRCS,
+    crate_features = ["host_model"],
     crate_name = "alondra_provider_antigravity",
     edition = "2024",
     version = "0.1.0",
-    deps = _DEPS + ["//crates/provider-conformance:provider_conformance"] + all_crate_deps(normal_dev = True),
+    deps = _TEST_DEPS + [":antigravity_host_model", "//crates/engine-doubles:engine_doubles"],
     env = {"HOME": "."},
 )
+
+# The same host contract on the real Antigravity host with the fake agy, so the model cannot drift
+# from the host it stands for.
+low_opt_rust_test(
+    name = "antigravity_host_test",
+    size = "medium",
+    crate_root = "src/lib.rs",
+    srcs = _TEST_SRCS,
+    crate_features = ["host_fixture"],
+    crate_name = "alondra_provider_antigravity",
+    edition = "2024",
+    version = "0.1.0",
+    deps = _TEST_DEPS + ["//crates/agent-runtime:agent_runtime"],
+    data = [
+        "//agent-host:alondra-antigravity-host",
+        "//agent-host:fake-agy-acp.mjs",
+        "//agent-host:pinned_node",
+    ],
+    env = {
+        "HOME": ".",
+        "FIXTURE_ANTIGRAVITY_HOST": "$(rootpath //agent-host:alondra-antigravity-host)",
+        "FIXTURE_ANTIGRAVITY_NATIVE": "$(rootpath //agent-host:fake-agy-acp.mjs)",
+        "FIXTURE_NODE_RUNTIME": "$(rootpath //agent-host:pinned_node)",
+        "TEST_EXECS": "$(rootpath //agent-host:alondra-antigravity-host) $(rootpath //agent-host:pinned_node) tmpdir",
+    },
+)
+
+# The Antigravity host, its ACP session and the fake agy behind it played in a test's own process,
+# on the transport the Claude and Codex host models speak: the doubled hosts of engine-doubles serve
+# with it. Tests only.
+rust_library(
+    name = "antigravity_host_model",
+    testonly = True,
+    srcs = glob(["model/**/*.rs"]) + ["//crates/provider-host:model/host_transport.rs"],
+    crate_name = "alondra_antigravity_host_model",
+    crate_root = "model/fake_antigravity_host.rs",
+    edition = "2024",
+    version = "0.1.0",
+    visibility = ["//crates/engine-sdk:__pkg__"],
+    deps = [
+        "//crates/agent-protocol:agent_protocol",
+        "//crates/core:alondra_core",
+        "//crates/engine-doubles:engine_doubles",
+        "@crates//:serde",
+        "@crates//:serde_json",
+        "@crates//:sha2-0.10.9",
+        "@crates//:tokio",
+    ],
+)
+
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])
 
 repo_tree()
