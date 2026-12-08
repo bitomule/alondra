@@ -106,6 +106,20 @@ fn editing_one_test_re_opens_its_scenario_directly_and_its_neighbour_collaterall
 
 // spec: spec-engine.replay/test-function-is-direct
 #[test]
+fn editing_the_test_below_leaves_the_test_above_untouched() {
+    let before = with_both_tests();
+    let mut after = before.clone();
+    after.edit(BOTH, "assert_eq!(paid - 20, 10);", "assert_eq!(paid - 21, 9);");
+
+    let found = between(&before, &after);
+
+    assert_eq!(find(&found, "billing.refunds/partial", Kind::Adequate).reach, Reach::Direct);
+    let full = find(&found, "billing.refunds/full", Kind::Adequate);
+    assert_eq!((full.reach, full.changes.clone()), (Reach::Collateral, vec![changed(Role::TestFile, BOTH, None)]));
+}
+
+// spec: spec-engine.replay/test-function-is-direct
+#[test]
 fn a_test_of_an_indented_language_ends_where_its_indentation_does() {
     let python = "# spec: billing.refunds/full\ndef test_full():\n    paid = 30\n    assert paid == 30\n\n# spec: billing.refunds/partial\ndef test_partial():\n    paid = 30\n    assert paid - 20 == 10\n";
     let mut before = with_both_tests().with("crates/billing/tests/both.py", python);
