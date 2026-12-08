@@ -1,15 +1,3 @@
-[[adequate]]
-inputs = "sha256:d4c1b3fe2758679650d472c4b6d9d960c56971610eb41a708eb6792711d83411"
-verdict = "met"
-
-[[adequate]]
-inputs = "sha256:e61a815fba248196253d819bf36dcc378359b45d8abf5c38884206d8cdf64e41"
-verdict = "met"
-
-[[adequate]]
-inputs = "sha256:7b7149773b771baec5a3ccfa5cf9498b6aa766a5d5dc26442369aa2104d3777e"
-verdict = "met"
-
-[[adequate]]
-inputs = "sha256:a2f51066a23d9ac65517b4a875b044cdbe58aaa2539a525eddc9c4239ad9e71d"
+[adequate]
+inputs = "sha256:4e70be70acacf239e5d66f0d9201646084e4a8772ff7a033665baafc6ad693e4"
 verdict = "met"
