@@ -657,6 +657,8 @@ pub struct Project {
     decisions: Vec<Decision>,
     sections: Vec<Section>,
     markers: Vec<Marker>,
+    /// The hash of the text of the test under each marker, by the path and line of the marker.
+    marked_tests: BTreeMap<(String, usize), String>,
     parts: BTreeMap<String, Part>,
     rest: std::collections::BTreeSet<String>,
     listed: Vec<String>,
