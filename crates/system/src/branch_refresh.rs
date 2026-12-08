@@ -1,6 +1,7 @@
 //! Brings a task's branch up to date with its base with git's own merge machinery when every file
 //! in conflict is derived. The update is built in git's objects with a private index; no reference
 //! moves and no file of the worktree changes until it is pushed with a lease on the head read.
+use alondra_domain_model::specs::engine::Format;
 use alondra_domain_model::specs::{self, Files, SpecMode, SETTINGS_PATH};
 use alondra_domain_model::BranchUpdate;
 use alondra_engine_ports::spec_worktrees::SpecWorktrees as _;
@@ -189,13 +190,16 @@ fn resolve(root: &Path, merged: &Merged, side: &str, task: &TaskChange, derived:
     }
     let index = line(&git(root, &["rev-parse", "--path-format=absolute", "--git-path", "alondra-refresh-index"])?);
     let _ = std::fs::remove_file(&index);
-    let result = rewrite(root, &index, merged, side, task);
+    let result = rewrite(root, &index, merged, side, task, derived);
     let _ = std::fs::remove_file(&index);
     taken.extend(merged.conflicted.iter().cloned());
     result.map(Ok)
 }
 
-fn rewrite(root: &Path, index: &str, merged: &Merged, side: &str, task: &TaskChange) -> Result<String, String> {
+/// Every conflicted path as `side` has it, except what the task deleted, which stays deleted, and
+/// the ledger entries of a project that joins them, when the engine can read both versions, which
+/// become their join.
+fn rewrite(root: &Path, index: &str, merged: &Merged, side: &str, task: &TaskChange, derived: &Derived) -> Result<String, String> {
     let env = [("GIT_INDEX_FILE", index)];
     with_env(root, &["read-tree", &merged.tree], &env)?;
     for path in &merged.conflicted {
@@ -207,7 +211,11 @@ fn rewrite(root: &Path, index: &str, merged: &Merged, side: &str, task: &TaskCha
         let entry = String::from_utf8_lossy(&entry);
         match entry.split_once('\t').map(|(meta, _)| meta.split(' ').collect::<Vec<_>>()) {
             Some(meta) if meta.len() == 3 => {
-                let info = format!("{},{},{path}", meta[0], meta[2]);
+                let object = match derived.joins && derived.ledger(path) {
+                    true => joined_blob(root, index, path, task.to, side)?.unwrap_or_else(|| meta[2].to_owned()),
+                    false => meta[2].to_owned(),
+                };
+                let info = format!("{},{object},{path}", meta[0]);
                 with_env(root, &["update-index", "--add", "--cacheinfo", &info], &env)?;
             }
             _ => {
@@ -216,6 +224,22 @@ fn rewrite(root: &Path, index: &str, merged: &Merged, side: &str, task: &TaskCha
         }
     }
     Ok(line(&with_env(root, &["write-tree"], &env)?))
+}
+
+/// The object of the ledger entry at `path` that the engine joins out of the task's version (first)
+/// and the base's, or `None` when either is missing or the engine cannot read it.
+fn joined_blob(root: &Path, index: &str, path: &str, task: &str, base: &str) -> Result<Option<String>, String> {
+    let version = |revision: &str| -> Result<Option<Vec<u8>>, String> {
+        let run = run_git(root, &["cat-file", "blob", &format!("{revision}:{path}")], &[], LOCAL_LIMIT)?;
+        Ok(run.success.then_some(run.stdout))
+    };
+    let (Some(ours), Some(theirs)) = (version(task)?, version(base)?) else { return Ok(None) };
+    let Ok(joined) = specs::engine::join_entries(path, Format::Two, &ours, &theirs) else { return Ok(None) };
+    let staged = format!("{index}.joined");
+    std::fs::write(&staged, joined).map_err(|error| format!("the joined entry could not be written: {error}"))?;
+    let written = with_env(root, &["hash-object", "-w", "--no-filters", "--", &staged], &[]);
+    let _ = std::fs::remove_file(&staged);
+    written.map(|object| Some(line(&object)))
 }
 
 /// `commit` again with `tree` on top of `parent`, with its author, date and message.
@@ -230,21 +254,24 @@ fn replay(root: &Path, commit: &str, tree: &str, parent: &str) -> Result<String,
 }
 
 /// Which paths are derived, as the base commit says: the spec ledger of its project, and what its
-/// `.gitattributes` marks with the attribute. Only the base's files count.
+/// `.gitattributes` marks with the attribute. Only the base's files count. Only an entry of format 2
+/// holds the fingerprints of two versions, so only such a project joins them.
 struct Derived {
     base: String,
     ledger: Option<String>,
+    joins: bool,
 }
 
 impl Derived {
     fn at(root: &Path, base: &str) -> Result<Self, String> {
         let settings = run_git(root, &["show", &format!("{base}:{SETTINGS_PATH}")], &[], LOCAL_LIMIT)?;
         let files = Settings(settings.success.then_some(settings.stdout));
+        let joins = specs::engine::read_settings(files.0.as_deref()).is_ok_and(|settings| settings.format == Format::Two);
         let ledger = match specs::mode(&files) {
             Ok((SpecMode::Off, _)) | Err(_) => None,
             Ok((_, dirs)) => Some(format!("{}/ledger/", dirs.specs.trim_end_matches('/'))),
         };
-        Ok(Self { base: base.to_owned(), ledger })
+        Ok(Self { base: base.to_owned(), ledger, joins })
     }
 
     fn ledger(&self, path: &str) -> bool {

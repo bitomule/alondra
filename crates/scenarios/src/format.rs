@@ -389,7 +389,8 @@ pub enum Step {
     /// Someone else commits `files` on `main` of the remote of the repository of `task`, with
     /// `message`, and with the ledger entries `ledger` says: `owed`, those the spec engine owes on
     /// `main` after `files`; `task`, those the worktree of `task` holds that `main` does not, each
-    /// written as `main` writes it, with a line of its own on top.
+    /// written as `main` writes it, with a line of its own on top; `own`, the same entries with
+    /// every fingerprint replaced by one that only `main` recorded.
     OriginCommit { task: String, #[serde(default)] files: Vec<ProposedFile>, message: String, #[serde(default)] ledger: Option<MainLedger> },
     /// The worktree of `task` moves to the revision `to` without moving any PR.
     Checkout { task: String, to: String },
@@ -416,6 +417,7 @@ pub enum Step {
 pub enum MainLedger {
     Owed,
     Task,
+    Own,
 }
 
 #[derive(Debug, Deserialize)]

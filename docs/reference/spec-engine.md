@@ -66,8 +66,9 @@ being merged into (ours).
 In both formats, if both judged the very same state and disagree, the objection wins.
 `alondra spec merge-ledger` does that join as a git merge driver, so a merge on your machine never
 stops on the ledger. A merge done on the code host does not run it: the tool that brings a pull
-request's branch up to date there takes main's version of each conflicting ledger entry, and the
-branch's own suites are run again where that entry no longer matches.
+request's branch up to date there does the same join for each conflicting ledger entry with
+format 2, and takes main's version of it with format 1. The branch's own suites are run again
+where an entry no longer matches.
 
 Joining keeps what each branch proved, but proves nothing about the merged result. When both
 branches changed what a suite covers, the merged state is one neither validated, and the suite is

@@ -3192,6 +3192,11 @@ decides = "pace"
 name = "EXCHANGE"
 where = "crates/system/src/sign_in_returns.rs"
 decides = "pace"
+[[timer]]
+name = "LIMIT"
+where = "crates/system/src/ledger_driver.rs"
+decides = "pace"
+triggers = "how long the read of the ledger merge driver and its registration may take before the task starts without it; no state depends on it"
 ```
 
 ### M-ENGINE-11 · Machine incident (explicit: `Option<Incident>` + `step_with_disk_measurement`)

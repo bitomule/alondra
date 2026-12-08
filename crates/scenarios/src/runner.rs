@@ -1437,14 +1437,14 @@ impl Context<'_> {
         let entries = match ledger {
             None => Vec::new(),
             Some(MainLedger::Owed) => owed_ledger(&top, Owed::Everything).map_err(|e| failed(&e))?,
-            Some(MainLedger::Task) => {
+            Some(kind @ (MainLedger::Task | MainLedger::Own)) => {
                 let worktree = self.worktrees.get(task).ok_or_else(|| failed(&format!("task {task} has no worktree")))?;
                 let (theirs, ours) = (WorkingTree::of(worktree).map_err(|e| failed(&e))?, WorkingTree::of(&top).map_err(|e| failed(&e))?);
                 let project = alondra_domain_model::specs::engine::load(&theirs).map_err(|problems| failed(&format!("{problems:?}")))?;
                 let dir = format!("{}/ledger/", project.settings().specs.dir.trim_end_matches('/'));
                 theirs.0.iter().filter(|(path, bytes)| path.starts_with(&dir) && ours.0.get(*path) != Some(*bytes))
                     .map(|(path, bytes)| crate::format::ProposedFile {
-                        path: path.clone(), text: Some(format!("# Recorded on main\n{}", String::from_utf8_lossy(bytes))), source: None, png: None,
+                        path: path.clone(), text: Some(recorded_on_main(kind, &String::from_utf8_lossy(bytes))), source: None, png: None,
                     }).collect()
             }
         };
@@ -2379,6 +2379,25 @@ fn find_message(view: &Value, task: &str) -> Option<Value> {
             })
         })
         .cloned()
+}
+
+/// A ledger entry as `main` writes it: `Task` keeps the fingerprints of the task and adds a line
+/// of its own on top; `Own` changes every fingerprint into another one that only `main` holds.
+fn recorded_on_main(kind: crate::format::MainLedger, entry: &str) -> String {
+    if kind == crate::format::MainLedger::Task {
+        return format!("# Recorded on main\n{entry}");
+    }
+    let mut written = String::new();
+    let mut rest = entry;
+    while let Some(at) = rest.find("sha256:") {
+        let (before, from) = rest.split_at(at + "sha256:".len());
+        let digits = from.chars().take_while(char::is_ascii_hexdigit).count();
+        written.push_str(before);
+        written.extend(from[..digits].chars().filter_map(|digit| digit.to_digit(16)).filter_map(|digit| char::from_digit((digit + 1) % 16, 16)));
+        rest = &from[digits..];
+    }
+    written.push_str(rest);
+    written
 }
 
 /// The ledger entries, met, that the spec engine owes for the files under `top`, as

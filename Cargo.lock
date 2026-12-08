@@ -1098,6 +1098,7 @@ dependencies = [
  "alondra-engine-doubles",
  "alondra-engine-ports",
  "alondra-foundation",
+ "alondra-host",
  "alondra-process-group",
  "anyhow",
  "block2",
