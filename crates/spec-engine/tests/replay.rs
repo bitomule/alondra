@@ -7,20 +7,14 @@ use crate::support::{OVERVIEW_PATH, REFUNDS_PATH, Tree, add_component, billing, 
 
 const LIB: &str = "crates/billing/src/lib.rs";
 const BOTH: &str = "crates/billing/tests/both.rs";
-const BOTH_TESTS: &str = "// spec: billing.refunds/full
-#[test]
-fn refunds_in_full() {
-    let paid = 30;
-    assert_eq!(paid, 30);
+/// A test file with the tests of `full` and `partial`, written so that none of this file's own
+/// lines is a marker.
+fn both_tests() -> String {
+    let marker = "// spec:";
+    format!(
+        "{marker} billing.refunds/full\n#[test]\nfn refunds_in_full() {{\n    let paid = 30;\n    assert_eq!(paid, 30);\n}}\n\n{marker} billing.refunds/partial\n#[test]\nfn refunds_in_part() {{\n    let paid = 30;\n    assert_eq!(paid - 20, 10);\n}}\n"
+    )
 }
-
-// spec: billing.refunds/partial
-#[test]
-fn refunds_in_part() {
-    let paid = 30;
-    assert_eq!(paid - 20, 10);
-}
-";
 
 fn between(before: &Tree, after: &Tree) -> Vec<Reopened> {
     reopened(&project(before), &project(after))
@@ -35,7 +29,7 @@ fn changed(role: Role, name: &str, through: Option<&str>) -> InputChange {
 }
 
 fn with_both_tests() -> Tree {
-    let mut tree = billing().with(BOTH, BOTH_TESTS);
+    let mut tree = billing().with(BOTH, &both_tests());
     tree.remove("crates/billing/tests/full.rs");
     tree.remove("crates/billing/tests/partial.rs");
     tree
@@ -305,7 +299,7 @@ fn wide() -> Tree {
     boundary_keys(&mut tree, "billing", "depends_on = [\"accounts\"]\n");
     let text = tree.text(REFUNDS_PATH);
     tree.put(REFUNDS_PATH, &format!("{text}{READS_WELL}"));
-    tree.put("crates/billing/tests/full.rs", BOTH_TESTS);
+    tree.put("crates/billing/tests/full.rs", &both_tests());
     tree.remove("crates/billing/tests/partial.rs");
     tree
 }
