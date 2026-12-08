@@ -5,6 +5,7 @@ enabled = true
 committed = true
 dir = "specs"
 ignore = ["Cargo.lock", "MODULE.bazel.lock", "Package.resolved", "agent-host/pnpm-lock.yaml", "web/package-lock.json"]
+opt_in_tests = "tools/tests/manual_tests.txt"
 
 [decisions]
 enabled = true
