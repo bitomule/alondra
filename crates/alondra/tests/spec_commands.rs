@@ -441,7 +441,7 @@ fn the_merge_driver_in_a_checkout_of_format_1_keeps_our_fingerprint() {
 
 /// A shell script that writes its targets on one line of `calls` and fails on a target that
 /// starts with `fail`.
-const SUITE_SCRIPT: &str = "for t; do printf '%s ' \"$t\" >> calls; done; echo >> calls; for t; do case \"$t\" in fail*) echo \"target $t failed\"; exit 1;; esac; done";
+const SUITE_SCRIPT: &str = "for t; do printf '%s ' \"$t\" >> calls; done; echo >> calls; for t; do case \"$t\" in fail*) echo \"target $t failed in $*\"; exit 1;; esac; done";
 
 fn prefix() -> Vec<String> {
     ["/bin/sh", "-c", SUITE_SCRIPT, "sh"].map(str::to_owned).to_vec()
@@ -516,7 +516,7 @@ fn a_joined_command_that_fails_runs_each_of_its_suites_again_alone() {
 
     assert_eq!(code, 1, "{out}");
     assert_eq!(calls(&root), ["a fail-b", "a", "fail-b"]);
-    assert_eq!(out, "billing/one: met\nbilling/two: unmet\ntarget fail-b failed\n");
+    assert_eq!(out, "billing/one: met\nbilling/two: unmet\ntarget fail-b failed in fail-b\n");
     assert!(ledger_of(&root, "one").is_file());
     assert!(!ledger_of(&root, "two").exists());
 }
