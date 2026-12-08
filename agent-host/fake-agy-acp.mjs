@@ -213,8 +213,10 @@ function request(message) {
       return;
     case 'session/list': {
       // The sessions agy keeps are those a session/new of any fake agy of the test recorded, but
-      // for those ALONDRA_FAKE_AGY_FORGOTTEN names, as when agy's own store lost them.
-      if (env.ALONDRA_FAKE_AGY_NO_LIST === '1') { refuse(id, -32601, 'Method not found'); return; }
+      // for those ALONDRA_FAKE_AGY_FORGOTTEN names, as when agy's own store lost them. An agy that
+      // advertises no listing is never asked for one.
+      if (env.ALONDRA_FAKE_AGY_NO_LIST === '1') unfaked('session/list of an agy that advertises no listing');
+      assume("agy answers `session/list` with the sessions it keeps for the `cwd` it is given, each under `sessions` with its `sessionId` and `cwd`, in one answer without `nextCursor`.");
       const forgotten = new Set(JSON.parse(env.ALONDRA_FAKE_AGY_FORGOTTEN ?? '[]'));
       const kept = env.ALONDRA_FAKE_AGY_RECORD ? recorded('sessions.jsonl') : [];
       const sessions = kept.filter((each) => !forgotten.has(each.sessionId) && (params.cwd === undefined || each.cwd === params.cwd));

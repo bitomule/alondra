@@ -133,6 +133,7 @@ fn a_new_daemon_adopts_the_running_host_without_a_second_agy_or_prompt() {
 // spec: antigravity.nodes/dead-agy-resumes-the-session
 #[test]
 fn a_turn_whose_agy_died_resumes_the_same_session_in_a_new_host() {
+    // assumption: agy answers `session/list` with the sessions it keeps for the `cwd` it is given, each under `sessions` with its `sessionId` and `cwd`, in one answer without `nextCursor`.
     let slice = Slice::new();
     let record = configured(&slice, &default_account(), Access::Google, serde_json::json!([[{"message": "Working on it"}, {"hold": {}}], [{"message": "Back where I was"}, {"end": "end_turn"}]]));
     let mut driver = launch(&slice, &default_account());
@@ -185,6 +186,7 @@ fn agy_forgot_the_session(listing: bool) {
 
 #[test]
 fn an_agy_that_no_longer_lists_the_session_goes_on_in_a_new_session_from_the_lost_conversations_input() {
+    // assumption: agy answers `session/list` with the sessions it keeps for the `cwd` it is given, each under `sessions` with its `sessionId` and `cwd`, in one answer without `nextCursor`.
     agy_forgot_the_session(true);
 }
 
