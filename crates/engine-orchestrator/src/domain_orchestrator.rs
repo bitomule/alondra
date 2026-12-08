@@ -194,6 +194,9 @@ mod recovery_decisions;
 #[path = "domain_orchestrator/tests/deadline.rs"]
 mod deadline_tests;
 #[cfg(test)]
+#[path = "domain_orchestrator/tests/account_wait.rs"]
+mod account_wait_tests;
+#[cfg(test)]
 #[path = "domain_orchestrator/tests/model.rs"]
 pub(crate) mod model_fixture;
 
@@ -2544,34 +2547,6 @@ mod tests {
             let catalog=alondra_core::model_selection::AccountModelCatalog { account:alondra_core::accounts::AccountKey::native(Provider::Claude),revision:"fixture-models".into(),native_default:None,measured_at:now_millis(),models:vec![alondra_core::model_selection::CatalogModel { model:"opus".into(),display_name:"Native fixture model".into(),reasoning_efforts:vec![],default_reasoning_effort:None,context_window:Some(200000),input_modalities:vec!["text".into()],is_default:false,hidden:false }] };
             command(&*f.executor.domain,Actor::System,&format!("{id}-models"),Command::RecordModelCatalog {catalog});
         }
-    }
-
-    // spec: usage-hold.signed-out-account-keeps-its-work/orchestrator-waits-for-its-account
-    #[tokio::test]
-    async fn the_orchestrator_waits_for_the_sign_in_of_its_conversation_account_while_another_has_a_session() {
-        use alondra_core::accounts::{AccountBilling, AccountId, AccountKey, AccountState, AccountStatus, Provider};
-        let f = fixture();
-        let domain = &*f.executor.domain;
-        let (default, work) = (AccountKey::native(Provider::Claude), AccountKey::new(Provider::Claude, AccountId::parse("work").unwrap()));
-        let status = |key: &AccountKey, name: &str, state| AccountStatus { antigravity: None, provider: Provider::Claude, id: key.account.clone(), name: name.into(), state,
-            native_identity: None, email: None, plan: None, billing: AccountBilling::default(), sign_ins: 0, profile: None };
-        command(domain, Actor::System, "two-accounts", Command::RecordAccounts {
-            accounts: vec![status(&default, "Default", AccountState::SignedOut), status(&work, "Work", AccountState::SignedIn)],
-            reserve: alondra_core::usage::default_reserve() });
-        command(domain, Actor::System, "two-accounts-order", Command::RecordAccountConfiguration { order: vec![default.clone(), work.clone()], version: "two-accounts".into() });
-        let catalog = alondra_core::model_selection::AccountModelCatalog { account: work.clone(), revision: "fixture-models".into(), native_default: None, measured_at: now_millis(),
-            models: vec![alondra_core::model_selection::CatalogModel { model: "opus".into(), display_name: "Native fixture model".into(), reasoning_efforts: vec![], default_reasoning_effort: None,
-                context_window: Some(200000), input_modalities: vec!["text".into()], is_default: false, hidden: false }] };
-        command(domain, Actor::System, "work-models", Command::RecordModelCatalog { catalog });
-        let mut runtime = load(&f.executor.home).unwrap();
-        runtime.conversation = Some(crate::orchestrator_conversation::Conversation::new("conversation-on-default".into(), &default, now_millis(), crate::orchestrator_conversation::Migration::First));
-        save(&f.executor.home, &runtime).unwrap();
-
-        ask_orchestrator(&f, 1);
-        f.tick().await;
-        assert_eq!(f.starts().len(), 0, "the batch does not start on Work while Default, its conversation's account, is signed out");
-        assert!(load(&f.executor.home).unwrap().active_run.is_none());
-        assert!(domain.engine().account_wait().is_waiting(), "the orchestrator waits for the sign-in of Default");
     }
 
     #[tokio::test]
