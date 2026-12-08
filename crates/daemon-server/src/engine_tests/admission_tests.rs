@@ -1,8 +1,7 @@
-//! The admission gate together with the engine it asks: the node transport's watch samples the
-//! Mac off the async worker, a node the user paused runs no tool, the start facts read while the
-//! gate hands old pauses over, a home renamed by an older daemon, Settings, and usage readings.
+//! The admission gate together with the engine it asks: the machine watch samples the Mac off the
+//! async worker, the start facts read while the gate hands old pauses over, a home renamed by an
+//! older daemon, Settings, and usage readings.
 //! The gate's own decisions are tested in engine-admission, against doubles of the engine.
-use alondra_daemon_engine::domain_transport::PAUSED_BY_USER;
 use crate::transport_fixtures::*;
 use alondra_daemon_engine::gate::GateOf as _;
 use alondra_daemon_engine::live::LiveOf as _;
@@ -40,29 +39,6 @@ fn runtime_progress_machine_watch_persists_off_the_async_worker() {
         assert!(threads.iter().all(|thread| *thread != driver), "machine file sampling occupied the async worker: {threads:?}");
         assert!(std::fs::read_dir(fixture.0.join(crate::machine_state::SAMPLES_DIR)).unwrap().next().is_some());
     });
-}
-
-/// Whatever starts a turn of a node the user paused (a background command ending, a queued
-/// message), it may run no tool, Alondra's included, and its turn end is not held back.
-#[tokio::test]
-async fn a_node_the_user_paused_runs_no_tool_and_may_end_its_turn() {
-    super::wired();
-    let fixture = Fixture::new();
-    let domain = fixture.open_domain();
-    node_with_task(&(domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>));
-    domain.gate().pause_by_user("agent-a", alondra_core::now_millis()).unwrap();
-    for tool in ["Bash", "mcp__plugin_alondra_alondra__present_result"] {
-        let (reply, result) = hook(&(domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), json!({"session_id": "agent-a", "hook_event_name": "PreToolUse", "tool_name": tool}), Some(6)).await;
-        result.unwrap();
-        assert_eq!(reply["hookSpecificOutput"]["permissionDecision"], "deny", "{tool}: {reply}");
-        assert_eq!(reply["hookSpecificOutput"]["permissionDecisionReason"], PAUSED_BY_USER);
-    }
-    assert_eq!(hook(&(domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), json!({"session_id": "agent-a", "hook_event_name": "Stop"}), Some(6)).await.0, json!({}));
-
-    domain.gate().release_by_user_message("agent-a");
-    let (reply, _) = hook(&(domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), json!({"session_id": "agent-a", "hook_event_name": "PreToolUse", "tool_name": "Bash"}), Some(6)).await;
-    assert_ne!(reply["hookSpecificOutput"]["permissionDecision"], "deny", "{reply}");
-    assert_eq!(hook(&(domain.clone() as std::sync::Arc<dyn alondra_engine_ports::Runtime>), json!({"session_id": "agent-a", "hook_event_name": "Stop"}), Some(6)).await.0["decision"], "block");
 }
 
 struct Home(crate::test_support::Directory);

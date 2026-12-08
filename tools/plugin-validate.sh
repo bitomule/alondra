@@ -1,13 +1,13 @@
 #!/bin/sh
-# Runs the node mod's tests (plugin/tests/*.test.ts) with `claude plugin test`, the Claude Code
-# on PATH, on a copy of the plugin and with a throwaway Claude config: no session, sign-in or
-# network. Usage: tools/plugin-mod-test.sh <plugin/.claude-plugin/plugin.json>
+# Checks that the Claude Code on PATH accepts the node plugin (`claude plugin validate --strict`), on
+# a copy of the plugin and with a throwaway Claude config: no session, sign-in or network.
+# Usage: tools/plugin-validate.sh <plugin/.claude-plugin/plugin.json>
 set -eu
 
 source_dir=$(dirname "$(dirname "$1")")
 work=${TEST_TMPDIR:-}
 if [ -z "$work" ]; then
-    work=$(mktemp -d "${TMPDIR:-/tmp}/plugin-mod-test.XXXXXX")
+    work=$(mktemp -d "${TMPDIR:-/tmp}/plugin-validate.XXXXXX")
     trap 'rm -rf "$work"' EXIT
 fi
 rm -rf "$work/plugin" "$work/claude"
@@ -35,4 +35,3 @@ if [ "$status" != 0 ]; then
     validate > /dev/null 2>&1
     echo "The only strict warning is claude.ai refusing bin/, which Claude Code needs."
 fi
-HOME="$work" CLAUDE_CONFIG_DIR="$work/claude" claude plugin test "$work/plugin"

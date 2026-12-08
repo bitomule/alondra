@@ -1,5 +1,5 @@
 //! The command line: what `alondra` parses, and the commands this adapter runs.
-use crate::{account, cleanup, cli, client, commands, delivery, doctor, files, handover, help, metrics, metrics_specs, node, ops, provider_accounts, report_wait, state, update};
+use crate::{account, cleanup, cli, client, commands, delivery, doctor, files, handover, help, metrics, metrics_specs, ops, provider_accounts, report_wait, state, update};
 use std::time::Duration;
 
 use anyhow::Result;
@@ -245,13 +245,7 @@ pub enum Cmd {
     /// Orchestrator MCP server, started by its separate plugin.
     #[command(hide = true)]
     McpOrchestrator,
-    /// What the node plugin runs to report a session to alondrad and to hold its connection open.
-    #[command(hide = true)]
-    Node {
-        #[command(subcommand)]
-        command: node::Cmd,
-    },
-    /// Local Claude Code hook transport; the daemon remains the sole state writer.
+    /// The node plugin's PreToolUse hook: refuses the tools a node may never use.
     #[command(hide = true)]
     Hook,
     /// Prints the raw bytes and the parsed key of every key pressed, to debug terminal input
@@ -511,7 +505,7 @@ pub fn main(run: impl FnOnce(Option<Cmd>, bool, bool) -> Result<()>) -> Result<(
 /// `update` has just replaced this binary, so the service it installed is never newer than the release it ran.
 fn warns_when_older(command: Option<&Cmd>, json: bool) -> bool {
     match command {
-        None | Some(Cmd::ReportWait { .. } | Cmd::McpNode | Cmd::McpOrchestrator | Cmd::Hook | Cmd::Node { .. } | Cmd::Keys | Cmd::Update { .. } | Cmd::Spec { .. }) => false,
+        None | Some(Cmd::ReportWait { .. } | Cmd::McpNode | Cmd::McpOrchestrator | Cmd::Hook | Cmd::Keys | Cmd::Update { .. } | Cmd::Spec { .. }) => false,
         Some(_) => !json,
     }
 }
@@ -632,7 +626,6 @@ pub fn run(command: Cmd, json: bool, no_input: bool) -> Result<()> {
             OrchestratorCmd::Retry { run_id, confirm: _ } => cli::recover(ops::Recovery::Retry, &run_id),
         },
         Cmd::Hook => hook(),
-        Cmd::Node { command } => node::run(command),
         Cmd::Keys => keys_probe(),
         Cmd::Report { .. } | Cmd::McpNode | Cmd::McpOrchestrator => unreachable!("the root runs the report and the MCP servers"),
     }
@@ -659,15 +652,21 @@ pub fn parse(args: impl IntoIterator<Item = std::ffi::OsString>) -> Cli {
     Cli::from_arg_matches(&matches).unwrap_or_else(|e| e.exit())
 }
 
-/// Set for a task's Claude that runs through the Agent SDK host: the host reports what Claude does
-/// and asks for its permissions, so the node plugin's hooks tell the daemon nothing.
+/// Set for a task's Claude that runs through the Agent SDK host, the only way Alondra runs one.
 const SDK_HOST: &str = "ALONDRA_SDK_HOST";
 
-/// A node under the Agent SDK tells the daemon nothing through its hooks: the host reports its
-/// facts. What nodes may never do is still refused before the tool runs, here, without the daemon,
-/// because a tool an allow rule or the permission mode approves never reaches the host.
-fn guard_sdk_node(input: &[u8]) -> Result<()> {
-    let Ok(payload) = serde_json::from_slice::<serde_json::Value>(input) else { return Ok(()) };
+/// The host reports what a node does and asks for its permissions, but a tool an allow rule or the
+/// permission mode approves never reaches the host: what nodes may never do is refused here, before
+/// the tool runs, without the daemon. A session the host did not start is left alone.
+fn hook() -> Result<()> {
+    use std::io::Read;
+
+    let mut input = Vec::new();
+    std::io::stdin().read_to_end(&mut input)?;
+    if std::env::var_os(SDK_HOST).is_none() {
+        return Ok(());
+    }
+    let Ok(payload) = serde_json::from_slice::<serde_json::Value>(&input) else { return Ok(()) };
     if payload.get("hook_event_name").and_then(serde_json::Value::as_str) != Some("PreToolUse") {
         return Ok(());
     }
@@ -676,136 +675,6 @@ fn guard_sdk_node(input: &[u8]) -> Result<()> {
         println!("{}", json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}}));
     }
     Ok(())
-}
-
-fn hook() -> Result<()> {
-    use std::io::{Read, Write};
-
-    let mut input = Vec::new();
-    std::io::stdin().read_to_end(&mut input)?;
-    if std::env::var_os(SDK_HOST).is_some() {
-        return guard_sdk_node(&input);
-    }
-    let mut payload: serde_json::Value = serde_json::from_slice(&input)?;
-    if std::env::var("ALONDRA_LAUNCHED").is_ok_and(|s| !s.is_empty())
-        && payload.get("hook_event_name").and_then(serde_json::Value::as_str) == Some("PreToolUse")
-        && payload.get("tool_name").and_then(serde_json::Value::as_str) == Some("CronCreate")
-        && !short_session_poll(&payload)
-    {
-        let reason = if std::env::var("ALONDRA_ORCHESTRATOR_EXECUTION").is_ok() {
-            "This session is managed by Alondra. Use the alondra schedule_create tool for a durable task visible in Alondra. CronCreate only lives inside this Claude session and expires after seven days."
-        } else {
-            "This session is managed by Alondra. CronCreate only lives inside this Claude session and expires after seven days. If this work should run on a schedule, ask the orchestrator for a durable Alondra schedule: Alondra's ask tool with recipient kind orchestrator."
-        };
-        let output = json!({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}});
-        println!("{output}");
-        return Ok(());
-    }
-    if payload.get("hook_event_name").and_then(serde_json::Value::as_str) == Some("PermissionRequest") {
-        if let Some(decision) = node::permission_request(&payload) {
-            println!("{decision}");
-        }
-        return Ok(());
-    }
-    if payload.get("hook_event_name").and_then(serde_json::Value::as_str) == Some("MessageDisplay")
-        && payload.get("final") != Some(&serde_json::Value::Bool(true))
-    {
-        std::io::stdout().write_all(b"{}\n")?;
-        return Ok(());
-    }
-    compact_hook_payload(&mut payload);
-    if let Ok(run) = std::env::var("ALONDRA_ORCHESTRATOR_EXECUTION") {
-        payload["_alondra_run"] = json!(run);
-    }
-    let event = payload.get("hook_event_name").and_then(serde_json::Value::as_str).map(str::to_string);
-    let critical = matches!(event.as_deref(), Some("SessionStart" | "PreToolUse" | "Elicitation"));
-    let launched = std::env::var("ALONDRA_LAUNCHED").is_ok_and(|s| !s.is_empty());
-    let body = serde_json::to_vec(&json!({"launched": launched, "payload": payload}))?;
-    match send_hook(&body) {
-        HookReply::Answered => Ok(()),
-        HookReply::Refused(reason) if critical => {
-            eprintln!("Alondra cannot validate this action: {reason}");
-            std::process::exit(2);
-        }
-        HookReply::Refused(reason) => Err(anyhow::anyhow!(reason)),
-        HookReply::Unreachable(error) => {
-            eprintln!("Alondra did not answer; continuing without it: {error:#}");
-            Ok(())
-        }
-    }
-}
-
-enum HookReply {
-    Answered,
-    Refused(String),
-    Unreachable(anyhow::Error),
-}
-
-/// A reply already printed stands even if its acknowledgement is lost: the daemon records
-/// that delivery as uncertain. A 5xx, like no answer at all, lets Claude continue; a 4xx is
-/// a deliberate refusal.
-fn send_hook(body: &[u8]) -> HookReply {
-    use std::io::Write;
-    use std::os::unix::net::UnixStream;
-
-    let path = client::config().home.join("hooks.sock");
-    let exchange = (|| -> Result<Vec<u8>> {
-        let mut stream = UnixStream::connect(&path)
-            .map_err(|e| anyhow::anyhow!("cannot send hook to {}: {e}", path.display()))?;
-        anyhow::ensure!(body.len() <= u32::MAX as usize, "hook input is too large");
-        stream.write_all(&(body.len() as u32).to_be_bytes())?;
-        stream.write_all(body)?;
-        let response = read_reply(&mut stream)?;
-        anyhow::ensure!(response.len() >= 2, "daemon closed the hook connection without a reply");
-        if u16::from_be_bytes([response[0], response[1]]) < 400 {
-            let mut stdout = std::io::stdout();
-            if stdout.write_all(&response[2..]).and_then(|()| stdout.flush()).is_ok() {
-                let _ = stream.write_all(&[6]);
-            }
-        }
-        Ok(response)
-    })();
-    let response = match exchange {
-        Ok(response) => response,
-        Err(error) => return HookReply::Unreachable(error),
-    };
-    let detail = String::from_utf8_lossy(&response[2..]);
-    match u16::from_be_bytes([response[0], response[1]]) {
-        status @ 500.. => HookReply::Unreachable(anyhow::anyhow!("daemon failed ({status}): {detail}")),
-        status @ 400..=499 => HookReply::Refused(format!("daemon rejected hook ({status}): {detail}")),
-        _ => HookReply::Answered,
-    }
-}
-
-/// A successful reply is one JSON value: once it is complete the hook acknowledges it without
-/// waiting for the daemon to close the connection. A refusal's text runs until the close.
-fn read_reply(stream: &mut impl std::io::Read) -> Result<Vec<u8>> {
-    let mut response = Vec::new();
-    let mut chunk = [0; 8192];
-    loop {
-        let read = stream.read(&mut chunk)?;
-        if read == 0 {
-            return Ok(response);
-        }
-        response.extend_from_slice(&chunk[..read]);
-        if response.len() > 2 && u16::from_be_bytes([response[0], response[1]]) < 400
-            && serde_json::from_slice::<serde::de::IgnoredAny>(&response[2..]).is_ok()
-        {
-            return Ok(response);
-        }
-    }
-}
-
-/// Alondra schedules start at one-hour intervals. Keep shorter session polling in Claude.
-fn short_session_poll(payload: &serde_json::Value) -> bool {
-    let cron = payload.pointer("/tool_input/cron").and_then(serde_json::Value::as_str)
-        .or_else(|| payload.pointer("/tool_input/cron_expression").and_then(serde_json::Value::as_str));
-    let Some(cron) = cron else { return false; };
-    let parts: Vec<_> = cron.split_whitespace().collect();
-    if parts.len() != 5 { return false; }
-    // Any minute field with more than one value can fire more than once an hour,
-    // including lists and ranges on specific weekdays. Alondra cannot express it.
-    !parts[0].parse::<u8>().is_ok_and(|minute| minute <= 59)
 }
 
 #[cfg(test)]
@@ -821,65 +690,6 @@ mod older_warning_tests {
         assert!(!crate::args::warns_when_older(command(&["update"]).as_ref(), false));
         assert!(crate::args::warns_when_older(command(&["status"]).as_ref(), false));
         assert!(!crate::args::warns_when_older(command(&["status"]).as_ref(), true));
-    }
-}
-
-#[cfg(test)]
-mod schedule_hook_tests {
-    use super::*;
-
-    #[test]
-    fn short_polls_stay_in_claude_while_daily_work_uses_alondra() {
-        assert!(short_session_poll(&json!({"tool_input": {"cron": "*/5 * * * *"}})));
-        assert!(short_session_poll(&json!({"tool_input": {"cron": "* * * * *"}})));
-        assert!(short_session_poll(&json!({"tool_input": {"cron": "0,30 9-17 * * 1-5"}})));
-        assert!(!short_session_poll(&json!({"tool_input": {"cron": "0 9 * * 1"}})));
-        assert!(!short_session_poll(&json!({"tool_input": {"cron": "0 * * * *"}})));
-    }
-}
-
-/// Claude's batch hook includes complete tool responses; Alondra needs only the fact that a
-/// batch finished. Assistant display deltas are also deliberately kept out of the event log.
-fn compact_hook_payload(payload: &mut serde_json::Value) {
-    let event = payload.get("hook_event_name").and_then(serde_json::Value::as_str).map(str::to_string);
-    match event.as_deref() {
-        Some("PostToolBatch") => {
-            let count = payload.get("tool_calls").and_then(serde_json::Value::as_array).map(Vec::len);
-            if let Some(map) = payload.as_object_mut() {
-                map.remove("tool_calls");
-                if let Some(count) = count {
-                    map.insert("tool_calls_count".into(), count.into());
-                }
-            }
-        }
-        Some("PostToolUse") => {
-            // PR detection reads only the last stdout line. Complete tool output can be
-            // megabytes and is never otherwise persisted by the daemon.
-            // A worktree a subagent or EnterWorktree made is the task's: its path, branch and the
-            // subagent's id stay for Alondra to record.
-            if let Some(map) = payload.as_object_mut() {
-                if let Some(response) = map.remove("tool_response") {
-                    let stdout = response.get("stdout").and_then(serde_json::Value::as_str)
-                        .or_else(|| response.as_str());
-                    let mut kept = serde_json::Map::new();
-                    if let Some(last) = stdout.and_then(|s| s.lines().map(str::trim).rfind(|s| !s.is_empty())) {
-                        kept.insert("stdout".into(), last.into());
-                    }
-                    for key in ["worktreePath", "worktreeBranch", "agentId", "status", "action"] {
-                        if let Some(value) = response.get(key).filter(|value| value.is_string()) {
-                            kept.insert(key.into(), value.clone());
-                        }
-                    }
-                    if !kept.is_empty() {
-                        map.insert("tool_response".into(), serde_json::Value::Object(kept));
-                    }
-                }
-            }
-        }
-        Some("PostToolUseFailure") => { if let Some(map) = payload.as_object_mut() { map.remove("tool_response"); } }
-        Some("MessageDisplay") => { if let Some(map) = payload.as_object_mut() { map.remove("delta"); } }
-        Some("InstructionsLoaded") => { if let Some(map) = payload.as_object_mut() { map.remove("content"); } }
-        _ => {}
     }
 }
 
@@ -918,24 +728,6 @@ fn keys_probe() -> anyhow::Result<()> {
     result
 }
 
-
-#[cfg(test)]
-mod hook_payload_tests {
-    use super::*;
-
-    #[test]
-    fn a_tool_response_keeps_its_last_line_and_the_worktree_it_names() {
-        let mut agent = json!({"hook_event_name": "PostToolUse", "tool_name": "Agent", "tool_input": {"isolation": "worktree"},
-            "tool_response": {"status": "completed", "agentId": "a9e1782746c156d58", "content": [{"type": "text", "text": "long report"}],
-                "worktreePath": "/repo/.claude/worktrees/agent-a9e1782746c156d58", "worktreeBranch": "worktree-agent-a9e1782746c156d58"}});
-        compact_hook_payload(&mut agent);
-        assert_eq!(agent["tool_response"], json!({"status": "completed", "agentId": "a9e1782746c156d58",
-            "worktreePath": "/repo/.claude/worktrees/agent-a9e1782746c156d58", "worktreeBranch": "worktree-agent-a9e1782746c156d58"}));
-        let mut bash = json!({"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_response": {"stdout": "a\nhttps://github.com/o/r/pull/1\n", "stderr": "noise"}});
-        compact_hook_payload(&mut bash);
-        assert_eq!(bash["tool_response"], json!({"stdout": "https://github.com/o/r/pull/1"}));
-    }
-}
 
 #[cfg(test)]
 mod mcp_entrypoint_tests {
