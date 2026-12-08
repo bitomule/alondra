@@ -50,6 +50,7 @@ format = 1
 enabled = true      # default false
 committed = true    # default true
 dir = "specs"       # default "specs"
+merge_runs = [["bazelisk", "test"]]   # default none: prefixes of suite commands that may run as one
 
 [decisions]
 enabled = true      # default false
@@ -305,7 +306,7 @@ that nothing but the inputs below can change it:
 |---|---|
 | Component | The path and the content hash of every listed file that matches `owns` or `inputs`, in path order, then the fingerprint of every component in `depends_on`, in id order |
 | Suite | The component, the suite id, its arguments, each of its `tests` patterns, and the path and content hash of every listed file that matches one of them, in path order |
-| Adequate | The canonical text of the scenario, the title, description and background of its spec, the path and content hash of every diagram and mockup of the feature and of the scenario, and the path and content hash of every test file that declares it |
+| Adequate | The canonical text of the scenario, the title, description and background of its spec, the path and content hash of every diagram and mockup of the feature and of the scenario, and, for each test that declares it, its path and the hash of the test's own text (the lines under its marker, its declaration and its body), or the content hash of its whole file when the engine names no test under the marker. An entry recorded at the fingerprint that takes the whole file of every declaring test also counts, until one of those files changes |
 | Judged | The canonical text of the scenario, the path and content hash of every diagram and mockup of the scenario and, with `@evidence`, the path and content hash of every listed file that matches it; without it, the component |
 | Reference | The text of the section and, for everything it explains, the canonical text of the spec or the content hash of the boundary or decision file |
 
@@ -332,7 +333,7 @@ otherwise. Problems are ordered by path, line and code.
 
 ```
 alondra spec validate [--json] [--junit <file>]      0 clean, 1 pending, 2 unreadable
-alondra spec run <component> [--suite <id>]         0 recorded, 1 a suite failed, 2 not runnable
+alondra spec run [<component> [--suite <id>]] [--commit]  0 recorded, 1 a suite failed, 2 not runnable
 alondra spec record <subject> --kind adequate|judged|reference --verdict met|unmet [--evidence <file>]...
 alondra spec list
 alondra spec packet <component>
@@ -346,6 +347,18 @@ alondra spec register-merge-driver <program>        0 registered, 1 the program 
 process group of its own. At its time limit every process of that group is stopped, and so is it
 when `alondra spec run` itself is interrupted. Its output is shown up to 8 MiB and dropped after
 that. Only a suite that ends well within its limit gets its ledger entry.
+
+Without a component, `run` runs every suite whose ledger entry is missing or stale. Suites whose
+commands are a prefix of `merge_runs` followed only by targets (no argument that starts with `-`)
+run as one command: the prefix, then each of their targets once, with the sum of their time
+limits. When it ends well every one of them gets its entry; when it does not, each runs again
+alone and takes the verdict of its own command, so no verdict is ever read from what a command
+printed. It prints one line per suite, `<component>/<suite>: met` or `unmet`, and the last 200
+lines of what a failing suite's own command printed.
+
+`--commit` commits the ledger entries the run wrote, and only them, leaving anything else staged
+or changed as it was. When the branch's upstream is the branch of the same name on a remote, it
+pushes that commit there; with any other upstream, or none, the commit stays local.
 
 `run` and `record` write a ledger entry to a new file that then takes the place of the old one,
 and never through a link: when a folder on the way or the entry itself is a link, nothing is
