@@ -9,6 +9,8 @@ fn echo() -> TaskId {
     TaskId::from("running-0")
 }
 
+const LANDED: &str = "Echo landed";
+
 fn kept_by_opening(home: &Home) -> i64 {
     let (runtime, kept) = kept_by(|| open(home));
     drop(runtime);
@@ -73,7 +75,7 @@ fn ended_echo(cards: usize) -> Home {
     give_echo_details(&home);
     let runtime = open(&home);
     answered_cards(&runtime, cards);
-    finish(&runtime, "result", "Echo landed");
+    finish(&runtime, "result", LANDED);
     drop(runtime);
     home
 }
@@ -123,7 +125,7 @@ fn a_task_that_ends_releases_its_details() {
     let runtime = open(&with);
     let held = live() - before;
 
-    finish(&runtime, "result", "Echo landed");
+    finish(&runtime, "result", LANDED);
 
     let after = live() - before;
     assert_echo_holds_nothing(&runtime.state().unwrap());
@@ -140,7 +142,7 @@ fn a_card_of_an_ended_task_that_still_waits_stays_in_memory_and_in_the_inbox() {
         attachments: vec![], interaction_id: "build-finished".into(), scope: Scope::Task { task_id: echo() }, recipient: Recipient::User,
         body: "Build finished".into(), card: CardSpec::new(CardKind::Know, "Build finished"),
     }).unwrap();
-    finish(&runtime, "result", "Echo landed");
+    finish(&runtime, "result", LANDED);
     drop(runtime);
     let notice = InteractionId::from("build-finished");
 
@@ -195,7 +197,7 @@ fn a_command_that_names_a_card_of_an_ended_task_gets_the_outcome_it_got_with_the
     let home = home_with_echo();
     let runtime = open(&home);
     ask_and_answer(&runtime, "pick-database", "Pick a database");
-    finish(&runtime, "result", "Echo landed");
+    finish(&runtime, "result", LANDED);
     let state = runtime.state().unwrap();
     let again = CommandEnvelope {
         protocol_version: PROTOCOL_VERSION, data_epoch: state.data_epoch.clone(), command_id: "answer-again".into(), expected_revision: 0,
@@ -290,7 +292,7 @@ fn a_task_that_builds_on_an_ended_one_reads_its_validation_and_final_result_from
     let (validation, ledger) = records(12);
     give_echo(&home, &serde_json::to_string(&validation).unwrap(), &specs_of(10_000), &stages_of());
     let runtime = open(&home);
-    finish(&runtime, "result", "Echo landed");
+    finish(&runtime, "result", LANDED);
     let orchestrator = Actor::Orchestrator { generation: 0 };
     let create = |id: &str, continues: Option<TaskId>, dependencies: std::collections::BTreeSet<TaskId>| Command::CreateTask {
         priority: Default::default(), plan_items: None, continues, task_id: id.into(), request_id: "request-1".into(), title: id.into(),
@@ -309,7 +311,7 @@ fn a_task_that_builds_on_an_ended_one_reads_its_validation_and_final_result_from
     assert!(in_memory.unrecorded(&foxtrot, &ledger).is_empty(), "with Echo in memory Foxtrot counts its records");
     assert_eq!(delivering.unrecorded(&foxtrot, &ledger), in_memory.unrecorded(&foxtrot, &ledger), "Foxtrot counts Echo's 12 records");
     let context = alondra_daemon_engine::domain_orchestrator_tools::follow_up_context(&starting, &starting.tasks[&golf]);
-    assert!(context.contains("Echo landed"), "Golf starts from {context:?}");
+    assert!(context.contains(LANDED), "Golf starts from {context:?}");
 }
 
 // spec: daemon-memory.ended-details/ended-cards-keep-their-text

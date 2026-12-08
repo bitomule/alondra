@@ -17,7 +17,7 @@ fn strings<'a>(value: &'a serde_json::Value, found: &mut Vec<&'a str>) {
 }
 
 /// The tasks `command` names: by their id, by a card of theirs, by a pull request or a node of
-/// theirs.
+/// theirs, or by a request whose approved plan one of them holds.
 fn named(state: &DomainState, command: &Command) -> Result<BTreeSet<TaskId>, DomainError> {
     let value = serde_json::to_value(command).map_err(|error| DomainError::new("invalid_input", error.to_string()))?;
     let mut found = vec![];
@@ -28,6 +28,8 @@ fn named(state: &DomainState, command: &Command) -> Result<BTreeSet<TaskId>, Dom
         let task = TaskId::from(text);
         if state.tasks.contains_key(&task) {
             tasks.insert(task);
+        } else if let Some(approved) = state.request_plans.get(&alondra_foundation::RequestId::from(text)) {
+            tasks.insert(approved.task_id.clone());
         } else if let Some(pr) = state.pull_requests.get(&alondra_foundation::PrId::from(text)) {
             tasks.insert(pr.task_id.clone());
         } else if let Some(card) = state.interactions.get(&InteractionId::from(text)) {

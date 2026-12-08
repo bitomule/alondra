@@ -146,7 +146,7 @@ impl DomainState {
     }
 
     /// The tasks whose details a reader of `tasks` may need besides theirs: the tasks each
-    /// continues (and the ones those continue), depends on, waits for or stacks on, and the task
+    /// continues (and the ones those continue), depends on, waits for, blocks or stacks on, and the task
     /// whose card holds the plan it implements.
     pub fn related_tasks(&self, tasks: &BTreeSet<TaskId>) -> Result<BTreeSet<TaskId>, DomainError> {
         let mut related = tasks.clone();
@@ -156,6 +156,7 @@ impl DomainState {
                 .chain(&task.waiting_for_tasks)
                 .chain(&task.delivered_dependencies)
                 .chain(task.ended_task_waits.keys())
+                .chain(&task.blocks)
                 .chain(task.stack.as_ref().map(|stack| &stack.upstream_task))
                 .chain(self.request_plans.get(&task.request_id).map(|approved| &approved.task_id))
                 .cloned());
