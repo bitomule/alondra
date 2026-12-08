@@ -1309,8 +1309,10 @@ transitions = ["Requested -> Validating", "Validating -> Interrupted", "Interrup
   continuations (`DomainState::validation_record`, which stops at a missing or already seen task),
   and, for a validator, `changed_after_validation` when anything but the ledger changed
   after `implemented` (`validation_unread` when its reading counted from another commit); then the
-  open round: `validation_open` (someone else delivers), `validation_unmet` / `validation_pending`
-  (its items). A node's `PresentResult` is refused with that code: the refusals about commits come
+  open round someone is on (`Task::round_awaiting_validator`: a validator works on it or a handover
+  to one is pending; without stages, only `Validating`, since the agent is its own validator, so an
+  `Interrupted` or `Requested` round nobody will take holds nothing, stored ones included):
+  `validation_open` (someone else delivers), `validation_unmet` / `validation_pending` (its items). A node's `PresentResult` is refused with that code: the refusals about commits come
   before its other checks, the ones about the round after its checklist, and `decide` asks the
   same guard again before it records the delivery. Alondra delivering the open pull request for the node
   (`settle_open_pr`, `AdoptOpenPr`) never delivers what the guard refuses

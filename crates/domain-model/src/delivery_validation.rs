@@ -5,7 +5,7 @@
 //! request for it), the lifecycle records the delivery only when [`DomainState::delivery_check`]
 //! says every delivered commit is read and covered by what a validator recorded, each at the
 //! fingerprint Alondra read.
-use crate::validation::{RoundState, ValidationItem, ValidationKind, ValidationState, ValidationVerdict, MAX_ROUND_ITEMS, MAX_SCOPE_FILES};
+use crate::validation::{RoundState, ValidationItem, ValidationRound, ValidationKind, ValidationState, ValidationVerdict, MAX_ROUND_ITEMS, MAX_SCOPE_FILES};
 use crate::{AmendmentState, DeliveryTarget, DomainError, DomainState, ExecutionRole, Task, TaskId};
 use serde::{Deserialize, Serialize};
 
@@ -120,6 +120,20 @@ impl Task {
     /// without stages whose specs the user approved.
     pub fn gated(&self) -> bool {
         self.stages.staged || self.specs.approved.is_some()
+    }
+
+    /// The open round someone is on: a validator works on it, or a change of role to one is
+    /// pending. A round its own agent left unfinished in a task without stages, or one no validator
+    /// will take, waits for nobody and holds no delivery.
+    pub fn round_awaiting_validator(&self) -> Option<&ValidationRound> {
+        let round = self.validation.open_round()?;
+        let taken = if self.stages.staged {
+            self.stages.role() == Some(ExecutionRole::Validator)
+                || self.stages.handover.as_ref().is_some_and(|handover| handover.to == ExecutionRole::Validator)
+        } else {
+            round.state == RoundState::Validating
+        };
+        taken.then_some(round)
     }
 
     /// Whether a decision about its specs waits for its author or the user, which holds every
@@ -452,7 +466,7 @@ impl DomainState {
                 }
             }
         }
-        if let Some(round) = task.validation.open_round() {
+        if let Some(round) = task.round_awaiting_validator() {
             if !validator {
                 return DeliveryCheck::RoundOpen;
             }
@@ -465,7 +479,7 @@ impl DomainState {
                 return DeliveryCheck::RoundOwed(owed);
             }
         }
-        if readings.is_empty() && task.validation.open_round().is_none() {
+        if readings.is_empty() && task.round_awaiting_validator().is_none() {
             return DeliveryCheck::NotGated;
         }
         DeliveryCheck::Validated

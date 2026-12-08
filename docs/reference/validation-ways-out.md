@@ -20,3 +20,11 @@ When two validators in a row cannot run all of a round, a card asks the user how
 on. That card holds the round only while it waits. Once the user answered it, a validator that
 again cannot run all of the round ends it as blocked, and an implementer takes the work with its
 findings, instead of being refused because a card of that round already exists.
+
+A round holds a delivery only while someone is on it: a validator working on it, or a change of
+role to a validator that is still pending. In a task without stages the agent is its own
+validator, so a round it ended before running all of it waits for nobody: once the spec engine
+lists nothing to validate on its commit, its delivery goes through. The same holds for a round an
+earlier build stored waiting for a validator that will never start. Either way the delivered
+commit is still judged by what the spec engine lists on it and by the ledger entries a validator
+recorded, so nothing unvalidated slips through.

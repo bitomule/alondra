@@ -10,7 +10,10 @@ Feature: A round of validation always has a way out
   changes anything else is never followed: the round keeps its commit and the delivery is refused
   as before. A card that asked the user how a round that could not run goes on holds that round
   only while it waits for its answer: once the user answered it, a validator that again cannot run
-  all of the round hands the work to an implementer instead of being refused.
+  all of the round hands the work to an implementer instead of being refused. A round holds a
+  delivery only while a validator works on it or a change of role to one is pending: a round its
+  own agent left unfinished in a task without stages, or one no validator will ever take, holds
+  nothing, and the delivered commit is judged by what the spec engine lists on it.
 
   @id:follows-a-merge-of-the-base
   Scenario: The round follows a commit that brings in its base
@@ -51,3 +54,27 @@ Feature: A round of validation always has a way out
     And round 1 ends with state "blocked" and those findings
     And the task hands over to a new implementer
     And no new card asks the user how the task goes on
+
+  @id:own-round-left-unfinished
+  Scenario: A round its own agent left unfinished does not hold the delivery
+    Given a task without stages whose agent ended its round 1 with "end_validation" before running all of it
+    And the spec engine lists nothing to validate on the agent's commit, so "ready_for_validation" is refused with "nothing_to_validate"
+    When its agent presents its final result
+    Then the delivery is accepted
+    And the task waits for the user's review
+
+  @id:round-no-validator-takes
+  Scenario: A stored round no validator will take does not hold the delivery
+    Given a task in stages whose round 1 was stored waiting for a validator
+    And the task's current agent is its implementer and no change of role to a validator is pending
+    And the spec engine lists nothing to validate on the implementer's commit
+    When Alondra loads that stored state and the implementer presents its final result
+    Then the delivery is accepted
+    And the task waits for the user's review
+
+  @id:coming-validator-holds
+  Scenario: A round a validator is coming for still holds the delivery
+    Given a task in stages whose implementer called "ready_for_validation" on its commit
+    And no validator has started yet
+    When the implementer presents its final result
+    Then the result is refused with "validation_open"

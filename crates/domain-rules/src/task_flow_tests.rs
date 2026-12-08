@@ -2575,3 +2575,62 @@ fn a_record_read_on_the_commit_the_round_follows_moves_the_round_there_and_keeps
     assert_eq!((round.head.as_str(), round.implemented.as_str()), (VALIDATED_ELSEWHERE, HEAD));
     assert_aggregate_rules(&s);
 }
+
+/// What the agent says when nothing is left to validate on its commit.
+fn ready_with_nothing() -> Command {
+    Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![], scope: vec![], unpassed: vec![] }
+}
+fn present_checked(id: &str, scenario: &str) -> Command {
+    let targets = vec![DeliveryTarget::Text { text: "Done".into() }];
+    Command::PresentResult {
+        attachments: vec![], task_id: "t".into(), interaction_id: id.into(), body: "Full refunds pay 40 EUR".into(),
+        card: CardSpec::delivery("Review the result", &targets, true), targets, is_final: true, nothing_to_review: false,
+        checklist: vec![ChecklistMark { item: "1".into(), evidence: vec![Evidence { kind: EvidenceKind::Scenario, value: scenario.into(), detail: None }] }],
+    }
+}
+
+// spec: task-flow.validation-ways-out/own-round-left-unfinished
+#[test]
+fn a_round_its_own_agent_ended_unfinished_does_not_hold_the_delivery() {
+    let mut s = approved();
+    must(&mut s, node("a"), ready());
+    must(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "The suite needs a database this Mac lacks".into() });
+    assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Interrupted);
+    assert_eq!(exec(&mut s, node("a"), ready_with_nothing()).unwrap_err().code, "nothing_to_validate");
+    assert_eq!(exec(&mut s, node("a"), Command::EndValidation { task_id: "t".into(), findings: "Nothing left".into() }).unwrap_err().code, "no_validation");
+    must(&mut s, Actor::System, reading(vec![]));
+
+    let presented = exec(&mut s, node("a"), present_checked("result-1", FULL));
+
+    assert!(presented.is_ok(), "nothing is left to validate and no validator will take the round: {:?}", presented.err());
+    assert_eq!(the(&s, "t").final_presentation, Some("result-1".into()));
+    assert_aggregate_rules(&s);
+}
+
+// spec: task-flow.validation-ways-out/round-no-validator-takes
+#[test]
+fn a_stored_round_whose_validator_never_started_does_not_hold_the_implementers_delivery() {
+    let mut s = super::spec_tests::implementing();
+    must(&mut s, node("b"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![item(PART, ValidationKind::Adequate)], scope: vec![], unpassed: vec![] });
+    assert_eq!(the(&s, "t").validation.current().unwrap().state, RoundState::Requested);
+    s.tasks.get_mut(&TaskId::from("t")).unwrap().stages.handover = None;
+    let mut started: DomainState = serde_json::from_value(serde_json::to_value(&s).unwrap()).expect("the state Alondra loads when it starts");
+    must(&mut started, Actor::System, reading(vec![]));
+
+    let presented = exec(&mut started, node("b"), present_checked("result-1", PART));
+
+    assert!(presented.is_ok(), "no validator is coming for the round: {:?}", presented.err());
+    assert_eq!(the(&started, "t").final_presentation, Some("result-1".into()));
+}
+
+// spec: task-flow.validation-ways-out/coming-validator-holds
+#[test]
+fn a_round_a_validator_is_coming_for_still_holds_the_implementers_delivery() {
+    let mut s = super::spec_tests::implementing();
+    must(&mut s, node("b"), Command::ReadyForValidation { task_id: "t".into(), head: HEAD.into(), items: vec![item(PART, ValidationKind::Adequate)], scope: vec![], unpassed: vec![] });
+    must(&mut s, Actor::System, reading(vec![]));
+
+    let refused = exec(&mut s, node("b"), present_checked("result-1", PART)).unwrap_err();
+
+    assert_eq!(refused.code, "validation_open");
+}

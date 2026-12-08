@@ -222,7 +222,7 @@ pub(super) fn delivered_sheet(spec: &DeliveredSpec, delivered: &DeliveredValidat
         add: vec![],
         actions: vec![],
     });
-    let running = |subject: &str| task.validation.open_round()
+    let running = |subject: &str| task.round_awaiting_validator()
         .is_some_and(|round| round.items.iter().any(|item| item.subject == subject && item.state == ValidationState::Running));
     let fill = |drawn: &mut SheetScenario| {
         let found = spec.scenarios.iter().find(|scenario| scenario.id == drawn.id);
@@ -254,7 +254,7 @@ pub(super) fn delivery_section(interaction: &Interaction, context: &RenderContex
     }
     match task.validation.delivered(&interaction.id) {
         Some(delivered) => items.extend(delivered_items(delivered, task, context)),
-        None if task.validation.open_round().is_some() => items.push(notice(
+        None if task.round_awaiting_validator().is_some() => items.push(notice(
             t!(lang, "A validator is checking this work against its specs.", "Un validador está comprobando este trabajo contra sus specs.").into(), Tone::Info)),
         None if !task.validation.rounds.is_empty() => items.push(notice(
             t!(lang, "Evidence not available: Alondra did not keep what this delivery showed of its specs.", "Evidencia no disponible: Alondra no guardó lo que esta entrega mostraba de sus specs.").into(), Tone::Info)),
