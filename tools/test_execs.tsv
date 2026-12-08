@@ -44,6 +44,7 @@ path:claude	The node mod's tests run with the Claude Code on PATH (`claude plugi
 /usr/bin/tail	The worktree setup script checks how a file ends.
 //agent-host:alondra-host	Engine and server tests run the host a release ships.
 //agent-host:alondra-codex-host	The Codex host case runs the Codex host a release ships, to hold its model to it.
+//agent-host:alondra-antigravity-host	The Antigravity host contract runs the Antigravity host a release ships, to hold its model to it.
 //agent-host:persistent-fake-claude.py	A fake Claude Code the hosts under test talk to.
 //agent-host:descendant-fake-claude.py	A fake Claude Code that leaves a descendant behind.
 //agent-host:fake-codex.py	A fake Codex the Codex host under test talks to.
