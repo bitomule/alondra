@@ -108,3 +108,18 @@ fn a_task_that_went_on_in_a_new_session_says_why_in_each_language_for_every_new_
         }
     }
 }
+
+#[test]
+fn the_terminal_cards_of_a_task_that_cannot_start_match_their_goldens() {
+    for (cause, filename, spanish, expected) in [
+        (HostLostCause::SessionNeverStarts { account: "Work".into() }, "card-session-never-starts-tui.json", false, include_str!("../../../fixtures/views/cards/card-session-never-starts-tui.json")),
+        (HostLostCause::SessionNeverStarts { account: "Work".into() }, "card-session-never-starts-es-tui.json", true, include_str!("../../../fixtures/views/cards/card-session-never-starts-es-tui.json")),
+        (HostLostCause::WorktreeUnrecoverable { git: "fatal: invalid reference: worktree-publish-release".into() }, "card-folder-unrecoverable-tui.json", false, include_str!("../../../fixtures/views/cards/card-folder-unrecoverable-tui.json")),
+        (HostLostCause::WorktreeUnrecoverable { git: "fatal: invalid reference: worktree-publish-release".into() }, "card-folder-unrecoverable-es-tui.json", true, include_str!("../../../fixtures/views/cards/card-folder-unrecoverable-es-tui.json")),
+    ] {
+        let (mut state, id) = stopped(cause, both_accounts());
+        state.tasks.get_mut(&"t".into()).unwrap().title = "Publish the release".into();
+        let lang = if spanish { Lang::Es } else { Lang::En };
+        assert_golden(filename, &render(&state, &LiveSnapshot::default(), Client::Tui, lang, &format!("card:{id}"), "2026-09-30T10:00:00Z"), expected);
+    }
+}
