@@ -65,6 +65,12 @@ impl Native {
     /// finds the session to resume.
     fn keep_history(&self) -> std::io::Result<()> {
         let Some(session) = &self.session_id else { return Ok(()) };
+        self.keep_history_of(session)
+    }
+
+    /// Keeps the history of `session` as Claude does once it starts one, so a host that replaces
+    /// this one before its turn ends finds it too.
+    fn keep_history_of(&self, session: &str) -> std::io::Result<()> {
         let profile = ["CLAUDE_CONFIG_DIR", "CLAUDE_HOME"].iter().find_map(|key| self.env.get(*key).filter(|value| !value.trim().is_empty()).map(PathBuf::from))
             .or_else(|| self.env.get("HOME").map(|home| Path::new(home).join(".claude")));
         let Some(profile) = profile else { return Ok(()) };
@@ -74,7 +80,8 @@ impl Native {
         std::fs::create_dir_all(&folder)?;
         use std::io::Write as _;
         let mut file = std::fs::OpenOptions::new().create(true).append(true).open(folder.join(format!("{session}.jsonl")))?;
-        writeln!(file, "{}", serde_json::json!({"type": "system", "sessionId": session, "cwd": cwd}))
+        writeln!(file, "{}", serde_json::json!({"type": "system", "sessionId": session, "cwd": cwd}))?;
+        writeln!(file, "{}", serde_json::json!({"type": "user", "sessionId": session, "cwd": cwd, "message": {"role": "user", "content": "«first input»"}}))
     }
 }
 
@@ -320,12 +327,21 @@ impl Session {
                     if let Some(session) = self.bootstrap.native.session_id.clone().map(Value::String) {
                         name_assigned(observation, "«session»", &session);
                     }
+                    if let Some(session) = started_session(observation) {
+                        self.bootstrap.native.keep_history_of(&session).map_err(|e| protocol(format!("keeping the history of session {session}: {e}")))?;
+                    }
                 }
             }
             _ => {}
         }
         serde_json::from_value(frame).map_err(|e| protocol(format!("an inbound frame of the transcript is not a frame: {e}")))
     }
+}
+
+/// The session a Claude `system` `init` message of `observation` says Claude started.
+fn started_session(observation: &Value) -> Option<String> {
+    let payload = observation.get("payload")?;
+    (payload.get("type")? == "system" && payload.get("subtype")? == "init").then(|| payload.get("session_id")?.as_str().map(str::to_owned)).flatten()
 }
 
 /// The Claude session a host runs never travels in a frame the daemon sends, so a transcript names
