@@ -183,13 +183,11 @@ fn agy_forgot_the_session(listing: bool) {
     resumed.stop().unwrap();
 }
 
-// spec: session-recovery.lost-conversation/lost-starts-new-session
 #[test]
 fn an_agy_that_no_longer_lists_the_session_goes_on_in_a_new_session_from_the_lost_conversations_input() {
     agy_forgot_the_session(true);
 }
 
-// spec: session-recovery.lost-conversation/antigravity-without-listing
 #[test]
 fn an_agy_without_a_listing_that_refuses_the_resume_goes_on_in_a_new_session_from_the_lost_conversations_input() {
     agy_forgot_the_session(false);
