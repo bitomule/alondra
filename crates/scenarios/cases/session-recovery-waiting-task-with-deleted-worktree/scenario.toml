@@ -73,6 +73,15 @@ do = "rest"
 max = "30m"
 
 [[step]]
+do = "origin_commit"
+task = "t2"
+message = "Land the shared header on the remote's main"
+
+[[step.files]]
+path = "origin-only.md"
+text = "only the remote's main holds this\n"
+
+[[step]]
 do = "delete_worktree"
 task = "t2"
 branch = true
@@ -103,6 +112,18 @@ check = "worktree_file"
 task = "t2"
 path = "report.json.md"
 text = "the json export\n"
+
+[[step.expect]]
+check = "worktree_file"
+task = "t2"
+path = "origin-only.md"
+text = "only the remote's main holds this\n"
+
+[[step.expect]]
+check = "worktree_branch"
+task = "t2"
+branch = "worktree-t2"
+at = "origin/main"
 
 [[step.expect]]
 check = "no_user_card"

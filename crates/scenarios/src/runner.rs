@@ -2199,6 +2199,19 @@ impl Context<'_> {
                     return Err(failed(format!("{path} of {task}: {text:?}"), format!("{actual:?}")));
                 }
             }
+            Expect::WorktreeBranch { task, branch, at } => {
+                let on = self.git_output(0, task, &["symbolic-ref", "--short", "HEAD"]).map(|name| name.trim().to_owned()).unwrap_or_default();
+                if on != *branch {
+                    return Err(failed(format!("the worktree of {task} has branch {branch} checked out"), format!("{on:?}")));
+                }
+                if let Some(reference) = at {
+                    let head = self.git_output(0, task, &["rev-parse", "HEAD"]).map(|head| head.trim().to_owned()).unwrap_or_default();
+                    let wanted = self.git_output(0, task, &["rev-parse", reference]).map(|commit| commit.trim().to_owned()).unwrap_or_default();
+                    if head.is_empty() || head != wanted {
+                        return Err(failed(format!("branch {branch} of {task} at {reference}"), format!("{head} where {reference} is {wanted:?}")));
+                    }
+                }
+            }
             Expect::PrOwner { pr, task } => {
                 let domain_state = self.daemon().domain.state().map_err(|e| ScenarioError::Invalid(e.to_string()))?;
                 let actual = domain_state.pull_requests.get(&self.pr_id(*pr)).map(|pr| pr.task_id.0.clone());

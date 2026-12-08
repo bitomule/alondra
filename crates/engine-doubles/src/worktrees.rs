@@ -49,8 +49,8 @@ struct State {
     /// none is one its default branch holds.
     tips: BTreeMap<PathBuf, String>,
     next_commit: u64,
-    /// The checkouts locked for an open task, by their key.
-    locked: BTreeSet<PathBuf>,
+    /// The checkouts locked for an open task, by their key, and the task each lock names.
+    locked: BTreeMap<PathBuf, String>,
 }
 
 fn no_claude_home() -> PathBuf {
@@ -190,14 +190,19 @@ fn state() -> std::sync::MutexGuard<'static, State> {
 
 /// Whether the worktree at `top` is locked for its open task.
 pub fn is_locked(top: &Path) -> bool {
-    linked_top(top).is_some_and(|top| state().locked.contains(&key(&top)))
+    linked_top(top).is_some_and(|top| state().locked.contains_key(&key(&top)))
+}
+
+/// The task the lock of the worktree at `top` names, when it is locked.
+pub fn locked_for(top: &Path) -> Option<String> {
+    linked_top(top).and_then(|top| state().locked.get(&key(&top)).cloned())
 }
 
 /// How many of the worktrees of the repository whose checkout is `repository` are locked for an
 /// open task, also those whose folder is gone: a removal that leaves its lock behind shows here.
 pub fn locks_of(repository: &Path) -> usize {
     let worktrees = [repository.join(".git/worktrees"), canonical(repository).join(".git/worktrees")];
-    state().locked.iter().filter(|admin| worktrees.iter().any(|worktrees| admin.starts_with(worktrees))).count()
+    state().locked.keys().filter(|admin| worktrees.iter().any(|worktrees| admin.starts_with(worktrees))).count()
 }
 
 /// Makes `path` a repository's main checkout, with the files already in it committed.
@@ -703,10 +708,10 @@ impl Port for Worktrees {
         })
     }
 
-    fn lock<'a>(&'a self, dir: &'a Path, _task: &'a str) -> Git<'a, ()> {
+    fn lock<'a>(&'a self, dir: &'a Path, task: &'a str) -> Git<'a, ()> {
         answer(async move {
             if let Some(top) = linked_top(dir) {
-                self.state().locked.insert(key(&top));
+                self.state().locked.insert(key(&top), task.to_owned());
             }
         })
     }
@@ -734,7 +739,7 @@ impl Port for Worktrees {
                 return Err(LaunchError::Workspace(why));
             }
             make_worktree(&repository, &worktree).map_err(LaunchError::Workspace)?;
-            self.state().locked.insert(key(&worktree));
+            self.state().locked.insert(key(&worktree), slug.to_owned());
             Ok(if has_branch || on_remote { Recreated::FromBranch } else { Recreated::FromBase("main".to_owned()) })
         })
     }

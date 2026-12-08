@@ -299,8 +299,11 @@ fn a_task_that_stopped_and_cannot_start_leaves_one_card() {
     let mut s = running(Some(true));
     must(&mut s, Actor::System, Command::RecordHostLost { task_id: "t".into(), reason: "its host stopped".into(), quiet: false, signed_out: false, node: Some("a".into()), cause: None });
     assert_eq!(open_problem_cards(&s).len(), 1, "the stopped session has its card");
+    let stopped = s.interactions.values().find(|card| card.id.0.starts_with(alondra_domain_model::HOST_LOST_PREFIX)).expect("the stopped session's card").id.clone();
+    assert!(!s.grouped_away(&s.interactions[&stopped]), "it is shown while nothing else explains the stop");
     must(&mut s, Actor::System, Command::RaiseStartProblem { task_id: "t".into(), problem: StartProblem::StageStartRefused { role: ExecutionRole::Validator, error: String::new() } });
     assert_eq!(open_problem_cards(&s), [(Some(SystemCard::StartProblem), CardKind::Problem)], "the card that says why it cannot start is the only one");
+    assert!(s.grouped_away(&s.interactions[&stopped]), "the card about the session is folded into the one that says why it cannot start");
     assert_aggregate_rules(&s);
 }
 

@@ -2289,9 +2289,11 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   (`Failed::no_space`, M-ENGINE-12). **Concurrency**: one per-task mutex (`Owners::recovery_lock`)
   holds the whole check, so two launches at once (an owner replacing its host and the user answering
   «Try again») recreate the folder once and ask for one new session: the second finds the change under
-  way. **Restart**: nothing is kept in memory; a crash after the folder is made and before the change
-  is recorded finds the folder there, recreates nothing, and asks for the one new session, and a
-  change already recorded is advanced from its journal. **Answers not applied again**: an input waits
+  way. **Restart**: a change already recorded is advanced from its journal and the cause is read
+  from the disk each time. The one fact held in memory is that the folder was made again, between
+  making it and recording the change (`request_refresh`): a crash in that window finds the folder
+  and Claude's transcript of the session, which is written from the same path, so the launch after
+  the restart resumes the earlier session in the folder made again. **Answers not applied again**: an input waits
   for the change instead of resuming the old session, and the cause is read from the disk each time.
 - **A session Claude never starts in** (M-ENGINE-4, `sdk_owner.rs::gave_up_starting`): hosts that end
   before Claude says anything are counted (`silent_hosts`); the 4th in a row
@@ -5715,6 +5717,11 @@ truth = ["derived"]
   the task has **any** merged PR (`merged_pr(task)`, `rules.rs:1950`) or if the branch is already in the local default
   branch (`worktree.rs:671-701`). `discard_worktree` (cancelled tasks) deletes it only if it is on a remote or in the
   default branch (`delete_saved_branch`, `:703-716`). See F-GH-4.
+- **Lock (`open-task-lock`)**: a task checkout is made locked (`git worktree add --lock --reason "Alondra task <id> is open"`),
+  and `lock_open` (`ended_worktrees.rs`, from the closer's start-up pass) locks at each daemon start the checkouts of open tasks
+  made before the lock. `unlock` (`worktree.rs`) runs before the folder is set aside to delete, and it only lifts a lock whose
+  reason is Alondra's (`locked_by_alondra`), never one someone else put. `forget_missing` forgets git's record of a missing
+  worktree when it is unlocked or Alondra's lock holds it, never one locked by anything else.
 - **Callers**: `release_all`/`settle`/`sweep` (`ended_worktrees.rs`), reached from `finish_unattended`, `finish_with_worktree`
   and `leave` (`task_closer.rs`), and `sweep_shells`.
 
@@ -5731,8 +5738,9 @@ truth = ["derived", "sqlite:pr_branches"]
 - `release_all` (every end of a task, and leaving its session open): candidates are the open records, the launch folder
   and the worktrees git lists in the projects that are the task's by folder name or by the head branch of one of its PRs
   (`pr_branches`, written from each confirmed read of a PR; a lost row only means that worktree is not found by branch).
-  Never a main or locked checkout, nor another live task's. Nothing unsaved (`held`: uncommitted files, commits no remote
-  has, saved if at or before a merged PR's head) -> removed. Otherwise `KeptByUser` and one card per task.
+  Never a main checkout, one locked by anything but Alondra's own open-task lock (`list()` takes those as candidates), nor
+  another live task's. Nothing unsaved (`held`: uncommitted files, commits no remote has, saved if at or before a merged PR's
+  head) -> unlocked, then removed. Otherwise the worktree is unlocked (it is the user's now), `KeptByUser` and one card per task.
 - `settle` (every closer pass) applies each «discard» once, only while the task is over and the record is `KeptByUser`
   or missing, and releases what an archived task still holds. A recorded end stops every later pass.
 - `sweep` (daemon start only, one listing per project, none when no task ended) releases what done and cancelled tasks

@@ -83,6 +83,13 @@ check = "view_shows"
 screen = "task:t1"
 text = "Move to"
 
+[[step.expect]]
+check = "hosts"
+task = "t1"
+started = 9
+running = 0
+sessions = 2
+
 [[step]]
 do = "claude_broken"
 task = "t1"

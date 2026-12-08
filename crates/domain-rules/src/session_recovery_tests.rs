@@ -120,6 +120,13 @@ fn with_no_other_signed_in_account_the_card_offers_only_to_cancel() {
     with_accounts(&mut s, vec![account("default", "Work"), signed_out]);
     let card = lost_for(&mut s, never_starts());
     assert_eq!(option_ids(&s, &card), [CANCEL_TASK], "an account that is signed out is no way out");
+    let mut s = world();
+    sdk_turn(&mut s, "t", "a");
+    let mut other_provider = account("codex", "Codex");
+    other_provider.provider = Provider::Codex;
+    with_accounts(&mut s, vec![account("default", "Work"), other_provider]);
+    let card = lost_for(&mut s, never_starts());
+    assert_eq!(option_ids(&s, &card), [CANCEL_TASK], "a signed-in account of another provider is no way out of a Claude task");
 }
 
 // spec: session-recovery.never-starts/card-move-option-moves

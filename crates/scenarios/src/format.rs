@@ -539,6 +539,9 @@ pub enum Expect {
     /// The folder of the worktree of `task` is gone from disk.
     WorktreeRemoved { task: String },
     WorktreeFile { task: String, path: String, #[serde(default)] text: Option<String>, #[serde(default)] png: Option<[u32; 2]> },
+    /// The worktree of `task` has the local branch `branch` checked out. With `at`, that branch is
+    /// at the commit the ref `at` names in the worktree's repository.
+    WorktreeBranch { task: String, branch: String, #[serde(default)] at: Option<String> },
     /// How many SDK hosts the daemon started for `task`, how many of them run now, and how many
     /// Claude sessions they held between them. Without `started`, any number of starts holds.
     /// With `last_account`, the last host started for `task` ran on that account.

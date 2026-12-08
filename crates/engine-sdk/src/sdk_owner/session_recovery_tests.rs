@@ -220,14 +220,13 @@ async fn a_transcript_written_from_another_folder_is_not_the_tasks_transcript() 
 async fn a_folder_git_cannot_make_again_stops_the_task_on_a_card_that_only_cancels() {
     let mut slice = Slice::new();
     let directory = slice.worktree.clone();
-    let session = resting_in(&mut slice, &directory).await;
+    resting_in(&mut slice, &directory).await;
     std::fs::remove_dir_all(&directory).unwrap();
     let card = told(&slice).await.expect("the task stops on a card");
     slice.domain.stop_sdk_owners();
     assert_eq!(card.system_card, Some(SystemCard::WorktreeUnrecoverable));
     assert_eq!(options_of(&card), [alondra_domain_model::CANCEL_TASK]);
-    assert!(slice.starts().iter().all(|start| start["resume"].as_str() != Some(session.as_str()) || start["session"].as_str() == Some(session.as_str()) && slice.starts().len() == 1),
-        "no host resumed a session in a folder that is not there: {:?}", slice.starts());
+    assert_eq!(slice.starts().len(), 1, "no host launched after the first one that rested: {:?}", slice.starts());
 }
 
 // spec: session-recovery.never-starts/resumed-never-starts-goes-anew
@@ -262,13 +261,48 @@ async fn a_new_session_claude_never_starts_in_either_stops_the_task_on_a_card_wi
     assert!(!options_of(&card).iter().any(|option| option == alondra_domain_model::RETAKE), "{:?}", options_of(&card));
     assert!(options_of(&card).iter().any(|option| option == alondra_domain_model::CANCEL_TASK));
     assert_eq!(slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].state, alondra_domain_model::TaskState::NeedsYou);
+    let hosts = slice.hosts.model().hosts_of(TASK);
+    let hosts_per_session = alondra_domain_model::SILENT_HOSTS_IN_A_ROW;
+    assert_eq!(hosts.len(), 1 + 2 * hosts_per_session, "the card comes after {hosts_per_session} hosts of the resumed session and {hosts_per_session} of the new one");
 }
 
 // spec: session-recovery.launch-check/two-launches-one-recovery
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_try_again_and_the_owners_replacement_at_once_recreate_the_folder_and_start_one_new_session() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    slice.domain.stop_sdk_owners();
+    std::fs::remove_dir_all(&directory).unwrap();
+    let starts_before = slice.starts().len();
+    let runtime: std::sync::Arc<dyn alondra_engine_ports::Runtime> = slice.domain.clone();
+    let task = TaskId::from(TASK);
+    let launches: Vec<Result<Driver, Failed>> = std::thread::scope(|threads| {
+        let replacement = threads.spawn(|| adopt(runtime.clone(), &slice.backend, task.clone(), Some(&slice.plugin)));
+        let try_again = threads.spawn(|| take_host(runtime.clone(), &slice.backend, task.clone(), Some(&slice.plugin), true, true, true).and_then(|driver| driver.ok_or_else(|| Failed::new("the ended host was not replaced".into()))));
+        vec![replacement.join().unwrap(), try_again.join().unwrap()]
+    });
+    for launch in launches {
+        if let Ok(driver) = launch {
+            slice.domain.add_sdk_owner(Owner::spawn(driver));
+        }
+    }
+    assert!(directory.join(".git").is_file(), "the folder is made again");
+    finish_the_change(&slice.domain).await;
+    let running = slice.hosts.model().hosts_of(TASK).into_iter().filter(|host| host.alive()).count();
+    slice.domain.stop_sdk_owners();
+    let starts = slice.starts();
+    assert_eq!(starts.len(), starts_before + 1, "exactly one new session started: {starts:?}");
+    started_a_new_session(&slice, &session);
+    assert_eq!(running, 1, "exactly one host runs for the task");
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "the user has no card");
+}
+
 // spec: session-recovery.launch-check/restart-mid-recovery
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
-async fn two_launches_for_the_same_task_recover_it_once_and_the_recovery_outlives_a_restart() {
+async fn the_recovery_outlives_a_restart() {
     let mut slice = Slice::new();
     let directory = task_worktree(&slice);
     let session = resting_in(&mut slice, &directory).await;
@@ -277,13 +311,9 @@ async fn two_launches_for_the_same_task_recover_it_once_and_the_recovery_outlive
     let task = TaskId::from(TASK);
     let runtime: std::sync::Arc<dyn alondra_engine_ports::Runtime> = slice.domain.clone();
     let scope = alondra_store::AuthorityScope::new(slice.domain.state().unwrap().data_epoch.clone()).unwrap();
-    let conversation = || crate::sdk_owner::session_refresh::Conversation { native_environment: slice.backend.native_environment.clone(), directory: directory.to_str().unwrap().to_owned() };
-    let host_state = host_directory(&slice);
-    let outcomes: Vec<bool> = std::thread::scope(|scope_of_threads| {
-        let launches: Vec<_> = (0..2).map(|_| scope_of_threads.spawn(|| crate::sdk_owner::session_recovery::before_launch(&runtime, &task, &host_state, &conversation(), true, &scope, &mut || None).is_err())).collect();
-        launches.into_iter().map(|launch| launch.join().unwrap()).collect()
-    });
-    assert_eq!(outcomes.iter().filter(|stepped_aside| **stepped_aside).count(), 1, "one launch asked for the new session and the other found it asked for: {outcomes:?}");
+    let conversation = crate::sdk_owner::session_refresh::Conversation { native_environment: slice.backend.native_environment.clone(), directory: directory.to_str().unwrap().to_owned() };
+    let asked = crate::sdk_owner::session_recovery::before_launch(&runtime, &task, &host_directory(&slice), &conversation, true, &scope, &mut || None);
+    assert!(asked.is_err(), "the launch asks for the new session instead of resuming one");
     let asked = slice.domain.store.lock_or_exit("the domain store").latest_provider_transition(&task).unwrap().expect("the new session's transition").plan.id;
     assert!(directory.join(".git").is_file());
     let restarted = slice.restart();

@@ -645,6 +645,7 @@ async fn each_start_of_the_daemon_locks_the_worktrees_of_the_tasks_that_are_open
     assert!(!git::is_locked(&world.own), "the previous version made it unlocked");
     world.start().await;
     assert!(git::is_locked(&world.own));
+    assert_eq!(git::locked_for(&world.own).as_deref(), Some(alondra_engine_ports::worktrees::slug("t").as_str()), "the lock names the open task");
 }
 
 impl World {
