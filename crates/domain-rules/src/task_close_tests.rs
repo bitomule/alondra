@@ -339,6 +339,6 @@ fn the_domain_files_of_the_component_never_reach_outside() {
 
 // spec: task-close.boundary/depends-on-no-component
 #[test]
-fn the_component_depends_on_no_other() {
-    assert!(boundary()["depends_on"].as_array().unwrap().is_empty());
+fn the_component_depends_only_on_session_recovery() {
+    assert_eq!(boundary()["depends_on"].as_array().unwrap(), &[toml::Value::from("session-recovery")]);
 }

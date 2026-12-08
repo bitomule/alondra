@@ -433,7 +433,8 @@ async fn a_folder_that_cannot_be_made_again_for_want_of_disk_waits_for_room_with
 #[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_task_that_never_finished_a_turn_starts_a_new_session_from_its_records_instead_of_resuming_one_that_cannot_open() {
-    let mut slice = Slice::new();
+    let mission = "Write the notes of the next release";
+    let mut slice = Slice::with_request_body(crate::engine_tests::SliceHosts::default(), "domain.sqlite", mission);
     let directory = task_worktree(&slice);
     let mut driver = first_host_told(&mut slice, &directory, "consume-and-hold");
     slice.until_working(&mut driver);
@@ -456,7 +457,9 @@ async fn a_task_that_never_finished_a_turn_starts_a_new_session_from_its_records
     assert!(starts.iter().skip(1).all(|start| start["resume"].as_str() != Some(session.as_str())), "no host resumes it: {starts:?}");
     let prompts = slice.prompts();
     let (handover, _) = prompts.last().unwrap().split_once("Current input:\n").expect("the handover comes before the input");
-    assert!(handover.contains("Alondra task context") && handover.contains("task-records.md"), "the new session starts from the task's records: {prompts:?}");
+    let records = slice._home.join("files/tasks").join(TASK).join("task-records.md");
+    assert!(handover.contains("Alondra task context") && handover.contains(&records.display().to_string()), "the new session starts from the handover: {prompts:?}");
+    assert!(std::fs::read_to_string(&records).unwrap().contains(mission), "the records file holds the mission");
 }
 
 // spec: session-recovery.launch-check/never-resumes-blind
