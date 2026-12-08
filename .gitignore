@@ -2,7 +2,8 @@ target/
 .bazel_vendored/
 bazel-*
 signing/signing.bzl
-.claude/
+.claude/*
+!.claude/settings.json
 
 /.build/
 .DS_Store

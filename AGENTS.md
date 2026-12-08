@@ -52,7 +52,9 @@ or in the private repository that keeps it, never here.
 - Never `cargo build`, `cargo run` or `cargo check`, in a worktree or in CI: every binary has a Bazel
   target (`bazelisk build //crates/<crate>:<binary>`). A cargo `target/` in a worktree takes ~8 GB of
   the Mac's internal disk outside Bazel's bounded caches. A plan that needs a binary names its Bazel
-  target.
+  target. The repository's `.claude/settings.json` enforces it: a hook refuses a cargo command that
+  compiles, and another removes a cargo `target/` after any shell command and says so
+  (`tools/hooks/cargo_guard.py`).
 - Tests run **only through Bazel**, never `cargo test`, `swift test` or `xcodebuild`:
   - Rust: `make test` (`bazelisk test //crates/...`).
   - Apple: `bazelisk test --build_tests_only -- //apple/... -//apple/NativeHarness/...`.
