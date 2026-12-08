@@ -2270,8 +2270,8 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   a size refusal. An unknown window budgets 100,000 tokens (`UNKNOWN_WINDOW_TOKENS`); at `ContextReady` it starts its target only once the gate gives the task's
   next turn a slot (`may_take_turn`: slots and memory), else it waits there and looks again on the
   next pass. A start refused for want of an account (`WAITS_FOR_ACCOUNT`: `account_unavailable`,
-  `account_check_in_progress`, or `model_catalog_unavailable` for an account signed in again before
-  its models are read) is a wait, as in `auto_launch::settle`: it gives the gate's slot back
+  `account_signed_out`, `account_check_in_progress`, or `model_catalog_unavailable` for an account
+  signed in again before its models are read) is a wait, as in `auto_launch::settle`: it gives the gate's slot back
   (`not_started`), stays at `ContextReady` with no attempt counted and no card, and tries again on
   the next pass (`stage_tests::an_implementer_without_an_account_to_start_on_waits_for_one_without_a_card`).
   Its abort records `StageHandoverFailed` and, after the third or at once when the
@@ -6157,6 +6157,10 @@ truth = ["file:orchestrator.json", "sqlite:orchestrator_session"]
   the card through `apply_problem_answers` `:831-871`), `recover`/`startup_recovery`/`repair_incomplete`, watchdog.
 - **Allowed transitions** (essential):
   - Idle -> claim [selection ok, no pause, pending messages or resolutions] -> Running (`:507-530`).
+    The selection prefers the account of `conversation`: while that account is signed out it refuses with
+    `account_signed_out`, the orchestrator stays Idle waiting (`account_wait`) and no batch starts on another
+    account; the account check or a Claude answer that signs it in again ends the wait on the next tick
+    (`the_orchestrator_waits_for_the_sign_in_of_its_conversation_account_while_another_has_a_session`).
   - Running -> `Handled` -> Idle (`handled` `:673-711`: `finish_batch`, `settle_orchestrator_batch(Handed)`,
     `announce_request_tasks`, `rested`, `hand_replans`, `settle`).
   - Running -> `NotStarted`/no effects -> Backoff (`:756-762`, 30 s x 2^n, max 16 min).
@@ -6978,6 +6982,7 @@ variants = ["Unchecked", "SignedIn", "SignedOut", "Unavailable", "Disabled", "Po
 - **Source of truth**: `options.toml` (`enabled`, order, policy) plus the native probe. The domain stores the snapshot (`RecordAccounts`) and each probe replaces it whole.
 - **Transitions**: `PolicyRefused` is entered only by `RecordAccountPolicyRefused` (a provider refusing the account's native policy before any work) from `SignedIn`/`Unchecked`; `record_accounts` (`claude_access.rs`) keeps it while a probe reports `SignedIn`/`Unchecked` with the same identity and billing, and any other fact (another identity or billing, signed out, unavailable, turned off then on again) closes it; no timer does. Otherwise any state to any other on each probe; `Disabled` if `enabled=false`; `Unavailable` if the probe fails (`:166`, `:559`); `Unchecked` at startup or on re-enable (`:895-897`).
 - **Concurrency (fence)**: the probe commit compares `accounts`, configuration versions and `options.toml` with the snapshot taken before (`commit_probe`, `:333-345`); if they changed, `stale_probe` and it is repeated. It does not include usage (`account_usage`), on purpose: readings are ordered by measurement time in `record` (F-PROV-1, fixed).
+- **Selection over these states** (`select_for_node_with_tools`, `crates/daemon-engine/src/accounts.rs`): the distribution counts a `SignedOut` account that keeps its work (`keeps_work_signed_out`, `crates/core/src/usage.rs`: subscription billing and a last usage reading with neither the session nor the week used up; never measured or used up, it holds nothing). When the account the distribution chooses, or the preferred one (the account of the task's conversation, or of the orchestrator's), is `SignedOut`, the choice refuses with `account_signed_out` and the work waits on it, with no card and no move to another account or provider. When the chosen account was signed in again (`sign_ins > 0`) and its model catalog is not read yet (`record_accounts` clears it on that transition), the choice refuses with `account_check_in_progress` and nudges the account check, which reads accounts and catalogs together; the work starts there once the catalog is recorded. Both codes are waits in admission, auto launch and a change of role (`WAITS_FOR_ACCOUNT`), and an orchestrator tool refused with `account_signed_out` is settled with no effect (`TOOL_REFUSALS`); no timer ends them, the next probe or Claude answer does.
 - **Missing**: no native error of a node (401, "login expired") changes the state; that is the scope of the expired provider login work.
 
 ### M-PROV-13 · Usage and limit of each account

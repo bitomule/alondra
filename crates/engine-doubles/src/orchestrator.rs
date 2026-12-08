@@ -51,8 +51,13 @@ impl Usage {
 }
 
 impl OrchestratorEngine for Engine {
-    fn select_account(&self, runtime: &dyn Runtime, _: &Path, intent: &TaskSelection, _: Option<&AccountKey>, now: Millis) -> Result<SelectionDecision, DomainError> {
+    fn select_account(&self, runtime: &dyn Runtime, _: &Path, intent: &TaskSelection, conversation: Option<&AccountKey>, now: Millis) -> Result<SelectionDecision, DomainError> {
         let state = runtime.state();
+        let signed_out = conversation.and_then(|key| state.accounts.iter().find(|account| account.provider == key.provider && account.id == key.account))
+            .filter(|account| account.state == alondra_core::accounts::AccountState::SignedOut);
+        if let Some(account) = signed_out {
+            return Err(DomainError::new("account_signed_out", format!("The account {} is signed out and this work falls on it", account.name)));
+        }
         let eligible = alondra_core::usage::eligible_account_keys(&state.account_order, &state.accounts, &state.account_usage, now);
         if eligible.is_empty() {
             return Err(DomainError::new("account_unavailable", "No account is signed in with available quota"));
