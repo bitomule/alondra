@@ -83,13 +83,22 @@ fn lint_as_json_lists_the_limits_and_each_finding() {
 
     assert_eq!(code, CLEAN);
     let report: Value = serde_json::from_str(&out).unwrap();
+    let defaults = LintLimits::default();
     assert_eq!(report["limits"]["owned_files"], 1);
+    assert_eq!(report["limits"]["document_lines"], defaults.document_lines);
+    assert_eq!(report["limits"]["shared_inputs"], defaults.shared_inputs);
     let findings = report["findings"].as_array().unwrap();
     assert_eq!(findings.len(), 2, "{out}");
     assert_eq!(findings[0]["rule"], "catch_all_suite");
     assert_eq!(findings[0]["path"], "specs/billing/boundary.toml");
     assert_eq!(findings[0]["line"], 5);
     assert_eq!(findings[0]["subject"], "billing/unit");
+    assert!(findings[0]["message"].as_str().unwrap().starts_with("the suite rests on all 2 files its component owns, more than 1,"), "{out}");
+    assert_eq!(findings[1]["rule"], "whole_component_judgment");
+    assert_eq!(findings[1]["path"], "specs/billing/refunds.feature");
+    assert_eq!(findings[1]["line"], 5);
+    assert_eq!(findings[1]["subject"], "billing.refunds/looks-right");
+    assert!(findings[1]["message"].as_str().unwrap().starts_with("a judgment with no @evidence pattern rests on the whole component billing"), "{out}");
 }
 
 // spec: spec-cli.lint/unreadable-specs
@@ -100,5 +109,7 @@ fn lint_of_specs_it_cannot_read_ends_with_two() {
     let (code, out) = linted(&root, paths, 1, false);
 
     assert_eq!(code, UNREADABLE);
+    assert!(out.contains("specs/billing/boundary.toml:"), "{out}");
+    assert!(out.contains("The specs cannot be read."), "{out}");
     assert!(!out.contains("warnings"), "{out}");
 }
