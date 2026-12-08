@@ -79,6 +79,12 @@ impl std::fmt::Display for LaunchError {
         match self { Self::Workspace(why) | Self::Storage(why) => f.write_str(why) }
     }
 }
+impl LaunchError {
+    /// Whether git failed for want of room on the disk, which it reports only in its message.
+    pub fn ran_out_of_disk(&self) -> bool {
+        matches!(self, Self::Workspace(why) if why.contains("No space left on device"))
+    }
+}
 impl From<String> for LaunchError { fn from(why: String) -> Self { Self::Workspace(why) } }
 impl std::error::Error for LaunchError {}
 

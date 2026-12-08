@@ -88,7 +88,7 @@ fn recreate(domain: &Arc<dyn Runtime>, task: &TaskId, directory: &std::path::Pat
             Ok(FreshSessionCause::WorktreeRecreatedFromBase { base })
         }
         Err(LaunchError::Storage(why)) => Err(Failed::new(format!("the volume of its work folder is not available: {why}"))),
-        Err(LaunchError::Workspace(why)) if why.contains("No space left on device") => Err(Failed { no_space: true, ..Failed::new(why) }),
+        Err(error) if error.ran_out_of_disk() => Err(Failed { no_space: true, ..Failed::new(error.to_string()) }),
         Err(LaunchError::Workspace(why)) => {
             log!("{task} had its work folder {} deleted and git could not make it again: {why}", directory.display());
             Err(Failed { cause: Some(HostLostCause::WorktreeUnrecoverable { git: why.clone() }), ..Failed::new(format!("its work folder was deleted and git could not make it again: {why}")) })
