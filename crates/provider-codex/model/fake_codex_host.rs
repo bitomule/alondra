@@ -12,7 +12,8 @@
 //!
 //! A test kills the app-server (`kill_native`) or stops the host where it is (`freeze`), and a
 //! backend whose host is `LEGACY_HOST` gets the host of the release before, which lives on after
-//! its app-server exited.
+//! its app-server exited, and one whose host is `PLAN_LEGACY_HOST` the host of the release before
+//! plan supersession.
 //!
 //! A host whose bootstrap names the orchestrator instead of a task runs one batch as the real
 //! session does for it: it disables the app-server's inherited MCP servers and native tools, opens a
@@ -50,6 +51,12 @@ const CAPABILITIES: &[&str] = &[
     "streaming_input", "exact_decisions", "owner_attach", "commit_ack", "interrupt", "force_stop", "set_model", "set_permission_mode", "mcp_status", "mcp_sign_in",
     "native_account_policy", "causal_child_continuations", "plan_supersession", "host_state",
 ];
+/// What the Codex host of the release before plan supersession (`agent-host/
+/// codex-plan-legacy-fixture.ts`) announces.
+const PLAN_LEGACY_CAPABILITIES: &[&str] = &[
+    "streaming_input", "exact_decisions", "owner_attach", "commit_ack", "interrupt", "force_stop", "set_model", "set_permission_mode", "mcp_status", "mcp_sign_in",
+    "native_account_policy", "causal_child_continuations", "host_state",
+];
 const MAX_QUEUED: usize = 64;
 const MAX_PROMPT: usize = 900_000;
 const REQUIRED_ROLE_ENVIRONMENT: &[&str] = &["ALONDRA_HOME", "ALONDRA_DOMAIN_CAPABILITY", "ALONDRA_DOMAIN_PROTOCOL", "ALONDRA_SESSION_ID", "ALONDRA_PROVIDER"];
@@ -61,6 +68,10 @@ const APPROVED_PLAN: &str = "Implement the plan the user just approved. Continue
 /// The file name of the Codex host of the release before (`agent-host/codex-legacy-fixture.ts`),
 /// which lives on after its app-server exited and keeps taking owners.
 pub const LEGACY_HOST: &str = "codex-legacy-fixture";
+/// The file name of the Codex host of the release before plan supersession
+/// (`agent-host/codex-plan-legacy-fixture.ts`): it announces no `plan_supersession`, words each
+/// denial as its own, and lives on after a session that ended without failing.
+pub const PLAN_LEGACY_HOST: &str = "codex-plan-legacy-fixture";
 /// What `hosts_of` knows the orchestrator's hosts by.
 pub const ORCHESTRATOR: &str = "the orchestrator";
 /// The app-server's own tools and features the orchestrator's thread runs without.
@@ -220,6 +231,25 @@ impl CodexModel {
         });
     }
 
+    /// Once a byte arrives on the FIFO `release`, the app-server of `served` finishes the turn
+    /// `turn` it held, unless its host ended or stopped first.
+    fn watch_release(&self, served: Served, release: PathBuf, turn: String) {
+        let model = self.clone();
+        self.spawn(move || {
+            use std::io::Read as _;
+            let read = std::fs::File::open(&release).and_then(|mut release| release.read(&mut [0]));
+            drop(read);
+            let Some(host) = model.host(served.process_id()).filter(|host| served.alive() && !host.frozen()) else { return };
+            let mut state = lock(&host.state);
+            if state.wire.ended {
+                return;
+            }
+            let HostState { wire, play } = &mut *state;
+            let mut out = Out { model: &model, host: &host, wire };
+            play.turn_released(&mut out, &turn);
+        });
+    }
+
     fn start(&self, served: &Served) -> io::Result<Arc<Host>> {
         let raw: Value = serde_json::from_slice(served.bootstrap()).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
         let (bootstrap, secret) = Bootstrap::read(served.bootstrap())?;
@@ -237,9 +267,12 @@ impl CodexModel {
             process_id: served.process_id(),
             task,
         };
-        let legacy = bootstrap.manifest.artifact_path.file_name().is_some_and(|name| name == LEGACY_HOST);
-        let session = Session { process: Some(served.clone()), legacy, orchestrator, ..Session::default() };
-        let host = Arc::new(Host::new(identity, (bootstrap, secret), CAPABILITIES, Box::new(Doubled(served.clone())), self.0.starting.clone(), session));
+        let host_file = bootstrap.manifest.artifact_path.file_name();
+        let legacy = host_file.is_some_and(|name| name == LEGACY_HOST);
+        let plan_legacy = host_file.is_some_and(|name| name == PLAN_LEGACY_HOST) && orchestrator.is_none();
+        let session = Session { process: Some(served.clone()), legacy, plan_legacy, orchestrator, ..Session::default() };
+        let capabilities = session.capabilities();
+        let host = Arc::new(Host::new(identity, (bootstrap, secret), capabilities, Box::new(Doubled(served.clone())), self.0.starting.clone(), session));
         {
             let mut hosts = lock(&self.0.hosts);
             if self.0.closed.load(Ordering::SeqCst) {
@@ -463,6 +496,8 @@ pub struct Session {
     process: Option<Served>,
     /// The host of the release before: it lives on after its app-server exited.
     legacy: bool,
+    /// The host of the release before plan supersession (`PLAN_LEGACY_HOST`).
+    plan_legacy: bool,
     /// The orchestrator's profile, for a host that runs one of its batches instead of a task.
     orchestrator: Option<Map<String, Value>>,
     opened: bool,
@@ -537,6 +572,10 @@ fn private_json(path: &Path) -> Result<Option<Map<String, Value>>, Opening> {
 }
 
 impl Session {
+    fn capabilities(&self) -> &'static [&'static str] {
+        if self.plan_legacy { PLAN_LEGACY_CAPABILITIES } else { CAPABILITIES }
+    }
+
     fn settings(&self, bootstrap: &Bootstrap) -> Map<String, Value> {
         let settings = bootstrap.worker.as_ref().map(|worker| &worker.settings).or_else(|| self.orchestrator.as_ref().and_then(|profile| profile.get("settings")?.as_object()));
         settings.map(|settings| object(settings.get("codex").unwrap_or(&Value::Null))).unwrap_or_default()
@@ -559,7 +598,7 @@ impl Session {
             return out.troubled("the model plays no control of a legacy host whose app-server exited".into());
         }
         if let Some(required) = command.action.capability()
-            && !CAPABILITIES.contains(&required)
+            && !self.capabilities().contains(&required)
         {
             let name = serde_json::to_value(&command.action).ok().and_then(|action| action["type"].as_str().map(str::to_owned)).unwrap_or_default();
             return out.receipt(command, rejected("unsupported", &format!("This host does not support {name}")));
@@ -1069,6 +1108,9 @@ impl Session {
         for command in native.started() {
             out.model.watch_command(served.clone(), command);
         }
+        for (release, turn) in native.held() {
+            out.model.watch_release(served.clone(), release, turn);
+        }
     }
 
     /// A request to the app-server, and what it answered.
@@ -1211,6 +1253,15 @@ impl Session {
         self.drive(out, Phase::All);
     }
 
+    /// The release of the turn `turn` the app-server held was read: the app-server finishes it, if
+    /// it still runs.
+    fn turn_released(&mut self, out: &mut Out, turn: &str) {
+        let Some(native) = self.native.as_ref().filter(|_| !self.closed) else { return };
+        let printed = native.released(turn);
+        self.printed(out, printed, None);
+        self.drive(out, Phase::All);
+    }
+
     /// The app-server exited on `signal`: every decision it waited on is cancelled and the host
     /// says how it ended. A host of this release ends once the daemon read that; the legacy one
     /// lives on.
@@ -1235,7 +1286,7 @@ impl Session {
             self.emit(out, "alondra/transportFailed", json!({"code": failure}), "diagnostic");
         }
         out.observe(json!({"type": "process_exited", "exit_code": null, "signal": signal}));
-        if !self.legacy {
+        if !self.legacy && (!self.plan_legacy || self.failure.is_some()) {
             self.unavailable = true;
             out.wire.closing = true;
         }
@@ -1585,6 +1636,14 @@ impl Session {
         if entry.epoch != epoch || entry.kind != kind || entry.tool != tool_use_id || entry.payload != *asked {
             return false;
         }
+        let legacy_denial;
+        let decision = match decision {
+            Decision::Deny { message } if self.plan_legacy => {
+                legacy_denial = Decision::Deny { message: format!("Legacy denial: {message}") };
+                &legacy_denial
+            }
+            _ => decision,
+        };
         let identity = sha256(entry.payload.to_string().as_bytes());
         if entry.method == "alondra/planApproval" {
             if self.answering_plans.contains(request_id) {

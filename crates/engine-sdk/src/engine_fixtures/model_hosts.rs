@@ -170,6 +170,10 @@ impl super::owner::CodexHosts for ModelHosts {
         model_file(&home.join("model-host"), alondra_codex_host_model::LEGACY_HOST)
     }
 
+    fn codex_plan_legacy_host(&self, home: &Path) -> PathBuf {
+        model_file(&home.join("model-host"), alondra_codex_host_model::PLAN_LEGACY_HOST)
+    }
+
     fn kill_native(&self, native: &alondra_process_group::Member) {
         self.codex.kill_native(u32::try_from(native.pid).expect("a host's number is positive"));
     }
@@ -186,6 +190,11 @@ impl super::owner::CodexHosts for ModelHosts {
         for command in self.codex.commands() {
             self.hosts.end_descendant(&command, std::process::ExitStatus::from_raw(0));
         }
+    }
+
+    fn codex_command_runs(&self, pid_file: &Path) -> bool {
+        let pid = super::owner::codex_command_pid(pid_file);
+        self.codex.commands().iter().any(|command| command.pid == pid && self.hosts.descendant_runs(command))
     }
 }
 

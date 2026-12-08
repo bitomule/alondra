@@ -18,8 +18,6 @@ use alondra_core::accounts::AccountId;
 #[cfg(feature = "real-hosts")]
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
-#[cfg(feature = "real-hosts")]
-use crate::host_fixtures::runfile;
 use super::fixtures::*;
 #[cfg(not(feature = "real-hosts"))]
 use super::step_fixtures::{instruct, tell};
@@ -406,15 +404,15 @@ fn replacing_a_pending_native_plan_keeps_the_owner_and_its_approved_decision_acr
 }
 
 
-#[cfg(feature = "real-hosts")]
 #[test]
 fn a_legacy_codex_host_finishes_native_work_and_an_approved_plan_before_renewing() {
+    use std::io::Write as _;
     let slice = Slice::new();
     let trace = configured(&slice, "replace_plan_with_work");
     let backend_path = slice._home.join("codex-backend.json");
     let current: SdkBackend = serde_json::from_slice(&std::fs::read(&backend_path).unwrap()).unwrap();
     let mut legacy = current.clone();
-    legacy.host = runfile("FIXTURE_CODEX_PLAN_LEGACY_HOST");
+    legacy.host = slice.hosts.codex_plan_legacy_host(&slice._home);
     legacy.node = legacy.host.clone();
     legacy.host_sha256 = backend::digest(&legacy.host).unwrap();
     legacy.node_sha256 = legacy.host_sha256.clone();
@@ -423,8 +421,10 @@ fn a_legacy_codex_host_finishes_native_work_and_an_approved_plan_before_renewing
     let implementation_release = slice._home.join("legacy-implementation-release");
     for path in [&command_release, &implementation_release] {
         let path = std::ffi::CString::new(path.to_str().unwrap()).unwrap();
+        // SAFETY: the path is a new name inside the test's own folder.
         assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
     }
+    let mut release_implementation = std::fs::OpenOptions::new().read(true).write(true).open(&implementation_release).unwrap();
     let pid_file = slice._home.join("legacy-work-pid");
     let sidecar = slice._home.join("codex-native.account.json");
     let fixture = serde_json::json!({
@@ -434,11 +434,8 @@ fn a_legacy_codex_host_finishes_native_work_and_an_approved_plan_before_renewing
     std::fs::write(&sidecar, serde_json::to_vec(&fixture).unwrap()).unwrap();
     let mut original = launch(&slice);
     slice.until(&mut original, |slice| slice.observations_with("turn/completed") == 1);
-    let group = original.worker.host_group().unwrap();
-    let pid: serde_json::Value = serde_json::from_slice(&std::fs::read(&pid_file).unwrap()).unwrap();
-    let child = alondra_process_group::members(group).unwrap().into_iter()
-        .find(|member| member.pid == pid["pid"].as_i64().unwrap() as i32).unwrap();
-    assert!(alondra_process_group::alive(&child).unwrap());
+    let legacy_host = slice.hosts.watch(original.worker.host_group().unwrap());
+    assert!(slice.hosts.codex_command_runs(&pid_file));
     assert!(!original.worker.supports_plan_supersession());
     drop(original);
     // The manifest release string is unchanged: support comes from hello, not a version guess.
@@ -462,18 +459,18 @@ fn a_legacy_codex_host_finishes_native_work_and_an_approved_plan_before_renewing
     restarted.execute_as_system(envelope(&state, "legacy-status-behind-supersession", Command::ReadMcpStatus { task_id: TASK.into() })).unwrap();
     while status_reads() == before_reads { adopted.step(&|| false).unwrap(); }
     assert!(!adopted.moves_to_this_release);
-    assert!(alondra_process_group::alive(&child).unwrap(), "the command survives adoption and the deferred response");
+    assert!(slice.hosts.codex_command_runs(&pid_file), "the command survives adoption and the deferred response");
     assert!(transcript(&trace).iter().filter(|message| message["method"] == "turn/start").all(|message|
         !message["params"]["input"][0]["text"].as_str().unwrap().starts_with("Revise the plan using this user feedback:")));
     // Let the command finish naturally. Its owned continuation still prevents a host move.
-    std::fs::write(&command_release, b"done\n").unwrap();
+    slice.hosts.release_codex_commands(&command_release);
     while slice.observations_with("Work completed naturally") == 0 { adopted.step(&|| false).unwrap(); }
     let before_reads = status_reads();
     let state = restarted.state().unwrap();
     restarted.execute_as_system(envelope(&state, "legacy-status-while-plan-pending", Command::ReadMcpStatus { task_id: TASK.into() })).unwrap();
     while status_reads() == before_reads { adopted.step(&|| false).unwrap(); }
     assert!(!adopted.moves_to_this_release, "the current unanswered plan prevents a move even after native work ends");
-    assert!(!alondra_process_group::alive(&child).unwrap());
+    assert!(!slice.hosts.codex_command_runs(&pid_file));
     let state = restarted.state().unwrap();
     assert!(!state.interactions[&newest].withdrawn);
     assert!(matches!(state.interactions[&newest].payload, InteractionPayload::Question { answer: None, .. }));
@@ -490,13 +487,13 @@ fn a_legacy_codex_host_finishes_native_work_and_an_approved_plan_before_renewing
     let mut completed = fixture;
     completed["turnMode"] = serde_json::json!("complete");
     std::fs::write(&sidecar, serde_json::to_vec(&completed).unwrap()).unwrap();
-    std::fs::write(&implementation_release, b"done\n").unwrap();
+    release_implementation.write_all(b"done\n").unwrap();
     while !adopted.moves_to_this_release { adopted.step(&|| false).unwrap(); }
     assert!(Slice::lifecycle(&*restarted).turn().is_none());
     assert!(open_card(&restarted, HOST_LOST_PREFIX).is_none());
     let controls = std::mem::take(&mut adopted.controls);
     let mut renewed = adopted.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap();
-    assert!(alondra_process_group::members(group).unwrap().iter().all(|member| member.zombie), "the legacy host and its app-server ended before a host of this release took the same thread");
+    assert!(!legacy_host.runs(), "the legacy host and its app-server ended before a host of this release took the same thread");
     renewed.controls.extend(controls);
     slice.rest(&mut renewed);
     let state = restarted.state().unwrap();
@@ -1419,7 +1416,6 @@ fn stopping_a_codex_host_after_native_death_drains_unread_acceptance_and_final_e
 // timeout to open its app-server and thread. The host answers that input only once its thread is
 // open, so the owner gave the connection up while the host was still opening, and the node lost
 // its host. The owner waits for that answer as long as the host lives, as for any event of it.
-#[cfg(feature = "real-hosts")]
 #[test]
 fn a_codex_thread_that_opens_after_the_io_timeout_takes_the_first_input() {
     use std::io::{Read as _, Write as _};

@@ -223,6 +223,9 @@ pub trait CodexHosts: Hosts {
     /// The Codex host of the release before (`agent-host/codex-legacy-fixture.ts`), which lives on
     /// after its app-server exited and keeps taking owners.
     fn codex_legacy_host(&self, home: &Path) -> PathBuf;
+    /// The Codex host of the release before plan supersession
+    /// (`agent-host/codex-plan-legacy-fixture.ts`), which announces no `plan_supersession`.
+    fn codex_plan_legacy_host(&self, home: &Path) -> PathBuf;
     /// The native Codex app-server `native` is killed, as SIGKILL kills it, and is gone once this
     /// returns; its host goes on.
     fn kill_native(&self, native: &alondra_process_group::Member);
@@ -232,6 +235,15 @@ pub trait CodexHosts: Hosts {
     /// The commands a native Codex left running after its turn (`ownedCommand`, whose `release` is
     /// a FIFO) end by themselves.
     fn release_codex_commands(&self, release: &Path);
+    /// Whether the command whose process id a native Codex wrote to `pid_file` still runs.
+    fn codex_command_runs(&self, pid_file: &Path) -> bool;
+}
+
+/// The process id a native Codex wrote to `pid_file` for a command it left running.
+#[cfg(any(feature = "codex", feature = "real-hosts"))]
+pub fn codex_command_pid(pid_file: &Path) -> i32 {
+    let written: serde_json::Value = serde_json::from_slice(&std::fs::read(pid_file).unwrap()).unwrap();
+    i32::try_from(written["pid"].as_i64().unwrap()).unwrap()
 }
 
 /// A host a test watches: whether anything of it still runs, and a wait until nothing does.
@@ -393,6 +405,10 @@ impl CodexHosts for ProcessHosts {
         runfile("FIXTURE_CODEX_LEGACY_HOST")
     }
 
+    fn codex_plan_legacy_host(&self, _: &Path) -> PathBuf {
+        runfile("FIXTURE_CODEX_PLAN_LEGACY_HOST")
+    }
+
     fn kill_native(&self, native: &alondra_process_group::Member) {
         let mut exits = alondra_process_group::Exits::new().unwrap();
         exits.watch(native).unwrap();
@@ -412,6 +428,10 @@ impl CodexHosts for ProcessHosts {
 
     fn release_codex_commands(&self, release: &Path) {
         std::fs::write(release, "").unwrap();
+    }
+
+    fn codex_command_runs(&self, pid_file: &Path) -> bool {
+        alondra_process_group::process(codex_command_pid(pid_file)).unwrap().is_some_and(|process| !process.zombie)
     }
 }
 
