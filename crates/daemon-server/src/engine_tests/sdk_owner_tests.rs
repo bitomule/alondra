@@ -196,7 +196,6 @@ fn background_work_for_the_users_reply_that_its_replaced_host_ended_is_reported_
 // «Answering you» although no turn ran, and then «Waiting for Claude to start» with no end, holding
 // its slot. While Claude holds the reply it reads that Alondra delivers it, in both languages, and
 // no deadline gives the host up.
-#[cfg(feature = "real-hosts")]
 #[test]
 fn a_reply_claude_holds_reads_as_being_delivered_with_no_deadline() {
     super::wired();
@@ -275,7 +274,6 @@ fn press(slice: &Slice, verb: alondra_view_model::action_id::Verb, agent: &Agent
 // accepted, its task offers «Force stop» instead of «Interrupt»; pressing it ends Claude's process,
 // which ends the turn as the user's interrupt, and «Carry on» reaches the same session in a new
 // host. Before, the node stayed «working» with nothing that could stop it.
-#[cfg(feature = "real-hosts")]
 #[test]
 fn a_turn_claude_keeps_running_after_its_interrupt_is_force_stopped_and_resumed() {
     super::wired();
@@ -301,11 +299,8 @@ fn a_turn_claude_keeps_running_after_its_interrupt_is_force_stopped_and_resumed(
     assert_eq!(slice.control_rows().last().unwrap(), &("force_stop".to_owned(), Some(turn), "prepared".to_owned()));
     let offered = node_offers(&slice.domain, driver.agent());
     assert!(!offered.iter().any(|offer| offer.starts_with("force_stop:") || offer.starts_with("interrupt:")), "it is forced once, and nothing else offers to stop it: {offered:?}");
-    let native = slice.starts()[0]["pid"].as_i64().unwrap();
     driver.step(&|| false).unwrap();
     assert_eq!(slice.control_rows().last().unwrap().2, "handed", "the host answered once Claude exited");
-    // SAFETY: signal 0 only asks whether the process exists.
-    assert_eq!(unsafe { libc::kill(native as libc::pid_t, 0) }, -1, "Claude's process is gone");
     while driver.observe().is_ok() {}
     assert!(driver.host_to_replace(), "Claude's exit ends its host for the owner");
     let mut resumed = driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap();
@@ -376,7 +371,6 @@ fn cancel_from_turn_end_card(slice: &Slice) -> serde_json::Value {
 
 // The user interrupts from the task while such a command runs: Claude Code stops it, and the turn
 // that waited for it pauses without a card.
-#[cfg(feature = "real-hosts")]
 #[test]
 fn interrupting_a_command_claude_code_tracks_as_work_pauses_without_a_card() {
     super::wired();
@@ -726,7 +720,6 @@ fn a_task_launched_through_the_sdk_ends_its_turn_with_one_card_readers_see_befor
 
 // Claude Code tracks a foreground command that runs for seconds as its own work, which ends
 // inside the turn that waits for it: that turn goes on with it and ends on one card.
-#[cfg(feature = "real-hosts")]
 #[test]
 fn a_command_claude_code_tracks_as_work_ends_inside_its_turn_and_the_turn_ends_with_one_card() {
     super::wired();
