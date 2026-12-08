@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use super::history::{Commit, History};
 use super::{CLEAN, PENDING, SpecCmd, run_with};
+use crate::i18n::{Lang, set_for_this_thread};
 use crate::test_support::Directory;
 
 const SETTINGS: &str = "format = 1\n\n[specs]\nenabled = true\n";
@@ -113,6 +114,7 @@ fn three_commits() -> Kept {
 }
 
 fn run(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, history: &dyn History) -> (i32, String) {
+    set_for_this_thread(Lang::En);
     let mut out = vec![];
     let code = run_with(root, paths, command, json, &mut out, history).unwrap();
     (code, String::from_utf8(out).unwrap())
