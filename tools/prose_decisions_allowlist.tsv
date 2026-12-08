@@ -257,3 +257,4 @@ crates/engine-ports/src/github_limit.rs	let kind = match (lower.contains("second
 crates/scenarios/src/runner.rs	let told = edge.prompts().iter().filter(|prompt| prompt.contains(text.as_str())).count();	display	a scenario checks the text a node was told
 apple/Features/Sources/ViewsUI/OutcomeStyle.swift	case .forbidden(_, let detail?, _) where !detail.isEmpty:	display	Shows the Mac's own refusal text when it gave one; nothing is decided on its wording.
 apple/Features/Sources/ViewsUI/OutcomeStyle.swift	case .server(let status, _, let detail?, _) where (400..<500).contains(status) && !detail.isEmpty:	display	Shows the Mac's own refusal text for a definitive 4xx; the status decides, the text is only shown.
+crates/spec-engine/src/markers.rs	(text.starts_with(['}', ')', ']']) || text == "end").then_some(true)	format	where a test function in a project's source ends, read from its brackets and indentation; it only decides which validations a change re-opens directly
