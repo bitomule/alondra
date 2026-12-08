@@ -4,6 +4,7 @@
 
 mod boundary;
 mod decision;
+mod explain;
 mod feature;
 mod fingerprint;
 mod ident;
@@ -358,6 +359,11 @@ pub fn join_entries(path: &str, format: Format, ours: &[u8], theirs: &[u8]) -> R
     ledger::join(path, format, ours, theirs)
 }
 
+/// The digest `Files::digest` gives for these bytes, for a caller that keeps digests of its own.
+pub fn content_digest(bytes: &[u8]) -> String {
+    fingerprint::hex(bytes)
+}
+
 /// Whether a path pattern (`*` inside one segment, `**` across segments) matches a path.
 pub fn matches(pattern: &str, path: &str) -> bool {
     pattern::matches(pattern, path)
@@ -617,6 +623,178 @@ impl Report {
     }
 }
 
+/// What an input of a validation is to it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Role {
+    /// A file its component owns.
+    Owned,
+    /// A file its component names in `inputs`.
+    Input,
+    /// A file of the rest, owned by the component that owns the rest.
+    Rest,
+    /// A file of a component it depends on, or a dependency that came or went.
+    Dependency,
+    /// The id of a suite or an argument of its command.
+    SuiteCommand,
+    /// A pattern of a suite's `tests`.
+    SuitePattern,
+    /// A file a suite's `tests` match.
+    SuiteTest,
+    /// The canonical text of the scenario.
+    Scenario,
+    /// The background of its spec.
+    Background,
+    /// The title or a description line of its spec.
+    SpecHeader,
+    /// A diagram or mockup of its spec.
+    SpecPart,
+    /// A diagram or mockup of the scenario.
+    ScenarioPart,
+    /// A whole file with a test that declares the scenario.
+    TestFile,
+    /// The text of a test that declares the scenario, as `<path>#<test>`.
+    TestFunction,
+    /// A file an `@evidence` pattern matches.
+    Evidence,
+    /// The text of a reference section.
+    SectionText,
+    /// A spec, boundary or decision a reference section explains.
+    Explained,
+}
+
+impl Role {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Role::Owned => "owned",
+            Role::Input => "input",
+            Role::Rest => "rest",
+            Role::Dependency => "dependency",
+            Role::SuiteCommand => "suite_command",
+            Role::SuitePattern => "suite_pattern",
+            Role::SuiteTest => "suite_test",
+            Role::Scenario => "scenario",
+            Role::Background => "background",
+            Role::SpecHeader => "spec_header",
+            Role::SpecPart => "spec_part",
+            Role::ScenarioPart => "scenario_part",
+            Role::TestFile => "test_file",
+            Role::TestFunction => "test_function",
+            Role::Evidence => "evidence",
+            Role::SectionText => "section_text",
+            Role::Explained => "explained",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Change {
+    Added,
+    Removed,
+    Changed,
+}
+
+impl Change {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Change::Added => "added",
+            Change::Removed => "removed",
+            Change::Changed => "changed",
+        }
+    }
+}
+
+/// An input of a validation that one version of a project has and the other has not, or holds
+/// with other contents.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InputChange {
+    pub role: Role,
+    /// A path, `<path>#<test>`, a scenario, spec, section or component id, or a suite's argument.
+    pub name: String,
+    /// The component whose fingerprint brings it in, when it comes through one.
+    pub through: Option<String>,
+    pub change: Change,
+}
+
+/// Whether a change re-opened a validation by changing what it is about: a suite's command and
+/// test files; a scenario's text, background, pictures and the test functions that declare it; a
+/// judgment's scenario, pictures and evidence; a section's text and what it explains. Anything
+/// else is collateral.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reach {
+    Direct,
+    Collateral,
+}
+
+impl Reach {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Reach::Direct => "direct",
+            Reach::Collateral => "collateral",
+        }
+    }
+}
+
+/// A validation whose fingerprint differs between two versions of a project, or whether a scenario
+/// passes when a suite that holds one of its tests was re-opened (`Kind::Passes`, with no changes of
+/// its own and the reach of the most direct of those suites).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reopened {
+    pub subject: String,
+    /// Empty for a reference section.
+    pub component: String,
+    pub kind: Kind,
+    pub reach: Reach,
+    pub changes: Vec<InputChange>,
+}
+
+/// How the merged tree differs from one side for a validation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MergeSide {
+    pub reach: Reach,
+    pub changes: Vec<InputChange>,
+}
+
+/// A validation whose fingerprint in a merged tree differs from at least one side.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MergeReopened {
+    pub subject: String,
+    pub component: String,
+    pub kind: Kind,
+    /// How it differs from our side; `None` when it is the same there or ours has no such validation.
+    pub ours: Option<MergeSide>,
+    pub theirs: Option<MergeSide>,
+    pub in_ours: bool,
+    pub in_theirs: bool,
+}
+
+impl MergeReopened {
+    /// Whether no side holds the merged fingerprint, so a validation recorded on either side
+    /// does not cover the merge.
+    pub fn reopened(&self) -> bool {
+        (self.ours.is_some() || !self.in_ours) && (self.theirs.is_some() || !self.in_theirs)
+    }
+
+    /// Direct when the merge changed what it is about against every side that holds it: only then
+    /// would a validation scoped to its subject be re-opened.
+    pub fn reach(&self) -> Reach {
+        match self.ours.iter().chain(self.theirs.iter()).all(|side| side.reach == Reach::Direct) {
+            true => Reach::Direct,
+            false => Reach::Collateral,
+        }
+    }
+}
+
+/// The validations whose fingerprint differs from `before` to `after`, each with the inputs that
+/// changed and whether it was re-opened directly or collaterally.
+pub fn reopened(before: &Project, after: &Project) -> Vec<Reopened> {
+    explain::reopened(before, after)
+}
+
+/// The validations of a merged tree whose fingerprint differs from our side, their side or both.
+pub fn reopened_by_merge(ours: &Project, theirs: &Project, merged: &Project) -> Vec<MergeReopened> {
+    explain::reopened_by_merge(ours, theirs, merged)
+}
+
 /// The results of a test run, read from JUnit XML.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TestResults {
@@ -659,6 +837,8 @@ pub struct Project {
     listed: Vec<String>,
     hashes: BTreeMap<String, String>,
     component_fingerprints: BTreeMap<String, String>,
+    /// The hash of the text of the test under each marker, by its file and line.
+    test_functions: BTreeMap<(String, usize), String>,
     ledger: BTreeMap<String, ledger::LedgerFile>,
     leftover: Vec<String>,
 }
@@ -706,6 +886,17 @@ impl Project {
     /// `<component>/<suite>`, `Adequate` or `Judged` of `<spec>/<scenario>`, `Reference` of a section.
     pub fn fingerprint(&self, subject: &str, kind: Kind) -> Option<String> {
         fingerprint::of(self, subject, kind)
+    }
+
+    /// The inputs of a validation that differ between `before` and this version, components opened
+    /// into the files whose change reached them; `None` when either version has no such validation.
+    pub fn why(&self, before: &Project, subject: &str, kind: Kind) -> Option<Vec<InputChange>> {
+        explain::why(before, self, subject, kind)
+    }
+
+    /// The path of the ledger file that holds a subject's records of a kind.
+    pub fn ledger_path(&self, subject: &str, kind: Kind) -> Option<String> {
+        ledger::entry_path(self, subject, kind)
     }
 
     /// The newest record the ledger holds for a subject and a kind (`Suite`, `Adequate`, `Judged`

@@ -62,6 +62,66 @@ pub(crate) fn read(path: &str, source: &str) -> (Vec<Marker>, Vec<Problem>) {
     (markers, problems)
 }
 
+fn indentation(line: &str) -> usize {
+    line.len() - line.trim_start().len()
+}
+
+/// Whether a line at the indentation of a declaration closes it (`}`, `});`, `]`, `end`) rather
+/// than going on with a signature written over several lines (`) {`, `) -> T {`, `):`).
+fn closes(line: &str) -> Option<bool> {
+    let text = line.trim();
+    if text.starts_with(')') && (text.ends_with('{') || text.ends_with(':')) {
+        return Some(false);
+    }
+    (text.starts_with(['}', ')', ']']) || text == "end").then_some(true)
+}
+
+/// The text of the test under each marker, by the line of the marker: from the line after the
+/// markers to the end of the function they declare, told from indentation alone so that it reads
+/// any language. Without a declaration, the lines the declaration is looked for in.
+pub(crate) fn functions(source: &str, markers: &[Marker]) -> Vec<(usize, String)> {
+    let lines: Vec<&str> = source.lines().collect();
+    let mut found = Vec::new();
+    for marker in markers {
+        let mut start = marker.line;
+        while start < lines.len() && marker_line(lines[start]) {
+            start += 1;
+        }
+        let window = start..(start + SEARCH_LINES).min(lines.len());
+        let end = match window.clone().find(|index| declared_test(lines[*index]).is_some()) {
+            Some(declaration) => function_end(&lines, declaration),
+            None => window.end,
+        };
+        found.push((marker.line, lines[start.min(end)..end].join("\n")));
+    }
+    found
+}
+
+fn marker_line(line: &str) -> bool {
+    marker(line).is_some()
+}
+
+fn function_end(lines: &[&str], declaration: usize) -> usize {
+    let indent = indentation(lines[declaration]);
+    let mut index = declaration + 1;
+    while index < lines.len() {
+        let line = lines[index];
+        if line.trim().is_empty() || indentation(line) > indent {
+            index += 1;
+            continue;
+        }
+        return match closes(line) {
+            Some(false) => {
+                index += 1;
+                continue;
+            }
+            Some(true) => index + 1,
+            None => index,
+        };
+    }
+    lines.len()
+}
+
 fn is_name_char(c: char) -> bool {
     c.is_alphanumeric() || c == '_' || c == '$'
 }

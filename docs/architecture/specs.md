@@ -331,7 +331,8 @@ otherwise. Problems are ordered by path, line and code.
 ## The command
 
 ```
-alondra spec validate [--json] [--junit <file>]      0 clean, 1 pending, 2 unreadable
+alondra spec validate [--json] [--junit <file>] [--why]   0 clean, 1 pending, 2 unreadable
+alondra spec replay <from>..<to> | --merge <ours> <theirs> [--json]
 alondra spec run <component> [--suite <id>]         0 recorded, 1 a suite failed, 2 not runnable
 alondra spec record <subject> --kind adequate|judged|reference --verdict met|unmet [--evidence <file>]...
 alondra spec list
@@ -341,6 +342,40 @@ alondra spec register-merge-driver <program>        0 registered, 1 the program 
 ```
 
 `validate` never runs a command, starts an agent or writes a file.
+
+### Why a validation is stale, and what each change re-opens
+
+The ledger keeps only fingerprints. To explain one, the command rebuilds the inputs behind it at a
+version git keeps and compares them with the current ones, opening a component whose fingerprint
+differs into the files that changed in it, through as many dependencies as it takes:
+
+- `validate --why` looks, for each stale validation, for the newest version whose fingerprint the
+  entry recorded: `HEAD`, then the last 20 commits that changed its ledger file. Under the item it
+  names each input that differs since then: its role (`owned`, `input`, `rest`, `dependency`,
+  `suite_test`, `scenario`, `test_function`, `evidence`, `section_text`, …), its name and the
+  component it came through. With `--json` the report gains `why`: subject, kind, `baseline` (the
+  commit, or `null` when none of those searched holds a recorded fingerprint) and `changes`.
+- `replay <from>..<to>` reads every commit of the range on the line of first parents from git,
+  without checking it out, and lists the validations whose fingerprint differs from the parent's.
+  `--merge <ours> <theirs>` compares the tree git would merge with each side; a validation that
+  differs from both is one neither side's validation covers. A commit whose specs, or whose
+  parent's, cannot be read is counted apart.
+
+A re-open is **direct** when the change touched what the validation is about, and **collateral**
+otherwise:
+
+| Validation | Direct when these change |
+|---|---|
+| Suite | its id or command, a `tests` pattern, a file a `tests` pattern matches |
+| Adequate | the scenario's text, its spec's background, its pictures, a test function that declares it |
+| Judged | the scenario's text, its pictures, a file its `@evidence` pattern matches |
+| Reference | the section's text, a spec, boundary or decision it explains |
+
+A test function is the marked declaration and the lines under it: those indented deeper, and a
+closing line at its own indentation. The adequacy fingerprint still takes the whole file; the
+function only decides whether a change of that file was direct. A merge's re-open is direct only
+when it is direct against each side that holds the validation. Whether a scenario passes is counted
+as re-opened with the suites that hold its tests, direct when one of them was re-opened directly.
 
 `run` executes each command of the plan without a shell, from the root of the repository, in a
 process group of its own. At its time limit every process of that group is stopped, and so is it
