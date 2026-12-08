@@ -784,8 +784,9 @@ truth = ["derived", "sqlite:task_stalls", "sqlite:disk_room"]
   host is `HostUnreliable` (`ReplaceHost`). The second and third in a row escalate as above.
   Four signals that a clock or a sweep used to wait out are contradictions of the same count, each recorded by a
   command only Alondra sends: `RecordOwnerEnded` (the thread that owns a working node's host panicked or stopped:
-  `OwnerEnded`, `TakeOver`, a new owner adopts or replaces the host; at rest it records nothing. A permit issued
-  for the node while the new owner is set up goes to that owner),
+  `OwnerEnded`, `TakeOver`, a new owner adopts or replaces the host; at rest it records nothing. The owner counts
+  as ended before it records this, so the takeover it asks for from its own thread never takes it for a live owner.
+  A permit issued for the node while the new owner is set up goes to that owner),
   `RecordForceUnapplied` (the stop control's receipt refused a forced stop the user asked for: `ForceUnapplied`,
   `ReplaceHost`, and the owner kills the host's processes; with no forced stop asked it records nothing),
   `RecordProviderIdle` (the provider is idle while the node's finished work waits for a turn to take up its
