@@ -291,15 +291,15 @@ text = "2 of 2 scenarios validated"
 
 [[step.expect]]
 check = "view_shows"
-screen = "card:result-1"
+screen = "delivery_spec:result-1:billing.partial"
 text = "Part of an order"
 
 [[step.expect]]
 check = "view_shows"
-screen = "card:result-1"
+screen = "delivery_spec:result-1:billing.partial"
 text = "Judgment \u00b7 its test checks it \u00b7 judgment: met"
 
 [[step.expect]]
 check = "view_shows"
-screen = "card:result-1"
+screen = "delivery_spec:result-1:billing.partial"
 text = "Test \u00b7 crates/billing/tests/refunds.rs:1 \u00b7 part"
