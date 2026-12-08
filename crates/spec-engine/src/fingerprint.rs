@@ -127,7 +127,20 @@ fn push_parts<'a>(lines: &mut Lines, label: &str, project: &Project, loaded: &Lo
     }
 }
 
+/// What the tests that declare a scenario are fingerprinted by.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TestInputs {
+    /// The text of each marked test the engine can name, and the whole file of any other.
+    MarkedTests,
+    /// The whole file of every test, as entries recorded before marked tests were read hold.
+    WholeFiles,
+}
+
 pub(crate) fn adequate(project: &Project, loaded: &LoadedSpec, scenario: &Scenario) -> String {
+    adequate_by(project, loaded, scenario, TestInputs::MarkedTests)
+}
+
+pub(crate) fn adequate_by(project: &Project, loaded: &LoadedSpec, scenario: &Scenario, inputs: TestInputs) -> String {
     let subject = format!("{}/{}", loaded.spec.id, scenario.id);
     let mut lines = Lines::new("adequate");
     lines.push(&["scenario", write_scenario(scenario).as_str()]);
@@ -138,10 +151,16 @@ pub(crate) fn adequate(project: &Project, loaded: &LoadedSpec, scenario: &Scenar
     lines.push(&["background", write_steps(&loaded.spec.background).as_str()]);
     push_parts(&mut lines, "header-part", project, loaded, part::of_spec(&loaded.spec));
     push_parts(&mut lines, "part", project, loaded, part::of_scenario(scenario));
-    let tests: BTreeSet<&str> =
-        project.markers.iter().filter(|marker| marker.scenario == subject).map(|marker| marker.path.as_str()).collect();
-    for path in tests {
-        lines.push(&["test", path, hash(project, path)]);
+    let mut tests = BTreeSet::new();
+    for marker in project.markers.iter().filter(|marker| marker.scenario == subject) {
+        let marked = project.marked_tests.get(&(marker.path.clone(), marker.line)).filter(|_| inputs == TestInputs::MarkedTests);
+        match marked {
+            Some(text) => tests.insert(("marked-test", marker.path.as_str(), text.as_str())),
+            None => tests.insert(("test", marker.path.as_str(), hash(project, &marker.path))),
+        };
+    }
+    for (label, path, text) in tests {
+        lines.push(&[label, path, text]);
     }
     lines.finish()
 }
