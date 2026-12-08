@@ -168,8 +168,8 @@ fn agy_forgot_the_session(listing: bool) {
     while driver.observe().is_ok() {}
     assert!(driver.host_to_replace());
     let mut resumed = driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap();
-    slice.run(&user(), "go-on", Command::TellNode { task_id: TASK.into(), text: "Run the failing test again".into(), from_user: true, answers: None });
-    drive_until(&slice, &mut resumed, &record, |slice, _| crate::sdk_owner::codex_tests::turns_started(&slice.domain) >= 2);
+    slice.run(&system(), "go-on", Command::TellNode { task_id: TASK.into(), text: "Run the failing test again".into(), from_user: false, answers: None });
+    drive_until(&slice, &mut resumed, &record, |_, _| received(&record, "session/prompt").iter().any(|prompt| prompt["params"]["prompt"].to_string().contains("Run the failing test again")));
     let opened = received(&record, "session/new");
     assert_eq!(opened.len(), 2, "a new agy session: {opened:?}");
     assert_eq!(opened[1]["params"]["cwd"], opened[0]["params"]["cwd"], "in the same worktree");
