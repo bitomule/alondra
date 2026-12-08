@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TryRecvError, sync_channel};
 use std::time::{Duration, Instant};
 
-use alondra_spec_engine::{Code, Entry, Evidence, Files, Kind, Problem, Project, Report, ReportStatus, State, Verdict, join_entries, load, read_results, read_settings};
+use alondra_spec_engine::{Code, Entry, Evidence, Files, Kind, Problem, Project, Report, ReportStatus, Run, State, Verdict, join_entries, load, read_results, read_settings};
 use anyhow::{Context, Result, bail};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 
@@ -42,12 +42,15 @@ pub enum SpecCmd {
         #[arg(long, value_name = "FILE", help = tr!("Test results as JUnit XML: each declared test must appear in them as passed", "Resultados de test en JUnit XML: cada test declarado debe aparecer en ellos como aprobado"))]
         junit: Option<PathBuf>,
     },
-    #[command(about = tr!("Run the suites of a component and record the ones that end well", "Ejecuta las suites de un componente y registra las que terminan bien"))]
+    #[command(about = tr!("Run the suites of a component, or every suite not validated, and record the ones that end well", "Ejecuta las suites de un componente, o todas las que faltan por validar, y registra las que terminan bien"),
+        long_about = tr!("Run the suites of a component and record the ones that end well. Without a component, run every suite whose ledger entry is missing or stale: the suites whose commands start with a prefix that `merge_runs` in `alondra.toml` names, followed only by targets, run as one command with every target, and when that command does not end well each of its suites runs again alone. It prints one line per suite and the output of the ones that failed. It exits with 0 when every suite it ran is recorded, 1 when one failed and 2 when one cannot be run.", "Ejecuta las suites de un componente y registra las que terminan bien. Sin componente, ejecuta cada suite cuya entrada del ledger falta o caducó: las suites cuyos comandos empiezan por un prefijo que nombra `merge_runs` en `alondra.toml`, seguido solo de objetivos, se ejecutan en un único comando con todos los objetivos, y si ese comando no termina bien cada una vuelve a ejecutarse sola. Imprime una línea por suite y la salida de las que fallaron. Sale con 0 si registró cada suite que ejecutó, con 1 si alguna falló y con 2 si alguna no se puede ejecutar."))]
     Run {
-        #[arg(help = tr!("The id of the component", "El identificador del componente"))]
-        component: String,
-        #[arg(long, value_name = "ID", help = tr!("Run only this suite", "Ejecuta solo esta suite"))]
+        #[arg(help = tr!("The id of the component; without it, every suite not validated", "El identificador del componente; sin él, cada suite que falta por validar"))]
+        component: Option<String>,
+        #[arg(long, value_name = "ID", requires = "component", help = tr!("Run only this suite", "Ejecuta solo esta suite"))]
         suite: Option<String>,
+        #[arg(long, help = tr!("Commit the ledger entries it wrote, and only them, and push them when the branch has an upstream of its own name", "Hace commit de las entradas del ledger que escribió, y solo de ellas, y las sube si la rama tiene un upstream con su mismo nombre"))]
+        commit: bool,
     },
     #[command(about = tr!("Record the verdict of a judgment", "Registra el veredicto de un juicio"))]
     Record {
@@ -206,7 +209,20 @@ pub fn run_in(root: &Path, paths: Vec<String>, command: SpecCmd, json: bool, out
     };
     match command {
         SpecCmd::Validate { .. } | SpecCmd::MergeLedger { .. } | SpecCmd::RegisterMergeDriver { .. } => Ok(CLEAN),
-        SpecCmd::Run { component, suite } => run_suites(&checkout.root, &project, &component, suite.as_deref(), out),
+        SpecCmd::Run { component, suite, commit } => {
+            let mut written = vec![];
+            let code = match component {
+                Some(component) => run_suites(&checkout.root, &project, &component, suite.as_deref(), &mut written, out)?,
+                None => run_pending(&checkout.root, &project, &mut written, out)?,
+            };
+            match commit && !written.is_empty() {
+                true => match commit_ledger(&checkout.root, &written, out)? {
+                    CLEAN => Ok(code),
+                    failed => Ok(failed),
+                },
+                false => Ok(code),
+            }
+        }
         SpecCmd::Record { subject, kind, verdict, evidence } => record(&checkout.root, &project, &subject, kind, verdict, &evidence, out),
         SpecCmd::List => {
             writeln!(out, "{}", project.listing())?;
@@ -407,7 +423,7 @@ impl Copied<'_> {
     }
 }
 
-fn run_suites(root: &Path, project: &Project, component: &str, suite: Option<&str>, out: &mut dyn Write) -> Result<i32> {
+fn run_suites(root: &Path, project: &Project, component: &str, suite: Option<&str>, written: &mut Vec<String>, out: &mut dyn Write) -> Result<i32> {
     let plan = match project.plan(component, suite) {
         Ok(plan) => plan,
         Err(problem) => return answered(Err::<(), _>(problem), out, |(), _| Ok(())),
@@ -425,6 +441,7 @@ fn run_suites(root: &Path, project: &Project, component: &str, suite: Option<&st
                     if !stored(root, &entry, out)? {
                         return Ok(UNREADABLE);
                     }
+                    written.push(entry.path);
                     writeln!(out, "{}", trf!("{suite}: recorded", "{suite}: registrada"))?;
                 }
                 Err(problem) => return answered(Err::<(), _>(problem), out, |(), _| Ok(())),
@@ -445,6 +462,164 @@ fn run_suites(root: &Path, project: &Project, component: &str, suite: Option<&st
         }
     }
     Ok(if failed { PENDING } else { CLEAN })
+}
+
+/// One command that runs one suite, or several whose commands share a prefix the settings let
+/// merge: that prefix followed by the targets of each, each once.
+struct Batch {
+    arguments: Vec<String>,
+    timeout_minutes: u32,
+    suites: Vec<Run>,
+}
+
+/// What follows a prefix the settings let merge, when all of it is targets: at least one, and
+/// none an option.
+fn targets<'a>(arguments: &'a [String], prefix: &[String]) -> Option<&'a [String]> {
+    let rest = arguments.strip_prefix(prefix)?;
+    (!prefix.is_empty() && !rest.is_empty() && !rest.iter().any(|word| word.starts_with('-'))).then_some(rest)
+}
+
+/// The suites to run grouped into commands, in the order of their first suite.
+fn batches(steps: Vec<Run>, merge_runs: &[Vec<String>]) -> Vec<Batch> {
+    let mut found: Vec<(Option<usize>, Batch)> = Vec::new();
+    for step in steps {
+        let merged = merge_runs.iter().enumerate().find_map(|(at, prefix)| targets(&step.arguments, prefix).map(|rest| (at, prefix.len(), rest.to_vec())));
+        let joined = merged.as_ref().and_then(|(at, _, _)| found.iter().position(|(key, _)| *key == Some(*at)));
+        match (joined, merged) {
+            (Some(index), Some((_, prefix, rest))) => {
+                let batch = &mut found[index].1;
+                for word in rest {
+                    if !batch.arguments[prefix..].contains(&word) {
+                        batch.arguments.push(word);
+                    }
+                }
+                batch.timeout_minutes = batch.timeout_minutes.saturating_add(step.timeout_minutes);
+                batch.suites.push(step);
+            }
+            (_, merged) => {
+                let batch = Batch { arguments: step.arguments.clone(), timeout_minutes: step.timeout_minutes, suites: vec![step] };
+                found.push((merged.map(|(at, _, _)| at), batch));
+            }
+        }
+    }
+    found.into_iter().map(|(_, batch)| batch).collect()
+}
+
+const FAILURE_LINES: usize = 200;
+
+/// The last lines of what a command printed.
+fn last_lines(output: &[u8]) -> String {
+    let text = String::from_utf8_lossy(output);
+    let lines: Vec<&str> = text.lines().collect();
+    lines[lines.len().saturating_sub(FAILURE_LINES)..].iter().map(|line| format!("{line}\n")).collect()
+}
+
+fn limits(minutes: u32) -> Limits {
+    Limits { time: Duration::from_secs(u64::from(minutes) * 60), output: OUTPUT_LIMIT }
+}
+
+/// Runs every suite whose ledger entry is missing or stale and records each that passed. The
+/// suites of a merged command take its verdict when it ends well; when it does not, each runs
+/// again alone, so a suite is only ever marked by the end of a command that ran it.
+fn run_pending(root: &Path, project: &Project, written: &mut Vec<String>, out: &mut dyn Write) -> Result<i32> {
+    let mut steps = vec![];
+    for item in project.report(None).items.iter().filter(|item| item.kind == Kind::Suite && item.state != State::Valid) {
+        let Some((component, suite)) = item.subject.split_once('/') else { continue };
+        match project.plan(component, Some(suite)) {
+            Ok(plan) => steps.extend(plan),
+            Err(problem) => return answered(Err::<(), _>(problem), out, |(), _| Ok(())),
+        }
+    }
+    if steps.is_empty() {
+        writeln!(out, "{}", tr!("Every suite is recorded.", "Todas las suites están registradas."))?;
+        return Ok(CLEAN);
+    }
+    let _stops_with_us = StopsWithUs::new();
+    let mut failed = false;
+    for batch in batches(steps, &project.settings().specs.merge_runs) {
+        let mut output = vec![];
+        let outcome = execute(root, &batch.arguments, &limits(batch.timeout_minutes), &mut output);
+        let ended: Vec<(Run, Outcome, Vec<u8>)> = match outcome {
+            Outcome::Passed => batch.suites.into_iter().map(|step| (step, Outcome::Passed, vec![])).collect(),
+            outcome if batch.suites.len() == 1 => {
+                let mut suites = batch.suites;
+                vec![(suites.remove(0), outcome, output)]
+            }
+            _ => batch.suites.into_iter().map(|step| {
+                let mut output = vec![];
+                let outcome = execute(root, &step.arguments, &limits(step.timeout_minutes), &mut output);
+                (step, outcome, output)
+            }).collect(),
+        };
+        for (step, outcome, output) in ended {
+            let subject = format!("{}/{}", step.component, step.suite);
+            match outcome {
+                Outcome::Passed => match project.suite_passed(&step.component, &step.suite) {
+                    Ok(entry) => {
+                        if !stored(root, &entry, out)? {
+                            return Ok(UNREADABLE);
+                        }
+                        written.push(entry.path);
+                        writeln!(out, "{}", trf!("{subject}: met", "{subject}: cumple"))?;
+                    }
+                    Err(problem) => return answered(Err::<(), _>(problem), out, |(), _| Ok(())),
+                },
+                Outcome::Failed => {
+                    failed = true;
+                    writeln!(out, "{}", trf!("{subject}: unmet", "{subject}: no cumple"))?;
+                    write!(out, "{}", last_lines(&output))?;
+                }
+                Outcome::TimedOut => {
+                    failed = true;
+                    let minutes = step.timeout_minutes;
+                    writeln!(out, "{}", trf!("{subject}: unmet, stopped after {minutes} minutes", "{subject}: no cumple, detenida a los {minutes} minutos"))?;
+                    write!(out, "{}", last_lines(&output))?;
+                }
+                Outcome::NotRunnable => {
+                    writeln!(out, "{}", trf!("{subject}: its command cannot be run", "{subject}: su comando no se puede ejecutar"))?;
+                    return Ok(UNREADABLE);
+                }
+            }
+        }
+    }
+    Ok(if failed { PENDING } else { CLEAN })
+}
+
+/// Commits the ledger entries a run wrote, and nothing else, and pushes the commit when the branch
+/// has an upstream of its own name.
+fn commit_ledger(root: &Path, written: &[String], out: &mut dyn Write) -> Result<i32> {
+    let git = |args: &[&str]| Command::new("git").arg("-C").arg(root).args(args).stdin(Stdio::null()).output().context(tr!("git is not installed", "git no está instalado"));
+    let mut add = vec!["add", "--"];
+    add.extend(written.iter().map(String::as_str));
+    let message = match written.len() {
+        1 => "Record a suite in the specs ledger".to_owned(),
+        count => format!("Record {count} suites in the specs ledger"),
+    };
+    let mut commit = vec!["commit", "--quiet", "--only", "-m", message.as_str(), "--"];
+    commit.extend(written.iter().map(String::as_str));
+    for args in [add, commit] {
+        let done = git(&args)?;
+        if !done.status.success() {
+            writeln!(out, "{}", tr!("git could not commit the ledger entries; they are written but not committed", "git no pudo hacer commit de las entradas del ledger; están escritas pero sin commit"))?;
+            out.write_all(&done.stderr)?;
+            return Ok(UNREADABLE);
+        }
+    }
+    writeln!(out, "{}", tr!("Committed the ledger entries it wrote.", "Commit hecho con las entradas del ledger que escribió."))?;
+    let branch = git(&["symbolic-ref", "--quiet", "--short", "HEAD"])?;
+    let upstream = git(&["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"])?;
+    let (branch, upstream) = (String::from_utf8_lossy(&branch.stdout).trim().to_owned(), String::from_utf8_lossy(&upstream.stdout).trim().to_owned());
+    let Some(remote) = upstream.strip_suffix(&format!("/{branch}")).filter(|remote| !branch.is_empty() && !remote.is_empty()) else {
+        return Ok(CLEAN);
+    };
+    let pushed = git(&["push", "--quiet", remote, &format!("HEAD:{branch}")])?;
+    if !pushed.status.success() {
+        writeln!(out, "{}", tr!("git could not push the commit of the ledger", "git no pudo subir el commit del ledger"))?;
+        out.write_all(&pushed.stderr)?;
+        return Ok(UNREADABLE);
+    }
+    writeln!(out, "{}", trf!("Pushed it to {upstream}.", "Subido a {upstream}."))?;
+    Ok(CLEAN)
 }
 
 fn record(root: &Path, project: &Project, subject: &str, kind: RecordKind, verdict: RecordVerdict, evidence: &[PathBuf], out: &mut dyn Write) -> Result<i32> {
