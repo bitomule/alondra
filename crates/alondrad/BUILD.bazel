@@ -5,7 +5,6 @@ load("//bazel/rules:rust_test.bzl", "incremental_rust_test", "low_opt_rust_test"
 load("@crates//:defs.bzl", "all_crate_deps", "crate_deps")
 load("//:version.bzl", "VERSION")
 load("//bazel/rules:rust_sources.bzl", "production_sources")
-load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("//bazel/incremental/tests:rust_incremental_test.bzl", "compiles_incrementally_test")
 
 exports_files(["Info.plist"], visibility = ["//crates/daemon-server:__pkg__", "//deploy/brew:__pkg__"])
@@ -219,75 +218,6 @@ low_opt_rust_test(
         "//crates/store-sqlite:store_sqlite",
         "//crates/view-model:view_model",
         "//crates/views:views",
-    ],
-)
-
-# The release runs codex_adoption_process_test, which no wildcard runs: this builds it with every
-# validation of this package, so a change to the engine's fixtures it compiles cannot break the
-# release unseen.
-build_test(
-    name = "codex_adoption_process_build_test",
-    size = "small",
-    targets = [":codex_adoption_process_test"],
-)
-
-# A real alondrad, killed and started again twice, adopts the live Codex host of a task with what
-# it held. It starts the daemon three times under Seatbelt, so no wildcard runs it: the release's
-# tests name it (deploy/brew/local-release.py).
-low_opt_rust_test(
-    name = "codex_adoption_process_test",
-    timeout = "moderate",
-    srcs = ["tests/codex_adoption.rs", "//crates:test_support.rs", "//crates/daemon-engine:src/host_fixtures.rs", "//crates/engine-sdk:fixtures"],
-    crate_features = ["real-hosts"],
-    crate_root = "tests/codex_adoption.rs",
-    data = [
-        ":alondrad",
-        "//agent-host:alondra-codex-host",
-        "//agent-host:alondra-host",
-        "//agent-host:fake-codex.py",
-        "//agent-host:persistent-fake-claude.py",
-        "//crates/alondra:alondra",
-    ],
-    edition = "2024",
-    # Bazel test-setup resolves a relative HOME to this test's TEST_TMPDIR.
-    env = {
-        "FIXTURE_CLI": "$(rootpath //crates/alondra:alondra)",
-        "FIXTURE_CODEX_HOST": "$(rootpath //agent-host:alondra-codex-host)",
-        "FIXTURE_CODEX_NATIVE": "$(rootpath //agent-host:fake-codex.py)",
-        "FIXTURE_DAEMON": "$(rootpath :alondrad)",
-        "FIXTURE_HOST": "$(rootpath //agent-host:alondra-host)",
-        "FIXTURE_NATIVE": "$(rootpath //agent-host:persistent-fake-claude.py)",
-        "FIXTURE_NODE": "$(rootpath //agent-host:alondra-host)",
-        "HOME": ".",
-        "TEST_EXECS": "e2e",
-    },
-    tags = [
-        "e2e",
-        "manual",
-    ],
-    target_compatible_with = ["@platforms//os:macos"],
-    version = VERSION,
-    deps = ["//crates/domain-rules:domain_rules"] + all_crate_deps(normal = True, normal_dev = True) + [
-        ":alondrad_lib",
-        "//crates/core:alondra_core",
-        "//crates/domain:domain",
-        "//crates/foundation:foundation",
-        "//crates/agent-runtime:agent_runtime",
-        "//crates/daemon-engine:daemon_engine",
-        "//crates/daemon-engine-model:daemon_engine_model",
-        "//crates/daemon-support:daemon_support",
-        "//crates/domain-model:domain_model",
-        "//crates/engine-live:engine_live",
-        "//crates/engine-kernel:engine_kernel",
-        "//crates/engine-kernel-api:engine_kernel_api",
-        "//crates/engine-ports:engine_ports",
-        "//crates/engine-admission:engine_admission",
-        "//crates/engine-doubles:engine_doubles",
-        "//crates/engine-sdk:engine_sdk",
-        "//crates/process-group:process_group",
-        "//crates/provider-claude:provider_claude",
-        "//crates/provider-contract:provider_contract",
-        "//crates/store-sqlite:store_sqlite",
     ],
 )
 

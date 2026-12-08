@@ -142,8 +142,8 @@ or in the private repository that keeps it, never here.
   program, each with its reason in `tools/test_execs.tsv`; the list only shrinks
   (`//tools:test_execs_test` holds a ceiling). Never add an entry: run the work inside the test or
   use a double. A test that exists to run a real tool is an end-to-end test: tagged `e2e`, `manual`,
-  `TEST_EXECS = "e2e"`, and named in the release's `RELEASE_ONLY_TESTS`, so it leaves the validation
-  of every edit (`docs/running-tests.md`, "Programs a test runs").
+  `TEST_EXECS = "e2e"`, and listed in `tools/tests/manual_tests.txt`, which the suite `opt-in` of
+  `legacy` runs before each merge, so it leaves the validation of every edit (`docs/running-tests.md`, "Programs a test runs").
 - Rust disk fixtures hold `crate::test_support::Directory` until their files, databases and tasks are
   closed; never use `std::env::temp_dir()` in tests. Swift tests that write files use
   `@Suite(.temporaryFiles)` and `TestFiles.directory()`.

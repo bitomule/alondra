@@ -1162,7 +1162,6 @@ fn digest_hex(bytes: &[u8]) -> String {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod cache_tests {
     use alondra_engine_live::node_reports::ReportsOf as _;
     use crate::engine_tests::Kernel as _;
@@ -2366,7 +2365,6 @@ fn timestamp(millis: i64) -> String {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use crate::views::usage_gauge::tests::{NOW, line, provider};
     use alondra_core::usage::AccountStand;
@@ -2575,6 +2573,5 @@ mod tests {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 #[path = "node_row_equivalence_tests.rs"]
 mod node_row_equivalence_tests;

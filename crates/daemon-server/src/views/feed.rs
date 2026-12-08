@@ -572,7 +572,6 @@ fn remove_waiter(client: &crate::client_routes::Client, device: &str, generation
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use alondra_engine_live::node_reports::ReportsOf as _;
     use crate::engine_tests::Kernel as _;

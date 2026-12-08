@@ -61,7 +61,6 @@ async fn resumes(slice: &Slice, restarted: &Arc<DomainRuntime>, session: &str, t
     assert_eq!(starts.last().unwrap()["resume"].as_str(), Some(session), "the same session is resumed: {starts:?}");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // 27 November: the disk filled while two nodes worked, and the floor paused them. Each host's
 // journal ended with a cursor written twice, so every takeover failed with InvalidObservation:
 // quietly at the daemon's start while the pause held, and with the card to try again once the pause
@@ -83,7 +82,6 @@ async fn a_node_the_disk_paused_whose_journal_repeats_a_cursor_resumes_its_sessi
     resumes(&slice, &restarted, &session, "Alondra held your next turn while the disk was nearly full. There is room again").await;
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // The same journal, on a daemon whose takeover failed already and put the card: «Try again» takes
 // the execution over with a host that resumes the same session, and the card closes. Before, every
 // «Try again» failed as the first takeover had, and put the card back.

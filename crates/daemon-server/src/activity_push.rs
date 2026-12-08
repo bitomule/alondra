@@ -337,7 +337,6 @@ pub async fn run(domain: Arc<dyn Runtime>, service: Arc<Service>, client: Arc<cr
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use super::*;
 

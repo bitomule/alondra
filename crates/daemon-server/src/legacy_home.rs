@@ -72,7 +72,6 @@ fn legacy_store(path: &Path) -> LegacyStore {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use super::*;
     use std::os::unix::fs::DirBuilderExt;

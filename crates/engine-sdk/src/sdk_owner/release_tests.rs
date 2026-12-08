@@ -5,7 +5,6 @@ use alondra_provider_claude::capabilities;
 use super::*;
 use crate::idle_release::{Rests, pass};
 use crate::sdk_owner::step_fixtures::release::{WAIT, close_resting_hosts, enable, tell, until_released};
-#[cfg(not(feature = "real-hosts"))]
 use crate::sdk_owner::step_fixtures::release::{gate_look, look_after_the_wait};
 
 /// The daemon's own looks, one a wait after the other, from the takeover of a closed node until its
@@ -30,14 +29,12 @@ async fn look_until_released(domain: &DomainRuntime, task: &str) {
     until_released(domain, &[task]).await;
 }
 
-#[cfg(not(feature = "real-hosts"))]
 async fn until_working(slice: &Slice, count: usize) {
     let mut changed = slice.domain.subscribe();
     let reached = changed.wait_for(|_| crate::admission::working_tasks(&*slice.domain, &slice.domain.read().state()).len() == count);
     reached.await.unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 /// A node that ended its turn and rests, under an owner that runs by itself.
 fn resting_node(slice: &Slice) -> (String, HostWatch) {
     enable(slice);
@@ -50,7 +47,6 @@ fn resting_node(slice: &Slice) -> (String, HostWatch) {
     (session, host)
 }
 
-#[cfg(not(feature = "real-hosts"))]
 fn launch_task(slice: &Slice, task: &str) -> Driver {
     slice.run(&Actor::Orchestrator { generation: 0 }, &format!("task-{task}"), Command::CreateTask { priority: Default::default(),
         plan_items: None, continues: None,
@@ -77,7 +73,6 @@ fn launch_task(slice: &Slice, task: &str) -> Driver {
 
 // 7 November, 01:15: 39 `claude` and 35 `alondra-host` lived with 2 nodes at work, and the gate held
 // every start for the swap they caused.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn nodes_that_wait_keep_no_process_and_a_restarted_daemon_starts_none() {
     let slice = Slice::new();
@@ -108,7 +103,6 @@ async fn nodes_that_wait_keep_no_process_and_a_restarted_daemon_starts_none() {
 // 7 November, 07:45: 39 nodes worked under a limit of 8, since a resume took no slot, and the memory
 // ran out. A closed node with work waits its turn for a slot, as a state with no card.
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_node_rests_with_its_host_until_the_wait_passes() {
     let slice = Slice::new();
@@ -122,7 +116,6 @@ async fn a_node_rests_with_its_host_until_the_wait_passes() {
     slice.domain.stop_sdk_owners();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn work_for_a_closed_node_resumes_its_session_with_no_card_and_no_turn_of_its_own() {
     let slice = Slice::new();
@@ -144,13 +137,11 @@ async fn work_for_a_closed_node_resumes_its_session_with_no_card_and_no_turn_of_
     assert_eq!(archived_hosts(&slice), Vec::<String>::new(), "a closed host keeps no folder: it told everything before closing");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 fn archived_hosts(slice: &Slice) -> Vec<String> {
     std::fs::read_dir(&slice.backend.state_root).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
         .filter(|name| name.contains(".ended-")).collect()
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // 15 November: three tasks had just finished (a design accepted, a pull request merged) while their
 // hosts were closed. Telling the node to clean up took its execution over, and the closer of the
 // task took it over too: the second takeover started a host while the first had reserved its owner,
@@ -199,7 +190,6 @@ async fn a_finished_task_whose_closed_host_is_taken_over_twice_at_once_resumes_o
 }
 
 // No host to stop: the task ends as one whose host ended, and no Claude starts just to end it.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn cancelling_a_closed_node_ends_the_task_without_starting_anything() {
     let slice = Slice::new();
@@ -215,7 +205,6 @@ async fn cancelling_a_closed_node_ends_the_task_without_starting_anything() {
     assert_eq!(slice.domain.node_groups(), Vec::<i32>::new());
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_host_whose_owner_refused_the_first_request_to_close_closes_at_the_next_look() {
     let slice = Slice::new();
@@ -229,7 +218,6 @@ async fn a_host_whose_owner_refused_the_first_request_to_close_closes_at_the_nex
     slice.domain.stop_sdk_owners();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_model_chosen_for_a_closed_node_reaches_it_and_stays_when_it_closes_again() {
     let slice = Slice::new();
@@ -253,7 +241,6 @@ async fn a_model_chosen_for_a_closed_node_reaches_it_and_stays_when_it_closes_ag
 
 // The input committed after the owner decided, while its host ended: the release is refused, and
 // the task is taken over as after any host that ended.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn an_input_that_arrives_while_the_host_closes_reaches_the_host_that_replaces_it() {
     let slice = Slice::new();
@@ -273,7 +260,6 @@ fn an_input_that_arrives_while_the_host_closes_reaches_the_host_that_replaces_it
     replacement.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_node_whose_own_work_runs_after_its_turn_keeps_its_host() {
     let slice = Slice::new();
@@ -286,7 +272,6 @@ async fn a_node_whose_own_work_runs_after_its_turn_keeps_its_host() {
     drop((commands, host));
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_node_in_plan_mode_keeps_its_host_since_a_resumed_session_opens_out_of_it() {
     let slice = Slice::new();
@@ -298,7 +283,6 @@ fn a_node_in_plan_mode_keeps_its_host_since_a_resumed_session_opens_out_of_it() 
     driver.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_node_with_work_owed_after_its_merge_keeps_its_host() {
     let slice = Slice::new();
@@ -310,7 +294,6 @@ fn a_node_with_work_owed_after_its_merge_keeps_its_host() {
     driver.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // 24 November: two nodes had declared work after their merge and rested on a delivery still in
 // review. They never closed their host, so an update ended it as a session cut mid-way and a card
 // asked the user how each went on. Nothing runs after a merge that has not happened.
@@ -336,7 +319,6 @@ async fn a_node_resting_on_a_delivery_in_review_with_work_declared_after_the_mer
     assert!(open_card(&slice.domain, SESSION_ENDED_PREFIX).is_none(), "no card asks the user");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_node_resting_on_a_pause_closes_its_host_like_any_resting_node() {
     let slice = Slice::new();
@@ -349,7 +331,6 @@ fn a_node_resting_on_a_pause_closes_its_host_like_any_resting_node() {
     driver.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // 21 November: 75 nodes the user paused kept their hosts for days with nothing in them, 3.8 GB in
 // all, since a paused node never closed its host. What it goes on with waits in its task for the
 // pause's end, so its host closes as a resting node's does, and resuming it resumes the same
@@ -377,7 +358,6 @@ async fn a_node_the_user_paused_closes_its_host_and_its_resume_goes_on_with_the_
     assert!(!lifecycle(&*slice.domain).host_released());
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // An owner that reads as ended has let go of its task already: a resume that finds it so takes the
 // task over at once, however long the owner's thread takes to finish dropping its driver. Under load
 // the resume of a paused node found the task still in the dead owner's hand, took nothing over, and
@@ -406,7 +386,6 @@ async fn an_owner_that_reads_as_ended_no_longer_holds_its_task() {
     assert!(!held_by_the_ended_owner, "the owner reads as ended while its task is still in its hand");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // An owner reads as ended and holds nothing of its task before its thread drops its driver, and that
 // drop withdraws the slot the gate gave the task. A wait for the release that returns before the
 // drop lets a look of the gate run first, and the old owner then takes back the slot it gave: under
@@ -436,7 +415,6 @@ async fn the_wait_for_a_release_ends_only_once_the_old_owner_dropped_its_driver(
     assert!(!returned, "the wait returned while the old owner still had to drop its driver");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // 22 November: 65 hosts of releases before 0.3.65 stayed alive for days, each one of a node the user
 // had paused. Every daemon start adopted it again, since it rests on a host of the release before, and
 // the pause kept it from ever closing. A node paused on such a host must end up with no process, as
@@ -474,7 +452,6 @@ async fn a_paused_node_adopted_on_a_host_of_the_release_before_gives_up_that_hos
 }
 
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn resumes_over_the_node_limit_wait_for_capacity_with_no_process_and_no_card() {
     let slice = Slice::new();
@@ -514,7 +491,6 @@ async fn resumes_over_the_node_limit_wait_for_capacity_with_no_process_and_no_ca
     slice.domain.stop_sdk_owners();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_node_whose_host_closed_while_it_rests_holds_no_capability_until_its_session_goes_on() {
     let slice = Slice::new();
@@ -696,7 +672,6 @@ async fn measured_went_on_after(slice: &mut Slice, tokens: u64, ago: alondra_cor
 
 const HOURS_AGO: alondra_core::Millis = 4 * 60 * 60_000;
 
-#[cfg(not(feature = "real-hosts"))]
 // 19 November: four nodes came back from a usage limit hours later, each resumed its conversation,
 // and the first request of each wrote it whole to the prompt cache again: 2.1 million tokens at
 // twice the price of their input. A large conversation whose cache expired goes on in a new session
@@ -722,7 +697,6 @@ async fn a_large_conversation_whose_cache_expired_goes_on_in_a_new_session_that_
     assert!(slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].pending_selection.is_none(), "the task keeps its own selection, with nothing pending");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // 21 November: the next input of the new session that took over a large conversation whose cache
 // expired came before that session answered with the size of its own, and found the old
 // conversation's reading: it started yet another new session, and each input after it one more.
@@ -751,7 +725,6 @@ async fn the_new_session_that_took_over_a_large_conversation_goes_on_with_the_ne
     assert!(slice.domain.state().unwrap().tasks[&task].pending_selection.is_none());
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // 20 November: the task's records came to 64,085 tokens with the message that continued it, 85 over
 // what the handoff could take, and the new session was refused: its conversation resumed and wrote
 // 178,677 tokens to the cache again. The handoff of a new session is a few thousand tokens however
@@ -769,7 +742,6 @@ async fn a_task_with_records_of_64000_tokens_still_goes_on_in_a_new_session() {
     assert!(kept.contains(&records), "the complete records are in a file to search");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_large_conversation_whose_cache_still_holds_resumes() {
     let mut slice = Slice::new();
@@ -778,7 +750,6 @@ async fn a_large_conversation_whose_cache_still_holds_resumes() {
     assert_eq!(resumed.starts.last().unwrap()["resume"].as_str(), Some(resumed.session.as_str()), "{:?}", resumed.starts);
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_small_conversation_whose_cache_expired_resumes() {
     let mut slice = Slice::new();
@@ -787,7 +758,6 @@ async fn a_small_conversation_whose_cache_expired_resumes() {
     assert_eq!(resumed.starts.last().unwrap()["resume"].as_str(), Some(resumed.session.as_str()), "{:?}", resumed.starts);
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // A task with no model recorded cannot say which model a new session would start with: its
 // conversation resumes, as it did before.
 #[tokio::test(flavor = "multi_thread")]
@@ -799,7 +769,6 @@ async fn a_conversation_no_handoff_can_be_prepared_for_resumes() {
     assert!(slice.domain.store.lock_or_exit("the domain store").latest_provider_transition(&TASK.into()).unwrap().is_none(), "nothing was requested");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // 20 November: a task the user paused kept its host, which a daemon update adopted; resumed an hour
 // and a half after its last request, its first input wrote 458,795 tokens to the prompt cache. The
 // decision that a large conversation whose cache expired goes on in a new session is taken for any
@@ -816,19 +785,16 @@ async fn goes_on_in_a_new_session(standing: Standing) {
     assert!(std::fs::read_to_string(&file).unwrap().contains("large-context"));
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_large_conversation_whose_live_host_waited_past_its_cache_goes_on_in_a_new_session() {
     goes_on_in_a_new_session(Standing::Live).await;
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_large_conversation_whose_adopted_host_waited_past_its_cache_goes_on_in_a_new_session() {
     goes_on_in_a_new_session(Standing::Adopted).await;
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_large_conversation_whose_live_host_is_told_something_before_its_cache_expires_goes_on() {
     let mut slice = Slice::new();
@@ -837,7 +803,6 @@ async fn a_large_conversation_whose_live_host_is_told_something_before_its_cache
     assert_eq!(resumed.starts.len(), 1, "the same host and session go on: {:?}", resumed.starts);
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // 20 November: a task paused before readings were kept was resumed hours later with no reading of
 // its conversation, went on in the same session, and its first input wrote 155,628 tokens to the
 // prompt cache. Without a stored reading, the size and the cache's expiry come from the last answer
@@ -854,7 +819,6 @@ async fn a_large_conversation_with_no_stored_reading_whose_transcript_shows_its_
     assert!(resumed.prompt.contains(&file.display().to_string()) && resumed.prompt.ends_with("Now the changelog."), "{}", resumed.prompt);
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_large_conversation_with_no_stored_reading_whose_transcript_shows_its_cache_holds_resumes() {
     let mut slice = Slice::new();
@@ -863,7 +827,6 @@ async fn a_large_conversation_with_no_stored_reading_whose_transcript_shows_its_
     assert_eq!(resumed.starts.len(), 1, "the same host and session go on: {:?}", resumed.starts);
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // 20 November: five nodes came back from a usage limit and resumed their conversations, the
 // largest writing 206,811 tokens to the prompt cache: the last request of each had failed on the
 // limit, and its answer, which used no tokens, had replaced the reading of the conversation with
@@ -879,7 +842,6 @@ async fn a_large_conversation_whose_last_request_hit_the_usage_limit_goes_on_in_
     assert!(last["resume"].is_null() && last["session"].as_str() != Some(resumed.session.as_str()), "a new session, not the old one going on: {:?}", resumed.starts);
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_large_conversation_whose_kept_reading_says_no_tokens_goes_on_in_a_new_session() {
     let mut slice = Slice::new();
@@ -890,7 +852,6 @@ async fn a_large_conversation_whose_kept_reading_says_no_tokens_goes_on_in_a_new
     assert!(last["resume"].is_null() && last["session"].as_str() != Some(resumed.session.as_str()), "a new session, not the old one going on: {:?}", resumed.starts);
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_transcript_time_is_written_as_claude_code_writes_it() {
     for at in ["1970-01-01T00:00:00.000Z", "2026-02-28T23:59:59.999Z", "2028-02-29T12:30:05.042Z", "2026-11-20T07:38:00.000Z"] {
@@ -898,7 +859,6 @@ fn a_transcript_time_is_written_as_claude_code_writes_it() {
     }
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // 30 November: the transcript of a node's session was gone from Claude's profile, so every host
 // given it ended before its Claude started, and the task held on the card that says Alondra could
 // not resume its session. The history is looked for before a host resumes the session: a new
@@ -921,7 +881,6 @@ async fn a_closed_node_whose_claude_history_is_gone_goes_on_in_a_new_session_wit
     assert!(task.pending_selection.is_none());
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // A new session replaces only one that ran: one whose history is missing because it never started
 // a turn would not start in a new session either, and ends on the card that says so instead of new
 // sessions for ever.

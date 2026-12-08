@@ -5,17 +5,12 @@ use alondra_engine_sdk::sdk_owner::SdkOwners as _;
 use alondra_daemon_engine::live::LiveOf as _;
 use alondra_domain::ActivityView;
 use alondra_engine_ports::journal::StoreError;
-#[cfg(feature = "real-hosts")]
-use crate::engine_tests::engine_fixtures::owner::codex::*;
 use crate::engine_tests::engine_fixtures::owner::*;
 use alondra_engine_sdk::sdk_owner::*;
 use crate::domain_runtime::DomainRuntime;
-#[cfg(feature = "real-hosts")]
-use alondra_core::accounts::{AccountId, Provider};
 use alondra_domain_model::*;
 use std::sync::Arc;
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_reported_wait_reaches_every_client_task_screen_without_changing_slots_or_the_list() {
     super::wired();
@@ -56,7 +51,6 @@ fn a_reported_wait_reaches_every_client_task_screen_without_changing_slots_or_th
 
 // The node asks the user during its turn and the turn ends: the turn waits on that question and no
 // card says it stopped; the user's answer reaches Claude as its next input and ends the wait.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_turn_that_ends_with_the_nodes_question_open_shows_only_that_question_and_the_answer_reaches_claude() {
     super::wired();
@@ -92,7 +86,6 @@ fn a_turn_that_ends_with_the_nodes_question_open_shows_only_that_question_and_th
 // The node delivers inside its turn and the user accepts: Alondra's request to clean up, a message
 // of its outbox, is what the node's Claude is told next. A node of `claude --bg` takes it through its
 // mod; nothing took it for a node of the SDK.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn alondras_cleanup_request_reaches_the_sdk_node_as_its_next_input() {
     super::wired();
@@ -123,7 +116,6 @@ async fn alondras_cleanup_request_reaches_the_sdk_node_as_its_next_input() {
 // The node was asked to clean up and its turn with that request ended: its host stays until the
 // node says it cleaned up. Before, the closer stopped it as soon as the task rested, while the node
 // was still answering the request.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn an_sdk_node_asked_to_clean_up_is_closed_only_once_it_says_it_did() {
     super::wired();
@@ -159,7 +151,6 @@ async fn an_sdk_node_asked_to_clean_up_is_closed_only_once_it_says_it_did() {
 // The same, with the task delivered: the user replied to the result and the node's turn on the
 // reply left the command running. A delivery under review asked nothing of a resumed session, so
 // nothing ever woke it: the task read «Answering you» for 12 hours.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn background_work_for_the_users_reply_that_its_replaced_host_ended_is_reported_to_the_resumed_session() {
     super::wired();
@@ -318,7 +309,6 @@ fn a_turn_claude_keeps_running_after_its_interrupt_is_force_stopped_and_resumed(
 
 // The domain refuses to record that Claude accepted an interrupt: the owner goes on, and the turn
 // Claude ends waits for another instruction without a card.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn an_accepted_interrupt_alondra_cannot_record_leaves_the_owner_going() {
     super::wired();
@@ -335,7 +325,6 @@ fn an_accepted_interrupt_alondra_cannot_record_leaves_the_owner_going() {
     driver.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn cancelling_from_the_turn_end_card_after_a_failure_ends_the_task() {
     super::wired();
@@ -348,7 +337,6 @@ fn cancelling_from_the_turn_end_card_after_a_failure_ends_the_task() {
 }
 
 /// The user cancels the task from its open turn-end card, through the action path the clients use.
-#[cfg(not(feature = "real-hosts"))]
 fn cancel_from_turn_end_card(slice: &Slice) -> serde_json::Value {
     let (card, _) = Slice::read_cards(&*slice.domain).into_iter().find(|(card, answered)| !answered && card.starts_with(TURN_ENDED_PREFIX)).expect("an open turn-end card");
     let state = slice.domain.state().unwrap();
@@ -397,7 +385,6 @@ fn interrupting_a_command_claude_code_tracks_as_work_pauses_without_a_card() {
 // C1: the user presses Interrupt on the task of a working SDK node. The control commits with the
 // domain's decision, the owner sends it, the host hands it to Claude, and the interrupted turn
 // pauses without a card.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn interrupting_a_working_sdk_node_from_its_task_reaches_claude_and_pauses_without_a_card() {
     super::wired();
@@ -430,7 +417,6 @@ fn interrupting_a_working_sdk_node_from_its_task_reaches_claude_and_pauses_witho
 }
 
 /// The context the live view shows for the SDK task's node, launched told `prompt`.
-#[cfg(not(feature = "real-hosts"))]
 fn shown_context(prompt: &str) -> (Option<u32>, Option<u64>) {
     let slice = Slice::new();
     let mut driver = slice.launch_with(prompt);
@@ -447,7 +433,6 @@ fn shown_context(prompt: &str) -> (Option<u32>, Option<u64>) {
 
 // The node of an SDK task shows how much of its model's window its last answer used: 250 403
 // tokens of the million Claude said its model has.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn an_sdk_node_shows_the_context_its_last_answer_used_of_its_models_window() {
     super::wired();
@@ -456,7 +441,6 @@ fn an_sdk_node_shows_the_context_its_last_answer_used_of_its_models_window() {
 
 // Without a window Claude gave for the conversation's own model, the node shows no percent rather
 // than one against a window nobody said.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn an_sdk_node_without_its_models_window_shows_no_context() {
     super::wired();
@@ -464,77 +448,8 @@ fn an_sdk_node_without_its_models_window_shows_no_context() {
     assert_eq!(shown_context("Write the release notes"), (None, None), "Claude sized no model");
 }
 
-#[cfg(feature = "real-hosts")]
-#[tokio::test(flavor="multi_thread",worker_threads=4)]
-#[ignore="opt-in: real pinned Codex, real Alondra MCP CLI and authenticated loopback daemon; no credentials or external inference"]
-async fn an_actual_codex_cli_asks_enters_native_plan_and_presents_the_result_through_alondra(){
-    super::wired();
-    let slice=Slice::with_database_name(ProcessHosts::default(),crate::domain_store::DATABASE);configured(&slice,"complete");
-    for args in [vec!["init","-b","main"],vec!["config","user.name","Alondra fixture"],vec!["config","user.email","fixture@example.invalid"],vec!["commit","--allow-empty","-m","Initial fixture"]] {
-        let output=std::process::Command::new("/usr/bin/git").args(args).current_dir(&slice.worktree).env_clear().env("HOME",&*slice._home).env("PATH","/usr/bin:/bin").env("GIT_CONFIG_NOSYSTEM","1").env("GIT_CONFIG_GLOBAL","/dev/null").output().unwrap();
-        assert!(output.status.success(),"{}",String::from_utf8_lossy(&output.stderr));
-    }
-    let listener=tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();let port=listener.local_addr().unwrap().port();
-    let journey=slice._home.join("native-journey.json");std::fs::write(&journey,serde_json::to_vec(&serde_json::json!({"task":TASK,"expected_answer":"English."})).unwrap()).unwrap();
-    let (_model,model_trace,code_home,selected)=native_model_fixture(&slice,Some((&journey,port)),alondra_engine_doubles::accounts::codex_fixture());
-    let daemon=crate::domain_bootstrap::DomainDaemon::over_shared(&slice._home,slice.domain.clone()).unwrap();
-    let outbox_domain=slice.domain.clone();let outbox_home=slice._home.to_path_buf();
-    let push=Arc::new(crate::push::Push::open(&outbox_home).unwrap());assert!(!push.enabled());
-    let outbox_client=daemon.client();let(stop_outbox,outbox_stopped)=tokio::sync::oneshot::channel();
-    let outbox=tokio::spawn(async move {tokio::select! {
-        result=crate::domain_delivery::run(outbox_domain,outbox_home,push,None,outbox_client)=>result,
-        _=outbox_stopped=>Ok(()),
-    }});
-    let auth=Arc::clone(&daemon.auth);let app=crate::domain_bootstrap::router(daemon).layer(axum::middleware::from_fn_with_state(auth,crate::auth::guard));
-    let (shutdown,closed)=tokio::sync::oneshot::channel();
-    let server=tokio::spawn(async move {axum::serve(listener,app.into_make_service_with_connect_info::<std::net::SocketAddr>()).with_graceful_shutdown(async{let _=closed.await;}).await.unwrap();});
-    let domain=slice.domain.clone();let fixture=Arc::new(tokio::sync::Mutex::new(slice));let scope=Arc::clone(&fixture);
-    let scenario=tokio::spawn(async move {
-        let slice=scope.lock().await;
-        let (pulse,mut changed)=tokio::sync::watch::channel(0_u64);slice.on_acknowledge(move||pulse.send_modify(|count|*count+=1));
-        let effective=selected.effective.clone().unwrap();let backend=slice.backend.clone();let owner_domain=slice.domain.clone();
-        let native=Launch{task:TASK.into(),name:"Native report journey".into(),directory:slice.worktree.display().to_string(),prompt:"Write a report. Ask which language it should use, prepare a plan for approval, then present the completed report through Alondra.".into(),plugin:slice.plugin.clone(),options:LaunchOptions{provider:Provider::Codex,selection:Some(selected),model:Some(effective.model.model),effort:effective.reasoning_effort,disallowed_tools:vec![]},model:None,account:AccountId::default_account()};
-        let driver=alondra_core::clock::spawn_blocking_unwatched(move||start(owner_domain,&backend,native).unwrap()).await.unwrap();slice.domain.add_sdk_owner(Owner::spawn(driver));
-        native_business_until(&slice,&mut changed,"language question",&model_trace,|state|state.interactions.contains_key(&InteractionId::from("native-language-decision"))).await;
-        assert!(!slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].over());slice.answer("native-language-decision","english",None).unwrap();
-        native_business_until(&slice,&mut changed,"native plan after answered question",&model_trace,|state|state.lifecycle_of(&TASK.into()).unwrap().cards().iter().any(|(id,_)|state.interactions.get(id).and_then(|interaction|interaction.card.content.as_ref()).is_some_and(|content|serde_json::to_value(&content.kind).unwrap()==serde_json::json!("plan")))).await;
-        let state=slice.domain.state().unwrap();let card=state.lifecycle_of(&TASK.into()).unwrap().cards().iter().find(|(id,_)|state.interactions.get(id).and_then(|interaction|interaction.card.content.as_ref()).is_some_and(|content|serde_json::to_value(&content.kind).unwrap()==serde_json::json!("plan"))).unwrap().0.clone();
-        assert!(slice.kept.lock().unwrap().values().any(|bytes|String::from_utf8_lossy(bytes).contains("\"type\":\"plan\"")),"the real Codex CLI emitted a native plan item");
-        slice.answer(&card.0,Hold::APPROVE,None).unwrap();
-        native_business_until(&slice,&mut changed,"final presentation after approved native plan",&model_trace,|state|state.tasks[&TaskId::from(TASK)].final_presentation.is_some() && state.lifecycle_of(&TASK.into()).unwrap().activity()==ActivityView::Resting && slice.kept.lock().unwrap().values().any(|bytes|{let raw=String::from_utf8_lossy(bytes);raw.contains("\"tool\":\"present_result\"") && raw.contains("\"status\":\"completed\"")})).await;
-        let state=slice.domain.state().unwrap();let task=&state.tasks[&TaskId::from(TASK)];assert!(task.final_presentation.is_some());assert!(!task.over(),"canonical delivery still waits for the user's review");
-        let requests=transcript(&model_trace);assert!(requests.len()>=6);
-        let stages=transcript(&model_trace.with_extension("stages"));
-        let plan_requests:Vec<_>=stages.iter().filter(|stage|stage["step"]==5 && stage["advanced"]==true).collect();
-        assert_eq!(plan_requests.len(),1,"the model emitted exactly one complete native plan");
-        let plan_index=usize::try_from(plan_requests[0]["request"].as_u64().unwrap().checked_sub(1).unwrap()).unwrap();
-        let native_plan=requests[plan_index]["input"].as_array().unwrap().iter().filter(|message|message["role"]=="developer").flat_map(|message|message["content"].as_array().into_iter().flatten()).any(|part|part["type"]=="input_text" && part["text"].as_str().is_some_and(|text|text.contains("<collaboration_mode>") && text.contains("# Plan Mode (Conversational)") && text.contains("You are in **Plan Mode** until a developer message explicitly ends it.")));
-        assert!(native_plan,"the plan turn used the actual pinned native Plan Mode developer instructions");
-        let mut reply_messages=std::collections::BTreeSet::new();let mut first_reply=None;
-        for (index,request) in requests.iter().enumerate(){
-            for message in request["input"].as_array().unwrap().iter().filter(|message|message["role"]=="user"){
-                if message["content"].as_array().is_some_and(|parts|parts.iter().any(|part|part["type"]=="input_text" && part["text"].as_str().is_some_and(|text|text.contains("English.")))){
-                    reply_messages.insert(message["id"].as_str().unwrap().to_owned());first_reply.get_or_insert(index);
-                }
-            }
-        }
-        assert_eq!(reply_messages.len(),1,"the real outbox delivered one English answer into the same native session");
-        assert!(first_reply.unwrap()<plan_index,"the native session received the chosen language before preparing its plan");
-        assert!(slice.domain.store.lock().unwrap().pending_messages().unwrap().iter().all(|message|message.recipient_kind!="agent" || message.interaction_id.as_deref()!=Some("native-language-decision")),"the actual producer committed the answer handoff");
-        assert_synthetic_native_auth(&code_home);
-    });
-    let result=scenario.await;
-    let _=stop_outbox.send(());let delivered=outbox.await;
-    domain.stop_sdk_owners();
-    let _=shutdown.send(());server.await.unwrap();
-    drop(fixture);
-    delivered.unwrap().unwrap();
-    if let Err(error)=result {if error.is_panic(){std::panic::resume_unwind(error.into_panic())}else{panic!("the native journey stopped: {error}")}}
-}
-
 // 3 November: the user answered a node's card in words only, and the node read
 // «[From Alondra · 19:55] <text>» with nothing saying it answered its card.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn an_answer_reaches_the_sdk_node_from_the_user_with_its_card() {
     super::wired();
@@ -563,7 +478,6 @@ fn an_answer_reaches_the_sdk_node_from_the_user_with_its_card() {
     driver.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_refused_interrupted_turn_end_keeps_the_host_without_waking_another_turn() {
     super::wired();
@@ -589,7 +503,6 @@ fn a_refused_interrupted_turn_end_keeps_the_host_without_waking_another_turn() {
 
 /// The node presents its PR #7 and its turn ends; the user accepts it; every slot of the gate is
 /// taken; GitHub then reports the PR conflicting with main and Alondra hands it back.
-#[cfg(not(feature = "real-hosts"))]
 async fn accepted_then_conflicting(slice: &Slice, driver: &mut Driver) {
     use alondra_engine_admission::admission::{Limit, Tuning};
     use alondra_engine_github::domain_merges::{Checks, FakeGithub, MergeState, Merger};
@@ -617,7 +530,6 @@ async fn accepted_then_conflicting(slice: &Slice, driver: &mut Driver) {
     assert_eq!(slice.domain.state().unwrap().tasks[&TaskId::from(TASK)].state, TaskState::Running, "the task is its node's again");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 fn conflict_prompts(slice: &Slice) -> Vec<String> {
     slice.prompts().into_iter().filter(|prompt| prompt.contains("conflicts with main: rebase its branch on main")).collect()
 }
@@ -626,7 +538,6 @@ fn conflict_prompts(slice: &Slice) -> Vec<String> {
 /// conflicting with main while every slot of the gate was taken. Alondra handed the PR back, but the
 /// node's turn to resolve it waited for a slot for over an hour, and the task read as waiting for
 /// capacity. The work the user already accepted goes on at once.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn an_accepted_pr_that_turns_conflicting_goes_back_to_its_node_with_a_conflict_turn() {
     super::wired();
@@ -650,7 +561,6 @@ async fn an_accepted_pr_that_turns_conflicting_goes_back_to_its_node_with_a_conf
 
 /// The same, with the node's host gone before GitHub reports the conflict: a host that resumes the
 /// node's session takes the conflict turn.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn an_accepted_pr_that_turns_conflicting_after_its_host_died_reaches_a_host_that_resumes_the_session() {
     super::wired();
@@ -691,7 +601,6 @@ fn node_offers(domain: &DomainRuntime, agent: &AgentId) -> Vec<String> {
     offers
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_task_launched_through_the_sdk_ends_its_turn_with_one_card_readers_see_before_the_host_is_acknowledged() {
     super::wired();

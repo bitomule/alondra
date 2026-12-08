@@ -21,35 +21,6 @@ pub fn tell(slice: &Slice, driver: &Driver, text: &str) {
         .unwrap();
 }
 
-#[cfg(feature = "real-hosts")]
-pub fn survivors(processes: &[alondra_process_group::Member]) -> Vec<String> {
-    processes.iter().filter(|process| alondra_process_group::alive(process).unwrap()).map(ToString::to_string).collect()
-}
-
-#[cfg(feature = "real-hosts")]
-/// Starts the ignored test `name` in a process of its own, with one test thread: the runner then
-/// writes `test <name> ... ` before the test runs, on the line the test prints to next.
-pub fn test_process_holding(name: &str) -> std::process::Child {
-    std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--ignored", "--exact", "--nocapture", name])
-        .env("RUST_TEST_THREADS", "1")
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .unwrap()
-}
-
-#[cfg(feature = "real-hosts")]
-/// The `<group> <folder>` a test process announces on a line of its own once it holds its host.
-/// Its output ending first fails the test with how the process ended.
-pub fn host_announcement(owner: &mut std::process::Child) -> String {
-    use std::io::BufRead;
-    let announced = std::io::BufReader::new(owner.stdout.take().unwrap()).lines().map_while(Result::ok)
-        .find_map(|line| line.strip_prefix("holding ").map(str::to_owned));
-    announced.unwrap_or_else(|| panic!("the test process ended without announcing its host: {:?}", owner.wait()))
-}
-
 pub fn archived_receipt_after_an_empty_successor(slice: &Slice, mut driver: Driver) -> Driver {
     slice.settle(&mut driver);
     instruct(&*driver.domain, "Keep the archived receipt");

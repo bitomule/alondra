@@ -121,7 +121,6 @@ impl World {
         }
     }
 
-    #[cfg(not(feature = "real-hosts"))]
     /// A daemon that died: what it ran is gone, a new one opens the same database and, as at
     /// startup, takes over the SDK executions before it goes on with the moves.
     async fn restart(&mut self) {
@@ -170,7 +169,6 @@ impl Drop for World {
     }
 }
 
-#[cfg(not(feature = "real-hosts"))]
 /// A quota hold keeps its original physical native process, account and pending mission.
 async fn assert_stayed(world: &World, old: &AgentId) {
     assert_eq!(world.domain.state().unwrap().task_account(&TASK.into()),work());
@@ -181,7 +179,6 @@ async fn assert_stayed(world: &World, old: &AgentId) {
     assert!(world.domain.owns_sdk_host(old));
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // The old distribution flag cannot authorize changing an already-started legacy node.
 #[tokio::test]
 async fn an_already_started_legacy_node_keeps_its_account_when_the_old_move_flag_is_on() {
@@ -196,7 +193,6 @@ async fn an_already_started_legacy_node_keeps_its_account_when_the_old_move_flag
     assert!(world.domain.store.lock().unwrap().plan_account_move(&TASK.into(),&forged).unwrap_err().to_string().contains("creating a node"));
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // Old pre-admission journals remain readable and are safely cancelled after restart.
 #[tokio::test]
 async fn a_crash_after_each_pre_admission_step_undoes_the_old_move_without_changing_accounts() {
@@ -209,7 +205,6 @@ async fn a_crash_after_each_pre_admission_step_undoes_the_old_move_without_chang
     }
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // A daemon that comes back to a move that can no longer happen undoes it before its admission:
 // with the setting turned off meanwhile, the task stays on its account's limit with its execution
 // taken over again, and no Claude ran on the other account.
@@ -226,7 +221,6 @@ async fn a_move_that_can_no_longer_happen_is_undone_and_the_task_waits_on_its_ac
     }
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // With the setting off, a task whose account ran out waits on its limit as it always did.
 #[tokio::test]
 async fn with_the_setting_off_a_task_waits_on_its_accounts_limit() {
@@ -237,7 +231,6 @@ async fn with_the_setting_off_a_task_waits_on_its_accounts_limit() {
     assert_eq!(world.domain.state().unwrap().claude_held().len(), 1);
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // Only a real limit keeps an account from taking the task: when the other account is signed out
 // too, every account is at its limit and the task waits on its own.
 #[tokio::test]
@@ -253,7 +246,6 @@ async fn when_every_account_is_at_its_limit_the_task_waits() {
     assert_eq!(world.domain.state().unwrap().task_account(&TASK.into()),work());
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // Capacity observations keep initial account choice separate from existing-session recovery.
 #[tokio::test]
 async fn fresh_capacity_does_not_change_the_account_of_an_existing_node() {
@@ -265,7 +257,6 @@ async fn fresh_capacity_does_not_change_the_account_of_an_existing_node() {
     assert!(world.journal().is_empty());assert_stayed(&world,&old).await;
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_typed_claude_node_never_enters_legacy_account_migration_even_when_enabled(){
     let world=World::new().await;let original=world.node();
@@ -293,7 +284,6 @@ fn historical(world:&World,step:AccountMoveStep,source_node:AgentId)->i64{
     }number
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn historical_unstarted_destinations_are_parked_before_startup_or_explicit_recovery(){
     for step in [AccountMoveStep::Admitted,AccountMoveStep::Done]{
@@ -316,7 +306,6 @@ async fn historical_unstarted_destinations_are_parked_before_startup_or_explicit
     }
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_historical_started_destination_is_adopted_with_its_existing_physical_process_and_binding(){
     let mut world=World::with_accounts(true);
@@ -339,7 +328,6 @@ async fn a_historical_started_destination_is_adopted_with_its_existing_physical_
 }
 
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn manual_replacement_of_an_existing_legacy_sdk_node_is_refused_before_stop_or_workspace_effects(){
     let world=World::new().await;let original=world.node();let starts=world.starts();

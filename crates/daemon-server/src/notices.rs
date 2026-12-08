@@ -77,5 +77,4 @@ pub(crate) fn notices(domain: &dyn Runtime, lang: Lang) -> anyhow::Result<Value>
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests;

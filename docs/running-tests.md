@@ -50,9 +50,10 @@ longer does, unless a line of `--moves` says where it went and why.
 
 A test's package decides how often it runs. A test outside the root may not depend on a crate or a
 binary of the root (`//tools/layers:crate_layers_test` fails on it): it would rerun on every edit of
-the daemon. The tests that start the real daemon several times are `manual` targets of the root
-that the release's tests name (`RELEASE_ONLY_TESTS` in `deploy/brew/local-release.py`);
-`bazelisk test //crates/alondrad:codex_adoption_process_test` runs them on request.
+the daemon. No test starts the real daemon several times: a restarted daemon adopting a live host is
+played in process, with the daemon's runtime restarted over the same doubled host
+(`sdk_owner::codex_tests`). The real `alondra` and `alondrad` run in the root, in
+`//crates/alondrad:binary_smoke_test`.
 
 ## Iterating without blocking the queue
 
@@ -164,23 +165,22 @@ materialized locally.
   gives its domain the doubled hosts of `engine-doubles`, and `//crates/provider-claude:claude_host_model`
   plays each Claude host and its native Claude. `//crates/engine-sdk:engine_sdk_test` and
   `//crates/engine-sdk:engine_sdk_engine_test` have no host executable among their inputs. A test
-  that opens the whole engine (`engine_fixtures`) goes under the feature `whole-engine`, which only
-  `engine_sdk_engine_test` and `engine_sdk_host_test` compile; `engine_sdk_test` runs on
+  that opens the whole engine (`engine_fixtures`) goes under the feature `whole-engine`, which
+  `engine_sdk_engine_test` and `engine_sdk_codex_test` compile; `engine_sdk_test` runs on
   `model_fixture::open`, whose runtime has the doubles of `engine-doubles` for every other piece,
   `engine-doubles/src/sdk.rs` for what the SDK asks the engine. That double fails a question it
-  does not answer with the name of the question. A test that needs the real Node or Codex host, or a fake native
-  Claude's scripted behaviour the model does not play, goes under the feature `real-hosts`, which
-  only `//crates/engine-sdk:engine_sdk_host_test` compiles, an end-to-end target (`manual`, tagged
-  `e2e`) that only the release runs; one that passes on the model is
-  `#[cfg(not(feature = "real-hosts"))]`, so it runs once, in `engine_sdk_engine_test`. The owner's
-  slice gets its hosts from the crate that compiles it (`crate::engine_tests::SliceHosts`). The
-  server's tests split the same way: `//crates/daemon-server:daemon_server_test` runs on the doubled
-  hosts, its orchestrator on the orchestrator model (`engine_tests::PlayedOrchestrator`), and
-  `//crates/daemon-server:daemon_server_host_test` (the feature `real-hosts`) keeps the few that
-  need a real host or a fake native Claude's scripted behaviour. The real `alondra` and `alondrad`
-  run in the root, in `//crates/alondrad:binary_smoke_test`. What the model plays is kept honest by
-  the behaviour cases of `provider-claude/src/host_cases/`, which `sdk_worker_test` runs on the real
-  host and `claude_host_model_test` on the model. The model's hosts journal every frame in their
+  does not answer with the name of the question. No test of the engine starts a real Agent SDK,
+  Codex or Antigravity host: the slice gets its hosts from the host models
+  (`engine_fixtures::model_hosts`), and each model must send what the real host sends. The host
+  contract (`crates/**/host_contract/`) runs the same case on the real host, started as it ships
+  with a scripted stand-in for its native CLI, and on the model, and both must match one pinned
+  sequence of journaled events, so a change to a real host that its model does not copy fails the
+  pull request. The server's tests run the same way: `//crates/daemon-server:daemon_server_test`
+  runs on the doubled hosts and its orchestrator on the orchestrator model
+  (`engine_tests::PlayedOrchestrator`). The real `alondra` and `alondrad` run in the root, in
+  `//crates/alondrad:binary_smoke_test`. What the model plays is kept honest by the behaviour cases
+  of `provider-claude/src/host_cases/`, which `sdk_worker_test` runs on the real host and
+  `claude_host_model_test` on the model. The model's hosts journal every frame in their
   folder's `outbox` before they send it, as the real host does, though they never compact it: a
   test of what an ended host left for the next daemon runs on the model, and waits on
   `ClaudeModel::until_journaled` for what the journal must hold.
@@ -220,14 +220,8 @@ env = {"TEST_EXECS": "/usr/bin/git $(rootpath :alondra) tmpdir"},
 - `own-sandbox`, alone: the test starts `sandbox-exec` itself, which cannot run inside the guard's
   sandbox, so the target runs without the guard;
 - `e2e`, alone, on a `manual` target tagged `e2e`: an end-to-end test that exists to run a real
-  tool. It leaves the validation of every edit and runs with the release, which names it in
-  `RELEASE_ONLY_TESTS` (`deploy/brew/local-release.py`); `bazelisk test <target>` runs it on
-  request.
-  Its Antigravity tests run the real Antigravity host on the fake `agy` of the host's own tests
-  (`agent-host/fake-agy-acp.mjs`, under the pinned Node). A run on a real `agy` with a Gemini API
-  key is opt-in, by hand: `an_actual_agy_runs_a_node_on_an_api_key_and_resumes_its_session`, with
-  `--test_env=ALONDRA_E2E_AGY=<agy> --test_env=ALONDRA_E2E_GEMINI_KEY_FILE=<0600 file with the key>`
-  and `--test_arg=--ignored`.
+  tool. It leaves the validation of every edit and runs in the suite `opt-in` of `legacy`, which
+  lists it in `tools/tests/manual_tests.txt`; `bazelisk test <target>` runs it on request.
 
 The list only shrinks. `//tools:test_execs_test` fails on a malformed entry, on a program with no
 reason in `tools/test_execs.tsv`, and when the entries pass `EXEC_CEILING` or `OWN_SANDBOX_CEILING`
@@ -238,19 +232,20 @@ generated from the BUILD files: `bazel run //tools:test_execs -- write` rewrites
 <!-- test-execs:begin -->
 | Program | Targets | Why |
 |---|---|---|
-| `tmpdir` | `//:sourcekit_lsp_workspace_test`, `//agent-host:probe_test`, `//agent-host:umask_test`, `//crates/alondra:cli_api_test`, `//crates/alondra:doctor_service_test`, `//crates/alondrad:launcher_test`, `//crates/alondrad:relaunch_test`, `//crates/cli-tui:cli_tui_test`, `//crates/cli:cli_test`, `//crates/core:alondra_core_test`, `//crates/daemon-engine:daemon_engine_test`, `//crates/daemon-server:daemon_server_host_test`, `//crates/daemon-server:daemon_server_test`, `//crates/engine-github:engine_github_test`, `//crates/engine-mcp:engine_mcp_test`, `//crates/github-gh:github_gh_test`, `//crates/host:host_test`, `//crates/provider-claude:sdk_worker_test`, `//crates/provider-codex:codex_host_test`, `//crates/system:system_test`, `//deploy/apple:increment_version_test`, `//deploy/brew:local_release_test`, `//tools:bazel_artifact_paths_test`, `//tools:buildbuddy_credential_helper_test`, `//tools:plugin_mod_test_tmpdir_test`, `//tools:reap_test_hosts_test` | Fake `gh`, `claude`, `codex`, `brew` and daemons the tests write under their own temporary folder. |
+| `tmpdir` | `//:sourcekit_lsp_workspace_test`, `//agent-host:probe_test`, `//agent-host:umask_test`, `//crates/alondra:cli_api_test`, `//crates/alondra:doctor_service_test`, `//crates/alondrad:launcher_test`, `//crates/alondrad:relaunch_test`, `//crates/cli-tui:cli_tui_test`, `//crates/cli:cli_test`, `//crates/core:alondra_core_test`, `//crates/daemon-engine:daemon_engine_test`, `//crates/daemon-server:daemon_server_test`, `//crates/engine-github:engine_github_test`, `//crates/engine-mcp:engine_mcp_test`, `//crates/github-gh:github_gh_test`, `//crates/host:host_test`, `//crates/provider-antigravity:antigravity_host_test`, `//crates/provider-claude:sdk_worker_test`, `//crates/provider-codex:codex_host_test`, `//crates/system:system_test`, `//deploy/apple:increment_version_test`, `//deploy/brew:local_release_test`, `//tools:bazel_artifact_paths_test`, `//tools:buildbuddy_credential_helper_test`, `//tools:plugin_mod_test_tmpdir_test`, `//tools:reap_test_hosts_test` | Fake `gh`, `claude`, `codex`, `brew` and daemons the tests write under their own temporary folder. |
 | `/bin/sh` | `//agent-host:umask_test`, `//crates/alondra:cli_api_test`, `//crates/alondra:doctor_service_test`, `//crates/alondra:spec_commands_test`, `//crates/alondrad:launcher_test`, `//crates/alondrad:relaunch_test`, `//crates/cli-tui:cli_tui_test`, `//crates/cli:cli_test`, `//crates/core:alondra_core_test`, `//crates/daemon-engine:daemon_engine_test`, `//crates/daemon-server:daemon_server_test`, `//crates/engine-github:engine_github_test`, `//crates/engine-mcp:engine_mcp_test`, `//crates/github-gh:github_gh_test`, `//crates/host:host_test`, `//crates/process-group:process_group_test`, `//crates/system:system_test`, `//deploy/apple:increment_version_test`, `//deploy/brew:local_release_test`, `//tools/worktree_setup_test:setup_test`, `//tools:bazel_artifact_paths_test`, `//tools:plugin_mod_test_tmpdir_test` | Tests run shell snippets as the process under test. |
-| `/usr/bin/git` | `//crates/alondra:spec_commands_test`, `//crates/cli:cli_test`, `//crates/core:alondra_core_test`, `//crates/daemon-engine:daemon_engine_test`, `//crates/daemon-server:daemon_server_host_test`, `//crates/engine-github:engine_github_test`, `//crates/engine-kernel:engine_kernel_test`, `//crates/engine-sdk:engine_sdk_engine_test`, `//crates/system:system_test`, `//deploy/apple:increment_version_test`, `//tools/sandbox:alondra-sandbox_test`, `//tools/worktree_setup_test:setup_test`, `//tools:public_data_guard_test`, `//tools:worktree_volume_bench_test` | The engine and CLI tests make real repositories and worktrees. |
+| `/usr/bin/git` | `//crates/alondra:spec_commands_test`, `//crates/cli:cli_test`, `//crates/core:alondra_core_test`, `//crates/daemon-engine:daemon_engine_test`, `//crates/engine-github:engine_github_test`, `//crates/engine-kernel:engine_kernel_test`, `//crates/engine-sdk:engine_sdk_engine_test`, `//crates/system:system_test`, `//deploy/apple:increment_version_test`, `//tools/sandbox:alondra-sandbox_test`, `//tools/worktree_setup_test:setup_test`, `//tools:public_data_guard_test`, `//tools:worktree_volume_bench_test` | The engine and CLI tests make real repositories and worktrees. |
 | `/bin/cat` | `//crates/agent-runtime:readiness_test`, `//crates/alondra:doctor_service_test`, `//crates/cli:cli_test`, `//crates/daemon-engine:daemon_engine_test`, `//crates/daemon-server:daemon_server_test`, `//crates/engine-github:engine_github_test`, `//crates/engine-mcp:engine_mcp_test`, `//crates/github-gh:github_gh_test`, `//crates/host:host_test`, `//crates/process-group:process_group_test`, `//tools:buildbuddy_credential_helper_test` | Tests that need a process that reads its input. |
+| `//agent-host:persistent-fake-claude.py` | `//agent-host:consecutive_inputs_test`, `//agent-host:controls_test`, `//agent-host:decisions_test`, `//agent-host:host_stop_test`, `//agent-host:persistent_main_test`, `//agent-host:probe_test`, `//agent-host:reconcile_test`, `//agent-host:umask_test` | A fake Claude Code the hosts under test talk to. |
 | `/usr/bin/id` | `//crates/alondra:cli_api_test`, `//crates/alondra:doctor_service_test`, `//crates/alondrad:relaunch_test`, `//crates/cli-tui:cli_tui_test`, `//crates/daemon-engine:daemon_engine_test`, `//crates/daemon-server:daemon_server_test`, `//crates/scenarios:scenarios_harness_test`, `//crates/system:system_test` | The code under test asks `id` for the user it runs as. |
-| `/usr/bin/python3` | `//agent-host:umask_test`, `//crates/daemon-engine:daemon_engine_test`, `//crates/daemon-server:daemon_server_host_test`, `//crates/daemon-server:daemon_server_test`, `//crates/provider-claude:sdk_worker_test`, `//crates/provider-codex:codex_host_test`, `//crates/scenarios:from_report_bin_test`, `//crates/system:system_test` | `HostRoot` fixtures start a Python reaper beside each host; some tests run Python fakes. |
-| `//agent-host:persistent-fake-claude.py` | `//agent-host:consecutive_inputs_test`, `//agent-host:controls_test`, `//agent-host:decisions_test`, `//agent-host:host_stop_test`, `//agent-host:probe_test`, `//agent-host:reconcile_test`, `//agent-host:umask_test` | A fake Claude Code the hosts under test talk to. |
 | `//crates/alondra:alondra` | `//crates/alondra:cli_api_test`, `//crates/alondra:doctor_json_test`, `//crates/alondra:doctor_service_test`, `//crates/alondra:domain_mcp_test`, `//crates/alondra:hook_transport_test`, `//crates/alondra:version_test`, `//crates/alondrad:binary_smoke_test` | CLI tests run the real `alondra` binary. |
+| `/usr/bin/python3` | `//agent-host:umask_test`, `//crates/daemon-engine:daemon_engine_test`, `//crates/daemon-server:daemon_server_test`, `//crates/provider-claude:sdk_worker_test`, `//crates/provider-codex:codex_host_test`, `//crates/scenarios:from_report_bin_test`, `//crates/system:system_test` | `HostRoot` fixtures start a Python reaper beside each host; some tests run Python fakes. |
 | `/bin/sleep` | `//crates/alondrad:launcher_test`, `//crates/daemon-server:daemon_server_test`, `//crates/host:host_test`, `//crates/process-group:process_group_test`, `//crates/scenarios:scenarios_harness_test`, `//tools:reap_test_hosts_test` | Tests that need a process that keeps running for a while. |
 | `/usr/bin/defaults` | `//crates/alondra:cli_api_test`, `//crates/alondra:doctor_service_test`, `//crates/cli-tui:cli_tui_test`, `//crates/cli:cli_test`, `//crates/daemon-server:daemon_server_test`, `//crates/scenarios:from_report_bin_test` | The code under test reads macOS preferences with `defaults`. |
 | `/bin/rm` | `//:plugin_mod_test`, `//crates/alondra:doctor_service_test`, `//crates/daemon-engine:daemon_engine_test`, `//deploy/apple:increment_version_test`, `//tools:plugin_mod_test_tmpdir_test` | The plugin test script removes its work folder. |
 | `/usr/bin/true` | `//crates/agent-runtime:readiness_test`, `//crates/core:alondra_core_test`, `//crates/daemon-server:daemon_server_test`, `//crates/engine-live:engine_live_test`, `//crates/process-group:process_group_test` | Tests that need a process that starts and exits at once. |
 | `own-sandbox` | `//agent-host:sea_test`, `//crates/agent-runtime:owned_host_test`, `//crates/scenarios:scenarios_test`, `//deploy/brew:upgrade_rehearsal_test`, `//tools:bazel_test_tmpdir_test` | The test starts sandbox-exec itself, which cannot run inside the guard's sandbox, so the target runs unguarded. |
+| `/usr/sbin/lsof` | `//crates/alondra:cli_api_test`, `//crates/alondra:doctor_service_test`, `//crates/daemon-engine:daemon_engine_test`, `//tools:reap_test_hosts_test` | Reapers and the doctor find the processes that hold a file. |
 | `/bin/cp` | `//:plugin_mod_test`, `//deploy/apple:increment_version_test`, `//tools:plugin_mod_test_tmpdir_test` | The plugin test script copies the plugin it tests. |
 | `/bin/mkdir` | `//agent-host:umask_test`, `//crates/alondra:doctor_service_test`, `//deploy/apple:increment_version_test` | The test script lays out a throwaway repository. |
 | `/bin/mv` | `//crates/alondra:doctor_service_test`, `//crates/system:system_test`, `//tools/worktree_setup_test:setup_test` | The worktree setup script moves its generated rc file into place. |
@@ -259,18 +254,17 @@ generated from the BUILD files: `bazel run //tools:test_execs -- write` rewrites
 | `/usr/bin/plutil` | `//crates/alondra:cli_api_test`, `//crates/alondra:doctor_service_test`, `//crates/cli:cli_test` | The CLI writes and checks the launchd plist with `plutil`. |
 | `/usr/bin/touch` | `//crates/alondra:doctor_service_test`, `//crates/daemon-server:daemon_server_test`, `//crates/engine-github:engine_github_test` | Fake `gh` scripts leave a mark that they ran. |
 | `/usr/bin/wc` | `//crates/alondra:doctor_service_test`, `//crates/daemon-server:daemon_server_test`, `//crates/engine-github:engine_github_test` | Fake scripts count the calls they received. |
-| `/usr/sbin/lsof` | `//crates/alondra:cli_api_test`, `//crates/alondra:doctor_service_test`, `//tools:reap_test_hosts_test` | Reapers and the doctor find the processes that hold a file. |
-| `//agent-host:alondra-host` | `//crates/daemon-engine:daemon_engine_test`, `//crates/daemon-server:daemon_server_host_test` | Engine and server tests run the host a release ships. |
+| `//agent-host:pinned_node` | `//crates/provider-antigravity:antigravity_host_test`, `//crates/provider-claude:sdk_worker_test` | The SDK worker tests run the host on the pinned Node. |
 | `//crates/alondrad:alondrad` | `//crates/alondrad:binary_smoke_test`, `//crates/alondrad:info_commands_test` | Tests run the real daemon binary. |
 | `/bin/ls` | `//crates/daemon-engine:daemon_engine_test`, `//crates/daemon-server:daemon_server_test` | Fake scripts list the folders they were given. |
 | `/usr/bin/head` | `//crates/daemon-server:daemon_server_test`, `//crates/engine-github:engine_github_test` | Fake `gh` scripts print part of a recorded answer. |
 | `/usr/bin/make` | `//deploy/apple:increment_version_test`, `//tools:bazel_artifact_paths_test` | The test runs Makefile targets to check the paths they print. |
 | `/usr/bin/sw_vers` | `//crates/alondra:cli_api_test`, `//crates/alondra:doctor_service_test` | The CLI's doctor reads the macOS version. |
-| `e2e` | `//crates/alondrad:codex_adoption_process_test`, `//crates/engine-sdk:engine_sdk_host_test` | End to end: runs without the guard, only when the release names it in `RELEASE_ONLY_TESTS` or on request. |
+| `//agent-host:alondra-antigravity-host` | `//crates/provider-antigravity:antigravity_host_test` | The Antigravity host contract runs the Antigravity host a release ships, to hold its model to it. |
 | `//agent-host:alondra-codex-host` | `//crates/provider-codex:codex_host_test` | The Codex host case runs the Codex host a release ships, to hold its model to it. |
+| `//agent-host:alondra-host` | `//crates/daemon-engine:daemon_engine_test` | Engine and server tests run the host a release ships. |
 | `//agent-host:descendant-fake-claude.py` | `//agent-host:sdk_descendant_test` | A fake Claude Code that leaves a descendant behind. |
 | `//agent-host:fake-codex.py` | `//agent-host:codex_session_test` | A fake Codex the Codex host under test talks to. |
-| `//agent-host:pinned_node` | `//crates/provider-claude:sdk_worker_test` | The SDK worker tests run the host on the pinned Node. |
 | `//crates/alondra:alondra-spec` | `//crates/alondra:spec_commands_test` | git runs `alondra-spec` as the merge driver of the specs ledger. |
 | `//crates/alondra:fake_daemon` | `//crates/alondra:doctor_service_test` | A daemon double the doctor talks to. |
 | `//crates/alondrad:alondrad-launcher` | `//crates/alondrad:launcher_test` | The launcher's tests run the launcher. |
@@ -284,6 +278,7 @@ generated from the BUILD files: `bazel run //tools:test_execs -- write` rewrites
 | `/usr/bin/codesign` | `//tools:reap_test_hosts_test` | The reaper tells test hosts by their code signature. |
 | `/usr/bin/lsbom` | `//deploy/apple:prepare_test` | The Apple release script reads the bill of materials of its package. |
 | `/usr/bin/mkbom` | `//deploy/apple:prepare_test` | The Apple release script rewrites the bill of materials of its package. |
+| `/usr/bin/pgrep` | `//crates/daemon-engine:daemon_engine_test` | The test host reaper lists the members of a host group. |
 | `/usr/bin/pkgbuild` | `//deploy/apple:prepare_test` | The Apple release script builds the macOS installer package. |
 | `/usr/bin/productbuild` | `//deploy/apple:prepare_test` | The Apple release script builds the macOS installer product. |
 | `/usr/bin/sed` | `//deploy/apple:increment_version_test` | The test script reads the version and build number. |

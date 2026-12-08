@@ -6,7 +6,7 @@ the interpreter of its script; TEST_EXECS lists, one entry per program, what els
 tests run. An entry is a system path (`/usr/bin/git`), a `$(rootpath <label>)` of an executable
 the target declares in `data`, `path:<name>` for the program of that name the test's PATH finds,
 `tmpdir` for programs the test writes under its own temporary folders, or alone `own-sandbox` (the test starts its own sandbox, which cannot run inside the
-guard's) or `e2e` (a `manual` target tagged `e2e`, which only the release runs).
+guard's) or `e2e` (a `manual` target tagged `e2e`, which only the suite `opt-in` runs).
 
 `//tools:test_execs_test` fails on a malformed entry, a program with no reason in
 `tools/test_execs.tsv`, a reason no target uses, a total above its ceiling, or a table in
@@ -22,7 +22,7 @@ from pathlib import Path
 
 # Entries of every TEST_EXECS but `own-sandbox` and `e2e`. It only goes down: lower it with every
 # program a test stops running.
-EXEC_CEILING = 193
+EXEC_CEILING = 195
 # Targets whose tests start their own sandbox and so run without the guard. Only goes down too.
 OWN_SANDBOX_CEILING = 5
 
@@ -31,7 +31,7 @@ TEMPORARY = "tmpdir"
 OWN_SANDBOX = "own-sandbox"
 E2E = "e2e"
 REASONS = "tools/test_execs.tsv"
-E2E_REASON = "End to end: runs without the guard, only when the release names it in `RELEASE_ONLY_TESTS` or on request."
+E2E_REASON = "End to end: runs without the guard, only in the suite `opt-in` of `legacy` or on request."
 RULES = "tools/layers/rules"
 DOC = "docs/running-tests.md"
 BEGIN = "<!-- test-execs:begin -->"

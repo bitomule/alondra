@@ -3,38 +3,26 @@
 //! result. Each step waits on the host's next event, never on a clock.
 use crate::domain_runtime::DomainRuntime;
 use alondra_provider_claude::capabilities;
-#[cfg(not(feature = "real-hosts"))]
 use alondra_store_sqlite::AsSqlite as _;
 use crate::sdk_owner::SdkOwners as _;
 use crate::contexts::ContextsOf as _;
 use super::*;
 use alondra_engine_admission::AdmissionOf as _;
-#[cfg(not(feature = "real-hosts"))]
 use crate::test_support::Directory;
 use alondra_core::accounts::{AccountId, Provider};
-#[cfg(not(feature = "real-hosts"))]
 use alondra_core::accounts::{AccountState, AccountStatus};
-#[cfg(not(feature = "real-hosts"))]
 use rusqlite::Connection;
 use std::collections::BTreeMap;
-#[cfg(not(feature = "real-hosts"))]
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
-#[cfg(feature = "real-hosts")]
-use std::path::PathBuf;
-#[cfg(not(feature = "real-hosts"))]
 use std::sync::Mutex;
 
 use super::fixtures::*;
 use super::step_fixtures::instruct;
-#[cfg(not(feature = "real-hosts"))]
 use super::step_fixtures::tell;
 use super::step_fixtures::archived_receipt_after_an_empty_successor;
-#[cfg(feature = "real-hosts")]
-use super::step_fixtures::{host_announcement, survivors, test_process_holding};
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn unchanged_driver_pause_checks_do_not_query_the_domain() {
     let slice = Slice::new();
@@ -64,7 +52,6 @@ fn unchanged_driver_pause_checks_do_not_query_the_domain() {
 /// F-LIFE-2: the user kept a task's node when Alondra closed the task, so that node's owner still
 /// runs when the task reopens on a new node. It used to take the grant the store issued for the new
 /// execution, whose launch then failed for want of it and waited on a later takeover to start.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn what_the_store_issues_for_a_nodes_execution_is_never_taken_by_another_node_of_its_task() {
     let slice = Slice::new();
@@ -77,81 +64,9 @@ fn what_the_store_issues_for_a_nodes_execution_is_never_taken_by_another_node_of
     drop(driver);
 }
 
-#[cfg(feature = "real-hosts")]
-// A1: a task launched through the SDK backend runs its first turn on the real host; the end of
-// that turn commits one card with the raw observation, and every acknowledgement leaves only
-// once readers see the commit it seals.
-fn host_left_running(slice: &Slice) -> Vec<alondra_process_group::Member> {
-    let driver = slice.launch();
-    let processes = alondra_process_group::members(driver.worker.host_group().unwrap()).unwrap();
-    drop(driver);
-    assert!(processes.iter().all(|process| alondra_process_group::alive(process).unwrap()), "a dropped owner leaves its host running");
-    processes
-}
-
-#[cfg(feature = "real-hosts")]
-#[test]
-fn a_test_that_leaves_a_host_running_fails_and_the_host_ends_with_it() {
-    let slice = Slice::new();
-    let processes = host_left_running(&slice);
-    let failure = catch_unwind(AssertUnwindSafe(|| drop(slice))).unwrap_err();
-    let message = failure.downcast_ref::<String>().unwrap();
-    assert!(message.starts_with("the test left SDK hosts running: sdk-"), "{message}");
-    assert!(message.contains("command: ") && message.contains("; parent: ") && message.contains("holds host.lock as descriptor "), "the host left running says which process it was: {message}");
-    assert!(!message.contains("descriptor ?") && !message.contains("command: ?"), "{message}");
-    assert_eq!(survivors(&processes), Vec::<String>::new(), "the host's group ended with the test");
-}
-
-#[cfg(feature = "real-hosts")]
-#[test]
-fn a_reaper_whose_pipe_closes_while_its_parent_still_lives_ends_the_hosts_and_their_folder() {
-    let mut slice = Slice::new();
-    let processes = host_left_running(&slice);
-    let root = slice.hosts.root.to_path_buf();
-    slice.hosts.root.close_reaper_pipe();
-    assert_eq!(survivors(&processes), Vec::<String>::new(), "the reaper killed the host's group");
-    assert!(!root.parent().unwrap().exists(), "the reaper removed the hosts' folder");
-}
-
-#[cfg(feature = "real-hosts")]
-/// The test process `a_test_process_killed_mid_test_leaves_no_host_and_no_folder` kills. It also
-/// stands for a test that hangs: left alone, it runs until Bazel's timeout cuts it.
-#[test]
-#[ignore = "started by a_test_process_killed_mid_test_leaves_no_host_and_no_folder"]
-fn a_test_process_holding_a_host() {
-    let slice = Slice::new();
-    let driver = slice.launch();
-    println!("\nholding {} {}", driver.worker.host_group().unwrap(), slice.hosts.root.display());
-    loop {
-        std::thread::park();
-    }
-}
-
-#[cfg(feature = "real-hosts")]
-#[test]
-fn a_test_process_killed_mid_test_leaves_no_host_and_no_folder() {
-    use std::io::Read;
-    let mut owner = test_process_holding("sdk_owner::tests::a_test_process_holding_a_host");
-    let mut errors = owner.stderr.take().unwrap();
-    let holding = host_announcement(&mut owner);
-    let (group, root) = holding.split_once(' ').unwrap();
-    let processes = alondra_process_group::members(group.parse().unwrap()).unwrap();
-    assert!(!processes.is_empty(), "the host runs");
-    owner.kill().unwrap();
-    owner.wait().unwrap();
-    // The reaper inherits this pipe: it closes when the reaper has finished.
-    let mut said = String::new();
-    errors.read_to_string(&mut said).unwrap();
-    assert_eq!(survivors(&processes), Vec::<String>::new(), "the reaper killed the host's group: {said}");
-    assert!(!Path::new(root).parent().unwrap().exists(), "the reaper removed the hosts' folder: {said}");
-}
-
-
-
 // A2: the node stopped twice, so its case goes to the orchestrator, never the user. The
 // orchestrator's settlement commits with its dispatch prepared, the owner claims and sends it, and
 // the host's Claude gets the instruction as written; its next stop is a case of its own at once.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn the_orchestrators_instruction_on_a_stopped_node_commits_and_reaches_the_sdk() {
     let slice = Slice::new();
@@ -220,7 +135,6 @@ fn a_huge_tool_result_is_kept_shrunk_and_the_node_goes_on() {
 // turn just closed. What someone tells the node while its turn runs reaches the same native
 // turn: the host takes it into its streaming input and Claude consumes it in that turn, which then
 // ends with one card.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_message_mid_turn_reaches_claude_inside_the_turn() {
     let slice = Slice::new();
@@ -254,7 +168,6 @@ fn a_message_mid_turn_reaches_claude_inside_the_turn() {
 /// An input that arrives while the owner waits for its host mid-turn ends that wait at once: the
 /// owner does not sit out its look at the host before it takes the input. Its look here lasts an
 /// hour, so only the input can end the step.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn an_input_mid_turn_ends_the_owners_wait_for_its_host_at_once() {
     let slice = Slice::new();
@@ -288,7 +201,6 @@ fn an_input_mid_turn_ends_the_owners_wait_for_its_host_at_once() {
 // A3: the writer stops between the commit of the turn end and its publication. A runtime opened
 // on the same database gets the host's unacknowledged event again: the exact replay publishes
 // the committed card once and acknowledges it, with no second card.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_crash_between_commit_and_publication_reconciles_without_a_second_card() {
     let slice = Slice::new();
@@ -321,7 +233,6 @@ fn a_crash_between_commit_and_publication_reconciles_without_a_second_card() {
     driver.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 fn measured<T>(domain: &DomainRuntime, step: impl FnOnce() -> T) -> (T, Work) {
     use std::sync::atomic::Ordering;
     let (store, (writes, _), builds) = (alondra_store::measure::counts(), alondra_store_sqlite::statement_counts(), domain.index_builds.load(Ordering::SeqCst));
@@ -337,7 +248,6 @@ fn measured<T>(domain: &DomainRuntime, step: impl FnOnce() -> T) -> (T, Work) {
     })
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn the_slice_counts_its_aggregate_loads_decodes_and_index_builds() {
     let slice = Slice::new();
@@ -391,7 +301,6 @@ fn stopping_the_owners_leaves_no_process_of_their_hosts() {
     assert!(!host.runs(), "SDK host processes survived the daemon shutdown");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn the_orchestrators_node_and_tasks_in_progress_show_an_sdk_node_as_the_domain_holds_it() {
     let slice = Slice::new();
@@ -416,7 +325,6 @@ fn the_orchestrators_node_and_tasks_in_progress_show_an_sdk_node_as_the_domain_h
     assert_eq!(shown["sdk_host"].as_bool(), Some(false), "no host runs it once its owner stopped: {shown}");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn cancelling_an_sdk_task_with_background_work_stops_its_host_and_ends_the_task() {
     let slice = Slice::new();
@@ -463,7 +371,6 @@ async fn cancelling_an_sdk_task_mid_turn_interrupts_the_turn_stops_its_host_and_
 
 /// What a close of a node in mid-turn left: whether the commits hold the turn's interrupted
 /// result, what the host was asked, whether it still runs, and how the close ended.
-#[cfg(not(feature = "real-hosts"))]
 struct Closed {
     recorded_interrupted: bool,
     stops: Vec<alondra_engine_doubles::agent_host::Stop>,
@@ -473,7 +380,6 @@ struct Closed {
 
 /// Closes the owner of a node whose turn runs, on a host that reacts to the interrupt as
 /// `interrupted` says, and gives up on a silent host after `grace`.
-#[cfg(not(feature = "real-hosts"))]
 fn close_in_mid_turn(interrupted: alondra_claude_host_model::Interrupted, grace: Duration) -> Closed {
     let slice = Slice::new();
     slice.hosts.model().set_interrupted(interrupted);
@@ -501,7 +407,6 @@ fn close_in_mid_turn(interrupted: alondra_claude_host_model::Interrupted, grace:
 // result as it ends. The owner used to read for one wake (250 ms) after the request and then drop
 // its connection, so a host that took longer to react left the turn without its result and the
 // task's view without «Last turn: Interrupted».
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_close_records_the_interrupted_result_of_a_host_that_reacts_at_once() {
     let closed = close_in_mid_turn(alondra_claude_host_model::Interrupted::Writes { after: Duration::ZERO }, Duration::from_secs(30));
@@ -509,7 +414,6 @@ fn a_close_records_the_interrupted_result_of_a_host_that_reacts_at_once() {
     assert!(closed.ended.is_ok() && !closed.runs && !closed.stops.contains(&alondra_engine_doubles::agent_host::Stop::Kill), "{:?}", closed.stops);
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_close_records_the_interrupted_result_of_a_host_that_reacts_within_one_wake() {
     let closed = close_in_mid_turn(alondra_claude_host_model::Interrupted::Writes { after: Duration::from_millis(100) }, Duration::from_secs(30));
@@ -517,7 +421,6 @@ fn a_close_records_the_interrupted_result_of_a_host_that_reacts_within_one_wake(
     assert!(closed.ended.is_ok() && !closed.runs && !closed.stops.contains(&alondra_engine_doubles::agent_host::Stop::Kill), "{:?}", closed.stops);
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_close_records_the_interrupted_result_of_a_host_that_reacts_after_more_than_one_wake() {
     let closed = close_in_mid_turn(alondra_claude_host_model::Interrupted::Writes { after: WAKE * 3 }, Duration::from_secs(30));
@@ -528,7 +431,6 @@ fn a_close_records_the_interrupted_result_of_a_host_that_reacts_after_more_than_
 // A host that writes its last two events and ends before the owner reads them: the
 // acknowledgement of the first can no longer reach it, and the owner used to stop reading there,
 // so the turn's interrupted result was never committed.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_close_commits_every_event_a_host_that_already_ended_left_unread() {
     let slice = Slice::new();
@@ -553,7 +455,6 @@ fn a_close_commits_every_event_a_host_that_already_ended_left_unread() {
 
 // A host that never reacts to the interrupt cannot hold the close for ever: once the owner's grace
 // passes, the host is killed and the close ends.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_close_kills_a_host_that_never_reacts_to_the_interrupt() {
     let closed = close_in_mid_turn(alondra_claude_host_model::Interrupted::Ignores, WAKE);
@@ -566,7 +467,6 @@ fn a_close_kills_a_host_that_never_reacts_to_the_interrupt() {
 // The node delivers, its host dies with nothing left in its worktrees, and the user accepts the
 // result: a host resumes the session to take the request to clean up, and once that turn rests the
 // task closes, with its node's end as the fact.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn accepting_a_task_whose_host_died_closes_it() {
     let slice = Slice::new();
@@ -606,7 +506,6 @@ async fn accepting_a_task_whose_host_died_closes_it() {
 // told the node why, that message woke the closer again and kept the node's lifecycle at work: 1563
 // messages in two hours, and a daemon start that replayed them took seconds. A failed take-over waits
 // for the next attempt and tells nothing to a node nothing runs.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_session_no_host_can_take_over_is_tried_once_per_retry_and_its_node_is_told_nothing() {
     let slice = Slice::new();
@@ -636,7 +535,6 @@ async fn a_session_no_host_can_take_over_is_tried_once_per_retry_and_its_node_is
     assert!(!slice.domain.owns_sdk_host(&agent));
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // 21 October: the host of a closing task was left with no owner. Its node confirmed its cleanup and
 // gave its worktree up, and still the closer took the execution over: a new host resumed the Claude
 // session in the worktree being deleted, and every notice queued for it became one more turn. A task
@@ -680,7 +578,6 @@ async fn a_closing_task_that_owes_nothing_ends_its_unowned_host_without_resuming
 // A worktree of the task holds work that is not saved: its node is told once which, not again on
 // every retry while nothing changes, and the node's new confirmation closes it at once instead of
 // after the retry's pause.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn an_sdk_node_is_told_once_about_its_unsaved_worktree_and_its_confirmation_closes_it_at_once() {
     let slice = Slice::new();
@@ -726,7 +623,6 @@ async fn an_sdk_node_is_told_once_about_its_unsaved_worktree_and_its_confirmatio
 // node's end was refused (`UnresolvedDispatch`) and the close failed. The close now lets that
 // handoff get its receipt first. The owner is held between recording the command and sending it
 // until the close waits for it, or until the host is gone, as the close used to leave it.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_task_that_closes_while_its_node_is_handed_an_input_closes_at_once() {
     let slice = Slice::new();
@@ -763,7 +659,6 @@ async fn a_task_that_closes_while_its_node_is_handed_an_input_closes_at_once() {
 // the input that hand-back gives the task is what the node's Claude is told, once. Before, that
 // input had no text, the store refused the observer's commit for the dispatch it lacked, and the
 // daemon died on it at every start.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_delivery_behind_its_pr_goes_back_to_the_sdk_node_with_what_changed() {
     let slice = Slice::new();
@@ -803,7 +698,6 @@ async fn a_delivery_behind_its_pr_goes_back_to_the_sdk_node_with_what_changed() 
 // The node was told to resolve the PR's conflicts and pushes its rebase: the delivery behind the
 // new head goes back quietly. A second notice, that the delivery was withdrawn, made the node
 // present twice for one fix and the user get two pushes.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_node_fixing_conflicts_is_not_told_again_when_its_push_withdraws_the_delivery() {
     let slice = Slice::new();
@@ -833,7 +727,6 @@ async fn a_node_fixing_conflicts_is_not_told_again_when_its_push_withdraws_the_d
 }
 
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn cancelling_an_sdk_task_that_waits_on_its_card_stops_its_host_and_ends_the_task() {
     let slice = Slice::new();
@@ -854,7 +747,6 @@ async fn cancelling_an_sdk_task_that_waits_on_its_card_stops_its_host_and_ends_t
 // B1: the daemon crashes with the host still running. A fresh daemon on the same database adopts
 // that live host with the next owner generation, and the orchestrator's instruction reaches the same
 // native Claude, which starts only once; its next turn ends with a card of its own.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_daemon_restart_adopts_the_live_host_and_the_same_claude_answers_the_next_turn() {
     let slice = Slice::new();
@@ -896,7 +788,6 @@ fn assert_replaced(slice: &Slice, domain: &Arc<DomainRuntime>, mut driver: Drive
     driver.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // Production, 0.3.1: at the daemon's start five SDK hosts still held their lock, so they were
 // found live, but their owner's socket was gone and each adoption failed as Disconnected; every
 // execution was left as it was, for good. A live host that refuses its adoption is now ended by
@@ -917,7 +808,6 @@ fn at_start_a_live_host_that_refuses_its_adoption_is_ended_and_replaced_by_one_t
     assert_replaced(&slice, &restarted, driver, &session, &stranded);
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // The same stranded host, met by a daemon that is running: taking the execution over, as the
 // move to the SDK or the closer of a task does, ends it and replaces it the same way.
 #[test]
@@ -969,7 +859,6 @@ pub fn assert_stopped_whole(slice: &Slice, agent: &AgentId, commands: &Backgroun
 // A daemon that restarts with a node paused by the user adopts its live host: the gate stops it at
 // its next look.
 
-#[cfg(not(feature = "real-hosts"))]
 // t-parcel-open-issues-widget, 22 October: the session ended its turn on «I go on when it ends»
 // with `bazel test` running in the background, and the 0.3.5 daemon ended its 0.3.4 host, which
 // it would not adopt, and the command with it. A host's end is a fact: the resumed session is told
@@ -989,7 +878,6 @@ fn background_work_its_replaced_host_ended_is_reported_to_the_resumed_session_wh
 }
 
 
-#[cfg(not(feature = "real-hosts"))]
 /// A host whose failed turn read the notification of its background command, with the end of that
 /// turn still unread by its owner: a turn end that moves the task's runtime twice.
 fn ending_on_a_read_notification(slice: &Slice) -> Driver {
@@ -1007,7 +895,6 @@ fn ending_on_a_read_notification(slice: &Slice) -> Driver {
     driver
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // Production, 2026-11-07 (t-main-red-accounts-email-lowercase): a host stopped at the end of a turn
 // that read a notification, cancelled. The cancel applies, and taking the execution over commits
 // what the task no longer waits for.
@@ -1027,7 +914,6 @@ fn a_task_cancelled_with_a_turn_end_unread_is_cancelled_and_its_host_is_taken_ov
 // B2: the writer crashes between the turn-end commit and its publication. A fresh daemon adopts the
 // live host, which re-sends the unacknowledged event; the adopting owner sees the store already has
 // it (Duplicate), acknowledges it once and publishes exactly one card.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn an_unacknowledged_turn_end_comes_back_to_the_adopting_owner_once() {
     let slice = Slice::new();
@@ -1061,7 +947,6 @@ fn an_unacknowledged_turn_end_comes_back_to_the_adopting_owner_once() {
 // B3: the orchestrator's instruction is claimed and recorded, then the daemon dies before the host receives it.
 // A fresh daemon adopts and reconciles the unsent dispatch by re-sending its exact bytes: the host
 // offers it to the same Claude exactly once.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_send_the_host_never_got_is_sent_once_by_the_adopting_owner() {
     let slice = Slice::new();
@@ -1083,7 +968,6 @@ fn a_send_the_host_never_got_is_sent_once_by_the_adopting_owner() {
 // B5: the store issued the permit of the orchestrator's instruction and the daemon died before claiming it:
 // the permit lived only in that daemon. The adopting owner gets it again and the answer reaches
 // the same Claude once.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn an_answer_whose_permit_the_dead_daemon_never_claimed_is_sent_by_the_adopting_owner() {
     let slice = Slice::new();
@@ -1106,7 +990,6 @@ fn an_answer_whose_permit_the_dead_daemon_never_claimed_is_sent_by_the_adopting_
 // B4: the host offered the orchestrator's instruction but the daemon crashed before recording its receipt. A
 // fresh daemon adopts and reconciles it from the retained receipt: it is handed, and the host is
 // not asked to offer it a second time.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_send_the_host_offered_is_not_offered_again_when_its_receipt_was_lost() {
     let slice = Slice::new();
@@ -1137,7 +1020,6 @@ fn an_archived_claude_receipt_reconciles_after_a_successor_that_only_attached() 
     resumed.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // The Mac goes down on a host whose journal was compacted: the launch turn wrote more than the
 // journal keeps once acknowledged, then the host offered the orchestrator's instruction and everything died
 // before the daemon recorded the receipt. The next daemon reads the compacted journal from disk:
@@ -1162,7 +1044,6 @@ fn a_compacted_journal_proves_to_the_next_daemon_that_an_answer_was_handed() {
     resumed.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // 19 Oct: Claude's sign-in expired and nothing told the user. Through the SDK, the native
 // Claude's 401 ends the turn with `authentication_failed`: the task waits on its card asking the
 // user to sign in, committed and published before the host is acknowledged. Once the user signs
@@ -1201,7 +1082,6 @@ fn a_signed_out_turn_waits_on_the_sign_in_card_until_claude_answers_again() {
     driver.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // The API kept failing past Claude Code's retries: the task waits with no announcement, and the
 // daemon's scheduled probe, run as the daemon runs it, sends exactly that task on once Claude
 // answers again.
@@ -1225,7 +1105,6 @@ fn an_overloaded_api_holds_the_task_until_the_scheduled_probe_finds_claude_answe
     driver.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // 25 Oct, t-codex-support-design: the usage limit held the task, a subagent handed its report
 // back and Claude's own turn hit the limit again. The domain refused that second wait, so the end
 // of the turn went unrecorded and the owner stopped. Both ends are recorded and the task waits for
@@ -1246,10 +1125,8 @@ fn a_turn_claude_opens_by_itself_on_the_usage_limit_that_holds_its_task_keeps_th
     driver.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // Each launch made a provider binding of its own while the store keeps one active binding per
 // host: every task after the first was refused with BindingRevoked.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_second_task_starts_through_the_same_sdk_host() {
     let slice = Slice::new();
@@ -1283,7 +1160,6 @@ fn a_second_task_starts_through_the_same_sdk_host() {
     second.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // An execution on an account the user added runs Claude with that account's folder as its
 // configuration, is bound to the account as its credential, and the task keeps its account. The
 // default account's execution has no `CLAUDE_CONFIG_DIR`; an account the user never registered
@@ -1328,7 +1204,6 @@ fn an_execution_runs_on_its_accounts_folder_and_is_bound_to_that_account() {
     again.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // `claude --bg` gets the model, effort and denied tools of its launch as flags. Through the SDK the
 // host gives them to its Claude, and a host that resumes the session after the first ended gives
 // them again: they are kept beside the execution.
@@ -1368,7 +1243,6 @@ fn the_launchs_model_effort_and_denied_tools_reach_claude_and_survive_a_resumed_
 
 // A node's Claude edits its own worktree without a permission card, by the path it was given and
 // by its real path behind a symlink; a path a rule cannot spell literally gets no rule.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_node_may_edit_only_inside_its_own_worktree_without_asking() {
     let scratch = Directory::new();
@@ -1383,7 +1257,6 @@ fn a_node_may_edit_only_inside_its_own_worktree_without_asking() {
     assert!(super::own_worktree_edits(std::path::Path::new("relative/worktree")).is_empty());
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // A session is replaced by interrupting the old turn, detaching the old session and starting the
 // new one, and the old runtime is interrupted only for the exact committed replacement.
 // «Replace» stops the node's host through its owner and starts the task on a new execution: its
@@ -1432,7 +1305,6 @@ fn native_recovery_preserves_every_queued_user_input_and_stages_the_whole_new_ge
     replacement.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn replacement_requires_positive_original_native_session_evidence_before_stopping_its_host() {
     let slice=Slice::new();let mut driver=slice.launch();let original=driver.agent().clone();
@@ -1443,7 +1315,6 @@ fn replacement_requires_positive_original_native_session_evidence_before_stoppin
     driver.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn replacing_an_sdk_node_starts_a_new_execution_and_its_old_cards_are_refused() {
     let slice = Slice::new();
@@ -1475,7 +1346,6 @@ fn replacing_an_sdk_node_starts_a_new_execution_and_its_old_cards_are_refused() 
 
 // The orchestrator's replace goes through the launch every source uses: the owner stops the old
 // host, its open request is closed with its card, and a new generation runs the task.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn the_orchestrators_replace_stops_the_sdk_node_and_closes_its_request_before_a_new_generation_runs() {
     let slice = Slice::new();
@@ -1504,7 +1374,6 @@ async fn the_orchestrators_replace_stops_the_sdk_node_and_closes_its_request_bef
 
 // A cancelled SDK task is closed whatever its subagent left in its worktree: the worktrees with
 // nothing unsaved are deleted, the one with unsaved files waits for the user's answer on a card.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_cancelled_sdk_task_with_unsaved_files_in_a_subagents_worktree_is_closed_and_the_user_decides_on_them() {
     let slice = Slice::new();
@@ -1538,7 +1407,6 @@ async fn a_cancelled_sdk_task_with_unsaved_files_in_a_subagents_worktree_is_clos
 
 // A subagent worktree Alondra never saw made is found by what the provider keeps of the task's
 // conversation, not by its node's id, and settled with the task.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_cancelled_sdk_task_settles_a_subagent_worktree_only_its_conversations_record_names() {
     let slice = Slice::new();
@@ -1568,7 +1436,6 @@ async fn a_cancelled_sdk_task_settles_a_subagent_worktree_only_its_conversations
     assert_eq!(card.tasks[0].paths, vec![subagent.to_str().unwrap().to_owned()]);
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // The task's native Claude loads every settings source of the user's default profile, with no
 // strict MCP that would hide the user's servers, and Alondra's node plugin, launch settings and a
 // capability issued to its node on top: its Alondra MCP server reaches the daemon as that node.
@@ -1613,7 +1480,6 @@ fn the_tasks_claude_loads_the_users_profile_and_alondras_plugin_settings_and_cap
 }
 
 
-#[cfg(not(feature = "real-hosts"))]
 // R1: the Mac shuts down after the first turn's case: host, Claude and daemon are gone. The daemon
 // that comes back finds no process holding the host's lock, launches a fresh host for the same
 // execution with the next owner generation, and the orchestrator's instruction resumes the same native session with its
@@ -1647,7 +1513,6 @@ fn a_dead_host_is_replaced_by_one_that_resumes_the_same_claude_session() {
 // R2: the Mac shuts down mid-turn. The ended host's turn ended with it, and a host's end is not
 // the user's decision: the resumed session is told to go on by itself, with no card. Before, the
 // task held on «was interrupted when its session closed» until someone pressed «Carry on».
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_turn_cut_by_the_end_of_its_host_goes_on_by_itself_in_the_resumed_session() {
     let slice = Slice::new();
@@ -1661,7 +1526,6 @@ fn a_turn_cut_by_the_end_of_its_host_goes_on_by_itself_in_the_resumed_session() 
     resumed.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn unknown_native_commands_recover_after_rollback_unacknowledged_commit_and_host_exit() {
     let slice = Slice::new();
@@ -1718,7 +1582,6 @@ fn unknown_native_commands_recover_after_rollback_unacknowledged_commit_and_host
 // Production, 2026-11-07 (t-idle-node-release-processes): the adapter refused an observation the
 // ended host left, and every takeover stopped on it. The observation is discarded with why, and
 // the resumed session goes on by itself.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn an_ended_host_whose_observation_cannot_be_settled_is_taken_over() {
     let slice = Slice::new();
@@ -1739,12 +1602,10 @@ fn an_ended_host_whose_observation_cannot_be_settled_is_taken_over() {
 /// Waits until the host's journal holds `events` events. The host journals each event before it
 /// sends it, so reading one says nothing of the next: a host killed then leaves only what it
 /// journaled by that moment for the next daemon to find.
-#[cfg(not(feature = "real-hosts"))]
 fn until_journaled(slice: &Slice, driver: &Driver, events: usize) {
     slice.hosts.model().until_journaled(&slice.backend.state_root.join(&driver.agent().0), |journal| journal.matches("\"type\":\"event\"").count() >= events);
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // Production, 2026-11-13 (t-message-not-lost-on-close): a takeover committed the journal its ended
 // host left and kept the seal of every observation queued. Each SDK owner scans that queue on every
 // commit, so the takeover slowed down with each event it committed: hours later it had committed
@@ -1786,7 +1647,6 @@ fn assert_goes_on_by_itself(slice: &Slice, domain: &DomainRuntime, resumed: &mut
     assert!(slice.prompts().last().unwrap().starts_with("Your session was cut off when its host stopped"), "{:?}", slice.prompts());
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // A session whose event stream fails is released, and a new one opens on the next command. Here
 // the host dies while this daemon runs (its Node crashed mid-turn): its owner
 // puts a host that resumes the same Claude session in its place, and the task goes on in it by
@@ -1810,7 +1670,6 @@ fn a_host_that_dies_under_the_daemon_is_replaced_by_one_that_resumes_the_session
     resumed.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // The native Claude crashes alone mid-turn: its host lives on with nothing to run. Its owner ends
 // it as a host that ended with its Claude, and a host that resumes the same session takes its
 // place, and the task goes on in that session by itself. Before, the owner refused
@@ -1837,7 +1696,6 @@ fn a_claude_that_crashes_under_its_live_host_is_resumed_by_a_new_host() {
 // went, leaving its host running with nobody to read it, for good. An owner whose step fails now
 // stops its host, waits for its group to end, and puts a host that resumes the same session in its
 // place, where the task goes on by itself.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn an_owner_whose_step_fails_stops_its_host_and_resumes_the_session_in_a_new_one() {
     let slice = Slice::new();
@@ -1854,7 +1712,6 @@ fn an_owner_whose_step_fails_stops_its_host_and_resumes_the_session_in_a_new_one
     resumed.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 /// A node cut by a restart whose resumed session works on in a long turn, with a message handed to
 /// it that it has not read yet: the state of t-corrupt-journal-detail-codex on 2026-10-27 at 17:42.
 fn resumed_with_an_unread_message(slice: &Slice) -> (Arc<DomainRuntime>, Driver) {
@@ -1880,7 +1737,6 @@ fn resumed_with_an_unread_message(slice: &Slice) -> (Arc<DomainRuntime>, Driver)
     (restarted, resumed)
 }
 
-#[cfg(not(feature = "real-hosts"))]
 /// Nobody is asked about the message: it goes again, flagged, to the session the new host resumes.
 fn assert_message_goes_again_by_itself(domain: &DomainRuntime) {
     assert!(open_card(domain, HANDOFF_DOUBT_PREFIX).is_none(), "no card asks whether to send the message again");
@@ -1891,7 +1747,6 @@ fn assert_message_goes_again_by_itself(domain: &DomainRuntime) {
         if text.starts_with("Your session was cut off when its host stopped") && text.ends_with("Keep the journal's old rows"))), "the message is sent again");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // 2026-10-27, t-corrupt-journal-detail-codex: after a restart its session worked on for 8 minutes,
 // then its owner stopped on an error of Alondra's own. The resumed session had not finished a turn,
 // so its end was taken for a session that keeps closing, and the user got «closed before confirming
@@ -1908,7 +1763,6 @@ fn a_message_cut_when_the_owner_of_a_resumed_session_fails_goes_again_without_as
     next.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // The same message when the daemon stops (a restart, an update) while the resumed session works.
 #[test]
 fn a_message_cut_when_the_daemon_stops_a_resumed_session_goes_again_without_asking() {
@@ -1926,7 +1780,6 @@ fn a_message_cut_when_the_daemon_stops_a_resumed_session_goes_again_without_aski
 // A replacement whose owner fails before it was handed anything is not replaced again: it would only
 // end again. Its owner still stops it, and the task gets a card that says what happened and offers
 // to try again or cancel; it is never left as it is.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_replacement_whose_owner_fails_is_stopped_and_its_task_gets_a_card_to_try_again() {
     let slice = Slice::new();
@@ -1954,7 +1807,6 @@ async fn a_replacement_whose_owner_fails_is_stopped_and_its_task_gets_a_card_to_
 // recorded; its owner gave up with the host-lost card. The claim stayed open with no owner, and every
 // later resume or move of the task was refused for an unresolved dispatch. A host known dead settles
 // its claims when its owner gives up: the message goes back to the queue as never delivered.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_replacement_that_gives_up_with_a_claimed_message_leaves_no_claim_holding_the_task() {
     let slice = Slice::new();
@@ -1986,7 +1838,6 @@ async fn a_replacement_that_gives_up_with_a_claimed_message_leaves_no_claim_hold
 // A runtime the slice restarted keeps the owner it was given until it is stopped, and the owner
 // writes in the slice's folder: dropping the slice ends it first, so the folder is removed with
 // nothing writing in it.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_runtime_the_slice_restarted_ends_its_owners_when_the_slice_goes() {
     let slice = Slice::new();
@@ -2003,7 +1854,6 @@ async fn a_runtime_the_slice_restarted_ends_its_owners_when_the_slice_goes() {
     assert!(!restarted.owns_sdk_host(&agent), "the restarted runtime still owns a host after its slice went");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // The daemon's start could not take the execution over (here no new host can get its folder): the
 // task gets a card with that reason instead of being left as it is. Once that is fixed, «Try
 // again» takes it over and the same session goes on.
@@ -2034,7 +1884,6 @@ async fn an_execution_the_start_could_not_take_over_gets_a_card_and_try_again_re
     assert_eq!(starts.last().unwrap()["resume"].as_str(), Some(session.as_str()), "the same session is resumed: {starts:?}");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // 16 November (t-xcrun-db-temp-files): a takeover failed and put the host-lost card, then the
 // daemon's own retake took the execution over a moment later. The card stayed open and held the
 // task paused for the user, so the input it waited for never went to the new host and the watch
@@ -2060,7 +1909,6 @@ async fn a_takeover_that_works_without_the_user_closes_the_host_lost_card_and_th
     restarted.stop_sdk_owners();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // 26 November (edit_bench, Mac loaded): the owner of a node the user kept, whose task was cancelled
 // and reopened, failed late. It put a host that resumes the session in its place by adopting the
 // task's node, which by then was the reopened task's new one: two owners fought for it and the task
@@ -2078,7 +1926,6 @@ fn an_owner_whose_node_the_task_no_longer_runs_on_takes_nothing() {
     driver.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // 20 November (release check of the Codex test fix, Mac loaded): while a test stopped its owners, a
 // turn of its task was resumed with no owner left and a takeover started after the stop had joined
 // the ones under way. Its host outlived the test. A takeover asked for while every owner stops
@@ -2103,7 +1950,6 @@ async fn a_takeover_asked_for_while_every_owner_stops_starts_no_host() {
     assert!(!restarted.owns_sdk_host(&agent), "no host takes the execution over while the owners stop");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // A session whose account changed identity could not be taken over, and each «Try again» opened a
 // card with its own push. An outage tells the user once, however many times it is tried, and a
 // takeover that works ends it.
@@ -2147,7 +1993,6 @@ async fn an_execution_that_stays_lost_has_one_open_card_and_one_push_however_man
 // The service named an added account's folder, so sessions of the default account ran on it and
 // recorded its email. Once the default account answers for itself, those sessions take its email
 // and its guard lets them go on; a session of any other account stays as it was.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn sessions_that_recorded_the_account_their_host_really_ran_on_go_on_under_their_own() {
     let slice = Slice::new();
@@ -2187,7 +2032,6 @@ fn sessions_that_recorded_the_account_their_host_really_ran_on_go_on_under_their
 }
 
 // Refusing a turn-end reaction must not discard the actual end or replace its running host.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn refused_turn_end_reactions_keep_the_same_host_and_record_its_next_turn() {
     let slice = Slice::new();
@@ -2236,7 +2080,6 @@ fn refused_turn_end_reactions_keep_the_same_host_and_record_its_next_turn() {
 }
 
 
-#[cfg(not(feature = "real-hosts"))]
 // A subagent hands its report back after the turn ended: Claude starts a turn by itself while the
 // task rests. Its owner reads it as it comes: the case that asked the orchestrator how the task
 // goes on is withdrawn and the node works, with nothing sent to it.
@@ -2263,7 +2106,6 @@ async fn a_turn_claude_starts_while_its_task_rests_is_read_as_it_comes() {
 // finds the disk full now waits with no card; a sample of the machine that still measures it full
 // takes nothing over, and the first that measures space again takes it over with the same session.
 
-#[cfg(not(feature = "real-hosts"))]
 // The task of 2026-10-21 as its «Try again» card left it: its host ended with Claude's request to
 // leave plan mode with 41 points in its journal, unread, asked from a turn Claude opened by itself
 // while what the user told it waited. «Try again» reads that journal: the plan is refused with
@@ -2301,7 +2143,6 @@ async fn try_again_on_a_task_whose_ended_host_left_a_refused_plan_resumes_its_se
     assert!(refused, "the plan the ended host left was refused for its length");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // The host and its Claude die together, and the owner's read of the host fails before the host's
 // exit can be observed. The connection failing is the fact the owner acts on: the replacement
 // waits for the host's exit and reads its lock, and a host that resumes the session takes its place.
@@ -2326,7 +2167,6 @@ fn a_host_whose_connection_fails_before_its_exit_is_seen_is_replaced() {
 // R3: a normal shutdown stops the host (5d) mid-turn: what the stopping host wrote after the last
 // acknowledgement (its Claude's exit, the end of its SDK iterator) is committed as evidence, and
 // the task goes on by itself in the session the next daemon resumes.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_host_stopped_mid_turn_by_a_normal_shutdown_leaves_evidence_the_next_daemon_commits() {
     let slice = Slice::new();
@@ -2342,7 +2182,6 @@ fn a_host_stopped_mid_turn_by_a_normal_shutdown_leaves_evidence_the_next_daemon_
     resumed.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // R4: the first turn ended, the orchestrator instructed the node and the host offered that to a Claude whose
 // session then ended before it showed it read it; the Mac went down before the receipt was kept.
 // Nobody is asked: the resumed session gets the same words once more, flagged as possibly received
@@ -2374,7 +2213,6 @@ fn a_doubtful_answer_goes_again_to_the_resumed_session_flagged_unasked() {
 
 // R5: the orchestrator's instruction was claimed and recorded, and the Mac went down before the host got it. The ended
 // host's journal shows it never took the command, so it goes once to the resumed session, unasked.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn an_answer_the_ended_host_never_took_goes_to_the_resumed_session_unasked() {
     let slice = Slice::new();
@@ -2395,7 +2233,6 @@ fn an_answer_the_ended_host_never_took_goes_to_the_resumed_session_unasked() {
     resumed.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // The daemon dies and the host's state folder goes with it, as when a sandbox or a test fixture is
 // removed: no owner can adopt that host any more, so it ends its whole group, Claude included.
 // Every turn whose result is not a success ends as failed, with its code. Claude ended this one
@@ -2412,7 +2249,6 @@ fn a_turn_claude_ends_as_failed_asks_how_to_go_on_and_names_its_error() {
     driver.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 /// Moves the owner until it fails: the provider refused the same input twice.
 fn until_the_owner_fails(driver: &mut Driver) {
     for _ in 0..5000 {
@@ -2423,7 +2259,6 @@ fn until_the_owner_fails(driver: &mut Driver) {
     panic!("the owner never failed");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // Claude answered the prompt with a result that never delivered it. The same words go again at
 // once with no card, and when Claude refuses that one too the owner gives its host up, so a host
 // that resumes the same session takes the message.
@@ -2439,7 +2274,6 @@ fn a_prompt_claude_never_delivers_goes_again_without_a_card_and_a_second_time_ch
     let _ = driver.stop();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // A prompt Claude completes without starting fails its turn, as Claude does with one its
 // transcript already holds: it is sent again at once and, refused again, goes to a resuming host.
 #[test]
@@ -2456,40 +2290,8 @@ fn a_message_claude_completes_without_starting_it_goes_again_without_a_card() {
     let _ = driver.stop();
 }
 
-#[cfg(feature = "real-hosts")]
-#[test]
-fn a_host_whose_state_folder_is_removed_ends_its_group() {
-    let slice = Slice::new();
-    let mut driver = slice.launch();
-    slice.settle(&mut driver);
-    let group = driver.worker.host_group().expect("the driver has its host");
-    let processes = alondra_process_group::members(group).unwrap();
-    assert!(processes.len() >= 2, "the host and its native Claude share the host's group: {processes:?}");
-    drop(driver);
-    std::fs::remove_dir_all(&slice.backend.state_root).unwrap();
-    let mut exits = alondra_process_group::Exits::new().unwrap();
-    for process in &processes {
-        exits.watch(process).unwrap();
-    }
-    exits.wait().unwrap();
-    let left: Vec<String> = alondra_process_group::members(group)
-        .unwrap()
-        .iter()
-        .filter(|member| !member.zombie)
-        .map(ToString::to_string)
-        .collect();
-    assert!(left.is_empty(), "the unadoptable host's group survived: {left:?}");
-}
-
-
-
-
-
-
-
 // C2: Alondra sets the model and the permission mode and reads the MCP status. Each control reaches
 // Claude with the host's receipt, and the MCP status comes back as kept host evidence.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn model_permission_mode_and_mcp_status_controls_reach_claude_and_the_status_is_kept() {
     let slice = Slice::new();
@@ -2516,7 +2318,6 @@ fn model_permission_mode_and_mcp_status_controls_reach_claude_and_the_status_is_
 
 // C3: refusal without effect. The execution's binding does not permit setting the model: the
 // command is refused with the capability error, and nothing of it is kept or sent.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_control_the_binding_does_not_permit_is_refused_with_no_effect() {
     let slice = Slice::new();
@@ -2536,7 +2337,6 @@ fn a_control_the_binding_does_not_permit_is_refused_with_no_effect() {
     driver.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // C4: refusal by the host. Claude does not offer the model: the host refuses before touching it,
 // the control is recorded rejected, and Claude never got a request to change its model.
 #[test]
@@ -2552,7 +2352,6 @@ fn a_model_claude_does_not_offer_is_rejected_by_the_host_and_never_reaches_claud
     driver.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn ending_a_host_rejects_controls_whose_preparation_left_no_command() {
     let slice = Slice::new();
@@ -2583,7 +2382,6 @@ fn ending_a_host_rejects_controls_whose_preparation_left_no_command() {
 // worktrees after the cancel. Every close failed: the lifecycle refused the host's end, and the
 // claimed input with no command held every change of the execution. The user got a card that
 // neither «Try again» nor «Leave it open» could settle.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_cancelled_task_whose_ended_host_left_a_claim_with_no_command_closes_and_asks_nobody() {
     let slice = Slice::new();
@@ -2613,7 +2411,6 @@ async fn a_cancelled_task_whose_ended_host_left_a_claim_with_no_command_closes_a
 // C6: the daemon dies after recording a read of the MCP status and before the host gets it. A
 // fresh daemon adopts the host and reconciles the control once: Claude answers it a single time
 // and its status is kept.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_control_the_host_never_got_is_sent_once_by_the_adopting_owner() {
     let slice = Slice::new();
@@ -2635,7 +2432,6 @@ fn a_control_the_host_never_got_is_sent_once_by_the_adopting_owner() {
 
 // C7: an interrupt whose turn ended before the owner claimed it is revoked by the claim and never
 // reaches Claude.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn an_interrupt_whose_turn_already_ended_is_revoked_and_never_sent() {
     let slice = Slice::new();
@@ -2661,7 +2457,6 @@ fn an_interrupt_whose_turn_already_ended_is_revoked_and_never_sent() {
 
 // C8: a quiet turn never holds back a control. With nothing from the host, a step returns to look
 // for what to send instead of blocking on the host, and the interrupt that comes next is sent.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_step_on_a_quiet_turn_returns_to_send_the_interrupt_that_comes_next() {
     let slice = Slice::new();
@@ -2678,12 +2473,10 @@ fn a_step_on_a_quiet_turn_returns_to_send_the_interrupt_that_comes_next() {
 }
 
 /// Claude got an answer, or the user is asked for one.
-#[cfg(not(feature = "real-hosts"))]
 fn decided_or_asked(slice: &Slice) -> bool {
     !slice.decisions().is_empty() || !Slice::decision_cards(&slice.domain).is_empty()
 }
 
-#[cfg(not(feature = "real-hosts"))]
 /// The response the SDK gave Claude for its one decision, as the fake Claude received it.
 pub fn only_response(slice: &Slice) -> serde_json::Value {
     let decisions = slice.decisions();
@@ -2695,7 +2488,6 @@ pub fn only_response(slice: &Slice) -> serde_json::Value {
 // D1: Claude asks to run a command. Its card and kept request commit with the host's event, and
 // readers see them before the host is acknowledged; the user allows it, the command Claude asked
 // for is what runs, the request settles and no decision card is left waiting.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_permission_card_commits_before_the_ack_and_allowing_it_runs_the_command_claude_asked_for() {
     let slice = Slice::new();
@@ -2733,7 +2525,6 @@ fn a_permission_card_commits_before_the_ack_and_allowing_it_runs_the_command_cla
 }
 
 // D2: the user denies the command with a note: Claude is denied with the user's words.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_denied_command_reaches_claude_with_the_users_words() {
     let slice = Slice::new();
@@ -2746,7 +2537,6 @@ fn a_denied_command_reaches_claude_with_the_users_words() {
 }
 
 /// Makes the task's worktree a repo of its own, whose settings can keep «allow always».
-#[cfg(not(feature = "real-hosts"))]
 fn repo(slice: &Slice) {
     let git = |args: &[&str]| assert!(std::process::Command::new("git").arg("-C").arg(&slice.worktree).args(args).output().unwrap().status.success(), "{args:?}");
     git(&["init", "-q", "-b", "main"]);
@@ -2755,7 +2545,6 @@ fn repo(slice: &Slice) {
 
 // D3: «Permitir siempre» on a command of a repo: Claude runs it, and the rule is written into the
 // repo's local settings and remembered as active.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn allowing_a_command_always_writes_its_rule_for_the_repo_and_runs_it() {
     let slice = Slice::new();
@@ -2774,7 +2563,6 @@ fn allowing_a_command_always_writes_its_rule_for_the_repo_and_runs_it() {
 
 /// Tells the node to ask for `command` run from `cwd` and runs the owner until Claude has its
 /// answer or the user is asked: the card, or `None` when nobody was asked.
-#[cfg(not(feature = "real-hosts"))]
 fn asks_again(slice: &Slice, driver: &mut Driver, cwd: &str, command: &str) -> Option<String> {
     let answered = slice.decisions().len();
     slice.run(&Actor::System, &format!("tell-{answered}"), Command::TellNode {
@@ -2792,7 +2580,6 @@ fn asks_again(slice: &Slice, driver: &mut Driver, cwd: &str, command: &str) -> O
     card
 }
 
-#[cfg(not(feature = "real-hosts"))]
 fn allowed_in_task(slice: &Slice) -> Vec<(String, u32)> {
     slice.domain.state().unwrap().tasks[&TaskId(TASK.into())].allowed.iter().map(|(card, grant)| (card.0.clone(), grant.uses)).collect()
 }
@@ -2801,7 +2588,6 @@ fn allowed_in_task(slice: &Slice) -> Vec<(String, u32)> {
 // same folder runs again without a card, and nothing else does: another target, another folder,
 // another branch or a path outside the worktree asks again. Revoked, it asks again; once the task
 // ends, nothing it allowed is left.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_command_allowed_in_the_task_runs_again_only_as_the_same_command_from_the_same_folder() {
     let slice = Slice::new();
@@ -2852,7 +2638,6 @@ fn a_command_allowed_in_the_task_runs_again_only_as_the_same_command_from_the_sa
 }
 
 // D4: Claude asks one question: the option the user chose reaches Claude under the question's text.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_question_is_answered_to_claude_by_its_text() {
     let slice = Slice::new();
@@ -2869,7 +2654,6 @@ fn a_question_is_answered_to_claude_by_its_text() {
 
 // D5: Claude asks two questions together: a card each, answered in either order, and only once
 // both are answered do the answers reach Claude, each under its question's text.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn two_questions_reach_claude_together_once_the_last_is_answered() {
     for order in [[0, 1], [1, 0]] {
@@ -2890,7 +2674,6 @@ fn two_questions_reach_claude_together_once_the_last_is_answered() {
     }
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // D6: Claude Code asks to leave plan mode with the plan file Claude wrote; its Review card shows
 // that plan, and once it is approved Claude goes on with exactly what it asked with, in auto mode.
 #[test]
@@ -2911,7 +2694,6 @@ fn an_approved_plan_lets_claude_go_on_with_it() {
 
 // D16: Claude asks to leave plan mode before it wrote its plan file, so Claude Code sends no plan:
 // Claude is told to write it first, and the user gets no card with nothing to review.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_plan_claude_never_wrote_sends_it_back_to_write_one_without_a_card() {
     let slice = Slice::new();
@@ -2924,7 +2706,6 @@ fn a_plan_claude_never_wrote_sends_it_back_to_write_one_without_a_card() {
     driver.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // The node of 2026-10-21: its turn ended, a subagent's report started a turn of Claude's own, and
 // while what the user told it waited behind that turn Claude asked to leave plan mode with 41
 // points. Alondra refuses the plan for its length and Claude gets why as the tool's result; it
@@ -2953,7 +2734,6 @@ fn a_plan_refused_in_a_turn_claude_started_by_itself_reaches_claude_and_its_shor
 
 // Alondra cannot record Claude's request as a card: Claude is denied it with why, as a decision
 // of Alondra's own, and goes on; the node keeps its host and nobody is asked.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_request_alondra_cannot_ask_is_denied_to_claude_with_why_and_the_node_goes_on() {
     let slice = Slice::new();
@@ -2975,7 +2755,6 @@ fn a_request_alondra_cannot_ask_is_denied_to_claude_with_why_and_the_node_goes_o
 }
 
 // D7: the user asks for changes to the plan: Claude is told so with the user's words.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn changes_requested_to_a_plan_reach_claude_as_its_denial() {
     let slice = Slice::new();
@@ -2987,7 +2766,6 @@ fn changes_requested_to_a_plan_reach_claude_as_its_denial() {
 }
 
 // D8: an MCP server asks for input: the user's accepted answer reaches it as its form's values.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn an_accepted_request_for_input_reaches_its_server_as_the_forms_values() {
     let slice = Slice::new();
@@ -3000,7 +2778,6 @@ fn an_accepted_request_for_input_reaches_its_server_as_the_forms_values() {
 }
 
 // D9: the user declines an MCP server's request for input: the server is told it was declined.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_declined_request_for_input_reaches_its_server_declined() {
     let slice = Slice::new();
@@ -3012,7 +2789,6 @@ fn a_declined_request_for_input_reaches_its_server_declined() {
 }
 
 // D10: Claude calls Alondra's own tool, served by the Alondra plugin: it runs without a card.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn alondras_own_tool_runs_without_asking_the_user() {
     let slice = Slice::new();
@@ -3026,7 +2802,6 @@ fn alondras_own_tool_runs_without_asking_the_user() {
 }
 
 // D11: a tool that only takes the name of Alondra's, from a server the user configured, is asked.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_tool_that_only_takes_alondras_name_is_put_to_the_user() {
     let slice = Slice::new();
@@ -3041,7 +2816,6 @@ fn a_tool_that_only_takes_alondras_name_is_put_to_the_user() {
 
 // D12: what nodes may never do is denied by Alondra's own rule even when it reaches Claude's
 // permission callback: Claude is told why, and the user is not asked.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_node_running_a_user_only_command_is_denied_without_a_card() {
     let slice = Slice::new();
@@ -3058,7 +2832,6 @@ fn a_node_running_a_user_only_command_is_denied_without_a_card() {
 
 // D13: the user interrupts while Claude waits on its card: the request is cancelled, Claude is
 // denied, the card stops waiting and an answer to it is refused; the task pauses without a card.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn an_interrupt_cancels_the_decision_withdraws_its_card_and_refuses_a_late_answer() {
     let slice = Slice::new();
@@ -3085,7 +2858,6 @@ fn an_interrupt_cancels_the_decision_withdraws_its_card_and_refuses_a_late_answe
 
 // D14: the daemon dies after the user's answer committed and its response was recorded, before the
 // host got it. The adopting owner sends it once: Claude gets the answer a single time.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn an_answer_the_host_never_got_is_sent_once_by_the_adopting_owner() {
     let slice = Slice::new();
@@ -3107,7 +2879,6 @@ fn an_answer_the_host_never_got_is_sent_once_by_the_adopting_owner() {
 // card; the interrupt reaches the host first and cancels the request there, and once the host has
 // news the owner sends the recorded answer, which names the request's epoch: the host refuses it
 // as stale, the response is recorded rejected and Claude got only the cancellation.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_response_to_a_request_claude_no_longer_waits_on_is_rejected_and_never_reaches_claude() {
     let slice = Slice::new();
@@ -3138,7 +2909,6 @@ fn a_response_to_a_request_claude_no_longer_waits_on_is_rejected_and_never_reach
 
 /// The stopped node's case is the orchestrator's, never a card of the user's, and a stop is never
 /// closed: the orchestrator's close is refused, and the task and its case stay as they were.
-#[cfg(not(feature = "real-hosts"))]
 fn assert_the_orchestrator_cannot_close_it_from_its_case(slice: &Slice) {
     let (case, _) = Slice::read_cards(&*slice.domain).into_iter().find(|(card, settled)| !settled && card.starts_with(STALLED_PREFIX)).expect("an open case");
     let state = slice.domain.state().unwrap();
@@ -3156,7 +2926,6 @@ fn assert_the_orchestrator_cannot_close_it_from_its_case(slice: &Slice) {
     assert_eq!(open_for_user(&after), 0, "nobody asked the user");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn the_orchestrator_cannot_close_a_stopped_sdk_task_from_its_case() {
     let slice = Slice::new();
@@ -3167,7 +2936,6 @@ fn the_orchestrator_cannot_close_a_stopped_sdk_task_from_its_case() {
 }
 
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn the_orchestrator_cannot_close_a_task_stopped_after_an_approved_plan_from_its_case() {
     let slice = Slice::new();
@@ -3182,14 +2950,12 @@ fn the_orchestrator_cannot_close_a_task_stopped_after_an_approved_plan_from_its_
 
 /// The owner of a node that just started, held on the first thing its host says until every
 /// process of that host has exited: it is in the middle of reading its host when the host ends.
-#[cfg(not(feature = "real-hosts"))]
 fn owner_reading_when_its_host_ends(slice: &Slice) -> (AgentId, std::sync::mpsc::Receiver<String>, HostWatch) {
     owner_reading_when_its_host_ends_after(slice, |_| {})
 }
 
 /// `owner_reading_when_its_host_ends`, with `prepare` run on the driver first. An owner that fails
 /// before its host's first word fails the test with its reason instead of leaving it waiting.
-#[cfg(not(feature = "real-hosts"))]
 fn owner_reading_when_its_host_ends_after(slice: &Slice, prepare: impl FnOnce(&mut Driver)) -> (AgentId, std::sync::mpsc::Receiver<String>, HostWatch) {
     enum Seen { Holding, Failed(String) }
     let mut driver = slice.launch_with("consume-and-hold");
@@ -3220,7 +2986,6 @@ fn owner_reading_when_its_host_ends_after(slice: &Slice, prepare: impl FnOnce(&m
     (agent, failures, processes)
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 #[should_panic(expected = "the owner failed before its host's first word")]
 fn an_owner_that_fails_before_its_host_speaks_fails_the_test_instead_of_hanging_it() {
@@ -3230,7 +2995,6 @@ fn an_owner_that_fails_before_its_host_speaks_fails_the_test_instead_of_hanging_
 
 /// Alondra ended the host itself: its owner reported no failure, no card asks the user, no host
 /// took its place and none of its processes is left.
-#[cfg(not(feature = "real-hosts"))]
 fn assert_ended_quietly(slice: &Slice, agent: &AgentId, failures: &std::sync::mpsc::Receiver<String>, processes: &HostWatch) {
     assert_eq!(failures.try_iter().collect::<Vec<_>>(), Vec::<String>::new(), "the owner reported the end it caused as a failure");
     assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "no card asks to try again");
@@ -3239,7 +3003,6 @@ fn assert_ended_quietly(slice: &Slice, agent: &AgentId, failures: &std::sync::mp
     assert!(!processes.runs(), "the host's processes survived");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 pub fn deliver_and_accept(slice: &Slice, agent: &AgentId, targets: Vec<DeliveryTarget>) {
     slice.run(&Actor::Agent { agent_id: agent.clone() }, "deliver", Command::PresentResult {
         checklist: Vec::new(), attachments: vec![], task_id: TASK.into(), interaction_id: "final".into(), body: "Done".into(),
@@ -3248,7 +3011,6 @@ pub fn deliver_and_accept(slice: &Slice, agent: &AgentId, targets: Vec<DeliveryT
     slice.run(&user(), "accept", Command::AcceptDelivery { presentation_id: "final".into(), targets });
 }
 
-#[cfg(not(feature = "real-hosts"))]
 pub async fn close_pass(slice: &Slice) {
     crate::task_closer::pass(&*slice.domain, &NoClaudeSessions, &crate::task_closer::Timing::new(None), alondra_core::now_millis()).await.unwrap();
 }
@@ -3256,7 +3018,6 @@ pub async fn close_pass(slice: &Slice) {
 // 22 October: the user accepted a task and Alondra closed its node; the node's owner was reading
 // its host when the host ended and logged «the SDK owner of … stopped: the connection to the SDK
 // host failed». Alondra ended that host itself: its owner stops as a closed execution, quietly.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn closing_a_done_task_ends_its_host_with_no_failure_of_its_owner() {
     let slice = Slice::new();
@@ -3269,7 +3030,6 @@ async fn closing_a_done_task_ends_its_host_with_no_failure_of_its_owner() {
     assert_ended_quietly(&slice, &agent, &failures, &processes);
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn cancelling_a_task_ends_its_host_with_no_failure_of_its_owner() {
     let slice = Slice::new();
@@ -3281,7 +3041,6 @@ async fn cancelling_a_task_ends_its_host_with_no_failure_of_its_owner() {
     assert_ended_quietly(&slice, &agent, &failures, &processes);
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn closing_a_task_whose_pr_merged_ends_its_host_with_no_failure_of_its_owner() {
     let slice = Slice::new();
@@ -3303,7 +3062,6 @@ async fn closing_a_task_whose_pr_merged_ends_its_host_with_no_failure_of_its_own
 }
 
 // The orchestrator's replace and a node's move to another host stop the old host through its owner.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn replacing_a_node_ends_its_host_with_no_failure_of_its_owner() {
     let slice = Slice::new();
@@ -3313,7 +3071,6 @@ fn replacing_a_node_ends_its_host_with_no_failure_of_its_owner() {
 }
 
 // A daemon that exits for its upgrade stops every host it owns.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_daemon_that_stops_ends_its_hosts_with_no_failure_of_their_owners() {
     let slice = Slice::new();
@@ -3322,7 +3079,6 @@ fn a_daemon_that_stops_ends_its_hosts_with_no_failure_of_their_owners() {
     assert_ended_quietly(&slice, &agent, &failures, &processes);
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // A host that dies by itself while its task is open is a failure: its owner says so and, with no
 // host to take its place in this daemon, the task asks the user on its card.
 #[tokio::test(flavor = "multi_thread")]
@@ -3363,7 +3119,6 @@ async fn an_upgrade_keeps_the_background_command_of_a_host_of_the_release_before
     upgraded.stop_sdk_owners();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // Production can answer the node in the moment between its owner seeing it rest on the host of
 // the release before and the owner's next step. The answer is not handed to that host: a host of
 // this release takes its place first, and the answer reaches the same session there. The owner is
@@ -3419,7 +3174,6 @@ async fn an_answer_that_comes_as_the_node_rests_on_a_host_of_the_release_before_
 // The same upgrade, with the daemon gone right after it stopped the host of the release before
 // and before a host of this release took its place: the next start finds the host ended and puts
 // one of this release that resumes the session in its place, and nothing is lost or asked.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_daemon_gone_while_it_moved_a_resting_node_to_this_release_leaves_it_to_the_next_start() {
     let slice = Slice::new();
@@ -3472,23 +3226,18 @@ fn a_live_host_of_a_release_older_than_the_oldest_adoptable_is_replaced_as_befor
     assert_replaced(&slice, &restarted, replaced, &session, &processes);
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[path = "stage_tests.rs"]
 mod stage_tests;
 
-#[cfg(not(feature = "real-hosts"))]
 #[path = "untaken_tests.rs"]
 mod untaken;
 #[path = "release_tests.rs"]
 mod release_tests;
-#[cfg(not(feature = "real-hosts"))]
 #[path = "capability_tests.rs"]
 mod capability_tests;
-#[cfg(not(feature = "real-hosts"))]
 #[path = "journal_damage_tests.rs"]
 mod journal_damage_tests;
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn fixture_current_revision_keeps_actor_fences_and_client_staleness() {
     let slice = Slice::new();
@@ -3520,14 +3269,12 @@ pub async fn until_last_prompt_ends_with(domain: &DomainRuntime, hosts: &impl su
 
 /// How long a test waits for a prompt before it fails: far past what the slowest run takes, so
 /// only a prompt that never comes reaches it.
-#[cfg(not(feature = "real-hosts"))]
 const PROMPT_DEADLINE: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// Waits on the host model until Claude took the prompt that tells a resumed session it was cut
 /// off. Claude answers it, and the empty turn that ends draws wakes after it: the wait reads the
 /// prompts but the wakes, so a test that looks late still finds it. It wakes on each prompt Claude
 /// takes, not on what the daemon records after it, and fails past [`PROMPT_DEADLINE`].
-#[cfg(not(feature = "real-hosts"))]
 fn until_told_resumed(slice: &Slice) {
     let told = |prompts: &[String]| not_wakes(prompts.iter().cloned()).last().is_some_and(|prompt| prompt.starts_with("Your session was cut off when its host stopped"));
     if let Err(prompts) = tokio::task::block_in_place(|| slice.hosts.model().until_prompts(PROMPT_DEADLINE, told)) {
@@ -3535,7 +3282,6 @@ fn until_told_resumed(slice: &Slice) {
     }
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // 30 October: a node read «Answering you» doing nothing, and what the user wrote to it never reached
 // it. Its execution had no owner in the daemon: its host's owner was gone and nothing took it over,
 // so the message waited for an owner that never came. Writing to it now takes it over: a host that
@@ -3556,7 +3302,6 @@ async fn a_message_to_a_task_whose_execution_no_owner_holds_takes_it_over_and_re
     assert_eq!(slice.starts().last().unwrap()["resume"].as_str(), Some(session.as_str()), "the same session is resumed: {:?}", slice.starts());
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // The task's card says Alondra could not resume its session, with «Try again» and «Cancel». The user
 // writes to the node instead: the message was held behind that card and nothing resumed. Writing is
 // their «Try again»: the card leaves and a host that resumes the session gets what they wrote.
@@ -3584,7 +3329,6 @@ async fn the_users_message_to_a_task_whose_host_was_lost_is_its_try_again() {
     assert_eq!(slice.starts().last().unwrap()["resume"].as_str(), Some(session.as_str()), "the same session is resumed: {:?}", slice.starts());
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // The thread that owns a node's host panics: it held nothing any more but still counted as the
 // owner, so nothing could take the execution over until the daemon restarted. It no longer counts,
 // and the user's message takes the execution over.
@@ -3608,7 +3352,6 @@ async fn an_owner_whose_thread_panicked_owns_nothing_and_a_message_takes_its_exe
 
 
 /// The previous host admitted a conversation but never supplied positive native-session evidence.
-#[cfg(not(feature = "real-hosts"))]
 fn reopen_without_native_witness(slice: &Slice) -> (AgentId, String) {
     let mut original = slice.launch();
     let old_node = original.agent().clone();
@@ -3626,7 +3369,6 @@ fn reopen_without_native_witness(slice: &Slice) -> (AgentId, String) {
     (old_node, input)
 }
 
-#[cfg(not(feature = "real-hosts"))]
 fn prepared_reopened_launch(slice: &Slice, prompt: &str) -> Launch {
     Launch {
         task: TASK.into(), name: "Reopened release notes".into(), directory: slice.worktree.display().to_string(),
@@ -3635,7 +3377,6 @@ fn prepared_reopened_launch(slice: &Slice, prompt: &str) -> Launch {
     }
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn reopening_unproven_claude_history_starts_a_new_node_and_clean_session_with_the_mission() {
     let slice = Slice::new();
@@ -3665,19 +3406,16 @@ fn reopening_unproven_claude_history_starts_a_new_node_and_clean_session_with_th
     replacement.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_cancellation_after_reopening_preparation_prevents_any_new_execution_admission() {
     stale_reopening_does_not_admit(false);
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn another_reopening_after_preparation_cannot_admit_a_node_for_the_previous_reopening() {
     stale_reopening_does_not_admit(true);
 }
 
-#[cfg(not(feature = "real-hosts"))]
 fn stale_reopening_does_not_admit(reopen_again: bool) {
     let slice = Slice::new();
     let (_, input) = reopen_without_native_witness(&slice);
@@ -3717,7 +3455,6 @@ fn stale_reopening_does_not_admit(reopen_again: bool) {
     assert_eq!(slice.starts(), before_starts, "no native process starts for the stale reopening");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn reopening_a_session_whose_native_history_disappeared_starts_clean_without_a_resume_retry() {
     let slice = Slice::new();
@@ -3758,7 +3495,6 @@ fn reopening_a_session_whose_native_history_disappeared_starts_clean_without_a_r
     replacement.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_failed_reopening_workspace_cannot_replace_the_original_admissions_native_directory() {
     let slice = Slice::new();
@@ -3797,7 +3533,6 @@ fn a_failed_reopening_workspace_cannot_replace_the_original_admissions_native_di
     replacement.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 /// A takeover adopted a live host that never took the input it was handed, and its owner went
 /// without a word. The takeover its end brings does not adopt that host again, which would change
 /// nothing: it ends it, and a fresh host takes the same input, which reaches Claude once.
@@ -3834,7 +3569,6 @@ async fn a_takeover_its_host_never_answered_hands_the_same_input_to_a_fresh_host
     slice.domain.stop_sdk_owners();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 /// The owner put its task on the user, as when its host was lost, and let go of it before its
 /// thread ended. Its end takes nothing over: no host starts, its card stays open, and its crash
 /// report still explains an execution that was not taken over, not a session that ended.
@@ -3882,7 +3616,6 @@ fn mission_then_message(slice: &Slice, domain: &DomainRuntime) {
     }
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // The daemon went down with a task whose Claude never opened its session. The host that takes it
 // over gets its mission again and opens the session with it, and the message the user sent
 // meanwhile follows.
@@ -3902,7 +3635,6 @@ fn a_session_that_never_opened_gets_its_mission_and_the_queued_message_from_the_
     resumed.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // A host took the mission but its Claude never opens the session. Once the deadline passes,
 // another host takes its place and gets it again; the user's message waits and follows.
 #[test]
@@ -3937,7 +3669,6 @@ fn a_host_whose_claude_never_opens_the_session_is_replaced_once_its_deadline_pas
 // On a loaded Mac the owner may look again only once the opening deadline has passed, while its
 // host already wrote that its Claude opened the session. The owner reads that before it judges the
 // host: the session goes on in the same host.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_session_its_host_opened_before_the_owner_looked_again_is_not_given_up() {
     let slice = Slice::new();
@@ -3957,7 +3688,6 @@ fn a_session_its_host_opened_before_the_owner_looked_again_is_not_given_up() {
     driver.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // The task of the report: after the daemon restarted, the first input to the new host of a session
 // that never opened went without a receipt (here the host is stopped and the handoff waits out its
 // I/O timeout).
@@ -3988,7 +3718,6 @@ fn a_takeover_whose_first_input_is_uncertain_relaunches_by_itself_without_a_card
     recovered.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // An uncertain mission is retried automatically even when its session never opened.
 #[test]
 fn an_uncertain_mission_whose_session_never_opened_reaches_claude_without_a_card() {
@@ -4010,7 +3739,6 @@ fn an_uncertain_mission_whose_session_never_opened_reaches_claude_without_a_card
     resumed.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // 2026-11-03, t-deps-done-still-waiting: every host the daemon put in place took an input and lost
 // it, because its Claude never started. Offering the input reset the count of replacements, so the
 // task was resumed without end. After SILENT_HOSTS hosts in a row whose Claude never ran, the
@@ -4043,7 +3771,6 @@ async fn a_claude_that_never_starts_in_its_resumed_session_ends_on_the_lost_host
     drop(owner);
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // 2026-12-04: three cards said Claude did not start in its session and nothing in alondrad.log said
 // how those hosts ended. A host that ends before its Claude said anything now leaves in the log how
 // it ended and the last lines it wrote on its error output.
@@ -4073,7 +3800,6 @@ async fn host_that_ends_before_its_claude_says_anything() {
     assert!(ended.iter().all(|line| line.contains("was ended by signal") && line.contains("No conversation found with session ID")), "{ended:?}");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // 30 November: the transcript of a node's session was gone, so every host given it ended before its
 // Claude started and the task got the card that says Alondra could not resume its session. The
 // input it went on with still waited for a slot: the gate gave it one at once and took the task over
@@ -4148,7 +3874,6 @@ async fn a_pause_by_the_user_stops_the_host_its_background_commands_and_every_tu
     assert!(open_card(&slice.domain, SESSION_ENDED_PREFIX).is_none(), "no card asks the user");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn no_pause_but_the_users_kills_what_the_node_runs() {
     use alondra_engine_ports::admission::Reason;
@@ -4166,7 +3891,6 @@ async fn no_pause_but_the_users_kills_what_the_node_runs() {
     }
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_host_a_restarted_daemon_adopts_for_a_paused_node_stops_at_the_gates_next_look() {
     let slice = Slice::new();
@@ -4189,7 +3913,6 @@ async fn a_host_a_restarted_daemon_adopts_for_a_paused_node_stops_at_the_gates_n
     restarted.stop_sdk_owners();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_takeover_the_full_disk_refused_waits_for_space_and_then_resumes_the_same_session() {
     let slice = Slice::new();
@@ -4233,7 +3956,6 @@ async fn a_takeover_the_full_disk_refused_waits_for_space_and_then_resumes_the_s
 // A host dies under its running owner while the disk is full: the host that would resume its
 // session cannot be bound, and the owner used to give the task up as lost, with its card. The
 // task now waits for space with no card, and goes on in the same session once there is room.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_replacement_the_full_disk_refused_waits_for_space_and_then_resumes_the_same_session() {
     let slice = Slice::new();
@@ -4274,7 +3996,6 @@ async fn a_replacement_the_full_disk_refused_waits_for_space_and_then_resumes_th
 /// of 6. They hold no slot, so it starts, and the gate, the log's "waiting on the user" and the
 /// apps' count agree on who works. A plan approved once every slot is taken again waits for a
 /// slot like any turn, and goes on when one frees.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn nodes_waiting_on_the_user_inside_their_turn_leave_their_slots_to_the_queue() {
     use crate::admission::{Hold as Held, Key, Limit, Tuning, Waiting};
@@ -4333,7 +4054,6 @@ fn nodes_waiting_on_the_user_inside_their_turn_leave_their_slots_to_the_queue() 
 
 /// The answer to a decision lets a turn go on that took no slot while it waited on the user: the
 /// answer waits for one with the turn held, an interrupt never does.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn an_approved_plan_reaches_claude_only_when_the_gate_has_a_slot() {
     let slice = Slice::new();
@@ -4357,7 +4077,6 @@ fn an_approved_plan_reaches_claude_only_when_the_gate_has_a_slot() {
 /// only an owner that asked waited in the queue, and the turn kept counting as working meanwhile.
 /// The answer waits in the queue because the domain says so, takes no slot while it waits, and goes
 /// on when one frees though nobody asked.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn an_answered_permission_goes_on_when_a_slot_frees_with_nobody_asking() {
     let slice = Slice::new();
@@ -4385,7 +4104,6 @@ fn an_answered_permission_goes_on_when_a_slot_frees_with_nobody_asking() {
 /// release before one freed. The daemon that adopted the live host dropped the answer the
 /// adoption's commit issued, so the slot it then gave went to a turn with nothing to send, and the
 /// approval reached Claude only when something else touched the task, hours later.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn an_answer_held_for_a_slot_reaches_claude_after_a_restart_adopts_the_live_host() {
     let slice = Slice::new();
@@ -4411,7 +4129,6 @@ fn an_answer_held_for_a_slot_reaches_claude_after_a_restart_adopts_the_live_host
 }
 
 /// With a free slot, the pass that sees the answer gives it the slot: its owner need not ask first.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn an_answered_permission_with_room_goes_on_in_the_same_pass() {
     let slice = Slice::new();
@@ -4427,7 +4144,6 @@ fn an_answered_permission_with_room_goes_on_in_the_same_pass() {
 }
 
 /// The owner of a turn the gate gave a slot ends before it starts it: the slot goes back.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn a_host_that_ends_with_a_slot_it_never_used_gives_it_back() {
     let slice = Slice::new();
@@ -4448,7 +4164,6 @@ fn a_host_that_ends_with_a_slot_it_never_used_gives_it_back() {
 
 /// The orchestrator's answer to a node that stopped is one more input: it waits for a slot like any
 /// turn, and reaches Claude as written once one frees.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn the_orchestrators_instruction_waits_for_a_slot_like_any_turn() {
     let slice = Slice::new();
@@ -4473,7 +4188,6 @@ fn the_orchestrators_instruction_waits_for_a_slot_like_any_turn() {
     driver.stop().unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn an_adopted_host_without_a_process_is_ended_at_adoption() {
     let slice = Slice::new();
@@ -4497,7 +4211,6 @@ fn an_adopted_host_without_a_process_is_ended_at_adoption() {
 
 /// An answer whose task has no owner in this daemon is not left waiting for one: the pass that
 /// gives it a slot has a host take the task over.
-#[cfg(not(feature = "real-hosts"))]
 #[test]
 fn an_answered_permission_of_a_task_without_an_owner_is_retaken() {
     let slice = Slice::new();
@@ -4513,13 +4226,11 @@ fn an_answered_permission_of_a_task_without_an_owner_is_retaken() {
     slice.domain.stop_sdk_owners();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 fn gate_pass(domain: &DomainRuntime, home: &std::path::Path) {
     tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap()
         .block_on(crate::admission::pass_at(domain, home, alondra_core::now_millis())).unwrap();
 }
 
-#[cfg(not(feature = "real-hosts"))]
 fn slots(domain: &DomainRuntime, limit: u32) {
     domain.admission().tune(crate::admission::Tuning { spacing: 0, limit: Some(crate::admission::Limit::Fixed(limit)) });
 }

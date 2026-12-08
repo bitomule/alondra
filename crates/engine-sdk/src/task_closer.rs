@@ -725,7 +725,6 @@ fn raise_card(domain: &dyn Runtime, task: &Task, stop: CloseStop, detail: &str, 
 #[cfg(test)]
 #[cfg(feature = "whole-engine")]
 #[cfg(not(feature = "codex"))]
-#[cfg(not(feature = "real-hosts"))]
 mod tests;
 
 /// Settles the tasks a commit left due with nobody to close them.

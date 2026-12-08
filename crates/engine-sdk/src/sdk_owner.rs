@@ -3059,7 +3059,7 @@ mod step_fixtures;
 #[path = "sdk_owner/tests.rs"]
 mod tests;
 #[cfg(test)]
-#[cfg(any(feature = "codex", feature = "real-hosts"))]
+#[cfg(feature = "codex")]
 #[path = "sdk_owner/codex_tests.rs"]
 mod codex_tests;
 #[cfg(test)]
@@ -3502,6 +3502,5 @@ impl alondra_engine_ports::hosts::SdkHosts for Hosts {
 
 #[cfg(test)]
 #[cfg(feature = "whole-engine")]
-#[cfg(not(feature = "real-hosts"))]
 #[cfg(not(feature = "codex"))]
 mod pause_tests;

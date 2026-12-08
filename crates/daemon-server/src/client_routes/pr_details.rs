@@ -674,7 +674,6 @@ fn parse(id: &str, number: u64, view: &Value) -> Details {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use alondra_domain_rules::Apply as _;
     use super::{Details, PrDetails, hand_back_conflicts, parse};
@@ -1500,7 +1499,6 @@ mod tests {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod visible_projection_regression {
     use super::*;
 

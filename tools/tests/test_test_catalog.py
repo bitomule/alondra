@@ -10,7 +10,7 @@ catalog = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(catalog)
 
 ENGINE = "//crates/engine-sdk:engine_sdk_test"
-ROOT = "//crates/alondrad:codex_adoption_process_test"
+ROOT = "//crates/alondrad:alondrad_test"
 
 
 def rows(*lines):

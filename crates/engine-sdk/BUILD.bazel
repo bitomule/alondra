@@ -32,6 +32,7 @@ FIXTURES = [
     "src/engine_fixtures/orchestrator_tools.rs",
     "src/engine_fixtures/sdk_node_fixture.rs",
     "src/model_fixture/launch_fixture.rs",
+    "src/sdk_owner/antigravity_fixtures.rs",
     "src/sdk_owner/codex_fixtures.rs",
     "src/sdk_owner/fixtures.rs",
     "src/sdk_owner/untaken_fixtures.rs",
@@ -87,37 +88,6 @@ WHOLE_ENGINE_DEPS = [
     "//crates/engine-mcp:engine_mcp",
     "//crates/engine-worktrees:engine_worktrees",
 ]
-
-SDK_TEST_DATA = [
-    "//agent-host:alondra-antigravity-host",
-    "//agent-host:alondra-codex-host",
-    "//agent-host:alondra-host",
-    "//agent-host:alondra-codex-plan-legacy-fixture-host",
-    "//agent-host:codex-legacy-fixture",
-    "//agent-host:codex-model-double.py",
-    "//agent-host:fake-codex-mcp.py",
-    "//agent-host:fake-agy-acp.mjs",
-    "//agent-host:fake-codex.py",
-    "//agent-host:persistent-fake-claude.py",
-    "//agent-host:pinned_node",
-]
-
-SDK_TEST_ENV = {
-    "FIXTURE_ANTIGRAVITY_HOST": "$(rootpath //agent-host:alondra-antigravity-host)",
-    "FIXTURE_ANTIGRAVITY_NATIVE": "$(rootpath //agent-host:fake-agy-acp.mjs)",
-    "FIXTURE_NODE_RUNTIME": "$(rootpath //agent-host:pinned_node)",
-    "FIXTURE_CODEX_HOST": "$(rootpath //agent-host:alondra-codex-host)",
-    "FIXTURE_CODEX_LEGACY_HOST": "$(rootpath //agent-host:codex-legacy-fixture)",
-    "FIXTURE_CODEX_MCP_NATIVE": "$(rootpath //agent-host:fake-codex-mcp.py)",
-    "FIXTURE_CODEX_MODEL_DOUBLE": "$(rootpath //agent-host:codex-model-double.py)",
-    "FIXTURE_CODEX_NATIVE": "$(rootpath //agent-host:fake-codex.py)",
-    "FIXTURE_CODEX_PLAN_LEGACY_HOST": "$(rootpath //agent-host:alondra-codex-plan-legacy-fixture-host)",
-    "FIXTURE_HOST": "$(rootpath //agent-host:alondra-host)",
-    "FIXTURE_NATIVE": "$(rootpath //agent-host:persistent-fake-claude.py)",
-    "FIXTURE_NODE": "$(rootpath //agent-host:alondra-host)",
-    # Bazel test-setup resolves a relative HOME to this test's TEST_TMPDIR.
-    "HOME": ".",
-}
 
 SDK_TEST_COMPILE_DATA = [
     "//fixtures/client-v2",
@@ -188,35 +158,6 @@ incremental_rust_test(
     deps = ["//crates/domain-rules:domain_rules"] + all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_DEPS + [
         "//crates/provider-claude:claude_host_model",
         "//crates/provider-codex:codex_host_model",
-        "//crates/provider-codex:provider_codex",
-    ] + TEST_HOOKS_DEPS + WHOLE_ENGINE_DEPS,
-)
-
-# The tests that still need a real Agent SDK or Codex host, or a fake native Claude or Codex: the
-# same sources with the feature real-hosts, which compiles only them. The tests that start the real
-# daemon are //crates/alondrad:codex_adoption_process_test.
-low_opt_rust_test(
-    name = "engine_sdk_host_test",
-    size = "large",
-    srcs = glob(["src/**/*.rs"]) + ["//crates:test_support.rs", "//crates/daemon-engine:fixtures"],
-    compile_data = SDK_TEST_COMPILE_DATA,
-    crate_features = [
-        "real-hosts",
-        "whole-engine",
-    ],
-    crate_name = "alondra_engine_sdk",
-    crate_root = "src/lib.rs",
-    data = SDK_TEST_DATA,
-    edition = "2024",
-    env = SDK_TEST_ENV | {"TEST_EXECS": "e2e"},
-    tags = [
-        "e2e",
-        "manual",
-    ],
-    version = VERSION,
-    deps = ["//crates/domain-rules:domain_rules"] + all_crate_deps(normal = True, normal_dev = True) + WORKSPACE_DEPS + [
-        "//crates/agent-runtime:agent_runtime",
-        "//crates/provider-antigravity:provider_antigravity",
         "//crates/provider-codex:provider_codex",
     ] + TEST_HOOKS_DEPS + WHOLE_ENGINE_DEPS,
 )

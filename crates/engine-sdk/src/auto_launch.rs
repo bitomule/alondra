@@ -247,5 +247,4 @@ pub use crate::engine_fixtures::launches as fixtures;
 #[cfg(test)]
 #[cfg(feature = "whole-engine")]
 #[cfg(not(feature = "codex"))]
-#[cfg(not(feature = "real-hosts"))]
 mod tests;

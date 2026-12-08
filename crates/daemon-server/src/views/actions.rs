@@ -2302,7 +2302,6 @@ fn head_prefix(head: &str) -> &str {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use alondra_domain_rules::Apply as _;
     use crate::engine_tests::Kernel as _;

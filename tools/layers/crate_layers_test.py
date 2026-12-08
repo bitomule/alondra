@@ -27,9 +27,6 @@ TESTS_KEPT_APART = {
     "//crates/daemon-engine:daemon_engine_test": [
         "//crates/provider-antigravity:provider_antigravity",
     ],
-    "//crates/daemon-server:daemon_server_host_test": [
-        "//crates/provider-antigravity:provider_antigravity",
-    ],
     "//crates/daemon-server:daemon_server_test": [
         "//crates/agent-runtime:agent_runtime",
         "//crates/alondra:alondra",

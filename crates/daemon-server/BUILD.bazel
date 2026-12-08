@@ -109,50 +109,6 @@ incremental_rust_test(
     version = VERSION,
 )
 
-# The tests that still need a real Agent SDK host or a fake native Claude or Codex: the same sources
-# with the feature real-hosts, which compiles only them. No binary of the root is an input: the real
-# `alondra` and `alondrad` run in `//crates/alondrad:binary_smoke_test`.
-incremental_rust_test(
-    name = "daemon_server_host_test",
-    size = "medium",
-    compile_data = TEST_COMPILE_DATA,
-    srcs = TEST_SRCS,
-    crate_features = ["real-hosts"],
-    crate_name = "alondra_daemon_server",
-    crate_root = "src/lib.rs",
-    # Bazel test-setup resolves a relative HOME to this test's TEST_TMPDIR.
-    env = {
-        "HOME": ".",
-        # The host a release ships: Node, the SDK and the host in one executable, so every SDK test
-        # of the daemon runs the bytes Brew installs.
-        "FIXTURE_NODE": "$(rootpath //agent-host:alondra-host)",
-        "FIXTURE_HOST": "$(rootpath //agent-host:alondra-host)",
-        "FIXTURE_NATIVE": "$(rootpath //agent-host:persistent-fake-claude.py)",
-        "FIXTURE_CODEX_HOST": "$(rootpath //agent-host:alondra-codex-host)",
-        "FIXTURE_CODEX_LEGACY_HOST": "$(rootpath //agent-host:codex-legacy-fixture)",
-        "FIXTURE_CODEX_NATIVE": "$(rootpath //agent-host:fake-codex.py)",
-        "FIXTURE_CODEX_MODEL_DOUBLE": "$(rootpath //agent-host:codex-model-double.py)",
-        "FIXTURE_CODEX_MCP_NATIVE": "$(rootpath //agent-host:fake-codex-mcp.py)",
-        "TEST_EXECS": "$(rootpath //agent-host:alondra-host) /usr/bin/git /usr/bin/python3 tmpdir",
-    },
-    deps = ["//crates/domain-rules:domain_rules"] + TEST_DEPS + ["//crates/agent-runtime:agent_runtime"],
-    data = [
-        "//agent-host:persistent-fake-claude.py",
-        "//agent-host:alondra-host",
-        "//agent-host:alondra-codex-host",
-        "//agent-host:codex-legacy-fixture",
-        "//agent-host:fake-codex.py",
-        "//agent-host:codex-model-double.py",
-        "//agent-host:fake-codex-mcp.py",
-        "//fixtures/client-v2",
-        "//fixtures/views:all",
-        "//fixtures/views:routes",
-    ],
-    edition = "2024",
-    rustc_flags = TEST_RUSTC_FLAGS,
-    version = VERSION,
-)
-
 rust_inputs_test(
     name = "production_inputs_test",
     size = "small",
@@ -181,7 +137,7 @@ rust_inputs_test(
         size = "small",
         target_under_test = ":" + target,
     )
-    for target in ["daemon_server_test", "daemon_server_host_test"]
+    for target in ["daemon_server_test"]
 ]
 
 exports_files(["BUILD.bazel", "Cargo.toml"], visibility = ["//crates:__pkg__"])

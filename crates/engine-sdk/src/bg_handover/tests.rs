@@ -107,7 +107,6 @@ impl World {
     /// starts and the user's Claude Code is found on the PATH, here the `claude` the model plays.
     /// Its first `claude --version` fails, as one that does not answer in time on a busy Mac: the
     /// admission that asked it fails and the move stays at its step.
-    #[cfg(not(feature = "real-hosts"))]
     fn installed() -> Self {
         let world = Self::with(|home, backend| {
             let bin = home.join("bin");
@@ -294,7 +293,6 @@ async fn assert_moved(world: &World) {
 // A move an earlier release planned goes on to its end: its claude --bg process is stopped, its
 // exit is seen by the process's identity, and the SDK resumes its same session with the answer as
 // the first input. No new move is planned: a node without one stays.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_journaled_move_resumes_the_same_claude_session_with_its_input() {
     let world = World::new();
@@ -314,7 +312,6 @@ async fn a_journaled_move_resumes_the_same_claude_session_with_its_input() {
 // On a release with no configuration file, a move the daemon's death cut after its admission is
 // finished by the daemon that comes back, on the host the release installed and the user's Claude
 // Code found on the PATH, as every Mac that upgrades has them.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_move_cut_after_its_admission_starts_the_host_and_claude_code_a_release_installed() {
     let mut world = World::installed();
@@ -332,7 +329,6 @@ async fn a_move_cut_after_its_admission_starts_the_host_and_claude_code_a_releas
 // A daemon that dies right after any step of a move comes back and goes on from the step it
 // recorded: the claude --bg process is stopped once, Claude starts once with the same session and
 // the answer reaches it once.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_crash_after_each_step_of_the_move_goes_on_from_that_step_and_repeats_nothing() {
     for step in [HandoverStep::Planned, HandoverStep::BgStopped, HandoverStep::SdkAdmitted] {
@@ -355,7 +351,6 @@ async fn a_crash_after_each_step_of_the_move_goes_on_from_that_step_and_repeats_
 
 // `claude stop` can answer before the process exited: the SDK takes the session only once the
 // process is seen gone by its identity, never while the claude --bg process still runs.
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn the_sdk_takes_the_session_only_once_the_claude_bg_process_has_exited() {
     let world = World::new();
@@ -377,7 +372,6 @@ proptest::proptest! {
 
     /// Whatever step the daemon dies at and however often `claude stop` answers early, the task
     /// never has its claude --bg process and its SDK host alive at once, and the move ends.
-    #[cfg(not(feature = "real-hosts"))]
     #[test]
     fn a_task_never_has_two_live_owners(crash in proptest::option::of(0..3usize), early in 0..3usize) {
         tokio::runtime::Runtime::new().unwrap().block_on(async {

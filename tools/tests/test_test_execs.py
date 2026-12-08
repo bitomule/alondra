@@ -22,10 +22,10 @@ class Repository(unittest.TestCase):
         tests = test_execs.read_tests(ROOT / test_execs.RULES)
         self.assertEqual(test_execs.check(tests, ROOT), [])
 
-    def test_only_the_release_only_tests_turn_the_guard_off(self):
+    def test_no_test_of_the_default_run_turns_the_guard_off_as_an_end_to_end_test(self):
         tests = test_execs.read_tests(ROOT / test_execs.RULES)
         off = sorted(label for label, test in tests.items() if test["execs"] == test_execs.E2E)
-        self.assertEqual(off, ["//crates/alondrad:codex_adoption_process_test", "//crates/engine-sdk:engine_sdk_host_test"])
+        self.assertEqual(off, [])
 
 
 class Entries(unittest.TestCase):

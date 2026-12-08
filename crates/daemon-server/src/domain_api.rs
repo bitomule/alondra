@@ -1314,7 +1314,6 @@ fn store_error(error: StoreError) -> Response {
     }
 }
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod tests {
     use crate::engine_tests::Kernel as _;
     use super::*;
@@ -2401,7 +2400,6 @@ mod tests {
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 mod domain_encrypted_tests {
     use super::*;
     use crate::auth::Auth;

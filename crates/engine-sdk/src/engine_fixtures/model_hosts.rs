@@ -1,7 +1,6 @@
 //! The hosts of `owner::Slice` played by the Claude host model, and with the feature codex by the
-//! Codex host model too, which every test crate that compiles these fixtures without the feature
-//! real-hosts names in `crate::engine_tests::SliceHosts`. It builds on the launches of
-//! `crate::model_fixture`.
+//! Codex host model too, which every test crate that compiles these fixtures names in
+//! `crate::engine_tests::SliceHosts`. It builds on the launches of `crate::model_fixture`.
 use crate::model_fixture::{Models, capture_of, model_backend};
 #[cfg(feature = "codex")]
 use crate::model_fixture::{model_file, untroubled};

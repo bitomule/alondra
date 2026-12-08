@@ -331,6 +331,5 @@ fn account_part(provider: Provider, line: &AccountLine, lang: Lang, now: Millis)
 }
 
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 #[path = "usage_gauge_tests.rs"]
 pub(super) mod tests;

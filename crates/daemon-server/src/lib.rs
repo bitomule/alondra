@@ -133,7 +133,6 @@ mod engine_tests;
 /// The SDK's launches on the doubled hosts the host models play, which the engine's fixtures name
 /// `crate::model_fixture` as in the SDK's crate.
 #[cfg(test)]
-#[cfg(not(feature = "real-hosts"))]
 #[path = "../../engine-sdk/src/model_fixture/launch_fixture.rs"]
 mod model_fixture;
 

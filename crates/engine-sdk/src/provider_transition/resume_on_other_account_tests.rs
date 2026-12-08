@@ -46,7 +46,6 @@ async fn advance_until_done(world: &World) -> Phase {
     panic!("the move never ended")
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // spec: usage-hold.move-to-another-account/restart-in-the-middle-starts-once
 #[tokio::test]
 async fn a_held_task_resumed_elsewhere_starts_once_in_its_session_after_a_restart_at_every_step() {
@@ -131,7 +130,6 @@ async fn stays_on_work(world: &World) {
     assert_eq!(state.task_account(&TASK.into()), work());
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // spec: usage-hold.move-to-another-account/moves-when-the-cache-expires-before-the-reset
 #[tokio::test]
 async fn a_held_task_whose_cache_expires_before_a_reset_days_away_goes_on_on_the_account_with_room() {
@@ -141,7 +139,6 @@ async fn a_held_task_whose_cache_expires_before_a_reset_days_away_goes_on_on_the
     goes_on_on_default(&world, &session).await;
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // spec: usage-hold.move-to-another-account/unknown-reset-moves
 #[tokio::test]
 async fn a_held_task_whose_reset_nobody_knows_goes_on_on_the_account_with_room() {
@@ -157,7 +154,6 @@ async fn a_held_task_whose_reset_nobody_knows_goes_on_on_the_account_with_room()
     goes_on_on_default(&world, &session).await;
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // spec: usage-hold.move-to-another-account/room-later-moves-on-the-reading
 #[tokio::test]
 async fn a_held_task_waits_until_a_reading_shows_another_account_with_room() {
@@ -169,7 +165,6 @@ async fn a_held_task_waits_until_a_reading_shows_another_account_with_room() {
     goes_on_on_default(&world, &session).await;
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // spec: usage-hold.move-to-another-account/pinned-account-waits
 #[tokio::test]
 async fn a_held_task_the_user_pinned_to_its_account_waits_on_it() {
@@ -178,7 +173,6 @@ async fn a_held_task_the_user_pinned_to_its_account_waits_on_it() {
     stays_on_work(&world).await;
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // spec: usage-hold.move-to-another-account/pinned-model-not-offered-waits
 #[tokio::test]
 async fn a_held_task_pinned_to_a_model_the_other_account_does_not_offer_waits() {
@@ -193,7 +187,6 @@ async fn a_held_task_pinned_to_a_model_the_other_account_does_not_offer_waits() 
     assert!(world.domain.state().unwrap().tasks[&TaskId::from(TASK)].pending_selection.is_some(), "once the other account offers the pinned model, the task goes on there");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // spec: usage-hold.move-to-another-account/separate-conversations-wait
 #[tokio::test]
 async fn a_held_task_waits_when_the_other_account_does_not_read_its_conversations() {
@@ -205,7 +198,6 @@ async fn a_held_task_waits_when_the_other_account_does_not_read_its_conversation
     assert!(world.prompts().iter().all(|prompt| prompt != MOVED_ON), "no new conversation starts for it");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 // spec: usage-hold.move-to-another-account/moving-off-waits
 // spec: usage-hold.move-to-another-account/moving-off-resumed-waits
 #[tokio::test]
@@ -224,7 +216,6 @@ async fn with_moving_a_node_off_a_held_or_resumed_task_waits_on_its_account() {
     assert!(world.domain.state().unwrap().tasks[&TaskId::from(TASK)].pending_selection.is_some(), "once the user turns moving on, the task goes on on the account with room");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 async fn no_card_asks_to_relaunch(world: &World) {
     within("the start pass", crate::start_retries::react(&*world.domain, &world.home)).await.unwrap();
     let state = world.domain.state().unwrap();
@@ -233,7 +224,6 @@ async fn no_card_asks_to_relaunch(world: &World) {
     assert!(state.open_start_problem(&TASK.into()).is_none(), "no card asks to relaunch or cancel the task");
 }
 
-#[cfg(not(feature = "real-hosts"))]
 #[tokio::test]
 async fn a_restart_while_a_moved_task_waits_for_a_slot_keeps_it_waiting_without_a_card() {
     let mut world = within("the held task", World::new()).await;
@@ -252,7 +242,6 @@ async fn a_restart_while_a_moved_task_waits_for_a_slot_keeps_it_waiting_without_
     assert_eq!(world.domain.state().unwrap().task_account(&TASK.into()), AccountId::default_account());
 }
 
-#[cfg(not(feature = "real-hosts"))]
 fn no_card_asks_to_relaunch_after_start(world: &World) {
     assert!(world.domain.state().unwrap().open_start_problem(&TASK.into()).is_none(), "no card about the task");
 }
