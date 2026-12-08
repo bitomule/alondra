@@ -2159,7 +2159,12 @@ impl Driver {
         for observation in self.sealed().observations {
             self.domain.before_acknowledge();
             match self.worker.acknowledge(&observation) {
-                Err(error) if !self.settling => return Err(adapter("acknowledging the observation")(error)),
+                Err(error) if !self.settling => {
+                    if matches!(error, AdapterError::Disconnected | AdapterError::Unreachable(_)) {
+                        self.host_closed = true;
+                    }
+                    return Err(adapter("acknowledging the observation")(error));
+                }
                 _ => {}
             }
         }

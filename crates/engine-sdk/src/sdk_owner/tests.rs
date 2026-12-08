@@ -2327,6 +2327,8 @@ fn connected_to(path: &Path) -> libc::c_int {
 // Before, the owner took a host whose exit it could not see yet as alive, detached, and the task
 // stayed «working» until the daemon restarted. Here the host closes its end and lives on, which
 // orders the two facts with no clock: the connection fails first, the host ends only when stopped.
+// The connection fails while the owner holds an event the host wrote before it closed: the
+// acknowledgement of that event finds the connection gone, and ends the host as a failed read does.
 #[test]
 fn a_host_whose_connection_fails_before_its_exit_is_seen_is_replaced() {
     let slice = Slice::new();
@@ -2334,9 +2336,22 @@ fn a_host_whose_connection_fails_before_its_exit_is_seen_is_replaced() {
     slice.until_working(&mut driver);
     let session = slice.starts()[0]["session"].as_str().unwrap().to_owned();
     let socket = connected_to(&slice.backend.state_root.join(&driver.agent().0).join("s"));
-    // SAFETY: four bytes from a live array to a descriptor the driver keeps open.
-    assert_eq!(unsafe { libc::write(socket, [0u8; 4].as_ptr().cast(), 4) }, 4, "a frame of no length, which the host refuses by closing");
-    while driver.observe().is_ok() {}
+    assert!(driver.worker.request_state("report:connection-fails").unwrap(), "the host reports its state as an event");
+    let mut closed = false;
+    slice.domain.on_acknowledge(move || {
+        if std::mem::replace(&mut closed, true) {
+            return;
+        }
+        // SAFETY: four bytes from a live array to a descriptor the driver keeps open. Frames of no
+        // length, which the host refuses by closing, until a write finds its end closed.
+        while unsafe { libc::write(socket, [0u8; 4].as_ptr().cast(), 4) } == 4 {}
+    });
+    let failed = loop {
+        if let Err(failed) = driver.observe() {
+            break failed;
+        }
+    };
+    assert!(failed.to_string().starts_with("acknowledging the observation"), "the acknowledgement found the connection gone: {failed}");
     assert!(!driver.worker.host_exited(), "the read failed while the host's exit was not observable");
     assert!(driver.host_to_replace(), "the failed connection ends the host for its owner");
     let mut resumed = driver.replace_ended_host(&slice.backend, Some(&slice.plugin)).unwrap();
