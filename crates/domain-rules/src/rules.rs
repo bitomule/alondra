@@ -2265,7 +2265,7 @@ pub(crate) fn apply(
                     documents: BTreeMap::new(),
                     archived: false,
                     model: None,
-                    waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
+                    waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: *priority, paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: continues.clone(), worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, account: None, allowed: Default::default(), project: launch.as_ref().and_then(|launch| launch.project.clone()),
                 },
             );
             domain.dependency_graph()?;
@@ -4183,6 +4183,16 @@ pub(crate) fn apply(
                 nonempty(code)?;
             }
             domain.record_turn_boundary(task_id, *generation, turn, failure.as_ref(), failed.as_deref(), effects, lifecycles)?;
+        }
+        Command::RecordNativeCut { task_id, generation, turn, cut, at } => {
+            system(actor)?;
+            domain.task(task_id)?;
+            nonempty(turn)?;
+            domain.record_native_cut(task_id, *generation, turn, cut, *at, effects, lifecycles)?;
+        }
+        Command::RetryNativeTurns { now } => {
+            system(actor)?;
+            domain.retry_due_native_turns(*now, lifecycles)?;
         }
         Command::RecordClaudeHold { task_id, generation, failure } => {
             system(actor)?;

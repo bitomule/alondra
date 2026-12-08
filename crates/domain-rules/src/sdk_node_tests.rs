@@ -108,6 +108,10 @@ pub(super) enum Act {
     Interrupt,
     /// The user sends the delivery back.
     SendBack,
+    /// Codex cuts the turn by itself: unexplained, its reviewer, or a failure that passes.
+    Cut(u8),
+    /// The clock looks at the waits after failures that pass a minute later.
+    RetryDue,
 }
 
 pub(super) fn act() -> impl Strategy<Value = Act> {
@@ -120,6 +124,8 @@ pub(super) fn act() -> impl Strategy<Value = Act> {
         1 => Just(Act::HostEnded),
         1 => Just(Act::Interrupt),
         1 => Just(Act::SendBack),
+        2 => (0u8..3).prop_map(Act::Cut),
+        1 => Just(Act::RetryDue),
     ]
 }
 
@@ -154,6 +160,20 @@ pub(super) fn perform(s: &mut DomainState, act: &Act, n: usize) {
             exec(s, Actor::System, Command::RecordHostEnded { task_id: SDK.into(), generation, resumes: false, by_alondra: false, ended_work: vec![] }).map(drop)
         }
         Act::Interrupt => exec(s, Actor::System, Command::InterruptTurn { agent_id: NODE.into() }).map(drop),
+        Act::Cut(kind) => {
+            let Ok(generation) = s.lifecycle_of(&SDK.into()).map(|lifecycle| lifecycle.generation()) else { return };
+            let turn = s.lifecycle_journal[&TaskId::from(SDK)].iter().rev().find_map(|record| match record {
+                LifecycleRecord::TurnStarted { turn, .. } => Some(turn.clone()),
+                _ => None,
+            }).unwrap_or_else(|| "turn-none".into());
+            let cut = match kind {
+                0 => NativeCut::Unexplained,
+                1 => NativeCut::Reviewer { denied: vec!["make deploy".into()] },
+                _ => NativeCut::Transient { code: "serverOverloaded".into() },
+            };
+            exec(s, Actor::System, Command::RecordNativeCut { task_id: SDK.into(), generation, turn, cut, at }).map(drop)
+        }
+        Act::RetryDue => exec(s, Actor::System, Command::RetryNativeTurns { now: at + 60_000 }).map(drop),
     };
 }
 

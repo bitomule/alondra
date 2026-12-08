@@ -149,7 +149,7 @@ fn scheduled_request_task(request_id: &str, task_id: &str) -> (Request, Task) {
         documents: BTreeMap::new(),
         archived: false,
         model: None,
-        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, account: None, allowed: Default::default(), project: None,
+        waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: WrapUp::default(), priority: Default::default(), paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, account: None, allowed: Default::default(), project: None,
     };
     (request, task)
 }
@@ -3299,9 +3299,11 @@ fn variant_index(c: &Command) -> usize {
         Command::RecordOwnerEnded { .. } => 166,
         Command::RecordForceUnapplied { .. } => 167,
         Command::RecordProviderIdle { .. } => 168,
+        Command::RecordNativeCut { .. } => 169,
+        Command::RetryNativeTurns { .. } => 170,
     }
 }
-const COMMAND_KINDS: usize = 169;
+const COMMAND_KINDS: usize = 171;
 /// Every command kind naming the given ids. The flag marks commands that only
 /// create a fresh entity and therefore may succeed with an unknown id.
 fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
@@ -3478,6 +3480,8 @@ fn commands_naming(ids: &Ids) -> Vec<(Command, bool)> {
         (Command::RecordAccountPolicyRefused { provider: alondra_core::accounts::Provider::Codex, account: alondra_core::accounts::AccountId::default_account() }, false),
         (Command::RecordHostEnded { task_id: ids.task.into(), generation: 1, resumes: false, ended_work: vec![], by_alondra: false }, false),
         (Command::RecordClaudeHold { task_id: ids.task.into(), generation: 1, failure: SdkApiFailure { error: "rate_limit".into(), status: Some(429), resets_at: None, ..Default::default() } }, false),
+        (Command::RecordNativeCut { task_id: ids.task.into(), generation: 1, turn: "turn".into(), cut: NativeCut::Unexplained, at: 0 }, false),
+        (Command::RetryNativeTurns { now: 0 }, true),
         (Command::RecordHostReleased { task_id: ids.task.into(), generation: 1 }, false),
         (Command::RecordHostRetaken { task_id: ids.task.into(), generation: 1 }, false),
         (Command::RecordUnappliedEvidence { task_id: ids.task.into(), generation: 1, evidence: UnappliedEvidence::TurnEnd }, false),

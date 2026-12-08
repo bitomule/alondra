@@ -1221,6 +1221,7 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::AdmitExecution { task_id, .. }
         | Command::RecordRuntimeFacts { task_id, .. }
         | Command::RecordTurnBoundary { task_id, .. }
+        | Command::RecordNativeCut { task_id, .. }
         | Command::RecordClaudeHold { task_id, .. }
         | Command::RecordHostEnded { task_id, .. }
         | Command::RecordHostReleased { task_id, .. }
@@ -1372,7 +1373,8 @@ fn command_task(state: &DomainState, command: &Command) -> Option<TaskId> {
         | Command::RecordImplementerTrial { .. }
         | Command::SetModelProfile { .. }
         | Command::SetMergeMethod { .. }
-        | Command::SetBranchUpdate { .. } => None,
+        | Command::SetBranchUpdate { .. }
+        | Command::RetryNativeTurns { .. } => None,
     }
 }
 fn interaction_task(state: &DomainState, id: &InteractionId) -> Option<TaskId> {

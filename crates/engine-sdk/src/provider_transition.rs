@@ -98,6 +98,19 @@ pub fn request_move(domain:&dyn Runtime,actor:&Actor,task:&TaskId,account:Accoun
     Ok(json!({"task_id":task,"transition":id,"status":"pending"}))
 }
 
+/// Moves the task to the Claude account the user's distribution picks, when it can take the task,
+/// or else to the first one that can.
+pub fn request_move_to_claude(domain:&dyn Runtime,home:&std::path::Path,actor:&Actor,task:&TaskId,expected_selection:&str,authorize:impl FnOnce()->Result<(),DomainError>)->Result<Value,DomainError>{
+    use alondra_core::accounts::Provider;
+    let state=domain.state();
+    let takes=|account:&alondra_core::accounts::AccountId|state.move_task_action(task,AccountKey::new(Provider::Claude,account.clone())).enabled;
+    let takers:Vec<_>=state.accounts.iter().filter(|account|account.provider==Provider::Claude&&takes(&account.id)).map(|account|account.id.clone()).collect();
+    let account=domain.engine().choose_account(home,clock::now_millis()).filter(|chosen|takers.contains(chosen))
+        .or_else(||takers.first().cloned())
+        .ok_or_else(||DomainError::new("no_account","No Claude account can take this task: connect one or sign in to it"))?;
+    request_move(domain,actor,task,AccountKey::new(Provider::Claude,account),expected_selection,authorize)
+}
+
 /// Moves the task to `account` of its provider in its own native session: its execution ends and
 /// one on `account` resumes that session, with no summary of the task. Alondra asks it, so the
 /// account the task moves to is not one the user chose.

@@ -733,6 +733,17 @@ pub enum Command {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         failed: Option<String>,
     },
+    /// Codex cut the root turn `turn` of the Task's SDK execution of `generation` at `at`, for
+    /// `cut`, without Alondra knowing it asked for that.
+    RecordNativeCut {
+        task_id: TaskId,
+        generation: u64,
+        turn: String,
+        cut: NativeCut,
+        at: Millis,
+    },
+    /// The waits after a failure that passes that are over at `now` end: their tasks go on.
+    RetryNativeTurns { now: Millis },
     /// The API error `failure` ended a turn of the Task's SDK execution of `generation`, and the
     /// lifecycle refused to record that end: the wait the error asks for (a sign-in, the API, the
     /// usage limit) stands all the same. An error no wait answers, and a Task already waiting,

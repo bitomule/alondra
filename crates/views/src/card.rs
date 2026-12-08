@@ -1332,6 +1332,16 @@ fn turn_ended_text(interaction: &Interaction, domain: &DomainState, lang: Lang) 
             "Codex reports that this request exceeds the model's context window. Compact this session or reduce the next input before explicitly continuing. Model changes use this node's supported controls on the same account.",
             "Codex indica que esta solicitud supera la ventana de contexto del modelo. Compacta esta sesión o reduce la siguiente entrada antes de continuar expresamente. Los cambios de modelo usan los controles compatibles de este nodo con la misma cuenta.").into()));
     }
+    if interaction.card.why == alondra_domain_model::NATIVE_CUT_AGAIN_WHY {
+        return Some((t!(lang, "Codex cut the turn 3 times", "Codex ha cortado el turno 3 veces").into(), t!(lang,
+            "Codex stopped this task's turn by itself 3 times in 10 minutes without saying why, after Alondra sent it on twice.",
+            "Codex ha parado el turno de esta tarea por su cuenta 3 veces en 10 minutos sin decir por qué, después de que Alondra lo reanudara dos veces.").into()));
+    }
+    if interaction.card.why == alondra_domain_model::NATIVE_KEEPS_FAILING_WHY {
+        return Some((t!(lang, "Codex keeps failing", "Codex sigue fallando").into(), t!(lang,
+            "Codex's servers or the connection to them kept failing, after Alondra tried this task's turn again 5 times.",
+            "Los servidores de Codex o la conexión con ellos han seguido fallando, después de que Alondra reintentara el turno de esta tarea 5 veces.").into()));
+    }
     if interaction.card.why == alondra_domain_model::NATIVE_FAILED_WHY {
         let code = interaction.card.effective_title().split('`').nth(1)?;
         let need = tf!(lang, "Codex's turn ended with an error (`{code}`): tell it how to go on",
@@ -1644,6 +1654,14 @@ fn fixed_option_text(interaction: &Interaction, option: &QuestionOption, lang: L
             t!(lang, "Carry on", "Que siga"),
             Some(t!(lang, "It goes on with its task and asks you through a card when it needs you",
                 "Sigue con su tarea y te pregunta con una tarjeta cuando te necesite")),
+        ),
+        (alondra_domain_model::CODEX_AGAIN, alondra_domain_model::CODEX_AGAIN_LABEL) => (
+            t!(lang, "Carry on", "Seguir"),
+            Some(t!(lang, "Codex tries the turn once more", "Codex intenta el turno una vez más")),
+        ),
+        (alondra_domain_model::MOVE_TO_CLAUDE, alondra_domain_model::MOVE_TO_CLAUDE_LABEL) => (
+            t!(lang, "Move to Claude", "Pasar a Claude"),
+            Some(t!(lang, "The task goes on with a Claude account, from its record", "La tarea sigue con una cuenta de Claude, desde su historial")),
         ),
         (alondra_domain_model::RETAKE, alondra_domain_model::RETAKE_LABEL) => (
             t!(lang, "Try again", "Reintentar"),

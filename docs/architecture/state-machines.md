@@ -1450,6 +1450,30 @@ truth = ["sqlite:lifecycle_events"]
 - **Time decides nothing**: a journal is released by the phase of its task, never by age.
 - **Review** (`state-machines-review.md`): one truth (`lifecycle_events`); two states and the moves above; the way out is the read-back, and a journal is released only where there is a store to read it back from; the count check refuses a stale read; a restart releases again; concurrency as above; no timer.
 
+### M-LIFE-21 · Turns Codex cut by itself (`NativeRetries`)
+
+```toml state-machine
+id = "M-LIFE-21"
+code = ["crates/domain-model/src/lifecycle/native_cut.rs::NativeRetries", "crates/domain-model/src/lifecycle/native_cut.rs::NativeCut", "crates/domain-model/src/lifecycle/native_cut.rs::record_native_cut", "crates/domain-model/src/lifecycle/native_cut.rs::retry_due_native_turns", "crates/provider-codex/src/normalizer.rs::interrupted_outcome", "crates/provider-codex/src/normalizer.rs::transient_failure", "crates/engine-sdk/src/snooze_clock.rs::retry_due"]
+truth = ["sqlite:task_native_retries"]
+```
+
+- **Kind**: explicit, per task, beside its lifecycle (M-LIFE-1). `Task::native_retries` holds `cuts` (when each unexplained cut was sent on), `failures` (failures that pass sent on in a row) and `due` (when the turn the last of them ended goes on); `None` when all three are empty.
+- **What decides the cause**: the Codex normalizer reads only typed events, never Codex's text. A `turn/completed` with status `interrupted` after a `guardianWarning` of that thread's open turn, or with `codexErrorInfo` `tooManyDenials`, is `TurnOutcome::ReviewerStopped` with the actions that `item/autoApprovalReview/completed` (status `denied` or `aborted`) and `item/completed` (status `declined`) refused in that turn, at most 16, each clipped to 200 characters (`interrupted_outcome`, `reviewed_action`, `declined_item`). Any other `interrupted` is `TurnOutcome::Interrupted`. A `failed` turn whose `codexErrorInfo` is `serverOverloaded`, or `httpConnectionFailed`, `responseStreamConnectionFailed`, `responseStreamDisconnected` or `responseTooManyFailedAttempts` with no HTTP status or one that is not a 4xx other than 408, is `TurnOutcome::Transient` (`transient_failure`); 429 and the other 4xx stay ordinary failures. The store's owner records each of the three, for a Codex execution only, as `RecordNativeCut` instead of `RecordTurnBoundary` (`store-sqlite/src/owner.rs`).
+- **Moves** (`record_native_cut`, at the command's `at`):
+  - a cut Alondra or the user asked for (`interrupted(journal, turn)`) that is not transient → an ordinary `TurnEnd::Interrupted`, nothing counted;
+  - `Reviewer` → the turn ends interrupted and the node is told which actions were refused (`reviewer_stopped`); nothing counted, no card;
+  - `Unexplained` with fewer than `CUT_RETRIES` (2) cuts in the last `CUT_WINDOW` (10 min) → the cut is counted and the node is told `CUT_AGAIN` in the same thread; otherwise → `TurnEnd::NativeCutAgain`, the card «Codex cut the turn 3 times»;
+  - `Transient` with fewer than `TRANSIENT_RETRIES` (5) failures in a row → `failures + 1`, `due = at + transient_wait(failures)` (2 s doubling up to 30 s); otherwise → `TurnEnd::NativeKeepsFailing`, the card «Codex keeps failing»;
+  - `RetryNativeTurns{now}` (`retry_due_native_turns`) → every task whose `due <= now` clears `due` and, when its lifecycle still awaits an instruction, is told `FAILED_AGAIN`;
+  - a turn that ends without failure (`record_turn_boundary`) → `failures = 0`, `due = None`.
+- **The card**: `SystemCard::TurnEnded`, kind Decide, options `codex_again` («Carry on», which answers as `CARRY_ON` with the counters kept, so it is one more try) and, when the task has no pending selection and a Claude account is signed in, `move_to_claude` («Move to Claude», which the daemon turns into a move of the task to the Claude account the user's distribution picks among those that can take it, `provider_transition::request_move_to_claude`).
+- **What the user sees**: while `due` is set and the lifecycle awaits an instruction, the task reads `Situation::Waiting(WaitsFor::ProviderApi)` («Codex API · retries by itself»), never paused; a pause card on the task reads paused, and its resume carries the task on.
+- **No state without a way out**: `due` always has a time and the snooze clock (`engine-sdk/src/snooze_clock.rs`) wakes at `min(next_snoozed_until, next_native_retry)` and runs `RetryNativeTurns`; a message the user sends during the wait takes the turn's place; `cuts` older than the window stop counting; the cards have the way out of every turn-ended card. Property test: `a_task_never_waits_on_its_provider_without_something_that_ends_the_wait`.
+- **Persistence and restart**: the table `task_native_retries` (task id, JSON), written with the task (`store-sqlite/src/provider_accounts.rs`); after a restart the clock reads `due` again and a past one runs at once.
+- **Concurrency**: only system commands change it (`RecordNativeCut`, `RetryNativeTurns`), each through the domain's single command path.
+- **Time**: `CUT_WINDOW`, `FIRST_WAIT` and `LONGEST_WAIT` decide state, through times the commands carry; the domain reads no clock.
+
 ### M-STORE-15 · Saved tool outputs of ended tasks (`task_context_items`)
 
 ```toml state-machine
@@ -2406,6 +2430,24 @@ that fix the design), `crates/engine-admission/src/disk_peaks.rs`, `crates/engin
 and port moves (#298, #300, #363, #366, #406, #434, #445, #447, #478, #496), with no earlier fix for what follows.
 
 ```toml timers
+[[timer]]
+name = "CUT_WINDOW"
+where = "crates/domain-model/src/lifecycle/native_cut.rs"
+decides = "state"
+machine = "M-LIFE-21"
+triggers = "the window in which a task's turns Codex cut without saying why count towards the 2 Alondra sends on before asking the user (M-LIFE-21)"
+[[timer]]
+name = "FIRST_WAIT"
+where = "crates/domain-model/src/lifecycle/native_cut.rs"
+decides = "state"
+machine = "M-LIFE-21"
+triggers = "the wait before the first try of a turn Codex gave up on for a failure that passes, doubled on each one in a row (M-LIFE-21)"
+[[timer]]
+name = "LONGEST_WAIT"
+where = "crates/domain-model/src/lifecycle/native_cut.rs"
+decides = "state"
+machine = "M-LIFE-21"
+triggers = "the longest wait before another try of a turn Codex gave up on for a failure that passes (M-LIFE-21)"
 [[timer]]
 name = "UNTIMED_FIRST_WAIT"
 where = "crates/engine-ports/src/github_limit.rs"

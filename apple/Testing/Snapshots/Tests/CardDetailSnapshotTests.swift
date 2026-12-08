@@ -200,6 +200,16 @@ final class CardDetailSnapshotTests: XCTestCase {
         assertDetail(store, language: .spanish)
     }
 
+    func test_codexCutTheTurnThreeTimes() throws {
+        let store = ScreenStores.cardDetail(try Fixtures.document("card-codex-cut") { _ in })
+        assertDetail(store)
+    }
+
+    func test_codexCutTheTurnThreeTimes_es() throws {
+        let store = ScreenStores.cardDetail(try Fixtures.document("card-codex-cut-es") { _ in })
+        assertDetail(store, language: .spanish)
+    }
+
     // MARK: How a request of the user ended, written by Alondra
 
     func test_outcomeAnswer() throws {

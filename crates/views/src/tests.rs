@@ -88,7 +88,7 @@ fn fixture() -> DomainState {
             documents: BTreeMap::new(),
             archived: false,
             model: None,
-            waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, account: None, allowed: Default::default(), project: None,
+            waiting_for_tasks: Default::default(), ended_task_waits: Default::default(), delivered_dependencies: Default::default(), blocks: Default::default(), verdict: None, review_rounds: 0, wrap_up: Default::default(), priority: Default::default(), paused_in_queue: None, ending: None, stalls: 0, stall_closing: None, open_pr: None, released: None, stages: Default::default(), specs: Default::default(), validation: Default::default(), continues: None, worktrees: Default::default(), provider: Default::default(), selection: None, pending_selection: None, move_refused: None, fresh_session: None, native_retries: None, account: None, allowed: Default::default(), project: None,
         },
     );
     for (index, kind) in ["question", "information", "delivery"].iter().enumerate() {
@@ -7106,6 +7106,52 @@ fn know_command_state() -> DomainState {
     interaction.card.title = None;
     interaction.body = TRUST_COMMAND_BODY.into();
     state
+}
+
+const CODEX_CUT_CARD: &str = "a98d034b-249e-4487-a89b-57de38c26372";
+const CODEX_CUT_CASES: [(&str, Client, Lang); 6] = [
+    ("card-codex-cut.json", Client::Ios, Lang::En),
+    ("card-codex-cut-es.json", Client::Ios, Lang::Es),
+    ("card-codex-cut-mac.json", Client::Mac, Lang::En),
+    ("card-codex-cut-es-mac.json", Client::Mac, Lang::Es),
+    ("card-codex-cut-tui.json", Client::Tui, Lang::En),
+    ("card-codex-cut-es-tui.json", Client::Tui, Lang::Es),
+];
+
+/// The card a task shows once Codex cut its turn a third time in ten minutes, with a Claude
+/// account that can take the task over.
+fn codex_cut_state() -> DomainState {
+    use alondra_domain_model::{CODEX_AGAIN, CODEX_AGAIN_LABEL, CODEX_AGAIN_MEANS, MOVE_TO_CLAUDE, MOVE_TO_CLAUDE_LABEL, MOVE_TO_CLAUDE_MEANS, NATIVE_CUT_AGAIN_WHY};
+    let mut state = golden_fixture();
+    let interaction = state.interactions.get_mut(&CODEX_CUT_CARD.into()).unwrap();
+    interaction.author = Author::System;
+    interaction.system_card = Some(alondra_domain_model::SystemCard::TurnEnded);
+    interaction.card = spec(alondra_domain_model::CardKind::Decide, "Codex cut the turn 3 times", NATIVE_CUT_AGAIN_WHY);
+    interaction.body = "Codex cut the turn 3 times".into();
+    interaction.payload = InteractionPayload::Question {
+        options: vec![
+            QuestionOption { id: CODEX_AGAIN.into(), label: CODEX_AGAIN_LABEL.into(), description: Some(CODEX_AGAIN_MEANS.into()) },
+            QuestionOption { id: MOVE_TO_CLAUDE.into(), label: MOVE_TO_CLAUDE_LABEL.into(), description: Some(MOVE_TO_CLAUDE_MEANS.into()) },
+        ],
+        answer: None,
+    };
+    state
+}
+
+#[test]
+fn codex_cut_cards_match_goldens() {
+    let state = codex_cut_state();
+    for ((filename, client, lang), expected) in CODEX_CUT_CASES.into_iter().zip([
+        include_str!("../../../fixtures/views/cards/card-codex-cut.json"),
+        include_str!("../../../fixtures/views/cards/card-codex-cut-es.json"),
+        include_str!("../../../fixtures/views/cards/card-codex-cut-mac.json"),
+        include_str!("../../../fixtures/views/cards/card-codex-cut-es-mac.json"),
+        include_str!("../../../fixtures/views/cards/card-codex-cut-tui.json"),
+        include_str!("../../../fixtures/views/cards/card-codex-cut-es-tui.json"),
+    ]) {
+        let actual = render(&state, &golden_live(), client, lang, &format!("card:{CODEX_CUT_CARD}"), "2026-09-30T10:00:00Z");
+        assert_golden(filename, &actual, expected);
+    }
 }
 
 #[test]
