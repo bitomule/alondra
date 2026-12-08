@@ -1,11 +1,15 @@
 @spec:legacy.all-tests
 @decision:the-rest-runs-every-test
+@decision:every-test-runs-in-a-suite
 Feature: The rest runs every test of the repository
   The suite "all-tests" of "legacy" is one Bazel command over the whole repository:
   "bazelisk test //...". No target is listed or left out by hand in the suite. A test that must
-  not run there (it needs a real machine, an account or a release) carries the tag "manual" in its
+  not run there (it needs a real native CLI or a long build fixture) carries the tag "manual" in its
   BUILD file, which Bazel leaves out of "//...". The tests tagged "manual" are pinned in a list kept
   beside the test that checks it, so tagging one more test shows up in the pull request that does it.
+  That list is also the project's opt-in list in "alondra.toml", and the suite "opt-in" of "legacy"
+  runs every test on it, so a test tagged "manual" still runs before each merge: "legacy" depends on
+  every component, so any change asks for both of its suites.
 
   @id:runs-every-test
   Scenario: The suite is the whole repository
@@ -18,7 +22,7 @@ Feature: The rest runs every test of the repository
   Scenario: The tests left out are the listed ones
     Given the test targets of "//..." whose BUILD gives them the tag "manual"
     When they are compared with the list kept beside the test
-    Then both hold the same targets, 16 of them today, among them "//crates/alondrad:codex_adoption_process_test" and "//crates/engine-sdk:engine_sdk_host_test"
+    Then both hold the same 6 targets: "//agent-host:codex_native_cells_test", "//agent-host:codex_native_test", "//bazel/incremental/tests:test_fixture", "//tests/native/claude:accounts_test", "//tests/native/claude:mcp_sign_in_test" and "//tests/native/claude:text_roundtrip_test"
 
   @id:a-new-manual-test-is-reported
   Scenario: A test tagged manual that the list does not name
@@ -31,3 +35,29 @@ Feature: The rest runs every test of the repository
     Given a list with "//tools:example_test" and a repository where "//tools:example_test" has no tag "manual"
     When they are compared
     Then the check fails naming "//tools:example_test" as listed but not tagged "manual"
+
+  @id:the-list-is-the-opt-in-list
+  Scenario: The list of manual tests is the project's opt-in list
+    Given "alondra.toml" of this repository
+    When its "[specs]" table is read
+    Then "opt_in_tests" is "tools/tests/manual_tests.txt"
+
+  @id:opt-in-suite-runs-the-list
+  Scenario: The suite "opt-in" runs every listed test
+    Given the boundary of "legacy" and the list of manual tests
+    When its suite "opt-in" is read
+    Then its command is "bazelisk", "test" followed by the 6 listed targets in the list's order, and nothing else
+
+  @id:no-real-host-test-is-left
+  Scenario: No test starts a real agent host or a real daemon
+    Given the test targets of "//..." including those tagged "manual"
+    When they are listed
+    Then none is "//crates/engine-sdk:engine_sdk_host_test", "//crates/alondrad:codex_adoption_process_test" or "//apple/Mermaid:AlondraMermaidSignposts"
+    And no target under "//tests/sandbox" is a test
+    And the release script names no test of its own outside "//crates/..." and "//deploy/brew/..."
+
+  @id:sandbox-journeys-are-tools
+  Scenario: The sandbox journeys run as tools
+    Given the 7 sandbox programs "allow_always", "demo_world", "doc_review", "journeys", "scenarios", "sdk_journey" and "seed" under "//tests/sandbox"
+    When each is started with "bazelisk run //tests/sandbox:<name>"
+    Then it is an executable target, and every Makefile target and document that started it with "bazelisk test" starts it with "bazelisk run"

@@ -8,5 +8,22 @@ run = ["bazelisk", "test", "//..."]
 tests = [
   "tools/tests/test_tools_tests_checked.py",
   "tools/tests/test_ci.py",
+  "crates/**/host_contract/**",
+  "agent-host/**/host-contract*",
+  "crates/**/batch_through_store*.rs",
 ]
 timeout_minutes = 240
+
+[[suite]]
+id = "opt-in"
+run = [
+  "bazelisk",
+  "test",
+  "//agent-host:codex_native_cells_test",
+  "//agent-host:codex_native_test",
+  "//bazel/incremental/tests:test_fixture",
+  "//tests/native/claude:accounts_test",
+  "//tests/native/claude:mcp_sign_in_test",
+  "//tests/native/claude:text_roundtrip_test",
+]
+timeout_minutes = 60
