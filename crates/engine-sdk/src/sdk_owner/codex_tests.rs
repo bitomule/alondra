@@ -158,6 +158,57 @@ fn a_codex_app_server_survives_owner_and_log_reader_loss_and_adopts_without_reof
     assert!(!host.runs());
 }
 
+fn a_codex_node_holding_native_work_survives_three_daemon_restarts(mode: &str, owns_a_command: bool) {
+    let slice = Slice::new();
+    let trace = configured(&slice, mode);
+    let owned_command = owns_a_command.then(|| slice._home.join("owned-command-pid"));
+    if let Some(pid_file) = &owned_command {
+        let release = slice._home.join("command-release");
+        let path = std::ffi::CString::new(release.to_str().unwrap()).unwrap();
+        // SAFETY: the path is a new name inside the test's own folder.
+        assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
+        std::fs::write(slice._home.join("codex-native.account.json"), serde_json::to_vec(&serde_json::json!({"ownedCommand": {"release": release, "pidFile": pid_file}})).unwrap()).unwrap();
+    }
+    let mut driver = launch(&slice);
+    slice.until(&mut driver, |slice| match owns_a_command {
+        true => Slice::lifecycle(&*slice.domain).activity() == ActivityView::OwnWork,
+        false => Slice::open_decision_cards(&slice.domain).len() == 1,
+    });
+    let group = driver.worker.host_group().unwrap();
+    let native = native_process(&mut driver);
+    let host = slice.hosts.watch(group);
+    let cards = Slice::open_decision_cards(&slice.domain);
+    drop(driver);
+    for restart in 1..=3 {
+        let restarted = slice.restart();
+        let mut adopted = adopt(restarted.clone(), &slice.backend, TASK.into(), Some(&slice.plugin)).unwrap();
+        assert_eq!(owner_generation(&slice.database), restart + 1, "each new daemon claims the live execution");
+        assert_eq!(adopted.worker.stopper().and_then(|stopper| stopper.process_group()), Some(group), "the same host goes on");
+        assert_eq!(native_process(&mut adopted), native, "the same app-server still runs under the host");
+        assert_eq!(Slice::open_decision_cards(&restarted), cards, "the pending permission survives the replacement");
+        if let Some(pid_file) = &owned_command {
+            assert!(slice.hosts.codex_command_runs(pid_file), "the owned command keeps running");
+        }
+        let requests = transcript(&trace);
+        for method in ["initialize", "thread/start", "turn/start"] {
+            assert_eq!(requests.iter().filter(|message| message["method"] == method).count(), 1, "no repeated {method} during adoption {restart}");
+        }
+        assert!(requests.iter().all(|message| message["method"] != "thread/resume"));
+        assert!(host.runs());
+        if restart == 3 { adopted.stop().unwrap(); } else { drop(adopted); }
+    }
+}
+
+#[test]
+fn a_codex_permission_survives_three_daemon_restarts_in_the_same_host() {
+    a_codex_node_holding_native_work_survives_three_daemon_restarts("permission", false);
+}
+
+#[test]
+fn a_codex_owned_command_survives_three_daemon_restarts_in_the_same_host() {
+    a_codex_node_holding_native_work_survives_three_daemon_restarts("blocked_command", true);
+}
+
 #[cfg(feature = "real-hosts")]
 #[test]
 #[ignore = "opt-in: explicit pinned Codex CLI, isolated HOME and loopback model double"]
