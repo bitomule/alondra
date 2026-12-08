@@ -1874,6 +1874,7 @@ commands are accepted).
 
 #### H-CARDS-1 · The plan slot withdraws a card held by a hook
 `replaceable` refuses to replace a hook card (`rules.rs:1136-1138`), but `slot_holders` (`:1149-1160`) withdraws any open card of the task's `Plan` slot, whatever the author and even if it is in `holds`. A held plan (`HoldHook{Plan}` with `Plan` content, `daemon-engine/src/domain_holds.rs:223`) would be withdrawn without an answer if another card with `Plan` content reaches the same task. Missing: who can create today a non-held card with `Plan` content (MCP passes the content through `unplan_content`, `cli-mcp/src/mcp.rs:1481`; the orchestrator or the HTTP route remain) and what the Claude hook does when its card appears withdrawn (does it deny or wait forever?).
+- **Status: moot**. The held plan card came only from the `claude --bg` mod's `ExitPlanMode` hook (`HoldHook{Plan}`), removed on 2026-12-08 with the rest of the bg path (M-ENGINE-26); `domain_holds::ask` now opens only questions.
 
 #### H-CARDS-2 · Alondra problems that outlive their task and reappear when it is reopened
 `retire_cards_of_ended_tasks` only withdraws questions whose author is not System (`unanswered_card`, `rules.rs:2301-2313`) and `finish_task` withdraws nothing (`lifecycle.rs:2538-2563`); `cancel` withdraws only closing/start problems and the journal's cards (`rules.rs:2196-2213`). An open `system:*_problem` on a Done task is still `open()` (hidden because the inbox requires an active task, `projection.rs:376-378`) and would come back to the inbox with `ReopenTask` (`rules.rs:5296-5316`, which does not touch it). The contract says `task_ended` for all of them, but `Contract.retires` is not applied (`card_contract.rs:515`). Missing: which system problems can still be open when the task reaches Done and whether any daemon sweep withdraws them ("resolved").
@@ -3662,29 +3663,27 @@ truth = ["memory"]
 
 - **Kind**: implicit, composite. **Defined in**: `crates/engine-ports/src/node_reports.rs` (state, read by the engine
   through the port `LiveReports`), `crates/engine-live/src/node_reports.rs` (`record`), `:374-477` (`apply_on`, `apply_sdk`, `apply_codex`, `sdk_ended`, `connect`, `disconnect`).
-- **Source of truth**: memory only (`Mutex<HashMap<String, Reported>>`); the domain never records it (`:1-7`). Three
-  producers: the `claude --bg` mod (`node_event`, `node_connect`), the SDK host (`sdk_live::feed`) and Codex's
-  (`codex_live::feed`), both reached from `daemon-engine/src/wiring.rs` (`SdkEngine::feed`) through
+- **Source of truth**: memory only (`Mutex<HashMap<String, Reported>>`); the domain never records it (`:1-7`). Two
+  producers: the SDK host (`sdk_live::feed`) and Codex's (`codex_live::feed`), both reached from `daemon-engine/src/wiring.rs` (`SdkEngine::feed`) through
   `LiveReports::host_said` (`engine-live/src/port.rs`).
-- **Composite states** (bg): `known` (`started_at`) × `connection` (`connection: Option<u64>`) × `ended` × `in turn`
+- **Composite states** (bg, no producer since the `claude --bg` mod was removed on 2026-12-08, M-ENGINE-26; `connect`
+  is only called from tests): `known` (`started_at`) × `connection` (`connection: Option<u64>`) × `ended` × `in turn`
   (`working_since`/`tool`/`job`) × `background work` (`background`, `background_known`).
   - `connection_lost` = known ∧ ¬ended ∧ no connection (`:251-253`).
   - `halt` = in turn ∧ (session process dead ∨ Bash without a shell in two looks) (`:211-220`).
-- **Transitions** (bg): `connect` → connected with a new number, `ended=false`, `working_since` per the hello
+- **Transitions** (bg, same): `connect` → connected with a new number, `ended=false`, `working_since` per the hello
   (`:441-461`); `disconnect(n)` only if `n` is the current one (`:465-477`); `SessionEnd` → ended, no connection, all
   background `Stopped` (`:259-267`); `TurnStart`/`TurnComplete`; `ToolStart` replaces the single `tool` slot;
   `ToolEnd` empties it only if the id matches (`:329-333`).
 - **SDK/Codex**: `sdk_live::observe` and `codex_live::observe` translate messages into the same `Reported`; `ended`
   clears tool, background and readings (`sdk_live.rs:238-249`, `codex_live.rs:136-141`).
-- **What it decides**: only for bg nodes (`stopped_without_delivering`, `driven_by_user`, `node_revival` by `halt`).
-  For SDK nodes it is display text: the state and label come from the domain
+- **What it decides**: nothing that still runs. The bg branches (`stopped_without_delivering`, `driven_by_user`,
+  `node_revival` by `halt`) read a connection no producer sets any more. For SDK nodes it is display text: the state and label come from the domain
   (`daemon-server/src/views/live.rs:709-717`); `Reported` supplies tool, summary and background counts.
-- **Persistence and restart**: lost. A bg node becomes a "node" again when its mod reconnects (retry with doubling
-  wait up to 30 s, `register.ts:4-5`, `:213-219`). An adopted SDK node does not know the tool or background work it
+- **Persistence and restart**: lost. An adopted SDK node does not know the tool or background work it
   had in progress until the next message that names them.
-- **Concurrency**: `node_event`/`node_connect` go through `hook_work`, which has **a single thread**
-  (`domain_runtime.rs:189`), so bg reports are applied in order; `disconnect` and `set_peer` go outside it, under the
-  same mutex.
+- **Concurrency**: every report goes through `record` under the one mutex; each host feeds its own session in the
+  order its messages arrive.
 
 ### M-ENGINE-24 · Work of a node (`NodeWork`: subagents, workflows, finished tasks, steps; implicit)
 
