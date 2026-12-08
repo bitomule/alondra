@@ -196,6 +196,15 @@ pub(super) fn refresh(domain: &dyn Runtime, task: &TaskId, provider: Provider, h
     }
 }
 
+/// Why a provider lost the history of a session, when it can tell.
+pub(super) type MissingHistory = claude_history::MissingHistory;
+
+/// Why the provider of the task's execution in `host_directory` cannot resume its session, when
+/// it keeps a history Alondra can read: only Claude does.
+pub(super) fn why_history_missing(domain: &dyn Runtime, task: &TaskId, provider: Provider, stamp_conversation: &str, host_directory: &std::path::Path, conversation: &Conversation) -> Option<MissingHistory> {
+    (provider == Provider::Claude).then(|| missing_history(domain, task, stamp_conversation, host_directory, conversation)).flatten()
+}
+
 /// Why Claude cannot resume the session of the task's execution in `host_directory`: its history is
 /// not in the profile the host starts Claude with.
 pub(super) fn missing_history(domain: &dyn Runtime, task: &TaskId, stamp_conversation: &str, host_directory: &std::path::Path, conversation: &Conversation) -> Option<claude_history::MissingHistory> {

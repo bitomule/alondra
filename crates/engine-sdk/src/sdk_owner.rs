@@ -1223,7 +1223,7 @@ fn take_host_into(domain: Arc<dyn Runtime>, backend: &SdkBackend, task: TaskId, 
         let host_directory = worker.state_directory().to_path_buf();
         drop(worker);
         let conversation = session_refresh::Conversation { native_environment: on_account.native_environment.clone(), directory: adoption.directory.clone() };
-        let cause = (provider == Provider::Claude && !recovering).then(|| session_refresh::missing_history(&*domain, &task, stamp.conversation().as_str(), &host_directory, &conversation)).flatten();
+        let cause = (!recovering).then(|| session_refresh::why_history_missing(&*domain, &task, provider, stamp.conversation().as_str(), &host_directory, &conversation)).flatten();
         return Err(go_on_without_conversation(&*domain, &task, host_directory, cause));
     }
     let capability = domain.bind_agent(&agent.0).map_err(failed("issuing the node's capability"))?;
@@ -1294,7 +1294,7 @@ fn lost_card(domain: &dyn Runtime, task: &TaskId, revision: Option<u64>) -> lost
 /// start the task waits for the user on its card. What it returns says which, never a failure the
 /// user hears of while a new session is still to come. The task keeps `cause`, why Claude lost the
 /// history, when it is known.
-fn go_on_without_conversation(domain: &dyn Runtime, task: &TaskId, host_directory: PathBuf, cause: Option<alondra_core::claude_account::MissingHistory>) -> Failed {
+fn go_on_without_conversation(domain: &dyn Runtime, task: &TaskId, host_directory: PathBuf, cause: Option<session_refresh::MissingHistory>) -> Failed {
     let last = crate::provider_transition::lost_failed(domain, task);
     let first = last.is_none();
     let host_directory = last.as_ref().map_or(host_directory, |failed| failed.source.clone());
