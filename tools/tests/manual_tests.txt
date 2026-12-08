@@ -1,16 +1,6 @@
 //agent-host:codex_native_cells_test
 //agent-host:codex_native_test
-//apple/Mermaid:AlondraMermaidSignposts
 //bazel/incremental/tests:test_fixture
-//crates/alondrad:codex_adoption_process_test
-//crates/engine-sdk:engine_sdk_host_test
 //tests/native/claude:accounts_test
 //tests/native/claude:mcp_sign_in_test
 //tests/native/claude:text_roundtrip_test
-//tests/sandbox:allow_always
-//tests/sandbox:demo_world
-//tests/sandbox:doc_review
-//tests/sandbox:journeys
-//tests/sandbox:scenarios
-//tests/sandbox:sdk_journey
-//tests/sandbox:seed

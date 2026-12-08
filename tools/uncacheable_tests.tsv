@@ -5,10 +5,3 @@
 //tests/native/claude:client_lifecycle_test	Its descendant's Unix socket needs a short /tmp path outside any sandbox, and it lists real process groups.
 //tests/native/claude:mcp_sign_in_test	Opt-in: drives the real native Claude against the network.
 //tests/native/claude:text_roundtrip_test	Opt-in: drives the real native Claude against the network.
-//tests/sandbox:allow_always	Opt-in sandbox: real daemons, relay and loopback ports, with the user's HOME and PATH.
-//tests/sandbox:demo_world	Opt-in sandbox: real daemons, relay and loopback ports, with the user's HOME and PATH.
-//tests/sandbox:doc_review	Opt-in sandbox: real daemons, relay and loopback ports, with the user's HOME and PATH.
-//tests/sandbox:journeys	Opt-in sandbox: real daemons, relay and loopback ports, with the user's HOME and PATH.
-//tests/sandbox:scenarios	Opt-in sandbox: real daemons, relay and loopback ports, with the user's HOME and PATH.
-//tests/sandbox:sdk_journey	Opt-in sandbox: real daemons, relay and loopback ports, with the user's HOME and PATH.
-//tests/sandbox:seed	Opt-in sandbox: real daemons, relay and loopback ports, with the user's HOME and PATH.

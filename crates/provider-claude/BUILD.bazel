@@ -51,7 +51,7 @@ low_opt_rust_test(
 
 # The behaviour cases of a Claude host: sdk_worker_test runs them on the real Node host,
 # claude_host_model_test on the model.
-_HOST_CASES = ["src/host_cases_tests.rs"] + glob(["src/host_cases/*_tests.rs"])
+_HOST_CASES = ["src/host_cases_tests.rs", "//crates/provider-host:host_contract/contract.rs"] + glob(["src/host_cases/*_tests.rs", "src/host_contract/*_tests.rs"])
 
 low_opt_rust_test(
     name = "sdk_worker_test",

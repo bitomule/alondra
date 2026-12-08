@@ -380,6 +380,9 @@ fn profile(batch: &Batch) -> anyhow::Result<OrchestratorProfile> {
 }
 
 #[cfg(test)]
+mod batch_through_store_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -634,7 +637,7 @@ mod policy_integration{
 
     /// A fixture whose orchestrator runs on its one signed-in Codex account, with `environment` for
     /// the fake app-server, which writes every message it gets to the returned transcript.
-    fn on_codex(environment: impl FnOnce(&Path) -> BTreeMap<String,String>) -> (Fixture, PathBuf) {
+    pub(super) fn on_codex(environment: impl FnOnce(&Path) -> BTreeMap<String,String>) -> (Fixture, PathBuf) {
         let f=crate::domain_orchestrator::testing::fixture();
         let key=AccountKey::native(Provider::Codex);
         let text=r#"[accounts]

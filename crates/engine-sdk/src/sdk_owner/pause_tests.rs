@@ -137,9 +137,14 @@ fn idle_driver_steps_reach_the_event_wait_without_querying_pause_again() {
     let slice = Slice::new();
     let mut driver = slice.launch();
     slice.settle(&mut driver);
-    // The fake sends completion after the result that makes settle return.
-    let completed = driver.worker.poll().unwrap().unwrap();
-    let message = alondra_provider_claude::sdk_message(&completed).unwrap();
+    // The fake sends completion, after the state its host reports, once the result that makes settle return.
+    let message = loop {
+        let batch = driver.worker.poll().unwrap().unwrap();
+        if let Some(message) = alondra_provider_claude::sdk_message(&batch) {
+            break message;
+        }
+        driver.observe_written().unwrap();
+    };
     assert_eq!(message["type"], "command_lifecycle");
     assert_eq!(message["state"], "completed");
     driver.observe_written().unwrap();

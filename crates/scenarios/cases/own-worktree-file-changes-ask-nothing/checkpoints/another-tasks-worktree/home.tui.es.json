@@ -37,10 +37,10 @@
             "tone": "warning"
           },
           "icon": "warning",
-          "id": "decision-t1-1-12",
+          "id": "decision-t1-1-16",
           "kind": "authorize",
           "link": {
-            "key": "card:decision-t1-1-12",
+            "key": "card:decision-t1-1-16",
             "kind": "view"
           },
           "meta": "Clean up and resolve the merge",
@@ -87,10 +87,10 @@
             "tone": "warning"
           },
           "icon": "warning",
-          "id": "decision-t2-1-6",
+          "id": "decision-t2-1-10",
           "kind": "authorize",
           "link": {
-            "key": "card:decision-t2-1-6",
+            "key": "card:decision-t2-1-10",
             "kind": "view"
           },
           "meta": "Review the merge",
@@ -122,7 +122,7 @@
             {
               "attachments": false,
               "enabled": true,
-              "id": "ans:decision-t1-1-12@<revision>",
+              "id": "ans:decision-t1-1-16@<revision>",
               "input": {
                 "kind": "none"
               },
@@ -139,7 +139,7 @@
               "attachments": false,
               "description": "Solo `rm shared/secret`, lanzado desde el worktree de la tarea, hasta que cierre la tarea. Otro comando, ruta o rama vuelve a preguntar.",
               "enabled": true,
-              "id": "ans:decision-t1-1-12@<revision>",
+              "id": "ans:decision-t1-1-16@<revision>",
               "input": {
                 "kind": "none"
               },
@@ -155,7 +155,7 @@
             {
               "attachments": false,
               "enabled": true,
-              "id": "ans:decision-t1-1-12@<revision>",
+              "id": "ans:decision-t1-1-16@<revision>",
               "input": {
                 "kind": "none"
               },
@@ -195,10 +195,10 @@
             "tone": "warning"
           },
           "icon": "warning",
-          "id": "decision-t1-1-12",
+          "id": "decision-t1-1-16",
           "kind": "authorize",
           "link": {
-            "key": "card:decision-t1-1-12",
+            "key": "card:decision-t1-1-16",
             "kind": "view"
           },
           "meta": "Clean up and resolve the merge",
@@ -206,7 +206,7 @@
           "reply": {
             "attachments": true,
             "enabled": true,
-            "id": "reply:decision-t1-1-12@<revision>",
+            "id": "reply:decision-t1-1-16@<revision>",
             "input": {
               "kind": "text",
               "multiline": true,

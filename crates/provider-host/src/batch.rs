@@ -49,6 +49,14 @@ fn host_event<P: NativeProvider>(observation: &Observation) -> Option<HostEvent>
     })
 }
 
+/// One event of a host's journal, as the host sent it.
+#[derive(Debug, Clone)]
+pub struct JournaledEvent {
+    pub cursor: u64,
+    pub observation: Observation,
+    pub evidence: Vec<u8>,
+}
+
 /// The host of one batch. Its input takes one prompt: the host refuses any later one, so a
 /// message that arrives during the turn waits for the next batch and its own host.
 pub struct BatchHost<P: NativeProvider, O: HostOwner> {
@@ -149,18 +157,37 @@ impl<P: NativeProvider, O: HostOwner> BatchHost<P, O> {
     pub fn next_pending(&mut self) -> Result<PendingHostEvent, AdapterError> {
         if self.pending.is_some() { return Err(AdapterError::InvalidObservation); }
         loop {
-            let received = self.connection.next(self.host.owner(), deadline(self.io_timeout)?)?;
-            let Body::Event(event) = &received.frame().body else {
-                return Err(AdapterError::InvalidObservation);
-            };
-            let cursor = event.cursor;
-            let Some(seen) = host_event::<P>(&event.observation) else {
-                self.connection.acknowledge(self.host.owner(), cursor, deadline(self.io_timeout)?)?;
+            let journaled = self.read_journaled()?;
+            let Some(seen) = host_event::<P>(&journaled.observation) else {
+                self.connection.acknowledge(self.host.owner(), journaled.cursor, deadline(self.io_timeout)?)?;
                 continue;
             };
-            self.pending = Some(cursor);
-            return Ok(PendingHostEvent { cursor, event: seen, evidence: received.payload().to_vec() });
+            self.pending = Some(journaled.cursor);
+            return Ok(PendingHostEvent { cursor: journaled.cursor, event: seen, evidence: journaled.evidence });
         }
+    }
+
+    /// Whether the host announced, when it attached, that it reports its own state.
+    pub fn announces_host_state(&self) -> bool {
+        self.connection.reports_state()
+    }
+
+    /// The next event of the host's journal exactly as it sent it, the host's own state included,
+    /// acknowledged at once. The host contract reads a host through this, below what a batch's
+    /// caller sees.
+    pub fn next_journaled(&mut self) -> Result<JournaledEvent, AdapterError> {
+        if self.pending.is_some() { return Err(AdapterError::InvalidObservation); }
+        let journaled = self.read_journaled()?;
+        self.connection.acknowledge(self.host.owner(), journaled.cursor, deadline(self.io_timeout)?)?;
+        Ok(journaled)
+    }
+
+    fn read_journaled(&mut self) -> Result<JournaledEvent, AdapterError> {
+        let received = self.connection.next(self.host.owner(), deadline(self.io_timeout)?)?;
+        let Body::Event(event) = &received.frame().body else {
+            return Err(AdapterError::InvalidObservation);
+        };
+        Ok(JournaledEvent { cursor: event.cursor, observation: event.observation.clone(), evidence: received.payload().to_vec() })
     }
 
     /// Called only after the batch report and effects are committed and published.

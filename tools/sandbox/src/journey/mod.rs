@@ -39,7 +39,7 @@ pub fn run(sandbox: &Sandbox, names: &[String]) -> Result<()> {
     if let Some(unknown) = names.iter().find(|name| *name != "all" && !NAMES.contains(&name.as_str()) && !OPT_IN.contains(&name.as_str())) {
         bail!("unknown journey {unknown}: {}, {} or all", NAMES.join(", "), OPT_IN.join(", "));
     }
-    let out = std::env::var_os("TEST_UNDECLARED_OUTPUTS_DIR").map(PathBuf::from).unwrap_or_else(|| sandbox.dir.join("journeys"));
+    let out = std::env::var_os("JOURNEY_OUTPUTS").map(PathBuf::from).unwrap_or_else(|| sandbox.dir.join("journeys"));
     let fakes = Fakes::open(&sandbox.dir)?;
     let mut report = Report::new(out)?;
     let all = names.is_empty() || names.iter().any(|name| name == "all");

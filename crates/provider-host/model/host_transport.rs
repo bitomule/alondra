@@ -178,6 +178,53 @@ fn framed(payload: &[u8]) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+/// What a host reports of its session in `host_state`: whether a turn runs, how far its native
+/// process got, the inputs it holds and the last ones it was handed, and whether the provider said
+/// it is idle.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Session {
+    pub turn_open: bool,
+    pub native: &'static str,
+    pub outstanding: Vec<String>,
+    pub offered: Vec<String>,
+    pub idle: bool,
+}
+
+impl Default for Session {
+    fn default() -> Self {
+        Self { turn_open: false, native: "unstarted", outstanding: Vec::new(), offered: Vec::new(), idle: false }
+    }
+}
+
+/// How many of the inputs it was handed a host names in its state.
+const OFFERED_KEPT: usize = 64;
+
+impl Session {
+    /// The native process got further; it never goes back.
+    pub fn native_is(&mut self, native: &'static str) {
+        const ORDER: [&str; 4] = ["unstarted", "running", "stream_ended", "exited"];
+        let rank = |native: &str| ORDER.iter().position(|stage| *stage == native);
+        if rank(native) > rank(self.native) {
+            self.native = native;
+        }
+    }
+
+    /// An input reaches the host: a turn is open until its result.
+    pub fn offer(&mut self, input: &str) {
+        self.outstanding.push(input.to_owned());
+        self.remember(input);
+        self.turn_open = true;
+    }
+
+    /// The host was handed `input`, which it names among the last it was handed.
+    pub fn remember(&mut self, input: &str) {
+        self.offered.push(input.to_owned());
+        if self.offered.len() > OFFERED_KEPT {
+            self.offered.remove(0);
+        }
+    }
+}
+
 /// A host's side of the wire: the lane to the attached daemon, every event it has not acknowledged
 /// and the receipt of every command.
 #[derive(Default)]
@@ -192,15 +239,40 @@ pub struct Wire {
     journal: VecDeque<(u64, Frame)>,
     pub cursor: u64,
     pub acknowledged: u64,
+    /// The cursor of the last event that is not a `host_state`: a daemon with nothing to wait for
+    /// leaves the state its host reports on every attach unread until its next input.
+    last_said: u64,
     receipts: BTreeMap<String, Frame>,
     /// The host closed: it ends once the daemon acknowledged its last event.
     pub closing: bool,
     pub ended: bool,
+    /// The host announced `host_state`: it reports its session when a daemon attaches and each time
+    /// it changes.
+    reports_state: bool,
+    pub session: Session,
+    reported: Option<(Session, Vec<String>)>,
 }
 
 impl Wire {
-    fn at(base: u64, folder: &Path) -> Self {
-        Self { cursor: base, acknowledged: base, outbox: Outbox::open(folder), ..Self::default() }
+    fn at(base: u64, folder: &Path, reports_state: bool) -> Self {
+        Self { cursor: base, acknowledged: base, outbox: Outbox::open(folder), reports_state, ..Self::default() }
+    }
+
+    /// Journals the host's state under the next cursor, whatever the last one reported was.
+    fn report_always(&mut self, bootstrap: &Bootstrap, open_decisions: Vec<String>) -> Result<(), String> {
+        let session = &self.session;
+        let observation = json!({"type": "host_state", "turn_open": session.turn_open, "native": session.native, "outstanding_inputs": session.outstanding,
+            "offered_inputs": session.offered, "open_decisions": open_decisions, "idle": session.idle});
+        self.reported = Some((session.clone(), open_decisions));
+        self.event(bootstrap, observation)
+    }
+
+    /// Reports the host's state when it differs from the last one reported.
+    pub fn report_state(&mut self, bootstrap: &Bootstrap, open_decisions: Vec<String>) -> Result<(), String> {
+        if !self.reports_state || self.reported.as_ref().is_some_and(|(session, decisions)| *session == self.session && *decisions == open_decisions) {
+            return Ok(());
+        }
+        self.report_always(bootstrap, open_decisions)
     }
 
     /// The host cuts its connections and stays up, as the persistent host destroys its owner's
@@ -270,17 +342,21 @@ impl Wire {
 
     /// Whether a daemon is attached and has acknowledged every event.
     pub fn committed(&self) -> bool {
-        self.lane.is_some() && self.acknowledged >= self.cursor
+        self.lane.is_some() && self.acknowledged >= self.last_said
     }
 
     /// Journals an observation under the next cursor and sends it on the lane, if one is open.
     pub fn event(&mut self, bootstrap: &Bootstrap, observation: Value) -> Result<(), String> {
         let cursor = self.cursor + 1;
+        let is_state = observation["type"] == "host_state";
         let frame = json!({"protocol_version": PROTOCOL_VERSION, "body": {"type": "event", "fence": bootstrap.fence, "execution": bootstrap.execution,
             "cursor": cursor, "observation": observation}});
         let frame: Frame = serde_json::from_value(frame).map_err(|error| format!("the host wrote an event that is not a frame: {error}"))?;
         self.keep(&frame)?;
         self.cursor = cursor;
+        if !is_state {
+            self.last_said = cursor;
+        }
         self.journal.push_back((cursor, frame.clone()));
         self.send(&frame);
         Ok(())
@@ -379,7 +455,7 @@ impl<P> Host<P> {
     pub fn new(identity: Identity, (bootstrap, secret): (Bootstrap, [u8; 32]), capabilities: &'static [&'static str], process: Box<dyn Process>, starting: Arc<AtomicU64>, play: P) -> Self {
         starting.fetch_add(1, Ordering::SeqCst);
         let Identity { task, account, session, capability, resumes, process_id } = identity;
-        let wire = Wire::at(bootstrap.journal_base.unwrap_or_default(), &bootstrap.state_dir);
+        let wire = Wire::at(bootstrap.journal_base.unwrap_or_default(), &bootstrap.state_dir, capabilities.contains(&crate::protocol::HOST_STATE));
         Self {
             task,
             account,
@@ -524,6 +600,10 @@ pub trait Model {
     fn troubled(&self, why: String);
     /// The host answers `command`, which it never answered before.
     fn command(&self, host: &Host<Self::Play>, state: &mut HostState<Self::Play>, command: Command);
+    /// The decisions the host's native process waits on, which `host_state` names.
+    fn open_decisions(&self, _: &Self::Play) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// Serves one daemon's connection to `host`: the attach, what it had not acknowledged, then every
@@ -547,6 +627,12 @@ pub fn serve<M: Model>(model: &M, host: &Arc<Host<M::Play>>, stream: UnixStream)
     let connection;
     {
         let mut state = lock(&host.state);
+        if state.wire.reports_state && !state.wire.closing {
+            let decisions = model.open_decisions(&state.play);
+            if let Err(why) = state.wire.report_always(&host.bootstrap, decisions) {
+                model.troubled(format!("the host of {}: {why}", host.task));
+            }
+        }
         let wire = &mut state.wire;
         let unacknowledged: Vec<Frame> = wire.journal.iter().filter(|(cursor, _)| *cursor > wire.acknowledged).map(|(_, frame)| frame.clone()).collect();
         connection = wire.attach(writer);

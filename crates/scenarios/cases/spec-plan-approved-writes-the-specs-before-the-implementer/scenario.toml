@@ -86,7 +86,7 @@ steps = "Given a paid order of 30 EUR\nWhen 10 EUR are refunded\nThen the custom
 
 [[step]]
 do = "press"
-presentation = "decision-t1-1-6"
+presentation = "decision-t1-1-10"
 action = "accept"
 screen = "home"
 

@@ -473,7 +473,7 @@ async fn claude_batch_reports_are_durable_before_the_prompt_is_settled(){
     assert_eq!(f.attempts(),["handed"]);
     let db=rusqlite::Connection::open(crate::domain_store::active_path(&f.executor.home)).unwrap();
     let (count,first,last):(i64,i64,i64)=db.query_row("SELECT count(*),min(cursor),max(cursor) FROM orchestrator_batch_reports",[],|row|Ok((row.get(0)?,row.get(1)?,row.get(2)?))).unwrap();
-    assert!(count>0);assert_eq!(first,1);assert_eq!(last,count);
+    assert!(count>0);assert!(first>1,"cursor 1 is the host's own state");assert!(last>count,"the host's state left gaps between the reports");
     let terminal:bool=db.query_row("SELECT EXISTS(SELECT 1 FROM orchestrator_batch_reports WHERE json_extract(report,'$.kind')='result' AND json_extract(report,'$.input_consumed')=1 AND json_extract(report,'$.turn_completed')=1)",[],|row|row.get(0)).unwrap();assert!(terminal);
 }
 #[tokio::test]

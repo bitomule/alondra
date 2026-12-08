@@ -28,7 +28,7 @@ fn a_file_that_only_enables_specs_takes_every_default() {
         settings,
         Settings {
             format: Format::One,
-            specs: SpecsSettings { enabled: true, committed: true, dir: "specs".to_string(), ignore: vec![] },
+            specs: SpecsSettings { enabled: true, committed: true, dir: "specs".to_string(), ignore: vec![], opt_in_tests: None },
             decisions: FolderSettings { enabled: false, dir: "docs/decisions".to_string() },
             reference: FolderSettings { enabled: false, dir: "docs/reference".to_string() },
         }
@@ -59,7 +59,7 @@ dir = \"handbook\"
         settings,
         Settings {
             format: Format::One,
-            specs: SpecsSettings { enabled: true, committed: false, dir: "product/specs".to_string(), ignore: vec![] },
+            specs: SpecsSettings { enabled: true, committed: false, dir: "product/specs".to_string(), ignore: vec![], opt_in_tests: None },
             decisions: FolderSettings { enabled: true, dir: "adr".to_string() },
             reference: FolderSettings { enabled: true, dir: "handbook".to_string() },
         }

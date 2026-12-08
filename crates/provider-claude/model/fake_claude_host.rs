@@ -35,8 +35,28 @@ pub use fake_orchestrator::OrchestratorModel;
 /// What the Claude host announces in its hello: every action the protocol carries.
 const CAPABILITIES: &[&str] = &[
     "streaming_input", "owner_attach", "commit_ack", "exact_decisions", "interrupt", "force_stop", "set_model", "set_permission_mode",
-    "mcp_status", "mcp_reconnect", "mcp_sign_in", "mcp_clear_auth", "plan_supersession",
+    "mcp_status", "mcp_reconnect", "mcp_sign_in", "mcp_clear_auth", "plan_supersession", "host_state",
 ];
+
+/// What the Claude host reads of an SDK message for its state, as `agent-host/session.ts` does: a
+/// message of the session's own turn opens it or closes it, an assistant message or a result takes
+/// the inputs it names, and the session says when it is idle.
+pub(crate) fn read_message(session: &mut host_transport::Session, payload: &Value) {
+    let kind = payload["type"].as_str();
+    if payload["parent_tool_use_id"].is_null() {
+        match kind {
+            Some("result") => session.turn_open = false,
+            Some("assistant") => session.turn_open = true,
+            _ => {}
+        }
+        if matches!(kind, Some("assistant" | "result")) && let Some(taken) = payload["user_message_uuids"].as_array() {
+            session.outstanding.retain(|input| !taken.iter().any(|id| id.as_str().is_some_and(|id| id.eq_ignore_ascii_case(input))));
+        }
+    }
+    if kind == Some("system") && payload["subtype"] == "session_state_changed" && let Some(state) = payload["state"].as_str() {
+        session.idle = state == "idle";
+    }
+}
 
 /// The SDK's own list of what it reports, as the host's contract test keeps it.
 const SDK_ERRORS: &str = include_str!("../../agent-protocol/fixtures/sdk-errors.json");
@@ -722,6 +742,8 @@ impl ClaudeModel {
     /// session Claude lost cannot be resumed: Claude exits at once and says why.
     fn open_native(&self, host: &Host, state: &mut State) {
         state.native = true;
+        state.wire.session.native_is("running");
+        self.report(host, state);
         state.turns = Some(lock(&self.0.world).turns);
         let session = host.session.to_lowercase();
         let history = lock(&self.0.sessions).get(&session).copied().unwrap_or_default();
@@ -924,6 +946,8 @@ impl ClaudeModel {
 
     /// An input reaches the host, and Claude takes it as `Turns` says.
     fn offered(&self, host: &Host, state: &mut State, input: String, prompt: String) {
+        state.wire.session.offer(&input);
+        self.report(host, state);
         let turns = state.turns.unwrap_or_else(|| lock(&self.0.world).turns);
         if turns == Turns::Ignored {
             return;
@@ -1556,11 +1580,26 @@ impl ClaudeModel {
     /// Journals an SDK observation as the host frames it and sends it on the lane, if one is open.
     fn emit(&self, host: &Host, state: &mut State, kind: &str, payload: Value) {
         let (failures, native) = (failures(&payload), native_ids(&payload));
-        let observation = json!({"type": "sdk", "kind": kind, "native": native, "payload": payload, "failures": failures});
+        let observation = json!({"type": "sdk", "kind": kind, "native": native, "payload": payload.clone(), "failures": failures});
         self.event(host, state, observation);
+        if !matches!(kind, "diagnostic" | "control_result") {
+            read_message(&mut state.wire.session, &payload);
+            self.report(host, state);
+        }
+    }
+
+    /// Journals the host's state when it differs from the last one it reported.
+    fn report(&self, host: &Host, state: &mut State) {
+        let decisions = host_transport::Model::open_decisions(self, &state.play);
+        if let Err(why) = state.wire.report_state(&host.bootstrap, decisions) {
+            self.troubled(why);
+        }
     }
 
     fn event(&self, host: &Host, state: &mut State, observation: Value) {
+        if observation["type"] == "process_exited" {
+            state.wire.session.native_is("exited");
+        }
         match state.wire.event(&host.bootstrap, observation) {
             Ok(()) => self.tick(),
             Err(why) => self.troubled(why),
@@ -1893,6 +1932,10 @@ impl host_transport::Model for ClaudeModel {
 
     fn command(&self, host: &Host, state: &mut State, command: Command) {
         ClaudeModel::command(self, host, state, command);
+    }
+
+    fn open_decisions(&self, conversation: &Conversation) -> Vec<String> {
+        conversation.asked.values().map(|asked| asked.epoch.to_string()).collect()
     }
 }
 

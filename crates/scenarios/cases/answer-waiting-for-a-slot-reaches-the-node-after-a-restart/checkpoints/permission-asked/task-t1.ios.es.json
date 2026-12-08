@@ -78,7 +78,7 @@
           "icon": "history",
           "id": "now",
           "link": {
-            "key": "card:decision-t1-1-6",
+            "key": "card:decision-t1-1-10",
             "kind": "view"
           },
           "struck": false,
@@ -144,10 +144,10 @@
             "tone": "warning"
           },
           "icon": "warning",
-          "id": "decision-t1-1-6",
+          "id": "decision-t1-1-10",
           "kind": "authorize",
           "link": {
-            "key": "card:decision-t1-1-6",
+            "key": "card:decision-t1-1-10",
             "kind": "view"
           },
           "meta": "Remove the old secrets",

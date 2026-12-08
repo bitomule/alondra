@@ -73,6 +73,7 @@ pub enum Code {
     MissingSection,
     MissingSpecTag,
     NotJudged,
+    OptInTestInNoSuite,
     OrphanMarker,
     PartOutsideComponent,
     PathOutsideRepository,
@@ -127,6 +128,7 @@ impl Code {
             Code::MissingSection => "missing_section",
             Code::MissingSpecTag => "missing_spec_tag",
             Code::NotJudged => "not_judged",
+            Code::OptInTestInNoSuite => "opt_in_test_in_no_suite",
             Code::OrphanMarker => "orphan_marker",
             Code::PartOutsideComponent => "part_outside_component",
             Code::PathOutsideRepository => "path_outside_repository",
@@ -174,6 +176,8 @@ pub struct SpecsSettings {
     pub dir: String,
     /// Patterns of the files nobody writes by hand, which no spec has to cover.
     pub ignore: Vec<String>,
+    /// The committed list of tests the default run of the build tool leaves out, each of which a suite must run.
+    pub opt_in_tests: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

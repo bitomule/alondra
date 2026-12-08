@@ -351,7 +351,10 @@ fn the_slice_counts_its_aggregate_loads_decodes_and_index_builds() {
     }
     let turn_end = observations.last().unwrap();
     assert_eq!(turn_end.index_builds, 1, "the turn end publishes the wake it sends once");
-    let (traces, facts): (Vec<&Work>, Vec<&Work>) = observations.iter().partition(|work| work.writes == 0);
+    let (traces, recorded): (Vec<&Work>, Vec<&Work>) = observations.iter().partition(|work| work.writes == 0);
+    let (states, facts): (Vec<&Work>, Vec<&Work>) = recorded.into_iter().partition(|work| work.writes == 1);
+    assert_eq!(states.len(), 3, "the host's state at its attach, once its Claude runs and once the input is offered: {observations:?}");
+    assert!(states.iter().all(|work| work.index_builds == 0), "a state the host reports changes nothing readers show: {observations:?}");
     assert_eq!(traces.len(), 4, "the native trace of the first prompt, started, its title before init and two system messages no SDK release declares: {observations:?}");
     assert!(traces.iter().all(|work| work.index_builds == 0), "an observation that changes nothing for readers builds no index: {observations:?}");
     assert!(facts.iter().all(|work| work.index_builds == 1), "each observation with facts builds one index: {observations:?}");
@@ -1006,8 +1009,10 @@ fn ending_on_a_read_notification(slice: &Slice) -> Driver {
         driver.observe_written().unwrap();
     }
     slice.run(&system(), "tell-after-notification", Command::TellNode { task_id: TASK.into(), text: "max-turns".into(), from_user: false, answers: None });
-    driver.step(&|| false).unwrap();
-    slice.hosts.model().until_journaled(&slice.backend.state_root.join(&driver.agent().0), |journal| journal.contains("error_max_turns"));
+    let outbox = slice.backend.state_root.join(&driver.agent().0).join("outbox");
+    while !String::from_utf8_lossy(&std::fs::read(&outbox).unwrap_or_default()).contains("error_max_turns") {
+        driver.step(&|| false).unwrap();
+    }
     driver
 }
 

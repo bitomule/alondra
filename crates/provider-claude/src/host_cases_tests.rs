@@ -14,6 +14,8 @@ mod decisions;
 mod journal;
 #[path = "host_cases/orchestrator_tests.rs"]
 mod orchestrator;
+#[path = "host_contract/claude_tests.rs"]
+mod host_contract;
 
 use fixture_controller::WorkerController;
 use super::*;

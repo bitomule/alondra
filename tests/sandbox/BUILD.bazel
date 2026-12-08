@@ -1,10 +1,11 @@
 load("//bazel/rules:tree.bzl", "repo_tree")
-# Opt-in like the system suites: real daemons, relay and loopback ports, outside `make test`.
+exports_files(["BUILD.bazel"], visibility = ["//tools:__pkg__"])
+# Tools, not tests: each starts real daemons, a relay and loopback ports, so it runs with
+# `bazelisk run //tests/sandbox:<name>` and never in `bazelisk test //...`.
 # Every sandbox Mac runs its tasks and orchestrator batches through the Agent SDK host, whose
 # native Claude is the sandbox's scripted fake: the pinned Node and the host bundle are data.
-sh_test(
+sh_binary(
     name = "scenarios",
-    timeout = "long",
     srcs = ["scenarios.sh"],
     args = [
         "$(rootpath //crates/alondrad)",
@@ -27,22 +28,12 @@ sh_test(
         "//crates/relay:alondra-relay",
         "//tools/sandbox:alondra-sandbox",
     ],
-    env_inherit = [
-        "HOME",
-        "PATH",
-    ],
-    tags = [
-        "local",
-        "manual",
-        "requires-network",
-    ],
 )
 
 # A document a scripted node asks to review, reviewed in the real TUI inside tmux, against a fresh
 # sandbox (`make e2e-doc-review`).
-sh_test(
+sh_binary(
     name = "doc_review",
-    timeout = "long",
     srcs = ["doc_review.sh"],
     args = [
         "$(rootpath //crates/alondrad)",
@@ -66,22 +57,12 @@ sh_test(
         "//crates/relay:alondra-relay",
         "//tools/sandbox:alondra-sandbox",
     ],
-    env_inherit = [
-        "HOME",
-        "PATH",
-    ],
-    tags = [
-        "local",
-        "manual",
-        "requires-network",
-    ],
 )
 
 # «Allow always» on the permission cards of scripted nodes against a fresh sandbox
 # (`make e2e-allow-always`). No model, no account and no tokens.
-sh_test(
+sh_binary(
     name = "allow_always",
-    timeout = "long",
     srcs = ["allow_always.sh"],
     args = [
         "$(rootpath //crates/alondrad)",
@@ -106,21 +87,11 @@ sh_test(
         "//crates/relay:alondra-relay",
         "//tools/sandbox:alondra-sandbox",
     ],
-    env_inherit = [
-        "HOME",
-        "PATH",
-    ],
-    tags = [
-        "local",
-        "manual",
-        "requires-network",
-    ],
 )
 
 # Opt-in too: the scripted journeys (the `journeys` test) on a fresh sandbox with the fake claude and gh.
-sh_test(
+sh_binary(
     name = "journeys",
-    timeout = "long",
     srcs = ["journeys.sh"],
     args = [
         "$(rootpath //crates/alondrad)",
@@ -143,22 +114,11 @@ sh_test(
         "//crates/relay:alondra-relay",
         "//tools/sandbox:alondra-sandbox",
     ],
-    env_inherit = [
-        "HOME",
-        "PATH",
-        "JOURNEY",
-    ],
-    tags = [
-        "local",
-        "manual",
-        "requires-network",
-    ],
 )
 
 # The TUI seed starts in its own fresh world, independent of the other journeys.
-sh_test(
+sh_binary(
     name = "seed",
-    timeout = "long",
     srcs = ["seed.sh"],
     args = [
         "$(rootpath //crates/alondrad)",
@@ -181,21 +141,11 @@ sh_test(
         "//crates/relay:alondra-relay",
         "//tools/sandbox:alondra-sandbox",
     ],
-    env_inherit = [
-        "HOME",
-        "PATH",
-    ],
-    tags = [
-        "local",
-        "manual",
-        "requires-network",
-    ],
 )
 
 # The demo world the captures show: invented projects only (make demo-captures).
-sh_test(
+sh_binary(
     name = "demo_world",
-    timeout = "long",
     srcs = ["demo.sh"],
     args = [
         "$(rootpath //crates/alondrad)",
@@ -218,22 +168,12 @@ sh_test(
         "//crates/relay:alondra-relay",
         "//tools/sandbox:alondra-sandbox",
     ],
-    env_inherit = [
-        "HOME",
-        "PATH",
-    ],
-    tags = [
-        "local",
-        "manual",
-        "requires-network",
-    ],
 )
 
 # Opt-in: a task through the Agent SDK host and the pinned native Claude (the `sdk_journey` test), its
 # turn-end card answered from the phone. macOS arm64, about 250 MB of native binary, no account.
-sh_test(
+sh_binary(
     name = "sdk_journey",
-    timeout = "long",
     srcs = ["sdk_journey.sh"],
     args = [
         "$(rootpath //crates/alondrad)",
@@ -259,16 +199,6 @@ sh_test(
         "//tools:e2e_sdk_backend.py",
         "//tools/sandbox:alondra-sandbox",
         "@claude_native_test//:archive",
-    ],
-    env_inherit = [
-        "HOME",
-        "PATH",
-    ],
-    tags = [
-        "local",
-        "manual",
-        "requires-darwin",
-        "requires-network",
     ],
     target_compatible_with = [
         "@platforms//os:macos",

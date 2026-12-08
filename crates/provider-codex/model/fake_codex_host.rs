@@ -48,7 +48,7 @@ mod host_transport;
 /// What the Codex host announces in its hello.
 const CAPABILITIES: &[&str] = &[
     "streaming_input", "exact_decisions", "owner_attach", "commit_ack", "interrupt", "force_stop", "set_model", "set_permission_mode", "mcp_status", "mcp_sign_in",
-    "native_account_policy", "causal_child_continuations", "plan_supersession",
+    "native_account_policy", "causal_child_continuations", "plan_supersession", "host_state",
 ];
 const MAX_QUEUED: usize = 64;
 const MAX_PROMPT: usize = 900_000;
@@ -286,6 +286,10 @@ impl host_transport::Model for CodexModel {
         let mut out = Out { model: self, host, wire };
         play.command(&mut out, &command);
     }
+
+    fn open_decisions(&self, session: &Session) -> Vec<String> {
+        session.open_decisions()
+    }
 }
 
 /// The model plays every doubled Codex host: the first connection to one starts its host from the
@@ -340,6 +344,9 @@ impl<'a> Out<'a> {
 
     /// Journals `observation` and returns its cursor.
     fn observe(&mut self, observation: Value) -> u64 {
+        if observation["type"] == "process_exited" {
+            self.wire.session.native_is("exited");
+        }
         match self.wire.event(&self.host.bootstrap, observation) {
             Ok(()) => self.model.tick(),
             Err(why) => self.model.troubled(why),
@@ -563,10 +570,11 @@ impl Session {
                 if self.opened || cwd != Self::cwd(bootstrap) || bootstrap.journal_base.is_some() {
                     return out.troubled("the daemon started a session the host could not start".into());
                 }
+                self.take(out, input_id.to_string(), prompt);
                 if !self.open(out) {
                     return;
                 }
-                self.offered(out, command, input_id.to_string(), prompt);
+                self.admitted(out, command);
             }
             Action::Offer { input_id, prompt } => {
                 if !self.opened && bootstrap.journal_base.is_some() && !self.open(out) {
@@ -687,6 +695,23 @@ impl Session {
         self.opened
     }
 
+    /// The decisions the app-server waits on, which the host's state names.
+    fn open_decisions(&self) -> Vec<String> {
+        self.asked.values().map(|asked| asked.epoch.to_string()).collect()
+    }
+
+    /// Journals the host's state when it differs from the last one it reported, as the persistent
+    /// host reads it of its session.
+    fn report(&self, out: &mut Out) {
+        let state = &mut out.wire.session;
+        state.turn_open = self.turn.is_some() || self.starting;
+        state.outstanding = self.queue.iter().filter(|input| input.plan.is_none()).map(|input| input.id.clone()).collect();
+        state.idle = self.turn.is_none() && !self.starting && self.queue.is_empty();
+        if let Err(why) = out.wire.report_state(&out.host.bootstrap, self.open_decisions()) {
+            out.troubled(why);
+        }
+    }
+
     /// The host offers an input: the receipt says it was offered once the session's opening let it
     /// be, or why it was refused before reaching the app-server.
     fn offered(&mut self, out: &mut Out, command: &Command, input: String, prompt: String) {
@@ -697,8 +722,22 @@ impl Session {
         if self.inputs.contains(&input) || self.queue.len() >= MAX_QUEUED || prompt.len() > MAX_PROMPT {
             return out.troubled("the session refused an input without saying why".into());
         }
+        self.take(out, input, prompt);
+        self.admitted(out, command);
+    }
+
+    /// The session takes an input into its queue and says so in its state, before its app-server
+    /// answers anything.
+    fn take(&mut self, out: &mut Out, input: String, prompt: String) {
         self.inputs.insert(input.clone());
+        out.wire.session.native_is("running");
+        out.wire.session.remember(&input);
         self.queue.push_back(Queued { id: input, prompt, plan: None });
+        self.report(out);
+    }
+
+    /// The session answers the daemon for the input it took.
+    fn admitted(&mut self, out: &mut Out, command: &Command) {
         self.work.push_back(Work::Pump);
         let waits_for_opening = out.bootstrap().worker.is_some() && self.thread.is_none();
         if waits_for_opening {
@@ -1249,11 +1288,13 @@ impl Session {
                     }
                 }
                 self.starting = false;
+                self.report(out);
                 self.release_held(out);
             }
             Err(Rpc::Refused(code)) if input.plan.is_none() && self.orchestrator.is_none() => {
                 self.starting = false;
                 self.emit(out, "alondra/inputRejected", json!({"threadId": thread, "inputId": input.id, "code": code}), "message");
+                self.report(out);
                 self.release_held(out);
             }
             Err(_) => self.fail("native_turn_start_uncertain"),
@@ -1351,6 +1392,7 @@ impl Session {
         }
         if method == "turn/completed" && ours && params["turn"]["id"].as_str().is_some() && text(&params["turn"]["id"]) == self.turn {
             self.turn = None;
+            self.report(out);
             if self.orchestrator.is_some() {
                 self.begin_close();
             } else {

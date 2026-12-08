@@ -408,16 +408,30 @@ genquery(
     scope = ["//:tree"],
 )
 
+# Every test of the repository, those tagged manual included.
+genquery(
+    name = "all_tests",
+    expression = 'kind(".*_test rule", siblings(deps(//:tree)))',
+    scope = ["//:tree"],
+)
+
 sh_test(
     name = "tools_tests_checked_test",
     srcs = ["tests/test_tools_tests_checked.py"],
     data = [
+        ":all_tests",
         ":manual_tests",
         "tests/manual_tests.txt",
+        "//:Makefile",
         "//:alondra.toml",
         "//:specs/legacy/boundary.toml",
+        "//deploy/brew:local-release.py",
+        "//:docs/running-tests.md",
+        "//tests/sandbox:BUILD.bazel",
+        "//tools/sandbox:README.md",
     ],
     env = {
+        "ALL_TESTS": "$(rootpath :all_tests)",
         "MANUAL_TESTS": "$(rootpath :manual_tests)",
         "MANUAL_TESTS_LIST": "$(rootpath tests/manual_tests.txt)",
     },

@@ -9,6 +9,7 @@ mod ledger;
 mod ledger_format;
 mod ledger_merge;
 mod markers;
+mod opt_in_tests;
 mod packet;
 mod parts;
 mod patterns;
