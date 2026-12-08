@@ -7,10 +7,12 @@ Feature: A session is resumed only when its folder and its transcript are there
   does the host resume the session. A missing folder is recreated from the task's branch, or
   from its base when the branch is gone, and the task goes on in a new session with a handover.
   A missing transcript also means a new session with a handover. The handover carries the
-  mission, the approved plan, the branch and the open pull requests, as a new session after a
-  lost history already does. The check runs on every launch: the first one, a retake, a
-  replacement of an ended host and the takeover after a restart. No card reaches the user for
-  any of this.
+  approved plan, the branch, the open pull requests and the file of the task's records, which
+  holds the mission, as a new session after a lost history already does. The check runs on every
+  launch: the first one, a retake, a replacement of an ended host and the takeover after a
+  restart. Moving the task to another account also recreates a missing folder, but goes on in
+  the same session: the accounts share Claude's history, so its transcript is still there. No
+  card reaches the user for any of this.
 
   @id:both-present-resumes
   Scenario: A task whose folder and transcript are there resumes its session
@@ -26,7 +28,7 @@ Feature: A session is resumed only when its folder and its transcript are there
     When a host launches for "t1"
     Then the folder "repo/.claude/worktrees/t1" exists with branch "worktree-t1" checked out at "c2"
     And the host starts a session other than "s1" in that folder
-    And its first input names the mission, the approved plan, branch "worktree-t1" and pull request #7
+    And its first input names the approved plan, branch "worktree-t1", pull request #7 and the file of the task's records, which holds the mission
     And the task reads "Sesión nueva: su carpeta de trabajo se borró y Alondra la recreó desde su rama" in Spanish and "New session: its work folder was deleted and Alondra recreated it from its branch" in English
     And the user has no new card
 
@@ -93,7 +95,6 @@ Feature: A session is resumed only when its folder and its transcript are there
       | "t1" leaves the gate for its first host                  |
       | the host of "t1" ended and its owner replaces it         |
       | the daemon restarts and takes "t1" over                  |
-      | the user moves "t1" to another account                   |
       | the user answers "Try again" on a card of "t1"           |
 
   @id:two-launches-one-recovery
@@ -104,8 +105,8 @@ Feature: A session is resumed only when its folder and its transcript are there
     And exactly one host runs for "t1"
 
   @id:restart-mid-recovery
-  Scenario: A restart after the folder is recreated and before the new session is recorded starts one new session
-    Given task "t1" whose folder Alondra recreated and whose new session is not recorded yet
+  Scenario: A restart after the new session is requested and before it starts starts one new session
+    Given task "t1" whose folder Alondra recreated and whose new session is already requested and has not started yet
     When the daemon restarts
     Then the folder is not recreated again and exactly one new session starts for "t1"
 

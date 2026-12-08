@@ -27,7 +27,7 @@ owns = [
   "docs/architecture/worktrees.md",
   "docs/architecture/task-states.md",
 ]
-depends_on = []
+depends_on = ["session-recovery"]
 
 [[suite]]
 id = "rules"
