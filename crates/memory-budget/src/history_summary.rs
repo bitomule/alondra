@@ -348,7 +348,7 @@ fn the_store_refuses_to_delete_events_no_summary_covers() {
 
     let refused = connect(&home).execute("DELETE FROM lifecycle_events WHERE task_id=?1 AND revision=?2", params![ECHO, target]).unwrap_err();
 
-    assert!(refused.to_string().contains("lifecycle journal is retained"), "{refused}");
+    assert_eq!(refused.to_string(), "lifecycle journal is retained");
     assert_eq!(events_of(&home, ECHO), after);
 }
 
@@ -377,7 +377,7 @@ fn a_database_written_before_the_summary_opens_and_keeps_every_event() {
     assert_ne!(guard, PREVIOUS_GUARD);
     assert!(database.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='lifecycle_summaries')", [], |row| row.get::<_, bool>(0)).unwrap());
     let refused = database.execute("DELETE FROM lifecycle_events WHERE task_id='ended-0' AND revision=1", []).unwrap_err();
-    assert!(refused.to_string().contains("lifecycle journal is retained"), "{refused}");
+    assert_eq!(refused.to_string(), "lifecycle journal is retained");
 }
 
 fn size_of_files(home: &Home) -> u64 {

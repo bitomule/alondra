@@ -627,7 +627,7 @@ Scope: the task lifecycle aggregate and the node it runs on, and everything the 
 ```toml state-machine
 id = "M-LIFE-1"
 code = ["crates/domain/src/lifecycle.rs::TaskLifecycle", "crates/domain/src/lifecycle/commands.rs::transition", "crates/domain/src/lifecycle/observations.rs::runtime_fact", "crates/domain/src/lifecycle.rs::advanced", "crates/domain/src/lifecycle.rs::CallbackState", "crates/domain/src/lifecycle.rs::State", "crates/domain/src/lifecycle.rs::TaskPhase"]
-truth = ["sqlite:lifecycle_events", "sqlite:lifecycle_cards", "sqlite:lifecycle_tasks", "sqlite:task_user_inputs"]
+truth = ["sqlite:lifecycle_events", "sqlite:lifecycle_summaries", "sqlite:lifecycle_cards", "sqlite:lifecycle_tasks", "sqlite:task_user_inputs"]
 states = "crates/domain/src/lifecycle.rs::TaskPhase"
 variants = ["Unstarted", "InProgress", "Delivered", "Finishing", "Completed", "Cancelled"]
 terminals = ["Completed", "Cancelled"]
@@ -1424,11 +1424,11 @@ truth = ["file:options.toml", "sqlite:implementer_trial"]
 ```toml state-machine
 id = "M-LIFE-20"
 code = ["crates/domain-model/src/journal.rs::Journals", "crates/domain-model/src/lifecycle.rs::release_ended_journals", "crates/domain-model/src/lifecycle.rs::lifecycle_of", "crates/store-sqlite/src/stored_journals.rs::StoredJournals"]
-truth = ["sqlite:lifecycle_events"]
+truth = ["sqlite:lifecycle_events", "sqlite:lifecycle_summaries"]
 ```
 
 - **Kind**: explicit, per task. A task's journal is `Resident` (its records are in memory) or `Released` (only its count is; its records are read from the store when something needs them). **Defined in**: `domain-model/src/journal.rs:147-231`.
-- **Source of truth**: `lifecycle_events` in SQLite, always. Memory holds either a copy of the records (`resident`) or their count (`released`, `journal.rs:147-152`); a released journal is restored only if it reads back exactly the count it released (`Journals::restore`, `journal.rs:240-251`). A journal is released only when the state has a store to read it back from (`Journals::can_release`, `journal.rs:220-222`).
+- **Source of truth**: `lifecycle_events` in SQLite, always, and for a task that last ended more than `SUMMARY_AFTER_MS` (30 days) ago its row in `lifecycle_summaries`, which stands for every event up to its revision: replay starts from it and the store deletes only the events it covers (`store/src/history_summary.rs`). Memory holds either a copy of the records (`resident`) or their count (`released`, `journal.rs:147-152`); a released journal is restored only if it reads back exactly the count it released (`Journals::restore`, `journal.rs:240-251`). A journal is released only when the state has a store to read it back from (`Journals::can_release`, `journal.rs:220-222`).
 - **Moves**:
 
 | From | Event [guard] | To / effect |
@@ -3166,6 +3166,12 @@ where = "crates/store-sqlite/src/retention.rs"
 decides = "state"
 machine = "M-STORE-13"
 triggers = "deletes journal rows older than the window, and the saved tool outputs of a task that last ended before it"
+[[timer]]
+name = "SUMMARY_AFTER_MS"
+where = "crates/store-sqlite/src/history_summary.rs"
+decides = "state"
+machine = "M-LIFE-20"
+triggers = "replaces the journal events of a task that last ended this long ago with its summary"
 [[timer]]
 name = "LOCK_ABANDONED"
 where = "crates/system/src/claude_trust.rs"
