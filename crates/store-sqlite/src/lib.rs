@@ -2007,6 +2007,8 @@ mod pr_identity_tests;
 mod branch_refresh_tests;
 pub mod retention_fixtures;
 mod stored_journals;
+mod stored_details;
+mod ended_details;
 #[path = "load_bench.rs"]
 pub mod load_bench;
 #[cfg(test)]

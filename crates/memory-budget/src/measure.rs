@@ -30,7 +30,17 @@ fn the_realistic_home_has_the_shape_of_a_real_one() {
          JOIN tasks ON tasks.id = busy.task_id WHERE tasks.state IN('done','cancelled')",
     );
     assert_eq!(ended_with_events, 1, "the task with about 110,000 events is not an ended one");
-    assert_eq!(count(&database, "SELECT count(*) FROM interactions WHERE id LIKE 'card-%'"), 8_000);
+    assert_eq!(count(&database, "SELECT count(*) FROM tasks WHERE state IN('done','cancelled') AND archived=0"), 170);
+    assert_eq!(count(&database, "SELECT count(*) FROM interactions"), 8_000);
+    assert_eq!(count(&database, "SELECT count(*) FROM interactions JOIN tasks ON tasks.final_presentation=interactions.id \
+         WHERE tasks.state IN('done','cancelled') AND interactions.kind='delivery' AND interactions.is_final=1"), 2_240);
+    assert_eq!(count(&database, "SELECT count(*) FROM interactions JOIN tasks ON tasks.id=interactions.task_id \
+         WHERE interactions.kind='information' AND tasks.archived=0 AND tasks.state IN('done','cancelled') \
+         AND NOT EXISTS(SELECT 1 FROM interaction_reads WHERE interaction_id=interactions.id)"), 300);
+    assert_eq!(count(&database, "SELECT count(*) FROM task_specs JOIN tasks ON tasks.id=task_specs.task_id WHERE tasks.state IN('done','cancelled')"), 90);
+    let specs = count(&database, "SELECT min(length(specs)) FROM task_specs");
+    assert!((70_000..72_000).contains(&specs), "specs of {specs} bytes");
+    assert_eq!(count(&database, "SELECT count(*) FROM task_stages JOIN tasks ON tasks.id=task_stages.task_id WHERE tasks.state IN('done','cancelled')"), 200);
     assert_eq!(count(&database, "SELECT count(*) FROM task_validations"), 1_500);
     assert!(count(&database, "SELECT min(length(validation)) FROM task_validations") >= 40_000);
     assert_eq!(count(&database, "SELECT count(*) FROM task_context_items"), 240_000);

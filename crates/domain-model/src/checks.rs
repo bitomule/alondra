@@ -1261,13 +1261,14 @@ impl DomainState {
             }
         }
         fn visit(s: &DomainState, t: &TaskId, path: &mut BTreeSet<TaskId>, done: &mut BTreeSet<TaskId>) -> Result<()> {
-            if done.contains(t) {
+            let blocks = &s.task(t)?.blocks;
+            if blocks.is_empty() || done.contains(t) {
                 return Ok(());
             }
             if !path.insert(t.clone()) {
                 return fail("dependency_cycle", "Task blocks contain a cycle");
             }
-            for next in &s.task(t)?.blocks {
+            for next in blocks {
                 visit(s, next, path, done)?;
             }
             path.remove(t);
@@ -1984,7 +1985,7 @@ impl DomainState {
                     return fail("invalid_input", "Task PR ownership mismatch");
                 }
             }
-            if let Some(i) = &t.final_presentation {
+            if let Some(i) = t.final_presentation.as_ref().filter(|_| !self.ended_details.is_released(k)) {
                 let i = self.interaction(i)?;
                 if i.scope != (Scope::Task { task_id: k.clone() })
                     || !matches!(
@@ -2000,7 +2001,7 @@ impl DomainState {
             }
             if let Some(s) = &t.stack {
                 let up = self.task(&s.upstream_task)?;
-                if (up.pr_id.as_ref()!=Some(&s.pr_id) && !self.pr_belonged_to(&s.pr_id, &s.upstream_task)) || !self.interactions.get(&s.presentation_id).is_some_and(|i|i.scope==(Scope::Task{task_id:s.upstream_task.clone()}) && matches!(&i.payload,InteractionPayload::Delivery{targets,..} if targets.contains(&DeliveryTarget::PullRequest{pr_id:s.pr_id.clone(),head:s.head.clone()}))){return fail("invalid_input","Stack references wrong upstream presentation")}
+                if (up.pr_id.as_ref()!=Some(&s.pr_id) && !self.pr_belonged_to(&s.pr_id, &s.upstream_task)) || !self.ended_details.is_released(&s.upstream_task) && !self.interactions.get(&s.presentation_id).is_some_and(|i|i.scope==(Scope::Task{task_id:s.upstream_task.clone()}) && matches!(&i.payload,InteractionPayload::Delivery{targets,..} if targets.contains(&DeliveryTarget::PullRequest{pr_id:s.pr_id.clone(),head:s.head.clone()}))){return fail("invalid_input","Stack references wrong upstream presentation")}
             }
         }
         self.dependency_graph()?;
@@ -2050,7 +2051,7 @@ impl DomainState {
                     return fail("invalid_input", "Document decision revision mismatch");
                 };
                 id(&d.user_id)?;
-                if let Some(p) = &d.presentation_id {
+                if let Some(p) = d.presentation_id.as_ref().filter(|_| !self.ended_details.is_released(&r.task_id)) {
                     let i = self.interaction(p)?;
                     if i.scope
                         != (Scope::Task {
@@ -2099,7 +2100,7 @@ impl DomainState {
                 for d in &r.decisions {
                     id(&d.user_id)?;
                     head(&d.head)?;
-                    if d.at_revision>self.revision || !self.interactions.get(&d.presentation_id).is_some_and(|i|matches!(&i.scope, Scope::Task { task_id } if self.pr_belonged_to(k, task_id)) && matches!(&i.payload,InteractionPayload::Delivery{targets,..} if targets.contains(&DeliveryTarget::PullRequest{pr_id:k.clone(),head:d.head.clone()}))){return fail("invalid_input","PR review decision does not match presentation")}
+                    if d.at_revision>self.revision || !(self.ended_details.is_released(&p.task_id) || self.pr_task_history.get(k).is_some_and(|owners| owners.iter().any(|owner| self.ended_details.is_released(owner)))) && !self.interactions.get(&d.presentation_id).is_some_and(|i|matches!(&i.scope, Scope::Task { task_id } if self.pr_belonged_to(k, task_id)) && matches!(&i.payload,InteractionPayload::Delivery{targets,..} if targets.contains(&DeliveryTarget::PullRequest{pr_id:k.clone(),head:d.head.clone()}))){return fail("invalid_input","PR review decision does not match presentation")}
                 }
             }
         }
@@ -2239,7 +2240,7 @@ impl DomainState {
             id(&k.0)?;
             id(&a.user_id)?;
             head(&a.head)?;
-            if k!=&a.id || a.at_revision>self.revision || !self.pr_belonged_to(&a.pr_id, &a.task_id) || !self.interactions.get(&a.presentation_id).is_some_and(|i|i.scope==(Scope::Task{task_id:a.task_id.clone()}) && matches!(&i.payload,InteractionPayload::Delivery{targets,..} if targets.contains(&DeliveryTarget::PullRequest{pr_id:a.pr_id.clone(),head:a.head.clone()}))){return fail("invalid_input","Merge authorization relation mismatch")};
+            if k!=&a.id || a.at_revision>self.revision || !self.pr_belonged_to(&a.pr_id, &a.task_id) || !self.card_released(&a.presentation_id) && !self.interactions.get(&a.presentation_id).is_some_and(|i|i.scope==(Scope::Task{task_id:a.task_id.clone()}) && matches!(&i.payload,InteractionPayload::Delivery{targets,..} if targets.contains(&DeliveryTarget::PullRequest{pr_id:a.pr_id.clone(),head:a.head.clone()}))){return fail("invalid_input","Merge authorization relation mismatch")};
             if let Some(agent) = &a.claimed_by {
                 if !self.agents.contains_key(agent) {
                     return fail("not_found", "Merge attempt Agent missing");
@@ -2249,8 +2250,8 @@ impl DomainState {
         for (task_id, checklist) in &self.checklists {
             let Some(task) = self.tasks.get(task_id) else { return fail("invalid_input", "Invalid checklist relation") };
             let held_in_its_request = self.holds.get(&checklist.plan) == Some(&Hold::Plan)
-                && self.interactions.get(&checklist.plan).is_some_and(|i| matches!(&i.scope,
-                    Scope::Task { task_id: holder } if self.tasks.get(holder).is_some_and(|h| h.request_id == task.request_id)));
+                && (self.card_released(&checklist.plan) || self.interactions.get(&checklist.plan).is_some_and(|i| matches!(&i.scope,
+                    Scope::Task { task_id: holder } if self.tasks.get(holder).is_some_and(|h| h.request_id == task.request_id))));
             let approved_for_its_request = self.request_plans.get(&task.request_id).is_some_and(|a| a.presentation_id == checklist.plan);
             if !held_in_its_request && !approved_for_its_request {
                 return fail("invalid_input", "Invalid checklist relation");
@@ -2263,7 +2264,7 @@ impl DomainState {
             }
         }
         for (request_id, approved) in &self.request_plans {
-            let proposed = self.interactions.get(&approved.presentation_id).is_some_and(|i| i.card.plan.is_some()
+            let proposed = self.card_released(&approved.presentation_id) || self.interactions.get(&approved.presentation_id).is_some_and(|i| i.card.plan.is_some()
                 && i.scope == (Scope::Task { task_id: approved.task_id.clone() })
                 && matches!(&i.payload, InteractionPayload::Delivery { is_final: true, .. }));
             if !self.requests.contains_key(request_id) || !proposed {
@@ -2271,12 +2272,12 @@ impl DomainState {
             }
         }
         for id in self.checklist_marks.keys() {
-            if !self.interactions.get(id).is_some_and(|i| matches!(i.payload, InteractionPayload::Delivery { is_final: true, .. })) {
+            if !self.card_released(id) && !self.interactions.get(id).is_some_and(|i| matches!(i.payload, InteractionPayload::Delivery { is_final: true, .. })) {
                 return fail("invalid_input", "Invalid checklist marks relation");
             }
         }
         for (k, s) in &self.stack_readiness {
-            if k!=&s.task_id || !self.pr_belonged_to(&s.pr_id, &s.task_id) || !self.interactions.get(&s.presentation_id).is_some_and(|i|i.scope==(Scope::Task{task_id:k.clone()}) && matches!(&i.payload,InteractionPayload::Delivery{targets,..} if targets.contains(&DeliveryTarget::PullRequest{pr_id:s.pr_id.clone(),head:s.head.clone()}))){return fail("invalid_input","Invalid stack readiness relation")}
+            if k!=&s.task_id || !self.pr_belonged_to(&s.pr_id, &s.task_id) || !self.card_released(&s.presentation_id) && !self.interactions.get(&s.presentation_id).is_some_and(|i|i.scope==(Scope::Task{task_id:k.clone()}) && matches!(&i.payload,InteractionPayload::Delivery{targets,..} if targets.contains(&DeliveryTarget::PullRequest{pr_id:s.pr_id.clone(),head:s.head.clone()}))){return fail("invalid_input","Invalid stack readiness relation")}
         }
         Ok(())
     }

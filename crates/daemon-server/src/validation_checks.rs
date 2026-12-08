@@ -166,6 +166,11 @@ impl CommitReadings {
 }
 
 pub(crate) fn stamp_with(port: &dyn SpecWorktrees, readings: &CommitReadings, state: &DomainState, command: &mut Command, tips: &Tips) -> Result<(), DomainError> {
+    let whole = match &*command {
+        Command::ReadyForValidation { task_id, .. } | Command::RecordValidation { task_id, .. } => state.with_details_for(task_id)?,
+        _ => std::borrow::Cow::Borrowed(state),
+    };
+    let state: &DomainState = &whole;
     match command {
         Command::ReadyForValidation { task_id, head, items, scope, unpassed } => {
             head.clear();
@@ -305,6 +310,8 @@ fn not_kept(task_id: &TaskId, delivery: &InteractionId, why: &str) -> String {
 /// What a delivery of a gated task shows, whoever presents it; `None` when there is nothing to
 /// show of it.
 pub(crate) fn delivered_with(port: &dyn SpecWorktrees, images: &dyn KeptImages, state: &DomainState, task_id: &TaskId, delivery: &InteractionId) -> Result<Option<DeliveredValidation>, String> {
+    let whole = state.with_details_for(task_id).map_err(|error| error.message)?;
+    let state: &DomainState = &whole;
     let Some(task) = state.tasks.get(task_id).filter(|task| task.gated()) else { return Ok(None) };
     let Some(root) = port.own(state, task_id) else {
         return if task.validation.rounds.is_empty() { Ok(None) } else { Err("the task has no worktree".into()) };

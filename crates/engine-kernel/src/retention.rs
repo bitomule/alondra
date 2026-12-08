@@ -39,9 +39,6 @@ pub async fn run(domain: Arc<DomainRuntime>) {
                 if evidence.commands_removed + evidence.texts_released > 0 {
                     log!("removed {} provider commands of ended executions and released {} input texts of ended tasks", evidence.commands_removed, evidence.texts_released);
                 }
-                if retained.compacted > 0 {
-                    log!("compacted the cards of {} ended tasks", retained.compacted);
-                }
                 if retained.summarized.0 > 0 {
                     log!("summarized the journals of {} tasks ended 30 days ago, replacing {} events", retained.summarized.0, retained.summarized.1);
                 }

@@ -7,8 +7,10 @@ mod test_support;
 
 mod allocation;
 mod boundary;
+mod budget;
 mod command_cost;
 mod context_retention;
+mod ended_details;
 mod ended_journals;
 mod history_summary;
 mod summary_on_a_copy;

@@ -826,6 +826,7 @@ dependencies = [
 name = "alondra-memory-budget"
 version = "0.3.88"
 dependencies = [
+ "alondra-daemon-engine",
  "alondra-domain",
  "alondra-domain-model",
  "alondra-domain-rules",
@@ -834,6 +835,8 @@ dependencies = [
  "alondra-foundation",
  "alondra-store",
  "alondra-store-sqlite",
+ "alondra-view-model",
+ "alondra-views",
  "anyhow",
  "libc",
  "rusqlite",

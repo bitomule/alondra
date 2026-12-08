@@ -53,6 +53,16 @@ fn state(domain: &dyn Runtime) -> Result<std::sync::Arc<DomainState>, DomainErro
     Ok(domain.state())
 }
 
+/// `state` with the details of `task` and of the ended tasks it builds on in memory: what a node
+/// starting on it reads of them.
+fn with_details_for(state: std::sync::Arc<DomainState>, task: &TaskId) -> Result<std::sync::Arc<DomainState>, DomainError> {
+    let whole = match state.with_details_for(task)? {
+        std::borrow::Cow::Owned(whole) => Some(whole),
+        std::borrow::Cow::Borrowed(_) => None,
+    };
+    Ok(whole.map_or(state, std::sync::Arc::new))
+}
+
 /// An Agent by its id or its name.
 fn agent(state: &DomainState, node: &str) -> Result<AgentId, DomainError> {
     let found: Vec<&AgentId> = state.agents.values().filter(|a| a.id.0 == node || a.name == node).map(|a| &a.id).collect();
@@ -424,7 +434,7 @@ pub async fn launch_guarded(domain: &dyn Runtime, home: &Path, body: LaunchBody,
     choices: impl FnOnce(&RequestId) -> Option<Choices>, origin: Origin,
     checked: Option<Box<dyn FnOnce() + Send>>) -> Result<Value, DomainError> {
     let conflict = |message: String| DomainError::new("conflict", message);
-    let current = state(domain)?;
+    let current = with_details_for(state(domain)?, &body.task)?;
     let task = current.tasks.get(&body.task).ok_or_else(|| DomainError::new("not_found", "task does not exist"))?;
     if let Some(handover) = task.stages.handover.as_ref().filter(|handover| task.stages.role() != Some(handover.to)) {
         return Err(DomainError::new("stage_handover", format!("{} passes to a new agent as its {}: Alondra starts that agent itself", task.id, handover.to.as_str())));

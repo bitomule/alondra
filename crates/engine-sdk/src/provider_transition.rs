@@ -319,9 +319,10 @@ fn refresh_handoff(state:&DomainState,plan:&Plan,home:&std::path::Path,canonical
 /// The context the new execution of `plan` starts from: the task's canonical context and its
 /// retained public records, within the window of the model it starts with.
 fn handoff(owner:&mut dyn OwnerJournal,plan:&Plan,home:&std::path::Path)->Result<PreparedHandoff,StoreError>{
-    let task=owner.state().tasks.get(&plan.task).ok_or_else(||failure("Task missing"))?;
-    if plan.kind==Kind::Stage{return stage_handoff(owner.state(),plan,home)}
-    let canonical=critical_context(owner.state(),task)?;
+    let whole=owner.state().with_details_for(&plan.task)?.into_owned();
+    let task=whole.tasks.get(&plan.task).ok_or_else(||failure("Task missing"))?;
+    if plan.kind==Kind::Stage{return stage_handoff(&whole,plan,home)}
+    let canonical=critical_context(&whole,task)?;
     let mut entries:Vec<ContextEntry>=vec![];let mut after=None;let mut coverage;
     loop{
         let page=owner.retained_context(&plan.task,after.as_ref(),128)?;coverage=page.coverage;
@@ -333,7 +334,7 @@ fn handoff(owner:&mut dyn OwnerJournal,plan:&Plan,home:&std::path::Path)->Result
     }
     if plan.source.selection.as_ref().and_then(|selection|selection.effective.as_ref()).is_none(){return Err(failure("This older execution has no complete retained public history; continue its current native session").into())}
     let window=owner.state().model_catalogs.iter().find(|catalog|catalog.account==plan.target_account).and_then(|catalog|catalog.models.iter().find(|model|model.model==plan.target_model.model.model)).and_then(|model|model.context_window);
-    if plan.kind==Kind::Refresh{return refresh_handoff(owner.state(),plan,home,&canonical,&entries,window)}
+    if plan.kind==Kind::Refresh{return refresh_handoff(&whole,plan,home,&canonical,&entries,window)}
     alondra_store::prepare_context_handoff(&canonical,"Continue this Alondra task from its public records. The user changed its provider or model. Preserve completed work and answer through Alondra.",&entries,&coverage,None,HandoffBudget{destination_context_tokens:window,reserved_tokens:alondra_store::HANDOFF_RESERVED_TOKENS}).map_err(|error|failure(handoff_refusal(error)).into())
 }
 /// What a stage's new execution starts from: the packet Alondra writes for its role, never the

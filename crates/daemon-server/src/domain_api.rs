@@ -178,7 +178,12 @@ async fn attachment_content_inner(
         return domain_error(DomainError::new("invalid_input", "offset and version query are invalid"));
     };
     let state = domain.state();
-    let Some(stored) = state.interactions.get(&InteractionId(interaction.clone()))
+    let card = InteractionId(interaction.clone());
+    let state = match state.with_card(&card) {
+        Ok(state) => state,
+        Err(error) => return domain_error(error),
+    };
+    let Some(stored) = state.interactions.get(&card)
         .and_then(|card| card.attachments.iter().find(|item| item.id == attachment)).cloned() else {
         return domain_error(DomainError::new("not_found", "interaction attachment does not exist"));
     };
