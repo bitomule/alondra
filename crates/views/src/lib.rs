@@ -153,6 +153,7 @@ fn build_from(key: &str, context: RenderContext<'_>) -> Result<View, BuildError>
         Family::ModelProfile => model_controls::profile(tail(), &context)?,
         Family::TaskSelection => model_controls::task(tail(), &context)?,
         Family::TaskSpecs => specs::build(tail(), &context)?,
+        Family::DeliverySpec => spec_delivery::spec_view(tail(), &context)?,
         Family::Metrics => metrics::build(key, &context)?,
     };
     view.version = version(&view);

@@ -4,7 +4,7 @@
   "view": "sidebar",
   "key": "sidebar",
   "client": "mac",
-  "version": "ve488cd638d223da5",
+  "version": "v74041b43ca5d6ab6",
   "cursor": "cursor-1",
   "status": {
     "version": "vafeca05e41e8283f",
@@ -736,7 +736,7 @@
       "view": "card",
       "key": "card:hf-weekly-2026-09-30",
       "client": "mac",
-      "version": "v363369115c7baa79",
+      "version": "v518d45448afe86b3",
       "cursor": "cursor-1",
       "title": "Review the beta candidate",
       "status": {
@@ -973,19 +973,6 @@
                   "state": "pass"
                 }
               ]
-            }
-          ]
-        },
-        {
-          "id": "description",
-          "title": "Description",
-          "collapsed": false,
-          "items": [
-            {
-              "type": "markdown",
-              "text": "Replaces the long schedule form with a compact editor.\n\n- Repeat and time on one row\n- Launch options in a sheet",
-              "truncated": false,
-              "commentable": false
             }
           ]
         },
