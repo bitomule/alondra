@@ -416,21 +416,6 @@ genquery(
 )
 
 sh_test(
-    name = "real_host_cases_test",
-    srcs = ["tests/test_real_host_cases.py"],
-    data = [
-        ":all_tests",
-        ":manual_tests",
-        "//:tree",
-    ],
-    env = {
-        "ALL_TESTS": "$(rootpath :all_tests)",
-        "MANUAL_TESTS": "$(rootpath :manual_tests)",
-    },
-    size = "small",
-)
-
-sh_test(
     name = "tools_tests_checked_test",
     srcs = ["tests/test_tools_tests_checked.py"],
     data = [
@@ -444,6 +429,7 @@ sh_test(
         "//:docs/running-tests.md",
         "//tests/sandbox:BUILD.bazel",
         "//tools/sandbox:README.md",
+        "//:tree",
     ],
     env = {
         "ALL_TESTS": "$(rootpath :all_tests)",
