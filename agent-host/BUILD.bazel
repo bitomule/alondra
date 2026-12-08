@@ -149,6 +149,14 @@ js_test(
     data = [":host_lib", "fake-claude.mjs", ":node_modules/@anthropic-ai/claude-agent-sdk", ":node_modules/@modelcontextprotocol/sdk", ":node_modules/zod"],
 )
 js_test(
+    name = "persistent_main_test",
+    env = {"TEST_EXECS": "$(rootpath :persistent-fake-claude.py)"},
+    size = "small",
+    no_copy_to_bin = ["//crates/agent-protocol:wire_fixtures"],
+    entry_point = "persistent-main.test.mjs",
+    data = [":host_lib", ":persistent_bundle", "owned-host.mjs", "persistent-fake-claude.py", "//crates/agent-protocol:fixtures/start.json", ":node_modules/@anthropic-ai/claude-agent-sdk", ":node_modules/@modelcontextprotocol/sdk", ":node_modules/zod"],
+)
+js_test(
     name = "host_stop_test",
     env = {"TEST_EXECS": "$(rootpath :persistent-fake-claude.py)"},
     size = "small",

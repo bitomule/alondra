@@ -57,3 +57,4 @@ path:claude	The node mod's tests run with the Claude Code on PATH (`claude plugi
 /usr/bin/mkbom	The Apple release script rewrites the bill of materials of its package.
 own-sandbox	The test starts sandbox-exec itself, which cannot run inside the guard's sandbox, so the target runs unguarded.
 //crates/github-gh:diff_fixture	A double of `gh pr diff` the tests run in its place.
+/usr/bin/pgrep	The test host reaper lists the members of a host group.
