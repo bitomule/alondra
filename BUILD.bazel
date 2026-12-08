@@ -110,6 +110,7 @@ filegroup(
         "//crates/daemon-engine:usage_hold_files",
         "//crates/domain-model:usage_hold_files",
         "//crates/domain-rules:usage_hold_files",
+        "//crates/engine-orchestrator:usage_hold_files",
         "//crates/scenarios:usage_hold_files",
         "//crates/views:usage_hold_files",
         "//crates/views:delivery_card_files",

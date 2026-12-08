@@ -318,7 +318,7 @@ async fn an_already_uncertain_claim_can_be_acknowledged_without_resurrecting_its
     request(&f, "pending");
     let epoch = f.domain().read().state().data_epoch.clone();
     let selection =
-        crate::orchestrator_provider::selection(f.domain(), &f.executor.home, now_millis())
+        crate::orchestrator_provider::selection(f.domain(), &f.executor.home, None, now_millis())
             .unwrap();
     let ids: Vec<i64> = f
         .executor
