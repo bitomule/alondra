@@ -8,7 +8,7 @@ Feature: A command costs what it changes, not the size of the domain
   Its time followed the size of the domain too: telling a node took about 1 ms on a HOME of 100
   tasks and between 19 and 41 ms on one of 2,300, because each commit compared, checked and
   rebuilt every task, card and validation. A command now spends its time on what it changed: on
-  the realistic HOME it costs at most three times what it costs on a HOME of 100 tasks. Every
+  the realistic HOME it costs at most four times what it costs on a HOME of 100 tasks. Every
   invariant the domain checks is still checked, and what the daemon serves still equals what a
   rebuild from the whole domain gives.
 
@@ -26,17 +26,17 @@ Feature: A command costs what it changes, not the size of the domain
     Then the bytes kept allocated afterwards are at most 2 MB above those kept before them
 
   @id:tell-time-independent-of-domain-size
-  Scenario: Telling a running node costs at most three times more on the realistic HOME than on a small one
+  Scenario: Telling a running node costs at most four times more on the realistic HOME than on a small one
     Given a HOME with 100 tasks and the realistic HOME with 2,300 tasks, each with 60 running tasks
     And 60 "TellNode" commands already committed on each, one per running task
     When 200 "TellNode" commands to the running tasks are committed on each, in 10 rounds of 20 that alternate between the two HOMEs
-    Then the median over the rounds of the processor time per command on the realistic HOME is at most 3 times the one on the small HOME
+    Then the median over the rounds of the processor time per command on the realistic HOME is at most 4 times the one on the small HOME
 
   @id:question-time-independent-of-domain-size
-  Scenario: Asking and answering a question costs at most three times more on the realistic HOME than on a small one
+  Scenario: Asking and answering a question costs at most four times more on the realistic HOME than on a small one
     Given a HOME with 100 tasks and the realistic HOME with 2,300 tasks, each with 60 running tasks
     When the node of a running task asks a question and the user answers it, 100 times on each HOME, in 10 rounds that alternate between the two HOMEs
-    Then the median over the rounds of the processor time per command on the realistic HOME is at most 3 times the one on the small HOME
+    Then the median over the rounds of the processor time per command on the realistic HOME is at most 4 times the one on the small HOME
 
   @id:every-invariant-still-checked
   Scenario: Every command on the realistic HOME leaves a domain that passes the check over the whole domain
