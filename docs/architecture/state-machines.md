@@ -2238,12 +2238,12 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
 ```
 
 - **Kind**: explicit. **Defined in**: `Phase` validated in the store
-  (`store-sqlite/src/provider_transition.rs:50-60`) and `advance` (`provider_transition.rs:418-505`).
+  (`store-sqlite/src/provider_transition.rs:50-60`) and `advance` (`provider_transition.rs:678`).
 - **States**: `Requested → Draining → SourceFenced → ContextReady → TargetAdmitted → TargetReady → Consumed →
   Done`. Also `Aborted`, `StartRefused` and `Uncertain`.
 - **Source of truth**: a SQLite table. The fences (`EndedHost` with its lock held) live in memory
   (`Transitions.fences`) and are rebuilt with `ensure_fence`.
-- **Rules**: any `Err` from `advance` leads to `abort()` in `pass` (`:521-526`). `Kind::Model` in transfer phases
+- **Rules**: any `Err` from `advance` leads to `abort()` in `pass` (`:817-822`). `Kind::Model` in transfer phases
   is always rejected: transfer is disabled.
 - **`Kind::Refresh`**: a new session of the same account and model takes the task over from its
   records (`request_refresh`, `Anew`). Three kinds of cause request it. The prompt cache of a large
@@ -2262,19 +2262,27 @@ variants = ["Requested", "Draining", "SourceFenced", "ContextReady", "TargetAdmi
   the cause itself and starts the new session with the task's mission as its first input
   (`Launch::StartsAnew`), with no change at all. While a change of the task's session is under way
   (`holds_execution`) the launch check neither recreates nor decides, and the input waits for it
-  (`session_refresh::lost_history`); one whose earlier `Refresh` ended `Aborted` is requested again by a
-  later launch, because the cause is read from the facts on disk at each launch, so it cannot repeat a
-  resume that cannot open. An abort's `AbortTaskSelection` clears `fresh_session`, so the task never says
+  (`session_refresh::lost_history`); one whose earlier `Refresh` ended `Aborted` is decided again by a
+  later launch from the facts on disk at that launch, not from the cause the aborted change carried
+  (which the abort drops): a missing transcript (`TranscriptDeleted`) is found missing again, so the
+  new session is requested again. A recreated folder exists by then and holds the transcript of the
+  session, written from the same path, so the launch resumes the earlier session in it, which opens;
+  and after `ResumedSessionNeverStarted` the launch resumes the session Claude never started in, and
+  asks for a new one only after four more silent hosts. An abort's `AbortTaskSelection` clears `fresh_session`, so the task never says
   a new session took over when none did. **The way out of an aborted new session**: `abort`
   (`provider_transition.rs:850-873`), when it ends a `Refresh` that carries no conversation file (one asked for
-  because the session cannot open, `Anew::Fresh`) before its target host was admitted (`Requested`,
+  because the session cannot open, `Anew::Fresh`) that is not an abort for the task's own records
+  (`own_records`, which raises no card: `new_session_not_started` is false at
+  `provider_transition.rs:854-855`) before its target host was admitted (`Requested`,
   `Draining`, `SourceFenced` or `ContextReady`), calls `sdk_owner.rs::new_session_cancelled` (`sdk_owner.rs:1363`), which
   raises the lost-host card with `HostLostCause::NewSessionCancelled` once the abort is committed: its
   details hold the cause, it offers «Move to X» for each other signed-in account of the provider and
   «Cancel the task», and never «Try again». Nothing asks for the new session again on its own (the
-  daemon's `pass` and a restart find no change open); a later launch, after «Move to X» (which runs
-  `request_move` as the never-starts card does) or a message to the task, asks for it again, and its
-  cancellation updates the same card. An abort after the target host started is the owner's
+  daemon's `pass` and a restart find no change open); «Move to X» runs
+  `request_move` as the never-starts card does (`sdk_owner.rs::move_after_card`, for both cards) and
+  starts a new session with the handover on that account; a later launch (a message to the task)
+  asks for the new session again only when the facts on disk say so, as above, and its cancellation
+  updates the same card. An abort after the target host started is the owner's
   (`give_up`, `SessionNeverStarts`), and a `Refresh` for an expired cache (`Anew::CacheExpired`) keeps
   its guard in `session_refresh::refresh`: it resumes the conversation instead.
 - **A source that never ran a host** (`Draining → SourceFenced` by `source_unhosted`,

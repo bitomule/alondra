@@ -527,6 +527,52 @@ async fn a_new_session_cancelled_before_any_host_starts_leaves_one_card_and_noth
     assert_eq!(slice.starts().len(), before, "no host started: {:?}", slice.starts());
 }
 
+// spec: session-recovery.never-starts/new-session-cancelled-later-launch
+#[cfg(not(feature = "real-hosts"))]
+#[tokio::test(flavor = "multi_thread")]
+async fn choosing_the_other_account_on_the_card_of_a_cancelled_new_session_starts_a_new_session_there() {
+    let mut slice = Slice::new();
+    let directory = task_worktree(&slice);
+    let session = resting_in(&mut slice, &directory).await;
+    std::fs::write(alondra_core::options::path_in(&slice._home), "[[accounts.claude]]\nid = \"work\"\nname = \"Work\"\n").unwrap();
+    std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700).create(slice._home.join("accounts/work")).unwrap();
+    slice.accounts_seen("accounts-with-a-second-one", alondra_core::accounts::AccountState::SignedIn);
+    slice.run(&system(), "work-account-catalog", Command::RecordModelCatalog { catalog: alondra_core::model_selection::AccountModelCatalog {
+        account: alondra_core::accounts::AccountKey::parse_wire("claude/work").unwrap(), revision: "work-catalog".into(), measured_at: 1, native_default: Some("claude-fixture".into()),
+        models: vec![alondra_core::model_selection::CatalogModel { model: "claude-fixture".into(), display_name: "Claude fixture".into(), reasoning_efforts: vec!["high".into()], default_reasoning_effort: Some("high".into()), context_window: Some(200_000), input_modalities: vec!["text".into()], is_default: true, hidden: false }],
+    } });
+    lose_the_transcript(&slice, &directory, &session);
+    tell(&slice, TASK, TOLD).await;
+    let task = TaskId::from(TASK);
+    let mut changed = slice.domain.subscribe();
+    while slice.domain.store.lock_or_exit("the domain store").provider_transition(&task).unwrap().is_none() {
+        let _ = tokio::time::timeout(std::time::Duration::from_millis(100), changed.changed()).await;
+    }
+    crate::provider_transition::abort(&*slice.domain, &task, "could not prepare the handover", false, false).unwrap();
+    let card = open_card(&slice.domain, HOST_LOST_PREFIX).expect("the task stops on a card");
+    assert_eq!(card.system_card, Some(SystemCard::NewSessionCancelled));
+    let move_to_the_other = format!("{}claude/work", alondra_domain_model::MOVE_TO_PREFIX);
+    assert!(options_of(&card).contains(&move_to_the_other), "{:?}", options_of(&card));
+    let before = slice.starts().len();
+    answer(&slice.domain, &card.id, &move_to_the_other);
+    let runtime: std::sync::Arc<dyn alondra_engine_ports::Runtime> = slice.domain.clone();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let mut advanced = None;
+    while slice.starts().len() == before {
+        assert!(std::time::Instant::now() < deadline, "no host started after the answer; the last advance: {advanced:?}; the task: {:?}, its change: {:?}", slice.domain.state().unwrap().tasks[&task].pending_selection, slice.domain.store.lock_or_exit("the domain store").provider_transition(&task).unwrap().map(|change| change.phase));
+        let _ = tokio::time::timeout(std::time::Duration::from_millis(100), changed.changed()).await;
+        advanced = Some(crate::provider_transition::advance(&runtime, &task).await);
+    }
+    slice.domain.stop_sdk_owners();
+    assert!(open_card(&slice.domain, HOST_LOST_PREFIX).is_none(), "the card closed");
+    assert_eq!(slice.domain.state().unwrap().tasks[&task].account_key().account.to_string(), "work", "the task is on the other account");
+    started_a_new_session(&slice, &session);
+    assert!(slice.starts().iter().skip(1).all(|start| start["resume"].as_str() != Some(session.as_str())), "no host resumed it: {:?}", slice.starts());
+    let first_input = slice.prompts().last().unwrap().clone();
+    let (handover, input) = first_input.split_once("Current input:\n").expect("the handover comes before the input");
+    assert!(handover.starts_with("Alondra task context") && input.ends_with(TOLD), "the handover comes first: {first_input}");
+}
+
 // spec: session-recovery.never-starts/resumed-never-starts-goes-anew
 // spec: session-recovery.never-starts/delivered-resting-task
 #[cfg(not(feature = "real-hosts"))]
