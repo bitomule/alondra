@@ -236,6 +236,12 @@ const WATCHDOG: Duration = Duration::from_secs(120);
 /// slowly on a loaded Mac, is waited for, and so is one whose threads or hosts' processes still wait
 /// for a core; one that stopped ends the run with what is left.
 const PATIENCE: Duration = Duration::from_secs(20);
+
+/// [`PATIENCE`] on this Mac as it is loaded now: the same while it has cores to spare, longer by the
+/// threads waiting for each core (`cores::patience_under`).
+fn patience() -> Duration {
+    crate::cores::patience_under(PATIENCE, crate::cores::load_per_core())
+}
 /// How often the daemon samples the Mac and the accounts' usage for the gauges the apps show: by
 /// then a scenario has started.
 const MACHINE_SAMPLE: Duration = Duration::from_secs(10);
@@ -1118,11 +1124,12 @@ impl Context<'_> {
     async fn wait_for_calm(&self) -> Result<(), ScenarioError> {
         if let Some(edge) = &self.claude {
             let edge = edge.clone();
+            let patience = patience();
             let domain = self.daemon.as_ref().map(|daemon| daemon.domain.clone());
             let retaking = move || domain.as_ref().is_some_and(|domain| domain.retaking());
             let unsettled = alondra_core::clock::spawn_blocking_unwatched(move || {
                 let calm = || edge.committed() && !retaking();
-                if edge.until_calm(PATIENCE, calm) {
+                if edge.until_calm(patience, calm) {
                     return None;
                 }
                 let (working, frames) = (alondra_core::clock::working(), alondra_core::clock::frames_in_transit());
@@ -1151,7 +1158,7 @@ impl Context<'_> {
             .await
             .unwrap_or_else(|error| Some(error.to_string()));
             if let Some(what) = unsettled {
-                return Err(ScenarioError::Unsettled(format!("{what}, after {} s", PATIENCE.as_secs())));
+                return Err(ScenarioError::Unsettled(format!("{what}, after {} s", patience.as_secs())));
             }
         }
         self.settle_peer().await
@@ -1185,7 +1192,8 @@ impl Context<'_> {
     /// Waits, in the blocking pool, until no thread of the daemon works on what the clock woke it
     /// for (`clock::working`), so the next step reads what each did with its instant.
     async fn threads_rest() -> Result<(), ScenarioError> {
-        let rested = alondra_core::clock::spawn_blocking_unwatched(|| alondra_core::clock::until_idle(PATIENCE, || true)).await.unwrap_or(false);
+        let patience = patience();
+        let rested = alondra_core::clock::spawn_blocking_unwatched(move || alondra_core::clock::until_idle(patience, || true)).await.unwrap_or(false);
         match rested {
             true => Ok(()),
             false => {
@@ -1195,7 +1203,7 @@ impl Context<'_> {
                     moving.push(format!("{frames} of them frames written to a host it has not handled"));
                 }
                 moving.extend(jobs.iter().map(|(at, running)| format!("{running} job(s) of the daemon's blocking pool submitted at {at}")));
-                Err(ScenarioError::Unsettled(format!("{}, after {} s", moving.join(", "), PATIENCE.as_secs())))
+                Err(ScenarioError::Unsettled(format!("{}, after {} s", moving.join(", "), patience.as_secs())))
             }
         }
     }
@@ -1288,12 +1296,13 @@ impl Context<'_> {
             return Ok(());
         }
         let domain = self.daemon().domain.clone();
+        let patience = patience();
         let checked = alondra_core::clock::spawn_blocking_unwatched(move || {
             let done = || {
                 alondra_daemon_engine::accounts::require_initial_check(&*domain).is_ok()
                     && domain.read().state().accounts.iter().any(|account| account.provider == Provider::Claude && account.state != AccountState::Unchecked)
             };
-            for _ in 0..PATIENCE.as_millis() / 2 {
+            for _ in 0..patience.as_millis() / 2 {
                 if done() {
                     return true;
                 }
