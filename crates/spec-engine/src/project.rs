@@ -154,8 +154,6 @@ pub(crate) fn load(files: &dyn Files) -> Result<Project, Vec<Problem>> {
         check_promises(&components, &specs, &failed_folders, &mut problems);
     }
 
-    check_opt_in_tests(&mut source, &settings, &components, &mut problems);
-
     let (decisions, decision_stems) = read_decisions(&mut source, &settings, &listed, &mut problems);
     check_citations(&decisions, &decision_stems, &decision_tags, &mut problems);
 
@@ -199,30 +197,6 @@ pub(crate) fn load(files: &dyn Files) -> Result<Project, Vec<Problem>> {
     project.hashes = source.hashes();
     project.component_fingerprints = fingerprint::components(&project);
     finish(project, problems)
-}
-
-fn check_opt_in_tests(source: &mut Source<'_>, settings: &Settings, components: &[Component], problems: &mut Vec<Problem>) {
-    let Some(path) = settings.specs.opt_in_tests.as_deref() else { return };
-    let Some(bytes) = source.read(path) else {
-        problems.push(unreadable(path));
-        return;
-    };
-    let text = String::from_utf8_lossy(&bytes);
-    let run_by_a_suite = |test: &str| {
-        components.iter().flat_map(|component| &component.suites).any(|suite| suite.run.iter().any(|argument| argument == test))
-    };
-    for (index, line) in text.lines().enumerate() {
-        let test = line.trim();
-        if test.is_empty() || test.starts_with('#') || run_by_a_suite(test) {
-            continue;
-        }
-        problems.push(problem(
-            Code::OptInTestInNoSuite,
-            path,
-            index + 1,
-            format!("{test} is left out of the default run and no suite runs it"),
-        ));
-    }
 }
 
 fn spec_without_component(path: &str) -> Problem {

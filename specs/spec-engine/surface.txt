@@ -1,4 +1,4 @@
-enum Code { BoundaryWithoutScenario, ComponentIdMismatch, DecisionIdMismatch, DecisionNotAccepted, DependencyCycle, DuplicateRestOwner, DuplicateScenarioId, DuplicateSectionId, DuplicateSpecId, DuplicateSuiteId, EvidenceRequired, EvidenceWithoutCapture, InvalidBoundary, InvalidDecision, InvalidIdentifier, InvalidLedger, InvalidMarker, InvalidPart, InvalidResults, InvalidSettings, InvalidUtf8, LedgerInsideComponent, MarkerOutsideComponent, MissingPart, MissingScenarioId, MissingSection, MissingSpecTag, NotJudged, OptInTestInNoSuite, OrphanMarker, PartOutsideComponent, PathOutsideRepository, RegeneratesOutsideOwns, SectionExplainsNothing, SpecWithoutComponent, SupersessionMismatch, TooLarge, TooManyParts, TooManyScenarios, UncitedPart, UnknownComponent, UnknownDecision, UnknownReferenceTarget, UnknownSubject, UnknownSuite, UnknownTag, UnreadableFile, UnsupportedFormat, UnsupportedSyntax }
+enum Code { BoundaryWithoutScenario, ComponentIdMismatch, DecisionIdMismatch, DecisionNotAccepted, DependencyCycle, DuplicateRestOwner, DuplicateScenarioId, DuplicateSectionId, DuplicateSpecId, DuplicateSuiteId, EvidenceRequired, EvidenceWithoutCapture, InvalidBoundary, InvalidDecision, InvalidIdentifier, InvalidLedger, InvalidMarker, InvalidPart, InvalidResults, InvalidSettings, InvalidUtf8, LedgerInsideComponent, MarkerOutsideComponent, MissingPart, MissingScenarioId, MissingSection, MissingSpecTag, NotJudged, OrphanMarker, PartOutsideComponent, PathOutsideRepository, RegeneratesOutsideOwns, SectionExplainsNothing, SpecWithoutComponent, SupersessionMismatch, TooLarge, TooManyParts, TooManyScenarios, UncitedPart, UnknownComponent, UnknownDecision, UnknownReferenceTarget, UnknownSubject, UnknownSuite, UnknownTag, UnreadableFile, UnsupportedFormat, UnsupportedSyntax }
 enum Coverage { Covered, Ignored, Uncovered }
 enum EvidenceKind { None, Capture, Video }
 enum Format { One, Two }
@@ -71,7 +71,7 @@ struct Scenario { id: String, title: String, line: usize, outline: bool, judgmen
 struct Section { id: String, path: String, line: usize, heading: String, text: String, explains: Vec<String> }
 struct Settings { format: Format, specs: SpecsSettings, decisions: FolderSettings, reference: FolderSettings }
 struct Spec { id: String, decisions: Vec<String>, title: String, description: Vec<String>, background: Vec<Step>, diagrams: Vec<String>, mockups: Vec<String>, scenarios: Vec<Scenario> }
-struct SpecsSettings { enabled: bool, committed: bool, dir: String, ignore: Vec<String>, opt_in_tests: Option<String> }
+struct SpecsSettings { enabled: bool, committed: bool, dir: String, ignore: Vec<String> }
 struct Step { keyword: Keyword, text: String, doc: Option<String>, table: Vec<Vec<String>> }
 struct Suite { id: String, run: Vec<String>, tests: Vec<String>, results: Option<String>, timeout_minutes: u32 }
 struct TestResults { }

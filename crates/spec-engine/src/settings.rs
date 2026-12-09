@@ -26,7 +26,6 @@ struct RawSpecs {
     dir: Option<String>,
     #[serde(default)]
     ignore: Vec<String>,
-    opt_in_tests: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -39,7 +38,7 @@ struct RawFolder {
 fn defaults() -> Settings {
     Settings {
         format: Format::One,
-        specs: SpecsSettings { enabled: false, committed: true, dir: "specs".to_string(), ignore: Vec::new(), opt_in_tests: None },
+        specs: SpecsSettings { enabled: false, committed: true, dir: "specs".to_string(), ignore: Vec::new() },
         decisions: FolderSettings { enabled: false, dir: "docs/decisions".to_string() },
         reference: FolderSettings { enabled: false, dir: "docs/reference".to_string() },
     }
@@ -81,7 +80,6 @@ pub(crate) fn read(bytes: Option<&[u8]>) -> Result<Settings, Vec<Problem>> {
     let reference_dir =
         checked_folder(raw.reference.dir, base.reference.dir, table_key_line(source, "reference", "dir"), &mut problems);
     let ignore = checked_patterns(&raw.specs.ignore, table_key_line(source, "specs", "ignore"), &mut problems);
-    let opt_in_tests = checked_list(raw.specs.opt_in_tests, table_key_line(source, "specs", "opt_in_tests"), &mut problems);
     let settings = Settings {
         format,
         specs: SpecsSettings {
@@ -89,7 +87,6 @@ pub(crate) fn read(bytes: Option<&[u8]>) -> Result<Settings, Vec<Problem>> {
             committed: raw.specs.committed.unwrap_or(true),
             dir: specs_dir,
             ignore,
-            opt_in_tests,
         },
         decisions: FolderSettings { enabled: raw.decisions.enabled.unwrap_or(false), dir: decisions_dir },
         reference: FolderSettings { enabled: raw.reference.enabled.unwrap_or(false), dir: reference_dir },
@@ -125,20 +122,4 @@ fn checked_patterns(written: &[String], line: usize, problems: &mut Vec<Problem>
         ));
     }
     written.to_vec()
-}
-
-fn checked_list(written: Option<String>, line: usize, problems: &mut Vec<Problem>) -> Option<String> {
-    let written = written?;
-    match folder(&written) {
-        Some(path) => Some(path),
-        None => {
-            problems.push(problem(
-                Code::PathOutsideRepository,
-                PATH,
-                line,
-                format!("the opt-in list {written:?} is not a relative path inside the repository"),
-            ));
-            Some(written)
-        }
-    }
 }

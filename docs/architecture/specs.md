@@ -51,7 +51,6 @@ enabled = true      # default false
 committed = true    # default true
 dir = "specs"       # default "specs"
 ignore = ["Cargo.lock"]                       # generated files no component owns
-opt_in_tests = "tools/tests/manual_tests.txt" # tests the default run leaves out, none by default
 
 [decisions]
 enabled = true      # default false
@@ -65,13 +64,6 @@ dir = "docs/reference"
 No other key is accepted. Folders are relative paths inside the repository. With specs disabled
 nothing is read. With `committed = false` the specs live outside the repository and a marker with
 no spec is not a problem.
-
-`opt_in_tests` names a file inside the repository that lists, one per line, the tests the build
-tool leaves out of its default run (blank lines and lines starting with `#` are ignored). Each
-listed test must appear exactly as written among the arguments of some suite's `run`; one that no
-suite runs is the problem `opt_in_test_in_no_suite` at its line of the list, `alondra spec
-validate` exits 2 and the continuous integration check fails. A missing file is `unreadable`, a path
-outside the repository is `path_outside_repository`. See `docs/reference/opt-in-tests.md`.
 
 ### Limits and unreadable files
 
