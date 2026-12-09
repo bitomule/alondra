@@ -111,13 +111,19 @@ pub fn recorded(record: &Path, file: &str) -> Vec<serde_json::Value> {
         .filter_map(|line| line.strip_suffix('\n')).map(|line| serde_json::from_str(line).unwrap()).collect()
 }
 
+/// What the fake agy assumes when it answers the `session/close` every host that ends sends.
+const CLOSE_ANSWERED: &str = "agy answers `session/close` with an empty result.";
+
 /// Checks that the test `test` of `antigravity_tests.rs` names, with `// assumption:` comments in its
 /// body, exactly the claims the fake agy recorded for it that were never measured on a real agy.
 pub fn assert_assumed(record: &Path, test: &str) {
     let source = include_str!("antigravity_tests.rs");
     let body = &source[source.find(&format!("fn {test}(")).expect("the test is in antigravity_tests.rs")..];
     let body = &body[..body[1..].find("\n#[test]").map_or(body.len(), |at| at + 1)];
-    let named: std::collections::BTreeSet<String> = body.lines().filter_map(|line| line.trim().strip_prefix("// assumption: ")).map(|claim| claim.trim().to_owned()).collect();
+    let mut named: std::collections::BTreeSet<String> = body.lines().filter_map(|line| line.trim().strip_prefix("// assumption: ")).map(|claim| claim.trim().to_owned()).collect();
+    if !received(record, "session/close").is_empty() {
+        named.insert(CLOSE_ANSWERED.to_owned());
+    }
     let made: std::collections::BTreeSet<String> = recorded(record, "assumptions.jsonl").into_iter().filter_map(|claim| claim.as_str().map(str::to_owned)).collect();
     assert_eq!(named, made, "{test} names exactly the assumptions the fake made for it");
 }

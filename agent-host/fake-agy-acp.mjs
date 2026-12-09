@@ -51,7 +51,7 @@ const send = (message) => writeSync(1, JSON.stringify({ jsonrpc: '2.0', ...messa
 const reply = (id, result) => send({ id, result });
 const refuse = (id, code, message, data) => send({ id, error: { code, message, ...(data ? { data } : {}) } });
 const script = JSON.parse(env.ALONDRA_FAKE_AGY_SCRIPT ?? '[]');
-const defaultTurn = [{ thought: 'Thinking about it' }, { message: 'Hello from Antigravity' }, { end: 'end_turn' }];
+const defaultTurn = [{ message: 'Hello from Antigravity' }, { end: 'end_turn' }];
 const state = { model: 'gemini-4-carbon', level: 'medium', mode: 'default', session: env.ALONDRA_FAKE_AGY_SESSION_ID ?? 'fixture-acp-session-1', prompts: 0, requests: 0, tools: 0, ignoringTerm: false };
 const MODELS = { 'gemini-4-carbon': 'Gemini 4 Carbon', 'gemini-4-neon': 'Gemini 4 Neon', 'fixture-model-extra': 'Fixture Extra' };
 const LEVELS = { 'gemini-4-carbon': ['low', 'medium', 'high'], 'gemini-4-neon': ['low', 'medium', 'high', 'xhigh'], 'fixture-model-extra': ['low', 'medium', 'extra'] };
@@ -101,7 +101,7 @@ async function runPrompt(id) {
     reply(id, { stopReason });
   };
   for (const step of turn) {
-    if (step.thought) update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: step.thought } });
+    if (step.thought) { assume("agy streams its thinking as `agent_thought_chunk` updates before its answer."); update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: step.thought } }); }
     if (step.message) update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: step.message } });
     if (step.tool) {
       const call = executeCall(step.tool);
@@ -231,6 +231,9 @@ function request(message) {
       reply(id, {});
       return;
     case 'session/close':
+      // The fixtures of the host's tests and of the engine's name this claim for every test whose host
+      // closed a session, as every host that ends does.
+      assume("agy answers `session/close` with an empty result.");
       reply(id, {});
       return;
     case 'session/prompt':

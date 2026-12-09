@@ -190,13 +190,18 @@ pub(crate) fn take_over_unowned(domain: &Arc<dyn Runtime>, backend: &SdkBackend,
     Ok(())
 }
 
-/// Hands a host this daemon took over to an owner, unless its `agy` started with a key its
-/// Antigravity account no longer keeps (the key was removed while no owner of this daemon held the
-/// host, or by a daemon that ended before it stopped it): that host is stopped, and the task waits
-/// for the account to be signed in again, as `Hosts::stop_signed_out` leaves it. A removal that
-/// commits while the host is handed over is read again once its owner holds it. Whether an owner
-/// now holds the host.
-pub(crate) fn hand_over(domain: &Arc<dyn Runtime>, mut driver: Driver) -> bool {
+/// Gives an owner to the execution `driver` started or took over, unless its `agy` started with a
+/// key its Antigravity account no longer keeps (the key was removed while no owner of this daemon
+/// held the host: as it started, or by a daemon that ended before it stopped it): that host is
+/// stopped, and the task waits for the account to be signed in again, as `Hosts::stop_signed_out`
+/// leaves it. A removal that commits while the host is handed over is read again once its owner
+/// holds it. Every owner of an execution is added here. Whether an owner now holds the host.
+pub(crate) fn take_owner(driver: Driver) -> bool {
+    let domain = Arc::clone(&driver.domain);
+    hand_over(&domain, driver)
+}
+
+fn hand_over(domain: &Arc<dyn Runtime>, mut driver: Driver) -> bool {
     let folder = driver.worker.state_directory().to_path_buf();
     if !started_with_a_removed_key(&**domain, &driver.task, &folder) {
         let (task, agent) = (driver.task.clone(), driver.agent.clone());
@@ -889,7 +894,7 @@ pub(crate) async fn launch_prepared(domain: &dyn Runtime, launch: Launch, reopen
             _ => DomainError::new("launch_failed", format!("the task did not start through the Agent SDK: {why}")),
         })?;
     let agent = driver.agent().clone();
-    domain.add_sdk_owner(Owner::spawn(driver));
+    take_owner(driver);
     Ok(serde_json::json!({"agent_id": agent, "short_id": agent.0.chars().take(8).collect::<String>(), "task": task}))
 }
 
@@ -2742,7 +2747,7 @@ impl Driver {
     /// its place, as a daemon that comes back does (`adopt`). The ended host's journal says what it
     /// took; the task asks the user how to go on, and what it is told next reaches that session.
     pub fn replace_ended_host(mut self, backend: &SdkBackend, plugin: Option<&std::path::Path>) -> Result<Driver, Failed> {
-        if self.owner_failed && !self.host_closed || self.moves_to_this_release {
+        if self.owner_failed && !self.host_closed || self.moves_to_this_release || self.renews_key {
             mark_stopped_by_alondra(self.worker.state_directory());
         }
         self.stop()?;

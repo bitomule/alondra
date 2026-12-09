@@ -672,8 +672,11 @@ fn antigravity_accounts_are_checked_with_their_models_and_usage_only_when_due_an
     assert_eq!(round(alondra_engine_ports::native_probe::Outcome::Finished), discarded, "a round the domain never recorded is run again in full");
     assert_eq!(round(alondra_engine_ports::native_probe::Outcome::Finished), 0, "a recorded round is not run again");
     doubles.answer_antigravity(Some(&folder), CheckReport { version: Some(Version(1, 1, 22)), check: Check::Unavailable(Unavailable::TooOld) });
+    let before = doubles.antigravity_probes().len();
     check_now(&*domain, &f.home);
-    assert!(doubles.antigravity_probes().len() > started, "asking for a check checks again");
+    let asked = doubles.antigravity_probes()[before..].to_vec();
+    assert_eq!(studio_probes(&asked), 1, "asking for a check starts agy again for the named account");
+    assert!(asked.iter().any(|probe| !probe.launch.environment.contains_key("GEMINI_HOME")), "and for the default account, checked recently too");
     let state = domain.read().state().clone();
     let studio_status = status(&state, &studio);
     assert_eq!(studio_status.state, AccountState::Unavailable);

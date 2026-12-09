@@ -23,6 +23,8 @@ function lines(path) {
 }
 
 const SOURCE = readFileSync(resolve('agent-host/antigravity-session.test.mjs'), 'utf8').split('\n');
+// What the fake agy assumes when it answers the `session/close` every host that ends sends.
+const CLOSE_ANSWERED = 'agy answers `session/close` with an empty result.';
 const namedAssumptions = (text) => [...text.matchAll(/^\s*\/\/ assumption: (.+)$/gm)].map((match) => match[1].trim());
 /** The text of the test whose code is at `line`: from its `test(` to the next one. */
 function testAt(line) {
@@ -67,6 +69,7 @@ function fixture(t, { env = {}, settings = {}, worker = {}, config = {}, script 
   t.after(async () => {
     try {
       for (const each of sessions) { each.close(); await each.finished; }
+      if (lines(join(record, 'messages.jsonl')).some((message) => message.method === 'session/close')) named.add(CLOSE_ANSWERED);
       const made = new Set(lines(join(record, 'assumptions.jsonl')));
       assert.deepEqual([...named].sort(), [...made].sort(), 'the test names exactly the assumptions the fake made for it');
     } finally { rmSync(home, { recursive: true, force: true }); }
@@ -112,6 +115,7 @@ test('the host announces its own version and capabilities and agy versions are r
 // spec: antigravity.sessions/session-stored-privately
 // spec: antigravity.sessions/close-is-orderly
 test('a node opens a new session, streams its prompt and observes the contract sequence', { timeout: 30000 }, async (t) => {
+  // assumption: agy streams its thinking as `agent_thought_chunk` updates before its answer.
   // assumption: agy reports a command it runs as `pending`, then `in_progress`, then `completed` with the output and exit code in `rawOutput` and the output again as text content.
   // assumption: agy reports a command's tool call with `kind` `execute`, names it `run_command` with its `CommandLine`, and titles it with the command line.
   const f = fixture(t, { script: [[{ thought: 'Thinking about it' }, { message: 'Hello from Antigravity' }, { tool: 'echo hi' }, { end: 'end_turn' }]], worker: { handoff_context: 'Handoff the daemon already gave this launch' }, config: { processGeneration: 'first-host' } });
@@ -981,7 +985,7 @@ test('each assumption the fake agy marks is named inside a test that relies on i
   const bodies = SOURCE.join('\n').split(/^(?=\s*test\()/m).slice(1);
   // The daemon's own tests of a real host run the fake too, and check what it made for them the same way.
   const engine = readFileSync(resolve('crates/engine-sdk/src/sdk_owner/antigravity_tests.rs'), 'utf8');
-  const named = new Set([...bodies.flatMap(namedAssumptions), ...namedAssumptions(engine)]);
+  const named = new Set([...bodies.flatMap(namedAssumptions), ...namedAssumptions(engine), CLOSE_ANSWERED]);
   assert.ok(made.size > 0, 'the fake marks what it assumes where it does it');
   for (const assumption of made) assert.ok(named.has(assumption), `no test names the fake's assumption "${assumption}"`);
   for (const assumption of named) assert.ok(made.has(assumption), `a test names "${assumption}", which the fake does not mark`);

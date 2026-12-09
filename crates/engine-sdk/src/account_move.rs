@@ -224,7 +224,7 @@ async fn admit(domain: &Arc<dyn Runtime>, moving: &AccountMove) -> Result<(), St
         .and_then(|admitted| admitted);
     match admitted {
         Ok(driver) => {
-            domain.add_sdk_owner(crate::sdk_owner::Owner::spawn(driver));
+            crate::sdk_owner::take_owner(driver);
             Ok(())
         }
         Err(crate::sdk_owner::Failed { why, .. }) if latest(&**domain, &moving.task).is_some_and(|now| now.step == AccountMoveStep::Admitted) => {
@@ -251,7 +251,7 @@ async fn finish(domain: &Arc<dyn Runtime>, moving: &AccountMove) -> Result<(), S
         let plugin = domain.ports().plugins().node(domain.home()).ok_or("Alondra's node plugin, which the SDK node loads, was not found")?;
         let task = moving.task.clone();
         alondra_core::clock::spawn_blocking(move || {
-            crate::sdk_owner::adopt(Arc::clone(&runtime), &backend, task, Some(&plugin)).map(|driver| crate::sdk_owner::hand_over(&runtime, driver))
+            crate::sdk_owner::adopt(Arc::clone(&runtime), &backend, task, Some(&plugin)).map(crate::sdk_owner::take_owner)
         })
         .await
         .map_err(|error| format!("starting the SDK node stopped: {error}"))?

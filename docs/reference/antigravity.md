@@ -42,9 +42,9 @@ a key removes the key, and removing the account removes its folder.
 A removed key starts no later `agy`, and, by the decision `antigravity-key-change-reaches-running-nodes`,
 removing it stops at once the nodes running on the account: their tasks wait for the account to be
 signed in again. Replacing a key lets each running turn end on the old one; the node's next turn
-runs in an `agy` started with the new key, in the same session. A daemon that restarts in the
-middle of that turn does not know which key its adopted host started with, so that host keeps the
-old key until it ends.
+runs in an `agy` started with the new key, in the same session. The host's folder keeps which key
+its `agy` started with, never the key itself, so a daemon that restarts in the middle of that turn
+still gives the next turn the new key.
 
 ## Checking an account, its models and its usage
 <!-- section: antigravity.checks explains: antigravity.account-check, antigravity.models, antigravity.usage, decision:antigravity-quota-holds-its-group, decision:antigravity-refused-key-signs-the-account-out, decision:antigravity-one-version-rule -->
@@ -141,8 +141,10 @@ with the output and exit code in `rawOutput`; a prompt ended `cancelled` once `a
 says so) and accepted once Application Default Credentials are found, without a browser; a resume
 of an account that is not signed in refused with -32000; a model or thinking level `agy` does not
 offer refused with -32602; the thinking level falling back to `medium` when a new model does not
-offer it; a model offering a thinking level `extra`; and a process `agy` starts staying in its
+offer it; a model offering a thinking level `extra`; thinking streamed as `agent_thought_chunk`
+updates before the answer; `session/close` answered with an empty result; and a process `agy` starts staying in its
 process group. The host never signs in with a browser method, loads or lists a session, so the
 fake does none of these. The fake calls `assume` with each claim where it makes it, which records
 the claim; a spec that rests on one says "when agy …", and each test names, with
-`// assumption:` comments, exactly the claims the fake recorded for it.
+`// assumption:` comments, exactly the claims the fake recorded for it, but for the answer to
+`session/close`, which the tests' fixture names for every test whose host closed a session.

@@ -353,6 +353,52 @@ fn removing_a_key_stops_the_accounts_running_node_and_its_task_waits_for_a_sign_
     slice.domain.stop_sdk_owners();
 }
 
+// spec: antigravity.key/removing-a-key-stops-running-nodes
+/// The user removes an account's key while a node of the account starts: its agy already has the
+/// node's first input, but no owner holds the host yet, so the removal's own stop finds nothing to
+/// stop. The owner the start then gives the host reads the removal and stops the host and its agy
+/// instead, and the task waits for the account to be signed in again.
+#[test]
+fn a_key_removed_as_a_node_starts_stops_the_host_once_it_is_given_an_owner() {
+    let slice = Slice::new();
+    let studio = AccountId::parse("studio").unwrap();
+    let account = AccountKey::new(Provider::Antigravity, studio.clone());
+    let record = configured(&slice, &studio, Access::ApiKey, hold());
+    let mut driver = launch(&slice, &studio);
+    until_working(&slice, &mut driver, &record);
+    let agent = driver.agent().clone();
+    let processes = alondra_process_group::members(driver.worker.host_group().unwrap()).unwrap();
+    assert!(processes.len() >= 2, "the host and its agy run");
+    alondra_daemon_engine::accounts::set_credential_authorized(&*slice.domain, &slice._home, &user(), &account, None, || Ok(())).unwrap();
+    assert!(processes.iter().all(|process| alondra_process_group::alive(process).unwrap()), "the removal found no owner to stop");
+    assert!(!take_owner(driver), "the start gives the host no owner");
+    assert!(processes.iter().all(|process| !alondra_process_group::alive(process).unwrap()), "the host and its agy stopped");
+    assert!(!slice.domain.owns_sdk_host(&agent));
+    let state = slice.domain.state().unwrap();
+    let waits = state.interactions.values().filter(|card| !card.withdrawn && card.scope == (Scope::Task { task_id: TASK.into() })
+        && card.system_card == Some(SystemCard::HostLost { signed_out: true })).count();
+    assert_eq!(waits, 1, "the task waits for the account to be signed in again");
+    assert_eq!(recorded(&record, "starts.jsonl").len(), 1, "no agy started after the key went");
+    slice.domain.stop_sdk_owners();
+}
+
+// spec: antigravity.key/removing-a-key-stops-running-nodes
+/// A node's execution gets its owner in one place, which reads a removed key again once the owner
+/// holds the host: a launch, an account move, a background handover, a change of provider and a
+/// takeover after a restart all go through it, so none keeps an agy running with a removed key.
+#[test]
+fn every_start_and_takeover_gives_its_host_an_owner_through_the_key_check() {
+    let owners_added = |source: &str| source.matches(".add_sdk_owner(").count();
+    let sdk_owner = include_str!("../sdk_owner.rs");
+    assert_eq!(owners_added(sdk_owner), 1, "only the key check adds an owner");
+    let check = &sdk_owner[sdk_owner.find("fn hand_over(").unwrap()..];
+    assert!(owners_added(&check[..check.find("\n}\n").unwrap()]) == 1, "and it is the key check's own");
+    for (file, source) in [("account_move.rs", include_str!("../account_move.rs")), ("bg_handover.rs", include_str!("../bg_handover.rs")), ("provider_transition.rs", include_str!("../provider_transition.rs"))] {
+        assert_eq!(owners_added(source), 0, "{file} adds no owner of its own");
+        assert!(source.contains("crate::sdk_owner::take_owner"), "{file} gives its hosts their owner through the key check");
+    }
+}
+
 // spec: antigravity.key/replacing-a-key-applies-at-the-next-turn
 /// The user replaces the key while a node's turn waits on a permission: the turn goes on to its own
 /// end in the agy it started in, and the node's next turn runs in an agy that starts with the new
