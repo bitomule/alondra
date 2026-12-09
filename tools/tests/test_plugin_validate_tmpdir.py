@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""The node mod's test script removes the folder it makes for itself, and leaves one it was given."""
+"""The plugin validation script removes the folder it makes for itself, and leaves one it was given."""
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 
-script = Path(__file__).resolve().parents[1] / "plugin-mod-test.sh"
+script = Path(__file__).resolve().parents[1] / "plugin-validate.sh"
 
 
-class PluginModTestFolderTests(unittest.TestCase):
+class PluginValidateFolderTests(unittest.TestCase):
     def setUp(self):
         self.owner = tempfile.TemporaryDirectory()
         self.addCleanup(self.owner.cleanup)

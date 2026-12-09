@@ -1,5 +1,5 @@
 use crate::allocation;
-use crate::home::{Home, REALISTIC};
+use crate::home::Home;
 use crate::measure_memory::{self, Counter};
 use alondra_engine_kernel::domain_runtime::DomainRuntime;
 use alondra_engine_ports::journal::JournalFiles;
@@ -15,7 +15,7 @@ fn count(connection: &Connection, query: &str) -> i64 {
 // spec: daemon-memory.measure/realistic-home-shape
 #[test]
 fn the_realistic_home_has_the_shape_of_a_real_one() {
-    let home = Home::built(&REALISTIC);
+    let home = Home::realistic();
     let database = Connection::open_with_flags(home.database(), OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
     assert_eq!(count(&database, "SELECT count(*) FROM tasks"), 2_300);
     assert_eq!(count(&database, "SELECT count(*) FROM tasks WHERE state='running'"), 60);
@@ -65,7 +65,7 @@ fn opened(home: &Path, database: &Path, files: &dyn JournalFiles) -> anyhow::Res
 // spec: daemon-memory.measure/measure-a-home-copy
 #[test]
 fn measuring_a_home_copy_prints_the_heap_by_part_and_changes_nothing() {
-    let home = Home::built(&REALISTIC);
+    let home = Home::realistic();
     let witness = home.copy();
     let files = files_of(&home);
     let counter = Counter { live: allocation::live, counting: |_| {} };
@@ -93,7 +93,7 @@ fn printed_bytes(output: &str, part: &str) -> i64 {
 // spec: daemon-memory.measure/measure-a-home-copy
 #[test]
 fn the_daemon_command_prints_the_heap_of_a_home_by_part_and_starts_nothing() {
-    let home = Home::built(&REALISTIC);
+    let home = Home::realistic();
     let witness = home.copy();
     let files = files_of(&home);
     let counter = Counter { live: allocation::live, counting: |_| {} };
