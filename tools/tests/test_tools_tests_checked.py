@@ -37,7 +37,7 @@ class ManualTests(unittest.TestCase):
         tagged = targets(Path(os.environ["MANUAL_TESTS"]).read_text())
         listed = targets(Path(os.environ["MANUAL_TESTS_LIST"]).read_text())
         self.assertEqual(differences(tagged, listed), [])
-        self.assertEqual(len(listed), 16)
+        self.assertEqual(len(listed), 18)
         self.assertIn("//crates/alondrad:codex_adoption_process_test", listed)
         self.assertIn("//crates/engine-sdk:engine_sdk_host_test", listed)
 

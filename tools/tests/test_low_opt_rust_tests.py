@@ -6,7 +6,7 @@ import re
 import unittest
 
 SPEED_TESTS = {"crates/views/BUILD.bazel:views_budget_test"}
-PLAIN_RUST_TEST = re.compile(r'^\s*(?:\[)?rust_test\(\s*name\s*=\s*"([^"]+)"', re.MULTILINE)
+PLAIN_RUST_TEST = re.compile(r'^\s*(?:\[)?(?:rust_test\(|opt_test_of\(\s*rust_test,)\s*name\s*=\s*"([^"]+)"', re.MULTILINE)
 
 
 def checkout():

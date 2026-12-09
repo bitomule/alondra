@@ -8,6 +8,9 @@ build --incompatible_strict_action_env
 common --symlink_prefix=.bazel-links/bazel-
 build --macos_minimum_os=26.0
 build -c opt
+test -c fastbuild
+test:ci -c opt
+test:release -c opt
 
 # The libraries and binaries of this repository compile incrementally (bazel/rules/rust.bzl): an edit
 # recompiles only what it changed in each crate it reaches, instead of every crate above it from

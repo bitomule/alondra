@@ -1,11 +1,13 @@
 load("//bazel/rules:tree.bzl", "repo_tree")
 load("//bazel/rules:rust_test.bzl", "low_opt_rust_test")
+load("//bazel/rules:opt_test.bzl", "opt_test_of")
 load("@crates//:defs.bzl", "all_crate_deps")
 load("//:version.bzl", "VERSION")
 
 # What the daemon's memory is checked with: a HOME of the size and shape of a real one, a counter of
 # the bytes the process keeps allocated, and the scenarios of `specs/daemon-memory`.
-low_opt_rust_test(
+opt_test_of(
+    low_opt_rust_test,
     name = "memory_budget_test",
     size = "large",
     args = ["--test-threads=1"],

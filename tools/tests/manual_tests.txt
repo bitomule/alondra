@@ -4,6 +4,8 @@
 //bazel/incremental/tests:test_fixture
 //crates/alondrad:codex_adoption_process_test
 //crates/engine-sdk:engine_sdk_host_test
+//crates/memory-budget:memory_budget_test_at_opt
+//crates/views:views_budget_test_at_opt
 //tests/native/claude:accounts_test
 //tests/native/claude:mcp_sign_in_test
 //tests/native/claude:text_roundtrip_test

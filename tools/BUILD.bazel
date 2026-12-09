@@ -227,6 +227,13 @@ sh_binary(
 )
 
 sh_test(
+    name = "measure_round_test",
+    srcs = ["tests/test_measure_round.py"],
+    data = ["measure_round.py", "edit_bench.py"],
+    size = "small",
+)
+
+sh_test(
     name = "edit_bench_test",
     srcs = ["tests/test_edit_bench.py"],
     data = ["edit_bench.py"],
