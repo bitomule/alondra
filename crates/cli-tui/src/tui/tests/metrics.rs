@@ -81,16 +81,17 @@ fn metrics_draws_the_tabs_the_figures_by_section_the_groups_and_the_estimate_not
     crate::i18n::set_for_this_thread(crate::i18n::Lang::En);
     let mut app = opened();
     let screen = drawn(&mut app, 120, 80);
-    for heading in ["Metrics", "Period", "Compare with", "Summary", "Cost", "Tokens and steps", "Time", "By model", "By project"] {
+    for heading in ["Metrics", "PERIOD", "COMPARE WITH", "SUMMARY", "COST", "TOKENS AND STEPS", "TIME", "BY MODEL", "BY PROJECT"] {
         assert!(screen.contains(heading), "{heading}:\n{screen}");
     }
     let period = line_of(&screen, "Last 7 days");
-    assert!(period.contains("Period") && period.contains("Last 30 days") && period.contains("All time"), "the periods are tabs on one line:\n{screen}");
+    assert!(period.contains("PERIOD") && period.contains("Last 30 days") && period.contains("All time"), "the periods are tabs on one line:\n{screen}");
     assert_eq!(shown_tabs(&app), ["Last 7 days", "The period before"]);
     assert!(period.contains("[Last 7 days]  Last 30 days "), "the one shown reads so without colour:\n{screen}");
-    assert!(line_of(&screen, "Summary").contains("Summary ────"), "a heading is ruled:\n{screen}");
+    let summary = line_of(&screen, "SUMMARY");
+    assert!(summary.trim_matches(|c: char| c == '│' || c.is_whitespace()) == "SUMMARY", "a heading is a dim label with no rule:\n{screen}");
     let notice = screen.lines().position(|line| line.contains("Provider's estimate")).unwrap();
-    assert!(notice < screen.lines().position(|line| line.contains("Period")).unwrap(), "the notice leads:\n{screen}");
+    assert!(notice < screen.lines().position(|line| line.contains("PERIOD")).unwrap(), "the notice leads:\n{screen}");
     assert!(screen.contains("1 task · 0% no rework · $6.00 per task"), "{screen}");
     assert!(screen.contains("Provider's estimate, not your bill · measured in 3 of 3 tasks"), "{screen}");
 }
