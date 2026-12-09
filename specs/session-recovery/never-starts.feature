@@ -57,6 +57,34 @@ Feature: A session Claude never starts in is replaced by a new one, and then the
     Then its card offers only "Cancelar la tarea"
     And its detail in Spanish ends with "Inicia sesión en otra cuenta de Claude para poder pasarla a ella."
 
+  @id:new-session-cancelled-card
+  Scenario: A new session asked for because the earlier one cannot open, and cancelled before any host starts, gets a card with the cause
+    Given task "t1" titled "Publicar la versión" on the Claude account "Work", with the Claude account "Personal" also signed in
+    And its session "s1" cannot open, so Alondra asks for a new session with the handover
+    When that change is cancelled with the cause "could not prepare the handover" before any host starts
+    Then exactly one card about "t1" is open for the user
+    And in Spanish its title is "«Publicar la versión» se paró: no se pudo empezar una sesión nueva"
+    And in English its title is "“Publicar la versión” stopped: a new session could not be started"
+    And its detail holds "could not prepare the handover"
+    And its options are "Pasar a «Personal»" and "Cancelar la tarea" in Spanish, "Move to “Personal”" and "Cancel the task" in English
+    And no option is "Reintentar" or "Try again"
+    And Alondra does not ask for the new session again until a host launches for "t1"
+
+  @id:new-session-cancelled-without-other-account
+  Scenario: With no other signed-in account of its provider that card offers only to cancel
+    Given task "t1" on the Claude account "Work", the only signed-in Claude account
+    And its session "s1" cannot open, so Alondra asks for a new session with the handover
+    When that change is cancelled before any host starts
+    Then its card offers only "Cancelar la tarea"
+    And its detail in Spanish ends with "Inicia sesión en otra cuenta de Claude para poder pasarla a ella."
+
+  @id:new-session-cancelled-later-launch
+  Scenario: A later launch after that card still asks for a new session and never resumes the one that cannot open
+    Given the card of task "t1" whose new session was cancelled before any host started
+    When the user answers "Move to “Personal”"
+    Then the card closes and a host starts for "t1" on "Personal" in a new session with the handover
+    And no host resumes "s1"
+
   @id:folder-cannot-be-recreated-card
   Scenario: A folder git cannot recreate gets a card that says so and offers to cancel
     Given task "t1" titled "Publicar la versión" whose folder was deleted
