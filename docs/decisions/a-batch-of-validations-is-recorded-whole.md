@@ -22,3 +22,5 @@ A validator spends one turn per spec or suite instead of one per scenario. A val
 ## Confirmation
 
 The scenarios of "node-calls.validation-batch", and the figure "Turns per validation round" of "metrics-report.token-spend" against its baseline.
+
+Baseline, over the 110 tasks merged from 2026-12-02 to 2026-12-09: 53 turns per validation round (4676 turns of validators' sessions over the 88 rounds of the 12 tasks a validator ran for).

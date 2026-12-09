@@ -22,3 +22,5 @@ A new round pays for reading its packet once instead of re-reading a long conver
 ## Confirmation
 
 The scenarios of "stage-handover.fresh-session", and the figures "Turns per session (median)" and "Sessions over 300 turns" of "metrics-report.token-spend" against their baseline.
+
+Baseline, over the 110 tasks merged from 2026-12-02 to 2026-12-09: a median of 45 turns per session over 511 sessions, 18 of them over 300 turns, and 71.5 million tokens per merged task.

@@ -22,3 +22,5 @@ A wait costs the node one turn to start and one to read the outcome, however lon
 ## Confirmation
 
 The scenarios of "command-runs.run-and-wake", and the share of idle steps (looks and polls) in the report falling against its baseline.
+
+Baseline, over the 110 tasks merged from 2026-12-02 to 2026-12-09: 40% of steps only look or wait (17,586 of 43,479 steps).
